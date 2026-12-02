@@ -1,0 +1,46 @@
+// The kernel repository's test run (`npm test`).
+import path from 'node:path';
+import { defineConfig } from 'vitest/config';
+
+// The kernel's self-checks (src/core/hostEnvironment.ts `KERNEL_SELF_CHECKS`):
+// shadow copies, replay checks, rethrown errors, and the postcondition gate
+// off by default. Only this suite turns them on; an application's own tests
+// get the kernel it ships. `CPT_KERNEL_SELF_CHECK=0 npx vitest run …` runs a
+// file against the shipped behavior. Set here, in the parent, so every
+// worker inherits it before any module loads.
+process.env.CPT_KERNEL_SELF_CHECK ??= '1';
+
+// V8 in Node 24 and later has an intermittent Maglev on-stack-replacement
+// miscompile that can make objects returned from a hot loop share their
+// double fields (https://github.com/nodejs/node/issues/66457).
+const nodeMajor = Number(process.versions.node.split('.')[0]);
+
+export default defineConfig({
+    resolve: {
+        alias: [
+            { find: '@', replacement: path.resolve(__dirname, './src') },
+            // The two package names, for the examples, which import them by name.
+            { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(__dirname, './src/kernel/index.ts') },
+            { find: /^@commonplace-technologies\/kernel\/core$/, replacement: path.resolve(__dirname, './src/kernel/core.ts') },
+            { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(__dirname, './src/kernel-step/index.ts') },
+        ],
+    },
+    test: {
+        environment: 'node',
+        globals: true,
+        include: ['src/**/*.test.ts'],
+        execArgv: nodeMajor >= 24 ? ['--no-maglev-osr'] : [],
+        // Each setup file loads a part of the kernel every test expects
+        // loaded, in a fresh module graph per test file.
+        setupFiles: [
+            'src/test-setup/radialRing.ts',
+            'src/test-setup/pinchedLoops.ts',
+            'src/test-setup/coincidentFaces.ts',
+            'src/test-setup/toleranceRule.ts',
+            'src/test-setup/editLane.ts',
+            'src/test-setup/checkpointShadow.ts',
+            'src/test-setup/curvedSurfaceBuilders.ts',
+            'src/test-setup/arrangementFill.ts',
+        ],
+    },
+});

@@ -1,0 +1,467 @@
+/**
+ * The exact-geometry reads behind {@link KernelQuery}: an edge's curve and
+ * a face's surface as plain definitions, where two edges cross, where an
+ * edge meets a face, and a face's tangent plane at a point.
+ *
+ * A host that snaps to a circle's center, an ellipse's foci or the point
+ * where an edge pierces a wall, or shows an arc's radius, reads them here
+ * rather than importing the kernel's curve classes and solvers: the
+ * definitions are plain numbers, and the intersections are the kernel's
+ * own solvers (ADR-108 K1 and K2), so a host snaps where the kernel would
+ * cut. Nothing here hands out a curve or surface object.
+ *
+ * **Orientation.** A {@link CurveDef} runs the way its edge's record does:
+ * parameter 0 at `EdgeRecord.start`, 1 at `end`, the parameter
+ * {@link KernelQuery.edgePointAt} takes. The kernel stores one curve for
+ * both halves of an edge and walks it either way; this module turns the
+ * stored curve to the record's direction, so a host never has to.
+ * @internal
+ */
+import { Vector3 } from 'three';
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { ArcCurve, EdgeCurve, EllipseCurve } from './EdgeCurve';
+import { conicWalksForward, sampleHalfEdgeAtParameters } from './EdgeTessellation';
+import { ellipsePrincipalForm } from '../math/EllipseMath';
+import { intersectCurves } from '../math/CurveIntersection';
+import { curveInputOfHalfEdge, intersectCurveFace, type FaceModel } from '../math/CurveSurfaceIntersection';
+import type { RailCurveValue } from '../math/RailPairEval';
+import { circularRailPair } from '../math/RailPairCircular';
+import { sphereTorusOf } from '../math/SphereTorusForm';
+import type { GridSurfaceValue } from '../math/GridSurface';
+import { FLOAT64_EPSILON } from '../math/tolerances/basis';
+import type { Point3 } from './KernelQuery';
+
+/** The rounding band `RailPairCircular` recognizes a cylinder or cone to, relative to its size. */
+const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
+
+/**
+ * An edge's curve, as plain values, in the direction of its record: the
+ * curve's parameter 0 is at `EdgeRecord.start` and 1 at `end`, as
+ * `edgePointAt` reads it.
+ *
+ * - `line`: the segment from `start` to `end`.
+ * - `arc`: a circular arc, `P(θ) = center + radius·(cos θ·refAxis + sin θ·(normal × refAxis))`,
+ *   `θ = startAngle + t·sweepAngle` (radians; `|sweepAngle| = 2π` is a full circle).
+ * - `ellipse`: an elliptical arc, `P(θ) = center + cos θ·axisU + sin θ·axisV`
+ *   with `θ` as for an arc. `axisU` and `axisV` are the conjugate
+ *   semi-diameters the curve is stored with (not necessarily
+ *   perpendicular); `major` and `minor` are its principal semi-axes
+ *   (perpendicular, `|major| ≥ |minor|`), and `phase` is `θ` less the
+ *   principal angle: `P = center + cos(θ − phase)·major + sin(θ − phase)·minor`.
+ * - `bezier`: a Bézier curve of degree `controls.length − 1` on
+ *   `t ∈ [0, 1]`; `weights` (one per control) when it is rational.
+ * - `on-surface`: a curve the kernel holds on a surface (a trim, the
+ *   intersection of two surfaces, a row of an offset wall). It is exact,
+ *   but has no closed form to hand out: read it with `edgePointAt`.
+ *   `curve` is the kernel's curve kind.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type CurveDef =
+    | { kind: 'line'; start: Point3; end: Point3 }
+    | {
+        kind: 'arc';
+        center: Point3;
+        /** Unit normal of the arc's plane; the sweep turns about it. */
+        normal: Point3;
+        radius: number;
+        /** Unit, from the center toward `θ = 0`. */
+        refAxis: Point3;
+        startAngle: number;
+        sweepAngle: number;
+    }
+    | {
+        kind: 'ellipse';
+        center: Point3;
+        axisU: Point3;
+        axisV: Point3;
+        startAngle: number;
+        sweepAngle: number;
+        /** Unit normal of the ellipse's plane, `axisU × axisV` normalized. */
+        normal: Point3;
+        /** The principal semi-major axis (length = semi-major radius). */
+        major: Point3;
+        /** The principal semi-minor axis (length = semi-minor radius). */
+        minor: Point3;
+        phase: number;
+    }
+    | { kind: 'bezier'; controls: Point3[]; weights?: number[] }
+    | { kind: 'on-surface'; curve: string };
+
+/**
+ * A face's surface, as plain values: what the face lies on, untrimmed.
+ *
+ * - `plane`: through `origin` with unit `normal` on the face's front
+ *   side. `uAxis`, `vAxis` are the frame `facePointAt` reads a flat face
+ *   in (`origin + u·uAxis + v·vAxis`).
+ * - `cylinder`: the right circular cylinder of `radius` about the line
+ *   through `origin` along unit `axis`.
+ * - `cone`: the right circular cone with its apex at `apex`, opening
+ *   along unit `axis` with half-angle `halfAngle` (radians).
+ * - `sphere`, `torus`: a piece of one; a torus turns about unit `axis`
+ *   through `center`, its tube's center circle of `majorRadius`, the
+ *   tube of `minorRadius`.
+ * - `ruled`: `S(u, v) = (1 − v)·A(u) + v·B(u)` over `[0, 1]²`, the rails
+ *   `A` (`railA`) and `B` (`railB`) on their own parameter, a ruling the
+ *   segment from `A(u)` to `B(u)`. The face's `(u, v)` (`faceDomain`,
+ *   `facePointAt`) is this one.
+ * - `nurbs`: a NURBS surface, its `countU × countV` control net
+ *   row-major (`controls[i * countV + j]`, `i` along `u`), with weights and
+ *   clamped knot vectors. The face's `(u, v)` is the knots' parameter.
+ * - `other`: a surface the kernel evaluates exactly but has no
+ *   definition here to hand out (a tangent developable, a wall's offset
+ *   that is no rail pair, a ruled surface on rails that are curves on
+ *   other surfaces). Read it with `facePointAt` and `faceNormalAt`.
+ *   `surface` is the face's surface kind.
+ *
+ * A face that is a plane, cylinder, cone, sphere or torus is reported as
+ * one whatever the kernel stores it as (a cylinder wall is stored as two
+ * circular rails), recognized to rounding, never approximated.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type SurfaceDef =
+    | { kind: 'plane'; origin: Point3; normal: Point3; uAxis: Point3; vAxis: Point3 }
+    | { kind: 'cylinder'; origin: Point3; axis: Point3; radius: number }
+    | { kind: 'cone'; apex: Point3; axis: Point3; halfAngle: number }
+    | { kind: 'sphere'; center: Point3; radius: number }
+    | { kind: 'torus'; center: Point3; axis: Point3; majorRadius: number; minorRadius: number }
+    | { kind: 'ruled'; railA: CurveDef; railB: CurveDef }
+    | {
+        kind: 'nurbs';
+        degreeU: number;
+        degreeV: number;
+        countU: number;
+        countV: number;
+        controls: Point3[];
+        weights: number[];
+        knotsU: number[];
+        knotsV: number[];
+    }
+    | { kind: 'other'; surface: string };
+
+/**
+ * One place where two edges meet ({@link KernelQuery.intersectEdges}).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface EdgeCrossing {
+    /** The point, on the first edge. */
+    point: Point3;
+    /** The parameter on the first edge, as `edgePointAt` takes it. */
+    tA: number;
+    /** The parameter on the second edge. */
+    tB: number;
+    /** The edges touch here with parallel tangents rather than cross at an angle. */
+    tangent: boolean;
+}
+
+/**
+ * Where two edges meet: isolated crossings, and stretches where one lies
+ * along the other.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface EdgeIntersection {
+    /** Ordered along the first edge. */
+    crossings: EdgeCrossing[];
+    /** Each stretch's ends on the first edge (`tA`, ascending) and the second (`tB`, either order). */
+    overlaps: Array<{ tA: [number, number]; tB: [number, number] }>;
+}
+
+/**
+ * One point where an edge meets a face's surface
+ * ({@link KernelQuery.intersectEdgeFace}).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface EdgeFacePoint {
+    point: Point3;
+    /** The parameter on the edge, as `edgePointAt` takes it. */
+    t: number;
+    /** The edge touches the surface here rather than crossing it. */
+    tangent: boolean;
+    /** The point is on the face itself, inside its trim (outline less holes). */
+    inside: boolean;
+}
+
+/**
+ * Where an edge meets a face's surface: isolated points, and stretches
+ * of the edge lying in the surface.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface EdgeFaceIntersection {
+    /** Ordered along the edge. */
+    points: EdgeFacePoint[];
+    /** Each stretch's `t` range on the edge, ascending, and whether it is inside the face's trim. */
+    overlaps: Array<{ t: [number, number]; inside: boolean }>;
+}
+
+/**
+ * A face's tangent plane at the point of its surface nearest a given one
+ * ({@link KernelQuery.tangentPlane}).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface TangentPlane {
+    /** The point of the (untrimmed) surface nearest the one asked about. */
+    point: Point3;
+    /** The surface's unit normal there, on the face's front side. */
+    normal: Point3;
+    /** Its `(u, v)` in the face's domain. */
+    u: number;
+    v: number;
+    /** How far the point asked about is from the surface. */
+    distance: number;
+}
+
+// `+ 0` turns a negative zero into zero, so a record reads the same after a JSON round trip.
+const tuple = (v: { x: number; y: number; z: number }): Point3 => [v.x + 0, v.y + 0, v.z + 0];
+
+/** The origin of a half-edge, or `null` for a dangling half. */
+function originOf(h: HalfEdge): Vector3 | null {
+    return h.twin?.vertex.position ?? h.prev?.vertex.position ?? null;
+}
+
+/** The curve kinds with a definition of their own (a conic or a Bézier): the ones {@link walksForward} reads. */
+function ownDefinition(c: EdgeCurve): boolean {
+    switch (c.type) {
+        case 'arc': case 'ellipse': case 'bezier-cubic': case 'bezier-general':
+        case 'rational-bezier-cubic': case 'rational-bezier-general': return true;
+        default: return false;
+    }
+}
+
+/**
+ * Whether `h` walks its conic or Bézier from the curve's own `t = 0` end:
+ * the kernel's own rule for each (`EdgeTessellation`).
+ */
+function walksForward(h: HalfEdge, origin: Vector3): boolean {
+    const c = h.curve;
+    if (c.type === 'arc' || c.type === 'ellipse') return conicWalksForward(h, c, origin, h.vertex.position);
+    if (c.type === 'bezier-cubic' || c.type === 'bezier-general' || c.type === 'rational-bezier-cubic' || c.type === 'rational-bezier-general') {
+        const p0 = c.controls[0];
+        return p0.distanceToSquared(origin) <= p0.distanceToSquared(h.vertex.position);
+    }
+    return true;
+}
+
+function arcDef(c: ArcCurve, forward: boolean): CurveDef {
+    return {
+        kind: 'arc',
+        center: tuple(c.center),
+        normal: tuple(c.normal),
+        radius: c.radius,
+        refAxis: tuple(c.refAxis),
+        startAngle: forward ? c.startAngle : c.startAngle + c.sweepAngle,
+        sweepAngle: forward ? c.sweepAngle : -c.sweepAngle,
+    };
+}
+
+function ellipseDef(c: EllipseCurve, forward: boolean): CurveDef {
+    const pf = ellipsePrincipalForm(c);
+    const n = new Vector3().crossVectors(c.axisU, c.axisV);
+    if (n.lengthSq() > 0) n.normalize();
+    return {
+        kind: 'ellipse',
+        center: tuple(c.center),
+        axisU: tuple(c.axisU),
+        axisV: tuple(c.axisV),
+        startAngle: forward ? c.startAngle : c.startAngle + c.sweepAngle,
+        sweepAngle: forward ? c.sweepAngle : -c.sweepAngle,
+        normal: tuple(n),
+        major: tuple(pf.major),
+        minor: tuple(pf.minor),
+        phase: pf.phi,
+    };
+}
+
+function bezierDef(controls: readonly Vector3[], weights: readonly number[] | null, forward: boolean): CurveDef {
+    const pts = controls.map(tuple);
+    const w = weights ? [...weights] : null;
+    if (!forward) {
+        pts.reverse();
+        w?.reverse();
+    }
+    return w ? { kind: 'bezier', controls: pts, weights: w } : { kind: 'bezier', controls: pts };
+}
+
+/** A stored curve (or a rail) as a definition on its own parameter, turned over when `forward` is false. */
+function defOfCurve(c: EdgeCurve | RailCurveValue, forward: boolean, line: () => CurveDef | null): CurveDef | null {
+    switch (c.type) {
+        case 'line': return line();
+        case 'segment': return forward
+            ? { kind: 'line', start: tuple(c.a), end: tuple(c.b) }
+            : { kind: 'line', start: tuple(c.b), end: tuple(c.a) };
+        case 'arc': return arcDef(c, forward);
+        case 'ellipse': return ellipseDef(c, forward);
+        case 'bezier-cubic':
+        case 'bezier-general': return bezierDef(c.controls, null, forward);
+        case 'rational-bezier-cubic':
+        case 'rational-bezier-general': return bezierDef(c.controls, c.weights, forward);
+        default: return null;
+    }
+}
+
+/**
+ * The definition of the curve the half-edge `h` carries, from its origin
+ * (0) to its destination (1); `null` for a dangling half.
+ * @internal
+ */
+export function curveDefOf(h: HalfEdge): CurveDef | null {
+    const origin = originOf(h);
+    if (!origin) return null;
+    const def = defOfCurve(h.curve, walksForward(h, origin), () => ({
+        kind: 'line', start: tuple(origin), end: tuple(h.vertex.position),
+    }));
+    return def ?? { kind: 'on-surface', curve: h.curve.type };
+}
+
+/**
+ * The parameter along `h` (origin 0, destination 1) of a point the
+ * solvers report at `t` on the stored curve's own parameter: `t`, or
+ * `1 − t` where `h` walks the curve backwards. A line's parameter already
+ * runs from `h`'s origin; a conic's or a Bézier's way is the kernel's
+ * rule; a curve on a surface is read by which way puts the point nearer
+ * `p`.
+ */
+function edgeParam(h: HalfEdge, t: number, p: Vector3): number {
+    const origin = originOf(h);
+    if (h.curve.type === 'line' || !origin) return t;
+    if (ownDefinition(h.curve)) return walksForward(h, origin) ? t : 1 - t;
+    const [a, b] = sampleHalfEdgeAtParameters(h, [t, 1 - t]);
+    return a.distanceToSquared(p) <= b.distanceToSquared(p) ? t : 1 - t;
+}
+
+/**
+ * Where the edges `a` and `b` (half-edges of one mesh) meet, on the
+ * kernel's K1 solver and its tolerance; `null` when the solver has no
+ * answer (a trim whose host is gone, an evaluator still loading, two
+ * curves no two resolutions agree on).
+ * @internal
+ */
+export function intersectEdgePair(mesh: HalfEdgeMesh, a: HalfEdge, b: HalfEdge): EdgeIntersection | null {
+    const oa = originOf(a), ob = originOf(b);
+    if (!oa || !ob) return null;
+    const res = intersectCurves(
+        { curve: a.curve, start: oa, end: a.vertex.position },
+        { curve: b.curve, start: ob, end: b.vertex.position },
+        { hostOf: (id) => mesh.faces.get(id) ?? null },
+    );
+    if (res.kind !== 'ok') return null;
+    const crossings = res.crossings.map((c) => ({
+        point: tuple(c.point), tA: edgeParam(a, c.tA, c.point), tB: edgeParam(b, c.tB, c.point), tangent: c.tangent,
+    })).sort((x, y) => x.tA - y.tA);
+    const overlaps = res.overlaps.map((o) => {
+        const a0 = edgeParam(a, o.a[0], o.points[0]), a1 = edgeParam(a, o.a[1], o.points[1]);
+        const b0 = edgeParam(b, o.b[0], o.points[0]), b1 = edgeParam(b, o.b[1], o.points[1]);
+        return a0 <= a1
+            ? { tA: [a0, a1] as [number, number], tB: [b0, b1] as [number, number] }
+            : { tA: [a1, a0] as [number, number], tB: [b1, b0] as [number, number] };
+    }).sort((x, y) => x.tA[0] - y.tA[0]);
+    return { crossings, overlaps };
+}
+
+/**
+ * Where the edge `h` meets `face`'s surface, on the kernel's K2 solver;
+ * `null` for an edge that is a curve on a surface (K2 reads only curves
+ * with their own definition) or a face the solver cannot read.
+ * @internal
+ */
+export function intersectEdgeWithFace(mesh: HalfEdgeMesh, h: HalfEdge, face: Face): EdgeFaceIntersection | null {
+    const input = curveInputOfHalfEdge(h);
+    if (!input) return null;
+    const res = intersectCurveFace(input, face, { faces: mesh.faces });
+    if (res.kind !== 'intersection') return null;
+    const points = res.points.map((p) => ({
+        point: tuple(p.point), t: edgeParam(h, p.t, p.point), tangent: p.tangent, inside: p.inside,
+    })).sort((x, y) => x.t - y.t);
+    // K2 reads only lines and curves with their own definition: their way is known.
+    const origin = originOf(h);
+    const forward = h.curve.type === 'line' || !origin || walksForward(h, origin);
+    const overlaps = res.overlaps.map((o) => ({
+        t: (forward ? [o.t0, o.t1] : [1 - o.t1, 1 - o.t0]) as [number, number], inside: o.inside,
+    })).sort((x, y) => x.t[0] - y.t[0]);
+    return { points, overlaps };
+}
+
+/**
+ * The definition of the surface a face's model reads (`faceModel`):
+ * `front` is the face's front-side normal (its outline's), to orient a
+ * plane's.
+ * @internal
+ */
+export function surfaceDefOf(face: Face, model: FaceModel, flat: boolean, front: Vector3 | null): SurfaceDef {
+    const other: SurfaceDef = { kind: 'other', surface: face.surface?.kind ?? 'planar' };
+    if (model.plane && (flat || model.space === 'plane')) {
+        const f = model.plane;
+        const n = f.n.clone();
+        if (front && front.lengthSq() > 0 && n.dot(front) < 0) n.negate();
+        return { kind: 'plane', origin: tuple(f.origin), normal: tuple(n), uAxis: tuple(f.e1), vAxis: tuple(f.e2) };
+    }
+    if (model.railValue) {
+        const c = circularRailPair(model.railValue);
+        if (c) return circularDef(c);
+        const railA = defOfCurve(model.railValue.railA, true, () => null);
+        const railB = defOfCurve(model.railValue.railB, true, () => null);
+        return railA && railB ? { kind: 'ruled', railA, railB } : other;
+    }
+    if (model.grid) {
+        const surf = model.gridSurf ?? model.surf;
+        const st = surf ? sphereTorusOf(surf, model.grid) : null;
+        if (st?.kind === 'sphere') return { kind: 'sphere', center: tuple(st.center), radius: st.radius };
+        if (st?.kind === 'torus') {
+            return { kind: 'torus', center: tuple(st.center), axis: tuple(st.axis), majorRadius: st.ring, minorRadius: st.radius };
+        }
+        return nurbsDef(model.grid) ?? other;
+    }
+    return other;
+}
+
+function circularDef(c: NonNullable<ReturnType<typeof circularRailPair>>): SurfaceDef {
+    const o = new Vector3(c.ox, c.oy, c.oz);
+    const n = new Vector3(c.nx, c.ny, c.nz);
+    const dr = c.rB - c.rA, dz = c.zB - c.zA;
+    // Radii equal to rounding: a cylinder (`RailPairCircular`'s own band).
+    if (Math.abs(dr) <= CIRCULAR_MATCH * (c.rA + c.rB + Math.abs(dz))) {
+        return { kind: 'cylinder', origin: tuple(o), axis: tuple(n), radius: (c.rA + c.rB) / 2 };
+    }
+    // r(z) = rA + (z − zA)·dr/dz is 0 at the apex; the cone opens toward growing r.
+    const zApex = c.zA - c.rA * dz / dr;
+    const apex = o.clone().addScaledVector(n, zApex);
+    const axis = Math.sign(dr * dz) < 0 ? n.clone().negate() : n.clone();
+    return { kind: 'cone', apex: tuple(apex), axis: tuple(axis), halfAngle: Math.atan2(Math.abs(dr), Math.abs(dz)) };
+}
+
+function nurbsDef(g: GridSurfaceValue): SurfaceDef | null {
+    if (g.kind === 'rational-bezier-bicubic-patch') {
+        return {
+            kind: 'nurbs', degreeU: 3, degreeV: 3, countU: 4, countV: 4,
+            controls: g.controls.map(tuple), weights: [...g.weights],
+            knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
+        };
+    }
+    if (g.kind === 'nurbs-surface-bicubic' || g.kind === 'nurbs-surface') {
+        const s = g.surface;
+        return {
+            kind: 'nurbs', degreeU: s.degreeU, degreeV: s.degreeV, countU: s.countU, countV: s.countV,
+            controls: s.controls.map(tuple), weights: [...s.weights], knotsU: [...s.knotsU], knotsV: [...s.knotsV],
+        };
+    }
+    return null;
+}

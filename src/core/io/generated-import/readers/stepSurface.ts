@@ -1,0 +1,288 @@
+/**
+ * ADR-131 S2 — STEP's surfaces of revolution (`CYLINDRICAL_SURFACE`,
+ * `CONICAL_SURFACE`, `SPHERICAL_SURFACE`, `TOROIDAL_SURFACE`) and its
+ * conic arcs, each as its exact rational NURBS form (D3).
+ *
+ * Each surface is a meridian turned about its frame's `z`: a line
+ * (cylinder, cone) or a circle (sphere, torus) in the `(ρ, z)` half
+ * plane. Its STEP parameters are the turn's angle `θ` and the meridian's
+ * own `m` (the height for a line, the angle for a circle), so a face's
+ * NURBS form is built over the face's own extent in them: `u` runs the
+ * rational quadratic arcs of `θ` and `v` the meridian, `S_u × S_v` the
+ * STEP surface's own normal. The map from `θ` (or a circle's `m`) to the
+ * arc's parameter is not affine: {@link arcParam} inverts it.
+ * @internal
+ */
+import type { ImportNurbsCurve } from '../importNurbs';
+import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
+import type { StepEntity } from '../../StepFile';
+import { StepUnsupported, vec, type Frame, type StepGeometry } from './stepGeometry';
+import { UNIT_ZERO } from '../../../math/tolerances/basis';
+import { STEP_SPHERE_POLE_NEAR_REL, STEP_TRIM_SAMPLES } from '../../../math/tolerances/io';
+
+const QUARTER = Math.PI / 2;
+const TWO_PI = 2 * Math.PI;
+
+/**
+ * Rational quadratic arcs of the unit circle from angle `a0` through
+ * `span` (at most 2π), each at most a quarter turn; the parameter runs
+ * 0 to `n`, one per arc.
+ * @internal
+ */
+export interface Arc { a0: number; span: number; n: number; delta: number }
+
+/** @internal */
+export function arcOf(a0: number, span: number): Arc {
+    // A hair over a quarter's multiple, from rounding, is not another arc.
+    const n = Math.max(1, Math.ceil(span / QUARTER - UNIT_ZERO));
+    return { a0, span, n, delta: span / n };
+}
+
+/**
+ * The arcs' controls on the unit circle, their weights and knots. A full turn's last control is its first, exactly.
+ * @internal
+ */
+export function arcNet(arc: Arc): { pts: [number, number][]; weights: number[]; knots: number[] } {
+    const pts: [number, number][] = [];
+    const weights: number[] = [];
+    const h = arc.delta / 2, c = Math.cos(h);
+    for (let k = 0; k < arc.n; k++) {
+        const a = arc.a0 + k * arc.delta;
+        pts.push([Math.cos(a), Math.sin(a)]);
+        weights.push(1);
+        pts.push([Math.cos(a + h) / c, Math.sin(a + h) / c]);
+        weights.push(c);
+    }
+    const end = arc.a0 + arc.span;
+    pts.push(arc.span >= TWO_PI ? [pts[0][0], pts[0][1]] : [Math.cos(end), Math.sin(end)]);
+    weights.push(1);
+    const knots = [0, 0, 0];
+    for (let k = 1; k < arc.n; k++) knots.push(k, k);
+    knots.push(arc.n, arc.n, arc.n);
+    return { pts, weights, knots };
+}
+
+/** The angle, from the arc's start, of a point at `s ∈ [0, 1]` along one of its quarter arcs. */
+function localAngle(arc: Arc, s: number): number {
+    const h = arc.delta / 2, c = Math.cos(h);
+    const b0 = (1 - s) * (1 - s), b1 = 2 * s * (1 - s) * c, b2 = s * s;
+    // Controls (1, 0), (1, tan h), (cos δ, sin δ) with weights 1, c, 1: the homogeneous sum (b1 carries c).
+    const x = b0 + b1 + b2 * Math.cos(arc.delta);
+    const y = b1 * Math.tan(h) + b2 * Math.sin(arc.delta);
+    return Math.atan2(y, x);
+}
+
+/**
+ * The angle at arc parameter `u` (0 to `n`).
+ * @internal
+ */
+export function arcAngle(arc: Arc, u: number): number {
+    const k = Math.min(arc.n - 1, Math.max(0, Math.floor(u)));
+    return arc.a0 + k * arc.delta + localAngle(arc, Math.min(1, Math.max(0, u - k)));
+}
+
+/**
+ * The arc parameter (0 to `n`) of angle `phi` (in `[a0, a0 + span]`, clamped).
+ * @internal
+ */
+export function arcParam(arc: Arc, phi: number): number {
+    const rel = Math.min(arc.span, Math.max(0, phi - arc.a0));
+    const k = Math.min(arc.n - 1, Math.floor(rel / arc.delta));
+    const psi = rel - k * arc.delta;
+    if (psi <= 0) return k;
+    if (psi >= arc.delta) return k + 1;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 64; i++) {
+        const m = (lo + hi) / 2;
+        if (localAngle(arc, m) < psi) lo = m; else hi = m;
+    }
+    return k + (lo + hi) / 2;
+}
+
+/**
+ * A conic arc (a circle when `a = b`) in a frame's x–y plane, from angle
+ * `t0` counter-clockwise through `span`, as its exact rational quadratic.
+ * @internal
+ */
+export function conicArc(f: Frame, a: number, b: number, t0: number, span: number): ImportNurbsCurve {
+    const net = arcNet(arcOf(t0, span));
+    const controls = net.pts.map(([x, y]) => vec.add(vec.add(f.o, vec.mul(f.x, a * x)), vec.mul(f.y, b * y)));
+    return { degree: 2, knots: net.knots, controls, weights: net.weights };
+}
+
+/** The meridian in the `(ρ, z)` half plane: a line `ρ = r0 + slope·z` (`m = z`), or a circle about `(rc, 0)` of radius `a` (`m` its angle). */
+type Meridian = { kind: 'line'; r0: number; slope: number } | { kind: 'circle'; rc: number; a: number };
+
+/**
+ * A surface of revolution about its frame's `z`, by its STEP parameters.
+ * @internal
+ */
+export class RevolvedSurface {
+    readonly type: string;
+    readonly frame: Frame;
+    readonly meridian: Meridian;
+    constructor(type: string, frame: Frame, meridian: Meridian) {
+        this.type = type;
+        this.frame = frame;
+        this.meridian = meridian;
+    }
+
+    /** Whether `m` turns all the way round (a torus's tube). */
+    get periodicM(): boolean {
+        return this.meridian.kind === 'circle' && this.meridian.rc > 0;
+    }
+
+    /** The radius at which `m` moves a point: for the turn's tolerance. */
+    get meridianScale(): number {
+        return this.meridian.kind === 'line' ? Math.hypot(1, this.meridian.slope) : this.meridian.a;
+    }
+
+    /** A point's `θ` (in (−π, π]), its distance `ρ` from the axis, and its `m` (its nearest point's on the meridian). */
+    local(p: Vec3): { theta: number; rho: number; m: number } {
+        const d = vec.sub(p, this.frame.o);
+        const x = vec.dot(d, this.frame.x), y = vec.dot(d, this.frame.y), z = vec.dot(d, this.frame.z);
+        const rho = Math.hypot(x, y);
+        const md = this.meridian;
+        // The foot of the point on the meridian: a point off a cone by `d` read at its own `z` would be `d·√(1 + slope²)` off it.
+        const m = md.kind === 'line' ? (z + md.slope * (rho - md.r0)) / (1 + md.slope * md.slope) : Math.atan2(z, rho - md.rc);
+        return { theta: Math.atan2(y, x), rho, m };
+    }
+
+    /** `(ρ, z)` at `m`. */
+    meridianAt(m: number): [number, number] {
+        const md = this.meridian;
+        return md.kind === 'line' ? [md.r0 + md.slope * m, m] : [md.rc + md.a * Math.cos(m), md.a * Math.sin(m)];
+    }
+
+    /**
+     * `[m0, m1]` ended at a cone's apex where either end is within `band`
+     * of it: past its apex a cone's form turns inside out, with its pole
+     * inside the patch, and the kernel reads a pole only on a side of it
+     * (ABC 00063008, 00063704). Unchanged for any other surface.
+     */
+    toApex(m0: number, m1: number, band: number): [number, number] {
+        const md = this.meridian;
+        if (md.kind !== 'line' || md.slope === 0) return [m0, m1];
+        const apex = -md.r0 / md.slope;
+        return Math.abs(apex - m0) <= band ? [apex, m1] : Math.abs(apex - m1) <= band ? [m0, apex] : [m0, m1];
+    }
+
+    /** The surface's point at its own parameters. */
+    point(theta: number, m: number): Vec3 {
+        const [rho, z] = this.meridianAt(m);
+        const f = this.frame;
+        return vec.add(vec.add(vec.add(f.o, vec.mul(f.x, rho * Math.cos(theta))), vec.mul(f.y, rho * Math.sin(theta))), vec.mul(f.z, z));
+    }
+
+    /**
+     * The NURBS form over `θ ∈ u` and `m ∈ [m0, m1]` (a circle's as an
+     * arc, `vArc`): degree 2 in `u`, 1 or 2 in `v`. A meridian control
+     * within `poleTol` of the axis is put on it, so a pole's row of
+     * controls is one point exactly.
+     */
+    nurbs(u: Arc, m0: number, m1: number, vArc: Arc | null, poleTol: number): ImportNurbsSurface {
+        const U = arcNet(u);
+        let mer: { rho: number; z: number; w: number }[];
+        let knotsV: number[];
+        if (this.meridian.kind === 'line') {
+            mer = [m0, m1].map((m) => { const [rho, z] = this.meridianAt(m); return { rho, z, w: 1 }; });
+            knotsV = [m0, m0, m1, m1];
+        } else {
+            const md = this.meridian;
+            const net = arcNet(vArc!);
+            mer = net.pts.map(([c, s], j) => ({ rho: md.rc + md.a * c, z: md.a * s, w: net.weights[j] }));
+            knotsV = net.knots;
+        }
+        for (const q of mer) if (Math.abs(q.rho) <= poleTol) q.rho = 0;
+        const f = this.frame;
+        const controls: Vec3[] = [];
+        const weights: number[] = [];
+        for (let i = 0; i < U.pts.length; i++) {
+            for (const q of mer) {
+                const [cx, cy] = U.pts[i];
+                controls.push(q.rho === 0
+                    ? vec.add(f.o, vec.mul(f.z, q.z))
+                    : vec.add(vec.add(vec.add(f.o, vec.mul(f.x, q.rho * cx)), vec.mul(f.y, q.rho * cy)), vec.mul(f.z, q.z)));
+                weights.push(U.weights[i] * q.w);
+            }
+        }
+        return { degreeU: 2, degreeV: this.meridian.kind === 'line' ? 1 : 2, countU: U.pts.length, countV: mer.length, controls, weights, knotsU: U.knots, knotsV };
+    }
+}
+
+/**
+ * A `CYLINDRICAL_SURFACE`, `CONICAL_SURFACE`, `SPHERICAL_SURFACE` or `TOROIDAL_SURFACE`, or `null` for another surface.
+ * @internal
+ */
+export function revolvedSurface(g: StepGeometry, e: StepEntity, radiansPer: number): RevolvedSurface | null {
+    const len = (k: number) => g.num(e.args[k]) * g.scale;
+    switch (e.type) {
+        case 'CYLINDRICAL_SURFACE':
+            return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'line', r0: len(2), slope: 0 });
+        case 'CONICAL_SURFACE': {
+            const angle = g.num(e.args[3]) * radiansPer;
+            if (!(Math.abs(angle) < QUARTER)) throw new StepUnsupported(e.type, `a semi-angle of ${angle} rad`);
+            return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'line', r0: len(2), slope: Math.tan(angle) });
+        }
+        case 'SPHERICAL_SURFACE':
+            return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'circle', rc: 0, a: len(2) });
+        case 'TOROIDAL_SURFACE': {
+            const R = len(2), r = len(3);
+            // A spindle torus (its tube crossing its axis, R < r) is read as any: its faces lie where the tube's
+            // circle is on the axis's near side; only one with no ring at all is not a torus.
+            if (!(R > 0)) throw new StepUnsupported(e.type, 'a torus with no ring radius');
+            return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'circle', rc: R, a: r });
+        }
+        default:
+            return null;
+    }
+}
+
+/**
+ * A sphere's face that comes near a pole of the file's frame without
+ * reaching it (NIST FTC 07's fillet corners lie 2 µm in from one, inside a
+ * loose file tolerance), from points along its loops: the sphere taken
+ * about an axis square to the face's middle direction instead, so its
+ * poles are a quarter turn from the face's middle. The same surface; left
+ * as it is when a point is at a pole (within `seen`) or the face reaches
+ * 75° from its middle.
+ * @internal
+ */
+export function sphereAwayFromPoles(s: RevolvedSurface, points: readonly Vec3[], poleTol: number, seen: number): RevolvedSurface {
+    const rhos = points.map((p) => s.local(p).rho);
+    if (!rhos.some((r) => r <= Math.max(poleTol, STEP_SPHERE_POLE_NEAR_REL * s.meridianScale)) || rhos.some((r) => r <= seen)) return s;
+    const dirs = points.map((p) => vec.unit(vec.sub(p, s.frame.o)));
+    const mid = vec.unit(dirs.reduce((a, d) => vec.add(a, d), [0, 0, 0] as Vec3));
+    // Well within a quarter turn (75°), so the poles are clear of it.
+    if (!dirs.every((d) => vec.dot(d, mid) > 0.25)) return s;
+    // z square to the middle, x along it: the face about θ = 0 on the equator, the seam opposite.
+    const other: Vec3 = Math.abs(mid[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const z = vec.unit(vec.cross(mid, other));
+    return new RevolvedSurface(s.type, { o: s.frame.o, x: mid, y: vec.cross(z, mid), z }, s.meridian);
+}
+
+/**
+ * A sphere's face round a point of it, from points along its rim (a dome
+ * cut by another surface, its top marked by a VERTEX_LOOP): the sphere
+ * taken with that point on its equator (x), its poles square to it where
+ * they are farthest from the rim, so the face lies clear of them and of
+ * the seam opposite the point. `null` when the rim strays past a quarter
+ * turn from the point, or passes within `seen` of every choice of pole.
+ * @internal
+ */
+export function sphereAroundPoint(s: RevolvedSurface, point: Vec3, rim: readonly Vec3[], seen: number): RevolvedSurface | null {
+    const x = vec.unit(vec.sub(point, s.frame.o));
+    const dirs = rim.map((p) => vec.unit(vec.sub(p, s.frame.o)));
+    const r = s.meridianScale;
+    if (!dirs.every((d) => vec.dot(d, x) * r > -seen)) return null;
+    const other: Vec3 = Math.abs(x[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const a = vec.unit(vec.cross(x, other)), b = vec.cross(x, a);
+    let z = a, best = -1;
+    for (let k = 0; k < STEP_TRIM_SAMPLES; k++) {
+        const w = (Math.PI * k) / STEP_TRIM_SAMPLES, c = vec.add(vec.mul(a, Math.cos(w)), vec.mul(b, Math.sin(w)));
+        const clear = Math.min(...dirs.map((d) => 1 - Math.abs(vec.dot(d, c))));
+        if (clear > best) { best = clear; z = c; }
+    }
+    if (Math.sqrt(2 * best) * r <= seen) return null;
+    return new RevolvedSurface(s.type, { o: s.frame.o, x, y: vec.cross(z, x), z }, s.meridian);
+}

@@ -1,0 +1,628 @@
+/**
+ * ADR-118 slice 2 — the solid imprint's curves near an imported edge's
+ * trim tube (ADR-041 2026-10-20): an edge of an imported trimmed face
+ * holds its faces only to its trim tolerance, wider than the weld band,
+ * so two faces' curves with a cutter can meet it apart, or one can run on
+ * along it inside the tube. Before the cuts (`imprintSolids` step 2b) a
+ * run along the edge is cut back (`trimTubeRuns`), ends the tube cannot
+ * tell apart are made one point (`weldEndsInTubes`), and pieces too short
+ * for any on-edge test are dropped (`dropPointPieces`).
+ * @internal
+ */
+import type { Vector3 } from 'three';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { onImprintEdgeInterior, sliceImprintCurve, type ImprintCurve } from './Imprint';
+import { imprintCurvePoint, imprintCurveSamples } from './ImprintCurvePoint';
+import { nearestPointOnArc } from '../math/ArcMath';
+import { nearestPointOnEllipse } from '../math/EllipseMath';
+import { pointOnFreeformEdgeInterior } from './CurvedEdgeOps';
+import { LINE_CURVE } from './EdgeCurve';
+import { FLATNESS_CAP_WELDS, outlineFlatness } from './FaceFlatness';
+import { flatFacePlane } from './ToleranceTighten';
+import { isEffectivelyPlanar } from './RuledSurface';
+import { distanceToRailSurface } from './RailSurfaceDistance';
+
+/**
+ * One half-edge per edge of the mesh.
+ * @internal
+ */
+export function edgesOf(mesh: HalfEdgeMesh): HalfEdge[] {
+    const seen = new Set<string>();
+    const out: HalfEdge[] = [];
+    for (const h of mesh.halfEdges.values()) {
+        if (seen.has(h.id)) continue;
+        seen.add(h.id);
+        if (h.twin) seen.add(h.twin.id);
+        out.push(h);
+    }
+    return out;
+}
+
+const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
+
+/**
+ * The tube about an edge: its tolerance (ADR-126 D2), or the larger trim
+ * tolerance of its two halves (an imported trimmed face's, ADR-041
+ * 2026-10-20) where that is wider; `0` for an exact edge. The on-edge tests widen by it; it never grows.
+ * @internal
+ */
+export const tubeOf = (h: HalfEdge): number => Math.max(h.tol ?? 0, h.paramTrim?.tolerance ?? 0, h.twin?.paramTrim?.tolerance ?? 0);
+
+/**
+ * Does the edge of `h` (in `mesh`) hold `p` within `r`, at an end or on its interior?
+ * @internal
+ */
+export function edgeHolds(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3, r: number): boolean {
+    return originOf(h).position.distanceTo(p) <= r || h.vertex.position.distanceTo(p) <= r || onImprintEdgeInterior(mesh, h, p, r);
+}
+
+/** The point of the edge of `h` nearest `p` (its ends included), or `null` where its curve cannot be evaluated. */
+function nearestOnEdge(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3): Vector3 | null {
+    const a = originOf(h).position, b = h.vertex.position;
+    let best = a.distanceTo(p) <= b.distanceTo(p) ? a : b;
+    const take = (q: Vector3) => { if (q.distanceTo(p) < best.distanceTo(p)) best = q; };
+    const c = h.curve;
+    if (c.type === 'line') {
+        const ab = b.clone().sub(a);
+        const t = ab.lengthSq() > 0 ? p.clone().sub(a).dot(ab) / ab.lengthSq() : 0;
+        if (t > 0 && t < 1) take(ab.multiplyScalar(t).add(a));
+    } else if (c.type === 'arc') take(nearestPointOnArc(c, p).point);
+    else if (c.type === 'ellipse') take(nearestPointOnEllipse(c, p).point);
+    else {
+        const hit = pointOnFreeformEdgeInterior(h, p, Infinity, mesh);
+        if (hit === null) return null;
+        if (hit) take(hit.point);
+    }
+    return best;
+}
+
+/** How far `p` is from the edge of `h`. */
+function distanceToEdge(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3): number {
+    return nearestOnEdge(mesh, h, p)?.distanceTo(p) ?? Math.min(originOf(h).position.distanceTo(p), h.vertex.position.distanceTo(p));
+}
+
+/** An edge with a trim tube, its reach (band plus tube) and its box padded by the reach. */
+type Tubed = { mesh: HalfEdgeMesh; h: HalfEdge; reach: number; lo: Vector3; hi: Vector3; unflat: number };
+
+/** The edges of `meshes` with a tube (`tubeOf`), one half-edge each, and the widest reach. */
+function tubedEdges(meshes: readonly HalfEdgeMesh[], tol: number): { tubed: Tubed[]; widest: number } {
+    const tubed: Tubed[] = [];
+    let widest = 0;
+    for (const mesh of meshes) {
+        const flat = new Map<Face, number>();
+        const flatnessOf = (f: Face | null): number => {
+            if (f && !flat.has(f)) flat.set(f, outlineFlatness(mesh, f, tol));
+            return f ? flat.get(f)! : 0;
+        };
+        for (const h of edgesOf(mesh)) {
+            // An imported flat face no flatter than this (ABC 0007 00070288: a
+            // floor with a corner 1e-7 off its plane) is met by a cut whose end
+            // lies as far off its edges: the edge holds a tube that wide.
+            // Each end of a cut is solved on one face's plane, so two ends
+            // meeting at the edge between two such faces (a floor and a
+            // chamfer) stand apart by up to both faces' unflatness, twice
+            // over where the cut crosses the edge at a slant.
+            const unflat = flatnessOf(h.face) + flatnessOf(h.twin?.face ?? null);
+            const tube = Math.max(tubeOf(h), unflat > tol ? Math.min(FLATNESS_CAP_WELDS * tol, 2 * unflat) : 0);
+            if (!(tube > 0) || !h.twin) continue;
+            const reach = tol + tube;
+            const pts = sampleHalfEdgeUniform(h, 9, mesh);
+            const lo = pts[0].clone(), hi = pts[0].clone();
+            for (const q of pts) { lo.min(q); hi.max(q); }
+            // The samples' box, padded by the reach and the chords' sag.
+            const pad = reach + 0.25 * lo.distanceTo(hi) / 8;
+            lo.subScalar(pad); hi.addScalar(pad);
+            tubed.push({ mesh, h, reach, lo, hi, unflat: unflat > tol ? Math.min(FLATNESS_CAP_WELDS * tol, unflat) : 0 });
+            widest = Math.max(widest, reach);
+        }
+    }
+    return { tubed, widest };
+}
+
+const inBox = (e: Tubed, p: Vector3): boolean =>
+    p.x >= e.lo.x && p.x <= e.hi.x && p.y >= e.lo.y && p.y <= e.hi.y && p.z >= e.lo.z && p.z <= e.hi.z;
+
+/** Samples of a run tested against a tube. */
+/** Curves charted on two surfaces, whose ends are re-solved onto the vertices they join. */
+const CHARTED: ReadonlySet<string> = new Set(['patch-intersection', 'surface-intersection']);
+/** Conic pieces: dropped under a cover only when the cover is the other operand's own edge ({@link dropCoveredPieces}). */
+const CONIC: ReadonlySet<string> = new Set(['arc', 'ellipse']);
+const TUBE_RUN_SAMPLES = 9;
+
+/** Halvings that place a point on a piece by its distance from the piece's end. */
+const TUBE_RUN_HALVINGS = 60;
+
+/**
+ * Cut off a piece's run past another curve's end, along a tolerant edge
+ * inside its tube. Two faces' curves with a cutter end on the imported
+ * edge between the faces, each solved on its own surface; where the
+ * cutter meets the edge at a glancing angle, one curve's end lies on the
+ * other curve short of that curve's own end, which runs on along the edge
+ * inside its tube (NIST FTC 10 AP242-e2: 5.3e-7 on, in tubes of 3.3e-7 and
+ * 4.8e-7 at a band of 1.9e-7, the cutter's plane 18 degrees off the
+ * edge). Cut in as they were, the run was a second edge beside the
+ * imported edge's piece between the two ends, with a sliver between them,
+ * and that piece, lying on the cutter within its tube, was a seam with no
+ * partner (`unpartnered`).
+ *
+ * Where a piece's end is free (no other piece ends there) and lies in the
+ * tube of an edge of a face the piece is listed on, and another piece's
+ * end, also in that tube, lies on the piece within the band with every
+ * point of the run from there to the free end in the tube, the piece is
+ * cut back to that end, as long as what is kept leaves the tube. The
+ * piece is changed in place, so both operands' lists see it. Returns how
+ * many runs went.
+ * @internal
+ */
+export function trimTubeRuns(
+    a: HalfEdgeMesh, b: HalfEdgeMesh, lists: ReadonlyArray<Map<Face, ImprintCurve[]>>, tol: number,
+): number {
+    const { tubed } = tubedEdges([a, b], tol);
+    if (tubed.length === 0) return 0;
+    const facesOf = new Map<ImprintCurve, Set<Face>>();
+    for (const m of lists) {
+        for (const [f, list] of m) {
+            for (const ic of list) {
+                const fs = facesOf.get(ic);
+                if (fs) fs.add(f); else facesOf.set(ic, new Set([f]));
+            }
+        }
+    }
+    const open = [...facesOf.keys()].filter((ic) => !ic.reseat && !(ic.curve.type !== 'line' && ic.start.distanceTo(ic.end) <= tol));
+    const free = (ic: ImprintCurve, p: Vector3): boolean =>
+        !open.some((o) => o !== ic && (o.start.distanceTo(p) <= tol || o.end.distanceTo(p) <= tol));
+    const holds = (e: Tubed, p: Vector3): boolean => inBox(e, p) && edgeHolds(e.mesh, e.h, p, e.reach);
+    let trimmed = 0;
+    for (const ic of open) {
+        const own = facesOf.get(ic)!;
+        for (const atStart of [true, false]) {
+            const end = atStart ? ic.start : ic.end;
+            if (!free(ic, end)) continue;
+            const held = tubed.filter((e) => (own.has(e.h.face!) || own.has(e.h.twin!.face!)) && holds(e, end));
+            if (held.length === 0) continue;
+            const others = open.flatMap((o) => (o === ic ? [] : [o.start, o.end]))
+                .filter((p) => p.distanceTo(end) > tol && held.some((e) => holds(e, p)));
+            const at = imprintCurvePoint(ic, held[0].mesh);
+            if (!at) continue;
+            const point = (t: number): Vector3 => (t === 0 ? ic.start : t === 1 ? ic.end : at(t));
+            let cut: { t: number; p: Vector3 } | null = null;
+            for (const p of others) {
+                const d = p.distanceTo(end);
+                // The parameter `d` from the free end, by halving (the run
+                // leaves its end steadily: it is a few bands long).
+                let lo = atStart ? 0 : 1, hi = atStart ? 1 : 0;
+                if (point(hi).distanceTo(end) <= d) continue;
+                for (let k = 0; k < TUBE_RUN_HALVINGS; k++) {
+                    const mid = 0.5 * (lo + hi);
+                    if (point(mid).distanceTo(end) < d) lo = mid; else hi = mid;
+                }
+                const t = 0.5 * (lo + hi);
+                if (point(t).distanceTo(p) > tol || !(t > 0 && t < 1)) continue;
+                if (cut && (atStart ? t >= cut.t : t <= cut.t)) continue;
+                const run = imprintCurveSamples(ic, held[0].mesh, TUBE_RUN_SAMPLES, atStart ? 0 : t, atStart ? t : 1);
+                if (run && held.some((e) => run.every((r) => edgeHolds(e.mesh, e.h, r, e.reach)))) cut = { t, p };
+            }
+            if (!cut) continue;
+            const [t0, t1] = atStart ? [cut.t, 1] : [0, cut.t];
+            // What is kept must leave the tube: a curve lying along the edge
+            // the whole way (a cutter's face through the edge, NIST FTC 08
+            // RC push) has no run off it to cut back, and would be cut to
+            // a point.
+            const kept = imprintCurveSamples(ic, held[0].mesh, TUBE_RUN_SAMPLES, t0, t1);
+            if (!kept || held.some((e) => kept.every((r) => edgeHolds(e.mesh, e.h, r, e.reach)))) continue;
+            const [p0, p1] = atStart ? [cut.p, ic.end] : [ic.start, cut.p];
+            const piece = sliceImprintCurve(ic, t0, t1, p0, p1, held[0].mesh);
+            if (!piece) continue;
+            ic.curve = piece.curve;
+            ic.start = piece.start;
+            ic.end = piece.end;
+            trimmed++;
+        }
+    }
+    return trimmed;
+}
+
+/**
+ * Make one point of the ends of curves that a tolerant edge cannot tell
+ * apart. Where two curves end on the same edge of an imported trimmed face
+ * (its trim tolerance, `tubeOf`, wider than the weld band), each was
+ * solved on its own surface: a plane's line meets the edge's curve, and a
+ * patch's intersection curve meets the patch's own trim, up to the tube
+ * apart (NIST CTC 02: 1.4e-6 apart in a tube of 1.8e-6, at a band of
+ * 1.2e-6). Cut as they are, the edge is split twice and a piece shorter
+ * than two bands lies between the splits, a seam on one operand and a
+ * wire on the other: the seams cannot be paired (`unpartnered`).
+ *
+ * Ends within the band of each other are welded too: the imprint would
+ * end both at the first vertex it made, and a curved curve then misses
+ * its vertex by up to the band (CTC 02: a patch-intersection 2.9e-7 off,
+ * validator rule 28).
+ *
+ * The ends within `tol + tube` of each other, both held by that edge, are
+ * grouped (transitively, in the order the pieces were found: mesh order).
+ * A group's lines take its first curved end (a curved curve's end is fixed
+ * by its chart, a line's moves exactly), or, among lines alone, the end
+ * nearest the edge; only where that end lies on the edge within the band,
+ * so the operand that has the edge can end the lines on it. Pieces are
+ * shared between `onA` and `onB`, so both operands see the same ends.
+ * Returns the pieces whose ends moved.
+ * @internal
+ */
+export function weldEndsInTubes(
+    a: HalfEdgeMesh, b: HalfEdgeMesh, lists: ReadonlyArray<Map<Face, ImprintCurve[]>>, tol: number,
+): Set<ImprintCurve> {
+    const pieces: ImprintCurve[] = [];
+    const seen = new Set<ImprintCurve>();
+    for (const m of lists) for (const list of m.values()) for (const ic of list) if (!seen.has(ic)) { seen.add(ic); pieces.push(ic); }
+    const snapped = linesOntoCurvedEnds(pieces, tol);
+    const { tubed, widest } = tubedEdges([a, b], tol);
+    if (tubed.length === 0) return snapped;
+    type End = { ic: ImprintCurve; at: 'start' | 'end' };
+    const ends: End[] = [];
+    for (const ic of pieces) {
+        if (ic.reseat || (ic.curve.type !== 'line' && ic.start.distanceTo(ic.end) <= tol)) continue;
+        ends.push({ ic, at: 'start' }, { ic, at: 'end' });
+    }
+    const parent = ends.map((_, i) => i);
+    const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+    const holders = (p: Vector3): Tubed[] => tubed.filter((e) => inBox(e, p) && edgeHolds(e.mesh, e.h, p, e.reach));
+    const held = new Map<number, Tubed[]>();
+    const holdersOf = (i: number): Tubed[] => {
+        let hs = held.get(i);
+        if (!hs) { hs = holders(ends[i].ic[ends[i].at]); held.set(i, hs); }
+        return hs;
+    };
+    let joined = false;
+    const near = endsWithin(ends.map((e) => e.ic[e.at]), widest);
+    for (let i = 0; i < ends.length; i++) {
+        const p = ends[i].ic[ends[i].at];
+        for (const j of near(i)) {
+            const d = p.distanceTo(ends[j].ic[ends[j].at]);
+            if (d === 0 || d > widest) continue;
+            const hj = holdersOf(j);
+            if (hj.length === 0) continue;
+            if (!holdersOf(i).some((e) => hj.includes(e) && d <= e.reach)) continue;
+            parent[find(j)] = find(i);
+            joined = true;
+        }
+    }
+    if (!joined) return snapped;
+    const groups = new Map<number, number[]>();
+    for (let i = 0; i < ends.length; i++) {
+        const r = find(i);
+        const g = groups.get(r);
+        if (g) g.push(i); else groups.set(r, [i]);
+    }
+    const touched = new Set<ImprintCurve>();
+    for (const g of groups.values()) {
+        if (g.length < 2) continue;
+        // Charted ends only (no line, no conic): each was solved on one face's surface at an
+        // unflat edge (ABC 0007 00070288: a floor's cut 4e-8 below the wall's); the one nearest
+        // the edge stays and the others come to it, the miss their vertex's tolerance.
+        const charted = g.every((i) => CHARTED.has(ends[i].ic.curve.type));
+        let keep = g.find((i) => ends[i].ic.curve.type !== 'line') ?? g[0];
+        if (ends[keep].ic.curve.type === 'line' || charted) {
+            let best = Infinity;
+            for (const i of g) {
+                const p = ends[i].ic[ends[i].at];
+                const d = Math.min(...holdersOf(i).map((e) => distanceToEdge(e.mesh, e.h, p)));
+                if (d < best) { best = d; keep = i; }
+            }
+        }
+        const p0 = ends[keep].ic[ends[keep].at];
+        // An end solved on an unflat face's plane stands off the edge by up to its unflatness.
+        if (Math.min(...holdersOf(keep).map((e) => distanceToEdge(e.mesh, e.h, p0) - e.unflat)) > tol) continue;
+        const to = ends[keep].ic[ends[keep].at].clone();
+        for (const i of g) {
+            const e = ends[i];
+            if (e.ic[e.at].distanceTo(to) === 0) continue;
+            // A charted end comes only as far as the faces' unflatness: a recorded tube's wider gap is bridged (`bridgeTubeGaps`).
+            if (e.ic.curve.type !== 'line' && !(charted && e.ic[e.at].distanceTo(to) <= tol + Math.max(0, ...holdersOf(i).map((x) => x.unflat)))) continue;
+            e.ic[e.at] = to.clone();
+            touched.add(e.ic);
+        }
+    }
+    for (const ic of snapped) touched.add(ic);
+    return touched;
+}
+
+/**
+ * A line's end within the weld band of a curved piece's end, made that
+ * end (ABC 00064735: a host's notch face 4e-8 off flat met the cutter's top
+ * along a line whose end the solve put 6e-9 off the corner, where an arc
+ * from the host's round ends exactly; welded at the line's end, the arc
+ * missed its vertex by 6e-9, past its own band of 1e-11). A curved
+ * curve's end is fixed by its chart, a line's moves exactly. Returns the
+ * lines moved.
+ */
+function linesOntoCurvedEnds(pieces: readonly ImprintCurve[], tol: number): Set<ImprintCurve> {
+    const moved = new Set<ImprintCurve>();
+    const curvedEnds: Vector3[] = [];
+    for (const ic of pieces) if (ic.curve.type !== 'line' && !ic.reseat) curvedEnds.push(ic.start, ic.end);
+    if (curvedEnds.length === 0) return moved;
+    for (const ic of pieces) {
+        if (ic.curve.type !== 'line' || ic.reseat) continue;
+        for (const at of ['start', 'end'] as const) {
+            const p = ic[at];
+            let best: Vector3 | null = null;
+            for (const q of curvedEnds) {
+                const d = q.distanceTo(p);
+                if (d > 0 && d <= tol && (!best || d < best.distanceTo(p))) best = q;
+            }
+            if (best) { ic[at] = best.clone(); moved.add(ic); }
+        }
+    }
+    return moved;
+}
+
+/**
+ * Drop the pieces that are points: a curve `weldEndsInTubes` closed up
+ * (`moved`), and a straight piece no longer than two bands that links
+ * nothing. Every on-edge test leaves out a band about each end, so such a
+ * piece could be neither found along a boundary nor paired with its seam
+ * (NIST CTC 02: a cutter's edge clipped to the corner of a coplanar face,
+ * 1.2e-6 long at a band of 1.2e-6, became a wire on the cutter alone).
+ * A short line is kept where it is a link of a cut ({@link linksCut}):
+ * each end meets another piece's end or the face's own loop, and it does
+ * not lie along another piece. Dropped, it would leave the cut open (a
+ * box whose foot is two bands under a cube's top: the foot's corner seam
+ * on the cube's side, 1.5 bands long, joins the cube's top edge to the
+ * foot's edge, and without it the box keeps a loose wire).
+ * `meshes[i]` is the mesh of `lists[i]`'s faces, for reading their loops.
+ * Returns how many went.
+ * @internal
+ */
+export function dropPointPieces(
+    lists: ReadonlyArray<Map<Face, ImprintCurve[]>>, moved: ReadonlySet<ImprintCurve>, tol: number, meshes?: readonly HalfEdgeMesh[],
+): number {
+    const gone = new Set<ImprintCurve>();
+    lists.forEach((m, side) => {
+        for (const [face, list] of m) {
+            for (const ic of list) {
+                if (ic.reseat) continue;
+                const chord = ic.start.distanceTo(ic.end);
+                if (moved.has(ic) && chord <= tol) gone.add(ic);
+                else if (ic.curve.type === 'line' && chord <= 2 * tol && !linksCut(ic, list, face, meshes?.[side], tol)) gone.add(ic);
+            }
+        }
+    });
+    if (gone.size === 0) return 0;
+    for (const m of lists) {
+        for (const [f, list] of m) {
+            const kept = list.filter((ic) => !gone.has(ic));
+            if (kept.length === 0) m.delete(f); else m.set(f, kept);
+        }
+    }
+    return gone.size;
+}
+
+/**
+ * Is the short line `ic` a link of a cut on `face`: each end within `tol`
+ * of another piece's end or of the face's own loop (`mesh` given), and
+ * not lying along another piece (both ends within `tol` of one straight
+ * piece: a stretch of that piece, which cuts it)?
+ */
+function linksCut(ic: ImprintCurve, list: readonly ImprintCurve[], face: Face, mesh: HalfEdgeMesh | undefined, tol: number): boolean {
+    const others = list.filter((x) => x !== ic);
+    if (others.some((x) => x.curve.type === 'line' && [ic.start, ic.end].every((p) => offSegment(p, x.start, x.end) <= tol))) return false;
+    const loop = mesh && face.outerLoop ? loopHalfEdges(mesh, face) : [];
+    const joined = (p: Vector3, q: Vector3): boolean =>
+        // Another piece's end at `p`, not one that is at the other end `q` as well.
+        others.some((x) => [x.start, x.end].some((e) => e.distanceTo(p) <= tol && e.distanceTo(q) > tol))
+        || (!!mesh && loop.some((h) => edgeHolds(mesh, h, p, tol)));
+    return joined(ic.start, ic.end) && joined(ic.end, ic.start);
+}
+
+/** Every loop of `face`, as its half-edges. */
+function loopHalfEdges(mesh: HalfEdgeMesh, face: Face): HalfEdge[] {
+    const out = mesh.getFaceHalfEdges(face, 'outer');
+    for (const l of face.innerLoops ?? []) {
+        for (let h: HalfEdge | null = l; h; h = h.next === l ? null : h.next) out.push(h);
+    }
+    return out;
+}
+
+/** Distance from `p` to the segment `a`–`b`. */
+function offSegment(p: Vector3, a: Vector3, b: Vector3): number {
+    const ab = b.clone().sub(a), len2 = ab.lengthSq();
+    const t = len2 > 0 ? Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / len2)) : 0;
+    return a.clone().addScaledVector(ab, t).distanceTo(p);
+}
+
+/** Points along a bridge tested against the edge's tube and the face's plane. */
+/** Samples of a piece read against another that may cover it, ends included. */
+const COVER_SAMPLES = 9;
+/** Samples of the covering piece's polyline: its chords' sag under a band at these sizes. */
+const COVERING_SAMPLES = 257;
+
+/**
+ * Pieces on one face that another piece of that face runs along end to
+ * end, each sample within `tol` of it: one stretch of the face solved
+ * twice, by two face pairs (ABC 0007 00079447: a ruled wall's section by
+ * a flat face at y = 0.0036, and again by the patch beside it along the
+ * part of their edge the wall crosses). The covered one is dropped; the
+ * covering one cuts the face once. Only a charted piece (a crossing
+ * solved on two surfaces) shorter than its cover: collinear straight
+ * pieces overlapping are a different case, left as they are; a charted
+ * cover only when it is one of `edges`, the other operand's own edge laid
+ * on the face by an overlap (ABC 0007 00078866: two patches' sections of
+ * a wall lying on a third patch's edges, their charts stopping 1.2e-5
+ * short of the corner the edges meet at, kept beside those edges as wires).
+ * A conic piece likewise, under such an edge only (verb fuzz, 2026-11-30:
+ * a box side's section of a cylinder wall from a corner of the box to the
+ * point where its edge touches the wall, under the arc of the box ∩
+ * cylinder's wall the overlap laid there whole).
+ * Read after pieces along a face's own edges are dropped. Returns how
+ * many were dropped.
+ * @internal
+ */
+export function dropCoveredPieces(
+    lists: ReadonlyArray<Map<Face, ImprintCurve[]>>, meshes: readonly HalfEdgeMesh[], tol: number, edges: ReadonlySet<ImprintCurve> = new Set(),
+): number {
+    // A piece goes only where every face that holds it has its cover: on
+    // the other operand it may be that face's only cut there.
+    const holds = new Map<ImprintCurve, number>(), covered = new Map<ImprintCurve, number>();
+    lists.forEach((m, side) => {
+        const mesh = meshes[side];
+        for (const list of m.values()) {
+            for (const x of list) holds.set(x, (holds.get(x) ?? 0) + 1);
+            if (list.length < 2) continue;
+            const lines = new Map<ImprintCurve, Vector3[] | null>();
+            const polyline = (ic: ImprintCurve) => {
+                if (!lines.has(ic)) lines.set(ic, imprintCurveSamples(ic, mesh, ic.curve.type === 'line' ? 2 : COVERING_SAMPLES));
+                return lines.get(ic)!;
+            };
+            for (const x of list) {
+                const conic = CONIC.has(x.curve.type);
+                if (x.reseat || (!CHARTED.has(x.curve.type) && !conic)) continue;
+                const chord = x.start.distanceTo(x.end);
+                for (const y of list) {
+                    if (y === x || y.reseat || ((CHARTED.has(y.curve.type) || conic) && !edges.has(y)) || y.start.distanceTo(y.end) <= chord) continue;
+                    const py = polyline(y);
+                    if (!py || ![x.start, x.end].every((p) => offPolyline(p, py) <= tol)) continue;
+                    const px = imprintCurveSamples(x, mesh, COVER_SAMPLES);
+                    if (px && px.every((p) => offPolyline(p, py) <= tol)) { covered.set(x, (covered.get(x) ?? 0) + 1); break; }
+                }
+            }
+        }
+    });
+    const gone = new Set([...covered].filter(([x, n]) => n === holds.get(x)).map(([x]) => x));
+    if (gone.size === 0) return 0;
+    for (const m of lists) {
+        for (const [f, list] of m) {
+            const kept = list.filter((ic) => !gone.has(ic));
+            if (kept.length === 0) m.delete(f); else m.set(f, kept);
+        }
+    }
+    return gone.size;
+}
+
+/** Distance from `p` to the polyline `pts`. */
+function offPolyline(p: Vector3, pts: readonly Vector3[]): number {
+    let best = Infinity;
+    for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const ab = b.clone().sub(a), len2 = ab.lengthSq();
+        const t = len2 > 0 ? Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / len2)) : 0;
+        best = Math.min(best, a.clone().addScaledVector(ab, t).distanceTo(p));
+    }
+    return best;
+}
+
+const BRIDGE_SAMPLES = 9;
+
+/**
+ * ADR-126 D4 at a tolerant edge the cutter's face meets at a glancing
+ * angle: close the gap between two curves' ends on that face with the
+ * edge's own run. The face's curves with the two faces at a tolerant edge
+ * are each solved on their own surface, and end on the edge up to its
+ * tube apart; at a glancing angle the ends lie further apart along the
+ * edge than the tube is wide, too far to be one point (`weldEndsInTubes`),
+ * and a curved end cannot move. The edge's run between them lies on the
+ * face, so the operand with the edge cuts it as a seam; the face had
+ * nothing there, and the seam had no partner (NIST FTC 10 AP242-e2's box
+ * subtract: the box's side across a patch-to-patch edge of tube 7.4e-7,
+ * the two section curves ending 2.0e-6 apart along it, at a band of
+ * 1.9e-7).
+ *
+ * On a flat or ruled face of either operand, two free ends (no other end of the
+ * face's curves within the band) of different curves, held by one
+ * tolerant edge of the other operand whose two faces carry those curves,
+ * are joined by a line when every point of the line is in the edge's
+ * tube and the edge's run beside it lies on the face within the band.
+ * The line is the face's side of the seam; the seam keeps the edge's own
+ * curve when the operands are joined. Returns how many lines were added.
+ * @internal
+ */
+export function bridgeTubeGaps(
+    a: HalfEdgeMesh, b: HalfEdgeMesh, lists: readonly [Map<Face, ImprintCurve[]>, Map<Face, ImprintCurve[]>], tol: number,
+): number {
+    const { tubed } = tubedEdges([a, b], tol);
+    if (tubed.length === 0) return 0;
+    let added = 0;
+    for (const [side, mesh] of [[0, a], [1, b]] as const) {
+        const own = lists[side], other = lists[1 - side];
+        const otherMesh = mesh === a ? b : a;
+        for (const [face, list] of own) {
+            if (list.length < 2) continue;
+            const offFace = offFaceOf(mesh, face);
+            if (!offFace) continue;
+            type End = { ic: ImprintCurve; p: Vector3 };
+            const ends: End[] = [];
+            for (const ic of list) {
+                if (ic.reseat || ic.start.distanceTo(ic.end) <= tol) continue;
+                ends.push({ ic, p: ic.start }, { ic, p: ic.end });
+            }
+            const free = ends.filter((e) => !ends.some((o) => o !== e && o.p.distanceTo(e.p) <= tol));
+            const used = new Set<End>();
+            for (const e of tubed) {
+                if (e.mesh !== otherMesh) continue;
+                const sides = [e.h.face, e.h.twin!.face].map((f) => (f ? other.get(f) ?? [] : []));
+                const carried = (ic: ImprintCurve) => sides.some((l) => l.includes(ic));
+                const held = free.filter((x) => !used.has(x) && carried(x.ic) && inBox(e, x.p) && edgeHolds(e.mesh, e.h, x.p, e.reach));
+                for (let i = 0; i < held.length; i++) {
+                    for (let j = i + 1; j < held.length; j++) {
+                        const [x, y] = [held[i], held[j]];
+                        if (used.has(x) || used.has(y) || x.ic === y.ic) continue;
+                        let fits = true;
+                        for (let k = 1; k < BRIDGE_SAMPLES - 1 && fits; k++) {
+                            const q = x.p.clone().lerp(y.p, k / (BRIDGE_SAMPLES - 1));
+                            const on = nearestOnEdge(e.mesh, e.h, q);
+                            fits = !!on && on.distanceTo(q) <= e.reach && (offFace(on) ?? Infinity) <= e.reach;
+                        }
+                        if (!fits) continue;
+                        list.push({ curve: LINE_CURVE, start: x.p.clone(), end: y.p.clone() });
+                        used.add(x); used.add(y);
+                        added++;
+                    }
+                }
+            }
+        }
+    }
+    return added;
+}
+
+/**
+ * How far a point lies off a face's surface: its plane for a flat face,
+ * its rails' surface for a ruled or developable one (ABC 0007 00070288: a
+ * ruled cutter wall across a patch-to-floor edge); `null` for any other.
+ */
+function offFaceOf(mesh: HalfEdgeMesh, face: Face): ((p: Vector3) => number | null) | null {
+    if (face.surface.kind === 'planar' || isEffectivelyPlanar(mesh, face)) {
+        const plane = flatFacePlane(mesh, face);
+        return plane ? (p) => Math.abs(p.clone().sub(plane.c).dot(plane.n)) : null;
+    }
+    const k = face.surface.kind;
+    return k === 'ruled' || k === 'developable-bezier' || k === 'host-patch' ? (p) => distanceToRailSurface(mesh, face, p) : null;
+}
+
+/**
+ * For each point `i`, the points `j > i` (ascending) that can lie within
+ * `r` of it: those in the 27 grid cells of side `r` around its own. Every
+ * point within `r` is among them (a superset: the caller still measures),
+ * so the pairs read are the pairs a full `j > i` sweep finds within `r`.
+ * Without a usable `r`, every `j > i`. A plate with thousands of cutter
+ * walls (ABC 00060833) compared every end with every other.
+ */
+function endsWithin(pts: readonly Vector3[], r: number): (i: number) => number[] {
+    const all = (i: number) => { const out: number[] = []; for (let j = i + 1; j < pts.length; j++) out.push(j); return out; };
+    if (!(r > 0) || !Number.isFinite(r)) return all;
+    const cell = (x: number) => Math.floor(x / r);
+    const cells = new Map<string, number[]>();
+    pts.forEach((p, i) => {
+        const k = `${cell(p.x)},${cell(p.y)},${cell(p.z)}`;
+        const c = cells.get(k);
+        if (c) c.push(i); else cells.set(k, [i]);
+    });
+    return (i) => {
+        const p = pts[i];
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return all(i);
+        const cx = cell(p.x), cy = cell(p.y), cz = cell(p.z);
+        const out: number[] = [];
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+            for (const j of cells.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) if (j > i) out.push(j);
+        }
+        return out.sort((a, b) => a - b);
+    };
+}

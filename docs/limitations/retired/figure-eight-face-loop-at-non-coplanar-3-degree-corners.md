@@ -1,0 +1,3 @@
+# figure-eight face loop at non-coplanar 3+ degree corners
+
+**figure-eight face loop at non-coplanar 3+ degree corners** — *retired 2026-05-15 per ADR-053 step 4*. Closed by the face-loop-direction-canonical fan order (`sectorCycleSortAndRelink` replaces the lossy tangent-plane sort at face-bound fans); the legacy tangent-plane sort survives only as the fallback for all-wire fans and transient mid-construction cycle-walk failures. Validator rule 13 (active via the cached `Face.isSimpleCache`) detects any residual occurrence as a defense-in-depth check. Regression suite: `src/core/half-edge/SortEdgesAtVertex.sectorCycle.test.ts` + `src/core/half-edge/MeshValidator.figureEight.test.ts`.

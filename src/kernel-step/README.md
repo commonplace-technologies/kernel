@@ -1,0 +1,42 @@
+# @commonplace-technologies/kernel-step
+
+An interop add-on for `@commonplace-technologies/kernel`, the modeling kernel
+for architecture based on paper surfaces: STEP (ISO 10303-21) reading and
+writing. Experimental in 0.1.
+
+- **Import** places manufactured parts in an architectural model for
+  context: the components an architect buys from a catalog rather than
+  models, such as plumbing fixtures or furniture, modeled in other tools.
+- **Export** sends parts made with the kernel to fabrication, such as
+  cabinet parts to a CNC mill.
+
+Imported cylinders and cones are read as the kernel's own ruled faces. Other
+imported freeform is carried exactly, and edited only where that can be done
+exactly; an edit that cannot is refused with a reason.
+
+```ts
+import { loadKernel } from '@commonplace-technologies/kernel';
+import { readStep, writeStep } from '@commonplace-technologies/kernel-step';
+
+await loadKernel(); // once, before the first read or write
+
+const read = await readStep(bytes); // a Uint8Array
+if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
+
+const body = read.bodies.find((b) => !b.open);
+if (!body) throw new Error('no closed solid in the file');
+// body.mesh is the kernel's HalfEdgeMesh: edit it with the kernel's verbs
+// (meshVerbContext(body.mesh) gives it an undo history).
+
+const { text, summary } = writeStep([{ mesh: body.mesh }], { name: 'part' });
+```
+
+- `readStep` builds exact faces or refuses a body; it does not repair. Bodies
+  come back in meters with their placements, and `ledger` says what the file
+  held that was not carried over. The file's own validation properties
+  (volume, area, centroid), where present, are checked against what was
+  built.
+- `writeStep` writes each face on its own surface. `summary` counts the faces
+  and edges written exact, fitted and skipped.
+
+`@commonplace-technologies/kernel` and `three` are peer dependencies.

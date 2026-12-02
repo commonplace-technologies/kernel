@@ -1,0 +1,511 @@
+/**
+ * The verb runner's kernel half (plan 132 step 3b): a verb's result and
+ * error types, and {@link runVerb}, which loads the verb's chunks, runs
+ * its body as one step through a {@link CommandExecutor} (so the W13
+ * gate checks it), runs the imprint-on-commit post-step, and reports the
+ * ids it made and removed. It knows one mesh and an executor, nothing of
+ * the document: the scene half (host code, the active Context and
+ * its path) stays in the app.
+ * @internal
+ */
+import type { Command, CommandExecutor, CommandRefusal } from '../commands/Command';
+import { SnapshotCommand } from '../commands/MeshCommands';
+import {
+    runCommitImprint,
+    type CommitImprintOptions,
+} from '../commands/CommitImprintStep';
+import { commitImprintImplOrNull, loadCommitImprint } from '../half-edge/CommitImprintCore';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { entityIdMark, rewindEntityIds } from '../half-edge/EntityId';
+import { NonManifoldRejection } from '../half-edge/NonManifoldRejection';
+import { addedSince, markPresence, type PresenceMark } from '../half-edge/PresenceMark';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
+import type { VerbNotice } from './VerbNotice';
+
+/**
+ * What a verb runs on, besides its mesh: the executor its step goes
+ * through and how a distance reads in a message.
+ * @internal
+ */
+export interface VerbHost {
+    /** Runs the verb's step: the app's command manager, or a headless executor. */
+    commandManager: CommandExecutor;
+    /** How a distance reads in a message (the app's units). Default: the number. */
+    formatDistance?: (n: number) => string;
+}
+
+/**
+ * A Context's definition as a verb reads it: its geometry, and whether it
+ * is a void (`'-1'`); a host with one solid mesh leaves `sign` out.
+ * @internal
+ */
+export interface VerbDefinition {
+    geometry: unknown;
+    sign?: string;
+}
+
+/**
+ * The document a verb edits, read structurally (ADR-037: the kernel does
+ * not import the scene): the definition at a path,
+ * the root, and the active camera a drawn entity's lineage records. The
+ * app's scene graph satisfies it as it stands; a host with one mesh
+ * answers the root for every path.
+ * @internal
+ */
+export interface VerbDocument {
+    getRoot(): VerbDefinition;
+    getDefinitionFromPath(path: unknown[]): VerbDefinition | undefined;
+    getActiveCamera(): { id: string; persistence?: string } | undefined;
+}
+
+/**
+ * Where a mesh verb runs: the executor, the document, and the path from
+ * its root to the Context being edited (empty edits the root). The app's
+ * verb context narrows it to the scene's own types.
+ * @internal
+ */
+export interface MeshVerbContext extends VerbHost {
+    sceneGraph: VerbDocument;
+    /** The open Contexts from the root down; empty edits the root. */
+    activePath: readonly unknown[];
+}
+
+/**
+ * The mesh a verb edits: the half-edge geometry at the context's path. Throws
+ * {@link VerbOperandError} when it has none.
+ * @internal
+ */
+export function activeMesh(ctx: MeshVerbContext): HalfEdgeMesh {
+    const geometry = (ctx.sceneGraph.getDefinitionFromPath([...ctx.activePath]) ?? ctx.sceneGraph.getRoot()).geometry;
+    if (!(geometry instanceof HalfEdgeMesh)) {
+        throw new VerbOperandError('This context has no mesh to edit.', 'unsupported-geometry');
+    }
+    return geometry;
+}
+
+/**
+ * The codes every verb may return, whatever it does: operands that do not parse (`invalid-operands`), a step the
+ * postcondition gate refused (`postcondition-refused`), a Context the
+ * host keeps read-only (`read-only-context`), a step the executor did
+ * not keep for no stated reason (`not-committed`), a chunk that did not
+ * load (`load-failed`), a host with no editable mesh
+ * (`unsupported-geometry`), and a kernel failure no verb rule names
+ * (`threw`). Each public verb adds its own (`verbCodes.ts`).
+ * @internal
+ */
+export const GENERAL_REFUSALS = [
+    'invalid-operands',
+    'postcondition-refused',
+    'read-only-context',
+    'not-committed',
+    'load-failed',
+    'unsupported-geometry',
+    'threw',
+] as const;
+
+/**
+ * One of {@link GENERAL_REFUSALS}.
+ * @internal
+ */
+export type GeneralRefusalCode = (typeof GENERAL_REFUSALS)[number];
+
+/**
+ * A verb's list of refusals that covers every member of the kernel
+ * union `U` it passes through: `refusalsCovering<U>()([...])` does not
+ * compile while a member of `U` is missing from the list.
+ * @internal
+ */
+export function refusalsCovering<U extends string>() {
+    return <const L extends readonly string[]>(
+        list: L & ([Exclude<U, L[number]>] extends [never] ? unknown : { missing: Exclude<U, L[number]> }),
+    ): L => list;
+}
+
+/**
+ * What a verb with the declared refusals `Codes` resolves to.
+ * @internal
+ */
+export type VerbOutcome<T, Codes extends readonly string[]> = Promise<VerbResult<T, Codes[number] | GeneralRefusalCode>>;
+
+/**
+ * Why a verb did not change the model. `code` is a stable tag, one of
+ * the verb's declared refusals (`C`) or {@link GENERAL_REFUSALS}: a
+ * kernel rejection's own `reason` where the verb declares it, else
+ * `threw`. `message` is a sentence a host can show as it stands.
+ * @internal
+ */
+export interface VerbError<C extends string = string> {
+    code: C;
+    message: string;
+    /** The validator rules the gate found broken, for `postcondition-refused`. */
+    violations?: readonly string[];
+    /**
+     * For `threw`: the tag of what threw inside the kernel, when it had one.
+     * For bug reports; not a refusal code, and it may change in any release.
+     */
+    cause?: string;
+}
+
+/**
+ * Kernel entity ids, by kind.
+ * @internal
+ */
+export interface VerbEntityIds {
+    vertices: string[];
+    halfEdges: string[];
+    faces: string[];
+}
+
+/**
+ * What a verb did. `created` / `removed` compare the edited mesh's ids
+ * before and after the whole undo step (the imprint included).
+ * @internal
+ */
+export interface VerbResult<T = undefined, C extends string = string> {
+    ok: boolean;
+    /** The verb's own answer (e.g. counts), when it committed. */
+    value?: T;
+    error?: VerbError<C>;
+    notices: VerbNotice[];
+    created: VerbEntityIds;
+    removed: VerbEntityIds;
+}
+
+/**
+ * A verb's refusal of its operands, before anything runs.
+ * @internal
+ */
+export class VerbOperandError extends Error {
+    readonly code: string;
+    constructor(message: string, code: string = 'invalid-operands') {
+        super(message);
+        this.name = 'VerbOperandError';
+        this.code = code;
+    }
+}
+
+type IdSets = { v: Set<string>; h: Set<string>; f: Set<string> };
+
+function idsOf(mesh: HalfEdgeMesh | undefined): IdSets | null {
+    if (!mesh) return null;
+    return { v: new Set(mesh.vertices.keys()), h: new Set(mesh.halfEdges.keys()), f: new Set(mesh.faces.keys()) };
+}
+
+const none = (): VerbEntityIds => ({ vertices: [], halfEdges: [], faces: [] });
+
+/**
+ * What a verb's mesh held before its body ran, for the result's
+ * `created` and `removed`: a presence mark per map (`PresenceMark.ts`),
+ * which reads when each entity entered its map instead of copying every
+ * id of the model first (that copy and the filter after it were a tenth
+ * of a push on a 10k-face model, scale bench 2026-11-25). Under vitest
+ * the ids are copied as well and the two answers compared.
+ */
+interface IdsBefore {
+    mesh: HalfEdgeMesh;
+    marks: { v: PresenceMark; h: PresenceMark; f: PresenceMark };
+    copy: IdSets | null;
+}
+
+function idsBefore(mesh: HalfEdgeMesh | undefined): IdsBefore | null {
+    if (!mesh) return null;
+    return {
+        mesh,
+        marks: { v: markPresence(mesh, 'vertices'), h: markPresence(mesh, 'halfEdges'), f: markPresence(mesh, 'faces') },
+        copy: KERNEL_SELF_CHECKS ? idsOf(mesh) : null,
+    };
+}
+
+function release(before: IdsBefore | null): void {
+    if (!before) return;
+    before.marks.v.release();
+    before.marks.h.release();
+    before.marks.f.release();
+}
+
+function diffOfSets(before: IdSets, after: IdSets): { created: VerbEntityIds; removed: VerbEntityIds } {
+    const added = (a: Set<string>, b: Set<string>) => [...b].filter((id) => !a.has(id));
+    return {
+        created: { vertices: added(before.v, after.v), halfEdges: added(before.h, after.h), faces: added(before.f, after.f) },
+        removed: { vertices: added(after.v, before.v), halfEdges: added(after.h, before.h), faces: added(after.f, before.f) },
+    };
+}
+
+function diff(
+    before: IdsBefore | null,
+    mesh: HalfEdgeMesh | undefined,
+): { created: VerbEntityIds; removed: VerbEntityIds } {
+    if (!before || !mesh || mesh !== before.mesh) return { created: none(), removed: none() };
+    const { v, h, f } = before.marks;
+    const ids = <T extends { id: string }>(xs: T[]) => xs.map((x) => x.id);
+    const out = {
+        created: { vertices: ids(addedSince(mesh, 'vertices', v)), halfEdges: ids(addedSince(mesh, 'halfEdges', h)), faces: ids(addedSince(mesh, 'faces', f)) },
+        removed: { vertices: v.removed(), halfEdges: h.removed(), faces: f.removed() },
+    };
+    if (before.copy) {
+        const want = diffOfSets(before.copy, idsOf(mesh)!);
+        if (JSON.stringify(want) !== JSON.stringify(out)) {
+            throw new Error(`runVerb: the ids read off the presence marks differ from a copy of the ids (${JSON.stringify(out)} vs ${JSON.stringify(want)})`);
+        }
+    }
+    return out;
+}
+
+/**
+ * The typed error for an `execute` that did not commit.
+ * @internal
+ */
+export function errorOfRefusal(name: string, refusal: CommandRefusal | null): VerbError {
+    if (!refusal) return { code: 'not-committed', message: `${name} did not change the model.` };
+    switch (refusal.kind) {
+        case 'postcondition':
+            return {
+                code: 'postcondition-refused',
+                message: `${name} would have left the model invalid, so nothing was changed.`,
+                violations: refusal.refusal.freshViolations,
+            };
+        case 'read-only':
+            return { code: 'read-only-context', message: `${name} would change a read-only mesh.` };
+        case 'threw':
+            return errorOfThrow(refusal.error);
+    }
+}
+
+function errorOfThrow(error: unknown): VerbError {
+    if (error instanceof VerbOperandError) return { code: error.code, message: error.message };
+    // The non-manifold policy's refusal (ADR-034): one public code; the
+    // policy's own tag (`manifold-edge`, …) stays in `cause`.
+    if (error instanceof NonManifoldRejection) {
+        return { code: 'non-manifold', message: error.message, ...(error.result.tag ? { cause: error.result.tag } : {}) };
+    }
+    const reason = (error as { reason?: unknown } | null)?.reason;
+    const message = error instanceof Error ? error.message : String(error);
+    return { code: typeof reason === 'string' ? reason : 'threw', message };
+}
+
+/** A verb's own refusal: one it states itself, rather than a kernel throw it did not catch. */
+function isOwnRefusal(error: unknown): boolean {
+    return error instanceof VerbOperandError;
+}
+
+const GENERAL = new Set<string>(GENERAL_REFUSALS);
+
+/**
+ * `error` as the verb's contract states it: a code
+ * the verb declares, or a general one, is kept; any other is reported as
+ * `threw`, its own tag kept as `cause`. Under the test runner a refusal
+ * the verb states itself but does not declare throws, so the list beside
+ * the verb cannot fall behind what its tests reach.
+ */
+function declared(spec: { name: string; codes?: readonly string[] }, error: VerbError, own: boolean): VerbError {
+    if (!spec.codes || GENERAL.has(error.code) || spec.codes.includes(error.code)) return error;
+    if (own && KERNEL_SELF_CHECKS) {
+        throw new Error(`${spec.name}: the refusal code '${error.code}' is not among the verb's declared refusals; add it to the verb's list.`);
+    }
+    return { ...error, code: 'threw', cause: error.code };
+}
+
+/**
+ * The verb's own work: run its command(s) through the host's executor and
+ * say whether the step committed. Return `false` when an `execute` did
+ * not commit; the runner reads the reason from the command manager.
+ * `imprint`, when returned, replaces the spec's imprint options for this
+ * run (a verb that learns only from the step whether a check applies);
+ * the spec must name an imprint, so its code loads before the step.
+ * `checked` is what the spec's `check` returned.
+ * @internal
+ */
+export type VerbBody<T, P = undefined> = (notify: (notice: VerbNotice) => void, checked: P) => {
+    committed: boolean;
+    value?: T;
+    imprint?: VerbSpec<T>['imprint'];
+};
+
+/**
+ * How {@link runVerb} runs one verb.
+ * @internal
+ */
+export interface VerbSpec<T, C extends string = string, P = undefined> {
+    /** The undo entry's name, e.g. `Erase`. */
+    name: string;
+    /** Kernel chunks to load before anything runs (`loadEraseLane`, …). */
+    load?: ReadonlyArray<() => Promise<unknown>>;
+    /** The mesh the verb edits, for `created` / `removed` and the imprint. */
+    mesh?: HalfEdgeMesh;
+    /**
+     * Imprint what the step made or moved, as the tools do after they
+     * commit. Needs `mesh`.
+     */
+    imprint?: Omit<CommitImprintOptions, 'name' | 'onGrouped' | 'onMeshUpdate'>;
+    /**
+     * The refusal codes this verb may return besides {@link GENERAL_REFUSALS}.
+     * Given, any other code is reported as `threw`.
+     */
+    codes?: readonly C[];
+    /**
+     * The verb's checks of its operands against the model, before it builds
+     * anything: resolve the ids, apply the operand rules, plan what needs no
+     * amount. Throws {@link VerbOperandError} for a refusal; reads the model,
+     * never changes it. A commit runs it first and hands its answer to
+     * `body`; {@link VerbRunOptions.checkOnly} runs it alone (`canRun`).
+     */
+    check?: () => P;
+    body: VerbBody<T, P>;
+}
+
+/**
+ * How a verb is run: committed (the default), or its checks alone.
+ * @internal
+ */
+export interface VerbRunOptions {
+    /**
+     * Run only the verb's checks (its spec's `check`): the chunks load, the
+     * operands are resolved and checked, and nothing is built or changed.
+     * Resolves `ok` with no value when they pass.
+     */
+    checkOnly?: boolean;
+    /**
+     * A dry run's hooks (`verbs/DryRun.ts`): `enter`
+     * just before the checks and the body, `exit` just after the result is
+     * made. Everything between runs synchronously (the chunks, the imprint
+     * included, load before `enter`), so what the dry run does to shared
+     * state there (the entity-id counter) no other code sees.
+     */
+    sandbox?: { enter(): void; exit(): void };
+}
+
+/**
+ * Run one verb: load its chunks, run its checks and its body, imprint,
+ * and report. Never throws for a refusal: an operand the verb rejects, a
+ * kernel rejection, a gate refusal and a read-only Context all come back
+ * as `{ ok: false, error }` with the model unchanged.
+ * @internal
+ */
+export async function runVerb<T, C extends string = string, P = undefined>(
+    ctx: VerbHost,
+    spec: VerbSpec<T, C, P>,
+    run: VerbRunOptions = {},
+): Promise<VerbResult<T, C | GeneralRefusalCode>> {
+    const notices: VerbNotice[] = [];
+    const notify = (n: VerbNotice) => { notices.push(n); };
+    const fail = (error: VerbError, own = false): VerbResult<T, C | GeneralRefusalCode> => ({
+        ok: false,
+        error: declared(spec, error, own) as VerbError<C | GeneralRefusalCode>,
+        notices,
+        created: none(),
+        removed: none(),
+    });
+    try {
+        await Promise.all((spec.load ?? []).map((load) => load()));
+        // Everything the step can need is loaded before it runs: a load
+        // that fails after the commit could not leave the model unchanged.
+        // A body may name its own imprint (`outcome.imprint`) only in place
+        // of the spec's, so the spec's loads it; a dry run loads it whatever
+        // the spec says: nothing may load after `enter`.
+        if ((spec.imprint || run.sandbox) && !run.checkOnly) await loadCommitImprint();
+    } catch (error) {
+        return fail({ code: 'load-failed', message: errorOfThrow(error).message });
+    }
+    if (run.checkOnly) {
+        // A check may build on a scratch mesh (Offset's wall reading), and
+        // keeps nothing: the ids it drew are put back, so asking leaves
+        // the next edit's ids as they were (review).
+        // The check runs synchronously, so no other code drew one between.
+        const mark = entityIdMark();
+        try {
+            spec.check?.();
+        } catch (error) {
+            return fail(errorOfThrow(error), isOwnRefusal(error));
+        } finally {
+            rewindEntityIds(mark);
+        }
+        return { ok: true, notices, created: none(), removed: none() };
+    }
+    run.sandbox?.enter();
+    const before = idsBefore(spec.mesh);
+    try {
+        return runVerbBody(ctx, spec, notices, notify, before, fail);
+    } finally {
+        release(before);
+        run.sandbox?.exit();
+    }
+}
+
+/** Synchronous: everything it can need was loaded before it runs. */
+function runVerbBody<T, C extends string, P>(
+    ctx: VerbHost,
+    spec: VerbSpec<T, C, P>,
+    notices: VerbNotice[],
+    notify: (n: VerbNotice) => void,
+    before: IdsBefore | null,
+    fail: (error: VerbError, own?: boolean) => VerbResult<T, C | GeneralRefusalCode>,
+): VerbResult<T, C | GeneralRefusalCode> {
+    let outcome: ReturnType<VerbBody<T, P>>;
+    try {
+        const checked = (spec.check ? spec.check() : undefined) as P;
+        outcome = spec.body(notify, checked);
+    } catch (error) {
+        return fail(errorOfThrow(error), isOwnRefusal(error));
+    }
+    if (!outcome.committed) {
+        const refusal = ctx.commandManager.lastRefusal();
+        return fail(errorOfRefusal(spec.name, refusal), refusal?.kind === 'threw' && isOwnRefusal(refusal.error));
+    }
+    // `outcome.imprint` replaces the spec's; a body may not imprint when
+    // its spec does not, since the code would load after the commit.
+    const imprint = spec.imprint ? outcome.imprint ?? spec.imprint : undefined;
+    if (outcome.imprint && !spec.imprint) {
+        notify(imprintNotRun(spec.name, 'imprint.undeclared', 'the verb names an imprint its spec does not declare'));
+    }
+    const mesh = spec.mesh;
+    const done = (): VerbResult<T, C | GeneralRefusalCode> => ({ ok: true, value: outcome.value, notices, ...diff(before, mesh) });
+    if (!imprint || !mesh) return done();
+    const committed: Command | null = ctx.commandManager.peekLastCommand();
+    // The step has committed: from here on nothing may load, and nothing
+    // may throw out of the runner. The imprint is a step of its own,
+    // merged into the verb's undo entry only when it commits; when it
+    // cannot run, the verb's own (validated) step stands and the notice
+    // says the crossings were not cut.
+    const impl = commitImprintImplOrNull();
+    if (!impl) {
+        notify(imprintNotRun(spec.name, 'imprint.not-loaded', 'its imprint code was not loaded before the step'));
+        return done();
+    }
+    if (committed) {
+        try {
+            runCommitImprint(impl, ctx.commandManager, mesh, committed, { ...imprint, name: spec.name }, {
+                notify,
+                formatDistance: ctx.formatDistance ?? ((n) => String(n)),
+            });
+        } catch (error) {
+            notify(imprintNotRun(spec.name, 'imprint.failed', errorOfThrow(error).message));
+        }
+    }
+    return done();
+}
+
+function imprintNotRun(name: string, code: string, why: string): VerbNotice {
+    return { level: 'error', code, message: `${name}: kept, but where it crosses the model was not cut (${why}).` };
+}
+
+/**
+ * Run a verb whose whole change is one closure on one mesh, as one
+ * {@link SnapshotCommand}. The closure may throw a typed kernel rejection;
+ * it comes back as the result's `error`.
+ * @internal
+ */
+export function runMeshVerb<T, C extends string = string, P = undefined>(
+    ctx: VerbHost,
+    spec: Omit<VerbSpec<T, C, P>, 'body' | 'mesh'> & { mesh: HalfEdgeMesh; mutate: (mesh: HalfEdgeMesh, checked: P) => T },
+    run: VerbRunOptions = {},
+): Promise<VerbResult<T, C | GeneralRefusalCode>> {
+    const { mutate, ...rest } = spec;
+    return runVerb<T, C, P>(ctx, {
+        ...rest,
+        body: (_notify, checked) => {
+            let value: T | undefined;
+            const committed = ctx.commandManager.execute(new SnapshotCommand(spec.mesh, () => { value = mutate(spec.mesh, checked); }, spec.name));
+            return { committed, value };
+        },
+    }, run);
+}

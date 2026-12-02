@@ -1,0 +1,325 @@
+/**
+ * Arc, 2-Point Arc and Center-Radius Arc as core verbs: an exact arc edge drawn into the mesh, its ends welded to
+ * what is there (`resolveDrawVertex`), the edges it crosses split
+ * (`sketchDrawCurve`: the ADR-080 arrangement where it takes the plane,
+ * else `makeArcEdgeWithCrossings`), then imprinted where it crosses other
+ * geometry (ADR-108 D8), as one undo step.
+ *
+ * Three points on one curved wall draw the arc ON the wall (ADR-108 Layer
+ * 4, `ArcCurvedHost.ts`) for Arc and 2-Point Arc, as the tools do; when the
+ * wall cannot take it, a warning notice says why and the 3D arc is drawn.
+ *
+ * {@link drawArcStep} is the synchronous commit the three Arc tools run
+ * from their pointer handlers; the verbs run the same step.
+ * @internal
+ */
+import { markPresence } from '../half-edge/PresenceMark';
+import { Vector3 } from 'three';
+import { z } from 'zod';
+import { sketchDrawCurve } from '../arrangement/ArrangementFaceSync';
+import { SnapshotCommand } from '../commands/MeshCommands';
+import type { CommandExecutor } from '../commands/Command';
+import { resolveDrawVertex } from '../controller/DrawCommit';
+import { loadArcCurvedHost, planArcOnCurvedWall } from '../controller/arcCurvedHostLoader';
+import { normalizeArcBasis, type ArcCurve } from '../half-edge/EdgeCurve';
+import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { activeAuthoringCamera, makeTracedLineage, stampTracedTopology } from '../half-edge/TracedTopologyStamp';
+import type { EntityLineage } from '../lineage';
+import { arcFromThreePoints, arcMidpoint } from '../math/ArcMath';
+import type { VerbNoticeSink } from './VerbNotice';
+import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
+import { ARC_CODES } from './verbCodes';
+import { PARAM_RESOLUTION, RESOLUTION_REL } from '../math/tolerances/basis';
+import { ARC_COLLINEAR_SIN_SQ, VERB_MIN_EXTENT_LINEAR, VERB_ZERO_ANGLE, VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
+import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
+import { operandExtentOf, toleranceContext } from '../ToleranceContext';
+
+const point = z.tuple([z.number(), z.number(), z.number()]);
+const vector = z.tuple([z.number(), z.number(), z.number()]);
+
+/**
+ * What one Arc commit draws: the arc through three points (Arc, 2-Point
+ * Arc), or an arc built about its center (Center-Radius Arc). Points are
+ * in the mesh's own frame.
+ * @internal
+ */
+export type ArcStepInput =
+    | { kind: 'through'; start: Vector3; through: Vector3; end: Vector3 }
+    | { kind: 'curve'; arc: ArcCurve };
+
+/**
+ * How {@link drawArcStep} commits.
+ * @internal
+ */
+export interface ArcStepOptions {
+    /** The undo entry's name (`Draw Arc`, `Draw 2-Point Arc`, `Draw Center-Radius Arc`). */
+    name: string;
+    /** The tool's name, for a curved-wall fallback notice (`Arc`, `2-Point Arc`). */
+    toolName: string;
+    lineage: EntityLineage;
+    /** Where a curved-wall fallback is reported. */
+    notify: VerbNoticeSink;
+}
+
+/**
+ * Commit one arc as one `SnapshotCommand` (the three Arc tools' commit,
+ * and the verbs'). Three points on one curved wall are drawn on the wall
+ * when the curved-wall module has loaded; otherwise the exact 3D arc.
+ * Returns `null` when three collinear points make no arc (nothing runs),
+ * else the command and whether it committed. The caller runs the imprint
+ * on commit.
+ * @internal
+ */
+export function drawArcStep(
+    commandManager: CommandExecutor,
+    mesh: HalfEdgeMesh,
+    input: ArcStepInput,
+    opts: ArcStepOptions,
+): { command: SnapshotCommand; committed: boolean; produced: HalfEdge[]; onCurvedWall: boolean } | null {
+    let arc: ArcCurve;
+    let start: Vector3;
+    let end: Vector3;
+    if (input.kind === 'through') {
+        try {
+            arc = arcFromThreePoints(input.start, input.through, input.end);
+        } catch {
+            return null;
+        }
+        start = input.start;
+        end = input.end;
+    } else {
+        arc = input.arc;
+        const binormal = new Vector3().crossVectors(arc.normal, arc.refAxis);
+        const at = (t: number) => arc.center.clone()
+            .addScaledVector(arc.refAxis, arc.radius * Math.cos(t))
+            .addScaledVector(binormal, arc.radius * Math.sin(t));
+        start = at(arc.startAngle);
+        end = at(arc.startAngle + arc.sweepAngle);
+    }
+    // ADR-108 Layer 4 — three points on one curved wall: the arc is drawn
+    // ON the wall (a developed-arc trim, or a geodesic arc on a wall that
+    // does not unroll, ADR-108 D7), not straight through it.
+    const onWall = input.kind === 'through'
+        ? planArcOnCurvedWall(mesh, input.start, input.through, input.end, opts.toolName, opts.notify)
+        : null;
+    // The arc is the operand: its ends and its midpoint (operand-first
+    // weld in an empty Context, decision 2026-11-11).
+    const arcExtent = operandExtentOf([start, end, arcMidpoint(arc)]);
+    let produced: HalfEdge[] = [];
+    const command = new SnapshotCommand(mesh, () => toleranceContext.withOperand(arcExtent, () => {
+        if (onWall) {
+            const preFaceIds = markPresence(mesh, 'faces');
+            try {
+                produced = onWall.module.commitArcOnCurvedWall(mesh, onWall.plan);
+                stampTracedTopology(mesh, produced, preFaceIds, opts.lineage);
+            } finally {
+                preFaceIds.release();
+            }
+            return;
+        }
+        // Weld each end to what is there: an existing vertex, else a split
+        // of the edge it lies on (an arch struck between two points of a
+        // face's edge), else a new vertex.
+        const v1 = resolveDrawVertex(mesh, start);
+        const v2 = resolveDrawVertex(mesh, end);
+        const preFaceIds = markPresence(mesh, 'faces');
+        try {
+            // `makeArcEdgeWithCrossings` (or the ADR-080 arrangement, ADR-108
+            // K6) splits every edge the arc crosses and chains the arc through
+            // the crossings. allowDigon=true so an arc beside a wire
+            // chord between the same two vertices still closes a half-disk.
+            produced = sketchDrawCurve(mesh, v1, v2, arc, true);
+            // The operation's lineage on what it produced.
+            stampTracedTopology(mesh, produced, preFaceIds, opts.lineage);
+        } finally {
+            preFaceIds.release();
+        }
+    }), opts.name);
+    const committed = commandManager.execute(command);
+    return { command, committed, produced, onCurvedWall: onWall !== null };
+}
+
+/**
+ * The arc about `center` from `start` through the signed `sweep` about
+ * `normal` (right hand), as the Center-Radius Arc tool builds it: the
+ * radius is `|start − center|`. `null` when `start` is on `center`.
+ * @internal
+ */
+export function centerRadiusArc(center: Vector3, start: Vector3, normal: Vector3, sweep: number): ArcCurve | null {
+    const refAxis = new Vector3().subVectors(start, center);
+    const radius = refAxis.length();
+    if (radius < toleranceContext.linearTimes(VERB_ZERO_LENGTH_LINEAR)) return null;
+    refAxis.normalize();
+    // Re-establish the (normal, refAxis) orthonormal basis: the two are
+    // computed independently and can drift from strict orthogonality at
+    // the ULP boundary.
+    return normalizeArcBasis({
+        type: 'arc',
+        center: center.clone(),
+        normal: normal.clone(),
+        radius,
+        startAngle: 0,
+        sweepAngle: sweep,
+        refAxis,
+    });
+}
+
+/**
+ * The operands of {@link drawArc} (`tool.arc`).
+ * @internal
+ */
+export const drawArcParams = z.object({
+    start: point.describe("Where the arc starts, as [x, y, z] in the mesh's local frame."),
+    through: point.describe("A point the arc passes through between its ends, [x, y, z] in the mesh's local frame."),
+    end: point.describe("Where the arc ends, as [x, y, z] in the mesh's local frame."),
+});
+
+/** @internal */
+export type DrawArcParams = z.infer<typeof drawArcParams>;
+
+/**
+ * The operands of {@link drawTwoPointArc} (`tool.arc.twoPoint`).
+ * @internal
+ */
+export const drawTwoPointArcParams = z.object({
+    start: point.describe("The chord's first end, as [x, y, z] in the mesh's local frame."),
+    end: point.describe("The chord's second end, as [x, y, z] in the mesh's local frame."),
+    bulge: point.describe(
+        "The bulge (sagitta) point the arc passes through, off the chord, as [x, y, z] in the mesh's local frame.",
+    ),
+});
+
+/** @internal */
+export type DrawTwoPointArcParams = z.infer<typeof drawTwoPointArcParams>;
+
+/**
+ * The operands of {@link drawCenterRadiusArc} (`tool.arc.centerRadius`).
+ * @internal
+ */
+export const drawCenterRadiusArcParams = z.object({
+    center: point.describe("The arc's center, as [x, y, z] in the mesh's local frame."),
+    start: point.describe(
+        "Where the arc starts, as [x, y, z] in the mesh's local frame; the radius is its distance from "
+        + '`center`. It must lie in the plane through `center` square to `normal`.',
+    ),
+    normal: vector
+        .default([0, 0, 1])
+        .describe("The arc plane's normal, a vector in the mesh's local frame (need not be unit length). Default +Z."),
+    sweep: z
+        .number()
+        .describe('The sweep from `start`, in radians, signed about `normal` (right hand); 0 < |sweep| < 2π.'),
+});
+
+/** @internal */
+export type DrawCenterRadiusArcParams = z.infer<typeof drawCenterRadiusArcParams>;
+
+/**
+ * The operands of {@link drawCenterRadiusArc} as a caller gives them:
+ * `normal` may be left out (+Z).
+ * @internal
+ */
+export type DrawCenterRadiusArcInput = z.input<typeof drawCenterRadiusArcParams>;
+
+/**
+ * What an Arc verb drew.
+ * @internal
+ */
+export interface DrawArcValue {
+    /** The half-edges drawn (one per piece between crossings). */
+    edgeIds: string[];
+    /** Drawn on a curved wall (a surface trim), not as a 3D arc. */
+    onCurvedWall: boolean;
+}
+
+const vec = (t: readonly [number, number, number]) => new Vector3(t[0], t[1], t[2]);
+
+function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
+    try { return activeMesh(ctx); } catch { return undefined; }
+}
+
+const COLLINEAR_SIN_SQ = ARC_COLLINEAR_SIN_SQ;
+
+function runArc(
+    ctx: MeshVerbContext,
+    name: string,
+    toolName: string,
+    input: () => ArcStepInput,
+    run: VerbRunOptions | undefined,
+): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
+    return runVerb(ctx, {
+        name,
+        codes: ARC_CODES,
+        load: [loadArcCurvedHost],
+        mesh: editedMesh(ctx),
+        imprint: { kind: 'drawn' },
+        check: () => ({ mesh: activeMesh(ctx), what: input() }),
+        body: (notify, { mesh, what }) => {
+            const lineage = makeTracedLineage(activeAuthoringCamera(ctx.sceneGraph), []);
+            const step = drawArcStep(ctx.commandManager, mesh, what, { name, toolName, lineage, notify });
+            if (!step) throw new VerbOperandError(`${toolName}: the three points are in a line, so they make no arc.`, 'collinear-points');
+            const value: DrawArcValue = { edgeIds: step.produced.map((h) => h.id), onCurvedWall: step.onCurvedWall };
+            return { committed: step.committed, value };
+        },
+    }, run);
+}
+
+function throughPoints(toolName: string, s: Vector3, t: Vector3, e: Vector3): ArcStepInput {
+    if (s.distanceTo(e) < toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR)) throw new VerbOperandError(`${toolName}: the arc's ends are the same point.`, 'zero-chord');
+    const ab = t.clone().sub(s);
+    const ac = e.clone().sub(s);
+    if (!(ab.clone().cross(ac).lengthSq() > COLLINEAR_SIN_SQ * ab.lengthSq() * ac.lengthSq())) {
+        throw new VerbOperandError(`${toolName}: the three points are in a line, so they make no arc.`, 'collinear-points');
+    }
+    return { kind: 'through', start: s, through: t, end: e };
+}
+
+/**
+ * Draw the arc from `start` through `through` to `end` (the Arc tool's
+ * three clicks), as one undo step named `Draw Arc`. Refusals:
+ * `zero-chord`, `collinear-points`.
+ * @internal
+ */
+export function drawArc(ctx: MeshVerbContext, params: DrawArcParams, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
+    return runArc(ctx, 'Draw Arc', 'Arc', () => throughPoints('Arc', vec(params.start), vec(params.through), vec(params.end)), run);
+}
+
+/**
+ * Draw the arc on the chord `start`–`end` bulging through `bulge` (the
+ * 2-Point Arc tool), as one undo step named `Draw 2-Point Arc`. Refusals:
+ * `zero-chord`, `collinear-points`.
+ * @internal
+ */
+export function drawTwoPointArc(ctx: MeshVerbContext, params: DrawTwoPointArcParams, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
+    return runArc(ctx, 'Draw 2-Point Arc', '2-Point Arc', () =>
+        throughPoints('2-Point Arc', vec(params.start), vec(params.bulge), vec(params.end)), run);
+}
+
+/**
+ * Draw the arc about `center` from `start` through `sweep` radians (the
+ * Center-Radius Arc tool), as one undo step named `Draw Center-Radius
+ * Arc`. Refusals: `zero-normal`, `zero-radius`, `start-off-plane`,
+ * `zero-sweep`, `full-turn` (a whole turn is a circle: use Circle).
+ * @internal
+ */
+export function drawCenterRadiusArc(ctx: MeshVerbContext, params: DrawCenterRadiusArcParams, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
+    const toolName = 'Center-Radius Arc';
+    return runArc(ctx, 'Draw Center-Radius Arc', toolName, () => {
+        const center = vec(params.center);
+        const start = vec(params.start);
+        const normal = vec(params.normal);
+        if (normal.length() < ZERO_VECTOR_LENGTH) throw new VerbOperandError(`${toolName}: the normal has no length.`, 'zero-normal');
+        normal.normalize();
+        const radial = start.clone().sub(center);
+        if (radial.length() < toleranceContext.linearTimes(VERB_ZERO_LENGTH_LINEAR)) throw new VerbOperandError(`${toolName}: the start is on the center.`, 'zero-radius');
+        if (Math.abs(radial.dot(normal)) > RESOLUTION_REL * Math.max(1, radial.length())) {
+            throw new VerbOperandError(`${toolName}: the start is not in the arc's plane (square to the normal through the center).`, 'start-off-plane');
+        }
+        if (Math.abs(params.sweep) < VERB_ZERO_ANGLE) throw new VerbOperandError(`${toolName}: the sweep is zero.`, 'zero-sweep');
+        if (Math.abs(params.sweep) >= 2 * Math.PI - PARAM_RESOLUTION) {
+            throw new VerbOperandError(`${toolName}: a whole turn is a circle; draw it with Circle.`, 'full-turn');
+        }
+        const arc = centerRadiusArc(center, start, normal, params.sweep);
+        if (!arc) throw new VerbOperandError(`${toolName}: the start is on the center.`, 'zero-radius');
+        return { kind: 'curve', arc };
+    }, run);
+}

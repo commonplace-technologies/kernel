@@ -1,0 +1,434 @@
+/**
+ * The kernel's unfold read side: a face developed, or a set of faces
+ * unfolded into nets, as plain data a headless caller can cut from
+ * (`KernelQuery.develop` / `KernelQuery.unfold`).
+ *
+ * The geometry is the flattener's (`FlatPattern`): planar faces laid flat,
+ * developable faces through the kernel's isometric development, and the
+ * ADR-098 routes for faces that cannot lie flat, each piece with its
+ * measured strain. What this module adds is **provenance**. Every edge of
+ * every piece is reported with the half-edge it came from, whether it is a
+ * fold (the island is hinged on it, straight or curved), a touch (a
+ * curved seam whose two pieces are laid touching at its midpoint) or a
+ * cut, the faces across it, and for a fold its signed dihedral angle, so
+ * a pattern can be labeled, seamed and scored without reading the model
+ * again.
+ *
+ * Coordinates are model units on the page, `y` up. Nothing here changes
+ * the mesh.
+ * @internal
+ */
+import { Vector2 } from 'three';
+import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { facesAroundEdge } from '../half-edge/RadialRingCore';
+import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
+import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
+import { foldDegreesAt } from './FoldDihedral';
+import { thickenPattern, type FoldDeduction, type PatternMaterial } from './ThickPattern';
+import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
+import { TOLERANCES } from '../math/KernelTolerances';
+import {
+    patternDeviation, flatPieceOfFace, halfOfFaceOnEdge, unwrapNet, type FlatPiece, type HingeKind, type NetOptions,
+} from './FlatPattern';
+
+/**
+ * A point on the page.
+ * @internal
+ */
+export type Point2 = readonly [number, number];
+
+/**
+ * How a piece was flattened. `planar` and `developed` are exact
+ * isometries; `strips` (ADR-098 rigid route), `stretch` (ARAP) and `gore`
+ * are approximate, with their strain stated.
+ * @internal
+ */
+export type PatternMethod = 'planar' | 'developed' | 'strips' | 'stretch' | 'gore';
+
+/**
+ * One boundary edge of a piece on the page.
+ * @internal
+ */
+export interface PatternEdge {
+    /** The half-edge of the piece's face this is (its loop's own half). */
+    halfEdgeId: string;
+    /** The faces on the other side of the edge (none on an open boundary). */
+    mateFaceIds: string[];
+    /**
+     * `fold`: the island is hinged on this edge (straight or curved), and
+     * its mate is in the same island. `touch`: the mate is in the island,
+     * laid touching this piece at the edge's midpoint (curved runs that
+     * cannot fold, such as a cylinder's rail and its cap): a seam to join.
+     * `cut`: the island's boundary here.
+     */
+    role: 'fold' | 'touch' | 'cut';
+    /** The edge on the page, from its start to its end along the face's loop. */
+    path: Point2[];
+    /**
+     * For a fold: the dihedral angle in degrees of the mate relative to
+     * this face about the edge (ADR-123's reading: positive is a mountain
+     * seen from the faces' front, negative a valley, 0 flat).
+     */
+    foldDegrees?: number;
+}
+
+/**
+ * One face (or one gore of a face) on the page.
+ * @internal
+ */
+export interface PatternPiece {
+    faceId: string;
+    method: PatternMethod;
+    /** `true` for an isometry: every length on the page is the length on the face. */
+    exact: boolean;
+    /** Largest relative edge-length strain measured on the piece (0 when exact). */
+    strain: number;
+    /** `false` when an approximate piece could not meet the tolerance asked. */
+    withinTolerance: boolean;
+    /** `loops[0]` is the outer boundary; the rest are holes. */
+    loops: Point2[][];
+    /** Score lines inside the piece: the folds between the strips of a split face. */
+    scores: [Point2, Point2][];
+    /** Rulings of a developed piece, as guides. */
+    rulings: [Point2, Point2][];
+    /** The face's boundary edges. A self-closed edge whose vertex has no place on the page is left out. */
+    edges: PatternEdge[];
+    /** Set on a gore: which of how many. */
+    gore?: { index: number; of: number };
+}
+
+/**
+ * Pieces hinged into one connected net.
+ * @internal
+ */
+export interface PatternIsland {
+    pieces: PatternPiece[];
+}
+
+/**
+ * Why a face has no piece.
+ * @internal
+ */
+export type PatternRefusalCode = 'unknown-face' | 'not-developable' | 'not-exact' | 'failed';
+
+/**
+ * A face left off a pattern, and why.
+ * @internal
+ */
+export interface PatternRefusal {
+    faceId: string;
+    code: PatternRefusalCode;
+    message: string;
+}
+
+/**
+ * Options for {@link developFace} and {@link unfoldFaces}.
+ * @internal
+ */
+export interface UnfoldOptions extends NetOptions {
+    /**
+     * Refuse a face that has no exact development (`not-exact`) instead of
+     * flattening it approximately. Default `false`.
+     */
+    exactOnly?: boolean;
+    /**
+     * Unfold for a plate (ADR-135 D4, reading 2): the faces are the plate's
+     * mold lines on `material.side`, and each fold's bend deduction comes
+     * off the pattern ({@link thickenPattern}). Absent, or of thickness 0,
+     * the faces are unfolded as they are.
+     */
+    material?: PatternMaterial;
+}
+
+/**
+ * A pattern: its islands, and the faces left off.
+ * @internal
+ */
+export interface Pattern {
+    islands: PatternIsland[];
+    refused: PatternRefusal[];
+    /**
+     * Set when a `material` was asked: the deduction taken at each fold, or
+     * why none could be (the pattern is then the faces as drawn).
+     */
+    thickness?:
+        | { deductions: FoldDeduction[] }
+        | { refused: { code: 'hem-mold-line' | 'curved-fold'; halfEdgeId: string; message: string } };
+}
+
+/**
+ * {@link developFace}'s answer.
+ * @internal
+ */
+export type DevelopResult =
+    | { ok: true; piece: PatternPiece; pieces: PatternPiece[] }
+    | { ok: false; refusal: PatternRefusal };
+
+const MESSAGES: Record<PatternRefusalCode, string> = {
+    'unknown-face': 'No face has this id.',
+    'not-developable': 'This face has Gaussian curvature and no approximate route was asked for it.',
+    'not-exact': 'This face has no exact development, and only exact pieces were asked for.',
+    failed: 'This face could not be read onto the page (a boundary that will not walk or evaluate).',
+};
+
+function refusal(faceId: string, code: PatternRefusalCode): PatternRefusal {
+    return { faceId, code, message: MESSAGES[code] };
+}
+
+/**
+ * Develop one face onto the page, on its own. A face split into gores
+ * comes back as several pieces (`pieces`); `piece` is the first.
+ * @internal
+ */
+export function developFace(mesh: HalfEdgeMesh, faceId: string, options: UnfoldOptions = {}): DevelopResult {
+    const pattern = unfoldFaces(mesh, [faceId], { ...options, connect: false });
+    if (pattern.refused.length > 0) return { ok: false, refusal: pattern.refused[0] };
+    const pieces = pattern.islands.flatMap((i) => i.pieces);
+    return { ok: true, piece: pieces[0], pieces };
+}
+
+/**
+ * Unfold `faceIds` (every face when omitted) into nets: each face
+ * flattened, adjacent ones hinged along shared edges (folds, straight or
+ * curved, longest first; then curved seams that can only touch), a hinge
+ * whose face would overlap its island cut instead, and the caller's
+ * `seams` never hinged. With `connect: false` each face is its own island.
+ * @internal
+ */
+export function unfoldFaces(
+    mesh: HalfEdgeMesh,
+    faceIds?: readonly string[],
+    options: UnfoldOptions & { connect?: boolean } = {},
+): Pattern {
+    const refused: PatternRefusal[] = [];
+    const faces: Face[] = [];
+    const seen = new Set<string>();
+    for (const id of faceIds ?? [...mesh.faces.keys()]) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const face = mesh.faces.get(id);
+        if (!face) { refused.push(refusal(id, 'unknown-face')); continue; }
+        if (options.exactOnly) {
+            const probe = flatPieceOfFace(mesh, face, options);
+            if (typeof probe === 'string') { refused.push(refusal(id, probe)); continue; }
+            if (!probe.exact) { refused.push(refusal(id, 'not-exact')); continue; }
+        }
+        faces.push(face);
+    }
+    const net = unwrapNet(mesh, faces, options.connect ?? true, options);
+    // `unwrapNet` counts its refusals; name them.
+    const placed = new Set<string>();
+    for (const island of net.islands) {
+        for (const p of island.pieces) placed.add(baseFaceId(p.faceId));
+        for (const id of island.strips ?? []) placed.add(id);
+    }
+    for (const face of faces) {
+        if (placed.has(face.id)) continue;
+        const why = flatPieceOfFace(mesh, face, options);
+        refused.push(refusal(face.id, typeof why === 'string' ? why : 'failed'));
+    }
+
+    const islands: PatternIsland[] = net.islands.map((island) => {
+        // A folded curved sheet's pieces are read on its flat copy (ADR-123 O7 C4b), and named by its strips.
+        const m = island.mesh ?? mesh;
+        const toCopy = (id: string) => island.faceOf?.get(id) ?? id;
+        const strip = new Map([...(island.faceOf ?? [])].map(([s, c]) => [c, s]));
+        const fromCopy = (id: string) => strip.get(id) ?? id;
+        const hinged = new Map<string, Hinged>();
+        for (const h of island.hinges ?? []) {
+            const half = m.halfEdges.get(h.edgeId);
+            if (!half) continue;
+            hinged.set(half.id, { to: h.to, kind: h.kind });
+            // The mate's own half: the twin, or on a radial edge (ADR-110)
+            // the mate's use of it.
+            const to = m.faces.get(h.to);
+            const own = to ? halfOfFaceOnEdge(to, half) : null;
+            if (own) hinged.set(own.id, { to: h.from, kind: h.kind });
+        }
+        const faceIdsInIsland = new Set(island.pieces.map((p) => toCopy(baseFaceId(p.faceId))));
+        return {
+            pieces: island.pieces.map((p) => {
+                const q = patternPiece(m, island.mesh ? { ...p, faceId: toCopy(p.faceId) } : p, hinged, faceIdsInIsland);
+                if (!island.mesh) return q;
+                const degrees = island.curvedFoldDegrees?.[0];
+                const edges = q.edges.map((e) => ({ ...e, mateFaceIds: e.mateFaceIds.map(fromCopy), ...(e.role === 'fold' && typeof degrees === 'number' ? { foldDegrees: degrees } : {}) }));
+                return { ...q, faceId: fromCopy(q.faceId), edges };
+            }),
+        };
+    });
+    const pattern: Pattern = { islands, refused };
+    const material = options.material;
+    if (!material || !(material.thickness > 0)) return pattern;
+    const thick = thickenPattern(pattern, material);
+    if (!thick.ok) {
+        const { code, halfEdgeId, message } = thick;
+        return { ...pattern, thickness: { refused: { code, halfEdgeId, message } } };
+    }
+    return { ...thick.pattern, thickness: { deductions: thick.folds } };
+}
+
+/** A gore's piece id (`face#goreN`) names its face. */
+function baseFaceId(id: string): string {
+    const i = id.indexOf('#gore');
+    return i < 0 ? id : id.slice(0, i);
+}
+
+function methodOf(p: FlatPiece): PatternMethod {
+    if (p.gore) return 'gore';
+    if (p.kind === 'planar') return 'planar';
+    if (p.exact) return 'developed';
+    if (p.strainMap) return 'stretch';
+    return 'strips';
+}
+
+const pt = (v: Vector2): Point2 => [v.x, v.y];
+
+interface Hinged { to: string; kind: HingeKind }
+
+function patternPiece(
+    mesh: HalfEdgeMesh,
+    piece: FlatPiece,
+    hinged: ReadonlyMap<string, Hinged>,
+    island: ReadonlySet<string>,
+): PatternPiece {
+    const faceId = baseFaceId(piece.faceId);
+    const face = mesh.faces.get(faceId);
+    const out: PatternPiece = {
+        faceId,
+        method: methodOf(piece),
+        exact: piece.exact,
+        strain: piece.exact ? 0 : piece.strain?.relative ?? 0,
+        withinTolerance: piece.withinTolerance ?? true,
+        loops: piece.loops.map((ring) => ring.map(pt)),
+        scores: (piece.folds ?? []).map(([a, b]) => [pt(a), pt(b)]),
+        rulings: piece.rulings.map(([a, b]) => [pt(a), pt(b)]),
+        edges: [],
+    };
+    if (piece.gore) { out.gore = { ...piece.gore }; return out; }
+    if (!face) return out;
+    out.edges = pieceEdges(mesh, face, piece, hinged, island);
+    return out;
+}
+
+/**
+ * Every boundary edge of `face` as it lies on `piece`: the run of the
+ * piece's loop between the edge's two corners. The loop is walked forward
+ * (the face's own loop order) unless that run is the wrong length for the
+ * edge or passes another corner, which a reflected or reversed
+ * development would give.
+ */
+function pieceEdges(
+    mesh: HalfEdgeMesh,
+    face: Face,
+    piece: FlatPiece,
+    hinged: ReadonlyMap<string, Hinged>,
+    island: ReadonlySet<string>,
+): PatternEdge[] {
+    const out: PatternEdge[] = [];
+    let scale = 0;
+    for (const ring of piece.loops) for (const p of ring) scale = Math.max(scale, Math.abs(p.x), Math.abs(p.y));
+    const eps = Math.max(scale, TOLERANCES.zeroVectorLength) * RESIDUAL_REL * 16;
+    const cornerIds = new Set(piece.anchors.keys());
+
+    for (const start of [face.outerLoop, ...(face.innerLoops ?? [])]) {
+        if (!start) continue;
+        let h: HalfEdge = start;
+        let steps = 0;
+        do {
+            const path = edgePath(mesh, h, piece, cornerIds, eps);
+            if (path) {
+                const mates = matesOf(face, h);
+                const hinge = hinged.get(h.id);
+                const role = hinge && island.has(hinge.to) ? hinge.kind : 'cut';
+                const edge: PatternEdge = { halfEdgeId: h.id, mateFaceIds: mates, role, path };
+                if (role === 'fold') {
+                    const deg = foldDegreesAt(mesh, h, mesh.faces.get(hinge!.to)!, patternDeviation(mesh));
+                    if (deg !== null) edge.foldDegrees = deg;
+                }
+                out.push(edge);
+            }
+            if (!h.next || ++steps > MAX_BOUNDARY_WALK_STEPS) break;
+            h = h.next;
+        } while (h !== start);
+    }
+    return out;
+}
+
+/**
+ * The faces across `h`: every face around the edge but `face` itself,
+ * except that a closed band's seam (both halves on `face`) names `face`.
+ */
+function matesOf(face: Face, h: HalfEdge): string[] {
+    const around = facesAroundEdge(h);
+    const others = around.filter((f) => f !== face).map((f) => f.id);
+    if (h.twin?.face === face) others.unshift(face.id);
+    return others;
+}
+
+/** Length of an edge on the face, at the flattener's own sampling. */
+function edgeLength3(mesh: HalfEdgeMesh, h: HalfEdge): number {
+    if (!h.curve || h.curve.type === 'line') return (h.twin?.vertex.position ?? h.vertex.position).distanceTo(h.vertex.position);
+    const s = tessellateHalfEdge(h, patternDeviation(mesh), mesh);
+    let l = 0;
+    for (let i = 1; i < s.length; i++) l += s[i - 1].distanceTo(s[i]);
+    return l;
+}
+
+function edgePath(
+    mesh: HalfEdgeMesh,
+    h: HalfEdge,
+    piece: FlatPiece,
+    corners: ReadonlySet<string>,
+    eps: number,
+): Point2[] | null {
+    const recorded = piece.edgePaths?.get(h.id);
+    if (recorded && recorded.length >= 2) return recorded.map(pt);
+    const uId = h.twin?.vertex.id ?? h.prev?.vertex.id;
+    const vId = h.vertex.id;
+    if (!uId) return null;
+    const a = piece.anchors.get(uId);
+    const b = piece.anchors.get(vId);
+    if (!a || !b) return null;
+    const straight = !h.curve || h.curve.type === 'line';
+    if (straight && uId !== vId) return [pt(a), pt(b)];
+    const want = edgeLength3(mesh, h);
+    const others = [...corners].filter((id) => id !== uId && id !== vId).map((id) => piece.anchors.get(id)!);
+    let best: { path: Vector2[]; err: number } | null = null;
+    for (const ring of piece.loops) {
+        const iu = nearest(ring, a, eps);
+        const iv = nearest(ring, b, eps);
+        if (iu < 0 || iv < 0) continue;
+        for (const dir of [1, -1] as const) {
+            const path = walk(ring, iu, iv, dir, uId === vId);
+            if (path.length < 2) continue;
+            if (path.slice(1, -1).some((p) => others.some((o) => o.distanceTo(p) <= eps))) continue;
+            let len = 0;
+            for (let i = 1; i < path.length; i++) len += path[i - 1].distanceTo(path[i]);
+            const err = Math.abs(len - want) / Math.max(want, eps);
+            if (!best || err < best.err) best = { path, err };
+        }
+    }
+    return best ? best.path.map(pt) : null;
+}
+
+function nearest(ring: readonly Vector2[], p: Vector2, eps: number): number {
+    let best = -1, d = Infinity;
+    for (let i = 0; i < ring.length; i++) {
+        const di = ring[i].distanceTo(p);
+        if (di < d) { d = di; best = i; }
+    }
+    return d <= eps ? best : -1;
+}
+
+function walk(ring: readonly Vector2[], from: number, to: number, dir: 1 | -1, full: boolean): Vector2[] {
+    const n = ring.length;
+    const out = [ring[from]];
+    let i = from;
+    for (let k = 0; k < n; k++) {
+        i = (i + dir + n) % n;
+        out.push(ring[i]);
+        if (i === to && (!full || k > 0)) return out;
+    }
+    return [];
+}
+

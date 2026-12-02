@@ -1,0 +1,13 @@
+// Declarations for the kernel package's library build (plan 132 step 4;
+// scripts/build-kernel-package.mjs). The members are tsconfig.kernel.json's.
+{
+  "extends": "./tsconfig.kernel.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel.build.tsbuildinfo",
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "./src",
+    "outDir": "./dist-kernel/types"
+  }
+}

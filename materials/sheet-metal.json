@@ -1,0 +1,73 @@
+{
+  "library": "Commonplace starter materials: sheet metal",
+  "units": "metres; strains and angles are plain fractions and radians",
+  "note": "Planning values: a fabricator's own figures replace them. Aluminum 5052-H32 (E 70 GPa, yield 193 MPa): bend radius at the elastic limit E·t/(2·σy); twist tolerance half the yield strain, so a twisted panel stays elastic.",
+  "materials": [
+    {
+      "id": "al-5052-2",
+      "name": "Aluminum 5052-H32 2 mm, 2500 × 1250 mm",
+      "direction": "none",
+      "stretch": {
+        "along": {
+          "tension": 0.001378571429,
+          "compression": 0.001378571429
+        },
+        "across": {
+          "tension": 0.001378571429,
+          "compression": 0.001378571429
+        }
+      },
+      "bend": {
+        "axisAlong": 0.362694300518,
+        "axisAcross": 0.362694300518
+      },
+      "seams": [
+        {
+          "type": "butt",
+          "allowance": 0
+        }
+      ],
+      "stock": {
+        "form": "sheet",
+        "length": 2.5,
+        "width": 1.25
+      },
+      "thickness": 0.002,
+      "kerf": 0.001,
+      "source": "Elastic limit E·t/(2·σy), aluminum 5052-H32"
+    },
+    {
+      "id": "al-5052-3",
+      "name": "Aluminum 5052-H32 3 mm, 2500 × 1250 mm",
+      "direction": "none",
+      "stretch": {
+        "along": {
+          "tension": 0.001378571429,
+          "compression": 0.001378571429
+        },
+        "across": {
+          "tension": 0.001378571429,
+          "compression": 0.001378571429
+        }
+      },
+      "bend": {
+        "axisAlong": 0.544041450777,
+        "axisAcross": 0.544041450777
+      },
+      "seams": [
+        {
+          "type": "butt",
+          "allowance": 0
+        }
+      ],
+      "stock": {
+        "form": "sheet",
+        "length": 2.5,
+        "width": 1.25
+      },
+      "thickness": 0.003,
+      "kerf": 0.001,
+      "source": "Elastic limit E·t/(2·σy), aluminum 5052-H32"
+    }
+  ]
+}

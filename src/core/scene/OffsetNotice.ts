@@ -1,0 +1,29 @@
+/**
+ * The shapes of what an Offset step says when it refuses (moved out of
+ * `OffsetCore.ts`, which re-exports them, for its line budget).
+ *
+ * @module
+ */
+
+/**
+ * What an Offset step says when it refuses: the tool's notice shape (a
+ * short `message` for the footer, the full `detail` behind it when it has
+ * one).
+ * @internal
+ */
+export interface OffsetNotice {
+    level: 'warning';
+    code: string;
+    message: string;
+    detail?: string;
+}
+
+/**
+ * A refusal as the footer shows it: a short sentence, and the full one
+ * behind it.
+ * @internal
+ */
+export interface OffsetSaid {
+    message: string;
+    detail: string;
+}

@@ -1,0 +1,51 @@
+{
+  "description": "ADR-018 Phase 2 fuzz finding — extrudeFace(distance=0) on a face whose vertex carries a coincident-position wire neighbor (degenerate makeEdgeVertex), followed by makeFaceEdge to one of the new top vertices, used to corrupt the side face's outer-loop next-chain and trip validateMesh rules 2 (loop closure) + 3 (face-edge agreement). Fix: extrudeFace's untapered (scale=1) path now rejects |distance| < 1e-12 with a clear error — the zero-length pillars confused sortEdgesAtVertex's tangent-plane sort once a downstream op asked it to disambiguate two outgoing edges sharing a direction at the new top vertex. The L2 fuzz op early-returns on near-zero distance to align with the kernel's posture; the ExtrudeTool drag-start now passes a tiny non-zero seed (MIN_EXTRUDE_DRAG_SEED).",
+  "discoveredAt": "2026-05-08",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addVertex",
+      "args": [0, 0, 0]
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 0,
+        "pos": [0, 0, 0.7339920997619629]
+      }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 717,
+        "pos": [1.5489819205072308e-8, 0.000013624116036226042, 0]
+      }
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": { "aIdx": 356, "bIdx": 0 }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": { "baseIdx": 0, "pos": [0, 0, 0] }
+    },
+    {
+      "opName": "extrudeFace",
+      "args": { "faceIdx": 0, "distance": 0 }
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": { "aIdx": 24, "bIdx": 4 }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 6,
+    "opName": "makeFaceEdge",
+    "errorMatch": "loop did not close"
+  }
+}

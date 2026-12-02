@@ -1,0 +1,124 @@
+/**
+ * The span of `θ` a revolved face's loops cover, for the STEP B-rep reader
+ * (`stepBrep.ts`).
+ */
+
+import { UNIT_ZERO } from '../../../math/tolerances/basis';
+import { STEP_SEAM_BISECTIONS, STEP_THETA_BULGE_SAMPLES } from '../../../math/tolerances/io';
+import { StepUnsupported } from './stepGeometry';
+
+const TWO_PI = 2 * Math.PI;
+
+/**
+ * The least and greatest `θ` of a loop's samples.
+ * @internal
+ */
+export function thetaRange(l: { samples: { theta: number }[][] }): [number, number] {
+    const all = l.samples.flat().map((q) => q.theta);
+    return [Math.min(...all), Math.max(...all)];
+}
+
+/**
+ * The least and greatest `θ` of a loop's curved trims, read between their
+ * samples too ({@link STEP_THETA_BULGE_SAMPLES} more points each step): a
+ * trim may turn back past its samples' extremes, and the face's NURBS form
+ * must reach that far. Each point's `θ` is taken within half a turn of the
+ * sample before it; a step at a pole (`θ` of no meaning there) is skipped.
+ * @internal
+ */
+export function thetaBulge(
+    l: { samples: { theta: number; pole: boolean }[][] }, thetaAt: (k: number, f: number) => number | null,
+): [number, number] {
+    let [lo, hi] = thetaRange(l);
+    l.samples.forEach((run, k) => {
+        const n = run.length - 1;
+        for (let i = 0; i < n; i++) {
+            if (run[i].pole || run[i + 1].pole) continue;
+            for (let j = 1; j < STEP_THETA_BULGE_SAMPLES; j++) {
+                const t = thetaAt(k, (i + j / STEP_THETA_BULGE_SAMPLES) / n);
+                if (t === null) continue;
+                const th = run[i].theta + (t - run[i].theta) - TWO_PI * Math.round((t - run[i].theta) / TWO_PI);
+                lo = Math.min(lo, th);
+                hi = Math.max(hi, th);
+            }
+        }
+    });
+    return [lo, hi];
+}
+
+/**
+ * A face all the way round a torus's tube between two loops that each go
+ * once round it (a pipe's elbow between two meridian circles, ABC 00066772,
+ * 00068139; or between two slanted cuts, ABC 00064331) spans one of the two
+ * arcs of `θ` between them; the loops' `θ` alone do not say which. Their
+ * directions do: the face lies to the left of each loop in `(u, v) =
+ * (θ, m)`, so the loop that runs once round toward smaller `m` is the
+ * face's low `θ` end, the one toward larger `m` its high end. The high
+ * loop's samples and extent are moved by whole turns so its middle lies
+ * within a turn above the low one's. Loops of any other kind are left as
+ * they are.
+ * @internal
+ */
+export function orderElbowBand(
+    loops: readonly { samples: { theta: number; m: number }[][] }[],
+    extent: [number, number][],
+    angTol: number,
+): void {
+    if (loops.length !== 2) return;
+    const turn = (l: (typeof loops)[number]) => {
+        const q = l.samples.flat();
+        return q[q.length - 1].m - q[0].m;
+    };
+    const lo = loops.findIndex((l) => turn(l) < -Math.PI), hi = 1 - lo;
+    if (lo < 0 || !(turn(loops[hi]) > Math.PI)) return;
+    const mid = (r: [number, number]) => (r[0] + r[1]) / 2;
+    const shift = -TWO_PI * Math.floor((mid(extent[hi]) - mid(extent[lo]) + angTol) / TWO_PI);
+    for (const run of loops[hi].samples) for (const q of run) q.theta += shift;
+    extent[hi] = [extent[hi][0] + shift, extent[hi][1] + shift];
+}
+
+/**
+ * The runs of a trim within one turn of a closed revolved surface, both
+ * ways: the whole of it, or its pieces between the fractions where its `θ`
+ * (when `wrap[0]` is given) or its `m` (a torus's tube, when `wrap[1]` is
+ * given) crosses the seam there plus a whole number of turns, each with the
+ * whole turns that move it into the domain. `q` are the trim's samples (`θ`
+ * and `m` unwrapped along the loop), `local(f)` its `(θ, m)` at fraction
+ * `f`, each taken nearest the sample there; a crossing is found by
+ * bisection between the samples either side. Throws (the surface's
+ * `type`) when a trim turns round between two samples.
+ * @internal
+ */
+export function seamRuns(
+    q: readonly { theta: number; m: number }[], local: (f: number) => [number, number],
+    wrap: readonly [number | undefined, number | undefined], type: string,
+): { fa: number; fb: number; shift: [number, number] }[] {
+    const turn = (k: 0 | 1, x: number) => Math.floor((x - wrap[k]!) / TWO_PI);
+    const at = (s: { theta: number; m: number }, k: 0 | 1) => (k === 0 ? s.theta : s.m);
+    const n = q.length - 1;
+    const cuts = [0, 1];
+    for (const k of [0, 1] as const) {
+        if (wrap[k] === undefined) continue;
+        for (let i = 0; i < n; i++) {
+            const ca = turn(k, at(q[i], k)), cb = turn(k, at(q[i + 1], k));
+            if (ca === cb) continue;
+            if (Math.abs(ca - cb) !== 1) throw new StepUnsupported(type, 'a trim that turns round its surface between two samples');
+            const seam = wrap[k]! + TWO_PI * Math.max(ca, cb), rising = cb > ca;
+            let a = i / n, b = (i + 1) / n;
+            for (let it = 0; it < STEP_SEAM_BISECTIONS; it++) {
+                const m = (a + b) / 2;
+                if ((local(m)[k] < seam) === rising) a = m; else b = m;
+            }
+            cuts.push((a + b) / 2);
+        }
+    }
+    cuts.sort((x, y) => x - y);
+    const runs: { fa: number; fb: number; shift: [number, number] }[] = [];
+    for (let r = 0; r + 1 < cuts.length; r++) {
+        const fa = cuts[r], fb = cuts[r + 1];
+        if (fb - fa <= UNIT_ZERO) continue;
+        const mid = local((fa + fb) / 2);
+        runs.push({ fa, fb, shift: [wrap[0] === undefined ? 0 : -TWO_PI * turn(0, mid[0]), wrap[1] === undefined ? 0 : -TWO_PI * turn(1, mid[1])] });
+    }
+    return runs;
+}

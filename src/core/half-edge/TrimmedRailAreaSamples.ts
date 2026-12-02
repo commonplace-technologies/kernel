@@ -1,0 +1,165 @@
+/**
+ * The area of a `trimmed-rail` face (`TrimmedRail.regionMeasure`): the
+ * triangle rule it integrates each `(u, v)` triangle with, and the
+ * boundary samples of its two passes.
+ */
+import type { Vector3 } from 'three';
+import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { conicWalksForward, tessellateHalfEdge } from './EdgeTessellation';
+import type { ArcCurve, EllipseCurve } from './EdgeCurve';
+import { pointOnArc } from '../math/ArcMath';
+import { pointOnEllipse } from '../math/EllipseMath';
+import { edgeDeviation, type ChordDeviation } from './RenderDeviation';
+import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
+
+/**
+ * Degree-4 symmetric quadrature on a triangle (6 points).
+ * @internal
+ */
+export const TRI_QUAD: ReadonlyArray<readonly [number, number, number]> = (() => {
+    const a1 = 0.445948490915965, w1 = 0.223381589678011;
+    const a2 = 0.091576213509771, w2 = 0.109951743655322;
+    return [
+        [a1, a1, w1], [a1, 1 - 2 * a1, w1], [1 - 2 * a1, a1, w1],
+        [a2, a2, w2], [a2, 1 - 2 * a2, w2], [1 - 2 * a2, a2, w2],
+    ] as const;
+})();
+
+/**
+ * An edge's samples for one pass of the area, which extrapolates from two
+ * (Richardson): that holds only when the second pass halves each of the
+ * first pass's chords. A curve two surfaces share (`surface-intersection`)
+ * is chorded from its chart nodes, refined only where a span's midpoint
+ * sags past the deviation, so the nodes alone may hold both passes'
+ * deviations: the second pass then repeats the first and the error stays
+ * (OCCT `bopcut_simple/ZH3`, a cone band cut by a box's walls: 1.8e-5 of
+ * the area over). Its first pass is that chording at `first`; the second
+ * cuts each curved chord at the point of the curve as far from both its
+ * ends, so each chord's sliver quarters. Its own parameter will not do:
+ * it is not arc length, least of all near where two equal cylinders touch
+ * (`bopcut_simple/ZD9`). Any other edge is chorded at `deviation`.
+ * @internal
+ */
+export function cutCurveAreaSamples(
+    mesh: HalfEdgeMesh, he: HalfEdge, deviation: ChordDeviation, first: ChordDeviation, pass: 1 | 2,
+): Vector3[] {
+    const c = he.curve;
+    if (c.type === 'arc' || c.type === 'ellipse') return conicAreaSamples(mesh, he, c, first, pass);
+    const impl = c.type === 'surface-intersection' ? surfaceIntersectionImplOrNull() : null;
+    const origin = he.twin?.vertex.position;
+    if (c.type !== 'surface-intersection' || !impl || !origin || c.nodes.length < 2) return tessellateHalfEdge(he, deviation, mesh);
+    const spans = c.nodes.length - 1;
+    const at = (k: number, l: number): Vector3 => impl.pointsAt(c, [(k + l) / spans])[0];
+    const dev = edgeDeviation(first, he);
+    // As `SurfaceIntersectionImpl.polyline`, keeping each chord's span and
+    // parameters: a seam span joins two copies of one point, a ruling is
+    // straight.
+    // The second pass is the first's chording with each chord cut: the
+    // first pass of this edge, just taken, is kept for it.
+    const kept = pass === 2 ? FIRST_PASS.get(he) : undefined;
+    FIRST_PASS.delete(he);
+    const reuse = kept && kept.curve === c && kept.dev === dev ? kept : null;
+    const pts: Vector3[] = reuse ? reuse.pts : [at(0, 0)];
+    const chords: Chord[] = reuse ? reuse.chords : [];
+    const refine = (k: number, l0: number, l1: number, p0: Vector3, p1: Vector3, depth: number): void => {
+        const lm = 0.5 * (l0 + l1);
+        const mid = depth < MAX_REFINE_DEPTH ? at(k, lm) : null;
+        if (!mid || distanceToSegment(mid, p0, p1) <= dev) { pts.push(p1); chords.push({ k, l0, l1 }); return; }
+        refine(k, l0, lm, p0, mid, depth + 1);
+        refine(k, lm, l1, mid, p1, depth + 1);
+    };
+    for (let k = 0; !reuse && k < spans; k++) {
+        if (c.hold[k] === 'seam') continue;
+        const p1 = at(k, 1);
+        if (c.hold[k] === 'ruling') { pts.push(p1); chords.push(null); continue; }
+        refine(k, 0, 1, pts[pts.length - 1], p1, 0);
+    }
+    if (pass === 1) FIRST_PASS.set(he, { curve: c, dev, pts: pts.slice(), chords });
+    let out = pts;
+    if (pass === 2) {
+        out = [pts[0]];
+        chords.forEach((ch, i) => {
+            if (ch) out.push(equidistant(at, ch.k, ch.l0, ch.l1, pts[i], pts[i + 1]));
+            out.push(pts[i + 1]);
+        });
+    }
+    if (out[0].distanceToSquared(origin) > out[0].distanceToSquared(he.vertex.position)) out.reverse();
+    out[0] = origin.clone();
+    out[out.length - 1] = he.vertex.position.clone();
+    return out;
+}
+
+/**
+ * A conic edge's samples for one pass: the first pass's chord count (its
+ * render tessellation at `first`, uniform in the conic's parameter), the
+ * second pass twice that, so each chord is halved. Chorded at each pass's
+ * own deviation, the two counts are each rounded up on their own: a short
+ * edge is one chord in both and the extrapolation keeps its whole sliver
+ * (OCCT `boptuc_simple/ZC5`, a box's corners cut off by a cylinder: each
+ * small cylinder face 7e-5 of its area over, the volume 2.9e-6 under).
+ */
+function conicAreaSamples(
+    mesh: HalfEdgeMesh, he: HalfEdge, c: ArcCurve | EllipseCurve, first: ChordDeviation, pass: 1 | 2,
+): Vector3[] {
+    const origin = he.twin?.vertex.position;
+    if (!origin) return tessellateHalfEdge(he, first, mesh);
+    const chords = Math.max(1, tessellateHalfEdge(he, first, mesh).length - 1) * pass;
+    const forward = conicWalksForward(he, c, origin, he.vertex.position);
+    const out: Vector3[] = [];
+    for (let i = 0; i <= chords; i++) {
+        const t = forward ? i / chords : 1 - i / chords;
+        out.push(c.type === 'arc' ? pointOnArc(c, t) : pointOnEllipse(c, t));
+    }
+    out[0] = origin.clone();
+    out[chords] = he.vertex.position.clone();
+    return out;
+}
+
+type Chord = { k: number; l0: number; l1: number } | null;
+/** Each edge's last first pass, for the second (taken next, on the same curve at the same deviation). */
+const FIRST_PASS = new WeakMap<HalfEdge, { curve: unknown; dev: number; pts: Vector3[]; chords: Chord[] }>();
+
+const MAX_REFINE_DEPTH = 10;
+/** Steps {@link equidistant} takes at most. */
+const BISECTIONS = 30;
+/** {@link equidistant} stops at this fraction of the chord's square, or of the span's parameter: where bisection's thirty halvings left it. */
+const EQUIDISTANT_REL = 2 ** -BISECTIONS;
+
+function distanceToSegment(p: Vector3, a: Vector3, b: Vector3): number {
+    const ab = b.clone().sub(a);
+    const len = ab.lengthSq();
+    const t = len > 0 ? Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / len)) : 0;
+    return p.distanceTo(ab.multiplyScalar(t).add(a));
+}
+
+/**
+ * The point of span `k` between `l0` and `l1` as far from `p0` (at `l0`)
+ * as from `p1` (at `l1`): the root of `d(l) = |p − p0|² − |p − p1|²`,
+ * which runs from `−|p1 − p0|²` to `+|p1 − p0|²` across the chord, by
+ * regula falsi kept from stalling (Illinois): each step a curve point,
+ * and a few steps where bisection took thirty.
+ */
+function equidistant(
+    at: (k: number, l: number) => Vector3, k: number, l0: number, l1: number, p0: Vector3, p1: Vector3,
+): Vector3 {
+    const L2 = p0.distanceToSquared(p1);
+    let lo = l0, hi = l1, dLo = -L2, dHi = L2;
+    let side = 0;
+    let p = p0;
+    for (let i = 0; i < BISECTIONS; i++) {
+        const l = dHi > dLo ? lo - dLo * (hi - lo) / (dHi - dLo) : 0.5 * (lo + hi);
+        p = at(k, l);
+        const d = p.distanceToSquared(p0) - p.distanceToSquared(p1);
+        if (Math.abs(d) <= EQUIDISTANT_REL * L2 || hi - lo <= EQUIDISTANT_REL * (l1 - l0)) break;
+        if (d < 0) {
+            lo = l; dLo = d;
+            if (side === -1) dHi *= 0.5;
+            side = -1;
+        } else {
+            hi = l; dHi = d;
+            if (side === 1) dLo *= 0.5;
+            side = 1;
+        }
+    }
+    return p;
+}

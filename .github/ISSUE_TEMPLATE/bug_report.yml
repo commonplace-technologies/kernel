@@ -1,0 +1,48 @@
+name: Bug report
+description: The kernel gives a wrong result, crashes, or refuses input it should accept.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting this. A security problem goes through the security policy, not a public issue.
+
+        A refusal with a clear reason is the kernel's intended answer to input it cannot handle. If you are reporting a refusal, say why you expected the input to succeed.
+  - type: textarea
+    id: input
+    attributes:
+      label: Smallest input that shows it
+      description: The calls and their arguments, or a file the kernel reads (attach it). The smaller, the faster it gets fixed.
+      render: ts
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The result, the refusal code and message, or the error and stack trace.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kernel version or commit
+      placeholder: 0.1.0, or a commit on main
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Runtime
+      placeholder: Node 20 on Linux, Chrome 131, …
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: How often it happens, what you have tried, or where you think the problem is.

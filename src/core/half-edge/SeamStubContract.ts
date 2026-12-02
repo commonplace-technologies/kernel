@@ -1,0 +1,234 @@
+/**
+ * Seam stubs (`SolidImprint.ts`, step 4): a seam edge of one operand that
+ * the other operand has only a vertex for.
+ *
+ * Two cuts that meet at a corner each solve it from their own faces, and
+ * each lands within the band of the true point, so the two can end up to
+ * two bands apart. Where one operand's cuts end on a shared edge at two
+ * vertices and the other's at one, the first has a seam edge a band or two
+ * long the second has no edge for, and the seam is refused as unpartnered
+ * (ABC 0007-00070489: three planes, one flat only to 9e-9, meeting at a
+ * corner two cuts ended 1.9e-8 apart at a band of 1.5e-8).
+ *
+ * Length alone cannot tell such a stub from a real short seam: a box's
+ * foot a band or two below a cube's top makes seams that short on both
+ * operands (`ExactBoolean.shortSeam.test.ts`). The other operand decides:
+ * a stub is an edge left without a partner whose two ends both lie within
+ * the band of ONE seam vertex of the other operand. It is contracted to
+ * its end nearer that vertex, and the edges at its other end follow.
+ * @internal
+ */
+import type { Vector3 } from 'three';
+import type { EdgeCurve } from './EdgeCurve';
+import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { arcOntoVertices } from './ArcOntoEnds';
+import { pointOnArc } from '../math/ArcMath';
+import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
+import { spliceOutEdge } from './BendEdits';
+import { tubeOf } from './ImprintTubes';
+
+const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
+
+/**
+ * Contract each of `lonely` (seam edges of `mesh` left without a partner)
+ * whose ends both lie within the band of one end of an edge of `others`
+ * (the other operand's seam). `seams` are `mesh`'s own seam edges. Returns
+ * how many were contracted.
+ * @internal
+ */
+export function contractSeamStubs(
+    mesh: HalfEdgeMesh, lonely: readonly HalfEdge[], seams: readonly HalfEdge[], others: readonly HalfEdge[], tol: number,
+): number {
+    const ends = new Set<Vertex>();
+    for (const o of others) { ends.add(o.vertex); if (o.twin) ends.add(o.twin.vertex); }
+    const seam = new Set<HalfEdge>();
+    for (const x of seams) { seam.add(x); if (x.twin) seam.add(x.twin); }
+    let n = 0;
+    for (const h of lonely) {
+        if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
+        const a = originOf(h), b = h.vertex;
+        const band = tol + tubeOf(h);
+        const near = [...ends].some((v) => a.position.distanceTo(v.position) <= band + (v.tol ?? 0)
+            && b.position.distanceTo(v.position) <= band + (v.tol ?? 0));
+        if (!near) continue;
+        const keep = keptEnd(mesh, h, seam, others, tol);
+        if (!keep) continue;
+        if (contractEdge(mesh, h, keep, keep === a ? b : a, 2 * band)) n++;
+    }
+    return n;
+}
+
+/**
+ * Contract each pair of partnered seam edges whose ends the partners say
+ * are one corner. Every partner maps its edge's two ends onto the other
+ * operand's; where that mapping is not one to one (a vertex of A matched
+ * to two vertices of B, which a short edge of B joins, and the like) the
+ * vertices it joins are one corner solved twice, and the short edges
+ * between them on both operands are contracted (ABC 00062647: four seams
+ * meeting within 2.5e-7, two Béziers ending at one vertex of A and at two
+ * of B, a line at one of B and two of A). A real short seam maps one to
+ * one and is kept (`ExactBoolean.shortSeam.test.ts`). Returns how many
+ * edges were contracted.
+ * @internal
+ */
+export function contractCrossedSeams(
+    a: HalfEdgeMesh, b: HalfEdgeMesh, partners: ReadonlyArray<{ a: HalfEdge; b: HalfEdge }>,
+    lonely: { a: readonly HalfEdge[]; b: readonly HalfEdge[] }, tol: number,
+): number {
+    const parent = new Map<Vertex, Vertex>();
+    const find = (v: Vertex): Vertex => {
+        let r = v;
+        while (parent.has(r) && parent.get(r) !== r) r = parent.get(r)!;
+        parent.set(v, r);
+        return r;
+    };
+    const union = (x: Vertex, y: Vertex) => { const rx = find(x), ry = find(y); if (rx !== ry) parent.set(rx, ry); };
+    const mapped = new Set<Vertex>();
+    for (const p of partners) {
+        const a0 = originOf(p.a), a1 = p.a.vertex, b0 = originOf(p.b), b1 = p.b.vertex;
+        const forward = a0.position.distanceTo(b0.position) + a1.position.distanceTo(b1.position)
+            <= a0.position.distanceTo(b1.position) + a1.position.distanceTo(b0.position);
+        union(a0, forward ? b0 : b1);
+        union(a1, forward ? b1 : b0);
+        for (const v of [a0, a1, b0, b1]) mapped.add(v);
+    }
+    // A lonely short edge goes too where its ends are one corner, or where
+    // one end has no partnered seam at all (a third solution of the corner
+    // between two others: ABC 0007-00070489, A's ends at three points
+    // within 2.6e-8 where B's are at one); that end goes into the other.
+    const edges: Array<[HalfEdgeMesh, HalfEdge]> = [
+        ...partners.flatMap((p) => [[a, p.a], [b, p.b]] as Array<[HalfEdgeMesh, HalfEdge]>),
+        ...lonely.a.map((h) => [a, h] as [HalfEdgeMesh, HalfEdge]),
+        ...lonely.b.map((h) => [b, h] as [HalfEdgeMesh, HalfEdge]),
+    ];
+    let n = 0;
+    for (let pass = 0; pass < 3; pass++) {
+        let made = 0;
+        for (const [mesh, h] of edges) {
+            if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
+            const v0 = originOf(h), v1 = h.vertex;
+            if (v0 === v1) continue;
+            if (v0.position.distanceTo(v1.position) > 2 * (tol + tubeOf(h) + Math.max(v0.tol ?? 0, v1.tol ?? 0))) continue;
+            const one = mapped.has(v0) && mapped.has(v1) && find(v0) === find(v1);
+            const keep = one || (mapped.has(v0) && !mapped.has(v1)) ? v0 : mapped.has(v1) && !mapped.has(v0) ? v1 : null;
+            if (!keep) continue;
+            if (contractEdge(mesh, h, keep, keep === v0 ? v1 : v0, 2 * (tol + tubeOf(h)))) made++;
+        }
+        n += made;
+        if (made === 0) break;
+    }
+    return n;
+}
+
+/**
+ * The end of the stub `h` to keep: the one at which every other seam edge
+ * of the end that goes still finds an edge of `others` joining its two
+ * ends (the other operand's corner is where the kept end is; ABC
+ * 0007-00070489: kept the wrong way, the stub's neighbor seam lands two
+ * bands from its partner's end). `null` when neither end does.
+ */
+function keptEnd(mesh: HalfEdgeMesh, h: HalfEdge, seam: ReadonlySet<HalfEdge>, others: readonly HalfEdge[], tol: number): Vertex | null {
+    const a = originOf(h), b = h.vertex;
+    const bound = mesh.halfEdges.size + 1;
+    const fails = (keep: Vertex, drop: Vertex): number => {
+        let n = 0;
+        for (const fan of collectVertexFans(drop, bound, 'contractSeamStub')) {
+            for (const o of fan) {
+                if (o === h || o === h.twin || !o.twin || (!seam.has(o) && !seam.has(o.twin))) continue;
+                const far = o.vertex.position;
+                const found = others.some((x) => {
+                    const band = tol + Math.max(tubeOf(o), tubeOf(x));
+                    const x0 = originOf(x).position, x1 = x.vertex.position;
+                    return (keep.position.distanceTo(x0) <= band && far.distanceTo(x1) <= band)
+                        || (keep.position.distanceTo(x1) <= band && far.distanceTo(x0) <= band);
+                });
+                if (!found) n++;
+            }
+        }
+        return n;
+    };
+    const fa = fails(a, b), fb = fails(b, a);
+    if (fa > 0 && fb > 0) return null;
+    return fa <= fb ? a : b;
+}
+
+/**
+ * Contract the edge of `h` (between `keep` and `drop`) to `keep`: every
+ * edge of `drop` ends at `keep`, the edge's two halves leave their faces'
+ * loops, and `drop` goes. The faces keep their surfaces; a curve that
+ * ended at `drop` is put on `keep` (an end control moved, an arc through
+ * both ends) when it is within `cap`. Declines (changing nothing) for a
+ * wire, an edge with other uses, an edge whose two sides are one face, or
+ * a face left with fewer than three edges.
+ */
+function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop: Vertex, cap: number): boolean {
+    const t = h.twin;
+    if (!t || !h.face || !t.face || h.face === t.face || edgeStoresRadialRing(h)) return false;
+    if (!h.prev || !h.next || !t.prev || !t.next) return false;
+    for (const f of [h.face, t.face]) if (mesh.getFaceHalfEdges(f).length < 4) return false;
+    const bound = mesh.halfEdges.size + 1;
+    const keepFans = collectVertexFans(keep, bound, 'contractSeamStub');
+    const dropFans = collectVertexFans(drop, bound, 'contractSeamStub');
+    if (keepFans.length !== 1 || dropFans.length !== 1) return false;
+    const keepOut = keepFans[0], dropOut = dropFans[0];
+    // A wire at either end keeps its own place in the ring; merging two
+    // rings around one is not done here.
+    if ([...keepOut, ...dropOut].some((o) => !o.face && !o.twin?.face)) return false;
+    // The two halves of the edge, by which end they leave.
+    const out = keepOut.includes(h) ? h : t;
+    const back = out === h ? t : h;
+    if (!keepOut.includes(out) || !dropOut.includes(back)) return false;
+    const moved: HalfEdge[] = [];
+    for (const o of dropOut) if (o !== back && o.twin) moved.push(o, o.twin);
+    const tol = drop.tol;
+    const outgoing = spliceOutEdge(mesh, out, keepOut, dropOut);
+    if (!outgoing) return false;
+    for (const face of [h.face, t.face]) face.isSimpleCache = null;
+    if (tol !== undefined) keep.tol = Math.max(keep.tol ?? 0, tol);
+    curveEndsOntoVertices(moved, cap);
+    // A trim is read only while its ends map onto the half-edge's vertices
+    // and meet its neighbors': at the kept corner they no longer do.
+    for (const o of outgoing) { o.paramTrim = undefined; if (o.twin) o.twin.paramTrim = undefined; }
+    mesh.spatialIndex.update({ id: keep.id, position: keep.position, type: 'vertex' });
+    const faces = new Set<NonNullable<HalfEdge['face']>>();
+    for (const o of outgoing) {
+        for (const x of [o, o.twin]) {
+            if (!x?.twin) continue;
+            mesh.spatialIndex.update({ id: x.id, position: x.twin.vertex.position, type: 'edge', start: x.twin.vertex.position, end: x.vertex.position });
+            if (x.face) { x.face.isSimpleCache = null; faces.add(x.face); }
+        }
+    }
+    for (const f of faces) mesh.reindexFace(f);
+    return true;
+}
+
+/** Each Bézier or arc of `halves` put on the vertices it now ends at, within `cap`. */
+function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
+    const done = new Map<EdgeCurve, EdgeCurve>();
+    for (const h of halves) {
+        const c = h.curve;
+        const hit = done.get(c);
+        if (hit) { h.curve = hit; continue; }
+        if (c.type !== 'rational-bezier-cubic' && c.type !== 'bezier-cubic' && c.type !== 'arc') continue;
+        const p0 = originOf(h).position, p1 = h.vertex.position;
+        const first: Vector3 = c.type === 'arc' ? pointOnArc(c, 0) : c.controls[0];
+        const last: Vector3 = c.type === 'arc' ? pointOnArc(c, 1) : c.controls[c.controls.length - 1];
+        const forward = first.distanceToSquared(p0) + last.distanceToSquared(p1) <= first.distanceToSquared(p1) + last.distanceToSquared(p0);
+        const [e0, e1] = forward ? [p0, p1] : [p1, p0];
+        if (first.equals(e0) && last.equals(e1)) continue;
+        if (first.distanceTo(e0) > cap || last.distanceTo(e1) > cap) continue;
+        let next: EdgeCurve;
+        if (c.type === 'arc') {
+            next = arcOntoVertices(c, e0, e1);
+            if (next === c) continue;
+        } else {
+            const controls = c.controls.map((p) => p.clone());
+            controls[0] = e0.clone();
+            controls[controls.length - 1] = e1.clone();
+            next = { ...c, controls } as EdgeCurve;
+        }
+        done.set(c, next);
+        h.curve = next;
+        if (h.twin && h.twin.curve === c) h.twin.curve = next;
+    }
+}

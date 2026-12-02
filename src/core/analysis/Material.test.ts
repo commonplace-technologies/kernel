@@ -1,0 +1,137 @@
+import { describe, it, expect } from 'vitest';
+import {
+    bendRadiusAt, materialFromSheetStock, materialRoutes, readMaterialLibrary, strainLimitAt, validateMaterial,
+    type MaterialSpec,
+} from './Material';
+import { presetStock } from './Material.presets.testutil';
+
+const MM = 0.001;
+
+/** A plywood-like rigid sheet. */
+const sheet = {
+    id: 'sheet', name: 'Sheet', direction: 'grain',
+    stretch: { along: { tension: 0.001, compression: 0.001 }, across: { tension: 0.001, compression: 0.001 } },
+    bend: { axisAlong: 0.6, axisAcross: 1.5 },
+    seams: [{ type: 'butt', allowance: 0 }],
+    stock: { form: 'sheet', length: 2.44, width: 1.22 },
+    thickness: 6 * MM, kerf: 6 * MM,
+};
+
+/** A woven cloth: inextensible yarns, shears to a locking angle, limp. */
+const cloth = {
+    id: 'cloth', name: 'Cloth', direction: 'warp',
+    stretch: { along: { tension: 0.002, compression: 0 }, across: { tension: 0.004, compression: 0 } },
+    bias: { maxShear: (30 * Math.PI) / 180 }, fibreStrain: 0,
+    seams: [{ type: 'sewn', allowance: 15 * MM }],
+    stock: { form: 'roll', width: 1.5 },
+    thickness: 0.5 * MM, kerf: 0,
+};
+
+/** A coated membrane: tension only, compensated. */
+const membrane = {
+    id: 'membrane', name: 'Membrane', direction: 'warp',
+    stretch: { along: { tension: 0.02, compression: 0 }, across: { tension: 0.04, compression: 0 } },
+    compensation: { along: 0.01, across: 0.02, decompensateFixedEdges: true },
+    seams: [{ type: 'welded', allowance: 50 * MM }],
+    stock: { form: 'roll', width: 2.5, length: 100 },
+    thickness: 1 * MM, kerf: 0,
+};
+
+const ok = (x: unknown): MaterialSpec => {
+    const m = validateMaterial(x);
+    if (typeof m === 'string') throw new Error(m);
+    return m;
+};
+
+describe('validateMaterial', () => {
+    it('reads a sheet, a cloth and a membrane', () => {
+        expect(ok(sheet).bend).toEqual({ axisAlong: 0.6, axisAcross: 1.5 });
+        expect(ok(cloth).bias!.maxShear).toBeCloseTo(Math.PI / 6, 12);
+        expect(ok(membrane).compensation).toEqual({ along: 0.01, across: 0.02, decompensateFixedEdges: true });
+        expect(ok(membrane).stock).toEqual({ form: 'roll', width: 2.5, length: 100 });
+    });
+
+    it('keeps only the fields it knows', () => {
+        expect(ok({ ...sheet, colour: 'red' })).not.toHaveProperty('colour');
+        expect(ok(sheet)).not.toHaveProperty('bias');
+    });
+
+    it('names what is wrong', () => {
+        expect(validateMaterial(null)).toBe('A material is an object.');
+        expect(validateMaterial({ ...sheet, direction: 'diagonal' })).toMatch(/direction/);
+        expect(validateMaterial({ ...sheet, stretch: { ...sheet.stretch, along: { tension: 1, compression: 0 } } })).toMatch(/stretch\.along\.tension/);
+        expect(validateMaterial({ ...cloth, bias: { maxShear: 2 } })).toMatch(/bias\.maxShear/);
+        expect(validateMaterial({ ...sheet, seams: [] })).toMatch(/at least one seam/);
+        expect(validateMaterial({ ...sheet, seams: [{ type: 'staple', allowance: 0 }] })).toMatch(/seam's type/);
+        expect(validateMaterial({ ...sheet, stock: { form: 'sheet', length: 1, width: 2 } })).toMatch(/short side/);
+        expect(validateMaterial({ ...sheet, kerf: 0.7 })).toMatch(/kerf leaves no stock/);
+        expect(validateMaterial({ ...sheet, thickness: 0 })).toMatch(/thickness/);
+    });
+
+    it('holds an isotropic material to equal limits both ways', () => {
+        expect(validateMaterial({ ...sheet, direction: 'none' })).toMatch(/bend radii must be equal/);
+        const iso = { ...sheet, direction: 'none', bend: { axisAlong: 1, axisAcross: 1 } };
+        expect(typeof validateMaterial(iso)).toBe('object');
+        const skew = { ...iso, stretch: { along: { tension: 0.001, compression: 0.001 }, across: { tension: 0.002, compression: 0.001 } } };
+        expect(validateMaterial(skew)).toMatch(/along and across limits must be equal/);
+    });
+});
+
+describe('materialRoutes', () => {
+    it('picks the route from the properties, not a kind', () => {
+        expect(materialRoutes(ok(sheet))).toEqual(['strips']);
+        expect(materialRoutes(ok(cloth))).toEqual(['net', 'membrane']);
+        expect(materialRoutes(ok(membrane))).toEqual(['membrane']);
+    });
+
+    it('a bias limit on extensible fibers is not a net', () => {
+        expect(materialRoutes(ok({ ...cloth, fibreStrain: 0.05 }))).toEqual(['membrane']);
+    });
+
+    it('a material that bends and shears is tried both ways', () => {
+        const lath = { ...cloth, stretch: sheet.stretch, bend: { axisAlong: 2, axisAcross: 3 } };
+        expect(materialRoutes(ok(lath))).toEqual(['net', 'strips']);
+    });
+});
+
+describe('limits by direction', () => {
+    it('blends along and across by the angle, stricter when unknown', () => {
+        const m = ok(membrane);
+        expect(strainLimitAt(m, 0).tension).toBeCloseTo(0.02, 12);
+        expect(strainLimitAt(m, Math.PI / 2).tension).toBeCloseTo(0.04, 12);
+        expect(strainLimitAt(m, Math.PI / 4).tension).toBeCloseTo(0.03, 12);
+        expect(strainLimitAt(m, null).tension).toBe(0.02);
+    });
+
+    it('reads bend radii the same way; a limp material has none', () => {
+        const s = ok(sheet);
+        expect(bendRadiusAt(s, 0)).toBeCloseTo(0.6, 12);
+        expect(bendRadiusAt(s, Math.PI / 2)).toBeCloseTo(1.5, 12);
+        expect(bendRadiusAt(s, null)).toBe(1.5);
+        expect(bendRadiusAt(ok(cloth), 0)).toBe(0);
+    });
+});
+
+describe('materialFromSheetStock', () => {
+    it('describes a stock as a material that validates', () => {
+        const stock = presetStock('ply-birch-6');
+        const m = materialFromSheetStock(stock);
+        expect(validateMaterial(JSON.parse(JSON.stringify(m)))).toEqual(m);
+        expect(materialRoutes(m)).toEqual(['strips']);
+        expect(bendRadiusAt(m, null)).toBe(Math.max(stock.minBendRadius.axisAlongGrain, stock.minBendRadius.axisAcrossGrain));
+    });
+});
+
+describe('readMaterialLibrary', () => {
+    it('keeps good entries, reports bad and repeated ones', () => {
+        const r = readMaterialLibrary({ materials: [sheet, { ...cloth, kerf: -1 }, membrane, sheet] });
+        expect(r.materials.map((m) => m.id)).toEqual(['sheet', 'membrane']);
+        expect(r.errors.map((e) => e.index)).toEqual([1, 3]);
+        expect(r.errors[1].reason).toMatch(/listed twice/);
+    });
+
+    it('takes a bare array, and refuses anything else', () => {
+        expect(readMaterialLibrary([cloth]).materials).toHaveLength(1);
+        expect(readMaterialLibrary({ items: [] }).errors[0].index).toBe(-1);
+    });
+});

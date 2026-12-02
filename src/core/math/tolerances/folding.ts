@@ -1,0 +1,238 @@
+/**
+ * Named tolerances of `src/core/folding/` (ADR-123, rigid folding). Each
+ * says its basis, a whole number of decades from a quantum (plan 041).
+ * @module
+ */
+
+import { ANGULAR_RESOLUTION, APPROXIMATION_REL, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ, decades } from './basis';
+
+/**
+ * How closely each interior vertex's loop of turns must close, radians
+ * (Tachi's F = I, as a rotation vector's length). Basis: `decades(UNIT_ZERO, 1)`, a hundred
+ * times the solver's arithmetic floor, so Newton reaches it in a few iterations.
+ * @internal
+ */
+export const FOLD_CLOSURE = decades(UNIT_ZERO, 1); // 1e-11
+
+/**
+ * The smallest step, radians, a fold drive halves to before it reports the
+ * mechanism locked. Basis: `decades(ANGULAR_RESOLUTION, -1)`.
+ * @internal
+ */
+export const FOLD_MIN_STEP = decades(ANGULAR_RESOLUTION, -1); // 1e-7
+
+/**
+ * A fold towards the marks has overshot its goal when it passes it by more
+ * than this (progress, a fraction). Basis: {@link FOLD_MIN_STEP}.
+ * @internal
+ */
+export const FOLD_OVERSHOOT = FOLD_MIN_STEP;
+
+/**
+ * A drive that stopped short (locked, or at contact) and turned no crease
+ * further than this, radians, did not fold. At a singular flat state (a
+ * vertex of three creases) closure is second order in the angles, so the
+ * solver creeps about √{@link FOLD_CLOSURE} before it locks; this is ten
+ * times that, a few thousandths of a degree.
+ * Basis: {@link FOLD_CLOSURE}.
+ * @internal
+ */
+export const FOLD_LOCKED_DRIFT = 10 * Math.sqrt(FOLD_CLOSURE);
+
+/**
+ * The conjugate-gradient solve stops when its residual's square falls
+ * below this fraction of the right side's. Basis: `decades(UNIT_ZERO_SQ, -4)`: `UNIT_ZERO²` × 10⁻⁴.
+ * @internal
+ */
+export const FOLD_CG_REL_SQ = decades(UNIT_ZERO_SQ, -4); // 1e-28
+
+/**
+ * The absolute floor of that stop, for a right side of zero. Basis: `decades(UNIT_ZERO_SQ, -16)`.
+ * @internal
+ */
+export const FOLD_CG_FLOOR = decades(UNIT_ZERO_SQ, -16); // 1e-40
+
+/**
+ * A crease-pattern check (Kawasaki, developability) misses by more than
+ * this, degrees. The checks are advice on a pattern a person drew or a
+ * file carried, not a closure the solver reaches: a FOLD file writes
+ * coordinates to about six decimals, which turns a crease a hundredth of
+ * the sheet long by a few thousandths of a degree, and a fold in paper
+ * shows nothing near a hundredth. Basis: `decades(ANGULAR_RESOLUTION, 4)`,
+ * read in degrees.
+ * @internal
+ */
+export const FOLD_CHECK_DEGREES = decades(ANGULAR_RESOLUTION, 4); // 1e-2
+
+/**
+ * The least size a sheet is given, so tolerances scaled by it never vanish.
+ * Basis: {@link PARAM_RESOLUTION}.
+ * @internal
+ */
+export const FOLD_SCALE_FLOOR = PARAM_RESOLUTION;
+
+/**
+ * A crease folded by less than this, radians, is flat: a FOLD file says
+ * so (`F`) and writes no folded frame for it. Basis: {@link ANGULAR_RESOLUTION}.
+ * @internal
+ */
+export const FOLD_FLAT_ANGLE = ANGULAR_RESOLUTION;
+
+/**
+ * Panels closer than this, relative to the sheet's size, touch rather
+ * than pass through each other: a flat-folded sheet's layers lie on one
+ * another, which is no contact to stop at (ADR-123 phase 5). Well above
+ * the closure ({@link FOLD_CLOSURE}) times the sheet's size, where folded
+ * layers meet. Basis: `decades(RESOLUTION_REL, 1)`.
+ * @internal
+ */
+export const FOLD_CONTACT_GAP = decades(RESOLUTION_REL, 1); // 1e-8
+
+/**
+ * A `ruled` panel with a curved side is flat when every point of its
+ * boundary lies this close to its outline's plane, relative to its size.
+ * Basis: `decades(RESOLUTION_REL, 1)`, the contact
+ * gap's: closer than layers that touch.
+ * @internal
+ */
+export const FOLD_PANEL_FLAT_REL = decades(RESOLUTION_REL, 1); // 1e-8
+
+/**
+ * How far, relative to its size, each panel is drawn in towards its
+ * center before the contact check: panels that share a corner meet there
+ * by construction, which is not passing through. Penetrations smaller
+ * than this part of a panel are not seen. Basis: `decades(APPROXIMATION_REL, 2)`.
+ * @internal
+ */
+export const FOLD_CONTACT_SHRINK = decades(APPROXIMATION_REL, 2); // 1e-4
+
+/**
+ * How far each panel is drawn in to tell a pair through each other from
+ * one crossing only at {@link FOLD_CONTACT_SHRINK}'s resolution: a fold
+ * that stopped where panels meet leaves them crossing by at most about
+ * that much, and how much depends on how the panels are split into
+ * triangles (a bent panel's triangles, then the same panel read back with
+ * its bends drawn). Ten times the shrink. Basis: `decades(APPROXIMATION_REL, 3)`.
+ * @internal
+ */
+export const FOLD_CONTACT_THROUGH = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
+ * Curved creases (ADR-123 D10): the steepest the drawn crease may
+ * stand against the rulings, as a fraction of the mirror plane's slope.
+ * At the plane's own slope the cylinder's section stands vertical and
+ * folds no further; this keeps it a thousandth short of that. Basis:
+ * `decades(ANGULAR_RESOLUTION, 3)`, read as a fraction.
+ * @internal
+ */
+export const CURVED_FOLD_STEEP_MARGIN = decades(ANGULAR_RESOLUTION, 3); // 1e-3
+
+/**
+ * Curved creases in a FOLD file (ADR-123 D10, slice C4): FOLD's edges are
+ * straight, so a curved crease (and a sheet's arc sides) is written as a
+ * polyline straying from the curve by at most this, relative to the
+ * sheet's size. Basis: `decades(APPROXIMATION_REL, 3)`: a thousandth of
+ * the sheet, finer than a FOLD viewer draws and coarse enough to keep the
+ * file a few dozen segments a crease.
+ * @internal
+ */
+export const CURVED_FOLD_PATTERN_REL = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
+ * A crease guide line whose direction is within this of
+ * π (radians) is read as direction 0, so a line and its reverse are one
+ * guide. Basis: {@link ANGULAR_RESOLUTION}.
+ * @internal
+ */
+export const CREASE_GUIDE_ANGLE = decades(ANGULAR_RESOLUTION, -3); // 1e-9
+
+/**
+ * How far, relative to the sheet's size, a crease guide
+ * probes off a vertex along a ray to find the face the ray starts into.
+ * Basis: {@link APPROXIMATION_REL}.
+ * @internal
+ */
+export const CREASE_GUIDE_PROBE_REL = APPROXIMATION_REL;
+
+/**
+ * A crease is at its angle in a fold sequence's step when it is this
+ * close, radians. A step read from a file is a state
+ * written to about twelve digits by this program and to fewer by others,
+ * so its angles agree with each other only to about this. Basis:
+ * `decades(ANGULAR_RESOLUTION, 1)`, a few ten-thousandths of a degree.
+ * @internal
+ */
+export const FOLD_STEP_ANGLE = decades(ANGULAR_RESOLUTION, 1); // 1e-5
+
+/**
+ * Two layers of a flat-folded sheet overlap when they share more than
+ * this area, relative to the sheet's size squared:
+ * layers that only meet along a crease or a side share a sliver of
+ * rounding, not an area. Basis: `decades(RESOLUTION_REL, 2)`.
+ * @internal
+ */
+export const FOLD_OVERLAP_REL = decades(RESOLUTION_REL, 2); // 1e-7
+
+/**
+ * How far apart the layers of a sheet folded flat are drawn, relative to
+ * the sheet's size (`FoldedLayers.ts`): display only,
+ * enough that the layers do not fight in the depth buffer, too little to
+ * see as a gap. Basis: `decades(APPROXIMATION_REL, 3)`.
+ * @internal
+ */
+export const FOLD_LAYER_LIFT_REL = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
+ * A reshape stops when a drag step moves the dragged
+ * vertex along the drag by less than this fraction of the step: the
+ * constraints hold it there. Basis: `decades(APPROXIMATION_REL, 3)`.
+ * @internal
+ */
+export const FREEFORM_STALL_REL = decades(APPROXIMATION_REL, 3); // 1e-3
+
+// ─── ADR-112 paper models (`src/core/analysis/Paper*.ts`) ───
+
+/**
+ * How far off a seam's midpoint an inside/outside probe sits, as a
+ * fraction of the seam: well inside any piece a person can cut, well
+ * outside rounding. Basis: `decades(APPROXIMATION_REL, 3)`.
+ * @internal
+ */
+export const PAPER_PROBE_REL = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
+ * A seam whose run strays from its chord by no more than this fraction of
+ * the chord is straight (a flap can be folded on it); two outlines closer
+ * than this fraction of a seam touch rather than cross. Basis:
+ * `APPROXIMATION_REL`, a part in a million, far below what a hand folds.
+ * @internal
+ */
+export const PAPER_STRAIGHT_REL = APPROXIMATION_REL; // 1e-6
+
+/**
+ * Slack in paper layout, millimeters or relative: a part may overrun a
+ * free rectangle by this, two areas this close are a tie, and a text turn
+ * this small is no turn. Basis: `PARAM_RESOLUTION`.
+ * @internal
+ */
+export const PAPER_LAYOUT_SLACK = PARAM_RESOLUTION; // 1e-9
+
+// ─── Plan 202 K7 §6 rule 5: sheet isometry (`src/core/folding/SheetIsometry.ts`) ───
+
+/**
+ * A sheet still folds from its reference when every panel side keeps its
+ * length to within this fraction of the sheet's size. A rigid fold moves
+ * panels as solids, so sides keep their length to rounding in the poses
+ * the solver writes (closure 1e-11); a vertex dragged, a scale or an
+ * auto-fold moves one by far more. Basis: `APPROXIMATION_REL`, a part in
+ * a million.
+ * @internal
+ */
+export const SHEET_ISOMETRY_REL = APPROXIMATION_REL; // 1e-6
+
+/**
+ * ... and every panel corner keeps its angle to within this, radians.
+ * Basis: `ANGULAR_RESOLUTION`.
+ * @internal
+ */
+export const SHEET_ISOMETRY_ANGLE = ANGULAR_RESOLUTION; // 1e-6

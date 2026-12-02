@@ -1,0 +1,75 @@
+# The kernel's site on GitHub Pages, published from main: the API
+# reference for both packages (`npm run docs:api:kernel`) at the root,
+# checked for private terms and for links outside this repository before
+# it goes up, and the testbed (`npm run build:kernel-testbed`) at
+# /testbed/. A pull request builds and checks both; only main publishes.
+#
+# Pages sends no headers of its own choosing: the testbed page carries its
+# Content Security Policy in a meta tag, but the run worker's policy
+# (RUN_WORKER_CSP in vite.kernel-testbed.config.ts) is not sent, so a
+# script run in the hosted testbed is not kept off the network. The site
+# sets no cookies and stores nothing, which is what keeps that safe.
+#
+# Pages must be set to deploy from GitHub Actions (Settings, Pages,
+# Source: GitHub Actions) before the deploy job can run.
+name: Site
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # A maintainer can publish by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# On main, one publish at a time: a newer push waits rather than cancels
+# one mid-deploy. A pull request's run is replaced by its next push.
+concurrency:
+  group: site-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/check-public-text.mjs
+      - run: npm run docs:api:kernel
+      - run: node scripts/check-api-site.mjs docs/api/kernel-reference
+      # The testbed bundle's build sits at Node's default 2 GB heap and has
+      # run out of it on a hosted runner.
+      - run: npm run build:kernel-testbed
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp -R docs/api/kernel-reference/. _site/
+          cp -R dist-kernel-testbed _site/testbed
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

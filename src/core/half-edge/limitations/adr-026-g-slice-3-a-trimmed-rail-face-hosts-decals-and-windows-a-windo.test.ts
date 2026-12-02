@@ -1,0 +1,146 @@
+// Regression for docs/limitations/live/adr-026-g-a-bsp-boolean-s-curved-walls-come-back-on-their-surface-only.md
+import { describe, it, expect, beforeAll } from 'vitest';
+import { Vector3 } from 'three';
+import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
+import { validateMesh } from '../MeshValidator';
+import { addCuboidShell } from '../CuboidBuilder';
+import { meshDifference } from '../../bsp/MeshBoolean';
+import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
+import { trimmedRailImplOrNull } from '../TrimmedRailCore';
+import { projectToRailPair } from '../../math/RailPairSurface';
+import { monogonHost, localBox, refit } from '../../bsp/TrimmedRailRefit.testutil';
+import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
+import { planOffset } from '../OffsetPlan';
+import { kernelLine } from '../KernelLine.testutil';
+
+// The limitations list: the same entry, "It hosts decals and windows (slice 3)".
+describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals and windows; a window begun on the cut edge went to the wrong face — CLOSED 2026-10-04', () => {
+    beforeAll(async () => {
+        await loadDevelopedArcEvaluator();
+    });
+
+    const R = 5, H = 8;
+    const notchedWall = () => {
+        const host = monogonHost('cylinder', { radius: R, height: H });
+        const { mesh, report } = refit(host, localBox(host, new Vector3(-0.3 * R, 0.6 * R, 0.6 * H), new Vector3(0.3 * R, 1.4 * R, 1.3 * H)));
+        return { mesh, wall: mesh.faces.get(report.refitted[0].faceId)! };
+    };
+    const on = (theta: number, z: number) => new Vector3(R * Math.cos(theta), R * Math.sin(theta), z);
+    const decal = (mesh: HalfEdgeMesh, wall: Face, theta = 0) => {
+        if (wall.surface.kind !== 'trimmed-rail') throw new Error('not a trimmed-rail wall');
+        const uv = projectToRailPair(wall.surface.rails, on(theta, 0.4 * H));
+        return imprintDevelopedCircle(mesh, wall, [uv.u, uv.v], 1);
+    };
+
+    it('a decal imprints (rules 15, 18, 21 clean), and a re-fitted Boolean heals it back into one wall', () => {
+        const { mesh, wall } = notchedWall();
+        const { disc } = decal(mesh, wall);
+        expect(disc.surface).toEqual({ kind: 'host-patch', hostFaceId: wall.id, offset: 0 });
+        expect(wall.surface.kind).toBe('trimmed-rail');
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        const box = new HalfEdgeMesh();
+        addCuboidShell(box, { min: new Vector3(-0.3 * R, -1.4 * R, 0.7 * H), max: new Vector3(0.3 * R, -0.6 * R, 1.3 * H) });
+        const cut = meshDifference(mesh, box, { refitCurvedFaces: true });
+        if (!cut.ok) throw new Error('Boolean failed');
+        expect(validateMesh(cut.mesh, '+1', { expectClosed: true })).toEqual([]);
+        const kinds = [...cut.mesh.faces.values()].map((f) => f.surface.kind);
+        expect(kinds.filter((k) => k === 'trimmed-rail').length).toBe(1);
+        expect(kinds).not.toContain('host-patch');
+    }, 120_000);
+
+    it('the decal itself is raised (slice 4b); the WALL offsets and a flat decal rides; under a RAISED decal the wall is REFUSED', () => {
+        const { mesh, wall } = notchedWall();
+        const { disc, discEdge } = decal(mesh, wall);
+        expect(planOffset(mesh, disc, 0.4).kind).toBe('sub-region-bump');
+        expect(planOffset(mesh, disc, -30).kind).toBe('disc-through-cut');
+        // A wall under a raised decal is not offset: the op cannot carry the bump.
+        const raised = new HalfEdgeMesh();
+        raised.fromJSON(mesh.toJSON());
+        raised.extrudeFace(raised.faces.get(disc.id)!, 0.4);
+        expect(validateMesh(raised, '+1', { expectClosed: true })).toEqual([]);
+        const json = JSON.stringify(raised.toJSON());
+        const refused = planOffset(raised, raised.faces.get(wall.id)!, 0.5);
+        expect(refused.kind === 'reject' && refused.code).toBe('boundary-unsupported');
+        expect(JSON.stringify(raised.toJSON())).toBe(json);
+        // The wall that carries a FLAT decal is offset, and the decal goes with it.
+        expect(planOffset(mesh, wall, 0.5).kind).toBe('rail-offset');
+        trimmedRailImplOrNull()!.offset.offset(mesh, wall, 0.5);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(disc.surface).toEqual({ kind: 'host-patch', hostFaceId: wall.id, offset: 0 });
+        expect(Math.hypot(discEdge.vertex.position.x, discEdge.vertex.position.y)).toBeCloseTo(R + 0.5, 9);
+    });
+
+    it('REFUSED: Offset of a wall carrying a decal ON a decal (boundary-unsupported), mesh untouched', () => {
+        const { mesh, wall } = notchedWall();
+        const outer = decal(mesh, wall);
+        if (wall.surface.kind !== 'trimmed-rail') throw new Error('not a trimmed-rail wall');
+        const uv = projectToRailPair(wall.surface.rails, on(0, 0.4 * H));
+        imprintDevelopedCircle(mesh, outer.disc, [uv.u, uv.v], 0.4);
+        const json = JSON.stringify(mesh.toJSON());
+        const plan = planOffset(mesh, wall, 0.3);
+        expect(plan.kind === 'reject' && plan.code).toBe('boundary-unsupported');
+        expect(() => mesh.extrudeFace(wall, 0.3)).toThrow();
+        expect(JSON.stringify(mesh.toJSON())).toBe(json);
+    });
+
+    it('REFUSED: a decal across the wall\'s seam ruling (crosses-edge) — the seam of a trimmed-rail band is a real edge and is not moved', () => {
+        const { mesh, wall } = notchedWall();
+        // The re-fit put the seam on the ruling farthest from the notch.
+        const seam = mesh.getFaceHalfEdges(wall, 'outer').find((h) => h.twin!.face === wall)!;
+        const theta = Math.atan2(seam.vertex.position.y, seam.vertex.position.x);
+        const json = JSON.stringify(mesh.toJSON());
+        let reason = '';
+        try {
+            decal(mesh, wall, theta);
+        } catch (err) {
+            reason = (err as { reason?: string }).reason ?? String(err);
+        }
+        expect(reason).toBe('crosses-edge');
+        expect(JSON.stringify(mesh.toJSON())).toBe(json);
+        // Control: a quarter-turn away it imprints.
+        expect(() => decal(mesh, wall, theta + Math.PI / 2)).not.toThrow();
+    });
+
+    // A window whose first and last corners sit ON the wall's own cut edge
+    // (a notch jamb). Each drawn segment starts life as a straight chord,
+    // and a chord between two points of a convex wall runs through the
+    // solid: at the jamb vertex it lies between the wall and the flat face
+    // beside it, and the fan sort used to give it to the flat face.
+    const windowFromJamb = () => {
+        const { mesh, wall } = notchedWall();
+        const t1 = Math.acos(0.3), t2 = 0.8;
+        const jamb = mesh.getFaceHalfEdges(wall, 'outer').find((h) =>
+            h.curve.type === 'line'
+            && Math.abs(h.vertex.position.x - 0.3 * R) < 1e-9 && Math.abs(h.twin!.vertex.position.x - 0.3 * R) < 1e-9)!;
+        const flat = jamb.twin!.face!;
+        const a = mesh.splitEdge(jamb, on(t1, 5.2));
+        const upper = mesh.getFaceHalfEdges(wall, 'outer').find((h) =>
+            h.curve.type === 'line' && Math.abs(h.vertex.position.x - 0.3 * R) < 1e-9
+            && Math.min(h.vertex.position.z, h.twin!.vertex.position.z) < 6.5
+            && Math.max(h.vertex.position.z, h.twin!.vertex.position.z) > 6.5)!;
+        const d = mesh.splitEdge(upper, on(t1, 6.5));
+        const b = mesh.addVertex(on(t2, 5.2));
+        const c = mesh.addVertex(on(t2, 6.5));
+        const chain = [
+            ...kernelLine(mesh, a, b),
+            ...kernelLine(mesh, b, c),
+            ...kernelLine(mesh, c, d),
+        ];
+        return { mesh, wall, flat, chain };
+    };
+
+    it('SHOULD: the drawn chain cuts a pane out of the WALL, and leaves the flat face beside the cut alone', () => {
+        const { mesh, wall, flat, chain } = windowFromJamb();
+        // Previously `it.fails`: the fan sort gave the first chord to the
+        // flat jamb face. CLOSED 2026-10-04 (`CurvedFanSort`).
+        for (const h of chain) expect(h.face === wall || h.twin!.face === wall).toBe(true);
+        for (const h of chain) expect(h.face !== flat && h.twin!.face !== flat).toBe(true);
+        expect(wall.surface.kind).toBe('trimmed-rail');
+        // The chords are still straight here (the Line tool turns the sill
+        // and head into `(u, v)` trims),
+        // so the only report is the wall's boundary leaving its surface by
+        // their sagitta.
+        const errs = validateMesh(mesh, '+1', { expectClosed: true });
+        expect(errs.every((e) => /leaves the face's surface/.test(e))).toBe(true);
+    });
+});

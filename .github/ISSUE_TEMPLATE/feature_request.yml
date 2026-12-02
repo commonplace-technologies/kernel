@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest a new capability, or a change to how an operation behaves.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the suggestion. A change to the public API, or a larger change such as a new verb or a new kind of geometry, is agreed here before any code: see the contributing guide.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The model or workflow, and where the kernel falls short today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: The behavior or API you have in mind, with an example call if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you have tried instead
+      description: Workarounds, or other ways the kernel could meet the need.
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to work on it?
+      options:
+        - "No"
+        - "Yes, with guidance"
+        - "Yes"

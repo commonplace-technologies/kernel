@@ -1,0 +1,92 @@
+/**
+ * Loops of a face region (`FaceRegion.ts`) read as polylines: their
+ * points as drawn, their vector area, and whether a cycle runs round a
+ * closed band.
+ * @internal
+ */
+import { Vector3 } from 'three';
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { tessellateHalfEdge, sampleHalfEdgeUniform } from './EdgeTessellation';
+import { deviationOf } from './RenderDeviation';
+
+/**
+ * The points of a run of half-edges as drawn (curved edges densified), each
+ * half-edge contributing its points after its origin. A curved edge always
+ * contributes a point inside it: one whose sagitta is under the render
+ * deviation is drawn as its chord, and a part bounded by it and a chord
+ * between its ends (a shallow chord across a disc) would otherwise have no
+ * area here.
+ * @internal
+ */
+export function densifiedLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): Vector3[] {
+    const out: Vector3[] = [];
+    for (const h of loop) {
+        if (h.curve && h.curve.type !== 'line') {
+            let s: Vector3[] | null = null;
+            try {
+                s = tessellateHalfEdge(h, deviationOf(h), mesh);
+                if (s.length === 2) s = sampleHalfEdgeUniform(h, 3, mesh);
+            } catch {
+                s = null;
+            }
+            if (s && s.length > 1) {
+                for (let i = 1; i < s.length; i++) out.push(s[i]);
+                continue;
+            }
+        }
+        out.push(h.vertex.position);
+    }
+    return out;
+}
+
+/**
+ * Twice the vector area of a closed polyline, taken relative to its first point.
+ * @internal
+ */
+export function vectorArea2(points: readonly Vector3[]): Vector3 {
+    const n = new Vector3();
+    const m = points.length;
+    if (m < 3) return n;
+    const p0 = points[0];
+    for (let i = 0; i < m; i++) {
+        const a = points[i];
+        const b = points[(i + 1) % m];
+        const ax = a.x - p0.x, ay = a.y - p0.y, az = a.z - p0.z;
+        const bx = b.x - p0.x, by = b.y - p0.y, bz = b.z - p0.z;
+        n.x += ay * bz - az * by;
+        n.y += az * bx - ax * bz;
+        n.z += ax * by - ay * bx;
+    }
+    return n;
+}
+
+/**
+ * Does the region cycle hold both halves of an edge with `face` on both
+ * sides (a closed band's seam), so that it runs round the band? (DeepCAD
+ * 0051: the part of a hole's wall between its rim and a plane's ellipse,
+ * a lens cut off it by a second ellipse.)
+ * @internal
+ */
+export function wrapsBand(cycle: readonly HalfEdge[], face: Face): boolean {
+    const on = new Set(cycle);
+    return cycle.some((h) => h.face === face && h.twin?.face === face && on.has(h.twin));
+}
+
+/**
+ * Twice the signed area of a loop of a flat `face` about `normal`, read
+ * as {@link densifiedLoop} draws it, except for a whole conic that is a
+ * loop of the face on its own now (a ring's outer circle): it has no ends
+ * to read its sense by, so it is read off the face's other loops
+ * (`selfLoopArcForward`), and a rebuild that rethreads those loops before
+ * they are roots again would read it backwards. Its area is taken when
+ * this is called. ABC 00074548: a ring cut by a square across its hole
+ * took its outer circle for a hole once the square's lines joined the
+ * hole's (`rebuildFaceRegion`).
+ * @internal
+ */
+export function signedLoopArea(mesh: HalfEdgeMesh, face: Face, normal: Vector3): (loop: readonly HalfEdge[]) => number {
+    const area = (loop: readonly HalfEdge[]): number => vectorArea2(densifiedLoop(mesh, loop)).dot(normal);
+    const whole = new Map<HalfEdge, number>();
+    for (const root of [face.outerLoop, ...face.innerLoops]) if (root && root.next === root) whole.set(root, area([root]));
+    return (loop) => (loop.length === 1 ? whole.get(loop[0]) : undefined) ?? area(loop);
+}

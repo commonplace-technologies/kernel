@@ -1,0 +1,69 @@
+import { describe, it, expect } from 'vitest';
+import { Vector3 } from 'three';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { StrictMeshHistory } from './MeshHistory.testutil';
+import { AddVerticesCommand } from './GranularCommands';
+
+// ---------------------------------------------------------------------------
+// AddVerticesCommand
+// ---------------------------------------------------------------------------
+
+describe('AddVerticesCommand', () => {
+    it('adds vertices on execute', () => {
+        const mesh = new HalfEdgeMesh();
+        const cmd = new AddVerticesCommand(mesh, [
+            { position: new Vector3(0, 0, 0) },
+            { position: new Vector3(1, 0, 0) },
+        ]);
+
+        cmd.execute();
+
+        expect(mesh.vertices.size).toBe(2);
+        const ids = cmd.getCreatedIds();
+        expect(ids).toHaveLength(2);
+        for (const id of ids) {
+            expect(mesh.vertices.has(id)).toBe(true);
+        }
+    });
+
+    it('removes vertices on undo', () => {
+        const mesh = new HalfEdgeMesh();
+        const cmd = new AddVerticesCommand(mesh, [
+            { position: new Vector3(0, 0, 0) },
+        ]);
+
+        cmd.execute();
+        expect(mesh.vertices.size).toBe(1);
+
+        cmd.undo();
+        expect(mesh.vertices.size).toBe(0);
+    });
+
+    it('works correctly through the command manager undo/redo cycle', () => {
+        const mesh = new HalfEdgeMesh();
+        const mgr = new StrictMeshHistory();
+        const cmd = new AddVerticesCommand(mesh, [
+            { position: new Vector3(1, 2, 3) },
+        ]);
+
+        mgr.execute(cmd);
+        expect(mesh.vertices.size).toBe(1);
+
+        mgr.undo();
+        expect(mesh.vertices.size).toBe(0);
+
+        mgr.redo();
+        expect(mesh.vertices.size).toBe(1);
+    });
+
+    it('handles empty specs gracefully', () => {
+        const mesh = new HalfEdgeMesh();
+        const cmd = new AddVerticesCommand(mesh, []);
+
+        cmd.execute();
+        expect(mesh.vertices.size).toBe(0);
+
+        cmd.undo();
+        expect(mesh.vertices.size).toBe(0);
+    });
+});

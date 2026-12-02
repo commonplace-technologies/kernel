@@ -1,0 +1,65 @@
+/**
+ * ADR-126 D4, `bridgeTubeGaps`: where two curves of a cutter's flat face
+ * end on a tolerant edge of the other operand too far apart to be one
+ * point, the face gets a line between the ends, so the edge's run there
+ * (a seam on the operand that has it) has a partner. A unit cube's edge
+ * along x is given a tolerance; a box's side at x = 0.5 meets the cube's
+ * two faces at that edge in two lines, here ending a little apart on it,
+ * each off the edge within its tube (as two curves solved on two
+ * surfaces up to the tube apart do).
+ */
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
+import { addCuboidShell } from './CuboidBuilder';
+import { bridgeTubeGaps } from './ImprintTubes';
+import { LINE_CURVE } from './EdgeCurve';
+import type { ImprintCurve } from './Imprint';
+
+const TOL = 1e-9;
+const TUBE = 1e-6;
+
+const at = (h: HalfEdge, p: Vector3) => h.vertex.position.equals(p);
+
+function setUp(e1: Vector3, e2: Vector3) {
+    const a = new HalfEdgeMesh();
+    addCuboidShell(a, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+    const h = [...a.halfEdges.values()].find((x) => at(x, new Vector3(1, 0, 0)) && at(x.twin!, new Vector3(0, 0, 0)))!;
+    h.tol = h.twin!.tol = TUBE;
+    const b = new HalfEdgeMesh();
+    addCuboidShell(b, { min: new Vector3(0.5, -1, -1), max: new Vector3(2, 2, 2) });
+    const side = [...b.faces.values()].find((f) => b.getFaceHalfEdges(f, 'outer').every((x) => x.vertex.position.x === 0.5))!;
+    // The side's lines with the cube's faces y = 0 (h's one side) and z = 0 (the other).
+    const c1: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.5, 0, 1), end: e1 };
+    const c2: ImprintCurve = { curve: LINE_CURVE, start: e2, end: new Vector3(0.5, 1, 0) };
+    const onFaceY0 = (f: Face) => a.getFaceHalfEdges(f, 'outer').every((x) => x.vertex.position.y === 0);
+    const [fy, fz] = onFaceY0(h.face!) ? [h.face!, h.twin!.face!] : [h.twin!.face!, h.face!];
+    const onA = new Map<Face, ImprintCurve[]>([[fy, [c1]], [fz, [c2]]]);
+    const onB = new Map<Face, ImprintCurve[]>([[side, [c1, c2]]]);
+    return { a, b, onA, onB, side };
+}
+
+describe('bridgeTubeGaps (ADR-126 D4)', () => {
+    it('joins two ends on a tolerant edge, too far apart to weld, by a line on the cutter\'s face', () => {
+        const e1 = new Vector3(0.5, 0, 6e-7), e2 = new Vector3(0.5, 6e-7, 0);
+        const { a, b, onA, onB, side } = setUp(e1, e2);
+        expect(bridgeTubeGaps(a, b, [onA, onB], TOL)).toBe(1);
+        const added = onB.get(side)![2];
+        expect(added.curve.type).toBe('line');
+        expect([added.start, added.end]).toEqual([e1, e2]);
+        // The operand with the edge has it already: nothing is added there.
+        expect([...onA.values()].map((l) => l.length)).toEqual([1, 1]);
+    });
+
+    it('leaves ends alone where one is outside the edge\'s tube', () => {
+        const { a, b, onA, onB, side } = setUp(new Vector3(0.5, 0, 6e-7), new Vector3(0.5, 3e-6, 0));
+        expect(bridgeTubeGaps(a, b, [onA, onB], TOL)).toBe(0);
+        expect(onB.get(side)).toHaveLength(2);
+    });
+
+    it('leaves an exact edge alone', () => {
+        const { a, b, onA, onB } = setUp(new Vector3(0.5, 0, 6e-7), new Vector3(0.5, 6e-7, 0));
+        for (const h of a.halfEdges.values()) h.tol = undefined;
+        expect(bridgeTubeGaps(a, b, [onA, onB], TOL)).toBe(0);
+    });
+});

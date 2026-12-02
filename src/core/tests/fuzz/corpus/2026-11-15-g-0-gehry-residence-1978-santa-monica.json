@@ -1,0 +1,205 @@
+{
+  "description": "Gehry Residence: makeDevelopableBezierFace after moved cuboid corners threw 'The modelling operations are still loading' (the replay ran before the lazy edit lane had loaded)",
+  "discoveredAt": "2026-11-15",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": 0,
+        "minY": 0,
+        "minZ": 0,
+        "extX": 10,
+        "extY": 10,
+        "extZ": 8
+      }
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        0,
+        0,
+        8
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        10,
+        0,
+        8
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        5,
+        0,
+        12
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        0,
+        10,
+        8
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        10,
+        10,
+        8
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        5,
+        10,
+        12
+      ]
+    },
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": 0,
+        "minY": 10,
+        "minZ": 0,
+        "extX": 15,
+        "extY": 6,
+        "extZ": 7
+      }
+    },
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": 10,
+        "minY": 0,
+        "minZ": 0,
+        "extX": 5,
+        "extY": 10,
+        "extZ": 7
+      }
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        10,
+        10,
+        0
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        13,
+        7,
+        0
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        15,
+        10,
+        0
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        12,
+        13,
+        0
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        10,
+        10,
+        2.5
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        13,
+        7,
+        2.5
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        15,
+        10,
+        2.5
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        12,
+        13,
+        2.5
+      ]
+    },
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": -1,
+        "minY": 0,
+        "minZ": 0,
+        "extX": 1,
+        "extY": 25,
+        "extZ": 5
+      }
+    },
+    {
+      "opName": "moveVertex",
+      "args": {
+        "vertexIdx": 0,
+        "pos": [
+          -1.9,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "moveVertex",
+      "args": {
+        "vertexIdx": 1,
+        "pos": [
+          -1.9,
+          25,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeDevelopableBezierFace",
+      "args": {
+        "regime": "cylindrical",
+        "originX": 0,
+        "originY": 0,
+        "originZ": 5,
+        "offsetY": 25,
+        "offsetZ": 0,
+        "apexX": -1,
+        "apexY": 12,
+        "apexZ": 0,
+        "conicScale": 0.5,
+        "twist": 0
+      }
+    }
+  ]
+}

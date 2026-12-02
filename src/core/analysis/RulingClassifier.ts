@@ -1,0 +1,216 @@
+/**
+ * Derive the ruling classification from face geometry.
+ *
+ * Instead of storing construction provenance on the surface descriptor,
+ * we inspect the rail geometry to classify the ruling family:
+ *
+ * - `'parallel'`:   B(u) - A(u) is a constant vector (cylindrical).
+ * - `'converging'`: rulings converge to a common apex — constant span
+ *   ratio AND rulings, when extended, meet at a common point (conical).
+ * - `'general'`:    anything else (loft, twisted, etc.).
+ *
+ * The
+ * classification is now a pure function of the geometry, so
+ * geometrically identical quads always receive the same label regardless
+ * of how they were constructed.
+ */
+import { Vector3 } from 'three';
+import { hasRails } from '../half-edge/FaceSurface';
+import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
+import { sampleHalfEdgeUniform, sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { RULING_CLASSIFY_TOL } from '../math/tolerances/other';
+
+/**
+ * Tolerance for the DIMENSIONLESS ruling classification comparisons (the
+ * span-ratio drift, `× 10`, and how far the ratio is from 1).
+ * 1e-6 is tight enough to catch real differences while absorbing
+ * double-precision jitter from trigonometric arc evaluation.
+ */
+const CLASSIFY_TOL = RULING_CLASSIFY_TOL;
+
+/**
+ * The LENGTH comparisons (offset drift, a degenerate span, and the apex
+ * agreement, `× 1000`) are the same 1e-6 as a fraction of the rails' own
+ * extent (ADR-083 D1/D2, operand-first): unchanged at unit extent, where
+ * the absolute band was calibrated. At 2 mm the absolute apex band was
+ * half the model; at 100 m apex noise on a near-cylinder exceeded it.
+ */
+const CLASSIFY_LENGTH_REL = CLASSIFY_TOL;
+
+/**
+ * The length band the ruled-face invariants are judged in:
+ * {@link CLASSIFY_LENGTH_REL} × the AABB diagonal of the rail samples, or
+ * the unit-extent value when the rails have no extent. Validator rule 7c
+ * reads it, so the classifier and the rule agree at every scale.
+ * @internal
+ */
+export function rulingLengthTolerance(samples: Iterable<Vector3>): number {
+    const scale = scaleFor(samples);
+    return CLASSIFY_LENGTH_REL * (scale > 0 && Number.isFinite(scale) ? scale : 1);
+}
+
+/**
+ * The rail parameters validator rule 7c checks the ruled invariants at:
+ * the classifier's uniform grid's anchors {0, 1/2, 1} and the midpoints of
+ * its quarter intervals. Spans between them are 1/8 and 1/4 of the rail,
+ * so a span ratio that is constant on a uniform grid only because each
+ * rail is evenly parameterized (an arc's equal-angle chords against a
+ * line's equal steps) is not constant here.
+ * @internal
+ */
+export const RULE7C_PARAMS: readonly number[] = [0, 1 / 8, 3 / 8, 1 / 2, 5 / 8, 7 / 8, 1];
+
+/** @internal */
+export type RulingKind = 'parallel' | 'converging' | 'general';
+
+/**
+ * Classify the ruling family of a ruled face by sampling its rail
+ * geometry. Returns `null` if the face is not a ruled surface.
+ *
+ * @param face - A face whose surface may be ruled.
+ * @param sampleCount - Number of uniform samples along each rail (default 5).
+ * @internal
+ */
+export function classifyRuling(face: Face, sampleCount: number = 5): RulingKind | null {
+    if (!hasRails(face.surface)) return null;
+
+    const { railA, railB } = face.surface;
+    const N = sampleCount;
+
+    let aSamples, bSamples;
+    try {
+        aSamples = sampleHalfEdgeUniform(railA, N);
+        bSamples = sampleHalfEdgeUniform(railB, N).slice().reverse();
+    } catch {
+        return 'general'; // If sampling fails, fall back to general.
+    }
+
+    if (aSamples.length !== N || bSamples.length !== N) return 'general';
+    const lengthTol = rulingLengthTolerance([...aSamples, ...bSamples]);
+
+    // Check parallel: B(u) - A(u) must be a constant offset vector.
+    const dx0 = bSamples[0].x - aSamples[0].x;
+    const dy0 = bSamples[0].y - aSamples[0].y;
+    const dz0 = bSamples[0].z - aSamples[0].z;
+    let isParallel = true;
+    for (let i = 1; i < N; i++) {
+        const dxi = bSamples[i].x - aSamples[i].x;
+        const dyi = bSamples[i].y - aSamples[i].y;
+        const dzi = bSamples[i].z - aSamples[i].z;
+        const err = Math.hypot(dxi - dx0, dyi - dy0, dzi - dz0);
+        if (err > lengthTol) {
+            isParallel = false;
+            break;
+        }
+    }
+    if (isParallel) return 'parallel';
+
+    // Check converging: two conditions must hold:
+    // 1. |B span| / |A span| is a constant ratio (rails are "similar").
+    // 2. Rulings, when extended, converge to a common apex point.
+    //    This distinguishes a true cone from a twisted surface that
+    //    happens to have constant span ratios (e.g., two same-radius
+    //    arcs with skew normals).
+    let referenceScale: number | null = null;
+    let isConverging = true;
+    // Rail B shorter than the length tolerance at every span is a point
+    // (a fan onto the apex: a faceted revolve's facet whose profile edge
+    // ends on the axis). Its scale is 0 up to rounding, which rule 7c
+    // refuses for a cone, so it is a general ruled face wherever it sits:
+    // at the origin the rounding is exactly 0, elsewhere it is not
+    // (verb fuzz 2026-11-27, a circle touching an axis off the origin).
+    let railBHasLength = false;
+    for (let i = 0; i < N - 1; i++) {
+        const aSpan = aSamples[i].distanceTo(aSamples[i + 1]);
+        const bSpan = bSamples[i].distanceTo(bSamples[i + 1]);
+        if (bSpan >= lengthTol) railBHasLength = true;
+        if (aSpan < lengthTol) continue; // rail A locally degenerate
+        const scale = bSpan / aSpan;
+        if (referenceScale === null) {
+            referenceScale = scale;
+        } else if (Math.abs(scale - referenceScale) > CLASSIFY_TOL * 10) {
+            isConverging = false;
+            break;
+        }
+    }
+
+    // The span ratio must also be constant on rule 7c's grid, with the
+    // same tolerance: a uniform grid cannot tell an arc of a few degrees
+    // from a line (equal chords against equal steps), and the rule, which
+    // can, would then reject a face that is only a general ruled face
+    // (found by the tool fuzzer: an arc rail against a line rail, scale ~35,
+    // off by 3e-5 between a 1/8 and a 1/4 span).
+    if (isConverging && referenceScale !== null
+        && !spanRatioConstantAt(railA, railB, RULE7C_PARAMS, referenceScale, lengthTol)) {
+        isConverging = false;
+    }
+
+    if (isConverging && railBHasLength && referenceScale !== null && referenceScale > 0
+        && Math.abs(referenceScale - 1) > CLASSIFY_TOL) {
+        // Scale != 1 (not parallel — already ruled out above).
+        // Verify apex convergence: extend each ruling ray from A(u)
+        // through B(u) and check they all meet at approximately the
+        // same point. For a true cone, all rulings converge to a
+        // common apex.
+        //
+        // Use the first ruling to estimate the apex, then verify the
+        // rest are consistent.
+        const apex = estimateApex(aSamples[0], bSamples[0], referenceScale);
+        if (apex) {
+            let allConverge = true;
+            for (let i = 1; i < N; i++) {
+                const apexI = estimateApex(aSamples[i], bSamples[i], referenceScale);
+                if (!apexI || apex.distanceTo(apexI) > lengthTol * 1000) {
+                    allConverge = false;
+                    break;
+                }
+            }
+            if (allConverge) return 'converging';
+        }
+    }
+
+    return 'general';
+}
+
+/**
+ * Is |B span| / |A span| within the converging tolerance of `scale` for
+ * every adjacent pair of `params` (railB read at `1 − u`, as rule 7c does)?
+ */
+function spanRatioConstantAt(
+    railA: HalfEdge,
+    railB: HalfEdge,
+    params: readonly number[],
+    scale: number,
+    lengthTol: number,
+): boolean {
+    let a, b;
+    try {
+        a = sampleHalfEdgeAtParameters(railA, [...params]);
+        b = sampleHalfEdgeAtParameters(railB, params.map((u) => 1 - u));
+    } catch {
+        return false;
+    }
+    for (let i = 0; i < params.length - 1; i++) {
+        const aSpan = a[i].distanceTo(a[i + 1]);
+        if (aSpan < lengthTol) continue;
+        if (Math.abs(b[i].distanceTo(b[i + 1]) / aSpan - scale) > CLASSIFY_TOL * 10) return false;
+    }
+    return true;
+}
+
+/**
+ * Estimate the apex of a cone from a single ruling line A→B and the
+ * known scale factor. The apex lies along the extension of the ray
+ * from A through B at distance |AB| / (1 - scale) from A.
+ *
+ * Returns null if the scale is too close to 1 (parallel, no apex).
+ */
+function estimateApex(a: Vector3, b: Vector3, scale: number): Vector3 | null {
+    const denom = 1 - scale;
+    if (Math.abs(denom) < CLASSIFY_TOL) return null;
+
+    const dir = new Vector3().subVectors(b, a);
+    const t = 1 / denom;
+    return a.clone().addScaledVector(dir, t);
+}

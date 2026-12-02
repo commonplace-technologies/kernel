@@ -1,0 +1,907 @@
+/**
+ * ADR-118 slice 3 — the exact Boolean: select the imprinted pieces, sew
+ * them, heal and validate.
+ *
+ * {@link exactBoolean} runs ADR-118 D2 on two closed solids:
+ *
+ * 1. **Imprint** (`imprintSolids`) and **classify**
+ *    (`classifyImprintedPieces`), slice 2: both operands cut along every
+ *    curve where they meet, every face a piece, every piece `in`, `out` or
+ *    `on` the other (with its sense).
+ * 2. **Select** by the Thibault–Naylor table of `Recombine.ts`
+ *    (`keepsPiece`), lifted from triangles to face pieces. A shared region
+ *    is kept once, from A's side.
+ * 3. **Sew.** For a difference, B (cut) is turned inside out first
+ *    (`turnInsideOut`: loops reversed, each surface kind's front turned
+ *    over by its own convention). Then the kept pieces of both go into one
+ *    mesh. At each seam (a partner pair, slice 2) the kept pieces are
+ *    counted on each side: one of A and one of B are joined (A's kept half
+ *    and B's kept half become twins, B's end vertices merged into A's, one
+ *    curve object for the pair); two of one operand and none of the other
+ *    leave that operand's edge as it is; none on either drops the seam.
+ *    Two of each (four faces on one edge) would need a second use of the
+ *    edge (ADR-110 `addEdgeUse`) and is refused by name for now; an odd
+ *    count is refused (a selection that leaves the shell open).
+ * 4. **Heal.** Coplanar flat pieces on either side of a seam are merged
+ *    (`MergeController.mergeCoplanarFaces`, which re-derives the face
+ *    through `rebuildFaceRegion`), and a seam vertex left between two
+ *    collinear straight edges is removed. The merge refuses curved faces,
+ *    so pieces of one curved surface on both sides of a seam stay two
+ *    faces (no fixture leaves one).
+ * 5. **Validate** (D7): `validateMesh` as a closed `+1` solid and the
+ *    Euler–Poincaré counts of a closed shell set (an integral genus, not
+ *    negative). The volume cross-check against the BSP engine that stood
+ *    beside these while the engine was new is gone (slice 9): every
+ *    Boolean fixture agreed with it.
+ *
+ * Never throws: every failure is a typed refusal naming its stage, and the
+ * caller falls back to the BSP engine (D1). Wired into `MeshBoolean`'s
+ * entries behind `BooleanOptions.exactFirst` (slice 4), which the
+ * commit-time callers that ask for the curved re-fit pass (Solidify, Bake
+ * Union, Bake Subtract, Intersect) while the `exactBooleanFirst` gate is on
+ * (`ExactBooleanFlag.ts`, on by default).
+ *
+ * The solvers must have loaded: `loadFaceIntersectionSolver`,
+ * `loadCurveIntersectionSolver`, `loadDevelopedArcEvaluator`, and
+ * `loadHostPatchImpl` for patch walls (the volume of a patch wall is
+ * measured on its tessellation, which needs the last two).
+ *
+ * @see ADR-118
+ * @internal
+ */
+import { Vector3 } from 'three';
+import type { EdgeCurve } from '../half-edge/EdgeCurve';
+import { activeWeldTolerance } from '../half-edge/Cutter';
+import { pointOnArc } from '../math/ArcMath';
+import { arcOntoVertices } from '../half-edge/ArcOntoEnds';
+import { pointOnEllipse } from '../math/EllipseMath';
+import { newEntityId } from '../half-edge/EntityId';
+import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
+import { meshFromJSON, meshToJSON } from '../half-edge/HalfEdgeMeshIO';
+import { computeEulerPoincareCounts, computeSignedVolume, validateMesh, type EulerPoincareCounts } from '../half-edge/MeshValidator';
+import {
+    classifyImprintedPieces, imprintSolids,
+    type PieceClassifyRefusal, type SolidImprintRefusal, type SolidImprintStats,
+} from '../half-edge/SolidImprint';
+import { hasRails } from '../half-edge/FaceSurface';
+import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
+import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
+import { turnInsideOut } from '../half-edge/MirrorPlacement';
+import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
+import { volumeOutOfBounds } from './VolumeBounds';
+import { pinchedVertices } from '../half-edge/PinchedVertices';
+import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
+import { RESOLUTION_REL } from '../math/tolerances/basis';
+import { computeFaceMoments } from '../half-edge/FaceArea';
+import { M_AREA, M_VEC } from '../half-edge/SurfaceMoments';
+import { meshStoresRadialRing, radialEdgeOpsOrNull } from '../half-edge/RadialRingCore';
+import { writeRingFromThreading } from '../half-edge/VertexRing';
+import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
+import { faceIntersectionSolverOrNull } from '../math/FaceIntersection';
+import { curveIntersectionSolverOrNull } from '../math/CurveIntersection';
+import type { SolidSide } from '../half-edge/ExactSolidClassify';
+import { healSeams, loopHalves } from './FlatFaceHeal';
+import { edgeTouchingItself, pairUsesBySide } from '../half-edge/PinchedEdgePairing';
+import { keepsPiece, type BooleanOp } from './Recombine';
+import { withOperandWeld } from './BooleanScale';
+import { exactBooleanByGroups, separateGroups } from './BooleanGroups';
+import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge/ToleranceOps';
+import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
+
+// ─── Public types ────────────────────────────────────────────────────
+
+/**
+ * Why the exact Boolean did not return a result, by stage. Each leads the
+ * operation to the BSP engine (ADR-118 D1, D6).
+ *
+ * - `input`: an operand has no faces (`empty-operand`), is not a closed
+ *   valid shell (`not-closed`), or carries an edge with more than one use
+ *   (`radial-edges`: an attached sheet; the BSP path splits those off);
+ * - `imprint`, `classify`: slice 2's refusals, passed through;
+ * - `select`: nothing is kept (`empty-result`: an intersection of solids
+ *   apart, a difference that removes everything);
+ * - `sew`: B cannot be turned inside out (`reverse-unsupported`), a kept
+ *   piece has an edge whose other side was dropped and which is no seam
+ *   (`open-boundary`), a seam keeps an odd number of pieces
+ *   (`unbalanced-seam`) or four whose two edges cannot then be joined
+ *   as two uses of one edge (`more-than-two-uses`: the solids touch
+ *   there, ADR-110 ruling 4), the two kept
+ *   halves of a seam run the same way (`seam-sense`), or both are rails
+ *   of a band on two different curve objects round a closed seam that
+ *   are not one circle (`seam-rail-conflict`), or a tolerant seam would
+ *   have to grow past the cap to cover the curve it drops
+ *   (`tolerance-over-cap`, ADR-126 D6), or the result would be one shell
+ *   touching itself where the two solids only touch (`touches-itself`);
+ * - `validate`: the result fails `validateMesh` (`invalid`; `pinched`
+ *   when it touches itself at a point, ADR-034 property 4), its Euler–
+ *   Poincaré counts are not those of closed shells (`euler`), its volume
+ *   is outside the bounds the operands set (`volume-bounds`: a cylinder
+ *   left whole inside the other solid, whose caps' sense
+ *   `selfLoopArcForward` reads off the geometry as a solid's, counts as
+ *   material), or a face faces in (`turned-over`: the vector area is not
+ *   zero);
+ * - `internal`: something threw (`threw`).
+ * @internal
+ */
+export type ExactBooleanRefusal =
+    | { stage: 'input'; reason: 'empty-operand' | 'not-closed' | 'radial-edges' }
+    | { stage: 'imprint'; reason: SolidImprintRefusal }
+    | { stage: 'classify'; reason: PieceClassifyRefusal }
+    | { stage: 'select'; reason: 'empty-result' }
+    | {
+        stage: 'sew';
+        reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'more-than-two-uses' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap'
+            | 'touches-itself';
+    }
+    | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
+    | { stage: 'internal'; reason: 'threw' };
+
+/**
+ * Milliseconds per stage.
+ * @internal
+ */
+export interface ExactBooleanTimings {
+    imprint: number;
+    classify: number;
+    sew: number;
+    heal: number;
+    validate: number;
+}
+
+/**
+ * @internal
+ */
+export type ExactBooleanResult =
+    | {
+        kind: 'exact';
+        mesh: HalfEdgeMesh;
+        /** The result's enclosed volume (`computeSignedVolume`). */
+        volume: number;
+        stats: ExactBooleanStats;
+        timings: ExactBooleanTimings;
+    }
+    | (ExactBooleanRefusal & { kind: 'refused'; message: string; timings: Partial<ExactBooleanTimings> });
+
+/**
+ * @internal
+ */
+export interface ExactBooleanStats {
+    imprint: SolidImprintStats;
+    /** Pieces kept from each operand. */
+    keptA: number;
+    keptB: number;
+    /** Seams where a piece of A and a piece of B were joined. */
+    joined: number;
+    /** Faces merged into a neighbor on one plane by the heal. */
+    healed: number;
+}
+
+/**
+ * The imprint and classification of two operands, computed once and
+ * shared by every operation on them ({@link sewExactBoolean} works on
+ * copies and never changes it).
+ * @internal
+ */
+export interface PreparedExactBoolean {
+    /** The cut operands. */
+    a: HalfEdgeMesh;
+    b: HalfEdgeMesh;
+    /** Seam partners by half-edge id: one half of A's edge, one half of B's. */
+    partners: ReadonlyArray<{ a: string; b: string }>;
+    /** Each piece's classification against the other operand, by face id. */
+    sideA: ReadonlyMap<string, PieceSide>;
+    sideB: ReadonlyMap<string, PieceSide>;
+    stats: SolidImprintStats;
+    timings: Pick<ExactBooleanTimings, 'imprint' | 'classify'>;
+    /**
+     * Each operand's enclosed volume as given, measured by the input
+     * check. The cut operands enclose the same volumes; measuring them
+     * again read every cut piece's moments afresh (ABC 00060821: 25 s of
+     * a push carve's 3,564 cutter walls, most of them dropped by the sew).
+     * Absent where the check did not measure: the sew measures the cut
+     * operands then.
+     */
+    volumeA?: number;
+    volumeB?: number;
+}
+
+/**
+ * @internal
+ */
+export interface PieceSide {
+    side: SolidSide;
+    sense?: 'same' | 'opposed';
+}
+
+type Refused = Extract<ExactBooleanResult, { kind: 'refused' }>;
+
+const refused = (r: ExactBooleanRefusal, message: string, timings: Partial<ExactBooleanTimings> = {}): Refused =>
+    ({ ...r, kind: 'refused', message, timings });
+
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+// ─── Helpers ─────────────────────────────────────────────────────────
+
+/** A copy sharing nothing with `mesh`: what a JSON round trip gives, made directly (`MeshClone.ts`). */
+function copyOf(mesh: HalfEdgeMesh): HalfEdgeMesh {
+    return mesh.clone();
+}
+
+const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
+
+const isRailOf = (h: HalfEdge): boolean => {
+    const f = h.face;
+    if (!f || !hasRails(f.surface)) return false;
+    const s = f.surface;
+    return s.railA === h || s.railB === h;
+};
+
+/** Points along a seam's curve {@link seamLine} reads. */
+const SEAM_LINE_SAMPLES = 9;
+
+/**
+ * The straight curve of a seam whose one half is a ruling of a band (a
+ * non-rail edge of a ruled face, which must be straight) and whose other
+ * half is a curve that runs straight between the same two ends, within the
+ * weld or the seam's tolerance: an imported patch's iso line along its
+ * extrusion read as an exact `patch-intersection` rim, met by a cut wall's
+ * ruling (ABC 00069438). `null` for any other seam, which keeps the curve
+ * the rail rule picks.
+ * @internal
+ */
+export function seamLine(x: HalfEdge, y: HalfEdge): EdgeCurve | null {
+    const line = x.curve.type === 'line' && isRulingOf(x) ? x : y.curve.type === 'line' && isRulingOf(y) ? y : null;
+    if (!line) return null;
+    const other = line === x ? y : x;
+    if (other.curve.type === 'line') return null;
+    const a = originOf(line).position, b = line.vertex.position;
+    const ab = b.clone().sub(a);
+    const len2 = ab.lengthSq();
+    if (!(len2 > 0)) return null;
+    const band = Math.max(activeWeldTolerance(), x.tol ?? 0, y.tol ?? 0);
+    const q = new Vector3();
+    for (const p of sampleHalfEdgeUniform(other, SEAM_LINE_SAMPLES)) {
+        const t = Math.min(1, Math.max(0, q.copy(p).sub(a).dot(ab) / len2));
+        if (!(q.copy(a).addScaledVector(ab, t).distanceTo(p) <= band)) return null;
+    }
+    return line.curve;
+}
+
+/** Is the half a ruling of a band: on a face with rails, and not one of them? */
+const isRulingOf = (h: HalfEdge): boolean => !!h.face && hasRails(h.face.surface) && !isRailOf(h);
+
+/**
+ * B's kept Bézier and arc edges onto the vertices they end at once B's
+ * seam vertices are replaced by their partners of A. A partner may stand
+ * a rounding or two off B's vertex (within the imprint's band), so a
+ * curve of B ending there (a cut wall's rail, its end control on B's
+ * vertex; a cutter's rim arc, its plane a hair off A's face) would miss
+ * its vertex by that much. Each Bézier end control within `cap` of its
+ * vertex is put on it; an arc is put through both (`arcOntoVertices`,
+ * which leaves it where that would move it by more than a hair: ABC 0007
+ * 00073076, a rim arc 1e-10 off the plate's top its partner lies on). A
+ * curve shared by two halves is replaced once.
+ * @internal
+ */
+export function curveEndsOntoMapped(halvesOfB: readonly HalfEdge[], mapped: (v: Vertex) => Vertex, cap: number): void {
+    const done = new Map<EdgeCurve, EdgeCurve>();
+    for (const h of halvesOfB) {
+        const c = h.curve;
+        const hit = done.get(c);
+        if (hit) { h.curve = hit; continue; }
+        if (c.type !== 'rational-bezier-cubic' && c.type !== 'bezier-cubic' && c.type !== 'arc') continue;
+        const p0 = mapped(originOf(h)).position, p1 = mapped(h.vertex).position;
+        const first = c.type === 'arc' ? pointOnArc(c, 0) : c.controls[0];
+        const last = c.type === 'arc' ? pointOnArc(c, 1) : c.controls[c.controls.length - 1];
+        const forward = first.distanceToSquared(p0) + last.distanceToSquared(p1) <= first.distanceToSquared(p1) + last.distanceToSquared(p0);
+        const [e0, e1] = forward ? [p0, p1] : [p1, p0];
+        if (first.equals(e0) && last.equals(e1)) continue;
+        if (first.distanceTo(e0) > cap || last.distanceTo(e1) > cap) continue;
+        let out: EdgeCurve;
+        if (c.type === 'arc') {
+            out = arcOntoVertices(c, e0, e1);
+            if (out === c) continue;
+        } else {
+            const controls = c.controls.map((p) => p.clone());
+            controls[0] = e0.clone();
+            controls[controls.length - 1] = e1.clone();
+            out = { ...c, controls } as EdgeCurve;
+        }
+        done.set(c, out);
+        h.curve = out;
+        if (h.twin && h.twin.curve === c) h.twin.curve = out;
+    }
+}
+
+/** Points per conic `sameClosedConic` compares. */
+const SAME_ARC_SAMPLES = 8;
+
+/** A circle's or ellipse's point at `t`, `null` for any other curve. */
+const conicPoint = (c: EdgeCurve, t: number): Vector3 | null =>
+    c.type === 'arc' ? pointOnArc(c, t) : c.type === 'ellipse' ? pointOnEllipse(c, t) : null;
+
+/**
+ * Two closed conics through the same points from the same start, within
+ * the weld, walked either way: one circle or ellipse, so each rail reads
+ * the same points from either curve object. A closed band pairs its two
+ * rails by the way they run round (`resolveRailBFlip`, at any start), so
+ * a reversed copy serves as well as the curve itself; only a different
+ * start would twist the band. A cutter's end circle laid on a host
+ * wall's rail runs the other way round (ABC 00061495).
+ */
+function sameClosedConic(c: EdgeCurve, d: EdgeCurve): boolean {
+    if (c.type !== d.type || (c.type !== 'arc' && c.type !== 'ellipse')) return false;
+    const tol = activeWeldTolerance();
+    const along = (reversed: boolean): boolean => {
+        for (let i = 0; i < SAME_ARC_SAMPLES; i++) {
+            const t = i / SAME_ARC_SAMPLES;
+            const p = conicPoint(c, t), q = conicPoint(d, reversed ? 1 - t : t);
+            if (!p || !q || !(p.distanceTo(q) <= tol)) return false;
+        }
+        return true;
+    };
+    return along(false) || along(true);
+}
+
+/**
+ * A closed seam that keeps B's curve (a rail of B's band: a cutter's end
+ * circle lying on A's flat face) puts A's one vertex on that curve's
+ * start. A's rim there is the imprint of B's wall cut by A's plane, so
+ * its start can sit a few ulps of the model off the rail's own start
+ * (3e-9 on DeepCAD 0057, whose holes are sketched on a slanted face), and
+ * the kept curve would not end at the vertex (validator rule: a curve
+ * ends at its vertices). Only within the weld tolerance, and only when
+ * nothing else of A ends at the vertex: moving it then moves the rim and
+ * nothing else.
+ */
+function seatOnClosedRail(ca: HalfEdgeMesh, x: HalfEdge, rail: EdgeCurve): void {
+    const v = x.vertex;
+    const p = conicPoint(rail, 0);
+    if (!p) return;
+    const gap = p.distanceTo(v.position);
+    if (gap === 0 || !(gap <= activeWeldTolerance())) return;
+    for (const h of ca.halfEdges.values()) {
+        if (h.vertex === v && h !== x && h !== x.twin) return;
+    }
+    v.position.copy(p);
+}
+
+// ─── Upfront bail (slice 4) ──────────────────────────────────────────
+
+/**
+ * Why the exact engine would refuse these operands without trying, or
+ * `null` when it is worth running. ADR-118 slice 4: `MeshBoolean` asks
+ * this before {@link exactBoolean}, so operands the engine is known not
+ * to take go straight to the BSP engine without paying for the imprint and
+ * the classification (seconds on curved operands). O(V + E + F), no
+ * allocation beyond the scan; it never starts a solver.
+ *
+ * - `not-loaded`: the face-face, curve-face or developed-arc solver has
+ *   not loaded (each call starts its load, so a later Boolean may run
+ *   exact);
+ * - `empty-operand`: an operand has no faces;
+ * - `radial-edges`: an operand stores the radial ring (an attached sheet
+ *   still on it; `booleanOnShells` splits those off first);
+ * - `reverse-unsupported`: a difference whose B carries a `host-patch`
+ *   face or a `surface-trim` edge, which `turnInsideOut` refuses;
+ * - `face-kind-unsupported`: an operand has a `tangent-developable` face,
+ *   which the imprint refuses to cut (conservative: one the other operand
+ *   does not touch would have passed).
+ * @internal
+ */
+export function exactBooleanSkipReason(
+    a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp,
+): 'not-loaded' | 'empty-operand' | 'radial-edges' | 'reverse-unsupported' | 'face-kind-unsupported' | null {
+    if (a.faces.size === 0 || b.faces.size === 0) return 'empty-operand';
+    if (meshStoresRadialRing(a) || meshStoresRadialRing(b)) return 'radial-edges';
+    // Each OrNull call starts its own load: ask all three.
+    const loaded = [faceIntersectionSolverOrNull(), curveIntersectionSolverOrNull(), developedArcImplOrNull()];
+    if (loaded.some((x) => x === null)) return 'not-loaded';
+    for (const m of [a, b]) {
+        for (const f of m.faces.values()) if (f.surface.kind === 'tangent-developable') return 'face-kind-unsupported';
+    }
+    if (op === 'difference') {
+        for (const f of b.faces.values()) if (f.surface.kind === 'host-patch') return 'reverse-unsupported';
+        for (const h of b.halfEdges.values()) if (h.curve.type === 'surface-trim') return 'reverse-unsupported';
+    }
+    return null;
+}
+
+// ─── Prepare: imprint and classify (slice 2) ─────────────────────────
+
+/**
+ * How {@link prepareExactBoolean} may treat its operands.
+ * @internal
+ */
+export interface PrepareExactOptions {
+    /**
+     * The operands are the caller's to give away (a worker's job, read
+     * from its message): they are cut where they are, not copied first,
+     * and are not to be read afterwards.
+     */
+    consume?: boolean;
+}
+
+/**
+ * Check the operands, imprint them and classify their pieces. Never
+ * throws.
+ * @internal
+ */
+export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: PrepareExactOptions = {}): PreparedExactBoolean | Refused {
+    try {
+        if (a.faces.size === 0 || b.faces.size === 0) return refused({ stage: 'input', reason: 'empty-operand' }, 'An operand has no faces.');
+        if (meshStoresRadialRing(a) || meshStoresRadialRing(b)) {
+            return refused({ stage: 'input', reason: 'radial-edges' }, 'An operand has an edge with more than one use.');
+        }
+        const volumes: Array<number | undefined> = [];
+        for (const [name, m] of [['A', a], ['B', b]] as const) {
+            let volume: number | undefined;
+            const errs = validateMesh(m, '+1', { expectClosed: true, signedVolume: (v) => { volume = v; } });
+            if (errs.length > 0) return refused({ stage: 'input', reason: 'not-closed' }, `Operand ${name}: ${errs.slice(0, 2).join('; ')}`);
+            volumes.push(volume);
+        }
+        const t0 = now();
+        const imp = imprintSolids(a, b, { inPlace: opts.consume === true });
+        const t1 = now();
+        if (imp.kind === 'refused') return refused({ stage: 'imprint', reason: imp.reason }, imp.message, { imprint: t1 - t0 });
+        flattenWeldedQuads(imp.a, a, imp.tol);
+        flattenWeldedQuads(imp.b, b, imp.tol);
+        const cls = classifyImprintedPieces(imp);
+        const t2 = now();
+        const timings = { imprint: t1 - t0, classify: t2 - t1 };
+        if (cls.kind === 'refused') return refused({ stage: 'classify', reason: cls.reason }, `Face ${cls.face.id}: ${cls.message}`, timings);
+        const sides = (xs: typeof cls.a) => new Map(xs.map((c) => [c.face.id, { side: c.side, sense: c.sense }] as const));
+        return {
+            a: imp.a,
+            b: imp.b,
+            partners: imp.partners.map((p) => ({ a: p.a.id, b: p.b.id })),
+            sideA: sides(cls.a),
+            sideB: sides(cls.b),
+            stats: imp.stats,
+            timings,
+            volumeA: volumes[0],
+            volumeB: volumes[1],
+        };
+    } catch (e) {
+        return refused({ stage: 'internal', reason: 'threw' }, e instanceof Error ? e.message : String(e));
+    }
+}
+
+/**
+ * The cut pieces of flat faces that the imprint left a hair off their
+ * plane, made `planar`. A face lying on the other solid's face within the
+ * weld takes that face's loop where they overlap, at the other face's
+ * points: a quad of it between straight rails (ADR-003, a box's side) is
+ * then ruled through corners up to the weld off its plane, a twisted quad
+ * it never was, and loses its paper certificate (a cut keeps it). A face that was not flat before the cut keeps
+ * its descriptor.
+ * @internal
+ */
+export function flattenWeldedQuads(cut: HalfEdgeMesh, source: HalfEdgeMesh, tol: number): void {
+    for (const f of cut.faces.values()) {
+        const s = f.surface;
+        if (s.kind !== 'ruled' || s.railA.curve.type !== 'line' || s.railB.curve.type !== 'line' || isEffectivelyPlanar(cut, f)) continue;
+        const was = source.faces.get(f.id);
+        if (was && was.surface.kind !== 'planar' && !isEffectivelyPlanar(source, was)) continue;
+        if (cornersEffectivelyPlanar(cut.getFaceVertices(f).map((v) => v.position), tol)) f.surface = { kind: 'planar' };
+    }
+}
+
+// ─── Select, sew, heal, validate ─────────────────────────────────────
+
+/**
+ * The shell each vertex of the sewn halves lies in: halves joined by their
+ * loops and their twins, as an index per vertex.
+ */
+function shellOfVertex(halves: readonly HalfEdge[]): Map<Vertex, number> {
+    const parent = new Map<HalfEdge, HalfEdge>();
+    const find = (h: HalfEdge): HalfEdge => {
+        let r = h;
+        while (parent.get(r) !== r) r = parent.get(r)!;
+        let x = h;
+        while (x !== r) { const n = parent.get(x)!; parent.set(x, r); x = n; }
+        return r;
+    };
+    const join = (x: HalfEdge, y: HalfEdge | null): void => {
+        if (!y || !parent.has(y)) return;
+        const rx = find(x), ry = find(y);
+        if (rx !== ry) parent.set(rx, ry);
+    };
+    for (const h of halves) parent.set(h, h);
+    for (const h of halves) { join(h, h.next); join(h, h.twin); }
+    const roots = new Map<HalfEdge, number>();
+    const out = new Map<Vertex, number>();
+    for (const h of halves) {
+        const r = find(h);
+        if (!roots.has(r)) roots.set(r, roots.size);
+        out.set(h.vertex, roots.get(r)!);
+    }
+    return out;
+}
+
+/** The sewn result before healing, or a refusal. */
+type Sewn = { kind: 'sewn'; mesh: HalfEdgeMesh; seamHalves: Set<string>; seamVertices: Set<string>; keptA: number; keptB: number; joined: number };
+
+/**
+ * Why the result's faces cannot all face out, or `null`: a closed surface
+ * whose faces all face the same way (out) has zero vector area
+ * (`∮ n dA = 0`), each face measured on its own surface
+ * (`computeFaceMoments`). A face turned over adds twice its own. The
+ * validator cannot see it where a face's front is read off the geometry:
+ * a whole circle (a cap's rim) is walked the way `selfLoopArcForward`
+ * reads off its two faces.
+ */
+function facesTurnedOver(mesh: HalfEdgeMesh): string | null {
+    const o = new Vector3();
+    const vec = new Vector3();
+    let area = 0;
+    for (const f of mesh.faces.values()) {
+        const m = computeFaceMoments(mesh, f, o);
+        area += m[M_AREA];
+        vec.x += m[M_VEC]; vec.y += m[M_VEC + 1]; vec.z += m[M_VEC + 2];
+    }
+    if (!(area > 0) || vec.length() <= VECTOR_AREA_CLOSURE_REL * area) return null;
+    return `The result's faces do not all face out: their vector area is ${vec.length().toPrecision(3)} over an area of ${area.toPrecision(6)}.`;
+}
+
+function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
+    const ca = copyOf(p.a);
+    const cb = copyOf(p.b);
+    // A whole circle's walk is its stored sense (curve-sense plan), which a copy keeps and B's turn
+    // turns over: no walk is re-read once the pieces are sewn.
+    if (op === 'difference') {
+        const why = turnInsideOut(cb);
+        if (why) return refused({ stage: 'sew', reason: 'reverse-unsupported' }, `B cannot be turned inside out: ${why}.`);
+    }
+    const keep = (side: 'A' | 'B', c: PieceSide | undefined): boolean =>
+        !!c && keepsPiece(side, c.side, c.sense === 'same', op);
+    const keptA = new Set([...ca.faces.values()].filter((f) => keep('A', p.sideA.get(f.id))));
+    const keptB = new Set([...cb.faces.values()].filter((f) => keep('B', p.sideB.get(f.id))));
+    if (keptA.size + keptB.size === 0) {
+        return refused({ stage: 'select', reason: 'empty-result' }, `The ${op} keeps no piece of either solid.`);
+    }
+    const kept = (h: HalfEdge | null): boolean => !!h && !!h.face && (keptA.has(h.face) || keptB.has(h.face));
+
+    // Seams: the kept halves on each side, B's ends merged into A's.
+    // Only a joined seam's ends are merged: a seam no kept piece crosses
+    // (the solids touch there, as a box's face touches a wedge's corner
+    // edge) leaves each solid its own vertices there, two shells that
+    // touch, not one shell pinched at a vertex the heal would then take
+    // from one of them (the verb fuzzer, seed 3). `touching` keeps those
+    // pairs, to check that they do part the result's shells.
+    const vmap = new Map<Vertex, Vertex>();
+    const touching: Array<[Vertex, Vertex]> = [];
+    const joins: Array<{ x: HalfEdge; y: HalfEdge }> = [];
+    const seamHalves = new Set<HalfEdge>();
+    const seamVertices = new Set<Vertex>();
+    const edgeTouching: Array<{ a: HalfEdge; b: HalfEdge }> = [];
+    for (const pr of p.partners) {
+        const ha = ca.halfEdges.get(pr.a);
+        const hb = cb.halfEdges.get(pr.b);
+        if (!ha || !hb || !ha.twin || !hb.twin) {
+            return refused({ stage: 'internal', reason: 'threw' }, `Seam ${pr.a} / ${pr.b} not found in the copies.`);
+        }
+        const a0 = originOf(ha), a1 = ha.vertex;
+        const b0 = originOf(hb), b1 = hb.vertex;
+        const kA = [ha, ha.twin].filter(kept);
+        const kB = [hb, hb.twin].filter(kept);
+        if (kA.length === 2 && kB.length === 2) {
+            // ADR-110 ruling 4: the two solids touch along this seam and
+            // nowhere across it. Each keeps its own edge, on its own
+            // vertices, and the result's shared edge is joined as two uses
+            // once the mesh is built (as the BSP engine does).
+            edgeTouching.push({ a: ha, b: hb });
+            continue;
+        }
+        const straight = a0.position.distanceTo(b0.position) + a1.position.distanceTo(b1.position)
+            <= a0.position.distanceTo(b1.position) + a1.position.distanceTo(b0.position);
+        const ends: Array<[Vertex, Vertex]> = [[b0, straight ? a0 : a1], [b1, straight ? a1 : a0]];
+        seamVertices.add(a0); seamVertices.add(a1);
+        for (const h of [...kA, ...kB]) seamHalves.add(h);
+        const n = kA.length + kB.length;
+        if (n === 0 || (kA.length === 2 && kB.length === 0) || (kA.length === 0 && kB.length === 2)) { touching.push(...ends); continue; }
+        if (kA.length === 1 && kB.length === 1) {
+            for (const [vb, va] of ends) vmap.set(vb, va);
+            joins.push({ x: kA[0], y: kB[0] });
+            continue;
+        }
+        return refused({ stage: 'sew', reason: 'unbalanced-seam' },
+            `The seam ${pr.a} keeps ${kA.length} piece(s) of A and ${kB.length} of B: the result would be open there.`);
+    }
+    const mapped = (v: Vertex): Vertex => vmap.get(v) ?? v;
+
+    // Every kept half whose other side was dropped must be joined at a seam.
+    const joined = new Set<HalfEdge>();
+    for (const { x, y } of joins) { joined.add(x); joined.add(y); }
+    const halves: HalfEdge[] = [];
+    for (const [mesh, faces] of [[ca, keptA], [cb, keptB]] as const) {
+        for (const f of faces) {
+            for (const h of loopHalves(mesh, f)) {
+                halves.push(h);
+                if (!kept(h.twin) && !joined.has(h)) {
+                    return refused({ stage: 'sew', reason: 'open-boundary' },
+                        `A kept piece (${f.id}) has an edge whose other side was dropped, and the edge is no seam.`);
+                }
+            }
+        }
+    }
+
+    // Join: the two kept halves of a seam run opposite ways between the
+    // same two vertices; they become twins on one curve object.
+    for (const { x, y } of joins) {
+        const yFrom = mapped(originOf(y)), yTo = mapped(y.vertex);
+        if (yFrom !== x.vertex || yTo !== originOf(x)) {
+            return refused({ stage: 'sew', reason: 'seam-sense' }, `The two kept halves of the seam ${x.id} run the same way.`);
+        }
+    }
+    let capOf: number | undefined;
+    for (const { x, y } of joins) {
+        // One curve per seam. A rail of a band keeps its own curve object
+        // (its sense is the one the rail rules read), so where B's half
+        // is a rail and A's is not, B's curve is the seam's. Where both
+        // are rails (two bands of one surface meeting end to end: a
+        // flange's bore continuing a hole's wall), an open seam may still
+        // take A's curve: a rail with two ends is read from its origin to
+        // its end whichever way its curve runs (`sampleHalfEdgeAtParameters`).
+        // A closed one (a full turn on one vertex) has no ends to read its
+        // sense by, so two curves there are refused, unless they are one
+        // circle or ellipse from one start, walked either way
+        // (`sameClosedConic`: two coaxial walls stacked end to end, OCCT's
+        // bfuse L2, bopfuse ZD4 and ZL6; a cutter's end circle on a host
+        // wall's rail, ABC 00061495), when either serves.
+        const railX = isRailOf(x), railY = isRailOf(y);
+        const closedSeam = originOf(x) === x.vertex;
+        if (railX && railY && x.curve !== y.curve && x.curve.type !== 'line' && closedSeam && !sameClosedConic(x.curve, y.curve)) {
+            return refused({ stage: 'sew', reason: 'seam-rail-conflict' }, `Both sides of the seam ${x.id} are rails of a band, on two curves.`);
+        }
+        const curve = seamLine(x, y) ?? (railY && !railX ? y.curve : x.curve);
+        // ADR-126 D6/D7: a seam with a tolerant half keeps the larger
+        // tolerance, grown to cover the tube of the curve it drops (the
+        // dropped side's faces lie within its own tolerance of it); past
+        // the cap, a named refusal and the BSP fallback. On both halves;
+        // beside a face that may not border one (D3), none.
+        let tol = Math.max(x.tol ?? 0, y.tol ?? 0);
+        if (tol > 0 && x.curve !== y.curve) {
+            const dropped = curve === x.curve ? y : x;
+            tol = Math.max(tol, (dropped.tol ?? 0) + seamGap(ca, x, cb, y, tol / 4));
+        }
+        if (closedSeam && curve !== x.curve) seatOnClosedRail(ca, x, curve);
+        // A whole conic's halves keep their walks on the seam's curve (curve-sense plan).
+        keepHalfWalkThroughCurve(x, x.curve, curve);
+        keepHalfWalkThroughCurve(y, y.curve, curve);
+        x.curve = curve;
+        y.curve = curve;
+        linkTwins(x, y);
+        if (tol > 0) {
+            const keep = mayBorderTolerantEdge(ca, x) && mayBorderTolerantEdge(cb, y); // x is A's half, y B's
+            capOf ??= TOLERANCE_CAP_REL * jointDiagonal(ca, cb);
+            if (keep && tol > capOf) {
+                return refused({ stage: 'sew', reason: 'tolerance-over-cap' }, `The seam ${x.id} would need a tolerance of ${tol}, over the cap ${capOf}.`);
+            }
+            x.tol = y.tol = keep ? tol : undefined;
+        }
+    }
+    capOf ??= TOLERANCE_CAP_REL * jointDiagonal(ca, cb);
+    curveEndsOntoMapped(halves.filter((h) => cb.halfEdges.get(h.id) === h), mapped, capOf);
+    let diag: number | undefined;
+    for (const h of halves) {
+        if (cb.halfEdges.get(h.id) !== h) continue;
+        // ADR-126 D6 — the kept vertex takes the larger tolerance of the
+        // two, as the seam's edge does: B's faces meet it within B's band,
+        // grown by the gap between the two past the linear resolution
+        // (ABC 0007 00073168: 3.9e-10 off B's ruled wall).
+        const v = h.vertex, kept = mapped(v);
+        const gap = v === kept ? 0 : v.position.distanceTo(kept.position);
+        const own = gap > RESOLUTION_REL * (diag ??= jointDiagonal(ca, cb)) ? (v.tol ?? 0) + gap : v.tol ?? 0;
+        if (own > (kept.tol ?? 0)) kept.tol = own;
+        retargetEnd(h, kept);
+    }
+
+    // One mesh: the kept faces, their half-edges and vertices. An id B
+    // shares with A (a copy of one solid against itself) is minted again.
+    const out = new HalfEdgeMesh();
+    const claim = <T extends { id: string }>(map: Map<string, T>, x: T): void => {
+        if (map.get(x.id) === x) return;
+        if (map.has(x.id)) x.id = newEntityId();
+        map.set(x.id, x);
+    };
+    for (const f of [...keptA, ...keptB]) {
+        f.isSimpleCache = null;
+        claim(out.faces, f);
+    }
+    for (const h of halves) {
+        claim(out.halfEdges, h);
+        claim(out.vertices, h.vertex);
+    }
+    // The ring follows the threading (no wires on a closed shell), one use
+    // per edge, and each vertex names one of its outgoing halves. The
+    // operands' entries are cleared first, so none leads to a dropped half.
+    for (const h of halves) {
+        clearRingEntries(h);
+        setOutgoing(originOf(h), h);
+    }
+    writeRingFromThreading(halves);
+    // Two vertices left apart at a touching seam lie in two shells of the
+    // result: in one shell they would be a solid touching itself.
+    const apart = touching.filter(([vb, va]) => !vmap.has(vb) && out.vertices.get(vb.id) === vb && out.vertices.get(va.id) === va);
+    if (apart.length > 0) {
+        const shell = shellOfVertex(halves);
+        if (apart.some(([vb, va]) => shell.get(vb) === shell.get(va))) {
+            return refused({ stage: 'sew', reason: 'touches-itself' }, 'The result would touch itself at a point or along a line where the solids only touch.');
+        }
+    }
+    const sewn = copyOf(out);
+    if (edgeTouching.length > 0) {
+        // The solids that touch along a seam hold an edge each there, ends
+        // coincident: joined as two uses of one edge (ADR-110 D1, D3).
+        const ops = radialEdgeOpsOrNull();
+        if (!ops || !ops.joinCoincidentShells(sewn)) {
+            return refused({ stage: 'sew', reason: 'more-than-two-uses' },
+                `Four kept pieces meet on the seam ${edgeTouching[0].a.id}, and the two solids' edges there could not be joined as two uses.`);
+        }
+    }
+    // Pieces sewn to each other across an edge they only touch along: one use each (ADR-110 ruling 4).
+    pairUsesBySide(sewn);
+    const self = edgeTouchingItself(sewn);
+    if (self) return refused({ stage: 'sew', reason: 'touches-itself' }, `The result would touch itself along the edge of ${self.id}, where the solids only touch.`);
+    return {
+        kind: 'sewn',
+        mesh: sewn,
+        seamHalves: new Set([...seamHalves].filter((h) => out.halfEdges.get(h.id) === h).map((h) => h.id)),
+        seamVertices: new Set([...seamVertices].filter((v) => out.vertices.get(v.id) === v).map((v) => v.id)),
+        keptA: keptA.size,
+        keptB: keptB.size,
+        joined: joins.length,
+    };
+}
+
+/**
+ * Select, sew, heal and validate one operation on a prepared pair. Works
+ * on copies of the cut operands, so one preparation serves all three
+ * operations. Never throws.
+ * @internal
+ */
+export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBooleanResult {
+    const timings: Partial<ExactBooleanTimings> = { ...p.timings };
+    try {
+        let t = now();
+        const s = sew(p, op);
+        timings.sew = now() - t;
+        if (s.kind === 'refused') return { ...s, timings: { ...timings, ...s.timings } };
+        const mesh = s.mesh;
+
+        // Heal the seams left on one plane.
+        t = now();
+        const healed = healSeams(mesh, s.seamHalves, s.seamVertices);
+        // ADR-126 D8: a seam vertex's own tolerance below the seam's it now joins is the seam's.
+        for (const id of s.seamVertices) { const v = mesh.vertices.get(id); if (v?.tol !== undefined) setVertexTolerance(v, v.tol); }
+        timings.heal = now() - t;
+
+        // Validate.
+        t = now();
+        let counts: EulerPoincareCounts | null = null;
+        let measured: number | null = null;
+        const errs = validateMesh(mesh, '+1', {
+            expectClosed: true,
+            eulerCounts: (c) => { counts = c; },
+            signedVolume: (vol) => { measured = vol; },
+        });
+        if (errs.length > 0) {
+            const pinched = pinchedVertices(mesh).length > 0;
+            timings.validate = now() - t;
+            return refused({ stage: 'validate', reason: pinched ? 'pinched' : 'invalid' }, errs.slice(0, 3).join('; '), timings);
+        }
+        const ep = counts ?? computeEulerPoincareCounts(mesh);
+        const chi = ep.V - ep.E + ep.F - ep.H;
+        if (chi % 2 !== 0 || !Number.isInteger(ep.G) || ep.G < 0 || ep.C < 1) {
+            timings.validate = now() - t;
+            return refused({ stage: 'validate', reason: 'euler' }, `V − E + F − H = ${chi} over ${ep.C} shell(s): genus ${ep.G}.`, timings);
+        }
+        const volume = measured ?? computeSignedVolume(mesh);
+        const bounds = volumeOutOfBounds(op, p.volumeA ?? computeSignedVolume(p.a), p.volumeB ?? computeSignedVolume(p.b), volume);
+        const turned = bounds ? null : facesTurnedOver(mesh);
+        timings.validate = now() - t;
+        if (bounds) return refused({ stage: 'validate', reason: 'volume-bounds' }, bounds, timings);
+        if (turned) return refused({ stage: 'validate', reason: 'turned-over' }, turned, timings);
+
+        return {
+            kind: 'exact',
+            mesh,
+            volume,
+            stats: { imprint: p.stats, keptA: s.keptA, keptB: s.keptB, joined: s.joined, healed },
+            timings: { imprint: 0, classify: 0, sew: 0, heal: 0, validate: 0, ...timings },
+        };
+    } catch (e) {
+        return refused({ stage: 'internal', reason: 'threw' }, e instanceof Error ? e.message : String(e), timings);
+    }
+}
+
+/**
+ * The exact Boolean of two closed solids (ADR-118; see the module doc):
+ * the result mesh, or a typed refusal naming the stage that stopped it.
+ * Neither operand is changed, unless `opts.consume` gives them away.
+ * Never throws.
+ * @internal
+ */
+export function exactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, opts: PrepareExactOptions = {}): ExactBooleanResult {
+    // Shells too far apart for any band of the whole to reach across are
+    // cut cluster by cluster, each at its own scale (`BooleanGroups.ts`).
+    const groups = separateGroups(a, b);
+    if (groups) return exactBooleanByGroups(groups, op, exactBooleanWhole);
+    return exactBooleanWhole(a, b, op, opts);
+}
+
+function exactBooleanWhole(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, opts: PrepareExactOptions): ExactBooleanResult {
+    const p = prepareExactBoolean(a, b, opts);
+    if ('kind' in p && p.kind === 'refused') return p;
+    return sewExactBoolean(p as PreparedExactBoolean, op);
+}
+
+// ─── Serializable entry point (off the main thread) ──────────────────
+
+/**
+ * One exact Boolean as data, for a worker (`exact-boolean.worker.ts`):
+ * the operation and the two operands as `meshToJSON` snapshots (ids,
+ * positions to the last bit, curves and surfaces by value).
+ * @internal
+ */
+export interface ExactBooleanJob {
+    op: BooleanOp;
+    a: unknown;
+    b: unknown;
+}
+
+/**
+ * What an {@link ExactBooleanJob} came back as: the result as a
+ * `meshToJSON` snapshot, or the typed refusal. `stage: 'skip'` is an
+ * upfront bail ({@link exactBooleanSkipReason}): nothing was tried.
+ * @internal
+ */
+export type ExactBooleanJobResult =
+    | { kind: 'exact'; mesh: unknown; volume: number; timings: ExactBooleanTimings }
+    | {
+        kind: 'refused';
+        stage: ExactBooleanRefusal['stage'] | 'skip';
+        reason: string;
+        message: string;
+        timings: Partial<ExactBooleanTimings>;
+    };
+
+/**
+ * {@link exactBoolean} on serialized operands, with the upfront bail
+ * first, as `MeshBoolean.exactFirst` runs it. The result is serialized
+ * again, so it crosses a `postMessage` as it is. Never throws.
+ * @internal
+ */
+export function exactBooleanFromJSON(job: ExactBooleanJob): ExactBooleanJobResult {
+    try {
+        const a = new HalfEdgeMesh();
+        const b = new HalfEdgeMesh();
+        meshFromJSON(a, job.a);
+        meshFromJSON(b, job.b);
+        const skip = exactBooleanSkipReason(a, b, job.op);
+        if (skip) return { kind: 'refused', stage: 'skip', reason: skip, message: `Skipped: ${skip}.`, timings: {} };
+        // As `MeshBoolean` runs it: at the operands' size when no weld is set.
+        // The operands were read for this job alone: cut where they are.
+        const r = withOperandWeld([a, b], () => exactBoolean(a, b, job.op, { consume: true }));
+        if (r.kind === 'refused') return { kind: 'refused', stage: r.stage, reason: r.reason, message: r.message, timings: r.timings };
+        return { kind: 'exact', mesh: meshToJSON(r.mesh), volume: r.volume, timings: r.timings };
+    } catch (e) {
+        return { kind: 'refused', stage: 'internal', reason: 'threw', message: e instanceof Error ? e.message : String(e), timings: {} };
+    }
+}
+
+/** The diagonal of the joint bounding box of two meshes' vertices. */
+function jointDiagonal(a: HalfEdgeMesh, b: HalfEdgeMesh): number {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const m of [a, b]) {
+        for (const v of m.vertices.values()) {
+            const p = v.position;
+            if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
+            if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+            if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z;
+        }
+    }
+    return x0 <= x1 ? Math.hypot(x1 - x0, y1 - y0, z1 - z0) : 0;
+}

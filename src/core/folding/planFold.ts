@@ -1,0 +1,329 @@
+/**
+ * ADR-123 D4 — one fold, planned: read the sheet, choose the ground, solve.
+ * The Fold verb commits what this plans and the Fold tool previews it, so
+ * both run this one function on the same operands and the step lands where
+ * the preview showed (the solver is deterministic from the same start).
+ *
+ * @module
+ */
+import type { KernelQuery } from '../half-edge/KernelQuery';
+import { readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
+import { RigidFoldSolver, preferenceFromMarks, type FoldDriveOutcome } from './RigidFoldSolver';
+import { PanelContact } from './PanelContact';
+import { plateBodies, type PlateBodies } from './PlateContact';
+import type { SheetMaterial } from './SheetPlate';
+import { readModelObstacles } from './ModelObstacles';
+import { bendSheet } from './BendPanels';
+import { FOLD_STEPS_LOST, driveToState, foldStepsOn } from './FoldSequence';
+import { UNIT_ZERO } from '../math/tolerances/basis';
+import { FOLD_LOCKED_DRIFT } from '../math/tolerances/folding';
+import { reshapeFolded, type FreeformRefusal } from './FreeformSolver';
+
+/**
+ * What to fold: the sheet's faces, the panel that stays still, and either
+ * crease angles to drive or a progress towards the marks.
+ * @internal
+ */
+export interface FoldPlanRequest {
+    readonly faceIds: readonly string[];
+    /** Default: the largest panel. */
+    readonly groundFaceId?: string;
+    /** Creases (either half's edge id) to drive, to a fold angle in degrees: positive a mountain. */
+    readonly angles?: readonly { readonly edgeId: string; readonly degrees: number }[];
+    /** Instead of angles: how far every marked crease folds towards its mark, 0 to 1. */
+    readonly progress?: number;
+    /** With angles: whether marks choose the branch leaving flat (default true). */
+    readonly followMarks?: boolean;
+    /**
+     * The angles are a whole state of the sheet (a step
+     * of a fold sequence), every crease listed to reach its angle; they
+     * are driven one at a time (`FoldSequence.driveToState`), and marks
+     * are not followed. Default false: the angles listed are driven
+     * together and the rest move as the mechanism makes them.
+     */
+    readonly whole?: boolean;
+    /**
+     * Instead of angles, go to step `step` of the sheet's
+     * stored fold sequence (`HalfEdge.foldSteps`; 0 is the sheet laid
+     * flat), as a whole state.
+     */
+    readonly step?: number;
+    /**
+     * Panels that would pass through each other, or through the rest of
+     * the model: `stop` short of them (the default), or `pass` through
+     * (ADR-123 Q4). Panels, or a panel and a face, already through each
+     * other are not stopped by each other.
+     */
+    readonly contact?: 'stop' | 'pass';
+    /**
+     * ADR-123 phase 3: let panels of four corners or more bend along
+     * their diagonals (`BendPanels.bendSheet`). Default false: every panel rigid.
+     */
+    readonly bend?: boolean;
+    /**
+     * ADR-135 T5: the sheet's material. Contact then tests its plates
+     * (`PlateContact.plateBodies`), not its zero-thickness faces; a
+     * material the sheet cannot be plated in is refused (`plate`).
+     */
+    readonly material?: SheetMaterial;
+}
+
+/**
+ * Why a fold cannot be planned: the sheet's reason, or one of the operands'.
+ * @internal
+ */
+export type FoldPlanRefusal = FoldSheetRefusal | 'unknown-crease' | 'nothing-to-fold' | 'locked' | 'contact' | 'steps-lost' | 'no-such-step' | 'plate';
+
+/**
+ * A planned fold, or why there is none.
+ * @internal
+ */
+export type FoldPlan =
+    | {
+        readonly ok: true;
+        readonly sheet: FoldSheet;
+        readonly solver: RigidFoldSolver;
+        readonly ground: number;
+        readonly outcome: FoldDriveOutcome;
+    }
+    | { readonly ok: false; readonly code: FoldPlanRefusal; readonly message: string };
+
+/**
+ * The sentence each refusal is given in.
+ * @internal
+ */
+export const FOLD_REFUSALS: Readonly<Record<FoldPlanRefusal, string>> = {
+    'empty': 'Fold needs the faces of a sheet.',
+    'unknown-face': 'Some of these faces are not in the mesh.',
+    'not-flat': 'Every panel of a sheet must be flat.',
+    'not-connected': 'The faces do not make one sheet: they must join across edges.',
+    'not-a-disk': 'The faces do not make an open sheet: a closed solid does not fold yet.',
+    'branching-edge': 'An edge of the sheet meets more than two faces.',
+    'curved-edge': 'Fold folds along straight creases; this crease is curved.',
+    'corrupt-ring': 'The edges round a vertex of this sheet do not read as a ring.',
+    'unknown-crease': 'That edge is not a crease of this sheet.',
+    'nothing-to-fold': 'Fold needs crease angles or a progress to fold to.',
+    'locked': 'The sheet cannot fold that way: its creases lock.',
+    'contact': 'The sheet cannot fold that way without passing through itself or the model.',
+    'steps-lost': FOLD_STEPS_LOST,
+    'no-such-step': 'The sheet has no fold step of that number.',
+    'plate': 'The sheet\'s material cannot be made into a plate here.',
+};
+
+const refuse = (code: FoldPlanRefusal, message = FOLD_REFUSALS[code]): FoldPlan => ({ ok: false, code, message });
+
+/**
+ * The operands of a fold, read and checked against the model before
+ * anything is solved: the sheet, the step, the ground face, the crease
+ * angles' edges and the material. What {@link planFold} solves from, and
+ * what `canRun(ctx, 'fold', …)` answers (review: it
+ * read only the sheet, so a commit refused operands it had passed).
+ */
+function foldOperands(q: KernelQuery, given: FoldPlanRequest):
+    | { ok: true; sheet: FoldSheet; request: FoldPlanRequest; ground: number; plates: PlateBodies | undefined }
+    | { ok: false; code: FoldPlanRefusal; message: string } {
+    const read = readFoldSheet(q, given.faceIds);
+    if (!read.ok) return refuse(read.reason) as { ok: false; code: FoldPlanRefusal; message: string };
+    const no = (code: FoldPlanRefusal, message?: string) => refuse(code, message) as { ok: false; code: FoldPlanRefusal; message: string };
+    let request = given;
+    if (given.step !== undefined) {
+        const steps = foldStepsOn(q, read.sheet);
+        if (!steps) return no('steps-lost');
+        if (!Number.isInteger(given.step) || given.step < 0 || given.step > steps.length) return no('no-such-step');
+        const at = given.step === 0 ? null : steps[given.step - 1].angles;
+        const angles = read.sheet.creases.map((c, i) => ({ edgeId: c.edgeId, degrees: at ? (at[i] * 180) / Math.PI : 0 }));
+        request = { ...given, angles, whole: true, bend: false, progress: undefined };
+    }
+    const sheet = request.bend ? bendSheet(read.sheet) : read.sheet;
+    if (!request.angles && request.progress === undefined) return no('nothing-to-fold');
+    let ground: number;
+    if (request.groundFaceId !== undefined) {
+        ground = sheet.panelIds.indexOf(request.groundFaceId);
+        if (ground < 0) return no('unknown-face', 'The ground face is not one of the sheet\'s faces.');
+    } else {
+        ground = largestPanel(q, sheet);
+    }
+    for (const { edgeId } of request.angles ?? []) {
+        const canonical = q.edgeIdOf(edgeId);
+        if (canonical === null || sheet.creaseByEdge.get(canonical) === undefined) return no('unknown-crease', `Edge ${edgeId} is not a crease of this sheet.`);
+    }
+    let plates: PlateBodies | undefined;
+    if (request.contact !== 'pass' && request.material) {
+        const bodies = plateBodies(sheet, request.material);
+        if (!('count' in bodies)) return no('plate', bodies.message);
+        plates = bodies;
+    }
+    return { ok: true, sheet, request, ground, plates };
+}
+
+/**
+ * The checks {@link planFold} makes before it solves (`foldOperands`):
+ * `ok`, or the refusal the fold would return for these operands.
+ * @internal
+ */
+export function checkFoldOperands(q: KernelQuery, request: FoldPlanRequest): { ok: true } | { ok: false; code: FoldPlanRefusal; message: string } {
+    const read = foldOperands(q, request);
+    return read.ok ? { ok: true } : read;
+}
+
+/**
+ * The checks {@link planReshape} makes before it solves: the sheet and
+ * the ground face.
+ * @internal
+ */
+export function checkReshapeOperands(q: KernelQuery, request: Pick<ReshapePlanRequest, 'faceIds' | 'groundFaceId'>): { ok: true } | { ok: false; code: FoldSheetRefusal | 'unknown-face'; message: string } {
+    const read = readFoldSheet(q, request.faceIds);
+    if (!read.ok) return { ok: false, code: read.reason, message: FOLD_REFUSALS[read.reason] };
+    if (request.groundFaceId !== undefined && !read.sheet.panelIds.includes(request.groundFaceId)) {
+        return { ok: false, code: 'unknown-face', message: 'The ground face is not one of the sheet\'s faces.' };
+    }
+    return { ok: true };
+}
+
+/**
+ * The index of the largest panel of `sheet`, by area.
+ * @internal
+ */
+export function largestPanel(q: KernelQuery, sheet: FoldSheet): number {
+    let ground = 0;
+    let best = -1;
+    sheet.panelIds.forEach((id, i) => {
+        const area = q.face(id)?.area ?? 0;
+        if (area > best) { best = area; ground = i; }
+    });
+    return ground;
+}
+
+/**
+ * Plan `request` against the model `q` reads, or say why not. A plan
+ * whose solver did not move is refused (`nothing-to-fold` when it is
+ * already there, `locked` when it could not move).
+ * @internal
+ */
+export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
+    const read = foldOperands(q, given);
+    if (!read.ok) return read;
+    const { sheet, request, ground, plates } = read;
+    let blocked: ((s: RigidFoldSolver) => boolean) | undefined;
+    if (request.contact !== 'pass') {
+        // Against the sheet itself and the model it can
+        // reach, step by step; a pair already through each other is left out.
+        const contact = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
+        if (!contact.trivial) {
+            contact.begin(sheet.positions);
+            blocked = (s) => contact.step(s.positions(), s);
+        }
+    }
+    const solver = new RigidFoldSolver(sheet, { ground, blocked });
+    let outcome: FoldDriveOutcome;
+    if (request.angles) {
+        const targets = new Map<number, number>();
+        // Every edge named is a crease of the sheet (`foldOperands`).
+        for (const { edgeId, degrees } of request.angles) targets.set(sheet.creaseByEdge.get(q.edgeIdOf(edgeId)!)!, (degrees * Math.PI) / 180);
+        if (request.whole) {
+            outcome = driveToState(solver, targets).outcome;
+        } else {
+            const prefer = request.followMarks === false ? null : preferenceFromMarks(sheet);
+            outcome = solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined).outcome;
+        }
+    } else {
+        outcome = solver.foldMarks(request.progress!).outcome;
+    }
+    if (solver.delta.every((d) => Math.abs(d) < UNIT_ZERO)) {
+        return outcome === 'reached'
+            ? refuse('nothing-to-fold', 'The sheet is already folded so.')
+            : refuse(outcome === 'contact' ? 'contact' : 'locked');
+    }
+    // Stopped short having only crept (a closed vertex at flat): no fold.
+    if (outcome !== 'reached' && solver.delta.every((d) => Math.abs(d) < FOLD_LOCKED_DRIFT)) {
+        return refuse(outcome === 'contact' ? 'contact' : 'locked');
+    }
+    return { ok: true, sheet, solver, ground, outcome };
+}
+
+/**
+ * A reshape of a folded sheet: drag one of its
+ * vertices to `to`, the crease pattern changing so every panel stays flat
+ * and every interior vertex developable (`FreeformSolver.reshapeFolded`).
+ * @internal
+ */
+export interface ReshapePlanRequest {
+    readonly faceIds: readonly string[];
+    /** Default: the largest panel. It holds still. */
+    readonly groundFaceId?: string;
+    /** The vertex dragged; not one of the ground panel's. */
+    readonly vertexId: string;
+    /** Where it is dragged to, in the mesh's frame. */
+    readonly to: readonly [number, number, number];
+    /** Keep every interior vertex flat-foldable (Kawasaki) too. Default false. */
+    readonly flatFoldable?: boolean;
+    /** As {@link FoldPlanRequest.contact}. */
+    readonly contact?: 'stop' | 'pass';
+}
+
+/**
+ * Why a reshape cannot be planned.
+ * @internal
+ */
+export type ReshapePlanRefusal = FoldSheetRefusal | FreeformRefusal | 'nothing-to-fold';
+
+/**
+ * A planned reshape, or why there is none.
+ * @internal
+ */
+export type ReshapePlan =
+    | {
+        readonly ok: true;
+        readonly sheet: FoldSheet;
+        readonly ground: number;
+        /** Every vertex of the sheet after, 3 each, in the sheet's order. */
+        readonly positions: Float64Array;
+        readonly outcome: 'reached' | 'stopped' | 'contact';
+    }
+    | { readonly ok: false; readonly code: ReshapePlanRefusal; readonly message: string };
+
+/**
+ * The sentence each reshape refusal of its own is given in (the sheet's are {@link FOLD_REFUSALS}').
+ * @internal
+ */
+export const RESHAPE_REFUSALS: Readonly<Record<FreeformRefusal | 'nothing-to-fold', string>> = {
+    'has-holes': 'A folded sheet with a hole cannot be reshaped yet.',
+    'curved-sides': 'A folded sheet with a curved side cannot be reshaped yet.',
+    'fixed-vertex': 'That vertex is on the panel holding still: move a vertex of another panel.',
+    'odd-vertex': 'A vertex of an odd number of creases never folds flat, so the sheet cannot be kept flat-foldable.',
+    'not-closed': 'The sheet does not unfold flat as it is (or does not fold flat, when asked), so it cannot be reshaped.',
+    'nothing-to-fold': 'The sheet cannot move that vertex that way: its panels and vertices hold it.',
+};
+
+/**
+ * Plan `request` against the model `q` reads, or say why not.
+ * @internal
+ */
+export function planReshape(q: KernelQuery, request: ReshapePlanRequest): ReshapePlan {
+    const no = (code: ReshapePlanRefusal, message?: string): ReshapePlan =>
+        ({ ok: false, code, message: message ?? (code in RESHAPE_REFUSALS ? RESHAPE_REFUSALS[code as keyof typeof RESHAPE_REFUSALS] : FOLD_REFUSALS[code as FoldSheetRefusal]) });
+    const read = readFoldSheet(q, request.faceIds);
+    if (!read.ok) return no(read.reason);
+    const sheet = read.sheet;
+    let ground: number;
+    if (request.groundFaceId !== undefined) {
+        ground = sheet.panelIds.indexOf(request.groundFaceId);
+        if (ground < 0) return no('unknown-face', 'The ground face is not one of the sheet\'s faces.');
+    } else {
+        ground = largestPanel(q, sheet);
+    }
+    let blocked: ((x: Float64Array) => boolean) | undefined;
+    if (request.contact !== 'pass') {
+        const contact = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
+        if (!contact.trivial) {
+            contact.begin(sheet.positions);
+            blocked = (x) => contact.step(x);
+        }
+    }
+    const r = reshapeFolded(sheet, ground, sheet.vertexIds.indexOf(request.vertexId), request.to, { flatFoldable: request.flatFoldable, blocked });
+    if (!r.ok) return no(r.reason);
+    if (r.positions.every((v, i) => v === sheet.positions[i])) {
+        return r.outcome === 'contact' ? no('nothing-to-fold', FOLD_REFUSALS.contact) : no('nothing-to-fold');
+    }
+    return { ok: true, sheet, ground, positions: r.positions, outcome: r.outcome };
+}

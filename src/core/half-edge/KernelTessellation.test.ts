@@ -1,0 +1,291 @@
+/**
+ * The tessellation contract (`KernelTessellation.ts`) re-emits only what an
+ * edit touched: a second frame with nothing changed re-emits nothing and
+ * hands back the same records; an edit re-emits the faces and edges it
+ * touched and no other, read off the journal or off the last frame. Its
+ * records name the model's ids. That the viewport draws from the frames
+ * exactly what the renderer drew before the contract is pinned beside the
+ * renderer.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
+import { addCuboidShell } from './CuboidBuilder';
+import { kernelTessellation, loadTessellationDigest, type TessellationOptions } from './KernelTessellation';
+import { setKernelJournal } from './KernelJournal';
+import { collectPointMarkPositions, selectedEdgeSegments } from './ViewportFill';
+import { buildMonogonSolid, attachDecal } from './DevelopedArcTrim.testutil';
+import { buildWindowedBox } from './InscribedThroughCut.testutil';
+import { FRAMES as PRISM_FRAMES } from './ConcavePrismFixtures.testutil';
+import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
+import { loadHostPatchImpl } from './HostPatchCore';
+import { nurbsDomeBox, FRAMES } from '../bsp/GridSolids.testutil';
+import { cylinderWall, surfaceAt } from '../bsp/TessellationGateway.hostPatch.testutil';
+import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
+import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
+
+beforeAll(async () => {
+    await loadTessellationDigest();
+    await loadDevelopedArcEvaluator();
+    await loadHostPatchImpl();
+});
+
+// ─── fixtures ────────────────────────────────────────────────────────
+
+function boxes(n = 3): HalfEdgeMesh {
+    const mesh = new HalfEdgeMesh();
+    for (let i = 0; i < n; i++) addCuboidShell(mesh, { min: new Vector3(3 * i, 0, 0), max: new Vector3(3 * i + 2, 2, 1 + i) });
+    return mesh;
+}
+
+/** A faceted column whose vertical edges are smoothed: the smoothed normals path. */
+function softColumn(sides = 12): HalfEdgeMesh {
+    const mesh = new HalfEdgeMesh();
+    const first = mesh.addVertex(new Vector3(1, 0, 0));
+    let prev = first;
+    for (let i = 1; i < sides; i++) {
+        const a = (2 * Math.PI * i) / sides;
+        prev = mesh.makeEdgeVertex(prev, new Vector3(Math.cos(a), Math.sin(a), 0)).vertex;
+    }
+    mesh.makeFaceEdge(prev, first);
+    const base = [...mesh.faces.values()][0];
+    const before = new Set(mesh.halfEdges.keys());
+    mesh.extrudeFace(base, 3);
+    for (const h of mesh.halfEdges.values()) {
+        if (before.has(h.id) || !h.twin) continue;
+        const a = h.twin.vertex.position;
+        const b = h.vertex.position;
+        if (Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9) { h.isSoft = true; h.twin.isSoft = true; }
+    }
+    return mesh;
+}
+
+/** A box with a free polyline beside it and a slit drawn into its top from a corner (detached wires). */
+function boxWithWires(): HalfEdgeMesh {
+    const mesh = boxes(1);
+    let v = mesh.addVertex(new Vector3(-3, 0, 0));
+    v = mesh.makeEdgeVertex(v, new Vector3(-3, 1, 0)).vertex;
+    mesh.makeEdgeVertex(v, new Vector3(-2, 1, 0.5));
+    const corner = [...mesh.vertices.values()].find((x) => x.position.equals(new Vector3(0, 0, 1)))!;
+    mesh.makeEdgeVertex(corner, new Vector3(0.5, 0.5, 1));
+    return mesh;
+}
+
+function windowedBox(): HalfEdgeMesh {
+    const mesh = new HalfEdgeMesh();
+    buildWindowedBox(mesh, PRISM_FRAMES[1]);
+    return mesh;
+}
+
+function decalCylinder(): HalfEdgeMesh {
+    const { mesh, wall } = buildMonogonSolid({ center: new Vector3(1, 2, 3), axis: new Vector3(0.3, -0.5, 0.8).normalize(), radius: 3, height: 5 });
+    attachDecal(mesh, wall, { center: [0.3, 0.4], radius: 0.6 });
+    return mesh;
+}
+
+function hostPatchPane(): HalfEdgeMesh {
+    const { mesh, host } = cylinderWall('m', 5, 8);
+    const corners = [[0.125, 0.2], [0.375, 0.2], [0.375, 0.55], [0.125, 0.55]].map(([u, v]) => mesh.addVertex(surfaceAt(host, u, v)));
+    const drawn: HalfEdge[] = [];
+    for (let i = 0; i < 4; i++) {
+        const segs = sketchDrawSegment(mesh, corners[i], corners[(i + 1) % 4]);
+        for (const seg of segs) retagEdgeAsSurfaceTrim(mesh, seg, mesh.faces.get(host.id)!);
+        drawn.push(...segs);
+    }
+    const pane = [...mesh.faces.values()].find((f) => f.id !== host.id
+        && mesh.getFaceHalfEdges(f).some((h) => drawn.includes(h) || drawn.includes(h.twin!)))!;
+    pane.surface = { kind: 'host-patch', hostFaceId: host.id, offset: 0 };
+    return mesh;
+}
+
+function withPointMark(): HalfEdgeMesh {
+    const mesh = boxes(1);
+    const v = mesh.addVertex(new Vector3(5, 5, 5));
+    v.isPoint = true;
+    return mesh;
+}
+
+// ─── options ─────────────────────────────────────────────────────────
+
+const PLAIN: TessellationOptions = { curvature: false, faceDebug: false };
+
+const xyz = (pts: readonly Vector3[]) => pts.flatMap((p) => [p.x, p.y, p.z]);
+
+describe('the contract\'s frame', () => {
+
+    it('the fixtures are what they say: a hole, a surface trim, a host patch, a NURBS face, soft edges', () => {
+        const faces = (m: HalfEdgeMesh) => [...m.faces.values()];
+        const holed = windowedBox();
+        expect(faces(holed).some((f) => f.innerLoops.length > 0)).toBe(true);
+        // The holed cap is earcut, so its corners are on the drag map.
+        expect(kernelTessellation(holed)!.frame(PLAIN).faces.some((f) => f.cornerIds.length > 0)).toBe(true);
+        expect([...decalCylinder().halfEdges.values()].some((h) => h.curve.type === 'surface-trim')).toBe(true);
+        expect(faces(hostPatchPane()).some((f) => f.surface.kind === 'host-patch')).toBe(true);
+        expect(faces(nurbsDomeBox(FRAMES[0]).mesh).some((f) => f.surface.kind === 'nurbs-surface-bicubic')).toBe(true);
+        expect([...softColumn().halfEdges.values()].some((h) => h.isSoft)).toBe(true);
+    });
+
+    it('the wires carry their ids, and the pick ids are the model\'s', () => {
+        const mesh = boxWithWires();
+        const frame = kernelTessellation(mesh)!.frame(PLAIN);
+        for (const e of frame.edges) {
+            const h = mesh.halfEdges.get(e.id)!;
+            expect(e.endId).toBe(h.vertex.id);
+            expect(e.startId).toBe(h.twin!.vertex.id);
+        }
+        for (const f of frame.faces) {
+            expect(mesh.faces.has(f.face.id)).toBe(true);
+            for (const id of f.cornerIds) expect(mesh.vertices.has(id)).toBe(true);
+        }
+        const wires = frame.edges.filter((e) => {
+            const h = mesh.halfEdges.get(e.id)!;
+            return !h.face && !h.twin?.face;
+        });
+        expect(wires.length).toBe(3);
+    });
+
+    it('point marks, the selection outline and the selected vertices read as before', () => {
+        const mesh = withPointMark();
+        const t = kernelTessellation(mesh)!;
+        expect(Array.from(t.pointMarks())).toEqual(collectPointMarkPositions(mesh));
+        const someEdge = [...mesh.halfEdges.values()][3];
+        const v = [...mesh.vertices.values()][2];
+        const sel = new Set([someEdge.id, v.id]);
+        expect(Array.from(t.selectedEdgeSegments(sel))).toEqual(xyz(selectedEdgeSegments(mesh, sel)));
+        expect(Array.from(t.selectedVertexPositions(sel))).toEqual([v.position.x, v.position.y, v.position.z]);
+    });
+});
+
+// ─── incremental ─────────────────────────────────────────────────────
+
+function incident(mesh: HalfEdgeMesh, vertexId: string): { faces: Set<string>; edges: Set<string> } {
+    const faces = new Set<string>();
+    const edges = new Set<string>();
+    const frame = kernelTessellation(mesh)!.frame(PLAIN);
+    for (const e of frame.edges) if (e.startId === vertexId || e.endId === vertexId) edges.add(e.id);
+    for (const f of mesh.faces.values()) if (mesh.getFaceVertices(f, 'all').some((v) => v.id === vertexId)) faces.add(f.id);
+    return { faces, edges };
+}
+
+// Each case runs on a plain mesh (the content digest) and on a journaled
+// one (ADR-120 P4: kept on the journal's word, checked against the digest).
+describe.each([false, true])('an edit re-emits only what it touched (journal %s)', (journal) => {
+    let was = false;
+    beforeAll(() => { was = setKernelJournal(journal); });
+    afterAll(() => { setKernelJournal(was); });
+
+    it('a frame with nothing changed re-emits nothing and keeps every record', () => {
+        const mesh = boxes(3);
+        const t = kernelTessellation(mesh)!;
+        const first = t.frame(PLAIN);
+        expect(first.reemittedFaces.length).toBe(18);
+        const second = t.frame(PLAIN);
+        expect(second.reemittedFaces).toEqual([]);
+        expect(second.reemittedEdges).toEqual([]);
+        second.faces.forEach((f, i) => expect(f).toBe(first.faces[i]));
+        second.edges.forEach((e, i) => expect(e).toBe(first.edges[i]));
+    });
+
+    it('moving one corner re-emits its three faces and three edges', () => {
+        const mesh = boxes(3);
+        const t = kernelTessellation(mesh)!;
+        t.frame(PLAIN);
+        const v = [...mesh.vertices.values()][9];
+        const { faces, edges } = incident(mesh, v.id);
+        expect(faces.size).toBe(3);
+        expect(edges.size).toBe(3);
+        v.position.z += 0.25;
+        const frame = t.frame(PLAIN);
+        expect(new Set(frame.reemittedFaces)).toEqual(faces);
+        expect(new Set(frame.reemittedEdges)).toEqual(edges);
+    });
+
+    it('a recolored face is the only face re-emitted', () => {
+        const mesh = boxes(2);
+        const t = kernelTessellation(mesh)!;
+        t.frame(PLAIN);
+        const face = [...mesh.faces.values()][4];
+        face.color = '#ff0000';
+        const frame = t.frame(PLAIN);
+        expect(frame.reemittedFaces).toEqual([face.id]);
+        expect(frame.reemittedEdges).toEqual([]);
+        expect(frame.faces.find((f) => f.face.id === face.id)!.face.color).toBe('#ff0000');
+    });
+
+    it('on a smoothed column, a moved vertex re-emits the faces whose smoothed normals it changed', () => {
+        const mesh = softColumn();
+        const t = kernelTessellation(mesh)!;
+        t.frame(PLAIN);
+        const v = [...mesh.vertices.values()][3];
+        v.position.x += 0.1;
+        const frame = t.frame(PLAIN);
+        expect(frame.reemittedFaces.length).toBeGreaterThan(0);
+        expect(frame.reemittedFaces.length).toBeLessThan(mesh.faces.size);
+    });
+
+    it('a line splitting a face re-emits the two new faces, not the rest', () => {
+        const mesh = boxes(2);
+        const t = kernelTessellation(mesh)!;
+        t.frame(PLAIN);
+        const before = new Set(mesh.faces.keys());
+        const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((x) => x.position.z === 1))!;
+        const [a, , c] = mesh.getFaceVertices(top);
+        mesh.makeFaceEdge(a, c);
+        const frame = t.frame(PLAIN);
+        const fresh = [...mesh.faces.keys()].filter((id) => !before.has(id) || id === top.id);
+        expect(new Set(frame.reemittedFaces)).toEqual(new Set(fresh.filter((id) => mesh.faces.has(id))));
+        expect(frame.reemittedFaces.length).toBeLessThanOrEqual(2);
+    });
+
+    it('a restore into the same mesh (undo) re-emits every face', () => {
+        const mesh = boxes(2);
+        const json = mesh.toJSON();
+        const t = kernelTessellation(mesh)!;
+        t.frame(PLAIN);
+        [...mesh.vertices.values()][0].position.x -= 0.5;
+        t.frame(PLAIN);
+        mesh.fromJSON(json);
+        const frame = t.frame(PLAIN);
+        expect(frame.reemittedFaces.length).toBe(mesh.faces.size);
+    });
+
+    it('turning curvature mode on re-emits everything', () => {
+        const mesh = buildMonogonSolid({ radius: 1, height: 2 }).mesh;
+        const t = kernelTessellation(mesh)!;
+        t.frame(PLAIN);
+        const frame = t.frame({ curvature: true, faceDebug: false });
+        expect(frame.reemittedFaces.length).toBe(frame.faces.length);
+    });
+});
+
+describe('the journal reader (ADR-120 P4)', () => {
+    let was = false;
+    beforeAll(() => { was = setKernelJournal(true); });
+    afterAll(() => { setKernelJournal(was); });
+
+    it('a drag frame is read off the last frame: only the moved corner\'s faces and edges are re-emitted', () => {
+        const mesh = boxes(40);
+        const t = kernelTessellation(mesh)!;
+        const first = t.frame(PLAIN);
+        t.frame(PLAIN);
+        const v = [...mesh.vertices.values()][100];
+        const { faces, edges } = incident(mesh, v.id);
+        v.position.z += 0.1;
+        const frame = t.frame(PLAIN);
+        expect(new Set(frame.reemittedFaces)).toEqual(faces);
+        expect(new Set(frame.reemittedEdges)).toEqual(edges);
+        // Read by position: the index of the last frame was built.
+        expect((t as unknown as { cache: { last: { index: unknown } } }).cache.last.index).not.toBeNull();
+        frame.faces.forEach((f, i) => { if (!faces.has(f.face.id)) expect(f).toBe(first.faces[i]); });
+    });
+
+    it('throws when a record changed behind the journal', () => {
+        const mesh = boxes(2);
+        const t = kernelTessellation(mesh)!;
+        t.frame(PLAIN);
+        t.frame(PLAIN);
+        const v = [...mesh.vertices.values()][0];
+        (v.position as unknown as { _z: number })._z += 1;
+        expect(() => t.frame(PLAIN)).toThrow(/changed behind the journal/);
+    });
+});

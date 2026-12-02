@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" class="theme-auto">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kernel testbed</title>
+</head>
+<body>
+<header class="bar">
+  <h1>Kernel testbed</h1>
+  <p>Try @commonplace-technologies/kernel, a modeling kernel for architecture built on paper surfaces. Scripts run in a worker on this computer; nothing you write is sent anywhere.</p>
+  <label class="field"><span class="control-label">Example</span> <select id="example" class="control"></select></label>
+  <button id="run" type="button" class="control primary" title="Run (Ctrl+Enter or Cmd+Enter)">Run</button>
+  <button id="stop" type="button" class="control primary" title="Stop (Esc)" hidden>Stop</button>
+  <label class="field"><span class="control-label">Time limit</span> <select id="limit" class="control"><option value="10" selected>10 s</option><option value="30">30 s</option><option value="60">60 s</option></select></label>
+  <span id="status" class="status" role="status" aria-live="polite"></span>
+</header>
+<main>
+  <section class="pane">
+    <div class="pane-title panel-title">Script</div>
+    <textarea id="source" spellcheck="false" aria-label="Script"></textarea>
+  </section>
+  <section class="pane">
+    <div class="stage">
+    <div class="stage-switch" id="stage-switch" role="group" aria-label="Show" hidden>
+      <button type="button" class="tool" id="show-model" aria-pressed="true" title="The model in 3D (M)">Model</button>
+      <button type="button" class="tool" id="show-flat" aria-pressed="false" title="What the script drew flat with showFlat() (L)">Flat</button>
+    </div>
+    <div id="view" class="view" tabindex="0" role="img" aria-label="Model" aria-describedby="view-help">
+      <div class="view-tools" role="toolbar" aria-label="View">
+        <button type="button" class="tool" data-view="fit" title="Fit (F)">Fit</button>
+        <button type="button" class="tool" data-view="top" title="Top (1)">Top</button>
+        <button type="button" class="tool" data-view="front" title="Front (2)">Front</button>
+        <button type="button" class="tool" data-view="iso" title="Iso (3)">Iso</button>
+        <button type="button" class="tool" id="projection" aria-pressed="false" title="Parallel projection (P)">Parallel</button>
+        <button type="button" class="tool" id="soft" aria-pressed="false" title="Show soft edges (S)">Soft edges</button>
+      </div>
+      <svg class="triad" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+        <line data-axis="x" x1="24" y1="24" x2="40" y2="24"/><text data-axis="x" x="44" y="27">X</text>
+        <line data-axis="y" x1="24" y1="24" x2="24" y2="8"/><text data-axis="y" x="24" y="5">Y</text>
+        <line data-axis="z" x1="24" y1="24" x2="24" y2="8"/><text data-axis="z" x="24" y="5">Z</text>
+      </svg>
+      <span class="grid-label" id="grid-label" aria-hidden="true"></span>
+      <span class="visually-hidden" id="view-help">Click a face, edge or corner to inspect it. With the model focused: arrow keys orbit, Shift and arrows pan, plus and minus zoom.</span>
+    </div>
+    <div id="flat" class="flat" role="region" aria-label="Flat patterns" tabindex="0" hidden></div>
+    </div>
+    <div class="panel">
+      <div class="tabs" role="tablist" aria-label="Result">
+        <button type="button" role="tab" id="tab-output" aria-controls="output" aria-selected="true">Output</button>
+        <button type="button" role="tab" id="tab-inspect" aria-controls="inspect" aria-selected="false" tabindex="-1">Inspect</button>
+      </div>
+      <pre id="output" role="tabpanel" aria-labelledby="tab-output" tabindex="0"></pre>
+      <div id="inspect" role="tabpanel" aria-labelledby="tab-inspect" tabindex="0" hidden></div>
+    </div>
+  </section>
+</main>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

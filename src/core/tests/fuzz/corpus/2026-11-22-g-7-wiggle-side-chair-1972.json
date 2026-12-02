@@ -1,0 +1,78 @@
+{
+  "description": "Wiggle Side Chair: every op failed at step 0 (\"The modelling operations are still loading\") because runGehryFuzz runs under tsx with no test setup to load the edit lane. Not a kernel corruption. Fix: GeometricFuzzer registers the edit lane itself; host code replays an entry outside vitest.",
+  "discoveredAt": "2026-11-22",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "makeDevelopableBezierFace",
+      "args": {
+        "regime": "cylindrical",
+        "originX": -0.175,
+        "originY": 0,
+        "originZ": 0,
+        "offsetX": 0.35,
+        "offsetY": 0,
+        "offsetZ": 0,
+        "apexX": -0.175,
+        "apexY": 0.2,
+        "apexZ": 0.4,
+        "conicScale": 1,
+        "twist": 0
+      }
+    },
+    {
+      "opName": "makeDevelopableBezierFace",
+      "args": {
+        "regime": "nearTwisted",
+        "originX": -0.175,
+        "originY": 0.2,
+        "originZ": 0.4,
+        "offsetX": 0.35,
+        "offsetY": 0,
+        "offsetZ": 0,
+        "apexX": -0.175,
+        "apexY": -0.1,
+        "apexZ": 0.85,
+        "conicScale": 0.8,
+        "twist": 0.3
+      }
+    },
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": -0.175,
+        "minY": -0.05,
+        "minZ": 0,
+        "extX": 0.35,
+        "extY": 0.3,
+        "extZ": 0.07
+      }
+    },
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": -0.175,
+        "minY": 0.1,
+        "minZ": 0.33,
+        "extX": 0.35,
+        "extY": 0.3,
+        "extZ": 0.07
+      }
+    },
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": -0.175,
+        "minY": -0.13,
+        "minZ": 0.78,
+        "extX": 0.35,
+        "extY": 0.07,
+        "extZ": 0.3
+      }
+    }
+  ]
+}

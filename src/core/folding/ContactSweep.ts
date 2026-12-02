@@ -1,0 +1,221 @@
+/**
+ * What happened to two triangles between two states
+ * of a fold step: whether one went from one side of the other's plane to
+ * the other side over it, which a check of each state alone does not see
+ * (a thin panel turned through another within one step, ADR-123 D8).
+ *
+ * Triangles are 9 numbers each (three corners), as `PanelContact` hands
+ * them. Pure arithmetic.
+ *
+ * @module
+ */
+
+/**
+ * The unit normal of triangle `t` (9 numbers), or null when it has none.
+ * @internal
+ */
+export function triangleNormal(t: Float64Array): [number, number, number] | null {
+    const ux = t[3] - t[0], uy = t[4] - t[1], uz = t[5] - t[2];
+    const vx = t[6] - t[0], vy = t[7] - t[1], vz = t[8] - t[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz);
+    return l > 0 ? [nx / l, ny / l, nz / l] : null;
+}
+
+/**
+ * Which side of the plane of `n` through `o` triangle `t` is on: 1 or −1
+ * when wholly on one side (corners within `gap` of the plane count as on
+ * it), 0 when it lies in the plane, NaN when it is across.
+ */
+function sideOf(t: Float64Array, n: readonly number[], o: Float64Array, gap: number): number {
+    let above = false, below = false;
+    for (let k = 0; k < 3; k++) {
+        const x = n[0] * (t[k * 3] - o[0]) + n[1] * (t[k * 3 + 1] - o[1]) + n[2] * (t[k * 3 + 2] - o[2]);
+        if (x > gap) above = true;
+        else if (x < -gap) below = true;
+    }
+    return above && below ? NaN : above ? 1 : below ? -1 : 0;
+}
+
+/** Points `pts` (x, y, z triples) in the plane frame `(u, v)`, appended to `out` as x, y pairs. */
+function project(pts: Float64Array, u: readonly number[], v: readonly number[], out: number[]): void {
+    for (let k = 0; k < pts.length; k += 3) {
+        out.push(u[0] * pts[k] + u[1] * pts[k + 1] + u[2] * pts[k + 2], v[0] * pts[k] + v[1] * pts[k + 1] + v[2] * pts[k + 2]);
+    }
+}
+
+/** The convex hull of points (x, y pairs), counter-clockwise (Andrew's monotone chain). */
+function hull(xy: readonly number[]): number[] {
+    const idx = Array.from({ length: xy.length / 2 }, (_, i) => i);
+    idx.sort((a, b) => xy[a * 2] - xy[b * 2] || xy[a * 2 + 1] - xy[b * 2 + 1]);
+    const cross = (o: number, a: number, b: number) =>
+        (xy[a * 2] - xy[o * 2]) * (xy[b * 2 + 1] - xy[o * 2 + 1]) - (xy[a * 2 + 1] - xy[o * 2 + 1]) * (xy[b * 2] - xy[o * 2]);
+    const lower: number[] = [], upper: number[] = [];
+    for (const i of idx) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], i) <= 0) lower.pop();
+        lower.push(i);
+    }
+    for (let k = idx.length - 1; k >= 0; k--) {
+        const i = idx[k];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], i) <= 0) upper.pop();
+        upper.push(i);
+    }
+    lower.pop();
+    upper.pop();
+    const out: number[] = [];
+    for (const i of lower.concat(upper)) out.push(xy[i * 2], xy[i * 2 + 1]);
+    return out;
+}
+
+/** Whether two convex polygons (x, y pairs) overlap by more than `gap` on every separating axis. */
+function convexOverlap(a: readonly number[], b: readonly number[], gap: number): boolean {
+    for (const poly of [a, b]) {
+        const m = poly.length / 2;
+        if (m < 2) return false;
+        for (let i = 0; i < m; i++) {
+            const j = (i + 1) % m;
+            const ex = poly[j * 2] - poly[i * 2], ey = poly[j * 2 + 1] - poly[i * 2 + 1];
+            const l = Math.hypot(ex, ey);
+            if (l === 0) continue;
+            const nx = -ey / l, ny = ex / l;
+            let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+            for (let k = 0; k < a.length; k += 2) { const d = nx * a[k] + ny * a[k + 1]; if (d < a0) a0 = d; if (d > a1) a1 = d; }
+            for (let k = 0; k < b.length; k += 2) { const d = nx * b[k] + ny * b[k + 1]; if (d < b0) b0 = d; if (d > b1) b1 = d; }
+            if (Math.min(a1, b1) - Math.max(a0, b0) <= gap) return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * What a step did to triangle A against triangle B.
+ * @internal
+ */
+export interface SweepVerdict {
+    /** A went from wholly one side of B to wholly the other, over B. */
+    through: boolean;
+    /**
+     * A ends lying on B (in its plane, over it): the side it came from, 1
+     * or −1, to pass as `before` to the next step; 0 when A does not end on
+     * B, or came to it from no known side.
+     */
+    resting: number;
+}
+
+/**
+ * What triangle A, moving from `a0` to `a1`, did against triangle B,
+ * moving from `b0` to `b1`. A is **through** B when it goes from wholly
+ * one side of B's plane to wholly the other and the region it swept, seen
+ * along B's normal as it ends, overlaps B by more than `gap`. A side is
+ * measured with corners within `gap` of the plane on it, so a layer lying
+ * on another is on neither side: `before` carries the side a layer came
+ * from while it lies there (the {@link SweepVerdict.resting} of the step
+ * before), so a layer that comes down on another and leaves it on the
+ * far side has gone through it, and one that lifts off the way it came
+ * has not.
+ *
+ * A triangle across B's plane at either end of the step (beside B, say,
+ * then wholly past it) is through B when the part of it that went from
+ * one side to the other, swept the same way, overlaps B: a long panel's
+ * tip that crossed B's plane within one step, over B, while the rest of
+ * the panel stood across the plane beside it.
+ *
+ * Conservative: a triangle that went round B's edge within the step reads
+ * as through it, which the solver's halving of a blocked step resolves.
+ * @internal
+ */
+export function sweepSide(
+    a0: Float64Array, a1: Float64Array, b0: Float64Array, b1: Float64Array, gap: number, before: number,
+): SweepVerdict {
+    const n0 = triangleNormal(b0), n1 = triangleNormal(b1);
+    if (!n0 || !n1) return NONE;
+    const s0 = sideOf(a0, n0, b0, gap), s1 = sideOf(a1, n1, b1, gap);
+    const prior = s0 === 0 ? before : s0;
+    const crossing = s1 * prior < 0;
+    const landing = s1 === 0 && (prior === 1 || prior === -1);
+    const partial = !crossing && !landing && (Number.isNaN(s0) || Number.isNaN(s1));
+    if (!crossing && !landing && !partial) return NONE;
+    const ax = Math.abs(n1[0]), ay = Math.abs(n1[1]), az = Math.abs(n1[2]);
+    const w = ax <= ay && ax <= az ? [1, 0, 0] : ay <= az ? [0, 1, 0] : [0, 0, 1];
+    const ux = n1[1] * w[2] - n1[2] * w[1], uy = n1[2] * w[0] - n1[0] * w[2], uz = n1[0] * w[1] - n1[1] * w[0];
+    const ul = Math.hypot(ux, uy, uz);
+    const u = [ux / ul, uy / ul, uz / ul];
+    const v = [n1[1] * u[2] - n1[2] * u[1], n1[2] * u[0] - n1[0] * u[2], n1[0] * u[1] - n1[1] * u[0]];
+    const target: number[] = [];
+    project(b1, u, v, target);
+    const tb = hull(target);
+    if (partial) {
+        const d0 = distances(a0, n0, b0), d1 = distances(a1, n1, b1);
+        for (const side of [1, -1]) {
+            const part = changedSide(d0, d1, side, gap);
+            if (!part) continue;
+            const swept: number[] = [];
+            project(atWeights(a0, part), u, v, swept);
+            project(atWeights(a1, part), u, v, swept);
+            if (convexOverlap(hull(swept), tb, gap)) return THROUGH;
+        }
+        return NONE;
+    }
+    if (crossing) {
+        const swept: number[] = [];
+        project(a0, u, v, swept);
+        project(a1, u, v, swept);
+        return convexOverlap(hull(swept), tb, gap) ? THROUGH : NONE;
+    }
+    const at: number[] = [];
+    project(a1, u, v, at);
+    return convexOverlap(hull(at), tb, gap) ? { through: false, resting: prior } : NONE;
+}
+
+/** The signed distances of triangle `t`'s three corners from the plane of `n` through `o`. */
+function distances(t: Float64Array, n: readonly number[], o: Float64Array): [number, number, number] {
+    const d: [number, number, number] = [0, 0, 0];
+    for (let k = 0; k < 3; k++) d[k] = n[0] * (t[k * 3] - o[0]) + n[1] * (t[k * 3 + 1] - o[1]) + n[2] * (t[k * 3 + 2] - o[2]);
+    return d;
+}
+
+/**
+ * The part of a triangle (as corner weights, three per point, a convex
+ * polygon) more than `gap` on side `side` of the plane at the step's
+ * start and more than `gap` on the other side at its end, from its
+ * corners' distances `d0`, `d1` (each affine over the triangle); null
+ * when there is none.
+ */
+function changedSide(d0: readonly number[], d1: readonly number[], side: number, gap: number): number[] | null {
+    let poly = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    poly = clip(poly, (w) => side * dot(w, d0) - gap);
+    if (poly.length) poly = clip(poly, (w) => -side * dot(w, d1) - gap);
+    return poly.length >= 9 ? poly : null;
+}
+
+function dot(w: readonly number[], d: readonly number[]): number {
+    return w[0] * d[0] + w[1] * d[1] + w[2] * d[2];
+}
+
+/** Convex polygon `poly` (corner weights, three per point) cut to where `f` > 0 (Sutherland–Hodgman). */
+function clip(poly: readonly number[], f: (w: readonly number[]) => number): number[] {
+    const out: number[] = [];
+    const m = poly.length / 3;
+    for (let i = 0; i < m; i++) {
+        const p = poly.slice(i * 3, i * 3 + 3), q = poly.slice(((i + 1) % m) * 3, ((i + 1) % m) * 3 + 3);
+        const fp = f(p), fq = f(q);
+        if (fp > 0) out.push(...p);
+        if (fp > 0 !== fq > 0) {
+            const t = fp / (fp - fq);
+            out.push(p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]), p[2] + t * (q[2] - p[2]));
+        }
+    }
+    return out;
+}
+
+/** The points of triangle `t` at corner weights `w` (three per point), as x, y, z triples. */
+function atWeights(t: Float64Array, w: readonly number[]): Float64Array {
+    const out = new Float64Array(w.length);
+    for (let i = 0; i < w.length; i += 3) {
+        for (let c = 0; c < 3; c++) out[i + c] = w[i] * t[c] + w[i + 1] * t[3 + c] + w[i + 2] * t[6 + c];
+    }
+    return out;
+}
+
+const NONE: SweepVerdict = Object.freeze({ through: false, resting: 0 });
+const THROUGH: SweepVerdict = Object.freeze({ through: true, resting: 0 });

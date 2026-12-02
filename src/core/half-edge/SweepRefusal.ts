@@ -1,0 +1,78 @@
+/**
+ * Sweep along path: the typed "not supported yet" refusals of
+ * `sweepProfileAlongPath`, and the checks that raise them.
+ */
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { TOLERANCES } from '../math/KernelTolerances';
+
+/**
+ * Why {@link sweepProfileAlongPath} refused a sweep it does not build yet
+ * (decision: a typed "not supported yet" with its reason). The verb
+ * runner reads `reason` as the refusal's code.
+ * - `sweep.path-folds-back` — the path turns straight back on itself at a
+ *   corner, so the sweep would lie on itself there.
+ * - `sweep.curved-profile-path` — a profile with a curved edge on a path
+ *   the exact sweep does not carry (a sharp corner beside an arc, a closed
+ *   path whose frame comes back turned, or an explicit station count): the
+ *   faceted sweep takes straight-edged profiles only.
+ * @internal
+ */
+export type SweepRefusalReason = 'sweep.path-folds-back' | 'sweep.curved-profile-path' | 'sweep.translation-path';
+
+/**
+ * {@link sweepProfileAlongPath}'s throw for a {@link SweepRefusalReason}.
+ * @internal
+ */
+export class SweepRefusal extends Error {
+    readonly reason: SweepRefusalReason;
+    constructor(reason: SweepRefusalReason, message: string) {
+        super(message);
+        this.name = 'SweepRefusal';
+        this.reason = reason;
+    }
+}
+
+/**
+ * Refuse a path that turns straight back on itself where two straight
+ * edges meet (the sweep would lie on itself there, and the corner has no
+ * miter plane). Runs before any mesh mutation.
+ * @internal
+ */
+export function assertPathDoesNotFoldBack(pathHalfEdges: HalfEdge[]): void {
+    for (let i = 0; i + 1 < pathHalfEdges.length; i++) {
+        const a = pathHalfEdges[i];
+        const b = pathHalfEdges[i + 1];
+        if (a.curve.type !== 'line' || b.curve.type !== 'line' || !a.twin || !b.twin) continue;
+        const tIn = a.vertex.position.clone().sub(a.twin.vertex.position).normalize();
+        const tOut = b.vertex.position.clone().sub(b.twin.vertex.position).normalize();
+        if (tIn.dot(tOut) <= -1 + TOLERANCES.tangentParallelism) {
+            throw new SweepRefusal(
+                'sweep.path-folds-back',
+                `The sweep path turns straight back on itself at corner ${i + 1}, so the sweep would lie on itself there.`,
+            );
+        }
+    }
+}
+
+/**
+ * Whether the profile's outline carries a curved edge (the faceted sweep takes lines only).
+ * @internal
+ */
+export function profileHasCurve(mesh: HalfEdgeMesh, face: Face): boolean {
+    return mesh.getFaceHalfEdges(face, 'outer').some((h) => h.curve.type !== 'line');
+}
+
+/**
+ * The refusal for a curved profile the faceted sweep was left to build
+ * (`segmentsGiven`: the caller asked for a station count).
+ * @internal
+ */
+export function curvedProfileRefusal(segmentsGiven: boolean): SweepRefusal {
+    return new SweepRefusal(
+        'sweep.curved-profile-path',
+        'Sweeping a profile with curved edges along this path is not supported yet: ' +
+        (segmentsGiven
+            ? 'a set number of steps along the path takes straight-edged profiles only.'
+            : 'the path has a sharp corner where it meets an arc, or closes with the profile turned.'),
+    );
+}

@@ -1,0 +1,70 @@
+// The testbed's preset scripts run clean through the page's own runner.
+import { beforeAll, describe as suite, expect, it } from 'vitest';
+import * as kernel from '@commonplace-technologies/kernel';
+import { EXAMPLES } from '../../../examples/kernel/testbed/examples';
+import { describe, runScript, TRACED_VERBS } from '../../../examples/kernel/testbed/run';
+
+suite('kernel testbed examples', () => {
+    // The budget is the script's, not the kernel's first load.
+    beforeAll(async () => { await kernel.loadKernel(); });
+
+    for (const example of EXAMPLES) {
+        it(`${example.id}: runs, shows a valid mesh, refuses only on purpose`, async () => {
+            const started = performance.now();
+            const outcome = await runScript(example.source);
+            const ms = performance.now() - started;
+            expect(outcome.error).toBeUndefined();
+            expect(outcome.lines.join('\n')).not.toMatch(/^refused:/m);
+            expect(outcome.trace.filter((t) => t.outcome === 'refused').map((t) => t.code)).toEqual(example.refusals ?? []);
+            expect(outcome.shown.length).toBeGreaterThan(0);
+            for (const flat of outcome.flats) expect(flat.svg).toMatch(/^<svg[\s\S]*<(path|line|polyline)\b/);
+            // A preset is a first look: it answers at once (generous for CI; about a tenth of this on a laptop).
+            expect(ms).toBeLessThan(2000);
+            for (const mesh of outcome.shown) {
+                expect(kernel.validate(mesh).problems).toEqual([]);
+                expect(describe(mesh)).toMatch(/validator clean/);
+            }
+        });
+    }
+
+    it('reports what a script throws instead of throwing', async () => {
+        const outcome = await runScript('throw new Error("no");');
+        expect(outcome.error).toBe('no');
+    });
+
+    it('traces each verb call, a refusal with its code', async () => {
+        const outcome = await runScript([
+            'const { HalfEdgeMesh, draw, meshVerbContext, subtract } = kernel;',
+            'const a = new HalfEdgeMesh();',
+            "await draw.cuboid(meshVerbContext(a), { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });",
+            'await subtract(meshVerbContext(a), { other: a });',
+            "show(a, 'block');",
+        ].join('\n'));
+        expect(outcome.error).toBeUndefined();
+        expect(outcome.trace.map((t) => [t.verb, t.outcome, t.code])).toEqual([
+            ['draw.cuboid', 'committed', undefined],
+            ['subtract', 'refused', 'same-operand'],
+        ]);
+        expect(outcome.trace[0].facesCreated).toBe(6);
+        expect(outcome.labels).toEqual(['block']);
+    });
+
+    it('traces every verb it names, and each is a public verb', () => {
+        for (const name of TRACED_VERBS) {
+            const fn = name.startsWith('draw.')
+                ? (kernel.draw as unknown as Record<string, unknown>)[name.slice(5)]
+                : (kernel as unknown as Record<string, unknown>)[name];
+            expect(typeof fn, name).toBe('function');
+        }
+    });
+
+    it('names the script line a throw came from', async () => {
+        const outcome = await runScript('print(1);\n\nnull.x;');
+        expect(outcome.errorLine).toBe(3);
+    });
+
+    it('refuses to show what is not a mesh', async () => {
+        const outcome = await runScript('show({});');
+        expect(outcome.error).toMatch(/HalfEdgeMesh/);
+    });
+});

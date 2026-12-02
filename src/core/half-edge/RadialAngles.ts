@@ -1,0 +1,255 @@
+/**
+ * ADR-110 D2 — where each face of an edge leaves it: the angle of a face
+ * about the edge, read at the edge's midpoint in the plane normal to the
+ * edge, from the face's tangent `t = n × e` (its front normal crossed
+ * with the member's own direction points into the face). Moved out of
+ * `RadialEdgeOps.ts`, which reaches it with the rest of the lazy radial
+ * chunk.
+ *
+ * @module
+ */
+import { Vector3 } from 'three';
+import { SurfaceTrimUnresolved } from './EdgeCurve';
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { tessellateFaceBoundary, tessellateHalfEdge } from './EdgeTessellation';
+import { hasRails } from './FaceSurface';
+import { normalAt } from './RuledSurface';
+import { projectToRailPair, railPairNormal } from '../math/RailPairEval';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { RADIAL_TANGENT_PROBE_REL } from '../math/tolerances/halfEdge';
+
+/**
+ * A point on an edge and the edge's unit tangent there, in `h`'s direction.
+ *
+ * @internal
+ */
+export interface EdgeFrame {
+    p: Vector3;
+    d: Vector3;
+    /** Coordinate scale of the edge (`max(1, |p|, length)`). */
+    scale: number;
+    /** The edge's length. */
+    length: number;
+}
+
+/**
+ * The point halfway along `h` (by length) and `h`'s tangent there.
+ *
+ * @internal
+ */
+export function edgeFrame(mesh: HalfEdgeMesh, h: HalfEdge): EdgeFrame | null {
+    const pts = tessellateHalfEdge(h, undefined, mesh);
+    if (pts.length < 2) return null;
+    let total = 0;
+    const seg: number[] = [];
+    for (let i = 0; i + 1 < pts.length; i++) {
+        const l = pts[i].distanceTo(pts[i + 1]);
+        seg.push(l);
+        total += l;
+    }
+    if (!(total > 0)) return null;
+    const half = total / 2;
+    let acc = 0;
+    for (let i = 0; i < seg.length; i++) {
+        if (seg[i] <= 0) continue;
+        if (acc + seg[i] >= half || i === seg.length - 1) {
+            const t = Math.min(1, Math.max(0, (half - acc) / seg[i]));
+            const p = pts[i].clone().lerp(pts[i + 1], t);
+            const d = pts[i + 1].clone().sub(pts[i]).normalize();
+            return { p, d, scale: Math.max(1, p.length(), total), length: total };
+        }
+        acc += seg[i];
+    }
+    return null;
+}
+
+/**
+ * `+1` when `m` (a half of `h`'s edge) runs the way `h` runs at the
+ * frame's point, `−1` when it runs the other way. Read off the ends for an
+ * edge between two vertices, off the curve's own tessellation for a
+ * self-loop (whose ends cannot tell).
+ *
+ * @internal
+ */
+export function memberSign(mesh: HalfEdgeMesh, m: HalfEdge, h: HalfEdge, frame: EdgeFrame): 1 | -1 {
+    if (m === h) return 1;
+    if (m === h.twin) return -1;
+    const selfLoop = h.vertex === h.twin?.vertex;
+    if (!selfLoop) {
+        if (m.vertex === h.vertex) return 1;
+        if (m.vertex === h.twin?.vertex) return -1;
+        // A use not yet joined (its own copies of the ends): by position.
+        const B = h.vertex.position, A = h.twin?.vertex.position;
+        return !A || m.vertex.position.distanceToSquared(B) <= m.vertex.position.distanceToSquared(A) ? 1 : -1;
+    }
+    const pts = tessellateHalfEdge(m, undefined, mesh);
+    let best = Infinity;
+    let dir: Vector3 | null = null;
+    const q = new Vector3();
+    for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const ab = b.clone().sub(a);
+        const l2 = ab.lengthSq();
+        if (!(l2 > 0)) continue;
+        const t = Math.min(1, Math.max(0, frame.p.clone().sub(a).dot(ab) / l2));
+        q.copy(a).addScaledVector(ab, t);
+        const dist = q.distanceToSquared(frame.p);
+        if (dist < best) { best = dist; dir = ab; }
+    }
+    return dir && dir.dot(frame.d) < 0 ? -1 : 1;
+}
+
+/** Newell vector of a closed polyline. */
+function newell(points: readonly Vector3[]): Vector3 {
+    const n = new Vector3();
+    for (let i = 0; i < points.length; i++) {
+        const a = points[i], b = points[(i + 1) % points.length];
+        n.x += (a.y - b.y) * (a.z + b.z);
+        n.y += (a.z - b.z) * (a.x + b.x);
+        n.z += (a.x - b.x) * (a.y + b.y);
+    }
+    return n;
+}
+
+/**
+ * The front normal of `face` near `p` (the side its loops wind about,
+ * counter-clockwise): the Newell normal of its densified outline when the
+ * outline lies in one plane, else the rail surface's normal at `p`
+ * (`RuledSurface.normalAt`; a trimmed rail face's `S_u × S_v`, ADR-108
+ * K4), else the Newell normal. `null` when none has a length.
+ *
+ * @internal
+ */
+export function frontNormalNear(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vector3 | null {
+    let pts: Vector3[] = [];
+    try {
+        pts = tessellateFaceBoundary(mesh, face).points;
+    } catch {
+        pts = [];
+    }
+    const nw = pts.length >= 3 ? newell(pts) : new Vector3();
+    const len = nw.length();
+    let flat = false;
+    if (len > 0) {
+        const n = nw.clone().divideScalar(len);
+        const c = new Vector3();
+        for (const q of pts) c.add(q);
+        c.divideScalar(pts.length);
+        let extent = 0;
+        for (const q of pts) extent = Math.max(extent, q.distanceTo(c));
+        const band = TOLERANCES.facePlanarity * Math.max(1, extent, c.length());
+        flat = pts.every((q) => Math.abs(q.clone().sub(c).dot(n)) <= band);
+        if (flat) return n;
+    }
+    if (face.surface.kind === 'trimmed-rail') {
+        // A cylinder's wall cut along a ruling: its outline is not flat,
+        // and the Newell normal of a curved outline is not the surface's.
+        try {
+            const pr = projectToRailPair(face.surface.rails, p);
+            const n = railPairNormal(face.surface.rails, pr.u, pr.v);
+            if (n.lengthSq() > 0) return n;
+        } catch (err) {
+            // A trim rim whose evaluator has not loaded: the Newell normal.
+            if (!(err instanceof SurfaceTrimUnresolved)) throw err;
+        }
+    } else if (hasRails(face.surface)) {
+        const uv = mesh.projectPointToRuledUV(p, face);
+        if (uv) {
+            const n = normalAt(mesh, face, uv.u, Math.min(1, Math.max(0, uv.v)));
+            if (n.lengthSq() > 0) return n.normalize();
+        }
+    }
+    return len > 0 ? nw.divideScalar(len) : null;
+}
+
+/**
+ * The unit direction in which `m`'s face leaves the edge at the frame's
+ * point, normal to the edge: `n × e` for the member's own direction `e`
+ * (a face's interior is to the left of each of its loops). `null` for a
+ * free half, or a face with no normal there. The normal is read near
+ * `at`, the frame's point by default.
+ *
+ * @internal
+ */
+export function memberTangent(mesh: HalfEdgeMesh, m: HalfEdge, h: HalfEdge, frame: EdgeFrame, at: Vector3 = frame.p): Vector3 | null {
+    if (!m.face) return null;
+    const n = frontNormalNear(mesh, m.face, at);
+    if (!n) return null;
+    const e = frame.d.clone().multiplyScalar(memberSign(mesh, m, h, frame));
+    const t = n.clone().cross(e);
+    t.addScaledVector(frame.d, -t.dot(frame.d));
+    const l = t.length();
+    return l > TOLERANCES.zeroVectorLength ? t.divideScalar(l) : null;
+}
+
+/**
+ * The angle of each member of `members` (face-bearing halves of one edge)
+ * about the edge, measured right-handed about the direction of
+ * `members[0]` from its own tangent, in `[0, 2π)`. `null` when a tangent
+ * is missing.
+ *
+ * @internal
+ */
+export function memberAngles(mesh: HalfEdgeMesh, members: readonly HalfEdge[]): number[] | null {
+    const h = members[0];
+    const frame = edgeFrame(mesh, h);
+    if (!frame) return null;
+    const ts: Vector3[] = [];
+    for (const m of members) {
+        const t = memberTangent(mesh, m, h, frame);
+        if (!t) return null;
+        ts.push(t);
+    }
+    const u0 = ts[0];
+    const w = frame.d.clone().cross(u0);
+    const angles = ts.map((t) => Math.atan2(t.dot(w), t.dot(u0)));
+    // ADR-110 D2: faces tangent along the edge (a box's side and the wall
+    // of a cylinder inscribed in it) leave it at one angle; they are
+    // ordered by how each turns away from that tangent a short step either
+    // side of the edge (a probe past the end of a face's parameter range
+    // reads the edge's own normal, so the two are averaged). Faces that
+    // turn alike (an overlap) stay tied.
+    const tie = TOLERANCES.radialAngleTie;
+    const step = RADIAL_TANGENT_PROBE_REL * frame.length;
+    const turnAt = (t: Vector3, i: number, s: number): number => {
+        const tq = memberTangent(mesh, members[i], h, frame, frame.p.clone().addScaledVector(t, s));
+        return tq ? Math.atan2(t.clone().cross(tq).dot(frame.d), t.dot(tq)) : 0;
+    };
+    const turn = ts.map((t, i) => {
+        const tied = angles.some((a, j) => {
+            const gap = Math.abs(a - angles[i]) % (2 * Math.PI);
+            return j !== i && Math.min(gap, 2 * Math.PI - gap) <= tie;
+        });
+        if (!tied) return 0;
+        return (turnAt(t, i, step) - turnAt(t, i, -step)) / 2;
+    });
+    return angles.map((a, i) => {
+        const b = a + turn[i] - turn[0];
+        return b < 0 ? b + 2 * Math.PI : b;
+    });
+}
+
+/**
+ * The sense of a stored ring: `+1` when its members are met in order
+ * turning right-handed about the direction of `members[0]`, `−1` when
+ * left-handed, `0` when the order is neither (or two members tie, or an
+ * angle cannot be read). A ring of one or two members has `+1`: any order
+ * of two is both.
+ *
+ * @internal
+ */
+export function radialSense(mesh: HalfEdgeMesh, members: readonly HalfEdge[]): 1 | -1 | 0 {
+    if (members.length <= 2) return 1;
+    const angles = memberAngles(mesh, members);
+    if (!angles) return 0;
+    const tie = TOLERANCES.radialAngleTie;
+    let up = true, down = true;
+    for (let i = 1; i < angles.length; i++) {
+        if (angles[i] <= tie || angles[i] >= 2 * Math.PI - tie) return 0;
+        if (i > 1) {
+            if (!(angles[i] > angles[i - 1] + tie)) up = false;
+            if (!(angles[i] < angles[i - 1] - tie)) down = false;
+        }
+    }
+    return up ? 1 : down ? -1 : 0;
+}

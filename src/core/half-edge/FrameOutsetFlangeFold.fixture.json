@@ -1,0 +1,536 @@
+{
+ "vertices": [
+  {
+   "id": "xnk4rqao_0",
+   "position": [
+    1,
+    1.5,
+    1
+   ],
+   "halfEdge": "xnk4rqao_1m"
+  },
+  {
+   "id": "xnk4rqao_1",
+   "position": [
+    3.121320343559643,
+    3.621320343559643,
+    1
+   ],
+   "halfEdge": "xnk4rqao_1k"
+  },
+  {
+   "id": "xnk4rqao_4",
+   "position": [
+    2.767766952966369,
+    3.974873734152917,
+    1
+   ],
+   "halfEdge": "xnk4rqao_1i"
+  },
+  {
+   "id": "xnk4rqao_7",
+   "position": [
+    0.6464466094067263,
+    1.8535533905932737,
+    1
+   ],
+   "halfEdge": "xnk4rqao_1g"
+  },
+  {
+   "id": "xnk4rqao_d",
+   "position": [
+    1,
+    1.5,
+    1.5
+   ],
+   "halfEdge": "xnk4rqao_f"
+  },
+  {
+   "id": "xnk4rqao_g",
+   "position": [
+    3.121320343559643,
+    3.621320343559643,
+    1.5
+   ],
+   "halfEdge": "xnk4rqao_q"
+  },
+  {
+   "id": "xnk4rqao_j",
+   "position": [
+    2.767766952966369,
+    3.974873734152917,
+    1.5
+   ],
+   "halfEdge": "xnk4rqao_t"
+  },
+  {
+   "id": "xnk4rqao_m",
+   "position": [
+    0.6464466094067263,
+    1.8535533905932737,
+    1.5
+   ],
+   "halfEdge": "xnk4rqao_v"
+  },
+  {
+   "id": "xnk4rqao_13",
+   "position": [
+    -1.4748737341529166,
+    1.8535533905932735,
+    0.9999999999999999
+   ],
+   "halfEdge": "xnk4rqao_1f"
+  },
+  {
+   "id": "xnk4rqao_14",
+   "position": [
+    2.767766952966369,
+    6.096194077712559,
+    1.0000000000000002
+   ],
+   "halfEdge": "xnk4rqao_19"
+  },
+  {
+   "id": "xnk4rqao_15",
+   "position": [
+    5.242640687119286,
+    3.6213203435596424,
+    1.0000000000000002
+   ],
+   "halfEdge": "xnk4rqao_1c"
+  },
+  {
+   "id": "xnk4rqao_16",
+   "position": [
+    1,
+    -0.6213203435596428,
+    0.9999999999999999
+   ],
+   "halfEdge": "xnk4rqao_1d"
+  }
+ ],
+ "halfEdges": [
+  {
+   "id": "xnk4rqao_2",
+   "vertex": "xnk4rqao_1",
+   "twin": "xnk4rqao_3",
+   "next": "xnk4rqao_h",
+   "prev": "xnk4rqao_f",
+   "face": "xnk4rqao_y"
+  },
+  {
+   "id": "xnk4rqao_3",
+   "vertex": "xnk4rqao_0",
+   "twin": "xnk4rqao_2",
+   "next": "xnk4rqao_1m",
+   "prev": "xnk4rqao_1l",
+   "face": "xnk4rqao_1r"
+  },
+  {
+   "id": "xnk4rqao_5",
+   "vertex": "xnk4rqao_4",
+   "twin": "xnk4rqao_6",
+   "next": "xnk4rqao_k",
+   "prev": "xnk4rqao_i",
+   "face": "xnk4rqao_z"
+  },
+  {
+   "id": "xnk4rqao_6",
+   "vertex": "xnk4rqao_1",
+   "twin": "xnk4rqao_5",
+   "next": "xnk4rqao_1k",
+   "prev": "xnk4rqao_1j",
+   "face": "xnk4rqao_1q"
+  },
+  {
+   "id": "xnk4rqao_8",
+   "vertex": "xnk4rqao_7",
+   "twin": "xnk4rqao_9",
+   "next": "xnk4rqao_n",
+   "prev": "xnk4rqao_l",
+   "face": "xnk4rqao_10"
+  },
+  {
+   "id": "xnk4rqao_9",
+   "vertex": "xnk4rqao_4",
+   "twin": "xnk4rqao_8",
+   "next": "xnk4rqao_1i",
+   "prev": "xnk4rqao_1h",
+   "face": "xnk4rqao_1p"
+  },
+  {
+   "id": "xnk4rqao_a",
+   "vertex": "xnk4rqao_0",
+   "twin": "xnk4rqao_b",
+   "next": "xnk4rqao_e",
+   "prev": "xnk4rqao_o",
+   "face": "xnk4rqao_x"
+  },
+  {
+   "id": "xnk4rqao_b",
+   "vertex": "xnk4rqao_7",
+   "twin": "xnk4rqao_a",
+   "next": "xnk4rqao_1g",
+   "prev": "xnk4rqao_1n",
+   "face": "xnk4rqao_1o"
+  },
+  {
+   "id": "xnk4rqao_e",
+   "vertex": "xnk4rqao_d",
+   "twin": "xnk4rqao_f",
+   "next": "xnk4rqao_w",
+   "prev": "xnk4rqao_a",
+   "face": "xnk4rqao_x"
+  },
+  {
+   "id": "xnk4rqao_f",
+   "vertex": "xnk4rqao_0",
+   "twin": "xnk4rqao_e",
+   "next": "xnk4rqao_2",
+   "prev": "xnk4rqao_q",
+   "face": "xnk4rqao_y"
+  },
+  {
+   "id": "xnk4rqao_h",
+   "vertex": "xnk4rqao_g",
+   "twin": "xnk4rqao_i",
+   "next": "xnk4rqao_q",
+   "prev": "xnk4rqao_2",
+   "face": "xnk4rqao_y"
+  },
+  {
+   "id": "xnk4rqao_i",
+   "vertex": "xnk4rqao_1",
+   "twin": "xnk4rqao_h",
+   "next": "xnk4rqao_5",
+   "prev": "xnk4rqao_s",
+   "face": "xnk4rqao_z"
+  },
+  {
+   "id": "xnk4rqao_k",
+   "vertex": "xnk4rqao_j",
+   "twin": "xnk4rqao_l",
+   "next": "xnk4rqao_s",
+   "prev": "xnk4rqao_5",
+   "face": "xnk4rqao_z"
+  },
+  {
+   "id": "xnk4rqao_l",
+   "vertex": "xnk4rqao_4",
+   "twin": "xnk4rqao_k",
+   "next": "xnk4rqao_8",
+   "prev": "xnk4rqao_u",
+   "face": "xnk4rqao_10"
+  },
+  {
+   "id": "xnk4rqao_n",
+   "vertex": "xnk4rqao_m",
+   "twin": "xnk4rqao_o",
+   "next": "xnk4rqao_u",
+   "prev": "xnk4rqao_8",
+   "face": "xnk4rqao_10"
+  },
+  {
+   "id": "xnk4rqao_o",
+   "vertex": "xnk4rqao_7",
+   "twin": "xnk4rqao_n",
+   "next": "xnk4rqao_a",
+   "prev": "xnk4rqao_w",
+   "face": "xnk4rqao_x"
+  },
+  {
+   "id": "xnk4rqao_p",
+   "vertex": "xnk4rqao_g",
+   "twin": "xnk4rqao_q",
+   "next": "xnk4rqao_r",
+   "prev": "xnk4rqao_v",
+   "face": "xnk4rqao_11"
+  },
+  {
+   "id": "xnk4rqao_q",
+   "vertex": "xnk4rqao_d",
+   "twin": "xnk4rqao_p",
+   "next": "xnk4rqao_f",
+   "prev": "xnk4rqao_h",
+   "face": "xnk4rqao_y"
+  },
+  {
+   "id": "xnk4rqao_r",
+   "vertex": "xnk4rqao_j",
+   "twin": "xnk4rqao_s",
+   "next": "xnk4rqao_t",
+   "prev": "xnk4rqao_p",
+   "face": "xnk4rqao_11"
+  },
+  {
+   "id": "xnk4rqao_s",
+   "vertex": "xnk4rqao_g",
+   "twin": "xnk4rqao_r",
+   "next": "xnk4rqao_i",
+   "prev": "xnk4rqao_k",
+   "face": "xnk4rqao_z"
+  },
+  {
+   "id": "xnk4rqao_t",
+   "vertex": "xnk4rqao_m",
+   "twin": "xnk4rqao_u",
+   "next": "xnk4rqao_v",
+   "prev": "xnk4rqao_r",
+   "face": "xnk4rqao_11"
+  },
+  {
+   "id": "xnk4rqao_u",
+   "vertex": "xnk4rqao_j",
+   "twin": "xnk4rqao_t",
+   "next": "xnk4rqao_l",
+   "prev": "xnk4rqao_n",
+   "face": "xnk4rqao_10"
+  },
+  {
+   "id": "xnk4rqao_v",
+   "vertex": "xnk4rqao_d",
+   "twin": "xnk4rqao_w",
+   "next": "xnk4rqao_p",
+   "prev": "xnk4rqao_t",
+   "face": "xnk4rqao_11"
+  },
+  {
+   "id": "xnk4rqao_w",
+   "vertex": "xnk4rqao_m",
+   "twin": "xnk4rqao_v",
+   "next": "xnk4rqao_o",
+   "prev": "xnk4rqao_e",
+   "face": "xnk4rqao_x"
+  },
+  {
+   "id": "xnk4rqao_18",
+   "vertex": "xnk4rqao_14",
+   "twin": "xnk4rqao_19",
+   "next": "xnk4rqao_1a",
+   "prev": "xnk4rqao_1e",
+   "face": "xnk4rqao_17"
+  },
+  {
+   "id": "xnk4rqao_19",
+   "vertex": "xnk4rqao_13",
+   "twin": "xnk4rqao_18",
+   "next": "xnk4rqao_1h",
+   "prev": "xnk4rqao_1i",
+   "face": "xnk4rqao_1p"
+  },
+  {
+   "id": "xnk4rqao_1a",
+   "vertex": "xnk4rqao_15",
+   "twin": "xnk4rqao_1b",
+   "next": "xnk4rqao_1c",
+   "prev": "xnk4rqao_18",
+   "face": "xnk4rqao_17"
+  },
+  {
+   "id": "xnk4rqao_1b",
+   "vertex": "xnk4rqao_14",
+   "twin": "xnk4rqao_1a",
+   "next": "xnk4rqao_1j",
+   "prev": "xnk4rqao_1k",
+   "face": "xnk4rqao_1q"
+  },
+  {
+   "id": "xnk4rqao_1c",
+   "vertex": "xnk4rqao_16",
+   "twin": "xnk4rqao_1d",
+   "next": "xnk4rqao_1e",
+   "prev": "xnk4rqao_1a",
+   "face": "xnk4rqao_17"
+  },
+  {
+   "id": "xnk4rqao_1d",
+   "vertex": "xnk4rqao_15",
+   "twin": "xnk4rqao_1c",
+   "next": "xnk4rqao_1l",
+   "prev": "xnk4rqao_1m",
+   "face": "xnk4rqao_1r"
+  },
+  {
+   "id": "xnk4rqao_1e",
+   "vertex": "xnk4rqao_13",
+   "twin": "xnk4rqao_1f",
+   "next": "xnk4rqao_18",
+   "prev": "xnk4rqao_1c",
+   "face": "xnk4rqao_17"
+  },
+  {
+   "id": "xnk4rqao_1f",
+   "vertex": "xnk4rqao_16",
+   "twin": "xnk4rqao_1e",
+   "next": "xnk4rqao_1n",
+   "prev": "xnk4rqao_1g",
+   "face": "xnk4rqao_1o"
+  },
+  {
+   "id": "xnk4rqao_1g",
+   "vertex": "xnk4rqao_13",
+   "twin": "xnk4rqao_1h",
+   "next": "xnk4rqao_1f",
+   "prev": "xnk4rqao_b",
+   "face": "xnk4rqao_1o"
+  },
+  {
+   "id": "xnk4rqao_1h",
+   "vertex": "xnk4rqao_7",
+   "twin": "xnk4rqao_1g",
+   "next": "xnk4rqao_9",
+   "prev": "xnk4rqao_19",
+   "face": "xnk4rqao_1p"
+  },
+  {
+   "id": "xnk4rqao_1i",
+   "vertex": "xnk4rqao_14",
+   "twin": "xnk4rqao_1j",
+   "next": "xnk4rqao_19",
+   "prev": "xnk4rqao_9",
+   "face": "xnk4rqao_1p"
+  },
+  {
+   "id": "xnk4rqao_1j",
+   "vertex": "xnk4rqao_4",
+   "twin": "xnk4rqao_1i",
+   "next": "xnk4rqao_6",
+   "prev": "xnk4rqao_1b",
+   "face": "xnk4rqao_1q"
+  },
+  {
+   "id": "xnk4rqao_1k",
+   "vertex": "xnk4rqao_15",
+   "twin": "xnk4rqao_1l",
+   "next": "xnk4rqao_1b",
+   "prev": "xnk4rqao_6",
+   "face": "xnk4rqao_1q"
+  },
+  {
+   "id": "xnk4rqao_1l",
+   "vertex": "xnk4rqao_1",
+   "twin": "xnk4rqao_1k",
+   "next": "xnk4rqao_3",
+   "prev": "xnk4rqao_1d",
+   "face": "xnk4rqao_1r"
+  },
+  {
+   "id": "xnk4rqao_1m",
+   "vertex": "xnk4rqao_16",
+   "twin": "xnk4rqao_1n",
+   "next": "xnk4rqao_1d",
+   "prev": "xnk4rqao_3",
+   "face": "xnk4rqao_1r"
+  },
+  {
+   "id": "xnk4rqao_1n",
+   "vertex": "xnk4rqao_0",
+   "twin": "xnk4rqao_1m",
+   "next": "xnk4rqao_b",
+   "prev": "xnk4rqao_1f",
+   "face": "xnk4rqao_1o"
+  }
+ ],
+ "faces": [
+  {
+   "id": "xnk4rqao_x",
+   "outerLoop": "xnk4rqao_a",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_e",
+    "railB": "xnk4rqao_o"
+   }
+  },
+  {
+   "id": "xnk4rqao_y",
+   "outerLoop": "xnk4rqao_2",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_h",
+    "railB": "xnk4rqao_f"
+   }
+  },
+  {
+   "id": "xnk4rqao_z",
+   "outerLoop": "xnk4rqao_5",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_k",
+    "railB": "xnk4rqao_i"
+   }
+  },
+  {
+   "id": "xnk4rqao_10",
+   "outerLoop": "xnk4rqao_8",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_n",
+    "railB": "xnk4rqao_l"
+   }
+  },
+  {
+   "id": "xnk4rqao_11",
+   "outerLoop": "xnk4rqao_p",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_r",
+    "railB": "xnk4rqao_v"
+   }
+  },
+  {
+   "id": "xnk4rqao_17",
+   "outerLoop": "xnk4rqao_18",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_1a",
+    "railB": "xnk4rqao_1e"
+   }
+  },
+  {
+   "id": "xnk4rqao_1o",
+   "outerLoop": "xnk4rqao_b",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_1g",
+    "railB": "xnk4rqao_1n"
+   }
+  },
+  {
+   "id": "xnk4rqao_1p",
+   "outerLoop": "xnk4rqao_9",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_1i",
+    "railB": "xnk4rqao_1h"
+   }
+  },
+  {
+   "id": "xnk4rqao_1q",
+   "outerLoop": "xnk4rqao_6",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_1k",
+    "railB": "xnk4rqao_1j"
+   }
+  },
+  {
+   "id": "xnk4rqao_1r",
+   "outerLoop": "xnk4rqao_3",
+   "innerLoops": [],
+   "surface": {
+    "kind": "ruled",
+    "railA": "xnk4rqao_1m",
+    "railB": "xnk4rqao_1l"
+   }
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+{
+  "$comment": "ADR-037 Phase 1: the import boundary of the geometry kernel (src/core/half-edge). Read by eslint.config.js; KernelHost.test.ts checks threeValueTypes against KERNEL_THREE_VALUE_TYPES in src/core/half-edge/KernelHost.ts.",
+  "threeValueTypes": ["Box3", "Line3", "Matrix3", "Matrix4", "Plane", "Quaternion", "Ray", "Vector2", "Vector3"],
+  "forbiddenPackages": ["react", "react-dom", "react-dom/*", "@react-three/*", "zustand", "zustand/*", "three/*"],
+  "forbiddenAppDirs": ["actions", "auth", "commands", "components", "hooks", "input", "io", "keybindings", "render", "scene", "store", "tools", "ui"]
+}

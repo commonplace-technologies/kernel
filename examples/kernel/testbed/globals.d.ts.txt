@@ -1,0 +1,34 @@
+// What a testbed script sees, beside the language: the two packages and
+// the helpers. The editor checks scripts against this and the packages'
+// own declarations (scripts/testbed-types.mjs). A script is the body of
+// an async function, run in a worker: there is no `document` or `window`.
+
+/** `@commonplace-technologies/kernel`. Every verb call is listed in Output: committed, refused with its code, or a preview. */
+declare const kernel: typeof import('./kernel-types/kernel/index');
+/** `@commonplace-technologies/kernel-step`: read and write STEP. */
+declare const step: typeof import('./kernel-types/kernel-step/index');
+/**
+ * Draw a mesh in the view, after the script ends, as it is then. The
+ * Inspector names it by `label` (default `mesh 1`, `mesh 2` …).
+ */
+declare function show(mesh: import('./kernel-types/kernel/index').HalfEdgeMesh, label?: string): void;
+/** Write a line to Output. Values that are not strings are written as JSON. */
+declare function print(...values: unknown[]): void;
+/**
+ * Draw something flat in the Flat view: a pattern from `kernel.unfold()`,
+ * a paper model from `kernel.paperModel()` (its first page) or one of its
+ * pages, or an SVG string.
+ */
+declare function showFlat(
+    flat: ReturnType<typeof import('./kernel-types/kernel/index').unfold>
+        | ReturnType<typeof import('./kernel-types/kernel/index').paperModel>
+        | ReturnType<typeof import('./kernel-types/kernel/index').paperModel>['pages'][number]
+        | string,
+    label?: string,
+): void;
+/**
+ * Offer a file in Output, with a link that saves it. A string is saved as
+ * UTF-8 (a `.pdf` as the single-byte characters `kernel.paperPDF` returns),
+ * a Uint8Array as its bytes, any other value as JSON.
+ */
+declare function download(name: string, data: string | Uint8Array | object): void;

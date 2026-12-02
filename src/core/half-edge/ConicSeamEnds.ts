@@ -1,0 +1,93 @@
+/**
+ * Step 4c of `imprintSolids`: a seam on a circle or an ellipse whose end
+ * the imprint put on a vertex off the conic, within the imprint's band,
+ * where every other edge at that vertex is a line or a Bézier: the vertex
+ * moved onto the conic's end, in both operands. A conic cannot reach a
+ * point off it, a line follows its vertices, and step 4d puts a Bézier's
+ * end control back on its vertex (ABC 00068438: an elliptical seam ending
+ * 6e-11 off a corner where two rational cubics meet).
+ *
+ * A face × face curve is solved on the two surfaces; where it ends on an
+ * edge of the other solid, the vertex is solved on that edge. An edge
+ * that lies on a surface only to the solid's band puts the two apart (the
+ * verb fuzzer, seed 2: a box face cut a cylinder wall next to a straight
+ * edge 1.5e-8 off the wall, after a push; the ellipse ended 1.48e-8 from
+ * the vertex solved on the line, past validator rule 26's band of 6e-9).
+ * Moving the vertex moves each line at it by the gap, within the band the
+ * imprint already read the two as one point in.
+ * @internal
+ */
+import type { Vector3 } from 'three';
+import type { EdgeCurve } from './EdgeCurve';
+import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { collectVertexRing } from './VertexRing';
+import { curveEndTolerance } from './CurveEndChecks';
+import { ellipseFromArc, pointOnEllipse } from '../math/EllipseMath';
+
+interface Pair { a: HalfEdge; b: HalfEdge }
+
+const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
+
+/** The conic's two ends (t = 0, t = 1), or null for any other curve. */
+function conicEnds(c: EdgeCurve): [Vector3, Vector3] | null {
+    const e = c.type === 'ellipse' ? c : c.type === 'arc' ? ellipseFromArc(c) : null;
+    return e ? [pointOnEllipse(e, 0), pointOnEllipse(e, 1)] : null;
+}
+
+/** Curves whose ends follow a moved vertex: a line, and a Bézier through step 4d (`seatBezierEnds`). */
+const FOLLOWS = new Set<EdgeCurve['type']>(['line', 'bezier-cubic', 'rational-bezier-cubic']);
+
+/** Every edge at `v` other than `h`'s follows a move of `v` (`h` ends at `v` or leaves it). */
+function othersStraight(mesh: HalfEdgeMesh, v: Vertex, h: HalfEdge): boolean {
+    let ring: HalfEdge[];
+    try {
+        ring = collectVertexRing(v, mesh.loopWalkBound(), 'conicSeamEnds');
+    } catch {
+        return false;
+    }
+    return ring.every((o) => o === h || o === h.twin || FOLLOWS.has(o.curve.type));
+}
+
+/** `v` moved to `p`, its edges and faces reindexed. */
+function moveVertex(mesh: HalfEdgeMesh, v: Vertex, p: Vector3): void {
+    v.position.copy(p);
+    mesh.spatialIndex.update({ id: v.id, position: v.position, type: 'vertex' });
+    const faces = new Set<NonNullable<HalfEdge['face']>>();
+    for (const o of collectVertexRing(v, mesh.loopWalkBound(), 'conicSeamEnds')) {
+        for (const x of [o, o.twin]) {
+            if (!x?.twin) continue;
+            const start = x.twin.vertex.position;
+            mesh.spatialIndex.update({ id: x.id, position: start, type: 'edge', start, end: x.vertex.position });
+            if (x.face) { x.face.isSimpleCache = null; faces.add(x.face); }
+        }
+    }
+    for (const f of faces) mesh.reindexFace(f);
+}
+
+/**
+ * Moves each such vertex onto its conic seam's end, in `a` and `b`;
+ * returns how many ends it moved. `band`: the imprint's band, the farthest
+ * a vertex moves.
+ * @internal
+ */
+export function conicSeamEndsOntoVertices(a: HalfEdgeMesh, b: HalfEdgeMesh, partners: readonly Pair[], band: number): number {
+    let moved = 0;
+    for (const p of partners) {
+        const c = p.a.curve;
+        if (c !== p.b.curve) continue;
+        const ends = conicEnds(c);
+        if (!ends) continue;
+        if (originOf(p.a) === p.a.vertex) continue; // a whole circle: no end to move
+        for (const e of ends) {
+            const near = (h: HalfEdge): Vertex => (originOf(h).position.distanceToSquared(e) <= h.vertex.position.distanceToSquared(e) ? originOf(h) : h.vertex);
+            const va = near(p.a), vb = near(p.b);
+            const gap = Math.max(va.position.distanceTo(e), vb.position.distanceTo(e));
+            if (gap <= curveEndTolerance([va.position, vb.position, e]) || gap > band) continue;
+            if (!othersStraight(a, va, p.a) || !othersStraight(b, vb, p.b)) continue;
+            moveVertex(a, va, e);
+            moveVertex(b, vb, e);
+            moved++;
+        }
+    }
+    return moved;
+}

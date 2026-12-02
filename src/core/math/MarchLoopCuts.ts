@@ -1,0 +1,115 @@
+/**
+ * ADR-108 K3.1 — where a face's own loops cross a plane, as cuts of the
+ * plane's marched section of the face's patch.
+ *
+ * The march traces the section over the whole patch and clips it to the
+ * trimmed face by the inside test, sampled along it at two resolutions.
+ * A stretch inside the face far shorter than a sample step (the plane
+ * crossing the face only near a corner) falls between the samples and is
+ * lost: ABC 00067133's cutter wall 6e-5 from a patch's corner, along a
+ * section 9.1e-3 long. Every such stretch ends where a loop crosses the
+ * plane, and the loops' crossings are roots along each loop piece: those
+ * that lie on a chain are cuts of it too.
+ * @internal
+ */
+import type { Vector3 } from 'three';
+import { piecePoint, type Region } from './FaceTrimRegion';
+import type { RootGrid } from './SampledRoots';
+
+/** Grid steps per loop piece {@link keptLoopPlaneCrossings} keeps: every resolution the roots sample (16 … 256) reads it. */
+const LOOP_GRID = 256;
+
+/** A loop piece read on the surface: its point at `s`, and its points at `i / LOOP_GRID` with the longest chord between them. */
+interface KeptPiece { at: (s: number) => Vector3; xyz: Float64Array; chord: number }
+
+const keptPieces = new WeakMap<object, KeptPiece[]>();
+
+/**
+ * The points where the region's loop pieces cross the plane `n·P = d`
+ * (`n` a unit vector), each piece read on the surface by `at`; `roots`
+ * finds the zeros of a function on `[0, 1]`. A disc loop has no pieces:
+ * the inside test reads it. Each loop piece's points on its grid are kept
+ * under `key` (an object that fixes the region and its map to the
+ * surface, the face's model): a face cut by many planes (each flat face
+ * of a cutter, ABC 00061923's push carve on a thread body's winding
+ * patches) reads its loops once, not per plane. `roots` gets the function's values on that grid, and how far it
+ * can fall between them (twice the longest chord: a curve between two
+ * close points stays within about half the chord of the nearer).
+ * @internal
+ */
+export function keptLoopPlaneCrossings(
+    key: { region: Region }, at: (u: number, v: number) => Vector3, n: Vector3, d: number,
+    roots: (f: (s: number) => number, grid: RootGrid) => number[],
+): Vector3[] {
+    let pieces = keptPieces.get(key);
+    if (!pieces) {
+        pieces = [];
+        for (const loop of [...(key.region.outer ? [key.region.outer] : []), ...key.region.holes]) {
+            if (loop.kind === 'disc') continue;
+            for (const piece of loop.pieces) {
+                const p = (s: number) => { const w = piecePoint(piece, s); return at(w[0], w[1]); };
+                const xyz = new Float64Array(3 * (LOOP_GRID + 1));
+                let chord = 0;
+                for (let i = 0; i <= LOOP_GRID; i++) {
+                    const q = p(i / LOOP_GRID);
+                    xyz[3 * i] = q.x; xyz[3 * i + 1] = q.y; xyz[3 * i + 2] = q.z;
+                    if (i > 0) chord = Math.max(chord, Math.hypot(q.x - xyz[3 * i - 3], q.y - xyz[3 * i - 2], q.z - xyz[3 * i - 1]));
+                }
+                pieces.push({ at: p, xyz, chord });
+            }
+        }
+        keptPieces.set(key, pieces);
+    }
+    const out: Vector3[] = [];
+    const h = (P: Vector3) => n.dot(P) - d;
+    for (const piece of pieces) {
+        const values = new Float64Array(LOOP_GRID + 1);
+        const { xyz } = piece;
+        // As `h(P)` reads it: `n.dot(P)` is `x·x + y·y + z·z` in that order.
+        for (let i = 0; i <= LOOP_GRID; i++) values[i] = n.x * xyz[3 * i] + n.y * xyz[3 * i + 1] + n.z * xyz[3 * i + 2] - d;
+        for (const t of roots((s) => h(piece.at(s)), { n: LOOP_GRID, values, fall: 2 * piece.chord })) out.push(piece.at(t));
+    }
+    return out;
+}
+
+/** Golden-section steps that bring a bracket of `[0, 1]` to rounding. */
+const GOLDEN_STEPS = 80;
+
+/**
+ * The chain's cuts: `sampled` (the changes of the inside test), and the
+ * parameter of each of `crossings` lying on the chain (within `tol`) that
+ * is not already a sampled cut. `pointOn(s)` is the chain's exact point at
+ * `s ∈ [0, 1]` (arc length along `pts`, with cumulative lengths `cum`).
+ * @internal
+ */
+export function chainCuts(
+    pointOn: (s: number) => Vector3, pts: readonly Vector3[], cum: readonly number[],
+    crossings: readonly Vector3[], sampled: readonly number[], tol: number,
+): number[] {
+    const total = cum[cum.length - 1] || 1;
+    const cuts = [...sampled];
+    for (const P of crossings) {
+        // The chord nearest P; P off the chain by more than a chord is on another.
+        let best = Infinity, bi = 1;
+        for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1], ab = pts[i].clone().sub(a), l2 = ab.lengthSq();
+            const t = l2 > 0 ? Math.min(1, Math.max(0, P.clone().sub(a).dot(ab) / l2)) : 0;
+            const d = a.clone().addScaledVector(ab, t).distanceTo(P);
+            if (d < best) { best = d; bi = i; }
+        }
+        const seg = cum[bi] - cum[bi - 1];
+        if (best > seg + tol) continue;
+        let lo = Math.max(0, (cum[bi - 1] - seg) / total), hi = Math.min(1, (cum[bi] + seg) / total);
+        const g = (Math.sqrt(5) - 1) / 2, dist = (s: number) => pointOn(s).distanceTo(P);
+        let x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = dist(x1), f2 = dist(x2);
+        for (let k = 0; k < GOLDEN_STEPS; k++) {
+            if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - g * (hi - lo); f1 = dist(x1); }
+            else { lo = x1; x1 = x2; f1 = f2; x2 = lo + g * (hi - lo); f2 = dist(x2); }
+        }
+        const s = (lo + hi) / 2;
+        if (!(s > 0 && s < 1) || dist(s) > tol) continue;
+        if (cuts.some((c) => pointOn(c).distanceTo(P) <= tol)) continue;
+        cuts.push(s);
+    }
+    return cuts;
+}

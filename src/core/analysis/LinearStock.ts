@@ -1,0 +1,219 @@
+/**
+ * ADR-113 D2: linear stock (lumber) as data, and the checks a framing
+ * member makes against it: which stock length it is cut from (or how many
+ * pieces it is spliced from), whether a curved member can be laminated to
+ * its radius, and the twist budget of a member laid along a ruling of a
+ * twisted ruled face (ADR-113 D3, "a twist angle per member against a
+ * budget").
+ *
+ * Every length is in model units (meters); sections are actual, not
+ * nominal. A project picks from {@link LINEAR_STOCK_LIBRARY} or adds its
+ * own, read with {@link validateLinearStock}. The library's numbers are
+ * planning values: a supplier's own figures replace them.
+ * @module
+ */
+import { Vector3 } from 'three';
+import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { faceModel } from '../math/CurveSurfaceIntersection';
+import { cachedFaceModel } from '../math/FaceModelCache';
+import { toVector3, type Vec3Out } from '../math/Vec3Like';
+import { ANGULAR_RESOLUTION, CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '../math/tolerances/basis';
+import type { BendMargin } from './SheetStock';
+
+/**
+ * One linear material (ADR-113 D2).
+ * @internal
+ */
+export interface LinearStock {
+    readonly id: string;
+    readonly name: string;
+    /** The actual section: `depth` (the larger side) by `width`. */
+    readonly depth: number;
+    readonly width: number;
+    /** The lengths it is sold in, shortest first. */
+    readonly lengths: readonly number[];
+    /** The smallest radius a curved member is laminated to from this stock. */
+    readonly minCurveRadiusLaminated: number;
+    /**
+     * The twist budget of a member: the largest angle, radians per meter
+     * of its length, its two ends may turn about its axis when it is
+     * fixed along a ruling of a twisted face.
+     */
+    readonly maxTwistRate: number;
+    /** The saw kerf at each cut. */
+    readonly kerf: number;
+    readonly source?: string;
+}
+
+const FT = 0.3048;
+const IN = 0.0254;
+const MM = 0.001;
+const DEG = Math.PI / 180;
+
+/** Laminated radius: 200 laminations of 19 mm (a planning rule for curved softwood glulam). */
+const LAMINATED_RADIUS = 200 * 19 * MM;
+/** Twist budget: 1° per meter (a planning figure; no published one). */
+const TWIST_RATE = 1 * DEG;
+const SOURCE = 'Actual sections; laminated radius 200 × 19 mm laminations; twist 1°/m (planning values)';
+
+function range(from: number, to: number, step: number): number[] {
+    const out: number[] = [];
+    for (let k = 0; from + k * step <= to + step / 2; k++) out.push(from + k * step);
+    return out;
+}
+
+const METRIC_LENGTHS = range(2.4, 6.0, 0.3);
+const IMPERIAL_LENGTHS = range(8, 20, 2).map((f) => f * FT);
+
+function member(id: string, name: string, depth: number, width: number, lengths: readonly number[], kerf: number): LinearStock {
+    return {
+        id, name, depth, width, lengths, minCurveRadiusLaminated: LAMINATED_RADIUS, maxTwistRate: TWIST_RATE, kerf, source: SOURCE,
+    };
+}
+
+/**
+ * The shipped linear stock (ADR-113 Q3): regularized C24 and CLS
+ * softwood, and North American dimensional lumber.
+ * @internal
+ */
+export const LINEAR_STOCK_LIBRARY: readonly LinearStock[] = [
+    member('c24-47x100', 'C24 47 × 100 mm', 100 * MM, 47 * MM, METRIC_LENGTHS, 3 * MM),
+    member('c24-47x150', 'C24 47 × 150 mm', 150 * MM, 47 * MM, METRIC_LENGTHS, 3 * MM),
+    member('c24-47x200', 'C24 47 × 200 mm', 200 * MM, 47 * MM, METRIC_LENGTHS, 3 * MM),
+    member('cls-38x89', 'CLS 38 × 89 mm', 89 * MM, 38 * MM, METRIC_LENGTHS, 3 * MM),
+    member('cls-38x140', 'CLS 38 × 140 mm', 140 * MM, 38 * MM, METRIC_LENGTHS, 3 * MM),
+    member('lumber-2x4', '2 × 4 (1-1/2 × 3-1/2 in)', 3.5 * IN, 1.5 * IN, IMPERIAL_LENGTHS, 0.125 * IN),
+    member('lumber-2x6', '2 × 6 (1-1/2 × 5-1/2 in)', 5.5 * IN, 1.5 * IN, IMPERIAL_LENGTHS, 0.125 * IN),
+    member('lumber-2x8', '2 × 8 (1-1/2 × 7-1/4 in)', 7.25 * IN, 1.5 * IN, IMPERIAL_LENGTHS, 0.125 * IN),
+    member('lumber-2x10', '2 × 10 (1-1/2 × 9-1/4 in)', 9.25 * IN, 1.5 * IN, IMPERIAL_LENGTHS, 0.125 * IN),
+];
+
+/**
+ * The stock in {@link LINEAR_STOCK_LIBRARY} with this `id`, or `undefined`.
+ * @internal
+ */
+export function linearStockById(id: string): LinearStock | undefined {
+    return LINEAR_STOCK_LIBRARY.find((s) => s.id === id);
+}
+
+/**
+ * `value` read as a {@link LinearStock} (a project's own, from JSON), or
+ * the reason it is not one.
+ * @internal
+ */
+export function validateLinearStock(value: unknown): LinearStock | string {
+    if (typeof value !== 'object' || value === null) return 'A linear stock is an object.';
+    const o = value as Record<string, unknown>;
+    if (typeof o.id !== 'string' || o.id === '') return 'A linear stock needs an id.';
+    if (typeof o.name !== 'string' || o.name === '') return `Linear stock ${o.id} needs a name.`;
+    const pos = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0;
+    for (const k of ['depth', 'width', 'minCurveRadiusLaminated', 'maxTwistRate'] as const) {
+        if (!pos(o[k])) return `Linear stock ${o.id}: ${k} must be positive.`;
+    }
+    if ((o.width as number) > (o.depth as number)) return `Linear stock ${o.id}: depth is the larger side.`;
+    if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return `Linear stock ${o.id}: kerf must be 0 or more.`;
+    const lengths = o.lengths;
+    if (!Array.isArray(lengths) || lengths.length === 0 || !lengths.every(pos)) return `Linear stock ${o.id}: lengths must be positive lengths.`;
+    for (let k = 1; k < lengths.length; k++) {
+        if (!((lengths[k] as number) > (lengths[k - 1] as number))) return `Linear stock ${o.id}: lengths run shortest first.`;
+    }
+    if ((lengths[0] as number) <= (o.kerf as number)) return `Linear stock ${o.id}: the kerf leaves no length.`;
+    if (o.source !== undefined && typeof o.source !== 'string') return `Linear stock ${o.id}: source is text.`;
+    return {
+        id: o.id, name: o.name, depth: o.depth as number, width: o.width as number,
+        lengths: lengths as number[], minCurveRadiusLaminated: o.minCurveRadiusLaminated as number,
+        maxTwistRate: o.maxTwistRate as number, kerf: o.kerf as number,
+        ...(typeof o.source === 'string' ? { source: o.source } : {}),
+    };
+}
+
+/**
+ * The stock length a member of `length` is cut from: the shortest that
+ * holds it plus a kerf, as one piece. A member longer than the longest
+ * stock is spliced (ADR-113 D5): `pieces` of the longest length, splice
+ * laps not counted.
+ * @internal
+ */
+export function stockLengthFor(stock: LinearStock, length: number): { stockLength: number; pieces: number } {
+    for (const l of stock.lengths) if (length + stock.kerf <= l * (1 + RESOLUTION_REL)) return { stockLength: l, pieces: 1 };
+    const longest = stock.lengths[stock.lengths.length - 1];
+    return { stockLength: longest, pieces: Math.ceil(length / (longest - stock.kerf)) };
+}
+
+/**
+ * A curved member of `radius` against `stock`'s laminated radius, as a
+ * {@link BendMargin}: `margin = radius / required − 1`.
+ * @internal
+ */
+export function curveMargin(stock: LinearStock, radius: number): BendMargin {
+    const required = stock.minCurveRadiusLaminated;
+    const margin = radius === Infinity ? Infinity : radius / required - 1;
+    return { radius, required, margin, ok: margin >= -RESOLUTION_REL };
+}
+
+/**
+ * The twist of the member along a face's worst ruling, against the
+ * stock's budget: the angle between the face's normals at the ruling's
+ * two ends, its length, the rate (`twist / length`) and the budget
+ * `allowed = maxTwistRate · length`. `margin = allowed / twist − 1`
+ * (`Infinity` for no twist).
+ * @internal
+ */
+export interface MemberTwistCheck {
+    readonly faceId: string;
+    readonly twist: number;
+    readonly length: number;
+    readonly allowed: number;
+    readonly margin: number;
+    readonly ok: boolean;
+    /** The worst ruling's two ends; `null` when no ruling twists. */
+    readonly ruling: readonly [Vec3Out, Vec3Out] | null;
+}
+
+/**
+ * Rulings across a face the member-twist check reads.
+ * @internal
+ */
+export const MEMBER_TWIST_RULINGS = 17;
+
+/**
+ * {@link MemberTwistCheck} of members laid along the rulings of `face`, a
+ * rail-pair face (a twisted ruled face, or a developable one, whose
+ * members do not twist); `null` for any other face. The rulings are read
+ * at {@link MEMBER_TWIST_RULINGS} even steps of the rail parameter.
+ * @internal
+ */
+export function checkMemberTwist(mesh: HalfEdgeMesh, face: Face, stock: LinearStock): MemberTwistCheck | null {
+    const model = cachedFaceModel(face, { faces: mesh.faces }, faceModel);
+    if (typeof model === 'string' || !model.rails || !model.surf) return null;
+    const { a, b } = model.rails;
+    const u0 = model.surf.u0, u1 = model.surf.u1;
+    const h = CENTRAL_DIFFERENCE_STEP * (u1 - u0);
+    let worst: { twist: number; length: number; rate: number; ends: [Vector3, Vector3] } | null = null;
+    let any = false;
+    for (let k = 0; k < MEMBER_TWIST_RULINGS; k++) {
+        const u = u0 + (u1 - u0) * (k / (MEMBER_TWIST_RULINGS - 1));
+        const ua = Math.max(u0, u - h), ub = Math.min(u1, u + h);
+        const pa = toVector3(a(u)), pb = toVector3(b(u));
+        const ruling = pb.clone().sub(pa);
+        const length = ruling.length();
+        if (!(length > 0)) continue;
+        // S = a + t(b − a): the normal at each end is the rail's tangent there across the ruling.
+        const ta = toVector3(a(ub)).clone().sub(toVector3(a(ua)));
+        const tb = toVector3(b(ub)).clone().sub(toVector3(b(ua)));
+        const na = ta.cross(ruling), nb = tb.cross(ruling);
+        const la = na.length(), lb = nb.length();
+        if (!(la > ANGULAR_RESOLUTION * ta.length() * length) || !(lb > ANGULAR_RESOLUTION * tb.length() * length)) continue;
+        any = true;
+        const twist = Math.acos(Math.max(-1, Math.min(1, na.dot(nb) / (la * lb))));
+        const rate = twist / length;
+        if (!worst || rate > worst.rate) worst = { twist, length, rate, ends: [pa.clone(), pb.clone()] };
+    }
+    if (!any || !worst) return null;
+    const allowed = stock.maxTwistRate * worst.length;
+    if (worst.twist <= ANGULAR_RESOLUTION) {
+        return { faceId: face.id, twist: worst.twist, length: worst.length, allowed, margin: Infinity, ok: true, ruling: null };
+    }
+    const margin = allowed / worst.twist - 1;
+    return { faceId: face.id, twist: worst.twist, length: worst.length, allowed, margin, ok: margin >= -RESOLUTION_REL, ruling: worst.ends };
+}

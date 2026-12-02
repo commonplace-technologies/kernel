@@ -1,0 +1,46 @@
+{
+  "description": "two identical triangle prisms + makeFaceEdge across the coincident-position vertices corrupted face-loop ownership via sortEdgesAtVertex's tangent-plane sort. Fix: CuboidBuilder.assertNoCoincidentBasePolygon refuses to author a shell whose every base-polygon corner already coincides with an existing mesh vertex; the L3 fuzz op recognises the tagged throw and skips the seed.",
+  "discoveredAt": "2026-05-11",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addPolygonPrismShell",
+      "args": {
+        "n": 3,
+        "radius": 0.5,
+        "height": 0.5,
+        "cx": 0,
+        "cy": 0,
+        "cz": 0
+      }
+    },
+    {
+      "opName": "addPolygonPrismShell",
+      "args": {
+        "n": 3,
+        "radius": 0.5,
+        "height": 0.5,
+        "cx": 0,
+        "cy": 0,
+        "cz": 0
+      }
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": {
+        "aIdx": 210,
+        "bIdx": 0
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 2,
+    "opName": "makeFaceEdge",
+    "errorMatch": "in loop has face="
+  }
+}

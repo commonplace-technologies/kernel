@@ -1,0 +1,152 @@
+/**
+ * The kernel package is closed (eslint-rules/kernel-package.mjs): the
+ * files `kernel-package.json` names import only each other, the npm
+ * packages it lists, and from three only the math value types. That is
+ * what lets the kernel be built and published on its own, ahead of the
+ * host.
+ *
+ * Fails when:
+ * - a member imports a source file that is not a member (move the import
+ *   behind a registry, move the dependency into the kernel, or, when it
+ *   is pure kernel code, add it to `memberFiles`);
+ * - a member imports an npm package not in `packages`, or a `three`
+ *   export that is not a math value type;
+ * - a member other than `hostEnvironment.ts` reads `process` or
+ *   `localStorage`;
+ * - the manifest names a file or directory that does not exist, or
+ *   `tsconfig.kernel.json` (the standalone type check) is out of step.
+ */
+import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+    config,
+    hostGlobalsOf,
+    leaksOf,
+    memberFiles,
+    scanHostGlobals,
+    scanKernelPackage,
+    scanStepPackage,
+    stepKernelImports,
+    threeNamesOf,
+} from '../../eslint-rules/kernel-package.mjs';
+import kernelBoundary from '../../eslint-rules/kernel-boundary.json';
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+describe('kernel package', () => {
+    it('imports nothing outside itself but its listed packages', () => {
+        expect(scanKernelPackage(repoRoot)).toEqual([]);
+    });
+
+    it('takes only math value types from three', () => {
+        const allowed = new Set(kernelBoundary.threeValueTypes);
+        const bad = memberFiles(repoRoot).flatMap((f) =>
+            threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8'))
+                .filter((n) => !allowed.has(n))
+                .map((n) => `${f}: ${n}`));
+        expect(bad).toEqual([]);
+    });
+
+    it('reads the host\'s globals only through hostEnvironment.ts', () => {
+        expect(scanHostGlobals(repoRoot)).toEqual([]);
+        expect(hostGlobalsOf("const v = process.env.X;")).toEqual(['process']);
+        expect(hostGlobalsOf("if (typeof localStorage !== 'undefined') {}")).toEqual(['localStorage']);
+        expect(hostGlobalsOf("// process.env.X\nconst s = 'localStorage';\nconst o = { process: 1 }; o.process;")).toEqual([]);
+    });
+
+    it('names only files and directories that exist', () => {
+        for (const p of [...config.memberDirs, ...config.memberFiles]) {
+            expect(existsSync(join(repoRoot, p)), p).toBe(true);
+        }
+        expect(new Set(config.memberFiles).size).toBe(config.memberFiles.length);
+    });
+
+    it('tsconfig.kernel.json type-checks exactly the members', () => {
+        const text = readFileSync(join(repoRoot, 'tsconfig.kernel.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        const tsconfig = JSON.parse(text) as { include: string[]; exclude: string[] };
+        expect(tsconfig.include).toEqual([
+            ...config.memberDirs.map((d) => `${d}/**/*.ts`),
+            ...config.memberFiles,
+        ]);
+        for (const f of config.excludedFiles ?? []) expect(tsconfig.exclude).toContain(f);
+    });
+
+    it('ships no WebAssembly or native code: manifold-3d stays in the host', () => {
+        expect(config.packages).not.toContain('manifold-3d');
+        for (const f of config.excludedFiles ?? []) expect(existsSync(join(repoRoot, f)), f).toBe(true);
+    });
+
+    it('the STEP package imports only itself, the kernel package and its listed packages', () => {
+        const step = config.stepPackage;
+        expect(scanStepPackage(repoRoot)).toEqual([]);
+        for (const p of [...step.memberDirs, ...step.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
+        expect(new Set(step.memberFiles).size).toBe(step.memberFiles.length);
+        // No file is in both packages.
+        expect(memberFiles(repoRoot, step).filter((f) => memberFiles(repoRoot).includes(f))).toEqual([]);
+        const allowed = new Set([...kernelBoundary.threeValueTypes, ...step.threeNames]);
+        const bad = memberFiles(repoRoot, step).flatMap((f) =>
+            threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
+        expect(bad).toEqual([]);
+        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-step.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+            ...step.memberDirs.map((d) => `${d}/**/*.ts`),
+            ...step.memberFiles,
+        ]);
+    });
+
+    it('has an experimental entry, and its main entry is the lane-free twin plus the lanes', () => {
+        // `npm run check:api` (scripts/kernel/check-api.mjs) checks that each
+        // name the entries export carries the entry's tag, against the
+        // recorded surface.
+        const names = (file: string) => [...readFileSync(join(repoRoot, file), 'utf-8')
+            .replace(/\/\/.*$/gm, '')
+            .matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)]
+            .flatMap(([, list]) => list.split(',').map((n) => n.trim()).filter(Boolean));
+        expect(names('src/kernel/experimental.ts').length).toBeGreaterThan(0);
+        // The entry is its lane-free twin after registering the lazily loaded
+        // lanes (its first-paint rule) and holding every part statically
+        // (src/kernel/allParts.ts); the twin is the
+        // kernel sub-barrel and the experimental entry, and registers
+        // nothing.
+        const text = (file: string) => readFileSync(join(repoRoot, file), 'utf-8').replace(/\/\/.*$/gm, '').replace(/\n+/g, '\n').trim();
+        expect(text('src/kernel/index.ts')).toBe("import '../core/kernel';\nimport './allParts';\nexport * from './core';");
+        expect(text('src/kernel/core.ts')).toBe("export * from '../api/kernel';\nexport * from './experimental';");
+        expect(text('src/kernel/experimental.ts')).not.toMatch(/^import\s*['"]/m);
+    });
+
+    it('the STEP package\'s entry exports readStep, and reaches the kernel through its members', () => {
+        const names = (file: string) => [...readFileSync(join(repoRoot, file), 'utf-8')
+            .replace(/\/\/.*$/gm, '')
+            .matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)]
+            .flatMap(([, list]) => list.split(',').map((n) => n.trim()).filter(Boolean));
+        expect(names('src/kernel-step/index.ts')).toContain('readStep');
+        // What the kernel build exposes to it as `internal/` entries: kernel members only, never its own files.
+        const reached = stepKernelImports(repoRoot);
+        expect(reached.length).toBeGreaterThan(0);
+        expect(reached.filter((f) => !memberFiles(repoRoot).includes(f))).toEqual([]);
+    });
+
+    it('counts static, type-only, dynamic and re-export imports, not comments', () => {
+        const file = 'src/core/half-edge/Example.ts';
+        const leaks = (src: string) => leaksOf(repoRoot, file, src);
+        // Host modules (which need not exist): each import of one is a leak.
+        expect(leaks("import { HostScene } from '../scene/HostScene';")).toEqual([
+            expect.stringMatching(/^src\/core\/half-edge\/Example\.ts -> src\/core\/scene\/HostScene/),
+        ]);
+        expect(leaks("import type { HostCommand } from '@/core/commands/HostCommand';")).toHaveLength(1);
+        expect(leaks("const m = await import('../../config/hostProfile');")).toHaveLength(1);
+        expect(leaks("export { hostStore } from '../../store/hostStore';")).toHaveLength(1);
+        expect(leaks("import { create } from 'zustand';")).toEqual(['src/core/half-edge/Example.ts -> zustand']);
+        expect(leaks("import { HalfEdgeMesh } from './HalfEdgeMesh';")).toEqual([]);
+        expect(leaks("import { Vector3 } from 'three';")).toEqual([]);
+        expect(leaks("// see import { x } from '../scene/HostScene'\n/* from '../store/x' */")).toEqual([]);
+    });
+
+    it('reads every name imported from three', () => {
+        expect(threeNamesOf("import { Vector3, type Matrix4 as M } from 'three';")).toEqual(['Vector3', 'Matrix4']);
+        expect(threeNamesOf("import * as THREE from 'three';")).toEqual(['*']);
+        expect(threeNamesOf("import { Mesh } from 'three';")).toEqual(['Mesh']);
+    });
+});

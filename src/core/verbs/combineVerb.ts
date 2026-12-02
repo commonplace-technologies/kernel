@@ -1,0 +1,142 @@
+/**
+ * Booleans and a rigid move as edits on one mesh (plan 132 step 5): the
+ * mesh-level counterparts of the host's Bake and Move, which act on
+ * Contexts in a scene. Each is one undoable step through the host's
+ * history, with the postcondition gate, or a coded refusal and the mesh
+ * as it was.
+ */
+import type { Matrix4 } from 'three';
+import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanOptions, type BooleanResult } from '../bsp/MeshBoolean';
+import { emptyRefitReport } from '../bsp/TrimmedRailRefit';
+import { editLane, editLaneOpsLoaded } from '../half-edge/EditLane';
+import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransform';
+import { activeMesh, runMeshVerb, VerbOperandError, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions, type GeneralRefusalCode } from './VerbCore';
+import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
+
+/**
+ * A Boolean edit's operand.
+ * @internal
+ */
+export interface CombineParams {
+    /** The other solid. It is read, never changed. */
+    other: HalfEdgeMesh;
+}
+
+/**
+ * What a Boolean edit reports.
+ * @internal
+ */
+export interface CombineValue {
+    /** The engine that made the result: the exact one, or the BSP fallback. */
+    engine: 'exact' | 'bsp' | undefined;
+    /**
+     * Faces of the result that are flat facets of a curved wall the BSP
+     * fallback could not put back on its surface. Zero from the exact engine,
+     * and zero whenever every cut wall was re-fitted.
+     */
+    faceted: number;
+}
+
+/** The refusal of a verb whose host has no mesh to edit (`activeMesh` threw). */
+function noMesh<T>(error: unknown): Promise<VerbResult<T, GeneralRefusalCode>> {
+    return Promise.resolve({
+        ok: false,
+        // `activeMesh` throws only this.
+        error: { code: 'unsupported-geometry', message: (error as Error).message },
+        notices: [],
+        created: { vertices: [], halfEdges: [], faces: [] },
+        removed: { vertices: [], halfEdges: [], faces: [] },
+    });
+}
+
+function combine(
+    ctx: MeshVerbContext,
+    name: string,
+    op: (a: HalfEdgeMesh, b: HalfEdgeMesh, options?: BooleanOptions) => BooleanResult,
+    params: CombineParams,
+    run: VerbRunOptions | undefined,
+): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
+    let mesh: HalfEdgeMesh;
+    try {
+        mesh = activeMesh(ctx);
+    } catch (error) {
+        return noMesh(error);
+    }
+    return runMeshVerb(ctx, {
+        name,
+        codes: COMBINE_CODES,
+        mesh,
+        load: [loadExactBooleanEngine],
+        check: () => {
+            if (params.other === mesh) throw new VerbOperandError(`${name} needs two different solids.`, 'same-operand');
+        },
+        mutate: (target): CombineValue => {
+            // The exact engine first; where it refuses, the BSP engine with each
+            // cut curved wall put back on its own surface (ADR-026 §G), as Bake asks.
+            const refitReport = emptyRefitReport();
+            const result = op(target, params.other, { exactFirst: true, refitCurvedFaces: true, refitReport });
+            // The Boolean's own reason is the verb's code: `empty-result`,
+            // `disjoint`, `numerical-failure`, `unsupported-input`,
+            // `non-manifold-result`, `invalid-operand`.
+            if (!result.ok) throw new VerbOperandError(result.detail, result.reason);
+            // A structural copy (the edit lane's clone), not a JSON round
+            // trip; JSON only where the result
+            // holds an entity under another's id.
+            if (!(editLaneOpsLoaded() && editLane().cloneMeshInto(result.mesh, target))) target.fromJSON(result.mesh.toJSON());
+            return { engine: result.engine?.used, faceted: refitReport.leftFaceted };
+        },
+    }, run);
+}
+
+/**
+ * Replace the edited mesh with its union with another solid.
+ * @internal
+ */
+export function unite(ctx: MeshVerbContext, params: CombineParams, run?: VerbRunOptions): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
+    return combine(ctx, 'Unite', meshUnion, params, run);
+}
+
+/**
+ * Replace the edited mesh with itself less another solid.
+ * @internal
+ */
+export function subtract(ctx: MeshVerbContext, params: CombineParams, run?: VerbRunOptions): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
+    return combine(ctx, 'Subtract', meshDifference, params, run);
+}
+
+/**
+ * Replace the edited mesh with what it shares with another solid.
+ * @internal
+ */
+export function intersect(ctx: MeshVerbContext, params: CombineParams, run?: VerbRunOptions): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
+    return combine(ctx, 'Intersect', meshIntersection, params, run);
+}
+
+/**
+ * Move the whole edited mesh by a rigid transform (a rotation and a
+ * translation). A scale or a mirror is refused with `not-rigid`: a scale
+ * would need every radius and offset rescaled, and a mirror turns every
+ * face inside out.
+ * @internal
+ */
+export function move(ctx: MeshVerbContext, params: { matrix: Matrix4 }, run?: VerbRunOptions): VerbOutcome<undefined, typeof MOVE_CODES> {
+    let mesh: HalfEdgeMesh;
+    try {
+        mesh = activeMesh(ctx);
+    } catch (error) {
+        return noMesh(error);
+    }
+    return runMeshVerb(ctx, {
+        name: 'Move',
+        codes: MOVE_CODES,
+        mesh,
+        check: () => {
+            if (!isRigidTransform(params.matrix)) throw new VerbOperandError('Move takes a rotation and a translation only.', 'not-rigid');
+        },
+        mutate: (target): undefined => {
+            bakeRigidTransform(target, params.matrix);
+            return undefined;
+        },
+    }, run);
+}

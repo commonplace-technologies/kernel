@@ -1,0 +1,51 @@
+// The STEP package type-checked on its own (plan 132 step 6;
+// eslint-rules/kernel-package.mjs). Its members are `stepPackage` in
+// eslint-rules/kernel-package.json; keep `include` in step with it
+// (src/core/kernelPackage.guard.test.ts checks). The kernel files they
+// import are checked with them.
+{
+  "extends": "./tsconfig.kernel.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-step.tsbuildinfo"
+  },
+  "include": [
+    "src/core/io/step/**/*.ts",
+    "src/core/io/StepFile.ts",
+    "src/core/io/generated-import/ImportIR.ts",
+    "src/core/io/generated-import/buildFromImportIR.ts",
+    "src/core/io/generated-import/storeFoldSteps.ts",
+    "src/core/io/generated-import/buildLedger.ts",
+    "src/core/io/generated-import/checkedImport.ts",
+    "src/core/io/generated-import/importNurbs.ts",
+    "src/core/io/generated-import/ledger.ts",
+    "src/core/io/generated-import/oracle.ts",
+    "src/core/io/generated-import/shellEdgeTolerance.ts",
+    "src/core/io/generated-import/twiceStatedFaces.ts",
+    "src/core/io/generated-import/stepBodies.ts",
+    "src/core/io/generated-import/weld.ts",
+    "src/core/io/generated-import/readers/brepShell.ts",
+    "src/core/io/generated-import/readers/brepShellPoles.ts",
+    "src/core/io/generated-import/readers/brepShellTrims.ts",
+    "src/core/io/generated-import/readers/rhino3dmSeamCut.ts",
+    "src/core/io/generated-import/readers/rhino3dmTrims.ts",
+    "src/core/io/generated-import/readers/shellFacets.ts",
+    "src/core/io/generated-import/readers/stepBandSeam.ts",
+    "src/core/io/generated-import/readers/stepCylinderCensus.ts",
+    "src/core/io/generated-import/readers/stepTrimmedRail.ts",
+    "src/core/io/generated-import/readers/stepBrep.ts",
+    "src/core/io/generated-import/readers/stepConicFit.ts",
+    "src/core/io/generated-import/readers/stepEdgeConics.ts",
+    "src/core/io/generated-import/readers/stepHairEdges.ts",
+    "src/core/io/generated-import/readers/stepFlatLoops.ts",
+    "src/core/io/generated-import/readers/stepHoledTorus.ts",
+    "src/core/io/generated-import/readers/stepThetaSpan.ts",
+    "src/core/io/generated-import/readers/stepOffsetSurface.ts",
+    "src/core/io/generated-import/readers/stepGeometry.ts",
+    "src/core/io/generated-import/readers/stepReader.ts",
+    "src/core/io/generated-import/readers/stepSurface.ts",
+    "src/core/io/generated-import/readers/stepTrimChains.ts",
+    "src/core/io/generated-import/readers/stepUvFit.ts",
+    "src/core/stepApi.ts",
+    "src/kernel-step/index.ts"
+  ]
+}

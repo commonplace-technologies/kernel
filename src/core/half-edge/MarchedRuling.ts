@@ -1,0 +1,74 @@
+/**
+ * A marched face × face curve that is one ruling of a rail-pair face: its
+ * inside nodes hold that face's rail parameter fixed (`u` on the first
+ * face, `s` on the second), so the curve is the straight line
+ * `A(u) → B(u)`. Two twisted walls of a loft whose corners pair the wrong
+ * way round cross along such a line (`SelfCrossing.ts`); read as marched,
+ * it had no exact edge to imprint. The trace's last node can slide along
+ * the face's rail where it stops (a loft's wall, 3.6e-2 in `u`), so the
+ * ends are put on the ruling at the end nodes' `v`.
+ * @internal
+ */
+import type { FaceFaceCurve } from '../math/FaceIntersection';
+import { faceModel } from '../math/CurveSurfaceIntersection';
+import { cachedFaceModel } from '../math/FaceModelCache';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { LINE_CURVE } from './EdgeCurve';
+import { activeWeldTolerance } from './Cutter';
+import { hasRails } from './FaceSurface';
+import type { Face } from './HalfEdgeMesh';
+import type { ImprintCurve } from './Imprint';
+
+/**
+ * `fc` as a straight segment along one ruling of `a` or `b`, or `null`
+ * when it is not one.
+ * @internal
+ */
+export function rulingSegment(fc: FaceFaceCurve, a: Face, b: Face, faces: ReadonlyMap<string, Face>): ImprintCurve | null {
+    const form = fc.form;
+    // Two inside nodes at least: a trace of three (a corner's sliver, its
+    // middle node one of its ends again) holds nothing fixed.
+    if (form.kind !== 'marched' || fc.closed || form.nodes.length < 4) return null;
+    for (const [face, k, other, j] of [[a, 0, b, 2], [b, 2, a, 0]] as const) {
+        if (!hasRails(face.surface)) continue;
+        const inside = form.nodes.slice(1, -1);
+        const u = inside.reduce((x, n) => x + n[k], 0) / inside.length;
+        if (inside.some((n) => Math.abs(n[k] - u) > TOLERANCES.retagFullCircleSweep)) continue;
+        const m = cachedFaceModel(face, { faces }, faceModel);
+        if (typeof m === 'string' || !m.surf) continue;
+        const first = form.nodes[0], last = form.nodes[form.nodes.length - 1];
+        const start = m.surf.point(u, first[k + 1]), end = m.surf.point(u, last[k + 1]);
+        const d = end.clone().sub(start);
+        if (!(d.length() > activeWeldTolerance())) continue;
+        const off = (p: typeof start): number => {
+            const t = Math.max(0, Math.min(1, p.clone().sub(start).dot(d) / d.lengthSq()));
+            return p.distanceTo(start.clone().addScaledVector(d, t));
+        };
+        // The other face meets that ruling at every inside node. (Not the
+        // trace between its nodes: its first step, from where the march
+        // was seeded at a corner the faces share, need not follow it.)
+        const o = cachedFaceModel(other, { faces }, faceModel);
+        const onOther = typeof o !== 'string' && o.surf
+            ? inside.map((n) => o.surf!.point(n[j], n[j + 1]))
+            : [0.25, 0.5, 0.75].map((x) => fc.point(x));
+        if (onOther.some((p) => off(p) > activeWeldTolerance())) continue;
+        return { curve: LINE_CURVE, start, end };
+    }
+    return null;
+}
+
+/**
+ * `fc` as a straight segment: a shared ruling, or a plane section that is
+ * a segment or a ruling; `null` when it is neither. A marched trace along
+ * one ruling ({@link rulingSegment}) is read only where a solid crosses
+ * itself (`SelfCrossing.ts`): the exact Boolean partners each operand's
+ * curves with the other's, and a marched curve read as a line on one side
+ * only is left unpartnered (ABC 00066878, `imprint:unpartnered`).
+ * @internal
+ */
+export function straightSegment(fc: FaceFaceCurve): ImprintCurve | null {
+    const form = fc.form;
+    const straight = form.kind === 'ruling'
+        || (form.kind === 'plane-section' && (form.record.kind === 'segment' || form.record.kind === 'ruling'));
+    return straight && !fc.closed ? { curve: LINE_CURVE, start: fc.point(0), end: fc.point(1) } : null;
+}

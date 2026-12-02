@@ -1,0 +1,77 @@
+/**
+ * An imprinted arc's ends put on the vertices it joins, where they miss
+ * them by a hair. A stretch's ends come from the crossing solver, and
+ * where one lands on an existing vertex on the circle (a corner the circle
+ * was drawn through) the solver's angle was 1.5e-8 rad off the vertex's
+ * own (found by the tool fuzzer). Where the vertices are a hair off the circle
+ * across it too (an imported part whose edges meet a hole's wall 1e-11
+ * off its circle, ABC 00064576), the arc is the circle through them
+ * nearest its own: its center moved along the chord's bisector.
+ *
+ * An end may also turn along the circle by up to `reach` (a length: the
+ * band the imprint matched the vertex in) where the vertex lies on the
+ * circle within a hair across it: the arc stays on its own circle, so on
+ * both surfaces it was solved on. A crossing at a patch's corner that the
+ * circle passes through was solved 5.5e-5 rad (6.2e-8) short of the
+ * corner, inside the band (ABC 0007-72586).
+ */
+import type { Vector3 } from 'three';
+import type { ArcCurve } from './EdgeCurve';
+import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
+import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';
+
+/**
+ * `curve` through `a` and `b` (in either order), or `curve` itself when an
+ * end, its center or its radius would move by more than a hair (an angle
+ * of `ARC_END_ANGLE_HAIR`, a length of that times the radius; an end
+ * on the circle, a length of `reach` along it).
+ * @internal
+ */
+export function arcOntoVertices(curve: ArcCurve, a: Vector3, b: Vector3, reach = 0): ArcCurve {
+    const forward = pointOnArc(curve, 0).distanceToSquared(a) <= pointOnArc(curve, 0).distanceToSquared(b);
+    const [p0, p1] = forward ? [a, b] : [b, a];
+    const HAIR = ARC_END_ANGLE_HAIR;
+    let center = curve.center, radius = curve.radius, normal = curve.normal, refAxis = curve.refAxis;
+    const chord = p1.clone().sub(p0);
+    if (chord.lengthSq() > 0) {
+        const e = chord.normalize();
+        // Ends a hair off the arc's plane: the plane tilted about the chord's
+        // square until it holds both, and the center put on it.
+        const tilted = normal.clone().addScaledVector(e, -normal.dot(e));
+        if (tilted.lengthSq() > 0 && tilted.normalize().angleTo(normal) <= HAIR) {
+            const lift = p0.clone().sub(center).dot(tilted);
+            if (lift !== 0 || !tilted.equals(normal)) {
+                normal = tilted;
+                refAxis = refAxis.clone().addScaledVector(tilted, -refAxis.dot(tilted)).normalize();
+                center = center.clone().addScaledVector(tilted, lift);
+            }
+        }
+        const mid = p0.clone().add(p1).multiplyScalar(0.5);
+        const moved = center.clone().addScaledVector(e, -center.clone().sub(mid).dot(e));
+        const r = moved.distanceTo(p0);
+        if (moved.distanceTo(curve.center) <= HAIR * curve.radius && Math.abs(r - curve.radius) <= HAIR * curve.radius) {
+            center = moved;
+            radius = r;
+        }
+    } else {
+        const r = p0.distanceTo(curve.center);
+        if (Math.abs(r - curve.radius) <= HAIR * curve.radius) radius = r;
+    }
+    const fitted: ArcCurve = { ...curve, center, radius, normal, refAxis };
+    const turn = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+    const d0 = turn(pointToArcAngle(fitted, p0) - curve.startAngle);
+    const d1 = turn(pointToArcAngle(fitted, p1) - (curve.startAngle + curve.sweepAngle));
+    const onCircle = (p: Vector3) => Math.abs(p.distanceTo(fitted.center) - radius) <= HAIR * radius;
+    const turnMax = (p: Vector3) => (onCircle(p) ? Math.max(HAIR, reach / radius) : HAIR);
+    if (Math.abs(d0) > turnMax(p0) || Math.abs(d1) > turnMax(p1)) return curve;
+    if (d0 === 0 && d1 === 0 && center === curve.center && radius === curve.radius && normal === curve.normal) return curve;
+    return {
+        ...curve,
+        center: center.clone(),
+        radius,
+        normal: normal.clone(),
+        refAxis: refAxis.clone(),
+        startAngle: curve.startAngle + d0,
+        sweepAngle: curve.sweepAngle + d1 - d0,
+    };
+}

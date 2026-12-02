@@ -1,0 +1,93 @@
+/**
+ * `validateMesh` rule 8g: a face without holes whose outer loop crosses
+ * itself is invalid.
+ *
+ * Rule 8e tests loop crossings only on faces with holes. A push that slid
+ * a wall's edge past the wall's far side (the verb fuzzer, 2026-11-17:
+ * a triangle beside a wall pulled 1.5 down through the wall's bottom
+ * edge) left a figure-eight wall loop that every rule passed. Its tab
+ * winds against the rest of the wall, so the soup `halfEdgeToMeshGL`
+ * builds from it encloses 6.84 where the solid's corner fan reads 4.03.
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { HalfEdgeMesh } from './HalfEdgeMesh';
+import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
+import { selfCrossingOuterLoops } from './SelfCrossingLoop';
+import { validateMesh } from './MeshValidator';
+
+const FIXTURE = join(__dirname, '..', '..', '..', 'test-models', 'kernel', 'verb-fuzz-tab-wall.json');
+
+function load(m = new Matrix4()): HalfEdgeMesh {
+    const mesh = new HalfEdgeMesh();
+    mesh.fromJSON(JSON.parse(readFileSync(FIXTURE, 'utf8')));
+    for (const v of mesh.vertices.values()) v.position.applyMatrix4(m);
+    return mesh;
+}
+
+const FRAMES: [string, Matrix4][] = [
+    ['as built', new Matrix4()],
+    [
+        'turned, off-origin, scaled',
+        new Matrix4().compose(
+            new Vector3(312.5, -48.1, 1027.0),
+            new Quaternion().setFromAxisAngle(new Vector3(0.3, -0.8, 0.5).normalize(), 1.1),
+            new Vector3(40, 40, 40),
+        ),
+    ],
+];
+
+describe('validateMesh rule 8g: a single-loop face does not cross itself', () => {
+    for (const [name, m] of FRAMES) {
+        it(`reports the figure-eight wall a push left (${name})`, () => {
+            const errors = validateMesh(load(m), '+1', { expectClosed: true });
+            const crossing = errors.filter((e) => e.includes('outer edge') && e.includes('crosses'));
+            expect(crossing).toHaveLength(1);
+            expect(crossing[0]).toMatch(/^Face mwpe1v4o_z:/);
+        });
+    }
+
+    it('passes a plain box', () => {
+        const box = new HalfEdgeMesh();
+        addCuboidShell(box, { min: new Vector3(0, 0, 0), max: new Vector3(3, 2, 1) });
+        expect(validateMesh(box, '+1', { expectClosed: true })).toEqual([]);
+    });
+
+    // Thingi10K 636800 (2026-11-18): the BSP's coplanar merge of a letter's
+    // stroke left a loop that runs up to a corner and back down along the
+    // same line (the spike is ~1e-5 wide on a 25-unit part) before going on
+    // up. Its edges lie along each other: a sliver thinner than the band,
+    // not a crossing. The near-parallel pair still yields an intersection
+    // point, so rule 8g reported it and the cut was refused.
+    it('passes a loop folded back along itself (Thingi10K 636800)', () => {
+        const xz: [number, number][] = [
+            [-5.749975577905458, 1.4399482512518667],
+            [-1.042042220316795, 12.244205145784981],
+            [2.54974365234375, 20.48703919897563],
+            [1.800769087027797, 18.76819180638533],
+            [4.209785989179173, 24.29672846287203],
+            [5.082426067566518, 24.29672846287203],
+            [3.354278564453125, 20.33077432525762],
+            [0.352935791015625, 13.443016070250446],
+            [-4.877357808022937, 1.4399482512518667],
+        ];
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, xz.map(([x, z]) => new Vector3(x, -15.416965071808846, z)), 2);
+        expect(selfCrossingOuterLoops(mesh)).toEqual([]);
+    });
+
+    it('still reports a loop that crosses itself at an angle (Thingi10K 112421 push)', () => {
+        const xy: [number, number][] = [
+            [2.512568950653076, 3.0501813888549805],
+            [2.503514289855957, 3.02310848236084],
+            [2.5852582454681396, 3.030916690826416],
+            [2.444601853671122, 3.030916690826416],
+            [2.444601853671122, 2.8679254055023193],
+        ];
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, xy.map(([x, y]) => new Vector3(x, y, 0.2663041949272156)), 0.1);
+        expect(selfCrossingOuterLoops(mesh).length).toBeGreaterThan(0);
+    });
+});

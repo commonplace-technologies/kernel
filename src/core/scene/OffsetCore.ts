@@ -1,0 +1,427 @@
+/**
+ * The Offset tool's model changes, store-free
+ * (ADR-048 the unified Offset, ADR-078 the single commit dispatcher,
+ * ADR-101 the face set and the offset curve, the ADR-095 ladder).
+ *
+ * One step per mode, each the whole commit of that mode as ONE undo step:
+ *
+ * - {@link faceOffsetStep} — Push of one face: `planOffset` names
+ *   the executor ({@link executeOffsetPlan}), the result is validated,
+ *   and the mesh's before and after go into an `ExtrudeStateChangeCommand`
+ *   named `Offset`. The operand policy lives here: a through-style push
+ *   on a `−1` void is refused (ADR-014 Q2), a single curved face the
+ *   planner cannot push is refused (`curvedPushRefusal`).
+ * - {@link frameInsetStep} — the frame inset of a face's outer loop.
+ * - {@link faceSetOffsetStep} — a face set moved in place (`Offset
+ *   faces`) or given a wall (`Offset wall`), from {@link planFaceSetOffset}.
+ * - {@link chainOffsetStep} — the offset curve of an edge chain (`Offset
+ *   edges`), from {@link planChainOffset}.
+ * - {@link groupOffsetStep} — several loose edges or vertices moved by
+ *   one vector (`Offset selection`).
+ * - {@link ladderVertexStep} / {@link ladderEdgeStep} — the ladder's
+ *   point rung (`Offset point to edge`) and edge rung (`Offset edge to
+ *   face`).
+ *
+ * The Offset tool keeps its preview, snapping, typed-value parsing,
+ * selection and footer, and calls these on commit; the Offset verb
+ * (`core/verbs/offsetVerb.ts`) calls them headlessly. Each step runs its
+ * command through `env.execute` (the tool's runs the imprint and
+ * remembers the commit for a retype; the verb's runs the imprint) and
+ * says why it refused through `env.notify`, with the tool's codes and
+ * sentences.
+ * @internal
+ */
+import { Box3, Vector3 } from 'three';
+import { ExtrudeStateChangeCommand, StateChangeCommand, type OffsetGestureMetadata } from '../commands/MeshCommands';
+import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } from '../half-edge/CurvedSurfaceBuilders';
+import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
+import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
+import { snapshotForRestore } from '../half-edge/RestoreInPlace';
+import { openEditCheck } from '../half-edge/ScopedValidation';
+import { OUTSET_BLOCKED, OUTSET_OFF_FACE, outsetFrameSide, outsetLeavesSurface } from '../half-edge/FrameOutset';
+import { isIntrinsicDiscFace } from '../half-edge/HostPatchCore';
+import { DegenerateFaceNormal } from '../half-edge/DegeneracyErrors';
+import { isMeshClosed } from '../half-edge/MeshValidator';
+import { curvedPushRefusal, offsetFaceNormal, planOffset } from '../half-edge/OffsetPlan';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { FACE_PROBE_REL } from '../math/tolerances/scene';
+import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
+import { type FaceOffsetPolicy, executeOffsetPlan } from './OffsetPlanExecution';
+import { type OffsetNoticeEnv, restoreStart, offsetMinDistance, refuse, type OffsetStepEnv } from './OffsetStepEnv';
+import { stateThicknessLoss } from './OffsetFaceSet';
+import { loneSheetLean } from '../half-edge/OffsetWallShift';
+import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
+import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
+
+// The modes split out of this file, re-exported for its callers.
+export { ladderInPlaneTol, offsetMinDistance, ladderMinDistance } from './OffsetStepEnv';
+export type { OffsetNotice, OffsetNoticeEnv, OffsetStepEnv, OffsetSaid } from './OffsetStepEnv';
+export {
+    vertexAt,
+    ladderCopiesCurve,
+    LADDER_CURVE_KIND_MESSAGE,
+    LADDER_CURVE_KIND_REASON,
+    boundarySide,
+    ladderCopyPolyline,
+    faceBetweenEdgeAndCopy,
+    applyGroupOffset,
+    groupOffsetStep,
+    ladderVertexStep,
+    warmLadderCircle,
+    ladderCircleOf,
+    planLadderEdge,
+    ladderOffsetInPlane,
+    ladderArcConcentric,
+    ladderCircleConcentric,
+    ladderCircleRadiusAt,
+    ladderCircleDistance,
+    ladderTranslateSweep,
+    ladderEdgeStep,
+    ladderStrip,
+    ladderArcStrip,
+    ladderFin,
+} from './OffsetLadder';
+export type { LadderEdgePlan, LadderCircle } from './OffsetLadder';
+export {
+    shearVertices,
+    canMoveFaceInPlace,
+    curvedSlidePreview,
+    isCurvedSlide,
+    planarFacesAround,
+    moveBendsNeighbour,
+    isStraightPush,
+    planFaceExtend,
+    extrudeDistanceAlongOutward,
+    onCurvedRailWall,
+    executeOffsetPlan,
+    carvePocketIntoSolid,
+} from './OffsetPlanExecution';
+export type { FaceOffsetPolicy, FaceOffsetExecution } from './OffsetPlanExecution';
+export { planFaceSetOffset, faceSetRange, faceSetOffsetStep, THICKNESS_VARIES } from './OffsetFaceSet';
+export type { FaceSetMode, FaceSetPlans } from './OffsetFaceSet';
+export { planChainOffset, chainOffsetStep, chainLiftStep } from './OffsetChain';
+
+export { outsetLeavesSurface };
+
+/**
+ * The exactness work's sibling: may this face's offset slant (ADR-095
+ * amendment 2026-09-26)? A planar face bounded only by straight edges
+ * (outer loop and holes), not a developed disc or a host patch, whose
+ * offset plans either way (probed just off the face) are ones the shear
+ * can follow — the grow / new-prism extrude, the translate of a solid's
+ * face, the composer pocket and the through-cut. Curved boundaries,
+ * curved hosts and sub-region bumps keep the normal-only push.
+ * @internal
+ */
+export function canOffsetRhombically(mesh: HalfEdgeMesh, face: Face): boolean {
+    if (isIntrinsicDiscFace(face) || face.surface.kind === 'host-patch') return false;
+    if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) return false;
+    for (const start of [face.outerLoop, ...face.innerLoops]) {
+        if (!start) return false;
+        let h: HalfEdge = start;
+        let steps = 0;
+        do {
+            if (h.curve.type !== 'line') return false;
+            h = h.next!;
+        } while (h && h !== start && ++steps < 100_000);
+    }
+    const verts = mesh.getFaceVertices(face, 'outer');
+    const box = new Box3().setFromPoints(verts.map((v) => v.position));
+    const probe = box.getSize(new Vector3()).length() * FACE_PROBE_REL;
+    return RHOMBIC_PLAN_KINDS.has(planOffset(mesh, face, probe).kind)
+        && RHOMBIC_PLAN_KINDS.has(planOffset(mesh, face, -probe).kind);
+}
+
+/** The offset plans a rhombic face offset can run: each slants by translating a loop or a cap. */
+const RHOMBIC_PLAN_KINDS = new Set(['grow', 'sketch-cap', 'translate', 'composer-carve', 'through-cut', 'reject']);
+
+/**
+ * ADR-021 Phase 1 — the gesture metadata an `ExtrudeStateChangeCommand`
+ * carries, read off `face` BEFORE the offset (the outer loop's corners and
+ * curves, the normal it moves along, the signed distance, the Context's
+ * sign): what the tool captures when the drag starts.
+ * @internal
+ */
+export function faceOffsetMetadata(
+    mesh: HalfEdgeMesh,
+    face: Face,
+    distance: number,
+    operandSign: '+1' | '-1',
+): OffsetGestureMetadata {
+    const metadata: OffsetGestureMetadata = {
+        loopPositions: mesh.getFaceVertices(face).map((v) => v.position.clone()),
+        normal: offsetFaceNormal(mesh, face),
+        distance,
+        operandSign,
+    };
+    const curves = mesh.getFaceHalfEdges(face, 'outer').map((he) => edgeCurveToJSON(he.curve));
+    if (curves.length > 0) metadata.loopEdgeCurves = curves;
+    return metadata;
+}
+
+/**
+ * What {@link applyFaceOffset} did: `applied` — the mesh holds the
+ * validated result; `executed` — an executor changed the mesh (its `top`
+ * is then the face that stands for the operand, as on
+ * {@link FaceOffsetExecution}), even when the postcondition then undid it.
+ * @internal
+ */
+export interface FaceOffsetApplied {
+    applied: boolean;
+    executed: boolean;
+    top?: Face | null;
+}
+
+/**
+ * The operands of one face offset.
+ * @internal
+ */
+export interface FaceOffsetInput extends FaceOffsetPolicy {
+    faceId: string;
+    /** Signed, along the face's outward normal (`offsetFaceNormal`). */
+    distance: number;
+    /** The in-plane slant (ADR-095 amendment 2026-09-26); zero for a square push. */
+    shear: Vector3;
+    startState: unknown;
+}
+
+/**
+ * ADR-078 — the unified commit dispatcher. Restore `startState`, ask the
+ * SINGLE `planOffset` classifier what to do (the same classifier the
+ * preview reads, so preview and commit cannot diverge), run the matching
+ * executor, and check the result: an invalid one is rolled back and
+ * refused (`offset.invalid-result`).
+ *
+ * The Euler–Poincaré invariant (`expectClosed`) is asserted only when the
+ * OPERAND was a closed solid, keyed on the input so a wrongly opened shell
+ * is caught rather than excused. Winding is checked as `'+1'` for both
+ * operand signs: definition meshes are always positively wound,
+ * the sign is Context metadata, so rule 10 catches an offset that turns a
+ * definition inside out.
+ * @internal
+ */
+export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env: OffsetNoticeEnv): FaceOffsetApplied {
+    restoreStart(mesh, input.startState);
+    const face = mesh.faces.get(input.faceId);
+    if (!face) return { applied: false, executed: false };
+    // A push at or under the model's weld is a click without a drag, as a
+    // frame inset's is (plan 041 P3, class 7 D1). `planOffset`'s own floor
+    // is a resolution of the face's extent, far under the weld: a sketch
+    // pushed by less than a weld became a closed "box" whose cap lay on
+    // its base, every side face a sliver the weld would collapse.
+    if (!(Math.abs(input.distance) > offsetMinDistance()) || !Number.isFinite(input.distance)) {
+        // `offset.rejected`, the code a zero distance has always had (the
+        // verb catalog names it so).
+        refuse(
+            env,
+            'offset.rejected',
+            'Offset needs a distance other than zero.',
+            `(distance ${input.distance})`,
+        );
+        return { applied: false, executed: false };
+    }
+    const expectClosed = isMeshClosed(mesh);
+    const plan = planOffset(mesh, face, input.distance);
+    const check = openEditCheck(mesh);
+    let result: ReturnType<typeof executeOffsetPlan>;
+    try {
+        result = executeOffsetPlan(mesh, face, plan, expectClosed, input.shear.clone(), input, env);
+    } catch (err) {
+        check.close();
+        // A neighbor with no area (a self-crossing sweep leaves one) has no side for the push to meet: refuse.
+        if (!(err instanceof DegenerateFaceNormal)) throw err;
+        restoreStart(mesh, input.startState);
+        refuse(env, 'offset.degenerate-face', 'A face beside this one has no area, so the push cannot tell how it meets it.', `(${err.message})`);
+        return { applied: false, executed: false };
+    }
+    if (!result.committed) { check.close(); return { applied: false, executed: false }; }
+    // The `translate` success path already validated inside `offsetSurface`.
+    if (result.validated) check.close();
+    else {
+        const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
+        if (errors.length > 0) {
+            restoreStart(mesh, input.startState);
+            const why = invalidResultRefusal(mesh, input.faceId, errors);
+            refuse(env, why.code, why.message, `(${errors[0]})`);
+            return { applied: false, executed: true, top: result.top };
+        }
+    }
+    return { applied: true, executed: true, top: result.top };
+}
+
+/**
+ * What {@link faceOffsetStep} did: {@link FaceOffsetApplied}, and whether
+ * its undo step landed (`committed`; the W13 gate may refuse it).
+ * @internal
+ */
+export interface FaceOffsetStepResult extends FaceOffsetApplied {
+    committed: boolean;
+}
+
+/**
+ * Push one face as ONE undo step: {@link applyFaceOffset}, then an
+ * `ExtrudeStateChangeCommand` named `Offset` from `startState` to the
+ * result, carrying `metadata` (ADR-021), run from `startState` so the W13
+ * gate judges it. A single curved face the planner
+ * cannot push is refused before the gesture starts
+ * ({@link faceOffsetRefusal}).
+ *
+ * `faceId` or `startState` missing is the tool's gesture with no operand:
+ * the mesh as it is is committed, as the tool always has.
+ * @internal
+ */
+export function faceOffsetStep(
+    mesh: HalfEdgeMesh,
+    input: Omit<FaceOffsetInput, 'faceId' | 'startState'> & {
+        faceId: string | null;
+        startState: unknown;
+        metadata: OffsetGestureMetadata;
+    },
+    env: OffsetStepEnv,
+): FaceOffsetStepResult {
+    // The face's box at the start state: what the push swept (`PushJoinsSolids`).
+    if (input.faceId && input.startState) restoreStart(mesh, input.startState);
+    const before = input.faceId && input.startState ? pushStartBox(mesh, input.faceId) : undefined;
+    // Decision: a lone twisted face's slab is its copy moved one way.
+    const pushed = input.faceId ? mesh.faces.get(input.faceId) : undefined;
+    const lean = pushed && input.startState ? loneSheetLean(mesh, pushed) : null;
+    const applied: FaceOffsetApplied = input.faceId && input.startState
+        ? applyFaceOffset(mesh, { ...input, faceId: input.faceId }, env) : { applied: true, executed: false };
+    if (!applied.applied) return { ...applied, committed: false };
+    // A push that runs into another solid joins it (decision 2026-11-25); not while the Boolean loads.
+    if (applied.executed && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), before).refused) {
+        restoreStart(mesh, input.startState);
+        refuse(env, 'offset.join-loading', 'That push is still loading. Try the offset again in a moment.', '(the Boolean has not loaded)');
+        return { ...applied, applied: false, committed: false };
+    }
+    env.stampSince?.(input.startState);
+    const after = snapshotForRestore(mesh);
+    if (applied.executed) restoreStart(mesh, input.startState);
+    const committed = env.execute(new ExtrudeStateChangeCommand(mesh, input.startState, after, input.metadata));
+    const d = Math.abs(input.distance);
+    if (committed && applied.executed && lean) stateThicknessLoss(env, input.distance, { thinnest: d * lean.min, thickest: d * lean.max });
+    return { ...applied, top: applied.top && (mesh.faces.get(applied.top.id) ?? applied.top), committed };
+}
+
+/**
+ * ADR-028 R4 slice 6 — why a single face cannot be pushed or pulled at all
+ * (a swept-curve piece, a trimmed patch, a cone's tip), or `null`: said
+ * before the gesture starts, as `offset.curved-push-unsupported`.
+ * @internal
+ */
+export function faceOffsetRefusal(mesh: HalfEdgeMesh, face: Face): string | null {
+    return curvedPushRefusal(mesh, face);
+}
+
+// ─── Frame inset ──────────────────────────────────────────────────────────
+
+/**
+ * Why a face cannot be frame-inset at all, or `null`: `offsetFace` insets
+ * straight-edged polygons only.
+ * @internal
+ */
+export function frameInsetRefusal(mesh: HalfEdgeMesh, face: Face): string | null {
+    const curved = mesh.getFaceHalfEdges(face, 'outer').some((he) => he.curve && he.curve.type !== 'line');
+    if (curved || mesh.getFaceVertices(face).length < 3) {
+        return 'Frame inset needs a face with straight edges. Select the face itself to offset it along its normal.';
+    }
+    return null;
+}
+
+/**
+ * What {@link frameInsetStep} did: `applied` — the inset was made and
+ * checked; `committed` — its undo step landed; `face` — the face inside
+ * the frame (the one a push would take next).
+ * @internal
+ */
+export interface FrameInsetStepResult {
+    applied: boolean;
+    committed: boolean;
+    face?: Face;
+}
+
+/**
+ * Frame-inset the outer loop of `faceId` by `distance` (positive inward)
+ * from `startState`, as ONE `StateChangeCommand` — or refuse visibly and
+ * run nothing. Refusals (the mesh left at `startState`):
+ * `offset.frame-inset-failed` (the face is gone, or `offsetFace`
+ * declined), `offset.frame-inset-zero`, `offset.frame-inset-too-far`
+ * (judged by the kernel's own `frameInsetIsInvalid`, naming the
+ * `maxSafeFrameInset` that works), `offset.invalid-result` (the
+ * `validateMesh` postcondition, `expectClosed` when the operand was a
+ * closed solid).
+ * @internal
+ */
+export function frameInsetStep(
+    mesh: HalfEdgeMesh,
+    input: { faceId: string | null; distance: number; startState: unknown },
+    env: OffsetStepEnv,
+): FrameInsetStepResult {
+    const { distance, startState } = input;
+    restoreStart(mesh, startState);
+    const face = input.faceId ? mesh.faces.get(input.faceId) : undefined;
+    if (!face) {
+        refuse(env, 'offset.frame-inset-failed', 'Frame inset was canceled: the face is no longer there.');
+        return { applied: false, committed: false };
+    }
+    const verts = mesh.getFaceVertices(face);
+    const positions = verts.map((v) => v.position);
+    const normal = mesh.computePathNormal(verts);
+    const fmt = env.formatDistance;
+
+    if (Math.abs(distance) <= offsetMinDistance() || !Number.isFinite(distance)) {
+        const why = 'Frame inset needs a distance other than zero.';
+        refuse(env, 'offset.frame-inset-zero', why, `(distance ${distance})`);
+        return { applied: false, committed: false };
+    }
+    if (distance < 0 && outsetLeavesSurface(mesh, face, normal)) {
+        refuse(env, 'offset.frame-outset-off-face', OUTSET_OFF_FACE, `(distance ${distance})`);
+        return { applied: false, committed: false };
+    }
+    if (verts.length >= 3
+        && frameInsetIsInvalid(positions, computeFrameInsetPositions(positions, normal, distance), normal)) {
+        const safe = maxSafeFrameInset(positions, normal, distance);
+        const verb = distance > 0 ? 'inset' : 'outset';
+        const message = safe > offsetMinDistance()
+            ? `Frame ${verb} of ${fmt(Math.abs(distance))} would make the face cross itself. The most this face allows is about ${fmt(safe)}.`
+            : `This face cannot be frame-${verb} at all without crossing itself.`;
+        refuse(env, 'offset.frame-inset-too-far', message, `(requested ${distance}, safe ${safe})`);
+        return { applied: false, committed: false };
+    }
+    if (distance < 0 && verts.length >= 3
+        && !outsetFrameSide(mesh, verts, mesh.getFaceEdges(face), computeFrameInsetPositions(positions, normal, distance), normal)) {
+        refuse(env, 'offset.frame-outset-off-face', OUTSET_BLOCKED, `(distance ${distance})`);
+        return { applied: false, committed: false };
+    }
+
+    const expectClosed = isMeshClosed(mesh);
+    const check = openEditCheck(mesh);
+    const result = mesh.offsetFace(face, distance);
+    if (!result) {
+        check.close();
+        restoreStart(mesh, startState);
+        refuse(env, 'offset.frame-inset-failed', 'Frame inset could not be applied to this face.', `(offsetFace returned null for distance ${distance})`);
+        return { applied: false, committed: false };
+    }
+    const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
+    if (errors.length > 0) {
+        restoreStart(mesh, startState);
+        refuse(
+            env,
+            'offset.invalid-result',
+            'That frame inset was undone: the result was not valid geometry. Try a smaller distance.',
+            `(${errors[0]})`,
+        );
+        return { applied: false, committed: false };
+    }
+
+    env.stampSince?.(startState);
+    // Back to the before-state, so the W13 gate judges the inset against
+    // it (its baseline is taken as the command starts), as
+    // `stateChangeStep` does.
+    const faceId = result.face.id;
+    const after = snapshotForRestore(mesh);
+    restoreStart(mesh, startState);
+    const committed = env.execute(new StateChangeCommand(mesh, startState, after, 'Frame Inset'));
+    return { applied: true, committed, face: mesh.faces.get(faceId) ?? result.face };
+}

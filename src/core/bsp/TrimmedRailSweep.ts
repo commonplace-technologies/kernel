@@ -1,0 +1,269 @@
+/**
+ * ADR-026 §G slice 4 — Offset of a `trimmed-rail` face past the distance
+ * at which its outline can keep its shape: the **Boolean sweep**.
+ *
+ * `TrimmedRailSweepPlan` says what to build; this module builds it and
+ * runs the Booleans (it lives under `bsp/` because `half-edge/` cannot
+ * import the BSP):
+ *
+ *  1. {@link buildSweepShell} — the shell between two offsets of the
+ *     face's surface, as an ANALYTIC solid: two `ruled` walls whose rails
+ *     are the skins' own circles, and two flat annuli. Built by hand, not
+ *     by a Boolean of two cylinders: the re-fit must be able to read the
+ *     far skin's rails off the shell, and a Boolean-made pipe comes back
+ *     with its inner wall faceted.
+ *  2. {@link buildRegionSolid} — each protected region (a notch's void, a
+ *     boss) as a convex polyhedron: the intersection of one large box per
+ *     plane. The shell is cut by each.
+ *  3. The result is `solid ∪ shell` (a push out) or `solid ∖ shell` (a
+ *     push in), with the curved re-fit on, so the new wall is ONE face on
+ *     the offset surface and every flat neighbor keeps its plane.
+ *
+ * Validate-or-refuse: the caller gets a new mesh only if it is a clean
+ * closed solid with the source's component count. The source mesh is
+ * never touched.
+ * @internal
+ */
+import { Matrix4, Vector3 } from 'three';
+import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
+import { addCuboidShell, closeBottomFromNullFaceLoop } from '../half-edge/CuboidBuilder';
+import type { ArcCurve } from '../half-edge/EdgeCurve';
+import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
+import { validateMesh, computeEulerPoincareCounts } from '../half-edge/MeshValidator';
+import {
+    planTrimmedRailSweep,
+    type SweepPlan,
+    type SweepRefusal,
+    type SweepRegion,
+} from '../half-edge/TrimmedRailSweepPlan';
+import { bakeRigidTransform } from '../scene/bakeRigidTransform';
+import { newEntityId } from '../half-edge/EntityId';
+import { meshDifference, meshIntersection, meshUnion, type BooleanResult } from './MeshBoolean';
+import { TOLERANCES } from '../math/KernelTolerances';
+import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+// Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
+import '../half-edge/CurvedSurfaceBuilders';
+import { newFace } from '../half-edge/KernelJournal';
+import { setHalfEdgeFace, threadLoops } from '../half-edge/LinkSplice';
+
+/** Why a sweep produced nothing.
+ * @internal */
+export type TrimmedRailSweepFailure =
+    | SweepRefusal
+    /** The shell or a protected region could not be built as a solid. */
+    | 'tool-not-built'
+    /** A Boolean refused, or its result was not a clean solid. */
+    | 'boolean-failed'
+    /** The result has no face on the offset surface (the push removed the wall). */
+    | 'wall-gone';
+
+/** @internal */
+export type TrimmedRailSweepResult =
+    | { ok: true; mesh: HalfEdgeMesh; wallFaceIds: string[] }
+    | { ok: false; reason: TrimmedRailSweepFailure; detail: string };
+
+/** How far past the face's own reach along the axis the shell runs, in
+ * pushes: a boundary sliding in a tilted plane travels along the rulings
+ * as the wall moves. */
+const AXIAL_OVERSHOOT_PUSHES = 4;
+
+/** Radius of a skin at axial position `z` (a cone's radius is linear in `z`). */
+function radiusAt(s: { z0: number; r0: number; z1: number; r1: number }, z: number): number {
+    const dz = s.z1 - s.z0;
+    return dz === 0 ? s.r0 : s.r0 + (s.r1 - s.r0) * (z - s.z0) / dz;
+}
+
+/**
+ * The shell of a sweep: the solid of revolution between the plan's two
+ * skins, from `zA` to `zB` along the axis. `null` when it cannot be built
+ * (a skin runs to its apex inside the range) or does not validate.
+ * @internal
+ */
+export function buildSweepShell(plan: SweepPlan): HalfEdgeMesh | null {
+    const lo = plan.skin(plan.tLo), hi = plan.skin(plan.tHi);
+    if (!lo || !hi) return null;
+    const reach = AXIAL_OVERSHOOT_PUSHES * Math.abs(plan.distance) + TOLERANCES.sweepNearSkinRel * plan.scale;
+    let zA = plan.zMin - reach, zB = plan.zMax + reach;
+    // Keep both skins clear of their apex.
+    const floor = TOLERANCES.sweepNearSkinRel * Math.min(lo.r0, lo.r1, hi.r0, hi.r1);
+    const clear = (z: number): boolean => radiusAt(lo, z) > floor && radiusAt(hi, z) > floor;
+    for (let i = 0; i < 40 && !clear(zA); i++) zA = (zA + plan.zMin) / 2;
+    for (let i = 0; i < 40 && !clear(zB); i++) zB = (zB + plan.zMax) / 2;
+    if (!clear(zA) || !clear(zB) || !(zB > zA)) return null;
+    const outer = radiusAt(hi, zA) >= radiusAt(lo, zA) ? hi : lo;
+    const inner = outer === hi ? lo : hi;
+    const rO0 = radiusAt(outer, zA), rO1 = radiusAt(outer, zB);
+    const rI0 = radiusAt(inner, zA), rI1 = radiusAt(inner, zB);
+    if (!(rO0 > rI0) || !(rO1 > rI1)) return null;
+    const { origin, axis, ref } = plan.frame;
+    const at = (z: number): Vector3 => origin.clone().addScaledVector(axis, z);
+
+    try {
+        const mesh = new HalfEdgeMesh();
+        const { face: disk } = mesh.makeCircleEdge(at(zA), rO0, axis);
+        const baseOuterTwin = disk.outerLoop!.twin!;
+        mesh.extrudeFace(disk, zB - zA, undefined, rO1 / rO0);
+        closeBottomFromNullFaceLoop(mesh, baseOuterTwin);
+        // The two caps: the flat faces at each end.
+        const capAt = (z: number): Face | undefined => [...mesh.faces.values()].find((f) =>
+            f.surface.kind === 'planar'
+            && Math.abs(new Vector3().subVectors(f.outerLoop!.vertex.position, origin).dot(axis) - z)
+                < TOLERANCES.railSurfaceIncidenceRel * plan.scale);
+        const ring = (z: number, radius: number, normal: Vector3): HalfEdge | null => {
+            const cap = capAt(z);
+            if (!cap) return null;
+            const curve: ArcCurve = {
+                type: 'arc', center: at(z), normal: normal.clone(), refAxis: ref.clone(),
+                radius, startAngle: 0, sweepAngle: 2 * Math.PI,
+            };
+            const res = mesh.imprintMonogon(cap, at(z).addScaledVector(ref, radius), curve, { kind: 'planar' });
+            // The disc goes: the tunnel's wall takes its half of the ring.
+            const forward = selfLoopArcForward(res.discEdge);
+            mesh.spatialIndex.remove(res.disc.id);
+            mesh.faces.delete(res.disc.id);
+            setHalfEdgeFace([res.discEdge], null);
+            return forward === undefined ? null : res.discEdge;
+        };
+        const top = ring(zB, rI1, axis);
+        const bottom = ring(zA, rI0, axis.clone().negate());
+        if (!top || !bottom) return null;
+        const wasForward = [selfLoopArcForward(top), selfLoopArcForward(bottom)];
+        const { h1: down, h2: up } = mesh.createHalfEdgePair(top.vertex, bottom.vertex);
+        const wall: Face = newFace({
+            id: newEntityId(),
+            outerLoop: top,
+            innerLoops: [],
+            surface: { kind: 'ruled', railA: top, railB: bottom },
+        });
+        threadLoops([[top, down, bottom, up]], wall); // ADR-109 phase 1
+        mesh.faces.set(wall.id, wall);
+        mesh.indexFace(wall);
+        // Each ring keeps walking its circle the way it did under its disc.
+        [top, bottom].forEach((h, k) => {
+            if (h.curve.type === 'arc' && selfLoopArcForward(h) !== wasForward[k]) {
+                h.curve.sweepAngle = -h.curve.sweepAngle;
+            }
+        });
+        return validateMesh(mesh, '+1', { expectClosed: true }).length === 0 ? mesh : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * A protected region as a solid: the intersection of one box per plane,
+ * each standing on its plane on the region's side. `size` is the boxes'
+ * half-width and depth; it must be well past everything the shell reaches.
+ * @internal
+ */
+export function buildRegionSolid(region: SweepRegion, size: number): HalfEdgeMesh | null {
+    let solid: HalfEdgeMesh | null = null;
+    for (const plane of region.planes) {
+        const z = plane.normal.clone().normalize();
+        const seed = Math.abs(z.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+        const x = new Vector3().crossVectors(seed, z).normalize();
+        const y = new Vector3().crossVectors(z, x);
+        const box = new HalfEdgeMesh();
+        addCuboidShell(box, { min: new Vector3(-size, -size, 0), max: new Vector3(size, size, size) });
+        bakeRigidTransform(box, new Matrix4().makeBasis(x, y, z).setPosition(plane.point));
+        if (!solid) {
+            solid = box;
+            continue;
+        }
+        const cut: BooleanResult = meshIntersection(solid, box);
+        if (!cut.ok) return null;
+        solid = cut.mesh;
+    }
+    return solid;
+}
+
+/** Extent of a mesh's vertices about a point. */
+function reachOf(mesh: HalfEdgeMesh, about: Vector3): number {
+    let r = 0;
+    for (const v of mesh.vertices.values()) r = Math.max(r, v.position.distanceTo(about));
+    return r;
+}
+
+/**
+ * Offset `face` by `distance` by a Boolean with its swept shell. Returns
+ * the result as a NEW mesh (the source is untouched) and the faces of it
+ * that lie on the offset surface.
+ * @internal
+ */
+export function sweepTrimmedRailFace(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRailSweepResult {
+    // The near skin's offset is arbitrary (it only has to clear the face's
+    // facets), and the Booleans are sensitive to near-coincidences it can
+    // create with the solid's own edges. A failed attempt is tried again
+    // with the skin somewhere else.
+    let last: TrimmedRailSweepResult = { ok: false, reason: 'tool-not-built', detail: 'not attempted' };
+    for (const nearScale of NEAR_SKIN_TRIES) {
+        last = sweepOnce(mesh, face, distance, nearScale);
+        if (last.ok) return last;
+        // A refusal of the plan itself does not depend on the skin.
+        if (last.reason !== 'boolean-failed' && last.reason !== 'wall-gone' && last.reason !== 'tool-not-built') return last;
+    }
+    return last;
+}
+
+/** Near-skin offsets tried in turn, as multiples of the planned one. */
+const NEAR_SKIN_TRIES = [1, 1.7, 0.6, 2.9] as const;
+
+function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: number): TrimmedRailSweepResult {
+    const planned = planTrimmedRailSweep(mesh, face, distance, nearScale);
+    if (!planned.ok) return { ok: false, reason: planned.reason, detail: 'no sweep is planned for this face' };
+    const plan = planned.plan;
+    let tool = buildSweepShell(plan);
+    if (!tool) return { ok: false, reason: 'tool-not-built', detail: 'the shell could not be built' };
+    const size = 4 * Math.max(reachOf(mesh, plan.frame.origin), reachOf(tool, plan.frame.origin));
+    // One-plane regions first (a cap's plane cuts both skins cleanly and
+    // leaves the many-plane cuts a simpler shell).
+    const regions = [...plan.regions].sort((p, q) => p.planes.length - q.planes.length);
+    for (const region of regions) {
+        const solid = buildRegionSolid(region, size);
+        if (!solid) return { ok: false, reason: 'tool-not-built', detail: 'a protected region could not be built' };
+        const cut = meshDifference(tool, solid, { refitCurvedFaces: true });
+        if (!cut.ok) {
+            return { ok: false, reason: 'boolean-failed', detail: `shell minus a protected region: ${cut.detail}` };
+        }
+        tool = cut.mesh;
+    }
+    const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+    const before = computeEulerPoincareCounts(mesh);
+    const result = distance > 0
+        ? meshUnion(mesh, tool, { refitCurvedFaces: true, refitReport: report })
+        : meshDifference(mesh, tool, { refitCurvedFaces: true, refitReport: report });
+    if (!result.ok) return { ok: false, reason: 'boolean-failed', detail: result.detail };
+    if (validateMesh(result.mesh, '+1', { expectClosed: true }).length > 0
+        || computeEulerPoincareCounts(result.mesh).C !== before.C) {
+        return { ok: false, reason: 'boolean-failed', detail: 'the result is not one clean solid' };
+    }
+    // The faces on the pushed surface: curved, every boundary vertex on the skin.
+    const skin = plan.skin(distance);
+    const band = TOLERANCES.railSurfaceIncidenceRel * plan.scale;
+    const wallFaceIds: string[] = [];
+    if (skin) {
+        for (const f of result.mesh.faces.values()) {
+            if (f.surface.kind !== 'trimmed-rail' && f.surface.kind !== 'ruled') continue;
+            if (!f.outerLoop) continue;
+            let on = true;
+            let h = f.outerLoop;
+            for (let i = 0; i <= result.mesh.halfEdges.size; i++) {
+                const p = new Vector3().subVectors(h.vertex.position, plan.frame.origin);
+                const z = p.dot(plan.frame.axis);
+                const r = p.addScaledVector(plan.frame.axis, -z).length();
+                if (Math.abs(r - radiusAt(skin, z)) > band) { on = false; break; }
+                h = h.next!;
+                if (h === f.outerLoop) break;
+            }
+            // A flat `ruled` quad whose corners all sit on the skin is not a
+            // wall: the wall's rails are arcs.
+            if (on && (f.surface.kind === 'trimmed-rail' || f.surface.railA.curve.type === 'arc')) {
+                wallFaceIds.push(f.id);
+            }
+        }
+    }
+    if (wallFaceIds.length === 0) {
+        return { ok: false, reason: 'wall-gone', detail: 'nothing of the result lies on the offset surface' };
+    }
+    return { ok: true, mesh: result.mesh, wallFaceIds };
+}

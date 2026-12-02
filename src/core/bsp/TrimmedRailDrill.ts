@@ -1,0 +1,129 @@
+/**
+ * ADR-026 §G slice 4 — the through-cut of a circle drawn on a curved wall
+ * ("draw a circle, then push it through"), and of
+ * a window drawn on one.
+ *
+ * The drill itself is slice 4c-8's (`DevelopedDiscThroughCut`: the ring,
+ * the graph condition, the heal, the prism through the wall it enters).
+ * Only its last step differs. The polyhedral compositor would return the
+ * whole wall faceted, so here the prism is carved by the BSP Boolean with
+ * the curved re-fit ON: a rail wall (a cylinder, a cone, a `trimmed-rail`
+ * face) stays ONE face on its surface with the cut's two mouths as holes
+ * in it, and the tunnel's flat faces keep the prism's planes. A patch
+ * wall (a sphere, a patched torus) comes back on its patches since
+ * 2026-11-28 (`PatchSideSnap.ts`).
+ *
+ * Lives under `bsp/` because `half-edge/` cannot import the BSP; the
+ * Offset tool reaches it through the host's rail-sweep loader.
+ * @internal
+ */
+import type { Vector3 } from 'three';
+import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
+import { addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
+import type { CarveRefusal } from '../half-edge/ExactCarve';
+import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
+import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
+import { emptyRefitReport } from './TrimmedRailRefit';
+import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
+import { isRefittableRailWall } from '../half-edge/OffsetPlan';
+import { flatFaceNormal } from '../half-edge/FaceRegion';
+import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
+import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
+import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
+export { tightenFaceEdges } from '../half-edge/ToleranceTighten';
+
+/**
+ * Carve `cutter` (a closed solid) out of `mesh` in place with the BSP
+ * Boolean, re-fitted. Throws when the Boolean refuses; `mesh` is then
+ * untouched.
+ * @internal
+ */
+export function carveCutterRefitted(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): void {
+    const cut = meshDifference(mesh, cutter, { refitCurvedFaces: true });
+    if (!cut.ok) throw new Error(cut.detail);
+    mesh.fromJSON(cut.mesh.toJSON());
+}
+
+/**
+ * R1 — carve `cutter` out of `mesh` in place with nothing left faceted: the
+ * exact Boolean first, the BSP Boolean with the re-fit when it refuses.
+ * Returns why not, `mesh` then untouched: `emptied` when the cutter holds
+ * the whole of `mesh` (nothing would be left), else the Boolean's refusal
+ * or the faces the re-fit could not put back on their surfaces. `null`
+ * when carved. The exact engine runs only once {@link loadExactCarve} has
+ * resolved.
+ * @internal
+ */
+export function carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): CarveRefusal | null {
+    return booleanExactly(mesh, cutter, meshDifference);
+}
+
+/**
+ * R1 — union `tool` (a closed solid) into `mesh` in place with nothing left
+ * faceted, as {@link carveCutterExactly} carves: the push's grow fallback
+ * fusing its prism into a curved solid whose wall it lies on.
+ * @internal
+ */
+export function fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveRefusal | null {
+    return booleanExactly(mesh, tool, meshUnion);
+}
+
+/** `op(mesh, tool)` exact first, the re-fitted BSP after; written into `mesh`, or why not. */
+function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshDifference): CarveRefusal | null {
+    const report = emptyRefitReport();
+    // Past a face that is neither flat nor a rail wall only the exact
+    // engine runs: the re-fit takes patch walls too, but on an imported
+    // part the BSP can take half an hour (NIST CTC 01 AP242-e1: 1,857 s).
+    const beyondRefit = (m: HalfEdgeMesh): boolean => [...m.faces.values()]
+        .some((f) => f.surface.kind !== 'planar' && !isRefittableRailWall(f) && !flatFaceNormal(m, f));
+    const exactOnly = beyondRefit(mesh) || beyondRefit(tool);
+    const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly });
+    if (!cut.ok) return { emptied: cut.reason === 'empty-result', detail: cut.detail };
+    if (report.leftFaceted > 0) {
+        const exact = cut.engine?.exactRefusal ? ` (exact Boolean: ${cut.engine.exactRefusal})` : '';
+        return { emptied: false, detail: `${report.leftFaceted} faces of curved surfaces would be left as facets${exact}` };
+    }
+    mesh.fromJSON(cut.mesh.toJSON());
+    return null;
+}
+
+/**
+ * Load what {@link carveCutterExactly} needs to run the exact engine.
+ * @internal
+ */
+export async function loadExactCarve(): Promise<void> {
+    await Promise.all([loadExactBooleanEngine(), loadFaceIntersectionSolver(), loadCurveIntersectionSolver(), loadDevelopedArcEvaluator()]);
+}
+
+/**
+ * Carve the prism `corners × depth` out of `mesh` with the BSP Boolean,
+ * re-fitted. The `PrismCarve` the drill injects: throws when the Boolean
+ * refuses (the drill turns that into its typed refusal and restores).
+ */
+function carveByBoolean(mesh: HalfEdgeMesh, corners: ReadonlyArray<Vector3>, depth: number, curves?: ReadonlyArray<EdgeCurveJSON>): boolean {
+    const prism = new HalfEdgeMesh();
+    if (curves) addCurvedPolygonPrismShell(prism, corners.map((c) => c.clone()), curves, depth);
+    else addPolygonPrismShell(prism, corners.map((c) => c.clone()), depth);
+    carveCutterRefitted(mesh, prism);
+    return true;
+}
+
+/**
+ * Drill `disc` (a developed disc on a curved wall, or a recessed one's
+ * cap) straight through the wall it lies on.
+ *
+ * @throws {DevelopedTrimRejection} as `throughCutDevelopedDisc` does; the
+ *   document is untouched.
+ * @internal
+ */
+export function drillDiscOnTrimmedRail(mesh: HalfEdgeMesh, disc: Face): { carved: boolean } {
+    const impl = developedArcImplOrNull();
+    if (!impl) {
+        throw new DevelopedTrimRejection(
+            'through-cut-unsupported',
+            'The curved-wall tools are still loading. Try again in a moment.',
+        );
+    }
+    return { carved: impl.throughCut.throughCut(mesh, disc, carveByBoolean).carved };
+}

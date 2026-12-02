@@ -1,0 +1,35 @@
+{
+  "description": "cuboid + makeEdgeVertex with degenerate position used to leave wire half-edges with face=null inside a face's outer loop. Fix: sortEdgesAtVertex now propagates face labels to slit half-edges.",
+  "discoveredAt": "2026-05-08",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": 0,
+        "minY": 0,
+        "minZ": 0,
+        "extX": 0.5,
+        "extY": 0.5,
+        "extZ": 0.5
+      }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 0,
+        "pos": [0, 0, 0]
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 1,
+    "opName": "makeEdgeVertex",
+    "errorMatch": "in loop has face=null"
+  }
+}

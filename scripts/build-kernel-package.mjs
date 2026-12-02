@@ -1,0 +1,239 @@
+#!/usr/bin/env node
+// Builds the kernel package into dist-kernel/ (ADR-132; plan 132 step 4):
+//
+//   npm run build:kernel
+//
+//   dist-kernel/index.js, chunks/                    the library (vite.kernel.config.ts)
+//   dist-kernel/step-support.js                      the kernel names the STEP package imports (plan 132 W5)
+//   dist-kernel/types/                               declarations (tsconfig.kernel.build.json)
+//   dist-kernel/package.json                         the manifest, written here
+//   dist-kernel-step/                                the STEP package (plan 132 step 6b): its library
+//                                                    (vite.kernel-step.config.ts), declarations and manifest
+//
+// The manifest is derived, never committed: versions and ranges come from
+// the repo's package.json, the dependency list from the kernel package's
+// own record (eslint-rules/kernel-package.json `packages`). `three` is a
+// peer dependency (ADR-132 §5); the rest are dependencies. It is `private`
+// until the release step (plan 132 step 8) settles the name and version,
+// so nothing can publish it by accident.
+//
+// The kernel ships one file per source module (plan 132 W5), and its
+// manifest's `"sideEffects"` lists only the files some module imports bare
+// for what they register (scripts/kernel/effect-modules.mjs); the STEP
+// package's says `false`. A consumer's bundler may drop any other file it
+// reaches only for that file's effects, which our own build already did
+// (vite.kernel.config.ts), so a consumer importing one function keeps that
+// function's imports and the entry's registrations, not the kernel.
+// `assertNoEffectOnlyImports` below fails the build when an output file
+// imports another one bare and the manifest does not list it. `npm run
+// test:kernel-package` runs a consumer bundled that way.
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, posix, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isMember, isStepMember } from '../eslint-rules/kernel-package.mjs';
+import { effectModules } from './kernel/effect-modules.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = join(ROOT, 'dist-kernel');
+/** The working name; plan 132 step 8 settles it. */
+export const KERNEL_PACKAGE_NAME = '@commonplace-technologies/kernel';
+const PEERS = ['three'];
+
+const run = (cmd, args) => execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: process.env.NODE_OPTIONS ?? '--max-old-space-size=8192' } });
+const bin = (name) => join(ROOT, 'node_modules/.bin', name);
+
+run(bin('vite'), ['build', '-c', 'vite.kernel.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'tsconfig.kernel.build.json']);
+
+// Every name is experimental in 0.1 (decision 2026-11-13), whatever its
+// tier in the host (ADR-065), so a declaration the package ships never
+// says `@stability stable`.
+const declarations = (dir) => readdirSync(dir).flatMap((n) => {
+    const abs = join(dir, n);
+    return statSync(abs).isDirectory() ? declarations(abs) : abs.endsWith('.d.ts') ? [abs] : [];
+});
+for (const abs of declarations(join(OUT, 'types'))) {
+    const text = readFileSync(abs, 'utf8');
+    const tiered = text.replace(/@stability stable\b/g, '@stability experimental (0.1)');
+    if (tiered !== text) writeFileSync(abs, tiered);
+}
+
+// The points the kernel gives out are three `Vector3`s at run time (decision
+//  2026-11-13); the host reads them as such through the `Vec3Out`
+// alias, and a consumer of the package reads them as the structural
+// `Vec3Like` a `Vector3` is (plan 132 W3, src/core/math/Vec3Like.ts).
+const vec3 = join(OUT, 'types/core/math/Vec3Like.d.ts');
+const vec3Text = readFileSync(vec3, 'utf8');
+const vec3Out = vec3Text.replace(/export type Vec3Out = Vector3;/, 'export type Vec3Out = Vec3Like;');
+if (vec3Out === vec3Text) throw new Error('build-kernel-package: Vec3Like.d.ts no longer declares `export type Vec3Out = Vector3;`');
+writeFileSync(vec3, vec3Out);
+// A vertex's position is the kernel's to move (verbs and history own it); a
+// consumer reads it, so the package declares it read-only.
+const mesh = join(OUT, 'types/core/half-edge/HalfEdgeMesh.d.ts');
+const meshText = readFileSync(mesh, 'utf8');
+const meshOut = meshText.replace(/(export interface Vertex \{\n    id: string;\n)    position: Vec3Out;/, '$1    readonly position: Vec3Out;');
+if (meshOut === meshText) throw new Error('build-kernel-package: HalfEdgeMesh.d.ts no longer declares `Vertex.position: Vec3Out` where expected');
+writeFileSync(mesh, meshOut);
+
+/**
+ * Fail when a built file imports one of the package's own files only for
+ * its effects and the manifest does not list that file in `sideEffects`
+ * (`effects`, paths relative to `dir`): a consumer's bundler drops such an
+ * import, and with it whatever the file registers.
+ */
+const assertNoEffectOnlyImports = (dir, effects = new Set()) => {
+    const bare = walkFiles(dir).filter((f) => f.endsWith('.js')).flatMap((abs) =>
+        [...readFileSync(abs, 'utf8').matchAll(/^import\s*(['"])(\.[^'"]+|@commonplace-technologies\/[^'"]+)\1/gm)]
+            .filter((m) => !m[2].startsWith('.') || !effects.has(posix.normalize(posix.join(posix.dirname(relative(dir, abs).split(sep).join('/')), m[2]))))
+            .map((m) => `${relative(ROOT, abs)} imports ${m[2]}`));
+    if (bare.length > 0) {
+        throw new Error(`build-kernel-package: files imported only for their effects, which a bundler drops under "sideEffects": false:\n  ${bare.join('\n  ')}`);
+    }
+};
+const walkFiles = (dir) => readdirSync(dir).flatMap((n) => {
+    const abs = join(dir, n);
+    return statSync(abs).isDirectory() ? walkFiles(abs) : [abs];
+});
+// The built files the build kept for their effects (vite.kernel.config.ts,
+// plan 132 W5): the manifest names them, so a consumer's bundler keeps them
+// too wherever they are imported.
+const effectFiles = new Set([...effectModules(ROOT)]
+    .map((abs) => relative(join(ROOT, 'src'), abs).split(sep).join('/').replace(/\.tsx?$/, '.js'))
+    .filter((rel) => existsSync(join(OUT, rel))));
+assertNoEffectOnlyImports(OUT, effectFiles);
+
+const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const { packages, stepPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
+const range = (name) => {
+    const r = root.dependencies?.[name] ?? root.devDependencies?.[name];
+    if (!r) throw new Error(`build-kernel-package: ${name} is in kernel-package.json but not in package.json`);
+    return r;
+};
+const pick = (names) => Object.fromEntries(names.sort().map((n) => [n, range(n)]));
+// The kernel's triangulation is pinned by its tests to earcut's output:
+// earcut 3.2 triangulates differently and six of them fail, one leaving a
+// STEP part's shell open (2026-11-30). A consumer
+// installs whatever the range allows, so the range is one version.
+if (!/^\d+\.\d+\.\d+$/.test(range('earcut'))) {
+    throw new Error(`build-kernel-package: earcut is ${range('earcut')} in package.json; pin it to the version the kernel's tests pass on`);
+}
+const entry = (name) => ({ types: `./types/kernel/${name}.d.ts`, import: `./${name}.js` });
+
+/**
+ * The kernel's license (ADR-132: Apache-2.0, chosen 2026-11-12), not this
+ * repo's own: a host's license may differ.
+ */
+export const KERNEL_LICENSE = 'Apache-2.0';
+/**
+ * The license text and the third-party notices each package ships: the
+ * kernel repository's own files, at its root (a host that
+ * mirrors the kernel keeps them under scripts/kernel/repo/).
+ */
+const SHIPPED_NOTICES = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
+const noticeSource = (name) => {
+    const at = [join(ROOT, 'scripts/kernel/repo', name), join(ROOT, name)].find((f) => existsSync(f));
+    if (!at) throw new Error(`build-kernel-package: no ${name} (scripts/kernel/repo/${name} or ./${name})`);
+    return at;
+};
+const copyNotices = (out) => { for (const name of SHIPPED_NOTICES) copyFileSync(noticeSource(name), join(out, name)); };
+
+/**
+ * What both manifests say about where the package comes from and what it
+ * ships: the built files and declarations, the
+ * license and notices, for Node 20 or later (`globalThis.crypto`). Both stay
+ * `private` until the release step; `publishConfig` is what that step
+ * publishes with.
+ */
+const PUBLISHING = {
+    repository: { type: 'git', url: 'git+https://github.com/commonplace-technologies/kernel.git' },
+    engines: { node: '>=20' },
+    files: ['**/*.js', 'types/**/*.d.ts', 'README.md', ...SHIPPED_NOTICES],
+    publishConfig: { access: 'public', provenance: true },
+};
+const manifest = {
+    name: KERNEL_PACKAGE_NAME,
+    version: root.version,
+    description: 'A modeling kernel for architecture based on paper surfaces: flat, ruled and developable faces that can be cut from sheet and laid flat exactly.',
+    keywords: ['architecture', 'developable surfaces', 'ruled surfaces', 'paper surfaces', 'unfold', 'flat pattern', 'geometry kernel'],
+    private: true,
+    license: KERNEL_LICENSE,
+    ...PUBLISHING,
+    type: 'module',
+    sideEffects: [...effectFiles].sort().map((rel) => `./${rel}`),
+    exports: {
+        // Every name is experimental in 0.1, so there is no second tier to
+        // split off. `.` registers the lazily loaded lanes as it loads, so a
+        // library user never waits; `./core` carries the same names without
+        // registering them, for a host that loads each capability when it is
+        // first needed (docs/kernel/LOADING.md).
+        '.': entry('index'),
+        './core': entry('core'),
+        // For the STEP package only (plan 132 W5): the kernel names it
+        // imports (src/kernel/step-support.ts). Not a supported surface.
+        './step-support': entry('step-support'),
+    },
+    types: './types/kernel/index.d.ts',
+    peerDependencies: pick(packages.filter((p) => PEERS.includes(p))),
+    dependencies: pick(packages.filter((p) => !PEERS.includes(p))),
+};
+writeFileSync(join(OUT, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+copyFileSync(join(ROOT, 'src/kernel/README.md'), join(OUT, 'README.md'));
+copyNotices(OUT);
+console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in dist-kernel/`);
+
+// --- The STEP package (plan 132 step 6b) --------------------------------------
+// It imports the kernel package, never a second copy of the kernel: the
+// library build sends an import of a kernel member to the kernel's
+// `./step-support` entry (plan 132 W5), and the declarations are pointed the
+// same way here.
+const STEP_OUT = join(ROOT, 'dist-kernel-step');
+/** The working name; plan 132 step 8 settles it. */
+export const STEP_PACKAGE_NAME = '@commonplace-technologies/kernel-step';
+
+run(bin('vite'), ['build', '-c', 'vite.kernel-step.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'tsconfig.kernel-step.build.json']);
+
+assertNoEffectOnlyImports(STEP_OUT);
+const walk = walkFiles;
+/** The source file a declaration under `types/` was emitted from, repo-relative. */
+const sourceOf = (rel) => {
+    const stem = `src/${rel.replace(/\.d\.ts$/, '')}`;
+    return [`${stem}.ts`, `${stem}.tsx`].find((f) => existsSync(join(ROOT, f))) ?? `${stem}.ts`;
+};
+const TYPES = join(STEP_OUT, 'types');
+const SPEC = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.[^'"\n]*)\2/g;
+for (const abs of walk(TYPES)) {
+    const rel = relative(TYPES, abs).split(sep).join('/');
+    if (!rel.endsWith('.d.ts')) continue;
+    // tsc emits the kernel files the STEP members import too: those ship in the kernel package.
+    if (!isStepMember(sourceOf(rel))) { rmSync(abs); continue; }
+    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
+        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
+        const source = sourceOf(`${target}.d.ts`);
+        if (!isMember(source) || isStepMember(source)) return whole;
+        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
+    });
+    writeFileSync(abs, text);
+}
+
+const stepManifest = {
+    name: STEP_PACKAGE_NAME,
+    version: root.version,
+    description: 'STEP interop for @commonplace-technologies/kernel: place catalog parts in an architectural model, send parts to fabrication.',
+    private: true,
+    license: KERNEL_LICENSE,
+    ...PUBLISHING,
+    type: 'module',
+    sideEffects: false,
+    exports: { '.': { types: './types/kernel-step/index.d.ts', import: './index.js' } },
+    types: './types/kernel-step/index.d.ts',
+    // The exact kernel version, not a range: the STEP package imports the kernel's `./step-support` names,
+    // which are internal and may change in any release.
+    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(stepPackage.packages.filter((p) => PEERS.includes(p))) },
+    dependencies: pick(stepPackage.packages.filter((p) => !PEERS.includes(p))),
+};
+writeFileSync(join(STEP_OUT, 'package.json'), `${JSON.stringify(stepManifest, null, 2)}\n`);
+copyFileSync(join(ROOT, 'src/kernel-step/README.md'), join(STEP_OUT, 'README.md'));
+copyNotices(STEP_OUT);
+console.log(`build-kernel-package: ${STEP_PACKAGE_NAME}@${stepManifest.version} in dist-kernel-step/`);

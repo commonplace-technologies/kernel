@@ -1,0 +1,93 @@
+{
+  "$comment": "Terms check-public-text.mjs refuses in this repository: generic forms only. A maintainer can add a private list with --terms <file> (same shape) that never lands here. `prose` terms apply to Markdown, comments and string literals. `missingFileAllow` holds patterns of file references that may name a file not in the repository: build outputs, files written at run time, a host's optional files and test fixtures' names. `missingFileSkip` holds files whose content is data. An `allow` entry is cut out of its line before the rest of the line is checked.",
+  "patterns": [
+    {
+      "name": "agent session link",
+      "pattern": "claude\\.ai/code/(?:session_|project/)|Claude-Session:",
+      "flags": "i"
+    },
+    {
+      "name": "cross-repository issue ref",
+      "pattern": "[A-Za-z]#\\d{2,}",
+      "flags": "i"
+    },
+    {
+      "name": "private issue number",
+      "pattern": "^(?!.*#\\d+\\s*=)(?!.*\\(#\\d+\\s*).*(?:^|[\\s(\\['\"`])#(?!0{3}\\b|9{3}\\b|f{3}\\b)\\d{2,5}\\b",
+      "skipFiles": "\\.(stp|step|STEP)$"
+    },
+    {
+      "name": "private issue number",
+      "pattern": "\\b(?:[Ii]ssue|PR)s? #\\d",
+      "skipFiles": "\\.(stp|step|STEP)$"
+    },
+    {
+      "name": "private issue number",
+      "pattern": "\\bissues?-\\d{2,}|\\bIssue\\d{3,}|\\.issue\\d{3,}|\\b(?:PRs?|[Ii]ssues?)\\s+\\d{3,}\\b"
+    },
+    {
+      "name": "relative path to a decision record",
+      "pattern": "(?:\\.\\./)+ADR-\\d"
+    },
+    {
+      "name": "text with something cut out",
+      "pattern": "\\(\\s*,|,\\s*\\)|\\bPRs?\\s+[,)/']|found by\\s*[,)]|\\bby 's\\b|\\bthe an\\b|(?<=[\\s(])'s\\s|\\bof , |;\\s*\\)|\\bafter : |\\b[Tt]he the\\b|\\(see \\)|\\bby ;|\\(issue \\)|\\( items? \\d|\\bPR ;|\\bplan plan\\b|\\bhook hook\\b|\\bthe a host\\b|\\(rule \\d+, issue \\)|\\bfor \\)|\\bsince , |\\bPR  \\(|\\bissue- |^\\s*(?://|\\*)\\s*[:,)]\\s",
+      "prose": true
+    },
+    {
+      "name": "private plan slug",
+      "pattern": "\\b[Pp]lan \\d{3}-[a-z]"
+    },
+    {
+      "name": "person or decision process",
+      "pattern": "\\([Oo]wner[,)]|\\([Oo]wner: |\\b[Oo]wner(?:'s)? (?:Q\\d|card|ruling|choice|report|question)|(?<!ADR-\\d{2,3} )\\b[Rr]ulings? (?:(?:[2-9]|[12]\\d|30)(?![°.]\\d|°)|Q\\d+|R\\d+)\\b|\\bhis ruling\\b",
+      "prose": true
+    },
+    {
+      "name": "private review item",
+      "pattern": "\\b(?:audit|review) P\\d-\\d|\\baudit \\d{4}-\\d\\d-\\d\\d §|\\b(?:RC |kernel )?review \\d{4}-\\d\\d-\\d\\d §|\\b(?:probe|caution) \\d+\\b|\\bkernel review of an earlier change\\b|\\(items? \\d+[a-z]?[,:)]|\\bfuzz finds? \\d|\\breview,? (?:track )?P\\d-\\d|\\breview §\\d|\\breview item \\d|\\blane [A-Z]\\d?\\b|\\bexactness (?:closure|plan) E\\d|\\bplan E\\d|\\bperformance plan item|\\bpaper check \\d|\\blaunch item \\d",
+      "flags": "i"
+    },
+    {
+      "name": "private commit",
+      "pattern": "(?:main @|on main|build SHA|build) `?(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\\d)[0-9a-f]{7,9}\\b",
+      "prose": true
+    },
+    {
+      "name": "private notes",
+      "pattern": "\\bthe project notes\\b",
+      "flags": "i"
+    }
+  ],
+  "hashed": [],
+  "allow": [],
+  "skipFiles": [
+    "^vendor/design-system/fonts/.*\\.woff2$",
+    "^package-lock\\.json$",
+    "^scripts/public-text-terms\\.json$",
+    "^scripts/check-public-text\\.mjs$"
+  ],
+  "missingFileAllow": [
+    "^house/tokens/commonplace\\.css$",
+    "(^|/)KnownLimitations\\.test\\.ts$",
+    "\\.d\\.ts$",
+    "^node_modules/",
+    "^\\./(index|types/.*|chunks/.*)\\.(js|d\\.ts)$",
+    "^dist-kernel/",
+    "generated/kernel-types\\.json$",
+    "^(consumer|entry|testbed-script)\\.m?js$",
+    "^bundled-(vite|esbuild)/",
+    "^(vite\\.config\\.mjs|tsconfig\\.json|sheet\\.json)$",
+    "^lib\\.[\\w.]+\\.d\\.ts$",
+    "^(monaco-editor|three)/",
+    "\\.host\\.json$",
+    "^src/core/half-edge/Example\\.ts$"
+  ],
+  "missingFileSkip": [
+    "^vendor/design-system/fonts/OFL\\.txt$",
+    "\\.(stp|step|STEP)$",
+    "^package-lock\\.json$",
+    "^scripts/public-text-terms\\.json$",
+    "^scripts/check-public-text\\.mjs$"
+  ]
+}

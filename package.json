@@ -1,0 +1,49 @@
+{
+  "name": "commonplace-kernel",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "The Commonplace kernel and its STEP package: sources, tests, build and guides.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "build:kernel": "node scripts/build-kernel-package.mjs",
+    "test:kernel-package": "node scripts/kernel-package-smoke.mjs",
+    "check:kernel-package": "node eslint-rules/kernel-package.mjs && tsc -p tsconfig.kernel.json --noEmit && tsc -p tsconfig.kernel-step.json --noEmit && node scripts/kernel/step-support.mjs && node scripts/kernel/all-parts.mjs",
+    "example:kernel": "tsx --tsconfig tsconfig.app.json examples/kernel/paper-sheet.ts",
+    "example:kernel:step": "tsx --tsconfig tsconfig.app.json examples/kernel/step-cut-push.ts",
+    "testbed:kernel": "vite -c vite.kernel-testbed.config.ts",
+    "build:kernel-testbed": "vite build -c vite.kernel-testbed.config.ts",
+    "docs:api:kernel": "typedoc --options typedoc.kernel.json && node scripts/api-site-assets.mjs docs/api/kernel-reference",
+    "limitations": "node scripts/limitations-index.mjs",
+    "lint": "eslint .",
+    "check:api": "node scripts/kernel/check-api.mjs",
+    "check:docs": "node scripts/limitations-index.mjs --check && node scripts/spelling/us-spelling.mjs --check"
+  },
+  "dependencies": {
+    "earcut": "3.0.2",
+    "three": "^0.181.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/earcut": "^3.0.0",
+    "@types/node": "^24.10.1",
+    "@types/three": "^0.181.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.1",
+    "fast-check": "^4.6.0",
+    "globals": "^16.5.0",
+    "manifold-3d": "^3.4.1",
+    "monaco-editor": "0.58.0",
+    "tsx": "^4.21.0",
+    "typedoc": "^0.28.20",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.4",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  }
+}

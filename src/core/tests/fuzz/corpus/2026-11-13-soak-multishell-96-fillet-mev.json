@@ -1,0 +1,68 @@
+{
+  "description": "fuzz soak multi-shell skeleton run 96 (seed 0xC0FFEE) \u2014 two overlapping cuboids, a fillet on the second, a moved vertex, then makeEdgeVertex from it: the same provisional face-loop splice as the run-402 entry cross-linked three loops (rule 3) and left a curved edge on a ruled face. Same fix.",
+  "discoveredAt": "2026-11-13",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": -0.09999984502792358,
+        "minY": 0.0002602196473162621,
+        "minZ": 0,
+        "extX": 0.5,
+        "extY": 0.5000000596046448,
+        "extZ": 0.5
+      }
+    },
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": 0,
+        "minY": 0,
+        "minZ": 0,
+        "extX": 0.9959955215454102,
+        "extY": 0.5,
+        "extZ": 0.9959955215454102
+      }
+    },
+    {
+      "opName": "filletSolidEdge",
+      "args": {
+        "edgeIdx": 375,
+        "radiusFrac": 0.10040216147899628
+      }
+    },
+    {
+      "opName": "moveVertex",
+      "args": {
+        "vertexIdx": 228,
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 840,
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 4,
+    "opName": "makeEdgeVertex",
+    "errorMatch": "in loop has face="
+  }
+}

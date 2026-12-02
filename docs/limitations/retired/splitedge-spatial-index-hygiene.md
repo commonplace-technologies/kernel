@@ -1,0 +1,3 @@
+# `splitEdge` spatial-index hygiene
+
+**`splitEdge` spatial-index hygiene** — *retired 2026-05-27 per ~10-LOC mitigation in `HalfEdgeMesh.splitEdge`*. Post-fix `splitEdge` calls `spatialIndex.update` for the surviving `edge` / `twin` (whose endpoints shortened from A↔B to A↔M and B↔M) and `spatialIndex.insert` for the freshly-minted `newEdge` (M→B) and `newTwin` (M→A). Surfaced by a review of killVertex. Regression: `src/core/half-edge/limitations/splitedge-spatial-index-hygiene.test.ts > "regression: splitEdge leaves spatial index stale — CLOSED 2026-05-27"` — assertion previously sat as `it.fails`, now `it` and passing. Audit notes: `KillVertex.spatialIndex.audit.test.ts`.

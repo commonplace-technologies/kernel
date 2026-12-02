@@ -1,0 +1,130 @@
+/**
+ * docs/kernel/BUILD_A_MODELER.md, run: every step the guide shows, through
+ * the kernel package's own entry (`src/kernel/index.ts`), in the order the
+ * guide shows them. A change that breaks the guide's code breaks this.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+    HalfEdgeMesh, draw, erase, kernelQuery, kernelTessellation, loadKernel, loadMesh, meshVerbContext, offset, planTransform, saveMesh,
+    transformEntities, validate,
+} from '../../kernel/index';
+import { Matrix4 } from 'three';
+
+describe('docs/kernel/BUILD_A_MODELER.md', () => {
+    it('draws, displays, picks, edits, undoes, saves and loads', async () => {
+        // 1. Load once, then make a model and its history.
+        await loadKernel();
+        const mesh = new HalfEdgeMesh();
+        const ctx = meshVerbContext(mesh);
+
+        // 2. Run a verb.
+        const box = await draw.cuboid(ctx, {
+            base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+            height: 2.5,
+        });
+        expect(box.ok).toBe(true);
+        expect(box.created.faces).toHaveLength(6);
+
+        // 3. Display: triangles per face, polylines per edge, each with its id.
+        const tess = kernelTessellation(mesh);
+        const frame = tess.frame({ curvature: false, faceDebug: false });
+        expect(frame.faces).toHaveLength(6);
+        expect(frame.edges).toHaveLength(12);
+        for (const f of frame.faces) expect(f.positions.length).toBe(f.triangleVertexCount * 3);
+        // A second frame with nothing changed re-emits nothing.
+        expect(tess.frame({ curvature: false, faceDebug: false }).reemittedFaces).toHaveLength(0);
+
+        // 4. Pick: a ray from the eye, in the model's frame.
+        const q = kernelQuery(mesh);
+        const hit = q.pickFace([1, 1, 10], [0, 0, -1])!;
+        expect(hit.point[2]).toBeCloseTo(2.5, 9);
+        const roof = q.face(hit.faceId)!;
+        expect(roof.flat).toBe(true);
+        expect(roof.area).toBeCloseTo(12, 9);
+        expect(q.neighborsOfFace(hit.faceId)).toHaveLength(4);
+
+        // 5. Edit what was picked: push the roof up half a unit.
+        const unpushed = JSON.stringify(saveMesh(mesh));
+        const pushed = await offset(ctx, { mode: 'push', faceIds: [hit.faceId], distance: 0.5 });
+        expect(pushed.ok).toBe(true);
+        expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(3, 9);
+        // The pushed face keeps its id; what the push removed is listed.
+        expect(q.pickFace([1, 1, 10], [0, 0, -1])!.faceId).toBe(hit.faceId);
+        expect(pushed.removed.faces).not.toContain(hit.faceId);
+        // The next frame re-emits only what the push changed.
+        const after = tess.frame({ curvature: false, faceDebug: false });
+        expect(after.reemittedFaces.length).toBeGreaterThan(0);
+        expect(after.reemittedFaces.length).toBeLessThan(after.faces.length);
+
+        // 6. A refusal changes nothing.
+        const before = JSON.stringify(saveMesh(mesh));
+        const refused = await offset(ctx, { mode: 'push', faceIds: ['no-such-face'], distance: 1 });
+        expect(refused.ok).toBe(false);
+        expect(typeof refused.error?.code).toBe('string');
+        expect(JSON.stringify(saveMesh(mesh))).toBe(before);
+
+        // 7. Undo and redo, one verb a step.
+        expect(ctx.commandManager.undo()).toBe(true);
+        expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(2.5, 9);
+        // Exactly as before the step, ids included.
+        expect(JSON.stringify(saveMesh(mesh))).toBe(unpushed);
+        expect(ctx.commandManager.canRedo()).toBe(true);
+        expect(ctx.commandManager.redo()).toBe(true);
+        expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(3, 9);
+
+        // 8. Save and load: the ids a host holds survive.
+        const text = JSON.stringify(saveMesh(mesh));
+        const loaded = loadMesh(JSON.parse(text));
+        if (!loaded.ok) throw new Error(loaded.error.message);
+        expect(kernelQuery(loaded.mesh).face(hit.faceId)).not.toBeNull();
+        expect(validate(loaded.mesh, { expectClosed: true }).ok).toBe(true);
+    });
+
+    it('drags what was picked: a plan every pointer move, one step on release (step 5, TRANSFORM.md)', async () => {
+        await loadKernel();
+        const mesh = new HalfEdgeMesh();
+        const ctx = meshVerbContext(mesh);
+        await draw.cuboid(ctx, {
+            base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+            height: 2.5,
+        });
+        const q = kernelQuery(mesh);
+        const hit = q.pickFace([1, 1, 10], [0, 0, -1])!;
+        const start = JSON.stringify(saveMesh(mesh));
+
+        const drag = { ids: [hit.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
+        const plan = planTransform(mesh, drag);
+        if (!('preview' in plan)) throw new Error(plan.message);
+        expect(JSON.stringify(saveMesh(mesh))).toBe(start);
+        const preview = kernelTessellation(plan.preview)!.frame({ curvature: false, faceDebug: false });
+        expect(preview.faces).toHaveLength(6);
+        expect(kernelQuery(plan.preview)!.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(2.75, 9);
+
+        const done = await transformEntities(ctx, drag);
+        expect(done.ok).toBe(true);
+        expect(done.removed).toEqual(plan.removed);
+        expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(2.75, 9);
+        expect(q.pickFace([1, 1, 10], [0, 0, -1])!.faceId).toBe(hit.faceId);
+        expect(validate(mesh, { expectClosed: true }).ok).toBe(true);
+        expect(ctx.commandManager.undo()).toBe(true);
+        expect(JSON.stringify(saveMesh(mesh))).toBe(start);
+    });
+
+    it('erases what was picked: one undo step, naming what it removed (step 5, ERASE.md)', async () => {
+        const mesh = new HalfEdgeMesh();
+        const ctx = meshVerbContext(mesh);
+        await draw.cuboid(ctx, {
+            base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+            height: 2.5,
+        });
+        const hit = kernelQuery(mesh)!.pickFace([1, 1, 10], [0, 0, -1])!;
+        const start = JSON.stringify(saveMesh(mesh));
+
+        const erased = await erase(ctx, { ids: [hit.faceId] });
+        expect(erased.ok).toBe(true);
+        expect(erased.removed.faces).toEqual([hit.faceId]);
+        expect(mesh.faces.size).toBe(5);
+        expect(ctx.commandManager.undo()).toBe(true);
+        expect(JSON.stringify(saveMesh(mesh))).toBe(start);
+    });
+});

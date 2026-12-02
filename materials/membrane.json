@@ -1,0 +1,41 @@
+{
+  "library": "Commonplace starter materials: membrane",
+  "units": "metres; strains and angles are plain fractions and radians",
+  "note": "Planning values only, typical of each fabric class (after the TensiNet European Design Guide for Tensile Surface Structures, 2004): compensation in particular varies with the fabric batch and the prestress, and is set from the fabricator's biaxial test of the roll actually used. A membrane takes no compression, so its compression limits are 0.",
+  "materials": [
+    {
+      "id": "pvc-pes-type-2",
+      "name": "PVC-coated polyester, Type II, 2.5 m roll",
+      "direction": "warp",
+      "stretch": {
+        "along": { "tension": 0.04, "compression": 0 },
+        "across": { "tension": 0.04, "compression": 0 }
+      },
+      "compensation": { "along": 0.01, "across": 0.02, "decompensateFixedEdges": true },
+      "seams": [
+        { "type": "welded", "allowance": 0.04 }
+      ],
+      "stock": { "form": "roll", "width": 2.5 },
+      "thickness": 0.00075,
+      "kerf": 0,
+      "source": "Typical planning values for PVC/PES Type II (TensiNet Design Guide, 2004); compensation from the roll's biaxial test replaces them"
+    },
+    {
+      "id": "ptfe-glass",
+      "name": "PTFE-coated glass fibre, 3.0 m roll",
+      "direction": "warp",
+      "stretch": {
+        "along": { "tension": 0.015, "compression": 0 },
+        "across": { "tension": 0.015, "compression": 0 }
+      },
+      "compensation": { "along": 0.003, "across": 0.01, "decompensateFixedEdges": true },
+      "seams": [
+        { "type": "welded", "allowance": 0.075 }
+      ],
+      "stock": { "form": "roll", "width": 3.0 },
+      "thickness": 0.0008,
+      "kerf": 0,
+      "source": "Typical planning values for PTFE/glass (TensiNet Design Guide, 2004); compensation from the roll's biaxial test replaces them"
+    }
+  ]
+}

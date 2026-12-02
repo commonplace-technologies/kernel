@@ -1,0 +1,5 @@
+# Command manager full-state snapshots.
+
+**Command manager full-state snapshots.** `SnapshotCommand` captured the entire mesh via `toJSON()` on every undoable op and kept it on the undo stack. Empirical scaling: ~120 B per free vertex, strictly O(n) in vertex count, so a 50-deep stack held 50 copies of the model. Mitigation path was "delta-style commands per-op".
+
+**Retired 2026-10-16** by the delta history: a `SnapshotCommand` under the top of either stack keeps only its `MeshDelta` (the entities the gesture added, removed or changed), and undo / redo replay it. History now costs what each gesture changed, plus the two entries on top of the stacks. Each step still takes one `toJSON()` (a snapshot cache saves the other), so the per-step *time* is unchanged; the serialization-cost tests of the old known-limitations suite keep measuring it. Closing regression: the old known-limitations suite's "the command manager full-state snapshot memory scales linearly" > "a settled history entry holds what the gesture changed, not the model (retired 2026-10-16)", and a host test.

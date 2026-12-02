@@ -1,0 +1,407 @@
+/**
+ * Circle and Ellipse as core verbs: an exact circle
+ * or ellipse drawn into the mesh as one undo step, then
+ * imprinted where it crosses other geometry (ADR-108 D8), as the Circle
+ * tool commits it.
+ *
+ * - **On a planar face** (`hostFaceId`) the circle takes the face's plane
+ *   and imprints on it (`commitCircle`: a one-edge island when it touches
+ *   nothing, else three arcs through `sketchDrawCurve`); so does the
+ *   ellipse (`commitEllipse`).
+ * - **On a curved wall** (a rail-pair face, or a `host-patch` on one) the
+ *   circle is the exact on-surface circle of developed radius `radius`
+ *   (ADR-026 4c-6, `CircleCurvedHost.ts`); the imprint's own refusal is
+ *   the verb's. An ellipse on a curved wall is refused (slice 6 is not
+ *   built).
+ * - **Without a host** it is a loose parametric monogon in the plane
+ *   square to `normal`, unless it meets geometry there (`commitCircle`).
+ *
+ * The `*Step` functions are the synchronous commits the Circle tool runs
+ * from its pointer handlers; the verbs run the same steps.
+ * @internal
+ */
+import { markPresence } from '../half-edge/PresenceMark';
+import { Vector3 } from 'three';
+import { z } from 'zod';
+import { SnapshotCommand } from '../commands/MeshCommands';
+import type { CommandExecutor } from '../commands/Command';
+import type { CurvedCircleHost } from '../controller/CircleCurvedHost';
+import { commitCircle } from '../controller/DrawCommit';
+import type { EllipseCurve } from '../half-edge/EdgeCurve';
+import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { offsetFaceNormal } from '../half-edge/OffsetPlan';
+import { activeAuthoringCamera, makeTracedLineage, stampTracedTopology } from '../half-edge/TracedTopologyStamp';
+import type { EntityLineage } from '../lineage';
+import { normalizeConic } from '../math/EllipseMath';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { kernelPart } from '../kernelPart';
+import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
+import { CIRCLE_CODES, ELLIPSE_CODES } from './verbCodes';
+import { CIRCLE_MIN_RADIUS_LINEAR, VERB_OPERAND_REL, VERB_PARALLEL_SIN, ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
+import { toleranceContext } from '../ToleranceContext';
+import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
+
+type CurvedCircleModule = typeof import('../controller/CircleCurvedHost');
+type EllipseDrawModule = typeof import('../half-edge/EllipseDraw');
+
+let curvedModule: CurvedCircleModule | null = null;
+let ellipseModule: EllipseDrawModule | null = null;
+
+const loadCurvedCircle = kernelPart('circle-curved-host', 
+    () => import('../controller/CircleCurvedHost').then((m) => { curvedModule = m; return m; }),
+);
+const loadEllipse = kernelPart('ellipse-draw', 
+    () => import('../half-edge/EllipseDraw').then((m) => { ellipseModule = m; return m; }),
+);
+
+/**
+ * The smallest radius / semi-axis the Circle tool and `tool.circle` /
+ * `tool.ellipse` commit: {@link CIRCLE_MIN_RADIUS_LINEAR} × the model's
+ * weld (0.001 while no model size has set the weld). `radius`, the one
+ * being checked, is the operand: with no weld set the weld is read off
+ * it (operand first, decision 2026-11-11), so only a zero is refused.
+ * @internal
+ */
+export function circleMinRadius(radius = 0): number {
+    return toleranceContext.withOperand(2 * radius, () => toleranceContext.linearTimes(CIRCLE_MIN_RADIUS_LINEAR));
+}
+
+/**
+ * What one circle or ellipse step committed.
+ * @internal
+ */
+export interface CircleStepResult {
+    command: SnapshotCommand;
+    committed: boolean;
+    /** The half-edges drawn (for the verb's answer). */
+    produced: HalfEdge[];
+}
+
+/**
+ * Commit a circle (mesh frame) as one `SnapshotCommand` named
+ * `Create circle`: on the planar `host` it imprints, else a loose monogon
+ * (`commitCircle`). Lineage is stamped inside the command. The caller
+ * runs the imprint on commit.
+ * @internal
+ */
+export function drawCircleStep(
+    commandManager: CommandExecutor,
+    mesh: HalfEdgeMesh,
+    circle: { host: Face | null; center: Vector3; radius: number; normal: Vector3 },
+    lineage: EntityLineage,
+): CircleStepResult {
+    let produced: HalfEdge[] = [];
+    const command = new SnapshotCommand(mesh, () => {
+        const preFaceIds = markPresence(mesh, 'faces');
+        try {
+            // `segments` (the tool's) only affects the preview, not the
+            // committed geometry. The circle is the operand (its diameter).
+            produced = toleranceContext.withOperand(2 * circle.radius,
+                () => commitCircle(mesh, circle.host, circle.center, circle.radius, circle.normal));
+            stampTracedTopology(mesh, produced, preFaceIds, lineage);
+        } finally {
+            preFaceIds.release();
+        }
+    }, 'Create circle');
+    const committed = commandManager.execute(command);
+    return { command, committed, produced };
+}
+
+/**
+ * Commit the on-surface circle of developed radius `radius` on a curved
+ * wall (ADR-026 §4c.9 step 4) as one `SnapshotCommand` named
+ * `Create circle`. The caller has checked the radius
+ * (`checkCurvedCircle`); a refusal the imprint throws all the same rolls
+ * the command back.
+ * @internal
+ */
+export function drawCurvedCircleStep(
+    commandManager: CommandExecutor,
+    mesh: HalfEdgeMesh,
+    mod: CurvedCircleModule,
+    host: CurvedCircleHost,
+    radius: number,
+    lineage: EntityLineage,
+): CircleStepResult {
+    let produced: HalfEdge[] = [];
+    const command = new SnapshotCommand(mesh, () => {
+        const preFaceIds = markPresence(mesh, 'faces');
+        try {
+            produced = mod.imprintCurvedCircle(mesh, host, radius);
+            stampTracedTopology(mesh, produced, preFaceIds, lineage);
+        } finally {
+            preFaceIds.release();
+        }
+    }, 'Create circle');
+    const committed = commandManager.execute(command);
+    return { command, committed, produced };
+}
+
+/**
+ * Commit a whole ellipse (mesh frame, not round) as one `SnapshotCommand`
+ * named `Create ellipse`: on `host` when it is still a face of the mesh,
+ * else a loose monogon (`commitEllipse`).
+ * @internal
+ */
+export function drawEllipseStep(
+    commandManager: CommandExecutor,
+    mesh: HalfEdgeMesh,
+    mod: EllipseDrawModule,
+    host: Face | null,
+    curve: EllipseCurve,
+    lineage: EntityLineage,
+): CircleStepResult {
+    let produced: HalfEdge[] = [];
+    const command = new SnapshotCommand(mesh, () => {
+        const preFaceIds = markPresence(mesh, 'faces');
+        try {
+            const extent = 2 * Math.max(curve.axisU.length(), curve.axisV.length());
+            produced = toleranceContext.withOperand(extent,
+                () => mod.commitEllipse(mesh, host && mesh.faces.get(host.id) === host ? host : null, curve));
+            stampTracedTopology(mesh, produced, preFaceIds, lineage);
+        } finally {
+            preFaceIds.release();
+        }
+    }, 'Create ellipse');
+    const committed = commandManager.execute(command);
+    return { command, committed, produced };
+}
+
+const point = z.tuple([z.number(), z.number(), z.number()]);
+const vector = z.tuple([z.number(), z.number(), z.number()]);
+
+const hostFaceId = z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+        "A face of the mesh to draw on. A planar face: the shape takes its plane and imprints "
+        + '(`center` must lie in it). A curved wall (a rail-pair face or a patch on one): an exact on-surface '
+        + 'circle (Circle only). Omitted: a loose shape in the plane square to `normal`.',
+    );
+
+const normal = vector
+    .optional()
+    .describe(
+        "The plane's normal, a vector in the mesh's local frame (need not be unit length). Default +Z; "
+        + "on a planar host face, the face's own normal (a `normal` given must be parallel to it); ignored on a curved wall.",
+    );
+
+/**
+ * The operands of {@link drawCircle} (`tool.circle`).
+ * @internal
+ */
+export const drawCircleParams = z.object({
+    center: point.describe(
+        "The center, as [x, y, z] in the mesh's local frame. On a curved wall, a point on the wall.",
+    ),
+    radius: z
+        .number()
+        .describe('The radius (at least 1000 × the weld: 0.001 in an empty model). On a curved wall, measured on the surface (the developed radius).'),
+    normal,
+    hostFaceId,
+});
+
+/** @internal */
+export type DrawCircleParams = z.infer<typeof drawCircleParams>;
+
+/**
+ * The operands of {@link drawEllipse} (`tool.ellipse`).
+ * @internal
+ */
+export const drawEllipseParams = z.object({
+    center: point.describe("The center, as [x, y, z] in the mesh's local frame."),
+    axis: vector.describe(
+        "The first semi-axis, a vector from the center in the mesh's local frame; its part in the "
+        + "ellipse's plane is used (length at least 1000 × the weld: 0.001 in an empty model).",
+    ),
+    secondRadius: z
+        .number()
+        .describe('The second semi-axis length (at least 1000 × the weld: 0.001 in an empty model), square to `axis` in the plane. Equal to `axis` makes a circle.'),
+    normal,
+    hostFaceId: hostFaceId.describe(
+        "A planar face of the mesh to draw on: the ellipse takes its plane and imprints (`center` "
+        + 'must lie in it). A curved wall is refused. Omitted: a loose ellipse in the plane square to `normal`.',
+    ),
+});
+
+/** @internal */
+export type DrawEllipseParams = z.infer<typeof drawEllipseParams>;
+
+/**
+ * What a Circle or Ellipse verb drew.
+ * @internal
+ */
+export interface DrawCircleValue {
+    /** What was drawn: an ellipse with equal semi-axes is a circle. */
+    shape: 'circle' | 'ellipse';
+    /** The half-edges drawn. */
+    edgeIds: string[];
+    /** Drawn on a curved wall (an on-surface circle). */
+    onCurvedWall: boolean;
+}
+
+const vec = (t: readonly [number, number, number]) => new Vector3(t[0], t[1], t[2]);
+
+function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
+    try { return activeMesh(ctx); } catch { return undefined; }
+}
+
+/** Where a shape is drawn: a planar host and its plane, or a curved wall. */
+type Placement =
+    | { kind: 'plane'; host: Face | null; normal: Vector3 }
+    | { kind: 'curved'; face: Face };
+
+/** Resolve `hostFaceId` / `normal` / `center` into where the shape goes. */
+function placement(
+    mesh: HalfEdgeMesh,
+    center: Vector3,
+    params: { hostFaceId?: string; normal?: readonly [number, number, number] },
+): Placement {
+    const given = params.normal ? vec(params.normal) : null;
+    if (given && given.length() < ZERO_VECTOR_LENGTH) throw new VerbOperandError('The normal has no length.', 'zero-normal');
+    if (params.hostFaceId === undefined) return { kind: 'plane', host: null, normal: (given ?? new Vector3(0, 0, 1)).normalize() };
+    const face = mesh.faces.get(params.hostFaceId);
+    if (!face) throw new VerbOperandError(`There is no face ${params.hostFaceId} in the mesh.`, 'unknown-face');
+    if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) return { kind: 'curved', face };
+    const n = offsetFaceNormal(mesh, face);
+    if (n.lengthSq() < ZERO_NORMAL_LENGTH_SQ) throw new VerbOperandError('That face has no plane to draw in.', 'degenerate-face');
+    n.normalize();
+    if (given && given.clone().normalize().cross(n).length() > VERB_PARALLEL_SIN) {
+        throw new VerbOperandError("The normal is not the host face's normal.", 'normal-off-host');
+    }
+    const anchor = mesh.getFaceVertices(face, 'outer')[0]?.position;
+    const tol = VERB_OPERAND_REL * Math.max(1, center.length(), anchor?.length() ?? 0);
+    if (!anchor || Math.abs(center.clone().sub(anchor).dot(n)) > tol) {
+        throw new VerbOperandError("The center is not in the host face's plane.", 'center-off-host');
+    }
+    return { kind: 'plane', host: face, normal: n };
+}
+
+/**
+ * Draw a circle, as one undo step named `Create circle`. Refusals:
+ * `radius-too-small`, `zero-normal`, `unknown-face`, `degenerate-face`,
+ * `normal-off-host`, `center-off-host`, `unsupported-host`, and on a
+ * curved wall the imprint's own reason (`exits-host-face`,
+ * `host-kind-unsupported`, …).
+ * @internal
+ */
+export function drawCircle(ctx: MeshVerbContext, params: DrawCircleParams, run?: VerbRunOptions): VerbOutcome<DrawCircleValue, typeof CIRCLE_CODES> {
+    return runVerb(ctx, {
+        name: 'Create circle',
+        codes: CIRCLE_CODES,
+        load: [loadCurvedCircle],
+        mesh: editedMesh(ctx),
+        imprint: { kind: 'drawn' },
+        check: () => {
+            const mesh = activeMesh(ctx);
+            const minRadius = circleMinRadius(params.radius);
+            if (!(params.radius >= minRadius)) {
+                throw new VerbOperandError(`The radius must be at least ${minRadius}.`, 'radius-too-small');
+            }
+            const center = vec(params.center);
+            const where = placement(mesh, center, params);
+            if (where.kind === 'plane') return { mesh, center, where, curved: null };
+            const mod = curvedModule;
+            if (!mod) throw new Error('The curved-wall circle did not load.');
+            if (!mod.isCurvedCircleCandidate(where.face)) {
+                throw new VerbOperandError('A circle cannot be drawn on that curved face.', 'unsupported-host');
+            }
+            const resolved = mod.resolveCurvedCenter(mesh, where.face, center, center);
+            if (!resolved) throw new VerbOperandError('A circle cannot be drawn on that curved face.', 'unsupported-host');
+            if (!resolved.ok) throw new VerbOperandError(resolved.refusal.message, resolved.refusal.reason);
+            const refusal = mod.checkCurvedCircle(mesh, resolved.host, params.radius);
+            if (refusal) throw new VerbOperandError(refusal.message, refusal.reason);
+            return { mesh, center, where, curved: { mod, host: resolved.host } };
+        },
+        body: (_notify, { mesh, center, where, curved }) => {
+            const lineage = makeTracedLineage(activeAuthoringCamera(ctx.sceneGraph), []);
+            if (where.kind === 'plane') {
+                const step = drawCircleStep(ctx.commandManager, mesh, {
+                    host: where.host, center, radius: params.radius, normal: where.normal,
+                }, lineage);
+                const value: DrawCircleValue = { shape: 'circle', edgeIds: step.produced.map((h) => h.id), onCurvedWall: false };
+                return { committed: step.committed, value };
+            }
+            if (!curved) throw new Error('The curved-wall circle was not checked.');
+            const step = drawCurvedCircleStep(ctx.commandManager, mesh, curved.mod, curved.host, params.radius, lineage);
+            const value: DrawCircleValue = { shape: 'circle', edgeIds: step.produced.map((h) => h.id), onCurvedWall: true };
+            return { committed: step.committed, value };
+        },
+    }, run);
+}
+
+/** The ellipse a {@link drawEllipse} call names, or the operand error it raises. */
+function planEllipse(
+    mesh: HalfEdgeMesh,
+    params: DrawEllipseParams,
+): { host: Face | null; curve: ReturnType<typeof normalizeConic>; center: Vector3; normal: Vector3 } {
+    const center = vec(params.center);
+    const where = placement(mesh, center, params);
+    if (where.kind === 'curved') {
+        throw new VerbOperandError(
+            'An ellipse cannot be drawn on a curved wall yet. Draw a circle there, or the ellipse on a flat face.',
+            'ellipse-on-curved-wall',
+        );
+    }
+    const n = where.normal;
+    const a = vec(params.axis);
+    const U = a.addScaledVector(n, -a.dot(n));
+    const minRadius = circleMinRadius(Math.max(U.length(), params.secondRadius));
+    if (!(U.length() >= minRadius)) {
+        throw new VerbOperandError(`The first semi-axis must be at least ${minRadius} long in the ellipse's plane.`, 'radius-too-small');
+    }
+    if (!(params.secondRadius >= minRadius)) {
+        throw new VerbOperandError(`The second semi-axis must be at least ${minRadius}.`, 'radius-too-small');
+    }
+    const V = new Vector3().crossVectors(n, U).normalize().multiplyScalar(params.secondRadius);
+    // ADR-107 D5: a round ellipse is the circle it is.
+    const curve = normalizeConic({
+        type: 'ellipse', center: center.clone(), axisU: U, axisV: V, startAngle: 0, sweepAngle: Math.PI * 2,
+    } satisfies EllipseCurve);
+    return { host: where.host, curve, center, normal: n };
+}
+
+/**
+ * Draw an ellipse, as one undo step named `Create ellipse` (`Create
+ * circle` when its semi-axes are equal: it is that circle, ADR-107 D5).
+ * Refusals: `radius-too-small`, `ellipse-on-curved-wall`, and those of
+ * {@link drawCircle}'s placement.
+ * @internal
+ */
+export function drawEllipse(ctx: MeshVerbContext, params: DrawEllipseParams, run?: VerbRunOptions): VerbOutcome<DrawCircleValue, typeof ELLIPSE_CODES> {
+    // Planned before the run, so a round one runs under the circle's name
+    // (the imprint's undo entry takes it). An operand error is raised in
+    // the body, where the runner reports it.
+    let plan: ReturnType<typeof planEllipse> | null = null;
+    let planError: unknown = null;
+    try { plan = planEllipse(activeMesh(ctx), params); } catch (e) { planError = e; }
+    const round = plan?.curve.type === 'arc';
+    return runVerb(ctx, {
+        name: round ? 'Create circle' : 'Create ellipse',
+        codes: ELLIPSE_CODES,
+        load: [loadEllipse],
+        mesh: editedMesh(ctx),
+        imprint: { kind: 'drawn' },
+        check: () => {
+            if (!plan) throw planError;
+            return { plan, mesh: activeMesh(ctx) };
+        },
+        body: (_notify, { plan, mesh }) => {
+            const lineage = makeTracedLineage(activeAuthoringCamera(ctx.sceneGraph), []);
+            const curve = plan.curve;
+            if (curve.type === 'arc') {
+                const step = drawCircleStep(ctx.commandManager, mesh, {
+                    host: plan.host, center: plan.center, radius: curve.radius, normal: plan.normal,
+                }, lineage);
+                const value: DrawCircleValue = { shape: 'circle', edgeIds: step.produced.map((h) => h.id), onCurvedWall: false };
+                return { committed: step.committed, value };
+            }
+            const mod = ellipseModule;
+            if (!mod) throw new Error('The ellipse commit did not load.');
+            const step = drawEllipseStep(ctx.commandManager, mesh, mod, plan.host, curve, lineage);
+            const value: DrawCircleValue = { shape: 'ellipse', edgeIds: step.produced.map((h) => h.id), onCurvedWall: false };
+            return { committed: step.committed, value };
+        },
+    }, run);
+}

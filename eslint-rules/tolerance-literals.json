@@ -1,0 +1,14 @@
+{
+  "$comment": "The tolerance-literal ratchet (eslint-rules/tolerance-literals.mjs says what it is for). SHRINK-ONLY: each file may hold at most its count of tolerance literals; a file not listed may hold none. Regenerate after removing literals: node eslint-rules/tolerance-literals.mjs --write. Never raise a count to admit a new literal: name it in src/core/math/tolerances/ (a basis quantum, or a constant whose JSDoc states its basis) or in TOLERANCES instead. `homes` counts, the same way and shrink-only, the values in the tolerance homes not stated against the basis (literals outside basis.ts): state a new value as decades(QUANTUM, k) or a product of basis names. A host repository lists its own files separately.",
+  "total": 3,
+  "files": {
+    "src/core/half-edge/CurvedSurfaceBuilders.ts": 1,
+    "src/core/io/step/StepExporter.ts": 2
+  },
+  "homes": {
+    "src/core/math/tolerances/halfEdge.ts": 2,
+    "src/core/math/tolerances/io.ts": 13,
+    "src/core/math/tolerances/other.ts": 3,
+    "src/core/math/tolerances/scene.ts": 3
+  }
+}

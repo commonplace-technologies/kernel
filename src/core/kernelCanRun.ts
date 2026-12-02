@@ -1,0 +1,256 @@
+/**
+ * The refusal codes of the kernel's verbs by name, and `canRun`
+ * (contract in `docs/kernel/REFUSALS.md`). Split out
+ * of `kernelApi.ts`, which re-exports the public names; the per-verb lists
+ * themselves are in `verbs/verbCodes.ts`.
+ * @internal
+ */
+import type { OffsetOperands } from './kernelApi';
+import { drawArc, drawCenterRadiusArc, drawCenterRadiusArcParams, drawTwoPointArc, type DrawCenterRadiusArcInput } from './verbs/arcVerb';
+import { intersect as intersectImpl, move as moveImpl, subtract as subtractImpl, unite as uniteImpl } from './verbs/combineVerb';
+import { bicubicPatch, type BicubicPatchParams } from './verbs/bicubicPatchVerb';
+import { drawCircle, drawEllipse } from './verbs/circleVerb';
+import { cuboid } from './verbs/cuboidVerb';
+import { drawCurve } from './verbs/curveVerb';
+import { makeDevelopable, tangentDevelopable, type MakeDevelopableParams, type TangentDevelopableParams } from './verbs/developableVerb';
+import { filletCornerVerb, type FilletCornerCheckParams } from './verbs/filletCornerVerb';
+import { filletSolidEdgeVerb, type FilletSolidEdgeCheckParams } from './verbs/filletSolidEdgeVerb';
+import {
+    foldUpNet as foldUpNetImpl, foldUpNetParams, layOutNet as layOutNetImpl, layOutNetParams,
+    type FoldUpNetParams as FoldUpNetParamsImpl, type FoldUpNetValue as FoldUpNetValueImpl,
+    type LayOutNetParams as LayOutNetParamsImpl, type LayOutNetValue as LayOutNetValueImpl,
+} from './verbs/netVerb';
+import { fold as foldImpl, foldParams, markCrease as markCreaseImpl, markCreaseParams, type FoldParams as FoldParamsImpl, type FoldValue as FoldValueImpl, type MarkCreaseParams as MarkCreaseParamsImpl } from './verbs/foldVerb';
+import { foldCurvedCrease as foldCurvedCreaseImpl, foldCurvedCreaseParams, type FoldCurvedCreaseParams as FoldCurvedCreaseParamsImpl, type FoldCurvedCreaseValue as FoldCurvedCreaseValueImpl } from './verbs/curvedFoldVerb';
+import { flipGrain, propagateGrain, rationalizeGrain, type FlipGrainParams, type PropagateGrainParams, type RationalizeGrainParams } from './verbs/grainVerb';
+import { imprintIntersections } from './verbs/imprintIntersectionsVerb';
+import { drawPolyline } from './verbs/lineVerb';
+import { eraseEntities, eraseEntitiesParams, type EraseParams, type EraseValue } from './verbs/eraseEntitiesVerb';
+import { loft as loftImpl } from './verbs/loftVerb';
+import { offsetCheckParams, offsetVerb, type OffsetOutcome } from './verbs/offsetVerb';
+import { toMatrix4, type Mat4Like } from './math/Vec3Like';
+import { mergeTriangles } from './verbs/mergeTrianglesVerb';
+import { patchFill, type PatchFillParams } from './verbs/patchFillVerb';
+import { pathSweep } from './verbs/pathSweepVerb';
+import { plotPoints } from './verbs/pointVerb';
+import { drawRectangle } from './verbs/rectangleVerb';
+import { revolveVerb } from './verbs/revolveVerb';
+import { TRANSFORM_REFUSAL_CODES, transformEntities as transformEntitiesImpl, type TransformParams } from './verbs/transformEntitiesVerb';
+import { skin as skinImpl } from './verbs/skinVerb';
+import {
+    GENERAL_REFUSALS,
+    type GeneralRefusalCode,
+    type MeshVerbContext as MeshVerbContextImpl,
+    type VerbResult as VerbResultImpl,
+    type VerbRunOptions,
+} from './verbs/VerbCore';
+import {
+    ARC_CODES, CIRCLE_CODES, COMBINE_CODES, CUBOID_CODES, CURVE_CODES, DEVELOP_CODES, ELLIPSE_CODES, FILLET_CODES,
+    FOLD_CODES, FOLD_CURVED_CREASE_CODES, FOLD_UP_NET_CODES, GRAIN_CODES, IMPRINT_CODES, LAY_OUT_NET_CODES, LINE_CODES, LOFT_CODES, MARK_CREASE_CODES,
+    ERASE_CODES, MERGE_CODES, MOVE_CODES, OFFSET_CODES, PATCH_CODES, POINT_CODES, RECTANGLE_CODES, REVOLVE_CODES, SKIN_CODES, SWEEP_CODES,
+} from './verbs/verbCodes';
+
+// --- Verbs -------------------------------------------------------------------
+
+/** A verb as the package gives it: `(ctx, params)`, the runner's options kept inside. */
+
+/**
+ * The refusal for operands that do not parse, the mesh untouched.
+ * @internal
+ */
+export function invalidOperands<T>(issues: readonly { message: string }[]): Promise<VerbResultImpl<T, GeneralRefusalCode>> {
+    const none = () => ({ vertices: [], halfEdges: [], faces: [] });
+    const message = issues.map((i) => i.message).join(' ');
+    return Promise.resolve({ ok: false, error: { code: 'invalid-operands', message }, notices: [], created: none(), removed: none() });
+}
+
+/** Each verb's own refusal codes, by the name {@link canRun} takes. */
+const VERB_CODES = {
+    'draw.line': LINE_CODES,
+    'draw.rectangle': RECTANGLE_CODES,
+    'draw.points': POINT_CODES,
+    'draw.circle': CIRCLE_CODES,
+    'draw.ellipse': ELLIPSE_CODES,
+    'draw.arc': ARC_CODES,
+    'draw.arcTwoPoint': ARC_CODES,
+    'draw.arcCenterRadius': ARC_CODES,
+    'draw.curve': CURVE_CODES,
+    'draw.cuboid': CUBOID_CODES,
+    loft: LOFT_CODES,
+    revolve: REVOLVE_CODES,
+    skin: SKIN_CODES,
+    sweep: SWEEP_CODES,
+    imprint: IMPRINT_CODES,
+    merge: MERGE_CODES,
+    erase: ERASE_CODES,
+    unite: COMBINE_CODES,
+    subtract: COMBINE_CODES,
+    intersect: COMBINE_CODES,
+    move: MOVE_CODES,
+    transformEntities: TRANSFORM_REFUSAL_CODES,
+    offset: OFFSET_CODES,
+    develop: DEVELOP_CODES,
+    regrain: GRAIN_CODES,
+    markCrease: MARK_CREASE_CODES,
+    fold: FOLD_CODES,
+    foldCurvedCrease: FOLD_CURVED_CREASE_CODES,
+    layOutNet: LAY_OUT_NET_CODES,
+    foldUpNet: FOLD_UP_NET_CODES,
+    fillet: FILLET_CODES,
+    patch: PATCH_CODES,
+} as const;
+
+/**
+ * A verb's name as {@link canRun} and {@link refusalCodes} take it: the
+ * bare verb (`offset`, `revolve`), or `draw.` and the shape (`draw.line`).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type KernelVerbName = keyof typeof VERB_CODES;
+
+/**
+ * The codes verb `V` may refuse with: its own, and the ones every verb
+ * may return (`invalid-operands`, `postcondition-refused`,
+ * `read-only-context`, `not-committed`, `load-failed`,
+ * `unsupported-geometry`, `threw`). A code outside them is never
+ * returned: a kernel failure the verb does not name comes back as
+ * `threw`. `RefusalCode<'offset'>` is Offset's; `RefusalCode` alone is
+ * any verb's. A code added to a verb is an observable change.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type RefusalCode<V extends KernelVerbName = KernelVerbName> = (typeof VERB_CODES)[V][number] | GeneralRefusalCode;
+
+/**
+ * Every code verb `verb` may refuse with ({@link RefusalCode}), its own
+ * first, then the general ones: for a host's table of messages or
+ * enablement rules, and for a test that a host handles each.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function refusalCodes<V extends KernelVerbName>(verb: V): readonly RefusalCode<V>[] {
+    return [...VERB_CODES[verb], ...GENERAL_REFUSALS] as readonly RefusalCode<V>[];
+}
+
+/** Each verb's checks, by name: the verb itself, run with `checkOnly`. */
+const VERB_CHECKS = {
+    'draw.line': drawPolyline,
+    'draw.rectangle': drawRectangle,
+    'draw.points': plotPoints,
+    'draw.circle': drawCircle,
+    'draw.ellipse': drawEllipse,
+    'draw.arc': drawArc,
+    'draw.arcTwoPoint': drawTwoPointArc,
+    'draw.arcCenterRadius': (ctx: MeshVerbContextImpl, params: DrawCenterRadiusArcInput, run?: VerbRunOptions) => {
+        const parsed = drawCenterRadiusArcParams.safeParse(params);
+        return parsed.success ? drawCenterRadiusArc(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
+    },
+    'draw.curve': drawCurve,
+    'draw.cuboid': cuboid,
+    loft: loftImpl,
+    revolve: revolveVerb,
+    skin: skinImpl,
+    sweep: pathSweep,
+    imprint: imprintIntersections,
+    merge: mergeTriangles,
+    erase: (ctx: MeshVerbContextImpl, params: EraseParams, run?: VerbRunOptions) => {
+        const parsed = eraseEntitiesParams.safeParse(params);
+        return parsed.success ? eraseEntities(ctx, parsed.data, run) : invalidOperands<EraseValue>(parsed.error.issues);
+    },
+    unite: uniteImpl,
+    subtract: subtractImpl,
+    intersect: intersectImpl,
+    move: (ctx: MeshVerbContextImpl, params: { matrix: Mat4Like }, run?: VerbRunOptions) => moveImpl(ctx, { matrix: toMatrix4(params.matrix) }, run),
+    transformEntities: (ctx: MeshVerbContextImpl, params: TransformParams, run?: VerbRunOptions) => transformEntitiesImpl(ctx, params, run),
+    offset: (ctx: MeshVerbContextImpl, params: OffsetOperands, run?: VerbRunOptions) => {
+        const parsed = offsetCheckParams.safeParse(params);
+        return parsed.success ? offsetVerb(ctx, parsed.data, run) : invalidOperands<OffsetOutcome>(parsed.error.issues);
+    },
+    develop: (ctx: MeshVerbContextImpl, params: MakeDevelopableParams | TangentDevelopableParams, run?: VerbRunOptions) =>
+        'directrix' in params ? tangentDevelopable(ctx, params, run) : makeDevelopable(ctx, params, run),
+    regrain: (ctx: MeshVerbContextImpl, params: FlipGrainParams | PropagateGrainParams | RationalizeGrainParams, run?: VerbRunOptions) => {
+        if ('faceIds' in params) return flipGrain(ctx, params, run);
+        return 'faceId' in params ? propagateGrain(ctx, params, run) : rationalizeGrain(ctx, params, run);
+    },
+    markCrease: (ctx: MeshVerbContextImpl, params: MarkCreaseParamsImpl, run?: VerbRunOptions) => {
+        const parsed = markCreaseParams.safeParse(params);
+        return parsed.success ? markCreaseImpl(ctx, parsed.data, run) : invalidOperands<{ markedEdgeCount: number }>(parsed.error.issues);
+    },
+    fold: (ctx: MeshVerbContextImpl, params: FoldParamsImpl, run?: VerbRunOptions) => {
+        const parsed = foldParams.safeParse(params);
+        return parsed.success ? foldImpl(ctx, parsed.data, run) : invalidOperands<FoldValueImpl>(parsed.error.issues);
+    },
+    foldCurvedCrease: (ctx: MeshVerbContextImpl, params: FoldCurvedCreaseParamsImpl, run?: VerbRunOptions) => {
+        const parsed = foldCurvedCreaseParams.safeParse(params);
+        return parsed.success ? foldCurvedCreaseImpl(ctx, parsed.data, run) : invalidOperands<FoldCurvedCreaseValueImpl>(parsed.error.issues);
+    },
+    layOutNet: (ctx: MeshVerbContextImpl, params: LayOutNetParamsImpl, run?: VerbRunOptions) => {
+        const parsed = layOutNetParams.safeParse(params);
+        return parsed.success ? layOutNetImpl(ctx, parsed.data, run) : invalidOperands<LayOutNetValueImpl>(parsed.error.issues);
+    },
+    foldUpNet: (ctx: MeshVerbContextImpl, params: FoldUpNetParamsImpl, run?: VerbRunOptions) => {
+        const parsed = foldUpNetParams.safeParse(params);
+        return parsed.success ? foldUpNetImpl(ctx, parsed.data, run) : invalidOperands<FoldUpNetValueImpl>(parsed.error.issues);
+    },
+    fillet: (ctx: MeshVerbContextImpl, params: FilletSolidEdgeCheckParams | FilletCornerCheckParams, run?: VerbRunOptions) =>
+        'edgeId' in params ? filletSolidEdgeVerb(ctx, params, run) : filletCornerVerb(ctx, params, run),
+    patch: (ctx: MeshVerbContextImpl, params: PatchFillParams | BicubicPatchParams, run?: VerbRunOptions) =>
+        'edgeIds' in params ? patchFill(ctx, params, run) : bicubicPatch(ctx, params, run),
+} satisfies Record<KernelVerbName, (ctx: MeshVerbContextImpl, params: never, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>>>;
+
+/**
+ * The operands {@link canRun} takes for verb `V`: the verb's own, with
+ * its amount left optional where it has one (`offset`'s `distance` and
+ * `vector`, `revolve`'s `degrees`, `fillet`'s `radius`), since a host asks
+ * before the user has chosen it.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type CanRunOperands<V extends KernelVerbName> = Parameters<(typeof VERB_CHECKS)[V]>[1];
+
+/**
+ * What {@link canRun} answers: `ok`, or the code and the sentence the
+ * verb would refuse with.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type CanRunResult<C extends string = string> = { ok: true } | { ok: false; code: C; message: string };
+
+/**
+ * Would `verb` accept these operands? Runs the
+ * checks the verb's commit runs first, on the same code: its chunks load,
+ * the ids resolve, and its operand rules apply (Revolve's profile and
+ * axis, Offset's curved-push and frame-inset rules, Loft's profiles and
+ * rails, a Fold's sheet, …). Nothing is built and the model, its history
+ * and its ids are untouched. An amount the host has not chosen yet may be
+ * left out ({@link CanRunOperands}).
+ *
+ * `ok` says the operands pass; the commit can still refuse for what only
+ * building it finds (an amount too large, a result the postcondition gate
+ * refuses). The `message` is the sentence the commit's refusal carries: a
+ * host may show it as it stands.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export async function canRun<V extends KernelVerbName>(
+    ctx: MeshVerbContextImpl,
+    verb: V,
+    operands: CanRunOperands<V>,
+): Promise<CanRunResult<RefusalCode<V>>> {
+    const check = VERB_CHECKS[verb] as (ctx: MeshVerbContextImpl, params: CanRunOperands<V>, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>>;
+    const result = await check(ctx, operands, { checkOnly: true });
+    if (result.ok || !result.error) return { ok: true };
+    return { ok: false, code: result.error.code as RefusalCode<V>, message: result.error.message };
+}

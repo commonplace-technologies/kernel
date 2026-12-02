@@ -1,0 +1,51 @@
+{
+    "description": "makeFaceEdge bridging into a face's corner from a wire-incident free vertex left wire-chain half-edges with face=null in the surrounding face's outer-loop walk. Fixed by propagating the slit's face label along the .next chain in sortEdgesAtVertex.",
+    "discoveredAt": "2026-05-11",
+    "meshStartJSON": {
+        "vertices": [],
+        "halfEdges": [],
+        "faces": []
+    },
+    "sequence": [
+        {
+            "opName": "makeDevelopableBezierFace",
+            "args": {
+                "regime": "nearTwisted",
+                "originX": 0,
+                "originY": 0,
+                "originZ": 0,
+                "offsetY": 0.5,
+                "offsetZ": 0.5,
+                "apexX": 0,
+                "apexY": 0,
+                "apexZ": 0,
+                "conicScale": 0.30000001192092896,
+                "twist": 0.10000000149011612
+            }
+        },
+        {
+            "opName": "addPolygonPrismShell",
+            "args": {
+                "n": 3,
+                "radius": 0.5,
+                "height": 0.5,
+                "cx": 0,
+                "cy": 0,
+                "cz": 0
+            }
+        },
+        {
+            "opName": "makeFaceEdge",
+            "args": {
+                "aIdx": 0,
+                "bIdx": 34
+            }
+        }
+    ],
+    "expectedFailure": {
+        "kind": "invariant-violation",
+        "opIndex": 2,
+        "opName": "makeFaceEdge",
+        "errorMatch": "in loop has face=null instead of"
+    }
+}

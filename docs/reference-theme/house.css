@@ -1,0 +1,151 @@
+/* The API reference in the Commonplace house style: the design system's
+   tokens and font (vendor/design-system, copied beside this file as
+   assets/house/ by scripts/api-site-assets.mjs) laid over the generator's
+   theme. Every color is a house token: monochrome ink, hairlines, square
+   corners, no shadows, one typeface. The generator's own light / dark /
+   system setting drives the house theme through data-theme, and the
+   reference's custom script adds theme-auto so "system" follows the OS. */
+@import url("house/tokens/commonplace.css");
+
+:root {
+    --tint: color-mix(in srgb, var(--text-color) 7%, transparent);
+
+    --light-color-background: var(--bg-color);
+    --light-color-background-secondary: var(--bg-color);
+    --light-color-background-active: var(--tint);
+    --light-color-background-warning: var(--bg-color);
+    --light-color-warning-text: var(--text-color);
+    --light-color-accent: var(--border-color);
+    --light-color-active-menu-item: var(--tint);
+    --light-color-text: var(--gray-90);
+    --light-color-contrast-text: var(--text-color);
+    --light-color-text-aside: var(--text-light);
+    --light-color-icon-background: var(--bg-color);
+    --light-color-icon-text: var(--text-color);
+    --light-color-comment-tag-text: var(--text-color);
+    --light-color-comment-tag: var(--bg-color);
+    --light-color-link: var(--text-color);
+    --light-color-focus-outline: var(--ring);
+    --light-color-document: var(--text-light);
+    --light-color-alert-note: var(--text-color);
+    --light-color-alert-tip: var(--text-color);
+    --light-color-alert-important: var(--text-color);
+    --light-color-alert-warning: var(--text-color);
+    --light-color-alert-caution: var(--text-color);
+    --light-code-background: var(--bg-color);
+
+    --dark-color-background: var(--bg-color);
+    --dark-color-background-secondary: var(--bg-color);
+    --dark-color-background-active: var(--tint);
+    --dark-color-background-warning: var(--bg-color);
+    --dark-color-warning-text: var(--text-color);
+    --dark-color-accent: var(--border-color);
+    --dark-color-active-menu-item: var(--tint);
+    --dark-color-text: var(--gray-90);
+    --dark-color-contrast-text: var(--text-color);
+    --dark-color-text-aside: var(--text-light);
+    --dark-color-icon-background: var(--bg-color);
+    --dark-color-icon-text: var(--text-color);
+    --dark-color-comment-tag-text: var(--text-color);
+    --dark-color-comment-tag: var(--bg-color);
+    --dark-color-link: var(--text-color);
+    --dark-color-focus-outline: var(--ring);
+    --dark-color-document: var(--text-light);
+    --dark-color-alert-note: var(--text-color);
+    --dark-color-alert-tip: var(--text-color);
+    --dark-color-alert-important: var(--text-color);
+    --dark-color-alert-warning: var(--text-color);
+    --dark-color-alert-caution: var(--text-color);
+    --dark-code-background: var(--bg-color);
+}
+
+/* Kind colors: the word says the kind; the icon is ink. */
+:root {
+    --light-color-ts-project: var(--text-light); --dark-color-ts-project: var(--text-light);
+    --light-color-ts-module: var(--text-light); --dark-color-ts-module: var(--text-light);
+    --light-color-ts-namespace: var(--text-light); --dark-color-ts-namespace: var(--text-light);
+    --light-color-ts-enum: var(--text-light); --dark-color-ts-enum: var(--text-light);
+    --light-color-ts-enum-member: var(--text-light); --dark-color-ts-enum-member: var(--text-light);
+    --light-color-ts-variable: var(--text-light); --dark-color-ts-variable: var(--text-light);
+    --light-color-ts-function: var(--text-light); --dark-color-ts-function: var(--text-light);
+    --light-color-ts-class: var(--text-light); --dark-color-ts-class: var(--text-light);
+    --light-color-ts-interface: var(--text-light); --dark-color-ts-interface: var(--text-light);
+    --light-color-ts-constructor: var(--text-light); --dark-color-ts-constructor: var(--text-light);
+    --light-color-ts-property: var(--text-light); --dark-color-ts-property: var(--text-light);
+    --light-color-ts-method: var(--text-light); --dark-color-ts-method: var(--text-light);
+    --light-color-ts-reference: var(--text-light); --dark-color-ts-reference: var(--text-light);
+    --light-color-ts-call-signature: var(--text-light); --dark-color-ts-call-signature: var(--text-light);
+    --light-color-ts-index-signature: var(--text-light); --dark-color-ts-index-signature: var(--text-light);
+    --light-color-ts-constructor-signature: var(--text-light); --dark-color-ts-constructor-signature: var(--text-light);
+    --light-color-ts-parameter: var(--text-light); --dark-color-ts-parameter: var(--text-light);
+    --light-color-ts-type-parameter: var(--text-light); --dark-color-ts-type-parameter: var(--text-light);
+    --light-color-ts-accessor: var(--text-light); --dark-color-ts-accessor: var(--text-light);
+    --light-color-ts-get-signature: var(--text-light); --dark-color-ts-get-signature: var(--text-light);
+    --light-color-ts-set-signature: var(--text-light); --dark-color-ts-set-signature: var(--text-light);
+    --light-color-ts-type-alias: var(--text-light); --dark-color-ts-type-alias: var(--text-light);
+    --light-color-ts-keyword: var(--text-light); --dark-color-ts-keyword: var(--text-light);
+}
+
+/* Code in ink: comments muted, everything else the text color. */
+:root {
+    --light-hl-0: var(--text-color); --dark-hl-0: var(--text-color);
+    --light-hl-1: var(--text-color); --dark-hl-1: var(--text-color);
+    --light-hl-2: var(--text-color); --dark-hl-2: var(--text-color);
+    --light-hl-3: var(--text-color); --dark-hl-3: var(--text-color);
+    --light-hl-4: var(--text-color); --dark-hl-4: var(--text-color);
+    --light-hl-5: var(--text-color); --dark-hl-5: var(--text-color);
+    --light-hl-6: var(--text-color); --dark-hl-6: var(--text-color);
+    --light-hl-7: var(--text-light); --dark-hl-7: var(--text-light);
+    --light-hl-8: var(--text-color); --dark-hl-8: var(--text-color);
+    --light-hl-9: var(--text-color); --dark-hl-9: var(--text-color);
+    --light-hl-10: var(--text-color); --dark-hl-10: var(--text-color);
+    --light-hl-11: var(--text-color); --dark-hl-11: var(--text-color);
+}
+
+/* One typeface for prose, chrome and code. */
+body, code, pre, kbd, .tsd-signature, .tsd-kind-icon, input, select, button {
+    font-family: var(--font-sans);
+}
+body { font-size: 15px; }
+h1, h2, h3, h4, h5, h6 { font-weight: 700; letter-spacing: var(--tracking-tight); }
+
+/* Flat and square: hairlines, never shadows or rounded corners. */
+*,*::before,*::after {
+    /* house-style-lint-disable-next-line radius — zero, forced over the generator's rounded corners */
+    border-radius: 0 !important;
+    /* house-style-lint-disable-next-line shadow — none, forced over the generator's shadows */
+    box-shadow: none !important;
+}
+*:focus-visible { box-shadow: 0 0 0 2px var(--bg-color), 0 0 0 4px var(--ring) !important; outline: none; }
+pre, code, .tsd-signature, .tsd-panel, blockquote {
+    background: var(--bg-color);
+    border-color: var(--border-color);
+}
+pre { border: var(--hairline) solid var(--border-color); }
+code { border: 0; padding: 0; }
+
+/* Links are ink and fade on hover; prose links keep an underline so they
+   are told apart from text by more than hue. */
+a, .tsd-navigation a, .tsd-index-link { color: var(--text-color); transition: var(--transition); }
+a:hover, .tsd-navigation a:hover { opacity: 0.5; text-decoration: none; }
+.col-content a, .tsd-typography a { text-decoration: underline; text-underline-offset: 0.15em; text-decoration-thickness: var(--hairline); }
+.tsd-navigation a.current { background: var(--tint); font-weight: 700; }
+
+/* Chrome is uppercase and tracked; content is never uppercased. */
+.tsd-page-toolbar .title,
+.tsd-accordion-summary > h3,
+.tsd-accordion-summary > h4,
+.tsd-navigation.settings summary,
+.tsd-page-navigation summary h3,
+#tsd-toolbar-links a,
+.tsd-kind {
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-chrome);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+.tsd-page-toolbar { border-bottom: var(--hairline) solid var(--border-color); background: var(--bg-color); }
+
+@media (prefers-reduced-motion: reduce) {
+    a, .tsd-navigation a { transition: none; }
+}

@@ -1,0 +1,98 @@
+# The kernel repository's checks, on every pull request and on main: a
+# clean install, the public surface, docs and lint checks, the package
+# boundary and type checks, the build, the built
+# packages used as a consumer uses them, the tests, and a check that no
+# file, pull request or commit message names a private project.
+#
+# Runners: GitHub-hosted only. The repository is public, so every job runs
+# on a GitHub-hosted machine: a pull request from a fork runs code nobody
+# has reviewed.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # A maintainer can start a run by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-text:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Files
+        if: github.event_name != 'pull_request'
+        run: node scripts/check-public-text.mjs
+      - name: Files, pull request title, description and commits
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: node scripts/check-public-text.mjs --pr ${{ github.event.pull_request.base.sha }}
+
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # The public surface (frozen in scripts/kernel/api-surface.json), the
+      # limitation docs and American spelling, and the lint rules.
+      - run: npm run check:api
+      - run: npm run check:docs
+      - run: npm run lint
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:kernel-package
+      - run: npm run build:kernel
+      - run: npm run test:kernel-package
+      # The testbed bundle's build sits at Node's default 2 GB heap and has
+      # run out of it on a hosted runner.
+      - run: npm run build:kernel-testbed
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Four workers: a hosted runner has four cores. It is several times
+      # slower than the machine the suite was tuned on, so a test with no
+      # timeout of its own gets 30 s, not vitest's 5 s.
+      - run: npx vitest run --maxWorkers=4 --testTimeout=30000
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144

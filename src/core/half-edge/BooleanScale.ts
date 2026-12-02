@@ -1,0 +1,311 @@
+/**
+ * The BSP Boolean's one length band, scaled to its operands.
+ *
+ * The BSP pipeline (tessellation chord, splitter-plane band, the soup's
+ * weld, the crack zip, the coplanar resolve) reads one length:
+ * `TOLERANCES.booleanTessellationChord`, 1e-6. As an absolute value it is
+ * 1e-8 of a 100-unit part but 1.4e-5 of a 7-centimeter part modeled in
+ * meters: there the weld swallows real features of the tessellated
+ * curves, cracks open, and a union a 100× copy of the same part takes is
+ * refused as an open result (DeepCAD corpus, 2026-11-11).
+ *
+ * {@link withBooleanScale} runs one Boolean with the band scaled to the
+ * operands: `booleanTessellationChord × min(1, L)`, `L` the diagonal of
+ * the operands' joint box. A part of diagonal 1 or more keeps the band it
+ * always had (never looser); a smaller one gets the same band relative to
+ * its size, which is the basis's linear resolution
+ * (`LINEAR_REL` × diagonal, ADR-083) at that size. Outside a
+ * Boolean the band is the table's value.
+ *
+ * Whatever the size, the band is never finer than the coordinates can
+ * hold: at least `BOOLEAN_BAND_COORDINATE_REL` × the largest coordinate
+ * magnitude of either operand (ADR-133 D6). A millimeter part at a
+ * northing of 3e7 m has a size band of 1.7e-9, under the 3.7e-9 between
+ * one double and the next there; a point a plane cut computes is
+ * rounded by more than the band, the tree reads it off its own plane,
+ * and the result came out open.
+ *
+ * The band of the Boolean running now is a call-scoped context
+ * ({@link BooleanBand}, set by {@link withBooleanBand} and restored however
+ * its function ends), never a module scale a nested Boolean inherits: each
+ * Boolean takes the band of its own operands, so a site Boolean run inside
+ * a detail's, or a detail's inside a site's, keeps its own. A lazy BSP
+ * tree keeps the band it was made under (`LazyBspTree.ts`), and the
+ * approximation-band retry passes its band in rather than leaning on
+ * nesting (`OperandRepair.ts`).
+ * @internal
+ */
+import { Box3, Vector3 } from 'three';
+import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';
+import { getLinearRel } from './useExactTopology';
+import { toleranceContext } from '../ToleranceContext';
+import { largestTolerance } from './ToleranceOps';
+import { APPROXIMATION_REL } from '../math/tolerances/basis';
+import { BOOLEAN_BAND_COORDINATE_REL } from '../math/tolerances/halfEdge';
+
+/**
+ * The BSP band of one Boolean: the chord band (a length) and the zero of
+ * a triangle's `|cross|` (an area). Immutable; one per Boolean.
+ * @internal
+ */
+export interface BooleanBand {
+    /** `booleanTessellationChord` × the operands' factor: a length. */
+    readonly chord: number;
+    /** `zeroVectorLength` × the factor squared: an area, since `|cross|` is twice one. */
+    readonly zeroCross: number;
+}
+
+/** The band for a scale factor. */
+function bandFor(factor: number): BooleanBand {
+    return Object.freeze({ chord: TOLERANCES.booleanTessellationChord * factor, zeroCross: TOLERANCES.zeroVectorLength * factor * factor });
+}
+
+/** The band outside any Boolean: the table's values. */
+const UNSCALED: BooleanBand = bandFor(1);
+
+/** The band of the Boolean running now ({@link withBooleanBand}); {@link UNSCALED} outside one. */
+let running: BooleanBand = UNSCALED;
+
+/**
+ * The band of the Boolean running now, to keep for work done later under
+ * it (a lazy tree's nodes).
+ * @internal
+ */
+export function currentBooleanBand(): BooleanBand {
+    return running;
+}
+
+/**
+ * Run `fn` with `band` as the running Boolean's band, and the band before
+ * it back however `fn` ends.
+ * @internal
+ */
+export function withBooleanBand<T>(band: BooleanBand, fn: () => T): T {
+    const before = running;
+    running = band;
+    try {
+        return fn();
+    } finally {
+        running = before;
+    }
+}
+
+/**
+ * The BSP band now: `booleanTessellationChord`, scaled by the running
+ * Boolean's operands (see the module header). A length.
+ * @internal
+ */
+export function booleanChord(): number {
+    return running.chord;
+}
+
+/**
+ * The weld of the BSP soup for operands `a` and `b`: the band, or the
+ * largest tolerance of an edge or vertex of either where that is wider
+ * (ADR-126 D7). Two faces at a tolerant edge are tessellated each on its
+ * own surface; their rims stand up to that tolerance apart.
+ * @internal
+ */
+export function bspWeld(a: HalfEdgeMesh, b: HalfEdgeMesh): number {
+    return Math.max(booleanChord(), largestTolerance([a, b]));
+}
+
+/**
+ * The floor on `|cross|` (twice a triangle's area, a squared length) below
+ * which the BSP pipeline reads a triangle as having no area:
+ * `TOLERANCES.zeroVectorLength` scaled by the square of the running
+ * Boolean's factor, since an area scales with the square of a length.
+ * Absolute, it dropped the sliver triangles along the rim of a
+ * 0.5 mm curved wall (three nearly collinear rim samples a few microns
+ * apart, `|cross|` about 1e-16) whose 100× copy it kept, and the
+ * operand's own tessellation came out open (2026-11-11).
+ * @internal
+ */
+export function booleanZeroCross(): number {
+    return running.zeroCross;
+}
+
+/**
+ * The band's scale for operands whose joint box has diagonal `L`:
+ * `min(1, L)`; 1 for an empty or degenerate box.
+ * @internal
+ */
+export function booleanScaleFactor(diagonal: number): number {
+    return diagonal > 0 && Number.isFinite(diagonal) ? Math.min(1, diagonal) : 1;
+}
+
+/**
+ * The factor that keeps the band at the coordinates' resolution
+ * (ADR-133 D6): the band it gives is `BOOLEAN_BAND_COORDINATE_REL` ×
+ * `magnitude`, the largest coordinate magnitude of the operands. Zero
+ * for an empty or degenerate box.
+ * @internal
+ */
+export function coordinateFloorFactor(magnitude: number): number {
+    return magnitude > 0 && Number.isFinite(magnitude)
+        ? (BOOLEAN_BAND_COORDINATE_REL * magnitude) / TOLERANCES.booleanTessellationChord
+        : 0;
+}
+
+const box = new Box3();
+const tmp = new Box3();
+
+/** The joint box of `meshes`' vertices, in `box`. */
+function jointBox(meshes: readonly HalfEdgeMesh[]): Box3 {
+    box.makeEmpty();
+    for (const m of meshes) {
+        tmp.makeEmpty();
+        for (const v of m.vertices.values()) tmp.expandByPoint(v.position);
+        box.union(tmp);
+    }
+    return box;
+}
+
+/** The diagonal of the joint box of `meshes`' vertices. */
+function jointDiagonal(meshes: readonly HalfEdgeMesh[]): number {
+    const b = jointBox(meshes);
+    return b.isEmpty() ? 0 : b.min.distanceTo(b.max);
+}
+
+/** The diagonal of the joint box of `meshes`, and its largest coordinate magnitude. */
+function jointExtent(meshes: readonly HalfEdgeMesh[]): { diagonal: number; magnitude: number } {
+    const b = jointBox(meshes);
+    if (b.isEmpty()) return { diagonal: 0, magnitude: 0 };
+    const { min, max } = b;
+    const magnitude = Math.max(Math.abs(min.x), Math.abs(min.y), Math.abs(min.z), Math.abs(max.x), Math.abs(max.y), Math.abs(max.z));
+    return { diagonal: min.distanceTo(max), magnitude };
+}
+
+/**
+ * The band of a Boolean on `meshes` (see the module header): scaled to
+ * their joint box, and never under their coordinates' resolution
+ * ({@link coordinateFloorFactor}).
+ * @internal
+ */
+export function booleanBandFor(meshes: readonly HalfEdgeMesh[]): BooleanBand {
+    const { diagonal, magnitude } = jointExtent(meshes);
+    return bandFor(Math.max(booleanScaleFactor(diagonal), coordinateFloorFactor(magnitude)));
+}
+
+/**
+ * Run `fn` with the band of a Boolean on `meshes` ({@link booleanBandFor}).
+ * A nested call takes its own operands' band, and the outer band is back
+ * when it ends.
+ * @internal
+ */
+export function withBooleanScale<T>(meshes: readonly HalfEdgeMesh[], fn: () => T): T {
+    return withBooleanBand(booleanBandFor(meshes), fn);
+}
+
+/**
+ * The band at the basis's approximation resolution for `meshes`
+ * (`APPROXIMATION_REL` × the diagonal of their joint box), or their
+ * scaled band where that is wider. For a retry of a Boolean the scaled
+ * band could not close: a mesh read from a file with faces a few
+ * millionths of its size across (Thingi10K 110796, 103283, 363052,
+ * 929556) cracks at the finer band and closes at this one, which is the
+ * resolution the kernel states its approximations to anyway.
+ * @internal
+ */
+export function approximationBandFor(meshes: readonly HalfEdgeMesh[]): BooleanBand {
+    const { diagonal, magnitude } = jointExtent(meshes);
+    return bandFor(Math.max(booleanScaleFactor(diagonal), coordinateFloorFactor(magnitude), (APPROXIMATION_REL * diagonal) / TOLERANCES.booleanTessellationChord));
+}
+
+/**
+ * A planar loop's unit normal by Newell's method (the area-weighted sum of
+ * edge cross products, robust to non-planar drift), or `null` when the
+ * loop is narrower than the band: `|N|` is twice the area, so
+ * `|N| / extent` is about twice its width. An absolute area floor
+ * (`zeroVectorLength`, 1e-6 squared units) dropped whole faces of a
+ * centimeter part in meters, a 0.75 × 0.1 mm rib end among them.
+ * @internal
+ */
+export function planarLoopNormal(points: readonly Vector3[]): Vector3 | null {
+    const n = new Vector3();
+    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        n.x += (a.y - b.y) * (a.z + b.z);
+        n.y += (a.z - b.z) * (a.x + b.x);
+        n.z += (a.x - b.x) * (a.y + b.y);
+        if (a.x < minX) minX = a.x; if (a.x > maxX) maxX = a.x;
+        if (a.y < minY) minY = a.y; if (a.y > maxY) maxY = a.y;
+        if (a.z < minZ) minZ = a.z; if (a.z > maxZ) maxZ = a.z;
+    }
+    const extent = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
+    return n.length() > booleanChord() * extent ? n.normalize() : null;
+}
+
+/**
+ * How many welds an edge must be long for a Boolean's weld to keep it.
+ * The imprint drops a straight piece no longer than two bands as a point
+ * (`ImprintTubes.dropPointPieces`); a cut across a face that narrow is a
+ * piece about as long, so a weld is kept to a quarter of the edge: twice
+ * what the drop needs.
+ */
+const FEATURE_WELDS = 4;
+
+/**
+ * The weld for a Boolean on `meshes`: `joint`, the weld of their joint
+ * box, unless an operand holds an edge that `joint` would drop as a point
+ * (no longer than two joint welds) and its own weld, read off its own box,
+ * resolves (longer than that weld). Then the weld is a
+ * {@link FEATURE_WELDS}th of the shortest such edge. Each operand was built
+ * in its own Context, at its own weld, and the other operand's size does
+ * not take its features away; an edge under its own weld was never one.
+ *
+ * Verb soak seed 3, 2026-11-28: Offset Wall 2e-6 thick, built at
+ * its box's weld of 1.4e-6, united with a solid whose joint box welds at
+ * 4.3e-6. The wall's faces cross the solid's face 2.3e-6 apart: at the
+ * joint weld that face took one seam for the two (`imprint:unpartnered`),
+ * and at any weld over 1.15e-6 the cuts across the wall's ends are points,
+ * and which solid the wall's ends fall in depends on the operand order.
+ */
+function finestOperandWeld(meshes: readonly HalfEdgeMesh[], joint: number): number {
+    const reach = 2 * joint;
+    let shortest = Infinity;
+    for (const m of meshes) {
+        const b = jointBox([m]);
+        if (b.isEmpty()) continue;
+        const own = contextLinearTolerance(b.min.distanceTo(b.max), joint, getLinearRel());
+        for (const h of m.halfEdges.values()) {
+            const from = h.twin?.vertex;
+            if (!from || from === h.vertex) continue;
+            const length = from.position.distanceTo(h.vertex.position);
+            if (length > own && length < reach && length < shortest) shortest = length;
+        }
+    }
+    return Math.min(joint, shortest / FEATURE_WELDS);
+}
+
+/**
+ * Run `fn` with a weld for `meshes` when nothing has set one: an operation
+ * whose operands are in hand has a model size, so the legacy 1e-4 (which
+ * stands for "no size yet") does not apply to it. The weld is what
+ * the host's tolerance auto-scale would set for a Context holding them
+ * (`linearRel` × the diagonal of their joint box), in scope for this
+ * call alone (`ToleranceContext.withLinear`): the Context's setting is
+ * never written, so it is as it was however `fn` ends. A weld already set (by the auto-scale or by hand)
+ * is kept; one an outer operation set is replaced for the inner one's
+ * operands and put back after it. A Boolean on a 7-centimeter part with no weld set welded at
+ * 1e-4, a seventh of a millimeter, and refused cuts a 100× copy of the
+ * part takes (DeepCAD corpus, 2026-11-11). An operand with an edge the
+ * joint weld would not resolve keeps its own, finer weld
+ * ({@link finestOperandWeld}). Kept here, off first paint.
+ * @internal
+ */
+export function withOperandWeld<T>(meshes: readonly HalfEdgeMesh[], fn: () => T): T {
+    // A weld set by hand or by the auto-scale is kept; one an outer
+    // operation set for its own operands is not this operation's.
+    if (toleranceContext.linearSet && !toleranceContext.linearScoped) return fn();
+    const diagonal = jointDiagonal(meshes);
+    if (!(diagonal > 0)) return fn();
+    const own = finestOperandWeld(meshes, contextLinearTolerance(diagonal, toleranceContext.linear, getLinearRel()));
+    // The operation's own weld, in scope for this call only: the Context's
+    // setting is not written (`ToleranceContext.withLinear`).
+    return toleranceContext.withLinear(own, fn);
+}

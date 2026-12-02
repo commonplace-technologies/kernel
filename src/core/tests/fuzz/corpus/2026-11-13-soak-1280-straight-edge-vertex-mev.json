@@ -1,0 +1,85 @@
+{
+  "description": "fuzz soak Phase-2 run 1280 (seed 0xC0FFEE) \u2014 makeEdgeVertex from a vertex on a straight edge between two faces: both boundaries project to one angle in the tangent plane, every sector is empty, and the ADR-053 sector sort dropped the wire from the ring. Fix: a wire no sector takes goes in the nearest one. (Reached only once makeEdgeVertex links detached; main took the tangent-plane sort here.)",
+  "discoveredAt": "2026-11-13",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "makeDevelopableBezierFace",
+      "args": {
+        "regime": "nearTwisted",
+        "originX": 0,
+        "originY": 0,
+        "originZ": 0,
+        "offsetY": 0.5,
+        "offsetZ": 0.5,
+        "apexX": 0,
+        "apexY": 0,
+        "apexZ": 0,
+        "conicScale": 0.30000001192092896,
+        "twist": 0.10000000149011612
+      }
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": 0,
+        "minY": 0.10000000149011612,
+        "minZ": 0,
+        "extX": 0.5,
+        "extY": 0.5,
+        "extZ": 0.5
+      }
+    },
+    {
+      "opName": "splitEdge",
+      "args": {
+        "edgeIdx": 89,
+        "pos": [
+          0,
+          -0.10000000149011612,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 643,
+        "pos": [
+          0.10000000149011612,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "splitEdge",
+      "args": {
+        "edgeIdx": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 4,
+    "opName": "makeEdgeVertex",
+    "errorMatch": "not in a ring of their vertex"
+  }
+}

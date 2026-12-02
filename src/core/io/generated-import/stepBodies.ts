@@ -1,0 +1,164 @@
+/**
+ * A STEP file as kernel bodies, with no scene and no import gate (plan 132
+ * step 6): the reader, the oracle at the file's own uncertainty, the
+ * builder, and the file's validation properties checked against what was
+ * built. The host's import runs the same steps
+ * behind its probe and gate and places the result in a scene.
+ * @internal
+ */
+import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import { kernelQuery, loadMassProperties } from '../../half-edge/KernelQuery';
+import { STEP_VALIDATION_REL } from '../../math/tolerances/io';
+import type { BuiltDefinition } from './buildFromImportIR';
+import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from './checkedImport';
+import { METRES_PER_UNIT, type ImportLengthUnit } from './ImportIR';
+import type { LedgerEntry } from './ledger';
+import { readStep, STEP_OBJECTS, type StepStats, type StepValidation } from './readers/stepReader';
+
+/**
+ * One validation property checked (ADR-131 D7): what the file states, what
+ * the built bodies measure, in the IR's units.
+ * @internal
+ */
+export interface StepValidationCheck {
+    of: string;
+    property: 'volume' | 'area' | 'centroid';
+    stated: number | [number, number, number];
+    measured: number | [number, number, number] | null;
+    pass: boolean;
+}
+
+/**
+ * Measure the built bodies each validation property describes, and compare
+ * (D7). A volume agrees within {@link STEP_VALIDATION_REL} of itself or the
+ * area times the file's uncertainty, whichever is larger; an area within
+ * that share of itself; a centroid within that share of the bodies' size
+ * or the uncertainty. The writer's figures are its own integrations, not
+ * exact, hence the share.
+ * @internal
+ */
+export async function checkStepValidation(
+    validation: StepValidation[], built: BuiltDefinition[], unit: ImportLengthUnit, uncertainty: number,
+): Promise<StepValidationCheck[]> {
+    if (!validation.length) return [];
+    await loadMassProperties();
+    const k = 1 / METRES_PER_UNIT[unit]; // built in meters
+    const meshOf = new Map(built.filter((b) => b.status === 'built' && b.mesh).map((b) => [b.id, b.mesh!]));
+    const out: StepValidationCheck[] = [];
+    for (const v of validation) {
+        let volume = 0, area = 0, missing = false;
+        const c = [0, 0, 0];
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (const p of v.placements) {
+            const mesh = meshOf.get(p.definition);
+            const mp = mesh ? kernelQuery(mesh)?.massProperties() : null;
+            if (!mesh || !mp) { missing = true; continue; }
+            const t = p.transform;
+            const at = (q: readonly number[]) => [0, 1, 2].map((r) => t[r] * q[0] * k + t[4 + r] * q[1] * k + t[8 + r] * q[2] * k + t[12 + r]);
+            area += mp.area * k * k;
+            for (const sh of mp.shells) {
+                if (!sh.closed || sh.volume === null) continue;
+                const vol = sh.volume * k ** 3;
+                volume += vol;
+                if (sh.centroid) at(sh.centroid).forEach((x, r) => (c[r] += x * vol));
+            }
+            const bb = mesh.getBoundingBox();
+            if (bb) for (const q of [bb.min, bb.max]) at([q.x, q.y, q.z]).forEach((x, r) => { lo[r] = Math.min(lo[r], x); hi[r] = Math.max(hi[r], x); });
+        }
+        const size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+        const near = (got: number, want: number, floor: number) => Math.abs(got - want) <= Math.max(STEP_VALIDATION_REL * Math.abs(want), floor);
+        if (v.volume !== undefined) out.push({ of: v.of, property: 'volume', stated: v.volume, measured: missing ? null : volume,
+            pass: !missing && near(volume, v.volume, area * uncertainty) });
+        if (v.area !== undefined) out.push({ of: v.of, property: 'area', stated: v.area, measured: missing ? null : area,
+            pass: !missing && near(area, v.area, 0) });
+        if (v.centroid) {
+            const got: [number, number, number] | null = !missing && volume !== 0 ? [c[0] / volume, c[1] / volume, c[2] / volume] : null;
+            out.push({ of: v.of, property: 'centroid', stated: v.centroid, measured: got,
+                pass: !!got && Math.hypot(got[0] - v.centroid[0], got[1] - v.centroid[1], got[2] - v.centroid[2]) <= Math.max(STEP_VALIDATION_REL * size, uncertainty) });
+        }
+    }
+    return out;
+}
+
+/**
+ * One body read from a STEP file: a mesh in meters. `open` when it holds
+ * a sheet that does not close.
+ * @internal
+ */
+export interface StepBody {
+    id: string;
+    name: string;
+    mesh: HalfEdgeMesh;
+    open: boolean;
+}
+
+/**
+ * Where a body stands: a column-major 4×4 matrix, its translation in
+ * meters. A body with no placement stands at the origin.
+ * @internal
+ */
+export interface StepBodyPlacement {
+    bodyId: string;
+    name?: string;
+    matrix: number[];
+}
+
+/**
+ * What {@link readStepBodies} read, or why nothing was built. `ledger`
+ * says, in sentences, what was kept, changed and left out.
+ * @internal
+ */
+export type StepBodiesResult =
+    | {
+        ok: true;
+        bodies: StepBody[];
+        placements: StepBodyPlacement[];
+        /** The file's length unit, and its uncertainty in that unit. */
+        unit: ImportLengthUnit;
+        uncertainty: number;
+        stats: StepStats;
+        /** The file's own volume, area and centroid figures against the bodies built. */
+        validation: StepValidationCheck[];
+        ledger: LedgerEntry[];
+    }
+    | { ok: false; code: 'unreadable' | 'rejected'; message: string; ledger: LedgerEntry[] };
+
+/**
+ * Read a STEP file (AP203, AP214, AP242) into kernel bodies. A shell that
+ * fails its checks comes in as its flat faces; a model that fails them as
+ * a whole is `rejected` and nothing is built.
+ * @internal
+ */
+export async function readStepBodies(bytes: Uint8Array): Promise<StepBodiesResult> {
+    let read;
+    try {
+        read = readStep(bytes);
+    } catch (e) {
+        const message = e instanceof Error ? e.message.split('\n')[0] : String(e);
+        return { ok: false, code: 'unreadable', message, ledger: [] };
+    }
+    const { ir, absoluteTolerance, stats, validation } = read;
+    if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
+    const checked = buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: STEP_OBJECTS });
+    if (!checked.kept) {
+        return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
+    }
+    const bodies: StepBody[] = [];
+    for (const b of checked.built) {
+        if (b.status === 'built' && b.mesh) bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
+    }
+    const scale = METRES_PER_UNIT[checked.kept.units.unit];
+    const built = new Set(bodies.map((b) => b.id));
+    const placements: StepBodyPlacement[] = [];
+    for (const inst of checked.kept.instances) {
+        if (!built.has(inst.definition)) continue;
+        const matrix = [...inst.transform];
+        matrix[12] *= scale; matrix[13] *= scale; matrix[14] *= scale;
+        placements.push({ bodyId: inst.definition, ...(inst.name ? { name: inst.name } : {}), matrix });
+    }
+    const checks = await checkStepValidation(validation, checked.built, checked.kept.units.unit, absoluteTolerance);
+    return {
+        ok: true, bodies, placements, unit: checked.kept.units.unit, uncertainty: absoluteTolerance, stats,
+        validation: checks, ledger: checked.ledger,
+    };
+}

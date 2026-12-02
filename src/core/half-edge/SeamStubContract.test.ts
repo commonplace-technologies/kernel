@@ -1,0 +1,115 @@
+/**
+ * `SeamStubContract.ts`: one corner solved twice by the two operands of an
+ * exact Boolean leaves a seam edge a band or two long on one, or on both
+ * crossed, which is contracted; a real short seam both operands share is
+ * kept.
+ */
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+import { HalfEdgeMesh, type HalfEdge, type Vertex } from './HalfEdgeMesh';
+import { addCuboidShell } from './CuboidBuilder';
+import { validateMesh } from './MeshValidator';
+import { contractCrossedSeams, contractSeamStubs } from './SeamStubContract';
+
+const TOL = 1e-8;
+const P = new Vector3(0, 0, 0);
+const Q = new Vector3(1, 0, 0);
+const R = new Vector3(0, 1, 0);
+
+function cube(): HalfEdgeMesh {
+    const m = new HalfEdgeMesh();
+    addCuboidShell(m, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+    return m;
+}
+
+const at = (m: HalfEdgeMesh, p: Vector3): Vertex => [...m.vertices.values()].find((v) => v.position.distanceTo(p) < 1e-12)!;
+
+/** The half-edge from the vertex at `p` to the vertex at `q`. */
+function edge(m: HalfEdgeMesh, p: Vector3, q: Vector3): HalfEdge {
+    const h = [...m.halfEdges.values()].find((x) => x.twin && x.twin.vertex.position.distanceTo(p) < 1e-12 && x.vertex.position.distanceTo(q) < 1e-12);
+    if (!h) throw new Error(`no edge ${p.toArray()} → ${q.toArray()}`);
+    return h;
+}
+
+/** Split the edge P→`to` a distance `d` from P; returns the split point. */
+function splitNear(m: HalfEdgeMesh, to: Vector3, d: number): Vector3 {
+    const p = P.clone().addScaledVector(to.clone().sub(P).normalize(), d);
+    m.splitEdge(edge(m, P, to), p);
+    return p;
+}
+
+const valid = (m: HalfEdgeMesh) => validateMesh(m, undefined, { expectClosed: true });
+
+describe('contractSeamStubs', () => {
+    it('contracts a stub the other operand has only a vertex for, keeping the end its neighbors pair at', () => {
+        const a = cube(), b = cube();
+        const p1 = splitNear(a, Q, 0.8 * TOL);
+        const stub = edge(a, P, p1);
+        const seamsA = [stub, edge(a, p1, Q), edge(a, P, R)];
+        const seamsB = [edge(b, P, Q), edge(b, P, R)];
+        expect(contractSeamStubs(a, [stub], seamsA, seamsB, TOL)).toBe(1);
+        expect(a.vertices.size).toBe(8);
+        expect(a.halfEdges.size).toBe(24);
+        expect(at(a, P)).toBeDefined();
+        expect(valid(a)).toEqual([]);
+    });
+
+    it('leaves an edge longer than the band alone', () => {
+        const a = cube(), b = cube();
+        const p1 = splitNear(a, Q, 5 * TOL);
+        const stub = edge(a, P, p1);
+        expect(contractSeamStubs(a, [stub], [stub, edge(a, p1, Q)], [edge(b, P, Q)], TOL)).toBe(0);
+        expect(a.vertices.size).toBe(9);
+    });
+});
+
+describe('contractCrossedSeams', () => {
+    it('contracts the short edges of a corner the partners map one vertex to two', () => {
+        // A has the corner at P and P' (along PQ), B at P and P'' (along PR):
+        // A's P'→Q pairs with B's P→Q, A's P→R with B's P''→R.
+        const a = cube(), b = cube();
+        const pa = splitNear(a, Q, 1.2 * TOL);
+        const pb = splitNear(b, R, 1.2 * TOL);
+        const partners = [
+            { a: edge(a, pa, Q), b: edge(b, P, Q) },
+            { a: edge(a, P, R), b: edge(b, pb, R) },
+            { a: edge(a, P, pa), b: edge(b, P, pb) },
+        ];
+        expect(contractCrossedSeams(a, b, partners, { a: [], b: [] }, TOL)).toBe(2);
+        for (const m of [a, b]) {
+            expect(m.vertices.size).toBe(8);
+            expect(m.halfEdges.size).toBe(24);
+            expect(valid(m)).toEqual([]);
+        }
+    });
+
+    it('keeps a short seam both operands share (the partners map one to one)', () => {
+        const a = cube(), b = cube();
+        const pa = splitNear(a, Q, 1.2 * TOL);
+        splitNear(b, Q, 1.2 * TOL);
+        const partners = [
+            { a: edge(a, pa, Q), b: edge(b, pa, Q) },
+            { a: edge(a, P, pa), b: edge(b, P, pa) },
+            { a: edge(a, P, R), b: edge(b, P, R) },
+        ];
+        expect(contractCrossedSeams(a, b, partners, { a: [], b: [] }, TOL)).toBe(0);
+        expect(a.vertices.size).toBe(9);
+        expect(b.vertices.size).toBe(9);
+    });
+
+    it('contracts lonely short edges to a corner whose end has no partnered seam (a third solution)', () => {
+        // A has the corner at P, P' (along PQ) and P'' (along PR); its
+        // long seams end at P' and P''. B has one corner, P.
+        const a = cube(), b = cube();
+        const pq = splitNear(a, Q, 1.2 * TOL);
+        const pr = splitNear(a, R, 1.2 * TOL);
+        const partners = [
+            { a: edge(a, pq, Q), b: edge(b, P, Q) },
+            { a: edge(a, pr, R), b: edge(b, P, R) },
+        ];
+        const lonely = { a: [edge(a, P, pq), edge(a, P, pr)], b: [] };
+        expect(contractCrossedSeams(a, b, partners, lonely, TOL)).toBe(2);
+        expect(a.vertices.size).toBe(8);
+        expect(valid(a)).toEqual([]);
+    });
+});

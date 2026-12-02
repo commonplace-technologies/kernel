@@ -1,0 +1,154 @@
+# @commonplace-technologies/kernel
+
+A modeling kernel for architecture based on paper surfaces: flat, ruled and
+developable faces that can be cut from sheet and laid flat exactly. It is
+written in TypeScript and runs in a browser and in Node, with no native code,
+no WASM and no server.
+
+Paper surfaces are the curved forms that bend from flat sheet without
+stretching: steel plate, plywood, sheet metal, glass and formwork are built
+this way. The surfaces the kernel's verbs make are flat, ruled or
+developable, kept exact rather than faceted; a verb that would leave a face
+that cannot develop (a twisted quad) says so. `unfold` lays a developable
+face on the page with every length as it is on the surface.
+
+Every committed edit, a window pushed through a wall included, is computed
+by the package's own TypeScript Boolean. A host application can also use
+`manifold-3d` (WASM), which is not part of this package, for two things:
+displaying voids while you drag, and pushing a face of an imported
+triangle mesh that intersects itself, which the Boolean refuses. Without
+it, that push is refused with the Boolean's reason.
+
+Everything in 0.1 is experimental: names and signatures can change between
+releases.
+
+## What it is
+
+- Verbs that make paper surfaces: `develop` (a sheet from a rail and its
+  ruling family, or the tangent developable of a curve), `loft`, `sweep`,
+  `revolve` and `offset`; `markCrease`, `fold` and `foldCurvedCrease` for folded sheet; and
+  `unfold`, which lays faces flat and, when asked, refuses any face it could
+  not lay flat exactly.
+- A mesh whose faces lie on exact surfaces and whose edges lie on exact
+  curves. Facets are for drawing, not for modeling. Internally it is a
+  half-edge boundary representation.
+- `transformEntities` to move, rotate or scale corners, edges and faces,
+  with `planTransform` to preview the result without touching the mesh.
+- Verbs that edit a mesh as one undoable step each. A verb either leaves a
+  mesh the validator accepts, or refuses with a code and a sentence and
+  leaves the mesh as it was.
+- An exact classify-and-select Boolean, with a BSP engine behind it that
+  reports what it left faceted.
+- A validator whose rules are listed, and mass properties integrated on the
+  faces' own surfaces.
+
+## What it is not
+
+- Not a mechanical CAD kernel. There are no blends or fillets between
+  curved faces, by design: buildings are cut from sheet, not machined.
+  Doubly curved surfaces are carried exactly where they arrive from other
+  tools or from the few verbs that make one (a revolved arc, a filled
+  `patch`), but they are not the kernel's subject.
+- Not a repair tool. Input that is not a manifold solid or sheet is refused
+  with a reason, not healed.
+- Not finished. The repository's limitations index lists what is known not to
+  work, each entry with a regression test.
+
+## Install
+
+```sh
+npm install @commonplace-technologies/kernel three
+npm install @commonplace-technologies/kernel-step   # STEP interop, optional
+```
+
+## A first edit
+
+```ts
+import { HalfEdgeMesh, develop, loadKernel, meshVerbContext, offset, unfold, validate } from '@commonplace-technologies/kernel';
+
+await loadKernel();
+
+const panel = new HalfEdgeMesh();
+const ctx = meshVerbContext(panel); // the mesh and its undo history
+
+// A sheet swept from a curved rail along a straight direction.
+const sheet = await develop(ctx, {
+    rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
+    family: { kind: 'cylindrical', offset: [0, 0, 2] },
+});
+if (!sheet.ok || !sheet.value) throw new Error(`${sheet.error?.code}: ${sheet.error?.message}`);
+
+// Give it a thickness: the far side is the sheet's exact offset.
+await offset(ctx, { mode: 'push', faceIds: [sheet.value.faceId], distance: 0.05 });
+console.log(validate(panel, { expectClosed: true }).problems.length); // 0
+
+// Lay every face flat. Exact pieces only: a face that would stretch is refused.
+const pattern = unfold(panel, undefined, { exactOnly: true, connect: false });
+console.log(pattern.refused.length);                                  // 0
+console.log(pattern.islands.flatMap((i) => i.pieces).every((p) => p.exact)); // true
+
+ctx.commandManager.undo();                                            // the sheet again
+```
+
+Booleans work on the same faces: `subtract` cuts a window through the curved
+panel above and every face of the result still lays flat exactly
+(`examples/kernel/paper-sheet.ts` in the repository).
+
+## The surface
+
+| Area | Names |
+|---|---|
+| Body | `HalfEdgeMesh` and its entity types |
+| Shapes | `draw.line`, `draw.arc`, `draw.rectangle`, `draw.cuboid` and the rest of `draw` |
+| Paper | `develop`, `regrain`, `markCrease`, `fold`, `foldCurvedCrease`, `checkFlatFold`, `unfold`, `layOutNet`, `foldUpNet`, `paperModel`, `paperPageSVG`, `paperPDF` |
+| Verbs on existing geometry | `loft`, `revolve`, `skin`, `sweep`, `imprint`, `merge`, `fillet`, `patch`, `offset`, `move`, `erase` |
+| Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
+| Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |
+| Booleans | `unite`, `subtract`, `intersect` as edits; `meshUnion`, `meshDifference`, `meshIntersection` as functions |
+| History | `meshVerbContext`, `MeshHistory` |
+| Queries | `kernelQuery` (faces, edges and vertices by id, surface and curve evaluation, neighbors, picking), `validate`, `computeMassProperties`, `computeSignedVolume`, `isMeshClosed`, `computeEulerPoincareCounts` |
+| Display | `kernelTessellation` |
+| Tolerance | `toleranceContext`, `ToleranceContext`, `KERNEL_TOLERANCES`, `toleranceSettings`, `configureTolerances`, `scaleFor`, `contextLinearTolerance` |
+| Loading and hooks | `loadKernel`, a loader per capability (`loadEditLane`, `loadCurveEvaluator`, `loadImprint`, …), the refusal and fallback hooks (`setMeshPostconditionRefusalHandler`, …) |
+| Save and load | `saveMesh`, `loadMesh`, `MESH_FORMAT_VERSION` |
+
+`loadKernel()` loads every part of the kernel that otherwise loads on first
+use (solvers, evaluators, the exact Boolean, validator rules); await it once
+before the first edit, and nothing after it waits for a load. Coordinates are Z-up and unitless; the STEP
+package reads and writes meters.
+
+`three` is a peer dependency: every point the kernel holds is a three `Vector3`. The signatures name the structural `Vec3Like` (`{ x, y, z }`), so you can pass plain objects, the points you get back are typed as `Vec3Like`, and `move` takes any `{ elements }` in `Matrix4` order.
+
+The package ships one file per module, and its `"sideEffects"` lists only the
+few files that register parts of the kernel. The main entry holds the whole
+kernel, so `await loadKernel()` is safe at the top level of a bundled app's
+entry module.
+
+`@commonplace-technologies/kernel/core` exports the same names without
+holding or registering anything as it loads, so a bundler keeps only what
+the names you import reach. A host with a first-frame budget imports from
+it and loads each part when it is first needed, with the
+loader for that part (`loadEditLane()` before the first edit or document
+read; `docs/kernel/LOADING.md` lists them and what each refuses until it
+has loaded).
+
+## Building on the kernel
+
+The repository's `docs/kernel/` has the developer guides, indexed by its
+`README.md`: building your own modeler on the kernel (load, draw, display,
+pick, edit, undo, save), reading the model with `kernelQuery`, refusals and
+`canRun`, dry runs, move/rotate/scale, save and load, and loading with the
+host hooks and tolerances. `npm run docs:api:kernel` there generates the API reference for
+both packages.
+`docs/kernel/HOW_IT_WORKS.md` explains the kernel without code, for
+readers who will not program against it.
+
+## Interop
+
+STEP reading and writing are in a separate add-on,
+`@commonplace-technologies/kernel-step`. Import is for manufactured parts
+bought from a catalog rather than modeled, such as plumbing fixtures or
+furniture, placed in an architectural model for context. Export sends parts
+made with the kernel to fabrication, such as cabinet parts to a CNC mill. Imported cylinders and cones are
+read as the kernel's own ruled faces; other imported freeform is carried
+exactly and edited only where that can be done exactly.

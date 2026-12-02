@@ -1,0 +1,10 @@
+// The kernel packages' API reference (`npm run docs:api:kernel`,
+// typedoc.kernel.json): both package entries, type-checked as the STEP
+// package is (everything they reach comes in through their imports).
+{
+  "extends": "./tsconfig.kernel-step.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-docs.tsbuildinfo"
+  },
+  "include": ["src/kernel/index.ts", "src/kernel-step/index.ts"]
+}

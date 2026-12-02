@@ -1,0 +1,234 @@
+/**
+ * Two sheets whose crossing stops inside one of them share the line they
+ * cross along (decision 2026-11-28, "share one line, re-split later";
+ * ADR-110, ADR-109). Where each sheet is divided by the other, the
+ * crossing is one edge with four faces round it (`CommitImprint`'s
+ * `joinCrossings`). Where it stops inside a sheet, it is a detached wire
+ * there; when it is a wire in both sheets, the two copies the imprint
+ * made are welded into one wire lying in both: it runs from a vertex of
+ * one sheet's outline to a vertex of the other's, and each sheet reads it
+ * as a slit from its own outline (`FaceRegion.wireInFaceAt` reads its far
+ * end as a tip).
+ *
+ * An edit works on the copies, as before: {@link splitSharedLines} parts
+ * every shared line into its two copies before a command runs, each with
+ * its own vertex where it is a tip, and {@link settleSharedLines} after
+ * it welds again each pair that is still two coincident wires. A loop
+ * closed on the line in one sheet makes that sheet's copy an edge between
+ * two of its faces, so the pair stays apart there (the ruling's re-split);
+ * a copy erased takes the other with it, since they were one line.
+ * @internal
+ */
+import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
+import type { Vector3 } from 'three';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { faceHoldingWire, faceRegionWires, flatFaceNormal } from './FaceRegion';
+import { collectVertexRing, isDetachedWire } from './VertexRing';
+import { linkEdgePairAtVertex, resortVertexRingByScan } from './VertexFanSort';
+import { activeWeldTolerance } from './Cutter';
+import { retargetEnd, setOutgoing } from './LinkSplice';
+
+/**
+ * A shared line parted into its copies: `kept` holds the line's ids and
+ * runs from `kept`'s sheet's outline; `copy` runs to the other's.
+ * @internal
+ */
+export interface SharedLinePair {
+    kept: HalfEdge;
+    copy: HalfEdge;
+}
+
+/** The half-edges leaving `v` (its stored ring); empty when unreadable. */
+function ringAt(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] {
+    if (!v.halfEdge) return [];
+    try { return collectVertexRing(v, mesh.loopWalkBound(), 'SharedLines'); } catch { return []; }
+}
+
+/** The faces threaded at `v` (on either side of an edge leaving it). */
+function facesAt(mesh: HalfEdgeMesh, v: Vertex): Set<Face> {
+    const out = new Set<Face>();
+    for (const h of ringAt(mesh, v)) {
+        if (isDetachedWire(h)) continue;
+        if (h.face) out.add(h.face);
+        if (h.twin?.face) out.add(h.twin.face);
+    }
+    return out;
+}
+
+/** Does only `w` (and its twin) meet `v`? */
+function tipOf(mesh: HalfEdgeMesh, v: Vertex, w: HalfEdge): boolean {
+    const ring = ringAt(mesh, v);
+    return ring.length === 1 && (ring[0] === w || ring[0] === w.twin);
+}
+
+/**
+ * Is `w` one line two sheets share: a detached wire whose ends are each on
+ * faces of one sheet only, different at its two ends, and which lies in a
+ * face at each end's sheet? Returns the faces it lies in (origin end's
+ * first), or `null`.
+ * @internal
+ */
+export function sharedLineFaces(mesh: HalfEdgeMesh, w: HalfEdge): [Face, Face] | null {
+    if (!isDetachedWire(w) || !w.twin) return null;
+    const at0 = facesAt(mesh, w.twin.vertex), at1 = facesAt(mesh, w.vertex);
+    if (at0.size === 0 || at1.size === 0) return null;
+    for (const f of at0) if (at1.has(f)) return null;
+    const f0 = [...at0].find((f) => faceRegionWires(mesh, f).has(w));
+    const f1 = [...at1].find((f) => faceRegionWires(mesh, f).has(w));
+    return f0 && f1 ? [f0, f1] : null;
+}
+
+/**
+ * Weld two coincident detached wires into one, when at each end exactly
+ * one of them ends on a tip of its own (a vertex only it meets): the tips
+ * go, and the wire kept runs between the two other ends. `a` is kept (its
+ * ids stay). Returns whether they were welded.
+ * @internal
+ */
+export function weldWireCopies(mesh: HalfEdgeMesh, a: HalfEdge, b: HalfEdge): boolean {
+    if (!isDetachedWire(a) || !isDetachedWire(b) || !a.twin || !b.twin || a === b || a === b.twin) return false;
+    const tol = activeWeldTolerance();
+    const near = (p: Vertex, q: Vertex) => p.position.distanceTo(q.position) <= tol;
+    // `b` the same way round as `a`.
+    const [b0, b1] = near(a.twin.vertex, b.twin.vertex) && near(a.vertex, b.vertex)
+        ? [b.twin.vertex, b.vertex]
+        : near(a.twin.vertex, b.vertex) && near(a.vertex, b.twin.vertex) ? [b.vertex, b.twin.vertex] : [null, null];
+    if (!b0 || !b1) return false;
+    const a0 = a.twin.vertex, a1 = a.vertex;
+    // At each end one tip goes; which end of `a` takes the other's vertex.
+    const tipA0 = tipOf(mesh, a0, a), tipB0 = tipOf(mesh, b0, b);
+    const tipA1 = tipOf(mesh, a1, a), tipB1 = tipOf(mesh, b1, b);
+    if (tipA0 === tipB0 || tipA1 === tipB1) return false;
+    // `b` goes with its tips; `a`'s tip (if any) takes `b`'s other end.
+    mesh.deleteEntities(new Set([...(tipB0 ? [b0.id] : []), ...(tipB1 ? [b1.id] : [])]));
+    for (const [aEnd, aTip, bEnd] of [[a0, tipA0, b0], [a1, tipA1, b1]] as const) {
+        if (!aTip) continue;
+        for (const h of mesh.halfEdges.values()) if (h.vertex === aEnd) retargetEnd(h, bEnd);
+        mesh.spatialIndex.remove(aEnd.id);
+        mesh.vertices.delete(aEnd.id);
+        resortVertexRingByScan(mesh, bEnd);
+    }
+    return true;
+}
+
+/**
+ * Weld each wire of `second` onto a coincident wire of `first` (the two
+ * faces' copies of the curve their crossing stops inside each of).
+ * @internal
+ */
+export function weldCrossingWires(mesh: HalfEdgeMesh, first: readonly HalfEdge[], second: readonly HalfEdge[]): void {
+    const wire = (h: HalfEdge): boolean => mesh.halfEdges.get(h.id) === h && isDetachedWire(h);
+    for (const w of second) {
+        if (!wire(w)) continue;
+        for (const x of first) if (wire(x) && x !== w && x.twin !== w && weldWireCopies(mesh, x, w)) break;
+    }
+}
+
+/**
+ * Part the shared line `w` into its two copies, each ending at a tip of its
+ * own where the other sheet's outline was: `w` (its ids kept) on the sheet
+ * at its origin, the new copy on the sheet at its end.
+ * @internal
+ */
+export function splitSharedLine(mesh: HalfEdgeMesh, w: HalfEdge): SharedLinePair {
+    const t = w.twin!;
+    const u0 = t.vertex, u1 = w.vertex;
+    // `w` leaves `u1`: its end there is a tip of its own.
+    const tip1 = mesh.addVertex(u1.position.clone());
+    retargetEnd(w, tip1);
+    setOutgoing(tip1, t);
+    if (u1.halfEdge === t) setOutgoing(u1, null);
+    resortVertexRingByScan(mesh, tip1);
+    resortVertexRingByScan(mesh, u1);
+    // The other sheet's copy, from a tip at `u0` to `u1`.
+    const tip0 = mesh.addVertex(u0.position.clone());
+    const { h1, h2 } = mesh.createHalfEdgePair(tip0, u1, edgeCurveFromJSON(edgeCurveToJSON(w.curve)));
+    linkEdgePairAtVertex(mesh, tip0, h1, h2, true);
+    linkEdgePairAtVertex(mesh, u1, h2, h1, true);
+    return { kept: w, copy: h1 };
+}
+
+/**
+ * Part every shared line of `mesh` into its copies (before an edit).
+ * `first` runs once before the first is parted, when there is one (the
+ * caller records the state it parts them from).
+ * @internal
+ */
+export function splitSharedLines(mesh: HalfEdgeMesh, first?: () => void): SharedLinePair[] {
+    const shared: HalfEdge[] = [];
+    const seen = new Set<HalfEdge>();
+    for (const h of mesh.halfEdges.values()) {
+        if (seen.has(h) || !isDetachedWire(h)) continue;
+        seen.add(h);
+        if (h.twin) seen.add(h.twin);
+        if (sharedLineFaces(mesh, h)) shared.push(h);
+    }
+    if (shared.length > 0) first?.();
+    return shared.map((w) => splitSharedLine(mesh, w));
+}
+
+/**
+ * After an edit: weld each pair that is still two coincident wires; a pair
+ * one of which was erased loses the other too; any other pair (a loop
+ * closed on one copy, a copy moved) stays apart. Returns how many pairs
+ * changed the mesh.
+ * @internal
+ */
+export function settleSharedLines(mesh: HalfEdgeMesh, pairs: readonly SharedLinePair[]): number {
+    let changed = 0;
+    const live = (h: HalfEdge) => mesh.halfEdges.get(h.id) === h;
+    for (const { kept, copy } of pairs) {
+        const k = live(kept), c = live(copy);
+        if (k && c) {
+            if (weldWireCopies(mesh, kept, copy)) changed++;
+            continue;
+        }
+        const left = k ? kept : c ? copy : null;
+        if (!left || !isDetachedWire(left)) continue;
+        // One copy erased: the line was erased. Its tip goes with it.
+        const ends = [left.twin!.vertex, left.vertex];
+        const tip = ends.find((v) => tipOf(mesh, v, left));
+        if (tip) mesh.deleteEntities(new Set([tip.id]));
+        else mesh.deleteEntities(new Set([left.id, left.twin!.id]));
+        changed++;
+    }
+    return changed;
+}
+
+/**
+ * The vertex a segment drawn from `found` toward `toward` starts at, when
+ * a shared line parted for the edit (or two sheets meeting only at a
+ * point, ADR-110 D4) leaves more than one vertex there: the one whose
+ * sheet holds the segment, a flat face at it (or holding its wire) whose
+ * plane the segment lies in. `found` when none is better.
+ * @internal
+ */
+export function vertexForSegment(mesh: HalfEdgeMesh, found: Vertex, toward: Vector3): Vertex {
+    const tol = activeWeldTolerance();
+    const here: Vertex[] = [];
+    for (const c of mesh.spatialIndex.query(found.position, tol)) {
+        if (c.type !== 'vertex') continue;
+        const x = mesh.vertices.get(c.id);
+        if (x && x.position.distanceTo(found.position) <= tol) here.push(x);
+    }
+    if (here.length < 2) return found;
+    const dir = toward.clone().sub(found.position);
+    const len = dir.length();
+    if (len <= tol) return found;
+    dir.divideScalar(len);
+    const holds = (x: Vertex): boolean => {
+        const faces = new Set<Face>(facesAt(mesh, x));
+        for (const h of ringAt(mesh, x)) {
+            if (!isDetachedWire(h)) continue;
+            const f = faceHoldingWire(mesh, h);
+            if (f) faces.add(f);
+        }
+        for (const f of faces) {
+            const n = flatFaceNormal(mesh, f);
+            if (n && Math.abs(n.dot(dir)) * len <= tol) return true;
+        }
+        return false;
+    };
+    if (holds(found)) return found;
+    return here.find((x) => x !== found && holds(x)) ?? found;
+}

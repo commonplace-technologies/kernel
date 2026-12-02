@@ -1,0 +1,112 @@
+// Regression for docs/limitations/live/adr-106-phase-5-the-curve-two-surfaces-share-is-split-snapped-to-carri.md
+import { describe, it, expect, beforeAll } from 'vitest';
+import { Vector3 } from 'three';
+import { HalfEdgeMesh } from '../HalfEdgeMesh';
+import { validateMesh } from '../MeshValidator';
+import { faceOfWire } from '../FaceRegion.testutil';
+import { tessellateHalfEdge } from '../EdgeTessellation';
+import type { ArcCurve } from '../EdgeCurve';
+import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
+import { trimmedRailImplOrNull } from '../TrimmedRailCore';
+import { cutterIsland } from '../CutterIsland.testutil';
+import { sketchDrawSegment } from '../../arrangement/ArrangementFaceSync';
+
+// ---------------------------------------------------------------------------
+// ADR-106 Phase 5 — the consumers of the curve two surfaces share
+// ---------------------------------------------------------------------------
+// The limitations list: "ADR-106 Phase 5 — the curve two surfaces share is split,
+// snapped to, carried and offset along; a flat face bounded by one cannot
+// be offset".
+describe('regression: ADR-106 Phase 5 — the shared curve is split and offset along; past the outline\'s limit a wall with a curved neighbor is not swept', () => {
+    beforeAll(async () => { await loadDevelopedArcEvaluator(); });
+    // Rotated and off-origin.
+    const tilt = (p: Vector3): Vector3 => p.applyAxisAngle(new Vector3(1, 2, 3).normalize(), 0.7).add(new Vector3(40, -25, 12));
+    const at = (x: number, y: number, z: number): Vector3 => tilt(new Vector3(x, y, z));
+    const island = () => {
+        const mesh = new HalfEdgeMesh();
+        const vs = [at(-5, -5, 0), at(5, -5, 0), at(5, 5, 0), at(-5, 5, 0)].map((p) => mesh.addVertex(p));
+        for (let i = 0; i < 4; i++) mesh.makeFaceEdge(vs[i], vs[(i + 1) % 4]);
+        const floor = [...mesh.faces.values()].at(-1)!;
+        const up = at(0, 0, 1).sub(at(0, 0, 0)).normalize();
+        const ref = at(1, 0, 0).sub(at(0, 0, 0)).normalize();
+        const circle = (z: number): ArcCurve => ({ type: 'arc', center: at(0.3, 0.2, z), radius: 1, normal: up, refAxis: ref, startAngle: 0, sweepAngle: 2 * Math.PI });
+        return { mesh, ...cutterIsland(mesh, floor, { railA: circle(-2), railB: circle(2) }) };
+    };
+
+    it('control: the island\'s edge splits into two curves on the floor and the pipe', () => {
+        const { mesh, edges } = island();
+        const h = edges[0];
+        const pts = tessellateHalfEdge(h, 1e-4, mesh);
+        const v = mesh.splitEdge(h, pts[Math.floor(pts.length / 2)]);
+        expect(Math.abs(v.position.distanceTo(at(0.3, 0.2, 0)) - 1)).toBeLessThan(1e-9 * 60);
+        expect([...mesh.halfEdges.values()].filter((x) => x.curve.type === 'surface-intersection')).toHaveLength(6);
+        expect(validateMesh(mesh)).toEqual([]);
+    });
+
+    // A line drawn from a point of the curve onto one of the walls was
+    // given to the OTHER wall: the fan sort at a vertex between two curved
+    // faces placed the new straight segment by its chord. CLOSED
+    // 2026-10-04 (`CurvedFanSort`: each face is asked in its own tangent
+    // plane); previously `it.fails`.
+    it('a line from a point of the curve onto the wall it lies on lands in that wall', async () => {
+        const { monogonHost } = await import('../../bsp/TrimmedRailRefit.testutil');
+        const { meshDifference } = await import('../../bsp/MeshBoolean');
+        const { emptyRefitReport } = await import('../../bsp/TrimmedRailRefit');
+        const big = monogonHost('big', { radius: 5, height: 8 });
+        const small = monogonHost('small', { radius: 1.5, height: 16, center: new Vector3(-8, 0.4, 4.2), axis: new Vector3(1, 0, 0) });
+        const r = meshDifference(big.mesh, small.mesh, { refitCurvedFaces: true, refitReport: emptyRefitReport() });
+        if (!r.ok) throw new Error('Boolean failed');
+        const mesh = r.mesh;
+        const h = [...mesh.halfEdges.values()].find((x) => x.curve.type === 'surface-intersection')!;
+        const wall = [h.face!, h.twin!.face!].find((f) => f.innerLoops.length === 2)!;
+        const pts = tessellateHalfEdge(h, 1e-3, mesh);
+        const p = pts[Math.floor(pts.length * 0.25)];
+        const m = mesh.splitEdge(h, p);
+        // The split itself is clean.
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Along the wall's vertical ruling, away from the hole.
+        const end = mesh.addVertex(new Vector3(p.x, p.y, p.z < 4.2 ? 0.8 : 7.2));
+        sketchDrawSegment(mesh, m, end);
+        const wire = [...mesh.halfEdges.values()].find((x) => x.vertex === end)!;
+        // ADR-109 phase 4: a detached wire; the ring says which face it lies in.
+        expect(faceOfWire(mesh, wire)).toBe(wall);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+    }, 120_000);
+
+    // A flat island bounded by a shared curve was refused by Offset. CLOSED
+    // 2026-10-05 (decision: it slides along its cutter; the wall is a
+    // region of the cutter's surface); previously asserted refused.
+    it('a flat island bounded by a shared curve slides along its cutter', () => {
+        const { mesh, island: face } = island();
+        const impl = trimmedRailImplOrNull()!.offset;
+        expect(impl.plan(mesh, face, 0.5).kind).toBe('offset');
+        impl.offset(mesh, face, 0.5);
+        expect(validateMesh(mesh)).toEqual([]);
+        expect([...mesh.faces.values()].filter((f) => f.surface.kind === 'trimmed-rail')).toHaveLength(4);
+        for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
+            for (const p of tessellateHalfEdge(h, 1e-4, mesh)) {
+                expect(Math.abs(p.distanceTo(at(0.3, 0.2, 0.5)) - 1)).toBeLessThan(1e-9 * 60);
+            }
+        }
+    });
+
+    it('LIMITATION: past where the outline keeps its shape, a wall with a curved neighbor is not swept: refused, typed, mesh untouched', async () => {
+        const { monogonHost } = await import('../../bsp/TrimmedRailRefit.testutil');
+        const { meshDifference } = await import('../../bsp/MeshBoolean');
+        const { emptyRefitReport } = await import('../../bsp/TrimmedRailRefit');
+        const big = monogonHost('big', { radius: 5, height: 8 });
+        const small = monogonHost('small', { radius: 1.5, height: 16, center: new Vector3(-8, 0.4, 4.2), axis: new Vector3(1, 0, 0) });
+        const r = meshDifference(big.mesh, small.mesh, { refitCurvedFaces: true, refitReport: emptyRefitReport() });
+        if (!r.ok) throw new Error('Boolean failed');
+        const mesh = r.mesh;
+        const wall = [...mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-rail' && f.innerLoops.length === 2)!;
+        const before = JSON.stringify(mesh.toJSON());
+        const impl = trimmedRailImplOrNull()!.offset;
+        // Pushed in to radius 1.7 the wall no longer meets the bore all the
+        // way round: the outline would change, which only a sweep can do.
+        const plan = impl.plan(mesh, wall, -3.3);
+        expect(plan.kind === 'reject' && plan.code).toBe('boundary-would-change');
+        expect(() => impl.offset(mesh, wall, -3.3)).toThrow();
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+    }, 120_000);
+});

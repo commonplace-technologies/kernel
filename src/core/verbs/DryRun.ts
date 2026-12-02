@@ -1,0 +1,111 @@
+/**
+ * A verb's dry run: the verb itself, run on a copy
+ * of the edited mesh with a history of its own, so the answer is the
+ * commit's (same checks, same solve, same imprint, same refusal) and the
+ * model, its history and the entity ids are as they were.
+ *
+ * The copy's postcondition refusals and sheds are not reported on the
+ * gate's global channels (the dry run's result is the report), and the
+ * host's edit guard, where it has one, refuses a read-only Context here
+ * as it does on commit.
+ *
+ * Each dry run has its own copy (`HalfEdgeMesh.clone`), so dry runs of one
+ * mesh at once do not meet, and its frame is a whole frame (every face and
+ * edge emitted). The cost is the copy, the commit's own solve and undo
+ * snapshot, and, when `frame` is first read, the tessellation of the copy.
+ *
+ * Ids: between the runner's `enter` and `exit` hooks (`VerbRunOptions.sandbox`)
+ * the verb runs synchronously, and the id counter is put back at `exit`.
+ * The ids in a dry run's value and frame are therefore the ids the same
+ * commit would draw next. An id a verb draws outside that window (before
+ * its runner starts) is spent, never reused.
+ * @internal
+ */
+import { MeshHistory, type MeshHistoryEditGuard } from '../commands/MeshHistory';
+import { quietMeshPostconditionChannels } from '../commands/MeshPostconditionGate';
+import { entityIdMark, rewindEntityIds } from '../half-edge/EntityId';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { kernelTessellation, type TessellationFrame, type TessellationOptions } from '../half-edge/KernelTessellation';
+import type { MeshVerbContext, VerbResult, VerbRunOptions } from './VerbCore';
+
+/**
+ * The options a public verb takes besides its operands.
+ * @internal
+ */
+export interface VerbOptions {
+    /**
+     * Run the verb on a copy of the model and keep nothing: the result is
+     * the commit's, with the frame of the model it would leave.
+     */
+    dryRun?: boolean;
+    /** How the dry run's frame is drawn (default: no heatmap, no debug colors). */
+    tessellation?: Partial<TessellationOptions>;
+}
+
+/**
+ * What a dry run answers when the verb would commit: the verb's own value,
+ * and the frame of the model it would leave.
+ * @internal
+ */
+export interface DryRunValue<T> {
+    readonly value: T | undefined;
+    /** The frame, tessellated when first read. */
+    readonly frame: TessellationFrame;
+}
+
+/**
+ * A dry run's result: the commit's `ok`, `error`, `notices`, `created` and
+ * `removed`, with the value and the frame in `value`.
+ * @internal
+ */
+export type DryRunResult<T, C extends string = string> = VerbResult<DryRunValue<T>, C>;
+
+/**
+ * Dry-run a verb: `verb(host, run)` is the verb with its operands bound,
+ * run here on a copy of `ctx`'s edited mesh.
+ * @internal
+ */
+export async function dryRunVerb<T, C extends string>(
+    ctx: MeshVerbContext,
+    options: VerbOptions,
+    verb: (host: MeshVerbContext, run: VerbRunOptions) => Promise<VerbResult<T, C>>,
+): Promise<DryRunResult<T, C>> {
+    const definition = ctx.sceneGraph.getDefinitionFromPath([...ctx.activePath]) ?? ctx.sceneGraph.getRoot();
+    if (!(definition.geometry instanceof HalfEdgeMesh)) {
+        const none = () => ({ vertices: [], halfEdges: [], faces: [] });
+        const message = 'This context has no mesh to edit.';
+        return { ok: false, error: { code: 'unsupported-geometry' as C, message }, notices: [], created: none(), removed: none() };
+    }
+    const copy = definition.geometry.clone();
+    // The copy's refusals and sheds are this answer, not news for the
+    // host's channels (review).
+    quietMeshPostconditionChannels(copy);
+    const root = { geometry: copy, sign: definition.sign };
+    // The host's edit guard, where it has one (the app's history): a
+    // read-only Context refuses the dry run as it refuses the commit.
+    const editGuard = (ctx.commandManager as { readonly editGuard?: MeshHistoryEditGuard | null }).editGuard ?? null;
+    const host: MeshVerbContext = {
+        commandManager: new MeshHistory({ editGuard }),
+        formatDistance: ctx.formatDistance,
+        sceneGraph: { getRoot: () => root, getDefinitionFromPath: () => root, getActiveCamera: () => ctx.sceneGraph.getActiveCamera() },
+        activePath: [],
+    };
+    let mark = -1;
+    const result = await verb(host, {
+        sandbox: {
+            enter: () => { mark = entityIdMark(); },
+            exit: () => { if (mark >= 0) rewindEntityIds(mark); },
+        },
+    });
+    if (!result.ok) return { ...result, value: undefined };
+    // Tessellated when first read: a host that wants only the answer, or
+    // only the new faces' ids, does not pay for drawing the whole model.
+    let frame: TessellationFrame | null = null;
+    const value: DryRunValue<T> = {
+        value: result.value,
+        get frame() {
+            return frame ??= kernelTessellation(copy)!.frame({ curvature: false, faceDebug: false, ...options.tessellation });
+        },
+    };
+    return { ...result, value };
+}

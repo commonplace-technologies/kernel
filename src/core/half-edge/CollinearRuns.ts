@@ -1,0 +1,177 @@
+/**
+ * A flat face's boundary with straight runs of points on it, triangulated
+ * without a triangle of no area.
+ *
+ * The BSP gateway densifies every edge once, for every face that reads it
+ * ({@link ../bsp/TessellationGateway.ts}, `BspEdgeSampler`), so a straight edge
+ * shared with a curved face carries that face's samples: the side of a box
+ * whose top is twisted has the top's rail samples along its top edge, all
+ * on one line. `earcut` on such a ring takes three neighboring samples
+ * for an ear whenever rounding makes them turn the right way, and emits a
+ * triangle with no area. Its winding is then rounding noise, so it can
+ * face the wrong way and leave the soup open, and its middle vertex lies on
+ * its own long edge, a T-junction. Off the axes rounding does this at every
+ * scale; at building scale tilted off-origin the box's soup had 62 open
+ * edges with nothing drawn on it.
+ *
+ * So the runs are taken out first. {@link reduceCollinearRuns} keeps a
+ * ring's corners and records, for each pair of corners it keeps, the points
+ * that lie on the segment between them. `earcut` triangulates the corners,
+ * and {@link fanWayPoints} puts the recorded points back: a triangle with
+ * recorded points on an edge is fanned from its opposite corner. Nothing
+ * is moved and no point is added; the points go back by index, so none is
+ * lost to a tolerance. A ring with no run is passed through untouched, and
+ * its face triangulates exactly as before.
+ *
+ * @see ../bsp/TessellationGateway.ts
+ */
+
+import type { Vector3 } from 'three';
+import { TOLERANCES } from '../math/KernelTolerances';
+
+/**
+ * A ring with its straight runs taken out.
+ * @internal
+ */
+export interface ReducedRing {
+    /** The ring's corners, as indices into the caller's positions, in ring order. */
+    readonly corners: number[];
+}
+
+/**
+ * The points taken out of runs, by the corner pair they lie between.
+ * `get(\`${a}>${b}\`)` lists them from `a` to `b`; the reverse key lists
+ * them from `b` to `a`.
+ * @internal
+ */
+export type WayPoints = Map<string, number[]>;
+
+/**
+ * `true` when every point `ring[k]`, `from < k < to` (indices into `ring`,
+ * cyclic), lies on the segment `ring[from] → ring[to]`: within
+ * `TOLERANCES.sinThetaDegeneracy` of the segment's length off its line,
+ * and strictly between its ends, in order.
+ */
+function runIsStraight(
+    ring: readonly number[],
+    positions: readonly Vector3[],
+    from: number,
+    to: number,
+): boolean {
+    const n = ring.length;
+    const a = positions[ring[from % n]];
+    const b = positions[ring[to % n]];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dz = b.z - a.z;
+    const len2 = dx * dx + dy * dy + dz * dz;
+    if (!(len2 > 0)) return false;
+    const off2 = TOLERANCES.sinThetaDegeneracy * TOLERANCES.sinThetaDegeneracy * len2;
+    let last = 0;
+    for (let k = from + 1; k < to; k++) {
+        const p = positions[ring[k % n]];
+        const px = p.x - a.x;
+        const py = p.y - a.y;
+        const pz = p.z - a.z;
+        const t = (px * dx + py * dy + pz * dz) / len2;
+        if (!(t > last) || !(t < 1)) return false;
+        last = t;
+        // |p × d|² / |d|² is the squared distance off the line.
+        const cx = py * dz - pz * dy;
+        const cy = pz * dx - px * dz;
+        const cz = px * dy - py * dx;
+        if ((cx * cx + cy * cy + cz * cz) / len2 > off2) return false;
+    }
+    return true;
+}
+
+/**
+ * Take the straight runs out of `ring` (indices into `positions`, in ring
+ * order): every point lying on the segment between the corners on either
+ * side of it is recorded in `wayPoints` under that pair and left out of
+ * the returned corners.
+ *
+ * The test is against the run's own chord, so a slowly turning run of
+ * samples (an arc of large radius) does not drift off its chord one
+ * sample at a time; and it is relative (`sinThetaDegeneracy`), so it reads
+ * the same at every scale. A ring with no point to take out comes back as
+ * the same indices, in the same order, from the same start.
+ * @internal
+ */
+export function reduceCollinearRuns(
+    ring: readonly number[],
+    positions: readonly Vector3[],
+    wayPoints: WayPoints,
+): ReducedRing {
+    const n = ring.length;
+    if (n < 4) return { corners: [...ring] };
+    // A point that is a corner whatever the rest of the ring does.
+    let start = -1;
+    for (let i = 0; i < n && start < 0; i++) {
+        if (!runIsStraight(ring, positions, i + n - 1, i + n + 1)) start = i;
+    }
+    if (start < 0) return { corners: [...ring] };
+    // Fast path: no point lies between its two neighbors.
+    let any = false;
+    for (let i = 0; i < n && !any; i++) {
+        if (runIsStraight(ring, positions, i + n - 1, i + n + 1)) any = true;
+    }
+    if (!any) return { corners: [...ring] };
+
+    const corners: number[] = [];
+    let k = start;
+    const end = start + n;
+    while (k < end) {
+        corners.push(ring[k % n]);
+        let j = k + 1;
+        while (j + 1 <= end && runIsStraight(ring, positions, k, j + 1)) j++;
+        if (j > k + 1) {
+            const between: number[] = [];
+            for (let m = k + 1; m < j; m++) between.push(ring[m % n]);
+            const a = ring[k % n];
+            const b = ring[j % n];
+            wayPoints.set(`${a}>${b}`, between);
+            wayPoints.set(`${b}>${a}`, [...between].reverse());
+        }
+        k = j;
+    }
+    // Rotate so the reduced ring starts where the input did when that point
+    // is still a corner (it reads the same to a caller that logs the start).
+    const head = corners.indexOf(ring[0]);
+    if (head > 0) return { corners: [...corners.slice(head), ...corners.slice(0, head)] };
+    return { corners };
+}
+
+/**
+ * Put the recorded points back into triangles over the corners: a triangle
+ * `(a, b, c)` with points `w₁ … w_k` recorded on edge `a → b` becomes the
+ * fan `(a, w₁, c), (w₁, w₂, c), …, (w_k, b, c)`, and each piece is looked
+ * at again for the triangle's other two edges. The fan keeps the
+ * triangle's winding, and no piece has three points on one line unless
+ * the triangle had. A triangle with nothing recorded on its edges is
+ * passed through as it is.
+ *
+ * @param tris Triangles as index triples into the caller's positions.
+ * @returns The refined triangles, in the same form.
+ * @internal
+ */
+export function fanWayPoints(tris: readonly number[], wayPoints: WayPoints): number[] {
+    if (wayPoints.size === 0) return [...tris];
+    const out: number[] = [];
+    const refine = (a: number, b: number, c: number): void => {
+        const tri = [a, b, c];
+        for (let e = 0; e < 3; e++) {
+            const p = tri[e];
+            const q = tri[(e + 1) % 3];
+            const r = tri[(e + 2) % 3];
+            const between = wayPoints.get(`${p}>${q}`);
+            if (!between) continue;
+            const chain = [p, ...between, q];
+            for (let m = 0; m + 1 < chain.length; m++) refine(chain[m], chain[m + 1], r);
+            return;
+        }
+        out.push(a, b, c);
+    };
+    for (let t = 0; t + 2 < tris.length; t += 3) refine(tris[t], tris[t + 1], tris[t + 2]);
+    return out;
+}

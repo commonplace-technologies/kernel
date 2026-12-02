@@ -1,0 +1,251 @@
+/**
+ * Tangent contacts in the solid imprint (ADR-118): a curve where two faces
+ * meet that runs along edges one or both of them already have, read as
+ * those edges (or as nothing) rather than as the solve's own chart, which
+ * is ill-conditioned there. Split out of `SolidImprint.ts`.
+ *
+ * @module
+ */
+import type { Vector3 } from 'three';
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { FaceFaceCurve } from '../math/FaceIntersection';
+import { loopCurves, onImprintEdgeInterior, type ImprintCurve } from './Imprint';
+import { faceModel } from '../math/CurveSurfaceIntersection';
+import { cachedFaceModel } from '../math/FaceModelCache';
+import { projectToSurface } from '../math/CurveSurfaceSolve';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { edgeHolds } from './ImprintTubes';
+import { paddedCurveBox } from './FaceBounds';
+import { segDistance } from '../math/CurveExtent';
+
+/**
+ * Is `p` in `box` (`[minX, minY, minZ, maxX, maxY, maxZ]`)? A missing box holds every point.
+ * @internal
+ */
+export function inBox(box: Float64Array | null, p: Vector3): boolean {
+    return !box || (p.x >= box[0] && p.y >= box[1] && p.z >= box[2] && p.x <= box[3] && p.y <= box[4] && p.z <= box[5]);
+}
+
+
+/** Samples of a contact curve tested against a face's edges. */
+const CONTACT_SAMPLES = 16;
+
+/**
+ * Samples of a contact curve with no exact form tested against both faces' insides and loops.
+ * @internal
+ */
+export const CONTACT_RUN_SAMPLES = 64;
+
+/**
+ * A face and the mesh it is in.
+ * @internal
+ */
+export type SolidImprintFace = { mesh: HalfEdgeMesh; face: Face };
+
+/**
+ * A face's loops' half-edges, outer first, in the order `loopCurves` reads them.
+ * @internal
+ */
+export function loopEdges(side: SolidImprintFace): HalfEdge[] {
+    const { mesh, face } = side;
+    return [mesh.getFaceHalfEdges(face), ...face.innerLoops.map((_, i) => mesh.getFaceHalfEdges(face, i))].flat();
+}
+
+/**
+ * A face's {@link loopEdges} and each one's curve box grown by the band,
+ * kept for one imprint (whose pair pass does not cut its faces).
+ * @internal
+ */
+export type LoopBoxes = Map<Face, { loop: HalfEdge[]; boxes: Array<Float64Array | null> }>;
+
+/**
+ * The edges of `side`'s face (as indices into `loopEdges`) that a tangent
+ * contact runs along: every sample of the contact on the face's boundary,
+ * and the edges holding a sample in their interior. `null` when a sample
+ * is off the boundary. A sample outside an edge's box is off that edge
+ * (a face of an imported part has hundreds of edges, each a curve that
+ * the interior test minimizes over: ABC 00069438).
+ */
+function carrierEdges(fc: FaceFaceCurve, side: SolidImprintFace, tol: number, cache?: LoopBoxes): number[] | null {
+    let entry = cache?.get(side.face);
+    if (!entry) {
+        const edges = loopEdges(side);
+        entry = { loop: edges, boxes: edges.map((e) => paddedCurveBox(e, tol)) };
+        cache?.set(side.face, entry);
+    }
+    const { loop, boxes } = entry;
+    const held = new Set<number>();
+    for (let i = 0; i <= CONTACT_SAMPLES; i++) {
+        const p = fc.point(i / CONTACT_SAMPLES);
+        const k = loop.findIndex((e, j) => inBox(boxes[j], p) && onImprintEdgeInterior(side.mesh, e, p, tol));
+        if (k >= 0) { held.add(k); continue; }
+        if (!loop.some((e) => e.vertex.position.distanceTo(p) <= tol)) return null;
+    }
+    return held.size > 0 ? [...held] : null;
+}
+
+/**
+ * Every sample of the curve within `tol` of its start: a point contact the
+ * face × face march reported as a curve.
+ * @internal
+ */
+export function isPointContact(fc: FaceFaceCurve, tol: number): boolean {
+    const p0 = fc.point(0);
+    for (let i = 1; i <= CONTACT_SAMPLES; i++) if (fc.point(i / CONTACT_SAMPLES).distanceTo(p0) > tol) return false;
+    return true;
+}
+
+/**
+ * Does the edge lie on `side`'s surface (within `tol`)?
+ * @internal
+ */
+export function edgeOnSurfaceOf(mesh: HalfEdgeMesh, h: HalfEdge, side: SolidImprintFace, faces: ReadonlyMap<string, Face>, tol: number): boolean {
+    const m = cachedFaceModel(side.face, { faces }, faceModel);
+    if (typeof m === 'string') return false;
+    return sampleHalfEdgeUniform(h, 9, mesh).every((p) => {
+        if (m.plane) return Math.abs(m.plane.n.dot(p) - m.plane.d) <= tol;
+        return !!m.surf && projectToSurface(m.surf, p).dist <= tol;
+    });
+}
+
+/**
+ * A tangent contact of two faces that runs along edges of one of them, as
+ * those edges to imprint on the other (an empty list where both faces have
+ * it as edges already). The face × face solve marches a tangent contact
+ * badly (the surfaces do not cross, so its chart does not close), but the
+ * contact is the edge, exactly. `null` when the contact is not along edges
+ * of either face, or an edge leaves the other face's surface.
+ * @internal
+ */
+export function tangentContactAlongEdges(
+    fc: FaceFaceCurve, A: SolidImprintFace, B: SolidImprintFace, faces: ReadonlyMap<string, Face>, tol: number, cache?: LoopBoxes,
+): Array<{ curve: ImprintCurve; onto: SolidImprintFace }> | null {
+    const onA = carrierEdges(fc, A, tol, cache), onB = carrierEdges(fc, B, tol, cache);
+    if (onA && onB) return [];
+    const [from, onto, edges] = onA ? [A, B, onA] : onB ? [B, A, onB] : [null, null, null];
+    if (!from || !onto || !edges) return null;
+    // Each edge as its own curve, a copy (`loopCurves`, in `loopEdges` order).
+    const loop = loopEdges(from);
+    const curves = loopCurves(from.mesh, from.face);
+    if (!curves) return null;
+    const out: Array<{ curve: ImprintCurve; onto: SolidImprintFace }> = [];
+    for (const k of edges) {
+        if (!edgeOnSurfaceOf(from.mesh, loop[k], onto, faces, tol)) return null;
+        out.push({ curve: curves[k], onto });
+    }
+    return out;
+}
+
+/**
+ * A curve solved near a tangency, read as the edges it stands for: on one
+ * face, its loop edges lying on the other face's surface within `tol`;
+ * every sample of the curve within `band` of one of them; the ones taken
+ * those whose middle the curve passes within `band` of. Both faces with
+ * such edges: `[]`. The band covers what the solve cannot: two surfaces
+ * tangent along an edge, a band apart, meet anywhere up to about
+ * √(2·band·radius) off it (ABC 00067529: a fillet's rim on the push's
+ * prism wall to 1e-10, the marched curve 1e-6 off the rim). Each edge
+ * taken lies on the other surface within `tol`, so what is imprinted is
+ * exact; an edge on that surface the curve does not reach is left.
+ * `null` where the curve strays past `band` of every such edge, or,
+ * unless both faces have the edges, runs along edges of either face
+ * within `tol` (the curve is then placed as it stands).
+ * @internal
+ */
+export function contactNearSurfaceEdges(
+    fc: FaceFaceCurve, A: SolidImprintFace, B: SolidImprintFace, faces: ReadonlyMap<string, Face>, tol: number, band: number,
+    cache?: LoopBoxes,
+): Array<{ curve: ImprintCurve; onto: SolidImprintFace }> | null {
+    const pts = Array.from({ length: CONTACT_SAMPLES + 1 }, (_, i) => fc.point(i / CONTACT_SAMPLES));
+    const nearCurve = (p: Vector3): boolean => {
+        for (let i = 1; i < pts.length; i++) if (segDistance(p, pts[i - 1], pts[i]) <= band) return true;
+        return false;
+    };
+    const read = (from: SolidImprintFace, onto: SolidImprintFace): number[] | null => {
+        const loop = loopEdges(from);
+        const boxes = loop.map((e) => paddedCurveBox(e, band));
+        // The edges holding each sample, the first sample off them all ending the read.
+        const holders: number[][] = [];
+        for (const p of pts) {
+            const ks = loop.flatMap((e, k) => {
+                return inBox(boxes[k], p) && edgeHolds(from.mesh, e, p, band) ? [k] : [];
+            });
+            if (ks.length === 0) return null;
+            holders.push(ks);
+        }
+        const onSurface = new Set([...new Set(holders.flat())].filter((k) => edgeOnSurfaceOf(from.mesh, loop[k], onto, faces, tol)));
+        if (!holders.every((ks) => ks.some((k) => onSurface.has(k)))) return null;
+        const taken = [...onSurface].filter((k) => nearCurve(sampleHalfEdgeUniform(loop[k], 3, from.mesh)[1])).sort((x, y) => x - y);
+        return taken.length > 0 ? taken : null;
+    };
+    // Edges the curve crosses apart from (its own crossing beside them) are not its contact.
+    const own = (side: SolidImprintFace, ks: number[] | null): number[] | null => {
+        if (!ks) return null;
+        const loop = loopEdges(side);
+        return crossesApart(pts, ks.map((k) => loop[k]), side, side === A ? B : A, faces, tol) ? null : ks;
+    };
+    const onA = own(A, read(A, B)), onB = own(B, read(B, A));
+    // Along edges both faces have: nothing to cut, however the solve placed
+    // the curve (ABC 00068453: certified, along the edge to `tol` but 3e-6
+    // off it at one end).
+    if (onA && onB) return [];
+    // A curve along edges within `tol` is the solve's own to place.
+    if (carrierEdges(fc, A, tol, cache) || carrierEdges(fc, B, tol, cache)) return null;
+    const [from, onto, edges] = onA ? [A, B, onA] : onB ? [B, A, onB] : [null, null, null];
+    if (!from || !onto || !edges) return null;
+    const curves = loopCurves(from.mesh, from.face);
+    return curves ? edges.map((k) => ({ curve: curves[k], onto })) : null;
+}
+
+/** Samples of an edge read for the point of it nearest a curve's sample ({@link crossesApart}). */
+const APART_EDGE_SAMPLES = 64;
+/** How far apart (in `tol`) the faces may stand between a curve and the edge it is read as, and still be one contact. */
+const APART_GAP_TOLS = 2;
+
+/**
+ * Is the curve a crossing of its own beside the edges, not their contact
+ * misplaced: halfway from a sample of the curve to the edges, the face
+ * holding the edges stands off the other face's surface by more than
+ * {@link APART_GAP_TOLS} `tol` beyond the mean of its standoffs at the
+ * curve and at the edge. An edge that lies off the other surface (a
+ * loosely made import, ABC 00067966 and 0007-00074548: 3e-6 off at a
+ * tolerance of 1.4e-7) opens a straight wedge, the standoff halfway
+ * being the mean of the two ends; only a bulge above that line is a
+ * gap between two contacts (the
+ * point halfway is carried onto `from`'s surface and measured off the
+ * other's, so an edge bowing off its own flat face does not read as a
+ * gap, ABC 0007-00078566). A tangent contact the solve placed within the
+ * band of an edge has the faces together all the way to the edge; two
+ * crossings, the curve and the edge (a plane through two rulings of a
+ * fillet, ABC 00066093: 1.1e-4 apart, inside a band of 1.3e-4), have the
+ * faces a sagitta apart between them (7e-7 there).
+ */
+function crossesApart(
+    pts: readonly Vector3[], edges: readonly HalfEdge[], from: SolidImprintFace, other: SolidImprintFace,
+    faces: ReadonlyMap<string, Face>, tol: number,
+): boolean {
+    const own = cachedFaceModel(from.face, { faces }, faceModel);
+    const far = cachedFaceModel(other.face, { faces }, faceModel);
+    if (typeof own === 'string' || typeof far === 'string') return false;
+    const foot = (x: Vector3): Vector3 => {
+        if (own.plane) return x.clone().addScaledVector(own.plane.n, own.plane.d - own.plane.n.dot(x));
+        if (!own.surf) return x;
+        const pr = projectToSurface(own.surf, x);
+        return own.surf.point(pr.u, pr.v);
+    };
+    const gap = (x: Vector3): number => {
+        const f = foot(x);
+        return far.plane ? Math.abs(far.plane.n.dot(f) - far.plane.d) : far.surf ? projectToSurface(far.surf, f).dist : 0;
+    };
+    const samples = edges.map((e) => sampleHalfEdgeUniform(e, APART_EDGE_SAMPLES, from.mesh));
+    for (const p of pts.slice(1, -1)) {
+        let q: Vector3 | null = null, best = Infinity;
+        for (const ss of samples) for (const x of ss) { const d = x.distanceToSquared(p); if (d < best) { best = d; q = x; } }
+        if (!q) continue;
+        // Measured above the straight line from the standoff at the curve to
+        // the standoff at the edge: an edge lying off the other surface
+        // opens a straight wedge, not a gap between two contacts.
+        if (gap(p.clone().add(q).multiplyScalar(0.5)) > APART_GAP_TOLS * tol + (gap(p) + gap(q)) / 2) return true;
+    }
+    return false;
+}

@@ -1,0 +1,265 @@
+/**
+ * `loftBetweenEdges` (ADR-027; Skin, the Offset fin, the developable
+ * brush's ruled fallback): one ruled quad between two rails, moved out of
+ * `CurvedSurfaceBuilders.ts` with the corner checks a fuzz run's finds added (file-size ratchet). `CurvedSurfaceBuilders` registers it.
+ * @internal
+ */
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { faceHoldingWire } from './FaceRegion';
+import { attachWire } from './VertexRing';
+import { newEntityId } from './EntityId';
+import { newFace } from './KernelJournal';
+import { edgeOf, edgeStoresRadialRing, radialEdgeOpsOrNull } from './RadialRingCore';
+import { linkEdgePairAtVertex } from './VertexFanSort';
+
+/**
+ * Creates a general ruled surface face between two existing boundary
+ * half-edges (the "rails"). The resulting face is bounded by the two
+ * rail edges plus two new straight "ruling" edges connecting their
+ * endpoints.
+ *
+ * This is the Level 3 ruled surface constructor — the rails can be
+ * arbitrary curves (arcs, lines, or future curve types) with no
+ * parallel or converging constraint.
+ *
+ * **Preconditions:**
+ * - Both half-edges must exist in the mesh.
+ * - Both must be boundary edges (face === null on the side that will
+ *   become the new face).
+ * - They must not already share a face.
+ *
+ * **Topology produced:**
+ *
+ * The new face's boundary loop is:
+ *   railA → ruling1 → railB → ruling0
+ *
+ * where ruling0 connects railB's destination to railA's origin, and
+ * ruling1 connects railA's destination to railB's origin. Both
+ * rulings are straight line edges.
+ *
+ * The convention follows extrudeFace's side-face wiring: railA walks
+ * u=0→1 and railB walks u=1→0 in the CCW loop, so the strip
+ * tessellator's B-sample reversal produces matching parameter values.
+ *
+ * **A rail with no free side** (ADR-110 phase 4; decision 2026-10-15):
+ * a rail whose edge has a face on both halves (an edge of a closed shell),
+ * or whose edge already has more than one use, takes a NEW use: the loft
+ * is built on a free copy of the edge (`RadialEdgeOps.freeCopyOfEdge`)
+ * and the copy is then joined onto the edge (`addEdgeUse`), so the new
+ * face stands on it beside the faces already there. The new face is on
+ * the left of the rail as given. Throws `EdgeUseRejection` when the new
+ * face would leave the edge at the angle of a face already on it (an
+ * overlap); the caller's command rolls back. Returns `null` for a
+ * self-loop rail with no free side, for a rail on a wire lying in a
+ * face (`FaceRegion.faceHoldingWire`: a slit or a bridge is not a free
+ * rail), for a rail kept across a snapshot restore (not the mesh's own
+ * half-edge), and while the radial-edge operations are still loading
+ * (the load is started).
+ *
+ * **Corners already joined** (found by a fuzz run): rails that
+ * share an end build no face (a ruling there would have no length). A
+ * ruling that is already an edge is that edge when its free half is
+ * threaded between the two rails (three or four free edges in a row, as
+ * round the opening of an open box); any other edge there refuses. Where
+ * a rail takes a new use, an edge already joining the corners takes a
+ * use from the ruling as well (the skin stands on it beside its faces).
+ * A new ruling the fan sort files in a face's sector at its end (the
+ * quad laid over that face) also returns `null`, after the mesh has
+ * changed: the caller's command rolls back.
+ *
+ * @param mesh - The mesh whose topology is read and mutated.
+ * @param railAEdge - First rail half-edge (boundary, or a half of an edge with no free side).
+ * @param railBEdge - Second rail half-edge (the same).
+ * @returns The newly created ruled face, or null on failure.
+ * @internal
+ */
+export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBEdge: HalfEdge): Face | null {
+    // Validate both edges are the mesh's own: a half-edge kept across a
+    // snapshot restore has the id of a live one, and rings that name
+    // half-edges no longer in the mesh.
+    if (mesh.halfEdges.get(railAEdge.id) !== railAEdge || mesh.halfEdges.get(railBEdge.id) !== railBEdge) {
+        return null;
+    }
+    // The quad's corners, read on the rails as given (a new use's copy has
+    // corners of its own until it joins the edge). A ruling from a corner
+    // to itself (the rails share an end) would be an edge with no length,
+    // and the face a ruled triangle the validator refuses: no face.
+    const railsShareEnd = (a: HalfEdge, b: HalfEdge): boolean =>
+        !!a.twin && !!b.twin && (a.vertex === b.twin.vertex || b.vertex === a.twin.vertex);
+    if (railsShareEnd(railAEdge, railBEdge)) return null;
+    // ADR-110 phase 4 — a rail on an edge with no free side, or on an
+    // edge that already has more than one use, takes a new use.
+    const needsUse = (h: HalfEdge): boolean =>
+        (h.face !== null && !!h.twin && h.twin.face !== null) || edgeStoresRadialRing(h);
+    if (needsUse(railAEdge) || needsUse(railBEdge)) {
+        if (railAEdge === railBEdge || railAEdge.twin === railBEdge || edgeOf(railAEdge) === edgeOf(railBEdge)) return null;
+        // An edge already joining two corners the rulings would join: the
+        // copy's fresh corners build a second edge there, which joining
+        // the copy lays on the first. The ruling then takes a use of that
+        // edge too (below), as the rail does of its own.
+        const along1 = existingRuling(mesh, railAEdge, railBEdge);
+        const along0 = existingRuling(mesh, railBEdge, railAEdge);
+        const ops = radialEdgeOpsOrNull();
+        if (!ops) return null;
+        const copyA = needsUse(railAEdge) ? ops.freeCopyOfEdge(mesh, railAEdge) : railAEdge;
+        const copyB = needsUse(railBEdge) ? ops.freeCopyOfEdge(mesh, railBEdge) : railBEdge;
+        const drop = () => {
+            if (copyA && copyA !== railAEdge) ops.dropFreeCopy(mesh, copyA);
+            if (copyB && copyB !== railBEdge) ops.dropFreeCopy(mesh, copyB);
+        };
+        if (!copyA || !copyB) { drop(); return null; }
+        const face = loftBetweenEdges(mesh, copyA, copyB);
+        if (!face) { drop(); return null; }
+        if (copyA !== railAEdge) ops.addEdgeUse(mesh, railAEdge, copyA);
+        if (copyB !== railBEdge) ops.addEdgeUse(mesh, railBEdge, copyB);
+        if (along1 && copyA.next) ops.addEdgeUse(mesh, along1, copyA.next);
+        if (along0 && copyB.next) ops.addEdgeUse(mesh, along0, copyB.next);
+        return face;
+    }
+    // Both must be boundary edges (no face on the side we'll fill).
+    if (railAEdge.face !== null || railBEdge.face !== null) {
+        return null;
+    }
+    // Must not be the same edge or twins of each other.
+    // The same edge, through either of its halves or another use (ADR-110).
+    if (railAEdge === railBEdge || railAEdge.twin === railBEdge || edgeOf(railAEdge) === edgeOf(railBEdge)) {
+        return null;
+    }
+    // A wire lying in a face (a slit, a bridge) is not a free rail: both
+    // its halves are face-less, but the face's region runs along both, and
+    // threading it into the loft would leave that face's loop through the
+    // new face. The Offset fin draws on such a wire as on a face-bound
+    // edge; here it is refused.
+    if (faceHoldingWire(mesh, railAEdge) || faceHoldingWire(mesh, railBEdge)) {
+        return null;
+    }
+    // ADR-109 phase 4 — the loft is built on the rails' threading.
+    attachWire(railAEdge, mesh.loopWalkBound(), 'loftBetweenEdges');
+    attachWire(railBEdge, mesh.loopWalkBound(), 'loftBetweenEdges');
+
+    // Identify the four corner vertices.
+    // Half-edge convention: h.vertex is the vertex h points TO.
+    // Origin of h is h.twin.vertex.
+    const railATwin = railAEdge.twin;
+    const railBTwin = railBEdge.twin;
+    if (!railATwin || !railBTwin) return null;
+
+    const aOrigin = railATwin.vertex; // origin of railA
+    const aDest = railAEdge.vertex;   // destination of railA
+    const bOrigin = railBTwin.vertex; // origin of railB
+    const bDest = railBEdge.vertex;   // destination of railB
+
+    // A ruling that is already an edge (three or four free edges in a
+    // row: the rails and the edge between them) is that edge: its free
+    // half, when it runs from one rail to the other in the threading,
+    // becomes the face's side. Any other edge already there refuses, as
+    // a second edge between the same corners would leave a loop through
+    // both.
+    const kept1 = existingRuling(mesh, railAEdge, railBEdge);
+    const kept0 = existingRuling(mesh, railBEdge, railAEdge);
+    if (kept1 && !isThreadedRuling(kept1, railAEdge, railBEdge)) return null;
+    if (kept0 && !isThreadedRuling(kept0, railBEdge, railAEdge)) return null;
+
+    // Create ruling edges connecting rail endpoints.
+    // ruling1: aDest → bOrigin (connects end of railA to start of railB)
+    const { h1: ruling1, h2: ruling1Twin } = kept1
+        ? { h1: kept1, h2: kept1.twin! }
+        : mesh.createHalfEdgePair(aDest, bOrigin);
+
+    // ruling0: bDest → aOrigin (connects end of railB to start of railA)
+    const { h1: ruling0, h2: ruling0Twin } = kept0
+        ? { h1: kept0, h2: kept0.twin! }
+        : mesh.createHalfEdgePair(bDest, aOrigin);
+
+    // Create the face.
+    const loftFace: Face = newFace({
+        id: newEntityId(),
+        outerLoop: railAEdge,
+        innerLoops: [], surface: {
+            kind: 'ruled',
+            railA: railAEdge,
+            railB: railBEdge,
+        },
+    });
+    mesh.faces.set(loftFace.id, loftFace);
+
+    // Wire the 4-edge boundary loop: railA → ruling1 → railB → ruling0
+    railAEdge.next = ruling1;
+    ruling1.prev = railAEdge;
+
+    ruling1.next = railBEdge;
+    railBEdge.prev = ruling1;
+
+    railBEdge.next = ruling0;
+    ruling0.prev = railBEdge;
+
+    ruling0.next = railAEdge;
+    railAEdge.prev = ruling0;
+
+    // Assign face to all four boundary half-edges.
+    railAEdge.face = loftFace;
+    ruling1.face = loftFace;
+    railBEdge.face = loftFace;
+    ruling0.face = loftFace;
+
+    // Wire the twin (outside) loop: ruling0Twin → railBTwin → ruling1Twin → railATwin
+    // But we only wire the ruling twins into the boundary structure;
+    // the rail twins may already have their own next/prev from other faces.
+    // We need to splice the ruling twins into the vertex rotations.
+
+    // At vertex aDest: railAEdge arrives, ruling1 departs.
+    // The twin side: ruling1Twin arrives at aDest, needs to connect outward.
+    // At vertex bOrigin: ruling1 arrives, railBEdge departs.
+    // At vertex bDest: railBEdge arrives, ruling0 departs.
+    // At vertex aOrigin: ruling0 arrives, railAEdge departs.
+
+    // Link ruling twin edges into vertex rotations.
+    // ruling1Twin goes bOrigin → aDest. At aDest, splice between
+    // railAEdge (incoming to aDest) and whatever was after it.
+    // A kept ruling is in its rings already, threaded where it stays.
+    if (!kept1) {
+        linkEdgePairAtVertex(mesh, aDest, ruling1, ruling1Twin);
+        linkEdgePairAtVertex(mesh, bOrigin, ruling1Twin, ruling1);
+    }
+    if (!kept0) {
+        linkEdgePairAtVertex(mesh, bDest, ruling0, ruling0Twin);
+        linkEdgePairAtVertex(mesh, aOrigin, ruling0Twin, ruling0);
+    }
+    // The fan sort places each ruling by the faces already at its ends.
+    // A ruling that runs into a face's sector there (the quad laid over
+    // that face) is threaded into that face's loop, not the quad's: the
+    // quad is not a face of this mesh. The mesh is left mid-edit; every
+    // caller runs inside a command that rolls back on the `null`.
+    if (railAEdge.next !== ruling1 || ruling1.next !== railBEdge
+        || railBEdge.next !== ruling0 || ruling0.next !== railAEdge) {
+        return null;
+    }
+
+    // Spatial-index the new face so picking / raycasting finds it
+    // immediately. The face topology is complete at
+    // this point — all four boundary edges wired, face ownership
+    // assigned — so the centroid can be computed.
+    mesh.indexFace(loftFace);
+
+    return loftFace;
+}
+
+/**
+ * The half-edge already running from the end of rail `from` to the start
+ * of rail `to` (the ruling {@link loftBetweenEdges} would add there), or
+ * `null` when no edge joins those corners.
+ */
+function existingRuling(mesh: HalfEdgeMesh, from: HalfEdge, to: HalfEdge): HalfEdge | null {
+    if (!to.twin) return null;
+    return mesh.findHalfEdge(from.vertex, to.twin.vertex);
+}
+
+/**
+ * Whether `h`, an edge already joining the end of rail `from` to the
+ * start of rail `to`, can be the loft's ruling there: straight, free on
+ * the side the face takes, and threaded between the two rails (so making
+ * it the face's side relinks nothing else).
+ */
+function isThreadedRuling(h: HalfEdge, from: HalfEdge, to: HalfEdge): boolean {
+    return h.face === null && h.curve.type === 'line' && from.next === h && h.next === to;
+}

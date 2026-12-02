@@ -1,0 +1,78 @@
+{
+  "description": "fuzz soak Phase-2 run 1573 (seed 0xC0FFEE) \u2014 a cuboid edge split far off its line folds two faces; makeFaceEdge from the folded corner to a free vertex. The provisional face-loop splice before the fan sort sent the ADR-053 walk to the tangent-plane sort, which cross-linked the loops (rule 3). Fix: makeFaceEdge / makeArcEdge link the new pair detached, as makeEdgeVertex now does.",
+  "discoveredAt": "2026-11-13",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": 0,
+        "minY": 0,
+        "minZ": 0,
+        "extX": 0.5,
+        "extY": 0.5,
+        "extZ": 0.5
+      }
+    },
+    {
+      "opName": "splitEdge",
+      "args": {
+        "edgeIdx": 877,
+        "pos": [
+          0,
+          0.10000000149011612,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeDevelopableBezierFace",
+      "args": {
+        "regime": "nearTwisted",
+        "originX": 0,
+        "originY": 0,
+        "originZ": 0,
+        "offsetY": 0.5,
+        "offsetZ": 0.5,
+        "apexX": 0,
+        "apexY": 0,
+        "apexZ": 0,
+        "conicScale": 0.30000001192092896,
+        "twist": 0.10000000149011612
+      }
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "opName": "addVertex",
+      "args": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": {
+        "aIdx": 512,
+        "bIdx": 279
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 5,
+    "opName": "makeFaceEdge",
+    "errorMatch": "in loop has face="
+  }
+}

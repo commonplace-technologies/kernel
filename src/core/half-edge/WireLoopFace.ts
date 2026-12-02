@@ -1,0 +1,108 @@
+/**
+ * ADR-080 Phase 3, W19a — a face put on a closed loop of free wires
+ * directly, with no face detection.
+ *
+ * The builders (`addCuboidShell`, `addPolygonPrismShell`,
+ * `addCurvedPolygonPrismShell`, the rectangle tool) draw a loop
+ * of fresh edges and need the face it bounds. They used to close the loop
+ * with `makeFaceEdge` and read the face `detectFace` made on the closing
+ * edge; Phase 3 retires that cascade, so they lay the loop as wires
+ * (`skipFaceDetection`) and mint the face here, the way `makeCircleEdge`
+ * and the grid-kind builders construct theirs.
+ *
+ * The face is what `detectFace` made on such a loop: on the side the
+ * corners run (`corners[0] → corners[1] → … → corners[0]`), a ruled quad
+ * when the loop has four edges and `canBeRuledQuad` admits it, planar
+ * otherwise, with no hole routing, its loop starting on the closing edge
+ * (the last corner to the first). A loop of straight edges with no area
+ * (`detectFace`'s floor, `degenerateLoopAreaFloorSq`) gets no face: the
+ * call throws.
+ * @internal
+ */
+import { newEntityId } from './EntityId';
+import { Vector3 } from 'three';
+import { degenerateLoopAreaFloorSq } from './FaceDetection';
+import { makeQuadRuledSurface } from './FaceSurface';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { threadVertexFromRing } from './VertexRing';
+import { newFace } from './KernelJournal';
+
+/**
+ * Put a face on the loop of wires through `corners`, in order, and return
+ * it. Every consecutive pair (the last back to the first) must be joined
+ * by a wire: an edge with no face on either side. Throws when one is not,
+ * or when a loop of straight edges encloses no area.
+ * @internal
+ */
+export function faceOnWireLoop(mesh: HalfEdgeMesh, corners: readonly Vertex[], site: string): Face {
+    if (corners.length < 2) throw new Error(`${site}: a face needs a loop of at least two corners`);
+    const loop: HalfEdge[] = [];
+    for (let i = 0; i < corners.length; i++) {
+        const h = mesh.findHalfEdge(corners[i], corners[(i + 1) % corners.length]);
+        if (!h || !h.twin) throw new Error(`${site}: corners ${i} and ${(i + 1) % corners.length} are not joined by an edge`);
+        loop.push(h);
+    }
+    return faceOnWireHalfEdges(mesh, loop, site);
+}
+
+/**
+ * Whether {@link faceOnWireHalfEdges} would refuse `loop` (its half-edges
+ * in order) as enclosing no area: a loop of straight edges whose Newell
+ * area is under the degenerate-loop floor. A caller that refuses with a
+ * typed reason asks first.
+ * @internal
+ */
+export function wireLoopEnclosesNoArea(loop: readonly HalfEdge[]): boolean {
+    if (!loop.every((h) => h.curve.type === 'line')) return false;
+    const points = loop.map((h) => h.twin!.vertex.position);
+    const newell = new Vector3();
+    for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        newell.x += (a.y - b.y) * (a.z + b.z);
+        newell.y += (a.z - b.z) * (a.x + b.x);
+        newell.z += (a.x - b.x) * (a.y + b.y);
+    }
+    return newell.lengthSq() < degenerateLoopAreaFloorSq(points);
+}
+
+/**
+ * {@link faceOnWireLoop} given the half-edges of the loop, in order (the
+ * face goes on them): for a loop `findHalfEdge` cannot read off its
+ * corners, a circle's one edge or the two edges of a digon.
+ * @internal
+ */
+export function faceOnWireHalfEdges(mesh: HalfEdgeMesh, loop: HalfEdge[], site: string): Face {
+    if (loop.length < 1) throw new Error(`${site}: a face needs a loop of at least one edge`);
+    const corners = loop.map((h) => h.twin!.vertex);
+    for (let i = 0; i < loop.length; i++) {
+        const h = loop[i];
+        if (!h.twin || h.vertex !== loop[(i + 1) % loop.length].twin?.vertex) {
+            throw new Error(`${site}: edge ${i} does not run on to edge ${(i + 1) % loop.length}`);
+        }
+        if (h.face !== null || h.twin.face !== null) {
+            throw new Error(`${site}: the edge from corner ${i} already bounds a face`);
+        }
+    }
+    if (wireLoopEnclosesNoArea(loop)) {
+        throw new Error(`${site}: base face was not created (the loop encloses no area)`);
+    }
+    const face: Face = newFace({
+        id: newEntityId(),
+        // `detectFace` starts the loop at the closing edge, the last corner
+        // to the first; what is built from the face next (an extrusion's
+        // side edges) is minted in loop order, so it starts there too.
+        outerLoop: loop[loop.length - 1],
+        innerLoops: [],
+        surface: loop.length === 4 && mesh.canBeRuledQuad(loop) ? makeQuadRuledSurface(loop) : { kind: 'planar' },
+    });
+    mesh.faces.set(face.id, face);
+    for (const h of loop) h.face = face;
+    // The wires were detached (in the vertex rings, in no `.next` chain);
+    // with a face they are threaded, the face loop on one side and the
+    // boundary on the other, read off the rings (ADR-109 phase 4).
+    const bound = mesh.loopWalkBound();
+    for (const v of new Set(corners)) threadVertexFromRing(v, bound, site);
+    mesh.indexFace(face);
+    return face;
+}

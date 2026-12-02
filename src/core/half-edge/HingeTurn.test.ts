@@ -1,0 +1,230 @@
+/**
+ * A face of a solid turned round one of its own edges joins the wedge it
+ * sweeps to the solid (the hinge).
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Box3, Vector3 } from 'three';
+import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
+import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
+import { computeSignedVolume, validateMesh } from './MeshValidator';
+import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
+import { faceHasNeighbour, hingeTurnRefusal, revolveFaceWithHoles, turnSolidFaceOnEdge } from './HingeTurn';
+import { FRAMES, P, Z, type Frame } from './PlaneResolve.testutil';
+import { bulgedBox, holedBox } from './BendResolve.testutil';
+import { circle, cuboid, startOf } from './ImprintMonogon.testutil';
+import { subRegionOffset } from './SubRegionExtrude';
+import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
+
+beforeAll(async () => { await loadDevelopedArcEvaluator(); });
+
+/** A 2 × 1 × 1 box and its top face. */
+function box(): { mesh: HalfEdgeMesh; top: Face } {
+    const mesh = new HalfEdgeMesh();
+    addCuboidShell(mesh, new Box3(new Vector3(0, 0, 0), new Vector3(2, 1, 1)));
+    const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z > 1 - 1e-9))!;
+    return { mesh, top };
+}
+
+// The top's edge at y = 1; turned about −x the face swings up and over the back.
+const A = new Vector3(0, 1, 1);
+const B = new Vector3(2, 1, 1);
+const ENDS = { vertex: { position: A }, twin: { vertex: { position: B } } };
+const OUT = { origin: A, direction: A.clone().sub(B) };
+const IN = { origin: A, direction: B.clone().sub(A) };
+
+describe('a face of a sheet turned round its free edge', () => {
+    // Two unit squares side by side on the ground; the right one turns
+    // round its far edge x = 2 (found by the tool fuzzer: the turn counted
+    // that edge as one to weld, and refused every such turn).
+    function sheet(): { mesh: HalfEdgeMesh; right: Face } {
+        const mesh = new HalfEdgeMesh();
+        const p = (x: number, y: number) => new Vector3(x, y, 0);
+        const a = mesh.addVertex(p(0, 0));
+        const b = mesh.makeEdgeVertex(a, p(1, 0)).vertex;
+        const c = mesh.makeEdgeVertex(b, p(2, 0)).vertex;
+        const d = mesh.makeEdgeVertex(c, p(2, 1)).vertex;
+        const e = mesh.makeEdgeVertex(d, p(1, 1)).vertex;
+        const f = mesh.makeEdgeVertex(e, p(0, 1)).vertex;
+        mesh.makeFaceEdge(f, a);
+        mesh.makeFaceEdge(b, e);
+        const right = [...mesh.faces.values()].find((x) => mesh.getFaceVertices(x).some((v) => v.position.x > 1.5))!;
+        return { mesh, right };
+    }
+
+    it('the wedge joins the other square along their shared edge; nothing is left loose', () => {
+        const { mesh, right } = sheet();
+        expect(mesh.faces.size).toBe(2);
+        const a = new Vector3(2, 0, 0);
+        const b = new Vector3(2, 1, 0);
+        const ends = { vertex: { position: b }, twin: { vertex: { position: a } } };
+        turnSolidFaceOnEdge(mesh, right, ends, { origin: a, direction: b.clone().sub(a) }, Math.PI / 2, 8);
+        expect(validateMesh(mesh)).toEqual([]);
+        const loose = [...mesh.halfEdges.values()].filter((h) => h.face === null && h.twin?.face === null);
+        expect(loose).toEqual([]);
+        // The left square is still there, sharing its edge x = 1 with the wedge.
+        const shared = [...mesh.halfEdges.values()].filter((h) =>
+            Math.abs(h.vertex.position.x - 1) < 1e-9 && Math.abs(h.twin!.vertex.position.x - 1) < 1e-9
+            && h.vertex.position.z === 0 && h.twin!.vertex.position.z === 0);
+        expect(shared.every((h) => h.face !== null)).toBe(true);
+    });
+});
+
+describe('a face of a solid turned round its edge', () => {
+    it('is a face with a neighbor', () => {
+        const { mesh, top } = box();
+        expect(faceHasNeighbour(mesh, top)).toBe(true);
+    });
+
+    for (const deg of [30, 90, 180, 260]) {
+        it(`outward ${deg}°: one valid solid, the box and the wedge`, () => {
+            const { mesh, top } = box();
+            const sweep = (deg * Math.PI) / 180;
+            turnSolidFaceOnEdge(mesh, top, ENDS, OUT, sweep, 12);
+            expect(validateMesh(mesh)).toEqual([]);
+            // The wedge is a sector of radius 1, 2 long: its volume is the sweep.
+            expect(computeSignedVolume(mesh)).toBeCloseTo(2 + sweep, 1);
+        });
+    }
+
+    it('inward is refused', () => {
+        const { mesh, top } = box();
+        expect(hingeTurnRefusal(mesh, top, IN, Math.PI / 4)).toMatch(/turns outward/);
+    });
+
+    it('back into the solid is refused (past 270° on a box)', () => {
+        const { mesh, top } = box();
+        expect(hingeTurnRefusal(mesh, top, OUT, (275 * Math.PI) / 180)).toMatch(/less than 270°/);
+        expect(hingeTurnRefusal(mesh, top, OUT, (265 * Math.PI) / 180)).toBeNull();
+    });
+
+    it('round a line that is not one of its edges is refused', () => {
+        const { mesh, top } = box();
+        const off = { origin: new Vector3(0, 2, 1), direction: new Vector3(-1, 0, 0) };
+        expect(hingeTurnRefusal(mesh, top, off, Math.PI / 2)).toMatch(/its own straight edges/);
+    });
+});
+
+/** The face of `mesh` lying in local z = 1 of frame `f` with the most corners (the top, not a face drawn on it). */
+function topOf(mesh: HalfEdgeMesh, f: Frame): Face {
+    const n = Z.clone().transformDirection(f.m);
+    const on = (face: Face) => mesh.getFaceVertices(face).every((v) => Math.abs(v.position.clone().sub(P(f, 0, 0, 1)).dot(n)) < 1e-6 * f.s);
+    return [...mesh.faces.values()].filter(on).sort((a, b) => mesh.getFaceVertices(b).length - mesh.getFaceVertices(a).length)[0];
+}
+
+/** Turn the top of frame `f`'s block a quarter outward round its edge y = 1. */
+function quarterRoundBack(mesh: HalfEdgeMesh, f: Frame): void {
+    const a = P(f, -1, 1, 1), b = P(f, 1, 1, 1);
+    turnSolidFaceOnEdge(mesh, topOf(mesh, f), { vertex: { position: a }, twin: { vertex: { position: b } } }, { origin: a, direction: a.clone().sub(b) }, Math.PI / 2, 6);
+}
+
+describe('a face of a solid with a hole turned round its edge (a tunnel through the wedge)', () => {
+    for (const f of FRAMES) {
+        it(`a square drawn on the top stays; the wedge has a tunnel over it (${f.name})`, () => {
+            const mesh = holedBox(f);
+            quarterRoundBack(mesh, f);
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            // The block, a quarter cylinder of radius 2 and length 2, less the
+            // tunnel the 1 × 1 square sweeps between radii 0.5 and 1.5.
+            const want = 4 + Math.PI * 2 - (Math.PI / 4) * (1.5 ** 2 - 0.5 ** 2);
+            expect(computeSignedVolume(mesh) / f.s ** 3 / want).toBeCloseTo(1, 2);
+        });
+
+        it(`a square pocket opens into the tunnel (${f.name})`, () => {
+            const mesh = holedBox(f);
+            const top = topOf(mesh, f);
+            subRegionOffset(mesh, top, top.innerLoops[0], -0.5 * f.s);
+            quarterRoundBack(mesh, f);
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            const want = 4 - 0.5 + Math.PI * 2 - (Math.PI / 4) * (1.5 ** 2 - 0.5 ** 2);
+            expect(computeSignedVolume(mesh) / f.s ** 3 / want).toBeCloseTo(1, 2);
+        });
+    }
+
+    // A 4 × 4 × 2 block, top at z = 0, a circle of radius 1 on it; the top
+    // turned a quarter round its edge y = 2.
+    const A2 = new Vector3(-2, 2, 0);
+    const B2 = new Vector3(2, 2, 0);
+    const turnTop = (mesh: HalfEdgeMesh, top: Face) => turnSolidFaceOnEdge(
+        mesh, top, { vertex: { position: A2 }, twin: { vertex: { position: B2 } } }, { origin: A2, direction: A2.clone().sub(B2) }, Math.PI / 2, 6);
+    // The wedge: a quarter cylinder of radius 4, length 4; the tunnel: the
+    // unit disc swept a quarter round at distance 2 (Pappus).
+    const wedge = 16 * Math.PI - (Math.PI / 2) * 2 * Math.PI;
+
+    it('a round hole with its disc drawn in it: the disc stays at the tunnel\'s mouth', () => {
+        const { mesh, top } = cuboid();
+        const arc = circle(new Vector3(0, 0, 0), 1, new Vector3(0, 0, 1));
+        mesh.imprintMonogon(top, startOf(arc), arc, { kind: 'planar' });
+        turnTop(mesh, top);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh) / (32 + wedge)).toBeCloseTo(1, 2);
+    });
+
+    it('a round pocket: its wall is cut down its rulings where the tunnel\'s pieces meet it', () => {
+        const { mesh, top } = cuboid();
+        const arc = circle(new Vector3(0, 0, 0), 1, new Vector3(0, 0, 1));
+        mesh.imprintMonogon(top, startOf(arc), arc, { kind: 'planar' });
+        subRegionOffset(mesh, top, top.innerLoops[0], -0.5);
+        turnTop(mesh, top);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh) / (32 - Math.PI / 2 + wedge)).toBeCloseTo(1, 2);
+        // The pocket's wall is ruled pieces, none a trimmed-rail stand-in.
+        expect([...mesh.faces.values()].some((f) => f.surface.kind === 'trimmed-rail')).toBe(false);
+    });
+
+    it('a hole the hinge line runs through is refused', () => {
+        // An L, its inner corner at (1, 1); the line of the edge y = 1 runs
+        // on through the L's upright, where a square is drawn across it.
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, [[0, 0], [1, 0], [1, 3], [4, 3], [4, 4], [0, 4]].map(([x, y]) => new Vector3(x, y, 0)), 1);
+        const sq = [[0.25, 2.75], [0.75, 2.75], [0.75, 3.25], [0.25, 3.25]].map(([x, y]) => mesh.addVertex(new Vector3(x, y, 1)));
+        for (let i = 0; i < 4; i++) sketchDrawSegment(mesh, sq[i], sq[(i + 1) % 4]);
+        const top = [...mesh.faces.values()].find((f) => f.innerLoops.length === 1)!;
+        const axis = { origin: new Vector3(4, 3, 1), direction: new Vector3(1, 0, 0) };
+        expect(hingeTurnRefusal(mesh, top, axis, Math.PI / 2)).toMatch(/clear of them/);
+    });
+});
+
+describe('a face of a solid with a curved edge turned round a straight one', () => {
+    for (const f of FRAMES) {
+        it(`the top of a block bulged into a half cylinder (${f.name})`, () => {
+            const mesh = bulgedBox(f);
+            const a = P(f, -1, 1, 1), b = P(f, -1, -1, 1);
+            turnSolidFaceOnEdge(mesh, topOf(mesh, f), { vertex: { position: a }, twin: { vertex: { position: b } } }, { origin: a, direction: b.clone().sub(a) }, Math.PI / 2, 6);
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            // The block and its bulge, and the quarter turn of the top round
+            // x = −1 (Pappus: the square's centroid 1 away, the half disc's
+            // 2 + 4/(3π)).
+            const base = 4 + Math.PI / 2;
+            const turned = (Math.PI / 2) * (4 * 1 + (Math.PI / 2) * (2 + 4 / (3 * Math.PI)));
+            expect(computeSignedVolume(mesh) / f.s ** 3 / (base + turned)).toBeCloseTo(1, 2);
+            // The half cylinder's wall is cut down its ruling into two ruled quads.
+            expect([...mesh.faces.values()].some((g) => g.surface.kind === 'trimmed-rail')).toBe(false);
+        });
+    }
+});
+
+describe('a loose face with a hole turned round an edge', () => {
+    it('sweeps a closed solid with a tunnel through it; the face is consumed', () => {
+        const mesh = new HalfEdgeMesh();
+        const outer = [[0, 0], [2, 0], [2, 2], [0, 2]].map(([x, y]) => new Vector3(x, y, 0));
+        const vs = [mesh.addVertex(outer[0])];
+        for (let i = 1; i < 4; i++) vs.push(mesh.makeEdgeVertex(vs[i - 1], outer[i]).vertex);
+        mesh.makeFaceEdge(vs[3], vs[0]);
+        const inner = [[0.5, 0.5], [1.5, 0.5], [1.5, 1.5], [0.5, 1.5]].map(([x, y]) => mesh.addVertex(new Vector3(x, y, 0)));
+        for (let i = 0; i < 4; i++) sketchDrawSegment(mesh, inner[i], inner[(i + 1) % 4]);
+        const face = [...mesh.faces.values()].find((g) => g.innerLoops.length === 1)!;
+        const island = [...mesh.faces.values()].find((g) => g !== face)!;
+        // A face drawn in the hole is refused; taken out, the hole is empty.
+        const a = new Vector3(0, 0, 0), b = new Vector3(2, 0, 0);
+        const ends = { vertex: { position: b }, twin: { vertex: { position: a } } };
+        const axis = { origin: a, direction: b.clone().sub(a) };
+        expect(() => revolveFaceWithHoles(mesh, face, ends, axis, Math.PI / 2, 6)).toThrow(/nothing is drawn/);
+        mesh.deleteEntities(new Set([island.id]));
+        revolveFaceWithHoles(mesh, face, ends, axis, Math.PI / 2, 6);
+        expect(mesh.faces.has(face.id)).toBe(false);
+        expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
+        // A quarter cylinder of radius 2 and length 2, less the tunnel.
+        const want = Math.PI * 2 - (Math.PI / 4) * (1.5 ** 2 - 0.5 ** 2);
+        expect(Math.abs(computeSignedVolume(mesh)) / want).toBeCloseTo(1, 2);
+    });
+});

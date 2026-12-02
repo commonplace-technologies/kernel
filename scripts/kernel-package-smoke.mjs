@@ -1,0 +1,320 @@
+#!/usr/bin/env node
+// The kernel package used the way a consumer uses it (plan 132 step 4):
+//
+//   npm run build:kernel && npm run test:kernel-package
+//
+// Makes an empty project in a temp directory whose node_modules holds the
+// built package and the packages its manifest names, and nothing else of
+// this repo. Then, in that project:
+//   1. Node imports both entries by package name and uses each area of the
+//      0.1 surface: draws a solid, undoes and redoes it, has a bad edit
+//      refused, validates, measures, subtracts, tessellates.
+//   2. The same file bundled as an app ships it, by Vite (Rollup) and by
+//      esbuild, runs too. Both manifests say `"sideEffects": false`, so a
+//      bundler drops any file of the package reached only for its effects;
+//      a registration lost that way fails here.
+//   3. tsc type-checks that same file against the shipped declarations,
+//      with library checking on, so a declaration that reaches for a file
+//      or a type the package does not ship fails here.
+// A dependency the build left out of the manifest is an unresolved import
+// in step 1; one the declarations need is an error in step 2.
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = join(ROOT, 'dist-kernel');
+if (!existsSync(join(DIST, 'package.json'))) {
+    console.error('kernel-package-smoke: dist-kernel/ is not built; run `npm run build:kernel` first.');
+    process.exit(1);
+}
+const manifest = JSON.parse(readFileSync(join(DIST, 'package.json'), 'utf8'));
+// The STEP package (plan 132 step 6b), installed beside the kernel it runs on.
+const STEP_DIST = join(ROOT, 'dist-kernel-step');
+const stepManifest = JSON.parse(readFileSync(join(STEP_DIST, 'package.json'), 'utf8'));
+const project = mkdtempSync(join(tmpdir(), 'kernel-package-'));
+const modules = join(project, 'node_modules');
+
+const link = (name, target) => {
+    const at = join(modules, name);
+    mkdirSync(dirname(at), { recursive: true });
+    symlinkSync(target, at, 'dir');
+};
+// Type packages a consumer of these dependencies would install with them.
+const TYPES = { three: '@types/three', earcut: '@types/earcut' };
+try {
+    link(manifest.name, DIST);
+    for (const dep of [...Object.keys(manifest.dependencies), ...Object.keys(manifest.peerDependencies)]) {
+        link(dep, join(ROOT, 'node_modules', dep));
+        const types = TYPES[dep];
+        if (types && existsSync(join(ROOT, 'node_modules', types))) link(types, join(ROOT, 'node_modules', types));
+    }
+    // Copied, not linked: Node resolves a linked package's own imports from
+    // its real path, where the kernel package is not installed.
+    cpSync(STEP_DIST, join(modules, stepManifest.name), { recursive: true });
+    for (const dep of Object.keys(stepManifest.dependencies)) {
+        if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
+    }
+    // The entry, its lane-free twin and the STEP package's, and no declaration
+    // claims a stable tier: everything is experimental in 0.1.
+    const entries = Object.keys(manifest.exports).sort().join(', ');
+    if (entries !== '., ./core, ./step-support') throw new Error(`kernel-package-smoke: the package exports ${entries}, not its entry, ./core and ./step-support`);
+    const stable = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory()
+        ? stable(join(dir, d.name))
+        : d.name.endsWith('.d.ts') && readFileSync(join(dir, d.name), 'utf8').includes('@stability stable') ? [join(dir, d.name)] : []);
+    const claims = stable(join(DIST, 'types'));
+    if (claims.length > 0) throw new Error(`kernel-package-smoke: declarations claim a stable tier: ${claims.slice(0, 5).join(', ')}`);
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ name: 'kernel-consumer', private: true, type: 'module' }));
+
+    const consumer = `
+import {
+    HalfEdgeMesh, loadKernel, draw, validate, isMeshClosed, computeMassProperties, meshVerbContext,
+    meshDifference, kernelTessellation, toleranceContext, setMeshPostconditionGate, subtract, move, develop, offset,
+    decomposeNurbsSurfaceToRationalBezierPatches, kernelQuery, saveMesh, loadMesh,
+} from '${manifest.name}';
+import { Matrix4 } from 'three';
+import { readStep, writeStep } from '${stepManifest.name}';
+
+/** @type {(ok: unknown, what: string) => asserts ok} */
+const check = (ok, what) => { if (!ok) throw new Error(what); };
+await loadKernel();
+setMeshPostconditionGate(true);
+/** @type {(x: number, size: number) => Parameters<typeof draw.cuboid>[1]} */
+const box = (x, size) => ({ base: { shape: 'rectangle', corners: [[x, 0, 0], [x + size, 0, 0], [x + size, size, 0], [x, size, 0]] }, height: size });
+
+// Body, verbs, history: draw a box, undo it, redo it.
+const mesh = new HalfEdgeMesh();
+const faces = () => mesh.faces.size;
+const ctx = meshVerbContext(mesh);
+const made = await draw.cuboid(ctx, box(0, 2));
+check(made.ok && faces() === 6, 'draw.cuboid made ' + faces() + ' faces');
+check(ctx.commandManager.undo() && faces() === 0, 'undo left faces');
+check(ctx.commandManager.redo() && faces() === 6, 'redo did not bring the box back');
+const refused = await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }, height: 1 });
+check(!refused.ok && typeof refused.error?.code === 'string' && faces() === 6, 'a degenerate box was not refused with a code');
+
+// Query.
+const report = validate(mesh, { expectClosed: true });
+check(report.ok, 'the box is not valid: ' + report.problems.map((p) => p.message).join('; '));
+check(isMeshClosed(mesh), 'the box is not closed');
+const mass = computeMassProperties(mesh);
+check(Math.abs((mass.volume ?? NaN) - 8) < 1e-9, 'the box has volume ' + mass.volume);
+
+// Boolean: a 2-box less a 2-box shifted one unit along x leaves a 1 x 2 x 2 slab.
+const cutter = new HalfEdgeMesh();
+await draw.cuboid(meshVerbContext(cutter), box(1, 2));
+const cut = meshDifference(mesh, cutter);
+check(cut.ok, 'the subtract was refused: ' + (cut.ok ? '' : cut.reason));
+check(Math.abs((computeMassProperties(cut.mesh).volume ?? NaN) - 4) < 1e-9, 'the subtract has volume ' + computeMassProperties(cut.mesh).volume);
+check(validate(cut.mesh, { expectClosed: true }).ok, 'the subtract is not a valid closed solid');
+
+// The same subtract as an edit on the mesh, then a rigid move, then undo both.
+const history = ctx.commandManager;
+const edited = await subtract(ctx, { other: cutter });
+check(edited.ok && Math.abs((computeMassProperties(mesh).volume ?? NaN) - 4) < 1e-9, 'subtract as an edit left volume ' + computeMassProperties(mesh).volume);
+// The verb loads the exact engine with its solvers: nothing here loaded them first.
+check(edited.ok && edited.value?.engine === 'exact' && edited.value.faceted === 0, 'subtract ran on the ' + (edited.ok ? edited.value?.engine : 'no') + ' engine, not the exact one');
+const moved = await move(ctx, { matrix: new Matrix4().makeTranslation(0, 0, 5) });
+check(moved.ok && validate(mesh, { expectClosed: true }).ok, 'the moved solid is not valid');
+const scaled = await move(ctx, { matrix: new Matrix4().makeScale(2, 2, 2) });
+check(!scaled.ok && scaled.error?.code === 'not-rigid', 'a scale was not refused as not-rigid');
+// The same translation as plain column-major entries, not a three Matrix4 (plan 132 W3).
+const plain = await move(ctx, { matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1] } });
+check(plain.ok && history.undo(), 'a move by plain matrix entries failed');
+check(history.undo() && history.undo() && Math.abs((computeMassProperties(mesh).volume ?? NaN) - 8) < 1e-9, 'undo did not bring the box back');
+
+// Offset (push): pull the box's top face up by one, then undo.
+const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z - 2) < 1e-9));
+check(top, 'the box has no top face');
+const pulled = await offset(ctx, { mode: 'push', faceIds: [top.id], distance: 1 });
+check(pulled.ok && Math.abs((computeMassProperties(mesh).volume ?? NaN) - 12) < 1e-9, 'offset left volume ' + computeMassProperties(mesh).volume + ' ' + (pulled.error?.code ?? ''));
+check(history.undo() && Math.abs((computeMassProperties(mesh).volume ?? NaN) - 8) < 1e-9, 'undo did not take the offset back');
+
+// A developable face from a rail, on its own mesh.
+const sheet = new HalfEdgeMesh();
+const developed = await develop(meshVerbContext(sheet), { rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } });
+check(developed.ok && sheet.faces.size === 1 && validate(sheet).ok, 'develop did not make one valid face');
+
+// Tessellation and tolerance.
+const tess = kernelTessellation(cut.mesh);
+check(tess !== null, 'no tessellation');
+check(typeof toleranceContext === 'object', 'no tolerance context');
+check(typeof decomposeNurbsSurfaceToRationalBezierPatches === 'function', 'experimental entry is missing a name');
+
+// The STEP package: write the box, read it back, and edit what was read with
+// a kernel verb. The body it returns is this kernel's HalfEdgeMesh, not a copy's.
+const file = writeStep([{ mesh }], { name: 'box', units: 'mm', timestamp: new Date(0) });
+check(file.summary.solids === 1, 'writeStep wrote ' + file.summary.solids + ' solids');
+const back = await readStep(new TextEncoder().encode(file.text));
+if (!back.ok) throw new Error('readStep refused its own file: ' + back.message);
+check(back.unit === 'mm' && back.bodies.length === 1, 'readStep read ' + back.bodies.length + ' bodies in ' + back.unit);
+const part = back.bodies[0].mesh;
+check(part instanceof HalfEdgeMesh, 'the STEP package runs on a second copy of the kernel');
+check(Math.abs((computeMassProperties(part).volume ?? NaN) - 8) < 1e-9, 'the part read back has volume ' + computeMassProperties(part).volume);
+const partTop = [...part.faces.values()].find((f) => part.getFaceVertices(f).every((v) => Math.abs(v.position.z - 2) < 1e-9));
+check(partTop, 'the part read back has no top face');
+const grown = await offset(meshVerbContext(part), { mode: 'push', faceIds: [partTop.id], distance: 1 });
+check(grown.ok && Math.abs((computeMassProperties(part).volume ?? NaN) - 12) < 1e-9, 'offset on the part read back left volume ' + computeMassProperties(part).volume);
+const unread = await readStep(new TextEncoder().encode('not a STEP file'));
+check(!unread.ok && unread.code === 'unreadable', 'a file that is not STEP was not refused as unreadable');
+
+// Points in and out without three types (plan 132 W3): a plain { x, y, z }
+// goes in, and what comes out is read as one.
+const loose = new HalfEdgeMesh();
+const corner = loose.addVertex({ x: 1, y: 2, z: 3 });
+check(loose.findVertexAt({ x: 1, y: 2, z: 3 }) === corner, 'a vertex added at a plain point is not found there');
+/** @type {import('${manifest.name}').Vec3Like} */
+const at = corner.position;
+check(at.x === 1 && at.y === 2 && at.z === 3, 'the vertex is not where it was added');
+// @ts-expect-error the package declares positions as Vec3Like, not three's Vector3
+void (() => corner.position.clone());
+const box3 = mesh.getBoundingBox();
+check(box3 !== null && box3.getSize({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }).z === 2, 'getBoundingBox gave the wrong size');
+
+// The mesh survives its own JSON.
+const copy = new HalfEdgeMesh();
+copy.fromJSON(cut.mesh.toJSON());
+check(copy.faces.size === cut.mesh.faces.size, 'the mesh did not survive toJSON / fromJSON');
+
+// The read side by id, and a pick (docs/kernel/QUERY.md): a ray down onto the box's top.
+const q = kernelQuery(mesh);
+check(q !== null && q.counts().faces === 6, 'kernelQuery does not read the box');
+const hit = q.pickFace([0.5, 0.5, 10], [0, 0, -1]);
+check(hit !== null && Math.abs(hit.point[2] - 2) < 1e-9, 'pickFace missed the top of the box');
+const topRecord = q.face(hit.faceId);
+check(topRecord !== null && topRecord.flat && Math.abs((topRecord.area ?? NaN) - 4) < 1e-9, 'the picked face reads wrong');
+check(q.neighborsOfFace(hit.faceId)?.length === 4, 'the top face does not have four neighbours');
+check(q.pickEdge([1, -0.01, 10], [0, 0, -1], 0.05) !== null, 'pickEdge found no edge');
+
+// Save and load (docs/kernel/SAVE_AND_LOAD.md): ids survive, a newer format is refused.
+const saved = JSON.stringify(saveMesh(mesh));
+const loaded = loadMesh(JSON.parse(saved));
+check(loaded.ok && loaded.mesh.faces.has(hit.faceId), 'loadMesh lost the picked face id');
+const newer = loadMesh({ ...JSON.parse(saved), formatVersion: '2999-01-01' });
+check(!newer.ok && newer.error.code === 'newer-format', 'a newer document was not refused');
+console.log('kernel-package-smoke: body, verbs, history, query, Boolean and tessellation ran through', '${manifest.name}');
+console.log('kernel-package-smoke: a STEP write, read and edit ran through', '${stepManifest.name}');
+`;
+    writeFileSync(join(project, 'consumer.mjs'), consumer);
+    execFileSync(process.execPath, ['consumer.mjs'], { cwd: project, stdio: 'inherit' });
+
+    // Bundled, under the manifests' `"sideEffects"`: the kernel's lists only
+    // the files the build kept for what they register (plan 132 W5), the
+    // STEP package's is `false`.
+    if (stepManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${stepManifest.name} declares sideEffects ${JSON.stringify(stepManifest.sideEffects)}, not false`);
+    if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
+        throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
+    }
+    const external = [...new Set([manifest, stepManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+        .filter((d) => d !== manifest.name);
+    // Rollup's default chunking, no vendor chunk: the consumer awaits
+    // `loadKernel()` at its top level. The main entry holds every part
+    // statically (src/kernel/allParts.ts), so no chunk the await loads
+    // imports back from the chunk still waiting.
+    writeFileSync(join(project, 'vite.config.mjs'), `export default {
+    logLevel: 'error',
+    build: {
+        outDir: 'bundled-vite', minify: false, target: 'es2022',
+        lib: { entry: { consumer: 'consumer.mjs' }, formats: ['es'] },
+        rollupOptions: { external: ${JSON.stringify(external)} },
+    },
+};`);
+    execFileSync(join(ROOT, 'node_modules/.bin/vite'), ['build'], { cwd: project, stdio: 'inherit' });
+    execFileSync(join(ROOT, 'node_modules/.bin/esbuild'), [
+        'consumer.mjs', '--bundle', '--format=esm', '--platform=node', '--splitting', '--outdir=bundled-esbuild', '--log-level=error',
+        ...external.map((e) => `--external:${e}`),
+    ], { cwd: project, stdio: 'inherit' });
+    for (const out of ['bundled-vite/consumer.js', 'bundled-esbuild/consumer.js']) {
+        console.log(`kernel-package-smoke: ${out}:`);
+        execFileSync(process.execPath, [out], { cwd: project, stdio: 'inherit' });
+    }
+
+    // Tree-shaking (plan 132 W5): an app that imports one function from
+    // `./core` keeps that function's imports, not the kernel. The main entry
+    // holds every part statically (src/kernel/allParts.ts), so from it an app
+    // loads the whole kernel up front, by design. Measured as what the bundle loads before anything is awaited (its
+    // entry chunk and the chunks those import statically) against the whole
+    // bundle, the lazily loaded parts included.
+    /** Bytes the bundle of `source` loads up front, and the whole bundle's. */
+    const upFront = (name, source) => {
+        writeFileSync(join(project, `${name}.mjs`), source);
+        execFileSync(join(ROOT, 'node_modules/.bin/esbuild'), [
+            `${name}.mjs`, '--bundle', '--format=esm', '--platform=browser', '--splitting', '--minify', `--outdir=shaken-${name}`, `--metafile=shaken-${name}.json`, '--log-level=error',
+            '--external:three',
+        ], { cwd: project, stdio: 'inherit' });
+        const { outputs } = JSON.parse(readFileSync(join(project, `shaken-${name}.json`), 'utf8'));
+        const seen = new Set();
+        // The bundle's own entry: each lazily loaded chunk names an entry point too.
+        const queue = [Object.keys(outputs).find((k) => outputs[k].entryPoint === `${name}.mjs`)];
+        let eager = 0;
+        while (queue.length > 0) {
+            const k = queue.pop();
+            if (seen.has(k)) continue;
+            seen.add(k);
+            eager += outputs[k].bytes;
+            for (const i of outputs[k].imports) if (i.kind === 'import-statement' && outputs[i.path]) queue.push(i.path);
+        }
+        return { eager, whole: Object.values(outputs).reduce((sum, o) => sum + o.bytes, 0) };
+    };
+    const { eager, whole } = upFront('one', `import { computeSignedVolume } from '${manifest.name}';\nconsole.log(typeof computeSignedVolume);\n`);
+    console.log(`kernel-package-smoke: esbuild, importing one function from the main entry loads ${(eager / 1e6).toFixed(2)} of the bundle's ${(whole / 1e6).toFixed(2)} MB up front (minified, three external).`);
+    // The lane-free entry. Bundled by Rollup (Vite),
+    // importing the mesh class from `./core` keeps a fraction of what the
+    // same import from the main entry keeps, which registers the edit lane
+    // and the command passes. esbuild keeps the files listed in
+    // `sideEffects` that any module in the import graph reaches, used or
+    // not, so under it `./core` is no heavier than `.` but not yet lighter.
+    /** Bytes the Vite (Rollup) bundle of `source` loads up front: its entry chunk and the chunks those import statically. */
+    const upFrontVite = (name, source) => {
+        writeFileSync(join(project, `${name}.mjs`), source);
+        writeFileSync(join(project, `vite.${name}.config.mjs`), `export default {
+    logLevel: 'error',
+    build: { outDir: 'shaken-vite-${name}', emptyOutDir: true, minify: true, target: 'es2022', rollupOptions: { input: '${name}.mjs', external: ['three'], output: { format: 'es', entryFileNames: 'entry.js' } } },
+};`);
+        execFileSync(join(ROOT, 'node_modules/.bin/vite'), ['build', '-c', `vite.${name}.config.mjs`], { cwd: project, stdio: 'inherit' });
+        const dir = join(project, `shaken-vite-${name}`);
+        const seen = new Set();
+        const queue = ['entry.js'];
+        let bytes = 0;
+        while (queue.length > 0) {
+            const rel = queue.pop();
+            if (seen.has(rel)) continue;
+            seen.add(rel);
+            const text = readFileSync(join(dir, rel), 'utf8');
+            bytes += Buffer.byteLength(text);
+            for (const m of text.matchAll(/(?:^|[;}\n])\s*(?:import|export)\s*(?:[^'"()]*?\bfrom\s*)?["'](\.{1,2}\/[^"']+)["']/g)) {
+                queue.push(join(dirname(rel), m[1]).split('\\').join('/'));
+            }
+        }
+        return bytes;
+    };
+    const meshMain = upFrontVite('mesh-main', `import { HalfEdgeMesh } from '${manifest.name}';\nconsole.log(new HalfEdgeMesh().faces.size);\n`);
+    const meshCore = upFrontVite('mesh-core', `import { HalfEdgeMesh } from '${manifest.name}/core';\nconsole.log(new HalfEdgeMesh().faces.size);\n`);
+    console.log(`kernel-package-smoke: Vite, importing HalfEdgeMesh loads ${(meshMain / 1e6).toFixed(2)} MB up front from the entry, ${(meshCore / 1e6).toFixed(2)} MB from ./core.`);
+    if (meshCore > 0.25 * meshMain) {
+        throw new Error(`kernel-package-smoke: importing HalfEdgeMesh from ./core loads ${meshCore} bytes up front under Vite, not well under the main entry's ${meshMain}: ./core registers the lanes`);
+    }
+    const core = upFront('one-core', `import { computeSignedVolume, loadEditLane } from '${manifest.name}/core';\nconsole.log(typeof computeSignedVolume, typeof loadEditLane);\n`);
+    console.log(`kernel-package-smoke: esbuild, the one-function import from ./core loads ${(core.eager / 1e6).toFixed(2)} of the bundle's ${(core.whole / 1e6).toFixed(2)} MB up front.`);
+    // esbuild keeps every `sideEffects` file the import graph reaches, so it
+    // shakes `./core` far less than Rollup does (2.17 of 2.83 MB on
+    // 2026-11-30; the 37% this check reported before measured a lazily
+    // loaded chunk, not the entry). Held here: never heavier than the main entry.
+    if (core.eager > eager) {
+        throw new Error(`kernel-package-smoke: importing from ./core loads ${core.eager} bytes up front, more than the main entry's ${eager}`);
+    }
+
+    writeFileSync(join(project, 'tsconfig.json'), JSON.stringify({
+        compilerOptions: {
+            target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+            strict: true, noEmit: true, skipLibCheck: false, types: [], allowJs: true, checkJs: true,
+        },
+        files: ['consumer.mjs'],
+    }));
+    execFileSync(join(ROOT, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.json'], { cwd: project, stdio: 'inherit' });
+    console.log('kernel-package-smoke: the declarations type-check in a consumer.');
+} finally {
+    rmSync(project, { recursive: true, force: true });
+}

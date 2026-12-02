@@ -1,0 +1,43 @@
+{
+  "library": "Commonplace starter materials: woven fabric",
+  "units": "metres; strains and angles are plain fractions and radians",
+  "note": "Planning values only. A woven cloth stretches little along its yarns and shears between them until it locks; the locking angle is measured for each cloth (a picture-frame test) and replaces the value here.",
+  "materials": [
+    {
+      "id": "cotton-canvas",
+      "name": "Cotton duck canvas, plain weave, 1.5 m roll",
+      "direction": "warp",
+      "stretch": {
+        "along": { "tension": 0.01, "compression": 0.01 },
+        "across": { "tension": 0.01, "compression": 0.01 }
+      },
+      "bias": { "maxShear": 0.6 },
+      "fibreStrain": 0.001,
+      "seams": [
+        { "type": "sewn", "allowance": 0.015 }
+      ],
+      "stock": { "form": "roll", "width": 1.5 },
+      "thickness": 0.0006,
+      "kerf": 0,
+      "source": "Typical locking angle of a plain-weave cloth, about 35°; a picture-frame shear test of the cloth used replaces it"
+    },
+    {
+      "id": "glass-cloth-plain",
+      "name": "Glass fibre cloth, plain weave, 1.27 m roll",
+      "direction": "warp",
+      "stretch": {
+        "along": { "tension": 0.005, "compression": 0.005 },
+        "across": { "tension": 0.005, "compression": 0.005 }
+      },
+      "bias": { "maxShear": 0.5 },
+      "fibreStrain": 0.0005,
+      "seams": [
+        { "type": "lap", "allowance": 0.025 }
+      ],
+      "stock": { "form": "roll", "width": 1.27 },
+      "thickness": 0.0002,
+      "kerf": 0,
+      "source": "Typical locking angle of a plain-weave glass cloth, about 30°; a picture-frame shear test of the cloth used replaces it"
+    }
+  ]
+}

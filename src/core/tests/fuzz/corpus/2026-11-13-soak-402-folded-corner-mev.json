@@ -1,0 +1,50 @@
+{
+  "description": "fuzz soak run 402 (seed 0xC0FFEE) \u2014 a cuboid with one corner slid along its bottom face's plane past the next corner (the bottom and front faces fold), then makeEdgeVertex from a corner of the folded faces. The new wire was spliced into a face loop before the fan sort, which sent the ADR-053 sector walk to the tangent-plane sort; its order disagreed with the folded faces and cross-linked the three loops at the corner (rule 3). Fix: makeEdgeVertex links the wire detached (ADR-109 phase 4), so the sort reads intact face loops.",
+  "discoveredAt": "2026-11-13",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addCuboidShell",
+      "args": {
+        "minX": -0.6000000238418579,
+        "minY": 0,
+        "minZ": 0,
+        "extX": 0.5,
+        "extY": 0.5,
+        "extZ": 0.5
+      }
+    },
+    {
+      "opName": "moveVertex",
+      "args": {
+        "vertexIdx": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 884,
+        "pos": [
+          0,
+          -0.10000000149011612,
+          0
+        ]
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 2,
+    "opName": "makeEdgeVertex",
+    "errorMatch": "in loop has face="
+  }
+}

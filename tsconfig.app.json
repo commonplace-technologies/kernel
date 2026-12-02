@@ -1,0 +1,53 @@
+// The compiler options the kernel's tsconfig files extend.
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "types": [
+      "vite/client"
+    ],
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@commonplace-technologies/kernel": [
+        "./src/kernel/index.ts"
+      ],
+      "@commonplace-technologies/kernel/core": [
+        "./src/kernel/core.ts"
+      ],
+      "@commonplace-technologies/kernel-step": [
+        "./src/kernel-step/index.ts"
+      ]
+    },
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": [
+    "src",
+    "examples"
+  ],
+  "exclude": [
+    "src/kernel/host-globals.d.ts"
+  ]
+}
