@@ -9,8 +9,6 @@ abstract: >-
 authors:
   - family-names: Bacus
     given-names: John
-version: 0.1.0
-date-released: 2026-12-03
 license: Apache-2.0
 repository-code: "https://github.com/commonplace-technologies/kernel"
 url: "https://commonplace-technologies.github.io/kernel/"
