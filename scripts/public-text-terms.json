@@ -69,6 +69,7 @@
   ],
   "missingFileAllow": [
     "^house/tokens/commonplace\\.css$",
+    "(^|/)highlight(-roles)?\\.css$",
     "(^|/)KnownLimitations\\.test\\.ts$",
     "\\.d\\.ts$",
     "^node_modules/",

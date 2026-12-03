@@ -40,8 +40,7 @@ body {
     padding: var(--pg-space-sm) var(--pg-space-lg);
     border-bottom: var(--pg-hairline) solid var(--pg-rule);
 }
-.bar h1 { margin: 0; font-size: 0.82rem; text-transform: uppercase; letter-spacing: var(--pg-tracking); }
-.bar p { margin: 0; flex: 1 1 260px; color: var(--pg-muted); }
+.bar h1 { margin: 0 auto 0 0; font-size: 0.82rem; text-transform: uppercase; letter-spacing: var(--pg-tracking); }
 .bar .field { display: flex; align-items: center; gap: var(--pg-space-sm); }
 .control-label { font-size: 0.75rem; color: var(--pg-muted); }
 .control { border: var(--pg-hairline) solid var(--pg-rule); background: transparent; border-radius: 0; }
