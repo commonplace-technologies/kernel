@@ -2766,8 +2766,10 @@ function isPolyhedralShell(mesh: HalfEdgeMesh): boolean {
 }
 
 /** Every corner of a `ruled` face (holes included) within the planarity
- * band of the outer loop's plane: its corner fan is its flux. */
-function isRuledFaceFlat(face: Face): boolean {
+ * band of the outer loop's plane: its corner fan is its flux.
+ * @internal
+ */
+export function isRuledFaceFlat(face: Face): boolean {
     if (!face.outerLoop) return false;
     const corners: Vertex[] = [];
     for (const start of [face.outerLoop, ...face.innerLoops]) {
