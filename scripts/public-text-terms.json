@@ -60,7 +60,9 @@
     }
   ],
   "hashed": [],
-  "allow": [],
+  "allow": [
+    "*, *::before, *::after {"
+  ],
   "skipFiles": [
     "^vendor/design-system/fonts/.*\\.woff2$",
     "^package-lock\\.json$",

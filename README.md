@@ -18,14 +18,13 @@ It is two packages:
 
 ## Where to start
 
-- [How the kernel works, in plain language](docs/kernel/HOW_IT_WORKS.md):
+- [The developer guides and API reference](https://commonplace-technologies.github.io/kernel/): every
+  function, type and refusal code the two packages export, with the
+  guides alongside. Start with
+  [Build your own modeler](https://commonplace-technologies.github.io/kernel/documents/Build_your_own_modeler.html).
+- [How the kernel works, in plain language](https://commonplace-technologies.github.io/kernel/documents/How_the_kernel_works,_in_plain_language.html):
   what it is and what it is for, with no code. Start here if you will not
   program against it.
-- [`docs/kernel/`](docs/kernel/README.md): the developer guides. Start with
-  [Build your own modeler](docs/kernel/BUILD_A_MODELER.md).
-- [API reference](https://commonplace-technologies.github.io/kernel/):
-  every function, type and refusal code the two packages export, with the
-  developer guides alongside.
 - [Testbed](https://commonplace-technologies.github.io/kernel/testbed/):
   try it in your browser. The testbed runs a script against both packages
   and draws the result, with flat patterns beside the model.

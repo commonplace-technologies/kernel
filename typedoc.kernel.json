@@ -14,7 +14,7 @@
   },
   "customCss": "docs/reference-theme/house.css",
   "customJs": "docs/reference-theme/house.js",
-  "readme": "docs/kernel/README.md",
+  "readme": "docs/kernel/index.md",
   "projectDocuments": [
     "docs/kernel/HOW_IT_WORKS.md",
     "docs/kernel/BUILD_A_MODELER.md",

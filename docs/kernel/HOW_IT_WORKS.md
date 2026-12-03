@@ -7,7 +7,7 @@ title: "How the kernel works, in plain language"
 This page is for architects, designers, makers, writers and anyone curious
 about what this kernel is, what it is for and how it goes about its work.
 It uses no code. If you want to build on it, the
-[developer guides](README.md) start where this page stops.
+[developer guides](index.md) start where this page stops.
 
 ## The short version
 
@@ -629,7 +629,7 @@ that others can build on it, check it and make it better.
 
 ## Where next
 
-- [The developer guides](README.md), starting with
+- [The developer guides](index.md), starting with
   [Build your own modeler](BUILD_A_MODELER.md).
 - [Paper surfaces](PAPER.md): unrolling, folding and nets, with the code
   that does them.
