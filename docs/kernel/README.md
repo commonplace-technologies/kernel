@@ -2,7 +2,7 @@
 
 A modeling kernel for architecture based on paper surfaces: flat, ruled and
 developable faces that can be cut from sheet and laid flat exactly. It is
-two npm packages, written in TypeScript, that run in a browser or in Node
+two packages, written in TypeScript, that run in a browser or in Node
 with no native code and no server:
 
 - `@commonplace-technologies/kernel`: the model, the verbs that edit it,
@@ -12,9 +12,21 @@ with no native code and no server:
   modeled elsewhere) in a model for context; export sends parts to
   fabrication.
 
+The packages are not on npm yet. Until they are, clone the repository
+and run the examples, which import the packages by name:
+
 ```sh
-npm install @commonplace-technologies/kernel three
+git clone https://github.com/commonplace-technologies/kernel
+cd kernel
+npm ci
+npm run example:kernel        # a curved panel, laid flat
+npm run example:kernel:step   # STEP interop
 ```
+
+The
+[package README](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel/README.md#install)
+says how to use the kernel from your own project before then, and gives
+the `npm install` line for a future release.
 
 These pages are for someone building their own modeler, a viewer, a
 fabrication tool or a script on the kernel. For what the kernel is and how

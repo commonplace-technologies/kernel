@@ -56,10 +56,39 @@ releases.
 
 ## Install
 
+The packages are not on npm yet. Until they are, run the kernel from a
+clone of its repository (Node 20 or later):
+
 ```sh
-npm install @commonplace-technologies/kernel three
+git clone https://github.com/commonplace-technologies/kernel
+cd kernel
+npm ci
+npm run example:kernel        # a curved panel, laid flat
+npm run example:kernel:step   # STEP interop: read a part, cut it, write it back
+```
+
+The examples import the packages by name, as a program outside the
+repository would; `examples/kernel/` is the place to start. To use the
+kernel from a project of your own, build the packages and install the
+tarballs:
+
+```sh
+npm run build:kernel                      # dist-kernel/ and dist-kernel-step/
+(cd dist-kernel && npm pack)              # @commonplace-technologies/kernel
+(cd dist-kernel-step && npm pack)         # @commonplace-technologies/kernel-step
+cd ../your-project
+npm install ../kernel/dist-kernel/commonplace-technologies-kernel-0.1.0.tgz three@0.181
+```
+
+Once the packages are published, a future release installs with:
+
+```sh
+npm install @commonplace-technologies/kernel three@0.181
 npm install @commonplace-technologies/kernel-step   # STEP interop, optional
 ```
+
+The kernel is built and tested against three 0.181, so the commands
+above pin it.
 
 ## A first edit
 
