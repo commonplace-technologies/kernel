@@ -29,7 +29,7 @@ const CODE_ROLES: Record<string, readonly string[]> = {
     '--syn-comment': ['comment', 'comment.doc'],
 };
 
-/** The browser's reading of a color token as `rrggbb`, so `color-mix` and `var()` resolve. */
+/** The browser's reading of a color token as `rrggbb`, or `rrggbbaa` when translucent, so `color-mix` and `var()` resolve. */
 function hex(name: string): string {
     const probe = document.createElement('span');
     probe.hidden = true;
@@ -39,7 +39,9 @@ function hex(name: string): string {
     probe.remove();
     const n = (text.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
     const rgb = text.startsWith('color(') ? n.slice(0, 3).map((v) => v * 255) : n.slice(0, 3);
-    return rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+    const alpha = n[3] ?? 1;
+    const channels = alpha < 1 ? [...rgb, alpha * 255] : rgb;
+    return channels.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
 }
 
 /**
@@ -111,14 +113,14 @@ export async function monacoEditor(textarea: HTMLTextAreaElement, run: () => voi
                 // Ink by default; each code role in its house color.
                 rules: [
                     { token: '', foreground: ink },
-                    ...Object.entries(CODE_ROLES).flatMap(([name, kinds]) => kinds.map((token) => ({ token, foreground: hex(name) }))),
+                    ...Object.entries(CODE_ROLES).flatMap(([name, kinds]) => kinds.map((token) => ({ token, foreground: hex(name).slice(0, 6) }))),
                 ],
                 colors: {
                     'editor.background': `#${hex('--bg-color')}`, 'editor.foreground': `#${ink}`,
                     'editorLineNumber.foreground': `#${hex('--text-light')}`, 'editorLineNumber.activeForeground': `#${ink}`,
                     'editorCursor.foreground': `#${ink}`,
                     'editor.selectionBackground': `#${hex('--selection')}`,
-                    'editor.inactiveSelectionBackground': `#${hex('--selection')}80`,
+                    'editor.inactiveSelectionBackground': `#${hex('--selection').slice(0, 6)}80`,
                     'editor.lineHighlightBackground': '#00000000',
                     'editor.lineHighlightBorder': `#${hex('--border-color')}`,
                     'editorIndentGuide.background1': `#${hex('--border-color')}`,
@@ -148,9 +150,10 @@ export async function monacoEditor(textarea: HTMLTextAreaElement, run: () => voi
         // schedule; ours, with calls, replaces it once it has, checked by tokenizing a call.
         const grammar = withCalls(javascript.language) as Monaco.languages.IMonarchLanguage;
         const hasCalls = (): boolean => monaco.editor.tokenize('f()', 'javascript')[0]?.[0]?.type.startsWith('identifier.call') ?? false;
+        // Watched for a few seconds, since the built-in grammar can arrive after ours and replace it.
         void (async () => {
-            for (let tries = 0; tries < 40 && !hasCalls(); tries++) {
-                monaco.languages.setMonarchTokensProvider('javascript', grammar);
+            for (let tick = 0; tick < 50; tick++) {
+                if (!hasCalls()) monaco.languages.setMonarchTokensProvider('javascript', grammar);
                 await new Promise((resolve) => setTimeout(resolve, 100));
             }
         })();

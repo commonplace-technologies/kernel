@@ -120,13 +120,13 @@ export function attachNavigation(host: NavigationHost): { isSecondary(e: MouseEv
     const { canvas, controls } = host;
     const preset = DEFAULT_NAVIGATION_PRESET;
     const gestureRightClick = rightClickDuringGesture(preset);
-    controls.enableZoom = false; // the wheel is ours; a drag-zoom press switches it on for itself
+    // The wheel is ours (below, ahead of the controls' own listener); zoom stays on for a pinch and a drag-zoom press.
+    controls.enableZoom = true;
     controls.touches = { ONE: null as unknown as TOUCH, TWO: TOUCH.DOLLY_ROTATE };
     controls.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.ROTATE, RIGHT: MOUSE.PAN };
 
     // Which button does what is decided at the press, before the controls read it.
     const down = new Set<number>();
-    let zoomArmed = false;
     window.addEventListener('pointerdown', (e) => {
         if (!canvas.contains(e.target as Node) || e.pointerType === 'touch') return;
         const first = down.size === 0;
@@ -141,14 +141,8 @@ export function attachNavigation(host: NavigationHost): { isSecondary(e: MouseEv
         const secondaryLeft = MAC && e.button === 0 && e.ctrlKey;
         const leftAction = secondaryLeft ? resolveDragAction(preset, 'right', rightPressKeys(0, keys), { flatView: false }) : 'orbit';
         controls.mouseButtons.LEFT = mouseMappingFor(leftAction, keys);
-        const pressed = e.button === 1 ? middle : e.button === 2 || secondaryLeft ? (secondaryLeft ? leftAction : right) : null;
-        zoomArmed = pressed === 'dolly';
-        controls.enableZoom = zoomArmed;
     }, { capture: true });
-    const release = (e: PointerEvent): void => {
-        down.delete(e.pointerId);
-        if (down.size === 0 && zoomArmed) { zoomArmed = false; controls.enableZoom = false; }
-    };
+    const release = (e: PointerEvent): void => { down.delete(e.pointerId); };
     window.addEventListener('pointerup', release, { capture: true });
     window.addEventListener('pointercancel', release, { capture: true });
 
@@ -180,12 +174,16 @@ export function attachNavigation(host: NavigationHost): { isSecondary(e: MouseEv
             ? arbiter.onContextMenu({ now: e.timeStamp, live: false, gestureRightClick })
             : arbiter.onStrayContextMenu(e.timeStamp);
         if (verdict !== 'browser') e.preventDefault();
+        // The browser's own menu: keep the event from the controls, which would cancel it.
+        else if (canvas.contains(e.target as Node)) e.stopImmediatePropagation();
     }, { capture: true });
 
     // The wheel: a mouse zooms about the cursor; a trackpad swipe orbits (Shift: pans); a pinch zooms.
     const stream = createWheelStream();
     canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
+        // Captured at the canvas, this runs before the controls' own wheel zoom, which it replaces.
+        e.stopImmediatePropagation();
         const rect = canvas.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
         const camera = host.camera();
@@ -201,7 +199,7 @@ export function attachNavigation(host: NavigationHost): { isSecondary(e: MouseEv
         }
         controls.update();
         host.changed();
-    }, { passive: false });
+    }, { passive: false, capture: true });
 
     return { isSecondary: (e) => isSecondaryPress(e.button, e.ctrlKey, MAC) };
 }
