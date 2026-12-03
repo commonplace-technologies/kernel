@@ -1,5 +1,9 @@
 # Commonplace kernel
 
+[![CI](https://github.com/commonplace-technologies/kernel/actions/workflows/ci.yml/badge.svg)](https://github.com/commonplace-technologies/kernel/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![API reference](https://img.shields.io/badge/docs-API%20reference-informational)](https://commonplace-technologies.github.io/kernel/)
+
 A modeling kernel for architecture based on paper surfaces: flat, ruled and
 developable faces that can be cut from sheet and laid flat exactly. It is
 written in TypeScript and runs in a browser or in Node, with no native code,
