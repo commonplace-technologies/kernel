@@ -1,0 +1,122 @@
+# Publishes both packages, @commonplace-technologies/kernel and then
+# @commonplace-technologies/kernel-step, to npm from a release tag.
+#
+# It runs when a GitHub release is published, or by hand from the Actions
+# tab on a tag (Run workflow, "Use workflow from": the tag). The tag must be
+# `v` and the version in package.json, and that version must not be on npm
+# yet.
+#
+# The build job runs the package checks and packs both tarballs with no
+# credentials. The publish job only uploads those tarballs, from the `npm`
+# environment: a maintainer can require their own approval there (Settings,
+# Environments, npm, Required reviewers), so nothing reaches npm without it.
+#
+# Authentication is npm trusted publishing: npm trusts this workflow file
+# (configured on each package's settings page on npmjs.com) and the job's
+# OpenID Connect token stands in for a password, so no long-lived token is
+# stored here. npm adds a provenance statement that ties each version to
+# this repository, this workflow and the commit it was built from. A
+# trusted publisher can only be added to a package that exists, so the very
+# first version of each package is published with a short-lived token held
+# as the `npm` environment's NPM_TOKEN secret; delete that secret after the
+# first publish. With `stage` set, the versions go to npm's staging area
+# instead and appear only when a maintainer approves them on npmjs.com.
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Stage the versions for approval on npmjs.com instead of publishing them
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: The tag names the package version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$REF_TYPE" != tag ] || [ "$REF_NAME" != "v$version" ]; then
+            echo "::error::Run this on the tag v$version (got $REF_TYPE $REF_NAME)"
+            exit 1
+          fi
+          for name in @commonplace-technologies/kernel @commonplace-technologies/kernel-step; do
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "::error::$name@$version is already on npm"
+              exit 1
+            fi
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:api
+      - run: npm run check:kernel-package
+      - run: npm run build:kernel
+      - run: npm run test:kernel-package
+      # The built manifests are private so that nothing else publishes them;
+      # this is the one place that does.
+      - name: Pack
+        run: |
+          mkdir -p packed
+          for dir in dist-kernel dist-kernel-step; do
+            (cd "$dir" && npm pkg delete private && npm pack --pack-destination ../packed)
+          done
+          ls -l packed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packed/*.tgz
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later, staging 11.15.0.
+      - run: npm install -g npm@^11.15.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packed
+      # The STEP package names the kernel at its exact version, so the kernel goes first.
+      - name: Publish
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          STAGE: ${{ inputs.stage && 'stage' || '' }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for name in kernel kernel-step; do
+            npm $STAGE publish "packed/commonplace-technologies-$name-$VERSION.tgz" --access public --provenance
+          done
