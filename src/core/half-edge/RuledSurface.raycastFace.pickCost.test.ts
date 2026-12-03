@@ -13,11 +13,12 @@
  *    whose bounding sphere the ray misses costs no solve at all.
  *
  * **The instrument for the exact path.** The tessellated pick counted
- * `Ray.intersectTriangle` calls; the exact pick evaluates no triangle, so
+ * ray–triangle tests (`rayTriangle`); the exact pick evaluates no triangle, so
  * the common unit here is VECTOR OPERATIONS — every call of a
  * `Vector3.prototype` method, the arithmetic both paths are written in
- * (`Ray.intersectTriangle` is itself Vector3 arithmetic, ~10 calls per
- * triangle). The host's entity-read counter cannot be used: its proxies break the
+ * (`rayTriangle` is itself Vector3 arithmetic, ~10 calls per triangle:
+ * the kernel's copy of three 0.181's, so the count does not move with the
+ * three a host installs). The host's entity-read counter cannot be used: its proxies break the
  * `railA.face !== face` identity check in `tessellateRuledFace`.
  *
  * **The multiples** (exact path ÷ the tessellated path it replaces, one
@@ -43,6 +44,16 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Ray, Vector3 } from 'three';
 
 const gate = vi.hoisted(() => ({ loaded: true }));
+// Every ray–triangle test the kernel runs goes through `rayTriangle`
+// (three's own changed in 0.186), so the triangle count is read there.
+const triangleCalls = vi.hoisted(() => ({ n: 0 }));
+vi.mock('../math/PinnedThreeMath', async (importOriginal) => {
+    const mod = await importOriginal<typeof import('../math/PinnedThreeMath')>();
+    return {
+        ...mod,
+        rayTriangle: (...a: Parameters<typeof mod.rayTriangle>) => { triangleCalls.n++; return mod.rayTriangle(...a); },
+    };
+});
 vi.mock('./DevelopedArcCore', async (importOriginal) => {
     const mod = await importOriginal<typeof import('./DevelopedArcCore')>();
     return { ...mod, developedArcImplOrNull: () => (gate.loaded ? mod.developedArcImplOrNull() : null) };
@@ -81,7 +92,7 @@ function measure(mesh: HalfEdgeMesh, face: Face, ray: Ray): Work {
     const proto = Vector3.prototype as unknown as Record<string, unknown>;
     const saved: Array<[string, unknown]> = [];
     let ops = 0;
-    const tris = vi.spyOn(Ray.prototype, 'intersectTriangle');
+    const tris0 = triangleCalls.n;
     const holed = vi.spyOn(CURVED_PICK_IMPL, 'raycastHoledStrip');
     const patch = vi.spyOn(CURVED_PICK_IMPL, 'raycastHostPatch');
     const solves0 = EXACT_PICK_STATS.calls;
@@ -103,7 +114,7 @@ function measure(mesh: HalfEdgeMesh, face: Face, ray: Ray): Work {
     }
     const out: Work = {
         hit, point, vectorOps: ops,
-        triangles: tris.mock.calls.length,
+        triangles: triangleCalls.n - tris0,
         exactSolves: EXACT_PICK_STATS.calls - solves0,
         holedCalls: holed.mock.calls.length,
         patchCalls: patch.mock.calls.length,

@@ -40,6 +40,7 @@
  * @internal
  */
 import { Vector3, type Matrix4 } from 'three';
+import { matrix4Determinant } from '../math/PinnedThreeMath';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { CarryCurves, CarryReport } from './CarryTransform';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -263,7 +264,7 @@ function circleHostsChangedBy(mesh: HalfEdgeMesh, moved: ReadonlySet<string>, ma
     for (const he of mesh.halfEdges.values()) {
         if (isIntrinsicCircleTrim(he.curve)) hosting.add(he.curve.hostFaceId);
     }
-    const mirror = matrix.determinant() < 0;
+    const mirror = matrix4Determinant(matrix) < 0;
     const factor = similarityFactor(matrix, mirror);
     const out: HostedCircleHost[] = [];
     for (const id of hosting) {

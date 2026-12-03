@@ -40,6 +40,7 @@
  * allocation for straight-edged faces.
  */
 import { Vector3, type Ray } from 'three';
+import { rayTriangle } from '../math/PinnedThreeMath';
 import { isArc } from './EdgeCurve';
 import { ellipseMajorRadius } from '../math/EllipseMath';
 import { tessellateHalfEdge } from './EdgeTessellation';
@@ -181,7 +182,7 @@ function collectLoop(
  *
  * Two-sided (a ray from behind the face hits it), and a ray starting
  * exactly on the plane hits at `t = 0` — both matching the
- * `Ray.intersectTriangle(…, backfaceCulling = false, …)` contract this
+ * `rayTriangle(ray, …, backfaceCulling = false, …)` contract this
  * replaces, which the wall-depth callers (`Shell`, `SubRegionExtrude`,
  * `OffsetPlan`) rely on.
  *
@@ -226,8 +227,8 @@ export function raycastPlanarTrimmedFace(
             h1 && h2 && h2.next === start &&
             isStraightBoundary(start) && isStraightBoundary(h1) && isStraightBoundary(h2)
         ) {
-            if (!ray.intersectTriangle(
-                vertices[0].position, vertices[1].position, vertices[2].position, false, HIT,
+            if (!rayTriangle(
+                ray, vertices[0].position, vertices[1].position, vertices[2].position, false, HIT,
             )) return 'miss';
             out.copy(HIT);
             return 'hit';
@@ -294,7 +295,7 @@ export function raycastPlanarTrimmedFace(
     // Ray ∩ plane.
     const o = ray.origin, dir = ray.direction;
     const denom = dir.x * nx + dir.y * ny + dir.z * nz;
-    if (denom === 0) return 'miss'; // parallel — `intersectTriangle` parity
+    if (denom === 0) return 'miss'; // parallel — `rayTriangle` parity
     const t = ((cx - o.x) * nx + (cy - o.y) * ny + (cz - o.z) * nz) / denom;
     if (!(t >= 0)) return 'miss'; // behind the origin (or NaN)
     const hx = o.x + dir.x * t, hy = o.y + dir.y * t, hz = o.z + dir.z * t;

@@ -9,6 +9,7 @@
  * kernel package).
  */
 import { Vector3, type Matrix4 } from 'three';
+import { invertMatrix4 } from '../math/PinnedThreeMath';
 import { conicImage } from './ConicCarry';
 import { isConicCurve, type ProfileCurve } from './RevolvePatch';
 import type { SweepRecord } from './SweepRecord';
@@ -18,7 +19,7 @@ import type { SweepRecord } from './SweepRecord';
  * @internal
  */
 export function stationMap(rec: SweepRecord, k: number, j: number): Matrix4 {
-    return rec.placements[k].clone().multiply(rec.placements[j].clone().invert());
+    return rec.placements[k].clone().multiply(invertMatrix4(rec.placements[j].clone()));
 }
 
 /**

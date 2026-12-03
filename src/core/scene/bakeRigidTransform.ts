@@ -6,6 +6,7 @@
  * Context's mesh is brought back into its parent's frame).
  */
 import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { decomposeMatrix4 } from '../math/PinnedThreeMath';
 
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { isArc, normalizeArcBasis } from '../half-edge/EdgeCurve';
@@ -34,7 +35,7 @@ export function bakeRigidTransform(mesh: HalfEdgeMesh, matrix: Matrix4): void {
     const translation = new Vector3();
     const rotation = new Quaternion();
     const scale = new Vector3();
-    matrix.decompose(translation, rotation, scale);
+    decomposeMatrix4(matrix, translation, rotation, scale);
 
     for (const v of mesh.vertices.values()) v.position.applyMatrix4(matrix);
 

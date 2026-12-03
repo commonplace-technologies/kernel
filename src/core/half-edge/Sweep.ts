@@ -106,6 +106,7 @@
  */
 
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { invertMatrix4 } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { reindexMovedVertices } from './ReindexMovedVertices';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
@@ -1269,7 +1270,7 @@ export function sweepProfileAlongPath(
 /** The map {@link placeProfilePoint} applies at `frame`, as an affine matrix. */
 function placementOf(frame: Frame, basis: ProfileBasis): Matrix4 {
     const n = basis.u.clone().cross(basis.v);
-    const toProfile = new Matrix4().makeBasis(basis.u, basis.v, n).setPosition(basis.centroid).invert();
+    const toProfile = invertMatrix4(new Matrix4().makeBasis(basis.u, basis.v, n).setPosition(basis.centroid));
     return new Matrix4()
         .makeBasis(frame.right, frame.up, frame.right.clone().cross(frame.up))
         .setPosition(frame.origin)

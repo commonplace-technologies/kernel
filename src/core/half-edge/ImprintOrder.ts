@@ -12,6 +12,7 @@
  * @module
  */
 import { Line3, Vector3 } from 'three';
+import { closestPointOnLine } from '../math/PinnedThreeMath';
 import type { ImprintCurve } from './Imprint';
 import { nearestPointOnArc } from '../math/ArcMath';
 import { nearestPointOnEllipse } from '../math/EllipseMath';
@@ -19,7 +20,7 @@ import { nearestPointOnEllipse } from '../math/EllipseMath';
 /** Distance from `p` to `ic` over its span; `null` for a curve read only by its evaluator. */
 function distanceTo(ic: ImprintCurve, p: Vector3): number | null {
     const c = ic.curve;
-    if (c.type === 'line') return new Line3(ic.start, ic.end).closestPointToPoint(p, true, new Vector3()).distanceTo(p);
+    if (c.type === 'line') return closestPointOnLine(new Line3(ic.start, ic.end), p, true, new Vector3()).distanceTo(p);
     if (c.type === 'arc') return nearestPointOnArc(c, p).distance;
     if (c.type === 'ellipse') return nearestPointOnEllipse(c, p).distance;
     return null;

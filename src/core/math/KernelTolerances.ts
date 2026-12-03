@@ -440,7 +440,7 @@ export const TOLERANCES = Object.freeze({
      * taking the nearest hit on any other face as the local wall depth.
      * From a raw CORNER that ray is coplanar with the two side faces that
      * meet the face there. On an axis-aligned box it is EXACTLY coplanar:
-     * `Ray.intersectTriangle`'s degenerate-determinant branch rejects it,
+     * `rayTriangle`'s degenerate-determinant branch rejects it,
      * no hit lands, and the sample reads `+Infinity` — harmless, and the
      * reason the defect stayed invisible on every axis-aligned fixture. On
      * a solid whose footprint is rotated in plan the ray is only NEARLY

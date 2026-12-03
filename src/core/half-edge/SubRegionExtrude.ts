@@ -580,7 +580,7 @@ function repositionAlongPerVertexNormal(
  * partition. A small *fraction* of the measured depth degrades uniformly
  * across scales. `1e-6` is tight enough that the bump path keeps the
  * whole supported sub-thickness range, yet wide enough to absorb the
- * floating-point noise in the raycast hit distance (`Ray.intersectTriangle`
+ * floating-point noise in the raycast hit distance (`rayTriangle`
  * over a tessellated opposite wall) so the boundary decision is stable.
  *
  * **Which side the boundary picks.** The dispatch test is

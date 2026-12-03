@@ -21,6 +21,7 @@
  */
 import { z } from 'zod';
 import { Matrix4, Vector3 } from 'three';
+import { invertMatrix4 } from '../math/PinnedThreeMath';
 import type { BezierCurve, ArcCurve, EdgeCurve } from '../half-edge/EdgeCurve';
 import { LINE_CURVE, edgeCurveFromJSON, edgeCurveToJSON } from '../half-edge/EdgeCurve';
 import { carryCurve } from '../math/CarryCurve';
@@ -723,7 +724,7 @@ const frameMatrix = (f: Frame) => new Matrix4().makeBasis(f.u, f.v, f.n).setPosi
 /** The record of `sheet` as it lies flat now, to keep on the crease the fold makes. */
 function recordOf(mesh: HalfEdgeMesh, s: Sheet, degrees: number): Omit<CurvedFoldRecord, 'ground'> {
     const { frame, crease } = s;
-    const toFrame = frameMatrix(frame).invert();
+    const toFrame = invertMatrix4(frameMatrix(frame));
     const g = quadFrom(mesh, s.ground, crease);
     const o = quadFrom(mesh, s.other, crease.twin!);
     const at = (v: Vertex): [number, number] => { const q = to2(frame, v.position); return [q[0], q[1]]; };
@@ -822,7 +823,7 @@ function rigidFrom(from: readonly Vector3[], to: readonly Vector3[]): Matrix4 | 
         return new Matrix4().makeBasis(a, b, new Vector3().crossVectors(a, b)).setPosition(p[0]);
     };
     const f = basis(from), t = basis(to);
-    return f && t ? t.multiply(f.invert()) : null;
+    return f && t ? t.multiply(invertMatrix4(f)) : null;
 }
 
 /** The pieces of the folded crease through `h0`, on its held side, in order from the crease's start. */

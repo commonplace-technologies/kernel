@@ -11,6 +11,7 @@
  * @internal
  */
 import { Line3, Vector3, type Matrix4 } from 'three';
+import { closestPointOnLine } from '../math/PinnedThreeMath';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { usable } from './EntityTolerance';
@@ -198,7 +199,7 @@ function polylineReach(from: readonly Vector3[], to: readonly Vector3[]): number
     for (const p of from) {
         let best = Infinity;
         for (let i = 0; i + 1 < to.length && best > 0; i++) {
-            seg.set(to[i], to[i + 1]).closestPointToPoint(p, true, q);
+            closestPointOnLine(seg.set(to[i], to[i + 1]), p, true, q);
             best = Math.min(best, q.distanceTo(p));
         }
         if (to.length === 1) best = to[0].distanceTo(p);

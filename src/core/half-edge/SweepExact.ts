@@ -34,6 +34,7 @@
  * @internal
  */
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { invertMatrix4 } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { reindexMovedVertices } from './ReindexMovedVertices';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
@@ -127,7 +128,7 @@ export function planExactSweep(
     const basis = profileBasisOf(mesh, profileFace);
     if (!basis) return null;
     const basisMatrix = new Matrix4().makeBasis(basis.u, basis.v, basis.u.clone().cross(basis.v)).setPosition(basis.centroid);
-    const toProfile = basisMatrix.clone().invert();
+    const toProfile = invertMatrix4(basisMatrix.clone());
     const placements = stations.frames.map((m) => m.clone().multiply(toProfile));
     // A polygon's walls are flat quads, each with its two rulings along the
     // run. A corner too tight for the profile miters a corner back past
@@ -488,17 +489,19 @@ function invertiblePlacement(m: Matrix4, basis: ProfileBasis): Matrix4 {
     const b = new Matrix4().makeBasis(basis.u, basis.v, basis.u.clone().cross(basis.v)).setPosition(basis.centroid);
     // The placement in the profile's own axes: local `z = 0` is the profile.
     const local = m.clone().multiply(b);
-    const x = new Vector3();
-    const y = new Vector3();
-    const z = new Vector3();
-    local.extractBasis(x, y, z);
+    // The columns read straight from the elements: three's `extractBasis`
+    // answers the identity for a singular matrix from three 0.182 on, and
+    // a miter's placement is singular.
+    const x = new Vector3().setFromMatrixColumn(local, 0);
+    const y = new Vector3().setFromMatrixColumn(local, 1);
+    const z = new Vector3().setFromMatrixColumn(local, 2);
     // The third column's reach off the image plane, against the
     // placement's own length scale.
     const scale = Math.sqrt(x.length() * y.length());
     const n = x.clone().cross(y).normalize();
     if (Math.abs(n.dot(z)) > TOLERANCES.sinThetaDegeneracy * scale) return m;
     const origin = new Vector3().setFromMatrixPosition(local);
-    return new Matrix4().makeBasis(x, y, n.multiplyScalar(scale)).setPosition(origin).multiply(b.clone().invert());
+    return new Matrix4().makeBasis(x, y, n.multiplyScalar(scale)).setPosition(origin).multiply(invertMatrix4(b.clone()));
 }
 
 /** A profile segment carried by `m`. */

@@ -6,6 +6,7 @@
  * @internal
  */
 import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { decomposeMatrix4 } from '../math/PinnedThreeMath';
 import type { RailCurveValue } from '../math/RailPairEval';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { isSimilarityInstanceTransform } from './InstanceTransform';
@@ -100,7 +101,7 @@ export function cloneHalfEdgeWithMatrix(mesh: HalfEdgeMesh, matrix: Matrix4): Ha
     const translation = new Vector3();
     const rotation = new Quaternion();
     const scale = new Vector3();
-    matrix.decompose(translation, rotation, scale);
+    decomposeMatrix4(matrix, translation, rotation, scale);
     const uniformScale = (scale.x + scale.y + scale.z) / 3;
 
     const snap = mesh.toJSON();
