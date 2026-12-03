@@ -43,7 +43,10 @@ It is two packages:
 ## Status
 
 Pre-release. Everything in 0.1 is experimental: names and signatures can
-change between releases. Not yet published to npm.
+change between releases. On npm as
+[`@commonplace-technologies/kernel`](https://www.npmjs.com/package/@commonplace-technologies/kernel)
+and
+[`@commonplace-technologies/kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step).
 
 Licensed under the Apache License, Version 2.0: see [`LICENSE`](LICENSE).
 

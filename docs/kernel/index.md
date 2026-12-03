@@ -12,8 +12,13 @@ with no native code and no server:
   modeled elsewhere) in a model for context; export sends parts to
   fabrication.
 
-The packages are not on npm yet. Until they are, clone the repository
-and run the examples, which import the packages by name:
+```sh
+npm install @commonplace-technologies/kernel
+npm install @commonplace-technologies/kernel-step   # STEP interop, optional
+```
+
+To run the examples, which import the packages by name, clone the
+repository:
 
 ```sh
 git clone https://github.com/commonplace-technologies/kernel
@@ -22,11 +27,6 @@ npm ci
 npm run example:kernel        # a curved panel, laid flat
 npm run example:kernel:step   # STEP interop
 ```
-
-The
-[package README](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel/README.md#install)
-says how to use the kernel from your own project before then, and gives
-the `npm install` line for a future release.
 
 These pages are for someone building their own modeler, a viewer, a
 fabrication tool or a script on the kernel. For what the kernel is and how
