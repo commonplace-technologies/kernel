@@ -77,18 +77,20 @@ npm run build:kernel                      # dist-kernel/ and dist-kernel-step/
 (cd dist-kernel && npm pack)              # @commonplace-technologies/kernel
 (cd dist-kernel-step && npm pack)         # @commonplace-technologies/kernel-step
 cd ../your-project
-npm install ../kernel/dist-kernel/commonplace-technologies-kernel-0.1.0.tgz three@0.181
+npm install ../kernel/dist-kernel/commonplace-technologies-kernel-0.1.0.tgz
 ```
 
 Once the packages are published, a future release installs with:
 
 ```sh
-npm install @commonplace-technologies/kernel three@0.181
+npm install @commonplace-technologies/kernel
 npm install @commonplace-technologies/kernel-step   # STEP interop, optional
 ```
 
-The kernel is built and tested against three 0.181, so the commands
-above pin it.
+three is a peer dependency: the kernel works with three 0.181.2 through
+0.187, and is tested with the lowest and the highest of those. npm 7 and
+later install a three in that range for you; a project that already has
+three keeps its own if it is in the range.
 
 ## A first edit
 
