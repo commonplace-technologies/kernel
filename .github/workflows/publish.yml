@@ -89,7 +89,7 @@ jobs:
           name: packages
           path: packed/*.tgz
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
   publish:
     needs: build
@@ -111,6 +111,7 @@ jobs:
           name: packages
           path: packed
       # The STEP package names the kernel at its exact version, so the kernel goes first.
+      # The tarball path starts with ./ : npm reads `dir/file.tgz` as a GitHub `user/repo`.
       - name: Publish
         env:
           VERSION: ${{ needs.build.outputs.version }}
@@ -118,5 +119,5 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for name in kernel kernel-step; do
-            npm $STAGE publish "packed/commonplace-technologies-$name-$VERSION.tgz" --access public --provenance
+            npm $STAGE publish "./packed/commonplace-technologies-$name-$VERSION.tgz" --access public --provenance
           done
