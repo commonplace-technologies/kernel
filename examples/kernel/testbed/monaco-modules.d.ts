@@ -8,3 +8,8 @@ declare module 'virtual:testbed-kernel-types' {
     const types: { files: Record<string, string> };
     export default types;
 }
+
+// Monaco's own JavaScript grammar, which the editor extends with calls.
+declare module 'monaco-editor/languages/definitions/javascript/javascript.js' {
+    export const language: { keywords: string[]; tokenizer: Record<string, unknown[]> };
+}

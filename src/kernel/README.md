@@ -163,14 +163,15 @@ has loaded).
 
 ## Building on the kernel
 
-The repository's `docs/kernel/` has the developer guides, indexed by its
-`README.md`: building your own modeler on the kernel (load, draw, display,
+The developer guides are published with the API reference at
+https://commonplace-technologies.github.io/kernel/ (their source is the
+repository's `docs/kernel/`): building your own modeler on the kernel (load, draw, display,
 pick, edit, undo, save), reading the model with `kernelQuery`, refusals and
 `canRun`, dry runs, move/rotate/scale, save and load, and loading with the
 host hooks and tolerances. `npm run docs:api:kernel` there generates the API reference for
 both packages.
-`docs/kernel/HOW_IT_WORKS.md` explains the kernel without code, for
-readers who will not program against it.
+"How the kernel works, in plain language", on the same site, explains the
+kernel without code, for readers who will not program against it.
 
 ## Interop
 

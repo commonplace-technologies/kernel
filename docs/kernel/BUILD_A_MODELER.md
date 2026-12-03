@@ -11,7 +11,7 @@ page walks that loop with the public API of
 in this order, as `src/core/integration/kernel-build-a-modeler.test.ts`.
 
 What the kernel does not do is listed under
-[Where the kernel stops](README.md#where-the-kernel-stops): input and
+[Where the kernel stops](index.md#where-the-kernel-stops): input and
 snapping, scenes and rendering are the host's.
 
 ## 1. Load once, make a model
@@ -64,7 +64,7 @@ Shapes made from parameters are members of `draw` (`draw.line`,
 `draw.rectangle`, `draw.arc`, `draw.cuboid`, …). Verbs that act on
 geometry already there are bare names: `offset` (push a face, inset,
 wall), `develop`, `fold`, `loft`, `revolve`, `sweep`, `fillet`, `unite`,
-`subtract`, `move` and the rest; the [API reference](README.md#the-api-reference)
+`subtract`, `move` and the rest; the [API reference](index.md#the-api-reference)
 lists them with their parameters.
 
 Every verb resolves to a `VerbResult`:
@@ -253,5 +253,5 @@ refusals.
   `paperModel` lay it flat for cutting.
 - `@commonplace-technologies/kernel-step`, to bring catalog parts in and
   send parts to fabrication.
-- The [API reference](README.md#the-api-reference), for every name and
+- The [API reference](index.md#the-api-reference), for every name and
   parameter.

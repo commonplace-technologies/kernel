@@ -1,101 +1,23 @@
-# The Commonplace kernel, for developers
+# The kernel's developer guides
 
-A modeling kernel for architecture based on paper surfaces: flat, ruled and
-developable faces that can be cut from sheet and laid flat exactly. It is
-two packages, written in TypeScript, that run in a browser or in Node
-with no native code and no server:
+The guides and the API reference are published together at
+**[commonplace-technologies.github.io/kernel](https://commonplace-technologies.github.io/kernel/)**. Read them there: that
+site is the one rendering of these pages, with search, the full API
+reference and links between them.
 
-- `@commonplace-technologies/kernel`: the model, the verbs that edit it,
-  its history, the read side, display tessellation, save and load.
-- `@commonplace-technologies/kernel-step`: STEP reading and writing, an
-  interop add-on. Import places manufactured parts (fixtures, furniture
-  modeled elsewhere) in a model for context; export sends parts to
-  fabrication.
+- [How the kernel works, in plain language](https://commonplace-technologies.github.io/kernel/documents/How_the_kernel_works,_in_plain_language.html)
+- [Build your own modeler](https://commonplace-technologies.github.io/kernel/documents/Build_your_own_modeler.html)
+- [Verbs, by example](https://commonplace-technologies.github.io/kernel/documents/Verbs,_by_example.html)
+- [Paper surfaces](https://commonplace-technologies.github.io/kernel/documents/Paper_surfaces.html)
+- [Erase](https://commonplace-technologies.github.io/kernel/documents/Erase.html)
+- [Reading the model](https://commonplace-technologies.github.io/kernel/documents/Reading_the_model.html)
+- [Refusals and canRun](https://commonplace-technologies.github.io/kernel/documents/Refusals_and_canRun.html)
+- [Dry runs](https://commonplace-technologies.github.io/kernel/documents/Dry_runs.html)
+- [Move, rotate and scale](https://commonplace-technologies.github.io/kernel/documents/Move,_rotate_and_scale.html)
+- [Save and load](https://commonplace-technologies.github.io/kernel/documents/Save_and_load.html)
+- [Loading, host hooks and tolerances](https://commonplace-technologies.github.io/kernel/documents/Loading,_host_hooks_and_tolerances.html)
+- [Security](https://commonplace-technologies.github.io/kernel/documents/Security.html)
 
-The packages are not on npm yet. Until they are, clone the repository
-and run the examples, which import the packages by name:
-
-```sh
-git clone https://github.com/commonplace-technologies/kernel
-cd kernel
-npm ci
-npm run example:kernel        # a curved panel, laid flat
-npm run example:kernel:step   # STEP interop
-```
-
-The
-[package README](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel/README.md#install)
-says how to use the kernel from your own project before then, and gives
-the `npm install` line for a future release.
-
-These pages are for someone building their own modeler, a viewer, a
-fabrication tool or a script on the kernel. For what the kernel is and how
-it works without the code, read [How the kernel works, in plain
-language](HOW_IT_WORKS.md). Everything in 0.1 is
-experimental: names and signatures can change between releases.
-
-## Guides
-
-| Page | What it covers |
-|---|---|
-| [How the kernel works, in plain language](HOW_IT_WORKS.md) | What the kernel is, paper surfaces, what it promises and what it is not, with no code. For readers who will not program against it. |
-| [Build your own modeler](BUILD_A_MODELER.md) | The loop a modeler runs: load, draw, display, pick, edit, undo, save. Start here. |
-| [Verbs, by example](VERBS.md) | One working snippet per verb family: drawing, pushing a face, the offset modes, revolve, loft, sweep, skin, fillet, erase and patch, the Booleans. |
-| [Paper surfaces](PAPER.md) | Developable faces made exactly, laid flat with nothing approximated, thickened and cut; creases, folding, nets, and paper models to print. |
-| [Reading the model](QUERY.md) | `kernelQuery`: faces, edges and vertices by id, surface and curve evaluation, neighbors, picking. |
-| [Refusals and `canRun`](REFUSALS.md) | Each verb's refusal codes as a typed union, `refusalCodes`, and `canRun`: whether a verb accepts its operands, before anything is built. |
-| [Dry runs](DRY_RUN.md) | `{ dryRun: true }` on every verb: the commit's answer and the frame of the model it would leave, with nothing kept. The preview path. |
-| [Move, rotate and scale](TRANSFORM.md) | `planTransform` and `transformEntities`: transforming corners, edges and faces with a live preview, which ids survive a weld or a split, and the refusal codes. |
-| [Erase](ERASE.md) | `erase`: deleting vertices, edges and faces, what each kind of id takes with it, and which ids survive. |
-| [Save and load](SAVE_AND_LOAD.md) | `saveMesh` / `loadMesh`, the format version, and what stays stable across a save. |
-| [Loading, host hooks and tolerances](LOADING.md) | The lane-free `./core` entry, loading each capability when it is first needed, the refusal and fallback hooks, and the tolerances a host reads and tunes. |
-
-The package README (`src/kernel/README.md`) has a first edit in a dozen
-lines. `examples/kernel/` has runnable scripts and a testbed
-(`npm run testbed:kernel`).
-
-## The API reference
-
-```sh
-npm run docs:api:kernel
-```
-
-writes the generated reference for both packages to
-`docs/api/kernel-reference/` (open its `index.html`). It is built from the
-packages' own entries (`src/kernel/index.ts`, `src/kernel-step/index.ts`)
-and their doc comments, so it lists exactly what a package user can
-import.
-
-## Where the kernel stops
-
-The kernel holds geometry and the rules it keeps. Everything about a user
-at a screen belongs to the host:
-
-- **Input and intent.** Snapping, guides, typed lengths, tool states,
-  selection. The kernel answers geometric questions (the face a ray meets,
-  the edge nearest a ray, the point of a surface at `(u, v)`); a host
-  decides what the cursor means. The host's own cursor
-  logic is not part of these packages.
-- **Scenes.** Groups, components, instances and their placements. A
-  kernel mesh is one body in its own frame; a host that places it
-  transforms rays in and points out.
-- **Rendering.** The kernel hands out triangles and polylines with ids; a
-  host draws them with whatever it likes (three.js, WebGPU, SVG).
-- **Documents.** File naming, storage, sharing and app settings.
-  [Save and load](SAVE_AND_LOAD.md) gives a host one mesh as JSON to store
-  as it likes.
-
-## Guarantees a host can lean on
-
-- A verb either commits a mesh the validator accepts, or refuses with a
-  code and a sentence and leaves the mesh exactly as it was.
-- Every committed verb is one undoable step.
-- Ids are the kernel's own, survive save and load, and name the same
-  entity until an edit splits or erases it.
-- Reads never throw: an unknown id or an unanswerable question comes back
-  as `null` or `'unknown'`.
-- Curved faces and edges are exact. Triangles and polylines are for
-  drawing; measurement, picking and unfolding read the surfaces themselves.
-
-The repository's limitations index (`npm run limitations`) lists what is
-known not to work, each entry with a regression test.
+The Markdown in this folder is the site's source: `index.md` is its
+front page and each guide is one page. `npm run docs:api:kernel` builds the
+site locally into `docs/api/kernel-reference/`.

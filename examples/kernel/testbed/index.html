@@ -7,44 +7,50 @@
 <title>Kernel testbed</title>
 </head>
 <body>
-<header class="bar">
-  <h1>Kernel testbed</h1>
-  <label class="field"><span class="control-label">Example</span> <select id="example" class="control"></select></label>
-  <button id="run" type="button" class="control primary" title="Run (Ctrl+Enter or Cmd+Enter)">Run</button>
-  <button id="stop" type="button" class="control primary" title="Stop (Esc)" hidden>Stop</button>
-  <label class="field"><span class="control-label">Time limit</span> <select id="limit" class="control"><option value="10" selected>10 s</option><option value="30">30 s</option><option value="60">60 s</option></select></label>
-  <span id="status" class="status" role="status" aria-live="polite"></span>
+<header class="house-app-header bar">
+  <div class="house-app-header-start">
+    <h1 class="label-chrome house-app-wordmark">Kernel testbed</h1>
+    <a class="house-app-address" href="../">Commonplace kernel API</a>
+  </div>
+  <div class="house-app-header-end">
+    <label class="field"><span class="house-cell-label">Example</span> <span class="house-select house-select--compact example"><select id="example" class="house-input house-input--compact"></select></span></label>
+    <label class="field"><span class="house-cell-label">Time limit</span> <span class="house-select house-select--compact"><select id="limit" class="house-input house-input--compact"><option value="10" selected>10 s</option><option value="30">30 s</option><option value="60">60 s</option></select></span></label>
+    <button id="run" type="button" class="house-button house-button--prominent house-button--compact" title="Run (Ctrl+Enter or Cmd+Enter)">Run</button>
+    <button id="stop" type="button" class="house-button house-button--prominent house-button--compact" title="Stop (Esc)" hidden>Stop</button>
+  </div>
 </header>
 <main>
-  <section class="pane">
-    <div class="pane-title panel-title">Script</div>
+  <section class="pane script-pane">
+    <div class="pane-title"><span class="house-panel-title">Script</span></div>
     <textarea id="source" spellcheck="false" aria-label="Script"></textarea>
   </section>
   <section class="pane">
     <div class="stage">
-    <div class="stage-switch" id="stage-switch" role="group" aria-label="Show" hidden>
-      <button type="button" class="tool" id="show-model" aria-pressed="true" title="The model in 3D (M)">Model</button>
-      <button type="button" class="tool" id="show-flat" aria-pressed="false" title="What the script drew flat with showFlat() (L)">Flat</button>
-    </div>
-    <div id="view" class="view" tabindex="0" role="img" aria-label="Model" aria-describedby="view-help">
-      <div class="view-tools" role="toolbar" aria-label="View">
-        <button type="button" class="tool" data-view="fit" title="Fit (F)">Fit</button>
-        <button type="button" class="tool" data-view="top" title="Top (1)">Top</button>
-        <button type="button" class="tool" data-view="front" title="Front (2)">Front</button>
-        <button type="button" class="tool" data-view="iso" title="Iso (3)">Iso</button>
-        <button type="button" class="tool" id="projection" aria-pressed="false" title="Parallel projection (P)">Parallel</button>
-        <button type="button" class="tool" id="soft" aria-pressed="false" title="Show soft edges (S)">Soft edges</button>
+      <div id="view" class="view" tabindex="0" role="img" aria-label="Model" aria-describedby="view-help">
+        <span class="visually-hidden" id="view-help">Click a face, edge or corner to inspect it. Drag with the left or middle button to orbit, Shift and middle or the right button to pan, and use the wheel to zoom about the cursor; a middle double-click or Shift+Z fits the model. With the model focused: arrow keys orbit, Shift and arrows pan, plus and minus zoom.</span>
       </div>
-      <svg class="triad" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
-        <line data-axis="x" x1="24" y1="24" x2="40" y2="24"/><text data-axis="x" x="44" y="27">X</text>
-        <line data-axis="y" x1="24" y1="24" x2="24" y2="8"/><text data-axis="y" x="24" y="5">Y</text>
-        <line data-axis="z" x1="24" y1="24" x2="24" y2="8"/><text data-axis="z" x="24" y="5">Z</text>
-      </svg>
-      <span class="grid-label" id="grid-label" aria-hidden="true"></span>
-      <span class="visually-hidden" id="view-help">Click a face, edge or corner to inspect it. With the model focused: arrow keys orbit, Shift and arrows pan, plus and minus zoom.</span>
+      <div id="flat" class="flat" role="region" aria-label="Flat patterns" tabindex="0" hidden></div>
+      <div class="float float-start house-editor-float" id="stage-switch" hidden>
+        <div class="house-segmented house-segmented--compact" role="radiogroup" aria-label="Show">
+          <button type="button" class="house-segmented-item" id="show-model" aria-checked="true" role="radio" title="The model in 3D (M)">Model</button>
+          <button type="button" class="house-segmented-item" id="show-flat" aria-checked="false" role="radio" title="What the script drew flat with showFlat() (L)">Flat</button>
+        </div>
+      </div>
+      <div class="float float-end house-editor-float view-tools" role="toolbar" aria-label="View">
+        <button type="button" class="house-status-toggle" data-view="fit" title="Fit (F, Shift+Z or a middle double-click)">Fit</button>
+        <button type="button" class="house-status-toggle" data-view="top" title="Top (1)">Top</button>
+        <button type="button" class="house-status-toggle" data-view="front" title="Front (2)">Front</button>
+        <button type="button" class="house-status-toggle" data-view="iso" title="Iso (3)">Iso</button>
+      </div>
     </div>
-    <div id="flat" class="flat" role="region" aria-label="Flat patterns" tabindex="0" hidden></div>
-    </div>
+    <footer class="house-status-bar">
+      <div class="house-status-bar-toggles" role="group" aria-label="Display">
+        <button type="button" class="house-status-toggle" id="projection" aria-pressed="false" title="Parallel projection (P)">Parallel</button>
+        <button type="button" class="house-status-toggle" id="soft" aria-pressed="false" title="Show soft edges (S)">Soft edges</button>
+      </div>
+      <div class="house-status-bar-main"><span id="status" class="status" role="status" aria-live="polite"></span></div>
+      <div class="house-status-bar-readouts"><span class="house-status-field"><span class="house-cell-label">Style</span><span class="house-status-field-value">Technical</span></span></div>
+    </footer>
     <div class="panel">
       <div class="tabs" role="tablist" aria-label="Result">
         <button type="button" role="tab" id="tab-output" aria-controls="output" aria-selected="true">Output</button>

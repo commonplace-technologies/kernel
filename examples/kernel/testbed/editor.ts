@@ -4,14 +4,59 @@
  * kernel's own declarations (`generated/kernel-types.json`,
  * `globals.d.ts.txt`), so completion and hover show the API's JSDoc. Until
  * it loads, and if it fails to, the plain textarea is the editor.
+ *
+ * Code is colored by role, in the palette the API reference uses
+ * (`--syn-*` in `testbed.css`): keywords, strings, numbers, types, calls and
+ * comments. A call is read from context, a name followed by `(`, so a verb
+ * the script calls reads apart from the values it passes.
+ *
+ * The house face is proportional, and Monaco assumes a monospace face
+ * unless told otherwise: lines are wrapped and the cursor placed by
+ * measuring the text as drawn.
  */
 import type * as Monaco from 'monaco-editor';
 import globals from './globals.d.ts.txt?raw';
 import { GLOBALS_PATH, SCRIPT_COMPILER_OPTIONS, TYPES_ROOT } from './script-options';
 
 
-/** The JavaScript token kinds Monaco colors; the theme draws them all in ink. */
-const CODE_TOKENS = ['', 'keyword', 'string', 'string.escape', 'number', 'regexp', 'type', 'type.identifier', 'identifier', 'delimiter', 'delimiter.bracket', 'delimiter.parenthesis', 'delimiter.square', 'operator', 'variable', 'constant', 'predefined'];
+/** Each code role and the token kinds it colors; anything else is ink. */
+const CODE_ROLES: Record<string, readonly string[]> = {
+    '--syn-keyword': ['keyword'],
+    '--syn-string': ['string', 'string.escape', 'regexp'],
+    '--syn-number': ['number', 'number.float', 'number.hex', 'number.octal', 'number.binary'],
+    '--syn-type': ['type', 'type.identifier'],
+    '--syn-call': ['identifier.call'],
+    '--syn-comment': ['comment', 'comment.doc'],
+};
+
+/** The browser's reading of a color token as `rrggbb`, so `color-mix` and `var()` resolve. */
+function hex(name: string): string {
+    const probe = document.createElement('span');
+    probe.hidden = true;
+    probe.style.color = `var(${name})`;
+    document.body.append(probe);
+    const text = getComputedStyle(probe).color;
+    probe.remove();
+    const n = (text.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+    const rgb = text.startsWith('color(') ? n.slice(0, 3).map((v) => v * 255) : n.slice(0, 3);
+    return rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Monaco's JavaScript grammar with one more rule ahead of its identifiers:
+ * a lower-case name followed by `(` is a call (`identifier.call`), unless it
+ * is a keyword (`if (`, `while (`).
+ */
+function withCalls(language: { keywords: string[]; tokenizer: Record<string, unknown[]> }): unknown {
+    const common = language.tokenizer.common;
+    return {
+        ...language,
+        tokenizer: {
+            ...language.tokenizer,
+            common: [[/#?[a-z_$][\w$]*(?=\s*\()/, { cases: { '@keywords': 'keyword', '@default': 'identifier.call' } }], ...common],
+        },
+    };
+}
 export interface ScriptEditor {
     get value(): string;
     set value(text: string);
@@ -37,12 +82,13 @@ export function textareaEditor(textarea: HTMLTextAreaElement, run: () => void): 
 /** Monaco in place of `textarea`, with its text; `null` if it could not load. */
 export async function monacoEditor(textarea: HTMLTextAreaElement, run: () => void): Promise<ScriptEditor | null> {
     try {
-        const [main, { default: EditorWorker }, { default: TsWorker }, types] = await Promise.all([
+        const [main, { default: EditorWorker }, { default: TsWorker }, types, javascript] = await Promise.all([
             // The full editor (its contributions: find, hover, completion …); the type is the package's.
             import('monaco-editor/editor/editor.main.js') as Promise<unknown>,
             import('monaco-editor/editor/editor.worker.js?worker'),
             import('monaco-editor/language/typescript/ts.worker.js?worker'),
             import('virtual:testbed-kernel-types'),
+            import('monaco-editor/languages/definitions/javascript/javascript.js'),
         ]);
         const monaco = main as typeof Monaco;
         (globalThis as { MonacoEnvironment?: unknown }).MonacoEnvironment = {
@@ -57,21 +103,36 @@ export async function monacoEditor(textarea: HTMLTextAreaElement, run: () => voi
         js.addExtraLib(globals, GLOBALS_PATH);
 
         const dark = window.matchMedia('(prefers-color-scheme: dark)');
-        const ink = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
         const theme = (): void => {
+            const ink = hex('--text-color');
             monaco.editor.defineTheme('testbed', {
                 base: dark.matches ? 'vs-dark' : 'vs',
-                inherit: true,
-                // Code in ink, as the house style draws it: comments muted, every other token the text color.
+                inherit: false,
+                // Ink by default; each code role in its house color.
                 rules: [
-                    ...CODE_TOKENS.map((token) => ({ token, foreground: ink('--pg-ink').replace('#', '') })),
-                    { token: 'comment', foreground: ink('--pg-muted').replace('#', '') },
+                    { token: '', foreground: ink },
+                    ...Object.entries(CODE_ROLES).flatMap(([name, kinds]) => kinds.map((token) => ({ token, foreground: hex(name) }))),
                 ],
                 colors: {
-                    'editor.background': ink('--pg-ground'), 'editor.foreground': ink('--pg-ink'),
-                    'editorLineNumber.foreground': ink('--pg-muted'), 'editorLineNumber.activeForeground': ink('--pg-ink'),
-                    'editor.selectionBackground': ink('--selection'),
-                    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`editorBracketHighlight.foreground${n}`, ink('--pg-ink')])),
+                    'editor.background': `#${hex('--bg-color')}`, 'editor.foreground': `#${ink}`,
+                    'editorLineNumber.foreground': `#${hex('--text-light')}`, 'editorLineNumber.activeForeground': `#${ink}`,
+                    'editorCursor.foreground': `#${ink}`,
+                    'editor.selectionBackground': `#${hex('--selection')}`,
+                    'editor.inactiveSelectionBackground': `#${hex('--selection')}80`,
+                    'editor.lineHighlightBackground': '#00000000',
+                    'editor.lineHighlightBorder': `#${hex('--border-color')}`,
+                    'editorIndentGuide.background1': `#${hex('--border-color')}`,
+                    'editorIndentGuide.activeBackground1': `#${hex('--border-strong')}`,
+                    'editorWidget.background': `#${hex('--bg-color')}`, 'editorWidget.border': `#${hex('--border-strong')}`,
+                    'editorHoverWidget.background': `#${hex('--bg-color')}`, 'editorHoverWidget.border': `#${hex('--border-strong')}`,
+                    'editorSuggestWidget.background': `#${hex('--bg-color')}`, 'editorSuggestWidget.border': `#${hex('--border-strong')}`,
+                    'editorSuggestWidget.selectedBackground': `#${hex('--active-bg')}`,
+                    'editorError.foreground': `#${hex('--danger')}`,
+                    'scrollbarSlider.background': `#${hex('--border-color')}`,
+                    'scrollbarSlider.hoverBackground': `#${hex('--border-strong')}`,
+                    'scrollbarSlider.activeBackground': `#${hex('--text-light')}`,
+                    'editorOverviewRuler.border': '#00000000',
+                    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`editorBracketHighlight.foreground${n}`, `#${ink}`])),
                 },
             });
             monaco.editor.setTheme('testbed');
@@ -83,17 +144,37 @@ export async function monacoEditor(textarea: HTMLTextAreaElement, run: () => voi
         host.className = 'editor';
         textarea.replaceWith(host);
         const model = monaco.editor.createModel(textarea.value, 'javascript', monaco.Uri.parse('file:///script.js'));
+        // The model's creation loads Monaco's own JavaScript grammar, a little later and on its own
+        // schedule; ours, with calls, replaces it once it has, checked by tokenizing a call.
+        const grammar = withCalls(javascript.language) as Monaco.languages.IMonarchLanguage;
+        const hasCalls = (): boolean => monaco.editor.tokenize('f()', 'javascript')[0]?.[0]?.type.startsWith('identifier.call') ?? false;
+        void (async () => {
+            for (let tries = 0; tries < 40 && !hasCalls(); tries++) {
+                monaco.languages.setMonarchTokensProvider('javascript', grammar);
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+        })();
         const editor = monaco.editor.create(host, {
             model,
             automaticLayout: true,
             minimap: { enabled: false },
-            fontFamily: ink('--pg-mono'),
+            fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim(),
+            // The house face is proportional: measure lines as drawn, and wrap them to the pane.
+            disableMonospaceOptimizations: true,
+            wordWrap: 'on',
+            wrappingStrategy: 'advanced',
+            wrappingIndent: 'indent',
+            scrollbar: { horizontal: 'hidden', verticalScrollbarSize: 10, useShadows: false },
+            overviewRulerLanes: 0,
+            hideCursorInOverviewRuler: true,
+            guides: { indentation: true },
             bracketPairColorization: { enabled: false },
             fontSize: 13,
             lineHeight: 20,
             tabSize: 4,
             scrollBeyondLastLine: false,
             renderLineHighlight: 'line',
+            padding: { top: 8, bottom: 8 },
             ariaLabel: 'Script. Ctrl+M or Cmd+M toggles whether Tab moves focus.',
             fixedOverflowWidgets: true,
         });

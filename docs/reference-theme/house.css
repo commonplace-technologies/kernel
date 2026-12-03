@@ -160,6 +160,10 @@ body:has(.col-content > .tsd-typography > h1) .tsd-page-navigation ul { padding-
 
 /* Type: a clear scale, more space above a heading than below it. */
 .col-content h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 0.6em; }
+/* A page whose text opens with its own title (the front page, from the
+   guides' README) shows that title once: the generator's project name
+   above it would say the same thing twice. */
+.tsd-page-title:has(+ .tsd-typography > h1:first-child) > h1 { display: none; }
 .tsd-typography h2 { font-size: 1.35rem; line-height: 1.3; margin: 2.4em 0 0.6em; }
 .tsd-typography h3 { font-size: 1.1rem; line-height: 1.35; margin: 1.8em 0 0.4em; }
 .tsd-typography > h1, .tsd-typography > h2, .tsd-typography > h3 { padding: 0; }

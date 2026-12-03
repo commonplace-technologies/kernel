@@ -4,8 +4,8 @@
  * click picked (Inspect). The script runs in a worker (`runner.ts`,
  * `run.worker.ts`), which owns the kernel and every mesh; this page holds
  * only what it draws (`view.ts`). Styled by its own stylesheet
- * (`testbed.css`): neutral ink on a neutral ground, light or dark as
- * the system is.
+ * (`testbed.css`) in the house style, from the design system's tokens and
+ * components: light or dark as the system is.
  */
 import './testbed.css';
 import { monacoEditor, textareaEditor, type ScriptEditor } from './editor';
@@ -33,6 +33,7 @@ const stageSwitch = byId<HTMLDivElement>('stage-switch');
 const showModelButton = byId<HTMLButtonElement>('show-model');
 const showFlatButton = byId<HTMLButtonElement>('show-flat');
 const flatPane = byId<HTMLDivElement>('flat');
+const viewTools = document.querySelector<HTMLDivElement>('.view-tools')!;
 
 const runner = new Runner();
 let meshes: readonly MeshDrawing[] = [];
@@ -87,7 +88,7 @@ async function inspect(request: InspectRequest, reveal = true): Promise<void> {
 const inspector = new Inspector(inspectPane, kindOf, (mesh, kind, id) => void inspect({ kind, mesh, id }));
 inspector.clear('Click a face, edge or corner in the view to read it through kernelQuery.');
 
-const view = new View(viewHost, viewHost.querySelector('svg.triad')!, byId('grid-label'), (ray) => {
+const view = new View(viewHost, (ray) => {
     if (ray) void inspect({ kind: 'pick', ...ray });
     else if (meshes.length > 0) void inspect({ kind: 'mesh', mesh: 0 });
 });
@@ -96,7 +97,7 @@ const showView = (name: ViewName | 'fit'): void => {
     if (name === 'fit') view.fit(); else view.setView(name);
     projectionButton.setAttribute('aria-pressed', String(view.isParallel));
 };
-for (const button of viewHost.querySelectorAll<HTMLButtonElement>('[data-view]')) {
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
     button.addEventListener('click', () => showView(button.dataset.view as ViewName | 'fit'));
 }
 const toggleProjection = (): void => {
@@ -131,8 +132,9 @@ function showStage(flat: boolean): void {
     if (flat && flatPane.childElementCount === 0) return;
     viewHost.hidden = flat;
     flatPane.hidden = !flat;
-    showModelButton.setAttribute('aria-pressed', String(!flat));
-    showFlatButton.setAttribute('aria-pressed', String(flat));
+    viewTools.hidden = flat;
+    showModelButton.setAttribute('aria-checked', String(!flat));
+    showFlatButton.setAttribute('aria-checked', String(flat));
 }
 showModelButton.addEventListener('click', () => showStage(false));
 showFlatButton.addEventListener('click', () => showStage(true));
@@ -297,6 +299,8 @@ document.addEventListener('keydown', (event) => {
         f: () => showView('fit'), 1: () => showView('top'), 2: () => showView('front'), 3: () => showView('iso'),
         p: toggleProjection, s: toggleSoft, m: () => showStage(false), l: () => showStage(true),
     };
+    // Shift+Z zooms to the whole model, as in every house view.
+    if (event.shiftKey && event.key.toLowerCase() === 'z') { event.preventDefault(); showView('fit'); return; }
     const act = keys[event.key.toLowerCase()];
     if (act) { event.preventDefault(); act(); }
 });

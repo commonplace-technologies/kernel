@@ -1,5 +1,6 @@
 // The kernel's lint rules. The same rules apply to these files in any
 // repository that carries them; a host keeps its own eslint.config.js.
+// vendor/ holds copies of another project's files, linted where they are made.
 import js from '@eslint/js'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
@@ -7,7 +8,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 
 import kernelBoundary from './eslint-rules/kernel-boundary.json' with { type: 'json' }
 
-export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/testbed/generated']), {
+export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/testbed/generated', 'vendor']), {
   files: ['**/*.{ts,tsx}'],
   extends: [
     js.configs.recommended,
