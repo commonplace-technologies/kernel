@@ -53,17 +53,26 @@ const MAX_LOCAL_CELLS = 4096;
  * a fine index would visit billions.
  */
 function itemsNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): SpatialItem[] | null {
+    const box = cellBoxNear(mesh, min, max);
+    return box === null ? null : box === 'empty' ? [] : mesh.spatialIndex.queryBox(box.lo, box.hi);
+}
+
+/**
+ * The box {@link itemsNearBox} reads: cut to the occupied cells; `'empty'`
+ * when it reads nothing, `null` when it cannot be read.
+ */
+function cellBoxNear(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): { lo: Vector3; hi: Vector3 } | 'empty' | null {
     const index = mesh.spatialIndex;
     const occupied = index.getOccupiedBounds();
-    if (!occupied) return [];
+    if (!occupied) return 'empty';
     const lo = min.clone().max(occupied.min);
     const hi = max.clone().min(occupied.max);
     if (![lo.x, lo.y, lo.z, hi.x, hi.y, hi.z].every(Number.isFinite)) return null;
-    if (lo.x > hi.x || lo.y > hi.y || lo.z > hi.z) return [];
+    if (lo.x > hi.x || lo.y > hi.y || lo.z > hi.z) return 'empty';
     const size = index.cellSize;
     const span = (a: number, b: number): number => Math.floor(b / size) - Math.floor(a / size) + 1;
     if (span(lo.x, hi.x) * span(lo.y, hi.y) * span(lo.z, hi.z) > Math.max(MAX_LOCAL_CELLS, mesh.halfEdges.size)) return null;
-    return index.queryBox(lo, hi);
+    return { lo, hi };
 }
 
 /**
@@ -184,20 +193,25 @@ const RAY_STEPS = 4096;
  */
 export function verticesNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): Vertex[] | null {
     if (!localReadable(mesh)) return null;
-    const items = itemsNearBox(mesh, min, max);
-    if (!items) return null;
+    const box = cellBoxNear(mesh, min, max);
+    if (box === null) return null;
+    if (box === 'empty') return [];
     const found = new Set<Vertex>();
-    for (const item of items) {
-        if (item.type === 'vertex') {
-            const v = mesh.vertices.get(item.id);
+    // Read the ids, not the items `queryBox` would make of them: an item
+    // kept as its id is made only if its entity is there (a vertex; a
+    // half-edge with a twin), which the lookups below ask as well.
+    mesh.spatialIndex.visitBoxIds(box.lo, box.hi, (id, type, item) => {
+        if (type === 'vertex') {
+            const v = mesh.vertices.get(id);
             if (v) found.add(v);
-        } else if (item.type === 'edge') {
-            const h = mesh.halfEdges.get(item.id);
-            if (!h) continue;
+        } else if (type === 'edge') {
+            const h = mesh.halfEdges.get(id);
+            if (!h) return;
+            if (!item && !h.twin) return;
             found.add(h.vertex);
             if (h.twin) found.add(h.twin.vertex);
         }
-    }
+    });
     return inMeshOrder(found);
 }
 

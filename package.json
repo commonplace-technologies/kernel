@@ -21,7 +21,8 @@
     "limitations": "node scripts/limitations-index.mjs",
     "lint": "eslint .",
     "check:api": "node scripts/kernel/check-api.mjs",
-    "check:docs": "node scripts/limitations-index.mjs --check && node scripts/spelling/us-spelling.mjs --check"
+    "check:docs": "node scripts/limitations-index.mjs --check && node scripts/spelling/us-spelling.mjs --check",
+    "bench:draw": "node scripts/perf/draw-scale.mjs"
   },
   "dependencies": {
     "earcut": "3.0.2",
