@@ -110,6 +110,8 @@ import { edgeStoresRadialRing, halfEdgesOfEdge } from '../half-edge/RadialRingCo
 import { buildPlaneFrame, faceContainsInFrame, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { canonicalizePlaneNormal } from '../math/CanonicalPlaneOrientation';
 import { faceMayContainPoint } from '../half-edge/FacePrefilter';
+import { enclosingFaceCandidates } from '../half-edge/FaceBoxIndex';
+import { facesWithForeignLoopMember, facesWithForeignLoopMemberScan } from '../half-edge/ForeignLoopMembers';
 import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
 import { planeTolerance } from './ArrangementSync';
 import { adoptSketchPlane } from './ClusterAdoption';
@@ -249,7 +251,7 @@ export class LegacyDrawRejection extends Error {
  * ADR-003).
  */
 function legacyDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSession = newDrawSession()): HalfEdge[] {
-    const before = facesWithForeignLoopMember(mesh);
+    const before = foreignLoopFaces(mesh);
     const crossings = crossingsOnSharedFace(
         mesh, v1, v2,
         mesh.splitEdgesBySegment(v1.position, v2.position).filter((v) => !coincidesWithEnd(v, v1, v2)),
@@ -273,30 +275,27 @@ function legacyDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSes
         drawn = withoutPlanarFaceDetection(() => [mesh.makeFaceEdge(v1, v2, false, true)]);
         fillDrawnLoops(mesh, drawn);
     }
-    for (const id of facesWithForeignLoopMember(mesh)) {
-        if (!before.has(id)) throw new LegacyDrawRejection(`face ${id}'s loop holds another face's half-edge`);
+    if ([...foreignLoopFaces(mesh)].some((id) => !before.has(id))) {
+        // Named as a walk of every face finds it first.
+        for (const id of facesWithForeignLoopMemberScan(mesh)) {
+            if (!before.has(id)) throw new LegacyDrawRejection(`face ${id}'s loop holds another face's half-edge`);
+        }
     }
     return drawn;
 }
 
 registerPlanarLoopFill(fillDrawnLoops);
 
-/** The faces with a loop (outer or inner) holding a half-edge whose face is not the face. */
-function facesWithForeignLoopMember(mesh: HalfEdgeMesh): Set<string> {
-    const out = new Set<string>();
-    const cap = mesh.halfEdges.size;
-    for (const face of mesh.faces.values()) {
-        for (const root of [face.outerLoop, ...face.innerLoops]) {
-            if (!root) continue;
-            let h: HalfEdge | null = root;
-            let steps = 0;
-            do {
-                if (h.face !== face) {
-                    out.add(face.id);
-                    break;
-                }
-                h = h.next;
-            } while (h && h !== root && ++steps < cap);
+/**
+ * The faces with a loop (outer or inner) holding a half-edge whose face is
+ * not the face, kept from the change journal (`ForeignLoopMembers.ts`).
+ */
+function foreignLoopFaces(mesh: HalfEdgeMesh): Set<string> {
+    const out = facesWithForeignLoopMember(mesh);
+    if (CHECK_LOCAL_READS) {
+        const whole = facesWithForeignLoopMemberScan(mesh);
+        if (whole.size !== out.size || [...whole].some((id) => !out.has(id))) {
+            throw new Error('facesWithForeignLoopMember: the kept walks and the whole mesh disagree');
         }
     }
     return out;
@@ -790,9 +789,14 @@ function drawRank(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, frame: PlaneFrame,
     return 0;
 }
 
-/** Are `v1` and `v2` both on one face that does not lie in `frame`'s plane? */
+/**
+ * Are `v1` and `v2` both on one face that does not lie in `frame`'s plane?
+ * Only a face whose containment box holds `v1` can say yes: those come
+ * from the face-box index (`FaceBoxIndex.ts`), which never leaves one out,
+ * instead of a walk of every face's loop.
+ */
 function bothOnFaceOffPlane(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, frame: PlaneFrame, tol: number): boolean {
-    return [...mesh.faces.values()].some((f) =>
+    return (enclosingFaceCandidates(mesh, v1.position) ?? [...mesh.faces.values()]).some((f) =>
         f.outerLoop !== null
         && faceMayContainPoint(v1.position, f)
         && faceMayContainPoint(v2.position, f)

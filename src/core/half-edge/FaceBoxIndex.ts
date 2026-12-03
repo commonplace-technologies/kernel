@@ -25,8 +25,9 @@
  * through a journaled setter. In-place writes to a curve or surface record
  * are not journaled (ADR-120 P2): a rail turned to its twin in place
  * (`MeshReverse`) is the same segment, and a face with a curved edge or
- * other rails is returned on every query and tested live, as is a face too
- * large for the grid.
+ * other rails is returned on every query and tested live. A face too large
+ * for the grid is kept out of it, its box tested against every query point
+ * (on a façade, each panel's face round its windows).
  *
  * A written face, the faces of a written half-edge and of its twin, and the
  * faces around a written vertex (a moved point) are boxed again.
@@ -39,7 +40,7 @@ import { faceContainmentBox, pointInBox } from './FacePrefilter';
 import { hasRails } from './FaceSurface';
 import { ringNext } from './VertexRing';
 
-/** A face given more grid cells than this is returned on every query instead. */
+/** A face given more grid cells than this is kept out of the grid, its box tested on every query instead. */
 const MAX_CELLS_PER_FACE = 64;
 
 /** Bound on a ring or loop walk: a corrupt chain must not spin. */
@@ -58,7 +59,7 @@ interface IndexState {
     readonly reader: JournalReader;
     readonly entries: Map<Face, Entry>;
     readonly grid: Map<string, Set<Face>>;
-    /** Faces returned on every query: no kept box, or too many cells. */
+    /** Faces out of the grid: no kept box (returned on every query), or too many cells (box tested on every query). */
     readonly always: Set<Face>;
     /** Faces in {@link always} with a kept box (too many cells), now and after the last rebuild. */
     wide: number;
@@ -99,7 +100,13 @@ export function enclosingFaceCandidates(mesh: HalfEdgeMesh, point: Vector3): Fac
     if (read.untracked || !s.ordered || !applyWrites(mesh, s, read.entities)) rebuild(mesh, s);
     if (!s.ordered) return null;
 
-    const found: Face[] = [...s.always];
+    // A face too large for the grid keeps its box all the same: tested
+    // here, as the caller's `faceMayContainPoint` would test it.
+    const found: Face[] = [];
+    for (const f of s.always) {
+        const box = s.entries.get(f)?.box;
+        if (!box || pointInBox(point, box)) found.push(f);
+    }
     const here = s.grid.get(cellKey(point.x, point.y, point.z, s.cell));
     if (here) {
         for (const f of here) {

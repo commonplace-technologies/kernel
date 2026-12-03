@@ -226,6 +226,16 @@ export class SpatialIndex {
         this._cellSize = cellSize;
     }
 
+    /**
+     * Bumped by every change to what the index holds (an insert, a remove,
+     * a clear, a trim): a reader that kept an answer from the index knows
+     * the answer still stands while this has not moved.
+     */
+    get edits(): number {
+        return this._edits;
+    }
+    private _edits = 0;
+
     /** Empty the index and give it cells of `cellSize`. */
     setCellSize(cellSize: number): void {
         this.clear();
@@ -525,6 +535,7 @@ export class SpatialIndex {
     }
 
     insert(item: SpatialItem) {
+        this._edits++;
         if (this.suspended || this.pendingRebuild) return;
         const slot = this.newSlot(item);
         this.dedupe = null;
@@ -681,6 +692,7 @@ export class SpatialIndex {
     }
 
     remove(id: string) {
+        this._edits++;
         if (this.suspended || this.pendingRebuild) return;
         if (this.idCount === 0) return;
         const at = this.findId(id, idHash(id));
@@ -721,6 +733,19 @@ export class SpatialIndex {
     }
 
     private collectInto(cell: number, results: SpatialItem[], visited: Set<string>): void {
+        this.visitInto(cell, visited, (id, held, slot) => {
+            const item = held ?? this.itemSource?.make(id, this.slotKind[slot] === VERTEX ? 'vertex' : 'edge');
+            if (item) results.push(item);
+        });
+    }
+
+    /**
+     * Every item in `cell` not yet in `visited` (or seen by its stamp this
+     * gather), handed to `sink` as its id and, when the slot holds the item
+     * itself, the item; `undefined` for an item kept as its id (made again
+     * by `itemSource`), whose kind `slotKind[slot]` says.
+     */
+    private visitInto(cell: number, visited: Set<string>, sink: (id: string, held: SpatialItem | undefined, slot: number) => void): void {
         if (this.cellUnsorted[cell] !== 0) this.sortCell(cell);
         const gather = this.gather;
         for (let e = this.cellHead[cell]; e !== NONE; e = this.entryNext[e]) {
@@ -737,10 +762,7 @@ export class SpatialIndex {
                 if (visited.has(id)) continue;
                 visited.add(id);
             }
-            const item = typeof held === 'string'
-                ? this.itemSource?.make(id, this.slotKind[slot] === VERTEX ? 'vertex' : 'edge')
-                : held;
-            if (item) results.push(item);
+            sink(id, typeof held === 'string' ? undefined : held, slot);
         }
     }
 
@@ -864,6 +886,27 @@ export class SpatialIndex {
     }
 
     queryBox(min: Vector3, max: Vector3): SpatialItem[] {
+        const results: SpatialItem[] = [];
+        this.visitBox(min, max, (cell, visited) => this.collectInto(cell, results, visited));
+        return results;
+    }
+
+    /**
+     * The items {@link queryBox} returns, each handed to `visit` as its id
+     * and type, without making the item: `item` is the item when the index
+     * holds it, `undefined` when it is kept as its id (`itemSource`), and
+     * then `type` is `'vertex'` or `'edge'`. The same items as `queryBox`
+     * returns, but those kept as their id are not checked against
+     * `itemSource`: the caller looks the id up itself.
+     */
+    visitBoxIds(min: Vector3, max: Vector3, visit: (id: string, type: SpatialItem['type'], item: SpatialItem | undefined) => void): void {
+        this.visitBox(min, max, (cell, visited) => this.visitInto(cell, visited, (id, held, slot) => {
+            visit(id, held ? held.type : this.slotKind[slot] === VERTEX ? 'vertex' : 'edge', held);
+        }));
+    }
+
+    /** Settle, start a gather, and read each cell of the box ({@link collectBox}'s walk). */
+    private visitBox(min: Vector3, max: Vector3, read: (cell: number, visited: Set<string>) => void): void {
         this.settle();
         this.nextGather();
         const minCx = Math.max(this.minCx, Math.floor(min.x / this._cellSize));
@@ -874,7 +917,7 @@ export class SpatialIndex {
         const maxCz = Math.min(this.maxCz, Math.floor(max.z / this._cellSize));
 
         // Broad phase: the caller refines against the box.
-        return this.collectBox(minCx, minCy, minCz, maxCx, maxCy, maxCz);
+        this.walkCells(minCx, minCy, minCz, maxCx, maxCy, maxCz, read);
     }
 
     /**
@@ -895,8 +938,17 @@ export class SpatialIndex {
         minCx: number, minCy: number, minCz: number, maxCx: number, maxCy: number, maxCz: number,
     ): SpatialItem[] {
         const results: SpatialItem[] = [];
+        this.walkCells(minCx, minCy, minCz, maxCx, maxCy, maxCz, (cell, visited) => this.collectInto(cell, results, visited));
+        return results;
+    }
+
+    /** Each occupied cell of the inclusive cell box, in (x, y, z) order, read by `read` ({@link collectBox}). */
+    private walkCells(
+        minCx: number, minCy: number, minCz: number, maxCx: number, maxCy: number, maxCz: number,
+        read: (cell: number, visited: Set<string>) => void,
+    ): void {
         const visited = new Set<string>();
-        if (!(minCx <= maxCx && minCy <= maxCy && minCz <= maxCz)) return results;
+        if (!(minCx <= maxCx && minCy <= maxCy && minCz <= maxCz)) return;
         const boxCells = (maxCx - minCx + 1) * (maxCy - minCy + 1) * (maxCz - minCz + 1);
         if (boxCells > this.cellTable.length) {
             // Cells hold clamped coordinates (`cellCoord`), monotone in
@@ -912,18 +964,17 @@ export class SpatialIndex {
                 if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1 && cz >= z0 && cz <= z1) inBox.push(c);
             }
             inBox.sort((a, b) => this.cellX[a] - this.cellX[b] || this.cellY[a] - this.cellY[b] || this.cellZ[a] - this.cellZ[b]);
-            for (const c of inBox) this.collectInto(c, results, visited);
-            return results;
+            for (const c of inBox) read(c, visited);
+            return;
         }
         for (let x = minCx; x <= maxCx; x++) {
             for (let y = minCy; y <= maxCy; y++) {
                 for (let z = minCz; z <= maxCz; z++) {
                     const cell = this.findCell(x, y, z);
-                    if (cell !== NONE) this.collectInto(cell, results, visited);
+                    if (cell !== NONE) read(cell, visited);
                 }
             }
         }
-        return results;
     }
 
     /**
@@ -996,6 +1047,7 @@ export class SpatialIndex {
      * The next insert grows a column again as it needs.
      */
     trim(): void {
+        this._edits++;
         const cut = <A extends Int32Array<ArrayBuffer> | Uint8Array<ArrayBuffer>>(a: A, n: number): A =>
             (a.length > Math.max(n, 64) ? a.slice(0, Math.max(n, 64)) : a) as A;
         this.slotKind = cut(this.slotKind, this.slotTop);
@@ -1018,6 +1070,7 @@ export class SpatialIndex {
     }
 
     clear() {
+        this._edits++;
         this.pendingRebuild = null;
         this.slotItem = [];
         this.freeSlots = [];
