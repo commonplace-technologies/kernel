@@ -14,8 +14,9 @@
 // the repo's package.json, the dependency list from the kernel package's
 // own record (eslint-rules/kernel-package.json `packages`). `three` is a
 // peer dependency (ADR-132 §5); the rest are dependencies. It is `private`
-// until the release step (plan 132 step 8) settles the name and version,
-// so nothing can publish it by accident.
+// so nothing can publish it by accident: the publish workflow
+// (.github/workflows/publish.yml) drops the flag from the built manifests
+// and is the one place that publishes them.
 //
 // The kernel ships one file per source module (plan 132 W5), and its
 // manifest's `"sideEffects"` lists only the files some module imports bare
@@ -142,7 +143,7 @@ const copyNotices = (out) => { for (const name of SHIPPED_NOTICES) copyFileSync(
  * What both manifests say about where the package comes from and what it
  * ships: the built files and declarations, the
  * license and notices, for Node 20 or later (`globalThis.crypto`). Both stay
- * `private` until the release step; `publishConfig` is what that step
+ * `private` until the publish workflow drops the flag; `publishConfig` is what it
  * publishes with.
  */
 const PUBLISHING = {

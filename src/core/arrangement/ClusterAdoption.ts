@@ -12,6 +12,7 @@
  */
 import { CHECK_LOCAL_READS, boxAround, halfEdgesAt, inMeshOrder, verticesNearBox } from '../half-edge/LocalReach';
 import { isDetachedWire } from '../half-edge/VertexRing';
+import { JournalMap, type JournalReader } from '../half-edge/KernelJournal';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -147,7 +148,8 @@ function worldBoxOf(frame: PlaneFrame, b: readonly [number, number, number, numb
  */
 function verticesNearDrawLocal(
     mesh: HalfEdgeMesh, frame: PlaneFrame, onPlane: (v: Vertex) => boolean, near: readonly Vector3[], tol: number,
-): { ids: Set<string>; vertices: Vertex[] } | undefined {
+    readBox: (min: Vector3, max: Vector3) => readonly Vertex[] | null = (min, max) => verticesNearBox(mesh, min, max),
+): NearDraw | undefined {
     if (!alongAxis(frame.normal) || !alongAxis(frame.u) || !alongAxis(frame.v)) return undefined;
     const bounds = mesh.spatialIndex.getOccupiedBounds();
     if (!bounds) return undefined;
@@ -168,6 +170,7 @@ function verticesNearDrawLocal(
     // A face's loops are walked once: every vertex they join is then in a
     // piece, so a second walk (from its next vertex) would join nothing.
     const walked = new Set<Face>();
+    let curved = false;
     const build = (seed: Vertex): void => {
         const piece: Piece = { vertices: [], box: [Infinity, Infinity, -Infinity, -Infinity] };
         const grow = (p: Vector3): void => {
@@ -195,7 +198,10 @@ function verticesNearDrawLocal(
                     if (onPlane(y)) {
                         join(y);
                         if (h.curve.type === 'line') { grow(x.position); grow(y.position); }
-                        else for (const p of sampleHalfEdgeUniform(h, 17, mesh)) grow(p);
+                        else {
+                            curved = true;
+                            for (const p of sampleHalfEdgeUniform(h, 17, mesh)) grow(p);
+                        }
                     } else grow(x.position);
                 }
                 // Every use of the edge (ADR-110): a face joined on at
@@ -243,7 +249,7 @@ function verticesNearDrawLocal(
             ? [lo, Math.min(ext[1], box[1]) - tol, hi, Math.max(ext[3], box[3]) + tol]
             : [Math.min(ext[0], box[0]) - tol, lo, Math.max(ext[2], box[2]) + tol, hi];
         const { min, max } = worldBoxOf(frame, band, tol);
-        const vs = verticesNearBox(mesh, min, max);
+        const vs = readBox(min, max);
         if (vs) {
             read[across] = [Math.min(done[0], lo), Math.max(done[1], hi)];
             for (const v of vs) if (!pieceOf.has(v) && v.halfEdge && onPlane(v)) build(v);
@@ -266,7 +272,118 @@ function verticesNearDrawLocal(
     }
     const vertices: Vertex[] = [];
     for (const piece of taken) vertices.push(...piece.vertices);
-    return { ids: new Set(vertices.map((v) => v.id)), vertices };
+    return { ids: new Set(vertices.map((v) => v.id)), vertices, curved };
+}
+
+/**
+ * What {@link verticesNearDrawLocal} found: the vertices taken, and
+ * whether a piece it built has a curved edge in the plane (whose points
+ * it sampled).
+ */
+interface NearDraw {
+    readonly ids: ReadonlySet<string>;
+    readonly vertices: readonly Vertex[];
+    readonly curved: boolean;
+}
+
+/**
+ * The reads of {@link verticesNearDrawLocal} since the mesh last changed,
+ * by their arguments. A draw asks the same question several times while
+ * the mesh stands still: each plane it ranks is adopted untangled and
+ * then entangled (`drawRank`), and every route that declines it ranks the
+ * planes again. Each answer reads the plane's band through the whole
+ * model (on a façade, a column of panels).
+ *
+ * The answer is a function of the arguments, of what the change journal
+ * sees (the half-edges, faces and vertices, their links and positions),
+ * and of what the spatial index holds. An answer is kept only when it
+ * sampled no curved edge (a curve's record can be written in place, which
+ * the journal does not see, ADR-120 P2), and every answer is dropped when
+ * the journal reports any write or cannot say what changed, or the index
+ * changes (`SpatialIndex.edits`). The bands an answer read are kept the
+ * same way: the next question about the same panel reads the same band.
+ */
+interface NearDrawMemo {
+    readonly reader: JournalReader;
+    moves: number;
+    cellSize: number;
+    indexEdits: number;
+    readonly answers: Map<string, NearDraw>;
+    /** The bands read ({@link verticesNearBox}), by their box: questions about one panel read the same band. */
+    readonly bands: Map<string, readonly Vertex[] | null>;
+}
+
+const nearDrawMemos = new WeakMap<HalfEdgeMesh, NearDrawMemo>();
+
+/** Answers a memo keeps before it starts again: a draw asks a handful of questions per segment. */
+const NEAR_DRAW_MEMO_SIZE = 64;
+
+/**
+ * {@link verticesNearDrawLocal}, answered from {@link NearDrawMemo} when
+ * the same question was read and the mesh has not changed since.
+ * `onPlane` must be the plane test `frame` and `tol` make (the key holds
+ * them, not the test).
+ * @internal
+ */
+export function verticesNearDrawRemembered(
+    mesh: HalfEdgeMesh, frame: PlaneFrame, onPlane: (v: Vertex) => boolean, near: readonly Vector3[], tol: number,
+): NearDraw | undefined {
+    if (!(mesh.halfEdges instanceof JournalMap) || !(mesh.faces instanceof JournalMap) || !(mesh.vertices instanceof JournalMap)
+        || !mesh.journal.sighted || mesh.spatialIndex.suspended) {
+        return verticesNearDrawLocal(mesh, frame, onPlane, near, tol);
+    }
+    let memo = nearDrawMemos.get(mesh);
+    if (!memo) {
+        memo = { reader: mesh.journal.listen(), moves: -1, cellSize: NaN, indexEdits: -1, answers: new Map(), bands: new Map() };
+        nearDrawMemos.set(mesh, memo);
+    }
+    const read = memo.reader.read();
+    if (read.untracked || read.entities.length > 0 || memo.moves !== mesh.journal.positionWrites
+        || memo.cellSize !== mesh.spatialIndex.cellSize || memo.indexEdits !== mesh.spatialIndex.edits
+        || memo.answers.size >= NEAR_DRAW_MEMO_SIZE
+        || memo.bands.size >= NEAR_DRAW_MEMO_SIZE) {
+        memo.answers.clear();
+        memo.bands.clear();
+        memo.moves = mesh.journal.positionWrites;
+        memo.cellSize = mesh.spatialIndex.cellSize;
+        memo.indexEdits = mesh.spatialIndex.edits;
+    }
+    const numbers = [frame.origin, frame.normal, frame.u, frame.v, ...near].flatMap((p) => [p.x, p.y, p.z]);
+    const key = `${tol}|${numbers.join(',')}`;
+    const kept = memo.answers.get(key);
+    if (kept) {
+        if (CHECK_LOCAL_READS) {
+            const fresh = verticesNearDrawLocal(mesh, frame, onPlane, near, tol);
+            if (!fresh || fresh.ids.size !== kept.ids.size || [...fresh.ids].some((id) => !kept.ids.has(id))) {
+                throw new Error('verticesNearDraw: a remembered answer and a fresh read disagree');
+            }
+        }
+        return kept;
+    }
+    const bands = memo.bands;
+    const readNow = new Map<string, readonly Vertex[] | null>();
+    const readBox = (min: Vector3, max: Vector3): readonly Vertex[] | null => {
+        const at = `${min.x},${min.y},${min.z},${max.x},${max.y},${max.z}`;
+        const kept = readNow.get(at) ?? bands.get(at);
+        if (kept !== undefined) return kept;
+        const vs = verticesNearBox(mesh, min, max);
+        readNow.set(at, vs);
+        return vs;
+    };
+    const answer = verticesNearDrawLocal(mesh, frame, onPlane, near, tol, readBox);
+    if (mesh.spatialIndex.edits !== memo.indexEdits || mesh.spatialIndex.cellSize !== memo.cellSize) {
+        // The read settled the index (its first query since an edit files
+        // the edit), part way through: nothing kept stands, this answer
+        // included. The next read is of the index as it now is.
+        memo.answers.clear();
+        bands.clear();
+        memo.indexEdits = mesh.spatialIndex.edits;
+        memo.cellSize = mesh.spatialIndex.cellSize;
+        return answer;
+    }
+    for (const [at, vs] of readNow) bands.set(at, vs);
+    if (answer && !answer.curved) memo.answers.set(key, answer);
+    return answer;
 }
 
 /**
@@ -320,7 +437,7 @@ export function adoptSketchPlane(
     // Read through the spatial index when it can (`LocalReach.ts`), and
     // then only the edges at the vertices taken: a draw on a large model
     // no longer walks the whole mesh.
-    const nearLocal = local ? verticesNearDrawLocal(mesh, frame, inPlane, extraPts, planeTol) : null;
+    const nearLocal = local ? verticesNearDrawRemembered(mesh, frame, inPlane, extraPts, planeTol) : null;
     if (nearLocal && CHECK_LOCAL_READS) {
         const whole = verticesNearDraw(mesh, frame, inPlane, extraPts, planeTol);
         if (whole.size !== nearLocal.ids.size || [...whole].some((id) => !nearLocal.ids.has(id))) {
