@@ -13,7 +13,7 @@
  *
  * Counted by a TypeScript AST walk of every non-test file under `src/`
  * (`*.test.*` and `*.testutil.*` excluded): calls `x.name(…)` of the
- * methods below, through `?.` and `!` too. `decompose` counts only with
+ * methods below, in any spelling (`x.name?.(…)`, `x?.name(…)`, `x!.name (…)`). `decompose` counts only with
  * three arguments: manifold's `decompose()` takes none.
  */
 import { describe, expect, it } from 'vitest';
@@ -56,7 +56,7 @@ function count(): Map<string, number> {
     const found = new Map<string, number>();
     for (const abs of sources(SRC)) {
         const text = readFileSync(abs, 'utf8');
-        if (![...CHANGED].some((m) => text.includes(`.${m}(`))) continue;
+        if (![...CHANGED].some((m) => text.includes(m))) continue;
         const file = relative(SRC, abs).split(sep).join('/');
         const sf = ts.createSourceFile(abs, text, ts.ScriptTarget.Latest, true);
         const visit = (node: ts.Node): void => {

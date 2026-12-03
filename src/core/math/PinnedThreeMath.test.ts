@@ -6,7 +6,7 @@
  * The digest below was taken with three 0.181.2 calling its own methods
  * (`Matrix4.determinant`, `invert`, `decompose`, `Ray.intersectTriangle`,
  * `Line3.closestPointToPoint`) on the same seeded inputs: a third of the
- * matrices singular, a fifth of the triangles degenerate, a seventh of the
+ * matrices singular affine transforms (a sixth with a zero-length column), a fifth of the triangles degenerate, a seventh of the
  * segments of zero length. With 0.181.x installed the test also checks
  * the copies against three directly.
  */
@@ -33,8 +33,10 @@ function run(): Run {
     for (let i = 0; i < 300; i++) {
         const m = new Matrix4().fromArray(Array.from({ length: 16 }, () => r()));
         const e = m.elements;
-        if (i % 3 === 0) { e[8] = e[0] + e[4]; e[9] = e[1] + e[5]; e[10] = e[2] + e[6]; }
-        if (i % 3 === 1) { e[3] = e[7] = e[11] = 0; e[15] = 1; }
+        // Two in three affine; of those, one singular: its third column the
+        // sum of the first two, or (every sixth matrix) of length zero.
+        if (i % 3 !== 2) { e[3] = e[7] = e[11] = 0; e[15] = 1; }
+        if (i % 6 === 0) { e[8] = e[9] = e[10] = 0; } else if (i % 3 === 0) { e[8] = e[0] + e[4]; e[9] = e[1] + e[5]; e[10] = e[2] + e[6]; }
         pinned.push(matrix4Determinant(m));
         three.push(m.determinant());
         pinned.push(...invertMatrix4(m.clone()).elements);
@@ -79,7 +81,7 @@ describe('PinnedThreeMath', () => {
 
     it('answers what three 0.181.2 answers, to the bit', () => {
         expect(pinned).toHaveLength(10200);
-        expect(digest(pinned)).toBe('b5722597');
+        expect(digest(pinned)).toBe('2c3d3d21');
     });
 
     it('with three 0.181.x installed, matches three itself', () => {
@@ -93,10 +95,14 @@ describe('PinnedThreeMath', () => {
         const m = new Matrix4().set(1, 0, 1, 3, 0, 2, 2, 4, 0, 0, 0, 5, 0, 0, 0, 1);
         expect(matrix4Determinant(m)).toBe(0);
         const p = new Vector3();
+        const q = new Quaternion();
         const s = new Vector3();
-        decomposeMatrix4(m, p, new Quaternion(), s);
+        decomposeMatrix4(m, p, q, s);
         expect(p.toArray()).toEqual([3, 4, 5]);
         expect(s.toArray()).toEqual([1, 2, Math.sqrt(5)]);
+        // The columns divided by their lengths, read as a rotation: not the identity.
+        expect(q.equals(new Quaternion())).toBe(false);
+        expect(q.toArray().every(Number.isFinite)).toBe(true);
         expect(invertMatrix4(m.clone()).elements.every((x) => x === 0)).toBe(true);
     });
 
