@@ -103,11 +103,11 @@ function slabAndWall(faces: number): Model {
     const s = new Soup();
     const STORIES = 20;
     const bays = Math.max(1, Math.round((faces / STORIES - 6) / (4 * 14)));
-    const bay = 0.6 + 2 * 1.8, storey = 0.6 + 2.0 + 0.3;
+    const bay = 0.6 + 2 * 1.8, story = 0.6 + 2.0 + 0.3;
     const side = bays * (bay + 0.05);
     const panels: Panel[] = [];
     for (let f = 0; f < STORIES; f++) {
-        const z0 = f * (storey + 0.35);
+        const z0 = f * (story + 0.35);
         slab(s, `s${f}`, [-0.5, -0.5, z0], [side + 1.35, side + 1.35, z0 + 0.3]);
         const zw = z0 + 0.35;
         for (let b = 0; b < bays; b++) {
