@@ -1,0 +1,46 @@
+# Checks that nothing this repository publishes names a private project:
+# every tracked file, and, on a pull request, its title, its description
+# and its commit messages (scripts/check-public-text.mjs).
+#
+# This is the only workflow that reports the required `public-text` check.
+# It runs again when someone edits a pull request's title or description,
+# and that run replaces the earlier one for the same pull request, so the
+# pull request shows one current result. Re-running an old run does not
+# help: a re-run reads the description as it was when that run started.
+name: Public text
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-text-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  public-text:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Files
+        if: github.event_name != 'pull_request'
+        run: node scripts/check-public-text.mjs
+      - name: Files, pull request title, description and commits
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: node scripts/check-public-text.mjs --pr ${{ github.event.pull_request.base.sha }}
