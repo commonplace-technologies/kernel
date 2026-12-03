@@ -18,8 +18,10 @@ suite('kernel testbed examples', () => {
             expect(outcome.trace.filter((t) => t.outcome === 'refused').map((t) => t.code)).toEqual(example.refusals ?? []);
             expect(outcome.shown.length).toBeGreaterThan(0);
             for (const flat of outcome.flats) expect(flat.svg).toMatch(/^<svg[\s\S]*<(path|line|polyline)\b/);
-            // A preset is a first look: it answers at once (generous for CI; about a tenth of this on a laptop).
-            expect(ms).toBeLessThan(2000);
+            // A preset is a first look: it answers at once, about 0.2 s on a laptop. The bound
+            // only catches a gross regression: a shared CI runner, with other test files in
+            // parallel, has taken over 3 s for the same script.
+            expect(ms).toBeLessThan(10_000);
             for (const mesh of outcome.shown) {
                 expect(kernel.validate(mesh).problems).toEqual([]);
                 expect(describe(mesh)).toMatch(/validator clean/);
