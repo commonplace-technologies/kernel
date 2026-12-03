@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "Commonplace kernel"
+abstract: >-
+  A modeling kernel for architecture based on paper surfaces: flat, ruled
+  and developable faces that can be cut from sheet and laid flat exactly.
+  Written in TypeScript; runs in a browser or in Node.
+authors:
+  - family-names: Bacus
+    given-names: John
+version: 0.1.0
+date-released: 2026-12-03
+license: Apache-2.0
+repository-code: "https://github.com/commonplace-technologies/kernel"
+url: "https://commonplace-technologies.github.io/kernel/"
+keywords:
+  - geometry kernel
+  - computational geometry
+  - developable surfaces
+  - ruled surfaces
+  - architecture
+  - digital fabrication
