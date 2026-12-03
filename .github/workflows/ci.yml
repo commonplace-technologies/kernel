@@ -61,7 +61,16 @@ jobs:
       - run: npm run check:docs
       - run: npm run lint
 
+  # The package and the tests run at both ends of the three range the
+  # package promises (`three` in package.json, its peer range): the lock
+  # file's three, the lowest, and the highest the range allows. The
+  # lowest's checks keep the names `package` and `test`.
   package:
+    name: ${{ matrix.three == 'lowest' && 'package' || 'package (highest three)' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        three: [lowest, highest]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -71,6 +80,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - if: matrix.three == 'highest'
+        run: node scripts/install-highest-three.mjs
       - run: npm run check:kernel-package
       - run: npm run build:kernel
       - run: npm run test:kernel-package
@@ -81,6 +92,11 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
 
   test:
+    name: ${{ matrix.three == 'lowest' && 'test' || 'test (highest three)' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        three: [lowest, highest]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -90,6 +106,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - if: matrix.three == 'highest'
+        run: node scripts/install-highest-three.mjs
       # Four workers: a hosted runner has four cores. It is several times
       # slower than the machine the suite was tuned on, so a test with no
       # timeout of its own gets 30 s, not vitest's 5 s.

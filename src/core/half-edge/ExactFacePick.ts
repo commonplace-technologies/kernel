@@ -32,7 +32,7 @@
  *    (cast from a point of the face, along it) does not meet the face. The
  *    tessellated pick answered such rays by whichever triangle they
  *    happened to graze; the straight-edged planar path (not this module)
- *    keeps `Ray.intersectTriangle`'s parity, a ray in the plane misses.
+ *    keeps `rayTriangle`'s parity, a ray in the plane misses.
  *  - Never throws. `null` means "cannot answer" — a refused intersection
  *    (a `host-patch` whose host cannot be resolved without a mesh, a
  *    degenerate ray) or a solver exception — and the caller falls back to

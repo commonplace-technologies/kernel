@@ -16,6 +16,7 @@
  */
 import { chainPoint, ruledChainRails } from '../../half-edge/RuledChain';
 import { Matrix3, Matrix4, Vector3 } from 'three';
+import { matrix4Determinant } from '../../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import type { ArcCurve, SurfaceTrim } from '../../half-edge/EdgeCurve';
 import { arcHalfEdgeWalksForward } from '../../half-edge/DevelopedArcHost';
@@ -154,7 +155,7 @@ export class BrepGeometry {
         this.tolerance = tolerance;
         this.m = matrix;
         this.nm = new Matrix3().getNormalMatrix(this.m);
-        this.mirror = this.m.determinant() < 0;
+        this.mirror = matrix4Determinant(this.m) < 0;
         const e = this.m.elements;
         const cols = [new Vector3(e[0], e[1], e[2]), new Vector3(e[4], e[5], e[6]), new Vector3(e[8], e[9], e[10])];
         const s = cols[0].length();

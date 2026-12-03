@@ -21,6 +21,7 @@
  * and the strip lines up cleanly.
  */
 import { Vector3, type Ray } from 'three';
+import { rayTriangle } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { isArc, isBezier, isConic } from './EdgeCurve';
 import { arcTangentAt, tessellateArcAdaptive } from '../math/ArcMath';
@@ -1087,7 +1088,7 @@ export function raycastFace(
             tmpA.set(positions[i], positions[i + 1], positions[i + 2]);
             tmpB.set(positions[i + 3], positions[i + 4], positions[i + 5]);
             tmpC.set(positions[i + 6], positions[i + 7], positions[i + 8]);
-            if (ray.intersectTriangle(tmpA, tmpB, tmpC, false, tmpHit)) {
+            if (rayTriangle(ray, tmpA, tmpB, tmpC, false, tmpHit)) {
                 const d = tmpHit.distanceTo(ray.origin);
                 if (d < bestDist) {
                     bestDist = d;
@@ -1252,7 +1253,7 @@ export function raycastFace(
     for (let i = 1; i < vertices.length - 1; i++) {
         const v1 = vertices[i].position;
         const v2 = vertices[i + 1].position;
-        if (ray.intersectTriangle(v0, v1, v2, false, tmpHit)) {
+        if (rayTriangle(ray, v0, v1, v2, false, tmpHit)) {
             const d = tmpHit.distanceTo(ray.origin);
             if (d < bestDist) {
                 bestDist = d;

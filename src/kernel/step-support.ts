@@ -42,6 +42,7 @@ export { basisInto, findSpan, insertKnot } from '../core/math/nurbs/NurbsCore';
 export { decomposeNurbsToRationalBeziers } from '../core/math/NurbsMath';
 export type { NurbsCurveCubic } from '../core/math/NurbsMath';
 export type { NurbsSurface, NurbsSurfaceBicubic } from '../core/math/NurbsSurfaceMath';
+export { invertMatrix4, matrix4Determinant } from '../core/math/PinnedThreeMath';
 export { circularRailPair } from '../core/math/RailPairCircular';
 export type { CircularRailPair } from '../core/math/RailPairCircular';
 export { projectToRailPair, railPairNormal, railPairPoint, railPoint } from '../core/math/RailPairEval';

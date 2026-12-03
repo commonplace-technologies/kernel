@@ -22,6 +22,7 @@
  * @internal
  */
 import { Line3, Vector3 } from 'three';
+import { closestPointOnLine } from '../math/PinnedThreeMath';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { nearestPointOnArc } from '../math/ArcMath';
 import { nearestPointOnEllipse } from '../math/EllipseMath';
@@ -37,7 +38,7 @@ export function distanceToEdgeCurve(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3)
     if (!h.twin) return Infinity;
     const c = h.curve;
     if (c.type === 'line') {
-        const closest = new Line3(h.twin.vertex.position, h.vertex.position).closestPointToPoint(p, true, new Vector3());
+        const closest = closestPointOnLine(new Line3(h.twin.vertex.position, h.vertex.position), p, true, new Vector3());
         return closest.distanceTo(p);
     }
     if (c.type === 'arc') return nearestPointOnArc(c, p).distance;
@@ -50,7 +51,7 @@ export function distanceToEdgeCurve(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3)
     const seg = new Line3();
     const q = new Vector3();
     for (let i = 1; i < pts.length; i++) {
-        seg.set(pts[i - 1], pts[i]).closestPointToPoint(p, true, q);
+        closestPointOnLine(seg.set(pts[i - 1], pts[i]), p, true, q);
         best = Math.min(best, q.distanceTo(p));
     }
     return best;

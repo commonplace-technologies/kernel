@@ -23,6 +23,7 @@
  * @internal
  */
 import { Vector3, type Ray } from 'three';
+import { rayTriangle } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EditAnalysis, TopologyEdit } from './FaceKindInvariantPolicy';
 import type { TrimmedRailFaceSurface } from './FaceSurface';
@@ -1095,7 +1096,7 @@ function raycastTrimmedRail(face: Face, ray: Ray, out: Vector3): boolean | null 
         pa: Vector3, pb: Vector3, pc: Vector3,
         ua: UvPoint, ub: UvPoint, uc: UvPoint,
     ): void => {
-        if (!ray.intersectTriangle(pa, pb, pc, false, hit)) return;
+        if (!rayTriangle(ray, pa, pb, pc, false, hit)) return;
         const d = hit.distanceTo(ray.origin);
         if (d >= best) return;
         // Barycentric (u, v) of the hit.

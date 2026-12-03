@@ -7,6 +7,7 @@
  */
 import { CHECK_LOCAL_READS, halfEdgesNearBox } from './LocalReach';
 import { Vector3, Line3 } from 'three';
+import { closestPointOnLine } from '../math/PinnedThreeMath';
 import { toVector3, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
 import { isArc } from './EdgeCurve';
 import { nearestPointOnEllipse } from '../math/EllipseMath';
@@ -51,7 +52,7 @@ export function edgeAtPointAmong(mesh: HalfEdgeMesh, edges: Iterable<HalfEdge>, 
         if (edge.curve.type === 'line') {
             line.start.copy(start);
             line.end.copy(end);
-            line.closestPointToPoint(point, true, closest);
+            closestPointOnLine(line, point, true, closest);
             distSq = closest.distanceToSquared(point);
         } else {
             // A curved edge is found where its CURVE is. A point on
@@ -105,7 +106,7 @@ export function nearestPointOnEdge(mesh: HalfEdgeMesh, edge: HalfEdge, pointIn: 
     if (!edge.twin) return null;
     if (edge.curve.type === 'line') {
         const line = new Line3(edge.twin.vertex.position.clone(), edge.vertex.position.clone());
-        return line.closestPointToPoint(point, true, new Vector3());
+        return closestPointOnLine(line, point, true, new Vector3());
     }
     if (isArc(edge.curve)) return nearestPointOnArc(edge.curve, point).point;
     if (edge.curve.type === 'ellipse') return nearestPointOnEllipse(edge.curve, point).point;

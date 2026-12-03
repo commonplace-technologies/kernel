@@ -62,6 +62,7 @@
  */
 import { railHostOf } from './RailHostView';
 import type { Ray } from 'three';
+import { rayTriangle } from '../math/PinnedThreeMath';
 import { Vector3 } from 'three';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { isGeodesicCircleTrim, isSurfaceTrim, surfaceTrimHostCache, type DevelopedArcTrim } from './EdgeCurve';
@@ -128,7 +129,7 @@ function stripHits(strip: RuledStripGeometry, ray: Ray): StripHit[] | null {
         a.set(p[i], p[i + 1], p[i + 2]);
         b.set(p[i + 3], p[i + 4], p[i + 5]);
         c.set(p[i + 6], p[i + 7], p[i + 8]);
-        if (!ray.intersectTriangle(a, b, c, false, hit)) continue;
+        if (!rayTriangle(ray, a, b, c, false, hit)) continue;
         // Barycentric weights of `hit` against (a, b, c).
         e1.subVectors(b, a);
         e2.subVectors(c, a);

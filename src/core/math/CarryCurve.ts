@@ -6,6 +6,7 @@
  * @internal
  */
 import { Matrix3, Vector3, type Matrix4 } from 'three';
+import { matrix4Determinant } from './PinnedThreeMath';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { TOLERANCES } from './KernelTolerances';
 
@@ -23,7 +24,7 @@ export function curveMapSimilarity(m: Matrix4): { s: number; mirror: boolean } |
     const tol = TOLERANCES.carrySimilarityRel * Math.max(lx, ly, lz);
     if (Math.abs(lx - ly) > tol || Math.abs(lx - lz) > tol) return null;
     if (Math.abs(x.dot(y)) > tol || Math.abs(x.dot(z)) > tol || Math.abs(y.dot(z)) > tol) return null;
-    return { s: Math.sqrt(lx), mirror: m.determinant() < 0 };
+    return { s: Math.sqrt(lx), mirror: matrix4Determinant(m) < 0 };
 }
 
 /**

@@ -20,6 +20,7 @@
  * @module
  */
 import { Box3, Color, Matrix4, SRGBColorSpace, Vector3 } from 'three';
+import { invertMatrix4, matrix4Determinant } from '../../math/PinnedThreeMath';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { Part21Data, stepList, stepReal, stepString } from './Part21';
 import { writeBrep, type StepBrepResult } from './StepBrepWriter';
@@ -299,7 +300,7 @@ function isRigid(m: Matrix4): boolean {
     const eps = PARAM_RESOLUTION;
     return c.every((v) => Math.abs(v.length() - 1) < eps)
         && Math.abs(c[0].dot(c[1])) < eps && Math.abs(c[1].dot(c[2])) < eps && Math.abs(c[0].dot(c[2])) < eps
-        && m.determinant() > 0;
+        && matrix4Determinant(m) > 0;
 }
 
 /** A product and the representation it is placed by. */
@@ -390,7 +391,7 @@ class StepFileWriter {
 
     /** An `AXIS2_PLACEMENT_3D` at `m` (in meters; written in file units), or the origin. */
     private axis(m?: Matrix4): string {
-        const f = m ? new Matrix4().multiplyMatrices(this.toFile, m).multiply(new Matrix4().copy(this.toFile).invert()) : new Matrix4();
+        const f = m ? new Matrix4().multiplyMatrices(this.toFile, m).multiply(invertMatrix4(new Matrix4().copy(this.toFile))) : new Matrix4();
         const o = new Vector3().setFromMatrixPosition(f);
         const z = new Vector3(0, 0, 1).transformDirection(f);
         const x = new Vector3(1, 0, 0).transformDirection(f);
