@@ -27,6 +27,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { JournalMap, JournaledFace, JournaledHalfEdge, JournaledVertex, type JournalReader } from './KernelJournal';
 import { eulerPoincareViolation, signedVolumeViolation, validateMesh } from './MeshValidator';
 import { everyHalfEdgeTwoFaced, markScopedView } from './ValidatorRuleScope';
+import { keptSolidChecks } from './KeptSolidChecks';
 
 /**
  * The entities a scoped run validates.
@@ -270,8 +271,8 @@ function violationsIn(mesh: HalfEdgeMesh, scope: ValidationScope): string[] {
  * '+1')`), which a per-entity run leaves out (found in review:
  * a large model's scoped check let a step turn a solid inside out or
  * break its Euler count). Rule 10 reads the whole mesh's signed volume,
- * as the whole check does: a sum over faces, each face's share cached
- * (`FaceMomentCache`), with none of the per-entity walks. Rule 14 runs
+ * as the whole check does, kept from the journal (`KeptSolidChecks`: an
+ * edit costs what it wrote, and the answer is the whole run's). Rule 14 runs
  * when the whole mesh reads as a closed solid, as the whole check infers
  * it, on the components the step touched: the count adds up over
  * components, and an untouched one is as the accepted baseline had it.
@@ -280,9 +281,11 @@ function violationsIn(mesh: HalfEdgeMesh, scope: ValidationScope): string[] {
  */
 function solidViolations(mesh: HalfEdgeMesh, scope: ValidationScope): string[] {
     const out: string[] = [];
-    const volume = signedVolumeViolation(mesh, '+1');
+    // Kept from the journal (`KeptSolidChecks`): what the whole walks read, an edit at a time.
+    const kept = keptSolidChecks(mesh);
+    const volume = kept ? kept.signedVolumeViolation() : signedVolumeViolation(mesh, '+1');
     if (volume) out.push(volume);
-    if (mesh.faces.size > 0 && everyHalfEdgeTwoFaced(mesh)) {
+    if (mesh.faces.size > 0 && (kept ? kept.everyHalfEdgeTwoFaced : everyHalfEdgeTwoFaced(mesh))) {
         const part = componentsOf(scope);
         if (part.faces.size > 0) {
             const euler = eulerPoincareViolation(partView(mesh, part));
