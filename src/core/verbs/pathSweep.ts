@@ -353,7 +353,11 @@ export function sweepPathStep(
                 // ADR-108 Layer 4 — a path tighter than the profile is swept, not
                 // refused: the result is checked exactly for crossing itself
                 // after the commit, and the footer says where it does.
+                const before = new Set(mesh.faces.keys());
                 kernel.sweepProfileAlongPath(mesh, profileFace, pathHalfEdges, { tightPath: 'keep', frameMode: options?.frameMode });
+                // A path exactly as tight as the profile folds a wall flat:
+                // refused here, typed, rather than by the commit's check.
+                kernel.assertSweptWallsDoNotFoldFlat(mesh, [...mesh.faces.values()].filter((f) => !before.has(f.id)));
                 if (pathEdgeIds.length > 0) {
                     mesh.deleteEntities(new Set(pathEdgeIds));
                 }
