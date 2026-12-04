@@ -119,6 +119,19 @@ describe('kernel MCP server', () => {
         expect(summary.bodies[0].volume).toBeCloseTo(12 - Math.PI * 0.41, 3);
     });
 
+    it('reads a cylinder\'s caps and side at their true areas', async () => {
+        const made = await ok('make_cylinder', { body: 'drum', center: [20, 0, 0], radius: 1, height: 2 });
+        const faces = await ok('list_faces', { body: 'drum' });
+        expect(faces.faces).toHaveLength(made.created.faces.length);
+        const areas = faces.faces.map((f: { area: number }) => f.area).sort((x: number, y: number) => x - y);
+        expect(areas[0]).toBeCloseTo(Math.PI, 2);
+        expect(areas[1]).toBeCloseTo(Math.PI, 2);
+        expect(areas.at(-1)).toBeCloseTo(4 * Math.PI, 1);
+        const caps = faces.faces.filter((f: { flat: boolean }) => f.flat);
+        expect(caps.map((f: { normal: number[] }) => Math.abs(f.normal[2]))).toEqual([1, 1]);
+        await ok('delete_body', { body: 'drum' });
+    });
+
     it('leaves the model unchanged when the kernel refuses', async () => {
         const before = await ok('model_summary');
         const r = await call('fillet', { edgeId: 'no-such-edge', radius: 0.1 });

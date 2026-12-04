@@ -62,15 +62,12 @@ export function facesOfRaw(mesh: HalfEdgeMesh, ids?: readonly string[]): FaceInf
         const f = q.face(fid);
         if (!f) continue;
         const g = faceGeometry(mesh, fid);
-        // The record's area reads the outline's corners, and a face bounded by one closed curve (a disc)
-        // has no outline polygon, so a face with any curved side reads its triangles instead.
-        const straight = f.edgeIds.every((e) => q.edge(e)?.curve === 'line');
         out.push({
             id: fid,
             surface: q.faceSurface(fid)?.kind ?? f.surface,
             flat: f.flat,
-            normal: !f.flat ? null : straight && f.normal ? unit(f.normal) : g ? g.normal : null,
-            area: straight && f.area ? f.area : g?.area ?? f.area ?? 0,
+            normal: f.flat && f.normal ? unit(f.normal) : null,
+            area: f.area ?? g?.area ?? 0,
             center: g ? [...g.center] : [],
             edges: f.edgeIds.length,
             holes: f.holes.length,
