@@ -57,6 +57,21 @@ describe('face reads on curved sides (exact measure loaded)', () => {
         if (s.kind === 'plane') expect(dot(s.normal, f.normal!)).toBeCloseTo(1, 12);
     });
 
+    it('faceNormalAt and faceSurface face the way face(id).normal does, on a disc either way up', async () => {
+        for (const up of [1, -1]) {
+            const mesh = new HalfEdgeMesh();
+            expect((await draw.circle(meshVerbContext(mesh), { center: [0, 0, 0], radius: 1, normal: [0, 0, up] })).ok).toBe(true);
+            const q = kernelQuery(mesh);
+            const [id] = q.faceIds();
+            const n = q.face(id)!.normal!;
+            const d = q.faceDomain(id)!;
+            const at = q.faceNormalAt(id, (d.u[0] + d.u[1]) / 2, (d.v[0] + d.v[1]) / 2)!;
+            expect(dot(at, n)).toBeCloseTo(1, 12);
+            const s = q.faceSurface(id)!;
+            if (s.kind === 'plane') expect(dot(s.normal, n)).toBeCloseTo(1, 12);
+        }
+    });
+
     it("a round sweep's end caps (arc sides) read πr², not the square of their corners", async () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
@@ -102,6 +117,17 @@ describe('face reads on curved sides (exact measure loaded)', () => {
             expect(end.normal![1]).toBeCloseTo(out, 9);
             expect(Math.abs(dot(s.uAxis, s.normal))).toBeLessThan(1e-12);
             expect(Math.abs(dot(s.vAxis, s.normal))).toBeLessThan(1e-12);
+            // Stored on rails, it keeps their (u, v); every point of it lies
+            // on the plane, and its normal there is the plane's.
+            const domain = q.faceDomain(end.id)!;
+            expect(domain.space).toBe('uv');
+            for (const [a, b] of [[0.2, 0.3], [0.5, 0.5], [0.9, 0.7]]) {
+                const u = domain.u[0] + a * (domain.u[1] - domain.u[0]);
+                const v = domain.v[0] + b * (domain.v[1] - domain.v[0]);
+                const p = q.facePointAt(end.id, u, v)!;
+                expect(Math.abs(dot([p[0] - s.origin[0], p[1] - s.origin[1], p[2] - s.origin[2]], s.normal))).toBeLessThan(1e-9);
+                expect(dot(q.faceNormalAt(end.id, u, v)!, s.normal)).toBeCloseTo(1, 9);
+            }
             // The wall's cross-section: its thickness times the rail's length, near enough.
             const railLength = q.edgeLength(end.edgeIds.find((e) => q.edge(e)!.curve === 'bezier-cubic')!)!;
             expect(end.area! / (0.05 * railLength)).toBeGreaterThan(0.95);

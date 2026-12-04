@@ -84,7 +84,8 @@ function liesInOnePlane(walk: readonly Vector3[]): boolean {
 /**
  * A loop's points, traced along its edges in walk order: a straight edge
  * gives its start, a curved one its chorded points (end left to the next
- * edge). A circle bounded by one edge gives the points round it.
+ * edge). A circle bounded by one edge gives the points round it; a
+ * curve that cannot be evaluated yet gives its start, as a straight edge.
  * @internal
  */
 export function loopTrace(mesh: HalfEdgeMesh, edges: readonly HalfEdge[]): Vector3[] {
@@ -95,9 +96,17 @@ export function loopTrace(mesh: HalfEdgeMesh, edges: readonly HalfEdge[]): Vecto
             if (start) out.push(start);
             continue;
         }
-        const pts = tessellateHalfEdge(h, undefined, mesh);
-        for (let i = 0; i < pts.length - 1; i++) out.push(pts[i]);
-        if (pts.length === 1 && start) out.push(start);
+        let pts: Vector3[];
+        try {
+            pts = tessellateHalfEdge(h, undefined, mesh);
+        } catch {
+            // A curve whose evaluator has not loaded (a Bézier from the
+            // `./core` entry before `loadKernel()`): its chord. A read
+            // never throws.
+            pts = [];
+        }
+        if (pts.length >= 2) for (let i = 0; i < pts.length - 1; i++) out.push(pts[i]);
+        else if (start) out.push(start);
     }
     return out;
 }

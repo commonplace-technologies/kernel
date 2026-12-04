@@ -620,9 +620,11 @@ class HalfEdgeQuery implements KernelQuery {
             }
             if (n.lengthSq() === 0) return null;
             n.normalize();
-            // The front side is the outline's winding side.
-            const front = this.mesh.computePathNormal(this.mesh.getFaceVertices(face, 'outer'));
-            if (front.lengthSq() > 0 && n.dot(front) < 0) n.negate();
+            // The front side is the outline's winding side, traced along
+            // its edges as `face(id).normal` is (a curved side can wind
+            // against its corners).
+            const front = outlineNormal(this.mesh, face);
+            if (front && n.dot(front) < 0) n.negate();
             return tuple(n);
         } catch {
             return null;
