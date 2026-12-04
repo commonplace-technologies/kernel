@@ -95,6 +95,14 @@ export function readModelObstacles(q: KernelQuery, sheet: FoldSheet, ground: num
                 for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], x[a]); max[a] = Math.max(max[a], x[a]); }
             }
         }
+        // A curved side bulges past its corners (a disc has one corner):
+        // its drawn points bound it.
+        for (const e of face.edgeIds) {
+            if (q.edge(e)?.curve === 'line') continue;
+            for (const x of q.edgePolyline(e) ?? []) {
+                for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], x[a]); max[a] = Math.max(max[a], x[a]); }
+            }
+        }
         if (!(min[0] <= max[0])) continue;
         if (!face.flat) {
             const grow = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);

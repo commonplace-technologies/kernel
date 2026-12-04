@@ -160,7 +160,7 @@ export const foldParams = z.object({
     followMarks: z
         .boolean()
         .optional()
-        .describe('With angles: whether marked creases choose the branch as the sheet leaves flat (default true). False lets the mechanism take its own.'),
+        .describe('With angles: whether marked creases choose the branch as the sheet leaves flat (default true). False lets the mechanism take its own. It names no motion: alone it is refused (nothing-to-fold); to fold every marked crease to its mark, give progress 1.'),
     whole: z
         .boolean()
         .optional()

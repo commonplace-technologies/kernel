@@ -265,6 +265,29 @@ describe('fold', () => {
     });
 });
 
+describe('followMarks names no motion (MCP testing, 2026-12-04)', () => {
+    it('alone it is refused as nothing-to-fold, pointing at progress: 1, which folds every mark', async () => {
+        const ctx: MeshHostContext = meshVerbContext(new HalfEdgeMesh());
+        const mesh = activeMesh(ctx);
+        const vs = [[-1, 0], [0, 0], [1, 0], [1, 1], [0, 1], [-1, 1]].map(([x, y]) => mesh.addVertex(new Vector3(x, y, 0)));
+        vs.forEach((v, k) => mesh.makeFaceEdge(v, vs[(k + 1) % vs.length]));
+        mesh.makeFaceEdge(vs[1], vs[4]);
+        const crease = edgeBetween(mesh, vs[1], vs[4]);
+        const faceIds = [...mesh.faces.keys()];
+        expect((await markCrease(ctx, { edgeIds: [crease], kind: 'valley', degrees: 90 })).ok).toBe(true);
+        const before = json(mesh);
+        for (const checkOnly of [true, false]) {
+            const alone = await fold(ctx, { faceIds, followMarks: true }, { checkOnly });
+            expect(alone.error?.code).toBe('nothing-to-fold');
+            expect(alone.error?.message).toMatch(/followMarks only chooses.*progress: 1/);
+        }
+        expect(json(mesh)).toBe(before);
+        const all = await fold(ctx, { faceIds, followMarks: true, progress: 1 });
+        expect(all.ok).toBe(true);
+        expect(Object.values(all.value!.angles)[0]).toBeCloseTo(-90, 6);
+    });
+});
+
 describe('the checks alone (canRun) refuse what the commit refuses before it solves (review)', () => {
     it('fold: a crease not the sheet\'s, no angles, a ground face not the sheet\'s, a material that cannot be plated; markCrease: nothing to mark', async () => {
         const { ctx, mesh, at } = miuraDoc();

@@ -67,11 +67,12 @@
  * @internal
  */
 import { patchRailHost } from './RailHostView';
+import { isFlatFace } from './FlatFace';
 import { Vector3 } from 'three';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessellation';
-import { isEffectivelyPlanar, normalAt, resolveRailBFlip } from './RuledSurface';
+import { normalAt, resolveRailBFlip } from './RuledSurface';
 import { projectPointToRuledUV } from './PointLocation';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
@@ -79,9 +80,7 @@ import { gridPatchImplOrNull, type RegionMeasure } from './TrimmedPatchCore';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { cachedFaceMoments } from './FaceMomentCache';
 import { RAIL_DIFF_STEP } from '../math/tolerances/halfEdge';
-import { railPoint } from '../math/RailPairScale';
 import { addInnerBreaks, chartBreaks } from './PatchIntersectionCarry';
-import { TOLERANCES } from '../math/KernelTolerances';
 import {
     M_AREA, M_Q, M_VEC, addMomentSample, addMomentVectors, axpyMoments, flipMoments, newMoments, richardsonMoments,
     type SurfaceMoments,
@@ -296,69 +295,6 @@ function frontSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, origin: Vec
 type Measure = 'area' | 'flux';
 
 // ─── Planar ──────────────────────────────────────────────────────────
-
-/** Samples per rail {@link isFlatFace} reads. */
-const FLAT_RAIL_SAMPLES = 17;
-
-/**
- * A face the planar route measures: a `planar` face, or a face on a rail
- * pair whose two rails lie in one plane, so the surface between them is
- * that plane: a `ruled` or `developable-bezier` face, or a `trimmed-rail`
- * region of such a pair (a Boolean's re-fit of one). Both rails straight
- * on a rail-pair face is `isEffectivelyPlanar`'s case (read off the
- * corners); otherwise the rails are sampled, and every sample must lie
- * within the rail on-surface tolerance of their span from the plane
- * through them. The rail and trimmed routes are wrong on such a face
- * whenever it folds: a D-shaped cap ruled from an arc to a line has
- * rulings that cross, and `∬ |S_u × S_v|` counts the folded part twice
- * (+2.4 % on DeepCAD 0041's 130° cap, as a ruled face and as its re-fit
- * after a Union alike). The flux and the volume, being signed, were right.
- */
-function isFlatFace(mesh: HalfEdgeMesh, face: Face): boolean {
-    const s = face.surface;
-    if (s.kind === 'planar') return true;
-    let walk: Vector3[];
-    if (s.kind === 'trimmed-rail') {
-        // railA out (`v = 0`), railB back (`v = 1`, paired with railA).
-        const u = Array.from({ length: FLAT_RAIL_SAMPLES }, (_, i) => i / (FLAT_RAIL_SAMPLES - 1));
-        walk = [...u.map((t) => railPoint(s.rails.railA, t)), ...u.reverse().map((t) => railPoint(s.rails.railB, t))];
-    } else {
-        if (!hasRails(s)) return false;
-        if (isEffectivelyPlanar(mesh, face)) return true;
-        if (s.railA.curve.type === 'line' && s.railB.curve.type === 'line') return false;
-        if (!s.railA.twin || !s.railB.twin) return false;
-        // The rail edges in their walk directions, which run opposite
-        // ways round the face: railA out, railB back.
-        walk = [
-            ...sampleHalfEdgeUniform(s.railA, FLAT_RAIL_SAMPLES, mesh),
-            ...sampleHalfEdgeUniform(s.railB, FLAT_RAIL_SAMPLES, mesh),
-        ];
-    }
-    return liesInOnePlane(walk);
-}
-
-/** Whether a closed walk lies in one plane: every point within the rail
- * on-surface tolerance of its span from the plane through its mean with
- * Newell's normal. A normal gone wrong only fails the test. */
-function liesInOnePlane(walk: readonly Vector3[]): boolean {
-    const n = new Vector3();
-    const c = new Vector3();
-    let span = 0;
-    for (let i = 0; i < walk.length; i++) {
-        const p = walk[i], q = walk[(i + 1) % walk.length];
-        n.x += (p.y - q.y) * (p.z + q.z);
-        n.y += (p.z - q.z) * (p.x + q.x);
-        n.z += (p.x - q.x) * (p.y + q.y);
-        c.add(p);
-        span = Math.max(span, p.distanceTo(walk[0]));
-    }
-    if (!(n.lengthSq() > 0) || !(span > 0)) return false;
-    n.normalize();
-    c.divideScalar(walk.length);
-    const tol = TOLERANCES.railSurfaceIncidenceRel * span;
-    return walk.every((p) => Math.abs(p.clone().sub(c).dot(n)) <= tol);
-}
-
 
 /** `½ ∫ (p − o) × dp` along one half-edge, in its walk direction. */
 function edgeVectorArea(he: HalfEdge, o: Vector3, out: Vector3): void {

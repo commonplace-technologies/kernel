@@ -26,7 +26,6 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeM
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { facesAroundEdge, isRingCorruption } from './RadialRingCore';
 import { cloneCreaseMark, type CreaseMark } from '../folding/CreaseMark';
-import { isEffectivelyPlanar } from './RuledSurface';
 import { sampleHalfEdgeAtParameters, tessellateHalfEdge } from './EdgeTessellation';
 import { halfEdgeCurveLength } from './CurvedEdgeGeometry';
 import { classifyPointInSolid } from './ExactSolidClassify';
@@ -45,7 +44,9 @@ import { massPropertiesOrNull } from './MassPropertiesCore';
 import type { MassPropertiesOptions, MassPropertiesResult } from './MassProperties';
 import { unfoldingOrNull } from '../analysis/UnfoldingCore';
 import type { DevelopResult, Pattern, UnfoldOptions } from '../analysis/Unfolding';
-import { calculateNewellVector } from './MeshNormals';
+import { isFlatFace, loopTrace, newellOf } from './FlatFace';
+import { faceSurfaceAreaOrNull } from './FaceAreaCore';
+import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
 import { canonical, pickEdgeNearRay, pickFaceAlongRay, type EdgeHit, type FaceHit } from './KernelQueryPick';
 
 export type { EdgeHit, FaceHit } from './KernelQueryPick';
@@ -103,11 +104,15 @@ export interface FaceRecord {
     id: string;
     /** The surface kind (`'planar'`, `'ruled'`, `'nurbs-surface-bicubic'`, …). */
     surface: string;
-    /** Whether the face is flat, whatever its surface kind. */
+    /** Whether the face is flat, whatever its surface kind (a ruled or trimmed face whose rails lie in one plane is). */
     flat: boolean;
-    /** The outline's Newell normal (unit), or `null` when degenerate. */
+    /** The outline's Newell normal (unit), traced along its edges (curved ones too), or `null` when degenerate. */
     normal: Point3 | null;
-    /** The area of a flat face (outline less holes); `null` for a curved one. */
+    /**
+     * The area of a flat face (outline less holes), measured on its edges'
+     * own curves; `null` for a curved one. Until `loadKernel()` has loaded
+     * the exact measure, curved edges are chorded.
+     */
     area: number | null;
     /** The outline's vertex ids, in loop order. */
     outline: string[];
@@ -435,17 +440,14 @@ class HalfEdgeQuery implements KernelQuery {
         const face = mesh.faces.get(id);
         if (!face) return null;
         const outline = mesh.getFaceVertices(face, 'outer');
-        // A `planar` face is flat by kind; `isEffectivelyPlanar` answers
-        // only for the railed kinds (a ruled face on straight rails) and
-        // says `false` for every other one, triangles included.
-        const flat = !face.surface || face.surface.kind === 'planar' || isEffectivelyPlanar(mesh, face);
-        const n = mesh.computePathNormal(outline);
+        const flat = isFlatFace(mesh, face);
+        const n = outlineNormal(mesh, face);
         return {
             id: face.id,
             surface: face.surface?.kind ?? 'planar',
             flat,
-            normal: n.lengthSq() > 0 ? tuple(n.normalize()) : null,
-            area: flat ? planarArea(mesh, face) : null,
+            normal: n ? tuple(n) : null,
+            area: flat ? flatArea(mesh, face) : null,
             outline: outline.map((v) => v.id),
             holes: face.innerLoops.map((_, i) => mesh.getFaceVertices(face, i).map((v) => v.id)),
             edgeIds: [...new Set(mesh.getFaceEdges(face, 'all').map((h) => canonical(h).id))],
@@ -618,9 +620,11 @@ class HalfEdgeQuery implements KernelQuery {
             }
             if (n.lengthSq() === 0) return null;
             n.normalize();
-            // The front side is the outline's winding side.
-            const front = this.mesh.computePathNormal(this.mesh.getFaceVertices(face, 'outer'));
-            if (front.lengthSq() > 0 && n.dot(front) < 0) n.negate();
+            // The front side is the outline's winding side, traced along
+            // its edges as `face(id).normal` is (a curved side can wind
+            // against its corners).
+            const front = outlineNormal(this.mesh, face);
+            if (front && n.dot(front) < 0) n.negate();
             return tuple(n);
         } catch {
             return null;
@@ -658,8 +662,12 @@ class HalfEdgeQuery implements KernelQuery {
         if (!read) return null;
         const { face, model } = read;
         try {
-            const flat = !face.surface || face.surface.kind === 'planar' || isEffectivelyPlanar(this.mesh, face);
-            const front = this.mesh.computePathNormal(this.mesh.getFaceVertices(face, 'outer'));
+            const flat = isFlatFace(this.mesh, face);
+            const front = outlineNormal(this.mesh, face);
+            // A flat face whose surface kind has no plane of its own (a
+            // `trimmed-rail` region of two rails in one plane: a thickened
+            // vault's end) is that plane.
+            if (flat && !model.plane && front) return planeThrough(loopTrace(this.mesh, this.mesh.getFaceEdges(face, 'outer')), front);
             return surfaceDefOf(face, model, flat, front);
         } catch {
             return null;
@@ -808,13 +816,51 @@ class HalfEdgeQuery implements KernelQuery {
 }
 
 /** Area of a flat face: |Newell| / 2 of the outline, less each hole's. */
-function planarArea(mesh: HalfEdgeMesh, face: Face): number {
-    const outer = calculateNewellVector(mesh, mesh.getFaceVertices(face, 'outer')).length() / 2;
+/**
+ * The outline's Newell normal (unit), traced along its edges so a curved
+ * side counts (a disc bounded by one circle has one corner, and a face
+ * of two corners joined by arcs none to span), or `null` when degenerate.
+ */
+function outlineNormal(mesh: HalfEdgeMesh, face: Face): Vector3 | null {
+    const walk = loopTrace(mesh, mesh.getFaceEdges(face, 'outer'));
+    const n = newellOf(walk);
+    const floor = degenerateLoopAreaFloorSq(walk, PATH_NORMAL_AREA_CALIBRATION);
+    return walk.length >= 3 && n.lengthSq() > floor ? n.normalize() : null;
+}
+
+/**
+ * A flat face's area, outline less holes: `FaceArea`'s exact boundary
+ * integral, curved edges integrated on their own curves; until its module
+ * has loaded (`loadKernel()` loads it), the same loops traced along their
+ * edges, curved ones chorded. Never the corners alone: those chord every
+ * arc (a round sweep's end cap read 64 % of its area).
+ */
+function flatArea(mesh: HalfEdgeMesh, face: Face): number {
+    const exact = faceSurfaceAreaOrNull(mesh, face);
+    if (exact !== null && Number.isFinite(exact)) return exact;
+    const outer = newellOf(loopTrace(mesh, mesh.getFaceEdges(face, 'outer'))).length() / 2;
     let holes = 0;
     for (let i = 0; i < face.innerLoops.length; i++) {
-        holes += calculateNewellVector(mesh, mesh.getFaceVertices(face, i)).length() / 2;
+        holes += newellOf(loopTrace(mesh, mesh.walkFaceLoop(face, { loop: i, site: 'KernelQuery.flatArea' }))).length() / 2;
     }
-    return outer - holes;
+    return Math.max(0, outer - holes);
+}
+
+/** The plane of a flat walk, as a definition: through its first point,
+ * facing `front`, its `u` axis along the walk's first step. */
+function planeThrough(walk: readonly Vector3[], front: Vector3): SurfaceDef {
+    const o = walk[0];
+    const n = front.clone().normalize();
+    let u = new Vector3();
+    for (const p of walk) {
+        u = p.clone().sub(o);
+        u.addScaledVector(n, -u.dot(n));
+        if (u.lengthSq() > 0) break;
+    }
+    if (!(u.lengthSq() > 0)) u.set(1, 0, 0).addScaledVector(n, -n.x);
+    u.normalize();
+    const v = new Vector3().crossVectors(n, u);
+    return { kind: 'plane', origin: tuple(o), normal: tuple(n), uAxis: tuple(u), vAxis: tuple(v) };
 }
 
 /**

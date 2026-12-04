@@ -94,8 +94,11 @@ export type CurveDef =
  * A face's surface, as plain values: what the face lies on, untrimmed.
  *
  * - `plane`: through `origin` with unit `normal` on the face's front
- *   side. `uAxis`, `vAxis` are the frame `facePointAt` reads a flat face
- *   in (`origin + u·uAxis + v·vAxis`).
+ *   side. `uAxis`, `vAxis` are the frame `facePointAt` reads a face
+ *   stored as a plane in (`origin + u·uAxis + v·vAxis`, `faceDomain`'s
+ *   `space: 'plane'`). A flat face stored on rails (`space: 'uv'`: a
+ *   ruled face or a trimmed region whose rails lie in one plane) keeps
+ *   its rails' `(u, v)`; its points lie on this plane.
  * - `cylinder`: the right circular cylinder of `radius` about the line
  *   through `origin` along unit `axis`.
  * - `cone`: the right circular cone with its apex at `apex`, opening
