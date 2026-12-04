@@ -110,6 +110,9 @@ export const FOLD_REFUSALS: Readonly<Record<FoldPlanRefusal, string>> = {
     'plate': 'The sheet\'s material cannot be made into a plate here.',
 };
 
+/** `nothing-to-fold` given `followMarks: true` and no angles or progress. */
+const FOLLOW_MARKS_ALONE = 'Fold needs crease angles or a progress to fold to: followMarks only chooses which way the marked creases go when angles drive the sheet. To fold every marked crease to its mark, give progress: 1.';
+
 const refuse = (code: FoldPlanRefusal, message = FOLD_REFUSALS[code]): FoldPlan => ({ ok: false, code, message });
 
 /**
@@ -135,7 +138,11 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
         request = { ...given, angles, whole: true, bend: false, progress: undefined };
     }
     const sheet = request.bend ? bendSheet(read.sheet) : read.sheet;
-    if (!request.angles && request.progress === undefined) return no('nothing-to-fold');
+    if (!request.angles && request.progress === undefined) {
+        // `followMarks` chooses the branch for `angles`; it names no motion
+        // of its own. Folding every marked crease to its mark is `progress: 1`.
+        return no('nothing-to-fold', request.followMarks === true ? FOLLOW_MARKS_ALONE : undefined);
+    }
     let ground: number;
     if (request.groundFaceId !== undefined) {
         ground = sheet.panelIds.indexOf(request.groundFaceId);
