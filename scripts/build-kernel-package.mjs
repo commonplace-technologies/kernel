@@ -238,3 +238,48 @@ writeFileSync(join(STEP_OUT, 'package.json'), `${JSON.stringify(stepManifest, nu
 copyFileSync(join(ROOT, 'src/kernel-step/README.md'), join(STEP_OUT, 'README.md'));
 copyNotices(STEP_OUT);
 console.log(`build-kernel-package: ${STEP_PACKAGE_NAME}@${stepManifest.version} in dist-kernel-step/`);
+
+// --- The MCP server package ----------------------------------------------------
+// A command an MCP host starts (Claude Code, Claude Desktop, …) so an agent
+// can build a model with the kernel: src/kernel-mcp/. One bundled file that
+// imports the kernel and STEP packages by name, at this exact version, so it
+// runs on the kernel it was tested with and never carries a second copy.
+const MCP_OUT = join(ROOT, 'dist-kernel-mcp');
+/** The working name; plan 132 step 8 settles it. */
+export const MCP_PACKAGE_NAME = '@commonplace-technologies/kernel-mcp';
+export const MCP_COMMAND = 'commonplace-kernel-mcp';
+rmSync(MCP_OUT, { recursive: true, force: true });
+run(bin('esbuild'), [
+    'src/kernel-mcp/bin.ts',
+    '--bundle',
+    '--platform=node',
+    '--format=esm',
+    '--target=node20',
+    `--outfile=${join(MCP_OUT, 'bin.js')}`,
+    '--log-level=warning',
+    `--external:${KERNEL_PACKAGE_NAME}`,
+    `--external:${STEP_PACKAGE_NAME}`,
+    '--external:zod',
+    '--external:three',
+]);
+const mcpManifest = {
+    name: MCP_PACKAGE_NAME,
+    version: root.version,
+    description: 'An MCP server for @commonplace-technologies/kernel: lets an AI agent build, check, view and export architectural models made of paper surfaces.',
+    keywords: ['mcp', 'model context protocol', 'architecture', 'paper surfaces', 'developable surfaces', 'geometry kernel'],
+    private: true,
+    license: KERNEL_LICENSE,
+    ...PUBLISHING,
+    files: ['bin.js', 'README.md', ...SHIPPED_NOTICES],
+    type: 'module',
+    bin: { [MCP_COMMAND]: './bin.js' },
+    dependencies: {
+        [KERNEL_PACKAGE_NAME]: root.version,
+        [STEP_PACKAGE_NAME]: root.version,
+        ...pick(['three', 'zod']),
+    },
+};
+writeFileSync(join(MCP_OUT, 'package.json'), `${JSON.stringify(mcpManifest, null, 2)}\n`);
+copyFileSync(join(ROOT, 'src/kernel-mcp/README.md'), join(MCP_OUT, 'README.md'));
+copyNotices(MCP_OUT);
+console.log(`build-kernel-package: ${MCP_PACKAGE_NAME}@${mcpManifest.version} in dist-kernel-mcp/`);

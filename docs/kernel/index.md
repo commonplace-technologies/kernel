@@ -28,6 +28,10 @@ npm run example:kernel        # a curved panel, laid flat
 npm run example:kernel:step   # STEP interop
 ```
 
+To let an AI agent such as Claude build models with the kernel, run its MCP
+server, `@commonplace-technologies/kernel-mcp` (`src/kernel-mcp/` in the
+repository).
+
 These pages are for someone building their own modeler, a viewer, a
 fabrication tool or a script on the kernel. For what the kernel is and how
 it works without the code, read [How the kernel works, in plain

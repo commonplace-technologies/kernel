@@ -11,7 +11,8 @@
   "scripts": {
     "test": "vitest run",
     "build:kernel": "node scripts/build-kernel-package.mjs",
-    "test:kernel-package": "node scripts/kernel-package-smoke.mjs",
+    "test:kernel-package": "node scripts/kernel-package-smoke.mjs && node scripts/kernel-mcp-smoke.mjs",
+    "mcp": "tsx --tsconfig tsconfig.app.json src/kernel-mcp/bin.ts",
     "check:kernel-package": "node eslint-rules/kernel-package.mjs && tsc -p tsconfig.kernel.json --noEmit && tsc -p tsconfig.kernel-step.json --noEmit && node scripts/kernel/step-support.mjs && node scripts/kernel/all-parts.mjs",
     "example:kernel": "tsx --tsconfig tsconfig.app.json examples/kernel/paper-sheet.ts",
     "example:kernel:step": "tsx --tsconfig tsconfig.app.json examples/kernel/step-cut-push.ts",
