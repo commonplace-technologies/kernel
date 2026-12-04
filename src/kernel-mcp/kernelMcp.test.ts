@@ -227,4 +227,47 @@ describe('kernel MCP server', () => {
         const tools = await reopened.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
         expect((tools!.result as { tools: { name: string }[] }).tools.map((t) => t.name)).not.toContain('make_box');
     });
+
+    it('lets a read-only session export, and refuses to write over the model file', async () => {
+        const reader = createServer(await openSession(join(dir, 'model.json'), false));
+        const r = await reader.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'export_model', arguments: { format: 'stl', path: 'read-only.stl' } } });
+        expect((r!.result as ToolResult).isError).toBeFalsy();
+        expect(existsSync(join(dir, 'read-only.stl'))).toBe(true);
+
+        const before = readFileSync(join(dir, 'model.json'), 'utf-8');
+        expect((await call('export_model', { format: 'obj', path: 'model.json' })).isError).toBe(true);
+        expect((await call('export_model', { format: 'obj', path: 'model.json.saving' })).isError).toBe(true);
+        expect(readFileSync(join(dir, 'model.json'), 'utf-8')).toBe(before);
+    });
+
+    it('refuses a rotation about an axis with no length', async () => {
+        const r = await call('transform_body', { body: 'main', rotate: { axis: [0, 0, 0], degrees: 30 } });
+        expect(r.isError).toBe(true);
+        expect((r.content[0] as { text: string }).text).toMatch(/no length/);
+    });
+
+    it('undoes and redoes a change of units', async () => {
+        const units = async () => (await ok('model_summary')).units;
+        expect(await units()).toBe('mm');
+        await ok('set_units', { units: 'in' });
+        expect(await units()).toBe('in');
+        await ok('undo');
+        expect(await units()).toBe('mm');
+        await ok('redo');
+        expect(await units()).toBe('in');
+        await ok('undo');
+        expect(await units()).toBe('mm');
+    });
+
+    it('fits a millimeter model to the page at its real size', async () => {
+        // 60 x 40 x 20 mm: at its real size the net fits A4 at 1:1.
+        await ok('make_box', { body: 'card', corner: [0, 0, 0], size: [60, 40, 20] });
+        const paper = await ok('export_paper_pattern', { body: 'card', format: 'svg' });
+        expect(paper.ratio).toBe(1);
+        const widest = Math.max(...paper.pieces.map((p: { width: number; height: number }) => Math.max(p.width, p.height)));
+        expect(widest).toBeGreaterThanOrEqual(60 - 1e-6);
+        expect(widest).toBeLessThan(1000);
+        const area = paper.pieces.reduce((a: number, p: { area: number }) => a + p.area, 0);
+        expect(area).toBeCloseTo(2 * (60 * 40 + 60 * 20 + 40 * 20), 3);
+    });
 });

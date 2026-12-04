@@ -8,7 +8,7 @@
  * a sentence) and leaves the model as it was. Each edit answers with the
  * ids it made and removed, so the agent can name what it just made.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import {
@@ -33,6 +33,7 @@ import {
     sweep,
     transformEntities,
     unite,
+    toleranceContext,
     validate,
     type HalfEdgeMesh,
     type MeshVerbContext,
@@ -40,7 +41,7 @@ import {
 } from '@commonplace-technologies/kernel';
 import { exportObj, exportPaper, exportStep, exportStl } from './exporters';
 import { bezierThrough, placement, type Mat4 } from './geometry';
-import { bodySummary, boundsOf, facesOf, round, roundV, type FaceInfo } from './read';
+import { bodySummary, boundsOf, facesOf, facesOfRaw, round, roundFace, roundV, type FaceInfo } from './read';
 import { BODY_NAME, UNITS, type Model, type Units } from './model';
 import { defineTool, errorResult, okResult, type ToolDefinition, type ToolResult } from './protocol';
 import { VIEWS, renderPng, type Vec3, type ViewName } from './render';
@@ -154,7 +155,7 @@ function controlsOf(input: { controls?: [Vec3, Vec3, Vec3, Vec3]; through?: [Vec
 const matrixOf = (elements: Mat4) => ({ elements });
 
 const rotateParam = z.object({
-    axis: vec3.describe('The axis direction, [x, y, z]. [0, 0, 1] turns about the vertical.'),
+    axis: vec3.refine((a) => Math.hypot(...a) > 0, 'The rotation axis has no length.').describe('The axis direction, [x, y, z]. [0, 0, 1] turns about the vertical.'),
     degrees: z.number().describe('The angle in degrees, right-handed about the axis.'),
 }).describe('A rotation about `about` (default the origin).');
 
@@ -165,8 +166,19 @@ function outputPath(session: Session, asked: string | undefined, extension: stri
     const folder = dirname(session.path);
     const base = session.path.replace(/\.json$/i, '');
     const path = asked ? resolve(folder, asked) : `${base}.${extension}`;
-    const rel = relative(folder, path);
-    if (rel.startsWith('..') || isAbsolute(rel)) throw new Error(`Exports go in the model's folder (${folder}); ${path} is outside it.`);
+    const inside = (root: string, p: string) => {
+        const rel = relative(root, p);
+        return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+    };
+    if (!inside(folder, path)) throw new Error(`Exports go in the model's folder (${folder}); ${path} is outside it.`);
+    if (path === session.path || path === `${session.path}.saving`) throw new Error('An export cannot replace the model file itself.');
+    // Follow links: the folder an export lands in, once resolved on disk, must still be inside the model's folder.
+    const realFolder = realpathSync(folder);
+    let existing = dirname(path);
+    while (!existsSync(existing)) existing = dirname(existing);
+    const realParent = realpathSync(existing);
+    if (realParent !== realFolder && !inside(realFolder, realParent)) throw new Error(`${path} leads outside the model's folder through a link.`);
+    if (existsSync(path) && lstatSync(path).isSymbolicLink()) throw new Error(`${path} is a link; exports do not write through links.`);
     mkdirSync(dirname(path), { recursive: true });
     return path;
 }
@@ -211,18 +223,24 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: async ({ body, facing, withinDegrees, near, limit }) => {
                 const missing = needBody(model, body);
                 if (missing) return missing;
-                let faces = facesOf(model.get(body)!.mesh);
+                let faces = facesOfRaw(model.get(body)!.mesh);
                 if (facing) {
-                    const l = Math.hypot(...facing) || 1;
-                    const cos = Math.cos((withinDegrees * Math.PI) / 180);
-                    faces = faces.filter((f) => f.normal && (f.normal[0] * facing[0] + f.normal[1] * facing[1] + f.normal[2] * facing[2]) / l >= cos - 1e-9);
+                    const l = Math.hypot(...facing);
+                    if (l === 0) return errorResult('`facing` has no length.', { code: 'invalid-input' });
+                    // The angle between unit normals, with the kernel's angular tolerance as slack.
+                    const limit = (withinDegrees * Math.PI) / 180 + toleranceContext.angular;
+                    faces = faces.filter((f) => {
+                        if (!f.normal) return false;
+                        const c = (f.normal[0] * facing[0] + f.normal[1] * facing[1] + f.normal[2] * facing[2]) / l;
+                        return Math.acos(Math.min(1, Math.max(-1, c))) <= limit;
+                    });
                 }
                 if (near) {
                     const d = (f: FaceInfo) => (f.center.length === 3 ? Math.hypot(f.center[0] - near[0], f.center[1] - near[1], f.center[2] - near[2]) : Infinity);
                     faces = [...faces].sort((a, b) => d(a) - d(b));
                 }
                 const total = faces.length;
-                return okResult(`${total} face(s)${total > limit ? `, first ${limit} shown` : ''}.`, { body, total, faces: faces.slice(0, limit) });
+                return okResult(`${total} face(s)${total > limit ? `, first ${limit} shown` : ''}.`, { body, total, faces: faces.slice(0, limit).map(roundFace) });
             },
         }),
         defineTool({
@@ -354,7 +372,8 @@ export function buildTools(session: Session): ToolDefinition[] {
         }),
     ];
 
-    if (!session.editable) return reads;
+    const exportsTools = buildExportTools(session);
+    if (!session.editable) return [...reads, ...exportsTools];
 
     const edits: ToolDefinition[] = [
         defineTool({
@@ -740,8 +759,11 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'paper pattern read lengths in these units. Default meters.',
             input: z.object({ units: z.enum(UNITS) }),
             run: async ({ units }) => {
-                model.units = units as Units;
-                model.dirty = true;
+                if (model.units === units) return okResult(`Units are already ${units}.`);
+                await model.step('Set units', [], async () => {
+                    model.units = units as Units;
+                    return { changed: true, result: undefined };
+                });
                 return okResult(`Units are ${units}.`);
             },
         }),
@@ -757,7 +779,13 @@ export function buildTools(session: Session): ToolDefinition[] {
         }),
     ];
 
-    const exportsTools: ToolDefinition[] = [
+    return [...reads, ...edits, ...exportsTools];
+}
+
+/** The exports: they read the model, so a read-only session has them too. */
+function buildExportTools(session: Session): ToolDefinition[] {
+    const { model } = session;
+    return [
         defineTool({
             name: 'export_model',
             title: 'Export',
@@ -796,14 +824,14 @@ export function buildTools(session: Session): ToolDefinition[] {
                 faceIds: z.array(id).optional().describe('Only these faces. Default every face.'),
                 format: z.enum(['pdf', 'svg']).default('pdf'),
                 paper: z.enum(['A4', 'A3', 'A2', 'A1', 'A0', 'A5', 'Letter', 'Legal', 'Tabloid']).default('A4'),
-                ratio: z.number().positive().optional().describe('Model to paper, in model units: 1 is full size, 0.02 is 1:50. Default: the largest standard scale that fits.'),
+                ratio: z.number().positive().optional().describe('Model to paper: 1 is full size, 0.02 is 1:50. Default: the largest standard scale that fits.'),
                 path: z.string().optional(),
             }),
             readOnly: true,
             run: async ({ body, faceIds, format, paper, ratio, path }) => {
                 const missing = needBody(model, body);
                 if (missing) return missing;
-                const out = exportPaper(model.get(body)!, model.units, { faceIds, format, paper, ratio });
+                const out = await exportPaper(model.get(body)!, model.units, { faceIds, format, paper, ratio });
                 const files: string[] = [];
                 if (out.pdf !== undefined) {
                     const file = outputPath(session, path, `${body.replace(/\s+/g, '-')}.pattern.pdf`);
@@ -822,6 +850,4 @@ export function buildTools(session: Session): ToolDefinition[] {
             },
         }),
     ];
-
-    return [...reads, ...edits, ...exportsTools];
 }

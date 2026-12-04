@@ -46,6 +46,8 @@ export interface Body {
 interface Step {
     label: string;
     states: Map<string, MeshDocument | null>;
+    /** The units before the step. */
+    units: Units;
 }
 
 const UNDO_LIMIT = 100;
@@ -95,6 +97,7 @@ export class Model {
      * body that `ensure` made for it and that is still empty goes too.
      */
     async step<T>(label: string, touches: readonly string[], edit: () => Promise<{ changed: boolean; result: T }>): Promise<T> {
+        const units = this.units;
         const states = new Map<string, MeshDocument | null>();
         for (const name of touches) {
             const body = this.bodies.get(name);
@@ -105,6 +108,7 @@ export class Model {
             outcome = await edit();
         } catch (error) {
             this.restore(states);
+            this.units = units;
             throw error;
         }
         if (!outcome.changed) {
@@ -112,7 +116,7 @@ export class Model {
             for (const [name, doc] of states) if (doc === null) this.bodies.delete(name);
             return outcome.result;
         }
-        this.undoStack.push({ label, states });
+        this.undoStack.push({ label, states, units });
         if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
         this.redoStack.length = 0;
         this.dirty = true;
@@ -140,8 +144,9 @@ export class Model {
     undo(): string | null {
         const s = this.undoStack.pop();
         if (!s) return null;
-        this.redoStack.push({ label: s.label, states: this.capture(s.states.keys()) });
+        this.redoStack.push({ label: s.label, states: this.capture(s.states.keys()), units: this.units });
         this.restore(s.states);
+        this.units = s.units;
         this.dirty = true;
         return s.label;
     }
@@ -149,8 +154,9 @@ export class Model {
     redo(): string | null {
         const s = this.redoStack.pop();
         if (!s) return null;
-        this.undoStack.push({ label: s.label, states: this.capture(s.states.keys()) });
+        this.undoStack.push({ label: s.label, states: this.capture(s.states.keys()), units: this.units });
         this.restore(s.states);
+        this.units = s.units;
         this.dirty = true;
         return s.label;
     }

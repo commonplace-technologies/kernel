@@ -4,10 +4,14 @@
  * paper pattern (every face laid flat with numbered seams, as PDF or SVG).
  */
 import {
-    kernelTessellation,
+    kernelQuery,
+    loadMesh,
+    meshVerbContext,
     paperModel,
     paperPageSVG,
     paperPDF,
+    saveMesh,
+    transformEntities,
     type HalfEdgeMesh,
 } from '@commonplace-technologies/kernel';
 import { writeStep } from '@commonplace-technologies/kernel-step';
@@ -23,11 +27,13 @@ interface Triangles {
     positions: number[];
 }
 
+/** Every face's fill triangles, in double precision (the display frame is single precision). */
 function triangles(body: ExportBody): Triangles {
-    const frame = kernelTessellation(body.mesh).frame({ curvature: false, faceDebug: false });
+    const q = kernelQuery(body.mesh)!;
     const positions: number[] = [];
-    for (const f of frame.faces) {
-        for (let i = 0; i < 3 * f.triangleVertexCount; i++) positions.push(f.positions[i]);
+    for (const id of q.faceIds()) {
+        const p = q.faceTriangles(id);
+        if (p) for (let i = 0; i < p.length; i++) positions.push(p[i]);
     }
     return { name: body.name, positions };
 }
@@ -113,26 +119,39 @@ export interface PaperExport {
     pieces: { faces: number; width: number; height: number; area: number; exact: boolean }[];
     /** Faces that could not be laid flat, with the kernel's reason. */
     refused: { faceId: string; code: string; message: string }[];
-    /** Model-to-paper ratio, in the model's units (1 is full size, 0.02 is 1:50). */
+    /** Model-to-paper ratio (1 is full size, 0.02 is 1:50). */
     ratio: number;
 }
 
 /**
  * A paper pattern of one body: each face laid flat, seams numbered, flaps
  * on the seams, on pages at a standard scale. PDF: one file; SVG: one per page.
- * `ratio` is model-to-paper in the model's units; omitted, the largest
+ * `ratio` is model-to-paper (0.02 is 1:50); omitted, the largest
  * standard scale at which every part fits a page.
  */
-export function exportPaper(
+export async function exportPaper(
     body: ExportBody,
     units: Units,
     options: { faceIds?: readonly string[]; format: 'pdf' | 'svg'; paper: PaperSize; ratio?: number },
-): PaperExport {
-    // The pattern reads lengths as meters: a ratio in the model's units is that much of a meter.
+): Promise<PaperExport> {
+    // The pattern reads lengths as meters. In other units, lay out a copy
+    // scaled to meters, so the fitted scale is a standard one at real size.
     const perUnit = METERS_PER_UNIT[units];
-    const model = paperModel(body.mesh, options.faceIds && options.faceIds.length > 0 ? [...options.faceIds] : undefined, {
+    let mesh = body.mesh;
+    if (perUnit !== 1) {
+        const copied = loadMesh(saveMesh(body.mesh));
+        if (!copied.ok) throw new Error(`Could not copy "${body.name}" for the pattern: ${copied.error.message}`);
+        mesh = copied.mesh;
+        const ids = kernelQuery(mesh)!.faceIds();
+        const scaled = await transformEntities(meshVerbContext(mesh), {
+            ids: [...ids],
+            matrix: { elements: [perUnit, 0, 0, 0, 0, perUnit, 0, 0, 0, 0, perUnit, 0, 0, 0, 0, 1] },
+        });
+        if (!scaled.ok) throw new Error(`Could not scale "${body.name}" to meters for the pattern: ${scaled.error?.message ?? scaled.error?.code ?? 'refused'}.`);
+    }
+    const model = paperModel(mesh, options.faceIds && options.faceIds.length > 0 ? [...options.faceIds] : undefined, {
         paper: { size: options.paper },
-        scale: options.ratio === undefined ? 'fit' : options.ratio * perUnit,
+        scale: options.ratio ?? 'fit',
     });
     const refused = model.pattern.refused.map((r) => {
         const x = r as unknown as { faceId?: string; code?: string; message?: string };
@@ -149,11 +168,11 @@ export function exportPaper(
         const r = (x: number) => Math.round(x * 1e4) / 1e4;
         return {
             faces: new Set(island.pieces.map((p) => p.faceId.split('#')[0])).size,
-            width: r(maxX - minX), height: r(maxY - minY), area: r(area),
+            width: r((maxX - minX) / perUnit), height: r((maxY - minY) / perUnit), area: r(area / (perUnit * perUnit)),
             exact: island.pieces.every((p) => p.exact),
         };
     });
-    const common = { pages: model.pages.length, parts: model.pattern.islands.length, pieces, refused, ratio: model.scale / perUnit };
+    const common = { pages: model.pages.length, parts: model.pattern.islands.length, pieces, refused, ratio: model.scale };
     if (options.format === 'pdf') return { ...common, pdf: paperPDF(model, body.name) };
     return { ...common, svgPages: model.pages.map((p) => paperPageSVG(p)) };
 }
