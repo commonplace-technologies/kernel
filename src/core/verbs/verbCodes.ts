@@ -132,7 +132,7 @@ export const SKIN_CODES = ['unknown-edge', 'same-edge', 'skin-rejected'] as cons
  */
 export const SWEEP_CODES = refusalsCovering<SweepRefusalReason>()([
     'unknown-face', 'unknown-edge', 'path-not-a-wire', 'path-not-open-chain',
-    'sweep.path-folds-back', 'sweep.curved-profile-path', 'sweep.translation-path',
+    'sweep.path-folds-back', 'sweep.curved-profile-path', 'sweep.translation-path', 'sweep.walls-fold-flat',
 ] as const);
 
 /**

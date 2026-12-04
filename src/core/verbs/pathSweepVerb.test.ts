@@ -166,6 +166,23 @@ describe('pathSweep verb', () => {
             [new Vector3(0, 0, 2), new Vector3(4, 0, 2), new Vector3(2, 0, 2)],
         ));
 
+        // Nightly fuzz soak: a stretch exactly as long as the profile reaches
+        // round the corner before it (here half the profile's width after a
+        // square turn) left the faceted sweep a wall lying flat on its
+        // neighbors, which only the commit's check refused, untyped.
+        it('sweep.walls-fold-flat: a stretch exactly as long as the profile reaches round the corner', () => refuses(
+            (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
+            'sweep.walls-fold-flat',
+            [new Vector3(0, 0, 1), new Vector3(-1, 0, 1), new Vector3(-1, -0.5, 1)],
+        ));
+
+        it('a stretch a little longer than the profile reaches round the corner sweeps', async () => {
+            const d = doc([new Vector3(0, 0, 1), new Vector3(-1, 0, 1), new Vector3(-1, -0.75, 1)]);
+            const r = await pathSweep(d.ctx, { profileFaceId: d.profileId, pathEdgeIds: d.pathIds });
+            expect(r.ok).toBe(true);
+            expect(validateMesh(d.mesh, '+1')).toEqual([]);
+        });
+
         it('path-not-open-chain: two wires that do not meet', () => refuses((d) => {
             const a = d.mesh.addVertex(new Vector3(10, 0, 2));
             const { edge } = d.mesh.makeEdgeVertex(a, new Vector3(12, 0, 2));

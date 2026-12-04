@@ -4,6 +4,7 @@
  */
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { checkCoplanarFold } from './CoplanarFold';
 
 /**
  * Why {@link sweepProfileAlongPath} refused a sweep it does not build yet
@@ -15,9 +16,14 @@ import { TOLERANCES } from '../math/KernelTolerances';
  *   the exact sweep does not carry (a sharp corner beside an arc, a closed
  *   path whose frame comes back turned, or an explicit station count): the
  *   faceted sweep takes straight-edged profiles only.
+ * - `sweep.walls-fold-flat` — a stretch of the path is exactly as long as
+ *   the profile reaches round the corner before it, so a swept wall would
+ *   lie flat against its neighbor, wound the other way (a sweep kept
+ *   past a tight corner, `tightPath: 'keep'`).
  * @internal
  */
-export type SweepRefusalReason = 'sweep.path-folds-back' | 'sweep.curved-profile-path' | 'sweep.translation-path';
+export type SweepRefusalReason =
+    | 'sweep.path-folds-back' | 'sweep.curved-profile-path' | 'sweep.translation-path' | 'sweep.walls-fold-flat';
 
 /**
  * {@link sweepProfileAlongPath}'s throw for a {@link SweepRefusalReason}.
@@ -74,5 +80,28 @@ export function curvedProfileRefusal(segmentsGiven: boolean): SweepRefusal {
         (segmentsGiven
             ? 'a set number of steps along the path takes straight-edged profiles only.'
             : 'the path has a sharp corner where it meets an arc, or closes with the profile turned.'),
+    );
+}
+
+/**
+ * Refuse a sweep kept past a tight corner (`tightPath: 'keep'`) whose
+ * walls fold flat: where a stretch of the path is exactly as long as the
+ * profile reaches round the corner before it, the faceted sweep leaves a
+ * wall of no thickness lying in the plane of its neighbors, wound against
+ * them (validator rule 20). A path a little tighter crosses itself and is
+ * kept for the imprint to resolve; one a little looser miters exactly.
+ * `made`: the faces the sweep made. Runs after the sweep, so the caller
+ * rolls the mesh back.
+ * @internal
+ */
+export function assertSweptWallsDoNotFoldFlat(mesh: HalfEdgeMesh, made: Iterable<Face>): void {
+    const edges: HalfEdge[] = [];
+    for (const f of made) edges.push(...mesh.getFaceHalfEdges(f));
+    if (edges.length === 0) return;
+    if (checkCoplanarFold(mesh, new Set(), edges).errors.length === 0) return;
+    throw new SweepRefusal(
+        'sweep.walls-fold-flat',
+        'A stretch of the sweep path is exactly as long as the profile reaches round the corner before it, '
+        + 'so two of the swept walls would lie flat against each other. Make that stretch a little longer or shorter.',
     );
 }

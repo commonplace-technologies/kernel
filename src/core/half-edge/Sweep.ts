@@ -121,6 +121,7 @@ import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { planExactSweep, profileBasisOf, sweepExact } from './SweepExact';
 import { planTranslationSweep } from './SweepTranslation';
 import { SweepRefusal, assertPathDoesNotFoldBack, curvedProfileRefusal, profileHasCurve } from './SweepRefusal';
+export { assertSweptWallsDoNotFoldFlat } from './SweepRefusal';
 import { recordSweep } from './RecordSweep';
 import { computeProfileBasis, fixedUpFrame, type ProfileBasis } from './SweepFrame';
 import { PATH_DIFF_STEP_FLOOR, PATH_DIFF_STEP_REL, PATH_STATION_COINCIDENT_REL } from '../math/tolerances/halfEdge';

@@ -129,7 +129,7 @@ holds this table to the code, so it is the list the kernel returns.
 | `loft` | `unknown-face`, `unknown-edge`, `unknown-corner`, `same-face`, `empty`, `inner-loops`, `non-line-edge`, `too-few-corners`, `chain-unequal-counts`, `chain-curved`, `rail-not-a-wire`, `rail-misses-profile`, `rail-curve-kind`, `rails-share-corner`, `curved-unpaired`, `degenerate-profile`, `uncorrespondable-profiles`, `kernel-rejected` |
 | `revolve` | `unknown-face`, `unknown-edge`, `profile-not-a-wire`, `profile-not-open-chain`, `face-has-holes`, `face-too-few-corners`, `face-curved-edges`, `degenerate-axis`, `axis-pierces-face`, `axis-crosses-outline-often`, `profile-shares-edges`, `curve-not-revolvable`, `curve-meets-axis`, `corner-touches-axis`, `curve-evaluator-loading` |
 | `skin` | `unknown-edge`, `same-edge`, `skin-rejected` |
-| `sweep` | `unknown-face`, `unknown-edge`, `path-not-a-wire`, `path-not-open-chain`, `sweep.path-folds-back`, `sweep.curved-profile-path`, `sweep.translation-path` |
+| `sweep` | `unknown-face`, `unknown-edge`, `path-not-a-wire`, `path-not-open-chain`, `sweep.path-folds-back`, `sweep.curved-profile-path`, `sweep.translation-path`, `sweep.walls-fold-flat` |
 | `imprint` | `unknown-face`, `same-face`, `kernel-rejected`, `not-loaded`, `face-not-in-mesh`, `surface-unresolved`, `no-intersection`, `faces-overlap`, `surface-kind-unsupported`, `face-kind-unsupported`, `rails-not-carried`, `off-face`, `outside-face`, `wraps-band`, `band-hosts-features`, `edge-unreadable`, `runs-beside-edge`, `curve-unsplittable`, `on-boundary` |
 | `merge` | `nothing-to-merge` |
 | `erase` | `unknown-entity` |
