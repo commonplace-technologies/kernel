@@ -1,6 +1,7 @@
 node_modules/
 dist-kernel/
 dist-kernel-step/
+dist-kernel-mcp/
 dist-kernel-testbed/
 docs/api/
 *.out.step

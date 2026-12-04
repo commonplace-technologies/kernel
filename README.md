@@ -9,7 +9,7 @@ developable faces that can be cut from sheet and laid flat exactly. It is
 written in TypeScript and runs in a browser or in Node, with no native code,
 no WebAssembly and no server.
 
-It is two packages:
+It is two packages, and a server that lets an AI agent use them:
 
 - `@commonplace-technologies/kernel` ([`src/kernel/`](src/kernel/README.md)):
   the model, the verbs that edit it, its history, the read side, display
@@ -19,6 +19,10 @@ It is two packages:
   writing, an interop add-on. Import places manufactured parts bought from a
   catalog (fixtures, furniture) in a model for context; export sends parts to
   fabrication.
+- `@commonplace-technologies/kernel-mcp`
+  ([`src/kernel-mcp/`](src/kernel-mcp/README.md)): an MCP server, so an
+  agent such as Claude can build a model with the kernel's verbs, look at
+  it, check it, and export it as STEP, STL, OBJ or a flat paper pattern.
 
 ## Where to start
 
@@ -29,6 +33,9 @@ It is two packages:
 - [How the kernel works, in plain language](https://commonplace-technologies.github.io/kernel/documents/How_the_kernel_works,_in_plain_language.html):
   what it is and what it is for, with no code. Start here if you will not
   program against it.
+- [Build models with an AI agent](https://commonplace-technologies.github.io/kernel/documents/Build_models_with_an_AI_agent.html):
+  connect Claude or another agent to the kernel and describe the model you
+  want.
 - [Testbed](https://commonplace-technologies.github.io/kernel/testbed/):
   try it in your browser. The testbed runs a script against both packages
   and draws the result, with flat patterns beside the model.
@@ -61,7 +68,7 @@ Node 20 or later.
 ```sh
 npm ci
 npm run check:kernel-package   # the package boundary and both type checks
-npm run build:kernel           # dist-kernel/ and dist-kernel-step/
+npm run build:kernel           # dist-kernel/, dist-kernel-step/ and dist-kernel-mcp/
 npm run test:kernel-package    # the built packages, used as a consumer uses them
 npm test                       # the kernel's tests
 ```

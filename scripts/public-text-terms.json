@@ -84,7 +84,10 @@
     "^lib\\.[\\w.]+\\.d\\.ts$",
     "^(monaco-editor|three)/",
     "\\.host\\.json$",
-    "^src/core/half-edge/Example\\.ts$"
+    "^src/core/half-edge/Example\\.ts$",
+    "^(\\./)?bin\\.js$",
+    "^dist-kernel-mcp/",
+    "^(model|claude_desktop_config)\\.json$"
   ],
   "missingFileSkip": [
     "^vendor/design-system/fonts/OFL\\.txt$",

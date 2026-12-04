@@ -1,12 +1,13 @@
-# Publishes both packages, @commonplace-technologies/kernel and then
-# @commonplace-technologies/kernel-step, to npm from a release tag.
+# Publishes the three packages, @commonplace-technologies/kernel, then
+# @commonplace-technologies/kernel-step and @commonplace-technologies/kernel-mcp,
+# to npm from a release tag.
 #
 # It runs when a GitHub release is published, or by hand from the Actions
 # tab on a tag (Run workflow, "Use workflow from": the tag). The tag must be
 # `v` and the version in package.json, and that version must not be on npm
 # yet.
 #
-# The build job runs the package checks and packs both tarballs with no
+# The build job runs the package checks and packs the tarballs with no
 # credentials. The publish job only uploads those tarballs, from the `npm`
 # environment: a maintainer can require their own approval there (Settings,
 # Environments, npm, Required reviewers), so nothing reaches npm without it.
@@ -63,7 +64,7 @@ jobs:
             echo "::error::Run this on the tag v$version (got $REF_TYPE $REF_NAME)"
             exit 1
           fi
-          for name in @commonplace-technologies/kernel @commonplace-technologies/kernel-step; do
+          for name in @commonplace-technologies/kernel @commonplace-technologies/kernel-step @commonplace-technologies/kernel-mcp; do
             if npm view "$name@$version" version >/dev/null 2>&1; then
               echo "::error::$name@$version is already on npm"
               exit 1
@@ -80,7 +81,7 @@ jobs:
       - name: Pack
         run: |
           mkdir -p packed
-          for dir in dist-kernel dist-kernel-step; do
+          for dir in dist-kernel dist-kernel-step dist-kernel-mcp; do
             (cd "$dir" && npm pkg delete private && npm pack --pack-destination ../packed)
           done
           ls -l packed
@@ -110,7 +111,8 @@ jobs:
         with:
           name: packages
           path: packed
-      # The STEP package names the kernel at its exact version, so the kernel goes first.
+      # The STEP and MCP packages name the kernel at its exact version, so the kernel goes first;
+      # the MCP package names the STEP package too, so it goes last.
       # The tarball path starts with ./ : npm reads `dir/file.tgz` as a GitHub `user/repo`.
       - name: Publish
         env:
@@ -118,6 +120,6 @@ jobs:
           STAGE: ${{ inputs.stage && 'stage' || '' }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          for name in kernel kernel-step; do
+          for name in kernel kernel-step kernel-mcp; do
             npm $STAGE publish "./packed/commonplace-technologies-$name-$VERSION.tgz" --access public --provenance
           done

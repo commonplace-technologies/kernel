@@ -1,0 +1,273 @@
+// The kernel MCP server, driven as an MCP host drives it: JSON-RPC
+// messages in, results out, a real model built and written to disk.
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
+import { openSession } from './main';
+import type { McpServer, ToolResult } from './protocol';
+import { createServer } from './server';
+import { bezierThrough } from './geometry';
+
+let dir: string;
+let server: McpServer;
+let nextId = 1;
+
+async function rpc(method: string, params: unknown = {}): Promise<{ result?: any; error?: { code: number; message: string } }> {
+    const response = await server.handle({ jsonrpc: '2.0', id: nextId++, method, params });
+    return response as never;
+}
+
+async function call(name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { data: any }> {
+    const r = await rpc('tools/call', { name, arguments: args });
+    if (r.error) throw new Error(`${name}: ${r.error.message}`);
+    const result = r.result as ToolResult;
+    return { ...result, data: result.structuredContent };
+}
+
+async function ok(name: string, args: Record<string, unknown> = {}): Promise<any> {
+    const r = await call(name, args);
+    if (r.isError) throw new Error(`${name} refused: ${(r.content[0] as { text: string }).text}`);
+    return r.data;
+}
+
+beforeAll(async () => {
+    await loadKernel();
+    setMeshPostconditionGate(true);
+    dir = mkdtempSync(join(tmpdir(), 'kernel-mcp-'));
+    server = createServer(await openSession(join(dir, 'model.json'), true));
+}, 60_000);
+
+afterAll(() => {
+    setMeshPostconditionGate(false);
+    rmSync(dir, { recursive: true, force: true });
+});
+
+describe('bezierThrough', () => {
+    it('gives controls whose curve passes through the points at t = 1/3 and 2/3', () => {
+        const q: [number, number, number][] = [[0, 0, 0], [1, 2, 0], [3, 2, 1], [4, 0, 0]];
+        const c = bezierThrough(q as never);
+        const at = (t: number) => [0, 1, 2].map((k) => (1 - t) ** 3 * c[0][k] + 3 * (1 - t) ** 2 * t * c[1][k] + 3 * (1 - t) * t ** 2 * c[2][k] + t ** 3 * c[3][k]);
+        at(1 / 3).forEach((v, k) => expect(v).toBeCloseTo(q[1][k], 12));
+        at(2 / 3).forEach((v, k) => expect(v).toBeCloseTo(q[2][k], 12));
+    });
+});
+
+describe('kernel MCP server', () => {
+    it('initializes and lists its tools with object schemas', async () => {
+        const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+        expect(init.result.protocolVersion).toBe('2025-06-18');
+        expect(init.result.capabilities.tools).toBeDefined();
+        expect(init.result.instructions).toMatch(/Z up/);
+        expect(await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull();
+
+        const list = await rpc('tools/list');
+        const names = list.result.tools.map((t: { name: string }) => t.name);
+        for (const name of ['make_box', 'offset', 'combine', 'view', 'export_model', 'export_paper_pattern', 'save', 'undo']) {
+            expect(names).toContain(name);
+        }
+        for (const tool of list.result.tools) {
+            expect(tool.inputSchema.type).toBe('object');
+            expect(tool.inputSchema.$schema).toBeUndefined();
+        }
+        expect((await rpc('nope')).error?.code).toBe(-32601);
+    });
+
+    it('reports bad input as a tool error the agent can read', async () => {
+        const r = await call('make_box', { corner: [0, 0], size: [1, 1, 1] });
+        expect(r.isError).toBe(true);
+        expect((r.content[0] as { text: string }).text).toMatch(/corner/);
+        const missing = await call('offset', { body: 'nowhere', faceIds: ['x'], distance: 1 });
+        expect(missing.isError).toBe(true);
+        expect(missing.data.code).toBe('unknown-body');
+    });
+
+    it('builds a box, finds its top, and pushes a circle drawn on it through as a hole', async () => {
+        const box = await ok('make_box', { corner: [0, 0, 0], size: [4, 3, 1] });
+        expect(box.created.faces).toHaveLength(6);
+
+        const top = await ok('list_faces', { facing: [0, 0, 1] });
+        expect(top.faces).toHaveLength(1);
+        expect(top.faces[0].center).toEqual([2, 1.5, 1]);
+
+        const circle = await ok('draw_circle', { center: [1, 1.5, 1], radius: 0.4, onFaceId: top.faces[0].id });
+        const disc = circle.faces.find((f: { area: number }) => Math.abs(f.area - Math.PI * 0.16) < 1e-3);
+        expect(disc).toBeDefined();
+        await ok('offset', { mode: 'push', faceIds: [disc.id], distance: -1 });
+
+        const m = await ok('measure', { body: 'main' });
+        expect(m.closed).toBe(true);
+        expect(m.valid).toBe(true);
+        expect(m.volume).toBeCloseTo(12 - Math.PI * 0.16, 3);
+    });
+
+    it('subtracts a cutter body and undoes and redoes it', async () => {
+        await ok('make_cylinder', { body: 'cutter', center: [3, 1.5, -1], radius: 0.5, height: 3 });
+        const cut = await ok('combine', { op: 'subtract', body: 'main', other: 'cutter' });
+        expect(cut.body.volume).toBeCloseTo(12 - Math.PI * 0.16 - Math.PI * 0.25, 3);
+
+        let summary = await ok('model_summary');
+        expect(summary.bodies.map((b: { name: string }) => b.name)).toEqual(['main']);
+
+        await ok('undo');
+        summary = await ok('model_summary');
+        expect(summary.bodies.map((b: { name: string }) => b.name).sort()).toEqual(['cutter', 'main']);
+        await ok('redo');
+        summary = await ok('model_summary');
+        expect(summary.bodies.map((b: { name: string }) => b.name)).toEqual(['main']);
+        expect(summary.bodies[0].volume).toBeCloseTo(12 - Math.PI * 0.41, 3);
+    });
+
+    it('leaves the model unchanged when the kernel refuses', async () => {
+        const before = await ok('model_summary');
+        const r = await call('fillet', { edgeId: 'no-such-edge', radius: 0.1 });
+        expect(r.isError).toBe(true);
+        const after = await ok('model_summary');
+        expect(after.bodies).toEqual(before.bodies);
+        expect(after.undo).toEqual(before.undo);
+    });
+
+    it('copies and turns a body', async () => {
+        await ok('make_box', { body: 'column', corner: [6, 0, 0], size: [0.3, 0.3, 2] });
+        await ok('transform_body', { body: 'column', translate: [1, 0, 0], copyTo: 'column 2' });
+        await ok('transform_body', { body: 'column 2', rotate: { axis: [0, 0, 1], degrees: 45 }, about: [7.15, 0.15, 0] });
+        const summary = await ok('model_summary');
+        const copy = summary.bodies.find((b: { name: string }) => b.name === 'column 2');
+        expect(copy.volume).toBeCloseTo(0.18, 6);
+        expect(copy.bounds.min[0]).toBeCloseTo(7.15 - 0.15 * Math.SQRT2, 6);
+    });
+
+    it('makes a paper sheet from a rail through given points, and lays one side flat as the blank', async () => {
+        const sheet = await ok('develop', {
+            body: 'vault',
+            railThrough: [[0, 0, 2], [1, 0, 2.5], [2, 0, 2.5], [3, 0, 2]],
+            family: { kind: 'cylindrical', offset: [0, 4, 0] },
+        });
+        const face = sheet.created.faces[0];
+        const rail = await ok('list_edges', { body: 'vault', faceId: face });
+        const arc = rail.edges.find((e: { curve: string }) => e.curve !== 'line');
+        expect(arc).toBeDefined();
+        await ok('offset', { body: 'vault', mode: 'wall', faceIds: [face], distance: -0.03 });
+        const blank = await ok('export_paper_pattern', { body: 'vault', faceIds: [face], format: 'svg' });
+        expect(blank.parts).toBe(1);
+        expect(blank.refused).toEqual([]);
+        const [piece] = blank.pieces;
+        expect(piece.exact).toBe(true);
+        // Unrolled, the sheet is the rail's length by the 4 m it was swept.
+        expect([piece.width, piece.height].sort((a, b) => a - b)).toEqual([expect.closeTo(arc.length, 3), expect.closeTo(4, 3)].sort());
+        expect(readFileSync(blank.files[0], 'utf-8')).toMatch(/<svg/);
+        await ok('delete_body', { body: 'vault' });
+    });
+
+    it('sweeps a round profile along a path and reads the end caps at their true area', async () => {
+        const path = await ok('draw_line', { body: 'rail', points: [[0, 10, 0], [0, 13, 1], [1, 13, 1]] });
+        const ring = await ok('draw_circle', { body: 'rail', center: [0, 10, 0], radius: 0.025, normal: [0, 3, 1] });
+        await ok('sweep', { body: 'rail', profileFaceId: ring.created.faces[0], pathEdgeIds: path.created.edges });
+        const faces = (await ok('list_faces', { body: 'rail' })).faces.filter((f: { flat: boolean }) => f.flat);
+        expect(faces).toHaveLength(2);
+        for (const cap of faces) expect(cap.area).toBeCloseTo(Math.PI * 0.025 ** 2, 5);
+        await ok('delete_body', { body: 'rail' });
+    });
+
+    it('folds a sheet to its marked creases', async () => {
+        await ok('draw_rectangle', { body: 'screen', corners: [[0, 20, 0], [1.5, 20, 0], [1.5, 20, 1.8], [0, 20, 1.8]] });
+        const a = await ok('draw_line', { body: 'screen', points: [[0.5, 20, 0], [0.5, 20, 1.8]] });
+        const b = await ok('draw_line', { body: 'screen', points: [[1, 20, 0], [1, 20, 1.8]] });
+        const crease = (r: { created: { edges: string[] } }) => r.created.edges[r.created.edges.length - 1];
+        await ok('mark_crease', { body: 'screen', edgeIds: [crease(a)], kind: 'mountain', degrees: 60 });
+        await ok('mark_crease', { body: 'screen', edgeIds: [crease(b)], kind: 'valley', degrees: 60 });
+        const faces = (await ok('list_faces', { body: 'screen', near: [0, 20, 0.9] })).faces.map((f: { id: string }) => f.id);
+        const folded = await ok('fold', { body: 'screen', faceIds: faces, groundFaceId: faces[0], followMarks: true });
+        expect(Object.values(folded.value.angles).map((x) => Math.abs(x as number))).toEqual([expect.closeTo(60, 6), expect.closeTo(60, 6)]);
+        await ok('delete_body', { body: 'screen' });
+    });
+
+    it('draws a picture of the model', async () => {
+        const r = await call('view', { view: 'iso', size: 200 });
+        expect(r.isError).toBeFalsy();
+        const image = r.content.find((c) => c.type === 'image') as { data: string; mimeType: string };
+        expect(image.mimeType).toBe('image/png');
+        const bytes = Buffer.from(image.data, 'base64');
+        expect([...bytes.subarray(1, 4)].map((b) => String.fromCharCode(b)).join('')).toBe('PNG');
+        expect(bytes.readUInt32BE(16)).toBe(200);
+    });
+
+    it('exports STEP, STL, OBJ and a paper pattern beside the model', async () => {
+        const step = await ok('export_model', { format: 'step', bodies: ['main'] });
+        expect(readFileSync(step.file, 'utf-8')).toMatch(/^ISO-10303-21;/);
+        const stl = await ok('export_model', { format: 'stl' });
+        const bytes = readFileSync(stl.file);
+        expect(bytes.length).toBe(84 + 50 * bytes.readUInt32LE(80));
+        const obj = await ok('export_model', { format: 'obj', path: 'out/model.obj' });
+        expect(obj.file).toBe(join(dir, 'out/model.obj'));
+        expect(readFileSync(obj.file, 'utf-8')).toMatch(/^o main$/m);
+        const outside = await call('export_model', { format: 'obj', path: '../escape.obj' });
+        expect(outside.isError).toBe(true);
+
+        const paper = await ok('export_paper_pattern', { body: 'column' });
+        expect(paper.parts).toBeGreaterThan(0);
+        expect(readFileSync(paper.files[0]).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    });
+
+    it('saves, and a new session opens what was saved', async () => {
+        await ok('set_units', { units: 'mm' });
+        // The numbers are millimeters now: STEP says so and keeps them as they are.
+        const step = await ok('export_model', { format: 'step', bodies: ['column'], path: 'column-mm.step' });
+        const text = readFileSync(step.file, 'utf-8');
+        expect(text).toMatch(/SI_UNIT\(\.MILLI\.,\.METRE\.\)/);
+        expect(text).toMatch(/CARTESIAN_POINT\('',\(6\.3,0\.3,2\.\)\)/);
+        await ok('save');
+        expect(existsSync(join(dir, 'model.json'))).toBe(true);
+        const reopened = createServer(await openSession(join(dir, 'model.json'), false));
+        const r = await reopened.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'model_summary', arguments: {} } });
+        const data = (r!.result as ToolResult).structuredContent as any;
+        expect(data.units).toBe('mm');
+        expect(data.bodies.map((b: { name: string }) => b.name)).toEqual(['main', 'column', 'column 2']);
+        const tools = await reopened.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+        expect((tools!.result as { tools: { name: string }[] }).tools.map((t) => t.name)).not.toContain('make_box');
+    });
+
+    it('lets a read-only session export, and refuses to write over the model file', async () => {
+        const reader = createServer(await openSession(join(dir, 'model.json'), false));
+        const r = await reader.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'export_model', arguments: { format: 'stl', path: 'read-only.stl' } } });
+        expect((r!.result as ToolResult).isError).toBeFalsy();
+        expect(existsSync(join(dir, 'read-only.stl'))).toBe(true);
+
+        const before = readFileSync(join(dir, 'model.json'), 'utf-8');
+        expect((await call('export_model', { format: 'obj', path: 'model.json' })).isError).toBe(true);
+        expect((await call('export_model', { format: 'obj', path: 'model.json.saving' })).isError).toBe(true);
+        expect(readFileSync(join(dir, 'model.json'), 'utf-8')).toBe(before);
+    });
+
+    it('refuses a rotation about an axis with no length', async () => {
+        const r = await call('transform_body', { body: 'main', rotate: { axis: [0, 0, 0], degrees: 30 } });
+        expect(r.isError).toBe(true);
+        expect((r.content[0] as { text: string }).text).toMatch(/no length/);
+    });
+
+    it('undoes and redoes a change of units', async () => {
+        const units = async () => (await ok('model_summary')).units;
+        expect(await units()).toBe('mm');
+        await ok('set_units', { units: 'in' });
+        expect(await units()).toBe('in');
+        await ok('undo');
+        expect(await units()).toBe('mm');
+        await ok('redo');
+        expect(await units()).toBe('in');
+        await ok('undo');
+        expect(await units()).toBe('mm');
+    });
+
+    it('fits a millimeter model to the page at its real size', async () => {
+        // 60 x 40 x 20 mm: at its real size the net fits A4 at 1:1.
+        await ok('make_box', { body: 'card', corner: [0, 0, 0], size: [60, 40, 20] });
+        const paper = await ok('export_paper_pattern', { body: 'card', format: 'svg' });
+        expect(paper.ratio).toBe(1);
+        const widest = Math.max(...paper.pieces.map((p: { width: number; height: number }) => Math.max(p.width, p.height)));
+        expect(widest).toBeGreaterThanOrEqual(60 - 1e-6);
+        expect(widest).toBeLessThan(1000);
+        const area = paper.pieces.reduce((a: number, p: { area: number }) => a + p.area, 0);
+        expect(area).toBeCloseTo(2 * (60 * 40 + 60 * 20 + 40 * 20), 3);
+    });
+});
