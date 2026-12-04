@@ -33,6 +33,9 @@ It is two packages, and a server that lets an AI agent use them:
 - [How the kernel works, in plain language](https://commonplace-technologies.github.io/kernel/documents/How_the_kernel_works,_in_plain_language.html):
   what it is and what it is for, with no code. Start here if you will not
   program against it.
+- [Build models with an AI agent](https://commonplace-technologies.github.io/kernel/documents/Build_models_with_an_AI_agent.html):
+  connect Claude or another agent to the kernel and describe the model you
+  want.
 - [Testbed](https://commonplace-technologies.github.io/kernel/testbed/):
   try it in your browser. The testbed runs a script against both packages
   and draws the result, with flat patterns beside the model.

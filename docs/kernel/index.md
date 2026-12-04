@@ -28,10 +28,6 @@ npm run example:kernel        # a curved panel, laid flat
 npm run example:kernel:step   # STEP interop
 ```
 
-To let an AI agent such as Claude build models with the kernel, run its MCP
-server, `@commonplace-technologies/kernel-mcp` (`src/kernel-mcp/` in the
-repository).
-
 These pages are for someone building their own modeler, a viewer, a
 fabrication tool or a script on the kernel. For what the kernel is and how
 it works without the code, read [How the kernel works, in plain
@@ -43,6 +39,7 @@ experimental: names and signatures can change between releases.
 | Page | What it covers |
 |---|---|
 | [How the kernel works, in plain language](HOW_IT_WORKS.md) | What the kernel is, paper surfaces, what it promises and what it is not, with no code. For readers who will not program against it. |
+| [Build models with an AI agent](AI_AGENTS.md) | Let an agent such as Claude build, check and export a model from a description, through the kernel's MCP server. No code. |
 | [Build your own modeler](BUILD_A_MODELER.md) | The loop a modeler runs: load, draw, display, pick, edit, undo, save. Start here. |
 | [Verbs, by example](VERBS.md) | One working snippet per verb family: drawing, pushing a face, the offset modes, revolve, loft, sweep, skin, fillet, erase and patch, the Booleans. |
 | [Paper surfaces](PAPER.md) | Developable faces made exactly, laid flat with nothing approximated, thickened and cut; creases, folding, nets, and paper models to print. |

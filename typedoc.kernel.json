@@ -18,6 +18,7 @@
   "readme": "docs/kernel/index.md",
   "projectDocuments": [
     "docs/kernel/HOW_IT_WORKS.md",
+    "docs/kernel/AI_AGENTS.md",
     "docs/kernel/BUILD_A_MODELER.md",
     "docs/kernel/VERBS.md",
     "docs/kernel/PAPER.md",

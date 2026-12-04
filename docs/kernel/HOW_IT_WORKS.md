@@ -561,6 +561,10 @@ Each of these follows a thread of this page:
 | A canopy blade (`canopy`) | A curved blade made from a curve's tangent lines. |
 | A curved wall with an opening (`opening`) | A window cut through a curved wall, laid flat with the hole in place. |
 
+You can also describe a model in words and let an AI agent such as Claude
+build it with the kernel, look at it, and export it, with no code: see
+[Build models with an AI agent](AI_AGENTS.md).
+
 ## Where it stands
 
 The kernel is built around one question a builder asks of every surface:
