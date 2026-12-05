@@ -323,7 +323,13 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     // another of the host's at a corner joins it in one cycle.)
     const hostLoops = nest ? [...nest.host.innerLoops] : null;
     const punched = nest !== null && punchJoined(mesh, nest.host, loop[0].twin!);
-    if ((nest && !punched) || !loopHoldsOnly(face, free, loop.length) || holes.some((hl) => !loopHoldsOnly(face, hl[0], hl.length))
+    // (The cell's outline may run out along a wire to an island and back:
+    // the wire lies in the new face, so the island's outline is a loop of
+    // its own, and a hole of the face, as an island a wire joins to the
+    // outline stays.)
+    const joined = joinedIslands(loop, free);
+    face.innerLoops = [...face.innerLoops, ...joined.roots];
+    if ((nest && !punched) || !joined.closed || !loopHoldsOnly(face, free, loop.length) || holes.some((hl) => !loopHoldsOnly(face, hl[0], hl.length))
         || !neighboursThreadAlone(new Set(all), face, bound)) {
         if (punched) {
             setInnerLoops(nest!.host, hostLoops!);
@@ -376,6 +382,35 @@ function punchJoined(mesh: HalfEdgeMesh, host: Face, start: HalfEdge): boolean {
 function loopFrom(loop: readonly HalfEdge[], first: HalfEdge): HalfEdge[] {
     const i = loop.indexOf(first);
     return i <= 0 ? [...loop] : [...loop.slice(i), ...loop.slice(0, i)];
+}
+
+/**
+ * The loops of `loop`'s halves other than the one through `outline`, by
+ * their `.next` walks: one root each. `closed` is false if a walk leaves
+ * `loop` or does not close (the caller then takes the face off again).
+ */
+function joinedIslands(loop: readonly HalfEdge[], outline: HalfEdge): { closed: boolean; roots: HalfEdge[] } {
+    const on = new Set(loop);
+    const seen = new Set<HalfEdge>();
+    const closes = (root: HalfEdge): boolean => {
+        let h: HalfEdge | null = root;
+        let k = 0;
+        while (h && on.has(h) && !seen.has(h) && k < loop.length) {
+            seen.add(h);
+            h = h.next;
+            k++;
+            if (h === root) break;
+        }
+        return h === root && k > 0;
+    };
+    const roots: HalfEdge[] = [];
+    let closed = closes(outline);
+    for (const h of loop) {
+        if (!closed || seen.has(h)) continue;
+        closed = closes(h);
+        roots.push(h);
+    }
+    return { closed, roots };
 }
 
 /** Does the `.next` walk from `root` close within `bound` steps, every half of it on `face`? */

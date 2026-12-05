@@ -27,87 +27,33 @@
  *   it, leaving a piece whose boundary is off its surface (rule 21). The
  *   side is a line now, not a split, and the rectangle it would close
  *   across the wall's opening is refused, typed, the model untouched.
+ * - `rectangle-over-divided-opening`: a side drawn across a box's open
+ *   foot divided the opening into two holes of the face around it; the
+ *   rectangle then closed over one of them, and the hole it covers stayed
+ *   a hole of the face outside (the hole was tested at a corner it shares
+ *   with the new face's outline, and an outline sharing any side with a
+ *   hole was never tested at all).
  */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, it } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { validateMesh } from '../half-edge/MeshValidator';
-import { facesAroundEdge } from '../half-edge/RadialRingCore';
-import { loadCommitImprint, type CommitImprintImpl } from '../half-edge/CommitImprintCore';
-import { MeshHistory } from '../commands/MeshHistory';
-import { SnapshotCommand } from '../commands/MeshCommands';
 import { rectangleCommand, type RectangleCorners } from './RectangleDraw';
 import { RECTANGLE_SOAK_FINDS } from './RectangleDraw.soakFinds.testutil';
+import { commitAndCheck, loadSoakFindChecks } from './soakFindChecks.testutil';
 
 const CASES = RECTANGLE_SOAK_FINDS;
 /** Cases whose rectangle is refused, typed, rather than drawn. */
 const REFUSED = new Set(['chord-under-curved-wall']);
-const OPTS = { checkPlanarFlatness: true, checkRadialRing: true } as const;
-const bytes = (m: HalfEdgeMesh): string => JSON.stringify(m.toJSON());
 
-let impl: CommitImprintImpl;
-beforeAll(async () => { impl = (await loadCommitImprint()).COMMIT_IMPRINT_IMPL; }, 60_000);
-
-/** Half-edges whose `prev` is not the half-edge whose `next` they are. */
-function brokenLinks(mesh: HalfEdgeMesh): string[] {
-    const out: string[] = [];
-    for (const h of mesh.halfEdges.values()) {
-        if (h.prev && (mesh.halfEdges.get(h.prev.id) !== h.prev || h.prev.next !== h)) out.push(`${h.id}.prev`);
-        if (h.next && h.next.prev !== h) out.push(`${h.id}.next`);
-    }
-    return out;
-}
-
-/** Half-edges whose radial ring does not walk back to its start. */
-function openRings(mesh: HalfEdgeMesh): string[] {
-    const out: string[] = [];
-    for (const h of mesh.halfEdges.values()) {
-        try {
-            facesAroundEdge(h);
-        } catch {
-            out.push(h.id);
-        }
-    }
-    return out;
-}
-
-function draw(name: string): HalfEdgeMesh {
-    const c = CASES[name];
-    const mesh = new HalfEdgeMesh();
-    mesh.fromJSON(c.mesh);
-    const rect = c.rect.map(([x, y, z]) => new Vector3(x, y, z)) as unknown as RectangleCorners;
-    const history = new MeshHistory();
-    const before = bytes(mesh);
-    const start = mesh.toJSON();
-    const ok = history.execute(rectangleCommand(mesh, rect, { authoringCamera: 'world', operationId: 'soak' }));
-    if (REFUSED.has(name)) {
-        // A typed refusal, the model as it was.
-        expect(ok).toBe(false);
-        const refusal = history.lastRefusal();
-        expect(refusal?.kind === 'threw' && refusal.error.name).toBe('NonManifoldRejection');
-        expect(bytes(mesh)).toBe(before);
-        return mesh;
-    }
-    expect(ok).toBe(true);
-    // The imprint's subject as a drawing tool's commit reads it: what the
-    // draw added, not the vertices it moved.
-    const { halfEdgeIds, faceIds } = impl.subjectSince(mesh, start);
-    expect(history.execute(new SnapshotCommand(mesh, () => { impl.imprintCommitted(mesh, { halfEdgeIds, faceIds }); }, 'Imprint'))).toBe(true);
-    expect(validateMesh(mesh, undefined, OPTS)).toEqual([]);
-    expect(brokenLinks(mesh)).toEqual([]);
-    expect(openRings(mesh)).toEqual([]);
-    const after = bytes(mesh);
-    history.undo();
-    history.undo();
-    expect(bytes(mesh)).toBe(before);
-    history.redo();
-    history.redo();
-    expect(bytes(mesh)).toBe(after);
-    return mesh;
-}
+beforeAll(loadSoakFindChecks, 60_000);
 
 describe('Rectangle commits found by the drawing tools fuzzer', () => {
-    for (const name of Object.keys(CASES)) {
-        it(name, () => { draw(name); }, 60_000);
+    for (const [name, c] of Object.entries(CASES)) {
+        it(name, () => {
+            const mesh = new HalfEdgeMesh();
+            mesh.fromJSON(c.mesh);
+            const rect = c.rect.map(([x, y, z]) => new Vector3(x, y, z)) as unknown as RectangleCorners;
+            commitAndCheck(mesh, [() => rectangleCommand(mesh, rect, { authoringCamera: 'world', operationId: 'soak' })], REFUSED.has(name));
+        }, 60_000);
     }
 });
