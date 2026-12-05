@@ -29,6 +29,7 @@ You need Node.js 20 or later.
 ```sh
 npm ci
 npm run check:kernel-package   # the package boundary and both type checks
+npm run check:ratchets         # file sizes, export tags, package health, link writes
 npm run build:kernel           # dist-kernel/ and dist-kernel-step/
 npm run test:kernel-package    # the built packages, used as a consumer uses them
 npm test                       # the kernel's tests
@@ -46,6 +47,13 @@ the files you change, for example
 - **Green checks.** CI runs the package checks, the build and the full
   suite on every pull request. A first-time contributor's run starts once a
   maintainer approves it.
+- **No ground lost.** `npm run check:ratchets` holds four numbers that
+  only go down: no source file passes 1,000 lines (the few that already do
+  may shrink, not grow), every export in `src/core` carries `@public`,
+  `@experimental` or `@internal`, the package health numbers stay at
+  zero, and no code outside `src/core/half-edge/` writes the mesh's links
+  by hand. When a number falls, the script names the `--write` that
+  lowers its baseline; commit that with the change.
 - **No new tolerances by hand.** Distances and angles that decide
   whether two things coincide come from the tolerance basis
   (`src/core/math/tolerances/`), never from a new literal such as `1e-9`.

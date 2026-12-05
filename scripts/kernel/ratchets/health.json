@@ -1,0 +1,12 @@
+{
+    "$comment": "The numbers node scripts/kernel/ratchets/health.mjs reports, which only go down. `--check` fails when one rises; `--write` lowers them.",
+    "numbers": {
+        "cycles": 0,
+        "cycleFiles": 0,
+        "publicThree": 0,
+        "publicZod": 0,
+        "domGlobals": 0,
+        "internalImports": 0,
+        "heldTests": 0
+    }
+}
