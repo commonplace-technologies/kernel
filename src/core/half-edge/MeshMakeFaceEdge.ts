@@ -164,7 +164,11 @@ export function makeFaceEdge(
     //     the loop it closes); in a solid, the sanitizer refuses it.
     if (!skipFaceDetection) {
         const commonFace = mesh.findCommonFace(v1, v2);
+        // A line outside the face at its middle that still crosses one of
+        // its loops (a rail bulging across it) is no line beside the face:
+        // it goes on to the crossing's refusal below.
         const host = commonFace && editLane().segmentLeavesFlatFace(mesh, commonFace, v1, v2)
+            && !editLane().segmentCrossesFlatFaceLoop(mesh, commonFace, v1, v2)
             // Two faces can share both vertices; split the one the
             // line lies in, if another does.
             ? mesh.facesContainingBoth(v1, v2).find((f) => !editLane().segmentLeavesFlatFace(mesh, f, v1, v2)) ?? null

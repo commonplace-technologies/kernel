@@ -60,7 +60,7 @@ import { Vector3 } from 'three';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { arcTangentAt, pointOnArc } from '../math/ArcMath';
-import { pointInFaceTrimmedTriState, isFaceOuterLoopPlanar } from './PointLocation';
+import { pointInFaceTrimmedTriState } from './PointLocation';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { hasRails, makeQuadRuledSurface } from './FaceSurface';
@@ -180,9 +180,9 @@ function insideRing(p: Vector3, ring: readonly Vector3[], n: Vector3): boolean {
 /**
  * The plane of a flat face — its outline's unit Newell normal and a point
  * on it — or `null` when the face is not flat: a descriptor that is neither
- * `planar` nor a rail pair, a rail pair whose outline leaves one plane, or
- * any boundary point (curved edges densified) off the plane by more than
- * `TOLERANCES.facePlanarity` of the face's extent.
+ * `planar` nor a rail pair, or any boundary point (curved edges densified)
+ * off its outline's plane by more than `TOLERANCES.facePlanarity` of the
+ * face's extent. A ruled face between two curves in one plane lies in it.
  */
 function flatPlane(mesh: HalfEdgeMesh, face: Face): { normal: Vector3; origin: Vector3; extent: number } | null {
     if (face.surface.kind !== 'planar' && !hasRails(face.surface)) return null;
@@ -192,7 +192,10 @@ function flatPlane(mesh: HalfEdgeMesh, face: Face): { normal: Vector3; origin: V
     const extent = extentOf(pts);
     if (!(extent > 0) || pts.length < 3) return null;
     const band = TOLERANCES.facePlanarity * extent;
-    if (hasRails(face.surface) && !isFaceOuterLoopPlanar(mesh, face, band)) return null;
+    // A rail pair is read flat by its whole outline below, not by its
+    // corners: a long, thin sheet's corners lie nearly on one line, and
+    // the plane they span tilts by its height's rounding over its width,
+    // enough to put a rail bulging far from them out of the band.
     const n = newell(pts);
     const len = n.length();
     if (!(len > 0)) return null;
