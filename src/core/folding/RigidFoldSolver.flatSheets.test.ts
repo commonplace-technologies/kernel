@@ -1,0 +1,70 @@
+/**
+ * Fold on random triangulated sheets (a seeded Delaunay triangulation of
+ * 60 points on a unit square, about half the creases marked mountain or
+ * valley at random angles), from the crumpled-paper study, 2026-12-05.
+ *
+ * - Folding to the marks from flat left about a third of such sheets
+ *   `locked` with nothing moved: the normal equations were solved too
+ *   loosely for Newton to close a step off the flat state (`seed7`).
+ * - A drive that met a lock crept in place, every step closing only at
+ *   the least step, through its whole budget of 100,000 steps (about
+ *   three minutes) before it said `locked` (`seed3`, from its lock).
+ */
+import { describe, expect, it } from 'vitest';
+import { RigidFoldSolver } from './RigidFoldSolver';
+import { readFoldSheet, type FoldSheet } from './FoldSheet';
+import { drawPattern } from './FoldSheet.testutil';
+import type { CreaseKind } from './CreaseMark';
+import sheets from './RigidFoldSolver.flatSheets.json';
+
+interface SheetRecord {
+    points: [number, number][];
+    outline: number[];
+    creases: [number, number][];
+    /** Crease ends, mark kind, mark angle (degrees). */
+    marks: [number, number, CreaseKind, number][];
+    /** Crease ends and fold angle (radians) where the drive to the marks locks. */
+    lockedAngles?: [number, number, number][];
+}
+
+function markedSheet(record: SheetRecord): { sheet: FoldSheet; vertexIds: string[] } {
+    const f = drawPattern(record.points, record.outline, record.creases);
+    const ids = f.vertices.map((v) => v.id);
+    for (const [a, b, kind, angle] of record.marks) {
+        const h = [...f.mesh.halfEdges.values()].find((e) => e.vertex.id === ids[b] && e.twin?.vertex.id === ids[a])!;
+        h.crease = { kind, angle };
+        h.twin!.crease = { kind, angle };
+    }
+    const read = readFoldSheet(f.q, f.q.faceIds());
+    if (!read.ok) throw new Error(read.reason);
+    return { sheet: read.sheet, vertexIds: ids };
+}
+
+const largestTurn = (s: RigidFoldSolver) => Math.max(...Array.from(s.delta, Math.abs));
+
+describe('RigidFoldSolver on random triangulated sheets', () => {
+    it('folds a sheet off flat towards its marks (seed 7 stayed flat, locked)', () => {
+        const { sheet } = markedSheet(sheets.seed7 as SheetRecord);
+        const solver = new RigidFoldSolver(sheet);
+        const r = solver.foldMarks(1);
+        expect(r.outcome).not.toBe('locked');
+        expect(largestTurn(solver)).toBeGreaterThan(Math.PI / 2);
+        expect(solver.markProgress()!).toBeGreaterThan(0.3);
+        expect(r.residual).toBeLessThan(1e-10);
+    });
+
+    it('says locked within a few hundred steps when it can only creep (seed 3 crept 100,000)', () => {
+        const record = sheets.seed3 as SheetRecord;
+        const { sheet, vertexIds } = markedSheet(record);
+        const solver = new RigidFoldSolver(sheet);
+        const angles = new Float64Array(sheet.creases.length);
+        const at = new Map(record.lockedAngles!.map(([a, b, angle]) => [`${vertexIds[a]} ${vertexIds[b]}`, angle]));
+        sheet.creases.forEach((c, i) => { angles[i] = at.get(`${sheet.vertexIds[c.start]} ${sheet.vertexIds[c.end]}`)!; });
+        expect(solver.pose(angles)).toBeLessThan(1e-10);
+        const before = solver.markProgress()!;
+        const r = solver.foldMarks(1);
+        expect(r.outcome).toBe('locked');
+        expect(r.steps).toBeLessThanOrEqual(512);
+        expect(Math.abs(solver.markProgress()! - before)).toBeLessThan(1e-4);
+    });
+});
