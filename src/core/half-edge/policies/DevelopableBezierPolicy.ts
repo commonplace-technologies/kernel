@@ -7,7 +7,7 @@
  * constraint (ADR-009 F2). The face carries three invariants:
  *
  *  - `lang-roschel-developable` — the eight rail control points
- *    satisfy the Shelden two-condition test (ladder coplanarity + (for
+ *    satisfy the two-condition test after Shelden (ladder coplanarity + (for
  *    rational rails) weight-proportionality).
  *  - `rail-bezier-degree-cubic` — both rails are cubic Bezier curves
  *    (`bezier-cubic` or `rational-bezier-cubic`).

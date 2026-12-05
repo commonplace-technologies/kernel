@@ -10,8 +10,8 @@
  *
  * This file covers the **`developable-bezier` slice** of Phase 2b:
  * admitting rational rails to the Lang–Röschel-constrained face
- * kind. The generalization is two-part (Shelden VI.13–VI.15, distilled
- * to two conditions):
+ * kind. The generalization is two-part (after Shelden's distillation of
+ * eq. VI.13 for (1, 2) patches, p. 184):
  *
  *   (i) Ladder coplanarity at every rung — geometric, weight-
  *       independent. Identical to the non-rational F2 check.

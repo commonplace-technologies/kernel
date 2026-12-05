@@ -404,7 +404,8 @@ function unfoldConical(face: Face, N: number): UnfoldResult | null {
  * and the next quad's plane. Rotate the next ruling into the 2D
  * plane by this angle, accumulating the 2D positions.
  *
- * This is Shelden's approach from Figure VI-23E.
+ * Shelden's Figure VI-23E shows such a developed mapping for a Bézier
+ * patch; the thesis does not give the method.
  */
 function unfoldGeneral(face: Face, N: number): UnfoldResult | null {
     if (!hasRails(face.surface)) return null;
