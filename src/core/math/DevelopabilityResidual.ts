@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { bezierTangentAt, pointOnBezier, LANG_ROSCHEL_MIN_RULING, LANG_ROSCHEL_TOLERANCE } from './BezierMath';
+import { rulingTwistRatio } from './RulingTwist';
 
 /**
  * ADR-032 §7.2 — the residual the Developable Brush shows while rail B is
@@ -14,10 +15,13 @@ import { bezierTangentAt, pointOnBezier, LANG_ROSCHEL_MIN_RULING, LANG_ROSCHEL_T
  * tangent plane turns along the ruling, 0 on a developable ruling and at
  * most 1.
  *
- * The commit decides by the Lang–Röschel ladder on the control points
- * (`isLangRoschelDevelopable`), which is sufficient, not necessary, so the
- * preview reports both: the pointwise residual colors each ruling, and
- * {@link ladderRatios} gives the verdict the commit will reach.
+ * The commit decides on the control points (`isLangRoschelDevelopable`):
+ * the ladder (every control quad planar) and no ruling twist (the
+ * Bernstein coefficients of `det(B − A, A', B')`, `rulingTwistRatio`).
+ * The ladder alone is not sufficient (rulings can twist with every quad
+ * planar) and its middle quad is not necessary, so the preview reports
+ * both: the pointwise residual colors each ruling, and
+ * {@link isDevelopableRailPair} gives the verdict the commit will reach.
  * @internal
  */
 
@@ -64,6 +68,18 @@ export function ladderRatios(railA: BezierCurve, railB: BezierCurve): [number, n
 }
 
 /**
+ * The commit's verdict on a non-rational cubic pair, without half-edges:
+ * every ladder ratio and the ruling twist within `LANG_ROSCHEL_TOLERANCE`
+ * (what `isLangRoschelDevelopable` decides for the same curves).
+ * @internal
+ */
+export function isDevelopableRailPair(railA: BezierCurve, railB: BezierCurve): boolean {
+    const ladder = ladderRatios(railA, railB);
+    if (ladder === null || Math.max(...ladder) > LANG_ROSCHEL_TOLERANCE) return false;
+    return rulingTwistRatio(railA.controls, railB.controls) <= LANG_ROSCHEL_TOLERANCE;
+}
+
+/**
  * One sampled ruling of the preview: its two ends and its residual.
  * @internal
  */
@@ -76,7 +92,7 @@ export interface ResidualRuling {
 /**
  * The brush's live read of a rail pair: `samples + 1` rulings at `u = i /
  * samples`, and whether the commit would make a `developable-bezier` face
- * (every ladder ratio within `LANG_ROSCHEL_TOLERANCE`).
+ * ({@link isDevelopableRailPair}).
  * @internal
  */
 export interface BrushResidual {
@@ -94,7 +110,7 @@ export function brushResidual(railA: BezierCurve, railB: BezierCurve, samples: n
     }
     const ladder = ladderRatios(railA, railB);
     const worst = ladder ? Math.max(...ladder) : Infinity;
-    return { rulings, developable: ladder !== null && worst <= LANG_ROSCHEL_TOLERANCE, worstLadderRatio: worst };
+    return { rulings, developable: isDevelopableRailPair(railA, railB), worstLadderRatio: worst };
 }
 
 /**

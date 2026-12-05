@@ -24,10 +24,12 @@ import { editLane } from './EditLane';
 import { patchFillsFromJSON, patchFillsToJSON } from './PatchFillRecord';
 import { Vector3 } from 'three';
 import type { SpatialItem } from '../spatial/SpatialIndex';
-import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE, bindSurfaceTrimHost } from './EdgeCurve';
+import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE, bindSurfaceTrimHost, type BezierCurve, type RationalBezierCubic } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { captureStoredRing, halfEdgesOfEdge, loadRadialRing, meshStoresRadialRing } from './RadialRingCore';
-import { faceSurfaceToJSON, faceSurfaceFromJSON } from './FaceSurface';
+import { faceSurfaceToJSON, faceSurfaceFromJSON, type FaceSurface } from './FaceSurface';
+import { isLangRoschelDevelopable, LANG_ROSCHEL_TOLERANCE } from '../math/BezierMath';
+import { rulingTwistRatio } from '../math/RulingTwist';
 import { paramTrimFromJSON, paramTrimToJSON } from './ParametricTrim';
 import { clampLoadedTolerances, hasToleranceOverCap, parseTolerance } from './EntityTolerance';
 import { cloneEntityLineage, parseEntityLineage } from '../lineage';
@@ -403,6 +405,7 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
         // planar (the default).
         if (fData.surface) {
             f.surface = faceSurfaceFromJSON(fData.surface, mesh.halfEdges);
+            f.surface = untwistedDevelopableKind(f.surface);
         }
     }
 
@@ -420,6 +423,36 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
 
     // ADR-126 D8: a saved tolerance over the cap is clamped to it.
     if (readTolerance) clampLoadedTolerances(mesh);
+}
+
+/**
+ * A `developable-bezier` face saved before the ruling-twist check (every
+ * control quad planar, rulings twisting) loads as the `ruled` face it is.
+ * Both kinds blend the same two rails, so the surface does not move; only
+ * the claim of developability goes. Any other failure of the check is left
+ * for the validator to report. A `trimmed-rail` face carrying the claim as
+ * its `sourceKind` drops it the same way.
+ */
+function untwistedDevelopableKind(surface: FaceSurface): FaceSurface {
+    if (surface.kind === 'trimmed-rail') {
+        if (surface.sourceKind !== 'developable-bezier') return surface;
+        const { railA, railB } = surface.rails;
+        if (!isCubicRail(railA) || !isCubicRail(railB)) return surface;
+        const twist = rulingTwistRatio(railA.controls, railB.controls, weightsOf(railA), weightsOf(railB));
+        return twist <= LANG_ROSCHEL_TOLERANCE ? surface : { ...surface, sourceKind: 'ruled' };
+    }
+    if (surface.kind !== 'developable-bezier') return surface;
+    const check = isLangRoschelDevelopable(surface.railA, surface.railB);
+    if (check.ok || check.worstTwistRatio === undefined) return surface;
+    return { kind: 'ruled', railA: surface.railA, railB: surface.railB };
+}
+
+function isCubicRail(c: { type: string }): c is BezierCurve | RationalBezierCubic {
+    return c.type === 'bezier-cubic' || c.type === 'rational-bezier-cubic';
+}
+
+function weightsOf(c: BezierCurve | RationalBezierCubic): readonly [number, number, number, number] {
+    return c.type === 'rational-bezier-cubic' ? c.weights : [1, 1, 1, 1];
 }
 
 /**

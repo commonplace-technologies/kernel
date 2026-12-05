@@ -27,6 +27,7 @@ import {
     railPoint,
 } from '../math/RailPairSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { isLangRoschelDevelopable } from '../math/BezierMath';
 
 interface ViewMemo {
     sig: string;
@@ -164,8 +165,11 @@ function buildView(id: string, s: TrimmedRailFaceSurface): Face | null {
         t.next = t; t.prev = t; t.face = cap;
     }
     writeRingFromThreading(loop); // ADR-109 phase 1: the wall's loop and both caps
+    // The source kind is a claim carried from the face this one came
+    // from; the view takes it only where the rails bear it out.
     const surface: FaceSurface = s.sourceKind === 'developable-bezier'
         && railA.curve.type === 'bezier-cubic' && railB.curve.type === 'bezier-cubic'
+        && isLangRoschelDevelopable(railA, railB).ok
         ? { kind: 'developable-bezier', railA, railB }
         : { kind: 'ruled', railA, railB };
     view.surface = surface;
