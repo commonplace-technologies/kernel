@@ -21,7 +21,7 @@ import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { makeDigonArcEdge } from './MeshSurfaceTrimEdges';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { arcLeavesFlatFace } from './HoleBridge';
-import { chordEndOffRailSurface } from './NonManifoldSanitizer';
+import { chordEndOffRailSurface } from './FlatFaceChord';
 
 // --- F5b-kernel curve validators ---
 //
