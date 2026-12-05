@@ -14,7 +14,11 @@
  *
  * Each panel is split into triangles once, at the sheet's rest positions;
  * a check reads the positions the solver gives, boxes each panel, and
- * tests the triangles of panels whose boxes meet. The sheet is moving, so
+ * tests the triangles of panels whose boxes meet. Which boxes meet is
+ * found by sorting them along one axis and sweeping
+ * ({@link PanelContact.nearPairs}), not by testing every pair: a crumpled
+ * sheet of a few hundred facets has tens of thousands of pairs, and the
+ * check runs at every solver step. The sheet is moving, so
  * the model's spatial index (the model at rest) has nothing to say here.
  *
  * The sheet is also tested against the rest of the
@@ -74,6 +78,17 @@ export class PanelContact {
     private readonly fill: (Float64Array | null)[];
     /** Panel pairs to test (no crease between them), 2 per pair. */
     private readonly pairs: Uint32Array;
+    /**
+     * Each pair's index by its bodies, `lower * bodies + higher`, for
+     * {@link nearPairs}; null when a pair is listed twice, and then every
+     * pair is tested.
+     */
+    private readonly pairOf: Map<number, number> | null;
+    /** The bodies in order along the axis {@link nearPairs} last swept, kept as the next sort's start. */
+    private readonly order: Int32Array;
+    /** {@link nearPairs}'s boxes (swept or not), 6 per body, and the pairs it found. */
+    private readonly reach: Float64Array;
+    private readonly near: Int32Array;
     /**
      * Whether each pair shares a corner. Such panels turn about it, and
      * near flat a hair's turn takes one from one side of the other's plane
@@ -191,6 +206,17 @@ export class PanelContact {
         for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (!joined.has(`${a},${b}`)) pairs.push(a, b);
         const corners = sheet.panelVertices.map((loop) => new Set(loop));
         this.pairs = plates?.pairs ?? Uint32Array.from(pairs);
+        let pairOf: Map<number, number> | null = new Map();
+        for (let k = 0; k < this.pairs.length / 2; k++) {
+            const a = this.pairs[k * 2], b = this.pairs[k * 2 + 1];
+            const key = Math.min(a, b) * this.bodies + Math.max(a, b);
+            if (a === b || pairOf.has(key)) { pairOf = null; break; }
+            pairOf.set(key, k);
+        }
+        this.pairOf = pairOf;
+        this.order = Int32Array.from({ length: this.bodies }, (_, k) => k);
+        this.reach = new Float64Array(this.bodies * 6);
+        this.near = new Int32Array(this.pairs.length / 2);
         this.cornered = plates?.cornered ?? Uint8Array.from({ length: pairs.length / 2 }, (_, k) =>
             sheet.panelVertices[pairs[k * 2 + 1]].some((v) => corners[pairs[k * 2]].has(v)) ? 1 : 0);
         this.now = plates
@@ -223,8 +249,7 @@ export class PanelContact {
     penetrates(positions: Float64Array, placement?: PanelPlacement, through = false): boolean {
         if (through) return this.coarseCheck().penetrates(positions, placement);
         this.place(positions, placement);
-        const n = this.pairs.length / 2;
-        for (let k = 0; k < n; k++) if (this.selfCross(k, false)) return true;
+        for (const k of this.nearPairs(false)) if (this.selfCross(k, false)) return true;
         for (let k = 0; k < this.bodies; k++) {
             for (let f = 0; f < this.obstacles.length; f++) if (this.obstacleCross(k, f, false)) return true;
         }
@@ -247,7 +272,7 @@ export class PanelContact {
         const self = this.pairs.length / 2;
         const panels = this.bodies;
         const exempt = new Uint8Array(self + panels * this.obstacles.length);
-        for (let k = 0; k < self; k++) if (this.selfCross(k, false)) exempt[k] = EXEMPT;
+        for (const k of this.nearPairs(false)) if (this.selfCross(k, false)) exempt[k] = EXEMPT;
         for (let k = 0; k < panels; k++) {
             for (let f = 0; f < this.obstacles.length; f++) if (this.obstacleCross(k, f, false)) exempt[self + k * this.obstacles.length + f] = EXEMPT;
         }
@@ -285,7 +310,7 @@ export class PanelContact {
         const self = this.pairs.length / 2;
         const exempt = this.exempt!;
         this.nextResting = new Map();
-        for (let k = 0; k < self; k++) if (!exempt[k] && this.selfCross(k, true)) return true;
+        for (const k of this.nearPairs(true)) if (!exempt[k] && this.selfCross(k, true)) return true;
         const panels = this.bodies;
         for (let k = 0; k < panels; k++) {
             for (let f = 0; f < this.obstacles.length; f++) {
@@ -365,6 +390,62 @@ export class PanelContact {
         const v = sweepSide(a0, a1, b0, b1, this.gap, before);
         if (v.resting) this.nextResting.set(key, v.resting);
         return v.through;
+    }
+
+    /**
+     * The self pairs whose boxes may meet (each box with its box at the
+     * last step, when `swept`), rising: every pair {@link boxesMeet} lets
+     * through is among them, so testing these in turn is testing every
+     * pair in turn, with the rest left out. Sort and sweep along the axis
+     * the boxes spread furthest on; the bodies' order from the last call
+     * starts an insertion sort, which a step barely disturbs.
+     */
+    private nearPairs(swept: boolean): Int32Array {
+        const n = this.bodies, all = this.pairs.length / 2;
+        const { box, lastBox, reach, order, near, gap, pairOf } = this;
+        let finite = pairOf !== null;
+        for (let i = 0; i < n * 6; i++) {
+            const v = swept ? (i % 6 < 3 ? Math.min(box[i], lastBox[i]) : Math.max(box[i], lastBox[i])) : box[i];
+            if (Number.isNaN(v)) finite = false;
+            reach[i] = v;
+        }
+        if (!finite) {
+            for (let k = 0; k < all; k++) near[k] = k;
+            return near;
+        }
+        // The axis whose boxes' centers spread furthest.
+        let axis = 0, widest = -1;
+        for (let d = 0; d < 3; d++) {
+            let lo = Infinity, hi = -Infinity;
+            for (let i = 0; i < n; i++) {
+                const c = reach[i * 6 + d] + reach[i * 6 + 3 + d];
+                if (c < lo) lo = c;
+                if (c > hi) hi = c;
+            }
+            if (hi - lo > widest) { widest = hi - lo; axis = d; }
+        }
+        for (let s = 1; s < n; s++) {
+            const i = order[s], lo = reach[i * 6 + axis];
+            let t = s - 1;
+            while (t >= 0 && reach[order[t] * 6 + axis] > lo) { order[t + 1] = order[t]; t--; }
+            order[t + 1] = i;
+        }
+        const u = (axis + 1) % 3, w = (axis + 2) % 3;
+        let m = 0;
+        for (let s = 0; s < n; s++) {
+            const i = order[s], o = i * 6;
+            const end = reach[o + 3 + axis] + gap;
+            for (let t = s + 1; t < n; t++) {
+                const j = order[t], q = j * 6;
+                // Sorted by low end: every later box starts past this one too.
+                if (reach[q + axis] > end) break;
+                if (reach[o + u] > reach[q + 3 + u] + gap || reach[q + u] > reach[o + 3 + u] + gap) continue;
+                if (reach[o + w] > reach[q + 3 + w] + gap || reach[q + w] > reach[o + 3 + w] + gap) continue;
+                const k = pairOf!.get(i < j ? i * n + j : j * n + i);
+                if (k !== undefined) near[m++] = k;
+            }
+        }
+        return near.subarray(0, m).sort();
     }
 
     /** Whether panel `a`'s box (with its box at the last step, when `swept`) meets the box at `other`, `o`. */
