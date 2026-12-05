@@ -11,7 +11,7 @@ import { kernelQuery, loadMassProperties } from '../../half-edge/KernelQuery';
 import { STEP_VALIDATION_REL } from '../../math/tolerances/io';
 import type { BuiltDefinition } from './buildFromImportIR';
 import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from './checkedImport';
-import { METRES_PER_UNIT, type ImportLengthUnit } from './ImportIR';
+import { METERS_PER_UNIT, type ImportLengthUnit } from './ImportIR';
 import type { LedgerEntry } from './ledger';
 import { readStep, STEP_OBJECTS, type StepStats, type StepValidation } from './readers/stepReader';
 
@@ -42,7 +42,7 @@ export async function checkStepValidation(
 ): Promise<StepValidationCheck[]> {
     if (!validation.length) return [];
     await loadMassProperties();
-    const k = 1 / METRES_PER_UNIT[unit]; // built in meters
+    const k = 1 / METERS_PER_UNIT[unit]; // built in meters
     const meshOf = new Map(built.filter((b) => b.status === 'built' && b.mesh).map((b) => [b.id, b.mesh!]));
     const out: StepValidationCheck[] = [];
     for (const v of validation) {
@@ -147,7 +147,7 @@ export async function readStepBodies(bytes: Uint8Array): Promise<StepBodiesResul
     for (const b of checked.built) {
         if (b.status === 'built' && b.mesh) bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
     }
-    const scale = METRES_PER_UNIT[checked.kept.units.unit];
+    const scale = METERS_PER_UNIT[checked.kept.units.unit];
     const built = new Set(bodies.map((b) => b.id));
     const placements: StepBodyPlacement[] = [];
     for (const inst of checked.kept.instances) {

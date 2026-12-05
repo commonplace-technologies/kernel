@@ -30,8 +30,8 @@ import { exactBoolean } from './ExactBoolean';
 import { withOperandWeld } from './BooleanScale';
 
 type XY = [number, number];
-/** An arc from `from` to `to` about `centre`, counterclockwise when `ccw`. */
-type Piece = { line: [XY, XY] } | { arc: { centre: XY; from: XY; to: XY; ccw: boolean } };
+/** An arc from `from` to `to` about `center`, counterclockwise when `ccw`. */
+type Piece = { line: [XY, XY] } | { arc: { center: XY; from: XY; to: XY; ccw: boolean } };
 
 const MM = 1e-3;
 const H = 25.4 * MM;
@@ -41,7 +41,7 @@ async function prism(pieces: Piece[]): Promise<HalfEdgeMesh> {
     const mesh = new HalfEdgeMesh();
     const ctx = meshVerbContext(mesh);
     const at = ([x, y]: XY): [number, number, number] => [x * MM, y * MM, 0];
-    const through = ({ centre: [cx, cy], from, to, ccw }: { centre: XY; from: XY; to: XY; ccw: boolean }): XY => {
+    const through = ({ center: [cx, cy], from, to, ccw }: { center: XY; from: XY; to: XY; ccw: boolean }): XY => {
         const a0 = Math.atan2(from[1] - cy, from[0] - cx);
         let sweep = Math.atan2(to[1] - cy, to[0] - cx) - a0;
         if (ccw && sweep < 0) sweep += 2 * Math.PI;
@@ -70,7 +70,7 @@ const R_DISC = 8.15196;
 /** The quarter disc and its sliver below y = Y1 (profile JGC). */
 const disc = (): Promise<HalfEdgeMesh> => prism([
     { line: [[0, 0], [R_DISC, 0]] },
-    { arc: { centre: [0, 0], from: [R_DISC, 0], to: [X3, Y1], ccw: false } },
+    { arc: { center: [0, 0], from: [R_DISC, 0], to: [X3, Y1], ccw: false } },
     { line: [[X3, Y1], [0, Y1]] },
     { line: [[0, Y1], [0, 0]] },
 ]);
@@ -78,7 +78,7 @@ const disc = (): Promise<HalfEdgeMesh> => prism([
 const strip = (): Promise<HalfEdgeMesh> => prism([
     { line: [[0, 0], [X0, 0]] },
     { line: [[X0, 0], [X1, 0]] },
-    { arc: { centre: [X0, 0], from: [X1, 0], to: [X2, Y1], ccw: true } },
+    { arc: { center: [X0, 0], from: [X1, 0], to: [X2, Y1], ccw: true } },
     { line: [[X2, Y1], [X3, Y1]] },
     { line: [[X3, Y1], [0, Y1]] },
     { line: [[0, Y1], [0, 0]] },

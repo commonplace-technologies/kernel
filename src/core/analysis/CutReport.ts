@@ -61,7 +61,7 @@ export interface CutSeam {
     length: number;
     allowance: number;
     marks: number;
-    neighbour: string | null;
+    neighbor: string | null;
 }
 
 /**
@@ -175,7 +175,7 @@ function mergeStrain(parts: ReadonlyArray<{ use: MaterialStrainUse; extreme: Axi
 }
 
 /** The pieces sharing each seam key, so each run can name the piece across it. */
-function neighbours(keys: readonly string[], seams: readonly PieceSeams[]): (pieceIndex: number, seamKey: string) => string | null {
+function neighbors(keys: readonly string[], seams: readonly PieceSeams[]): (pieceIndex: number, seamKey: string) => string | null {
     const byKey = new Map<string, number[]>();
     seams.forEach((s, i) => {
         for (const r of s.runs) {
@@ -237,7 +237,7 @@ export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: Material
     }
     if (!seams || seams.length !== raw.length) return `Face ${face.id}: its seams cannot be matched to its pieces.`;
     const keys = raw.map((_, i) => `${face.id}:${i}`);
-    const across = neighbours(keys, seams);
+    const across = neighbors(keys, seams);
     const pieces: CutPiece[] = raw.map((r, i) => {
         const s = seams![i];
         // The strain was read in the relaxed layout's own frame; the grain
@@ -254,7 +254,7 @@ export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: Material
             strain: { planner: r.planner, ...mergeStrain(r.strain) },
             seams: s.runs.map((run) => ({
                 key: run.key, kind: run.kind, length: run.length, allowance: run.allowance,
-                marks: run.marks.length, neighbour: across(i, run.key),
+                marks: run.marks.length, neighbor: across(i, run.key),
             })),
         };
     });

@@ -413,7 +413,7 @@ class BrepWriter {
     }
 
     /** The faces across `g`'s edges, every use of each (ADR-110). */
-    private neighbours(g: Face): Face[] {
+    private neighbors(g: Face): Face[] {
         const out: Face[] = [];
         for (const he of this.mesh.getFaceHalfEdges(g, 'all')) {
             let halves: HalfEdge[];
@@ -436,7 +436,7 @@ class BrepWriter {
             while (stack.length) {
                 const g = stack.pop()!;
                 members.push(g);
-                for (const o of this.neighbours(g)) if (pool.has(o) && !seen.has(o)) { seen.add(o); stack.push(o); }
+                for (const o of this.neighbors(g)) if (pool.has(o) && !seen.has(o)) { seen.add(o); stack.push(o); }
             }
             out.push(members);
         }

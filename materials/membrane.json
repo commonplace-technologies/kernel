@@ -1,6 +1,6 @@
 {
   "library": "Commonplace starter materials: membrane",
-  "units": "metres; strains and angles are plain fractions and radians",
+  "units": "meters; strains and angles are plain fractions and radians",
   "note": "Planning values only, typical of each fabric class (after the TensiNet European Design Guide for Tensile Surface Structures, 2004): compensation in particular varies with the fabric batch and the prestress, and is set from the fabricator's biaxial test of the roll actually used. A membrane takes no compression, so its compression limits are 0.",
   "materials": [
     {

@@ -428,7 +428,7 @@ function hasArea(P: readonly number[], a: number, b: number, c: number): boolean
  * - Else, where `a b` is shorter than the linear tolerance (`LINEAR_REL`
  *   of the soup's size: its two ends are one point to the kernel), the
  *   edge is collapsed onto `a` and the two triangles go. A needle where
- *   three cylinders meet (`TrimmedRailOffset.twoNeighbours.test.ts`), or
+ *   three cylinders meet (`TrimmedRailOffset.twoNeighbors.test.ts`), or
  *   a NIST part's facets (`shellFacets.test.ts`): `c` and `d` run on
  *   along the edge, so neither diagonal is wound alike. Only where `a`
  *   and `b` share no neighbor but `c` and `d`, so the soup stays

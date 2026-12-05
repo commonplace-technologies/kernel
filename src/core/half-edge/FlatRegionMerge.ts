@@ -147,7 +147,7 @@ export function planFlatRegions(
     );
 
     const region = new Int32Array(n).fill(-1);
-    const neighbour = (t: number, k: number): number => {
+    const neighbor = (t: number, k: number): number => {
         const w = twin[t * 3 + k];
         return w < 0 ? -1 : (w - (w % 3)) / 3;
     };
@@ -179,7 +179,7 @@ export function planFlatRegions(
         while (stack.length) {
             const t = stack.pop()!;
             for (let k = 0; k < 3; k++) {
-                const u = neighbour(t, k);
+                const u = neighbor(t, k);
                 if (u < 0 || region[u] >= 0 || sliver[u]) continue;
                 if (N[u * 3] * sx + N[u * 3 + 1] * sy + N[u * 3 + 2] * sz <= SAME_FACING_DOT) continue;
                 if (!onPlane(u, sx, sy, sz, d)) continue;
@@ -191,11 +191,11 @@ export function planFlatRegions(
         for (let i = 0; i < members.length; i++) {
             const t = members[i];
             for (let k = 0; k < 3; k++) {
-                const u = neighbour(t, k);
+                const u = neighbor(t, k);
                 if (u < 0 || !sliver[u] || region[u] >= 0) continue;
                 let enclosed = true;
                 for (let j = 0; j < 3 && enclosed; j++) {
-                    const w = neighbour(u, j);
+                    const w = neighbor(u, j);
                     enclosed = w >= 0 && region[w] === r;
                 }
                 if (enclosed && onPlane(u, sx, sy, sz, d)) {

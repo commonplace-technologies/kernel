@@ -162,8 +162,8 @@ describe.each(FRAMES)('ruled ∩ ruled — $name', (f) => {
             expect(br.nodes[0].point.distanceTo(br.nodes[br.nodes.length - 1].point)).toBeLessThan(1e-11 * f.size);
             expectOnBoth(f, a, b, br);
             // The ellipse: semi-axes R and R / cos(tilt) about the axis point in the plane.
-            const centre = f.P(0, 0, 0.3);
-            const radii = samples(a.rails, b.rails, br).map((p) => p.point.distanceTo(centre));
+            const center = f.P(0, 0, 0.3);
+            const radii = samples(a.rails, b.rails, br).map((p) => p.point.distanceTo(center));
             expect(Math.min(...radii) / f.k).toBeCloseTo(2, 3);
             expect(Math.max(...radii) / f.k).toBeCloseTo(2 / Math.cos(tilt), 3);
         }

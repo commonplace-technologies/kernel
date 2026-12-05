@@ -330,7 +330,7 @@ export const RIM_CROSSING_ON_REL = APPROXIMATION_REL;
  * How far a rim may wander off one parameter line, as a fraction of its
  * run along it, and still be put exactly on it (`straightenIsoEdges`); and
  * how far a ring point may lie off a cell line its neighbor is on, as a
- * fraction of the finest cell (`onNeighbourLine`); dimensionless;
+ * fraction of the finest cell (`onNeighborLine`); dimensionless;
  * `IsoEdgeStraighten`. Basis: {@link RENDER_DEVIATION_REL} / 10: a bow a
  * tenth of a chord's sag is below what the fill resolves, so in `(u, v)` it
  * is rounding, not shape (NIST CTC 02 AP242: a rim read back 3.5e-6 off

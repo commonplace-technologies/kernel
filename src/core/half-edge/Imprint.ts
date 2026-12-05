@@ -530,7 +530,7 @@ const asTrimmedPatch = (f: Face, g: GridHost): TrimmedPatchFaceSurface =>
     (f.surface = tolerateCornersOffPatch(f, { kind: 'trimmed-patch', patch: cloneGridSurface(g.patch) as TrimmedPatchFaceSurface['patch'], reversed: g.reversed }));
 
 /** A curved face across an edge about to be split keeps its surface by value. */
-function protectNeighbour(mesh: HalfEdgeMesh, he: HalfEdge, own: ReadonlySet<Face>): void {
+function protectNeighbor(mesh: HalfEdgeMesh, he: HalfEdge, own: ReadonlySet<Face>): void {
     // ADR-110 phase 3 — every face on the edge (every use): the split
     // splits each of them.
     for (const side of halfEdgesOfEdge(he)) {
@@ -617,7 +617,7 @@ function vertexOnBoundary(
             for (const h of loop.edges) {
                 // An imported edge holds what lies in its tube (ADR-041(b), amended 2026-11-13).
                 if (!onEdgeInterior(mesh, h, p, tol, tubeAt(h)) && !(h.tol && onEdgeInterior(mesh, h, p, tol, Math.max(h.tol, outlineFlatness(mesh, f, tol))))) continue;
-                protectNeighbour(mesh, h, own);
+                protectNeighbor(mesh, h, own);
                 const v = mesh.splitEdge(h, splitPointOnEdgeCurve(h, originOf(h).position, h.vertex.position, p));
                 tolerateSplitOffPatch(h, v);
                 return v;
@@ -672,7 +672,7 @@ function alongFreeEdge(mesh: HalfEdgeMesh, face: Face, curve: ImprintCurve, own:
  * @internal
  */
 export function splitEdgeForImprint(mesh: HalfEdgeMesh, he: HalfEdge, p: Vector3): Vertex {
-    protectNeighbour(mesh, he, new Set());
+    protectNeighbor(mesh, he, new Set());
     const v = mesh.splitEdge(he, splitPointOnEdgeCurve(he, originOf(he).position, he.vertex.position, p));
     tolerateSplitOffPatch(he, v);
     return v;

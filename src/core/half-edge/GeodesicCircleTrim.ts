@@ -88,12 +88,12 @@ const FD_STEP_2 = 1 / (1 << 13);
 /** A rail known only by its sampler: derivatives are central differences (shifted inside `[0, 1]` on an open rail). */
 function sampledJet(at: (u: number) => Vector3, closed: boolean): RailJet {
     const f = (u: number) => at(closed ? u - Math.floor(u) : Math.min(1, Math.max(0, u)));
-    const centre = (u: number, h: number) => (closed ? u : Math.min(1 - h, Math.max(h, u)));
+    const center = (u: number, h: number) => (closed ? u : Math.min(1 - h, Math.max(h, u)));
     return (u, out) => {
         const p = f(u);
-        const c1 = centre(u, FD_STEP_1);
+        const c1 = center(u, FD_STEP_1);
         const d1 = f(c1 + FD_STEP_1).sub(f(c1 - FD_STEP_1)).divideScalar(2 * FD_STEP_1);
-        const c2 = centre(u, FD_STEP_2);
+        const c2 = center(u, FD_STEP_2);
         const d2 = f(c2 + FD_STEP_2).add(f(c2 - FD_STEP_2)).addScaledVector(f(c2), -2).divideScalar(FD_STEP_2 * FD_STEP_2);
         out[0] = p.x; out[1] = p.y; out[2] = p.z;
         out[3] = d1.x; out[4] = d1.y; out[5] = d1.z;
@@ -678,8 +678,8 @@ export function crossGeodesicTrims(
     // Solved to the rings' own certificate; `tol` only merges crossings.
     const ctol = (surf.exactDerivatives ? TOLERANCES.geodesicRingRel : TOLERANCES.geodesicRingSampledRel) * surf.scale;
     const out: Array<{ tA: number; tB: number; point: Vector3 }> = [];
-    const centreA: [number, number] = [ca.center[0], ca.center[1]];
-    const centreB: [number, number] = [cb.center[0] + shift, cb.center[1]];
+    const centerA: [number, number] = [ca.center[0], ca.center[1]];
+    const centerB: [number, number] = [cb.center[0] + shift, cb.center[1]];
     for (let i = 0; i + 1 < n; i++) {
         for (let j = 0; j + 1 < n; j++) {
             const hit = segmentHit(pa[i], pa[i + 1], pb[j], pb[j + 1]);
@@ -687,8 +687,8 @@ export function crossGeodesicTrims(
             let u = hit[0], v = hit[1];
             let done: { la: { angle: number }; lb: { angle: number } } | null = null;
             for (let it = 0; it < 30; it++) {
-                const la = geodesicLog(surf, centreA, [u, v]);
-                const lb = geodesicLog(surf, centreB, [u, v]);
+                const la = geodesicLog(surf, centerA, [u, v]);
+                const lb = geodesicLog(surf, centerB, [u, v]);
                 if (!la || !lb) break;
                 const fa = la.distance - ca.radius, fb = lb.distance - cb.radius;
                 if (Math.abs(fa) <= ctol && Math.abs(fb) <= ctol) { done = { la, lb }; break; }

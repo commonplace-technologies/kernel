@@ -180,9 +180,9 @@ export function planReorientation(mesh: HalfEdgeMesh, h1: HalfEdge): Plan | null
     const v1 = h1.twin!.vertex;
     const v2 = h1.vertex;
     const bound = mesh.loopWalkBound();
-    const neighbours = new Map<Vertex, Vertex[]>();
-    const neighboursOf = (v: Vertex): Vertex[] => {
-        let out = neighbours.get(v);
+    const neighbors = new Map<Vertex, Vertex[]>();
+    const neighborsOf = (v: Vertex): Vertex[] => {
+        let out = neighbors.get(v);
         if (!out) {
             out = [];
             for (const fan of collectVertexFans(v, bound, 'reorientSheetsToClose')) {
@@ -191,13 +191,13 @@ export function planReorientation(mesh: HalfEdgeMesh, h1: HalfEdge): Plan | null
                     if (!out.includes(h.vertex)) out.push(h.vertex);
                 }
             }
-            neighbours.set(v, out);
+            neighbors.set(v, out);
         }
         return out;
     };
 
     const sheetOf = sheetCache();
-    const centroid = componentCentroid(v1, neighboursOf);
+    const centroid = componentCentroid(v1, neighborsOf);
     let best: Plan | null = null;
     let budget = SEARCH_BUDGET;
 
@@ -212,7 +212,7 @@ export function planReorientation(mesh: HalfEdgeMesh, h1: HalfEdge): Plan | null
         if (--budget < 0) return;
         if (best && path.length + 1 > best.length) return;
         const tip = path[path.length - 1];
-        for (const n of neighboursOf(tip)) {
+        for (const n of neighborsOf(tip)) {
             if (n === v1 && path.length >= 2) {
                 if (plane === null) continue;
                 const loop = [v1, ...path];
@@ -405,14 +405,14 @@ function sheetCache(): (f: Face) => Set<Face> {
 }
 
 /** The centroid of the vertices joined to `start` by edges. */
-function componentCentroid(start: Vertex, neighboursOf: (v: Vertex) => Vertex[]): Vector3 {
+function componentCentroid(start: Vertex, neighborsOf: (v: Vertex) => Vertex[]): Vector3 {
     const seen = new Set<Vertex>([start]);
     const queue: Vertex[] = [start];
     const sum = new Vector3();
     while (queue.length > 0) {
         const v = queue.pop()!;
         sum.add(v.position);
-        for (const n of neighboursOf(v)) {
+        for (const n of neighborsOf(v)) {
             if (!seen.has(n)) { seen.add(n); queue.push(n); }
         }
     }

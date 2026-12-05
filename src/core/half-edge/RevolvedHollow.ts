@@ -102,7 +102,7 @@ export function planRevolvedHollow(mesh: HalfEdgeMesh, faces: readonly Face[]): 
         if (frame.kind === 'plane') continue;
         if (frame.kind === 'prism') return null; // an elliptic wall is not revolved
         const a = frame.axis.clone().normalize();
-        const o = frame.kind === 'tube' ? frame.centre : frame.base;
+        const o = frame.kind === 'tube' ? frame.center : frame.base;
         if (!axis || !origin) { axis = a; origin = o.clone(); continue; }
         if (1 - Math.abs(a.dot(axis)) > REL) return null;
         const off = o.clone().sub(origin);

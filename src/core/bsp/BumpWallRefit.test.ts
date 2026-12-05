@@ -28,7 +28,7 @@ import { emptyRefitReport } from './TrimmedRailRefit';
 import {
     BUMP_FRAMES,
     bumpedCylinder,
-    developedFromCentre,
+    developedFromCenter,
     signedOffset,
     slabAbove,
     slabBelow,
@@ -47,7 +47,7 @@ function bumpFaces(c: BumpedCylinder, mesh: HalfEdgeMesh): { walls: Face[]; caps
     for (const f of mesh.faces.values()) {
         const vs = mesh.getFaceVertices(f, 'all').map((v) => v.position);
         if (vs.every((p) => Math.abs(signedOffset(c.host, p) - c.d) < tol)) caps.push(f);
-        else if (vs.every((p) => Math.abs(developedFromCentre(c, p) - c.r) < tol
+        else if (vs.every((p) => Math.abs(developedFromCenter(c, p) - c.r) < tol
             && signedOffset(c.host, p) > Math.min(0, c.d) - tol && signedOffset(c.host, p) < Math.max(0, c.d) + tol)) walls.push(f);
     }
     return { walls, caps };
@@ -59,7 +59,7 @@ function expectWallSurface(c: BumpedCylinder, rails: RailPairValue): void {
         const u = i / 16;
         for (const v of [0, 0.25, 0.5, 0.75, 1]) {
             const p = railPairPoint(rails, u, v);
-            expect(Math.abs(developedFromCentre(c, p) - c.r)).toBeLessThan(tol);
+            expect(Math.abs(developedFromCenter(c, p) - c.r)).toBeLessThan(tol);
         }
         // One rail on the wall, the other lifted by `d`.
         const ends = [signedOffset(c.host, railPairPoint(rails, u, 0)), signedOffset(c.host, railPairPoint(rails, u, 1))].sort((a, b) => a - b);

@@ -88,7 +88,7 @@ describe.each(FRAMES)('a cap on a cylinder tilts: its corners slide along the ru
         return r;
     };
     /** Every point of each re-cut rim lies on its plane and on the cylinder it was on. */
-    const expectOnCylinder = (m: HalfEdgeMesh, r: MoveBendResult, centre: readonly [number, number], radius: number): void => {
+    const expectOnCylinder = (m: HalfEdgeMesh, r: MoveBendResult, center: readonly [number, number], radius: number): void => {
         expect(r.kind).toBe('resolved');
         if (r.kind !== 'resolved') return;
         expect(r.heldCurves?.length).toBeGreaterThan(0);
@@ -98,7 +98,7 @@ describe.each(FRAMES)('a cap on a cylinder tilts: its corners slide along the ru
             for (let k = 0; k <= 8; k++) {
                 const th = curve.startAngle + (curve.sweepAngle * k) / 8;
                 const p = toLocal(f, curve.center.clone().addScaledVector(curve.axisU, Math.cos(th)).addScaledVector(curve.axisV, Math.sin(th)));
-                expect(Math.hypot(p.x - centre[0], p.y - centre[1])).toBeCloseTo(radius, 9);
+                expect(Math.hypot(p.x - center[0], p.y - center[1])).toBeCloseTo(radius, 9);
             }
         }
         // The rim's corners slid straight up or down their rulings.

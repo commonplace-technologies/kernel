@@ -223,11 +223,11 @@ describe('ADR-026 4c-3b — imprintDevelopedCircle', () => {
                 const w = c.build();
                 const res = imprintDevelopedCircle(w.mesh, w.host, c.center, c.r);
                 const ring = tessellateHalfEdge(res.discEdge, OWN_SIZE_DEVIATION, w.mesh);
-                const centre = surfaceAt(w.host, c.center[0], c.center[1]);
+                const center = surfaceAt(w.host, c.center[0], c.center[1]);
                 for (const p of ring) {
                     expect(w.offSurface(p)).toBeLessThan(1e-9 * w.scale * 100);
                     if (w.developedDistance) {
-                        expect(Math.abs(w.developedDistance(centre, p) - c.r)).toBeLessThan(1e-9 * w.scale * 100);
+                        expect(Math.abs(w.developedDistance(center, p) - c.r)).toBeLessThan(1e-9 * w.scale * 100);
                     }
                 }
             });

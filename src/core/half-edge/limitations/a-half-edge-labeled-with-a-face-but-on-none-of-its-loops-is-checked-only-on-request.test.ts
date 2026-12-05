@@ -1,4 +1,4 @@
-// Regression for docs/limitations/retired/a-half-edge-labelled-with-a-face-but-on-none-of-its-loops-is-checked-only-on-request.md
+// Regression for docs/limitations/retired/a-half-edge-labeled-with-a-face-but-on-none-of-its-loops-is-checked-only-on-request.md
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
@@ -13,7 +13,7 @@ import { sketchDrawSegment } from '../../arrangement/ArrangementFaceSync';
  * (the ring's outer halves still name the top face, and none of its loops
  * reaches them).
  */
-function strayLabelled(): { mesh: HalfEdgeMesh; top: Face } {
+function strayLabeled(): { mesh: HalfEdgeMesh; top: Face } {
     const mesh = new HalfEdgeMesh();
     addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(4, 4, 1) });
     const at = (x: number, y: number) => mesh.findVertexAt(new Vector3(x, y, 1), 1e-6) ?? mesh.addVertex(new Vector3(x, y, 1));
@@ -27,13 +27,13 @@ function strayLabelled(): { mesh: HalfEdgeMesh; top: Face } {
 
 describe('regression: rule 22 (loop membership) runs by default — CLOSED 2026-11-24', () => {
     it('rule 22 reports a half-edge that names a face none of its loops reaches, when asked', () => {
-        const { mesh, top } = strayLabelled();
+        const { mesh, top } = strayLabeled();
         const errors = validateMesh(mesh, '+1', { checkLoopMembership: true });
         expect(errors.some((e) => e.startsWith(`Face ${top.id}: 4 half-edge(s) labeled with it lie on none of its loops`))).toBe(true);
     });
 
     it('is reported by the default check (rule 22 on by default since 2026-11-24)', () => {
-        const { mesh } = strayLabelled();
+        const { mesh } = strayLabeled();
         expect(validateMesh(mesh)).not.toEqual([]);
     });
 });

@@ -124,7 +124,7 @@ export function splitHoleRingEdgesAtColumns(
     // about the seam (`u'` in `[−½, ½)`), and split at the seam too.
     const seamRings = closed ? sampler.seamRingsOf(face) : [];
     for (let li = 0; li < face.innerLoops.length; li++) {
-        const centred = seamRings.includes(li);
+        const centered = seamRings.includes(li);
         for (const he of mesh.getFaceEdges(face, li)) {
             const base = sampler.polylineOfRaw(he);
             if (base.length < 2) continue;
@@ -137,7 +137,7 @@ export function splitHoleRingEdgesAtColumns(
             if (rim.failed || rim.uv.length !== base.length) continue;
             const uv = rim.uv.map(([u, v]) => {
                 const w = toDomain(u);
-                return { u: centred && w >= 0.5 ? w - 1 : w, v };
+                return { u: centered && w >= 0.5 ? w - 1 : w, v };
             });
 
             // On chords (the rule's `frameOnChords`) the strip puts its rim
@@ -158,7 +158,7 @@ export function splitHoleRingEdgesAtColumns(
                     const kTo = Math.ceil(Math.max(u0, u1) * (N - 1)) - 1;
                     const ks: number[] = [];
                     for (let k = kFrom; k <= kTo; k++) {
-                        if (!centred && (k <= 0 || k >= N - 1)) continue;
+                        if (!centered && (k <= 0 || k >= N - 1)) continue;
                         ks.push(k);
                     }
                     if (du < 0) ks.reverse();

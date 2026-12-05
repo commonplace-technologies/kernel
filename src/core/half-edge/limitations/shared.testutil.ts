@@ -93,11 +93,11 @@ export const ROTATED_OFF_ORIGIN = new Matrix4()
  * A decal of radius 0.8 at `(u, ½)` and a cuboid of half-size `half` centered `off` outside it.
  * @internal
  */
-export function decalPlacement(w: Wall, u: number, off: number, half: number, axis: Vector3, centre: Vector3) {
+export function decalPlacement(w: Wall, u: number, off: number, half: number, axis: Vector3, center: Vector3) {
     imprintDevelopedCircle(w.mesh, w.host, [u, 0.5], 0.8);
     const on = surfaceAt(w.host, u, 0.5);
     // Outward: radial from the wall's axis.
-    const out = on.clone().sub(centre);
+    const out = on.clone().sub(center);
     out.addScaledVector(axis, -out.dot(axis)).normalize();
     return { wall: w.mesh, cutter: cuboidAround(on.clone().addScaledVector(out, off), half) };
 }

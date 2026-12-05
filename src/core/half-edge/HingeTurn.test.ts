@@ -8,7 +8,7 @@ import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
-import { faceHasNeighbour, hingeTurnRefusal, revolveFaceWithHoles, turnSolidFaceOnEdge } from './HingeTurn';
+import { faceHasNeighbor, hingeTurnRefusal, revolveFaceWithHoles, turnSolidFaceOnEdge } from './HingeTurn';
 import { FRAMES, P, Z, type Frame } from './PlaneResolve.testutil';
 import { bulgedBox, holedBox } from './BendResolve.testutil';
 import { circle, cuboid, startOf } from './ImprintMonogon.testutil';
@@ -72,7 +72,7 @@ describe('a face of a sheet turned round its free edge', () => {
 describe('a face of a solid turned round its edge', () => {
     it('is a face with a neighbor', () => {
         const { mesh, top } = box();
-        expect(faceHasNeighbour(mesh, top)).toBe(true);
+        expect(faceHasNeighbor(mesh, top)).toBe(true);
     });
 
     for (const deg of [30, 90, 180, 260]) {

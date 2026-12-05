@@ -98,8 +98,8 @@ export function segmentCrossesConicPiece(
         return [(du * vv - dv * uv) / det, (dv * uu - du * uv) / det];
     };
     const [ax, ay] = toUnit(a), [bx, by] = toUnit(b), [px, py] = toUnit(p), [qx, qy] = toUnit(q);
-    const centreSide = (bx - ax) * -ay - (by - ay) * -ax;
-    if (centreSide === 0) return undefined;
+    const centerSide = (bx - ax) * -ay - (by - ay) * -ax;
+    if (centerSide === 0) return undefined;
     // |p + t (q − p)|² = 1
     const ex = qx - px, ey = qy - py;
     const A = ex * ex + ey * ey, B = 2 * (px * ex + py * ey), C = px * px + py * py - 1;
@@ -112,7 +112,7 @@ export function segmentCrossesConicPiece(
         const x = px + t * ex, y = py + t * ey;
         // On the piece: on the chord's far side from the center (its ends included).
         const side = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
-        if (side * centreSide <= 0) return p.clone().lerp(q, t);
+        if (side * centerSide <= 0) return p.clone().lerp(q, t);
     }
     return null;
 }

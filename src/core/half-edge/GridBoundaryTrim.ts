@@ -7,7 +7,7 @@
  * rule measures how far its vertices stand from the surface. An imported
  * one stands as far as the import welded it (NIST CTC 02 AP242-e2: 1.6e-8
  * off). When an edge of it is split, the face is kept as a `trimmed-patch`
- * on its surface by value (`Imprint.protectNeighbour`), and validator rule
+ * on its surface by value (`Imprint.protectNeighbor`), and validator rule
  * 27(b) then holds its vertices to the patch band, 2e-10 there.
  *
  * Each half-edge of the loop that runs along a side of the domain is given

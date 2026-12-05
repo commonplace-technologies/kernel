@@ -40,12 +40,12 @@ const T = 120_000;
  * running down the part over the knots [0.12, 1.44] as the file has it.
  */
 const X = 0.1460246, RIM_Y = 0.07834107706188684, Z0 = 0.011684, Z1 = 0.045212, RADIUS = 0.003;
-const CENTRE = { x: X - RADIUS, y: RIM_Y };
+const CENTER = { x: X - RADIUS, y: RIM_Y };
 
 /** The arc from P0 (45°) to R (0°) about CENTER, as a rational cubic in the plane z. */
 function arc(z: number): { controls: Vector3[]; weights: number[] } {
     const w = Math.cos(Math.PI / 8);
-    const at = (deg: number, r: number) => new Vector3(CENTRE.x + r * Math.cos((deg * Math.PI) / 180), CENTRE.y + r * Math.sin((deg * Math.PI) / 180), z);
+    const at = (deg: number, r: number) => new Vector3(CENTER.x + r * Math.cos((deg * Math.PI) / 180), CENTER.y + r * Math.sin((deg * Math.PI) / 180), z);
     const p0 = at(45, RADIUS), p1 = at(22.5, RADIUS / w), p2 = at(0, RADIUS);
     // The conic (weights 1, w, 1) raised to degree 3.
     const q = (1 + 2 * w) / 3;
@@ -264,7 +264,7 @@ describe('contactNearSurfaceEdges — a crossing of its own beside the rim, not 
     // a band's width from it. The faces cross at both, a sagitta apart
     // between them; the ruling is a cut of its own, not the rim misplaced.
     const THETA = 0.03; // the chord from the rim, R·θ = 9e-5, inside the band
-    const ruling = { x: CENTRE.x + RADIUS * Math.cos(THETA), y: CENTRE.y + RADIUS * Math.sin(THETA) };
+    const ruling = { x: CENTER.x + RADIUS * Math.cos(THETA), y: CENTER.y + RADIUS * Math.sin(THETA) };
     /** A box whose face x′ = 0 is the plane through the rim and the ruling at THETA. */
     const tiltedBox = (): HalfEdgeMesh => {
         const m = box(new Vector3(0, -0.01, Z0 + 0.1 * (Z1 - Z0)), new Vector3(0.01, 0.01, Z0 + 0.9 * (Z1 - Z0)));

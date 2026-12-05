@@ -74,7 +74,7 @@ const asked = await canRun(ctx, 'revolve', {
     axis: { from: [0, 0, 0], to: [0, 0, 1] },
     // no `degrees` yet: the user has not typed an angle
 });
-if (!asked.ok) greyOut('Revolve', asked.message); // asked.code: RefusalCode<'revolve'>
+if (!asked.ok) grayOut('Revolve', asked.message); // asked.code: RefusalCode<'revolve'>
 ```
 
 `canRun(ctx, verb, operands)` runs the checks the verb's commit runs

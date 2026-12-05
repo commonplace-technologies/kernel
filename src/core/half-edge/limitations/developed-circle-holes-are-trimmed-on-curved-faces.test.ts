@@ -12,7 +12,7 @@ import { raycastFace } from '../RuledSurface';
 // strip covers the disc region at the same `t`, and the `host-patch` disc
 // was not pickable at all (no branch of its own; its rim is not planar).
 // Now the wall rejects hits inside the ring (analytic, in the development:
-// `|D(u, v) − D(centre)| < r`) and the disc accepts exactly those.
+// `|D(u, v) − D(center)| < r`) and the disc accepts exactly those.
 describe('regression: developed-circle holes are trimmed on curved faces', () => {
     beforeAll(async () => { await loadHostPatchImpl(); });
 

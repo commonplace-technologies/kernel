@@ -202,7 +202,7 @@ function wallSurfaceOf(railHost: Face): WallSurface | null {
 }
 
 /** The center's `u`, canonical `[0, 1)` on a closed band. */
-function canonicalCentreU(ws: WallSurface, u: number): number {
+function canonicalCenterU(ws: WallSurface, u: number): number {
     if (ws.kind === 'developed-arc') return canonicalU(ws.hd.development, u);
     if (!ws.closed) return u;
     const w = u - Math.floor(u);
@@ -241,7 +241,7 @@ function crossingPrecheck(
     if (!(radius > relativeCoincidenceTolerance(ws.scale)) || !Number.isFinite(radius)) {
         return refused(new DevelopedTrimRejection('invalid-radius', 'The radius must be a positive length.'));
     }
-    const c: [number, number] = [canonicalCentreU(ws, center[0]), center[1]];
+    const c: [number, number] = [canonicalCenterU(ws, center[0]), center[1]];
     const ring = ringOf(w.railHost, ws, c, radius, 0);
     let wide = false;
     if (ws.kind === 'geodesic-circle') {
@@ -347,7 +347,7 @@ function build(
     let railHost = w.railHost;
     let ws = wallSurfaceOf(railHost);
     if (!ws) throw new DevelopedTrimRejection('crosses-edge', 'The circle could not be placed on this wall.');
-    let c: [number, number] = [canonicalCentreU(ws, center[0]), center[1]];
+    let c: [number, number] = [canonicalCenterU(ws, center[0]), center[1]];
 
     // 1. The seam pillar, off the circle (and everything else drawn here).
     let seam: SeamRelocationOutcome | null = null;
@@ -360,7 +360,7 @@ function build(
             railHost = railHostOf(mesh.faces.get(wall.id)) ?? railHost;
             ws = wallSurfaceOf(railHost);
             if (!ws) throw new DevelopedTrimRejection('crosses-edge', 'The wall could not be read after its seam moved.');
-            c = [canonicalCentreU(ws, c[0] - seam.deltaU), c[1]];
+            c = [canonicalCenterU(ws, c[0] - seam.deltaU), c[1]];
         }
     }
     const tol = Math.max(activeWeldTolerance(), relativeCoincidenceTolerance(ws.scale));
@@ -383,7 +383,7 @@ function build(
     }
     const plans: WallPlan[] = [first];
     for (let i = 0; i < plans.length && plans.length < MAX_WALLS; i++) {
-        for (const next of neighbourWalls(mesh, plans[i], tol)) {
+        for (const next of neighborWalls(mesh, plans[i], tol)) {
             if (!plans.some((p) => p.wall === next.wall)) plans.push(next);
         }
     }
@@ -664,7 +664,7 @@ function buildWrap(
     let railHost = w.railHost;
     let ws = wallSurfaceOf(railHost);
     if (!ws) throw wrapsBand('it could not be placed on the wall');
-    let c: [number, number] = [canonicalCentreU(ws, center[0]), center[1]];
+    let c: [number, number] = [canonicalCenterU(ws, center[0]), center[1]];
     // 1. The pillar to the ruling through the center.
     const seam = relocateClosedBandSeam(mesh, wall, { to: c[0] });
     if (seam.status === 'refused') throw wrapsBand('the wall\'s seam could not be moved out of its way');
@@ -672,7 +672,7 @@ function buildWrap(
         railHost = railHostOf(mesh.faces.get(wall.id)) ?? railHost;
         ws = wallSurfaceOf(railHost);
         if (!ws) throw wrapsBand('the wall could not be read after its seam moved');
-        c = [canonicalCentreU(ws, c[0] - seam.deltaU), c[1]];
+        c = [canonicalCenterU(ws, c[0] - seam.deltaU), c[1]];
     }
     const tol = Math.max(activeWeldTolerance(), relativeCoincidenceTolerance(ws.scale));
     const ring = ringOf(railHost, ws, c, radius, startAngle);
@@ -905,7 +905,7 @@ function curvesOf(plan: WallPlan): ImprintCurve[] {
  * in its own descriptor. Closed-form walls only (a torsal development is
  * not read past its own domain).
  */
-function neighbourWalls(mesh: HalfEdgeMesh, plan: WallPlan, tol: number): WallPlan[] {
+function neighborWalls(mesh: HalfEdgeMesh, plan: WallPlan, tol: number): WallPlan[] {
     // (A wall that does not unroll is not read past its own domain.)
     if (plan.intervals === 'whole' || plan.ws.kind !== 'developed-arc' || plan.ws.hd.development.class === 'torsal') return [];
     const from = plan.ws.hd;

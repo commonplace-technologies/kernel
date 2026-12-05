@@ -22,7 +22,7 @@ import {
     grainTractability,
     rationalizeGrain,
 } from './RationalizeGrain';
-import { evaluateBinaryEnergy, solveBinaryLabelling, type BinaryEnergy } from '../math/BinaryLabelling';
+import { evaluateBinaryEnergy, solveBinaryLabeling, type BinaryEnergy } from '../math/BinaryLabeling';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { MeshHistory } from '../commands/MeshHistory';
 import { StateChangeCommand } from '../commands/MeshCommands';
@@ -58,7 +58,7 @@ describe('grain energy — tractability and optimality on curved quad meshes', (
             const n = soup.quads.length / 4;
             const report = grainTractability(grainFramesFromQuads(soup.positions, soup.quads, soup.railPair));
             expect(report.balanced).toBe(true);
-            const result = solveBinaryLabelling(energy);
+            const result = solveBinaryLabeling(energy);
             expect(result.method).toBe('min-cut');
             expect(result.energy).toBeCloseTo(bruteForce(energy), 9);
             expect(evaluateBinaryEnergy(energy, new Uint8Array(n))).toBeGreaterThan(result.energy);
@@ -69,7 +69,7 @@ describe('grain energy — tractability and optimality on curved quad meshes', (
         for (const soup of [quadSphere(1), quadSphere(2)]) {
             const energy = soupEnergy(soup);
             expect(grainTractability(grainFramesFromQuads(soup.positions, soup.quads, soup.railPair)).balanced).toBe(false);
-            const result = solveBinaryLabelling(energy);
+            const result = solveBinaryLabeling(energy);
             expect(result.method).not.toBe('min-cut');
             // The same misalignment; the block moves may keep a few more
             // flips than the fewest that reach it (the tie-break penalty).
@@ -84,7 +84,7 @@ describe('grain energy — tractability and optimality on curved quad meshes', (
     it('a 10k-quad torus comes back with its grain continuous everywhere', () => {
         const soup = torusGrid(125, 80);
         const energy = soupEnergy(soup);
-        const result = solveBinaryLabelling(energy);
+        const result = solveBinaryLabeling(energy);
         expect(result.method).toBe('min-cut');
         expect(result.optimal).toBe(true);
         // 20 000 shared edges, under a degree of misalignment in all.

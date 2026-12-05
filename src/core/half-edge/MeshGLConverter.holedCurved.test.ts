@@ -142,12 +142,12 @@ describe('MeshGLConverter — holed curved ruled faces', () => {
         // triangle on it. (Pre-fix the band emitted the same triangles
         // either way; a count delta is no longer a signal, since the
         // per-column trim emits far fewer triangles than the full grid.)
-        const centre = onCyl(Math.PI / 2, 4);
+        const center = onCyl(Math.PI / 2, 4);
         const plain = halfEdgeToMeshGL(digonCylinder().mesh, 0);
-        expect(soupTouches(plain, centre, CHORD_5MM)).toBe(true);
+        expect(soupTouches(plain, center, CHORD_5MM)).toBe(true);
         const { mesh, band } = digonCylinder();
         drawWindow(mesh, band);
-        expect(soupTouches(halfEdgeToMeshGL(mesh, 0), centre, 0.1)).toBe(false);
+        expect(soupTouches(halfEdgeToMeshGL(mesh, 0), center, 0.1)).toBe(false);
     });
 
     it('the compose soup trims the band column by column', () => {

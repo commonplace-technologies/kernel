@@ -236,8 +236,8 @@ describe('shellsHaveAnyOverlap', () => {
  * A cylinder raised from a circle: one wall, two caps, TWO vertices, both
  * on the seam. `axis` need not be vertical.
  */
-function addCylinder(m: HalfEdgeMesh, centre: Vector3, radius: number, height: number, axis = new Vector3(0, 0, 1)): void {
-    const { face: disk } = m.makeCircleEdge(centre, radius, axis.clone().normalize());
+function addCylinder(m: HalfEdgeMesh, center: Vector3, radius: number, height: number, axis = new Vector3(0, 0, 1)): void {
+    const { face: disk } = m.makeCircleEdge(center, radius, axis.clone().normalize());
     const baseOuterTwin = disk.outerLoop!.twin!;
     m.extrudeFace(disk, height, {});
     closeBottomFromNullFaceLoop(m, baseOuterTwin);

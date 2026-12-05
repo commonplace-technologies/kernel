@@ -211,10 +211,10 @@ export function replayIntoMesh(
     // A half-edge left as it was whose ring follows its twin's loop
     // (`rotationNext === twin.next`, saved as an absent key): its twin is
     // about to change, and the ring must follow it again.
-    const derivedNeighbours: HalfEdge[] = [];
-    const noteNeighbour = (h: HalfEdge | null): void => {
+    const derivedNeighbors: HalfEdge[] = [];
+    const noteNeighbor = (h: HalfEdge | null): void => {
         if (!h || halfEdgeChanges?.set.has(h.id) || halfEdgeChanges?.removed.has(h.id)) return;
-        if (h.rotationNext === (h.twin ? h.twin.next : null)) derivedNeighbours.push(h);
+        if (h.rotationNext === (h.twin ? h.twin.next : null)) derivedNeighbors.push(h);
     };
 
     // 1. Removals.
@@ -223,7 +223,7 @@ export function replayIntoMesh(
         const h = mesh.halfEdges.get(id);
         if (!h) throw new Error(`replay: half-edge ${id} is not in the mesh`);
         if (h.face) staleFaces.add(h.face);
-        noteNeighbour(h.twin);
+        noteNeighbor(h.twin);
         mesh.halfEdges.delete(id);
         index.remove(id);
     }
@@ -294,7 +294,7 @@ export function replayIntoMesh(
         let h = mesh.halfEdges.get(id);
         if (h) {
             if (h.face) staleFaces.add(h.face);
-            noteNeighbour(h.twin);
+            noteNeighbor(h.twin);
         } else {
             // Put back as itself; every link is rewritten from its record below.
             h = revive?.halfEdges?.get(id);
@@ -325,7 +325,7 @@ export function replayIntoMesh(
     // The rings the threaded loops give (as the load derives them), for
     // the records that leave `rotationNext` out and for the neighbors
     // noted above whose twin changed.
-    for (const h of derivedNeighbours) {
+    for (const h of derivedNeighbors) {
         if (mesh.halfEdges.get(h.id) === h && h.twin && mesh.halfEdges.get(h.twin.id) === h.twin) deriveRing.push(h);
     }
     // As the load leaves a fresh half-edge (`writeVertexRingFromThreading`

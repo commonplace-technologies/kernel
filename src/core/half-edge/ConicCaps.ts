@@ -37,7 +37,7 @@ export interface ConicCap {
     m00: number; m01: number; m10: number; m11: number;
     ax: number; ay: number; bx: number; by: number;
     /** Sign of the center's side of the chord (`cross(b − a, 0 − a)`). */
-    centreSide: number;
+    centerSide: number;
     minX: number; maxX: number; minY: number; maxY: number;
 }
 
@@ -94,8 +94,8 @@ export function conicCaps(
         const pa = poly[(i - 1 + poly.length) % poly.length], pb = poly[i];
         const [ax, ay] = toUnit(pa[0], pa[1]);
         const [bx, by] = toUnit(pb[0], pb[1]);
-        const centreSide = Math.sign((bx - ax) * -ay - (by - ay) * -ax);
-        if (centreSide === 0) continue;
+        const centerSide = Math.sign((bx - ax) * -ay - (by - ay) * -ax);
+        if (centerSide === 0) continue;
         // The cap lies within the box of the chord's ends and the arc's midpoint, padded by the sag.
         const ml = Math.hypot(ax + bx, ay + by);
         if (!(ml > 0)) continue;
@@ -103,7 +103,7 @@ export function conicCaps(
         const mx = cx + u0 * mux + v0 * muy, my = cy + u1 * mux + v1 * muy;
         const sag = Math.hypot(mx - (pa[0] + pb[0]) / 2, my - (pa[1] + pb[1]) / 2);
         caps.push({
-            cx, cy, m00, m01, m10, m11, ax, ay, bx, by, centreSide,
+            cx, cy, m00, m01, m10, m11, ax, ay, bx, by, centerSide,
             minX: Math.min(pa[0], pb[0], mx) - sag, maxX: Math.max(pa[0], pb[0], mx) + sag,
             minY: Math.min(pa[1], pb[1], my) - sag, maxY: Math.max(pa[1], pb[1], my) + sag,
         });
@@ -127,7 +127,7 @@ export function inOddCaps(px: number, py: number, caps: readonly ConicCap[]): bo
         const qx = cap.m00 * dx + cap.m01 * dy, qy = cap.m10 * dx + cap.m11 * dy;
         if (qx * qx + qy * qy >= 1) continue;
         const side = (cap.bx - cap.ax) * (qy - cap.ay) - (cap.by - cap.ay) * (qx - cap.ax);
-        if (side * cap.centreSide < 0) odd = !odd;
+        if (side * cap.centerSide < 0) odd = !odd;
     }
     return odd;
 }

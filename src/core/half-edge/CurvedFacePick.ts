@@ -20,7 +20,7 @@
  *  2. **Hole trimming in `(u, v)`.** A hit inside any inner loop is not a
  *     hit on the face. A full developed-arc ring (a decal, one self-loop
  *     edge) is tested analytically in the host's development:
- *     `|D(u, v) − D(centre)| < r`, O(1). Any other loop (a polygonal
+ *     `|D(u, v) − D(center)| < r`, O(1). Any other loop (a polygonal
  *     window drawn with lines, a Phase 4 `uv-line` pane) is read into a
  *     `(u, v)` polygon — its boundary polyline, each sample inverted
  *     through `projectPointToRuledUV` — and tested even-odd. A straight

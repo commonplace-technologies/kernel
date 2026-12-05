@@ -310,10 +310,10 @@ function drawPage(
         const map = (p: Point2) => toPage(p, at);
         const drawnFolds = new Set<string>();
         for (const piece of island.pieces) {
-            const colour = options.colors ?? true ? faceColour(mesh, piece.faceId) : null;
+            const color = options.colors ?? true ? faceColor(mesh, piece.faceId) : null;
             const rings = piece.loops.map((ring) => ring.map(map));
             if (rings.length) regions.push({ faceId: piece.faceId, part: numbering.parts[at.part], rings });
-            if (colour && rings.length) fills.push({ faceId: piece.faceId, rings, color: colour });
+            if (color && rings.length) fills.push({ faceId: piece.faceId, rings, color: color });
             if (piece.edges.length === 0) {
                 for (const ring of piece.loops) lines.push({ layer: 'cut', points: [...ring, ring[0]].map(map) });
             }
@@ -386,7 +386,7 @@ function drawPage(
  * `rgba()`: the forms the app writes. The kernel takes no color class
  * from three (only its math types), so it reads them itself.
  */
-function faceColour(mesh: HalfEdgeMesh, faceId: string): string | null {
+function faceColor(mesh: HalfEdgeMesh, faceId: string): string | null {
     const raw: unknown = mesh.faces.get(faceId)?.color;
     // A loaded document may carry anything here.
     if (typeof raw !== 'string' || raw.length > 64) return null;
@@ -526,12 +526,12 @@ function partLabel(pieces: readonly PatternPiece[], at: PartPlacement, n: number
         const c = p[0] * q[1] - q[0] * p[1];
         cx += (p[0] + q[0]) * c; cy += (p[1] + q[1]) * c; a2 += c;
     }
-    let centre: Point2 = a2 !== 0 ? [cx / (3 * a2), cy / (3 * a2)] : ring[0];
-    if (!inLoops(best.loops, centre)) centre = ring.reduce<Point2>((m, p) => [m[0] + p[0] / ring.length, m[1] + p[1] / ring.length], [0, 0]);
+    let center: Point2 = a2 !== 0 ? [cx / (3 * a2), cy / (3 * a2)] : ring[0];
+    if (!inLoops(best.loops, center)) center = ring.reduce<Point2>((m, p) => [m[0] + p[0] / ring.length, m[1] + p[1] / ring.length], [0, 0]);
     const sideMm = Math.sqrt(bestArea) * at.mmPerUnit;
     const size = Math.min(PART_MM, sideMm / 4);
     if (!(size >= MIN_TEXT_MM)) return null;
-    return { kind: 'part', text: String(n), at: toPage(centre, at), size, angle: 0 };
+    return { kind: 'part', text: String(n), at: toPage(center, at), size, angle: 0 };
 }
 
 function ringArea(ring: readonly Point2[]): number {

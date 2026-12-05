@@ -7,7 +7,7 @@ import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 
 /** Each face across an edge of `face`'s loops. */
-function neighbours(face: Face, bound: number): Face[] {
+function neighbors(face: Face, bound: number): Face[] {
     const out: Face[] = [];
     for (const root of [face.outerLoop, ...face.innerLoops]) {
         let h: HalfEdge | null = root;
@@ -29,7 +29,7 @@ function reaches(mesh: HalfEdgeMesh, face: Face, targets: ReadonlySet<Face>): bo
     while (queue.length > 0) {
         const f = queue.pop()!;
         if (targets.has(f)) return true;
-        for (const g of neighbours(f, bound)) {
+        for (const g of neighbors(f, bound)) {
             if (!seen.has(g)) {
                 seen.add(g);
                 queue.push(g);

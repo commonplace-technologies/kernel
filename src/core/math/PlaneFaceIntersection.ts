@@ -860,8 +860,8 @@ function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number
             for (const e of [bottom, right, top, left]) if (e) edges.push(e);
             if (edges.length === 2) link(edges[0], edges[1]);
             else if (edges.length === 4) {
-                const centre = f((uAt(i) + uAt(i + 1)) / 2, (vAt(j) + vAt(j + 1)) / 2) > 0;
-                if (centre === c0) { link(bottom!, right!); link(top!, left!); } else { link(left!, bottom!); link(right!, top!); }
+                const center = f((uAt(i) + uAt(i + 1)) / 2, (vAt(j) + vAt(j + 1)) / 2) > 0;
+                if (center === c0) { link(bottom!, right!); link(top!, left!); } else { link(left!, bottom!); link(right!, top!); }
             }
         }
     }

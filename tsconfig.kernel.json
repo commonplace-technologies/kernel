@@ -112,7 +112,7 @@
     "src/core/hostEnvironment.ts",
     "src/core/kernel.ts",
     "src/core/lineage.ts",
-    "src/core/memoiseImport.ts",
+    "src/core/memoizeImport.ts",
     "src/core/memory/CacheBudget.ts",
     "src/core/scene/IntersectionOverlay.ts",
     "src/core/scene/LiveCurvedRefit.ts",

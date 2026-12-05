@@ -45,7 +45,7 @@ const opts = { projectName: 'Test', author: '', timestamp: T0 };
 interface OracleExpect {
     volume?: number; area?: number; solids: number; sheets?: number; points?: Vector3[];
     /** sRGB colors, 0 to 1, that some face must carry. */
-    colours?: number[][];
+    colors?: number[][];
     /** Assembly components (placed occurrences) in the tree. */
     components?: number;
     /** Faces of each kind of surface as OCCT reads them (`cylinder`, `cone`, `plane`, `bspline`). */
@@ -642,6 +642,6 @@ describe('Phase 3: assemblies, units and colors', () => {
         expect(r.text).toContain(`COLOUR_RGB('',1.,0.,0.)`);
         expect(r.text).toContain(`COLOUR_RGB('',0.,${stepReal(128 / 255)},1.)`);
         expect(file.ofType('MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION').length).toBe(1);
-        corpus('colours', r, { solids: 1, volume: 6, colours: [[1, 0, 0], [0, 128 / 255, 1]] });
+        corpus('colors', r, { solids: 1, volume: 6, colors: [[1, 0, 0], [0, 128 / 255, 1]] });
     });
 });

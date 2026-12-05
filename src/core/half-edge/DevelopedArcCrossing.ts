@@ -3,7 +3,7 @@
  * host's development.
  *
  * A `developed-arc` trim IS a circle in its host's isometric development
- * `D` (ADR-026 §4c.3): its points are `D(centre) + r·(cos φ·ê₁ + sin φ·ê₂)`
+ * `D` (ADR-026 §4c.3): its points are `D(center) + r·(cos φ·ê₁ + sin φ·ê₂)`
  * mapped back through `D⁻¹`. Two of them on one host (at one offset) are
  * therefore two circles in one plane, and they meet where those circles
  * meet: a quadratic, with no sampling. The development is an isometry, so
@@ -176,7 +176,7 @@ export function crossDevelopedArcWithPath(
             // A tangent contact: |g| dips to within `tol` between samples
             // without changing sign.
             if (i > 0 && Math.abs(g0) <= Math.abs(gs[i - 1]) && Math.abs(g0) <= Math.abs(g1) && (g0 < 0) === (g1 < 0) && (g0 < 0) === (gs[i - 1] < 0)) {
-                const m = minimiseAbs((s) => { const p = pointAt(s, pts[i].u); return p ? Math.abs(g(p)) : Infinity; }, ss[i - 1], ss[i + 1]);
+                const m = minimizeAbs((s) => { const p = pointAt(s, pts[i].u); return p ? Math.abs(g(p)) : Infinity; }, ss[i - 1], ss[i + 1]);
                 if (m.value <= tol) add(m.s, pts[i].u, true);
             }
         }
@@ -223,7 +223,7 @@ function solveRoot(f: (s: number) => number, a: number, b: number, fa: number, f
 }
 
 /** The minimum of a unimodal `f` on `[a, b]` (golden section). */
-function minimiseAbs(f: (s: number) => number, a: number, b: number): { s: number; value: number } {
+function minimizeAbs(f: (s: number) => number, a: number, b: number): { s: number; value: number } {
     const phi = (Math.sqrt(5) - 1) / 2;
     let lo = a, hi = b;
     for (let k = 0; k < 80; k++) {

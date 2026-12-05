@@ -374,7 +374,7 @@ export interface ImportIR {
 }
 
 /** @internal */
-export const METRES_PER_UNIT: Record<ImportLengthUnit, number> = {
+export const METERS_PER_UNIT: Record<ImportLengthUnit, number> = {
     mm: 0.001,
     cm: 0.01,
     m: 1,

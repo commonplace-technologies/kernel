@@ -185,7 +185,7 @@ const hit = q.pickFace([0.5, 0.5, 10], [0, 0, -1]);
 check(hit !== null && Math.abs(hit.point[2] - 2) < 1e-9, 'pickFace missed the top of the box');
 const topRecord = q.face(hit.faceId);
 check(topRecord !== null && topRecord.flat && Math.abs((topRecord.area ?? NaN) - 4) < 1e-9, 'the picked face reads wrong');
-check(q.neighborsOfFace(hit.faceId)?.length === 4, 'the top face does not have four neighbours');
+check(q.neighborsOfFace(hit.faceId)?.length === 4, 'the top face does not have four neighbors');
 check(q.pickEdge([1, -0.01, 10], [0, 0, -1], 0.05) !== null, 'pickEdge found no edge');
 
 // Save and load (docs/kernel/SAVE_AND_LOAD.md): ids survive, a newer format is refused.

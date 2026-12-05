@@ -203,12 +203,12 @@ export function chartPartials(host: Face, u: number, v: number, h = 1 / (1 << 20
  * @internal
  */
 export function discreteGeodesicDistance(host: Face, a: readonly [number, number], b: readonly [number, number], M = 48): number {
-    const L1 = minimisedLength(host, a, b, M);
-    const L2 = minimisedLength(host, a, b, 2 * M);
+    const L1 = minimizedLength(host, a, b, M);
+    const L2 = minimizedLength(host, a, b, 2 * M);
     return (4 * L2 - L1) / 3;
 }
 
-function minimisedLength(host: Face, a: readonly [number, number], b: readonly [number, number], M: number): number {
+function minimizedLength(host: Face, a: readonly [number, number], b: readonly [number, number], M: number): number {
     const xs: Array<[number, number]> = [];
     for (let i = 0; i <= M; i++) xs.push([a[0] + ((b[0] - a[0]) * i) / M, a[1] + ((b[1] - a[1]) * i) / M]);
     const S = xs.map(([u, v]) => chartPoint(host, u, v));

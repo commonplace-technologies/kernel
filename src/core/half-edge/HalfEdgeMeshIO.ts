@@ -410,13 +410,13 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
     }
 
     // ADR-058 Path Y labels of an older document (read by 5c).
-    const labelled = new Set<HalfEdge>();
+    const labeled = new Set<HalfEdge>();
     for (const eData of data.halfEdges) {
         if (typeof eData.innerLoopMembership !== 'number') continue;
         const e = mesh.halfEdges.get(eData.id);
-        if (e) labelled.add(e);
+        if (e) labeled.add(e);
     }
-    settleLoadedMesh(mesh, labelled);
+    settleLoadedMesh(mesh, labeled);
     readMeshRecords(mesh, data);
     // Curve sense: a whole conic saved without its sense derives it once, here.
     storeMissingSenses(mesh.halfEdges.values());
@@ -499,12 +499,12 @@ export function shareEdgeCurves(mesh: HalfEdgeMesh, storesRadialRing: boolean): 
 /**
  * The steps of a load after every entity is made and linked (5a–6 of
  * {@link meshFromJSON}): the ADR-109 wire and slit migrations, the trim
- * hosts, the grid-surface twins and the spatial index. `labelled` holds
+ * hosts, the grid-surface twins and the spatial index. `labeled` holds
  * the half-edges an older document labeled with ADR-058 Path Y. Shared
  * with {@link cloneMesh}, so a copy settles as a load does.
  * @internal
  */
-export function settleLoadedMesh(mesh: HalfEdgeMesh, labelled: ReadonlySet<HalfEdge>): void {
+export function settleLoadedMesh(mesh: HalfEdgeMesh, labeled: ReadonlySet<HalfEdge>): void {
     // 5a. ADR-109 phase 4 — the format migration for free wires. A wire
     //     with no face on either side is detached: in both vertex rings
     //     and in no `.next` chain. A document saved since then records it
@@ -576,7 +576,7 @@ export function settleLoadedMesh(mesh: HalfEdgeMesh, labelled: ReadonlySet<HalfE
                 for (const e of cycle) {
                     const t = e.twin;
                     if (!t || t.face !== f || !on.has(t)) continue;
-                    if (!(flat || labelled.has(e) || labelled.has(t))) continue;
+                    if (!(flat || labeled.has(e) || labeled.has(t))) continue;
                     slits.add(e);
                     slits.add(t);
                     faces.add(f);

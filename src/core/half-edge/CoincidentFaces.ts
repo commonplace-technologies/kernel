@@ -250,7 +250,7 @@ export function checkCoincidentFaces(mesh: HalfEdgeMesh, opts?: { flatOverlap?: 
             for (let b = a + 1; b < faces.length; b++) {
                 if (stacked(faces[a], faces[b])) continue;
                 if (!sameBoundary(mesh, faces[a], faces[b], index, cluster.find, base)) continue;
-                origin ??= meshCentre(verts);
+                origin ??= meshCenter(verts);
                 const why = sameRegion(mesh, faces[a], faces[b], origin, scale);
                 if (!why) continue;
                 errors.push(`Faces ${faces[a].id} and ${faces[b].id}: [rule36] coincident in one shell (${why})`);
@@ -715,7 +715,7 @@ function coplanarCandidates(
 const DIRECTION_CELL = COPLANAR_DIRECTION_CELL;
 
 /** The center of the vertices' box: the moments' origin. */
-function meshCentre(verts: readonly Vertex[]): Vector3 {
+function meshCenter(verts: readonly Vertex[]): Vector3 {
     const lo = verts[0].position.clone(), hi = verts[0].position.clone();
     for (const v of verts) { lo.min(v.position); hi.max(v.position); }
     return lo.add(hi).multiplyScalar(0.5);

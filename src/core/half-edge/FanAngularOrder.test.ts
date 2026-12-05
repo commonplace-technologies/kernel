@@ -30,12 +30,12 @@ function sameCycle(ring: number[], order: number[]): boolean {
     return rots(order).includes(r) || rots([...order].reverse()).includes(r);
 }
 
-function fan(centre: Vector3, dirs: ReadonlyArray<readonly [number, number]>, insertion: number[]): number[] {
+function fan(center: Vector3, dirs: ReadonlyArray<readonly [number, number]>, insertion: number[]): number[] {
     const mesh = new HalfEdgeMesh();
-    const c: Vertex = mesh.addVertex(centre.clone());
+    const c: Vertex = mesh.addVertex(center.clone());
     const index = new Map<HalfEdge, number>();
     for (const i of insertion) {
-        const { edge } = mesh.makeEdgeVertex(c, new Vector3(centre.x + dirs[i][0], centre.y + dirs[i][1], centre.z));
+        const { edge } = mesh.makeEdgeVertex(c, new Vector3(center.x + dirs[i][0], center.y + dirs[i][1], center.z));
         index.set(edge, i);
     }
     return collectVertexRing(c, 1000, 'test').map((h) => {

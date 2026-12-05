@@ -31,7 +31,7 @@ export interface BumpedCylinder {
     cap: Face;
     wall: Face;
     /** The disc's center on the wall, and its radius and offset. */
-    centre: Vector3;
+    center: Vector3;
     r: number;
     d: number;
     R: number;
@@ -60,12 +60,12 @@ export function bumpedCylinder(k: number, sign: 1 | -1): BumpedCylinder {
     const f = BUMP_FRAMES[k];
     const w = cylinderWall(f.name, f.R, f.H, f.center, f.axis);
     const host: Host = { ...w, center: f.center.clone(), axis: f.axis.clone().normalize(), rAt: () => f.R, slope: 0, outward: true };
-    const centre = surfaceAt(host.host, f.uv[0], f.uv[1]);
+    const center = surfaceAt(host.host, f.uv[0], f.uv[1]);
     const { disc } = imprint(host, f.uv, f.r);
     const d = sign * f.d;
     const { cap, wall } = bump(host.mesh, disc, d);
-    const zc = meridian(host, centre).h + f.r / 3;
-    return { host, mesh: host.mesh, cap, wall, centre, r: f.r, d, R: f.R, H: f.H, zc };
+    const zc = meridian(host, center).h + f.r / 3;
+    return { host, mesh: host.mesh, cap, wall, center, r: f.r, d, R: f.R, H: f.H, zc };
 }
 
 /** A box in the cylinder's own frame (`x, y` across the axis, `z` along it from the base center).
@@ -106,7 +106,7 @@ export function slabBelow(c: BumpedCylinder): HalfEdgeMesh {
  * @internal
  */
 export function volumeBelow(c: BumpedCylinder): number {
-    const delta = c.zc - meridian(c.host, c.centre).h;
+    const delta = c.zc - meridian(c.host, c.center).h;
     const r = c.r;
     const capAbove = r * r * Math.acos(delta / r) - delta * Math.sqrt(r * r - delta * delta);
     const A = Math.PI * r * r - capAbove;
@@ -115,8 +115,8 @@ export function volumeBelow(c: BumpedCylinder): number {
 
 /** Developed distance from the disc's center to the foot of `p` on the wall.
  * @internal */
-export function developedFromCentre(c: BumpedCylinder, p: Vector3): number {
-    return cylinderDevelopedDistance(c.host, c.centre, cylinderFoot(c.host, p));
+export function developedFromCenter(c: BumpedCylinder, p: Vector3): number {
+    return cylinderDevelopedDistance(c.host, c.center, cylinderFoot(c.host, p));
 }
 
 export { signedOffset };

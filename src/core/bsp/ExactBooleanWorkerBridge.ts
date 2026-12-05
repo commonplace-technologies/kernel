@@ -59,7 +59,7 @@ export interface ExactBooleanWorkerLike {
  */
 export type ExactBooleanOutcome =
     | (ExactBooleanJobResult & { where: 'worker' | 'main'; ms: number })
-    | { kind: 'cancelled' }
+    | { kind: 'canceled' }
     | { kind: 'timeout' }
     | { kind: 'failed'; reason: string };
 
@@ -264,7 +264,7 @@ export function createExactBooleanBridge(opts: ExactBooleanBridgeOptions = {}): 
     function cancel(e: Entry): void {
         if (e.state === 'done') return;
         const wasRunningOnWorker = running === e && e.where === 'worker';
-        finish(e, { kind: 'cancelled' });
+        finish(e, { kind: 'canceled' });
         if (wasRunningOnWorker) stopWorker();
         // An in-process job that has started cannot be stopped; its result
         // is dropped (finish already resolved), and the queue moves on when
@@ -300,7 +300,7 @@ export function createExactBooleanBridge(opts: ExactBooleanBridgeOptions = {}): 
             return queue.length;
         },
         dispose(): void {
-            for (const e of [...queue]) finish(e, { kind: 'cancelled' });
+            for (const e of [...queue]) finish(e, { kind: 'canceled' });
             running = null;
             stopWorker();
         },

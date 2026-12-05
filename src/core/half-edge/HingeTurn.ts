@@ -66,7 +66,7 @@ export class HingeTurnRejection extends Error {
  * sheet), so its turn joins what it is part of?
  * @internal
  */
-export function faceHasNeighbour(mesh: HalfEdgeMesh, face: Face): boolean {
+export function faceHasNeighbor(mesh: HalfEdgeMesh, face: Face): boolean {
     return mesh.getFaceHalfEdges(face, 'outer').some((h) => !!h.twin?.face);
 }
 

@@ -82,7 +82,7 @@ export function computePathNormal(mesh: HalfEdgeMesh, vertices: Vertex[]): Vec3O
     // 5e-7 model-units². A legitimate 1.2·S × 0.8·S watch rectangle crosses
     // that at S ≈ 7.2e-4 — and the caller that matters is `detectFace`'s
     // OUTER-BOUNDARY rejection, which does `newFaceNormal.dot(
-    // computePathNormal(neighbourVertices)) < -0.1`. Handed a tiny
+    // computePathNormal(neighborVertices)) < -0.1`. Handed a tiny
     // UN-normalized vector the dot collapses to ~1e-7, the anti-parallel
     // test silently misses, and `makeFaceEdge`'s companion detection mints a
     // SECOND face on the back of the loop — after which

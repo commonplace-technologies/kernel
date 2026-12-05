@@ -1,6 +1,6 @@
 /**
  * The front of a flat face, as the open-fan sort reads it
- * (`HalfEdgeMesh.labelledFaceFrontNormal`), is taken along its curved edges,
+ * (`HalfEdgeMesh.labeledFaceFrontNormal`), is taken along its curved edges,
  * not their chords.
  *
  * Found by the tool fuzzer (pin `circle-after-vertex-erase-null-label`): a
@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import { densifyLoop, newellNormal } from './ShortCurvedLoop';
-import { labelledFaceFrontNormal } from './FanGeometry';
+import { labeledFaceFrontNormal } from './FanGeometry';
 import { arcFromThreePoints } from '../math/ArcMath';
 import { FRAMES, type Frame } from '../math/CurveSurfaceIntersection.testutil';
 
@@ -40,7 +40,7 @@ function crescent(f: Frame): { mesh: HalfEdgeMesh; face: Face; a: Vertex } {
     return { mesh, face: [...mesh.faces.values()][0], a };
 }
 
-describe.each(FRAMES)('labelledFaceFrontNormal — $name', (f: Frame) => {
+describe.each(FRAMES)('labeledFaceFrontNormal — $name', (f: Frame) => {
     it('a crescent whose corners wind against it: the front is the face\'s own', () => {
         const { mesh, face, a } = crescent(f);
         const faceNormal = newellNormal(densifyLoop(mesh.getFaceHalfEdges(face))).normalize();
@@ -48,7 +48,7 @@ describe.each(FRAMES)('labelledFaceFrontNormal — $name', (f: Frame) => {
         const corners = mesh.getFaceVertices(face).map((v) => v.position);
         expect(newellNormal(corners).normalize().dot(faceNormal)).toBeLessThan(-0.99);
         for (const v of [a, ...mesh.getFaceVertices(face)]) {
-            const front = labelledFaceFrontNormal(mesh, face, v.position);
+            const front = labeledFaceFrontNormal(mesh, face, v.position);
             expect(front).not.toBeNull();
             expect(front!.normal.dot(faceNormal)).toBeGreaterThan(0.999);
         }

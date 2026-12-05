@@ -62,7 +62,7 @@ import {
 } from './SurfaceMoments';
 import { openGridPole } from './TrimmedPatchPole';
 import { onRim, resetRimParams, rimAtFraction, rimCrossing } from './TrimmedPatchRimCrossing';
-import { GRID_UV_SNAP, neighbourLineReach, onNeighbourLine, mergedSample, straightenIsoEdges } from './IsoEdgeStraighten';
+import { GRID_UV_SNAP, neighborLineReach, onNeighborLine, mergedSample, straightenIsoEdges } from './IsoEdgeStraighten';
 import { sameTrimValue, trimDeviation, trimEndTolerance, trimUVsOf, usableTrim, usableTrims } from './ParametricTrimEval';
 import { recordBoundaryTrims } from './GridBoundaryTrim';
 import { gridPoles, projectNearPole, vertexDistanceToGrid } from './TrimmedPatchProjection';
@@ -323,7 +323,7 @@ export interface PlacedGridLoops<T> {
 /**
  * A face's loops in the unit domain, from the samples its edges ended up
  * with, each ring point snapped onto a cell line it lies within rounding of.
- * With `neighbourLines`, also {@link onNeighbourLine}: for the Boolean's
+ * With `neighborLines`, also {@link onNeighborLine}: for the Boolean's
  * fill only, whose weld and zip take in a sample the ring then drops; the
  * render soup has neither, and the face across would crack there. A sample
  * `uvOf` places (a crossing this face's own rim split minted) is put where
@@ -340,7 +340,7 @@ export function placeGridLoops<T>(
     uGrid: readonly number[],
     vGrid: readonly number[],
     uvOf?: (s: T) => UvPoint | undefined,
-    neighbourLines = false,
+    neighborLines = false,
     isoWanderRel?: number,
 ): PlacedGridLoops<T> | null {
     const sampleAt = new Map<string, T>();
@@ -364,7 +364,7 @@ export function placeGridLoops<T>(
             starts,
             isoWanderRel,
         );
-        const placedUV = neighbourLines ? onNeighbourLine(straight, uGrid, vGrid) : straight;
+        const placedUV = neighborLines ? onNeighborLine(straight, uGrid, vGrid) : straight;
         const { ring: raw, src } = openGridPole(g, placedUV, flat, uGrid);
         // Points a hair apart (two vertices the Boolean left at one place,
         // a crossing the converter merged with the vertex beside it) are
@@ -451,7 +451,7 @@ function splitGridRimOnce<T>(
     if (flat.length < 2) return out;
     const uv = loopUV(g, loop, per.map((s) => s.map(posOf))).map((p) => snapToGridLines(p, uGrid, vGrid, SNAP));
     const poles = gridPoles(g);
-    const reach = neighbourLineReach(uGrid, vGrid);
+    const reach = neighborLineReach(uGrid, vGrid);
     loop.forEach((he, e) => {
         if (skip(he)) return;
         const s = per[e];

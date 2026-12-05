@@ -492,8 +492,8 @@ describe('ADR-026 §G slice 3 — Offset and hosted features', () => {
             const trim = dec.discEdge.curve;
             if (!isSurfaceTrim(trim) || trim.uvCurve.type !== 'developed-arc') throw new Error('not a decal ring');
             const rails = (f.wall.surface as TrimmedRailFaceSurface).rails;
-            const centre = railPairPoint(rails, trim.uvCurve.center[0], trim.uvCurve.center[1]);
-            expect(centre.distanceTo(dec.c.clone().addScaledVector(n0, d))).toBeLessThan(1e-9 * scale);
+            const center = railPairPoint(rails, trim.uvCurve.center[0], trim.uvCurve.center[1]);
+            expect(center.distanceTo(dec.c.clone().addScaledVector(n0, d))).toBeLessThan(1e-9 * scale);
             const area = computeFaceSurfaceArea(f.mesh, dec.disc);
             expect(Math.abs(area - Math.PI * dec.r ** 2) / area).toBeLessThan(2e-3);
         }, T);
