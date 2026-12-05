@@ -103,7 +103,6 @@
     "wallRunsIntoNeighbour"
   ],
   "prose": {
-    "REFERENCES.md": 1,
     "src/core/analysis/PaperOutput.ts": 2
   }
 }

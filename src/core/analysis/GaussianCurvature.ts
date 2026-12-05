@@ -13,7 +13,8 @@
  *    K_v = 2π − Σ(face angles at v). Works for any vertex topology.
  *
  * 2. **Analytic ruled-surface K** via the two-rail parameterization
- *    (Shelden eq. VI.4): for σ(u,v) = (1−v)·A(u) + v·B(u), the
+ *    (Shelden eq. VI.4, read in the two-rail form of eq. VI.10): for
+ *    σ(u,v) = (1−v)·A(u) + v·B(u), the
  *    Gaussian curvature reduces to K = −(σ_uv · N)² / (eg − f²).
  *    Since σ_vv = 0 for all ruled surfaces, the second fundamental
  *    form coefficient n = 0, simplifying the expression.

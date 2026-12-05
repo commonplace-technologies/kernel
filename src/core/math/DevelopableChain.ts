@@ -2,9 +2,11 @@
  * ADR-031 §6 — the chain decomposition of a rail pair (ruling,
  * 2026-10-17: "Chain of faces").
  *
- * Shelden's chain decomposition theorem (Ch VI.B, Fig. VI-17): a
- * developable surface is a finite chain of plane, cylinder, cone and
- * tangent-developable pieces, glued along shared rulings. The Developable
+ * The classical decomposition that Shelden states (Ch VI.B, p. 178,
+ * after Kreyszig; Figs. VI-17 and VI-18): a developable surface can be
+ * cut into plane, cylinder, cone and tangent-developable pieces. This
+ * module looks for a finite chain of such pieces, glued along shared
+ * rulings. The Developable
  * Brush draws two cubic rails `A(u)`, `B(w)`; this module finds the chain
  * of developable pieces that spans them, when there is one, each piece
  * EXACT on a face kind the kernel already has. There is no chain face

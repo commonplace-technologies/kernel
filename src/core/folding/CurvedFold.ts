@@ -3,7 +3,7 @@
  * reflection. Pure math on a sheet's own 2D coordinates: no mesh. The
  * Fold verb (slice C2) turns a plan into faces.
  *
- * ## The construction (Mitani 2012; Fuchs–Tabachnikov 2007)
+ * ## The construction (Mitani and Igarashi 2011; Fuchs and Tabachnikov 2007)
  *
  * Bend the sheet into a developable surface `S`, cut `S` with a plane Π,
  * and reflect the part beyond Π across it. Reflection is an isometry, so

@@ -53,8 +53,8 @@ It is two packages, and a server that lets an AI agent use them:
 
 ## Status
 
-Pre-release. Everything in 0.1 is experimental: names and signatures can
-change between releases. On npm as
+Released as 0.1, and experimental: names and signatures can change
+between releases. On npm as
 [`@commonplace-technologies/kernel`](https://www.npmjs.com/package/@commonplace-technologies/kernel)
 and
 [`@commonplace-technologies/kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step).

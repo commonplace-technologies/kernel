@@ -383,8 +383,8 @@ export function splitBezierAtParameter(
 /**
  * Tolerance for the Lang–Röschel ladder check, expressed as a
  * dimensionless ratio of `|tripleProduct| / (|e_j|·|d_j|·|d_{j+1}|)`.
- * Value chosen per Shelden's recommendation for double
- * precision (`~1e-6`).
+ * The value (`~1e-6`) is the kernel's choice for double precision;
+ * Shelden's thesis gives no tolerance.
  *
  * @see plan 202 §5
  * @internal
@@ -394,8 +394,7 @@ export const LANG_ROSCHEL_TOLERANCE = LANG_ROSCHEL_LADDER_RATIO;
 /**
  * Minimum allowed ruling magnitude `|d_j|` in world units. Below
  * this the patch degenerates to a curve and the ladder triple
- * product collapses vacuously. Tracks the Shelden
- * "near-zero rulings" guard.
+ * product collapses vacuously.
  *
  * Sourced from `TOLERANCES.minRulingMagnitude` (single source of truth
  * per ADR-041); same numeric value (`1e-9`) preserved across the
@@ -529,6 +528,7 @@ function getCubicBezierControlsAndWeights(curve: EdgeCurve): {
  *
  * @see ADR-009 §4
  * @see plan 202 §1
+ *   (Shelden eqs. VI.13–VI.15, the (1, 2) case)
  * @internal
  */
 export function isLangRoschelDevelopable(

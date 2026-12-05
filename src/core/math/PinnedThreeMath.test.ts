@@ -68,9 +68,16 @@ function run(): Run {
     return { pinned, three };
 }
 
-/** FNV-1a over the bits of every number, in order. */
+/**
+ * FNV-1a over the bits of every number, in order. A NaN is hashed as the
+ * one quiet NaN: which sign bit an engine gives a NaN it makes (a 0/0 in
+ * optimized code, or in the interpreter) is not the answer's.
+ */
 function digest(xs: readonly number[]): string {
     const words = new Uint32Array(new Float64Array(xs).buffer);
+    for (let i = 0; i < xs.length; i++) {
+        if (Number.isNaN(xs[i])) { words[2 * i] = 0; words[2 * i + 1] = 0x7ff80000; }
+    }
     let h = 2166136261;
     for (const w of words) h = Math.imul(h ^ w, 16777619) >>> 0;
     return h.toString(16);

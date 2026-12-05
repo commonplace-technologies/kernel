@@ -936,7 +936,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     //      don't, but mid-edit topology bugs or post-construction
     //      mutations could break this — that's exactly what this
     //      check catches. For rational rails, the ladder check also
-    //      enforces weight-proportionality (Shelden VI.15).
+    //      enforces weight-proportionality (after Shelden, p. 184).
     for (const [faceId, face] of mesh.faces) {
         if (!isDevelopableBezier(face.surface)) continue;
         const { railA, railB } = face.surface;

@@ -103,7 +103,7 @@ import { carrySheetsOntoResult, type CarriedSheets } from './SheetImprint';
 import { kernelPart } from '../kernelPart';
 import type * as ExactBooleanModule from './ExactBoolean';
 import { booleanBandFor, booleanChord, bspWeld, withBooleanBand, withOperandWeld, type BooleanBand } from './BooleanScale';
-import { exactPolicyRefusal } from './ExactBooleanPolicy';
+import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
 import { polygonsVolume, volumeOutOfBounds } from './VolumeBounds';
 import { clearRingEntries } from '../half-edge/LinkSplice';
 
@@ -796,7 +796,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         const policy = exactPolicyRefusal(exact.engine.exactRefusal);
         if (policy) return policy;
         const r = bsp(a, b);
-        return r.ok ? { ...r, engine: exact.engine } : r;
+        return r.ok ? { ...r, engine: exact.engine } : exactFallbackRefusal(exact.engine.exactRefusal, r);
     });
 }
 

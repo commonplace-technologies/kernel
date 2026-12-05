@@ -49,7 +49,7 @@ import {
     threadedSuccessor,
 } from './VertexRing';
 import { densifiedLoop, signedLoopArea, vectorArea2, wrapsBand } from './FaceRegionLoop';
-import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { holeSample, mayHoldHole } from './FaceRegionHoles';
 import { wireInWedge } from './WedgeSide';
 import { wireEndsOnOtherSheet } from './SharedLineEnd';
 import { hasRails, makeQuadRuledSurface } from './FaceSurface';
@@ -834,17 +834,8 @@ export function rebuildFaceRegion(
         return a.lengthSq() > 0 ? a.normalize() : null;
     })();
     for (const hi of floating) {
-        // Not the part whose outline is this hole's own ring run the other
-        // way (a ring of wires just closed: the face inside it and the hole
-        // it leaves share every edge, and the hole's corners are on that
-        // outline, so a point test cannot tell them apart).
-        // An outline that shares only some edges with the hole (a chord
-        // that divided an opening, then became a side of a new face drawn
-        // over part of it) can hold it, and is tested like any other.
-        const candidates = parts.filter((p) => {
-            const outline = new Set(info[p.outline].loop);
-            return !info[hi].loop.every((h) => h.twin !== null && outline.has(h.twin));
-        });
+        // (`FaceRegionHoles.ts`: which outlines may hold it, and where.)
+        const candidates = parts.filter((p) => mayHoldHole(info[p.outline].loop, info[hi].loop));
         let host = candidates[0] ?? parts[0];
         // (On a curved wall the outline is read in the wall's `(u, v)`: a
         // projection along one normal cannot hold a band that goes round.)
@@ -855,14 +846,7 @@ export function rebuildFaceRegion(
         const gridHolds = grid ? gridPatchImplOrNull()?.loopHolds : undefined;
         if (candidates.length > 1 && (projNormal || dense || gridHolds)) {
             for (const p of candidates) {
-                // Where the hole meets this outline, its corners there are
-                // on the boundary of more than one part: read the middle
-                // of a side of the hole that is not a side of the outline.
-                const outline = new Set(info[p.outline].loop);
-                const corners = new Set(info[p.outline].loop.map((h) => h.vertex));
-                const touches = info[hi].loop.some((h) => corners.has(h.vertex));
-                const side = touches ? info[hi].loop.find((h) => h.twin !== null && !outline.has(h.twin)) : undefined;
-                const sample = side ? sampleHalfEdgeUniform(side, 3, mesh)[1] : info[hi].loop[0].vertex.position;
+                const sample = holeSample(mesh, info[p.outline].loop, info[hi].loop);
                 const inUV = wall && dense ? dense(mesh, wall, info[p.outline].loop, sample)
                     : grid && gridHolds ? gridHolds(grid, info[p.outline].loop, sample) : null;
                 const inside = inUV ?? (projNormal ? pointInLoopProjected(mesh, info[p.outline].loop, sample, projNormal) : false);

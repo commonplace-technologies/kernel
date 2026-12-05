@@ -2282,7 +2282,7 @@ export function revolveOpenProfileRings(
  *   (default tolerance 1e-6).
  *   For rational rails, the weight tuples must additionally be
  *   proportional (`w_{B,j} = k·w_{A,j}` for constant `k > 0`,
- *   Shelden VI.15 weight-proportionality).
+ *   after Shelden, p. 184).
  *
  * **F2 scope:** this constructor is programmatic-only. Callers
  * supply pre-computed compatible rails. The "make developable"

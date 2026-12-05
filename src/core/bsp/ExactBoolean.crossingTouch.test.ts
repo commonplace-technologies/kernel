@@ -6,7 +6,10 @@
  * kept piece of the tube runs between both of A's. A face of the result
  * would touch itself there. The union was refused `numerical-failure`
  * (the exact engine's `sew:seam-sense`, then the BSP engine's soup did not
- * close); it is the stated refusal for a result touching itself.
+ * close). The exact engine refuses it `seams-cross`, which is not a
+ * verdict (the imprint may have split one vertex in two): the BSP engine
+ * is still asked, and where it fails too, the Boolean is the stated
+ * refusal for a result touching itself.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -31,10 +34,10 @@ function operands(): [HalfEdgeMesh, HalfEdgeMesh] {
 }
 
 describe('seams that cross where the solids touch', () => {
-    it('the exact engine refuses the union as touching itself', () => {
+    it('the exact engine refuses the union: the seams cross', () => {
         const [a, b] = operands();
         const r = withOperandWeld([a, b], () => exactBoolean(a, b, 'union'));
-        expect(r.kind === 'refused' && `${r.stage}:${r.reason}`).toBe('sew:touches-itself');
+        expect(r.kind === 'refused' && `${r.stage}:${r.reason}`).toBe('sew:seams-cross');
     }, 60_000);
 
     it('the union is the stated refusal, not a numerical failure', () => {

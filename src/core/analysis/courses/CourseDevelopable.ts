@@ -20,7 +20,7 @@
  * ## Exact pieces
  *
  * The true developable is a general torsal surface. It is stored as a
- * chain of cones and cylinders (Shelden's chain decomposition): between
+ * chain of cones and cylinders (the decomposition in Shelden, Ch VI.B): between
  * two nodes of the edge, the piece is the cone from the point where the
  * two nodes' rulings meet (or the cylinder along them, when parallel)
  * through the edge's Bézier piece. For neighboring rulings to meet, each
