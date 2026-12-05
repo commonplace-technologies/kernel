@@ -11,17 +11,20 @@
  * call is listed here by file. A new call fails this test: use the copy,
  * or, for a `Matrix3`, add it here.
  *
- * Counted by a TypeScript AST walk of every non-test file under `src/`
- * (`*.test.*` and `*.testutil.*` excluded): calls `x.name(…)` of the
+ * Counted by a TypeScript AST walk of the kernel packages' source files
+ * (`memberFiles` of `eslint-rules/kernel-package.mjs`, tests excluded), not
+ * of all of `src/`: a host that keeps the kernel's files beside its own
+ * calls three as it likes. Calls `x.name(…)` of the
  * methods below, in any spelling (`x.name?.(…)`, `x?.name(…)`, `x!.name (…)`). `decompose` counts only with
  * three arguments: manifold's `decompose()` takes none.
  */
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { config, memberFiles } from '../../../eslint-rules/kernel-package.mjs';
 
-const SRC = join(__dirname, '..', '..');
+const ROOT = join(__dirname, '..', '..', '..');
 
 /** Methods of `Matrix4`, `Ray`, `Line3`, `Triangle` and `Quaternion` whose answers changed after 0.181.2. */
 const CHANGED = new Set([
@@ -43,21 +46,19 @@ const ALLOWED = new Map<string, [number, string]>([
     ['core/verbs/transformEntitiesVerb.ts > determinant', [1, 'a Matrix3 (the linear part)']],
 ]);
 
-function sources(dir: string): string[] {
-    return readdirSync(dir).flatMap((n) => {
-        const abs = join(dir, n);
-        if (statSync(abs).isDirectory()) return sources(abs);
-        if (!/\.tsx?$/.test(n) || /\.(test|testutil|bench)\./.test(n) || n.endsWith('.d.ts')) return [];
-        return [abs];
-    });
+/** The kernel packages' source files, repo-relative, tests excluded. */
+function sources(): string[] {
+    const files = new Set([...memberFiles(ROOT), ...memberFiles(ROOT, config.stepPackage)]);
+    return [...files].filter((f) => /\.tsx?$/.test(f) && !/\.(test|testutil|bench)\./.test(f) && !f.endsWith('.d.ts'));
 }
 
 function count(): Map<string, number> {
     const found = new Map<string, number>();
-    for (const abs of sources(SRC)) {
+    for (const rel of sources()) {
+        const abs = join(ROOT, rel);
         const text = readFileSync(abs, 'utf8');
         if (![...CHANGED].some((m) => text.includes(m))) continue;
-        const file = relative(SRC, abs).split(sep).join('/');
+        const file = rel.replace(/^src\//, '');
         const sf = ts.createSourceFile(abs, text, ts.ScriptTarget.Latest, true);
         const visit = (node: ts.Node): void => {
             if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {

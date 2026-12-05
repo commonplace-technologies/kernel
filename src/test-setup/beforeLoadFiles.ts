@@ -8,6 +8,7 @@
 export const BEFORE_LOAD_TEST_FILES: readonly string[] = [
     'core/half-edge/CurvedEdgeOps.lazy.test.ts',
     'core/half-edge/HostPatchCore.test.ts',
+    'core/half-edge/KernelQuery.curvedSides.test.ts',
     'core/half-edge/MeshGLConverter.frustumFacing.test.ts',
     'core/half-edge/RuledSurface.zeroArcRadius.test.ts',
     'core/half-edge/SurfaceIntersectionCore.test.ts',
