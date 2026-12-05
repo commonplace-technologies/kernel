@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { RigidFoldSolver } from './RigidFoldSolver';
 import { readFoldSheet, type FoldSheet } from './FoldSheet';
-import { drawPattern } from './FoldSheet.testutil';
+import { drawPattern, halvedSquare } from './FoldSheet.testutil';
 import type { CreaseKind } from './CreaseMark';
 import sheets from './RigidFoldSolver.flatSheets.json';
 
@@ -66,5 +66,15 @@ describe('RigidFoldSolver on random triangulated sheets', () => {
         expect(r.outcome).toBe('locked');
         expect(r.steps).toBeLessThanOrEqual(512);
         expect(Math.abs(solver.markProgress()! - before)).toBeLessThan(1e-4);
+    });
+
+    it('does not read a drive at a small maxStep as creeping: it advances every step and reaches', () => {
+        // 1000 steps of 1e-7: each window of 256 turns the crease 2.56e-5,
+        // under FOLD_LOCKED_DRIFT, but every step goes the whole way asked.
+        const { sheet } = halvedSquare();
+        const solver = new RigidFoldSolver(sheet, { maxStep: 1e-7 });
+        const r = solver.drive(new Map([[0, 1e-4]]));
+        expect(r.outcome).toBe('reached');
+        expect(solver.angle(0)).toBeCloseTo(1e-4, 10);
     });
 });

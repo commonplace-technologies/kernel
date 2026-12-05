@@ -252,7 +252,7 @@ export class RigidFoldSolver {
         let steps = 0;
         const saved = new Float64Array(n);
         const move = new Float64Array(n);
-        const creep = new CreepWatch(this.delta);
+        const creep = new CreepWatch(this.delta, this.maxStep);
         for (let guard = 0; guard < 100000; guard++) {
             let remaining = 0;
             for (const [c, target] of targets) remaining = Math.max(remaining, Math.abs(target - this.angle(c)));
@@ -343,7 +343,7 @@ export class RigidFoldSolver {
         const saved = new Float64Array(n);
         let step = this.maxStep;
         let steps = 0;
-        const creep = new CreepWatch(this.delta);
+        const creep = new CreepWatch(this.delta, this.maxStep);
         for (let guard = 0; guard < 100000; guard++) {
             const progress = this.markProgress();
             if (progress === null) return { outcome: 'reached', steps, residual: this.residualNorm() };
@@ -740,24 +740,28 @@ export class RigidFoldSolver {
 /**
  * Watches a drive's accepted steps for creeping: every
  * {@link CREEP_WINDOW} of them, whether any crease has turned further than
- * {@link FOLD_LOCKED_DRIFT} since the window began.
+ * {@link FOLD_LOCKED_DRIFT} since the window began. With a small `maxStep`
+ * a drive advancing steadily could turn less than that in a window, so the
+ * bar is also at most a quarter of what the window turns at full steps.
  */
 class CreepWatch {
     private readonly start: Float64Array;
+    private readonly bar: number;
     private count = 0;
 
-    constructor(delta: Float64Array) {
+    constructor(delta: Float64Array, maxStep: number) {
         this.start = Float64Array.from(delta);
+        this.bar = Math.min(FOLD_LOCKED_DRIFT, (CREEP_WINDOW * maxStep) / 4);
     }
 
-    /** Count one accepted step; true when the window just closed having turned no crease further than the drift. */
+    /** Count one accepted step; true when the window just closed having turned no crease further than the bar. */
     stalled(delta: Float64Array): boolean {
         if (++this.count < CREEP_WINDOW) return false;
         let moved = 0;
         for (let c = 0; c < delta.length; c++) moved = Math.max(moved, Math.abs(delta[c] - this.start[c]));
         this.start.set(delta);
         this.count = 0;
-        return moved < FOLD_LOCKED_DRIFT;
+        return moved < this.bar;
     }
 }
 
