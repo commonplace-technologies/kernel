@@ -1276,15 +1276,18 @@ export function radialCounts(mesh: HalfEdgeMesh, effectiveHoles?: number): Radia
     for (const v of mesh.vertices.values()) if (incident.has(v) || v.halfEdge) roots.add(uf.find(v));
     const b0 = roots.size;
 
-    // b₂: the face-side walk.
-    const walk = faceSideWalk(mesh, ringOf, (f) => uf.find(f));
-    let b2 = 0;
-    for (const keys of walk.sidesOf.values()) {
-        const classes = new Set<string>();
-        for (const k of keys) classes.add(walk.sides.find(k));
-        b2 += classes.size - 1;
-    }
+    // b₂: the face-side walk, each stored edge alone; if that leaves b₁
+    // negative, again with a crossing kept as two copies read as one line
+    // (a sheet through a solid otherwise seems to join inside to outside).
     const chi = V - E + F - H;
+    const sideCount = (copies: boolean): number => {
+        const walk = faceSideWalk(mesh, ringOf, (f) => uf.find(f), copies);
+        let n = 0;
+        for (const keys of walk.sidesOf.values()) n += new Set([...keys].map((k) => walk.sides.find(k))).size - 1;
+        return n;
+    };
+    let b2 = sideCount(false);
+    if (b0 + b2 - chi < 0) b2 = Math.max(b2, sideCount(true));
     return {
         V, E, F, H, chi, b0, b2, b1: b0 + b2 - chi,
         coverV, coverE, extraFans, extraUses,
@@ -1301,10 +1304,11 @@ const sideKey = (f: Face, front: boolean): string => `${f.id}:${front ? 'f' : 'b
  * side of each, so those sides are joined; a free half's face wraps round
  * the free edge, its two sides joined. `ringOf` maps every half-edge to
  * its edge's face-bearing members in radial order. Returns the classes of
- * sides (`sides`) and, per component (`componentOf`), its side keys.
+ * sides (`sides`) and, per component (`componentOf`), its side keys. With
+ * `copies`, a line kept as two copies reads as one (`SlitCopies.ts`).
  */
 function faceSideWalk(
-    mesh: HalfEdgeMesh, ringOf: ReadonlyMap<HalfEdge, HalfEdge[]>, componentOf: (f: Face) => object,
+    mesh: HalfEdgeMesh, ringOf: ReadonlyMap<HalfEdge, HalfEdge[]>, componentOf: (f: Face) => object, copies = false,
 ): { sides: UnionFind<string>; sidesOf: Map<object, Set<string>> } {
     const sides = new UnionFind<string>();
     const sidesOf = new Map<object, Set<string>>(); // component root → side keys
@@ -1317,8 +1321,9 @@ function faceSideWalk(
         sides.find(sideKey(f, true));
         sides.find(sideKey(f, false));
     }
-    // A line kept as two copies where two faces cross reads as one.
-    const ringDone = joinLineCopies(mesh, ringOf, componentOf, (f, front, g, gFront) => sides.union(sideKey(f, front), sideKey(g, gFront)));
+    const ringDone = copies
+        ? joinLineCopies(mesh, ringOf, componentOf, (f, front, g, gFront) => sides.union(sideKey(f, front), sideKey(g, gFront)))
+        : new Set<HalfEdge[]>();
     for (const h of mesh.halfEdges.values()) {
         const ring = ringOf.get(h);
         if (!ring || ring.length === 0 || ringDone.has(ring)) continue;

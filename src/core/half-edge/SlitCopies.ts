@@ -26,8 +26,9 @@ import { TOLERANCES } from '../math/KernelTolerances';
 
 /**
  * Every straight edge with one use (a face on each half, no stored radial
- * ring) that runs along a straight detached wire lying in a face, keyed by
- * both its halves: the face the wire lies in.
+ * ring) that runs along a straight detached wire lying in a face and
+ * shares an end with it, keyed by both its halves: the face the wire lies
+ * in.
  * @internal
  */
 export function slitHosts(mesh: HalfEdgeMesh): Map<HalfEdge, Face> {
@@ -50,6 +51,11 @@ export function slitHosts(mesh: HalfEdgeMesh): Map<HalfEdge, Face> {
             const along = a.distanceTo(p) <= tol && b.distanceTo(q) <= tol;
             const against = a.distanceTo(q) <= tol && b.distanceTo(p) <= tol;
             if (!along && !against) continue;
+            // The two copies of one crossing meet where it leaves the
+            // host's outline; each has its own tip at the other end. Copies
+            // that share no end are two lines (a crossing not imprinted).
+            const ends = [t.vertex, g.vertex];
+            if (!ends.includes(w.vertex) && !ends.includes(w.twin!.vertex)) continue;
             out.set(g, host);
             out.set(t, host);
             break;
