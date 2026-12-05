@@ -15,13 +15,8 @@
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 
 interface Kept {
-    /**
-     * Each counted half-edge's power, by id (an edge is counted at its
-     * half with the lower id). By id, not by object: a rollback inside an
-     * edit (`fromJSON`) puts new objects in place under the same ids, and
-     * the object counted before must not stay counted beside them.
-     */
-    readonly power: Map<string, number>;
+    /** Each counted half-edge's power (an edge is counted at its half with the lower id). */
+    readonly power: WeakMap<HalfEdge, number>;
     /** Edges per power. */
     readonly counts: Map<number, number>;
     total: number;
@@ -52,17 +47,17 @@ function boxOf(mesh: HalfEdgeMesh): [number, number, number, number, number, num
     return [x0, y0, z0, x1, y1, z1];
 }
 
-function count(k: Kept, id: string, h: HalfEdge | undefined): void {
-    const was = k.power.get(id);
+function count(k: Kept, h: HalfEdge, inMesh: boolean): void {
+    const was = k.power.get(h);
     if (was !== undefined) {
-        k.power.delete(id);
+        k.power.delete(h);
         const n = k.counts.get(was)! - 1;
         if (n === 0) k.counts.delete(was); else k.counts.set(was, n);
         k.total--;
     }
-    const now = h ? powerOf(h) : null;
+    const now = inMesh ? powerOf(h) : null;
     if (now === null) return;
-    k.power.set(id, now);
+    k.power.set(h, now);
     k.counts.set(now, (k.counts.get(now) ?? 0) + 1);
     k.total++;
 }
@@ -73,8 +68,8 @@ function count(k: Kept, id: string, h: HalfEdge | undefined): void {
  * @internal
  */
 export function keepCellSize(mesh: HalfEdgeMesh, across: number): void {
-    const k: Kept = { power: new Map(), counts: new Map(), total: 0, box: boxOf(mesh), across };
-    for (const h of mesh.halfEdges.values()) count(k, h.id, h);
+    const k: Kept = { power: new WeakMap(), counts: new Map(), total: 0, box: boxOf(mesh), across };
+    for (const h of mesh.halfEdges.values()) count(k, h, true);
     kept.set(mesh, k);
 }
 
@@ -88,10 +83,8 @@ export function keptCellSize(mesh: HalfEdgeMesh, touched: Iterable<HalfEdge>, go
     vertices: Iterable<{ position: { x: number; y: number; z: number } }>): number | null {
     const k = kept.get(mesh);
     if (!k) return null;
-    // What is in the mesh under each id now is counted, whichever object
-    // the edit named.
-    for (const h of gone) count(k, h.id, mesh.halfEdges.get(h.id));
-    for (const h of touched) count(k, h.id, mesh.halfEdges.get(h.id));
+    for (const h of gone) count(k, h, false);
+    for (const h of touched) count(k, h, mesh.halfEdges.get(h.id) === h);
     const b = k.box;
     for (const v of vertices) {
         const p = v.position;
