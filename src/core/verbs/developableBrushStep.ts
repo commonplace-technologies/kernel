@@ -51,7 +51,7 @@ export interface DevelopableBrushStepResult {
     command: SnapshotCommand;
     /** The pair's chain decomposition, or why it has none. */
     chain: ChainDecomposition | ChainRefusal;
-    /** The worst Lang–Röschel ladder ratio, for a ruled fallback's message. */
+    /** The worst Lang–Röschel ratio (ladder or ruling twist), for a ruled fallback's message. */
     worstRatio: number;
     /** The fitted chain, or why none was fitted (only when no exact chain spans the rails). */
     fit: RailPairFit | RailPairFitRefusal | null;
@@ -157,7 +157,7 @@ export function developableBrushStep(
             // also gives us a worst-ratio diagnostic to surface
             // when we fall back.
             const ladder = isLangRoschelDevelopable(railAEdge, railBReverse);
-            capture.worstRatio = ladder.worstRatio ?? 0;
+            capture.worstRatio = Math.max(ladder.worstRatio ?? 0, ladder.worstTwistRatio ?? 0);
 
             if (ladder.ok) {
                 const developableFace = mesh.makeDevelopableBezierFace(

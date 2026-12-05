@@ -13,6 +13,7 @@ import { isLangRoschelDevelopable } from '../math/BezierMath';
 import { brushResidual, isDevelopableRailPair, ladderRatios, rulingResidual } from '../math/DevelopabilityResidual';
 import { rulingTwistRatio } from '../math/RulingTwist';
 import { validateMesh } from './MeshValidator';
+import { railViewOf } from './RailHostViewBuild';
 
 type Controls = [Vector3, Vector3, Vector3, Vector3];
 const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
@@ -122,5 +123,20 @@ describe('ruling twist: the ladder is not sufficient', () => {
         const kinds = [...restored.faces.values()].map((f) => f.surface.kind);
         expect(kinds).toEqual(['ruled']);
         expect(validateMesh(restored).filter((e) => e.includes('developable-bezier'))).toEqual([]);
+    });
+
+    it('a trimmed-rail face whose source claim is developable-bezier keeps it only if its rails do not twist', () => {
+        for (const [partner, kind] of [[TWISTED, 'ruled'], [CONSTANT, 'developable-bezier']] as const) {
+            const { mesh, railA, railB } = railMesh(RAIL_A, partner);
+            const face = mesh.loftBetweenEdges(railA, railB)!;
+            face.surface = { kind: 'trimmed-rail', rails: { railA: cubic(RAIL_A), railB: cubic(partner) }, sourceKind: 'developable-bezier' };
+            // The rail view the kernel's readers use.
+            expect(railViewOf(face)?.surface.kind).toBe(kind);
+            // And the claim as a document carries it.
+            const restored = new HalfEdgeMesh();
+            restored.fromJSON(mesh.toJSON());
+            const s = [...restored.faces.values()][0].surface;
+            expect(s.kind === 'trimmed-rail' ? s.sourceKind : null).toBe(kind);
+        }
     });
 });
