@@ -13,6 +13,7 @@ import { LINE_CURVE, normalizeArcBasis, bindSurfaceTrimHost } from './EdgeCurve'
 import { newFace, newHalfEdge } from './KernelJournal';
 import { hasRails } from './FaceSurface';
 import { railHostOf } from './RailHostView';
+import { isFlatRuledFace, isFlatTrimmedRail } from './FlatRailPair';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { tessellateSurfaceTrim } from './EdgeTessellation';
@@ -158,6 +159,12 @@ export function surfaceTrimForChord(
     // the chord and be kept as a trim, on a face the next split of its
     // outline re-tags `planar` (rule 15; found by the tool fuzzer).
     if (rails === host && editLane().isEffectivelyPlanar(mesh, host)) return null;
+    // The same holds where a rail is curved but both lie in one plane: a
+    // flat region of a sheet cut by a circle, ruled from a line to an
+    // arc. A line drawn there is straight, and the next split of the
+    // face re-tags it `planar`, leaving the trim with a host that has no
+    // rails (found by the tool fuzzer).
+    if (rails === host ? isFlatRuledFace(mesh, host) : isFlatTrimmedRail(host)) return null;
 
     const uvA = mesh.projectPointToRuledUV(originPos, rails);
     const uvB = mesh.projectPointToRuledUV(destPos, rails);

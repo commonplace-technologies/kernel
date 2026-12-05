@@ -1089,10 +1089,7 @@ function findHoleRoutingHost(
         if (enclosing && loopSharesVertexWith(mesh, enclosing, vertices)) enclosing = null;
 
         if (enclosing) {
-            // When the enclosing face is part
-            // of a 3D solid (its outer-loop twins are
-            // face-bound, not boundary), the new loop *might*
-            // be either:
+            // The new loop *might* be either:
             //
             //   (a) An **inscribed loop** authored on the
             //       face's plane (Line-tool "draw a window on
@@ -1102,83 +1099,30 @@ function findHoleRoutingHost(
             //       overlap the enclosing face's plane (e.g.
             //       a second cuboid tool drag on the ground
             //       plane that overlaps the first cube's
-            //       bottom by half). Should NOT hole-route —
-            //       the caller's `closeBottomFromNullFaceLoop`
-            //       expects the loop's twins to be boundary,
-            //       not already-assigned to an enclosing face.
+            //       bottom by half), or a loop of another plane
+            //       that only meets the face at a corner. Should
+            //       NOT hole-route.
             //
             // Discriminator: an inscribed loop has **every**
-            // vertex strictly inside the enclosing face's
-            // outer boundary. A disjoint-shell base typically
-            // has *some* vertices outside (e.g. (3,0) is
-            // outside cube 1's (0,0)-(2,2) bottom even when
-            // (1,0) is inside). The single-sample
-            // `pointInFaceTrimmed(vertices[0], enclosing)`
-            // above only confirms that *some* vertex is
-            // inside; the full all-vertices check is what
-            // distinguishes (a) from (b).
-            //
-            // Free-sketch faces (no twins face-bound) bypass
-            // the discriminator — original H2 path applies
-            // directly because there's no shell-construction
-            // counterpart to confuse with.
-            let enclosingIsFreeSketch = true;
-            if (enclosing.outerLoop) {
-                let h: HalfEdge | null = enclosing.outerLoop;
-                const start = h;
-                // Step-cap guard. A corrupted `.next`
-                // chain on the enclosing face that cycles without
-                // returning to `start` (rho-shaped) would hang this
-                // walk forever. A valid loop visits each half-edge
-                // at most once, so `halfEdges.size + 1` steps can
-                // only be exceeded on corruption; bail conservatively
-                // (treat as non-free-sketch, which routes through
-                // the bounded all-vertices-contained discriminator).
-                const maxSteps = mesh.loopWalkBound();
-                let steps = 0;
-                do {
-                    if (h && ((h.twin && h.twin.face) || edgeStoresRadialRing(h))) {
-                        enclosingIsFreeSketch = false;
-                        break;
-                    }
-                    h = h ? h.next : null;
-                    if (!h) {
-                        enclosingIsFreeSketch = false;
-                        break;
-                    }
-                    if (++steps > maxSteps) {
-                        enclosingIsFreeSketch = false;
-                        const msg =
-                            `detectFace: enclosing face ${enclosing.id} outer loop ` +
-                            `walk exceeded ${maxSteps} steps without closing — ` +
-                            `corrupted topology chain; treating as non-free-sketch ` +
-                            `(step-cap guard).`;
-                        if (mesh.onWarning) mesh.onWarning(msg);
-                        else console.warn(msg);
-                        break;
-                    }
-                } while (h !== start);
-            }
-
+            // vertex inside the enclosing face (on its surface,
+            // within its outer boundary). The single-sample
+            // `pointInFaceTrimmed(vertices[0], enclosing)` above
+            // only confirms that *some* vertex is inside. A free sketch
+            // needs the check too: a loop whose first corner is the end of
+            // a wire lying in the face, and whose other corners stand off
+            // the face's plane, is a face of its own plane, not a hole.
             let allVerticesContained = true;
-            if (!enclosingIsFreeSketch) {
-                // Promote (a) over (b): require every new-loop
-                // vertex to be inside the enclosing face.
-                for (const v of vertices) {
-                    if (!mesh.pointInFaceTrimmed(v.position, enclosing)) {
-                        allVerticesContained = false;
-                        break;
-                    }
+            for (const v of vertices) {
+                if (!mesh.pointInFaceTrimmed(v.position, enclosing)) {
+                    allVerticesContained = false;
+                    break;
                 }
             }
 
-            const shouldHoleRoute =
-                enclosingIsFreeSketch || allVerticesContained;
-
-            if (shouldHoleRoute) return enclosing;
+            if (allVerticesContained) return enclosing;
             halfEdgeDebug(
-                `Skipped H2 hole-routing: enclosing face ${enclosing.id} is part of a 3D solid ` +
-                `and not all new-loop vertices are inside; treating new loop as ` +
+                `Skipped H2 hole-routing: not every new-loop vertex is inside ` +
+                `enclosing face ${enclosing.id}; treating new loop as ` +
                 `disjoint shell authoring (inscribed-loop discriminator).`
             );
         }

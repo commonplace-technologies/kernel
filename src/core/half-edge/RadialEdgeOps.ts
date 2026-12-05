@@ -46,9 +46,10 @@ import { newEntityId } from './EntityId';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { captureStoredRing, collectRadialRing, collectVertexFans, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
+import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
 import { edgeFrame, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
+import { joinLineCopies } from './SlitCopies';
 import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -58,6 +59,7 @@ import { halfEdgeToMeshGL, type MeshGLGridReport } from './MeshGLConverter';
 import { outgoingEdgeDirection } from './FanGeometry';
 import { linkEdgePairAtVertex, resortFan, resortVertexRingByScan } from './VertexFanSort';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import { linkNext } from './LinkSplice';
 
 /**
  * Why {@link addEdgeUse} or a ring insertion was refused. Since ADR-110
@@ -508,7 +510,7 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex): void {
         }
         for (const g of changed) resortFan(mesh, v, g);
     } else {
-        for (const [x, s] of gaps) x.next = s;
+        for (const [x, s] of gaps) linkNext(x, s);
         writeRingFromThreading(out);
     }
     if (anchor0 && mesh.halfEdges.get(anchor0.id) === anchor0 && anchor0.twin?.vertex === v && !isDetachedWireOf(anchor0)) {
@@ -576,13 +578,28 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
     if (!curvesCoincide(mesh, target, same, tol)) {
         throw new EdgeUseRejection('curve-differs', 'the curves do not coincide');
     }
+    // Every use of `use`'s own edge comes along: its ends are merged into
+    // the edge's, so each of them is a use of the edge too. Left out of
+    // the ring, one kept a stored successor on a ring it was no longer in,
+    // and the next walk round the edge never came back to it.
+    const incoming = new Set<HalfEdge>([use, ut]);
+    if (edgeStoresRadialRing(use)) {
+        if (selfLoop) throw new EdgeUseRejection('overlapping-use', 'the self-loop use has uses of its own');
+        for (const m of collectRadialRing(use, bound, 'addEdgeUse')) {
+            incoming.add(m);
+            if (m.twin) incoming.add(m.twin);
+        }
+        for (const x of incoming) {
+            if (allHalves.has(x)) throw new EdgeUseRejection('same-edge', 'the use is already on the edge');
+        }
+    }
 
     // The new ring, before anything moves: the edge's members, then each
     // face-bearing half of `use` at its angle. Angles are read with the
     // use's halves where they are (their ends coincide with the edge's).
     const members = [...ring];
     const added: HalfEdge[] = [];
-    for (const x of [use, ut]) {
+    for (const x of incoming) {
         if (!x.face) continue;
         const at = insertionIndex(mesh, members, x);
         members.splice(at, 0, x);
@@ -606,7 +623,7 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
     // side. A face left without a partner keeps a free half running the
     // other way; free halves left over are deleted.
     const n = members.length;
-    const runsAB = (h: HalfEdge): boolean => (h === use || h === ut ? h === same : h.vertex === B);
+    const runsAB = (h: HalfEdge): boolean => (incoming.has(h) ? h.vertex === same.vertex : h.vertex === B);
     let broken = false;
     for (let i = 0; i < n && !broken; i++) {
         const t = members[i].twin;
@@ -615,7 +632,7 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
     }
     let repair: UsePairing | null = null;
     if (broken) {
-        const free = [...allHalves, use, ut].filter((h) => !h.face);
+        const free = [...allHalves, ...incoming].filter((h) => !h.face);
         repair = selfLoop ? null : pairUsesAgain(members, free, runsAB);
         // The use's own two faces count as much as the edge's: a solid
         // edge laid onto a sheet's (a sheet through a box, the crossing
@@ -651,13 +668,12 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
         mergeVertexInto(mesh, U0, B);
         mergeVertexInto(mesh, U1, A);
     }
-    use.curve = target.curve;
-    ut.curve = target.curve;
-    for (const h of [use, ut]) {
+    for (const h of incoming) {
+        h.curve = target.curve;
         const start = h.twin!.vertex.position;
         mesh.spatialIndex.update({ id: h.id, position: start, type: 'edge', start, end: h.vertex.position });
     }
-    for (const f of [use.face, ut.face]) invalidateFaceSimpleCache(mesh, f);
+    for (const h of incoming) invalidateFaceSimpleCache(mesh, h.face);
     if (repair) {
         for (const [x, y] of repair.pairs) { x.twin = y; y.twin = x; }
         for (const [m, f] of repair.alone) { m.twin = f; f.twin = m; }
@@ -675,7 +691,7 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
         }
         return use;
     }
-    linkRing(members, [use, ut]);
+    linkRing(members, incoming);
     return use;
 }
 
@@ -1260,15 +1276,18 @@ export function radialCounts(mesh: HalfEdgeMesh, effectiveHoles?: number): Radia
     for (const v of mesh.vertices.values()) if (incident.has(v) || v.halfEdge) roots.add(uf.find(v));
     const b0 = roots.size;
 
-    // b₂: the face-side walk.
-    const walk = faceSideWalk(mesh, ringOf, (f) => uf.find(f));
-    let b2 = 0;
-    for (const keys of walk.sidesOf.values()) {
-        const classes = new Set<string>();
-        for (const k of keys) classes.add(walk.sides.find(k));
-        b2 += classes.size - 1;
-    }
+    // b₂: the face-side walk, each stored edge alone; if that leaves b₁
+    // negative, again with a crossing kept as two copies read as one line
+    // (a sheet through a solid otherwise seems to join inside to outside).
     const chi = V - E + F - H;
+    const sideCount = (copies: boolean): number => {
+        const walk = faceSideWalk(mesh, ringOf, (f) => uf.find(f), copies);
+        let n = 0;
+        for (const keys of walk.sidesOf.values()) n += new Set([...keys].map((k) => walk.sides.find(k))).size - 1;
+        return n;
+    };
+    let b2 = sideCount(false);
+    if (b0 + b2 - chi < 0) b2 = Math.max(b2, sideCount(true));
     return {
         V, E, F, H, chi, b0, b2, b1: b0 + b2 - chi,
         coverV, coverE, extraFans, extraUses,
@@ -1285,10 +1304,11 @@ const sideKey = (f: Face, front: boolean): string => `${f.id}:${front ? 'f' : 'b
  * side of each, so those sides are joined; a free half's face wraps round
  * the free edge, its two sides joined. `ringOf` maps every half-edge to
  * its edge's face-bearing members in radial order. Returns the classes of
- * sides (`sides`) and, per component (`componentOf`), its side keys.
+ * sides (`sides`) and, per component (`componentOf`), its side keys. With
+ * `copies`, a line kept as two copies reads as one (`SlitCopies.ts`).
  */
 function faceSideWalk(
-    mesh: HalfEdgeMesh, ringOf: ReadonlyMap<HalfEdge, HalfEdge[]>, componentOf: (f: Face) => object,
+    mesh: HalfEdgeMesh, ringOf: ReadonlyMap<HalfEdge, HalfEdge[]>, componentOf: (f: Face) => object, copies = false,
 ): { sides: UnionFind<string>; sidesOf: Map<object, Set<string>> } {
     const sides = new UnionFind<string>();
     const sidesOf = new Map<object, Set<string>>(); // component root → side keys
@@ -1301,7 +1321,9 @@ function faceSideWalk(
         sides.find(sideKey(f, true));
         sides.find(sideKey(f, false));
     }
-    const ringDone = new Set<HalfEdge[]>();
+    const ringDone = copies
+        ? joinLineCopies(mesh, ringOf, componentOf, (f, front, g, gFront) => sides.union(sideKey(f, front), sideKey(g, gFront)))
+        : new Set<HalfEdge[]>();
     for (const h of mesh.halfEdges.values()) {
         const ring = ringOf.get(h);
         if (!ring || ring.length === 0 || ringDone.has(ring)) continue;

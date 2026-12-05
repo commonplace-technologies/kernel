@@ -26,6 +26,7 @@ import { stampTracedTopology } from '../half-edge/TracedTopologyStamp';
 import { tagWindowPanesAsHostPatch } from '../half-edge/WindowPaneHostPatch';
 import type { EntityLineage } from '../lineage';
 import { retagEdgeAsSurfaceTrim } from '../half-edge/MeshSurfaceTrimEdges';
+import { withStraightSides } from '../half-edge/StraightSides';
 
 /**
  * One end of a drawn segment, in the mesh's own frame.
@@ -184,10 +185,14 @@ function drawLineSegmentIn(
     try {
         // ADR-006 H3 / ADR-080 Phase 1: crossings split, segments chained,
         // and a planar draw routed through the arrangement sync when it is on.
-        const segments = sketchDrawSegment(mesh, v1.vertex, v2.vertex);
-
+        // With no curved host the line is straight, as a rectangle's side
+        // is: it does not divide a curved wall it only touches at its ends.
         const host = opts.surfaceHostId ? mesh.faces.get(opts.surfaceHostId) : undefined;
-        if (host) applySurfaceTrim(mesh, host, segments, preFaceIds);
+        const segments = host
+            ? sketchDrawSegment(mesh, v1.vertex, v2.vertex)
+            : withStraightSides(() => sketchDrawSegment(mesh, v1.vertex, v2.vertex));
+
+        if (host && mesh.faces.get(host.id) === host) applySurfaceTrim(mesh, host, segments, preFaceIds);
 
         if (opts.lineage && preFaceIds) stampTracedTopology(mesh, segments, preFaceIds, opts.lineage);
 
