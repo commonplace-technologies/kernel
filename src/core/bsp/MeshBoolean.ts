@@ -796,7 +796,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         const policy = exactPolicyRefusal(exact.engine.exactRefusal);
         if (policy) return policy;
         const r = bsp(a, b);
-        return r.ok ? { ...r, engine: exact.engine } : (exactFallbackRefusal(exact.engine.exactRefusal) ?? r);
+        return r.ok ? { ...r, engine: exact.engine } : exactFallbackRefusal(exact.engine.exactRefusal, r);
     });
 }
 

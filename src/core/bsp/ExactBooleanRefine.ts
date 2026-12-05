@@ -46,7 +46,7 @@ import type { BooleanOptions, BooleanResult } from './MeshBoolean';
 import type { ExactBooleanJob, ExactBooleanJobResult } from './ExactBoolean';
 import type { BooleanOp } from './Recombine';
 import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
-import { exactPolicyRefusal } from './ExactBooleanPolicy';
+import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
 
 type Entry = (a: HalfEdgeMesh, b: HalfEdgeMesh, options?: BooleanOptions) => BooleanResult;
 
@@ -352,14 +352,17 @@ export class ExactRefineTrace {
                 this.misses++;
                 return PENDING_RESULT;
             }
+            // Where the BSP engine fails after crossing seams, the result
+            // would touch itself (`exactFallbackRefusal`), as `MeshBoolean` says.
+            const answer = (r: BooleanResult): BooleanResult => (r.ok ? r : exactFallbackRefusal(hit.refusal, r));
             if (!hit.bsp) {
                 const ran = bsp(fn, a, b, options);
                 hit.bsp = ran.bsp;
                 hit.report = ran.report;
-                return copyResult(hit.bsp!);
+                return answer(copyResult(hit.bsp!));
             }
             if (options.refitReport && hit.report) Object.assign(options.refitReport, copyReport(hit.report));
-            return copyResult(hit.bsp);
+            return answer(copyResult(hit.bsp));
         };
         return {
             ...base,

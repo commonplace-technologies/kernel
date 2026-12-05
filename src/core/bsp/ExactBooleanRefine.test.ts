@@ -127,4 +127,23 @@ describe('ExactRefineTrace', () => {
         expect(other().ok).toBe(true);
         expect(base.calls).toBe(1);
     });
+
+    it('crossing seams the BSP engine cannot close either are a result touching itself; its other refusals stand', () => {
+        const failing = (reason: 'numerical-failure' | 'unsupported-input'): BooleanEngineLike => ({
+            meshUnion: (): BooleanResult => ({ ok: false, reason, detail: reason }),
+            meshDifference: (): BooleanResult => ({ ok: false, reason, detail: reason }),
+        });
+        for (const [reason, expected] of [['numerical-failure', 'non-manifold-result'], ['unsupported-input', 'unsupported-input']] as const) {
+            const t = new ExactRefineTrace();
+            const e = t.engine(failing(reason));
+            const run = () => e.meshUnion(box([0, 0, 0], [2, 2, 2]), box([1, 1, 1], [3, 3, 3]), { exactFirst: true });
+            run();
+            const [job] = t.takeJobs();
+            t.resolve(job.key, refused('sew', 'seams-cross'));
+            t.beginPass();
+            // Asked twice: the BSP engine's answer, then the recorded one.
+            expect(run()).toMatchObject({ ok: false, reason: expected });
+            expect(run()).toMatchObject({ ok: false, reason: expected });
+        }
+    });
 });

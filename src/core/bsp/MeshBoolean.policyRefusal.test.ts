@@ -14,7 +14,7 @@ import { Vector3 } from 'three';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { setEdgeTolerance } from '../half-edge/ToleranceOps';
-import { exactPolicyRefusal } from './ExactBooleanPolicy';
+import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
 import { loadExactBooleanEngine, meshUnion, TOLERANCE_OVER_CAP_DETAIL } from './MeshBoolean';
 
 beforeAll(async () => {
@@ -69,5 +69,20 @@ describe('the BSP engine does not override an exact policy refusal', () => {
         for (const code of ['sew:more-than-two-uses', 'sew:open-boundary', 'validate:invalid', 'skip:not-loaded', undefined]) {
             expect(exactPolicyRefusal(code)).toBeNull();
         }
+        // Crossing seams are no verdict: the BSP engine answers.
+        expect(exactPolicyRefusal('sew:seams-cross')).toBeNull();
+    });
+
+    it('which BSP failures after an exact refusal are a result touching itself', () => {
+        const numerical = { ok: false as const, reason: 'numerical-failure' as const, detail: 'soup' };
+        const unsupported = { ok: false as const, reason: 'unsupported-input' as const, detail: 'tessellation' };
+        const empty = { ok: false as const, reason: 'empty-result' as const, detail: 'empty' };
+        expect(exactFallbackRefusal('sew:seams-cross', numerical).reason).toBe('non-manifold-result');
+        // The BSP engine's own answers stand.
+        expect(exactFallbackRefusal('sew:seams-cross', unsupported)).toBe(unsupported);
+        expect(exactFallbackRefusal('sew:seams-cross', empty)).toBe(empty);
+        // Other exact refusals leave the BSP failure as it is.
+        expect(exactFallbackRefusal('sew:seam-sense', numerical)).toBe(numerical);
+        expect(exactFallbackRefusal(undefined, numerical)).toBe(numerical);
     });
 });
