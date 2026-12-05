@@ -163,7 +163,14 @@ export function lineRulingRoots(
     };
     const alongRuling: number[] = [];
     let exhausted = roots.exhausted;
-    for (const Ck of [Cx, Cy, Cz]) {
+    // A coordinate of C whose Bernstein coefficients all stand clear of
+    // the band on one side is clear of it over the whole surface (the
+    // convex hull property): no ruling is parallel to the line, and the
+    // other coordinates need no root search. One that is zero but for
+    // rounding (a flat face, its corners a few ulps off the plane) has a
+    // root search that need not settle.
+    const clear = (Ck: number[]) => Ck.every((x) => x > 2 * tol) || Ck.every((x) => x < -2 * tol);
+    if (!clear(Cx) && !clear(Cy) && !clear(Cz)) for (const Ck of [Cx, Cy, Cz]) {
         if (Ck.every((x) => Math.abs(x) <= 2 * tol)) continue;
         const cr = bernsteinRoots(Ck, 2 * tol);
         exhausted ||= cr.exhausted;
