@@ -19,7 +19,6 @@ import { isOffsetSurgeryFallback, offsetSurface, removeSlabPushedThrough, type F
 import { PatchPushRejection, pushPatch } from '../half-edge/PatchPush';
 import { PlaneResolveRejection, applyPlaneMove, isPlaneResolveRejection, planPlaneMove, planeMoveLimitAt, planeMoveReaches, reindexPlaneMove, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { composePolyhedralSyncIfReady, liveComposerReady } from '../half-edge/LiveComposer';
-import { collectVertexFans, facesAroundEdge, isRingCorruption } from '../half-edge/RadialRingCore';
 import { closedShellsBeside, collectShellFaces } from '../half-edge/ShellParts';
 import { detectSubRegionDispatch } from '../half-edge/SubRegionDispatch';
 import { carveDevelopedDiscThroughHost, cutterFrame, extrudeFaceSubRegionBump, healInscribedFace } from '../half-edge/SubRegionExtrude';
@@ -32,6 +31,7 @@ import { islandOutlines, moatAroundIslands, nothingBehind } from '../half-edge/I
 import { carveOnOpenSheetGrows, onOpenSheet } from '../half-edge/ShellParts';
 import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
 import { isShiftableFreeform } from '../half-edge/FreeformShift';
+import { facesAround, ruledStandingAround } from './RuledStanding';
 import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid } from './OffsetStepEnv';
 
 /**
@@ -86,27 +86,6 @@ export function curvedSlidePreview(mesh: HalfEdgeMesh, face: Face): FaceTranslat
  */
 export function isCurvedSlide(t: FaceTranslation): boolean {
     return CURVED_SLIDES.has(t);
-}
-
-/**
- * Every face incident to any of `vertices` (a bounded vertex-rotation walk).
- */
-function facesAround(vertices: readonly Vertex[]): Set<Face> {
-    const faces = new Set<Face>();
-    for (const v of vertices) {
-        if (!v.halfEdge) continue;
-        // ADR-110 phase 2: every fan at `v`, every face on each edge. A
-        // ring that does not close adds nothing.
-        let fans: HalfEdge[][];
-        try {
-            fans = collectVertexFans(v, 10_000, 'offset.facesAround');
-        } catch (e) {
-            if (isRingCorruption(e)) continue;
-            throw e;
-        }
-        for (const fan of fans) for (const h of fan) for (const f of facesAroundEdge(h)) faces.add(f);
-    }
-    return faces;
 }
 
 /**
@@ -289,11 +268,20 @@ export function executeOffsetPlan(
             // the shear. A face it cannot move (holes, a sub-region, …) or a neighbor that would bend
             // falls back to the segment below, fused into the solid where it lays a wall on one beside it (rule 36c).
             const inPlace = canMoveFaceInPlace(face);
+            // A ruled face beside it the move would twist off paper, or move
+            // out from under its holes: the segment below instead.
+            const standing = inPlace ? ruledStandingAround(mesh, mesh.getFaceVertices(face, 'outer')) : null;
+            const beforeStanding = standing ? mesh.toJSON() : null;
+            const stood = (): boolean => {
+                if (!standing!.broken()) return true;
+                mesh.fromJSON(beforeStanding!);
+                return false;
+            };
             if (inPlace && isStraightPush(shear, plan.distance)) {
                 const slid = slideFace(mesh, face, plan.distance, expectClosed, env);
-                if (slid !== 'unavailable') return { committed: slid === 'done', validated: false };
+                if (slid === 'refused' || (slid === 'done' && (!standing || stood()))) return { committed: slid === 'done', validated: false };
             }
-            if (inPlace && slantFaceInPlace(mesh, face, plan.distance, shear, expectClosed)) {
+            if (inPlace && slantFaceInPlace(mesh, face, plan.distance, shear, expectClosed) && (!standing || stood())) {
                 return { committed: true, validated: false };
             }
             {
@@ -361,9 +349,20 @@ export function executeOffsetPlan(
             // caller, since the composer ran).
             // A slanting translate may have to fall back (below): keep
             // the pre-translate state to return to.
+            // A ruled face beside it the move would twist off paper, or
+            // move out from under its holes: the face is carved instead.
+            const standing = ruledStandingAround(mesh, mesh.getFaceVertices(face, 'outer'));
+            const beforeStanding = standing ? mesh.toJSON() : null;
+            const keptPaper = (done: FaceOffsetExecution): FaceOffsetExecution => {
+                if (!beforeStanding || !done.committed || !standing!.broken()) return done;
+                mesh.fromJSON(beforeStanding);
+                const restored = mesh.faces.get(face.id);
+                if (!restored) return { committed: false, validated: false };
+                return { committed: carvePocketIntoSolid(mesh, restored, plan.distance, shear, env), validated: false, top: null };
+            };
             if (canMoveFaceInPlace(face) && isStraightPush(shear, plan.distance)) {
                 const slid = slideFace(mesh, face, plan.distance, expectClosed, env);
-                if (slid !== 'unavailable') return { committed: slid === 'done', validated: false };
+                if (slid !== 'unavailable') return keptPaper({ committed: slid === 'done', validated: false });
             }
             const beforeTranslate = sheared ? mesh.toJSON() : null;
             const wasPlanar = sheared ? planarFacesAround(mesh, mesh.getFaceVertices(face, 'outer')) : new Set<string>();
@@ -387,7 +386,7 @@ export function executeOffsetPlan(
                 }
                 return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
             }
-            if (!sheared) return { committed: true, validated: true };
+            if (!sheared) return keptPaper({ committed: true, validated: true });
             {
                 // The face of a solid slants: its neighbors shear with
                 // it. A neighbor that would leave its plane (one not
@@ -397,7 +396,7 @@ export function executeOffsetPlan(
                 // translate already takes when it cannot move the face.
                 const moved = mesh.getFaceVertices(face, 'outer');
                 shearVertices(moved, shear);
-                if (!moveBendsNeighbour(mesh, moved, wasPlanar)) return { committed: true, validated: false };
+                if (!moveBendsNeighbour(mesh, moved, wasPlanar)) return keptPaper({ committed: true, validated: false });
                 mesh.fromJSON(beforeTranslate!);
                 const restored = mesh.faces.get(face.id);
                 if (!restored) return { committed: false, validated: false };
