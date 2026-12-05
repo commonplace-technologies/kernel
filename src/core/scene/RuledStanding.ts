@@ -7,6 +7,7 @@ import { developabilityCertificate, isPaperCertificate } from '../analysis/Devel
 import { type Face, type HalfEdge, type HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from '../half-edge/RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { toleranceContext } from '../ToleranceContext';
 
 /**
  * Every face incident to any of `vertices` (a bounded vertex-rotation walk).
@@ -36,8 +37,12 @@ export function facesAround(vertices: readonly Vertex[]): Set<Face> {
  * paper one (a faceted sweep's strip, a loft's side) is paper only for
  * where its corners stand, so the move may twist it off paper; and a
  * curved one with holes keeps them where they were while its surface
- * moves out from under them. Taken before the face moves; `broken` says,
- * after, whether the move did either. `null` when there is no such face.
+ * moves out from under them. A curved edge at a moved corner must not
+ * turn round: a corner slid past the far end of a curved wall's edge
+ * folds the faces on that edge over themselves (the validator reads a
+ * loop of arcs that crosses itself as one that does not). Taken before
+ * the face moves; `broken` says, after, whether the move did any of
+ * these. `null` when there is nothing to check.
  * @internal
  */
 export function ruledStandingAround(mesh: HalfEdgeMesh, vertices: readonly Vertex[]): { broken(): boolean } | null {
@@ -50,9 +55,25 @@ export function ruledStandingAround(mesh: HalfEdgeMesh, vertices: readonly Verte
             holed.push({ id: f.id, corners: mesh.getFaceVertices(f, 'outer').map((v) => v.position.clone()) });
         }
     }
-    if (paper.length === 0 && holed.length === 0) return null;
+    const moved = new Set(vertices.map((v) => v.id));
+    const curved = new Map<string, Vector3>();
+    for (const f of facesAround(vertices)) {
+        for (const h of mesh.getFaceHalfEdges(f)) {
+            const start = h.twin?.vertex;
+            if (h.curve.type === 'line' || !start || curved.has(h.id) || curved.has(h.twin!.id)) continue;
+            if (!moved.has(h.vertex.id) && !moved.has(start.id)) continue;
+            const chord = h.vertex.position.clone().sub(start.position);
+            // A closed edge (a whole circle) has no chord to turn round.
+            if (chord.length() > toleranceContext.linear) curved.set(h.id, chord);
+        }
+    }
+    if (paper.length === 0 && holed.length === 0 && curved.size === 0) return null;
     return {
-        broken: () => paper.some((id) => {
+        broken: () => [...curved].some(([id, chord]) => {
+            const h = mesh.halfEdges.get(id);
+            const start = h?.twin?.vertex;
+            return !!h && !!start && h.vertex.position.clone().sub(start.position).dot(chord) <= 0;
+        }) || paper.some((id) => {
             const f = mesh.faces.get(id);
             return !!f && !isPaperCertificate(developabilityCertificate(mesh, f));
         }) || holed.some(({ id, corners }) => {
