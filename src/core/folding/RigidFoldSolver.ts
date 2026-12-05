@@ -253,6 +253,7 @@ export class RigidFoldSolver {
         const saved = new Float64Array(n);
         const move = new Float64Array(n);
         const creep = new CreepWatch(this.delta, this.maxStep);
+        const shut = this.shutCreases();
         for (let guard = 0; guard < 100000; guard++) {
             let remaining = 0;
             for (const [c, target] of targets) remaining = Math.max(remaining, Math.abs(target - this.angle(c)));
@@ -266,14 +267,14 @@ export class RigidFoldSolver {
                 for (let c = 0; c < n; c++) if (!held[c]) move[c] = prefer[c] * Math.min(step, remaining);
             }
             saved.set(this.delta);
-            this.project(move, held);
+            const hold = this.projectShut(move, held, shut);
             let limit = false;
             for (let c = 0; c < n; c++) {
                 this.delta[c] += move[c];
                 if (Math.abs(this.angle(c)) > Math.PI) limit = true;
             }
             this.update();
-            const closed = this.close(held);
+            const closed = this.close(hold);
             if (limit) {
                 this.delta.set(saved);
                 this.update();
@@ -344,6 +345,7 @@ export class RigidFoldSolver {
         let step = this.maxStep;
         let steps = 0;
         const creep = new CreepWatch(this.delta, this.maxStep);
+        const shut = this.shutCreases();
         for (let guard = 0; guard < 100000; guard++) {
             const progress = this.markProgress();
             if (progress === null) return { outcome: 'reached', steps, residual: this.residualNorm() };
@@ -361,7 +363,7 @@ export class RigidFoldSolver {
             const scale = step / largest;
             for (let i = 0; i < n; i++) move[i] *= scale;
             saved.set(this.delta);
-            this.project(move, held);
+            const hold = this.projectShut(move, held, shut);
             // Progress is linear in the angles: take no more of the step
             // than closes the gap.
             const predicted = this.progressOf(move);
@@ -375,7 +377,7 @@ export class RigidFoldSolver {
                 if (Math.abs(this.angle(i)) > Math.PI) limit = true;
             }
             this.update();
-            const closed = this.close();
+            const closed = this.close(hold);
             const after = this.markProgress()!;
             const overshot = Math.sign(goal - after) !== Math.sign(gap) && Math.abs(goal - after) > FOLD_OVERSHOOT;
             const stalled = Math.abs(after - progress) < UNIT_ZERO;
@@ -391,6 +393,43 @@ export class RigidFoldSolver {
             step = Math.min(this.maxStep, step * 2);
         }
         return { outcome: 'locked', steps, residual: this.residualNorm() };
+    }
+
+    /** The creases folded shut (within the least step of ±180°), 1 each. */
+    private shutCreases(): Uint8Array {
+        return Uint8Array.from(this.sheet.creases, (_, c) => (Math.PI - Math.abs(this.angle(c)) <= FOLD_MIN_STEP ? 1 : 0));
+    }
+
+    /**
+     * {@link project}, except that a free crease that was folded shut when
+     * the drive began (`shut`) is not carried past shut: the least-norm step
+     * knows nothing of the limit and would nudge it through, and every
+     * later drive of the sheet would stop at `angle-limit` before it moved.
+     * Such a crease is held where it is and the step projected again; one
+     * the step opens moves freely. A crease that comes to shut during the
+     * drive still ends it at `angle-limit`. Returns the creases to hold
+     * while the step closes: `held`, or a copy with those creases added.
+     */
+    private projectShut(move: Float64Array, held: Uint8Array, shut: Uint8Array): Uint8Array {
+        const n = this.creaseCount;
+        const want = Float64Array.from(move);
+        let hold = held;
+        for (let pass = 0; pass <= n; pass++) {
+            this.project(move, hold);
+            let added = false;
+            for (let c = 0; c < n; c++) {
+                if (hold[c] || !shut[c]) continue;
+                const a = this.angle(c);
+                if (Math.abs(a + move[c]) <= Math.abs(a)) continue;
+                if (hold === held) hold = Uint8Array.from(held);
+                hold[c] = 1;
+                want[c] = 0;
+                added = true;
+            }
+            if (!added) return hold;
+            move.set(want);
+        }
+        return hold;
     }
 
     /**

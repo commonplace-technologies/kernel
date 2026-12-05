@@ -9,11 +9,16 @@
  * - A drive that met a lock crept in place, every step closing only at
  *   the least step, through its whole budget of 100,000 steps (about
  *   three minutes) before it said `locked` (`seed3`, from its lock).
+ * - A crease folded shut (±180°) stopped every later drive of the sheet
+ *   at `angle-limit` before it moved: the least-norm step nudged the shut
+ *   crease past shut (a Modeler fold fuzz case, 2026-12-05: a Miura sheet
+ *   with one crease bent shut answered `locked` to a fold that reaches
+ *   contact).
  */
 import { describe, expect, it } from 'vitest';
 import { RigidFoldSolver } from './RigidFoldSolver';
 import { readFoldSheet, type FoldSheet } from './FoldSheet';
-import { drawPattern, halvedSquare } from './FoldSheet.testutil';
+import { drawPattern, halvedSquare, singleVertex } from './FoldSheet.testutil';
 import type { CreaseKind } from './CreaseMark';
 import sheets from './RigidFoldSolver.flatSheets.json';
 
@@ -76,5 +81,21 @@ describe('RigidFoldSolver on random triangulated sheets', () => {
         const r = solver.drive(new Map([[0, 1e-4]]));
         expect(r.outcome).toBe('reached');
         expect(solver.angle(0)).toBeCloseTo(1e-4, 10);
+    });
+});
+
+describe('RigidFoldSolver with a crease folded shut', () => {
+    it('drives another crease of the vertex, the shut crease held shut or opened, never past', () => {
+        // Five creases round one vertex: two degrees of freedom, so crease
+        // 2 can turn with crease 0 shut.
+        const { sheet } = singleVertex([0, 60, 130, 200, 280]);
+        const solver = new RigidFoldSolver(sheet);
+        expect(solver.drive(new Map([[0, -Math.PI], [2, 0]])).outcome).toBe('reached');
+        const r = solver.drive(new Map([[2, 0.3]]));
+        expect(r.outcome).toBe('reached');
+        expect(r.steps).toBeGreaterThan(0);
+        expect(solver.angle(2)).toBeCloseTo(0.3, 9);
+        expect(Math.abs(solver.angle(0))).toBeLessThanOrEqual(Math.PI);
+        expect(r.residual).toBeLessThan(1e-10);
     });
 });
