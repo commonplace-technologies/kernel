@@ -28,7 +28,7 @@ import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE, bindSurfaceTrimHost, ty
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { captureStoredRing, halfEdgesOfEdge, loadRadialRing, meshStoresRadialRing } from './RadialRingCore';
 import { faceSurfaceToJSON, faceSurfaceFromJSON, type FaceSurface } from './FaceSurface';
-import { isLangRoschelDevelopable, LANG_ROSCHEL_TOLERANCE } from '../math/BezierMath';
+import { isLangRoschelDevelopable, LANG_ROSCHEL_TOLERANCE } from '../math/LangRoschel';
 import { rulingTwistRatio } from '../math/RulingTwist';
 import { paramTrimFromJSON, paramTrimToJSON } from './ParametricTrim';
 import { clampLoadedTolerances, hasToleranceOverCap, parseTolerance } from './EntityTolerance';
