@@ -14,6 +14,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../../../half-edge/Ha
 import { isCurvedFaceForFanSort } from '../../../half-edge/CurvedFanSort';
 import { angleToParameter, pointOnArc, pointToArcAngle } from '../../../math/ArcMath';
 import { isArc } from '../../../half-edge/EdgeCurve';
+import { sampleHalfEdgeAtParameters } from '../../../half-edge/EdgeTessellation';
 import { isFirstHalfOfPair } from '../../../half-edge/CanonicalHalfEdge';
 import type { FuzzOp } from '../FuzzOp';
 import { ringNext } from '../../../half-edge/VertexRing';
@@ -175,8 +176,18 @@ function nearestOnEdge(edge: HalfEdge, p: Vector3): Vector3 | null {
         const t = clampT(angleToParameter(pointToArcAngle(curve, p), curve.startAngle, curve.sweepAngle));
         return pointOnArc(curve, t);
     }
-    return null;
+    // Any other curve (an ellipse a fillet leaves on a slanted wall, a
+    // Bézier): the nearest of its own points at even steps of its parameter.
+    const params = Array.from({ length: NEAREST_SAMPLES + 1 }, (_, i) => clampT(i / NEAREST_SAMPLES));
+    let best: Vector3 | null = null;
+    for (const q of sampleHalfEdgeAtParameters(edge, params)) {
+        if (q.toArray().every(Number.isFinite) && (!best || q.distanceToSquared(p) < best.distanceToSquared(p))) best = q;
+    }
+    return best;
 }
+
+/** Steps of a curve's parameter `nearestOnEdge` reads a curve other than a line or an arc at. */
+const NEAREST_SAMPLES = 32;
 
 /**
  * `p` moved into the plane of each flat face `edge` bounds (`planar`, or
