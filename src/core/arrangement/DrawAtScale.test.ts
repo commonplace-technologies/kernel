@@ -22,7 +22,7 @@ import { drawPolyline } from '../verbs/lineVerb';
 import { activeMesh } from '../verbs/VerbCore';
 import { foreignLoopWalkCount } from '../half-edge/ForeignLoopMembers';
 import { verticesNearBox } from '../half-edge/LocalReach';
-import { verticesNearDrawRemembered } from './ClusterAdoption';
+import { verticesNearDrawRemembered } from './NearDraw';
 import { buildPlaneFrame, planeDistance } from './PlanarClusters';
 
 vi.mock('../half-edge/FacePrefilter', async (importOriginal) => {
