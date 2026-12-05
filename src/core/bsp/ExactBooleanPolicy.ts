@@ -62,3 +62,20 @@ export function exactPolicyRefusal(code: string | undefined): Extract<BooleanRes
     if (OVER_CAP_REFUSALS.has(code)) return { ok: false, reason: 'tolerance-over-cap', detail: TOLERANCE_OVER_CAP_DETAIL };
     return null;
 }
+
+/** The exact engine's refusals whose BSP failure is reported as a result touching itself. */
+const PINCHED_IF_BSP_FAILS: ReadonlySet<string> = new Set(['sew:seams-cross']);
+
+/**
+ * The Boolean's refusal when the BSP engine failed after the exact engine
+ * refused with `code`, or `null` to report the BSP engine's own failure.
+ * Seams that cross where the solids' surfaces touch (`sew:seams-cross`)
+ * are not a verdict on their own (the imprint may have split one vertex
+ * in two, and the BSP engine may close the solid), but where neither
+ * engine closes it, the result would touch itself there, and saying so
+ * beats a numerical failure.
+ * @internal
+ */
+export function exactFallbackRefusal(code: string | undefined): Extract<BooleanResult, { ok: false }> | null {
+    return code !== undefined && PINCHED_IF_BSP_FAILS.has(code) ? { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL } : null;
+}
