@@ -382,8 +382,8 @@ export function splitBezierAtParameter(
 /**
  * Tolerance for the Lang–Röschel ladder check, expressed as a
  * dimensionless ratio of `|tripleProduct| / (|e_j|·|d_j|·|d_{j+1}|)`.
- * Value chosen per Shelden's recommendation for double
- * precision (`~1e-6`).
+ * The value (`~1e-6`) is the kernel's choice for double precision;
+ * Shelden's thesis gives no tolerance.
  *
  * @see plan 202 §5
  * @internal
@@ -393,8 +393,7 @@ export const LANG_ROSCHEL_TOLERANCE = LANG_ROSCHEL_LADDER_RATIO;
 /**
  * Minimum allowed ruling magnitude `|d_j|` in world units. Below
  * this the patch degenerates to a curve and the ladder triple
- * product collapses vacuously. Tracks the Shelden
- * "near-zero rulings" guard.
+ * product collapses vacuously.
  *
  * Sourced from `TOLERANCES.minRulingMagnitude` (single source of truth
  * per ADR-041); same numeric value (`1e-9`) preserved across the
@@ -462,10 +461,14 @@ function getCubicBezierControlsAndWeights(curve: EdgeCurve): {
  * treated as `w ≡ 1`. The rational case is the (1, 3) specialization
  * of Lang & Röschel 1992 / Shelden VI.13–VI.15.
  *
- * ## Two-condition test (Shelden)
+ * ## Two-condition test
  *
- * Per Shelden's reduction of the rational (1, n) Lang–Röschel system
- * (distilled from VI.13 to two conditions on p. 184):
+ * Shelden (p. 184) distills Lang and Röschel's five equations for a
+ * rational (1, 2) patch (eq. VI.13) to two conditions: successive
+ * control quads are planar (a "ladder"), and the two rails' weights
+ * are in proportion, with the middle weight fixed by a quadratic in
+ * the control points (eq. VI.15). This test applies the first two
+ * conditions at (1, 3) and does not solve for the weights:
  *
  * **(i) Ladder condition.** For each rung `j ∈ {0, 1, 2}`, the four
  * control points `(P_{A,j}, P_{A,j+1}, P_{B,j}, P_{B,j+1})` are
@@ -503,8 +506,7 @@ function getCubicBezierControlsAndWeights(curve: EdgeCurve): {
  * geometric ladder condition (i) on the projected controls.
  *
  * For non-rational rails (or all-equal weights), `k = 1` trivially,
- * and the proportionality test collapses (Shelden's "all weights
- * equal" identity reduction). The check then matches the F2
+ * and the proportionality test collapses. The check then matches the F2
  * non-rational ladder exactly.
  *
  * ## Degeneracy guards
@@ -536,7 +538,7 @@ function getCubicBezierControlsAndWeights(curve: EdgeCurve): {
  *
  * @see ADR-009 §4
  * @see plan 202 §1
- *   (Shelden VI.13–VI.15 — weight-proportionality + ladder distillation)
+ *   (Shelden eqs. VI.13–VI.15, the (1, 2) case)
  * @internal
  */
 export function isLangRoschelDevelopable(

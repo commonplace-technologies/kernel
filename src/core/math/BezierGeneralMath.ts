@@ -14,7 +14,7 @@
  *
  * ADR-009 D2 originally locked Bezier degree at 3 because the
  * Lang–Röschel ladder reduces to **3 scalar coplanarity equations** at
- * n = 3 (Shelden VI.B.2–4), each with a closed-form
+ * n = 3 (one per rung of the control net), each with a closed-form
  * geometric reading. General `(1, n)` has **`2n + 1` equations** (Lang
  * & Röschel 1992) and harder closed-form enforcement.
  *

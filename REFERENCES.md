@@ -16,10 +16,13 @@ test data are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
   `Developability.ts`, `TangentDevelopableMath.ts`, `GeodesicCircle.ts`).
 - Dennis R. Shelden, *Digital Surface Representation and the
   Constructibility of Gehry's Architecture* (PhD thesis, Massachusetts
-  Institute of Technology, 2002). Paper surfaces: representing a design by
-  the surfaces a sheet material can actually take, and the developability
-  conditions on ruled and Bézier surfaces (`Developability.ts`,
-  `GaussianCurvature.ts`, `Unfold.ts`, `BezierMath.ts`).
+  Institute of Technology, 2002), http://hdl.handle.net/1721.1/16899.
+  Paper surfaces: representing a design by the surfaces a sheet material
+  can actually take. Chapter VI gives the developability condition on
+  ruled surfaces (eqs. VI.4–VI.5), the four canonical developable forms
+  and the decomposition into them, and the conditions on (1, 2) Bézier
+  patches (eqs. VI.13–VI.15) (`Developability.ts`, `GaussianCurvature.ts`,
+  `DevelopableChain.ts`, `Unfold.ts`, `BezierMath.ts`).
 - Johann Lang and Otto Röschel, "Developable (1, n)-Bézier surfaces",
   *Computer Aided Geometric Design* 9(4):291–298, 1992. Developability
   conditions on Bézier patches (`BezierMath.ts`).
