@@ -1,0 +1,83 @@
+# The nightly fuzz soak: the random kernel fuzzer
+# (src/core/tests/fuzz/fuzz.test.ts) at 2,000 sequences a property, on a
+# new seed each night (the run number), so successive nights draw
+# sequences the pull request run (50 sequences, one fixed seed) never
+# does. Each property stops at its first failure, and the log prints the
+# minimized sequence as a corpus entry ready to commit
+# (src/core/tests/fuzz/corpus/README.md).
+#
+# A failure is a finding, not a broken build: the job goes red and adds
+# its output to the one open `fuzz-soak` issue (opening one if there is
+# none). A fix lands with its corpus entry.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Fuzz soak (nightly)
+
+on:
+  schedule:
+    # Daily at 12:00 UTC.
+    - cron: '0 12 * * *'
+  # A maintainer can start a run by hand from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-nightly
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Kernel soak (2,000 sequences a property, seed = run number)
+        id: kernel
+        continue-on-error: true
+        env:
+          FUZZ_SEED: ${{ github.run_number }}
+        run: npm run fuzz:soak 2>&1 | tee fuzz-kernel.log; exit "${PIPESTATUS[0]}"
+
+      - name: Upload the soak log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-soak-log
+          path: fuzz-*.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: File the finding on the fuzz-soak issue
+        if: steps.kernel.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SEED: ${{ github.run_number }}
+        run: |
+          tail_of() { [ -f "$1" ] && grep -E 'FAIL|failed|Error|Counterexample|seed|minimal|×' "$1" | tail -40; }
+          body="Soak run: $RUN_URL (commit ${GITHUB_SHA:0:7}, seed $SEED). The full log is the run's fuzz-soak-log artifact."
+          body+=$'\n\n```\n'"$(tail_of fuzz-kernel.log)"$'\n```'
+          gh label create fuzz-soak --repo "$GITHUB_REPOSITORY" --color D93F0B \
+            --description "A nightly fuzz soak found a failure" 2>/dev/null || true
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label fuzz-soak --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label fuzz-soak \
+              --title "Nightly fuzz soak: new failures" --body "$body"
+          fi
+
+      - name: Fail the job when the soak failed
+        if: steps.kernel.outcome == 'failure'
+        run: exit 1
