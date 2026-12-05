@@ -153,7 +153,7 @@ function publicForeignTypes(declarations) {
         const norm = new URL(base, 'file:///').pathname.slice(1).replace(/\.js$/, '');
         return [`${norm}.d.ts`, `${norm}/index.d.ts`].find((f) => declarations.has(f));
     };
-    /** Local name → package, for the names a d.ts imports from `three` or `zod`. */
+    /** Local name → package, for the names a declaration file imports from `three` or `zod`. */
     const foreignImports = (sf) => {
         const out = new Map();
         for (const s of sf.statements) {

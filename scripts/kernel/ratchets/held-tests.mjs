@@ -34,7 +34,7 @@ export const SUPPORT_FILES = [
     'vite.kernel.config.ts', 'vite.kernel-step.config.ts', 'vite.kernel-testbed.config.ts',
     'scripts/build-kernel-package.mjs', 'scripts/kernel-package-smoke.mjs',
     'src/kernel/README.md', 'src/kernel-step/README.md',
-    'docs/KERNEL_ARCHITECTURE.md', 'docs/KERNEL_DUE_DILIGENCE_TUTORIAL.md',
+    'docs/KERNEL_ARCHITECTURE.md',
     // What a clean clone needs to build, check and test.
     'tsconfig.kernel.build.json', 'tsconfig.kernel-docs.json', 'typedoc.kernel.json', 'src/kernel/host-globals.d.ts',
     'scripts/kernel/effect-modules.mjs', 'scripts/kernel/effect-modules.d.mts',
@@ -118,7 +118,7 @@ export function classifyTests(root) {
         if (!existsSync(join(root, d))) continue;
         for (const e of readdirSync(join(root, d))) {
             const f = `${d}/${e}`;
-            // `Foo.test.ts`, `Foo.something.test.ts` and `Foo.testutil.ts` go with `Foo.ts`.
+            // A test or test helper named after a source file (its name up to the first dot) goes with it.
             if (TEST.test(f) && stems.has(`${d}/${e.split('.')[0]}`)) candidates.add(f);
         }
     }
