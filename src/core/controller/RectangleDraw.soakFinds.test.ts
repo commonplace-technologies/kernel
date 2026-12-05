@@ -33,6 +33,13 @@
  *   a hole of the face outside (the hole was tested at a corner it shares
  *   with the new face's outline, and an outline sharing any side with a
  *   hole was never tested at all).
+ * - `sheet-through-solid-crossing`: a rectangle standing on a line across
+ *   a solid's foot rises through the solid and out through two of its
+ *   faces. Where it crosses them the line is kept as two copies (an edge
+ *   of each face's pieces, or a slit in a face it stops inside), and
+ *   validator rule 30's walk round the faces' sides read each copy alone,
+ *   so the sheet seemed to join the solid's inside to its outside (a
+ *   negative count of loops).
  */
 import { beforeAll, describe, it } from 'vitest';
 import { Vector3 } from 'three';

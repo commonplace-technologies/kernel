@@ -49,6 +49,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
 import { edgeFrame, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
+import { joinLineCopies } from './SlitCopies';
 import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -1316,7 +1317,8 @@ function faceSideWalk(
         sides.find(sideKey(f, true));
         sides.find(sideKey(f, false));
     }
-    const ringDone = new Set<HalfEdge[]>();
+    // A line kept as two copies where two faces cross reads as one.
+    const ringDone = joinLineCopies(mesh, ringOf, componentOf, (f, front, g, gFront) => sides.union(sideKey(f, front), sideKey(g, gFront)));
     for (const h of mesh.halfEdges.values()) {
         const ring = ringOf.get(h);
         if (!ring || ring.length === 0 || ringDone.has(ring)) continue;
