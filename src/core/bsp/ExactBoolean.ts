@@ -602,7 +602,20 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         const n = kA.length + kB.length;
         if (n === 0 || (kA.length === 2 && kB.length === 0) || (kA.length === 0 && kB.length === 2)) { touching.push(...ends); continue; }
         if (kA.length === 1 && kB.length === 1) {
-            for (const [vb, va] of ends) vmap.set(vb, va);
+            for (const [vb, va] of ends) {
+                // Two seams that cross where the surfaces touch (a tube
+                // grazing a wall, crossing it on both sides of the point):
+                // B's imprint holds one vertex there and A's two, one on
+                // each pair of opposite pieces. Each kept piece of B runs
+                // between both of A's, so a face of the result would
+                // touch itself at that point (ADR-034 property 4).
+                const was = vmap.get(vb);
+                if (was && was !== va && was.position.distanceTo(va.position) <= activeWeldTolerance()) {
+                    return refused({ stage: 'sew', reason: 'touches-itself' },
+                        `Seams cross at a point where the solids' surfaces touch (seam ${pr.a}): a face of the result would touch itself there.`);
+                }
+                vmap.set(vb, va);
+            }
             joins.push({ x: kA[0], y: kB[0] });
             continue;
         }

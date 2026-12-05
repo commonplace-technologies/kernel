@@ -30,6 +30,7 @@ import { aabbOverlap, type AABB } from './VolumeClassifier';
 import { growBoxByEdge } from './FaceBounds';
 import { VertexRingCorruption } from './VertexRing';
 import { FaceLoopCorruption } from './DegeneracyErrors';
+import { newEntityId } from './EntityId';
 
 /**
  * Find disjoint face shells in `mesh`. Returns one face-id set per
@@ -419,16 +420,23 @@ export function sketchPartOf(mesh: HalfEdgeMesh, solids: readonly Set<string>[])
 }
 
 /**
- * One mesh holding `base` and every mesh in `extras`, ids kept. The inputs
- * share no ids (a composed mesh's are freshly minted; sketch parts carry
- * their source mesh's).
+ * One mesh holding `base` and every mesh in `extras`, ids kept where they
+ * are free. A part may share ids with another (an operand read back from
+ * a copy of the other's file, then moved, cut cluster by cluster and
+ * joined again here): each id a part holds that an earlier part already
+ * holds is drawn afresh in that part, wherever the part names it, so no
+ * entity overwrites another.
  * @internal
  */
 export function meshUnionOfParts(base: HalfEdgeMesh, extras: readonly HalfEdgeMesh[]): HalfEdgeMesh {
     if (extras.length === 0) return base;
     const data = base.toJSON();
+    const taken = new Set<string>();
+    const own = (d: MeshParts) => [...d.vertices, ...d.halfEdges, ...d.faces].map((e) => e.id);
+    for (const id of own(data)) taken.add(id);
     for (const extra of extras) {
-        const part = extra.toJSON();
+        const part = rekeyTaken(extra.toJSON(), taken, own);
+        for (const id of own(part)) taken.add(id);
         // Element by element: a spread push of a large mesh passes the
         // engine's argument limit.
         for (const v of part.vertices) data.vertices.push(v);
@@ -438,4 +446,47 @@ export function meshUnionOfParts(base: HalfEdgeMesh, extras: readonly HalfEdgeMe
     const out = new (base.constructor as new () => HalfEdgeMesh)();
     out.fromJSON(data);
     return out;
+}
+
+/** The entity lists of a mesh's JSON (`meshToJSON`). */
+interface MeshParts {
+    vertices: { id: string }[];
+    halfEdges: { id: string }[];
+    faces: { id: string }[];
+}
+
+/**
+ * `part` (a mesh's JSON, its own copy) with each of its entity ids that is
+ * in `taken` drawn afresh, at every place the part names it: an entity's
+ * id, a reference to it, a key keyed by it. Unchanged when none is taken.
+ */
+function rekeyTaken(part: MeshParts, taken: ReadonlySet<string>, own: (d: MeshParts) => string[]): MeshParts {
+    const fresh = new Map<string, string>();
+    for (const id of own(part)) if (taken.has(id) && !fresh.has(id)) fresh.set(id, newEntityId());
+    if (fresh.size === 0) return part;
+    // Copy on change: the JSON may share nested data with the mesh it came from.
+    const walk = (v: unknown): unknown => {
+        if (typeof v === 'string') return fresh.get(v) ?? v;
+        if (v === null || typeof v !== 'object' || ArrayBuffer.isView(v)) return v;
+        if (Array.isArray(v)) {
+            let out: unknown[] | null = null;
+            for (let i = 0; i < v.length; i++) {
+                const w = walk(v[i]);
+                if (w !== v[i]) (out ??= v.slice())[i] = w;
+            }
+            return out ?? v;
+        }
+        const o = v as Record<string, unknown>;
+        let out: Record<string, unknown> | null = null;
+        for (const k of Object.keys(o)) {
+            const w = walk(o[k]);
+            const key = fresh.get(k) ?? k;
+            if (w === o[k] && key === k) continue;
+            out ??= { ...o };
+            if (key !== k) delete out[k];
+            out[key] = w;
+        }
+        return out ?? o;
+    };
+    return walk(part) as MeshParts;
 }
