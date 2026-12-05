@@ -155,6 +155,8 @@ class Constraints {
     private readonly cube: number;
     private readonly pinned: ReadonlySet<number>;
     private readonly kawasaki: boolean;
+    /** The last solve's pattern and its factor's ordering, reused while the rows keep their pattern. */
+    private readonly pattern: PatternCache = {};
 
     constructor(sheet: FoldSheet, pinned: ReadonlySet<number>, rest: Float64Array, kawasaki: boolean) {
         this.pinned = pinned;
@@ -277,7 +279,7 @@ class Constraints {
     project(x: Float64Array, g: Float64Array): Float64Array {
         const { rows } = this.evaluate(x);
         const jg = rows.map((row) => row.at.reduce((s, c, i) => s + row.d[i] * g[c], 0));
-        const y = solveNormal(rows, jg, x.length);
+        const y = solveNormal(rows, jg, x.length, this.pattern);
         const out = Float64Array.from(g);
         rows.forEach((row, i) => row.at.forEach((c, k) => { out[c] -= row.d[k] * y[i]; }));
         return out;
@@ -289,20 +291,30 @@ class Constraints {
             const { r, rows } = this.evaluate(x);
             if (r.every((v) => Math.abs(v) <= FOLD_CLOSURE)) return true;
             if (k === MAX_NEWTON) return false;
-            const y = solveNormal(rows, r, x.length);
+            const y = solveNormal(rows, r, x.length, this.pattern);
             rows.forEach((row, i) => row.at.forEach((c, j) => { x[c] -= row.d[j] * y[i]; }));
         }
         return false;
     }
 }
 
+/** A {@link SparseNormalSolver} and the pattern it was built on. */
+interface PatternCache {
+    entryRow?: Int32Array;
+    entryCol?: Int32Array;
+    columns?: number;
+    solver?: SparseNormalSolver;
+}
+
 /**
  * Solve `(J Jᵀ + μ I) y = b` over the sparse rows of `J`, directly
  * ({@link SparseNormalSolver}). `μ`, {@link UNIT_ZERO} of the largest
  * row's square, keeps a row that vanishes (a vertex laid flat, where
- * developability is second order) from making the system singular.
+ * developability is second order) from making the system singular. The
+ * solver (its row ordering and envelope) is reused from `cache` while the
+ * rows keep the same pattern; only the values are factored again.
  */
-function solveNormal(rows: readonly Row[], b: readonly number[], n: number): Float64Array {
+function solveNormal(rows: readonly Row[], b: readonly number[], n: number, cache: PatternCache): Float64Array {
     let count = 0;
     for (const row of rows) count += row.at.length;
     const entryRow = new Int32Array(count);
@@ -320,8 +332,19 @@ function solveNormal(rows: readonly Row[], b: readonly number[], n: number): Flo
         });
         largest = Math.max(largest, sq);
     });
-    const solver = new SparseNormalSolver(rows.length, n, entryRow, entryCol);
-    return solver.solve(values, null, UNIT_ZERO * largest, Float64Array.from(b));
+    if (!(cache.solver && cache.columns === n && cache.solver.rows === rows.length && sameArray(cache.entryRow!, entryRow) && sameArray(cache.entryCol!, entryCol))) {
+        cache.solver = new SparseNormalSolver(rows.length, n, entryRow, entryCol);
+        cache.entryRow = entryRow;
+        cache.entryCol = entryCol;
+        cache.columns = n;
+    }
+    return cache.solver.solve(values, null, UNIT_ZERO * largest, Float64Array.from(b));
+}
+
+function sameArray(a: Int32Array, b: Int32Array): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
 }
 
 function sub(x: Float64Array, a: number, b: number): [number, number, number] {
