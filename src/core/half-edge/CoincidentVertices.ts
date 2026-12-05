@@ -103,6 +103,30 @@ export function resolveCoincidentEndpoints(mesh: HalfEdgeMesh, v1: Vertex, v2: V
 }
 
 /**
+ * The vertex at `corner`'s position that the `drawn` half-edges end at:
+ * `corner` itself, or another shell's vertex there that
+ * {@link resolveCoincidentEndpoints} drew to instead. `corner` when the
+ * drawn edges touch neither. A polygon drawn side by side reads its next
+ * side's corner from here, so the corner where two shells coincide is one
+ * vertex of the polygon's loop: a loop that reached one shell's vertex
+ * and left from the other's bridged the two shells, and their coincident
+ * faces became one shell's (validator rule 36).
+ * @internal
+ */
+export function drawnVertexAt(drawn: readonly HalfEdge[], corner: Vertex): Vertex {
+    const tol = coincidenceTolerance(corner.position);
+    let other: Vertex | null = null;
+    for (const h of drawn) {
+        for (const v of [h.vertex, h.twin?.vertex]) {
+            if (!v) continue;
+            if (v === corner) return corner;
+            if (!other && v.position.distanceToSquared(corner.position) <= tol * tol) other = v;
+        }
+    }
+    return other ?? corner;
+}
+
+/**
  * Is `v` at the position of `a` or `b` without being either (a vertex of
  * another shell at one of a line's ends)?
  * @internal

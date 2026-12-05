@@ -30,6 +30,8 @@ import {
 import { stampTracedTopology } from '../half-edge/TracedTopologyStamp';
 import type { EntityLineage } from '../lineage';
 import { resolveDrawVertex } from './DrawCommit';
+import { drawnVertexAt } from '../half-edge/CoincidentVertices';
+import { withStraightSides } from '../half-edge/StraightSides';
 
 /**
  * Four rectangle corners in order (p1 → p2 → p3 → p4 → p1), in the mesh's
@@ -84,7 +86,9 @@ export function drawRectangleEdges(mesh: HalfEdgeMesh, rect: RectangleCorners, l
     const preFaceIds = markPresence(mesh, 'faces');
     const preEdgeIds = markPresence(mesh, 'halfEdges');
     try {
-        drawMarked(mesh, rect, lineage, preFaceIds, preEdgeIds);
+        // The sides are straight, in the rectangle's plane: one running
+        // under a curved wall does not divide it.
+        withStraightSides(() => drawMarked(mesh, rect, lineage, preFaceIds, preEdgeIds));
     } finally {
         preFaceIds.release();
         preEdgeIds.release();
@@ -115,7 +119,13 @@ function drawMarked(mesh: HalfEdgeMesh, rect: RectangleCorners, lineage: EntityL
         // Same entry point the line tool uses: crossings split, an existing
         // coincident edge is reused (weld), a chord across a face splits
         // it, and closing the loop runs face detection (ADR-006 / ADR-080).
-        produced.push(...sketchDrawSegment(mesh, a, b));
+        const drawn = sketchDrawSegment(mesh, a, b);
+        produced.push(...drawn);
+        // (Where two shells hold a vertex at a corner, the side may have
+        // been drawn from or to the other shell's: the loop goes on from
+        // the vertex the side used, so it closes, and joins one shell.)
+        if (i === 0) corners[0] = live(drawnVertexAt(drawn, a));
+        corners[(i + 1) % 4] = live(drawnVertexAt(drawn, b));
     }
     // Stamp only topology this gesture created.
     const fresh = produced.filter((he) => !preEdgeIds.has(he.id));

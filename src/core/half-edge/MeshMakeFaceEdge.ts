@@ -5,6 +5,7 @@
  * over the mesh. The class keeps a delegating method for each one that
  * was public, for one release.
  */
+import { drawingStraightSides } from './StraightSides';
 import { editLane } from './EditLane';
 import { isArc } from './EdgeCurve';
 import { makeArcEdge } from './MeshCurvedEdges';
@@ -173,8 +174,15 @@ export function makeFaceEdge(
             // chord, not the curved face's.
             : commonFace && editLane().flatFaceHoldingSegment(mesh, commonFace, () => mesh.facesContainingBoth(v1, v2), v1, v2);
         // A twisted quad shared only through a wire whose tip is off it:
-        // the line is no chord of the face, and is drawn as a line.
-        const splitHost = host && editLane().chordLeavesTwistedRailFace(mesh, host, v1, v2) ? null : host;
+        // the line is no chord of the face, and is drawn as a line. So is
+        // a straight side of a flat polygon (`withStraightSides`) that runs
+        // under a curved wall between two points of its boundary: the
+        // side stays straight, in the polygon's plane, and does not divide
+        // the wall (a split along it left a piece whose boundary is off the
+        // wall's surface, validator rule 21). A line drawn ON the wall is
+        // divided along and made the wall's surface trim by its caller.
+        const splitHost = host && (editLane().chordLeavesTwistedRailFace(mesh, host, v1, v2)
+            || (drawingStraightSides() && editLane().chordLeavesTrimmedRailSurface(host, v1, v2))) ? null : host;
         // A flat face can be shared through a wire threaded into it (a
         // slit) with its tip off the face; a chord from that tip back to
         // the face is not a chord of the face, and splitting along it
