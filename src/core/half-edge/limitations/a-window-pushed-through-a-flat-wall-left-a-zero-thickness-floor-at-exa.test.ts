@@ -5,7 +5,7 @@ import { validateMesh, computeSignedVolume } from '../MeshValidator';
 import { loadKernel } from '../../kernelLoad';
 import { subRegionOffset } from '../SubRegionExtrude';
 import { FRAMES } from '../ConcavePrismFixtures.testutil';
-import { TUNNELLED_BOX, buildWindowedBox, counts, tunnelledVolume } from '../InscribedThroughCut.testutil';
+import { TUNNELED_BOX, buildWindowedBox, counts, tunneledVolume } from '../InscribedThroughCut.testutil';
 import { loadRailSweep } from '../../scene/railSweepLoader';
 
 // ---------------------------------------------------------------------------
@@ -30,8 +30,8 @@ describe('regression: a window pushed through a flat wall left a floor on the fa
             // Before: F 11, H 1, G 0 (axis-aligned: a pocket whose floor
             // lies on the bottom face); V 20, F 12, C 2 (off-axis: the
             // pane left behind). Both validator-clean.
-            expect(counts(mesh)).toBe(TUNNELLED_BOX);
-            const exact = tunnelledVolume(frame);
+            expect(counts(mesh)).toBe(TUNNELED_BOX);
+            const exact = tunneledVolume(frame);
             expect(Math.abs(computeSignedVolume(mesh) - exact) / exact).toBeLessThan(1e-6);
         });
     }

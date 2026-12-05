@@ -11,10 +11,10 @@ describe('regression: the coplanar merge read a thin fragment\'s normal — a Bo
     beforeAll(async () => { await loadHostPatchImpl(); });
 
     /** The tilted, off-origin monogon cylinder; the cutter sunk into the wall across the rim. */
-    const TILT_CENTRE = new Vector3(13.7, -4.2, 6.9);
+    const TILT_CENTER = new Vector3(13.7, -4.2, 6.9);
     const TILT_AXIS = new Vector3(0.31, -0.52, 0.79).normalize();
     const thin = () => decalPlacement(
-        cylinderWall('t', 5, 8, TILT_CENTRE, TILT_AXIS), 0.3 + 32 * 0.00137, -0.3, 0.7, TILT_AXIS, TILT_CENTRE,
+        cylinderWall('t', 5, 8, TILT_CENTER, TILT_AXIS), 0.3 + 32 * 0.00137, -0.3, 0.7, TILT_AXIS, TILT_CENTER,
     );
 
     // Previously `it.fails`: the merged face's loop crossed itself.

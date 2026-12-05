@@ -4,7 +4,7 @@
  * @module
  */
 
-import { ANGULAR_RESOLUTION, APPROXIMATION_REL, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ, decades } from './basis';
+import { ANGULAR_RESOLUTION, APPROXIMATION_REL, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, decades } from './basis';
 
 /**
  * How closely each interior vertex's loop of turns must close, radians
@@ -38,19 +38,6 @@ export const FOLD_OVERSHOOT = FOLD_MIN_STEP;
  * @internal
  */
 export const FOLD_LOCKED_DRIFT = 10 * Math.sqrt(FOLD_CLOSURE);
-
-/**
- * The conjugate-gradient solve stops when its residual's square falls
- * below this fraction of the right side's. Basis: `decades(UNIT_ZERO_SQ, -4)`: `UNIT_ZERO²` × 10⁻⁴.
- * @internal
- */
-export const FOLD_CG_REL_SQ = decades(UNIT_ZERO_SQ, -4); // 1e-28
-
-/**
- * The absolute floor of that stop, for a right side of zero. Basis: `decades(UNIT_ZERO_SQ, -16)`.
- * @internal
- */
-export const FOLD_CG_FLOOR = decades(UNIT_ZERO_SQ, -16); // 1e-40
 
 /**
  * A crease-pattern check (Kawasaki, developability) misses by more than

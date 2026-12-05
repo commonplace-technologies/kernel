@@ -219,15 +219,15 @@ describe('ADR-108 K2 — holes: inside a hole is not inside the face; just outsi
                 return res.points.reduce((a, b) => (a.t < b.t ? a : b));
             };
             // At the center: the wall's front hit is in the hole; its far side is wall.
-            const centre = intersectCurveFace(ray(0.45), wall);
-            if (centre.kind !== 'intersection') throw new Error('refused');
-            expect(centre.points.length).toBe(2);
-            expect(centre.points[0].inside).toBe(false);
-            expect(centre.points[1].inside).toBe(true);
+            const center = intersectCurveFace(ray(0.45), wall);
+            if (center.kind !== 'intersection') throw new Error('refused');
+            expect(center.points.length).toBe(2);
+            expect(center.points[0].inside).toBe(false);
+            expect(center.points[1].inside).toBe(true);
             // The disc lies on the same wall: its surface is met twice, inside only at the front.
-            const discAtCentre = intersectCurveFace(ray(0.45), fx.face, { faces: fx.mesh.faces });
-            expect(front(discAtCentre).inside).toBe(true);
-            if (discAtCentre.kind === 'intersection') expect(discAtCentre.points.filter((h) => h.inside).length).toBe(1);
+            const discAtCenter = intersectCurveFace(ray(0.45), fx.face, { faces: fx.mesh.faces });
+            expect(front(discAtCenter).inside).toBe(true);
+            if (discAtCenter.kind === 'intersection') expect(discAtCenter.points.filter((h) => h.inside).length).toBe(1);
             // Along the ruling through the center, 0.95 r and 1.05 r away.
             for (const [k, inHole] of [[0.95, true], [1.05, false]] as const) {
                 for (const sgn of [1, -1]) {

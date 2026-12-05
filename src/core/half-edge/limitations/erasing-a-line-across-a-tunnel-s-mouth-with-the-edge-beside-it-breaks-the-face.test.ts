@@ -40,7 +40,7 @@ describe('erasing a line across a tunnel’s mouth with the edge beside it break
         }
         return ids;
     };
-    const tunnelledBox = () => {
+    const tunneledBox = () => {
         const m = new HalfEdgeMesh();
         addCuboidShell(m, { min: P(1, 1, 0), max: P(5, 6, 1) });
         const mouth = [P(2, 3, 1), P(3, 3, 1), P(3, 5, 1), P(2, 5, 1)];
@@ -50,7 +50,7 @@ describe('erasing a line across a tunnel’s mouth with the edge beside it break
         return m;
     };
     const drawn = () => {
-        const m = tunnelledBox();
+        const m = tunneledBox();
         line(m, P(1, 6, 1), P(3, 14 / 3, 1));
         line(m, P(5, 6, 1), P(2, 5, 1));
         line(m, P(3, 5, 1), P(4, 3, 1));

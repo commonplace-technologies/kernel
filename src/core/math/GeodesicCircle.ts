@@ -227,7 +227,7 @@ function accel(s: GeodesicSurface, u: number, v: number, p: number, q: number, o
 // ─── The frame at the center ────────────────────────────────────
 
 /** The orthonormal tangent frame at the center, as `(u, v)` velocities. */
-interface CentreFrame {
+interface CenterFrame {
     /** `(u′, v′)` of the unit tangent `ê₁ = S_u/|S_u|`. */
     e1: [number, number];
     /** `(u′, v′)` of `ê₂`, 90° counter-clockwise about `S_u × S_v`. */
@@ -239,7 +239,7 @@ interface CentreFrame {
     normal: [number, number, number];
 }
 
-function centreFrame(s: GeodesicSurface, uc: number, vc: number): CentreFrame | null {
+function centerFrame(s: GeodesicSurface, uc: number, vc: number): CenterFrame | null {
     jet(s, uc, vc);
     const { E, F, G } = metricOfJet();
     const det = E * G - F * F;
@@ -357,7 +357,7 @@ export class GeodesicRing {
     readonly steps: number;
     /** Estimated integration error of a ring point, world units. */
     readonly certifiedError: number;
-    private readonly frame: CentreFrame;
+    private readonly frame: CenterFrame;
     private readonly memo = new Map<number, RayEnd>();
     private readonly counts = new Map<string, number>();
 
@@ -370,7 +370,7 @@ export class GeodesicRing {
     constructor(
         surface: GeodesicSurface,
         spec: GeodesicCircleSpec,
-        frame: CentreFrame,
+        frame: CenterFrame,
         steps: number,
         certifiedError: number,
     ) {
@@ -470,7 +470,7 @@ export class GeodesicRing {
     }
 
     /** The unit-speed tangent frame at the center (3D), for tests and the log map. */
-    centre(): { point: [number, number, number]; e1: [number, number, number]; e2: [number, number, number]; normal: [number, number, number] } {
+    center(): { point: [number, number, number]; e1: [number, number, number]; e2: [number, number, number]; normal: [number, number, number] } {
         return { point: this.frame.point, e1: this.frame.e1World, e2: this.frame.e2World, normal: this.frame.normal };
     }
 }
@@ -500,7 +500,7 @@ export function buildGeodesicRing(s: GeodesicSurface, spec: GeodesicCircleSpec):
     if (![uc, vc, spec.radius, spec.startAngle, spec.sweepAngle].every(Number.isFinite) || !(spec.radius > 0)) {
         return { ok: false, reason: 'invalid', detail: 'a non-finite or non-positive parameter' };
     }
-    const frame = centreFrame(s, uc, vc);
+    const frame = centerFrame(s, uc, vc);
     if (!frame) return { ok: false, reason: 'degenerate-metric', detail: 'the surface has no tangent plane at the center' };
     const tol = certificateTolerance(s);
     const ends = (steps: number): Array<[number, number, number]> | null => {
@@ -751,7 +751,7 @@ export function geodesicLog(
     target: readonly [number, number],
 ): { distance: number; angle: number; end: [number, number] } | null {
     const [uc, vc] = center;
-    const frame = centreFrame(s, uc, vc);
+    const frame = centerFrame(s, uc, vc);
     if (!frame) return null;
     const ut = s.closed ? target[0] + Math.round(uc - target[0]) : target[0];
     const vt = target[1];
@@ -846,7 +846,7 @@ export function geodesicCircleThrough(
     // The radii agree to the ring's own certificate.
     const tol = certificateTolerance(s);
     for (let it = 0; it < 40; it++) {
-        const frame = centreFrame(s, u, v);
+        const frame = centerFrame(s, u, v);
         if (!frame) return null;
         const logs = points.map((p) => geodesicLog(s, [u, v], p));
         if (logs.some((l) => !l)) return null;

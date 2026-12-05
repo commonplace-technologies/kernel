@@ -26,12 +26,12 @@ import { healInscribedFace, subRegionOffset } from './SubRegionExtrude';
 import { cutterSpanInAir, offsetFaceNormal } from './OffsetPlan';
 import { FRAMES, U_FOOTPRINT, buildPrism } from './ConcavePrismFixtures.testutil';
 import {
-    TUNNELLED_BOX,
+    TUNNELED_BOX,
     buildWindowedBox,
     counts,
     heightRange,
     inFrame,
-    tunnelledVolume,
+    tunneledVolume,
 } from './InscribedThroughCut.testutil';
 
 beforeAll(async () => {
@@ -57,8 +57,8 @@ describe('subRegionOffset — a window pushed through a flat wall is one clean t
                 // One shell, one tunnel, and nothing else: no floor left
                 // on the far wall (F 11, H 1, G 0), no pane left behind as
                 // a second shell (V 20, F 12, C 2).
-                expect(counts(mesh)).toBe(TUNNELLED_BOX);
-                const exact = tunnelledVolume(frame);
+                expect(counts(mesh)).toBe(TUNNELED_BOX);
+                const exact = tunneledVolume(frame);
                 expect(Math.abs(computeSignedVolume(mesh) - exact) / exact).toBeLessThan(1e-6);
                 // The cutter starts above the cap and ends below the
                 // bottom; neither end shows in the result.

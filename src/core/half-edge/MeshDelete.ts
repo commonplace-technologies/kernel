@@ -73,7 +73,7 @@ export function deleteEntitiesFrom(mesh: HalfEdgeMesh, ids: Set<string>): void {
     // --- 1. Delete faces: null out h.face for all half-edges in the face loop ---
     // ADR-109 phase 4: the half-edges it un-labels, some of which are
     // left as free wires (detached at the end).
-    const unlabelled: HalfEdge[] = [];
+    const unlabeled: HalfEdge[] = [];
     for (const faceId of facesToDelete) {
         const face = mesh.faces.get(faceId);
         if (!face) continue;
@@ -92,7 +92,7 @@ export function deleteEntitiesFrom(mesh: HalfEdgeMesh, ids: Set<string>): void {
             do {
                 if (h.face === face) {
                     h.face = null;
-                    unlabelled.push(h);
+                    unlabeled.push(h);
                 }
                 if (!h.next) break;
                 h = h.next;
@@ -142,7 +142,7 @@ export function deleteEntitiesFrom(mesh: HalfEdgeMesh, ids: Set<string>): void {
             for (const m of rec.members) { seenEdge.add(m); if (m.twin) seenEdge.add(m.twin); }
             radialRecords.push(rec);
         };
-        for (const h of unlabelled) capture(h);
+        for (const h of unlabeled) capture(h);
         for (const heId of edgesToDelete) capture(mesh.halfEdges.get(heId));
     }
     const { ringRebuilt, ringFallback, extraFanStarts } = releaseDeletedFromRings(
@@ -246,7 +246,7 @@ export function deleteEntitiesFrom(mesh: HalfEdgeMesh, ids: Set<string>): void {
     //     is a free wire, detached (in both rings, in no `.next`
     //     chain), as a drawn one is. `deleteEntities` does not
     //     throw: where a ring does not close the wire stays threaded. ---
-    for (const h of unlabelled) {
+    for (const h of unlabeled) {
         if (!mesh.halfEdges.has(h.id) || !h.twin || !mesh.halfEdges.has(h.twin.id)) continue;
         try {
             mesh.detachIfFree(h);

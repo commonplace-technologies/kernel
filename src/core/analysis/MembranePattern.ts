@@ -220,7 +220,7 @@ function cutPanels(face: Face, material: MaterialSpec, options: MembraneOptions,
         const band = relaxedBand((s, t) => S(a0 + s * (a1 - a0), t), seed.p, seed.q);
         const warpAngle = Math.atan2(band.length.y, band.length.x);
         // Compensate about the panel's center, in the warp's frame.
-        const centre = band.flat.reduce((acc, p) => acc.add(p), new Vector2()).divideScalar(band.flat.length);
+        const center = band.flat.reduce((acc, p) => acc.add(p), new Vector2()).divideScalar(band.flat.length);
         const L = new Vector2(Math.cos(warpAngle), Math.sin(warpAngle));
         const W = new Vector2(-L.y, L.x);
         const flat = band.flat.map((p, v) => {
@@ -234,8 +234,8 @@ function cutPanels(face: Face, material: MaterialSpec, options: MembraneOptions,
                 if (k === 0) warp *= fade(s);
                 if (k === n - 1) warp *= fade(1 - s);
             }
-            const d = p.clone().sub(centre);
-            return centre.clone()
+            const d = p.clone().sub(center);
+            return center.clone()
                 .addScaledVector(L, d.dot(L) * (1 - warp))
                 .addScaledVector(W, d.dot(W) * (1 - fill));
         });

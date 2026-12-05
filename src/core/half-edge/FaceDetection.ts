@@ -755,7 +755,7 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
             let neighborsWithFace = 0;
             const outline = OutlinePlane.of(dense ?? vertices.map(v => v.position), newFaceNormal);
             const inOutlinePlane = new Map<Face, boolean>();
-            const neighbourInOutlinePlane = (face: Face): boolean => {
+            const neighborInOutlinePlane = (face: Face): boolean => {
                 if (outline === null) return true;
                 let inside = inOutlinePlane.get(face);
                 if (inside === undefined) {
@@ -831,7 +831,7 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
                         const cos = newFaceNormal.dot(neighborNormal);
                         if (cos < -0.1) {
                             angleOnlyAntiParallel++;
-                            if (neighbourInOutlinePlane(edge.twin.face)) {
+                            if (neighborInOutlinePlane(edge.twin.face)) {
                                 antiParallelCount++;
                                 if (cos < FOLDED_BACK_COS) foldedBackCount++;
                             }

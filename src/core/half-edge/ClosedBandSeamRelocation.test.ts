@@ -215,7 +215,7 @@ describe('4c-S — a decal straddling the seam: the pillar moves off it, nothing
             const tol = 1e-12 * w.scale;
             // Rays and points built on the FRESH wall, before any (u, v) moves.
             const rays = [
-                ['centre', inwardRay(w, 0, 0.45)],
+                ['center', inwardRay(w, 0, 0.45)],
                 ['inside the rim, across the seam', inwardRay(w, 0.99, 0.45)],
                 ['wall, far side', inwardRay(w, 0.5, 0.45)],
                 ['wall, above the decal on the old seam', inwardRay(w, 0, 0.95)],

@@ -1,4 +1,4 @@
-// Regression for docs/limitations/live/a-revolved-sphere-or-torus-offsets-only-whole-and-only-where-it-meets-its-neighbours-smoothly.md
+// Regression for docs/limitations/live/a-revolved-sphere-or-torus-offsets-only-whole-and-only-where-it-meets-its-neighbors-smoothly.md
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';

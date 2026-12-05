@@ -26,10 +26,10 @@ import { carryGeometryWithVertices } from './CarryTransform';
  */
 export type RZ = readonly [number, number];
 /**
- * A profile step: straight to `to`, or along the circle about `centre` (counter-clockwise in `(r, z)` when `ccw`).
+ * A profile step: straight to `to`, or along the circle about `center` (counter-clockwise in `(r, z)` when `ccw`).
  * @internal
  */
-export type Step = { to: RZ; centre?: RZ; ccw?: boolean };
+export type Step = { to: RZ; center?: RZ; ccw?: boolean };
 
 const AXIS = { origin: new Vector3(0, 0, 0), direction: new Vector3(0, 0, 1) };
 const E = new Vector3(1, 0, 0);
@@ -38,15 +38,15 @@ const D = new Vector3(0, 0, 1);
 const at = ([r, z]: RZ): Vector3 => new Vector3(r, 0, z);
 
 function curveOf(from: RZ, s: Step): ProfileCurve | null {
-    if (!s.centre) return null;
-    const [cr, cz] = s.centre;
+    if (!s.center) return null;
+    const [cr, cz] = s.center;
     const t0 = Math.atan2(from[1] - cz, from[0] - cr);
     const t1 = Math.atan2(s.to[1] - cz, s.to[0] - cr);
     let sweep = t1 - t0;
     if (s.ccw) { while (sweep <= 0) sweep += 2 * Math.PI; } else { while (sweep >= 0) sweep -= 2 * Math.PI; }
     const radius = Math.hypot(from[0] - cr, from[1] - cz);
     return normalizeArcBasis({
-        type: 'arc', center: at(s.centre), normal: E.clone().cross(D), radius, startAngle: t0, sweepAngle: sweep, refAxis: E.clone(),
+        type: 'arc', center: at(s.center), normal: E.clone().cross(D), radius, startAngle: t0, sweepAngle: sweep, refAxis: E.clone(),
     } satisfies ArcCurve);
 }
 
@@ -125,24 +125,24 @@ export const cylinder = (r: number, h: number): HalfEdgeMesh =>
  * A sphere of radius `r` about the origin.
  * @internal
  */
-export const sphere = (r: number): HalfEdgeMesh => revolveOpen([0, r], [{ to: [0, -r], centre: [0, 0] }]);
+export const sphere = (r: number): HalfEdgeMesh => revolveOpen([0, r], [{ to: [0, -r], center: [0, 0] }]);
 
 /**
  * A hemisphere of radius `r` on the plane `z = 0` (a dome on its base disc).
  * @internal
  */
 export const dome = (r: number): HalfEdgeMesh =>
-    revolveOpen([0, 0], [{ to: [r, 0] }, { to: [0, r], centre: [0, 0], ccw: true }]);
+    revolveOpen([0, 0], [{ to: [r, 0] }, { to: [0, r], center: [0, 0], ccw: true }]);
 
 /**
  * A torus: tube radius `r` about the circle of radius `R` in `z = 0`.
  * @internal
  */
 export const torus = (R: number, r: number): HalfEdgeMesh => revolveClosed([R + r, 0], [
-    { to: [R, r], centre: [R, 0], ccw: true },
-    { to: [R - r, 0], centre: [R, 0], ccw: true },
-    { to: [R, -r], centre: [R, 0], ccw: true },
-    { to: [R + r, 0], centre: [R, 0], ccw: true },
+    { to: [R, r], center: [R, 0], ccw: true },
+    { to: [R - r, 0], center: [R, 0], ccw: true },
+    { to: [R, -r], center: [R, 0], ccw: true },
+    { to: [R + r, 0], center: [R, 0], ccw: true },
 ]);
 
 /**

@@ -42,7 +42,7 @@ import { activeWeldTolerance } from './Cutter';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { nearestPointOnArc } from '../math/ArcMath';
 import { nearestPointOnEllipse } from '../math/EllipseMath';
-import { memoiseImport } from '../memoiseImport';
+import { memoizeImport } from '../memoizeImport';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { imprint } from './Imprint';
@@ -53,7 +53,7 @@ import { splitEdgesByCutter } from './MeshEdgeSplit';
  * and the curved-edge operations.
  * @internal
  */
-export const loadBezierCrossings = memoiseImport(async () => {
+export const loadBezierCrossings = memoizeImport(async () => {
     await Promise.all([loadDevelopedArcEvaluator(), loadCurveIntersectionSolver()]);
     return true;
 });

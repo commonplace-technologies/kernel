@@ -67,7 +67,7 @@ export interface BinaryEnergy {
 }
 
 /** @internal */
-export interface BinaryLabellingOptions {
+export interface BinaryLabelingOptions {
     /** Seed for the block moves' random forests (default 1); the result is deterministic. */
     readonly seed?: number;
     /** Most block min-cut rounds per solve (default 60). */
@@ -77,7 +77,7 @@ export interface BinaryLabellingOptions {
 }
 
 /** @internal */
-export interface BinaryLabellingResult {
+export interface BinaryLabelingResult {
     readonly labels: Uint8Array;
     readonly energy: number;
     /** No labeling has a lower energy. */
@@ -85,7 +85,7 @@ export interface BinaryLabellingResult {
     /** True when `energy` is proved minimal (all labeled, or the rest enumerated). */
     readonly optimal: boolean;
     /** Free nodes QPBO left unlabeled. */
-    readonly unlabelledCount: number;
+    readonly unlabeledCount: number;
     /** How the unlabeled remainder was settled. */
     readonly method: 'min-cut' | 'qpbo+exhaustive' | 'qpbo+block-cut';
     /** Block min-cut rounds run (0 unless `method` is `qpbo+block-cut`). */
@@ -117,7 +117,7 @@ export interface SubmodularityReport {
     /** Pairs between two free nodes whose preference is not a tie. */
     readonly pairCount: number;
     /** Of those, how many are submodular as labeled. */
-    readonly submodularAsLabelled: number;
+    readonly submodularAsLabeled: number;
     /**
      * Pairs off a breadth-first spanning forest that break its
      * 2-coloring by preference: each closes an odd ("frustrated") cycle.
@@ -160,7 +160,7 @@ function pairGraph(energy: BinaryEnergy, include: (p: number) => boolean): PairG
 }
 
 interface Forest {
-    colour: Int8Array;
+    color: Int8Array;
     parentPair: Int32Array;
     depth: Int32Array;
     /** Non-forest pairs that break the coloring. */
@@ -172,9 +172,9 @@ interface Forest {
  * order; neighbors shuffled when `shuffle` is given), 2-colored so
  * every forest pair's colors match its preference.
  */
-function colourForest(energy: BinaryEnergy, g: PairGraph, roots: ArrayLike<number>, shuffle?: () => number): Forest {
+function colorForest(energy: BinaryEnergy, g: PairGraph, roots: ArrayLike<number>, shuffle?: () => number): Forest {
     const n = energy.nodeCount;
-    const colour = new Int8Array(n).fill(-1);
+    const color = new Int8Array(n).fill(-1);
     const parentPair = new Int32Array(n).fill(-1);
     const depth = new Int32Array(n);
     const conflicts: number[] = [];
@@ -182,8 +182,8 @@ function colourForest(energy: BinaryEnergy, g: PairGraph, roots: ArrayLike<numbe
     const nbr: number[] = [];
     for (let r = 0; r < roots.length; r++) {
         const root = roots[r];
-        if (colour[root] >= 0) continue;
-        colour[root] = 0;
+        if (color[root] >= 0) continue;
+        color[root] = 0;
         let qh = 0, qt = 0;
         queue[qt++] = root;
         while (qh < qt) {
@@ -198,14 +198,14 @@ function colourForest(energy: BinaryEnergy, g: PairGraph, roots: ArrayLike<numbe
             }
             for (const a of nbr) {
                 const q = g.node[a], k = g.pair[a];
-                const want = colour[p] ^ (preference(energy, k) < 0 ? 1 : 0);
-                if (colour[q] < 0) {
-                    colour[q] = want; parentPair[q] = k; depth[q] = depth[p] + 1; queue[qt++] = q;
-                } else if (k !== parentPair[p] && k !== parentPair[q] && colour[q] !== want && p < q) conflicts.push(k);
+                const want = color[p] ^ (preference(energy, k) < 0 ? 1 : 0);
+                if (color[q] < 0) {
+                    color[q] = want; parentPair[q] = k; depth[q] = depth[p] + 1; queue[qt++] = q;
+                } else if (k !== parentPair[p] && k !== parentPair[q] && color[q] !== want && p < q) conflicts.push(k);
             }
         }
     }
-    return { colour, parentPair, depth, conflicts };
+    return { color, parentPair, depth, conflicts };
 }
 
 /**
@@ -213,7 +213,7 @@ function colourForest(energy: BinaryEnergy, g: PairGraph, roots: ArrayLike<numbe
  * (submodular after relabeling), or frustrated.
  * @internal
  */
-export function analyseSubmodularity(energy: BinaryEnergy): SubmodularityReport {
+export function analyzeSubmodularity(energy: BinaryEnergy): SubmodularityReport {
     const fixed = energy.fixed;
     const g = pairGraph(energy, p => !fixed || fixed[p] < 0);
     let pairCount = 0, submodular = 0;
@@ -225,8 +225,8 @@ export function analyseSubmodularity(energy: BinaryEnergy): SubmodularityReport 
         }
     }
     const all = Int32Array.from({ length: energy.nodeCount }, (_, p) => p);
-    const { conflicts } = colourForest(energy, g, all);
-    return { pairCount, submodularAsLabelled: submodular, conflictingPairs: conflicts.length, balanced: conflicts.length === 0 };
+    const { conflicts } = colorForest(energy, g, all);
+    return { pairCount, submodularAsLabeled: submodular, conflictingPairs: conflicts.length, balanced: conflicts.length === 0 };
 }
 
 /**
@@ -568,7 +568,7 @@ function oddCycleBound(energy: BinaryEnergy, c: Conditioned): number {
     }
     const g = pairGraph(energy, p => c.free[p] === 1);
     const all = Int32Array.from({ length: c.n }, (_, p) => p);
-    const forest = colourForest(energy, g, all);
+    const forest = colorForest(energy, g, all);
     const cycles: number[][] = [];
     for (const k of forest.conflicts) {
         let i = energy.pairI[k], j = energy.pairJ[k];
@@ -600,10 +600,10 @@ function oddCycleBound(energy: BinaryEnergy, c: Conditioned): number {
  * it is proved optimal. Fixed nodes keep their labels.
  * @internal
  */
-export function solveBinaryLabelling(
+export function solveBinaryLabeling(
     energy: BinaryEnergy,
-    options?: BinaryLabellingOptions,
-): BinaryLabellingResult {
+    options?: BinaryLabelingOptions,
+): BinaryLabelingResult {
     const n = energy.nodeCount;
     const eps = TOLERANCES.grainCutResidual;
     const c = condition(energy, energy.fixed);
@@ -611,16 +611,16 @@ export function solveBinaryLabelling(
 
     const labels = new Uint8Array(n);
     const open = new Uint8Array(n);
-    let unlabelledCount = 0;
+    let unlabeledCount = 0;
     for (let p = 0; p < n; p++) {
         if (!c.free[p]) labels[p] = energy.fixed![p];
         else if (partial[p] >= 0) labels[p] = partial[p];
-        else { open[p] = 1; unlabelledCount++; }
+        else { open[p] = 1; unlabeledCount++; }
     }
-    if (unlabelledCount === 0) {
+    if (unlabeledCount === 0) {
         return {
             labels, energy: evaluateBinaryEnergy(energy, labels), lowerBound: roofBound,
-            optimal: true, unlabelledCount, method: 'min-cut', blockRounds: 0,
+            optimal: true, unlabeledCount, method: 'min-cut', blockRounds: 0,
         };
     }
 
@@ -656,7 +656,7 @@ export function solveBinaryLabelling(
         return d;
     };
 
-    let method: BinaryLabellingResult['method'] = 'qpbo+exhaustive';
+    let method: BinaryLabelingResult['method'] = 'qpbo+exhaustive';
     let optimal = true;
     const seen = new Uint8Array(n);
     const large: number[] = [];
@@ -740,7 +740,7 @@ export function solveBinaryLabelling(
                 const t = Math.floor(random() * (s + 1));
                 const tmp = roots[s]; roots[s] = roots[t]; roots[t] = tmp;
             }
-            const forest = colourForest(energy, g, roots, random);
+            const forest = colorForest(energy, g, roots, random);
             for (let p = 0; p < n; p++) fixedRound[p] = inLarge[p] ? -1 : labels[p];
             for (const k of forest.conflicts) {
                 const i = energy.pairI[k], j = energy.pairJ[k];
@@ -763,7 +763,7 @@ export function solveBinaryLabelling(
         energy: evaluateBinaryEnergy(energy, labels),
         lowerBound,
         optimal,
-        unlabelledCount,
+        unlabeledCount,
         method,
         blockRounds: rounds,
     };

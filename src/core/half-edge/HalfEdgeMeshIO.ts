@@ -24,10 +24,12 @@ import { editLane } from './EditLane';
 import { patchFillsFromJSON, patchFillsToJSON } from './PatchFillRecord';
 import { Vector3 } from 'three';
 import type { SpatialItem } from '../spatial/SpatialIndex';
-import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE, bindSurfaceTrimHost } from './EdgeCurve';
+import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE, bindSurfaceTrimHost, type BezierCurve, type RationalBezierCubic } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { captureStoredRing, halfEdgesOfEdge, loadRadialRing, meshStoresRadialRing } from './RadialRingCore';
-import { faceSurfaceToJSON, faceSurfaceFromJSON } from './FaceSurface';
+import { faceSurfaceToJSON, faceSurfaceFromJSON, type FaceSurface } from './FaceSurface';
+import { isLangRoschelDevelopable, LANG_ROSCHEL_TOLERANCE } from '../math/LangRoschel';
+import { rulingTwistRatio } from '../math/RulingTwist';
 import { paramTrimFromJSON, paramTrimToJSON } from './ParametricTrim';
 import { clampLoadedTolerances, hasToleranceOverCap, parseTolerance } from './EntityTolerance';
 import { cloneEntityLineage, parseEntityLineage } from '../lineage';
@@ -403,23 +405,54 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
         // planar (the default).
         if (fData.surface) {
             f.surface = faceSurfaceFromJSON(fData.surface, mesh.halfEdges);
+            f.surface = untwistedDevelopableKind(f.surface);
         }
     }
 
     // ADR-058 Path Y labels of an older document (read by 5c).
-    const labelled = new Set<HalfEdge>();
+    const labeled = new Set<HalfEdge>();
     for (const eData of data.halfEdges) {
         if (typeof eData.innerLoopMembership !== 'number') continue;
         const e = mesh.halfEdges.get(eData.id);
-        if (e) labelled.add(e);
+        if (e) labeled.add(e);
     }
-    settleLoadedMesh(mesh, labelled);
+    settleLoadedMesh(mesh, labeled);
     readMeshRecords(mesh, data);
     // Curve sense: a whole conic saved without its sense derives it once, here.
     storeMissingSenses(mesh.halfEdges.values());
 
     // ADR-126 D8: a saved tolerance over the cap is clamped to it.
     if (readTolerance) clampLoadedTolerances(mesh);
+}
+
+/**
+ * A `developable-bezier` face saved before the ruling-twist check (every
+ * control quad planar, rulings twisting) loads as the `ruled` face it is.
+ * Both kinds blend the same two rails, so the surface does not move; only
+ * the claim of developability goes. Any other failure of the check is left
+ * for the validator to report. A `trimmed-rail` face carrying the claim as
+ * its `sourceKind` drops it the same way.
+ */
+function untwistedDevelopableKind(surface: FaceSurface): FaceSurface {
+    if (surface.kind === 'trimmed-rail') {
+        if (surface.sourceKind !== 'developable-bezier') return surface;
+        const { railA, railB } = surface.rails;
+        if (!isCubicRail(railA) || !isCubicRail(railB)) return surface;
+        const twist = rulingTwistRatio(railA.controls, railB.controls, weightsOf(railA), weightsOf(railB));
+        return twist <= LANG_ROSCHEL_TOLERANCE ? surface : { ...surface, sourceKind: 'ruled' };
+    }
+    if (surface.kind !== 'developable-bezier') return surface;
+    const check = isLangRoschelDevelopable(surface.railA, surface.railB);
+    if (check.ok || check.worstTwistRatio === undefined) return surface;
+    return { kind: 'ruled', railA: surface.railA, railB: surface.railB };
+}
+
+function isCubicRail(c: { type: string }): c is BezierCurve | RationalBezierCubic {
+    return c.type === 'bezier-cubic' || c.type === 'rational-bezier-cubic';
+}
+
+function weightsOf(c: BezierCurve | RationalBezierCubic): readonly [number, number, number, number] {
+    return c.type === 'rational-bezier-cubic' ? c.weights : [1, 1, 1, 1];
 }
 
 /**
@@ -466,12 +499,12 @@ export function shareEdgeCurves(mesh: HalfEdgeMesh, storesRadialRing: boolean): 
 /**
  * The steps of a load after every entity is made and linked (5a–6 of
  * {@link meshFromJSON}): the ADR-109 wire and slit migrations, the trim
- * hosts, the grid-surface twins and the spatial index. `labelled` holds
+ * hosts, the grid-surface twins and the spatial index. `labeled` holds
  * the half-edges an older document labeled with ADR-058 Path Y. Shared
  * with {@link cloneMesh}, so a copy settles as a load does.
  * @internal
  */
-export function settleLoadedMesh(mesh: HalfEdgeMesh, labelled: ReadonlySet<HalfEdge>): void {
+export function settleLoadedMesh(mesh: HalfEdgeMesh, labeled: ReadonlySet<HalfEdge>): void {
     // 5a. ADR-109 phase 4 — the format migration for free wires. A wire
     //     with no face on either side is detached: in both vertex rings
     //     and in no `.next` chain. A document saved since then records it
@@ -543,7 +576,7 @@ export function settleLoadedMesh(mesh: HalfEdgeMesh, labelled: ReadonlySet<HalfE
                 for (const e of cycle) {
                     const t = e.twin;
                     if (!t || t.face !== f || !on.has(t)) continue;
-                    if (!(flat || labelled.has(e) || labelled.has(t))) continue;
+                    if (!(flat || labeled.has(e) || labeled.has(t))) continue;
                     slits.add(e);
                     slits.add(t);
                     faces.add(f);

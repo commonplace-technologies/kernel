@@ -377,8 +377,8 @@ export function edgeDrawPolyline(
 export function bentTowardCenter(tan: Vector3, arc: ArcCurve, from: Vector3): Vector3 {
     const t = tan.clone().normalize();
     const step = ANGULAR_RESOLUTION * Math.max(1, Math.abs(from.x), Math.abs(from.y), Math.abs(from.z));
-    const toCentre = arc.center.clone().sub(from);
-    const r2 = toCentre.lengthSq();
+    const toCenter = arc.center.clone().sub(from);
+    const r2 = toCenter.lengthSq();
     if (!(r2 > 0)) return t;
-    return t.addScaledVector(toCentre, step / (2 * r2));
+    return t.addScaledVector(toCenter, step / (2 * r2));
 }

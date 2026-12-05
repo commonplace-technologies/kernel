@@ -88,7 +88,7 @@ export {
     curvedSlidePreview,
     isCurvedSlide,
     planarFacesAround,
-    moveBendsNeighbour,
+    moveBendsNeighbor,
     isStraightPush,
     planFaceExtend,
     extrudeDistanceAlongOutward,

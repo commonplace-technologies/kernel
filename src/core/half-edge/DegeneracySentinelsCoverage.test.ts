@@ -62,8 +62,8 @@ describe('a fan of edges on (nearly) one line is sorted in a plane through it', 
         const ring = collectVertexRing(o, mesh.loopWalkBound(), 'test', outOf(up));
         expect(ring.length).toBe(4);
         const i = ring.indexOf(outOf(up));
-        const neighbours = new Set([ring[(i + 1) % 4], ring[(i + 3) % 4]]);
-        expect(neighbours).toEqual(new Set([outOf(plus), outOf(minus)]));
+        const neighbors = new Set([ring[(i + 1) % 4], ring[(i + 3) % 4]]);
+        expect(neighbors).toEqual(new Set([outOf(plus), outOf(minus)]));
         expect(ring[(i + 2) % 4]).toBe(outOf(down));
     });
 });

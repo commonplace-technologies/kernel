@@ -723,8 +723,8 @@ function annularSweep(rail: HalfEdge, top: HalfEdge, nn: Vector3, depth: number)
     if (!start || json.type !== 'arc') return null;
     const along = start.distanceToSquared(a) <= start.distanceToSquared(b) ? json : reverseEdgeCurve(json);
     if (along.type !== 'arc') return null;
-    const centre = new Vector3(...along.center);
-    const scaled = (p: Vector3) => p.clone().sub(centre).multiplyScalar(radius / c.radius).add(centre);
+    const center = new Vector3(...along.center);
+    const scaled = (p: Vector3) => p.clone().sub(center).multiplyScalar(radius / c.radius).add(center);
     // The arc in pieces of at most a quarter turn: the builder orients its outline by the polygon of
     // its corners, which a single chord across an arc past a half turn turns inside out.
     const pieces = Math.max(1, Math.ceil(Math.abs(along.sweepAngle) / (Math.PI / 2) - ANGULAR_RESOLUTION));

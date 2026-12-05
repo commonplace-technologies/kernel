@@ -251,8 +251,8 @@ export function planPathStations(
         // A miter: the station at the corner is the incoming placement
         // carried along the incoming run onto the bisector plane.
         const corner = p.to;
-        const mitre = obliqueProjection(corner, tIn.clone().add(tOut).normalize(), tIn);
-        const atCorner = mitre.multiply(place(frame));
+        const miter = obliqueProjection(corner, tIn.clone().add(tOut).normalize(), tIn);
+        const atCorner = miter.multiply(place(frame));
         frame = turnFrame(frame, new Quaternion().setFromUnitVectors(tIn, tOut), corner);
         if (!fixedUpOk(frame)) return null;
         if (k + 1 < pieces.length) frames[frames.length - 1] = atCorner;

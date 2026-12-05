@@ -17,7 +17,7 @@ import { hasRails } from './FaceSurface';
 import { editLane } from './EditLane';
 import { compareByAtan2 } from '../math/ExactAngularOrder';
 import type { Face, HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
-import { ccwAngleAbout, computeTangentBasis, isFanCoplanar, labelledFaceFrontNormal, outgoingEdgeDirection, wireLiesInFacePlane } from './FanGeometry';
+import { ccwAngleAbout, computeTangentBasis, isFanCoplanar, labeledFaceFrontNormal, outgoingEdgeDirection, wireLiesInFacePlane } from './FanGeometry';
 
 /**
  * The edge `linkEdgePairAtVertex` is adding at a vertex and the face it
@@ -120,13 +120,13 @@ export function sortNonCoplanarOpenFan(
     }
     if (chain.length !== faceBound.length || new Set(chain).size !== chain.length) return null;
 
-    // (3) Each face's front normal (`labelledFaceFrontNormal`).
+    // (3) Each face's front normal (`labeledFaceFrontNormal`).
     const ccwAngle = ccwAngleAbout;
     const sectors: { at: number; normal: Vector3; band: number; a: Vector3; span: number }[] = [];
     const faceSectors = closed ? chain.length : chain.length - 1;
     for (let i = 0; i < faceSectors; i++) {
         if (!closed && chain[i].face === null) continue; // a pinch's gap
-        const plane = labelledFaceFrontNormal(mesh, chain[i].face!, v.position);
+        const plane = labeledFaceFrontNormal(mesh, chain[i].face!, v.position);
         if (!plane) return null;
         const a = dir(chain[i]);
         sectors.push({ at: i, ...plane, a, span: ccwAngle(a, dir(chain[(i + 1) % chain.length]), plane.normal) });

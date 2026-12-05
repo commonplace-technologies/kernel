@@ -22,9 +22,9 @@ import meshJson from './PathYSlitsLoad.fixture.json' with { type: 'json' };
 
 describe('the fixture (Path Y slits) loads with its slits detached', () => {
     it('the labeled half-edges are detached wires, and the validator is clean', () => {
-        const labelled = (meshJson as { halfEdges: Array<{ id: string; innerLoopMembership?: number }> }).halfEdges
+        const labeled = (meshJson as { halfEdges: Array<{ id: string; innerLoopMembership?: number }> }).halfEdges
             .filter((e) => typeof e.innerLoopMembership === 'number');
-        expect(labelled.length).toBeGreaterThan(20);
+        expect(labeled.length).toBeGreaterThan(20);
 
         const mesh = new HalfEdgeMesh();
         mesh.fromJSON(meshJson);
@@ -33,7 +33,7 @@ describe('the fixture (Path Y slits) loads with its slits detached', () => {
         expect(mesh.faces.size).toBe(3);
         // Each labeled half-edge is a wire now, or (a slit Path Y left
         // threaded though it closed a region) a boundary between two faces.
-        for (const e of labelled) {
+        for (const e of labeled) {
             const h = mesh.halfEdges.get(e.id)!;
             const boundary = !!h.face && !!h.twin?.face && h.face !== h.twin.face;
             expect(isDetachedWire(h) || boundary, e.id).toBe(true);

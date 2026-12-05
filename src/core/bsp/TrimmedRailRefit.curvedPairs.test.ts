@@ -50,7 +50,7 @@ const SETUPS: Setup[] = [
     // on a triangle (`booleanZeroCross`) scales with the operands as an
     // area: absolute, it dropped the rim slivers of the cut walls, and
     // cutting the Difference again came out open.
-    crossing('sub-millimetre', 0.0001, new Vector3(), 0),
+    crossing('sub-millimeter', 0.0001, new Vector3(), 0),
     crossing('sub-millimeter, rotated, off-origin', 0.0001, new Vector3(0.015, -0.01, 0.0025), 1.1),
 ];
 

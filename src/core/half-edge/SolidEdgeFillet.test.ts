@@ -224,7 +224,7 @@ function expectGoodFillet(
     }
     // Tangency: along each ruling (u = 0, u = 1) the normal is the
     // neighbor's, at both ends and the middle.
-    const neighbours = [...new Set(loopEdges(face.outerLoop!).map((e) => e.twin!.face!))]
+    const neighbors = [...new Set(loopEdges(face.outerLoop!).map((e) => e.twin!.face!))]
         .filter((f) => f !== face);
     const rulings = loopEdges(face.outerLoop!).filter((e) => e.curve.type === 'line');
     expect(rulings).toHaveLength(2);
@@ -234,7 +234,7 @@ function expectGoodFillet(
             || e.twin!.vertex.position.distanceTo(pu) < tol);
         expect(ruling).toBeDefined();
         const flat = ruling!.twin!.face!;
-        expect(neighbours).toContain(flat);
+        expect(neighbors).toContain(flat);
         const nf = faceNormal(mesh, flat);
         for (const v of [0, 0.5, 1]) {
             const n = normalAt(mesh, face, u, v);

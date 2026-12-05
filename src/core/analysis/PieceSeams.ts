@@ -156,7 +156,7 @@ function marksAlong(path: readonly Vector2[], intervals: number): SeamMark[] {
 }
 
 /** Longest a miter may reach, in offsets, before the corner is beveled. */
-const MITRE_LIMIT = 4;
+const MITER_LIMIT = 4;
 
 /** Do segments `ab` and `cd` cross at an interior point of both? */
 function segmentsCross(a: Vector2, b: Vector2, c: Vector2, d: Vector2): boolean {
@@ -178,7 +178,7 @@ function isSimple(loop: readonly Vector2[]): boolean {
 
 /**
  * A counter-clockwise loop of segments, each moved outward by its own
- * distance, joined by miters (beveled past {@link MITRE_LIMIT}).
+ * distance, joined by miters (beveled past {@link MITER_LIMIT}).
  */
 function offsetLoop(points: readonly Vector2[], dist: readonly number[]): Vector2[] {
     const n = points.length;
@@ -193,7 +193,7 @@ function offsetLoop(points: readonly Vector2[], dist: readonly number[]): Vector
         // Intersect the two offset lines: p1 + s·(v − a) and p2 + t·(b − v).
         const u = v.clone().sub(a), w = b.clone().sub(v);
         const den = u.x * w.y - u.y * w.x;
-        const reach = MITRE_LIMIT * Math.max(d1, d2);
+        const reach = MITER_LIMIT * Math.max(d1, d2);
         if (Math.abs(den) > UNIT_ZERO * u.length() * w.length()) {
             const r = p2.clone().sub(p1);
             const s = (r.x * w.y - r.y * w.x) / den;

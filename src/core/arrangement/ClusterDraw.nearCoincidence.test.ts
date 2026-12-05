@@ -22,7 +22,7 @@ import { faceOfWire } from '../half-edge/FaceRegion.testutil';
 import { loadKernel } from '../kernelLoad';
 import { subRegionOffset } from '../half-edge/SubRegionExtrude';
 import { FRAMES } from '../half-edge/ConcavePrismFixtures.testutil';
-import { TUNNELLED_BOX, buildWindowedBox, counts, inFrame } from '../half-edge/InscribedThroughCut.testutil';
+import { TUNNELED_BOX, buildWindowedBox, counts, inFrame } from '../half-edge/InscribedThroughCut.testutil';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { Arrangement2D } from './Arrangement2D';
 import { sketchDrawSegment } from './ArrangementFaceSync';
@@ -45,7 +45,7 @@ describe('a line drawn along an edge the arrangement does not weld to', () => {
             const mesh = new HalfEdgeMesh();
             const { cap, inner } = buildWindowedBox(mesh, frame);
             expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
-            expect(counts(mesh)).toBe(TUNNELLED_BOX);
+            expect(counts(mesh)).toBe(TUNNELED_BOX);
             const corner = mesh.findVertexAt(at(1.8, 0.3), tol)!;
             const rimCorner = mesh.findVertexAt(at(1.2, 0.3), tol)!;
             expect(corner && rimCorner).toBeTruthy();

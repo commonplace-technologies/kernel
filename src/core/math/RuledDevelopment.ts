@@ -473,7 +473,7 @@ export function classifyDevelopment(
     }
 
     if (rails.railA.kind === 'arc' && rails.railB.kind === 'arc') {
-        const recognised = recogniseClosedForm(
+        const recognized = recognizeClosedForm(
             rails.railA.arc,
             rails.railB.arc,
             us,
@@ -484,7 +484,7 @@ export function classifyDevelopment(
             rel,
             sigma,
         );
-        if (recognised) return recognised;
+        if (recognized) return recognized;
     }
 
     // Generic torsal screen.
@@ -518,7 +518,7 @@ export function classifyDevelopment(
  * pair is a right circular cylinder / cone band (or the rulings-cross
  * double cone), `null` to fall through to the generic torsal screen.
  */
-function recogniseClosedForm(
+function recognizeClosedForm(
     arcA: ArcCurve,
     arcB: ArcCurve,
     us: number[],

@@ -264,8 +264,8 @@ describe('the guided split (ADR-117 D2, option A)', () => {
         expect(split.divider.type).toBe('arc');
         if (split.divider.type !== 'arc') return;
         const d = split.divider;
-        const centre = coonsCenter(frame);
-        for (const p of [split.from, centre, split.to]) expect(Math.abs(p.distanceTo(d.center) - d.radius)).toBeLessThan(1e-12);
+        const center = coonsCenter(frame);
+        for (const p of [split.from, center, split.to]) expect(Math.abs(p.distanceTo(d.center) - d.radius)).toBeLessThan(1e-12);
         expect(split.from.distanceTo(pointOnArc(arcs.bottom, 0.5))).toBeLessThan(1e-12);
         expect(split.to.distanceTo(pointOnArc(arcs.top, 0.5))).toBeLessThan(1e-12);
         const [left, right] = split.halves.map(net);

@@ -78,7 +78,7 @@ export interface MaterialSpec {
      * for a material that shears rather than stretches. Absent: not a
      * fiber material.
      */
-    readonly fibreStrain?: number;
+    readonly fiberStrain?: number;
     /**
      * The smallest radius the material bends to, about an axis along the
      * main direction and across it. Absent: limp (cloth, membrane), no
@@ -111,7 +111,7 @@ export interface MaterialSpec {
 export type MaterialRoute = 'strips' | 'net' | 'membrane';
 
 /** Fiber strain at or under this reads as inextensible: 0.1 %. */
-const INEXTENSIBLE_FIBRE = 0.001;
+const INEXTENSIBLE_FIBER = 0.001;
 
 /**
  * The routes `m` can be cut by, most specific first. A material may fit
@@ -123,7 +123,7 @@ const INEXTENSIBLE_FIBRE = 0.001;
  */
 export function materialRoutes(m: MaterialSpec): MaterialRoute[] {
     const out: MaterialRoute[] = [];
-    if (m.bias && m.fibreStrain !== undefined && m.fibreStrain <= INEXTENSIBLE_FIBRE) out.push('net');
+    if (m.bias && m.fiberStrain !== undefined && m.fiberStrain <= INEXTENSIBLE_FIBER) out.push('net');
     if (m.compensation || (m.stretch.along.compression === 0 && m.stretch.across.compression === 0)) out.push('membrane');
     if (m.bend || out.length === 0) out.push('strips');
     return out;
@@ -293,9 +293,12 @@ export function validateMaterial(value: unknown): MaterialSpec | string {
         }
         spec.bias = { maxShear: b.maxShear };
     }
-    if (o.fibreStrain !== undefined) {
-        if (!isFraction(o.fibreStrain)) return `Material ${id}: fibreStrain must be a strain from 0 to below 1.`;
-        spec.fibreStrain = o.fibreStrain;
+    // `fibreStrain` is the key's earlier spelling, still read so a library
+    // written before the rename loads.
+    const fiberStrain = o.fiberStrain ?? o.fibreStrain;
+    if (fiberStrain !== undefined) {
+        if (!isFraction(fiberStrain)) return `Material ${id}: fiberStrain must be a strain from 0 to below 1.`;
+        spec.fiberStrain = fiberStrain;
     }
     if (o.bend !== undefined) {
         const b = o.bend;

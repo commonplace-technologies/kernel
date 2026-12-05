@@ -553,8 +553,8 @@ export function makeCircleEdge(
 ): { vertex: Vertex; edge: HalfEdge; face: Face } {
     // Zero sentinel relative to the center's magnitude: a smaller radius
     // puts the circle's one vertex within resolution of its center.
-    const centreMag = Math.max(Math.abs(center.x), Math.abs(center.y), Math.abs(center.z));
-    if (radius <= ZERO_LENGTH_REL * centreMag) {
+    const centerMag = Math.max(Math.abs(center.x), Math.abs(center.y), Math.abs(center.z));
+    if (radius <= ZERO_LENGTH_REL * centerMag) {
         throw new Error('makeCircleEdge: radius must be > 0');
     }
 

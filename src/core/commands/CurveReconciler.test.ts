@@ -227,12 +227,12 @@ for (const reload of [false, true]) {
                 it('slid along its circle: the same circle, and the sweep is re-read', () => {
                     const f = openArc(plane, 10, 110);
                     const before = arcOf(f.mesh, f.a, f.b).arc;
-                    const [centre, radius] = [before.center.clone(), before.radius];
+                    const [center, radius] = [before.center.clone(), before.radius];
                     const events = asCommand(f.mesh, reload, () => {
                         f.mesh.vertices.get(f.b.id)!.position.copy(f.at(140));
                     });
                     const { arc } = arcOf(f.mesh, f.a, f.b);
-                    expect(arc.center.distanceTo(centre)).toBeLessThan(1e-9 * f.scale);
+                    expect(arc.center.distanceTo(center)).toBeLessThan(1e-9 * f.scale);
                     expect(arc.radius / radius).toBeCloseTo(1, 9);
                     expect(Math.abs(arc.sweepAngle)).toBeCloseTo((130 * Math.PI) / 180, 9);
                     expect(gap(f.mesh, f.a, f.b)).toBeLessThan(1e-9 * f.scale);
@@ -262,14 +262,14 @@ for (const reload of [false, true]) {
                     // That is a move, not a slide: the arc goes with them.
                     const f = openArc(plane, 10, 110);
                     const before = arcOf(f.mesh, f.a, f.b).arc;
-                    const [centre, radius] = [before.center.clone(), before.radius];
+                    const [center, radius] = [before.center.clone(), before.radius];
                     const along = f.at(60).sub(plane.center).normalize().multiplyScalar(0.3 * plane.R);
                     const events = asCommand(f.mesh, reload, () => {
                         f.mesh.vertices.get(f.a.id)!.position.add(along);
                         f.mesh.vertices.get(f.b.id)!.position.add(along);
                     });
                     const { arc } = arcOf(f.mesh, f.a, f.b);
-                    expect(arc.center.distanceTo(centre.clone().add(along))).toBeLessThan(1e-9 * f.scale);
+                    expect(arc.center.distanceTo(center.clone().add(along))).toBeLessThan(1e-9 * f.scale);
                     expect(arc.radius / radius).toBeCloseTo(1, 12);
                     expect(Math.abs(arc.sweepAngle)).toBeCloseTo(sweep, 12);
                     expect(events[0]).toMatchObject({ action: 'refit', rule: 'same-angle' });

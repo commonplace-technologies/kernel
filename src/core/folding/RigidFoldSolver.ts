@@ -22,7 +22,9 @@
  *
  *     Δρ_free = Δρ₀ − Cᵀ (C Cᵀ + εI)⁻¹ (C Δρ₀ + C_held Δρ_held + r)
  *
- * solved by conjugate gradients, as the paper does. Each step is then
+ * solved directly by a sparse Cholesky factor ({@link SparseNormalSolver};
+ * the paper uses conjugate gradients, which near a flat state do not
+ * reach the accuracy Newton needs). Each step is then
  * closed by Newton iterations on the residual until every vertex closes
  * to `tolerance`; a step that will not close is halved, and a drive that
  * cannot move at all is reported `locked` (a rigid pattern, or a closed
@@ -34,7 +36,8 @@
  */
 import { creaseTargetDegrees, type CreaseMark } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldRingEntry, type FoldSheet } from './FoldSheet';
-import { FOLD_CG_FLOOR, FOLD_CG_REL_SQ, FOLD_CLOSURE, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
+import { SparseNormalSolver } from './NormalSolve';
+import { FOLD_CLOSURE, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 
 /**
@@ -125,6 +128,8 @@ export class RigidFoldSolver {
     private readonly holeRef: Float64Array;
     private readonly rows: number;
     private readonly jacobian: Float64Array;
+    /** The factor of `C Cᵀ + εI`, on the Jacobian's fixed pattern. */
+    private readonly normal: SparseNormalSolver;
 
     constructor(sheet: FoldSheet, options: FoldSolverOptions = {}) {
         this.sheet = sheet;
@@ -195,6 +200,19 @@ export class RigidFoldSolver {
         this.rows = this.rowOffset[this.loops.length];
         this.holeRef = Float64Array.from(holes.flatMap((h) => [...h.ref]));
         this.jacobian = new Float64Array(this.entryStart[this.loops.length]);
+        const entryRow = new Int32Array(this.jacobian.length);
+        const entryCol = new Int32Array(this.jacobian.length);
+        this.loops.forEach((loop, k) => {
+            const w = this.width[k];
+            loop.forEach((entry, j) => {
+                const e = this.entryStart[k] + j * w;
+                for (let d = 0; d < w; d++) {
+                    entryRow[e + d] = this.rowOffset[k] + d;
+                    entryCol[e + d] = entry.crease;
+                }
+            });
+        });
+        this.normal = new SparseNormalSolver(this.rows, n, entryRow, entryCol);
         this.update();
     }
 
@@ -702,37 +720,9 @@ export class RigidFoldSolver {
         });
     }
 
-    /** Solve `(C_free C_freeᵀ + εI) y = b` by conjugate gradients. */
+    /** Solve `(C_free C_freeᵀ + εI) y = b` directly ({@link SparseNormalSolver}). */
     private solveNormal(b: Float64Array, held: Uint8Array): Float64Array {
-        const rows = b.length;
-        const t = new Float64Array(this.creaseCount);
-        const apply = (x: Float64Array, out: Float64Array) => {
-            this.applyCT(x, t);
-            for (let c = 0; c < t.length; c++) if (held[c]) t[c] = 0;
-            this.applyC(t, out, false);
-            for (let i = 0; i < rows; i++) out[i] += EPSILON * x[i];
-        };
-        const x = new Float64Array(rows);
-        const r = Float64Array.from(b);
-        const p = Float64Array.from(b);
-        const ap = new Float64Array(rows);
-        let rr = dot(r, r);
-        const stop = Math.max(rr * FOLD_CG_REL_SQ, FOLD_CG_FLOOR);
-        for (let i = 0; i < rows * 2 + 50 && rr > stop; i++) {
-            apply(p, ap);
-            const pap = dot(p, ap);
-            if (pap <= 0) break;
-            const alpha = rr / pap;
-            for (let k = 0; k < rows; k++) {
-                x[k] += alpha * p[k];
-                r[k] -= alpha * ap[k];
-            }
-            const next = dot(r, r);
-            const beta = next / rr;
-            rr = next;
-            for (let k = 0; k < rows; k++) p[k] = r[k] + beta * p[k];
-        }
-        return x;
+        return this.normal.solve(this.jacobian, held, EPSILON, b);
     }
 }
 
@@ -756,12 +746,6 @@ function markTarget(mark: CreaseMark): number {
 function panelLoopVertices(sheet: FoldSheet, p: number): readonly number[] {
     const holes = sheet.panelHoles?.[p];
     return holes && holes.length ? [...sheet.panelVertices[p], ...holes.flat()] : sheet.panelVertices[p];
-}
-
-function dot(a: Float64Array, b: Float64Array): number {
-    let s = 0;
-    for (let i = 0; i < a.length; i++) s += a[i] * b[i];
-    return s;
 }
 
 /** `out` = the rotation by `angle` about the unit vector at `axis[o..o+2]` (Rodrigues), row-major. */

@@ -78,13 +78,13 @@ export function renderedFaceSides(mesh: HalfEdgeMesh, perFace = 16): FaceSides[]
             n.set(q[i] + q[i + 3] + q[i + 6], q[i + 1] + q[i + 4] + q[i + 7], q[i + 2] + q[i + 5] + q[i + 8]);
             // Clearly against: an edge-on sliver of a bent loop's fill is not.
             if (n.lengthSq() > 0 && n.normalize().dot(w) < -AGAINST) againstNormals++;
-            const centre = a.add(b).add(c).multiplyScalar(1 / 3);
+            const center = a.add(b).add(c).multiplyScalar(1 / 3);
             const dir = w.clone().add(skew).normalize();
-            const frontInside = crossings(soup, centre.clone().addScaledVector(w, lift), dir, first + t) % 2 === 1;
+            const frontInside = crossings(soup, center.clone().addScaledVector(w, lift), dir, first + t) % 2 === 1;
             // A face with the solid on both sides (a face inside it) has no
             // outside to face: only a front inside with the back outside is
             // a face drawn reversed.
-            const backInside = crossings(soup, centre.clone().addScaledVector(w, -lift), dir.negate(), first + t) % 2 === 1;
+            const backInside = crossings(soup, center.clone().addScaledVector(w, -lift), dir.negate(), first + t) % 2 === 1;
             if (frontInside && !backInside) inward++;
         }
         out.push({ id: ft.id, kind: mesh.faces.get(ft.id)?.surface.kind ?? '?', sampled, inward, againstNormals });

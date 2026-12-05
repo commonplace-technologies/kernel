@@ -1055,7 +1055,7 @@ export function curvePlaneRoots(
 
 /**
  * An arc against the plane `n·x = d`: `a·cos θ + b·sin θ + c = 0` with
- * `a = R·n·ref`, `b = R·n·bin`, `c = n·centre − d`. At most two points,
+ * `a = R·n·ref`, `b = R·n·bin`, `c = n·center − d`. At most two points,
  * one tangent touch when the circle reaches the plane only within `tol`,
  * or the whole arc (`overlap`) when it lies in the plane.
  * @internal

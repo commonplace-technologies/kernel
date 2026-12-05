@@ -1012,11 +1012,11 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
             }
         }
 
-        // 7.5c. Lang–Röschel ladder.
+        // 7.5c. Lang–Röschel: the ladder, and no ruling twist.
         const ladder = isLangRoschelDevelopable(railA, railB);
         if (!ladder.ok) {
             errors.push(
-                `Face ${faceId}: developable-bezier Lang–Röschel ladder violated — ${ladder.reason}`,
+                `Face ${faceId}: developable-bezier Lang–Röschel check failed — ${ladder.reason}`,
             );
         }
     }

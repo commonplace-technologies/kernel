@@ -18,7 +18,7 @@ import { validateMesh } from './MeshValidator';
 import { loadRailSweep } from '../scene/railSweepLoader';
 import { subRegionOffset } from './SubRegionExtrude';
 import { FRAMES } from './ConcavePrismFixtures.testutil';
-import { TUNNELLED_BOX, buildWindowedBox, counts, inFrame } from './InscribedThroughCut.testutil';
+import { TUNNELED_BOX, buildWindowedBox, counts, inFrame } from './InscribedThroughCut.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { kernelLine } from './KernelLine.testutil';
@@ -40,7 +40,7 @@ describe('a loop closed on a tunnel edge after a wire in the mouth closes as a s
                 const mesh = new HalfEdgeMesh();
                 const { cap, inner } = buildWindowedBox(mesh, frame);
                 expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
-                expect(counts(mesh)).toBe(TUNNELLED_BOX);
+                expect(counts(mesh)).toBe(TUNNELED_BOX);
                 const weld = (p: P) => mesh.findVertexAt(at(p), tol) ?? mesh.addVertex(at(p));
                 const draw = (a: P, b: P) => {
                     const v1 = weld(a);

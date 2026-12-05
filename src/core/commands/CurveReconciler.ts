@@ -461,8 +461,8 @@ function arcKeepingRadius(arc: ArcCurve, start: Vector3, end: Vector3, tol: numb
     const h = Math.sqrt(Math.max(0, r * r - (length * length) / 4));
     const mid = start.clone().add(end).multiplyScalar(0.5);
     for (const sign of [1, -1]) {
-        const centre = mid.clone().addScaledVector(w, sign * h);
-        const fit = arcAbout(centre, normal, start, end, arc.sweepAngle > 0, tol);
+        const center = mid.clone().addScaledVector(w, sign * h);
+        const fit = arcAbout(center, normal, start, end, arc.sweepAngle > 0, tol);
         if (!fit || Math.abs(fit.sweep) > Math.PI !== major) continue;
         const candidate: ArcCurve = {
             type: 'arc', center: fit.center, normal: fit.normal, refAxis: fit.refAxis,
@@ -491,9 +491,9 @@ function arcKeepingTangent(arc: ArcCurve, start: Vector3, end: Vector3, tol: num
     if (normal.dot(arc.normal) < 0) normal.negate();
     const m = new Vector3().crossVectors(normal, leaving);
     const rho = d.lengthSq() / (2 * d.dot(m));
-    const centre = p.clone().addScaledVector(m, rho);
-    const positive = new Vector3().crossVectors(normal, p.clone().sub(centre)).dot(leaving) > 0;
-    const fit = arcAbout(centre, normal, p, q, positive, tol);
+    const center = p.clone().addScaledVector(m, rho);
+    const positive = new Vector3().crossVectors(normal, p.clone().sub(center)).dot(leaving) > 0;
+    const fit = arcAbout(center, normal, p, q, positive, tol);
     if (!fit || Math.abs(fit.sweep) >= 2 * Math.PI - PARAM_RESOLUTION) return null;
     // From the moved end back to the one that stayed, when that was the end.
     const [startAngle, sweepAngle] = stayed === 'start' ? [0, fit.sweep] : [fit.sweep, -fit.sweep];
@@ -517,7 +517,7 @@ function assignArc(arc: ArcCurve, next: ArcCurve): void {
  * the circle goes with it as it is. Mutates; a full circle is always
  * re-fitted.
  */
-function refitCircleKeepingCentre(arc: ArcCurve, vertex: Vector3, tol: number): boolean {
+function refitCircleKeepingCenter(arc: ArcCurve, vertex: Vector3, tol: number): boolean {
     const [rim] = claimedEndpoints(arc);
     const oldSpoke = new Vector3().subVectors(rim, arc.center);
     const newSpoke = new Vector3().subVectors(vertex, arc.center);
@@ -627,7 +627,7 @@ function tryRefitEllipseKeepingAngle(e: EllipseCurve, origin: Vector3, dest: Vec
 }
 
 /** A closed ellipse turns and resizes about its center to put its rim through `vertex`. */
-function refitEllipseKeepingCentre(e: EllipseCurve, vertex: Vector3, tol: number): boolean {
+function refitEllipseKeepingCenter(e: EllipseCurve, vertex: Vector3, tol: number): boolean {
     const [rim] = claimedEndpoints(e);
     const oldSpoke = new Vector3().subVectors(rim, e.center);
     const newSpoke = new Vector3().subVectors(vertex, e.center);
@@ -710,7 +710,7 @@ export function reconcileArcs(
             if (!met && !closed && tryRefitEllipseSameCurve(e, start, end, ends.tol)) {
                 events.push({ halfEdgeId: he.id, kind: 'ellipse', action: 'refit', rule: 'same-center' });
             } else if (!met && (closed
-                ? refitEllipseKeepingCentre(e, start, ends.tol)
+                ? refitEllipseKeepingCenter(e, start, ends.tol)
                 : tryRefitEllipseKeepingAngle(e, start, end, ends.tol))) {
                 events.push({ halfEdgeId: he.id, kind: 'ellipse', action: 'refit', rule: closed ? 'same-center' : 'same-angle' });
             } else {
@@ -752,7 +752,7 @@ export function reconcileArcs(
                 radiusBefore, radiusAfter: arc.radius,
             });
         } else if (!met && (circle
-            ? refitCircleKeepingCentre(arc, start, ends.tol)
+            ? refitCircleKeepingCenter(arc, start, ends.tol)
             : tryRefitKeepingAngle(arc, start, end, ends.tol))) {
             events.push({
                 halfEdgeId: he.id, kind: 'arc', action: 'refit', rule: circle ? 'same-center' : 'same-angle',

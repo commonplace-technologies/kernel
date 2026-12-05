@@ -254,13 +254,13 @@ describe('developed-arc tessellation — on the surface, a round decal, area πr
                 const c3 = surfacePoint(wall, uc, 0.5);
                 U.reset();
                 const cDev = U.unroll(c3);
-                const devFromCentre = ring.map((p) => U.unroll(p));
-                for (const q of devFromCentre) {
+                const devFromCenter = ring.map((p) => U.unroll(p));
+                for (const q of devFromCenter) {
                     expect(Math.abs(Math.hypot(q.x - cDev.x, q.y - cDev.y) - f.r)).toBeLessThan(1e-9 * L);
                 }
                 // Area on the surface: the inscribed polygon of a circle of
                 // radius r, so πr² from below within the chord budget.
-                const area = shoelace(devFromCentre.slice(0, -1));
+                const area = shoelace(devFromCenter.slice(0, -1));
                 expect(Math.abs(area - Math.PI * f.r * f.r) / (Math.PI * f.r * f.r)).toBeLessThan(1e-4);
             });
         }

@@ -582,8 +582,8 @@ function generateUnfoldSVG(
     if (boundary.length < 3) return '';
 
     const unitScale = options?.unitScale ?? 100;
-    const boundaryStroke = strokeColour(options?.boundaryStroke, '#000');
-    const rulingStroke = strokeColour(options?.rulingStroke, '#999');
+    const boundaryStroke = strokeColor(options?.boundaryStroke, '#000');
+    const rulingStroke = strokeColor(options?.rulingStroke, '#999');
     const drawRulings = options?.drawRulings ?? true;
 
     // Bounding box of the boundary polyline, with 5% padding (Phase D
@@ -642,7 +642,7 @@ function generateUnfoldSVG(
  * name or an `rgb()`/`rgba()` of numbers; anything else (a quote, a
  * `url(…)`) takes `fallback`.
  */
-function strokeColour(c: unknown, fallback: string): string {
+function strokeColor(c: unknown, fallback: string): string {
     return typeof c === 'string' && /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{1,24}|rgba?\([0-9.,%\s]{1,48}\))$/.test(c) ? c : fallback;
 }
 

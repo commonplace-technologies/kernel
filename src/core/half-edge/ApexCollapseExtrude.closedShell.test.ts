@@ -152,7 +152,7 @@ describe('apex collapse on the top of a closed box', () => {
         });
 
         it(`${frame.name}: every face of the box collapses outward to a clean solid`, () => {
-            const centres: Array<[number, number, number, number]> = [
+            const centers: Array<[number, number, number, number]> = [
                 [W / 2, D / 2, H, W * D],
                 [W / 2, D / 2, 0, W * D],
                 [0, D / 2, H / 2, D * H],
@@ -160,7 +160,7 @@ describe('apex collapse on the top of a closed box', () => {
                 [W / 2, 0, H / 2, W * H],
                 [W / 2, D, H / 2, W * H],
             ];
-            for (const [x, y, z, area] of centres) {
+            for (const [x, y, z, area] of centers) {
                 const { mesh, at } = prism(frame, BOX);
                 const face = faceAt(mesh, at(x, y, z), 1e-6 * frame.s);
                 mesh.extrudeFace(face, 0.75 * frame.s, undefined, 0);
@@ -223,15 +223,15 @@ describe('apex collapse on one region of a split sheet', () => {
             expect(mesh.faces.size).toBe(2);
             expect(validateMesh(mesh)).toEqual([]);
 
-            const [target, neighbour] = [...mesh.faces.values()];
-            const neighbourLoop = mesh.getFaceEdges(neighbour, 'outer');
+            const [target, neighbor] = [...mesh.faces.values()];
+            const neighborLoop = mesh.getFaceEdges(neighbor, 'outer');
             mesh.extrudeFace(target, 1, undefined, 0);
 
             expect(validateMesh(mesh, undefined, { checkRotationClosure: true })).toEqual([]);
             expect(mesh.faces.has(target.id)).toBe(false);
-            expect(mesh.faces.get(neighbour.id)).toBe(neighbour);
-            expect(mesh.getFaceEdges(neighbour, 'outer')).toEqual(neighbourLoop);
-            for (const h of neighbourLoop) expect(h.face).toBe(neighbour);
+            expect(mesh.faces.get(neighbor.id)).toBe(neighbor);
+            expect(mesh.getFaceEdges(neighbor, 'outer')).toEqual(neighborLoop);
+            for (const h of neighborLoop) expect(h.face).toBe(neighbor);
             // A disk: the neighbor triangle plus three fan triangles,
             // open along the two sheet-boundary edges of the old region.
             const { V, E, F } = computeEulerPoincareCounts(mesh);

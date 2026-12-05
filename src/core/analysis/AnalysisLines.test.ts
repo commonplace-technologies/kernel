@@ -72,8 +72,8 @@ describe('curvature combs', () => {
         for (const t of [0, 0.3, 1]) {
             const k = curvatureVector(arc, t);
             expect(k.length()).toBeCloseTo(0.25, 5);
-            const toCentre = new Vector3(1, 2, 0).sub(arc.point(t)).normalize();
-            expect(k.clone().normalize().dot(toCentre)).toBeCloseTo(1, 5);
+            const toCenter = new Vector3(1, 2, 0).sub(arc.point(t)).normalize();
+            expect(k.clone().normalize().dot(toCenter)).toBeCloseTo(1, 5);
         }
     });
 

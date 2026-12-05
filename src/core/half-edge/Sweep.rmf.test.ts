@@ -5,7 +5,7 @@
  * S3 adds a THIRD per-station frame-transport rule to `sweepProfileAlongPath`:
  * `frameMode: 'rotation-minimizing'`, alongside S1's `'fixed-up'` and S2's
  * `'parallel-transport'`. The RMF is computed by the Wang-2008
- * double-reflection method ({@link rotationMinimisingFrames}) — provably the
+ * double-reflection method ({@link rotationMinimizingFrames}) — provably the
  * most accurate closed-form discrete rotation-minimizing frame (`O(h⁴)` per
  * step) vs S2's single-rotation transport (`O(h²)`).
  *
@@ -38,7 +38,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from './MeshValidator';
 import {
     sweepProfileAlongPath,
-    rotationMinimisingFrames,
+    rotationMinimizingFrames,
     parallelTransportFrames,
     fixedUpFrame,
     pathArclengthAt,
@@ -126,7 +126,7 @@ function stationFramesForPath(
         tangents.push(tangent);
     }
     if (mode === 'parallel-transport') return parallelTransportFrames(points, tangents);
-    if (mode === 'rotation-minimizing') return rotationMinimisingFrames(points, tangents);
+    if (mode === 'rotation-minimizing') return rotationMinimizingFrames(points, tangents);
     return points.map((p, i) => fixedUpFrame(p, tangents[i]));
 }
 
@@ -178,7 +178,7 @@ function referenceRmfUps(
         origins.push(point);
         tangents.push(tangent);
     }
-    const dense = rotationMinimisingFrames(origins, tangents);
+    const dense = rotationMinimizingFrames(origins, tangents);
     return queryFractions.map((f) => {
         const idx = Math.round(f * denseSamples);
         return dense[Math.min(denseSamples, Math.max(0, idx))].up.clone();
@@ -227,7 +227,7 @@ function coarseHelixFrames(
     const frames =
         mode === 'parallel-transport'
             ? parallelTransportFrames(origins, tangents)
-            : rotationMinimisingFrames(origins, tangents);
+            : rotationMinimizingFrames(origins, tangents);
     return { frames, fractions };
 }
 
@@ -299,7 +299,7 @@ describe('ADR-029 S3 — double-reflection RMF is more accurate than single-rota
         denseTangents.push(
             ctrl[ctrl.length - 1].clone().sub(ctrl[ctrl.length - 2]).normalize(),
         );
-        const denseRmf = rotationMinimisingFrames(denseOrigins, denseTangents);
+        const denseRmf = rotationMinimizingFrames(denseOrigins, denseTangents);
 
         // Coarse stations: the control vertices themselves (tangent of the
         // OUTGOING segment, matching the dense seed at each vertex). Reference
@@ -319,7 +319,7 @@ describe('ADR-029 S3 — double-reflection RMF is more accurate than single-rota
         }
 
         const s2 = parallelTransportFrames(coarseOrigins, coarseTangents);
-        const s3 = rotationMinimisingFrames(coarseOrigins, coarseTangents);
+        const s3 = rotationMinimizingFrames(coarseOrigins, coarseTangents);
 
         const s2Dev = maxUpDeviation(s2, refUps);
         const s3Dev = maxUpDeviation(s3, refUps);

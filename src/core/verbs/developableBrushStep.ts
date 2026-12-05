@@ -19,9 +19,9 @@ import type { CommandExecutor } from '../commands/Command';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { buildDevelopableChain } from '../half-edge/DevelopableChainBuild';
-import { isLangRoschelDevelopable, LANG_ROSCHEL_TOLERANCE } from '../math/BezierMath';
+import { isLangRoschelDevelopable } from '../math/BezierMath';
 import { decomposeRailPair, type ChainDecomposition, type ChainRefusal } from '../math/DevelopableChain';
-import { ladderRatios } from '../math/DevelopabilityResidual';
+import { isDevelopableRailPair } from '../math/DevelopabilityResidual';
 import { fitRailPairChain, type RailPairFit, type RailPairFitRefusal } from '../analysis/RailPairChainFit';
 import { toleranceContext } from '../ToleranceContext';
 import type { VerbNotice } from './VerbNotice';
@@ -51,7 +51,7 @@ export interface DevelopableBrushStepResult {
     command: SnapshotCommand;
     /** The pair's chain decomposition, or why it has none. */
     chain: ChainDecomposition | ChainRefusal;
-    /** The worst Lang–Röschel ladder ratio, for a ruled fallback's message. */
+    /** The worst Lang–Röschel ratio (ladder or ruling twist), for a ruled fallback's message. */
     worstRatio: number;
     /** The fitted chain, or why none was fitted (only when no exact chain spans the rails). */
     fit: RailPairFit | RailPairFitRefusal | null;
@@ -104,10 +104,7 @@ export function developableBrushStep(
             capture.faces = [];
             // The whole pair first, exactly as before ADR-031 §6: two
             // Bezier wire rails and one face between them.
-            const ladderOk = (() => {
-                const ratios = ladderRatios(railACurve, railBCurve);
-                return ratios !== null && Math.max(...ratios) <= LANG_ROSCHEL_TOLERANCE;
-            })();
+            const ladderOk = isDevelopableRailPair(railACurve, railBCurve);
             if (!ladderOk && chain.ok) {
                 // ADR-031 §6 — the chain of developable pieces, one
                 // face each, sharing the ruling edges.
@@ -160,7 +157,7 @@ export function developableBrushStep(
             // also gives us a worst-ratio diagnostic to surface
             // when we fall back.
             const ladder = isLangRoschelDevelopable(railAEdge, railBReverse);
-            capture.worstRatio = ladder.worstRatio ?? 0;
+            capture.worstRatio = Math.max(ladder.worstRatio ?? 0, ladder.worstTwistRatio ?? 0);
 
             if (ladder.ok) {
                 const developableFace = mesh.makeDevelopableBezierFace(

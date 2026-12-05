@@ -17,7 +17,7 @@ import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { FACE_KIND_CARRIER } from '../half-edge/FaceCarrier';
 import { railPairOfFace } from '../half-edge/RailPairOfFace';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
-import { railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal } from '../math/RailPairRecognise';
+import { railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal } from '../math/RailPairRecognize';
 import { railIsPoint, railPoint, type RailPairValue } from '../math/RailPairSurface';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { circularFace } from './CircularFace';

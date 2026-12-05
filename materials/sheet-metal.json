@@ -1,6 +1,6 @@
 {
   "library": "Commonplace starter materials: sheet metal",
-  "units": "metres; strains and angles are plain fractions and radians",
+  "units": "meters; strains and angles are plain fractions and radians",
   "note": "Planning values: a fabricator's own figures replace them. Aluminum 5052-H32 (E 70 GPa, yield 193 MPa): bend radius at the elastic limit E·t/(2·σy); twist tolerance half the yield strain, so a twisted panel stays elastic.",
   "materials": [
     {

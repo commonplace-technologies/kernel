@@ -113,13 +113,13 @@ export type FaceFrame =
     | {
         /**
          * A piece of a sphere (`ring` 0) or a torus: every point `radius`
-         * from the circle of radius `ring` about `axis` through `centre`.
+         * from the circle of radius `ring` about `axis` through `center`.
          */
         kind: 'tube';
         /** Unit axis direction. */
         axis: Vector3;
         /** The center of the circle of centers (the sphere's center). */
-        centre: Vector3;
+        center: Vector3;
         /** The radius of the circle of centers; 0 for a sphere. */
         ring: number;
         /** The distance of every point from that circle. */
@@ -287,8 +287,8 @@ function coneFrame(mesh: HalfEdgeMesh, face: Face): FaceFrame | null {
     if (!(Math.abs(height) > ON_SURFACE * size)) return null;
     const slope = (b.radius - a.radius) / height;
 
-    const radial = (p: Vector3, centre: Vector3): Vector3 | null => {
-        const d = p.clone().sub(centre);
+    const radial = (p: Vector3, center: Vector3): Vector3 | null => {
+        const d = p.clone().sub(center);
         d.addScaledVector(axis, -d.dot(axis));
         return d.lengthSq() > 0 ? d.normalize() : null;
     };
@@ -386,26 +386,26 @@ function coneTipFrame(mesh: HalfEdgeMesh, face: Face): FaceFrame | null {
 }
 
 /** The center, unit normal and radius of the circle through three points; `null` when they are on a line. */
-function circleThrough(a: Vector3, b: Vector3, c: Vector3): { centre: Vector3; normal: Vector3; radius: number } | null {
+function circleThrough(a: Vector3, b: Vector3, c: Vector3): { center: Vector3; normal: Vector3; radius: number } | null {
     const ab = b.clone().sub(a);
     const ac = c.clone().sub(a);
     const n = new Vector3().crossVectors(ab, ac);
     const nn = n.lengthSq();
     if (!(nn > 0)) return null;
     // a + (|ac|² (n × ab) + |ab|² (ac × n)) / (2 |n|²)
-    const centre = a.clone()
+    const center = a.clone()
         .addScaledVector(new Vector3().crossVectors(n, ab), ac.lengthSq() / (2 * nn))
         .addScaledVector(new Vector3().crossVectors(ac, n), ab.lengthSq() / (2 * nn));
-    return { centre, normal: n.normalize(), radius: centre.distanceTo(a) };
+    return { center, normal: n.normalize(), radius: center.distanceTo(a) };
 }
 
 /** The point of the circle of centers nearest `p`; `null` on the axis of a torus. */
-function nearestCentre(frame: Extract<FaceFrame, { kind: 'tube' }>, p: Vector3): Vector3 | null {
-    if (frame.ring === 0) return frame.centre.clone();
-    const d = p.clone().sub(frame.centre);
+function nearestCenter(frame: Extract<FaceFrame, { kind: 'tube' }>, p: Vector3): Vector3 | null {
+    if (frame.ring === 0) return frame.center.clone();
+    const d = p.clone().sub(frame.center);
     d.addScaledVector(frame.axis, -d.dot(frame.axis));
     if (!(d.lengthSq() > 0)) return null;
-    return frame.centre.clone().addScaledVector(d.normalize(), frame.ring);
+    return frame.center.clone().addScaledVector(d.normalize(), frame.ring);
 }
 
 /** Parameters the tube reading is checked at. */
@@ -433,13 +433,13 @@ function tubeFrame(mesh: HalfEdgeMesh, face: Face): FaceFrame | null {
     if (!meridian || !round) return null;
     const radius = meridian.radius;
     let size = radius;
-    for (const p of s.controls) size = Math.max(size, p.distanceTo(meridian.centre));
+    for (const p of s.controls) size = Math.max(size, p.distanceTo(meridian.center));
     const tol = ON_TUBE * size;
     const axis = round.normal;
-    const foot = round.centre.clone().addScaledVector(axis, meridian.centre.clone().sub(round.centre).dot(axis));
-    const ring = foot.distanceTo(meridian.centre) <= tol ? 0 : foot.distanceTo(meridian.centre);
-    const frame0 = { kind: 'tube' as const, axis, centre: ring === 0 ? meridian.centre.clone() : foot, ring, radius, front: 1 as const };
-    const nearest = (p: Vector3) => nearestCentre({ ...frame0, surface: s, controlRates: [] }, p);
+    const foot = round.center.clone().addScaledVector(axis, meridian.center.clone().sub(round.center).dot(axis));
+    const ring = foot.distanceTo(meridian.center) <= tol ? 0 : foot.distanceTo(meridian.center);
+    const frame0 = { kind: 'tube' as const, axis, center: ring === 0 ? meridian.center.clone() : foot, ring, radius, front: 1 as const };
+    const nearest = (p: Vector3) => nearestCenter({ ...frame0, surface: s, controlRates: [] }, p);
     for (const u of TUBE_CHECK) {
         for (const v of TUBE_CHECK) {
             const p = at(u, v);
@@ -458,12 +458,12 @@ function tubeFrame(mesh: HalfEdgeMesh, face: Face): FaceFrame | null {
         if (area > bestArea) { bestArea = area; best = [a, b, c]; }
     }
     if (!best || !(bestArea > 0)) return null;
-    const lambda = barycentric(meridian.centre, r0[best[0]], r0[best[1]], r0[best[2]]);
-    const centres: Vector3[] = [];
+    const lambda = barycentric(meridian.center, r0[best[0]], r0[best[1]], r0[best[2]]);
+    const centers: Vector3[] = [];
     for (let i = 0; i < 4; i++) {
         const ri = row(i);
-        centres.push(ring === 0
-            ? frame0.centre.clone()
+        centers.push(ring === 0
+            ? frame0.center.clone()
             : new Vector3().addScaledVector(ri[best[0]], lambda[0]).addScaledVector(ri[best[1]], lambda[1]).addScaledVector(ri[best[2]], lambda[2]));
     }
     // Front: the way the face's loop looks, against the way out of the tube.
@@ -473,7 +473,7 @@ function tubeFrame(mesh: HalfEdgeMesh, face: Face): FaceFrame | null {
     const side = loopNormal(mesh, face).dot(mid.clone().sub(cm));
     if (side === 0) return null;
     const front: 1 | -1 = side > 0 ? 1 : -1;
-    const controlRates = s.controls.map((p, k) => p.clone().sub(centres[Math.floor(k / 4)]).multiplyScalar(front / radius));
+    const controlRates = s.controls.map((p, k) => p.clone().sub(centers[Math.floor(k / 4)]).multiplyScalar(front / radius));
     // A pole row must stay one point.
     const pole = patchPoleSide(s.controls);
     if (pole) {
@@ -554,7 +554,7 @@ export function framePlanesAt(frame: FaceFrame, v: Vector3, rate: number): Frame
     }
     if (frame.kind === 'tube') {
         // The point moves along its normal and nowhere else.
-        const c = nearestCentre(frame, v);
+        const c = nearestCenter(frame, v);
         if (!c) return null;
         const n = v.clone().sub(c);
         if (!(n.lengthSq() > 0)) return null;
@@ -608,7 +608,7 @@ export function frameNormalAt(frame: FaceFrame, v: Vector3): Vector3 | null {
 export function frameDistance(frame: FaceFrame, onFace: Vector3, p: Vector3): number {
     if (frame.kind === 'plane') return Math.abs(frame.normal.dot(p) - frame.normal.dot(onFace));
     if (frame.kind === 'tube') {
-        const c = nearestCentre(frame, p);
+        const c = nearestCenter(frame, p);
         return c ? Math.abs(p.distanceTo(c) - frame.radius) : frame.radius;
     }
     if (frame.kind === 'prism') {

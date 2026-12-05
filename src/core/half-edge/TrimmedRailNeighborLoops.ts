@@ -36,13 +36,13 @@ function touches(head: HalfEdge, cap: Face): boolean {
 }
 
 /**
- * `true` when every inner loop of `neighbour` that `cap` bounds lies
+ * `true` when every inner loop of `neighbor` that `cap` bounds lies
  * inside the neighbor's outer loop and clear of its other inner loops.
  * `normal` is the neighbor's plane normal.
  * @internal
  */
-export function capLoopsStayInNeighbour(mesh: HalfEdgeMesh, cap: Face, neighbour: Face, normal: Vector3): boolean {
-    if (!neighbour.outerLoop || neighbour.innerLoops.length === 0) return true;
+export function capLoopsStayInNeighbor(mesh: HalfEdgeMesh, cap: Face, neighbor: Face, normal: Vector3): boolean {
+    if (!neighbor.outerLoop || neighbor.innerLoops.length === 0) return true;
     const ax = Math.abs(normal.x), ay = Math.abs(normal.y), az = Math.abs(normal.z);
     const drop: 0 | 1 | 2 = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
     const keep = (p: Vector3): [number, number] =>
@@ -51,8 +51,8 @@ export function capLoopsStayInNeighbour(mesh: HalfEdgeMesh, cap: Face, neighbour
         const [a, b] = keep(p);
         return pointInLoopDropAxis(a, b, ring, drop);
     };
-    const inner = neighbour.innerLoops.map((head) => ({ head, ring: loopPoints(mesh, head) }));
-    const outer = loopPoints(mesh, neighbour.outerLoop);
+    const inner = neighbor.innerLoops.map((head) => ({ head, ring: loopPoints(mesh, head) }));
+    const outer = loopPoints(mesh, neighbor.outerLoop);
     for (const loop of inner) {
         if (!touches(loop.head, cap)) continue;
         if (!loop.ring.every((p) => inside(p, outer))) return false;

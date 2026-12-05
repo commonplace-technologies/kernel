@@ -38,7 +38,7 @@ const FRAMES = [
 const A = [0, -5.3836206896551726];
 const B = [1.4773123366114778, -5.3836206896551726];
 const C = [1.4773123366114778, -2.0919446104860571];
-const CENTRE = [1.4773123366114778, -4.4010143905312997];
+const CENTER = [1.4773123366114778, -4.4010143905312997];
 const RADIUS = 0.98260629912387287;
 
 describe('a line tangent to a circle meets it once, at the contact', () => {
@@ -49,7 +49,7 @@ describe('a line tangent to a circle meets it once, at the contact', () => {
 
         it(`${frame.name}: the edge through the corner`, () => {
             const arc: ArcCurve = {
-                type: 'arc', center: at(CENTRE), normal, radius: RADIUS * scale,
+                type: 'arc', center: at(CENTER), normal, radius: RADIUS * scale,
                 refAxis: new Vector3(1, 0, 0).transformDirection(frame.m), startAngle: 0, sweepAngle: 2 * Math.PI,
             };
             const hits = intersectLineArc(at(A), at(B), arc);
@@ -64,7 +64,7 @@ describe('a line tangent to a circle meets it once, at the contact', () => {
             sketchDrawSegment(mesh, b, c);
             sketchDrawSegment(mesh, c, a);
             const host = [...mesh.faces.values()][0];
-            commitCircle(mesh, host, at(CENTRE), RADIUS * scale, normal);
+            commitCircle(mesh, host, at(CENTER), RADIUS * scale, normal);
 
             // The corner, the circle's two crossings of each other edge and
             // its two rim vertices: no second vertex at the corner, no edge

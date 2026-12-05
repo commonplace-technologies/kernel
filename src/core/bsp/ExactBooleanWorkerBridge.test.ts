@@ -124,17 +124,17 @@ describe('the bridge', () => {
         const t1 = bridge.run(job());
         const t2 = bridge.run(job());
         t2.cancel();
-        expect(await t2.promise).toEqual({ kind: 'cancelled' });
+        expect(await t2.promise).toEqual({ kind: 'canceled' });
         expect(fake.posted).toEqual([t1.id]);
         t1.cancel();
-        expect(await t1.promise).toEqual({ kind: 'cancelled' });
+        expect(await t1.promise).toEqual({ kind: 'canceled' });
         expect(fake.terminated).toBe(1);
         // The next job starts a fresh worker.
         const t3 = bridge.run(job());
         expect(made).toBe(2);
         expect(fake.posted).toEqual([t1.id, t3.id]);
         bridge.dispose();
-        expect(await t3.promise).toEqual({ kind: 'cancelled' });
+        expect(await t3.promise).toEqual({ kind: 'canceled' });
     });
 
     it('a job of a newer session supersedes every job of an older one', async () => {
@@ -143,8 +143,8 @@ describe('the bridge', () => {
         const a1 = bridge.run(job(), { session: 1 });
         const a2 = bridge.run(job(), { session: 1 });
         const b1 = bridge.run(job(), { session: 2 });
-        expect(await a1.promise).toEqual({ kind: 'cancelled' });
-        expect(await a2.promise).toEqual({ kind: 'cancelled' });
+        expect(await a1.promise).toEqual({ kind: 'canceled' });
+        expect(await a2.promise).toEqual({ kind: 'canceled' });
         expect(fake.terminated).toBe(1);
         expect(fake.posted).toEqual([a1.id, b1.id]);
         bridge.dispose();
@@ -213,6 +213,6 @@ describe('the bridge', () => {
         const t3 = b3.run(job());
         t3.cancel();
         scheduled.shift()!();
-        expect(await t3.promise).toEqual({ kind: 'cancelled' });
+        expect(await t3.promise).toEqual({ kind: 'canceled' });
     }, 60_000);
 });

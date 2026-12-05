@@ -715,7 +715,7 @@ export function measureSubRegionWallDepth(
 
     // ADR-026 4c-7 — a developed-circle disc has one corner, so its
     // centroid and Newell normal are chords of the ring. Its probe is
-    // analytic (ADR §4c.8): origin `S(centre)`, direction `−N(centre)`,
+    // analytic (ADR §4c.8): origin `S(center)`, direction `−N(center)`,
     // skipping the disc, its host and its own bump stack.
     if (isIntrinsicDiscFace(inscribedFace)) {
         const probe = developedArcImplOrNull()?.bump.wallDepth(host, inscribedFace);
