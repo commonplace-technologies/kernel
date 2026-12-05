@@ -88,11 +88,11 @@ describe('materialRoutes', () => {
         expect(materialRoutes(ok({ ...cloth, fiberStrain: 0.05 }))).toEqual(['membrane']);
     });
 
-    it('reads a library that still spells the key fiberStrain', () => {
+    it('reads a library that still spells the key fibreStrain', () => {
         const { fiberStrain, ...rest } = cloth;
         expect(fiberStrain).toBe(0);
-        expect(materialRoutes(ok({ ...rest, fiberStrain: 0.05 }))).toEqual(['membrane']);
-        expect(materialRoutes(ok({ ...rest, fiberStrain: 0 }))).toEqual(['net', 'membrane']);
+        expect(materialRoutes(ok({ ...rest, fibreStrain: 0.05 }))).toEqual(['membrane']);
+        expect(materialRoutes(ok({ ...rest, fibreStrain: 0 }))).toEqual(['net', 'membrane']);
     });
 
     it('a material that bends and shears is tried both ways', () => {
