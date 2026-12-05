@@ -249,7 +249,7 @@ const INV_PHI = (Math.sqrt(5) - 1) / 2;
  * search between its neighbors, then the two ends of the range (the
  * search is over an open bracket).
  */
-function minimiseOnCurve(
+function minimizeOnCurve(
     at: ParametricCurve,
     cost: (p: Vector3) => number,
     lo: number,
@@ -307,7 +307,7 @@ export function nearestOnCurve(
     hi = 1,
     samples?: readonly Vector3[],
 ): { t: number; point: Vector3; distance: number } {
-    const near = minimiseOnCurve(at, (q) => q.distanceToSquared(p), lo, hi, samples);
+    const near = minimizeOnCurve(at, (q) => q.distanceToSquared(p), lo, hi, samples);
     return { ...near, distance: near.point.distanceTo(p) };
 }
 
@@ -328,7 +328,7 @@ export function nearestOnHalfEdgeCurveToRay(
     if (!at) return null;
     const dir = rayDirection.clone().normalize();
     const rel = new Vector3();
-    return minimiseOnCurve(at, (q) => {
+    return minimizeOnCurve(at, (q) => {
         rel.subVectors(q, rayOrigin);
         // Behind the origin the ray's nearest point is the origin itself.
         const along = Math.max(0, rel.dot(dir));

@@ -89,23 +89,23 @@ export function faceExtent(mesh: HalfEdgeMesh, faces: Iterable<Face>): number {
  */
 /** @internal */
 export function leastRotation(from: Plane, to: Plane, near: Iterable<Vertex>): Matrix4 | null {
-    const centre = new Vector3();
+    const center = new Vector3();
     let k = 0;
-    for (const v of near) { centre.add(v.position); k++; }
-    if (k > 0) centre.divideScalar(k);
+    for (const v of near) { center.add(v.position); k++; }
+    if (k > 0) center.divideScalar(k);
     const cos = from.n.dot(to.n);
     if (!(cos > 0)) return null;
     const axis = new Vector3().crossVectors(from.n, to.n);
     if (axis.lengthSq() < MIN_SIN_SQ) {
-        const d = to.n.clone().multiplyScalar(to.c - to.n.dot(centre)).addScaledVector(from.n, -(from.c - from.n.dot(centre)));
+        const d = to.n.clone().multiplyScalar(to.c - to.n.dot(center)).addScaledVector(from.n, -(from.c - from.n.dot(center)));
         return new Matrix4().makeTranslation(d.x, d.y, d.z);
     }
     const line = solvePlaneVertex([
-        { normal: from.n, rate: from.c - from.n.dot(centre) },
-        { normal: to.n, rate: to.c - to.n.dot(centre) },
+        { normal: from.n, rate: from.c - from.n.dot(center) },
+        { normal: to.n, rate: to.c - to.n.dot(center) },
     ]);
     if (!line.ok) return null;
-    const pivot = centre.clone().add(line.rate);
+    const pivot = center.clone().add(line.rate);
     const angle = Math.atan2(axis.length(), cos);
     return new Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)
         .multiply(new Matrix4().makeRotationAxis(axis.normalize(), angle))
@@ -146,7 +146,7 @@ export function weldOf(
     const keep = moved.has(b) && !moved.has(a) ? b : a;
     const drop = keep === a ? b : a;
     // `strict` (the end that goes): one fan, every edge with a face and one use.
-    const neighbours = (v: Vertex, strict: boolean): Set<Vertex> | null => {
+    const neighbors = (v: Vertex, strict: boolean): Set<Vertex> | null => {
         let fans: HalfEdge[][];
         try {
             fans = collectVertexFans(v, mesh.halfEdges.size + 1, 'BendResolve.weldOf');
@@ -165,8 +165,8 @@ export function weldOf(
         }
         return out;
     };
-    const nk = neighbours(keep, false);
-    const nd = neighbours(drop, true);
+    const nk = neighbors(keep, false);
+    const nd = neighbors(drop, true);
     if (!nk || !nd) return null;
     for (const v of nk) if (v !== drop && nd.has(v)) return null;
     return { keepId: keep.id, dropId: drop.id };

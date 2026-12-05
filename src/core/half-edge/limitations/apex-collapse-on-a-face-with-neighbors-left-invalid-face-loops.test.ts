@@ -1,4 +1,4 @@
-// Regression for docs/limitations/retired/apex-collapse-on-a-face-with-neighbours-left-invalid-face-loops.md
+// Regression for docs/limitations/retired/apex-collapse-on-a-face-with-neighbors-left-invalid-face-loops.md
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { validateMesh, computeSignedVolume } from '../MeshValidator';

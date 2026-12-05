@@ -130,7 +130,7 @@ function farthest(p: readonly Vector3[], q: readonly Vector3[]): number {
 }
 
 /** Whether every other face on `h`'s edge takes `curve` as it is. */
-function neighboursTake(mesh: HalfEdgeMesh, h: HalfEdge, curve: EdgeCurve, size: number): boolean {
+function neighborsTake(mesh: HalfEdgeMesh, h: HalfEdge, curve: EdgeCurve, size: number): boolean {
     const samples = sideSamples(curve, from(h), to(h));
     if (!samples) return false;
     for (const f of facesAroundEdge(h) as Face[]) {
@@ -189,7 +189,7 @@ export function planFrameNudge(mesh: HalfEdgeMesh, start: HalfEdge): PatchNudgeP
     const plans: PatchNudgePlan[] = [];
     const offer = (row: PatchNudgeRow, edits: PatchNudgePlan['edits'], moves: number) => {
         if (edits.length === 0 || RANK[row] >= rankNow) return;
-        if (!edits.every((e) => neighboursTake(mesh, e.edge, e.curve, size))) return;
+        if (!edits.every((e) => neighborsTake(mesh, e.edge, e.curve, size))) return;
         const r = fillWith(loop, edits);
         if (typeof r === 'string' || RANK[r.fill] > RANK[row]) return;
         plans.push({ row, edits, moves, fill: r.fill, surface: r.surface });

@@ -44,9 +44,9 @@ describe('faceCutReport on a twisted quad', () => {
             for (const s of p.seams) {
                 if (s.kind === 'fold') {
                     const k = Number(s.key.split(':').at(-1));
-                    expect(s.neighbour).toBe(`${face.id}:${k === i ? i + 1 : i - 1}`);
+                    expect(s.neighbor).toBe(`${face.id}:${k === i ? i + 1 : i - 1}`);
                 } else {
-                    expect(s.neighbour).toBeNull();
+                    expect(s.neighbor).toBeNull();
                 }
             }
             expect(p.cutPathSimple).toBe(true);
@@ -139,7 +139,7 @@ describe('faceCutReport on a patch', () => {
             for (const s of p.seams.filter((x) => x.key.startsWith('gore:'))) {
                 const k = Number(s.key.split(':').at(-1));
                 const expected = k === 0 || k === n ? null : `${face.id}:${k === i ? i - 1 : i + 1}`;
-                expect(s.neighbour).toBe(expected);
+                expect(s.neighbor).toBe(expected);
             }
         });
     });

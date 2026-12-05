@@ -117,8 +117,8 @@ export function patchPushRange(mesh: HalfEdgeMesh, face: Face, frame: TubeFrame)
     for (let i = 0; i < loop.length; i++) {
         const h = loop[i];
         const origin = loop[(i + loop.length - 1) % loop.length].vertex;
-        if (wallRunsIntoNeighbour(mesh, frame, h, origin, 1)) toFront = 0;
-        if (wallRunsIntoNeighbour(mesh, frame, h, origin, -1)) toBack = 0;
+        if (wallRunsIntoNeighbor(mesh, frame, h, origin, 1)) toFront = 0;
+        if (wallRunsIntoNeighbor(mesh, frame, h, origin, -1)) toBack = 0;
     }
     const axis = axisReach(frame);
     return { toFront: Math.min(toFront, axis.toFront), toBack: Math.min(toBack, axis.toBack) };
@@ -145,7 +145,7 @@ function axisReach(frame: TubeFrame): { toFront: number; toBack: number } {
         for (let j = 0; j < AXIS_SAMPLES; j++) {
             const p = pointOnRationalBezierBicubic(patch, i / (AXIS_SAMPLES - 1), j / (AXIS_SAMPLES - 1));
             const n = frameNormalAt(frame, p);
-            const out = p.clone().sub(frame.centre);
+            const out = p.clone().sub(frame.center);
             out.addScaledVector(frame.axis, -out.dot(frame.axis));
             const from = out.length();
             if (!n || !(from > 0)) continue;
@@ -275,7 +275,7 @@ function isFlat(hes: HalfEdge[]): boolean {
  * the rim lying across the base). Read at the edge's midpoint; a
  * neighbor with no plane, cone, sphere or torus frame is not checked.
  */
-function wallRunsIntoNeighbour(mesh: HalfEdgeMesh, frame: TubeFrame, h: HalfEdge, origin: Vertex, distance: number): boolean {
+function wallRunsIntoNeighbor(mesh: HalfEdgeMesh, frame: TubeFrame, h: HalfEdge, origin: Vertex, distance: number): boolean {
     const beside = h.twin?.face;
     if (!beside) return false;
     const other = faceFrame(mesh, beside);

@@ -27,20 +27,20 @@ beforeAll(async () => {
 });
 
 type RZ = readonly [number, number];
-/** A profile step: straight to `to`, or along the circle about `centre` (counter-clockwise in `(r, z)` when `ccw`). */
-type Step = { to: RZ; centre?: RZ; ccw?: boolean };
+/** A profile step: straight to `to`, or along the circle about `center` (counter-clockwise in `(r, z)` when `ccw`). */
+type Step = { to: RZ; center?: RZ; ccw?: boolean };
 const at = ([r, z]: RZ) => new Vector3(r, 0, z);
 const AXIS = { origin: new Vector3(), direction: new Vector3(0, 0, 1) };
 
 function curveOf(from: RZ, s: Step): ProfileCurve | null {
-    if (!s.centre) return null;
-    const [cr, cz] = s.centre;
+    if (!s.center) return null;
+    const [cr, cz] = s.center;
     const t0 = Math.atan2(from[1] - cz, from[0] - cr);
     const t1 = Math.atan2(s.to[1] - cz, s.to[0] - cr);
     let sweep = t1 - t0;
     if (s.ccw) { while (sweep <= 0) sweep += 2 * Math.PI; } else { while (sweep >= 0) sweep -= 2 * Math.PI; }
     return normalizeArcBasis({
-        type: 'arc', center: at(s.centre), normal: new Vector3(0, -1, 0), radius: Math.hypot(from[0] - cr, from[1] - cz),
+        type: 'arc', center: at(s.center), normal: new Vector3(0, -1, 0), radius: Math.hypot(from[0] - cr, from[1] - cz),
         startAngle: t0, sweepAngle: sweep, refAxis: new Vector3(1, 0, 0),
     } satisfies ArcCurve);
 }
@@ -65,8 +65,8 @@ function revolveOpen(start: RZ, steps: Step[]): HalfEdgeMesh {
 function torus(): HalfEdgeMesh {
     const mesh = new HalfEdgeMesh();
     const steps: Step[] = [
-        { to: [3, 1], centre: [3, 0], ccw: true }, { to: [2, 0], centre: [3, 0], ccw: true },
-        { to: [3, -1], centre: [3, 0], ccw: true }, { to: [4, 0], centre: [3, 0], ccw: true },
+        { to: [3, 1], center: [3, 0], ccw: true }, { to: [2, 0], center: [3, 0], ccw: true },
+        { to: [3, -1], center: [3, 0], ccw: true }, { to: [4, 0], center: [3, 0], ccw: true },
     ];
     const pts: RZ[] = [[4, 0], [3, 1], [2, 0], [3, -1]];
     const v0 = mesh.addVertex(at(pts[0]));
@@ -117,10 +117,10 @@ function expectOn(f: Face, dist: (p: Vector3) => number): void {
 }
 
 const R = 2;
-const dome = () => revolveOpen([0, R], [{ to: [R, 0], centre: [0, 0] }, { to: [0, 0] }]);
+const dome = () => revolveOpen([0, R], [{ to: [R, 0], center: [0, 0] }, { to: [0, 0] }]);
 /** A sphere's top down to 45°, closed by a cone to its center. */
 const S = Math.SQRT1_2 * R;
-const cap = () => revolveOpen([0, R], [{ to: [S, S], centre: [0, 0] }, { to: [0, 0] }]);
+const cap = () => revolveOpen([0, R], [{ to: [S, S], center: [0, 0] }, { to: [0, 0] }]);
 
 describe('Push of one piece of a sphere or torus', () => {
     {

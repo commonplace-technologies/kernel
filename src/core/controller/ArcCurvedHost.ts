@@ -214,8 +214,8 @@ function planOnHost(
     const sweep = d01 < d02 ? d02 : d02 - 2 * Math.PI;
     // The center's `u` canonical on a closed band (validator rule 15(f));
     // the development is periodic there, so the arc is the same.
-    const centre: [number, number] = [canonicalU(dev, uc), vc];
-    const uvCurve: DevelopedArc = { type: 'developed-arc', center: centre, radius: circle.r, startAngle: a0, sweepAngle: sweep };
+    const center: [number, number] = [canonicalU(dev, uc), vc];
+    const uvCurve: DevelopedArc = { type: 'developed-arc', center: center, radius: circle.r, startAngle: a0, sweepAngle: sweep };
     const trim: SurfaceTrim & { uvCurve: DevelopedArc } = { type: 'surface-trim', hostFaceId: wall.id, uvCurve };
 
     // Strictly inside the wall's domain (rule 15(f)), and inside the
@@ -267,7 +267,7 @@ function planGeodesicOnHost(
     // The center's first guess: the three points' circumcenter, carried
     // onto the wall (the surface's own circle is near it for an arc a
     // person draws); the points' mean in `(u, v)` when it does not land.
-    const guess = circumcentreUV(host, pts, closed, u0)
+    const guess = circumcenterUV(host, pts, closed, u0)
         ?? [(unwrapped[0][0] + unwrapped[1][0] + unwrapped[2][0]) / 3, (unwrapped[0][1] + unwrapped[1][1] + unwrapped[2][1]) / 3] as [number, number];
     const m = 64 * ON_WALL_REL;
     const arc = geodesicArcThrough(host, [unwrapped[0], unwrapped[1], unwrapped[2]], guess, RAIL_ACCESS, m);
@@ -322,7 +322,7 @@ function planGeodesicOnHost(
 }
 
 /** The 3D circumcenter of three points, carried onto `host`, as a `(u, v)` near `u0`; `null` when it does not land. */
-function circumcentreUV(host: Face, pts: Vector3[], closed: boolean, u0: number): [number, number] | null {
+function circumcenterUV(host: Face, pts: Vector3[], closed: boolean, u0: number): [number, number] | null {
     const [a, b, c] = pts;
     const ab = b.clone().sub(a), ac = c.clone().sub(a);
     const n = ab.clone().cross(ac);

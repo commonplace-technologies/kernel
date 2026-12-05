@@ -189,7 +189,7 @@ export function fanEdgePairNormal(_mesh: HalfEdgeMesh, v: Vertex, edges: HalfEdg
  *
  * @internal
  */
-export function labelledFaceFrontNormal(mesh: HalfEdgeMesh, face: Face, about: Vector3): { normal: Vector3; band: number } | null {
+export function labeledFaceFrontNormal(mesh: HalfEdgeMesh, face: Face, about: Vector3): { normal: Vector3; band: number } | null {
     const area = new Vector3();
     const pts: Vector3[] = [];
     const add = (from: Vector3, to: Vector3) => {
@@ -225,7 +225,7 @@ export function labelledFaceFrontNormal(mesh: HalfEdgeMesh, face: Face, about: V
 
 /**
  * Whether wire `w` leaving `v` lies in the plane of a face whose front
- * normal and planarity band `labelledFaceFrontNormal` gave: its far end
+ * normal and planarity band `labeledFaceFrontNormal` gave: its far end
  * within the band of the plane, and its tangent at `v` within the band
  * over its length. A fixed angle is too tight for a face whose corners
  * came back from the compositor rounded to float32.

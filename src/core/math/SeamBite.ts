@@ -18,7 +18,7 @@
 import { crossingAtU, signedArea, type UvPoint } from './RuledStripTrim';
 
 /** A ring in the band's rotated domain, read about the seam. */
-function centred(ring: readonly UvPoint[]): UvPoint[] {
+function centered(ring: readonly UvPoint[]): UvPoint[] {
     return ring.map(([u, v]) => [u >= 0.5 ? u - 1 : u, v] as UvPoint);
 }
 
@@ -29,7 +29,7 @@ function centred(ring: readonly UvPoint[]): UvPoint[] {
  * seam exactly twice, clear of the rails.
  */
 function cutAtSeam(raw: readonly UvPoint[]): { neg: UvPoint[]; pos: UvPoint[] } | null {
-    const ring = centred(raw);
+    const ring = centered(raw);
     const n = ring.length;
     if (n < 3) return null;
     // Every point with the crossings put in, and where they are.

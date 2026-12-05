@@ -50,9 +50,9 @@ export function conicThroughVertices(
         const z = vec.unit(vec.sub(f.z, vec.mul(chord, vec.dot(f.z, chord))));
         const x = vec.unit(vec.sub(f.x, vec.mul(z, vec.dot(f.x, z))));
         const mid = vec.mul(vec.add(pa, pb), 0.5);
-        const centre = vec.sub(o, vec.mul(z, vec.dot(vec.sub(o, mid), z)));
-        f = { o: centre, x, y: vec.cross(z, x), z };
-        const r = Math.hypot(...vec.sub(pa, centre));
+        const center = vec.sub(o, vec.mul(z, vec.dot(vec.sub(o, mid), z)));
+        f = { o: center, x, y: vec.cross(z, x), z };
+        const r = Math.hypot(...vec.sub(pa, center));
         return { f, ra: r, rb: r };
     }
     // An ellipse: its semi-axes the ones through its vertices ((x/a)² + (y/b)² = 1 at each, linear in 1/a² and

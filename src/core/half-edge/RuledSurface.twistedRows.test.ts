@@ -166,15 +166,15 @@ describe('the pick reads (u, v) back off a strip cut into rows', () => {
             const host = w.mesh.faces.get(w.host.id)!;
             const strip = tessellateRuledFace(host)!;
             expect(strip.rows!.length).toBeGreaterThan(2);
-            const centre = chartPoint(host, w.center[0], w.center[1]);
+            const center = chartPoint(host, w.center[0], w.center[1]);
             const { su, sv } = chartPartials(host, w.center[0], w.center[1]);
             const n = su.clone().cross(sv).normalize();
             const rayAt = (p: Vector3) => new Ray(p.clone().addScaledVector(n, 3 * f.k), n.clone().negate());
             const hit = new Vector3();
             // Through the hole: the wall is not hit (an open sheet has no far side).
-            expect(CURVED_PICK_IMPL.raycastHoledStrip(host, strip, rayAt(centre), hit)).toBe(false);
+            expect(CURVED_PICK_IMPL.raycastHoledStrip(host, strip, rayAt(center), hit)).toBe(false);
             // The disc is.
-            expect(CURVED_PICK_IMPL.raycastHostPatch(res.disc, rayAt(centre), hit)).toBe(true);
+            expect(CURVED_PICK_IMPL.raycastHostPatch(res.disc, rayAt(center), hit)).toBe(true);
             expect(w.offSurface(hit)).toBeLessThan(budget(w));
             // Outside the circle, the wall, on it.
             const outside = chartPoint(host, w.center[0] + 0.35, w.center[1]);

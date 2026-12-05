@@ -46,7 +46,7 @@ const ply18 = presetStock('ply-birch-18');
 const cloth: MaterialSpec = {
     id: 'cloth', name: 'Cloth', direction: 'warp',
     stretch: { along: { tension: 0.002, compression: 0 }, across: { tension: 0.004, compression: 0 } },
-    bias: { maxShear: Math.PI / 6 }, fibreStrain: 0,
+    bias: { maxShear: Math.PI / 6 }, fiberStrain: 0,
     seams: [{ type: 'sewn', allowance: 0.015 }], stock: { form: 'roll', width: 1.5 }, thickness: 0.0005, kerf: 0,
 };
 

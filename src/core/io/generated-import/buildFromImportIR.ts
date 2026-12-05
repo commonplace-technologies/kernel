@@ -38,7 +38,7 @@ import { normalizeArcBasis, type ArcCurve } from '../../half-edge/EdgeCurve';
 import { reverseParamTrim, transposeParamTrim, type ParametricTrimCurve } from '../../half-edge/ParametricTrim';
 import type { FaceSurface, NurbsSurfaceBicubicFaceSurface, NurbsSurfaceFaceSurface } from '../../half-edge/FaceSurface';
 import type { NurbsSurface, NurbsSurfaceBicubic } from '../../math/NurbsSurfaceMath';
-import { METRES_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellTrim, type ImportSurfaceFace, type Vec3 } from './ImportIR';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellTrim, type ImportSurfaceFace, type Vec3 } from './ImportIR';
 import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
 import { newellNormal, projectionAxes } from './oracle';
 import { IMPORT_THIN_REL, IMPORT_WELD_REL, IO_LENGTH_FLOOR, RAIL_EDGE_ON_SURFACE } from '../../math/tolerances/io';
@@ -523,7 +523,7 @@ export function buildDefinitions(
     ir: ImportIR,
     opts: { sourceTolerance?: number; allowOpen?: boolean; keepSourceFaces?: boolean } = {},
 ): BuiltDefinition[] {
-    const scale = METRES_PER_UNIT[ir.units.unit];
+    const scale = METERS_PER_UNIT[ir.units.unit];
     const built = ir.definitions.map((input): BuiltDefinition => {
         const surfaces = input.surfaces ?? [];
         // Each shell tried on its own first; one that does not build joins the polygons as its fallback.

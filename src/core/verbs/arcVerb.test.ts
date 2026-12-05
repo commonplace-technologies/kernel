@@ -173,12 +173,12 @@ describe('Center-Radius Arc — the zero radius follows the model\'s weld (plan 
 
     it.each([1e-3, 1, 1e3])('the same radius decision at %s× the size', async (k) => {
         toleranceContext.update({ linearTolerance: 1e-6 * k });
-        const centre = new Vector3(k, k, 0);
-        const at = (r: number) => centre.clone().add(new Vector3(r * k, 0, 0));
-        expect(centerRadiusArc(centre, at(3e-9), new Vector3(0, 0, 1), 1)).not.toBeNull();
-        expect(centerRadiusArc(centre, at(0.5e-9), new Vector3(0, 0, 1), 1)).toBeNull();
+        const center = new Vector3(k, k, 0);
+        const at = (r: number) => center.clone().add(new Vector3(r * k, 0, 0));
+        expect(centerRadiusArc(center, at(3e-9), new Vector3(0, 0, 1), 1)).not.toBeNull();
+        expect(centerRadiusArc(center, at(0.5e-9), new Vector3(0, 0, 1), 1)).toBeNull();
         const { ctx } = doc();
-        const r = await drawCenterRadiusArc(ctx, { center: centre.toArray(), start: at(0.5e-9).toArray(), normal: [0, 0, 1], sweep: 1 });
+        const r = await drawCenterRadiusArc(ctx, { center: center.toArray(), start: at(0.5e-9).toArray(), normal: [0, 0, 1], sweep: 1 });
         expect(r.error?.code).toBe('zero-radius');
     });
 });

@@ -9,7 +9,7 @@
  * layer or its demo-build flag (`eslint-rules/kernel-package.mjs`).
  */
 /** @internal */
-export function memoiseImport<T>(load: () => Promise<T>): () => Promise<T> {
+export function memoizeImport<T>(load: () => Promise<T>): () => Promise<T> {
     let inflight: Promise<T> | null = null;
     return () => {
         if (inflight === null) {

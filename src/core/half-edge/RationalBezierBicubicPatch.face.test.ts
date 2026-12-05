@@ -491,7 +491,7 @@ describe('rational-bezier-bicubic-patch analysis dispatch', () => {
         const hit = new Vector3();
         const hitFound = raycastFace(face!, verts, ray, hit);
         expect(hitFound).toBe(true);
-        // Hit should be near (1.5, 1.5, centre.z) — verifying we
+        // Hit should be near (1.5, 1.5, center.z) — verifying we
         // raycast against the patch surface, not the flat corner-fan.
         expect(hit.x).toBeCloseTo(1.5, 2);
         expect(hit.y).toBeCloseTo(1.5, 2);

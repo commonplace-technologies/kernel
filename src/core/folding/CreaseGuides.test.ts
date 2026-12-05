@@ -66,11 +66,11 @@ describe('crease grids', () => {
 });
 
 describe('reference lines at a vertex and along an edge', () => {
-    const centre = (f: ReturnType<typeof singleVertex>) => f.vertices[0].id;
+    const center = (f: ReturnType<typeof singleVertex>) => f.vertices[0].id;
 
     it('halves each angle at a vertex, across the face it lies in', () => {
         const f = singleVertex([0, 60, 160, 280]);
-        const s = segs(sectorBisectors(f.q, centre(f)));
+        const s = segs(sectorBisectors(f.q, center(f)));
         expect(s).toHaveLength(4);
         const directions = s.map(([a, b]) => Math.round(((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360)).sort((x, y) => x - y);
         expect(directions).toEqual([30, 110, 220, 320]);
@@ -80,13 +80,13 @@ describe('reference lines at a vertex and along an edge', () => {
     it('shows where one more crease makes a vertex of three satisfy Kawasaki', () => {
         // Sectors 90°, 90°, 180°: a fourth crease at 270° makes them alternate to 180°.
         const f = singleVertex([0, 90, 180]);
-        const s = segs(kawasakiCompletions(f.q, centre(f)));
+        const s = segs(kawasakiCompletions(f.q, center(f)));
         expect(s).toHaveLength(1);
         const [a, b] = s[0];
         expect(Math.atan2(b[1] - a[1], b[0] - a[0])).toBeCloseTo(-Math.PI / 2, 9);
         // A vertex of four needs none.
         const four = singleVertex();
-        const none = kawasakiCompletions(four.q, centre(four));
+        const none = kawasakiCompletions(four.q, center(four));
         expect(!none.ok && none.code).toBe('no-guides');
     });
 

@@ -1,7 +1,7 @@
 /**
  * ADR-083 Phase 2, Wave 2 — the sweep's own scale-blind gates.
  *
- * - `rotationMinimisingFrames` treats two stations as coincident when they
+ * - `rotationMinimizingFrames` treats two stations as coincident when they
  *   are within `1e-6 · L` (`L` the path's extent), not an absolute 1e-6:
  *   before, a 2 mm path with a short step (5e-7 there, 2.5e-4 of the path)
  *   skipped that step's first reflection and rolled its frames differently
@@ -13,7 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
-import { computeProfileBasis, rotationMinimisingFrames } from './Sweep';
+import { computeProfileBasis, rotationMinimizingFrames } from './Sweep';
 
 /** A path along x, a short jog up z, then off diagonally in y-z, scaled by `s`. */
 function framesAt(s: number) {
@@ -27,7 +27,7 @@ function framesAt(s: number) {
     ];
     const origins = pts.map((p) => p.clone().multiplyScalar(s).add(o));
     const tangents = [new Vector3(1, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1), diag];
-    return rotationMinimisingFrames(origins, tangents);
+    return rotationMinimizingFrames(origins, tangents);
 }
 
 const unit = framesAt(1);

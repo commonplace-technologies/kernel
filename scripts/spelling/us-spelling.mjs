@@ -18,7 +18,13 @@
 //   - `names`: the identifiers and keys that still carry a UK spelling.
 //     Renaming one is a code change of its own (a public API name or a key
 //     in a saved file cannot just be renamed), so --check does not ask for
-//     it; it fails only on a NEW name with a UK spelling.
+//     it; it fails only on a NEW name with a UK spelling. Written as an
+//     object, `names` maps each kept name to why it stays (a name another
+//     standard fixes, a deprecated alias, a key old files still carry);
+//     --check then also fails on a name with no reason and on a name that
+//     no longer occurs. --write-baseline keeps the reasons it finds and
+//     leaves a new name's reason empty for its author to fill in. A
+//     baseline whose `names` is a plain list asks for no reasons.
 //   - `prose`: per file, the UK words kept on purpose, chiefly the titles of
 //     published works quoted as published ("Offsetting operations in solid
 //     modelling", 1986) and quotations. --check fails when a file has more.
@@ -297,6 +303,23 @@ function readBaseline() {
     try { return JSON.parse(readFileSync(BASELINE, 'utf8')); } catch { return { names: [], prose: {} }; }
 }
 
+/** The baseline's `names` for `found`: a list as before, or each name with the reason already recorded for it. */
+function writtenNames(found, previous) {
+    if (Array.isArray(previous ?? [])) return found;
+    return Object.fromEntries(found.map((n) => [n, previous[n] ?? '']));
+}
+
+/** Problems with a baseline whose `names` give reasons: a kept name with none, or one that no longer occurs. */
+export function reasonProblems(kept, names) {
+    if (Array.isArray(kept ?? [])) return [];
+    const problems = [];
+    for (const [n, why] of Object.entries(kept)) {
+        if (typeof why !== 'string' || why.trim() === '') problems.push(`us-spelling.baseline.json: say why ${n} keeps its UK spelling`);
+        if (!names.has(n)) problems.push(`us-spelling.baseline.json: ${n} no longer occurs; drop it (--write-baseline)`);
+    }
+    return problems;
+}
+
 function main(argv) {
     if (argv.includes('--fix')) {
         const paths = argv.filter((a) => !a.startsWith('--'));
@@ -314,16 +337,16 @@ function main(argv) {
     const { prose, names } = scan();
     if (argv.includes('--write-baseline')) {
         const baseline = {
-            $comment: 'Written by `node scripts/spelling/us-spelling.mjs --write-baseline`; see that file. Shrink-only: a new UK name or more UK prose in a file fails `npm run check:docs`.',
-            names: [...names.keys()].sort(),
+            $comment: 'Written by `node scripts/spelling/us-spelling.mjs --write-baseline`; see that file. Shrink-only: a new UK name or more UK prose in a file fails `npm run check:docs`; each kept name says why it stays.',
+            names: writtenNames([...names.keys()].sort(), readBaseline().names),
             prose: Object.fromEntries(Object.entries(prose).sort().map(([f, c]) => [f, c.length])),
         };
         writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);
-        console.log(`us-spelling: baseline written (${baseline.names.length} names, ${Object.keys(baseline.prose).length} files with kept prose).`);
+        console.log(`us-spelling: baseline written (${Object.keys(baseline.names).length} names, ${Object.keys(baseline.prose).length} files with kept prose).`);
         return 0;
     }
     const baseline = readBaseline();
-    const known = new Set(baseline.names);
+    const known = new Set(Array.isArray(baseline.names ?? []) ? baseline.names : Object.keys(baseline.names));
     const problems = [];
     for (const [f, changes] of Object.entries(prose)) {
         const allowed = baseline.prose[f] ?? 0;
@@ -332,6 +355,7 @@ function main(argv) {
         }
     }
     for (const [n, f] of names) if (!known.has(n)) problems.push(`${f}: new name with a UK spelling: ${n}`);
+    problems.push(...reasonProblems(baseline.names, names));
     if (problems.length) {
         console.error(problems.join('\n'));
         console.error(`\nus-spelling: ${problems.length} problem(s). The repo is in American English: color, center, behavior, `

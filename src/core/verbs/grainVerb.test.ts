@@ -33,8 +33,8 @@ function doc(): { ctx: MeshHostContext; mesh: HalfEdgeMesh; faces: Face[] } {
     for (const x of [1, 2]) {
         mesh.makeFaceEdge(resolveDrawVertex(mesh, new Vector3(x, 0, 0)), resolveDrawVertex(mesh, new Vector3(x, 1, 0)));
     }
-    const centre = (f: Face): number => mesh.getFaceVertices(f).reduce((s, v) => s + v.position.x, 0);
-    const faces = [...mesh.faces.values()].sort((a, b) => centre(a) - centre(b));
+    const center = (f: Face): number => mesh.getFaceVertices(f).reduce((s, v) => s + v.position.x, 0);
+    const faces = [...mesh.faces.values()].sort((a, b) => center(a) - center(b));
     faces.forEach((f, i) => {
         const edges = mesh.getFaceHalfEdges(f);
         const a = edges.findIndex((he) => he.vertex.position.y === he.twin!.vertex.position.y);

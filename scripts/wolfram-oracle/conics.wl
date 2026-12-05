@@ -1,6 +1,6 @@
 (* ADR-107 conic × conic reference crossings: prints the pairs of src/core/math/oracle/conics.wolfram.json.
    A conic is {C, U, V, start, sweep}: P(θ) = C + cos θ U + sin θ V. An arc is given as
-   its centre, unit normal, unit reference axis and radius, and read as U = r·ref,
+   its center, unit normal, unit reference axis and radius, and read as U = r·ref,
    V = r·(normal × ref). Inputs are dyadic rationals or doubles read exactly; the full
    turn is the double 2*Math.PI. Each crossing is a real root of the quartic in
    z = tan(θ_A/2) that puts A's point on B's implicit form x² + y² = 1 (coplanar pairs),

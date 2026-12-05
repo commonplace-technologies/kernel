@@ -1434,7 +1434,7 @@ export const TOLERANCES = Object.freeze({
     /**
      * ADR-004 Phase 3 — the residual capacity below which an arc of the
      * grain labeling's flow graph counts as saturated, and the least
-     * energy change ICM and annealing act on (`BinaryLabelling.ts`). The
+     * energy change ICM and annealing act on (`BinaryLabeling.ts`). The
      * energies are sums of angles in radians, `O(1)` per shared edge.
      *
      * **Empirical range:** dimensionless (radians). Costs on the bench

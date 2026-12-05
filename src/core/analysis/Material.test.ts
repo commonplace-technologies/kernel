@@ -21,7 +21,7 @@ const sheet = {
 const cloth = {
     id: 'cloth', name: 'Cloth', direction: 'warp',
     stretch: { along: { tension: 0.002, compression: 0 }, across: { tension: 0.004, compression: 0 } },
-    bias: { maxShear: (30 * Math.PI) / 180 }, fibreStrain: 0,
+    bias: { maxShear: (30 * Math.PI) / 180 }, fiberStrain: 0,
     seams: [{ type: 'sewn', allowance: 15 * MM }],
     stock: { form: 'roll', width: 1.5 },
     thickness: 0.5 * MM, kerf: 0,
@@ -52,7 +52,7 @@ describe('validateMaterial', () => {
     });
 
     it('keeps only the fields it knows', () => {
-        expect(ok({ ...sheet, colour: 'red' })).not.toHaveProperty('colour');
+        expect(ok({ ...sheet, color: 'red' })).not.toHaveProperty('color');
         expect(ok(sheet)).not.toHaveProperty('bias');
     });
 
@@ -85,7 +85,14 @@ describe('materialRoutes', () => {
     });
 
     it('a bias limit on extensible fibers is not a net', () => {
-        expect(materialRoutes(ok({ ...cloth, fibreStrain: 0.05 }))).toEqual(['membrane']);
+        expect(materialRoutes(ok({ ...cloth, fiberStrain: 0.05 }))).toEqual(['membrane']);
+    });
+
+    it('reads a library that still spells the key fiberStrain', () => {
+        const { fiberStrain, ...rest } = cloth;
+        expect(fiberStrain).toBe(0);
+        expect(materialRoutes(ok({ ...rest, fiberStrain: 0.05 }))).toEqual(['membrane']);
+        expect(materialRoutes(ok({ ...rest, fiberStrain: 0 }))).toEqual(['net', 'membrane']);
     });
 
     it('a material that bends and shears is tried both ways', () => {

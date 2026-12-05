@@ -82,22 +82,22 @@ function rz(axis: Axis, p: Vector3): [number, number] {
     return [q.addScaledVector(d, -z).length(), z];
 }
 
-/** A profile step: straight to `to`, or along the circle about `centre` (counter-clockwise in `(r, z)` when `ccw`). */
-type Step = { to: RZ; centre?: RZ; ccw?: boolean; bezier?: [RZ, RZ] };
+/** A profile step: straight to `to`, or along the circle about `center` (counter-clockwise in `(r, z)` when `ccw`). */
+type Step = { to: RZ; center?: RZ; ccw?: boolean; bezier?: [RZ, RZ] };
 
 function curveOf(axis: Axis, from: RZ, s: Step): ProfileCurve | null {
     const { e, d } = frame(axis);
     if (s.bezier) {
         return { type: 'bezier-cubic', controls: [at(axis, from), at(axis, s.bezier[0]), at(axis, s.bezier[1]), at(axis, s.to)] } satisfies BezierCurve;
     }
-    if (!s.centre) return null;
-    const [cr, cz] = s.centre;
+    if (!s.center) return null;
+    const [cr, cz] = s.center;
     const t0 = Math.atan2(from[1] - cz, from[0] - cr);
     const t1 = Math.atan2(s.to[1] - cz, s.to[0] - cr);
     let sweep = t1 - t0;
     if (s.ccw) { while (sweep <= 0) sweep += 2 * Math.PI; } else { while (sweep >= 0) sweep -= 2 * Math.PI; }
     const radius = Math.hypot(from[0] - cr, from[1] - cz);
-    return normalizeArcBasis({ type: 'arc', center: at(axis, s.centre), normal: e.clone().cross(d), radius, startAngle: t0, sweepAngle: sweep, refAxis: e.clone() } satisfies ArcCurve);
+    return normalizeArcBasis({ type: 'arc', center: at(axis, s.center), normal: e.clone().cross(d), radius, startAngle: t0, sweepAngle: sweep, refAxis: e.clone() } satisfies ArcCurve);
 }
 
 function chain(axis: Axis, start: RZ, steps: readonly Step[]) {
@@ -216,14 +216,14 @@ function expectRoundTrip(mesh: HalfEdgeMesh): void {
 }
 
 const R = 2;
-const SPHERE: [RZ, Step[]] = [[0, R], [{ to: [0, -R], centre: [0, 0] }]];
+const SPHERE: [RZ, Step[]] = [[0, R], [{ to: [0, -R], center: [0, 0] }]];
 const sphereVolume = (r: number) => (4 / 3) * Math.PI * r ** 3;
 /** A circle of radius `r` about `(3, 0)`, as four quarter arcs. */
 const torusOf = (r: number): [RZ, Step[]] => [[3 + r, 0], [
-    { to: [3, r], centre: [3, 0], ccw: true },
-    { to: [3 - r, 0], centre: [3, 0], ccw: true },
-    { to: [3, -r], centre: [3, 0], ccw: true },
-    { to: [3 + r, 0], centre: [3, 0], ccw: true },
+    { to: [3, r], center: [3, 0], ccw: true },
+    { to: [3 - r, 0], center: [3, 0], ccw: true },
+    { to: [3, -r], center: [3, 0], ccw: true },
+    { to: [3 + r, 0], center: [3, 0], ccw: true },
 ]];
 const TORUS = torusOf(1);
 const torusVolume = (r: number) => Math.PI * r * r * 2 * Math.PI * 3; // Pappus, ring radius 3
@@ -231,7 +231,7 @@ const torusVolume = (r: number) => Math.PI * r * r * 2 * Math.PI * 3; // Pappus,
 const MIXED: [RZ, Step[]] = [[0, 0], [
     { to: [2, 0] },
     { to: [2, 2] },
-    { to: [1, 3], centre: [1, 2], ccw: true },
+    { to: [1, 3], center: [1, 2], ccw: true },
     { to: [0, 3] },
 ]];
 /**
@@ -445,7 +445,7 @@ describe('ADR-028 R4 slice 6 — what has no exact offset of its kind is refused
     it('a dome on a flat base: the sphere meets the base at an angle, so a move keeps no corner', () => {
         // Since the exactness work its wall is the full turn of the offset
         // profile (`RevolvedHollow.test.ts`); the move in place is still refused.
-        const { mesh } = revolveOpen(AXIS, [0, R], [{ to: [R, 0], centre: [0, 0] }, { to: [0, 0] }]);
+        const { mesh } = revolveOpen(AXIS, [0, R], [{ to: [R, 0], center: [0, 0] }, { to: [0, 0] }]);
         const saved = save(mesh);
         expect(reasonOf(() => offsetFaceSet(mesh, [...mesh.faces.values()], 0.2))).toBe('curved-neighbor');
         expect(save(mesh)).toBe(saved);

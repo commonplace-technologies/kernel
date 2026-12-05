@@ -24,7 +24,7 @@ function sStrip(height: number) {
     return mesh.loftBetweenEdges(hA, hB.twin!)!;
 }
 
-/** A half-circle rail at `centre` (radius 1, in the xy plane), lofted to one at `top`. */
+/** A half-circle rail at `center` (radius 1, in the xy plane), lofted to one at `top`. */
 function halfCircleLoft(top: Vector3) {
     const mesh = new HalfEdgeMesh();
     const rail = (c: Vector3) => {

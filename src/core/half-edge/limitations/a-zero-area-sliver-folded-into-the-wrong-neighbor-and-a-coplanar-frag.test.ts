@@ -1,4 +1,4 @@
-// Regression for docs/limitations/retired/a-zero-area-sliver-folded-into-the-wrong-neighbour-and-a-coplanar-frag.md
+// Regression for docs/limitations/retired/a-zero-area-sliver-folded-into-the-wrong-neighbor-and-a-coplanar-frag.md
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';

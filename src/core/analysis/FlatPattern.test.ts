@@ -113,13 +113,13 @@ describe.each(FRAMES)('FlatPattern — %s', (_name, M) => {
 
     it('a disc (arc boundary) lays flat as a circle', () => {
         const mesh = new HalfEdgeMesh();
-        const centre = at(0, 0);
+        const center = at(0, 0);
         const normal = new Vector3(0, 0, 1).transformDirection(M);
         const refAxis = new Vector3(1, 0, 0).transformDirection(M);
         const v1 = mesh.addVertex(at(-2, 0));
         const v2 = mesh.addVertex(at(2, 0));
-        const top: ArcCurve = { type: 'arc', center: centre, normal, radius: 2, startAngle: Math.PI, sweepAngle: -Math.PI, refAxis };
-        const bottom: ArcCurve = { type: 'arc', center: centre, normal, radius: 2, startAngle: 0, sweepAngle: -Math.PI, refAxis };
+        const top: ArcCurve = { type: 'arc', center: center, normal, radius: 2, startAngle: Math.PI, sweepAngle: -Math.PI, refAxis };
+        const bottom: ArcCurve = { type: 'arc', center: center, normal, radius: 2, startAngle: 0, sweepAngle: -Math.PI, refAxis };
         mesh.makeArcEdge(v1, v2, top, false, true);
         mesh.makeArcEdge(v2, v1, bottom, false, true);
         const disc = [...mesh.faces.values()].find((f) => mesh.getFaceHalfEdges(f).length === 2);

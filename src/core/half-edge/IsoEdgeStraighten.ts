@@ -64,8 +64,8 @@ export function straightenIsoEdges(uv: UvPoint[], starts: readonly number[], wan
  * snapping every point near a line puts a step into a curved rim.
  * @internal
  */
-export function onNeighbourLine(uv: UvPoint[], uGrid: readonly number[], vGrid: readonly number[]): UvPoint[] {
-    const near = neighbourLineReach(uGrid, vGrid);
+export function onNeighborLine(uv: UvPoint[], uGrid: readonly number[], vGrid: readonly number[]): UvPoint[] {
+    const near = neighborLineReach(uGrid, vGrid);
     const n = uv.length;
     const before = uv.slice();
     for (let i = 0; i < n; i++) {
@@ -83,11 +83,11 @@ export function onNeighbourLine(uv: UvPoint[], uGrid: readonly number[], vGrid: 
 }
 
 /**
- * How far {@link onNeighbourLine} reaches: `ISO_EDGE_WANDER_REL` of the
+ * How far {@link onNeighborLine} reaches: `ISO_EDGE_WANDER_REL` of the
  * finest cell, never under {@link GRID_UV_SNAP}.
  * @internal
  */
-export function neighbourLineReach(uGrid: readonly number[], vGrid: readonly number[]): number {
+export function neighborLineReach(uGrid: readonly number[], vGrid: readonly number[]): number {
     const step = (lines: readonly number[]) => Math.min(1, ...lines.slice(1).map((x, i) => x - lines[i]));
     return Math.max(SNAP, ISO_EDGE_WANDER_REL * Math.min(step(uGrid), step(vGrid)));
 }
@@ -96,7 +96,7 @@ export function neighbourLineReach(uGrid: readonly number[], vGrid: readonly num
  * Which of a rim segment's ends `a`, `b` the cell-line crossing `c` is
  * once the ring is placed (`null`: neither): each coordinate within
  * {@link GRID_UV_SNAP}, or within `reach` with `c` on a line there
- * ({@link onNeighbourLine} puts the end on it, and `placeGridLoops` keeps
+ * ({@link onNeighborLine} puts the end on it, and `placeGridLoops` keeps
  * one of two points a snap apart). Minted beside it, the crossing is dropped
  * by this face and kept by the face across, and the rim T-junctions; so it
  * takes the sample's place, and beside an edge's end (a vertex) is not

@@ -108,8 +108,12 @@ export interface StepStats {
     /** Placements written into the IR. */
     placements: number;
     /** Bodies and faces the file colors (`STYLED_ITEM`), which the kernel does not carry (it colors by tag). */
-    colouredBodies: number;
-    colouredFaces: number;
+    coloredBodies: number;
+    coloredFaces: number;
+    /** @deprecated Use `coloredBodies`; the earlier spelling, kept until 0.2. */
+    readonly colouredBodies: number;
+    /** @deprecated Use `coloredFaces`; the earlier spelling, kept until 0.2. */
+    readonly colouredFaces: number;
 }
 
 /**
@@ -179,13 +183,13 @@ const measure = (v: StepValue | undefined): number | null =>
     v?.k === 'num' ? v.v : v?.k === 'typed' && v.args[0]?.k === 'num' ? v.args[0].v : null;
 
 /** The IR units nearest the file's: an exact match, or meters with the coordinates scaled. */
-const UNIT_METRES: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
+const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
 const PREFIX: Record<string, number> = Object.fromEntries(Object.entries({
     EXA: 18, PETA: 15, TERA: 12, GIGA: 9, MEGA: 6, KILO: 3, HECTO: 2, DECA: 1, DECI: -1, CENTI: -2, MILLI: -3, MICRO: -6, NANO: -9, PICO: -12,
 }).map(([name, power]) => [name, 10 ** power]));
 
 /** Meters per length unit of `u` (an `SI_UNIT` or a `CONVERSION_BASED_UNIT` over one), or null. */
-function metresPer(file: StepFile, u: StepEntity, depth = 0): number | null {
+function metersPer(file: StepFile, u: StepEntity, depth = 0): number | null {
     if (depth > 4 || !partArgs(u, 'LENGTH_UNIT')) return null;
     const si = partArgs(u, 'SI_UNIT');
     if (si) {
@@ -199,7 +203,7 @@ function metresPer(file: StepFile, u: StepEntity, depth = 0): number | null {
         // LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4), #mm)
         const v = m.args[0]?.k === 'typed' && m.args[0].args[0]?.k === 'num' ? m.args[0].args[0].v : m.args[0]?.k === 'num' ? m.args[0].v : null;
         const base = refId(m.args[1]) !== null ? file.get(refId(m.args[1])!) : undefined;
-        const per = base ? metresPer(file, base, depth + 1) : null;
+        const per = base ? metersPer(file, base, depth + 1) : null;
         return v !== null && per !== null ? v * per : null;
     }
     return null;
@@ -220,22 +224,22 @@ function radiansPer(file: StepFile, u: StepEntity, depth = 0): number | null {
 }
 
 /** The file's length unit, plane angle unit and uncertainty, from its first geometric context that states them. */
-function unitsOf(file: StepFile): { metres: number; radians: number; uncertainty: number; basis: string } {
-    let metres: number | null = null, radians: number | null = null, uncertainty = 0, basis = 'STEP states no length unit; taken as millimeters, the usual default';
+function unitsOf(file: StepFile): { meters: number; radians: number; uncertainty: number; basis: string } {
+    let meters: number | null = null, radians: number | null = null, uncertainty = 0, basis = 'STEP states no length unit; taken as millimeters, the usual default';
     for (const ctx of file.ofType('GLOBAL_UNIT_ASSIGNED_CONTEXT')) {
         const units = partArgs(ctx, 'GLOBAL_UNIT_ASSIGNED_CONTEXT')!;
         for (const u of listOf(units[0])) {
             const e = refId(u) !== null ? file.get(refId(u)!) : undefined;
-            const m = e ? metresPer(file, e) : null;
-            if (m !== null && metres === null) { metres = m; basis = `the file's length unit (${m} m)`; }
+            const m = e ? metersPer(file, e) : null;
+            if (m !== null && meters === null) { meters = m; basis = `the file's length unit (${m} m)`; }
             const r = e ? radiansPer(file, e) : null;
             if (r !== null && radians === null) radians = r;
         }
         const v = uncertaintyOf(file, ctx);
         if (v > 0) uncertainty = v;
-        if (metres !== null) break;
+        if (meters !== null) break;
     }
-    return { metres: metres ?? 0.001, radians: radians ?? 1, uncertainty, basis };
+    return { meters: meters ?? 0.001, radians: radians ?? 1, uncertainty, basis };
 }
 
 /** The uncertainty a representation context states (file units), 0 when it states none. */
@@ -395,16 +399,22 @@ function tessellatedTriangles(g: StepGeometry, e: StepEntity): Vec3[][] {
  */
 export function readStep(bytes: Uint8Array): StepRead {
     const file = readStepFile(new TextDecoder().decode(bytes));
-    const { metres, radians, uncertainty, basis } = unitsOf(file);
+    const { meters, radians, uncertainty, basis } = unitsOf(file);
     // Keep the file's unit when the IR has it; otherwise write meters.
-    const named = UNIT_METRES.find(([, m]) => Math.abs(m - metres) <= UNIT_ZERO * m);
+    const named = UNIT_METERS.find(([, m]) => Math.abs(m - meters) <= UNIT_ZERO * m);
     const unit: ImportLengthUnit = named ? named[0] : 'm';
-    const scale = named ? 1 : metres;
+    const scale = named ? 1 : meters;
     const g = new StepGeometry(file, scale);
     const tol = uncertainty * scale;
     const stats: StepStats = {
-        solids: 0, sheets: 0, faces: 0, planarFaces: 0, curvedFaces: 0, ruledFaces: 0, cylinderCone: {}, coneTips: 0, revolvedShells: 0, tessellated: 0, tessellatedStandIns: 0, tessellatedBesideBrep: 0, triangles: 0, refused: {}, why: {}, facetedBodies: {}, facetedWhy: {}, placements: 0, colouredBodies: 0, colouredFaces: 0,
-    };
+        solids: 0, sheets: 0, faces: 0, planarFaces: 0, curvedFaces: 0, ruledFaces: 0, cylinderCone: {}, coneTips: 0, revolvedShells: 0, tessellated: 0, tessellatedStandIns: 0, tessellatedBesideBrep: 0, triangles: 0, refused: {}, why: {}, facetedBodies: {}, facetedWhy: {}, placements: 0, coloredBodies: 0, coloredFaces: 0,
+    } as Omit<StepStats, 'colouredBodies' | 'colouredFaces'> as StepStats;
+    // The earlier spellings, read through to the counts and left out of a
+    // copy or JSON of the stats (not enumerable).
+    Object.defineProperties(stats, {
+        colouredBodies: { get: () => stats.coloredBodies },
+        colouredFaces: { get: () => stats.coloredFaces },
+    });
     const ref = (v: StepValue | undefined): StepEntity | undefined => (refId(v) !== null ? file.get(refId(v)!) : undefined);
     const refuse = (why: string) => { stats.refused[why] = (stats.refused[why] ?? 0) + 1; };
 
@@ -670,13 +680,13 @@ export function readStep(bytes: Uint8Array): StepRead {
     for (const si of file.ofType('STYLED_ITEM')) {
         const item = ref(si.args[2]);
         if (!item || !listOf(si.args[1]).length) continue;
-        if (bodyShape.has(item.id)) stats.colouredBodies++;
-        else if (item.type === 'ADVANCED_FACE' || item.type === 'FACE_SURFACE') stats.colouredFaces++;
+        if (bodyShape.has(item.id)) stats.coloredBodies++;
+        else if (item.type === 'ADVANCED_FACE' || item.type === 'FACE_SURFACE') stats.coloredFaces++;
     }
     const ledger: AdapterLedgerEntry[] = [];
-    if (stats.colouredBodies + stats.colouredFaces) {
-        const what = [stats.colouredBodies && `${stats.colouredBodies} bodies`, stats.colouredFaces && `${stats.colouredFaces} faces`].filter(Boolean).join(' and ');
-        ledger.push({ effect: 'lost', subject: 'colors', count: stats.colouredBodies + stats.colouredFaces, reversible: 'from-source',
+    if (stats.coloredBodies + stats.coloredFaces) {
+        const what = [stats.coloredBodies && `${stats.coloredBodies} bodies`, stats.coloredFaces && `${stats.coloredFaces} faces`].filter(Boolean).join(' and ');
+        ledger.push({ effect: 'lost', subject: 'colors', count: stats.coloredBodies + stats.coloredFaces, reversible: 'from-source',
             detail: `The file colors ${what}; the kernel colors by tag, so they come in uncolored.` });
     }
     // Tessellated bodies (S5): triangles, where a B-rep would have been exact.
@@ -697,7 +707,7 @@ export function readStep(bytes: Uint8Array): StepRead {
     }
 
     // Validation properties (D7): a product's own volume, area and centroid.
-    const metresIr = named ? named[1] : 1;
+    const metersIr = named ? named[1] : 1;
     const shapeOfPds = (pds: StepEntity): number | undefined => {
         for (const sdr of file.ofType('SHAPE_DEFINITION_REPRESENTATION')) {
             if (refId(sdr.args[0]) !== pds.id) continue;
@@ -710,9 +720,9 @@ export function readStep(bytes: Uint8Array): StepRead {
     const inIr = (value: number, unit: StepEntity | undefined, exp: number): number => {
         const el = unit?.type === 'DERIVED_UNIT' ? ref(listOf(unit.args[0])[0]) : undefined;
         const base = el ? ref(el.args[0]) : undefined;
-        const per = base ? metresPer(file, base) : null;
+        const per = base ? metersPer(file, base) : null;
         const power = el && el.args[1]?.k === 'num' ? el.args[1].v : exp;
-        return value * ((per ?? metres) / metresIr) ** power;
+        return value * ((per ?? meters) / metersIr) ** power;
     };
     const byShape = new Map<number, StepValidation>();
     for (const pdr of file.ofType('PROPERTY_DEFINITION_REPRESENTATION')) {

@@ -221,30 +221,30 @@ describe('trimTubeRuns', () => {
         // end, 1.5 bands off the edge there, inside the tube.
         const run: ImprintCurve = { curve: LINE_CURVE, start: along(0), end: along(0.2) };
         const meet = along(5e-6);
-        const neighbour: ImprintCurve = { curve: LINE_CURVE, start: meet.clone(), end: new Vector3(0.5, 0.3, 0) };
-        const lists = [new Map([[face, [run, neighbour]]])];
+        const neighbor: ImprintCurve = { curve: LINE_CURVE, start: meet.clone(), end: new Vector3(0.5, 0.3, 0) };
+        const lists = [new Map([[face, [run, neighbor]]])];
         expect(trimTubeRuns(mesh, new HalfEdgeMesh(), lists, tol)).toBe(1);
         expect(run.start.distanceTo(meet)).toBeLessThan(1e-12);
         expect(run.end.equals(along(0.2))).toBe(true);
-        expect(neighbour.start.equals(meet)).toBe(true);
+        expect(neighbor.start.equals(meet)).toBe(true);
     });
 
     it('leaves a run whose free end is another curve\'s end too', () => {
         const { mesh } = tubedCube(tube);
         const face = besideEdge(mesh);
         const run: ImprintCurve = { curve: LINE_CURVE, start: along(0), end: along(0.2) };
-        const neighbour: ImprintCurve = { curve: LINE_CURVE, start: along(5e-6), end: new Vector3(0.5, 0.3, 0) };
+        const neighbor: ImprintCurve = { curve: LINE_CURVE, start: along(5e-6), end: new Vector3(0.5, 0.3, 0) };
         const other: ImprintCurve = { curve: LINE_CURVE, start: along(0), end: new Vector3(0.5, -0.3, 0) };
-        expect(trimTubeRuns(mesh, new HalfEdgeMesh(), [new Map([[face, [run, neighbour, other]]])], tol)).toBe(0);
+        expect(trimTubeRuns(mesh, new HalfEdgeMesh(), [new Map([[face, [run, neighbor, other]]])], tol)).toBe(0);
         expect(run.start.equals(along(0))).toBe(true);
     });
 
-    it('leaves a run where the neighbour\'s end is off the curve by more than the band', () => {
+    it('leaves a run where the neighbor\'s end is off the curve by more than the band', () => {
         const { mesh } = tubedCube(tube);
         const face = besideEdge(mesh);
         const run: ImprintCurve = { curve: LINE_CURVE, start: along(0), end: along(0.2) };
-        const neighbour: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.5 + 5e-6, 0, 0), end: new Vector3(0.5, 0.3, 0) };
-        expect(trimTubeRuns(mesh, new HalfEdgeMesh(), [new Map([[face, [run, neighbour]]])], tol)).toBe(0);
+        const neighbor: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.5 + 5e-6, 0, 0), end: new Vector3(0.5, 0.3, 0) };
+        expect(trimTubeRuns(mesh, new HalfEdgeMesh(), [new Map([[face, [run, neighbor]]])], tol)).toBe(0);
         expect(run.start.equals(along(0))).toBe(true);
     });
 
@@ -269,8 +269,8 @@ describe('trimTubeRuns', () => {
         const face = besideEdge(mesh);
         const a = new Vector3(0.3, 0, 0), b = new Vector3(0.7, 0, 0);
         const run: ImprintCurve = { curve: LINE_CURVE, start: a.clone(), end: b.clone() };
-        const neighbour: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.7 - 2e-6, 0, 0), end: new Vector3(0.7, 0.3, 0) };
-        expect(trimTubeRuns(mesh, new HalfEdgeMesh(), [new Map([[face, [run, neighbour]]])], tol)).toBe(0);
+        const neighbor: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.7 - 2e-6, 0, 0), end: new Vector3(0.7, 0.3, 0) };
+        expect(trimTubeRuns(mesh, new HalfEdgeMesh(), [new Map([[face, [run, neighbor]]])], tol)).toBe(0);
         expect(run.start.equals(a) && run.end.equals(b)).toBe(true);
     });
 
@@ -279,7 +279,7 @@ describe('trimTubeRuns', () => {
         const edgeFaces = new Set([...mesh.halfEdges.values()].filter((e) => (e as unknown as { paramTrim?: unknown }).paramTrim).map((e) => e.face));
         const away = [...mesh.faces.values()].find((f) => !edgeFaces.has(f))!;
         const run: ImprintCurve = { curve: LINE_CURVE, start: along(0), end: along(0.2) };
-        const neighbour: ImprintCurve = { curve: LINE_CURVE, start: along(5e-6), end: new Vector3(0.5, 0.3, 0) };
-        expect(trimTubeRuns(mesh, new HalfEdgeMesh(), [new Map([[away, [run, neighbour]]])], tol)).toBe(0);
+        const neighbor: ImprintCurve = { curve: LINE_CURVE, start: along(5e-6), end: new Vector3(0.5, 0.3, 0) };
+        expect(trimTubeRuns(mesh, new HalfEdgeMesh(), [new Map([[away, [run, neighbor]]])], tol)).toBe(0);
     });
 });

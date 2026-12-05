@@ -133,8 +133,8 @@ export function discDrillFrame(mesh: HalfEdgeMesh, face: Face): DiscDrillFrame |
     const baseTrim = baseTrimOf(disc);
     const [cu, cv] = baseTrim.uvCurve.center;
     const front = normalAtUV(disc, cu, cv);
-    const centre = surfaceAt(disc, cu, cv);
-    if (!front || !centre) return null;
+    const center = surfaceAt(disc, cu, cv);
+    if (!front || !center) return null;
     const i = impl();
     const ringDeviation = renderDeviationFor(surfaceTrimSize(baseTrim));
     const ring = i.developedArcPolyline(baseTrim, disc.host, ringDeviation);
@@ -145,7 +145,7 @@ export function discDrillFrame(mesh: HalfEdgeMesh, face: Face): DiscDrillFrame |
         ring.pop();
         uvs.pop();
     }
-    return { disc, baseTrim, ring, uvs, front, center: centre };
+    return { disc, baseTrim, ring, uvs, front, center: center };
 }
 
 /**
@@ -384,17 +384,17 @@ export function throughCutDevelopedDisc(mesh: HalfEdgeMesh, face: Face, carve: P
     const refusal = discGraphConditionRefusal(frame);
     if (refusal) throw refusal;
 
-    const { ring, front, center: centre, baseTrim } = frame;
+    const { ring, front, center: center, baseTrim } = frame;
     const axis = front.clone().negate();
     const r = baseTrim.uvCurve.radius;
-    let scale = centre.length();
+    let scale = center.length();
     for (const p of ring) scale = Math.max(scale, p.length());
     scale = Math.max(scale, r);
 
     // The corner plane: just outside the wall over the whole disc. The
     // wall's highest point along `front` may be inside the ring (a
     // cylinder's dome), so the disc is sampled on concentric rings too.
-    let top = centre.dot(front);
+    let top = center.dot(front);
     for (const p of ring) top = Math.max(top, p.dot(front));
     const i = impl();
     const ts = Array.from({ length: 24 }, (_, k) => k / 24);
@@ -409,7 +409,7 @@ export function throughCutDevelopedDisc(mesh: HalfEdgeMesh, face: Face, carve: P
     const plane = top + margin;
     const corners = ring.map((p) => p.clone().addScaledVector(front, plane - p.dot(front)));
     const expectedEntry = ring.map((p) => plane - p.dot(front));
-    const centreStart = centre.clone().addScaledVector(front, plane - centre.dot(front));
+    const centerStart = center.clone().addScaledVector(front, plane - center.dot(front));
 
     const before = mesh.toJSON();
     const restore = () => mesh.fromJSON(before);
@@ -419,8 +419,8 @@ export function throughCutDevelopedDisc(mesh: HalfEdgeMesh, face: Face, carve: P
         healDevelopedDisc(mesh, face);
         const drill = measureDrillDepth(
             mesh,
-            [...corners, centreStart],
-            [...expectedEntry, plane - centre.dot(front)],
+            [...corners, centerStart],
+            [...expectedEntry, plane - center.dot(front)],
             axis,
             scale,
             margin,

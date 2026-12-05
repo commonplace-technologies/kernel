@@ -106,8 +106,8 @@ function savedSlits(p: Payload): Set<string> {
         const t = typeof r.twin === 'string' ? byId.get(r.twin) : undefined;
         if (!t || typeof r.face !== 'string' || t.face !== r.face) continue;
         if (cycleOf.get(r.id) === undefined || cycleOf.get(r.id) !== cycleOf.get(t.id)) continue;
-        const labelled = typeof r.innerLoopMembership === 'number' || typeof t.innerLoopMembership === 'number';
-        if (!(flat.get(r.face) || labelled)) continue;
+        const labeled = typeof r.innerLoopMembership === 'number' || typeof t.innerLoopMembership === 'number';
+        if (!(flat.get(r.face) || labeled)) continue;
         out.add(r.id);
         out.add(t.id);
     }

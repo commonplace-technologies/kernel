@@ -1,4 +1,4 @@
-// Regression for docs/limitations/retired/a-bridge-labelled-as-a-slit-makes-a-face-s-simple-outer-loop-the-wrong.md
+// Regression for docs/limitations/retired/a-bridge-labeled-as-a-slit-makes-a-face-s-simple-outer-loop-the-wrong.md
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';

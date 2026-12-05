@@ -99,16 +99,16 @@ export function separateSharedEdges(positions: number[], tris: number[], eps: nu
     for (const [v, at] of [...corners.entries()].sort((x, y) => x[0] - y[0])) {
         const parent = at.map((_, i) => i);
         const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-        const byNeighbour = new Map<number, number[]>();
+        const byNeighbor = new Map<number, number[]>();
         at.forEach(({ t, k }, i) => {
             for (const w of [tris[3 * t + ((k + 1) % 3)], tris[3 * t + ((k + 2) % 3)]]) {
                 if (!manifold(v, w)) continue;
-                let list = byNeighbour.get(w);
-                if (!list) byNeighbour.set(w, (list = []));
+                let list = byNeighbor.get(w);
+                if (!list) byNeighbor.set(w, (list = []));
                 list.push(i);
             }
         });
-        for (const list of byNeighbour.values()) for (let i = 1; i < list.length; i++) parent[find(list[i])] = find(list[0]);
+        for (const list of byNeighbor.values()) for (let i = 1; i < list.length; i++) parent[find(list[i])] = find(list[0]);
         const roots: number[] = [];
         at.forEach((_, i) => { const r = find(i); if (!roots.includes(r)) roots.push(r); });
         if (roots.length < 2) continue;

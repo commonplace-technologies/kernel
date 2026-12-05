@@ -88,7 +88,7 @@ export function railPairIsPlane(rails: RailPairValue): boolean {
  * Are the rulings all parallel to one direction (a general cylinder)?
  * A ruling of zero length is parallel to any: the rails may cross where a
  * wall pinches (a sweep round a corner tighter than the run before it,
- * `Sweep.pinchedMitre.test.ts`), and the identity still holds there. A
+ * `Sweep.pinchedMiter.test.ts`), and the identity still holds there. A
  * pair whose rulings all have no length is not read as one.
  * @internal
  */

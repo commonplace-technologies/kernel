@@ -5,11 +5,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-    analyseSubmodularity,
+    analyzeSubmodularity,
     evaluateBinaryEnergy,
-    solveBinaryLabelling,
+    solveBinaryLabeling,
     type BinaryEnergy,
-} from './BinaryLabelling';
+} from './BinaryLabeling';
 
 function seeded(seed: number): () => number {
     let a = seed >>> 0;
@@ -82,11 +82,11 @@ function bruteForce(energy: BinaryEnergy): number {
 
 const EPS = 1e-9;
 
-describe('solveBinaryLabelling — against brute force', () => {
+describe('solveBinaryLabeling — against brute force', () => {
     it('a submodular energy is solved by one min cut, exactly', () => {
         for (let seed = 1; seed <= 30; seed++) {
             const energy = randomEnergy(12, 3, seed, 'submodular');
-            const result = solveBinaryLabelling(energy);
+            const result = solveBinaryLabeling(energy);
             expect(result.method).toBe('min-cut');
             expect(result.optimal).toBe(true);
             expect(result.energy).toBeCloseTo(bruteForce(energy), 9);
@@ -97,10 +97,10 @@ describe('solveBinaryLabelling — against brute force', () => {
     it('a balanced energy (submodular after relabeling) is solved by min cut too', () => {
         for (let seed = 1; seed <= 30; seed++) {
             const energy = randomEnergy(12, 3, seed, 'balanced');
-            expect(analyseSubmodularity(energy).balanced).toBe(true);
-            const result = solveBinaryLabelling(energy);
+            expect(analyzeSubmodularity(energy).balanced).toBe(true);
+            const result = solveBinaryLabeling(energy);
             expect(result.method).toBe('min-cut');
-            expect(result.unlabelledCount).toBe(0);
+            expect(result.unlabeledCount).toBe(0);
             expect(result.energy).toBeCloseTo(bruteForce(energy), 9);
         }
     });
@@ -109,7 +109,7 @@ describe('solveBinaryLabelling — against brute force', () => {
         let sawFallback = false;
         for (let seed = 1; seed <= 40; seed++) {
             const energy = randomEnergy(14, 4, seed, 'any', 2);
-            const result = solveBinaryLabelling(energy);
+            const result = solveBinaryLabeling(energy);
             const best = bruteForce(energy);
             expect(result.lowerBound).toBeLessThanOrEqual(best + EPS);
             expect(result.energy).toBeCloseTo(best, 9);
@@ -121,12 +121,12 @@ describe('solveBinaryLabelling — against brute force', () => {
 
     it('fixed nodes keep their labels', () => {
         const energy = randomEnergy(10, 3, 5, 'any', 4);
-        const result = solveBinaryLabelling(energy);
+        const result = solveBinaryLabeling(energy);
         for (let p = 0; p < 10; p++) if (energy.fixed![p] >= 0) expect(result.labels[p]).toBe(energy.fixed![p]);
     });
 });
 
-describe('solveBinaryLabelling — a large frustrated component', () => {
+describe('solveBinaryLabeling — a large frustrated component', () => {
     it('falls back to block min-cut moves, below the greedy start and above its bound', () => {
         // Every pair prefers different labels and nothing breaks the
         // symmetry: roof duality labels nothing (all copies at ½).
@@ -138,8 +138,8 @@ describe('solveBinaryLabelling — a large frustrated component', () => {
             e00: w, e11: w, e01: new Float64Array(w.length), e10: new Float64Array(w.length),
             fixed: undefined,
         };
-        expect(analyseSubmodularity(energy).balanced).toBe(false);
-        const result = solveBinaryLabelling(energy);
+        expect(analyzeSubmodularity(energy).balanced).toBe(false);
+        const result = solveBinaryLabeling(energy);
         expect(result.method).toBe('qpbo+block-cut');
         expect(result.optimal).toBe(false);
         expect(result.energy).toBeGreaterThanOrEqual(result.lowerBound - EPS);
@@ -151,11 +151,11 @@ describe('solveBinaryLabelling — a large frustrated component', () => {
             expect(evaluateBinaryEnergy(energy, flipped)).toBeGreaterThanOrEqual(result.energy - EPS);
         }
         // Deterministic for a seed.
-        expect(Array.from(solveBinaryLabelling(energy).labels)).toEqual(Array.from(result.labels));
+        expect(Array.from(solveBinaryLabeling(energy).labels)).toEqual(Array.from(result.labels));
     });
 });
 
-describe('analyseSubmodularity', () => {
+describe('analyzeSubmodularity', () => {
     it('a triangle of "prefer different" terms is frustrated; a square is balanced', () => {
         const ring = (n: number): BinaryEnergy => ({
             nodeCount: n,
@@ -168,15 +168,15 @@ describe('analyseSubmodularity', () => {
             e10: new Float64Array(n),
             e11: new Float64Array(n).fill(1),
         });
-        const triangle = analyseSubmodularity(ring(3));
-        expect(triangle.submodularAsLabelled).toBe(0);
+        const triangle = analyzeSubmodularity(ring(3));
+        expect(triangle.submodularAsLabeled).toBe(0);
         expect(triangle.balanced).toBe(false);
         expect(triangle.conflictingPairs).toBe(1);
-        const square = analyseSubmodularity(ring(4));
+        const square = analyzeSubmodularity(ring(4));
         expect(square.balanced).toBe(true);
-        expect(solveBinaryLabelling(ring(4)).energy).toBe(0);
+        expect(solveBinaryLabeling(ring(4)).energy).toBe(0);
         // The triangle's best leaves one pair unsatisfied, and the bound knows it.
-        const t = solveBinaryLabelling(ring(3));
+        const t = solveBinaryLabeling(ring(3));
         expect(t.energy).toBe(1);
         expect(t.lowerBound).toBeLessThanOrEqual(1 + EPS);
     });

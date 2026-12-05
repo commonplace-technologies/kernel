@@ -159,7 +159,7 @@ const SCHEMAS: Record<StepSchema, { fileSchema: string; context: string; protoco
 const UNIT_NAMES: Record<StepUnits, string> = { mm: 'millimeters', cm: 'centimeters', m: 'meters', in: 'inches', ft: 'feet' };
 
 /** Meters per document unit. */
-const METRES_PER: Record<StepUnits, number> = { mm: 1e-3, cm: 1e-2, m: 1, in: 0.0254, ft: 0.3048 };
+const METERS_PER: Record<StepUnits, number> = { mm: 1e-3, cm: 1e-2, m: 1, in: 0.0254, ft: 0.3048 };
 
 /** One mesh to write, and where; `name` is its Context's. */
 interface Placement {
@@ -335,7 +335,7 @@ class StepFileWriter {
 
     constructor(schema: (typeof SCHEMAS)[StepSchema], units: StepUnits, tolerance: number) {
         const data = this.data;
-        const k = METRES_PER[units];
+        const k = METERS_PER[units];
         this.toFile = new Matrix4().makeScale(1 / k, 1 / k, 1 / k);
         this.fileTolerance = tolerance / k;
         const len = this.lengthUnit(units);
@@ -369,7 +369,7 @@ class StepFileWriter {
     private contextOf(placements: readonly Placement[]): string {
         let largest = 0;
         for (const p of placements) largest = Math.max(largest, placedTolerance(p));
-        const own = largest / METRES_PER[this.unitsName];
+        const own = largest / METERS_PER[this.unitsName];
         if (!(own > this.fileTolerance)) return this.ctx;
         let ctx = this.tolerantContexts.get(own);
         if (!ctx) this.tolerantContexts.set(own, ctx = this.context(own));
@@ -384,7 +384,7 @@ class StepFileWriter {
         if (units === 'mm') return si('.MILLI.');
         if (units === 'cm') return si('.CENTI.');
         const mm = si('.MILLI.');
-        const measure = this.data.add(`LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(${stepReal(METRES_PER[units] * 1e3)}),${mm})`);
+        const measure = this.data.add(`LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(${stepReal(METERS_PER[units] * 1e3)}),${mm})`);
         const dims = this.data.add('DIMENSIONAL_EXPONENTS(1.,0.,0.,0.,0.,0.,0.)');
         return this.data.add(`(CONVERSION_BASED_UNIT(${stepString(units === 'in' ? 'INCH' : 'FOOT')},${measure})LENGTH_UNIT()NAMED_UNIT(${dims}))`);
     }
@@ -502,8 +502,8 @@ class StepFileWriter {
         const hit = this.styles.get(key);
         if (hit) return hit;
         const d = this.data;
-        const colour = d.add(`COLOUR_RGB('',${key})`);
-        const fill = d.add(`FILL_AREA_STYLE('',(${d.add(`FILL_AREA_STYLE_COLOUR('',${colour})`)}))`);
+        const color = d.add(`COLOUR_RGB('',${key})`);
+        const fill = d.add(`FILL_AREA_STYLE('',(${d.add(`FILL_AREA_STYLE_COLOUR('',${color})`)}))`);
         const side = d.add(`SURFACE_SIDE_STYLE('',(${d.add(`SURFACE_STYLE_FILL_AREA(${fill})`)}))`);
         const id = d.add(`PRESENTATION_STYLE_ASSIGNMENT((${d.add(`SURFACE_STYLE_USAGE(.BOTH.,${side})`)}))`);
         this.styles.set(key, id);
@@ -575,7 +575,7 @@ function finish(
     w.finishStyles();
 
     const results = w.results;
-    const k = METRES_PER[units];
+    const k = METERS_PER[units];
     const skipped: Record<string, number> = {};
     for (const r of results) for (const [key, v] of r.skipped) skipped[key] = (skipped[key] ?? 0) + v;
     const sum = (f: (r: StepBrepResult) => number) => results.reduce((s, r) => s + f(r), 0);

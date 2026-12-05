@@ -330,7 +330,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     const joined = joinedIslands(loop, free);
     setInnerLoops(face, [...face.innerLoops, ...joined.roots]);
     if ((nest && !punched) || !joined.closed || !loopHoldsOnly(face, free, loop.length) || holes.some((hl) => !loopHoldsOnly(face, hl[0], hl.length))
-        || !neighboursThreadAlone(new Set(all), face, bound)) {
+        || !neighborsThreadAlone(new Set(all), face, bound)) {
         if (punched) {
             setInnerLoops(nest!.host, hostLoops!);
             setHalfEdgeFace(loop.map((h) => h.twin!), null);
@@ -425,7 +425,7 @@ function loopHoldsOnly(face: Face, root: HalfEdge, bound: number): boolean {
 }
 
 /** Does every loop of every other face at `corners` still hold only that face's halves? */
-function neighboursThreadAlone(corners: ReadonlySet<Vertex>, face: Face, bound: number): boolean {
+function neighborsThreadAlone(corners: ReadonlySet<Vertex>, face: Face, bound: number): boolean {
     const around = new Set<Face>();
     for (const v of corners) {
         for (const h of collectVertexRing(v, bound, 'fillLoopInPlane')) {
@@ -455,13 +455,13 @@ export function noteIfClosing(mesh: HalfEdgeMesh, face: Face, sibling: Face): vo
     const n = normalOf(face);
     if (n && loop.some((h) => {
         const m = h.twin!.face === sibling ? null : normalOf(h.twin!.face!);
-        return m !== null && n.dot(m) < LID_NEIGHBOUR_COS;
+        return m !== null && n.dot(m) < LID_NEIGHBOR_COS;
     })) face.lid = true;
     noteClosingFace(mesh, face);
 }
 
 /** Detection's anti-parallel cosine (`FaceDetection.detectFace`): a neighbor past about 96°. */
-const LID_NEIGHBOUR_COS = -0.1;
+const LID_NEIGHBOR_COS = -0.1;
 
 /** A face across the edge this close to facing opposite (about 1°) lies in the plane being filled. */
 const AGAINST_IN_PLANE_COS = -0.9998;

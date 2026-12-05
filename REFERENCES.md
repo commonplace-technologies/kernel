@@ -149,7 +149,7 @@ test data are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
   Applied Mathematics* 123(1–3):155–225, 2002; Vladimir Kolmogorov and
   Carsten Rother, "Minimizing nonsubmodular functions with graph cuts — a
   review", *IEEE TPAMI* 29(7):1274–1279, 2007. Binary labeling
-  (`BinaryLabelling.ts`).
+  (`BinaryLabeling.ts`).
 
 ## Curves, surfaces and intersections
 

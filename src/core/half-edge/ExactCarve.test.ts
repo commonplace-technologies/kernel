@@ -336,14 +336,14 @@ describe('ExactCarve — the sweep of a curved wall that is an extrusion', () =>
         // and the push was refused carve-not-exact.
         const a = new Vector3(0.044550827635210705, 0.22443322793709602, 0.155187152695492);
         const b = new Vector3(0.041595484070264, 0.226716492064708, 0.15223180913054501);
-        const centre = new Vector3(0.0430731558527373, 0.225574860000902, 0.153709480913018);
+        const center = new Vector3(0.0430731558527373, 0.225574860000902, 0.153709480913018);
         const axis = new Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2);
         const radius = 0.0023812500000095;
         const rail: EdgeCurveJSON = {
-            type: 'arc', center: centre.toArray(), normal: axis.toArray(), radius, startAngle: Math.PI, sweepAngle: -Math.PI,
+            type: 'arc', center: center.toArray(), normal: axis.toArray(), radius, startAngle: Math.PI, sweepAngle: -Math.PI,
             refAxis: [-0.6205445805637487, 0.47942553860416875, -0.6205445805637689],
         };
-        const back = centre.clone().add(axis.clone().cross(b.clone().sub(a)).normalize().multiplyScalar(radius));
+        const back = center.clone().add(axis.clone().cross(b.clone().sub(a)).normalize().multiplyScalar(radius));
         const host = new HalfEdgeMesh();
         addCurvedPolygonPrismShell(host, [a.clone(), b.clone(), back], [rail, { type: 'line' }, { type: 'line' }], 0.0019075);
         const wall = [...host.faces.values()].find((f) => f.surface.kind === 'ruled' && host.getFaceEdges(f, 'outer').some((h) => h.curve.type === 'arc'));
