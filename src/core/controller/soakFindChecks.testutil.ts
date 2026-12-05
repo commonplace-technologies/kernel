@@ -19,12 +19,18 @@ const bytes = (m: HalfEdgeMesh): string => JSON.stringify(m.toJSON());
 
 let impl: CommitImprintImpl | null = null;
 
-/** Load the commit imprint (call from `beforeAll`). */
+/**
+ * Load the commit imprint (call from `beforeAll`).
+ * @internal
+ */
 export async function loadSoakFindChecks(): Promise<void> {
     impl = (await loadCommitImprint()).COMMIT_IMPRINT_IMPL;
 }
 
-/** Half-edges whose `prev` is not the half-edge whose `next` they are. */
+/**
+ * Half-edges whose `prev` is not the half-edge whose `next` they are.
+ * @internal
+ */
 export function brokenLinks(mesh: HalfEdgeMesh): string[] {
     const out: string[] = [];
     for (const h of mesh.halfEdges.values()) {
@@ -34,7 +40,10 @@ export function brokenLinks(mesh: HalfEdgeMesh): string[] {
     return out;
 }
 
-/** Half-edges whose radial ring does not walk back to its start. */
+/**
+ * Half-edges whose radial ring does not walk back to its start.
+ * @internal
+ */
 export function openRings(mesh: HalfEdgeMesh): string[] {
     const out: string[] = [];
     for (const h of mesh.halfEdges.values()) {
@@ -52,6 +61,7 @@ export function openRings(mesh: HalfEdgeMesh): string[] {
  * imprint of what it added, and check the result. `refused`: the last
  * command is refused instead, typed (`NonManifoldRejection`), the model as
  * it was before it.
+ * @internal
  */
 export function commitAndCheck(mesh: HalfEdgeMesh, steps: readonly (() => SnapshotCommand)[], refused = false): void {
     if (!impl) throw new Error('commitAndCheck: call loadSoakFindChecks first');
