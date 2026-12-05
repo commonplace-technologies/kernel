@@ -328,7 +328,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     // its own, and a hole of the face, as an island a wire joins to the
     // outline stays.)
     const joined = joinedIslands(loop, free);
-    face.innerLoops = [...face.innerLoops, ...joined.roots];
+    setInnerLoops(face, [...face.innerLoops, ...joined.roots]);
     if ((nest && !punched) || !joined.closed || !loopHoldsOnly(face, free, loop.length) || holes.some((hl) => !loopHoldsOnly(face, hl[0], hl.length))
         || !neighboursThreadAlone(new Set(all), face, bound)) {
         if (punched) {
