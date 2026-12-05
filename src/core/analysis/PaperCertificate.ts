@@ -21,6 +21,10 @@ import { railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal }
 import { railIsPoint, railPoint, type RailPairValue } from '../math/RailPairSurface';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { circularFace } from './CircularFace';
+import { facePlanarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
+import { TOLERANCES } from '../math/KernelTolerances';
+import type { ArcCurve } from '../half-edge/EdgeCurve';
+import { Vector3 } from 'three';
 
 /**
  * A face that is paper: how it is known, and whether it is flat.
@@ -71,6 +75,11 @@ export function paperReading(mesh: HalfEdgeMesh, face: Face): PaperReading | nul
     // A cone's tip (one rail a point) is a cone.
     if (s.kind === 'trimmed-rail' && (railIsPoint(s.rails.railA) || railIsPoint(s.rails.railB))) return { certificate: 'recognized', flat: false };
     if (circularFace(f)) return { certificate: 'recognized', flat: false };
+    // A cut keeps its certificate here too: a rim re-fitted through ends
+    // welded a hair apart (a cylinder cut by a box turned 1e-7 rad, one end
+    // on the box's edge and one on the cylinder's own) is coaxial with the
+    // other rim within the face's band, not to rounding.
+    if (pair && coaxialArcsWithinBand(pair.rails)) return { certificate: 'recognized', flat: false };
     // Rulings all one way (a folded cubic crease's sides), or all through
     // one apex (an oblique cone): a general cylinder or cone.
     if (pair && (railPairIsCylinder(pair.rails) || railPairIsCone(pair.rails))) return { certificate: 'recognized', flat: false };
@@ -84,4 +93,53 @@ export function paperReading(mesh: HalfEdgeMesh, face: Face): PaperReading | nul
 /** Are both rails straight (a line rail, captured by value as a segment)? */
 function straightRailEnds(rails: RailPairValue): boolean {
     return rails.railA.type === 'segment' && rails.railB.type === 'segment';
+}
+
+/** Rail points sampled for {@link coaxialArcsWithinBand}. */
+const COAXIAL_SAMPLES = 8;
+
+/**
+ * Are both rails circular arcs on one axis, their rulings in step (each in
+ * one half-plane through the axis), within the face's planarity band: a
+ * circular cylinder or cone to the band the kernel reads as one surface?
+ * Read off one rail's circle: the other rail's points keep one height
+ * along its axis and one distance from it, and each ruling's ends lie at
+ * one angle round it.
+ */
+function coaxialArcsWithinBand(rails: RailPairValue): boolean {
+    const a = rails.railA, b = rails.railB;
+    if (a.type !== 'arc' || b.type !== 'arc') return false;
+    // Read off either rail's circle: the one left as it was is the truer axis.
+    return onAxisOf(a, b) || onAxisOf(b, a);
+}
+
+/** {@link coaxialArcsWithinBand} on `a`'s axis, `b` its partner. */
+function onAxisOf(a: ArcCurve, b: ArcCurve): boolean {
+    const n = a.normal.clone().normalize();
+    const pts: Vector3[] = [];
+    for (let i = 0; i <= COAXIAL_SAMPLES; i++) {
+        const u = i / COAXIAL_SAMPLES;
+        pts.push(railPoint(a, u), railPoint(b, u));
+    }
+    const band = facePlanarityBand(scaleFor(pts), TOLERANCES.facePlanarity, TOLERANCES.facePlanarity);
+    const radial = (p: Vector3) => {
+        const d = p.clone().sub(a.center);
+        return { h: d.dot(n), r: d.addScaledVector(n, -d.dot(n)) };
+    };
+    const rA = a.radius;
+    const first = radial(pts[1]);
+    const rB = first.r.length();
+    if (!(rA > band)) return false;
+    for (let i = 0; i < pts.length; i += 2) {
+        const pa = radial(pts[i]), pb = radial(pts[i + 1]);
+        // railA on its own circle; railB at one height and one radius.
+        if (Math.abs(pa.h) > band || Math.abs(pa.r.length() - rA) > band) return false;
+        if (Math.abs(pb.h - first.h) > band || Math.abs(pb.r.length() - rB) > band) return false;
+        // The ruling in one half-plane through the axis (a cone's apex, rB = 0, is on the axis).
+        if (rB > band) {
+            const ua = pa.r.normalize(), ub = pb.r.clone().normalize();
+            if (ua.dot(ub) <= 0 || ua.cross(ub).length() * Math.max(rA, rB) > band) return false;
+        }
+    }
+    return true;
 }
