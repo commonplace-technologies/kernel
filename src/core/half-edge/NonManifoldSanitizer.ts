@@ -101,12 +101,12 @@
 import { projectToRailPair } from '../math/RailPairEval';
 import { Box3, type Vector3 } from 'three';
 import { isUnitLengthNormal } from './FaceDetection';
-import { planarityBand } from '../math/ScaleRelativeTolerance';
+import { bandScale, planarityBand } from '../math/ScaleRelativeTolerance';
 import { hasRails } from './FaceSurface';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { pointInFaceTrimmedTriState } from './PointLocation';
 import { distanceToRailSurface } from './RailSurfaceDistance';
-import { getPlanarityRel } from './useExactTopology';
+import { getLinearRel, getPlanarityRel } from './useExactTopology';
 import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge, isRingCorruption } from './RadialRingCore';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -793,6 +793,11 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
         + normal.y * (p.y - origin.y) + normal.z * (p.z - origin.z));
     for (const v of verts) if (offPlane(v.position) > band) return false; // not flat
     const straight = mesh.getFaceHalfEdges(face, 'all').filter((h) => h.curve.type === 'line');
+    // "On a side" is coincidence, read at the kernel's linear tolerance,
+    // not at the planarity band: that band is 1% of the extent, so with it
+    // a wire's tip well inside the face, a hundredth of the sheet from a
+    // side, read as on that side and its closing line was refused.
+    const onSide = getLinearRel() * bandScale(box.max.distanceTo(box.min));
     for (const v of [v1, v2]) {
         if (onLoops.has(v)) continue;
         if (offPlane(v.position) > band) return true;
@@ -800,7 +805,7 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
         // corner the split can start from. The point-in-face test cannot
         // say which side of the boundary it is on: its answer there
         // turned on where the loop starts.
-        if (straight.some((h) => onSegment(v.position, h.twin!.vertex.position, h.vertex.position, band))) return true;
+        if (straight.some((h) => onSegment(v.position, h.twin!.vertex.position, h.vertex.position, onSide))) return true;
         if (pointInFaceTrimmedTriState(mesh, v.position, face, band) === 'outside') return true;
     }
     return false;
