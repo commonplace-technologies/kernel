@@ -112,7 +112,11 @@ import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-e
  *   are not one circle (`seam-rail-conflict`), or a tolerant seam would
  *   have to grow past the cap to cover the curve it drops
  *   (`tolerance-over-cap`, ADR-126 D6), or the result would be one shell
- *   touching itself where the two solids only touch (`touches-itself`);
+ *   touching itself where the two solids only touch (`touches-itself`),
+ *   or two seams cross at one point where the solids' surfaces touch
+ *   (`seams-cross`: not a verdict, as the imprint may have split one
+ *   vertex in two; the BSP engine is still asked, and its failure is
+ *   reported as a result touching itself, `ExactBooleanPolicy`);
  * - `validate`: the result fails `validateMesh` (`invalid`; `pinched`
  *   when it touches itself at a point, ADR-034 property 4), its Euler–
  *   Poincaré counts are not those of closed shells (`euler`), its volume
@@ -132,7 +136,7 @@ export type ExactBooleanRefusal =
     | {
         stage: 'sew';
         reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'more-than-two-uses' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap'
-            | 'touches-itself';
+            | 'touches-itself' | 'seams-cross';
     }
     | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
     | { stage: 'internal'; reason: 'threw' };
@@ -608,10 +612,12 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
                 // B's imprint holds one vertex there and A's two, one on
                 // each pair of opposite pieces. Each kept piece of B runs
                 // between both of A's, so a face of the result would
-                // touch itself at that point (ADR-034 property 4).
+                // touch itself at that point (ADR-034 property 4), unless
+                // the imprint split one vertex of A in two: the BSP
+                // engine is asked.
                 const was = vmap.get(vb);
                 if (was && was !== va && was.position.distanceTo(va.position) <= activeWeldTolerance()) {
-                    return refused({ stage: 'sew', reason: 'touches-itself' },
+                    return refused({ stage: 'sew', reason: 'seams-cross' },
                         `Seams cross at a point where the solids' surfaces touch (seam ${pr.a}): a face of the result would touch itself there.`);
                 }
                 vmap.set(vb, va);
