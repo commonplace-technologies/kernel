@@ -14,14 +14,15 @@
  * drag step moves the dragged vertex towards its target as far as the
  * constraints allow to first order (the step projected onto the null
  * space of their Jacobian `J`), then Newton steps of least norm bring the
- * constraints back to zero. Both solve `(J Jᵀ) y = …` by conjugate
- * gradients over the sparse `J`.
+ * constraints back to zero. Both solve `(J Jᵀ + μI) y = …` directly
+ * over the sparse `J` ({@link SparseNormalSolver}).
  *
  * @module
  */
 import type { FoldSheet } from './FoldSheet';
 import { UNIT_ZERO } from '../math/tolerances/basis';
-import { FOLD_CG_FLOOR, FOLD_CG_REL_SQ, FOLD_CLOSURE, FOLD_CONTACT_GAP, FREEFORM_STALL_REL } from '../math/tolerances/folding';
+import { SparseNormalSolver } from './NormalSolve';
+import { FOLD_CLOSURE, FOLD_CONTACT_GAP, FREEFORM_STALL_REL } from '../math/tolerances/folding';
 
 /**
  * The longest drag step, as a fraction of the sheet's size: short enough
@@ -154,6 +155,8 @@ class Constraints {
     private readonly cube: number;
     private readonly pinned: ReadonlySet<number>;
     private readonly kawasaki: boolean;
+    /** The last solve's pattern and its factor's ordering, reused while the rows keep their pattern. */
+    private readonly pattern: PatternCache = {};
 
     constructor(sheet: FoldSheet, pinned: ReadonlySet<number>, rest: Float64Array, kawasaki: boolean) {
         this.pinned = pinned;
@@ -276,7 +279,7 @@ class Constraints {
     project(x: Float64Array, g: Float64Array): Float64Array {
         const { rows } = this.evaluate(x);
         const jg = rows.map((row) => row.at.reduce((s, c, i) => s + row.d[i] * g[c], 0));
-        const y = solveNormal(rows, jg, x.length);
+        const y = solveNormal(rows, jg, x.length, this.pattern);
         const out = Float64Array.from(g);
         rows.forEach((row, i) => row.at.forEach((c, k) => { out[c] -= row.d[k] * y[i]; }));
         return out;
@@ -288,49 +291,60 @@ class Constraints {
             const { r, rows } = this.evaluate(x);
             if (r.every((v) => Math.abs(v) <= FOLD_CLOSURE)) return true;
             if (k === MAX_NEWTON) return false;
-            const y = solveNormal(rows, r, x.length);
+            const y = solveNormal(rows, r, x.length, this.pattern);
             rows.forEach((row, i) => row.at.forEach((c, j) => { x[c] -= row.d[j] * y[i]; }));
         }
         return false;
     }
 }
 
+/** A {@link SparseNormalSolver} and the pattern it was built on. */
+interface PatternCache {
+    entryRow?: Int32Array;
+    entryCol?: Int32Array;
+    columns?: number;
+    solver?: SparseNormalSolver;
+}
+
 /**
- * Solve `(J Jᵀ + μ I) y = b` by conjugate gradients over the sparse rows
- * of `J`. `μ`, {@link UNIT_ZERO} of the largest row's square, keeps a row
- * that vanishes (a vertex laid flat, where developability is second
- * order) from making the system singular.
+ * Solve `(J Jᵀ + μ I) y = b` over the sparse rows of `J`, directly
+ * ({@link SparseNormalSolver}). `μ`, {@link UNIT_ZERO} of the largest
+ * row's square, keeps a row that vanishes (a vertex laid flat, where
+ * developability is second order) from making the system singular. The
+ * solver (its row ordering and envelope) is reused from `cache` while the
+ * rows keep the same pattern; only the values are factored again.
  */
-function solveNormal(rows: readonly Row[], b: readonly number[], n: number): Float64Array {
-    const m = rows.length;
-    const y = new Float64Array(m);
-    const t = new Float64Array(n);
-    const mu = UNIT_ZERO * Math.max(0, ...rows.map((row) => row.d.reduce((s, d) => s + d * d, 0)));
-    const apply = (v: Float64Array, out: Float64Array) => {
-        t.fill(0);
-        rows.forEach((row, i) => row.at.forEach((c, k) => { t[c] += row.d[k] * v[i]; }));
-        rows.forEach((row, i) => { out[i] = row.at.reduce((s, c, k) => s + row.d[k] * t[c], 0) + mu * v[i]; });
-    };
-    const r = Float64Array.from(b);
-    const p = Float64Array.from(b);
-    const ap = new Float64Array(m);
-    let rr = r.reduce((s, v) => s + v * v, 0);
-    const stop = Math.max(FOLD_CG_FLOOR, rr * FOLD_CG_REL_SQ);
-    for (let k = 0; k < 2 * m + 10 && rr > stop; k++) {
-        apply(p, ap);
-        const pap = p.reduce((s, v, i) => s + v * ap[i], 0);
-        if (!(pap > 0)) break;
-        const alpha = rr / pap;
-        for (let i = 0; i < m; i++) {
-            y[i] += alpha * p[i];
-            r[i] -= alpha * ap[i];
-        }
-        const next = r.reduce((s, v) => s + v * v, 0);
-        const beta = next / rr;
-        rr = next;
-        for (let i = 0; i < m; i++) p[i] = r[i] + beta * p[i];
+function solveNormal(rows: readonly Row[], b: readonly number[], n: number, cache: PatternCache): Float64Array {
+    let count = 0;
+    for (const row of rows) count += row.at.length;
+    const entryRow = new Int32Array(count);
+    const entryCol = new Int32Array(count);
+    const values = new Float64Array(count);
+    let e = 0;
+    let largest = 0;
+    rows.forEach((row, i) => {
+        let sq = 0;
+        row.at.forEach((c, k) => {
+            entryRow[e] = i;
+            entryCol[e] = c;
+            values[e++] = row.d[k];
+            sq += row.d[k] * row.d[k];
+        });
+        largest = Math.max(largest, sq);
+    });
+    if (!(cache.solver && cache.columns === n && cache.solver.rows === rows.length && sameArray(cache.entryRow!, entryRow) && sameArray(cache.entryCol!, entryCol))) {
+        cache.solver = new SparseNormalSolver(rows.length, n, entryRow, entryCol);
+        cache.entryRow = entryRow;
+        cache.entryCol = entryCol;
+        cache.columns = n;
     }
-    return y;
+    return cache.solver.solve(values, null, UNIT_ZERO * largest, Float64Array.from(b));
+}
+
+function sameArray(a: Int32Array, b: Int32Array): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
 }
 
 function sub(x: Float64Array, a: number, b: number): [number, number, number] {

@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { SparseNormalSolver } from './NormalSolve';
+
+/** A seeded generator (mulberry32). */
+function rng(seed: number): () => number {
+    let s = seed >>> 0;
+    return () => {
+        s = (s + 0x6d2b79f5) >>> 0;
+        let t = s;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/** `(J Jᵀ + μI) y` with `J` dense from the entries, skipped columns left out. */
+function applyNormal(rows: number, er: Int32Array, ec: Int32Array, v: Float64Array, skip: Uint8Array | null, mu: number, y: Float64Array): Float64Array {
+    const t = new Map<number, number>();
+    for (let e = 0; e < er.length; e++) if (!skip?.[ec[e]]) t.set(ec[e], (t.get(ec[e]) ?? 0) + v[e] * y[er[e]]);
+    const out = new Float64Array(rows);
+    for (let e = 0; e < er.length; e++) if (!skip?.[ec[e]]) out[er[e]] += v[e] * (t.get(ec[e]) ?? 0);
+    for (let i = 0; i < rows; i++) out[i] += mu * y[i];
+    return out;
+}
+
+/** A sheet-like pattern: each column touches two blocks of three rows, as a crease touches the rings at its two ends. */
+function pattern(blocks: number, columns: number, rand: () => number) {
+    const er: number[] = [];
+    const ec: number[] = [];
+    for (let c = 0; c < columns; c++) {
+        const a = Math.floor(rand() * blocks);
+        const b = (a + 1 + Math.floor(rand() * 3)) % blocks;
+        for (const blk of a === b ? [a] : [a, b]) for (let d = 0; d < 3; d++) { er.push(blk * 3 + d); ec.push(c); }
+    }
+    return { rows: blocks * 3, er: Int32Array.from(er), ec: Int32Array.from(ec) };
+}
+
+describe('SparseNormalSolver', () => {
+    it('solves (J Jᵀ + μI) y = b to rounding, with columns left out', () => {
+        const rand = rng(3);
+        const { rows, er, ec } = pattern(40, 110, rand);
+        const solver = new SparseNormalSolver(rows, 110, er, ec);
+        for (let trial = 0; trial < 4; trial++) {
+            const v = Float64Array.from(er, () => rand() * 2 - 1);
+            const skip = trial % 2 ? Uint8Array.from({ length: 110 }, () => (rand() < 0.2 ? 1 : 0)) : null;
+            const b = Float64Array.from({ length: rows }, () => rand() * 2 - 1);
+            const y = solver.solve(v, skip, 1e-3, b);
+            const back = applyNormal(rows, er, ec, v, skip, 1e-3, y);
+            for (let i = 0; i < rows; i++) expect(Math.abs(back[i] - b[i])).toBeLessThan(1e-10);
+        }
+    });
+
+    it('stays exact where rows vanish (a vertex laid flat): μ alone holds them', () => {
+        // Every third row (the out-of-plane turn of a flat vertex) is zero,
+        // so the system's condition is about 1/μ.
+        const rand = rng(11);
+        const { rows, er, ec } = pattern(60, 170, rand);
+        const v = Float64Array.from(er, (r) => (r % 3 === 2 ? 0 : rand() * 2 - 1));
+        const b = Float64Array.from({ length: rows }, () => rand() * 2 - 1);
+        const mu = 1e-11;
+        const y = new SparseNormalSolver(rows, 170, er, ec).solve(v, null, mu, b);
+        for (let i = 2; i < rows; i += 3) expect(y[i] * mu).toBeCloseTo(b[i], 12);
+        const back = applyNormal(rows, er, ec, v, null, mu, y);
+        // Backward stable: the residual is rounding on the size of y,
+        // which is b/μ where rows vanish.
+        let worst = 0;
+        let size = 0;
+        for (let i = 0; i < rows; i++) {
+            worst = Math.max(worst, Math.abs(back[i] - b[i]));
+            size = Math.max(size, Math.abs(y[i]));
+        }
+        expect(worst).toBeLessThan(1e-14 * size);
+    });
+
+    it('solves an empty system', () => {
+        const y = new SparseNormalSolver(0, 0, new Int32Array(0), new Int32Array(0)).solve(new Float64Array(0), null, 1e-11, new Float64Array(0));
+        expect(y.length).toBe(0);
+    });
+});
