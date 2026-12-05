@@ -37,7 +37,7 @@
 import { creaseTargetDegrees, type CreaseMark } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldRingEntry, type FoldSheet } from './FoldSheet';
 import { SparseNormalSolver } from './NormalSolve';
-import { FOLD_CLOSURE, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
+import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 
 /**
@@ -90,6 +90,13 @@ const DEFAULT_TOLERANCE = FOLD_CLOSURE;
 const NEWTON_ITERATIONS = 12;
 const EPSILON = UNIT_ZERO;
 const MIN_STEP = FOLD_MIN_STEP;
+/**
+ * A drive whose last this many steps together turned no crease further
+ * than {@link FOLD_LOCKED_DRIFT} is creeping against a lock: each step
+ * closes only at the least step, so it would take the whole step budget
+ * (minutes) to report what it reports now.
+ */
+const CREEP_WINDOW = 256;
 
 /**
  * Rigid folding of one sheet.
@@ -245,6 +252,7 @@ export class RigidFoldSolver {
         let steps = 0;
         const saved = new Float64Array(n);
         const move = new Float64Array(n);
+        const creep = new CreepWatch(this.delta);
         for (let guard = 0; guard < 100000; guard++) {
             let remaining = 0;
             for (const [c, target] of targets) remaining = Math.max(remaining, Math.abs(target - this.angle(c)));
@@ -285,6 +293,7 @@ export class RigidFoldSolver {
                 return { outcome: 'contact', steps, residual: this.residualNorm() };
             }
             steps++;
+            if (creep.stalled(this.delta)) return { outcome: 'locked', steps, residual: this.residualNorm() };
             step = Math.min(this.maxStep, step * 2);
         }
         return { outcome: 'locked', steps, residual: this.residualNorm() };
@@ -334,6 +343,7 @@ export class RigidFoldSolver {
         const saved = new Float64Array(n);
         let step = this.maxStep;
         let steps = 0;
+        const creep = new CreepWatch(this.delta);
         for (let guard = 0; guard < 100000; guard++) {
             const progress = this.markProgress();
             if (progress === null) return { outcome: 'reached', steps, residual: this.residualNorm() };
@@ -377,6 +387,7 @@ export class RigidFoldSolver {
                 return { outcome: limit ? 'angle-limit' : contact ? 'contact' : 'locked', steps, residual: this.residualNorm() };
             }
             steps++;
+            if (creep.stalled(this.delta)) return { outcome: 'locked', steps, residual: this.residualNorm() };
             step = Math.min(this.maxStep, step * 2);
         }
         return { outcome: 'locked', steps, residual: this.residualNorm() };
@@ -723,6 +734,30 @@ export class RigidFoldSolver {
     /** Solve `(C_free C_freeᵀ + εI) y = b` directly ({@link SparseNormalSolver}). */
     private solveNormal(b: Float64Array, held: Uint8Array): Float64Array {
         return this.normal.solve(this.jacobian, held, EPSILON, b);
+    }
+}
+
+/**
+ * Watches a drive's accepted steps for creeping: every
+ * {@link CREEP_WINDOW} of them, whether any crease has turned further than
+ * {@link FOLD_LOCKED_DRIFT} since the window began.
+ */
+class CreepWatch {
+    private readonly start: Float64Array;
+    private count = 0;
+
+    constructor(delta: Float64Array) {
+        this.start = Float64Array.from(delta);
+    }
+
+    /** Count one accepted step; true when the window just closed having turned no crease further than the drift. */
+    stalled(delta: Float64Array): boolean {
+        if (++this.count < CREEP_WINDOW) return false;
+        let moved = 0;
+        for (let c = 0; c < delta.length; c++) moved = Math.max(moved, Math.abs(delta[c] - this.start[c]));
+        this.start.set(delta);
+        this.count = 0;
+        return moved < FOLD_LOCKED_DRIFT;
     }
 }
 
