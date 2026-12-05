@@ -13,10 +13,12 @@
  * ## Why general degree
  *
  * ADR-009 D2 originally locked Bezier degree at 3 because the
- * Lang–Röschel ladder reduces to **3 scalar coplanarity equations** at
- * n = 3 (Shelden VI.B.2–4), each with a closed-form
- * geometric reading. General `(1, n)` has **`2n + 1` equations** (Lang
- * & Röschel 1992) and harder closed-form enforcement.
+ * control-quad ladder gives 3 scalar coplanarity equations at n = 3, each
+ * with a closed-form geometric reading. The ladder is not the
+ * developability condition, though: Lang & Röschel (1992, eq. 9 and
+ * Theorem 1) give **`4n − 3` conditions** for a (1, n) patch, of which
+ * only the first and last are coplanarity (of the two END quads), and
+ * the kernel tests them as one polynomial (`RulingTwist.ts`).
  *
  * F5b reopens that decision in math-only mode: the substrate is
  * needed even at higher degree for diagnostic / experimental flows

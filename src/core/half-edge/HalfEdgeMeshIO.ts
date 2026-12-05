@@ -27,7 +27,8 @@ import type { SpatialItem } from '../spatial/SpatialIndex';
 import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE, bindSurfaceTrimHost } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { captureStoredRing, halfEdgesOfEdge, loadRadialRing, meshStoresRadialRing } from './RadialRingCore';
-import { faceSurfaceToJSON, faceSurfaceFromJSON } from './FaceSurface';
+import { faceSurfaceToJSON, faceSurfaceFromJSON, type FaceSurface } from './FaceSurface';
+import { isLangRoschelDevelopable } from '../math/BezierMath';
 import { paramTrimFromJSON, paramTrimToJSON } from './ParametricTrim';
 import { clampLoadedTolerances, hasToleranceOverCap, parseTolerance } from './EntityTolerance';
 import { cloneEntityLineage, parseEntityLineage } from '../lineage';
@@ -403,6 +404,7 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
         // planar (the default).
         if (fData.surface) {
             f.surface = faceSurfaceFromJSON(fData.surface, mesh.halfEdges);
+            f.surface = untwistedDevelopableKind(f.surface);
         }
     }
 
@@ -420,6 +422,20 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
 
     // ADR-126 D8: a saved tolerance over the cap is clamped to it.
     if (readTolerance) clampLoadedTolerances(mesh);
+}
+
+/**
+ * A `developable-bezier` face saved before the ruling-twist check (every
+ * control quad planar, rulings twisting) loads as the `ruled` face it is.
+ * Both kinds blend the same two rails, so the surface does not move; only
+ * the claim of developability goes. Any other failure of the check is left
+ * for the validator to report.
+ */
+function untwistedDevelopableKind(surface: FaceSurface): FaceSurface {
+    if (surface.kind !== 'developable-bezier') return surface;
+    const check = isLangRoschelDevelopable(surface.railA, surface.railB);
+    if (check.ok || check.worstTwistRatio === undefined) return surface;
+    return { kind: 'ruled', railA: surface.railA, railB: surface.railB };
 }
 
 /**

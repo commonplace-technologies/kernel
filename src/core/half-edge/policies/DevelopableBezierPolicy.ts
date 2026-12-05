@@ -46,6 +46,7 @@ import type {
 import { isDevelopableBezier } from '../FaceSurface';
 import { isBezier, isRationalBezier } from '../EdgeCurve';
 import { TOLERANCES } from '../../math/KernelTolerances';
+import { rulingTwistRatio } from '../../math/RulingTwist';
 import { copyMatchTolerance, scaleFor, magnitudeFor } from '../../math/ScaleRelativeTolerance';
 import { edgeOf, edgeStoresRadialRing } from '../RadialRingCore';
 
@@ -68,9 +69,11 @@ function classifyResidual(magnitude: number): ResidualBand {
 }
 
 /**
- * Inner Lang–Röschel ladder verdict — pure on a pair of cubic Bezier
- * control polygons. Returns the worst dimensionless ratio across the
- * three rungs `j ∈ {0, 1, 2}`. Used to evaluate hypothetical edits
+ * Inner Lang–Röschel verdict — pure on a pair of cubic Bezier control
+ * polygons. Returns the worst of the three rung ratios `j ∈ {0, 1, 2}`
+ * and the ruling twist (`rulingTwistRatio`, which the ladder does not
+ * imply: every control quad can be planar while the rulings twist). Used
+ * to evaluate hypothetical edits
  * without instantiating mock half-edges; mirrors the geometric
  * portion of `BezierMath.isLangRoschelDevelopable` (the
  * weight-proportionality portion is checked separately in
@@ -84,6 +87,8 @@ function classifyResidual(magnitude: number): ResidualBand {
 function ladderResidual(
     aControls: readonly [Vector3, Vector3, Vector3, Vector3],
     bControls: readonly [Vector3, Vector3, Vector3, Vector3],
+    aWeights?: readonly [number, number, number, number],
+    bWeights?: readonly [number, number, number, number],
 ): number {
     let worst = 0;
     for (let j = 0; j < 3; j++) {
@@ -100,7 +105,7 @@ function ladderResidual(
         const ratio = denom < TOLERANCES.minRulingMagnitude ? 0 : Math.abs(triple) / denom;
         if (ratio > worst) worst = ratio;
     }
-    return worst;
+    return Math.max(worst, rulingTwistRatio(aControls, bControls, aWeights, bWeights));
 }
 
 /**
@@ -317,7 +322,7 @@ function analyzeTranslateVertex(
     }
     const aControlsNew = translatedControls(aData.controls, vertex.position, delta);
     const bControlsNew = translatedControls(bData.controls, vertex.position, delta);
-    const geomResidual = ladderResidual(aControlsNew, bControlsNew);
+    const geomResidual = ladderResidual(aControlsNew, bControlsNew, aData.weights, bData.weights);
     let residual = geomResidual;
     if (aData.isRational || bData.isRational) {
         // Vertex translation does not change weights; the weight
@@ -381,7 +386,7 @@ function analyzeTranslateEdge(
     aControlsNew = translatedControls(aControlsNew as readonly [Vector3, Vector3, Vector3, Vector3], dest, delta);
     let bControlsNew = translatedControls(bData.controls, origin, delta);
     bControlsNew = translatedControls(bControlsNew as readonly [Vector3, Vector3, Vector3, Vector3], dest, delta);
-    const geomResidual = ladderResidual(aControlsNew, bControlsNew);
+    const geomResidual = ladderResidual(aControlsNew, bControlsNew, aData.weights, bData.weights);
     let residual = geomResidual;
     if (aData.isRational || bData.isRational) {
         residual = Math.max(geomResidual, weightProportionalityResidual(aData.weights, bData.weights));
@@ -432,7 +437,7 @@ function analyzeSplitFaceByEdge(face: Face, edit: TopologyEdit): EditAnalysis {
             userExplanation: 'This face has a non-cubic-Bezier rail and cannot be analyzed.',
         };
     }
-    const geomResidual = ladderResidual(aData.controls, bData.controls);
+    const geomResidual = ladderResidual(aData.controls, bData.controls, aData.weights, bData.weights);
     let residual = geomResidual;
     if (aData.isRational || bData.isRational) {
         residual = Math.max(geomResidual, weightProportionalityResidual(aData.weights, bData.weights));
@@ -530,7 +535,7 @@ function analyzeMergeAcrossEdge(face: Face, edge: HalfEdge, edit: TopologyEdit):
             userExplanation: 'Merge across edge; this face has non-cubic rails so the developability residual is not checked.',
         };
     }
-    const residual = ladderResidual(aData.controls, bData.controls);
+    const residual = ladderResidual(aData.controls, bData.controls, aData.weights, bData.weights);
     if (residual > TOLERANCES.developability) {
         return {
             resultKind: 'developable-bezier',

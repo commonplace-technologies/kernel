@@ -2277,8 +2277,9 @@ export function revolveOpenProfileRings(
  *   treated as `w ≡ 1` for the proportionality check.
  * - Both rails are boundary edges (`face === null`).
  * - Rails are distinct and not twins of each other.
- * - The eight control points satisfy the Lang–Röschel ladder per
- *   {@link isLangRoschelDevelopable} (default tolerance 1e-6).
+ * - The eight control points satisfy the Lang–Röschel ladder and
+ *   the rulings do not twist, per {@link isLangRoschelDevelopable}
+ *   (default tolerance 1e-6).
  *   For rational rails, the weight tuples must additionally be
  *   proportional (`w_{B,j} = k·w_{A,j}` for constant `k > 0`,
  *   Shelden VI.15 weight-proportionality).

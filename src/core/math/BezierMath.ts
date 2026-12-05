@@ -3,6 +3,7 @@ import type { BezierCurve, EdgeCurve } from '../half-edge/EdgeCurve';
 import { isBezier, isRationalBezier } from '../half-edge/EdgeCurve';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { TOLERANCES } from './KernelTolerances';
+import { rulingTwistRatio } from './RulingTwist';
 import { scaleFor } from './ScaleRelativeTolerance';
 import { APPROXIMATION_REL, UNIT_ZERO } from './tolerances/basis';
 import { BEZIER_DEGENERATE_CHORD_SQ_REL, BEZIER_DERIVATIVE_ZERO_REL, LANG_ROSCHEL_LADDER_RATIO, VANISHING_FLOOR } from './tolerances/math';
@@ -417,6 +418,11 @@ export interface LangRoschelResult {
     /** Worst-case dimensionless ratio across all rungs (always reported). */
     worstRatio?: number;
     /**
+     * `rulingTwistRatio` of the pair, reported once the ladder (and, for
+     * rational rails, weight proportionality) passed.
+     */
+    worstTwistRatio?: number;
+    /**
      * When `ok === false` and the violation is weight-related, the
      * worst dimensionless weight-ratio deviation (`|k_j - k_ref| / k_ref`).
      * Always reported when the check ran on rational rails.
@@ -459,53 +465,40 @@ function getCubicBezierControlsAndWeights(curve: EdgeCurve): {
  * **Accepts both non-rational and rational cubic Bezier rails**
  * (`BezierCurve` and `RationalBezierCubic`). Mixed pairs (one rail
  * non-rational, one rational) are admitted — non-rational rails are
- * treated as `w ≡ 1`. The rational case is the (1, 3) specialization
- * of Lang & Röschel 1992 / Shelden VI.13–VI.15.
+ * treated as `w ≡ 1`.
  *
- * ## Two-condition test (Shelden)
+ * ## Three conditions
  *
- * Per Shelden's reduction of the rational (1, n) Lang–Röschel system
- * (distilled from VI.13 to two conditions on p. 184):
- *
- * **(i) Ladder condition.** For each rung `j ∈ {0, 1, 2}`, the four
- * control points `(P_{A,j}, P_{A,j+1}, P_{B,j}, P_{B,j+1})` are
- * coplanar. With `e_j = P_{A,j+1} − P_{A,j}` (rail A's j-th edge)
- * and `d_j = P_{B,j} − P_{A,j}` (j-th rung), this reads
+ * **(i) Ladder.** For each rung `j ∈ {0, 1, 2}`, the four control
+ * points `(P_{A,j}, P_{A,j+1}, P_{B,j}, P_{B,j+1})` are coplanar. With
+ * `e_j = P_{A,j+1} − P_{A,j}` (rail A's j-th edge) and
+ * `d_j = P_{B,j} − P_{A,j}` (j-th rung), this reads
  *
  *     e_j · (d_j × d_{j+1}) = 0
  *
  * checked as the dimensionless ratio
- * `|triple| / (|e_j|·|d_j|·|d_{j+1}|) ≤ tolerance`. This condition
- * is **geometric, weight-independent** — it depends on control point
- * positions only. The non-rational ladder check shipped in F2 is
- * exactly this condition.
+ * `|triple| / (|e_j|·|d_j|·|d_{j+1}|) ≤ tolerance`. Geometric and
+ * weight-independent. Planarity of the two END quads is necessary (they
+ * are the tangent planes along the end rulings). The middle quad is not
+ * necessary (a tangent developable of a twisted cubic has a non-planar
+ * middle quad); the kernel keeps it as its admission rule, so a pair
+ * whose middle quad bends is built as `ruled` (or `tangent-developable`
+ * where the chain fit finds one).
  *
- * **(ii) Weight-proportionality.** The two rails' weight tuples must
- * be proportional: there exists a constant `k > 0` such that
- * `w_{B,j} = k · w_{A,j}` for all `j ∈ {0, 1, 2, 3}`. Equivalently,
- * the ratios `k_j = w_{B,j} / w_{A,j}` are equal across `j`.
+ * **(ii) Weight proportionality.** The two rails' weight tuples must be
+ * proportional, `w_{B,j} = k · w_{A,j}`. Also an admission rule of the
+ * kernel rather than a condition of developability: with it the rational
+ * blend reparametrizes to a bilinear blend of the two rational rails.
  *
- * **Why proportional weights.** Substituting `w_{B,j} = k · w_{A,j}`
- * into the rational (1, 3) bilinear blend
- *
- *   σ(u, v) = [(1−v)·Σ w_{A,j}·B_j(u)·P_{A,j} + v·Σ w_{B,j}·B_j(u)·P_{B,j}] /
- *             [(1−v)·Σ w_{A,j}·B_j(u) + v·Σ w_{B,j}·B_j(u)]
- *
- * factors the shared denominator `D(u) = Σ w_{A,j}·B_j(u)`:
- *
- *   σ(u, v) = [(1−v)·N_A(u) + k·v·N_B(u)] / [D(u) · ((1−v) + k·v)]
- *
- * which after the monotone reparametrization
- * `v' = k·v / ((1−v) + k·v)` is `σ(u, v') = (1−v')·α(u) + v'·β(u)` —
- * a true bilinear blend of the two rational rail curves α, β
- * (each scaled by the same `1/D(u)`). The ruling at each fixed `u`
- * is straight, and the patch's developability reduces to the same
- * geometric ladder condition (i) on the projected controls.
- *
- * For non-rational rails (or all-equal weights), `k = 1` trivially,
- * and the proportionality test collapses (Shelden's "all weights
- * equal" identity reduction). The check then matches the F2
- * non-rational ladder exactly.
+ * **(iii) No ruling twist.** The ladder alone is NOT sufficient: every
+ * control quad can be planar while the rulings twist. Lang & Röschel
+ * (1992, eq. 5 and Theorem 1) characterize developable rational (1, n)
+ * patches by `det(a, a', b, b') ≡ 0` in homogeneous coordinates, `4n − 3`
+ * Bernstein-coefficient conditions of which only the two end-quad
+ * planarities are part of the ladder (Shelden 2002, eq. VI.15, is their
+ * (1, 2) case). `rulingTwistRatio` (in `RulingTwist.ts`) tests those
+ * coefficients. (iii) alone decides developability; with (i) and (ii)
+ * the test stays sound and admits no pair the kernel refused before.
  *
  * ## Degeneracy guards
  *
@@ -536,7 +529,6 @@ function getCubicBezierControlsAndWeights(curve: EdgeCurve): {
  *
  * @see ADR-009 §4
  * @see plan 202 §1
- *   (Shelden VI.13–VI.15 — weight-proportionality + ladder distillation)
  * @internal
  */
 export function isLangRoschelDevelopable(
@@ -652,9 +644,22 @@ export function isLangRoschelDevelopable(
         }
     }
 
+    // (iii) No ruling twist — the condition (i) and (ii) do not imply.
+    const twist = rulingTwistRatio(A, B, wA, wB);
+    if (!(twist <= tolerance)) {
+        return {
+            ok: false,
+            reason: `rulings twist: twist ratio ${twist.toExponential(3)} > tol ${tolerance.toExponential(3)}`,
+            worstRatio,
+            worstTwistRatio: twist,
+            worstWeightDeviation: anyRational ? worstWeightDeviation : undefined,
+        };
+    }
+
     return {
         ok: true,
         worstRatio,
+        worstTwistRatio: twist,
         worstWeightDeviation: anyRational ? worstWeightDeviation : undefined,
     };
 }

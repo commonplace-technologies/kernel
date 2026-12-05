@@ -81,7 +81,7 @@
 import { Matrix3, Vector3 } from 'three';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { LANG_ROSCHEL_MIN_RULING, LANG_ROSCHEL_TOLERANCE, pointOnBezier, splitBezierAtParameter } from './BezierMath';
-import { ladderRatios } from './DevelopabilityResidual';
+import { isDevelopableRailPair } from './DevelopabilityResidual';
 import { TOLERANCES } from './KernelTolerances';
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -556,8 +556,7 @@ function classifyStrip(s: Omit<ChainStrip, 'pieceClass' | 'kind' | 'tangent'>): 
     if (!stripRegular(P, Q)) return null;
     if (coplanar([...P.controls, ...Q.controls])) return { ...s, pieceClass: 'plane', kind: 'planar' };
     const pieceClass: ChainPieceClass = rulingsParallel(P, Q) ? 'cylinder' : rulingsConcurrent(P, Q) ? 'cone' : 'tangent-developable';
-    const ladder = ladderRatios(P, Q);
-    if (ladder && Math.max(...ladder) <= LANG_ROSCHEL_TOLERANCE) return { ...s, pieceClass, kind: 'developable-bezier' };
+    if (isDevelopableRailPair(P, Q)) return { ...s, pieceClass, kind: 'developable-bezier' };
     const td = fitTangentDevelopable(P, Q);
     // A tangent-developable face walks its `s_max` curve forward: rail A
     // must be the larger `s`. The other way round, the `ruled` kind

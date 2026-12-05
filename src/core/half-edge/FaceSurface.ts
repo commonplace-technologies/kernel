@@ -122,7 +122,8 @@ export interface RuledChainFaceSurface {
  *
  * **Constraint:** the eight control points of α and β must satisfy
  * the Lang–Röschel ladder coplanarity equations (one per rung,
- * j = 0, 1, 2). `MeshValidator` checks this; the constructor
+ * j = 0, 1, 2), and the rulings must not twist (`rulingTwistRatio`:
+ * the ladder alone is not sufficient). `MeshValidator` checks this; the constructor
  * `HalfEdgeMesh.makeDevelopableBezierFace` rejects rails that don't
  * satisfy it. See ADR-009 §4.
  *
