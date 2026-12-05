@@ -17,7 +17,7 @@ const WINDOW: readonly (readonly [number, number])[] = [[1.2, 0.3], [1.8, 0.3], 
  * Volume of the box less the window's column, at `frame`'s scale.
  * @internal
  */
-export function tunnelledVolume(frame: Frame): number {
+export function tunneledVolume(frame: Frame): number {
     return (9 - 0.6 * 0.4) * frame.scale ** 3;
 }
 
@@ -70,7 +70,7 @@ export function counts(mesh: HalfEdgeMesh): string {
  * edges, four walls + four tunnel walls + two holed caps.
  * @internal
  */
-export const TUNNELLED_BOX = 'V16 E24 F10 H2 C1 G1';
+export const TUNNELED_BOX = 'V16 E24 F10 H2 C1 G1';
 
 /**
  * The extent of the mesh along the box's own z (unit scale): `[0, 1]`

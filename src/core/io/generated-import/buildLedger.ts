@@ -6,7 +6,7 @@
  */
 
 import type { BuiltDefinition } from './buildFromImportIR';
-import { METRES_PER_UNIT, type ImportIR, type ImportLengthUnit } from './ImportIR';
+import { METERS_PER_UNIT, type ImportIR, type ImportLengthUnit } from './ImportIR';
 import type { LedgerEntry } from './ledger';
 import type { OracleReport } from './oracle';
 
@@ -34,7 +34,7 @@ export function buildLedger(ir: ImportIR, oracle: OracleReport, built: BuiltDefi
 
     // Build: units, merges, turns, refusals, and what the person gains.
     const unit = ir.units.unit as ImportLengthUnit;
-    const units = Object.keys(METRES_PER_UNIT);
+    const units = Object.keys(METERS_PER_UNIT);
     L.push(unit === 'm'
         ? { stage: 'build', effect: 'kept', subject: 'units', reversible: 'exact', detail: `Meters, as the file states (${ir.units.basis}).`, choice: { id: 'units', options: units, chosen: unit } }
         : { stage: 'build', effect: 'changed', subject: 'units', reversible: 'exact', detail: `Read as ${unit} (${ir.units.basis}) and stored in meters.`, choice: { id: 'units', options: units, chosen: unit } });

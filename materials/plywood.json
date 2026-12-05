@@ -1,6 +1,6 @@
 {
   "library": "Commonplace starter materials: plywood",
-  "units": "metres; strains and angles are plain fractions and radians",
+  "units": "meters; strains and angles are plain fractions and radians",
   "note": "Planning values: a fabricator's own figures replace them. Bend radii from the APA table of minimum bending radii for plywood bent dry (Bending Plywood, Form TT-003A); twist tolerance 0.1 %.",
   "materials": [
     {

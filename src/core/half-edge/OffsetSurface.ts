@@ -559,10 +559,10 @@ function planCurveTranslation(
                     'curved-edges',
                 );
             }
-            const neighbour = h.face;
-            if (neighbour && neighbour !== face && SELF_CONTAINED_SURFACE_KINDS.has(neighbour.surface.kind)) {
+            const neighbor = h.face;
+            if (neighbor && neighbor !== face && SELF_CONTAINED_SURFACE_KINDS.has(neighbor.surface.kind)) {
                 throw new OffsetSurgeryFallback(
-                    `a curved boundary edge borders a '${neighbour.surface.kind}' face whose ` +
+                    `a curved boundary edge borders a '${neighbor.surface.kind}' face whose ` +
                     `surface stores its own boundary geometry; a translate would strand it`,
                     'curved-edges',
                 );

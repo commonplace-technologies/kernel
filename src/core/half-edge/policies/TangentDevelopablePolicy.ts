@@ -110,7 +110,7 @@ function boundaryVertices(face: Face, mesh: HalfEdgeMesh): Vertex[] {
  * and return the minimum.
  *
  * We re-use `rulingAt`, which internally calls
- * `directrixTangentUnnormalised`. The `direction` field is `c'(t)`
+ * `directrixTangentUnnormalized`. The `direction` field is `c'(t)`
  * normalized when `|c'(t)| ≥ TOLERANCES.zeroVectorLength` and the
  * zero vector otherwise — but we want the MAGNITUDE before
  * normalization, so we re-derive it via `pointOnTangentDevelopable`

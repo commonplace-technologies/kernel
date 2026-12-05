@@ -108,7 +108,7 @@ export function planarFacesAround(mesh: HalfEdgeMesh, vertices: readonly Vertex[
  * validator's to judge, not this check's (ADR-095 amendment 2026-09-26).
  * @internal
  */
-export function moveBendsNeighbour(mesh: HalfEdgeMesh, moved: readonly Vertex[], wasPlanar: ReadonlySet<string>): boolean {
+export function moveBendsNeighbor(mesh: HalfEdgeMesh, moved: readonly Vertex[], wasPlanar: ReadonlySet<string>): boolean {
     for (const f of facesAround(moved)) {
         if (wasPlanar.has(f.id) && !mesh.isFaceOuterLoopPlanar(f, TOLERANCES.facePlanarity)) return true;
     }
@@ -396,7 +396,7 @@ export function executeOffsetPlan(
                 // translate already takes when it cannot move the face.
                 const moved = mesh.getFaceVertices(face, 'outer');
                 shearVertices(moved, shear);
-                if (!moveBendsNeighbour(mesh, moved, wasPlanar)) return keptPaper({ committed: true, validated: false });
+                if (!moveBendsNeighbor(mesh, moved, wasPlanar)) return keptPaper({ committed: true, validated: false });
                 mesh.fromJSON(beforeTranslate!);
                 const restored = mesh.faces.get(face.id);
                 if (!restored) return { committed: false, validated: false };
@@ -723,7 +723,7 @@ function slantFaceInPlace(
     }
     const moved = mesh.getFaceVertices(face, 'outer');
     if (shear.lengthSq() > 0) shearVertices(moved, shear);
-    if (moveBendsNeighbour(mesh, moved, wasPlanar)) {
+    if (moveBendsNeighbor(mesh, moved, wasPlanar)) {
         mesh.fromJSON(before);
         return false;
     }

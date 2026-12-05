@@ -32,7 +32,7 @@ const strict = (mesh: HalfEdgeMesh, closed = false) => validateMesh(mesh, closed
     expectClosed: closed, checkLoopMembership: true, checkRotationClosure: true,
 });
 /** Half-edges with one face on both sides (what Path Y labeled as a slit). */
-const labelled = (mesh: HalfEdgeMesh) => [...mesh.halfEdges.values()].filter((h) => h.face !== null && h.twin?.face === h.face);
+const labeled = (mesh: HalfEdgeMesh) => [...mesh.halfEdges.values()].filter((h) => h.face !== null && h.twin?.face === h.face);
 
 /** The four top corners, each with a midpoint on a top edge it is not on. */
 const CORNERS: [P, P][] = [
@@ -76,7 +76,7 @@ describe('a wire drawn at the corner of an open shell goes where it lies', () =>
 
                     const label = `${c} ${fromCorner ? '→' : '←'} ${m}`;
                     expect(counts(mesh), label).toEqual([9, 14, 7]);
-                    expect(labelled(mesh), label).toHaveLength(0);
+                    expect(labeled(mesh), label).toHaveLength(0);
                     expect(strict(mesh, true), label).toEqual([]);
                     const areas = capAreas(mesh);
                     expect(areas, label).toHaveLength(2);
@@ -105,7 +105,7 @@ describe('a wire drawn at the corner of an open shell goes where it lies', () =>
                 sketchDrawSegment(mesh, vc, m1);
                 sketchDrawSegment(mesh, vc, m2);
                 expect(counts(mesh)).toEqual([10, 16, 8]);
-                expect(labelled(mesh)).toHaveLength(0);
+                expect(labeled(mesh)).toHaveLength(0);
                 expect(strict(mesh, true)).toEqual([]);
                 const areas = capAreas(mesh);
                 expect(areas).toHaveLength(3);
@@ -117,7 +117,7 @@ describe('a wire drawn at the corner of an open shell goes where it lies', () =>
                 const tip = mesh.addVertex(at(1.5, 1, 2));
                 sketchDrawSegment(mesh, corner(mesh, [0, 0]), tip);
                 expect(counts(mesh)).toEqual([9, 13, 5]);
-                expect(labelled(mesh)).toHaveLength(0);
+                expect(labeled(mesh)).toHaveLength(0);
                 expect(strict(mesh)).toEqual([]);
                 const wire = mesh.findHalfEdge(corner(mesh, [0, 0]), tip)!;
                 expect(wire.face).toBeNull();

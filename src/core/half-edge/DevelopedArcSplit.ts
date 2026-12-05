@@ -11,7 +11,7 @@
  * Where to cut is read in the development: a point `P` of the wall goes
  * to `(u, v)` by the wall's inverse, polished by Newton on the wall's own
  * `S(u, v)` (`polishOntoHost`), then to `D(u, v)`, and the parameter is
- * its polar angle about `D(centre)`, measured from the developed `+∂S/∂u`
+ * its polar angle about `D(center)`, measured from the developed `+∂S/∂u`
  * there. Exact for a point on the circle (a crossing), which a
  * nearest-point search is not.
  *
@@ -66,7 +66,7 @@ function angleAlong(x: number, start: number, sweep: number): number {
 }
 
 /**
- * The developed frame of a circle about `(uc, vc)`: `D(centre)` and the
+ * The developed frame of a circle about `(uc, vc)`: `D(center)` and the
  * angle of the developed `+∂S/∂u` there. `null` where `∂S/∂u` vanishes.
  * @internal
  */

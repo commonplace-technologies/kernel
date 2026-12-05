@@ -38,9 +38,9 @@ function cylinder(f: Frame, r: number, c: [number, number, number], axis: [numbe
         sweepAngle: 2 * Math.PI,
     });
     const rails: RailPairValue = { railA: circle(0), railB: circle(h) };
-    const centre = P(f, base.x, base.y, base.z), dir = D(f, a.x, a.y, a.z);
+    const center = P(f, base.x, base.y, base.z), dir = D(f, a.x, a.y, a.z);
     const off = (p: Vector3): number => {
-        const q = p.clone().sub(centre);
+        const q = p.clone().sub(center);
         return Math.abs(q.addScaledVector(dir, -q.dot(dir)).length() - r * f.k);
     };
     return { rails, off };

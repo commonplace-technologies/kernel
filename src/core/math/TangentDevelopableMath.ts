@@ -281,7 +281,7 @@ function directrixPoint(
  * are exported nowhere — the public surface is the four functions
  * declared below.
  */
-function directrixTangentUnnormalised(
+function directrixTangentUnnormalized(
     directrix: BezierCurve | RationalBezierCubic | NurbsCurveCubic,
     t: number,
 ): Vector3 {
@@ -476,7 +476,7 @@ function directrixSecondDerivative(
  * @internal
  */
 export function directrixTurning(surface: TangentDevelopableSurface, t: number): Vector3 {
-    const c1 = directrixTangentUnnormalised(surface.directrix, t);
+    const c1 = directrixTangentUnnormalized(surface.directrix, t);
     const g = c1.lengthSq();
     if (!(g > 0)) return new Vector3();
     return c1.cross(directrixSecondDerivative(surface.directrix, t)).divideScalar(g);
@@ -536,7 +536,7 @@ export function pointOnTangentDevelopable(
         );
     }
     const c = directrixPoint(surface.directrix, t);
-    const cPrime = directrixTangentUnnormalised(surface.directrix, t);
+    const cPrime = directrixTangentUnnormalized(surface.directrix, t);
     return c.add(cPrime.multiplyScalar(s));
 }
 
@@ -583,7 +583,7 @@ export function firstFormTangentDevelopable(
             `firstFormTangentDevelopable: t and s must be finite (got t=${t}, s=${s}).`,
         );
     }
-    const cPrime = directrixTangentUnnormalised(surface.directrix, t);
+    const cPrime = directrixTangentUnnormalized(surface.directrix, t);
     const cPrimePrime = directrixSecondDerivative(surface.directrix, t);
     // S_s = c'(t)
     const S_s = cPrime;
@@ -644,7 +644,7 @@ export function tessellateTangentDevelopable(
         // inner `j` loop reuses them (each ruling shares one base
         // and direction).
         const c = directrixPoint(surface.directrix, t);
-        const cPrime = directrixTangentUnnormalised(surface.directrix, t);
+        const cPrime = directrixTangentUnnormalized(surface.directrix, t);
         for (let j = 0; j <= densityS; j++) {
             const s = sMin + (sMax - sMin) * (j / densityS);
             out.push(new Vector3().copy(c).add(
@@ -684,7 +684,7 @@ export function rulingAt(
         throw new Error(`rulingAt: t must be finite (got ${t}).`);
     }
     const base = directrixPoint(surface.directrix, t);
-    const cPrime = directrixTangentUnnormalised(surface.directrix, t);
+    const cPrime = directrixTangentUnnormalized(surface.directrix, t);
     const len = cPrime.length();
     // ADR-083: zero sentinel — guards the normalize, not a size test.
     if (len < UNIT_ZERO) {
@@ -745,7 +745,7 @@ export function surfaceNormalTangentDevelopable(
             `(got t=${t}, s=${s}).`,
         );
     }
-    const cPrime = directrixTangentUnnormalised(surface.directrix, t);
+    const cPrime = directrixTangentUnnormalized(surface.directrix, t);
     const cPrimePrime = directrixSecondDerivative(surface.directrix, t);
     // S_t = c' + s · c'', S_s = c'. S_t × S_s = s · (c'' × c').
     // For s ≠ 0 the sign of the cross product matches the parameterization;

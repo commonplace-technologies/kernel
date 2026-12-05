@@ -53,13 +53,13 @@ for (const [fixture, build] of Object.entries(RADIAL_FIXTURES)) {
                 const { mesh, shared } = build(f);
                 const turn = new Matrix4().makeRotationAxis(f.n, 0.7).setPosition(f.u.clone().multiplyScalar(3 * f.s));
                 const curvesBefore = shared.map((h) => h.curve);
-                const centres = shared.map((h) => (h.curve.type === 'arc' ? h.curve.center.clone().applyMatrix4(turn) : null));
+                const centers = shared.map((h) => (h.curve.type === 'arc' ? h.curve.center.clone().applyMatrix4(turn) : null));
                 for (const v of mesh.vertices.values()) v.position.applyMatrix4(turn);
                 carryGeometryWithVertices(mesh, new Set(mesh.vertices.keys()), turn);
                 shared.forEach((h, i) => {
                     for (const x of halfEdgesOfEdge(h)) expect(x.curve).toBe(h.curve);
                     expect(h.curve).toBe(curvesBefore[i]);
-                    const c = centres[i];
+                    const c = centers[i];
                     if (c) expect((h.curve as ArcCurve).center.distanceTo(c)).toBeLessThan(1e-9 * Math.max(1, c.length()));
                 });
                 expect(validateMesh(mesh, undefined, EVERY_RULE)).toEqual([]);
@@ -76,8 +76,8 @@ for (const [frame, f] of Object.entries(RADIAL_FRAMES)) {
             // Scale the top about the axis: the rim's vertex moves out, the
             // circle does not.
             const top = rim.vertex;
-            const centre = (rim.curve as ArcCurve).center.clone();
-            top.position.sub(centre).multiplyScalar(1.25).add(centre);
+            const center = (rim.curve as ArcCurve).center.clone();
+            top.position.sub(center).multiplyScalar(1.25).add(center);
             const events = reconcileArcs(mesh, baseline, { notify: false });
             const rimEvents = events.filter((e) => halfEdgesOfEdge(rim).some((x) => x.id === e.halfEdgeId));
             expect(rimEvents.length).toBe(1);

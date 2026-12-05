@@ -112,7 +112,7 @@ describe.each(CROSS_FRAMES.map((f) => [f.name, f] as const))('a circle wider tha
         return { mesh, wall, c, k, unroll, scale: H * k };
     }
 
-    it('imprints: the pillar moves to the centre\'s ruling; V+6, E+10, F+4; every piece a trimmed-rail face; a sound closed solid', () => {
+    it('imprints: the pillar moves to the center\'s ruling; V+6, E+10, F+4; every piece a trimmed-rail face; a sound closed solid', () => {
         const w = make();
         const before = computeEulerPoincareCounts(w.mesh);
         const res = imprintCircleOnWall(w.mesh, w.wall, w.c, RADIUS * w.k);
@@ -212,7 +212,7 @@ describe.each(FRAMES.map((f) => [f.name, f] as const))('a geodesic circle wider 
         const w = tiltedBand(f);
         const c: [number, number] = [0.3, 0.5];
         const r = 2.2 * w.scale;
-        const centre = surfaceOf(w.host)(c[0], c[1]);
+        const center = surfaceOf(w.host)(c[0], c[1]);
         const vBefore = new Set(w.mesh.vertices.keys());
         const before = computeEulerPoincareCounts(w.mesh);
         const res = imprintCircleOnWall(w.mesh, w.host, c, r);
@@ -221,7 +221,7 @@ describe.each(FRAMES.map((f) => [f.name, f] as const))('a geodesic circle wider 
         expectSoundSolid(w.mesh, w.scale);
         // The center on the moved seam's chart.
         const host = railHostOf(w.mesh.faces.get(w.host.id))!;
-        const cc = projectPointToRuledUV(centre, host)!;
+        const cc = projectPointToRuledUV(center, host)!;
         for (const p of newVertices(w.mesh, vBefore)) {
             const uv = projectPointToRuledUV(p, host)!;
             // On one of the sheets a period either way of the center.

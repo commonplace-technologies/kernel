@@ -16,7 +16,7 @@
  *   `computePathNormal` returns the Newell vector UN-normalized when
  *   `|N|² < 1e-12` (below loop area 5e-7 model-units²). `detectFace`'s
  *   outer-boundary rejection then computes
- *   `newFaceNormal.dot(computePathNormal(neighbourVertices)) < -0.1`. Handed a
+ *   `newFaceNormal.dot(computePathNormal(neighborVertices)) < -0.1`. Handed a
  *   ~1e-7-magnitude vector instead of a unit one, the dot collapses to ~1e-7,
  *   the anti-parallel test silently misses, and `makeFaceEdge`'s companion
  *   `detectFace` call mints a SECOND face on the BACK of the just-closed base

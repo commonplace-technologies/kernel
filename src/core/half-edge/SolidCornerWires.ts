@@ -8,7 +8,7 @@
 import { Vector3 } from 'three';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
-import { ccwAngleAbout, isFanCoplanar, labelledFaceFrontNormal, outgoingEdgeDirection, wireLiesInFacePlane } from './FanGeometry';
+import { ccwAngleAbout, isFanCoplanar, labeledFaceFrontNormal, outgoingEdgeDirection, wireLiesInFacePlane } from './FanGeometry';
 
 /**
  * For the closed-fan sort: the wires of a closed fan whose face-bound
@@ -79,7 +79,7 @@ export function faceSectorsOfFan(
     for (let i = 0; i < N; i++) {
         const face = ordered[i].face;
         if (!face) return null;
-        const plane = labelledFaceFrontNormal(mesh, face, v.position);
+        const plane = labeledFaceFrontNormal(mesh, face, v.position);
         if (!plane) return null;
         const a = dir(ordered[i]);
         sectors.push({ ...plane, a, span: ccwAngleAbout(a, dir(ordered[(i + 1) % N]), plane.normal) });

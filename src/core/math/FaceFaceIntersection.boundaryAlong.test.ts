@@ -26,7 +26,7 @@ for (const [name, f] of Object.entries(RADIAL_FRAMES)) {
         mesh.extrudeFace(disk, 2 * f.s);
         const cap = [...mesh.faces.values()].find((x) => (x.surface?.kind ?? 'planar') === 'planar')!;
         const side = [...mesh.faces.values()].find((x) => x.surface?.kind === 'ruled')!;
-        const centre = at(f, 0, 0, 2);
+        const center = at(f, 0, 0, 2);
         for (const order of ['cap first', 'side first'] as const) {
             it(order, () => {
                 const r = order === 'cap first' ? faceFaceCurvesNow(cap, side, { faces: mesh.faces }) : faceFaceCurvesNow(side, cap, { faces: mesh.faces });
@@ -39,8 +39,8 @@ for (const [name, f] of Object.entries(RADIAL_FRAMES)) {
                 for (let i = 0; i <= 64; i++) {
                     const p = c.point(i / 64);
                     // On the rim: in the cap's plane, at the radius.
-                    expect(Math.abs(p.clone().sub(centre).dot(f.n))).toBeLessThan(1e-9 * f.s);
-                    expect(Math.abs(p.distanceTo(centre) - f.s)).toBeLessThan(1e-9 * f.s);
+                    expect(Math.abs(p.clone().sub(center).dot(f.n))).toBeLessThan(1e-9 * f.s);
+                    expect(Math.abs(p.distanceTo(center) - f.s)).toBeLessThan(1e-9 * f.s);
                     length += p.distanceTo(prev);
                     prev = p;
                 }

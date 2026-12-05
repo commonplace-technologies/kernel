@@ -90,11 +90,11 @@ function checkEveryBoxFace(build: (mesh: HalfEdgeMesh) => void): void {
         for (const order of ORDERS) {
             const mesh = new HalfEdgeMesh();
             build(mesh);
-            const solidCentre = centroid([...mesh.vertices.values()].map((v) => v.position));
+            const solidCenter = centroid([...mesh.vertices.values()].map((v) => v.position));
             const host = [...mesh.faces.values()][k];
             const hostCorners = mesh.getFaceVertices(host, 'outer').map((v) => v.position.clone());
             const c = centroid(hostCorners);
-            const outward = c.clone().sub(solidCentre).normalize();
+            const outward = c.clone().sub(solidCenter).normalize();
             const e1 = hostCorners[1].clone().sub(hostCorners[0]).normalize();
             const e2 = outward.clone().cross(e1).normalize();
             const a = 0.25;

@@ -1096,10 +1096,10 @@ function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vecto
         let added = false;
         const { leaves, exhausted } = seedLeaves(cx.SA, cx.SB, cx.tol, L);
         for (const [a, b] of leaves) {
-            const centre = boxCenter(a.box).add(boxCenter(b.box)).multiplyScalar(0.5);
+            const center = boxCenter(a.box).add(boxCenter(b.box)).multiplyScalar(0.5);
             const all = [...branches, ...knownBranches];
-            if (distanceToBranches(centre, all) <= L / 2) continue;
-            if (contacts.some((c) => c.P.distanceTo(centre) <= L / 2)) continue;
+            if (distanceToBranches(center, all) <= L / 2) continue;
+            if (contacts.some((c) => c.P.distanceTo(center) <= L / 2)) continue;
             const sd = seedSolve(cx, { u: (a.u0 + a.u1) / 2, v: (a.v0 + a.v1) / 2, s: (b.u0 + b.u1) / 2, t: (b.v0 + b.v1) / 2 });
             if (!(sd.res <= cx.tol) || !inDomains(cx, sd.x, PARAM_EPS)) continue;
             const e = evAt(cx, sd.x);

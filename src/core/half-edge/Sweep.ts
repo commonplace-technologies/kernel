@@ -30,7 +30,7 @@
  *    first-order (`O(h²)`) discrete RMF.
  *  - **`'rotation-minimizing'`** (ADR-029 S3, Wang et al. 2008) — the
  *    reference direction is transported by the **double-reflection** RMF
- *    method ({@link rotationMinimisingFrames}): one reflection across the
+ *    method ({@link rotationMinimizingFrames}): one reflection across the
  *    SEGMENT bisector, one across the TANGENT bisector. Provably the most
  *    accurate closed-form discrete rotation-minimizing frame (`O(h⁴)` per
  *    step vs S2's `O(h²)`), with no quaternion / trig / curvature estimate.
@@ -533,7 +533,7 @@ export function parallelTransportFrames(origins: Vector3[], tangents: Vector3[])
 
 /**
  * Two path stations closer than this fraction of the path's extent are
- * coincident in {@link rotationMinimisingFrames} (ADR-083 D2).
+ * coincident in {@link rotationMinimizingFrames} (ADR-083 D2).
  */
 const STATION_COINCIDENT_REL = PATH_STATION_COINCIDENT_REL;
 
@@ -596,10 +596,10 @@ const STATION_COINCIDENT_REL = PATH_STATION_COINCIDENT_REL;
  * @returns One {@link Frame} per station.
  * @internal
  */
-export function rotationMinimisingFrames(origins: Vector3[], tangents: Vector3[]): Frame[] {
+export function rotationMinimizingFrames(origins: Vector3[], tangents: Vector3[]): Frame[] {
     if (origins.length !== tangents.length) {
         throw new Error(
-            'rotationMinimisingFrames: origins / tangents length mismatch ' +
+            'rotationMinimizingFrames: origins / tangents length mismatch ' +
             `(${origins.length} vs ${tangents.length}).`,
         );
     }
@@ -1119,7 +1119,7 @@ export function sweepProfileAlongPath(
     if (frameMode === 'parallel-transport') {
         frames = parallelTransportFrames(stationPoints, stationTangents);
     } else if (frameMode === 'rotation-minimizing') {
-        frames = rotationMinimisingFrames(stationPoints, stationTangents);
+        frames = rotationMinimizingFrames(stationPoints, stationTangents);
     } else {
         frames = stationPoints.map((point, i) => fixedUpFrame(point, stationTangents[i]));
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import type { RailCurveValue } from './RailPairEval';
-import { railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal } from './RailPairRecognise';
+import { railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal } from './RailPairRecognize';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const line = (a: Vector3, b: Vector3): RailCurveValue => ({ type: 'segment', a, b });

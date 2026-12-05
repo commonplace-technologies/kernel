@@ -17,10 +17,10 @@ import type { ArcCurve } from './EdgeCurve';
  */
 function disk(k: number, radius?: number, aim = 0.1) {
     const mesh = new HalfEdgeMesh();
-    const centre = new Vector3(1, 1, 0).multiplyScalar(k);
-    const { face } = mesh.makeCircleEdge(centre, 0.5 * k, new Vector3(0, 0, 1));
+    const center = new Vector3(1, 1, 0).multiplyScalar(k);
+    const { face } = mesh.makeCircleEdge(center, 0.5 * k, new Vector3(0, 0, 1));
     if (radius !== undefined) (face.outerLoop!.curve as ArcCurve).radius = radius * k;
-    const ray = new Ray(centre.clone().add(new Vector3(aim * (radius ?? 1) * k, 0, k)), new Vector3(0, 0, -1));
+    const ray = new Ray(center.clone().add(new Vector3(aim * (radius ?? 1) * k, 0, k)), new Vector3(0, 0, -1));
     return { face, vertices: mesh.getFaceVertices(face), ray };
 }
 

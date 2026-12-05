@@ -77,28 +77,28 @@ function at(axis: Axis, [r, z]: RZ): Vector3 {
 
 /**
  * A profile in `(r, z)`: each step goes to `to`, straight or (with
- * `centre`) along the circle about it, counter-clockwise in `(r, z)` when
+ * `center`) along the circle about it, counter-clockwise in `(r, z)` when
  * `ccw`; with `ellipse` (`[a, b]`, semi-axes along `r` and `z`) along that
- * ellipse about `centre`.
+ * ellipse about `center`.
  */
-type Step = { to: RZ; centre?: RZ; ccw?: boolean; ellipse?: RZ };
+type Step = { to: RZ; center?: RZ; ccw?: boolean; ellipse?: RZ };
 
 function curveOf(axis: Axis, from: RZ, s: Step): ConicCurve | null {
-    if (!s.centre) return null;
+    if (!s.center) return null;
     const { e, d } = frame(axis);
-    const [cr, cz] = s.centre;
-    const centre = at(axis, s.centre);
+    const [cr, cz] = s.center;
+    const center = at(axis, s.center);
     const [a, b] = s.ellipse ?? [1, 1];
     const t0 = Math.atan2((from[1] - cz) / b, (from[0] - cr) / a);
     const t1 = Math.atan2((s.to[1] - cz) / b, (s.to[0] - cr) / a);
     let sweep = t1 - t0;
     if (s.ccw) { while (sweep <= 0) sweep += 2 * Math.PI; } else { while (sweep >= 0) sweep -= 2 * Math.PI; }
     if (s.ellipse) {
-        return { type: 'ellipse', center: centre, axisU: e.clone().multiplyScalar(a), axisV: d.clone().multiplyScalar(b), startAngle: t0, sweepAngle: sweep } satisfies EllipseCurve;
+        return { type: 'ellipse', center: center, axisU: e.clone().multiplyScalar(a), axisV: d.clone().multiplyScalar(b), startAngle: t0, sweepAngle: sweep } satisfies EllipseCurve;
     }
     const radius = Math.hypot(from[0] - cr, from[1] - cz);
     // `normal × refAxis = d`: angles run from `e` toward `d`.
-    return normalizeArcBasis({ type: 'arc', center: centre, normal: e.clone().cross(d), radius, startAngle: t0, sweepAngle: sweep, refAxis: e.clone() } satisfies ArcCurve);
+    return normalizeArcBasis({ type: 'arc', center: center, normal: e.clone().cross(d), radius, startAngle: t0, sweepAngle: sweep, refAxis: e.clone() } satisfies ArcCurve);
 }
 
 function chain(axis: Axis, start: RZ, steps: readonly Step[]): { points: Vector3[]; curves: (ConicCurve | null)[] } {
@@ -206,22 +206,22 @@ function soupPoints(soup: MeshGLSoup): Vector3[] {
 
 const R = 2;
 /** A half circle from pole to pole, one 180° arc. */
-const SPHERE: [RZ, Step[]] = [[0, R], [{ to: [0, -R], centre: [0, 0] }]];
+const SPHERE: [RZ, Step[]] = [[0, R], [{ to: [0, -R], center: [0, 0] }]];
 /** A quarter circle from the pole down to the rim, closed by a flat disc. */
-const DOME: [RZ, Step[]] = [[0, R], [{ to: [R, 0], centre: [0, 0] }, { to: [0, 0] }]];
+const DOME: [RZ, Step[]] = [[0, R], [{ to: [R, 0], center: [0, 0] }, { to: [0, 0] }]];
 /** A full circle off the axis as four quarter arcs (a closed profile face). */
 const TORUS: [RZ, Step[]] = [[4, 0], [
-    { to: [3, 1], centre: [3, 0], ccw: true },
-    { to: [2, 0], centre: [3, 0], ccw: true },
-    { to: [3, -1], centre: [3, 0], ccw: true },
-    { to: [4, 0], centre: [3, 0], ccw: true },
+    { to: [3, 1], center: [3, 0], ccw: true },
+    { to: [2, 0], center: [3, 0], ccw: true },
+    { to: [3, -1], center: [3, 0], ccw: true },
+    { to: [4, 0], center: [3, 0], ccw: true },
 ]];
 const TORUS_VOLUME = (sweep: number) => Math.PI * 1 * 1 * 3 * sweep; // Pappus
 /** A cylinder with a quarter round at its top edge, a flat disc at each end. */
 const MIXED: [RZ, Step[]] = [[0, 0], [
     { to: [2, 0] },
     { to: [2, 2] },
-    { to: [1, 3], centre: [1, 2], ccw: true },
+    { to: [1, 3], center: [1, 2], ccw: true },
     { to: [0, 3] },
 ]];
 const MIXED_VOLUME = 8 * Math.PI + Math.PI * (5 / 3 + Math.PI / 2);
@@ -329,7 +329,7 @@ describe('ADR-028 R4 slice 3 — arc profile edges revolve to exact patches', ()
 
     it('an ellipse profile: a spheroid, every sample on it', () => {
         // Half an ellipse, semi-axes 1.5 (r) and 2.5 (z), pole to pole.
-        const steps: Step[] = [{ to: [0, -2.5], centre: [0, 0], ellipse: [1.5, 2.5] }];
+        const steps: Step[] = [{ to: [0, -2.5], center: [0, 0], ellipse: [1.5, 2.5] }];
         const { mesh } = revolveOpen(AXIS, [0, 2.5], steps, 2 * Math.PI);
         expect(patches(mesh)).toHaveLength(8);
         expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
@@ -494,7 +494,7 @@ describe('ADR-028 R4 slice 3 — arc profile edges revolve to exact patches', ()
         t.points.pop();
         expect(revolveMeridianIsSimple(t.points, AXIS, true, t.curves)).toBe(true);
         // A circle about a center ON the axis crosses it.
-        const across = chain(AXIS, [1, 0], [{ to: [-1, 0], centre: [0, 0], ccw: true }, { to: [1, 0] }]);
+        const across = chain(AXIS, [1, 0], [{ to: [-1, 0], center: [0, 0], ccw: true }, { to: [1, 0] }]);
         expect(profileArcMeetsAxis(across.points, across.curves, AXIS)).toBe(true);
         expect(profileArcMeetsAxis(sp.points, sp.curves, AXIS)).toBe(false);
     });

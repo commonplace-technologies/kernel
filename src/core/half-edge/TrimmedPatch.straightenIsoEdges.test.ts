@@ -7,7 +7,7 @@
  * is left as it is.
  */
 import { describe, it, expect } from 'vitest';
-import { onNeighbourLine, straightenIsoEdges } from './IsoEdgeStraighten';
+import { onNeighborLine, straightenIsoEdges } from './IsoEdgeStraighten';
 import type { UvPoint } from '../math/RuledStripTrim';
 
 describe('straightenIsoEdges', () => {
@@ -67,7 +67,7 @@ describe('straightenIsoEdges', () => {
     });
 });
 
-describe('onNeighbourLine', () => {
+describe('onNeighborLine', () => {
     const third = [0, 1 / 9, 2 / 9, 1 / 3, 4 / 9, 5 / 9, 2 / 3, 7 / 9, 8 / 9, 1];
     const lines = Array.from({ length: 25 }, (_, i) => i / 24);
 
@@ -76,7 +76,7 @@ describe('onNeighbourLine', () => {
     // read back here 1.1e-6 below the line, after it. The ring doubled back.
     it('puts a point a hair off a line its neighbor is on, on the line', () => {
         const uv: UvPoint[] = [[1, 0.327263637], [1, 1 / 3], [1, 0.333332228], [1, 0.34], [0.9, 0.34], [0.9, 0.3]];
-        const out = onNeighbourLine(uv, lines, third);
+        const out = onNeighborLine(uv, lines, third);
         expect(out[2]).toEqual([1, 1 / 3]);
         expect(out[0]).toEqual([1, 0.327263637]);
     });
@@ -86,13 +86,13 @@ describe('onNeighbourLine', () => {
     // folded; a point whose neighbors are off the line stays.
     it('leaves a point near a line when no neighbor is on it', () => {
         const uv: UvPoint[] = [[0.5, 0.333331], [0.51, 0.333335], [0.52, 0.33334], [0.52, 0.5], [0.5, 0.5]];
-        const out = onNeighbourLine(uv.map((p) => [p[0], p[1]] as UvPoint), lines, third);
+        const out = onNeighborLine(uv.map((p) => [p[0], p[1]] as UvPoint), lines, third);
         expect(out).toEqual(uv);
     });
 
     it('leaves a point off a line by more than a ten-thousandth of the finest cell', () => {
         const uv: UvPoint[] = [[1, 0.3], [1, 1 / 3], [1, 0.33331], [0.9, 0.34]];
-        const out = onNeighbourLine(uv, lines, third);
+        const out = onNeighborLine(uv, lines, third);
         expect(out[2]).toEqual([1, 0.33331]);
     });
 });

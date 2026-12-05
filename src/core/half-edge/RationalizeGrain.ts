@@ -32,7 +32,7 @@
  * pairing does not close, the energy is frustrated, and the problem is
  * a genuine max-cut; QPBO then labels most faces, the rest are
  * enumerated when small and annealed otherwise, against QPBO's bound.
- * See `src/core/math/BinaryLabelling.ts`.
+ * See `src/core/math/BinaryLabeling.ts`.
  *
  * @see ADR-004
  */
@@ -42,12 +42,12 @@ import { flipFaceGrain } from './FlipFaceGrain';
 import { facesAroundEdge } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import {
-    solveBinaryLabelling,
-    analyseSubmodularity,
+    solveBinaryLabeling,
+    analyzeSubmodularity,
     type BinaryEnergy,
-    type BinaryLabellingResult,
+    type BinaryLabelingResult,
     type SubmodularityReport,
-} from '../math/BinaryLabelling';
+} from '../math/BinaryLabeling';
 
 /**
  * The geometry the labeling reads: per face its two candidate rulings
@@ -91,9 +91,9 @@ export interface RationalizeGrainResult {
      */
     readonly lowerBound: number;
     readonly optimal: boolean;
-    readonly method: BinaryLabellingResult['method'];
+    readonly method: BinaryLabelingResult['method'];
     /** Faces the roof dual left for the fallback. */
-    readonly unlabelledCount: number;
+    readonly unlabeledCount: number;
 }
 
 /**
@@ -308,12 +308,12 @@ function misalignment(energy: BinaryEnergy, labels: Uint8Array): number {
 
 /**
  * How tractable a mesh's grain labeling is: see
- * {@link analyseSubmodularity}. Zero frustrated cycles ⇔ one min cut
+ * {@link analyzeSubmodularity}. Zero frustrated cycles ⇔ one min cut
  * is exact.
  * @internal
  */
 export function grainTractability(frames: GrainFrames): SubmodularityReport {
-    return analyseSubmodularity(grainEnergyFromFrames(frames));
+    return analyzeSubmodularity(grainEnergyFromFrames(frames));
 }
 
 /**
@@ -326,7 +326,7 @@ export function grainTractability(frames: GrainFrames): SubmodularityReport {
 export function rationalizeGrain(mesh: HalfEdgeMesh, options?: RationalizeGrainOptions): RationalizeGrainResult {
     const { faces, frames } = grainFramesFromMesh(mesh, options?.pinnedFaceIds);
     const energy = grainEnergyFromFrames(frames);
-    const result = solveBinaryLabelling(energy);
+    const result = solveBinaryLabeling(energy);
     const before = misalignment(energy, new Uint8Array(faces.length));
     const pinnedFaceIds = new Set<string>();
     const flippedFaceIds = new Set<string>();
@@ -345,6 +345,6 @@ export function rationalizeGrain(mesh: HalfEdgeMesh, options?: RationalizeGrainO
         lowerBound: result.lowerBound,
         optimal: result.optimal,
         method: result.method,
-        unlabelledCount: result.unlabelledCount,
+        unlabeledCount: result.unlabeledCount,
     };
 }

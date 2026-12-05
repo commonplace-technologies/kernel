@@ -113,7 +113,7 @@ describe('MeshGLConverter — a sliver does not decide a planar ring\'s winding'
                 expect(areaWeightedAgreement(tris, positions, newell(ring))).toBeGreaterThan(0);
             });
 
-            it('runs its boundary in the ring\'s own direction, so a neighbour\'s reversed edge cancels it', () => {
+            it('runs its boundary in the ring\'s own direction, so a neighbor\'s reversed edge cancels it', () => {
                 const expected = new Set(indices.map((i) => `${i}>${(i + 1) % ring.length}`));
                 expect(boundaryEdges(tris)).toEqual(expected);
             });

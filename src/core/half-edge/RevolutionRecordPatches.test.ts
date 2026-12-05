@@ -79,15 +79,15 @@ function rzOf(axis: Axis, p: Vector3): { r: number; z: number } {
     return { r: q.addScaledVector(d, -z).length(), z };
 }
 
-/** The circle arc in the profile plane from `from` to `to` about `centre` (`ccw` in `(r, z)`). */
-function arc(axis: Axis, from: RZ, to: RZ, centre: RZ, ccw = false): ArcCurve {
+/** The circle arc in the profile plane from `from` to `to` about `center` (`ccw` in `(r, z)`). */
+function arc(axis: Axis, from: RZ, to: RZ, center: RZ, ccw = false): ArcCurve {
     const { e, d } = frame(axis);
-    const t0 = Math.atan2(from[1] - centre[1], from[0] - centre[0]);
-    const t1 = Math.atan2(to[1] - centre[1], to[0] - centre[0]);
+    const t0 = Math.atan2(from[1] - center[1], from[0] - center[0]);
+    const t1 = Math.atan2(to[1] - center[1], to[0] - center[0]);
     let sweep = t1 - t0;
     if (ccw) { while (sweep <= 0) sweep += 2 * Math.PI; } else { while (sweep >= 0) sweep -= 2 * Math.PI; }
-    const radius = Math.hypot(from[0] - centre[0], from[1] - centre[1]);
-    return normalizeArcBasis({ type: 'arc', center: at(axis, centre), normal: e.clone().cross(d), radius, startAngle: t0, sweepAngle: sweep, refAxis: e.clone() });
+    const radius = Math.hypot(from[0] - center[0], from[1] - center[1]);
+    return normalizeArcBasis({ type: 'arc', center: at(axis, center), normal: e.clone().cross(d), radius, startAngle: t0, sweepAngle: sweep, refAxis: e.clone() });
 }
 function cubic(axis: Axis, c: readonly RZ[]): BezierCurve {
     return { type: 'bezier-cubic', controls: [at(axis, c[0]), at(axis, c[1]), at(axis, c[2]), at(axis, c[3])] };
@@ -123,13 +123,13 @@ function revolveFace(axis: Axis, corners: RZ[], arcs: (RZ | null)[], sweep: numb
     for (let i = 1; i < pts.length; i++) prev = mesh.makeEdgeVertex(prev, pts[i].clone()).vertex;
     const face = mesh.makeFaceEdge(prev, v0).face!;
     for (let k = 0; k < corners.length; k++) {
-        const centre = arcs[k];
-        if (!centre) continue;
+        const center = arcs[k];
+        if (!center) continue;
         const a = pts[k], b = pts[(k + 1) % pts.length];
         const h = mesh.getFaceHalfEdges(face, 'outer').find((x) =>
             (x.twin!.vertex.position.distanceTo(a) < 1e-9 && x.vertex.position.distanceTo(b) < 1e-9)
             || (x.twin!.vertex.position.distanceTo(b) < 1e-9 && x.vertex.position.distanceTo(a) < 1e-9))!;
-        h.curve = arc(axis, corners[k], corners[(k + 1) % corners.length], centre, true);
+        h.curve = arc(axis, corners[k], corners[(k + 1) % corners.length], center, true);
         h.twin!.curve = h.curve;
     }
     const cmds = new MeshHistory();

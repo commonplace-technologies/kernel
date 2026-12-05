@@ -93,7 +93,7 @@ import {
 } from '../math/RuledRuledIntersection';
 import { followRuledIntersectionNode, ruledIntersectionChart } from '../math/RuledIntersectionChart';
 import { flatPlane, planTrimmedRailSweep, type Plane } from './TrimmedRailSweepPlan';
-import { capLoopsStayInNeighbour } from './TrimmedRailNeighbourLoops';
+import { capLoopsStayInNeighbor } from './TrimmedRailNeighborLoops';
 import { ringNext } from './VertexRing';
 import { newFace } from './KernelJournal';
 import { sliceRowEdge } from './RowEdge';
@@ -371,7 +371,7 @@ function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
             if (across && patches.has(across)) {
                 if (h.curve.type !== 'line' && !isSurfaceTrim(h.curve)) return null;
             } else if (h.curve.type !== 'arc' && h.curve.type !== 'line' && h.curve.type !== 'ellipse'
-                && !trackNeighbour(h, face) && !tubeCutter(h, face) && !(!across && face.surface.kind === 'trimmed-rail'
+                && !trackNeighbor(h, face) && !tubeCutter(h, face) && !(!across && face.surface.kind === 'trimmed-rail'
                     && railRowOf(mesh, h, face.surface.rails) !== null)) { // (a free edge on a rail)
                 // (An ellipse is a plane's section of the wall, ADR-106 Q4:
                 // the op takes it when the face across is that plane.)
@@ -392,7 +392,7 @@ function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
  * EXTENDS that neighbor (decision, 2026-10-04): its surface stays,
  * and the shared edge becomes the curve it shares with the offset surface.
  */
-function trackNeighbour(h: HalfEdge, face: Face): Face | null {
+function trackNeighbor(h: HalfEdge, face: Face): Face | null {
     if (h.curve.type !== 'surface-intersection' || face.surface.kind !== 'trimmed-rail') return null;
     const nb = h.twin?.face;
     if (!nb || nb === face) return null;
@@ -511,12 +511,12 @@ function rigTrack(
         }
     }
     if (base_.length < 2) return null;
-    const neighbour = wide ?? curve.surfaces[1 - cap];
+    const neighbor = wide ?? curve.surfaces[1 - cap];
     // A point that only slides along the curve keeps its ruling on the neighbor.
     const end = base_[base_.length - 1];
     if (!from.planes.length && !from.held) from.held = { s: base_[0].s, u: base_[0].u, by: fromOnSeam ? 'u' : base_[0].by };
     if (!to.planes.length && !to.held) to.held = { s: end.s, u: end.u, by: toOnSeam ? 'u' : end.by };
-    return { h, face, neighbour, from, to, base: base_, seam };
+    return { h, face, neighbor, from, to, base: base_, seam };
 }
 
 /** What an Offset of `face` by `distance` would be.
@@ -606,7 +606,7 @@ interface RigTrack {
     h: HalfEdge;
     /** The neighbor, and its surface by value. */
     face: Face;
-    neighbour: RailPairValue;
+    neighbor: RailPairValue;
     /** The rig vertices at the half-edge's origin and destination. */
     from: RigVertex;
     to: RigVertex;
@@ -658,7 +658,7 @@ interface RigLoop {
 interface Rig {
     /** The flat faces whose boundary slides with the cap, and the way
      * each faced before it moved. */
-    neighbours: Array<{ face: Face; normal: Vector3 }>;
+    neighbors: Array<{ face: Face; normal: Vector3 }>;
     face: Face;
     base: RailPairValue;
     scale: number;
@@ -906,12 +906,12 @@ function applyRig(rig: Rig, distance: number): boolean {
     // (where two cuts meet, or a cut meets a cap): its node on that cut is
     // where the planes put it, read on the plane's flat rails.
     for (const tr of rig.tracks) {
-        if (tr.neighbour.railA.type !== 'segment' || tr.neighbour.railB.type !== 'segment') continue;
+        if (tr.neighbor.railA.type !== 'segment' || tr.neighbor.railB.type !== 'segment') continue;
         for (const rv of [tr.from, tr.to]) {
             const list = onTrack.get(rv) ?? [];
             if (list.some((x) => x.face === tr.face)) continue;
             const at = solved.get(rv)!.p, uw = uwOf.get(rv)!;
-            const q = projectToRailPair(tr.neighbour, at);
+            const q = projectToRailPair(tr.neighbor, at);
             if (q.dist > 100 * tol) return false;
             onTrack.set(rv, [...list, { face: tr.face, node: { u: uw.u, v: uw.w, s: q.u, t: q.v, point: at } }]);
         }
@@ -919,7 +919,7 @@ function applyRig(rig: Rig, distance: number): boolean {
     // ADR-106 Phase 5 — each shared curve, solved again node by node.
     const charts: Array<{ track: RigTrack; nodes: RuledIntersectionNode[]; hold: RuledIntersectionHold[] }> = [];
     for (const tr of rig.tracks) {
-        const chart = trackChart(tr, pairOf(tr.neighbour), onTrack);
+        const chart = trackChart(tr, pairOf(tr.neighbor), onTrack);
         if (!chart) return false;
         charts.push({ track: tr, ...chart });
     }
@@ -1052,7 +1052,7 @@ function applyRig(rig: Rig, distance: number): boolean {
         const old = track.h.curve;
         const curve: SurfaceIntersectionCurve = {
             type: 'surface-intersection',
-            surfaces: [rails, track.neighbour],
+            surfaces: [rails, track.neighbor],
             nodes: nodes.map((n) => {
                 const v = fromWide(n.v);
                 return [n.u, restrictedNow ? (v - vLo) / (vHi - vLo) : v, n.s, n.t] as [number, number, number, number];
@@ -1205,7 +1205,7 @@ function offsetCap(
     const kindOf = (h: HalfEdge): EdgeKind =>
         h.twin?.face === face ? 'seam'
             : h.twin?.face && hosted.patches.has(h.twin.face) ? 'carried'
-                : trackNeighbour(h, face) ? 'track'
+                : trackNeighbor(h, face) ? 'track'
                     : tubeCutter(h, face) ? 'tube'
                         : flat(h.twin?.face) ? 'slide' : 'wall';
     /** The neighbor's surface across a `track` edge, as the edge holds it. */
@@ -1245,7 +1245,7 @@ function offsetCap(
     /** Vertices on a track that end the face's own seam ruling. */
     const seamEnds = new Set<Vertex>();
     const rig: Rig = {
-        face, base: rails, scale, vertices: [], loops: [], neighbours: [],
+        face, base: rails, scale, vertices: [], loops: [], neighbors: [],
         hosted: { trims: [], rings: [], loops: [] },
         tracks: [],
         cutterWalls: [],
@@ -1278,7 +1278,7 @@ function offsetCap(
         let surfaceFace2: Face | null = null;
         for (const e of [arriving, leaving]) {
             if (e.kind !== 'track') continue;
-            const nb = trackNeighbour(e.h, face)!;
+            const nb = trackNeighbor(e.h, face)!;
             // A plane across a plane cut (ADR-106 Q4) holds the vertex as
             // any flat face does (its plane is read with the others below).
             if (nb.surface.kind !== 'trimmed-rail') continue;
@@ -1566,7 +1566,7 @@ function offsetCap(
         for (let k = 0; k < row.length; k++) {
             if (row[k].kind !== 'track') continue;
             const o = destOf[li][(k - 1 + row.length) % row.length], t = destOf[li][k];
-            const track = rigTrack(row[k].h, rails, trackNeighbour(row[k].h, face)!,
+            const track = rigTrack(row[k].h, rails, trackNeighbor(row[k].h, face)!,
                 rigVertex.get(o)!, rigVertex.get(t)!, seamEnds.has(o), seamEnds.has(t));
             if (!track) {
                 mesh.fromJSON(before);
@@ -1646,7 +1646,7 @@ function offsetCap(
             arc.flip = !selfLoopArcForward(g);
         }
     }
-    for (const [f, plane] of planeOf) if (plane) rig.neighbours.push({ face: f, normal: plane.normal.clone() });
+    for (const [f, plane] of planeOf) if (plane) rig.neighbors.push({ face: f, normal: plane.normal.clone() });
     rigOf.set(face, rig);
     if (!applyRig(rig, distance)) {
         mesh.fromJSON(before);
@@ -1684,10 +1684,10 @@ function rigIsSound(mesh: HalfEdgeMesh, cap: Face): boolean {
     // ADR-106 Phase 5 — each curved neighbor and shared curve still valid (rule 37).
     for (const tr of rig.tracks) if (validateTrimmedRailFaces(mesh, tr.face).length > 0) return false;
     if (rig.tracks.length > 0 && checkSurfaceIntersectionEdges(mesh).length > 0) return false;
-    for (const nb of rig.neighbours) {
+    for (const nb of rig.neighbors) {
         if (!mesh.faces.has(nb.face.id)) continue;
         const now = flatPlane(mesh, nb.face);
-        if (!now || now.normal.dot(nb.normal) < 0.5 || !capLoopsStayInNeighbour(mesh, cap, nb.face, now.normal)) return false;
+        if (!now || now.normal.dot(nb.normal) < 0.5 || !capLoopsStayInNeighbor(mesh, cap, nb.face, now.normal)) return false;
     }
     return true;
 }

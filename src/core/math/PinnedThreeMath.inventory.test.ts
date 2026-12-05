@@ -36,8 +36,8 @@ const CHANGED = new Set([
 const ALLOWED = new Map<string, [number, string]>([
     ['core/math/DevelopableChain.ts > determinant', [1, 'a Matrix3']],
     ['core/math/DevelopableChain.ts > invert', [1, 'a Matrix3']],
-    ['core/math/RailPairRecognise.ts > determinant', [1, 'a Matrix3']],
-    ['core/math/RailPairRecognise.ts > invert', [1, 'a Matrix3']],
+    ['core/math/RailPairRecognize.ts > determinant', [1, 'a Matrix3']],
+    ['core/math/RailPairRecognize.ts > invert', [1, 'a Matrix3']],
     ['core/half-edge/ToleranceTighten.ts > determinant', [2, 'a Matrix3']],
     ['core/half-edge/ToleranceTighten.ts > invert', [2, 'a Matrix3']],
     ['core/half-edge/RevolutionReconcile.ts > determinant', [2, 'a Matrix3']],

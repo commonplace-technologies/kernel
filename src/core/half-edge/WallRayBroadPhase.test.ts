@@ -95,13 +95,13 @@ describe('Wall-ray broad phase', () => {
             const bounds = new Box3();
             for (const v of mesh.vertices.values()) bounds.expandByPoint(v.position);
             const size = bounds.getSize(new Vector3()).length();
-            const centre = bounds.getCenter(new Vector3());
+            const center = bounds.getCenter(new Vector3());
             let hits = 0;
             for (let i = 0; i < 150; i++) {
-                const o = new Vector3(next() - 0.5, next() - 0.5, next() - 0.5).multiplyScalar(1.2 * size).add(centre);
+                const o = new Vector3(next() - 0.5, next() - 0.5, next() - 0.5).multiplyScalar(1.2 * size).add(center);
                 // Half the rays aimed through the middle, so most of them hit.
                 const d = i % 2 === 0
-                    ? centre.clone().add(new Vector3(next() - 0.5, next() - 0.5, next() - 0.5).multiplyScalar(0.3 * size)).sub(o)
+                    ? center.clone().add(new Vector3(next() - 0.5, next() - 0.5, next() - 0.5).multiplyScalar(0.3 * size)).sub(o)
                     : new Vector3(next() - 0.5, next() - 0.5, next() - 0.5);
                 if (!(d.lengthSq() > 0)) continue;
                 const ray = new Ray(o, d.normalize());

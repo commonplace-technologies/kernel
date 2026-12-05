@@ -527,50 +527,50 @@ function geometryAt(reading: SolidEdgeReading, r: number): SolidFilletPlan {
     const toAxis = r / Math.sin(alpha / 2);
     const bisector = into1.clone().add(into2).normalize();
     const tangents = [] as unknown as [[Vector3, Vector3], [Vector3, Vector3]];
-    const centres = [] as unknown as [Vector3, Vector3];
+    const centers = [] as unknown as [Vector3, Vector3];
     const arcs = [] as unknown as [EndCurve, EndCurve];
     for (const end of reading.ends) {
         const c = end.corner.position;
-        const centre0 = c.clone().addScaledVector(bisector, toAxis);
+        const center0 = c.clone().addScaledVector(bisector, toAxis);
         if (end.square) {
             const p1 = c.clone().addScaledVector(into1, setback);
             const p2 = c.clone().addScaledVector(into2, setback);
             tangents.push([p1, p2]);
-            centres.push(centre0);
-            arcs.push(sectionArc(centre0, dir, r, p1, p2));
+            centers.push(center0);
+            arcs.push(sectionArc(center0, dir, r, p1, p2));
             continue;
         }
-        // The end plane cuts the axis at `centre` and each tangent line at
+        // The end plane cuts the axis at `center` and each tangent line at
         // the side edge; the cylinder's section there is the ellipse
-        // `centre + r·cos θ·U' + r·sin θ·V'`, with `U'`, `V'` the section's
+        // `center + r·cos θ·U' + r·sin θ·V'`, with `U'`, `V'` the section's
         // radial directions slid along the axis onto the plane.
         const n = end.normal;
         const nd = n.dot(dir);
         const onPlane = (p: Vector3) => p.clone().addScaledVector(dir, -n.dot(p.clone().sub(c)) / nd);
-        const centre = onPlane(centre0);
+        const center = onPlane(center0);
         const p1 = onPlane(c.clone().addScaledVector(into1, setback));
         const p2 = onPlane(c.clone().addScaledVector(into2, setback));
-        const u1 = c.clone().addScaledVector(into1, setback).sub(centre0).divideScalar(r);
-        const u2 = c.clone().addScaledVector(into2, setback).sub(centre0).divideScalar(r);
+        const u1 = c.clone().addScaledVector(into1, setback).sub(center0).divideScalar(r);
+        const u2 = c.clone().addScaledVector(into2, setback).sub(center0).divideScalar(r);
         const w = dir.clone().cross(u1);
         const sweep = Math.atan2(w.dot(u2), u1.dot(u2));
         const slide = (v: Vector3) => v.clone().addScaledVector(dir, -n.dot(v) / nd).multiplyScalar(r);
         tangents.push([p1, p2]);
-        centres.push(centre);
-        arcs.push({ type: 'ellipse', center: centre, axisU: slide(u1), axisV: slide(w), startAngle: 0, sweepAngle: sweep });
+        centers.push(center);
+        arcs.push({ type: 'ellipse', center: center, axisU: slide(u1), axisV: slide(w), startAngle: 0, sweepAngle: sweep });
     }
-    return { ok: true, reading, radius: r, tangents, centers: centres, arcs };
+    return { ok: true, reading, radius: r, tangents, centers: centers, arcs };
 }
 
-/** The short arc about `centre` (normal `axis`) from `from` to `to`. */
-function sectionArc(centre: Vector3, axis: Vector3, r: number, from: Vector3, to: Vector3): ArcCurve {
-    const refAxis = from.clone().sub(centre).normalize();
+/** The short arc about `center` (normal `axis`) from `from` to `to`. */
+function sectionArc(center: Vector3, axis: Vector3, r: number, from: Vector3, to: Vector3): ArcCurve {
+    const refAxis = from.clone().sub(center).normalize();
     const binormal = axis.clone().cross(refAxis);
-    const t = to.clone().sub(centre);
+    const t = to.clone().sub(center);
     const sweep = Math.atan2(t.dot(binormal), t.dot(refAxis));
     return normalizeArcBasis({
         type: 'arc',
-        center: centre.clone(),
+        center: center.clone(),
         normal: axis.clone(),
         radius: r,
         startAngle: 0,

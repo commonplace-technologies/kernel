@@ -357,10 +357,10 @@ describe.each(PLACES)('cutting a sheet along the curve it shares with another â€
         // by the circle.
         const island = piecesOf(r, floor).find((f) => f !== floor)!;
         expect(computeFaceSurfaceArea(mesh, island) / (k * k)).toBeCloseTo(Math.PI, 2);
-        const centre = P(0.3, 0.2, 0);
+        const center = P(0.3, 0.2, 0);
         for (const h of edgesOf(r, floor)) {
             for (const p of tessellateHalfEdge(h, 1e-4 * k, mesh)) {
-                expect(Math.abs(p.distanceTo(centre) - k)).toBeLessThan(1e-9 * (k + centre.length()));
+                expect(Math.abs(p.distanceTo(center) - k)).toBeLessThan(1e-9 * (k + center.length()));
             }
         }
     });

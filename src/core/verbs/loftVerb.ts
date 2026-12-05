@@ -163,9 +163,9 @@ export function loftStep(
  * beside it paired half a turn round, every side a bow tie).
  */
 function alongsideAnchor(anchor: Vector3, from: readonly Vertex[], to: readonly Vertex[]): Vector3 {
-    const centre = (vs: readonly Vertex[]): Vector3 =>
+    const center = (vs: readonly Vertex[]): Vector3 =>
         vs.reduce((c, v) => c.add(v.position), anchor.clone().set(0, 0, 0)).divideScalar(Math.max(vs.length, 1));
-    return anchor.clone().sub(centre(from)).add(centre(to));
+    return anchor.clone().sub(center(from)).add(center(to));
 }
 
 /** The pairwise loft: `loftFaceToProfile` (or `loftAlongRails`) with the Phase L2 resampling. */

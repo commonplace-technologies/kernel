@@ -21,7 +21,7 @@ import { subRegionOffset } from './SubRegionExtrude';
 import { halfEdgeToMeshGL } from './MeshGLConverter';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { FRAMES } from './ConcavePrismFixtures.testutil';
-import { TUNNELLED_BOX, buildWindowedBox, counts, inFrame, tunnelledVolume } from './InscribedThroughCut.testutil';
+import { TUNNELED_BOX, buildWindowedBox, counts, inFrame, tunneledVolume } from './InscribedThroughCut.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
 import { isDetachedWire } from './VertexRing';
@@ -96,12 +96,12 @@ function fillArea(mesh: HalfEdgeMesh, face: Face): number {
 describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth', () => {
     for (const frame of FRAMES) {
         const tol = 1e-6 * frame.scale;
-        const tunnelledBox = () => {
+        const tunneledBox = () => {
             const mesh = new HalfEdgeMesh();
             const { cap, inner } = buildWindowedBox(mesh, frame);
             const result = subRegionOffset(mesh, cap, inner, -1.5 * frame.scale);
             expect(result.path).toBe('through-cut');
-            expect(counts(mesh)).toBe(TUNNELLED_BOX);
+            expect(counts(mesh)).toBe(TUNNELED_BOX);
             return mesh;
         };
         const vertexAt = (mesh: HalfEdgeMesh, x: number, y: number) => {
@@ -111,7 +111,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
         };
         const capOf = (mesh: HalfEdgeMesh) =>
             [...mesh.faces.values()].find((f) => f.innerLoops.length >= 2)!;
-        const volume = tunnelledVolume(frame);
+        const volume = tunneledVolume(frame);
 
         describe(frame.name, () => {
             for (const arrangement of [false, true]) {
@@ -121,7 +121,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
 
                 it(`corner to opposite corner: two holes sharing the line; the solid, its soup and its fill unchanged (${route})`, () => {
                     for (const [a, b] of [[0, 2], [1, 3], [2, 0]]) {
-                        const mesh = tunnelledBox();
+                        const mesh = tunneledBox();
                         const soupBefore = soup(mesh);
                         draw(mesh, vertexAt(mesh, ...WINDOW[a]), vertexAt(mesh, ...WINDOW[b]));
                         const label = `corners ${a} → ${b}`;
@@ -152,21 +152,21 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
                 });
 
                 it(`erasing the line gives the mouth back (${route})`, () => {
-                    const mesh = tunnelledBox();
+                    const mesh = tunneledBox();
                     const a = vertexAt(mesh, ...WINDOW[0]);
                     const c = vertexAt(mesh, ...WINDOW[2]);
                     draw(mesh, a, c);
                     for (const side of [0, 1]) {
                         const he = mesh.findHalfEdge(a, c)!;
                         erase(mesh, new Set([side ? he.twin!.id : he.id]));
-                        expect(counts(mesh)).toBe(TUNNELLED_BOX);
+                        expect(counts(mesh)).toBe(TUNNELED_BOX);
                         expect(validateMesh(mesh, '+1', STRICT)).toEqual([]);
                         if (side === 0) draw(mesh, a, c);
                     }
                 });
 
                 it(`both diagonals: four holes meeting at the crossing (${route})`, () => {
-                    const mesh = tunnelledBox();
+                    const mesh = tunneledBox();
                     draw(mesh, vertexAt(mesh, ...WINDOW[0]), vertexAt(mesh, ...WINDOW[2]));
                     draw(mesh, vertexAt(mesh, ...WINDOW[1]), vertexAt(mesh, ...WINDOW[3]));
                     expect(counts(mesh)).toBe('V17 E28 F10 H5 C1 G4');
@@ -177,7 +177,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
 
                 it(`from the middle of the mouth's rim to a corner (${route})`, () => {
                     for (const corner of [0, 3]) {
-                        const mesh = tunnelledBox();
+                        const mesh = tunneledBox();
                         mesh.splitEdgesBySegment(inFrame(frame, 1.7, 0.5, 1), inFrame(frame, 1.9, 0.5, 1));
                         draw(mesh, vertexAt(mesh, 1.8, 0.5), vertexAt(mesh, ...WINDOW[corner]));
                         expect(counts(mesh), `to corner ${corner}`).toBe('V17 E26 F10 H3 C1 G2');
@@ -186,7 +186,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
                 });
 
                 it(`from the cap, over the mouth's rim and across the hole to a corner (${route})`, () => {
-                    const mesh = tunnelledBox();
+                    const mesh = tunneledBox();
                     const from = mesh.addVertex(inFrame(frame, 2.4, 0.5, 1));
                     // Crosses the rim x = 1.8 at (1.8, 0.4): a line on the cap
                     // to the rim, then a line across the hole.
@@ -204,7 +204,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
                     // face before any line across the mouth is drawn).
                     for (const order of arrangement ? ['across first', 'join first'] : ['across first']) {
                         for (const target of [0, 1]) {
-                            const mesh = tunnelledBox();
+                            const mesh = tunneledBox();
                             const across = () => draw(mesh, vertexAt(mesh, ...WINDOW[0]), vertexAt(mesh, ...WINDOW[2]));
                             const join = () => draw(mesh, vertexAt(mesh, 0, 0), vertexAt(mesh, ...WINDOW[target]));
                             if (order === 'across first') { across(); join(); } else { join(); across(); }
@@ -220,7 +220,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
 
                 it(`from an end of the line across the mouth onto the cap, and from the other corners (${route})`, () => {
                     for (const [corner, tx, ty] of [[0, 0.8, 0.1], [2, 2.4, 0.9], [1, 2.4, 0.1], [3, 0.8, 0.9]] as const) {
-                        const mesh = tunnelledBox();
+                        const mesh = tunneledBox();
                         draw(mesh, vertexAt(mesh, ...WINDOW[0]), vertexAt(mesh, ...WINDOW[2]));
                         draw(mesh, vertexAt(mesh, ...WINDOW[corner]), mesh.addVertex(inFrame(frame, tx, ty, 1)));
                         const label = `from corner ${corner}`;
@@ -232,7 +232,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
                 it(`a line from an end of the line across the mouth down through the tunnel is a detached wire (${route})`, () => {
                     // ADR-108 §8, re-tested after ADR-109 (was refused): the
                     // line runs through the tunnel's empty space, in no face.
-                    const mesh = tunnelledBox();
+                    const mesh = tunneledBox();
                     draw(mesh, vertexAt(mesh, ...WINDOW[0]), vertexAt(mesh, ...WINDOW[2]));
                     const loopsBefore = faceLoopIds(mesh);
                     const bottom = mesh.findVertexAt(inFrame(frame, ...WINDOW[2], 0), tol)!;
@@ -263,7 +263,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
                         ['down into the tunnel', 1.5, 0.5, 0.5],
                     ];
                     for (const [label, x, y, z] of targets) {
-                        const mesh = tunnelledBox();
+                        const mesh = tunneledBox();
                         draw(mesh, vertexAt(mesh, ...WINDOW[0]), vertexAt(mesh, ...WINDOW[2]));
                         const loopsBefore = faceLoopIds(mesh);
                         const tip = mesh.addVertex(inFrame(frame, x, y, z));
@@ -289,7 +289,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
                         ['to its end, on the cap', [0.9, 0.4], [1.0, 0.5], [1.0, 0.5], 'V18 E27 F10 H3 C1 G2'],
                     ];
                     for (const [label, p, q, t, after] of cases) {
-                        const mesh = tunnelledBox();
+                        const mesh = tunneledBox();
                         draw(mesh, vertexAt(mesh, ...WINDOW[0]), vertexAt(mesh, ...WINDOW[2]));
                         draw(mesh, mesh.addVertex(inFrame(frame, ...p, 1)), mesh.addVertex(inFrame(frame, ...q, 1)));
                         const loopsBefore = faceLoopIds(mesh);
@@ -310,7 +310,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
                 it(`a line from an end of the line across the mouth to a line drawn from the mouth's rim is still refused (${route})`, () => {
                     // It would close a loop in the opening with the rim, which
                     // the corner it starts at cannot be told apart for.
-                    const mesh = tunnelledBox();
+                    const mesh = tunneledBox();
                     draw(mesh, vertexAt(mesh, ...WINDOW[0]), vertexAt(mesh, ...WINDOW[2]));
                     const tip = mesh.addVertex(inFrame(frame, 1.6, 0.4, 1));
                     draw(mesh, vertexAt(mesh, ...WINDOW[1]), tip);
@@ -320,7 +320,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
                 });
 
                 it(`control: from the middle of the mouth's rim onto the cap is a line on the cap (${route})`, () => {
-                    const mesh = tunnelledBox();
+                    const mesh = tunneledBox();
                     mesh.splitEdgesBySegment(inFrame(frame, 1.7, 0.5, 1), inFrame(frame, 1.9, 0.5, 1));
                     draw(mesh, vertexAt(mesh, 1.8, 0.5), mesh.addVertex(inFrame(frame, 2.4, 0.5, 1)));
                     expect(counts(mesh)).toBe('V18 E26 F10 H2 C1 G1');
@@ -346,7 +346,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
             });
 
             it('control: a line from the cap\'s corner to a corner of the mouth runs on the cap', () => {
-                const mesh = tunnelledBox();
+                const mesh = tunneledBox();
                 sketchDrawSegment(mesh, vertexAt(mesh, 0, 0), vertexAt(mesh, ...WINDOW[0]));
                 expect(counts(mesh)).toBe('V16 E25 F10 H1 C1 G1');
                 expect(validateMesh(mesh, '+1', STRICT)).toEqual([]);

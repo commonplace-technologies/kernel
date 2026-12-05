@@ -101,13 +101,13 @@ describe('createVertexWeld against the string-keyed reference', () => {
         for (let c = 0; c < 400; c++) {
             // Centers on and beside cell boundaries, at small and large offsets.
             const scale = [1, 1e3, 1e-3][c % 3];
-            const centre = new Vector3(
+            const center = new Vector3(
                 (Math.floor(rand() * 20) + 0.5) * EPS * scale,
                 (Math.floor(rand() * 20) - 10.5) * EPS,
                 (rand() - 0.5) * 7,
             );
             for (let k = 0; k < 6; k++) {
-                points.push(centre.clone().add(new Vector3(
+                points.push(center.clone().add(new Vector3(
                     (rand() - 0.5) * 2.5 * EPS,
                     (rand() - 0.5) * 2.5 * EPS,
                     (rand() - 0.5) * 2.5 * EPS,

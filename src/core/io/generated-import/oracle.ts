@@ -41,7 +41,7 @@
  */
 
 import {
-    METRES_PER_UNIT,
+    METERS_PER_UNIT,
     type ImportFace,
     type ImportIR,
     type ImportShell,
@@ -99,7 +99,7 @@ export interface OracleOptions {
      */
     faceRelativeTolerance?: number;
     /** Plausible model diagonal, in meters. */
-    extentMetres?: [number, number];
+    extentMeters?: [number, number];
     /** Loops longer than this skip the O(n²) self-crossing test. */
     maxSimpleTestPoints?: number;
     /**
@@ -114,7 +114,7 @@ export interface OracleOptions {
 
 const DEFAULTS: Required<OracleOptions> = {
     relativeTolerance: APPROXIMATION_REL,
-    extentMetres: [IMPORT_MIN_EXTENT_METERS, 1e4],
+    extentMeters: [IMPORT_MIN_EXTENT_METERS, 1e4],
     maxSimpleTestPoints: 4000,
     maxBadFaceFraction: 0,
     absoluteTolerance: 0,
@@ -197,7 +197,7 @@ export function checkSchema(value: unknown): string[] {
     const ir = value as Partial<ImportIR> | null;
     if (!ir || typeof ir !== 'object') return ['IR is not an object'];
     if (ir.irVersion !== 1) errs.push(`irVersion must be 1, got ${String(ir.irVersion)}`);
-    if (!ir.units || !(ir.units.unit in METRES_PER_UNIT)) errs.push('units.unit missing or unknown');
+    if (!ir.units || !(ir.units.unit in METERS_PER_UNIT)) errs.push('units.unit missing or unknown');
     if (!ir.units || typeof ir.units.basis !== 'string' || !ir.units.basis) errs.push('units.basis must say why the unit is believed');
     if (typeof ir.format !== 'string') errs.push('format must be a string');
     if (!Array.isArray(ir.definitions)) errs.push('definitions must be an array');
@@ -450,11 +450,11 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
     }
 
     // Extent, in meters (ADR-102 D9).
-    const metres = diag * METRES_PER_UNIT[ir.units.unit as ImportLengthUnit];
-    const [minM, maxM] = opts.extentMetres;
+    const meters = diag * METERS_PER_UNIT[ir.units.unit as ImportLengthUnit];
+    const [minM, maxM] = opts.extentMeters;
     checks.push({
-        id: 'extent', status: metres >= minM && metres <= maxM ? 'pass' : 'fail', measured: metres,
-        detail: `bounding diagonal ${metres.toPrecision(4)} m in the stated unit (${ir.units.unit}, ${ir.units.basis})`,
+        id: 'extent', status: meters >= minM && meters <= maxM ? 'pass' : 'fail', measured: meters,
+        detail: `bounding diagonal ${meters.toPrecision(4)} m in the stated unit (${ir.units.unit}, ${ir.units.basis})`,
     });
 
     // Manifoldness per definition: reported, not judged.

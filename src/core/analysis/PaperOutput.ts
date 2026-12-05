@@ -12,15 +12,15 @@ import type { PageDrawing, PageFill, PageLine, PageText, PaperLayer } from './Pa
 import { PAPER_LAYOUT_SLACK } from '../math/tolerances/folding';
 
 /** SVG/PDF dash pattern and weight per layer (millimeters). */
-const STYLE: Record<PaperLayer, { width: number; dash: readonly number[]; grey: number }> = {
-    cut: { width: 0.25, dash: [], grey: 0 },
-    mountain: { width: 0.2, dash: [3, 1, 0.5, 1], grey: 0 },
-    valley: { width: 0.2, dash: [2, 1.4], grey: 0 },
-    flat: { width: 0.15, dash: [0.4, 1], grey: 0.55 },
-    fold: { width: 0.2, dash: [0.7, 1], grey: 0 },
-    score: { width: 0.15, dash: [0.4, 1], grey: 0.35 },
-    guide: { width: 0.15, dash: [1, 1], grey: 0.6 },
-    registration: { width: 0, dash: [], grey: 0 },
+const STYLE: Record<PaperLayer, { width: number; dash: readonly number[]; gray: number }> = {
+    cut: { width: 0.25, dash: [], gray: 0 },
+    mountain: { width: 0.2, dash: [3, 1, 0.5, 1], gray: 0 },
+    valley: { width: 0.2, dash: [2, 1.4], gray: 0 },
+    flat: { width: 0.15, dash: [0.4, 1], gray: 0.55 },
+    fold: { width: 0.2, dash: [0.7, 1], gray: 0 },
+    score: { width: 0.15, dash: [0.4, 1], gray: 0.35 },
+    guide: { width: 0.15, dash: [1, 1], gray: 0.6 },
+    registration: { width: 0, dash: [], gray: 0 },
 };
 
 /** Layer order in the file: guides under, cuts on top. */
@@ -47,7 +47,7 @@ function escapeXml(s: unknown): string {
  * writes only that form; a page built by hand may carry anything, and a
  * color is written into an attribute and a PDF operator.
  */
-function hexColour(c: unknown): string | null {
+function hexColor(c: unknown): string | null {
     return typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c) ? c : null;
 }
 
@@ -72,11 +72,11 @@ export function pageSVG(page: PageDrawing, options: { hit?: boolean } = {}): str
     if (clip) {
         body.push(`<defs><clipPath id="${clipId}"><rect x="${f(clip.x)}" y="${Y(clip.y + clip.height)}" width="${f(clip.width)}" height="${f(clip.height)}"/></clipPath></defs>`);
     }
-    const fills = page.fills.filter((fl) => hexColour(fl.color) !== null);
+    const fills = page.fills.filter((fl) => hexColor(fl.color) !== null);
     if (fills.length) {
         // ADR-112 D8 — colors under every line: printed, never cut.
-        body.push(`<g id="layer-colour" inkscape:groupmode="layer" inkscape:label="Color" data-layer="colour" stroke="none" fill-rule="evenodd"${clipAttr}>` +
-            fills.map((fl) => `<path d="${fillPath(fl, Y)}" fill="${hexColour(fl.color)}" data-face="${escapeXml(fl.faceId)}"/>`).join('') + `</g>`);
+        body.push(`<g id="layer-color" inkscape:groupmode="layer" inkscape:label="Color" data-layer="color" stroke="none" fill-rule="evenodd"${clipAttr}>` +
+            fills.map((fl) => `<path d="${fillPath(fl, Y)}" fill="${hexColor(fl.color)}" data-face="${escapeXml(fl.faceId)}"/>`).join('') + `</g>`);
     }
     for (const layer of LAYERS) {
         const lines = page.lines.filter((l) => l.layer === layer);
@@ -88,7 +88,7 @@ export function pageSVG(page: PageDrawing, options: { hit?: boolean } = {}): str
                 lines.map((l) => `<polygon points="${l.points.map((p) => `${f(p[0])},${Y(p[1])}`).join(' ')}"/>`).join('') + `</g>`);
             continue;
         }
-        const stroke = s.grey > 0 ? `rgb(${Math.round(s.grey * 255)},${Math.round(s.grey * 255)},${Math.round(s.grey * 255)})` : '#000';
+        const stroke = s.gray > 0 ? `rgb(${Math.round(s.gray * 255)},${Math.round(s.gray * 255)},${Math.round(s.gray * 255)})` : '#000';
         const dash = s.dash.length ? ` stroke-dasharray="${s.dash.map(f).join(',')}"` : '';
         body.push(`<g id="layer-${layer}" inkscape:groupmode="layer" inkscape:label="${LAYER_LABEL[layer]}" data-layer="${layer}" ` +
             `fill="none" stroke="${stroke}" stroke-width="${f(s.width)}" stroke-linecap="round" stroke-linejoin="round"${dash}${clipAttr}>` +
@@ -182,7 +182,7 @@ function pageStream(page: PageDrawing): string {
     const k = PT_PER_MM;
     const ops: string[] = [];
     const clip = page.clip;
-    const fills = page.fills.filter((fl) => hexColour(fl.color) !== null);
+    const fills = page.fills.filter((fl) => hexColor(fl.color) !== null);
     if (fills.length) {
         ops.push('q');
         if (clip) ops.push(`${f(clip.x * k)} ${f(clip.y * k)} ${f(clip.width * k)} ${f(clip.height * k)} re W n`);
@@ -205,7 +205,7 @@ function pageStream(page: PageDrawing): string {
         }
         ops.push('q');
         if (clip) ops.push(`${f(clip.x * k)} ${f(clip.y * k)} ${f(clip.width * k)} ${f(clip.height * k)} re W n`);
-        ops.push(`${f(s.grey)} G ${f(s.width * k)} w 1 J 1 j [${s.dash.map((d) => f(d * k)).join(' ')}] 0 d`);
+        ops.push(`${f(s.gray)} G ${f(s.width * k)} w 1 J 1 j [${s.dash.map((d) => f(d * k)).join(' ')}] 0 d`);
         for (const l of lines) {
             ops.push(l.points.map((p, i) => `${f(p[0] * k)} ${f(p[1] * k)} ${i === 0 ? 'm' : 'l'}`).join(' ') + ' S');
         }

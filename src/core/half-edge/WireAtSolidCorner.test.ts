@@ -31,7 +31,7 @@ import { loadKernel } from '../kernelLoad';
 import { loadRailSweep } from '../scene/railSweepLoader';
 import { subRegionOffset } from './SubRegionExtrude';
 import { FRAMES, type Frame } from './ConcavePrismFixtures.testutil';
-import { TUNNELLED_BOX, buildWindowedBox, counts, inFrame } from './InscribedThroughCut.testutil';
+import { TUNNELED_BOX, buildWindowedBox, counts, inFrame } from './InscribedThroughCut.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
@@ -47,7 +47,7 @@ const strict = (mesh: HalfEdgeMesh, closed = false) => validateMesh(mesh, closed
     expectClosed: closed, checkLoopMembership: true, checkFaceLiveness: true, checkRotationClosure: true,
 });
 /** The wire half-edges that lie in some face (ADR-109 phase 4: read off the rings). */
-const labelled = (mesh: HalfEdgeMesh) => [...mesh.halfEdges.values()].filter((h) => isDetachedWire(h) && faceOfWire(mesh, h) !== null);
+const labeled = (mesh: HalfEdgeMesh) => [...mesh.halfEdges.values()].filter((h) => isDetachedWire(h) && faceOfWire(mesh, h) !== null);
 
 describe('lines drawn from a tunnel\'s mouth go where they lie', () => {
     for (const frame of FRAMES) {
@@ -72,11 +72,11 @@ describe('lines drawn from a tunnel\'s mouth go where they lie', () => {
             return ids;
         };
         /** The 3 × 3 × 1 box with the window (1.2–1.8, 0.3–0.7) pushed through it. */
-        const tunnelledBox = () => {
+        const tunneledBox = () => {
             const mesh = new HalfEdgeMesh();
             const { cap, inner } = buildWindowedBox(mesh, frame);
             expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
-            expect(counts(mesh)).toBe(TUNNELLED_BOX);
+            expect(counts(mesh)).toBe(TUNNELED_BOX);
             return mesh;
         };
 
@@ -90,7 +90,7 @@ describe('lines drawn from a tunnel\'s mouth go where they lie', () => {
                 // cutter, which splits there (census row D3).
                 it(`a line from the mouth's corner along the cap lies in the cap (${route})`, () => {
                     const draw = drawOn(arrangement);
-                    const mesh = tunnelledBox();
+                    const mesh = tunneledBox();
                     const cap = capAt(mesh, frame);
                     // From the mouth's corner (1.8, 0.3), along its rim to
                     // the corner (1.2, 0.3), and on along the cap.
@@ -112,7 +112,7 @@ describe('lines drawn from a tunnel\'s mouth go where they lie', () => {
                 it(`two lines through the open rim, either side of the wall, stay free; erasing one is clean (${route})`, () => {
                     const draw = drawOn(arrangement);
                     const erase = arrangement ? eraseEdges : legacyEraseEdges;
-                    const mesh = tunnelledBox();
+                    const mesh = tunneledBox();
                     draw(mesh, [1.8, 0.3], [0.6, 0.3]);
                     // The stroke ran along the mouth's rim, so erasing it
                     // erases the cap and the tunnel wall under that edge.
@@ -124,7 +124,7 @@ describe('lines drawn from a tunnel\'s mouth go where they lie', () => {
                     // the box's material to over the tunnel.
                     draw(mesh, [0.6, 0.3], [1.8, 0.5]);
                     expect(strict(mesh)).toEqual([]);
-                    expect(labelled(mesh), 'no line threaded into the wall').toHaveLength(0);
+                    expect(labeled(mesh), 'no line threaded into the wall').toHaveLength(0);
                     for (const end of [[0.6, 0.3], [1.8, 0.5]] as [number, number][]) {
                         const h = mesh.findHalfEdge(weld(mesh, 1.2, 0.4), weld(mesh, ...end))!;
                         expect(h.face, `the line to ${end} is free`).toBeNull();
@@ -133,11 +133,11 @@ describe('lines drawn from a tunnel\'s mouth go where they lie', () => {
 
                     draw(mesh, [1.2, 0.3], [0.6, 0.7]);
                     expect(strict(mesh)).toEqual([]);
-                    expect(labelled(mesh)).toHaveLength(0);
+                    expect(labeled(mesh)).toHaveLength(0);
 
                     erase(mesh, edgesOn(mesh, [1.2, 0.3], [0.6, 0.7]));
                     expect(strict(mesh)).toEqual([]);
-                    expect(labelled(mesh)).toHaveLength(0);
+                    expect(labeled(mesh)).toHaveLength(0);
                 });
             }
         });
@@ -167,7 +167,7 @@ describe('two lines through a vertex in the middle of an open rim (legacy path)'
                 }
 
                 expect(strict(mesh), `outside first: ${outsideFirst}`).toEqual([]);
-                expect(labelled(mesh)).toHaveLength(0);
+                expect(labeled(mesh)).toHaveLength(0);
                 for (const tip of [inside, outside]) {
                     const h: HalfEdge = mesh.findHalfEdge(mid, tip)!;
                     expect(h.face).toBeNull();
@@ -175,7 +175,7 @@ describe('two lines through a vertex in the middle of an open rim (legacy path)'
                 }
                 legacyEraseEdges(mesh, new Set([mesh.findHalfEdge(mid, outside)!.id]));
                 expect(strict(mesh)).toEqual([]);
-                expect(labelled(mesh)).toHaveLength(0);
+                expect(labeled(mesh)).toHaveLength(0);
             }
         });
     }

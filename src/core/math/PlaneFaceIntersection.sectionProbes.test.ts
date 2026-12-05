@@ -17,7 +17,7 @@ import type { NurbsSurfaceBicubic } from './NurbsSurfaceMath';
 import { intersectPlaneFace } from './PlaneFaceIntersection';
 import fixture from './PlaneFaceIntersection.sectionProbes.fixture.json';
 
-it('the section of ABC 00078866\'s patch by its flat neighbour\'s plane is on the plane all along', () => {
+it('the section of ABC 00078866\'s patch by its flat neighbor\'s plane is on the plane all along', () => {
     const surface: NurbsSurfaceBicubic = { ...fixture, degreeU: 3, degreeV: 3, controls: fixture.controls.map(([x, y, z]) => new Vector3(x, y, z)) };
     const face = new HalfEdgeMesh().makeNurbsSurfaceBicubicFace(surface);
     expect(face).toBeTruthy();

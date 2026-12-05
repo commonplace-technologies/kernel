@@ -347,7 +347,7 @@ describe('recombine — interior overlap (stacked box, holed-face follow-up)', (
         // No fragment of the union may lie strictly inside the coincident
         // center [1,3]×[1,3] at z=1 (that square is interior to the union and
         // must be dropped — it would otherwise cap the hole).
-        const onTopCentre = union.filter((p) => {
+        const onTopCenter = union.filter((p) => {
             const c = p.vertices
                 .reduce((acc, v) => acc.add(v.clone()), new Vector3())
                 .multiplyScalar(1 / p.vertices.length);
@@ -360,7 +360,7 @@ describe('recombine — interior overlap (stacked box, holed-face follow-up)', (
                 Math.abs(p.normal.z) > 0.5
             );
         });
-        expect(onTopCentre).toHaveLength(0);
+        expect(onTopCenter).toHaveLength(0);
 
         // The surrounding top frame (a point like (0.5, 0.5) at z=1) is still
         // covered by some kept fragment.

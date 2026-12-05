@@ -163,9 +163,9 @@ describe('ADR-026 4c-7 — Offset bump of a developed-circle disc', () => {
                         const s = w.host.surface as { railA: HalfEdge; railB: HalfEdge };
                         const [a] = sampleHalfEdgeAtParameters(s.railA, [u]);
                         const [b] = sampleHalfEdgeAtParameters(s.railB, [1 - u]);
-                        const centre = a.multiplyScalar(1 - v).addScaledVector(b, v);
+                        const center = a.multiplyScalar(1 - v).addScaledVector(b, v);
                         for (const p of ring) {
-                            expect(Math.abs(cylinderDevelopedDistance(w, centre, cylinderFoot(w, p)) - c.r)).toBeLessThan(tol);
+                            expect(Math.abs(cylinderDevelopedDistance(w, center, cylinderFoot(w, p)) - c.r)).toBeLessThan(tol);
                         }
                     }
                     // Rulings: the wall pairs A(u) with B(1 − u) — the SAME ring
@@ -402,11 +402,11 @@ describe('ADR-026 4c-7 — planning, the wall-depth probe, picking', () => {
         const s = w.host.surface as { railA: HalfEdge; railB: HalfEdge };
         const [a] = sampleHalfEdgeAtParameters(s.railA, [0.25]);
         const [b] = sampleHalfEdgeAtParameters(s.railB, [0.75]);
-        const centre = a.multiplyScalar(0.55).addScaledVector(b, 0.45);
-        const inward = new Vector3(-centre.x, -centre.y, 0).normalize();
+        const center = a.multiplyScalar(0.55).addScaledVector(b, 0.45);
+        const inward = new Vector3(-center.x, -center.y, 0).normalize();
         expect(Math.max(Math.abs(inward.x), Math.abs(inward.y))).toBeCloseTo(1, 12);
         // A small cuboid whose near face is 2 in from the wall on the probe.
-        const c = centre.clone().addScaledVector(inward, 2.25);
+        const c = center.clone().addScaledVector(inward, 2.25);
         addCuboidShell(w.mesh, { min: c.clone().subScalar(0.25), max: c.clone().addScalar(0.25) });
         const probe = measureSubRegionWallDepth(w.mesh, w.host, disc.outerLoop!.twin!);
         expect(probe.depth).toBeCloseTo(2, 9);
@@ -417,7 +417,7 @@ describe('ADR-026 4c-7 — planning, the wall-depth probe, picking', () => {
         expect(planOffset(w.mesh, disc, 3)).toMatchObject({ kind: 'sub-region-bump' });
         // … but a face OUTSIDE the wall on the probe line bounds an outward
         // push: a bump cannot grow into it (reaches-far-wall).
-        const o = centre.clone().addScaledVector(inward, -2.25);
+        const o = center.clone().addScaledVector(inward, -2.25);
         addCuboidShell(w.mesh, { min: o.clone().subScalar(0.25), max: o.clone().addScalar(0.25) });
         expect(planOffset(w.mesh, disc, 1.9)).toMatchObject({ kind: 'sub-region-bump' });
         expect(planOffset(w.mesh, disc, 2)).toMatchObject({ kind: 'reject', code: 'reaches-far-wall' });
@@ -475,7 +475,7 @@ describe('ADR-026 4c-7 — a trim used as a rail: the audited consumers', () => 
             const { wall } = bump(w.mesh, disc, d);
             const ws = wall.surface as { railA: HalfEdge; railB: HalfEdge };
             const ring = denseRing(ws.railA, w.mesh);
-            const centre = ring.reduce((s, p) => s.add(p), new Vector3()).divideScalar(ring.length);
+            const center = ring.reduce((s, p) => s.add(p), new Vector3()).divideScalar(ring.length);
             for (const [u, v] of [[0.1, 0.5], [0.4, 0.25], [0.8, 0.75]]) {
                 const [a] = sampleHalfEdgeAtParameters(ws.railA, [u]);
                 const [b] = sampleHalfEdgeAtParameters(ws.railB, [1 - u]);
@@ -483,7 +483,7 @@ describe('ADR-026 4c-7 — a trim used as a rail: the audited consumers', () => 
                 // A boss wall faces away from the disc's center, a recess wall
                 // toward it (into the recess's air).
                 const n = normalAt(w.mesh, wall, u, v);
-                const away = a.clone().sub(centre);
+                const away = a.clone().sub(center);
                 expect(Math.sign(n.dot(away))).toBe(Math.sign(d));
                 // The rulings are normal segments: ⟂ to the host's normal field.
                 expect(Math.abs(n.dot(b.clone().sub(a).normalize()))).toBeLessThan(1e-9);

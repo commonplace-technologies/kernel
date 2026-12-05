@@ -212,7 +212,11 @@ describe('OpenCASCADE\'s STEP', () => {
         const r = await read(bytes(text));
         const { ir } = readStep(bytes(text));
         // Each body once: the validation properties' "solid data" repeats them under another representation.
-        expect(r.stats).toMatchObject({ solids: 2, colouredBodies: 2, refused: {} });
+        expect(r.stats).toMatchObject({ solids: 2, coloredBodies: 2, refused: {} });
+        // The earlier spellings still read, outside the enumerable stats.
+        expect(r.stats.colouredBodies).toBe(2);
+        expect(r.stats.colouredFaces).toBe(r.stats.coloredFaces);
+        expect(Object.keys(r.stats)).not.toContain('colouredBodies');
         expect(r.bodies.map((b) => b.name)).toEqual(['plate', 'pin']);
         expect(r.placements.map((p) => p.name)).toEqual(want.placements);
         const layers = ir.layers!;

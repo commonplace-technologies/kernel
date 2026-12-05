@@ -1072,8 +1072,8 @@ function uvLineArc(L: UVLine, C: UVArc, shift: number, tolUV: number): UVCrossin
     const disc = b * b - 4 * a * cc;
     // Tangency band: the line within tolUV of the circle.
     const lenD = Math.sqrt(a);
-    const distCentre = Math.abs(cross2(d, f)) / lenD;
-    const tangent = Math.abs(distCentre - C.radius) <= tolUV;
+    const distCenter = Math.abs(cross2(d, f)) / lenD;
+    const tangent = Math.abs(distCenter - C.radius) <= tolUV;
     if (disc < 0 && !tangent) return [];
     const root = Math.sqrt(Math.max(0, disc));
     const lams = tangent ? [-b / (2 * a)] : [(-b - root) / (2 * a), (-b + root) / (2 * a)];
