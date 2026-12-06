@@ -130,6 +130,7 @@ import './CurvedSurfaceBuilders';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { bezierMinRadiusOfCurvature, bezierPathLength, bezierPathPointAt } from './SweepPathBezier';
 import { isBezierKind } from './EdgeCurve';
+import { sweepPastTightTurns } from './SweepTightTurn';
 
 // The station frame and profile basis live in SweepFrame.ts so the exact
 // sweep reads them without importing this module (plan 132 W1: no runtime
@@ -949,9 +950,8 @@ export function sweepProfileAlongPath(
     pathHalfEdges: HalfEdge[],
     options?: number | SweepOptions,
 ): { finalCap: Face | null; startCap: Face | null; sideFaces: Face[] } {
-    // Normalize the options param: a bare number is the S1 `segments`
-    // positional (so existing callers / tests are unchanged); an object is the
-    // S2 { segments?, frameMode? } form. frameMode defaults to 'fixed-up'.
+    // A bare number is the S1 `segments` positional; an object the S2
+    // { segments?, frameMode?, tightPath? } form. frameMode defaults to 'fixed-up'.
     const segments = typeof options === 'number' ? options : options?.segments;
     const askedFrame = typeof options === 'object' ? options.frameMode : undefined;
     const frameMode: FrameMode = askedFrame ?? 'fixed-up';
@@ -965,13 +965,13 @@ export function sweepProfileAlongPath(
     if (pathHalfEdges.some((he) => isByValueSurfaceBorne(he.curve))) {
         throw new Error('sweepProfileAlongPath: a path edge that is the intersection of two surfaces is not supported.');
     }
-    // Reject coincident consecutive path vertices (a zero-length segment)
-    // up front: a zero-advance station would emit a degenerate zero-area
-    // strip ring that validateMesh (topological-only) would not flag.
-    // Runs BEFORE any mesh mutation, so a rejected path leaves the scene
-    // untouched.
+    // A zero-length segment would emit a zero-area strip ring the topological
+    // validator does not flag: refused before any mutation, as a fold back is.
     assertPathHasNoZeroLengthSegments(pathHalfEdges);
     assertPathDoesNotFoldBack(pathHalfEdges);
+    // ADR-108 Layer 4 — past an arc turn tighter than the profile: in pieces, each tight turn a revolve.
+    const pieces = typeof options === 'object' && options.tightPath === 'keep' && segments === undefined && frameMode !== 'translation' ? sweepPastTightTurns(mesh, profileFace, pathHalfEdges) : null;
+    if (pieces) return pieces;
     if (profileFace.innerLoops.length > 0) {
         throw new Error(
             'sweepProfileAlongPath: profile face has ' +
