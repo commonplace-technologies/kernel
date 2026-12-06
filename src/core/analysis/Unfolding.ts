@@ -246,9 +246,10 @@ export function unfoldFaces(
             if (own) hinged.set(own.id, { to: h.from, kind: h.kind });
         }
         const faceIdsInIsland = new Set(island.pieces.map((p) => toCopy(baseFaceId(p.faceId))));
+        const laid = island.pieces.map((p) => patternPiece(m, island.mesh ? { ...p, faceId: toCopy(p.faceId) } : p, hinged, faceIdsInIsland));
+        if (!island.mesh) foldClosingEdges(m, laid);
         return {
-            pieces: island.pieces.map((p) => {
-                const q = patternPiece(m, island.mesh ? { ...p, faceId: toCopy(p.faceId) } : p, hinged, faceIdsInIsland);
+            pieces: laid.map((q) => {
                 if (!island.mesh) return q;
                 const degrees = island.curvedFoldDegrees?.[0];
                 const edges = q.edges.map((e) => ({ ...e, mateFaceIds: e.mateFaceIds.map(fromCopy), ...(e.role === 'fold' && typeof degrees === 'number' ? { foldDegrees: degrees } : {}) }));
@@ -308,6 +309,44 @@ function patternPiece(
     if (!face) return out;
     out.edges = pieceEdges(mesh, face, piece, hinged, island);
     return out;
+}
+
+/**
+ * An island is hinged along a tree, so an edge that closes a loop of
+ * hinges (round an interior vertex of a scored sheet, say) is not a hinge.
+ * When both its sides lie on the same line on the page, the paper is
+ * not parted there: it is a fold of the island, not a cut. Each such pair
+ * of halves becomes `fold`, with its angle.
+ */
+function foldClosingEdges(mesh: HalfEdgeMesh, pieces: PatternPiece[]): void {
+    const byHalf = new Map<string, PatternEdge>();
+    let scale = 0;
+    for (const p of pieces) {
+        for (const e of p.edges) byHalf.set(e.halfEdgeId, e);
+        for (const ring of p.loops) for (const [x, y] of ring) scale = Math.max(scale, Math.abs(x), Math.abs(y));
+    }
+    const eps = Math.max(scale, TOLERANCES.zeroVectorLength) * RESIDUAL_REL * 16;
+    const near = (a: Point2, b: Point2) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= eps;
+    for (const p of pieces) {
+        for (const e of p.edges) {
+            if (e.role !== 'cut' || e.mateFaceIds.length !== 1) continue;
+            const h = mesh.halfEdges.get(e.halfEdgeId);
+            const mateFace = mesh.faces.get(e.mateFaceIds[0]);
+            const twin = h?.twin;
+            if (!h || !mateFace || !twin || twin.face !== mateFace) continue;
+            const other = byHalf.get(twin.id);
+            if (!other || other.role !== 'cut' || other.path.length !== e.path.length) continue;
+            const n = e.path.length;
+            if (!e.path.every((q, i) => near(q, other.path[n - 1 - i]))) continue;
+            const deviation = patternDeviation(mesh);
+            for (const [edge, half, mate] of [[e, h, mateFace], [other, twin, h.face]] as const) {
+                if (!mate) continue;
+                edge.role = 'fold';
+                const deg = foldDegreesAt(mesh, half, mate, deviation);
+                if (deg !== null) edge.foldDegrees = deg;
+            }
+        }
+    }
 }
 
 /**

@@ -89,6 +89,33 @@ describe('Unfolding — nets with provenance', () => {
         }
     });
 
+    it('a scored sheet unfolds whole: an edge that closes a loop of hinges is a fold, not a cut', () => {
+        // A square scored corner to corner both ways, folded 90° along one
+        // diagonal. Four pieces hinge on three creases; the fourth closes
+        // the loop round the center and must not be cut on the page.
+        const mesh = new HalfEdgeMesh();
+        const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => mesh.addVertex(new Vector3(x, y, 0)));
+        const o = mesh.addVertex(new Vector3(0, 0, 0));
+        for (let i = 0; i < 4; i++) mesh.makeFaceEdge(c[i], c[(i + 1) % 4]);
+        mesh.makeFaceEdge(c[0], o);
+        mesh.makeFaceEdge(o, c[2]);
+        mesh.makeFaceEdge(c[1], o);
+        mesh.makeFaceEdge(o, c[3]);
+        c[1].position.set(0, 0, Math.SQRT2);
+        const pattern = unfoldFaces(mesh);
+        expect(pattern.islands).toHaveLength(1);
+        const edges = pattern.islands[0].pieces.flatMap((p) => p.edges);
+        // Only the outline is cut; all four creases fold, each seen from both sides.
+        expect(edges.filter((e) => e.role === 'cut')).toHaveLength(4);
+        for (const e of edges.filter((x) => x.role === 'cut')) expect(e.mateFaceIds).toHaveLength(0);
+        const folds = edges.filter((e) => e.role === 'fold');
+        expect(folds).toHaveLength(8);
+        const turned = folds.filter((f) => Math.abs(f.foldDegrees ?? 0) > 1e-6);
+        expect(turned).toHaveLength(4);
+        for (const f of turned) expect(Math.abs(f.foldDegrees!)).toBeCloseTo(90, 9);
+        for (const f of folds.filter((g) => !turned.includes(g))) expect(f.foldDegrees).toBeCloseTo(0, 9);
+    });
+
     it('`connect: false` gives one island per face, every edge a cut', () => {
         const pattern = unfoldFaces(cube(), undefined, { connect: false });
         expect(pattern.islands).toHaveLength(6);
