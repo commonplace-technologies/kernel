@@ -18,6 +18,7 @@ describe('docs/kernel/PAPER.md', () => {
             'Thicken and cut',
             'Grain',
             'Crease and fold a sheet',
+            'Fold layers of a flat stack',
             'Fold along a curve',
             'Nets',
             'Print it',

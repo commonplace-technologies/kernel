@@ -182,6 +182,7 @@ describe('canRun', () => {
             ['layOutNet', { faceIds: ['x'] }],
             ['foldUpNet', { faceIds: ['x'] }],
             ['foldCurvedCrease', { creaseEdgeId: 'x', degrees: 30 }],
+            ['foldLayers', { faceIds: ['x'], layerFaceIds: ['x'], from: [0, 0, 0], to: [1, 0, 0], moving: [0, 1, 0], kind: 'to-front' }],
         ];
         for (const [verb, operands] of asks) {
             const asked = await canRun(ctx, verb, operands as never);

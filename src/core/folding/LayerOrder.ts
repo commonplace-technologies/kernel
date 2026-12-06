@@ -80,9 +80,28 @@ interface Constraint {
 }
 
 /**
+ * What else {@link layerOrder} may be told.
+ * @internal
+ */
+export interface LayerOrderOptions {
+    /** Constraint revisions before `undecided` (default {@link LAYER_ORDER_BUDGET}). */
+    readonly budget?: number;
+    /** The direction "above" means, a unit vector normal to the plane (default the ground panel's front). */
+    readonly up?: readonly [number, number, number];
+    /**
+     * Shut creases whose sign is not given: they keep their two panels
+     * folded on one another (taco constraints) but say nothing of which
+     * lies on which. The order found then says which way each was folded.
+     */
+    readonly free?: ReadonlySet<number>;
+    /** Pairs whose order is known: key `"i,j"` (`i < j`), value the panel on top. Pairs that do not overlap are ignored. */
+    readonly fixed?: ReadonlyMap<string, number>;
+}
+
+/**
  * The layer order of `sheet` folded flat at `positions` (3 per vertex)
  * with crease angles `angles` (radians, one per crease), seen from
- * panel `ground`'s front.
+ * panel `ground`'s front (or from `options.up`).
  * @internal
  */
 export function layerOrder(
@@ -90,14 +109,14 @@ export function layerOrder(
     positions: Float64Array,
     angles: Float64Array,
     ground: number,
-    options: { budget?: number } = {},
+    options: LayerOrderOptions = {},
 ): LayerOrderResult {
     const n = sheet.panelIds.length;
     const shut = sheet.creases.map((_, c) => Math.abs(Math.abs(angles[c]) - Math.PI) <= FOLD_STEP_ANGLE);
     if (sheet.creases.some((_, c) => !shut[c] && Math.abs(angles[c]) > FOLD_STEP_ANGLE)) return { verdict: 'not-flat' };
 
     // The plane: the ground panel's, its front up.
-    const up = newell(positions, sheet.panelVertices[ground]);
+    const up = options.up ? [...options.up] : newell(positions, sheet.panelVertices[ground]);
     const o = sheet.panelVertices[ground][0];
     const origin = [positions[o * 3], positions[o * 3 + 1], positions[o * 3 + 2]];
     const gap = FOLD_CONTACT_GAP * sheet.scale;
@@ -161,8 +180,13 @@ export function layerOrder(
     // Mountain and valley: across a shut crease, a valley lays each panel on the other's front.
     const fixed = new Map<number, number>();
     const fixedBy = new Map<number, number>();
+    for (const [key, top] of options.fixed ?? []) {
+        const [i, j] = key.split(',').map(Number);
+        const v = pairVar(i, j);
+        if (v !== undefined) fixed.set(v, top === pairOf[v][0] ? 0 : 1);
+    }
     for (let c = 0; c < sheet.creases.length; c++) {
-        if (!shut[c]) continue;
+        if (!shut[c] || options.free?.has(c)) continue;
         const { out: a, in: b } = sheet.creases[c];
         const v = pairVar(a, b);
         if (v === undefined) continue;
@@ -171,7 +195,7 @@ export function layerOrder(
         const bAbove = (facing[a] > 0) === valley;
         const top = bAbove ? b : a;
         const value = top === pairOf[v][0] ? 0 : 1;
-        if (fixed.has(v) && fixed.get(v) !== value) return { verdict: 'not-flat-foldable', creases: [fixedBy.get(v)!, c], steps: 0 };
+        if (fixed.has(v) && fixed.get(v) !== value) return { verdict: 'not-flat-foldable', creases: fixedBy.has(v) ? [fixedBy.get(v)!, c] : [c], steps: 0 };
         fixed.set(v, value);
         fixedBy.set(v, c);
     }

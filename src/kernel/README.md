@@ -26,7 +26,7 @@ releases.
 
 - Verbs that make paper surfaces: `develop` (a sheet from a rail and its
   ruling family, or the tangent developable of a curve), `loft`, `sweep`,
-  `revolve` and `offset`; `markCrease`, `fold` and `foldCurvedCrease` for folded sheet; and
+  `revolve` and `offset`; `markCrease`, `fold`, `foldCurvedCrease` and `foldLayers` for folded sheet; and
   `unfold`, which lays faces flat and, when asked, refuses any face it could
   not lay flat exactly.
 - A mesh whose faces lie on exact surfaces and whose edges lie on exact
@@ -120,7 +120,7 @@ panel above and every face of the result still lays flat exactly
 |---|---|
 | Body | `HalfEdgeMesh` and its entity types |
 | Shapes | `draw.line`, `draw.arc`, `draw.rectangle`, `draw.cuboid` and the rest of `draw` |
-| Paper | `develop`, `regrain`, `markCrease`, `fold`, `foldCurvedCrease`, `checkFlatFold`, `unfold`, `layOutNet`, `foldUpNet`, `paperModel`, `paperPageSVG`, `paperPDF` |
+| Paper | `develop`, `regrain`, `markCrease`, `fold`, `foldCurvedCrease`, `foldLayers`, `checkFlatFold`, `unfold`, `layOutNet`, `foldUpNet`, `paperModel`, `paperPageSVG`, `paperPDF` |
 | Verbs on existing geometry | `loft`, `revolve`, `skin`, `sweep`, `imprint`, `merge`, `fillet`, `patch`, `offset`, `move`, `erase` |
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
 | Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |

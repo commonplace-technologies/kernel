@@ -22,6 +22,7 @@ import {
 } from './verbs/netVerb';
 import { fold as foldImpl, foldParams, markCrease as markCreaseImpl, markCreaseParams, type FoldParams as FoldParamsImpl, type FoldValue as FoldValueImpl, type MarkCreaseParams as MarkCreaseParamsImpl } from './verbs/foldVerb';
 import { foldCurvedCrease as foldCurvedCreaseImpl, foldCurvedCreaseParams, type FoldCurvedCreaseParams as FoldCurvedCreaseParamsImpl, type FoldCurvedCreaseValue as FoldCurvedCreaseValueImpl } from './verbs/curvedFoldVerb';
+import { foldLayers as foldLayersImpl, foldLayersParams, type FoldLayersParams as FoldLayersParamsImpl, type FoldLayersValue as FoldLayersValueImpl } from './verbs/layerFoldVerb';
 import { flipGrain, propagateGrain, rationalizeGrain, type FlipGrainParams, type PropagateGrainParams, type RationalizeGrainParams } from './verbs/grainVerb';
 import { imprintIntersections } from './verbs/imprintIntersectionsVerb';
 import { drawPolyline } from './verbs/lineVerb';
@@ -46,7 +47,7 @@ import {
 } from './verbs/VerbCore';
 import {
     ARC_CODES, CIRCLE_CODES, COMBINE_CODES, CUBOID_CODES, CURVE_CODES, DEVELOP_CODES, ELLIPSE_CODES, FILLET_CODES,
-    FOLD_CODES, FOLD_CURVED_CREASE_CODES, FOLD_UP_NET_CODES, GRAIN_CODES, IMPRINT_CODES, LAY_OUT_NET_CODES, LINE_CODES, LOFT_CODES, MARK_CREASE_CODES,
+    FOLD_CODES, FOLD_CURVED_CREASE_CODES, FOLD_LAYERS_CODES, FOLD_UP_NET_CODES, GRAIN_CODES, IMPRINT_CODES, LAY_OUT_NET_CODES, LINE_CODES, LOFT_CODES, MARK_CREASE_CODES,
     ERASE_CODES, MERGE_CODES, MOVE_CODES, OFFSET_CODES, PATCH_CODES, POINT_CODES, RECTANGLE_CODES, REVOLVE_CODES, SKIN_CODES, SWEEP_CODES,
 } from './verbs/verbCodes';
 
@@ -94,6 +95,7 @@ const VERB_CODES = {
     markCrease: MARK_CREASE_CODES,
     fold: FOLD_CODES,
     foldCurvedCrease: FOLD_CURVED_CREASE_CODES,
+    foldLayers: FOLD_LAYERS_CODES,
     layOutNet: LAY_OUT_NET_CODES,
     foldUpNet: FOLD_UP_NET_CODES,
     fillet: FILLET_CODES,
@@ -189,6 +191,10 @@ const VERB_CHECKS = {
     foldCurvedCrease: (ctx: MeshVerbContextImpl, params: FoldCurvedCreaseParamsImpl, run?: VerbRunOptions) => {
         const parsed = foldCurvedCreaseParams.safeParse(params);
         return parsed.success ? foldCurvedCreaseImpl(ctx, parsed.data, run) : invalidOperands<FoldCurvedCreaseValueImpl>(parsed.error.issues);
+    },
+    foldLayers: (ctx: MeshVerbContextImpl, params: FoldLayersParamsImpl, run?: VerbRunOptions) => {
+        const parsed = foldLayersParams.safeParse(params);
+        return parsed.success ? foldLayersImpl(ctx, parsed.data, run) : invalidOperands<FoldLayersValueImpl>(parsed.error.issues);
     },
     layOutNet: (ctx: MeshVerbContextImpl, params: LayOutNetParamsImpl, run?: VerbRunOptions) => {
         const parsed = layOutNetParams.safeParse(params);

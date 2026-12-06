@@ -177,3 +177,5 @@ export type { KernelToleranceDefaults, ToleranceSettings } from '../core/toleran
 export { contextLinearTolerance, scaleFor } from '../core/math/ScaleRelativeTolerance';
 export { foldCurvedCrease } from '../core/kernelCurvedFold';
 export type { FoldCurvedCreaseParams, FoldCurvedCreaseValue } from '../core/kernelCurvedFold';
+export { foldLayers } from '../core/kernelLayerFold';
+export type { FoldLayersParams, FoldLayersValue } from '../core/kernelLayerFold';

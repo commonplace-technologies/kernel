@@ -43,7 +43,7 @@ describe('docs/kernel/REFUSALS.md: each verb\'s own codes', () => {
             'draw.ellipse': true, 'draw.arc': true, 'draw.arcTwoPoint': true, 'draw.arcCenterRadius': true,
             'draw.curve': true, 'draw.cuboid': true, loft: true, revolve: true, skin: true, sweep: true,
             imprint: true, merge: true, erase: true, unite: true, subtract: true, intersect: true, move: true, transformEntities: true,
-            offset: true, develop: true, regrain: true, markCrease: true, fold: true, foldCurvedCrease: true, layOutNet: true,
+            offset: true, develop: true, regrain: true, markCrease: true, fold: true, foldCurvedCrease: true, foldLayers: true, layOutNet: true,
             foldUpNet: true, fillet: true, patch: true,
         } satisfies Record<KernelVerbName, true>;
         expect([...rows.keys()].sort()).toEqual(Object.keys(names).sort());
