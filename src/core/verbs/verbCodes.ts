@@ -16,6 +16,7 @@
 import type { BooleanResult } from '../bsp/MeshBoolean';
 import type { FoldPlanRefusal, ReshapePlanRefusal } from '../folding/planFold';
 import type { CurvedFoldSheetRefusal } from './curvedFoldVerb';
+import type { LayerFoldRefusal } from '../folding/LayerFold';
 import type { DevelopedTrimRejectionReason } from '../half-edge/DevelopedArcCore';
 import type { IntersectAndImprintRefusal } from '../half-edge/Imprint';
 import type { LoftRailRefusalCode } from '../half-edge/LoftRails';
@@ -221,6 +222,16 @@ export const FOLD_CODES = refusalsCovering<FoldPlanRefusal | ReshapePlanRefusal>
     'empty', 'unknown-face', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
     'unknown-crease', 'nothing-to-fold', 'locked', 'contact', 'steps-lost', 'no-such-step', 'plate',
     'has-holes', 'curved-sides', 'fixed-vertex', 'odd-vertex', 'not-closed',
+] as const);
+
+/**
+ * `foldLayers`: the sheet's reasons and the layer fold's.
+ * @internal
+ */
+export const FOLD_LAYERS_CODES = refusalsCovering<LayerFoldRefusal>()([
+    'empty', 'unknown-face', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
+    'has-holes', 'curved-sides', 'not-folded-flat', 'layers-unknown', 'degenerate-line', 'nothing-to-fold',
+    'line-crosses-twice', 'layers-joined', 'not-a-reverse', 'not-flat-foldable',
 ] as const);
 
 /**

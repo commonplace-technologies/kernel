@@ -20,7 +20,7 @@ snippets run on an empty mesh made like this:
 
 ```ts
 import {
-    HalfEdgeMesh, checkFlatFold, develop, draw, fold, foldCurvedCrease, foldUpNet, kernelQuery, layOutNet, loadKernel,
+    HalfEdgeMesh, checkFlatFold, develop, draw, fold, foldCurvedCrease, foldLayers, foldUpNet, kernelQuery, layOutNet, loadKernel,
     markCrease, meshVerbContext, offset, paperModel, paperPDF, paperPageSVG, regrain, revolve, skin,
     subtract, unfold,
 } from '@commonplace-technologies/kernel';
@@ -168,6 +168,50 @@ A fold stops short where panels would pass through each other
 `outcome: 'contact'`. `bend: true` lets a panel of four corners or more
 bend along a diagonal. `material` folds a sheet of a given thickness,
 with bends of a given radius, and tests contact on the plates.
+
+## Fold layers of a flat stack
+
+Once a sheet is folded flat, origami goes on by folding some of its
+layers along a line: a flap folded over, or reversed into or around the
+layers it hangs from. `foldLayers` takes the line (two points on the
+stack), a point on the side that moves, and faces of the layers to fold.
+The line becomes a crease in each layer it folds through, and every
+layer joined to the moving part past the line moves with it, as paper
+would. `kind` says where the moving part goes:
+
+- `to-front` or `to-back`: over onto the front or the back of the stack,
+  seen from the front of `groundFaceId` (default the largest face);
+- `inside-reverse`: turned over in between the layers it hangs from;
+- `outside-reverse`: turned over around them.
+
+```ts
+// A 2 × 1 strip folded in half, its right half over onto its left.
+await draw.rectangle(ctx, { corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] });
+const spine = await draw.line(ctx, { points: [[1, 0, 0], [1, 1, 0]] });
+const leftHalf = q.faceIds().find((f) => q.face(f)!.outline.some((v) => q.position(v)![0] === 0))!;
+await fold(ctx, { faceIds: q.faceIds(), groundFaceId: leftHalf, angles: [{ edgeId: spine.value!.halfEdgeIds[0], degrees: -180 }] });
+
+// The top of the folded strip, reversed inside along a slanting line.
+const reversed = await foldLayers(ctx, {
+    faceIds: q.faceIds(),
+    layerFaceIds: [leftHalf],
+    from: [0, 0.6, 0], to: [1, 0.4, 0],
+    moving: [0.9, 0.95, 0],
+    kind: 'inside-reverse',
+});
+reversed.value!.movedFaceIds.length; // 2: both layers of the flap turned over
+reversed.value!.angles;              // each crease after the step: ±180 shut (the sign says which side), 0 flat
+```
+
+The step places the folded state; it does not move the sheet through
+the fold (a reverse fold bends paper on its way). The state is checked as
+a flat fold: the layer order (which layer lies on which) must exist,
+or the step is refused with `not-flat-foldable`. The model keeps each
+crease's fold, not the order itself, so where the folds allow more than
+one order the stack is drawn in the first one found. A stack a hair off
+flat, as a rigid `fold` leaves one, is laid exactly flat first. A sheet
+with holes or curved sides is refused, and so is a line that crosses a
+layer twice (`line-crosses-twice`).
 
 ## Fold along a curve
 
