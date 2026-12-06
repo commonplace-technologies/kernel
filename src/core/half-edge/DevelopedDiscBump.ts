@@ -150,6 +150,17 @@ const FOCAL_GRID = 15;
  * @internal
  */
 export function discFocalLimit(host: Face, trim: IntrinsicCircleTrim): FocalLimit | null {
+    const ring = developedArcUVSamples(trim, host, renderDeviationFor(surfaceTrimSize(trim)));
+    return focalLimitOver(host, ring, [trim.uvCurve.center[0], trim.uvCurve.center[1]]);
+}
+
+/**
+ * {@link FocalLimit} over the region of `host` inside the closed `(u, v)`
+ * polygon `ring`, `inside` a point of it (a disc's center; ADR-026 4c-X, a
+ * point inside a piece of a split circle).
+ * @internal
+ */
+export function focalLimitOver(host: Face, ring: ReadonlyArray<[number, number]>, inside: [number, number]): FocalLimit | null {
     const hd = developSurfaceTrimHost(host);
     if (hd.ok) {
         // The offset surface S + d·N folds where d·κ reaches 1, κ the non-zero
@@ -157,15 +168,14 @@ export function discFocalLimit(host: Face, trim: IntrinsicCircleTrim): FocalLimi
         // on the side the surface curves toward. On a cylinder and a cone that
         // is ρ/|n_r| (R, ρ/cos α), on the side away from the axis; on a torsal
         // host it is read off the surface's own curvature (4c-T).
-        const uvs = developedArcUVSamples(trim, host, renderDeviationFor(surfaceTrimSize(trim)));
-        uvs.push([trim.uvCurve.center[0], trim.uvCurve.center[1]]);
+        const uvs = [...ring, inside];
         let limit = Infinity;
         let side: 1 | -1 = -1;
         for (let i = uvs.length - 1; i >= 0; i--) {
             const [u, v] = uvs[i];
             const k = hd.signedNormalCurvature(u, v);
             if (!(Math.abs(k) > TOLERANCES.zeroVectorLength)) continue;
-            // The center (visited first) fixes the side: over a disc the
+            // The inside point (visited first) fixes the side: over a disc the
             // curvature keeps one sign (the host is torsal and has no
             // inflection inside an admissible disc).
             if (i === uvs.length - 1) side = k < 0 ? -1 : 1;
@@ -180,8 +190,7 @@ export function discFocalLimit(host: Face, trim: IntrinsicCircleTrim): FocalLimi
     // point). A sampled bound, like the ring check.
     const view = hostSurface(host);
     if (!view) return null;
-    const ring = developedArcUVSamples(trim, host, renderDeviationFor(surfaceTrimSize(trim)));
-    const samples: Array<[number, number]> = [...ring, [trim.uvCurve.center[0], trim.uvCurve.center[1]]];
+    const samples: Array<[number, number]> = [...ring, inside];
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
     for (const [u, v] of ring) {
         u0 = Math.min(u0, u); u1 = Math.max(u1, u);
@@ -204,8 +213,11 @@ export function discFocalLimit(host: Face, trim: IntrinsicCircleTrim): FocalLimi
     return Number.isFinite(toFront) || Number.isFinite(toBack) ? { toFront, toBack } : null;
 }
 
-/** Even-odd: `(u, v)` inside the closed `(u, v)` polygon `ring`. */
-function insideRing(ring: ReadonlyArray<[number, number]>, u: number, v: number): boolean {
+/**
+ * Even-odd: `(u, v)` inside the closed `(u, v)` polygon `ring`.
+ * @internal
+ */
+export function insideRing(ring: ReadonlyArray<[number, number]>, u: number, v: number): boolean {
     let odd = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
         const [ui, vi] = ring[i];
@@ -220,8 +232,8 @@ function insideRing(ring: ReadonlyArray<[number, number]>, u: number, v: number)
  * offset surface over the disc.
  * @internal
  */
-export function assertBelowFocal(host: Face, trim: IntrinsicCircleTrim, o: number): void {
-    const fl = discFocalLimit(host, trim);
+export function assertBelowFocal(host: Face, trim: IntrinsicCircleTrim | FocalLimit | null, o: number): void {
+    const fl = trim && 'toFront' in trim ? trim : trim ? discFocalLimit(host, trim) : null;
     const limit = !fl ? Infinity : o > 0 ? fl.toFront : fl.toBack;
     if (Math.abs(o) >= limit * (1 - OFFSET_REL)) {
         throw new DevelopedTrimRejection(
@@ -265,15 +277,26 @@ export function discProbe(disc: DevelopedDisc): { origin: Vector3; front: Vector
  */
 export function discWallDepth(mesh: HalfEdgeMesh, disc: DevelopedDisc, sign: 1 | -1): number {
     const probe = discProbe(disc);
-    if (!probe) return Infinity;
+    return probe ? wallDepthFrom(mesh, probe, disc.face, disc.host.id, sign) : Infinity;
+}
+
+/**
+ * {@link discWallDepth} from any probe on a patch of the wall `hostId`
+ * (ADR-026 4c-X: a piece of a split circle): `face` and every bump wall on
+ * that host are not counted.
+ * @internal
+ */
+export function wallDepthFrom(
+    mesh: HalfEdgeMesh, probe: { origin: Vector3; front: Vector3 }, face: Face, hostId: string, sign: 1 | -1,
+): number {
     const dir = probe.front.clone().multiplyScalar(sign);
     const nudge = Math.max(TOLERANCES.rayParity, probe.origin.length() * OFFSET_REL);
     const ray = new Ray(probe.origin.clone().addScaledVector(dir, nudge), dir);
-    const skip = new Set<Face>([disc.face]);
+    const skip = new Set<Face>([face]);
     for (const f of mesh.faces.values()) {
         if (isBumpWall(f)) {
             const s = f.surface as { railA: HalfEdge };
-            if (isIntrinsicCircleTrim(s.railA.curve) && s.railA.curve.hostFaceId === disc.host.id) skip.add(f);
+            if (isIntrinsicCircleTrim(s.railA.curve) && s.railA.curve.hostFaceId === hostId) skip.add(f);
         }
     }
     const hit = new Vector3();
@@ -618,8 +641,9 @@ export function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: nu
  *      rail host with the identical ring (center, radius, start, sweep);
  *  (b) their offsets differ (a zero-height wall is a sliver);
  *  (c) the loop is `railA → line → railB → line`;
- *  (d) rail A walks the ring forward and rail B in reverse, so the ruled
- *      pairing `A(u) ↔ B(1 − u)` joins equal ring parameters.
+ *  (d) rail A walks the ring forward and rail B in reverse (on a stretch,
+ *      the two walk it opposite ways), so the ruled pairing
+ *      `A(u) ↔ B(1 − u)` joins equal ring parameters.
  *
  * A wall that fails this is a collapsed or twisted band the rest of the
  * validator cannot see (every other rule passes a wall paired the wrong
@@ -659,9 +683,13 @@ export function checkTrimRailWall(face: Face, errors: string[]): void {
         errors.push(`${tag} 7d(c): the loop is not railA → ruling → railB → ruling`);
         return;
     }
-    // (A piece of a wall cut along a ruling, `BumpWallCut.ts`, has open rails.)
-    const sense = (h: HalfEdge) => (h.twin?.vertex === h.vertex ? selfLoopTrimForward(h) : ringPieceWalksForward(h));
-    if (sense(s.railA) !== true || sense(s.railB) !== false) {
+    // (A wall on a stretch of the ring — a wall cut along a ruling,
+    // `BumpWallCut.ts`, or raised on a piece of a split circle,
+    // `CirclePieceBump.ts` — has open rails: they walk it opposite ways.)
+    const open = s.railA.twin?.vertex !== s.railA.vertex;
+    const sa = open ? ringPieceWalksForward(s.railA) : selfLoopTrimForward(s.railA);
+    const sb = open ? ringPieceWalksForward(s.railB) : selfLoopTrimForward(s.railB);
+    if (open ? sa === null || sb === null || sa === sb : sa !== true || sb !== false) {
         errors.push(`${tag} 7d(d): rail A must walk the ring forward and rail B in reverse`);
     }
 }

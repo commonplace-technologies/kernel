@@ -48,7 +48,7 @@ import { MAX_BOUNDARY_WALK_STEPS } from './FaceBounds';
 import { walkWallCandidates, wallCandidates, type WallCandidate } from './WallRayBroadPhase';
 import { insetBoundary } from './OutlineInset';
 import { developedArcImplOrNull } from './DevelopedArcCore';
-import { isIntrinsicDiscFace, isTrimRailWall } from './HostPatchCore';
+import { isIntrinsicPatchFace, isTrimRailWall } from './HostPatchCore';
 import { collectVertexRing } from './VertexRing';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from './RadialRingCore';
 import { patchPushLimit, pushablePatchFrame, raiseRefusal } from './PatchPush';
@@ -721,7 +721,7 @@ export function planOffset(
     // has been split (an open geodesic arc on its rim). Neither the disc
     // bump (one ring) nor the pane path (it lifts corners off the arcs)
     // takes it.
-    const splitRim = face.surface.kind === 'host-patch' ? developedArcImplOrNull()?.geodesic.splitRimRefusal(face) : null;
+    const splitRim = face.surface.kind === 'host-patch' && !isIntrinsicPatchFace(face) ? developedArcImplOrNull()?.geodesic.splitRimRefusal(face) : null;
     if (splitRim) return { kind: 'reject', code: 'patch-unsupported', reason: splitRim };
 
     // 1b — ADR-026 4c-7: a circle drawn on a curved wall (a `host-patch`
@@ -731,7 +731,7 @@ export function planOffset(
     // bump, or a re-offset of the cap), subject to the focal guard; nothing
     // below applies to it. Any OTHER host-patch — a window pane (Q8) — is
     // an ordinary inscribed face and takes step 2 as before.
-    if (isIntrinsicDiscFace(face)) {
+    if (isIntrinsicPatchFace(face)) {
         const disc = developedArcImplOrNull()?.bump.planDisc(mesh, face, distance);
         if (!disc) {
             return {

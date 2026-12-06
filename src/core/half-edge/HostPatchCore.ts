@@ -24,7 +24,7 @@
  * async callers `await loadHostPatchImpl()` first.
  */
 import type { Vector3 } from 'three';
-import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { EditAnalysis, FaceKindInvariantPolicy, TopologyEdit } from './FaceKindInvariantPolicy';
 import { developedArcImplOrNull, loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { hasRails } from './FaceSurface';
@@ -69,6 +69,28 @@ export function isGeodesicDiscFace(face: Face): boolean {
  */
 export function isIntrinsicDiscFace(face: Face): boolean {
     return isDevelopedDiscFace(face) || isGeodesicDiscFace(face);
+}
+
+/**
+ * ADR-026 4c-X — a disc ({@link isIntrinsicDiscFace}) or a piece of a split
+ * circle: a `host-patch` with no holes whose every edge is a developed-arc
+ * or geodesic-circle stretch on its host at its offset. These take the
+ * bump and the re-offset (`DevelopedDiscBump`, `CirclePieceBump`). O(loop).
+ * @internal
+ */
+export function isIntrinsicPatchFace(face: Face): boolean {
+    if (isIntrinsicDiscFace(face)) return true;
+    const s = face.surface;
+    if (s.kind !== 'host-patch' || !face.outerLoop || face.innerLoops.length > 0) return false;
+    let h: HalfEdge | null = face.outerLoop;
+    for (let i = 0; h && i < 4096; i++) {
+        const c = h.curve;
+        if (c.type !== 'surface-trim' || (c.uvCurve.type !== 'developed-arc' && c.uvCurve.type !== 'geodesic-circle')
+            || c.hostFaceId !== s.hostFaceId || (c.offset ?? 0) !== s.offset) return false;
+        h = h.next;
+        if (h === face.outerLoop) return true;
+    }
+    return false;
 }
 
 /**

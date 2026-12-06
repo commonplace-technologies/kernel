@@ -89,7 +89,7 @@ import { detectSubRegionDispatch } from './SubRegionDispatch';
 import { isEffectivelyPlanar, normalAt } from './RuledSurface';
 import { densifyLoop, isAdmissibleLoopLength, isShortLoop } from './ShortCurvedLoop';
 import { DevelopedTrimRejection, developedArcImplOrNull } from './DevelopedArcCore';
-import { isIntrinsicDiscFace } from './HostPatchCore';
+import { isIntrinsicPatchFace } from './HostPatchCore';
 import { railHostOf } from './RailHostView';
 import { ruleTrimStrips } from './SubRegionBumpStrips';
 import { ringNext } from './VertexRing';
@@ -429,7 +429,7 @@ export function extrudeFaceSubRegionBump(
     // reposition below does not apply (`extrudeFace` routes the disc to
     // `DevelopedDiscBump`, which also refuses an offset past the host's
     // focal distance).
-    if (isIntrinsicDiscFace(inscribedFace)) {
+    if (isIntrinsicPatchFace(inscribedFace)) {
         const out: { topFace?: Face } = {};
         host.extrudeFace(inscribedFace, distance, out);
         if (!out.topFace) throw new Error('extrudeFaceSubRegionBump: the disc bump produced no cap');
@@ -703,7 +703,7 @@ export function measureSubRegionWallDepth(
     // centroid and Newell normal are chords of the ring. Its probe is
     // analytic (ADR §4c.8): origin `S(center)`, direction `−N(center)`,
     // skipping the disc, its host and its own bump stack.
-    if (isIntrinsicDiscFace(inscribedFace)) {
+    if (isIntrinsicPatchFace(inscribedFace)) {
         const probe = developedArcImplOrNull()?.bump.wallDepth(host, inscribedFace);
         if (probe) return { depth: probe.depth, inwardNormal: probe.inward, inscribedFace };
     }
@@ -876,7 +876,7 @@ export function subRegionOffset(
 
     // ADR-108 D7 — a circle whose geodesic ring has been split.
     const pane = innerLoopHalfEdge.twin?.face;
-    const splitRim = pane?.surface.kind === 'host-patch' ? developedArcImplOrNull()?.geodesic.splitRimRefusal(pane) : null;
+    const splitRim = pane?.surface.kind === 'host-patch' && !isIntrinsicPatchFace(pane) ? developedArcImplOrNull()?.geodesic.splitRimRefusal(pane) : null;
     if (splitRim) throw new DevelopedTrimRejection('bump-unsupported', splitRim);
 
     const measured = measureSubRegionWallDepth(host, hostFace, innerLoopHalfEdge);
@@ -887,7 +887,7 @@ export function subRegionOffset(
     // distance (past which no recess exists), and the drill is straight
     // along the center normal ("heal then carve").
     const disc = innerLoopHalfEdge.twin?.face;
-    if (disc && isIntrinsicDiscFace(disc)) {
+    if (disc && isIntrinsicPatchFace(disc)) {
         const plan = developedArcImplOrNull()?.bump.planDisc(host, disc, distance);
         if (plan?.kind === 'through-cut') {
             const { carved } = carveDevelopedDiscThroughHost(host, disc);
