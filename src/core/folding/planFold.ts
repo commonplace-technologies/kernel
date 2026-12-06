@@ -9,14 +9,16 @@
 import type { KernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
 import { RigidFoldSolver, preferenceFromMarks, type FoldDriveOutcome } from './RigidFoldSolver';
-import { PanelContact } from './PanelContact';
+import { PanelContact, type ContactLayers } from './PanelContact';
+import { LAYER_CHECK_MAX_PANELS, layerOrder } from './LayerOrder';
+import { flatFoldAngles } from './FoldedLayers';
 import { plateBodies, type PlateBodies } from './PlateContact';
 import type { SheetMaterial } from './SheetPlate';
 import { readModelObstacles } from './ModelObstacles';
 import { bendSheet } from './BendPanels';
 import { FOLD_STEPS_LOST, driveToState, foldStepsOn } from './FoldSequence';
 import { UNIT_ZERO } from '../math/tolerances/basis';
-import { FOLD_LOCKED_DRIFT } from '../math/tolerances/folding';
+import { FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { reshapeFolded, type FreeformRefusal } from './FreeformSolver';
 
 /**
@@ -202,6 +204,44 @@ export function largestPanel(q: KernelQuery, sheet: FoldSheet): number {
 }
 
 /**
+ * The layer order of `sheet` when it is folded flat (every crease flat or
+ * shut, the shut ones signed by its stored steps or marks), for the
+ * contact check to know which of two panels lying on one another is on
+ * top (`PanelContact.begin`); undefined when it is not flat, has no
+ * order, or has more panels than {@link LAYER_CHECK_MAX_PANELS}. The
+ * order is read from the sheet posed exactly flat: folded, its layers
+ * lie on one another only to the solver's closure.
+ */
+function flatLayers(q: KernelQuery, sheet: FoldSheet, ground: number): ContactLayers | undefined {
+    if (sheet.panelIds.length > LAYER_CHECK_MAX_PANELS) return undefined;
+    let shut = false;
+    for (const c of sheet.creases) {
+        const a = Math.abs(c.angle0);
+        if (Math.PI - a <= FOLD_STEP_ANGLE) shut = true;
+        else if (a > FOLD_STEP_ANGLE) return undefined;
+    }
+    if (!shut) return undefined;
+    const angles = flatFoldAngles(q, sheet);
+    if (!angles) return undefined;
+    const solver = new RigidFoldSolver(sheet, { ground });
+    if (solver.pose(angles) > FOLD_STEP_ANGLE) return undefined;
+    const positions = solver.positions();
+    const order = layerOrder(sheet, positions, angles, ground);
+    if (order.verdict !== 'order') return undefined;
+    // `layerOrder`'s "on top": along the ground panel's front, as it stands.
+    const loop = sheet.panelVertices[ground];
+    let x = 0, y = 0, z = 0;
+    for (let k = 0; k < loop.length; k++) {
+        const a = loop[k] * 3, b = loop[(k + 1) % loop.length] * 3;
+        x += (positions[a + 1] - positions[b + 1]) * (positions[a + 2] + positions[b + 2]);
+        y += (positions[a + 2] - positions[b + 2]) * (positions[a] + positions[b]);
+        z += (positions[a] - positions[b]) * (positions[a + 1] + positions[b + 1]);
+    }
+    const l = Math.hypot(x, y, z);
+    return l > 0 ? { up: [x / l, y / l, z / l], above: order.above } : undefined;
+}
+
+/**
  * Plan `request` against the model `q` reads, or say why not. A plan
  * whose solver did not move is refused (`nothing-to-fold` when it is
  * already there, `locked` when it could not move).
@@ -217,7 +257,7 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
         // reach, step by step; a pair already through each other is left out.
         const contact = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
         if (!contact.trivial) {
-            contact.begin(sheet.positions);
+            contact.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
             blocked = (s) => contact.step(s.positions(), s);
         }
     }

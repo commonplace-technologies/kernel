@@ -34,8 +34,8 @@
  */
 import earcut from 'earcut';
 import type { FoldSheet } from './FoldSheet';
-import { FOLD_CONTACT_GAP, FOLD_CONTACT_SHRINK, FOLD_CONTACT_THROUGH } from '../math/tolerances/folding';
-import { sweepSide, triangleNormal } from './ContactSweep';
+import { FOLD_CONTACT_GAP, FOLD_CONTACT_REST, FOLD_CONTACT_SHRINK, FOLD_CONTACT_THROUGH } from '../math/tolerances/folding';
+import { sideOf, sweepSide, triangleNormal } from './ContactSweep';
 import type { PlateBodies } from './PlateContact';
 
 /**
@@ -45,6 +45,19 @@ import type { PlateBodies } from './PlateContact';
  */
 export interface ContactObstacles {
     readonly triangles: readonly Float64Array[];
+}
+
+/**
+ * Which of two panels lying on one another is on top, for a sheet folded
+ * flat when a gesture begins (`LayerOrder.layerOrder`): their positions
+ * alone do not say, since they coincide.
+ * @internal
+ */
+export interface ContactLayers {
+    /** The direction "on top" is measured along: the ground panel's front. */
+    readonly up: readonly number[];
+    /** For each pair of overlapping panels (key `"i,j"`, `i < j`), the panel on top. */
+    readonly above: ReadonlyMap<string, number>;
 }
 
 /**
@@ -100,6 +113,8 @@ export class PanelContact {
     private readonly obstacles: Float64Array[];
     private readonly obstacleBox: Float64Array;
     private readonly gap: number;
+    /** How close a corner is to a plane to lie on it ({@link FOLD_CONTACT_REST}). */
+    private readonly rest: number;
     /** Each panel's triangles where the check stands, drawn in, 9 numbers each, and their boxes. */
     private now: Float64Array[];
     private readonly box: Float64Array;
@@ -140,6 +155,7 @@ export class PanelContact {
      */
     constructor(sheet: FoldSheet, obstacles?: ContactObstacles, plates?: PlateBodies, shrink: number = FOLD_CONTACT_SHRINK) {
         this.gap = sheet.scale * FOLD_CONTACT_GAP;
+        this.rest = sheet.scale * FOLD_CONTACT_REST;
         this.shrink = shrink;
         this.made = { sheet, obstacles, plates };
         this.plates = plates ?? null;
@@ -266,8 +282,18 @@ export class PanelContact {
      * another way than when it stopped, fold soak) is not through:
      * it is tested for the gesture at the coarser {@link FOLD_CONTACT_THROUGH},
      * so it may move off or slide along, but not pass through.
+     *
+     * Panels lying on one another as it begins (within
+     * {@link FOLD_CONTACT_REST}: a flat-folded stack, or a fold that
+     * stopped where they met) are taken to have come down on each other
+     * from the side they are on, so one that leaves the other through it
+     * is stopped, and one that lifts off it is not. Which side that is
+     * comes from `layers` (the sheet's layer order, when it is folded
+     * flat), else from where they stand, read to the finer
+     * {@link FOLD_CONTACT_GAP}; a pair across each other at that
+     * resolution may leave either way.
      */
-    begin(positions: Float64Array, placement?: PanelPlacement): void {
+    begin(positions: Float64Array, placement?: PanelPlacement, layers?: ContactLayers): void {
         this.place(positions, placement);
         const self = this.pairs.length / 2;
         const panels = this.bodies;
@@ -294,7 +320,43 @@ export class PanelContact {
         }
         this.exempt = exempt;
         this.resting = new Map();
+        if (!this.plates) this.seedResting(exempt, layers);
         this.accept();
+    }
+
+    /**
+     * {@link begin}: each pair of triangles lying on one another rests on
+     * the side `layers` gives, else the side it stands on.
+     */
+    private seedResting(exempt: Uint8Array, layers?: ContactLayers): void {
+        const { gap, rest } = this;
+        const up = layers?.up;
+        for (const k of this.nearPairs(false)) {
+            if (exempt[k] || this.cornered[k]) continue;
+            const a = this.pairs[k * 2], b = this.pairs[k * 2 + 1];
+            const top = layers?.above.get(a < b ? `${a},${b}` : `${b},${a}`);
+            const ordered = top === a || top === b;
+            const ta = this.now[a], tb = this.now[b];
+            for (let i = 0; i < ta.length; i += 9) {
+                const A = ta.subarray(i, i + 9);
+                const na = triangleNormal(A);
+                if (!na) continue;
+                for (let j = 0; j < tb.length; j += 9) {
+                    const B = tb.subarray(j, j + 9);
+                    const nb = triangleNormal(B);
+                    if (!nb) continue;
+                    // A's side of B's plane, and B's of A's: "on top" along `up`, else where they stand.
+                    const aSide = ordered ? (top === a ? 1 : -1) * Math.sign(nb[0] * up![0] + nb[1] * up![1] + nb[2] * up![2]) : sideOf(A, nb, B, gap);
+                    const bSide = ordered ? (top === b ? 1 : -1) * Math.sign(na[0] * up![0] + na[1] * up![1] + na[2] * up![2]) : sideOf(B, na, A, gap);
+                    const key = this.restKey(k, i / 9, j / 9);
+                    // Lying on each other and over each other: the landing a sweep in place reads.
+                    const va = sweepSide(A, A, B, B, gap, aSide, rest);
+                    const vb = sweepSide(B, B, A, A, gap, bSide, rest);
+                    if (va.resting) this.resting.set(key, va.resting);
+                    if (vb.resting) this.resting.set(key + 1, vb.resting);
+                }
+            }
+        }
     }
 
     /**
@@ -387,7 +449,7 @@ export class PanelContact {
     /** {@link sweepSide} for one way round of a triangle pair, keeping what rests. */
     private swept(a0: Float64Array, a1: Float64Array, b0: Float64Array, b1: Float64Array, key: number): boolean {
         const before = this.resting.size ? this.resting.get(key) ?? 0 : 0;
-        const v = sweepSide(a0, a1, b0, b1, this.gap, before);
+        const v = sweepSide(a0, a1, b0, b1, this.gap, before, this.rest);
         if (v.resting) this.nextResting.set(key, v.resting);
         return v.through;
     }
@@ -477,12 +539,12 @@ export class PanelContact {
         if (this.plates?.stacked(a, b, this.gap)) return true;
         const ta = this.now[a], tb = this.now[b];
         const pa = this.last?.[a], pb = this.last?.[b];
-        const { gap } = this;
+        const { gap, rest } = this;
         for (let i = 0; i < ta.length; i += 9) {
             const A1 = ta.subarray(i, i + 9);
             for (let j = 0; j < tb.length; j += 9) {
                 const B1 = tb.subarray(j, j + 9);
-                if (trianglesCross(A1, B1, gap)) return true;
+                if (trianglesCross(A1, B1, gap, rest)) return true;
                 if (!swept) continue;
                 const A0 = pa!.subarray(i, i + 9), B0 = pb!.subarray(j, j + 9);
                 const key = this.restKey(k, i / 9, j / 9);
@@ -497,12 +559,12 @@ export class PanelContact {
         if (!this.boxesMeet(k, this.obstacleBox, f * 6, stepped)) return false;
         const ta = this.now[k], tb = this.obstacles[f];
         const pa = this.last?.[k];
-        const { gap } = this;
+        const { gap, rest } = this;
         for (let i = 0; i < ta.length; i += 9) {
             const A1 = ta.subarray(i, i + 9);
             for (let j = 0; j < tb.length; j += 9) {
                 const B1 = tb.subarray(j, j + 9);
-                if (trianglesCross(A1, B1, gap)) return true;
+                if (trianglesCross(A1, B1, gap, rest)) return true;
                 if (!stepped) continue;
                 const A0 = pa!.subarray(i, i + 9);
                 const key = this.restKey(this.pairs.length / 2 + k * this.obstacles.length + f, i / 9, j / 9);
@@ -561,17 +623,22 @@ function edgeKey(a: number, b: number): string {
     return a < b ? `${a},${b}` : `${b},${a}`;
 }
 
-/** Signed distances of `t`'s corners from the plane of `n` through `o`, snapped to 0 within `gap`; null unless they straddle it. */
-function straddle(t: Float64Array, n: readonly number[], o: Float64Array, gap: number): [number, number, number] | null {
+/**
+ * Signed distances of `t`'s corners from the plane of `n` through `o`,
+ * snapped to 0 within `gap`; null unless they straddle it. A triangle
+ * whose corners are all within `rest` of the plane lies in it.
+ */
+function straddle(t: Float64Array, n: readonly number[], o: Float64Array, gap: number, rest: number): [number, number, number] | null {
     const d: [number, number, number] = [0, 0, 0];
-    let above = false, below = false;
+    let above = false, below = false, off = false;
     for (let k = 0; k < 3; k++) {
         const x = n[0] * (t[k * 3] - o[0]) + n[1] * (t[k * 3 + 1] - o[1]) + n[2] * (t[k * 3 + 2] - o[2]);
         d[k] = Math.abs(x) <= gap ? 0 : x;
         if (d[k] > 0) above = true;
         if (d[k] < 0) below = true;
+        if (Math.abs(x) > rest) off = true;
     }
-    return above && below ? d : null;
+    return above && below && off ? d : null;
 }
 
 /** Where triangle `t` crosses the other's plane, along `dir`: [from, to]. */
@@ -592,16 +659,18 @@ function crossing(t: Float64Array, d: readonly number[], dir: readonly number[])
 
 /**
  * Whether two triangles (9 numbers each) pass through each other: each
- * straddles the other's plane and their crossings overlap by more than
- * `gap` (Möller's interval test, touching left out).
+ * straddles the other's plane (corners within `gap` of it on it, and a
+ * triangle within `rest` of it, default `gap`, lying in it) and their
+ * crossings overlap by more than `gap` (Möller's interval test, touching
+ * left out).
  * @internal
  */
-export function trianglesCross(A: Float64Array, B: Float64Array, gap: number): boolean {
+export function trianglesCross(A: Float64Array, B: Float64Array, gap: number, rest = gap): boolean {
     const nb = triangleNormal(B), na = triangleNormal(A);
     if (!na || !nb) return false;
-    const da = straddle(A, nb, B, gap);
+    const da = straddle(A, nb, B, gap, rest);
     if (!da) return false;
-    const db = straddle(B, na, A, gap);
+    const db = straddle(B, na, A, gap, rest);
     if (!db) return false;
     const dx = na[1] * nb[2] - na[2] * nb[1], dy = na[2] * nb[0] - na[0] * nb[2], dz = na[0] * nb[1] - na[1] * nb[0];
     const l = Math.hypot(dx, dy, dz);

@@ -25,15 +25,20 @@ export function triangleNormal(t: Float64Array): [number, number, number] | null
 /**
  * Which side of the plane of `n` through `o` triangle `t` is on: 1 or −1
  * when wholly on one side (corners within `gap` of the plane count as on
- * it), 0 when it lies in the plane, NaN when it is across.
+ * it), 0 when it lies in the plane, NaN when it is across. A triangle
+ * whose corners are all within `rest` (default `gap`) of the plane lies
+ * in it.
+ * @internal
  */
-function sideOf(t: Float64Array, n: readonly number[], o: Float64Array, gap: number): number {
-    let above = false, below = false;
+export function sideOf(t: Float64Array, n: readonly number[], o: Float64Array, gap: number, rest = gap): number {
+    let above = false, below = false, off = false;
     for (let k = 0; k < 3; k++) {
         const x = n[0] * (t[k * 3] - o[0]) + n[1] * (t[k * 3 + 1] - o[1]) + n[2] * (t[k * 3 + 2] - o[2]);
         if (x > gap) above = true;
         else if (x < -gap) below = true;
+        if (Math.abs(x) > rest) off = true;
     }
+    if (!off) return 0;
     return above && below ? NaN : above ? 1 : below ? -1 : 0;
 }
 
@@ -120,16 +125,24 @@ export interface SweepVerdict {
  * tip that crossed B's plane within one step, over B, while the rest of
  * the panel stood across the plane beside it.
  *
+ * A triangle whose corners are all within `rest` (default `gap`) of B's
+ * plane lies in it. Layers folded flat lie on one another only as
+ * closely as the solver closes the sheet, which leaves a corner a little
+ * to either side; read to `gap` alone, that would be a side, and a layer
+ * leaving another the way it came would read as through it. A triangle
+ * standing off the plane is read to `gap`, so a corner or edge coming
+ * down on B is stopped as closely as before.
+ *
  * Conservative: a triangle that went round B's edge within the step reads
  * as through it, which the solver's halving of a blocked step resolves.
  * @internal
  */
 export function sweepSide(
-    a0: Float64Array, a1: Float64Array, b0: Float64Array, b1: Float64Array, gap: number, before: number,
+    a0: Float64Array, a1: Float64Array, b0: Float64Array, b1: Float64Array, gap: number, before: number, rest = gap,
 ): SweepVerdict {
     const n0 = triangleNormal(b0), n1 = triangleNormal(b1);
     if (!n0 || !n1) return NONE;
-    const s0 = sideOf(a0, n0, b0, gap), s1 = sideOf(a1, n1, b1, gap);
+    const s0 = sideOf(a0, n0, b0, gap, rest), s1 = sideOf(a1, n1, b1, gap, rest);
     const prior = s0 === 0 ? before : s0;
     const crossing = s1 * prior < 0;
     const landing = s1 === 0 && (prior === 1 || prior === -1);

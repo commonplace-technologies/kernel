@@ -17,9 +17,8 @@
  */
 import type { KernelQuery } from '../half-edge/KernelQuery';
 import { MOUNTAIN_SIGN, readFoldSheet, type FoldSheet } from './FoldSheet';
-import { layerOrder } from './LayerOrder';
+import { LAYER_CHECK_MAX_PANELS, layerOrder } from './LayerOrder';
 import { foldStepsOn } from './FoldSequence';
-import { LAYER_CHECK_MAX_PANELS } from './FoldChecks';
 import { FOLD_FLAT_ANGLE, FOLD_LAYER_LIFT_REL, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 
 /** A displacement, `x, y, z`. */
