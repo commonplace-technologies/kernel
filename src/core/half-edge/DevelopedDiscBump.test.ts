@@ -543,14 +543,15 @@ describe('ADR-026 4c-7 — a trim used as a rail: the audited consumers', () => 
         }
     });
 
-    it('validator rule 7d: a wall paired the wrong way round, or with equal offsets, is reported', () => {
+    it('validator rule 7d: rails in either order name one band; equal offsets are reported', () => {
         const w = HOSTS[0].make();
         const { disc } = imprint(w, [0.3, 0.45], 1.5);
         const { wall } = bump(w.mesh, disc, 1);
         const s = wall.surface as { kind: 'ruled'; railA: HalfEdge; railB: HalfEdge };
-        const swapped = { kind: 'ruled' as const, railA: s.railB, railB: s.railA };
-        wall.surface = swapped;
-        expect(validateMesh(w.mesh).some((e) => /7d\(d\)/.test(e))).toBe(true);
+        // Swapping the rails names the same ruled band (A(u) ↔ B(1 − u) is
+        // symmetric): a hole's wall walks it that way round.
+        wall.surface = { kind: 'ruled' as const, railA: s.railB, railB: s.railA };
+        expect(validateMesh(w.mesh).some((e) => /7d\(d\)/.test(e))).toBe(false);
         wall.surface = s;
         const top = s.railB.curve as DevelopedArcTrim;
         top.offset = 0;
@@ -567,7 +568,7 @@ describe('ADR-026 4c-7 — a trim used as a rail: the audited consumers', () => 
         expect(validateMesh(w.mesh).some((e) => /15\(i\)/.test(e))).toBe(true);
     });
 
-    it('refuses what it cannot bump: a nested-decal disc, a taper; the mesh untouched', () => {
+    it('refuses what it cannot bump: a taper; the mesh untouched', () => {
         const w = HOSTS[0].make();
         const { disc } = imprint(w, [0.3, 0.45], 2);
         const before = JSON.stringify(w.mesh.toJSON());
@@ -575,13 +576,10 @@ describe('ADR-026 4c-7 — a trim used as a rail: the audited consumers', () => 
         try { w.mesh.extrudeFace(disc, 1, undefined, 0.5); } catch (e) { caught = e; }
         expect((caught as DevelopedTrimRejection).reason).toBe('bump-unsupported');
         expect(JSON.stringify(w.mesh.toJSON())).toBe(before);
+        // A disc carrying a nested decal is a ring: it rises with a wall
+        // round the hole too (CircleRingOffset.test.ts).
         imprintDevelopedCircle(w.mesh, disc, [0.3, 0.45], 0.8);
-        const nested = JSON.stringify(w.mesh.toJSON());
-        caught = null;
-        try { w.mesh.extrudeFace(disc, 1); } catch (e) { caught = e; }
-        expect((caught as DevelopedTrimRejection).reason).toBe('bump-unsupported');
-        expect(JSON.stringify(w.mesh.toJSON())).toBe(nested);
-        expect(planOffset(w.mesh, disc, 1)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
+        expect(planOffset(w.mesh, disc, 1)).not.toMatchObject({ kind: 'reject' });
     });
 
     it('deleting the rail host cascades the rims, the cap and the wall; nothing dangles', () => {
