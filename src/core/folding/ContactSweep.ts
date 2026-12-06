@@ -10,6 +10,8 @@
  * @module
  */
 
+import { RESOLUTION_REL } from '../math/tolerances/basis';
+
 /**
  * The unit normal of triangle `t` (9 numbers), or null when it has none.
  * @internal
@@ -227,13 +229,14 @@ function changedSide(d0: readonly number[], d1: readonly number[], side: number,
  * at the start and on the other side at the end, so the clipping has
  * nothing to keep. Both conditions are affine over the triangle, so the
  * best point is a corner or a point on a side where the two are equal.
- * The margin is far above the clipping's rounding, so a pair this lets
+ * The margin, the linear resolution of the largest distance compared
+ * (`RESOLUTION_REL`), is far above the clipping's rounding, so a pair this lets
  * through is clipped as before, and one it stops would clip to nothing.
  */
 function mayChangeSide(d0: readonly number[], d1: readonly number[], side: number, gap: number): boolean {
     const a0 = side * d0[0] - gap, a1 = side * d0[1] - gap, a2 = side * d0[2] - gap;
     const b0 = -side * d1[0] - gap, b1 = -side * d1[1] - gap, b2 = -side * d1[2] - gap;
-    const margin = SIDE_MARGIN * Math.max(Math.abs(a0), Math.abs(a1), Math.abs(a2), Math.abs(b0), Math.abs(b1), Math.abs(b2), gap);
+    const margin = RESOLUTION_REL * Math.max(Math.abs(a0), Math.abs(a1), Math.abs(a2), Math.abs(b0), Math.abs(b1), Math.abs(b2), gap);
     let best = Math.max(Math.min(a0, b0), Math.min(a1, b1), Math.min(a2, b2));
     // On each side, where the two conditions cross.
     const across = (ap: number, bp: number, aq: number, bq: number) => {
@@ -247,9 +250,6 @@ function mayChangeSide(d0: readonly number[], d1: readonly number[], side: numbe
     across(a2, b2, a0, b0);
     return best > -margin;
 }
-
-/** {@link mayChangeSide}'s margin, as a part of the largest distance it compares. */
-const SIDE_MARGIN = 1e-9;
 
 function dot(w: readonly number[], d: readonly number[]): number {
     return w[0] * d[0] + w[1] * d[1] + w[2] * d[2];
