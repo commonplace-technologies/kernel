@@ -232,3 +232,30 @@ describe('RigidFoldSolver refuses settings and targets it cannot honor', () => {
         expect(s.drive(new Map([[0, deg(30)]])).outcome).toBe('reached');
     });
 });
+
+describe('RigidFoldSolver at contact', () => {
+    it('slides along a contact without growing back into it at every step', () => {
+        // A crease that may turn no more than 0.3° a step, as a panel
+        // sliding along another at a hair's clearance is refused any
+        // larger step: the drive goes on, at the step that fits. Doubling
+        // back into the refused size after every step taken costs a
+        // refusal (a projection, a Newton close and a check) per step.
+        const f = halvedSquare();
+        let last = 0;
+        let refused = 0;
+        let taken = 0;
+        const solver = new RigidFoldSolver(f.sheet, {
+            blocked: (s) => {
+                const met = Math.abs(s.angle(0) - last) > deg(0.3);
+                if (met) refused++;
+                else { last = s.angle(0); taken++; }
+                return met;
+            },
+        });
+        const result = solver.drive(new Map([[0, deg(60)]]));
+        expect(result.outcome).toBe('reached');
+        expect(Math.abs(solver.angle(0))).toBeCloseTo(deg(60), 9);
+        // Without the ceiling, refused ≈ taken.
+        expect(refused).toBeLessThan(taken / 2);
+    });
+});
