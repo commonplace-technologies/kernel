@@ -1,0 +1,7 @@
+{
+    "$comment": "Writes to the mesh's links, counted by node scripts/kernel/ratchets/link-writes.mjs, which only go down. `--check` fails when one moves; `--write` lowers them.",
+    "numbers": {
+        "outside": 0,
+        "total": 772
+    }
+}
