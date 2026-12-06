@@ -105,7 +105,7 @@ import { activeWeldTolerance } from './Cutter';
 import { canonicalU, developPoint } from '../math/RuledDevelopment';
 import { relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { TINY } from '../math/tolerances/basis';
+import { APPROXIMATION_REL, TINY } from '../math/tolerances/basis';
 import { renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { ringSelfCrossings, rulingCrossings } from './WrappingRingCrossings';
@@ -702,8 +702,10 @@ function halfInside(mesh: HalfEdgeMesh, plan: WallPlan, h: HalfEdge, t: [number,
     return h.face && pointInFaceTrimmedTriState(mesh, p, h.face) === 'inside' ? h : h.twin ?? h;
 }
 
-/** How far inside the circle `halfInside` looks, as a share of its radius. */
-const INSIDE_STEP = 1e-3;
+/** How far inside the circle `halfInside` looks, as a share of its radius:
+ * the square root of the approximation basis, well clear of both the
+ * circle's own tolerance and anything else drawn near it. */
+const INSIDE_STEP = Math.sqrt(APPROXIMATION_REL);
 
 /** A stretch of the circle an edge already runs along: the edge (a half of it), and the circle's parameters there. */
 interface Along { he: HalfEdge; t: [number, number] }
