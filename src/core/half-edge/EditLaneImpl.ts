@@ -7,7 +7,8 @@
  * kernel (ADR-037).
  * @internal
  */
-export { checkManifoldInput, chordEndOffRailSurface, chordLeavesFlatFace, chordLeavesTwistedRailFace } from './NonManifoldSanitizer';
+export { checkManifoldInput } from './NonManifoldSanitizer';
+export { chordEndOffRailSurface, chordLeavesFlatFace, chordLeavesTwistedRailFace } from './FlatFaceChord';
 export { chordLeavesTrimmedRailSurface } from './TrimmedRailChord';
 export { duplicateEntitiesMapped } from './DuplicateEntities';
 export { reorientSheetsToClose, orientSheetsAlongSkewLoop } from './SheetReorientation';
