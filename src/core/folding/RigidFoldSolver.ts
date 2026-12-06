@@ -97,6 +97,8 @@ const MIN_STEP = FOLD_MIN_STEP;
  * (minutes) to report what it reports now.
  */
 const CREEP_WINDOW = 256;
+/** {@link StepSize}: steps taken after a contact before its ceiling lifts by a doubling. */
+const CONTACT_CEILING_LIFT = 4;
 
 /**
  * Rigid folding of one sheet.
@@ -248,7 +250,7 @@ export class RigidFoldSolver {
         }
         const held = new Uint8Array(n);
         for (const c of targets.keys()) held[c] = 1;
-        let step = this.maxStep;
+        const size = new StepSize(this.maxStep);
         let steps = 0;
         const saved = new Float64Array(n);
         const move = new Float64Array(n);
@@ -260,6 +262,7 @@ export class RigidFoldSolver {
             if (remaining <= this.tolerance) {
                 return { outcome: 'reached', steps, residual: this.residualNorm() };
             }
+            const step = size.step;
             const scale = Math.min(1, step / remaining);
             move.fill(0);
             for (const [c, target] of targets) move[c] = (target - this.angle(c)) * scale;
@@ -278,24 +281,24 @@ export class RigidFoldSolver {
             if (limit) {
                 this.delta.set(saved);
                 this.update();
-                if (step > MIN_STEP) { step /= 2; continue; }
+                if (size.rejected(false)) continue;
                 return { outcome: 'angle-limit', steps, residual: this.residualNorm() };
             }
             if (!closed) {
                 this.delta.set(saved);
                 this.update();
-                if (step > MIN_STEP) { step /= 2; continue; }
+                if (size.rejected(false)) continue;
                 return { outcome: 'locked', steps, residual: this.residualNorm() };
             }
             if (this.blocked?.(this)) {
                 this.delta.set(saved);
                 this.update();
-                if (step > MIN_STEP) { step /= 2; continue; }
+                if (size.rejected(true)) continue;
                 return { outcome: 'contact', steps, residual: this.residualNorm() };
             }
             steps++;
             if (creep.stalled(this.delta)) return { outcome: 'locked', steps, residual: this.residualNorm() };
-            step = Math.min(this.maxStep, step * 2);
+            size.accepted();
         }
         return { outcome: 'locked', steps, residual: this.residualNorm() };
     }
@@ -342,7 +345,7 @@ export class RigidFoldSolver {
         const held = new Uint8Array(n);
         const move = new Float64Array(n);
         const saved = new Float64Array(n);
-        let step = this.maxStep;
+        const size = new StepSize(this.maxStep);
         let steps = 0;
         const creep = new CreepWatch(this.delta, this.maxStep);
         const shut = this.shutCreases();
@@ -360,7 +363,7 @@ export class RigidFoldSolver {
                 largest = Math.max(largest, Math.abs(move[i]));
             });
             if (largest === 0) return { outcome: 'reached', steps, residual: this.residualNorm() };
-            const scale = step / largest;
+            const scale = size.step / largest;
             for (let i = 0; i < n; i++) move[i] *= scale;
             saved.set(this.delta);
             const hold = this.projectShut(move, held, shut);
@@ -385,12 +388,12 @@ export class RigidFoldSolver {
             if (limit || !closed || overshot || stalled || contact) {
                 this.delta.set(saved);
                 this.update();
-                if (step > MIN_STEP) { step /= 2; continue; }
+                if (size.rejected(contact)) continue;
                 return { outcome: limit ? 'angle-limit' : contact ? 'contact' : 'locked', steps, residual: this.residualNorm() };
             }
             steps++;
             if (creep.stalled(this.delta)) return { outcome: 'locked', steps, residual: this.residualNorm() };
-            step = Math.min(this.maxStep, step * 2);
+            size.accepted();
         }
         return { outcome: 'locked', steps, residual: this.residualNorm() };
     }
@@ -783,6 +786,50 @@ export class RigidFoldSolver {
  * a drive advancing steadily could turn less than that in a window, so the
  * bar is also at most a quarter of what the window turns at full steps.
  */
+/**
+ * The size of a drive's next step: halved when a step is refused, doubled
+ * (up to the largest) when one is taken, down to {@link MIN_STEP}.
+ *
+ * A step refused at contact also sets a ceiling: the next steps stay
+ * below the size that met it, so the drive closes in on the contact by
+ * halving instead of growing back into it at every taken step and being
+ * refused again (about half of a crumple's step attempts were such
+ * refusals). The ceiling lifts by a doubling every
+ * {@link CONTACT_CEILING_LIFT} steps taken, for a drive that slides past
+ * what it met.
+ */
+class StepSize {
+    step: number;
+    private readonly largest: number;
+    private ceiling = Infinity;
+    private taken = 0;
+
+    constructor(largest: number) {
+        this.largest = largest;
+        this.step = largest;
+    }
+
+    /** A step was refused (`contact`: at contact). Whether there is a smaller step to try. */
+    rejected(contact: boolean): boolean {
+        if (contact) {
+            this.ceiling = this.step;
+            this.taken = 0;
+        }
+        if (this.step <= MIN_STEP) return false;
+        this.step /= 2;
+        return true;
+    }
+
+    /** A step was taken. */
+    accepted(): void {
+        if (++this.taken >= CONTACT_CEILING_LIFT) {
+            this.ceiling *= 2;
+            this.taken = 0;
+        }
+        this.step = Math.min(this.largest, this.step * 2, this.ceiling / 2);
+    }
+}
+
 class CreepWatch {
     private readonly start: Float64Array;
     private readonly bar: number;
