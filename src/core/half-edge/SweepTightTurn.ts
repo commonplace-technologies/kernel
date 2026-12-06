@@ -99,11 +99,12 @@ function outlinePoints(mesh: HalfEdgeMesh, face: Face): Vector3[] | null {
 function placedProfile(mesh: HalfEdgeMesh, face: Face, m: Matrix4): Face {
     const loop = mesh.getFaceHalfEdges(face, 'outer');
     const normal = new Vector3();
-    const q = new Matrix4().extractRotation(m);
+    // `m` is rigid: a direction turns with it (`transformDirection`).
+    const turn = (v: Vector3) => v.clone().transformDirection(m);
     if (loop.length === 1) {
         const c = loop[0].curve as ArcCurve;
-        const seam = loop[0].vertex.position.clone().sub(c.center).applyMatrix4(q);
-        normal.copy(c.normal).applyMatrix4(q);
+        const seam = turn(loop[0].vertex.position.clone().sub(c.center));
+        normal.copy(turn(c.normal));
         const made = mesh.makeCircleEdge(c.center.clone().applyMatrix4(m), c.radius, normal, seam);
         return made.face;
     }
@@ -118,8 +119,8 @@ function placedProfile(mesh: HalfEdgeMesh, face: Face, m: Matrix4): Face {
             const c = he.curve;
             mesh.makeArcEdge(v1, v2, {
                 ...c, center: c.center.clone().applyMatrix4(m),
-                normal: c.normal.clone().applyMatrix4(q).normalize(),
-                refAxis: c.refAxis.clone().applyMatrix4(q).normalize(),
+                normal: turn(c.normal),
+                refAxis: turn(c.refAxis),
             }, !closing);
         } else {
             mesh.makeFaceEdge(v1, v2, !closing);
