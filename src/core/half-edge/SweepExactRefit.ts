@@ -10,6 +10,11 @@
  *    about the axis the two placements turn about, and each wall is
  *    re-made exact from the profile at its first station
  *    ({@link exactRevolutionWalls});
+ *  - a strip along a curved piece of the path reads the piece back off
+ *    its own edge at the first corner: a translation (`track`) moves the
+ *    piece to each corner again (`SweepTranslation.ts`), a turning frame
+ *    in a flat piece's plane (`offset`) takes each corner's offset of it
+ *    again (`SweepPlanarCurve.ts`);
  *  - a strip along a line is ruled between its station edges where one
  *    of them is curved.
  *
@@ -28,6 +33,10 @@ import { curveImage, stationMap } from './SweepMaps';
 import type { RefitCurves, SweepDemotion, SweepRecord } from './SweepRecord';
 import { collectVertexRing } from './VertexRing';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { trackImage, translationPatch } from './SweepTranslation';
+import { applyPlanarCurveRun } from './SweepPlanarCurve';
+import { railPoint, type RailTrimRim } from '../math/RailPairEval';
+import { isProfileCurve } from './RevolvePatch';
 
 /** Most an arc strip turns, as the exact Sweep cut it (`SweepExact.MAX_STEP`). */
 const MAX_STEP = Math.PI / 2;
@@ -205,6 +214,44 @@ export function refitExactSweep(
                 return fail();
             }
             if (rims[s].some((h, i) => (h.curve.type === 'arc') !== wasArc[i])) return fail();
+        }
+    }
+    // Each strip along a curved piece: the piece read back off its first
+    // corner's edge (as it was), then every corner's edge and wall again.
+    for (let s = 0; s < runs.length; s++) {
+        if (runs[s] !== 'track' && runs[s] !== 'offset') continue;
+        const b = (s + 1) % nRings;
+        const ringS = rec.rings[s].map((vid) => mesh.vertices.get(vid)!);
+        const ringB = rec.rings[b].map((vid) => mesh.vertices.get(vid)!);
+        const was = curveLog.get(rims[s][0]) ?? rims[s][0].curve;
+        try {
+            if (runs[s] === 'offset') {
+                if (was.type !== 'trim-rim') return fail();
+                const host = (was as RailTrimRim).host;
+                const normal = railPoint(host.railB, 0).sub(railPoint(host.railA, 0)).normalize();
+                applyPlanarCurveRun(mesh, { kind: 'offset', curve: host.railA, normal }, ringS, ringB, walls[s]);
+                continue;
+            }
+            if (!isProfileCurve(was)) return fail();
+            // The piece's end at the strip's first corner, as it stood.
+            const old = positions.get(ringS[0]) ?? ringS[0].position;
+            const ends = [pointOnProfileCurve(was, 0), pointOnProfileCurve(was, 1)];
+            const run = { kind: 'track' as const, curve: was, from: ends[0].distanceTo(old) <= ends[1].distanceTo(old) ? ends[0] : ends[1] };
+            for (let i = 0; i < M; i++) {
+                const img = trackImage(run, ringS[i].position);
+                if (!img) return fail();
+                setCurve(rims[s][i], img);
+            }
+            for (let i = 0; i < M; i++) {
+                const c = side[s][i].curve;
+                if (!isProfileCurve(c)) continue;
+                const corners = mesh.getFaceVertices(walls[s][i], 'outer').map((v) => v.position);
+                const patch = translationPatch(c, pointOnProfileCurve(c, 0), run, corners);
+                if (!patch) return fail();
+                walls[s][i].surface = patch;
+            }
+        } catch {
+            return fail();
         }
     }
     // Then, as the Sweep does, every wall left a quad with a curved side

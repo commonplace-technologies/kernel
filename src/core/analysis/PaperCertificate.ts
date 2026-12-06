@@ -18,7 +18,7 @@ import { FACE_KIND_CARRIER } from '../half-edge/FaceCarrier';
 import { railPairOfFace } from '../half-edge/RailPairOfFace';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal } from '../math/RailPairRecognize';
-import { railIsPoint, railPoint, type RailPairValue } from '../math/RailPairSurface';
+import { railIsPoint, railPairSignature, railPoint, type RailPairValue } from '../math/RailPairSurface';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { circularFace } from './CircularFace';
 import { facePlanarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
@@ -83,11 +83,33 @@ export function paperReading(mesh: HalfEdgeMesh, face: Face): PaperReading | nul
     // Rulings all one way (a folded cubic crease's sides), or all through
     // one apex (an oblique cone): a general cylinder or cone.
     if (pair && (railPairIsCylinder(pair.rails) || railPairIsCone(pair.rails))) return { certificate: 'recognized', flat: false };
+    // Two rows of one general cylinder, each lifted along its normal (a
+    // turning-frame sweep's wall along a flat curve, `SweepPlanarCurve.ts`).
+    if (s.kind === 'trimmed-rail' && offsetRowsOfOneCylinder(s.rails)) return { certificate: 'recognized', flat: false };
     // Any other developable with no singular point on the face: a band of
     // a tangent developable clear of its edge of regression (Skin between
     // two curves on it), a cylinder or cone over a curve not read above.
     if (pair && railPairIsTorsal(pair.rails)) return { certificate: 'recognized', flat: false };
     return null;
+}
+
+/**
+ * Are both rails rows `v = const` of one general cylinder `S` (over the
+ * same `u` span), each lifted along `S`'s normal by its own offset? Then
+ * the surface ruled between them is developable: `S`'s normal is constant
+ * along each of its rulings and turns only with `u`, so the wall's
+ * tangent plane along the ruling at `u` is spanned by vectors that depend
+ * on `u` alone.
+ */
+function offsetRowsOfOneCylinder(rails: RailPairValue): boolean {
+    const a = rails.railA, b = rails.railB;
+    if (a.type !== 'trim-rim' || b.type !== 'trim-rim') return false;
+    if (a.uvCurve.type !== 'uv-line' || b.uvCurve.type !== 'uv-line') return false;
+    const [ua, ub] = [a.uvCurve, b.uvCurve];
+    if (ua.start[1] !== ua.end[1] || ub.start[1] !== ub.end[1]) return false;
+    if (ua.start[0] !== ub.start[0] || ua.end[0] !== ub.end[0]) return false;
+    if (a.host !== b.host && railPairSignature(a.host) !== railPairSignature(b.host)) return false;
+    return railPairIsCylinder(a.host);
 }
 
 /** Are both rails straight (a line rail, captured by value as a segment)? */

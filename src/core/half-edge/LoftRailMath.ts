@@ -52,11 +52,18 @@
  *   ({@link applyLoftRailTracks}). An arc rail to a smaller profile is
  *   this case.
  *
- * Otherwise (two arcs turning by different angles, an arc beside a cubic
- * Bézier rail) the stations between are made 15° apart on the arc and
- * the other corners' edges are their chords, the rail corner's edge still
- * the rail: the walls beside it are ruled between the arc and a chord. The
- * build reports how many intervals that was, and the tool says so.
+ * - otherwise (two arcs turning by different angles, an arc beside a
+ *   cubic Bézier rail, a rational or general-degree Bézier rail): a
+ *   rational Bézier of general degree over the product of the pieces'
+ *   distinct denominators (2026-12-06, `LoftRailGeneralTrack.ts`). A wall
+ *   with a conic long edge is then carried by value, a `trimmed-rail` on
+ *   its two long edges in the shared parameter; a wall of two Bézier
+ *   edges is `ruled` on them.
+ *
+ * Only where none of these holds (a guard: no rail kind the loft takes
+ * reaches it) are the stations between made 15° apart on the arc and the
+ * other corners' edges their chords; the build reports how many intervals
+ * that was, and the tool says so.
  *
  * Every operation is affine, so a whole-solid Move, Rotate or Scale
  * commutes with the derivation and a carried loft re-fits to where it is.
@@ -66,7 +73,7 @@ import { Vector3 } from 'three';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { LINE_CURVE, normalizeArcBasis, type ArcCurve, type BezierCurve, type EdgeCurve, type EllipseCurve, type RationalBezierCubic } from './EdgeCurve';
 import { pointOnRationalBezier } from '../math/RationalBezierMath';
-import type { RationalBezierBicubicPatchFaceSurface } from './FaceSurface';
+import type { FaceSurface, RationalBezierBicubicPatchFaceSurface } from './FaceSurface';
 import { patchMidNormal, reversePatchU } from './PatchNetOps';
 import { ellipseLength, normalizeConic, pointOnEllipse } from '../math/EllipseMath';
 import { pointOnArc } from '../math/ArcMath';
@@ -75,12 +82,15 @@ import { makeQuadRuledSurface } from './FaceSurface';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { LoftRailBaselineEntry, LoftRailDemotion, LoftRailRecord } from './LoftResample';
 import { collectVertexRing } from './VertexRing';
+import { bezierNet, generalTrack, generalWall, reversedBezier, subBezier, translatedBezier, type GeneralTrackCurve } from './LoftRailGeneralTrack';
+import { railPoint } from '../math/RailPairScale';
+import { isBezierKind, type BezierKindCurve } from './EdgeCurve';
 
 /**
  * A rail edge's curve kinds a Loft follows.
  * @internal
  */
-export type RailCurve = ArcCurve | EllipseCurve | BezierCurve;
+export type RailCurve = ArcCurve | EllipseCurve | BezierKindCurve;
 
 /**
  * A piece of a rail, `a` to `b`; `curve` (`null`: straight) has `t = 0` at `a`.
@@ -97,28 +107,34 @@ export interface RailPiece {
  * beside conic rails.
  * @internal
  */
-export type TrackCurve = RailCurve | RationalBezierCubic;
+export type TrackCurve = RailCurve | RationalBezierCubic | GeneralTrackCurve;
 
 /** @internal */
 export function trackCurvePoint(c: TrackCurve, t: number): Vector3 {
-    return c.type === 'rational-bezier-cubic' ? pointOnRationalBezier(c, t) : railCurvePoint(c, t);
+    if (c.type === 'rational-bezier-cubic') return pointOnRationalBezier(c, t);
+    if (c.type === 'bezier-general' || c.type === 'rational-bezier-general') return railPoint(c, t);
+    return railCurvePoint(c, t);
 }
 
 /** @internal */
 export function isRailCurve(c: EdgeCurve): c is RailCurve {
-    return c.type === 'arc' || c.type === 'ellipse' || c.type === 'bezier-cubic';
+    return c.type === 'arc' || c.type === 'ellipse' || isBezierKind(c);
+}
+
+/** Is a rail piece's curve an arc or an ellipse? */
+function isConic(c: RailCurve | null): c is ArcCurve | EllipseCurve {
+    return c !== null && (c.type === 'arc' || c.type === 'ellipse');
 }
 
 /** @internal */
 export function railCurvePoint(c: RailCurve, t: number): Vector3 {
-    return c.type === 'arc' ? pointOnArc(c, t) : c.type === 'ellipse' ? pointOnEllipse(c, t) : pointOnBezier(c, t);
+    if (c.type === 'arc') return pointOnArc(c, t);
+    if (c.type === 'ellipse') return pointOnEllipse(c, t);
+    return c.type === 'bezier-cubic' ? pointOnBezier(c, t) : railPoint(c, t);
 }
 
 function reversed(c: RailCurve): RailCurve {
-    if (c.type === 'bezier-cubic') {
-        const [p0, p1, p2, p3] = c.controls;
-        return { type: 'bezier-cubic', controls: [p3.clone(), p2.clone(), p1.clone(), p0.clone()] };
-    }
+    if (!isConic(c)) return reversedBezier(c);
     const start = c.startAngle + c.sweepAngle;
     return c.type === 'arc'
         ? { ...c, center: c.center.clone(), normal: c.normal.clone(), refAxis: c.refAxis.clone(), startAngle: start, sweepAngle: -c.sweepAngle }
@@ -154,6 +170,7 @@ export function subPiece(p: RailPiece, t0: number, t1: number): RailPiece {
     const a = at(t0), b = at(t1);
     const c = p.curve;
     if (!c) return { a, b, curve: null };
+    if (!isConic(c) && c.type !== 'bezier-cubic') return { a, b, curve: subBezier(c, t0, t1) };
     if (c.type === 'bezier-cubic') {
         const ctl = c.controls;
         return {
@@ -174,7 +191,7 @@ export function subPiece(p: RailPiece, t0: number, t1: number): RailPiece {
 
 /** The turn of an arc or ellipse piece, radians; 0 for the others. */
 function turnOf(p: RailPiece): number {
-    return p.curve && p.curve.type !== 'bezier-cubic' ? Math.abs(p.curve.sweepAngle) : 0;
+    return isConic(p.curve) ? Math.abs(p.curve.sweepAngle) : 0;
 }
 
 /** Chords a cubic's length is summed over. */
@@ -188,7 +205,7 @@ function lengthOf(p: RailPiece): number {
     let len = 0;
     let prev = p.a;
     for (let k = 1; k <= BEZIER_LENGTH_CHORDS; k++) {
-        const q = pointOnBezier(c, k / BEZIER_LENGTH_CHORDS);
+        const q = railCurvePoint(c, k / BEZIER_LENGTH_CHORDS);
         len += q.distanceTo(prev);
         prev = q;
     }
@@ -212,7 +229,7 @@ export function quarterTurnPieces(pieces: readonly RailPiece[]): RailPiece[] {
 const FACETED_STEP = Math.PI / 12;
 
 function translated(c: RailCurve, d: Vector3): RailCurve {
-    if (c.type === 'bezier-cubic') return { type: 'bezier-cubic', controls: c.controls.map((p) => p.clone().add(d)) as BezierCurve['controls'] };
+    if (!isConic(c)) return translatedBezier(c, d);
     return c.type === 'arc'
         ? normalizeArcBasis({ ...c, center: c.center.clone().add(d) })
         : normalizeConic({ ...c, center: c.center.clone().add(d) });
@@ -268,13 +285,44 @@ export function trackCurve(
     }
     const first = contrib[0].piece.curve;
     const angTol = TOLERANCES.derivedFollowRel;
-    if (!first || first.type === 'bezier-cubic' || lin0.distanceTo(lin1) > tol
-        || !contrib.every(({ piece }) => piece.curve && sameShape(first, piece.curve, tol, angTol))) return rationalTrack(contrib, lin0, lin1, a, b, tol);
+    if (!isConic(first) || lin0.distanceTo(lin1) > tol
+        || !contrib.every(({ piece }) => piece.curve && sameShape(first, piece.curve, tol, angTol))) {
+        return rationalTrack(contrib, lin0, lin1, a, b, tol) ?? anyDenominatorTrack(contrib, lin0, lin1, a, b, tol);
+    }
     // Σ w·(C + (c_k − C)) = C + Σ w·(c_k − C): `first` translated.
     const d = lin0.clone();
     for (const { w, piece } of contrib) d.addScaledVector(new Vector3().subVectors((piece.curve as ArcCurve | EllipseCurve).center, first.center), w);
     const out = translated(first, d);
     return railCurvePoint(out, 0).distanceTo(a) <= tol && railCurvePoint(out, 1).distanceTo(b) <= tol ? out : undefined;
+}
+
+/**
+ * A rail piece as a homogeneous Bézier in the parameter the tracks are
+ * ruled by: a line's ends, a conic's rational quadratic, a cubic's
+ * controls. `null` for a conic of a half-turn or more.
+ */
+function pieceNet(piece: RailPiece): H4[] | null {
+    const c = piece.curve;
+    if (!c) return [[piece.a.x, piece.a.y, piece.a.z, 1], [piece.b.x, piece.b.y, piece.b.z, 1]];
+    if (!isConic(c)) return bezierNet(c, piece.a);
+    return conicNet(piece);
+}
+
+/**
+ * The track over pieces that do not share a denominator, as a rational
+ * Bézier of general degree (`LoftRailGeneralTrack.ts`).
+ */
+function anyDenominatorTrack(
+    contrib: readonly { w: number; piece: RailPiece }[],
+    lin0: Vector3,
+    lin1: Vector3,
+    a: Vector3,
+    b: Vector3,
+    tol: number,
+): TrackCurve | undefined {
+    const nets = contrib.map(({ w, piece }) => ({ w, net: pieceNet(piece) }));
+    if (nets.some(({ net }) => !net)) return undefined;
+    return generalTrack(nets as { w: number; net: H4[] }[], lin0, lin1, a, b, tol);
 }
 
 /** A homogeneous control: `w·P` and `w`. */
@@ -287,7 +335,7 @@ type H4 = [number, number, number, number];
  */
 function conicNet(piece: RailPiece): H4[] | null {
     const c = piece.curve;
-    if (!c || c.type === 'bezier-cubic') return null;
+    if (!isConic(c)) return null;
     const d = Math.abs(c.sweepAngle);
     if (!(d > 0) || d >= Math.PI) return null;
     const p0 = railCurvePoint(c, 0), m = railCurvePoint(c, 0.5), p2 = railCurvePoint(c, 1);
@@ -369,7 +417,7 @@ function wallNet(c: EdgeCurve, from: Vector3, to: Vector3): H4[] | null {
         const w = c.type === 'rational-bezier-cubic' ? c.weights : [1, 1, 1, 1];
         return flipIf(c.controls.map((q, m) => [q.x * w[m], q.y * w[m], q.z * w[m], w[m]] as H4), from);
     }
-    return null;
+    return isBezierKind(c) ? bezierNet(c, from) : null;
 }
 
 /**
@@ -383,9 +431,16 @@ function rationalWall(
     left: EdgeCurve, l0: Vector3, l1: Vector3,
     right: EdgeCurve, r0: Vector3, r1: Vector3,
     corners: readonly Vector3[],
-): RationalBezierBicubicPatchFaceSurface | null {
+): FaceSurface | null {
     const A = wallNet(left, l0, l1), B = wallNet(right, r0, r1);
     if (!A || !B) return null;
+    // A track of degree past 3: a wall with a conic long edge by value, a
+    // wall of two Bézier edges ruled on them (each read at its own `t`,
+    // the one they share).
+    if (A.length !== 4 || B.length !== 4) {
+        const conic = (c: EdgeCurve) => c.type === 'arc' || c.type === 'ellipse';
+        return conic(left) || conic(right) ? generalWall(A, B, corners) : null;
+    }
     const controls: Vector3[] = [];
     const weights: number[] = [];
     for (let i = 0; i < 4; i++) {
@@ -600,7 +655,7 @@ export function applyLoftRailTracks(
             for (const f of [h.face, h.twin.face]) {
                 if (!f) continue;
                 walls.add(f);
-                if (h.curve.type === 'rational-bezier-cubic') rational.set(f, k);
+                if (h.curve.type === 'rational-bezier-cubic' || h.curve.type === 'rational-bezier-general' || h.curve.type === 'bezier-general') rational.set(f, k);
             }
         }
     }
@@ -616,7 +671,7 @@ export function applyLoftRailTracks(
 }
 
 /** {@link rationalWall} of a quad wall between rings `a` and `b`; `null` if it is not one. */
-function rationalWallOf(mesh: HalfEdgeMesh, f: Face, a: readonly Vertex[], b: readonly Vertex[]): RationalBezierBicubicPatchFaceSurface | null {
+function rationalWallOf(mesh: HalfEdgeMesh, f: Face, a: readonly Vertex[], b: readonly Vertex[]): FaceSurface | null {
     const longs: { from: Vertex; to: Vertex; curve: EdgeCurve }[] = [];
     for (const h of mesh.getFaceHalfEdges(f, 'outer')) {
         const o = h.twin?.vertex;
@@ -761,7 +816,7 @@ export function refitLoftRail(
 
 /** Are two curves the same within `tol` (by their points)? */
 function sameCurve(x: EdgeCurve, y: TrackCurve, tol: number): boolean {
-    if (!(isRailCurve(x) || x.type === 'rational-bezier-cubic') || x.type !== y.type) return false;
+    if (!(isRailCurve(x) || isBezierKind(x)) || x.type !== y.type) return false;
     for (const t of [0, 1 / 3, 2 / 3, 1]) if (trackCurvePoint(x, t).distanceTo(trackCurvePoint(y, t)) > tol) return false;
     return true;
 }

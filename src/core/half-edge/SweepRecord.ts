@@ -45,7 +45,11 @@ export interface SweepRecord {
     /**
      * The exact sweep's strips: `runs[s]` moves ring `s` to ring `s + 1`
      * (to ring 0 at a closed sweep's seam, so a closed sweep has one per
-     * ring), straight or turned about an axis the two placements give.
+     * ring), straight or turned about an axis the two placements give,
+     * or along a curved piece of the path: `track` keeping the profile's
+     * orientation (each corner's edge the piece moved), `offset` turning
+     * it in a flat piece's plane (each corner's edge the piece's offset).
+     * Those two read the piece back off the strip's own edges.
      * Absent on the faceted sweep, whose walls are all flat or ruled
      * between straight edges.
      */
@@ -53,7 +57,7 @@ export interface SweepRecord {
 }
 
 /** @internal */
-export type SweepRun = 'line' | 'arc';
+export type SweepRun = 'line' | 'arc' | 'track' | 'offset';
 
 /** @internal */
 export type SweepOutcome = 'kept' | 'carried' | 'refit' | 'demoted';
@@ -216,7 +220,7 @@ export function sweepsFromJSON(mesh: HalfEdgeMesh, data: unknown): void {
         if (rings.length !== placements.length || rings.length < 2) continue;
         if (runs !== undefined && (!Array.isArray(runs)
             || (runs.length !== rings.length && runs.length !== rings.length - 1)
-            || runs.some((r) => r !== 'line' && r !== 'arc'))) continue;
+            || runs.some((r) => r !== 'line' && r !== 'arc' && r !== 'track' && r !== 'offset'))) continue;
         if (placements.some((m) => !Array.isArray(m) || m.length !== 16 || m.some((x) => !Number.isFinite(x)))) continue;
         if (rings.some((r) => !Array.isArray(r) || r.length !== rings[0].length || r.some((v) => !mesh.vertices.has(v)))) continue;
         mesh.records.sweeps.set(d.id, {

@@ -128,6 +128,8 @@ import { PATH_DIFF_STEP_FLOOR, PATH_DIFF_STEP_REL, PATH_STATION_COINCIDENT_REL }
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import './CurvedSurfaceBuilders';
 import { isByValueSurfaceBorne } from './CurveCarrier';
+import { bezierMinRadiusOfCurvature, bezierPathLength, bezierPathPointAt } from './SweepPathBezier';
+import { isBezierKind } from './EdgeCurve';
 
 // The station frame and profile basis live in SweepFrame.ts so the exact
 // sweep reads them without importing this module (plan 132 W1: no runtime
@@ -230,6 +232,8 @@ function halfEdgeArcLength(he: HalfEdge): number {
     // ADR-107 slice 3 — an ellipse's length is an elliptic integral, by
     // quadrature.
     if (he.curve.type === 'ellipse') return ellipseLength(he.curve);
+    const bezier = bezierPathLength(he);
+    if (bezier !== null) return bezier;
     const origin = he.twin ? he.twin.vertex.position : he.vertex.position;
     return origin.distanceTo(he.vertex.position);
 }
@@ -335,11 +339,7 @@ export function pathArclengthAt(
  * {@link sampleHalfEdgeUniform} for direction-correct evaluation.
  */
 function pointOnHalfEdgeByArcLength(he: HalfEdge, localT: number): Vector3 {
-    // For both line and circular-arc edges, arc length is proportional to
-    // the curve parameter, so the arc-length fraction equals the parameter.
-    // `sampleHalfEdgeUniform` already handles origin/dest direction
-    // disambiguation; sample 2 points (endpoints) for localT at an extreme,
-    // otherwise a small uniform grid bracketing localT and lerp within.
+    // A line or an arc is uniform-speed: its length fraction is its parameter.
     if (localT <= 0) {
         const origin = he.twin ? he.twin.vertex.position : he.vertex.position;
         return origin.clone();
@@ -375,9 +375,10 @@ function pointOnHalfEdgeByArcLength(he: HalfEdge, localT: number): Vector3 {
         return pointOnEllipse(e, t);
     }
 
-    // Line (or fallback): uniform sample. Take a dense enough grid that the
-    // lerp is exact for a straight edge (2 samples) — sampleHalfEdgeUniform
-    // snaps endpoints to topology and lerps linearly between for lines.
+    // A Bézier: its length inverted on a dense polyline (`SweepPathBezier.ts`).
+    const bezier = bezierPathPointAt(he, localT);
+    if (bezier) return bezier;
+    // Line: a lerp between the snapped ends.
     const samples = sampleHalfEdgeUniform(he, 2);
     return samples[0].clone().lerp(samples[1], localT);
 }
@@ -724,18 +725,17 @@ export function assertPathNotTooTightForProfile(
     if (profileExtent <= 0) return;
 
     // ADR-107 slice 3 — inside an ellipse path edge the path turns
-    // tightest at the ends of the major axis (radius `b²/a`); a profile
-    // reaching further than that folds the strips over one another there.
+    // tightest at the ends of the major axis (radius `b²/a`), a Bézier where
+    // it bends most; a profile reaching further folds the strips there.
     for (let i = 0; i < pathHalfEdges.length; i++) {
         const c = pathHalfEdges[i].curve;
-        if (c.type !== 'ellipse') continue;
-        const rho = ellipseMinRadiusOfCurvature(c);
+        const rho = c.type === 'ellipse' ? ellipseMinRadiusOfCurvature(c) : bezierMinRadiusOfCurvature(c);
         if (rho < profileExtent) {
             throw new Error(
                 `sweepProfileAlongPath: path too tight for the profile along ` +
-                `segment ${i} (the ellipse's smallest radius of curvature ` +
+                `segment ${i} (the curve's smallest radius of curvature ` +
                 `R=${rho.toFixed(4)} < profile extent E=${profileExtent.toFixed(4)}). ` +
-                `The inner strips would self-intersect; flatten the ellipse less ` +
+                `The inner strips would self-intersect; bend the curve less ` +
                 `or shrink the profile.`,
             );
         }
@@ -1025,17 +1025,15 @@ export function sweepProfileAlongPath(
             return sweepExact(mesh, profileFace, plan);
         }
     }
-    // The faceted sweep follows a path edge as a line, a circular arc or
-    // an ellipse (ADR-107 slice 3) (`halfEdgeArcLength`,
-    // `pointOnHalfEdgeByArcLength`). Any other curve (a Bezier the exact
-    // plan above did not take, a surface trim) would be followed along its
-    // CHORD: the sweep would cut the corner the path goes round. Refused
+    // The faceted sweep follows a path edge as a line, an arc, an ellipse,
+    // or under an explicit station count a Bézier, by length. Any other
+    // curve (a Bézier the exact plan did not take, unasked) is refused
     // before any mesh mutation.
     for (const he of pathHalfEdges) {
-        if (he.curve.type !== 'line' && he.curve.type !== 'arc' && he.curve.type !== 'ellipse') {
+        if (he.curve.type !== 'line' && he.curve.type !== 'arc' && he.curve.type !== 'ellipse' && !(segments !== undefined && isBezierKind(he.curve))) {
             throw new Error(
                 `sweepProfileAlongPath: a '${he.curve.type}' path edge is not supported here ` +
-                '(a Bézier on a path is followed only where it does not meet an arc, and an explicit station count follows lines, arcs and ellipses).',
+                '(a Bézier on a path is followed exactly where its frame can be carried, or at an explicit station count).',
             );
         }
     }
