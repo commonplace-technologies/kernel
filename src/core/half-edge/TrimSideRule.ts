@@ -41,6 +41,9 @@ export function isInnerLoopMember(he: HalfEdge): boolean {
  *  2. Otherwise (neither or both sides are the rail host — a nested
  *     decal on a `host-patch` disc, 4c-3+), exactly one side holds the
  *     ring as an INNER loop: that side is the outside.
+ *  2b. ADR-026 4c-X — otherwise exactly one side holds the ring alone as
+ *     its outline (the other passes it in a longer loop: a ring touched
+ *     at its corner by another circle): that side is the inside.
  *  3. ADR-026 4c-7 — otherwise exactly one side is a `host-patch` face
  *     (the cap of an Offset bump): that side is the inside.
  *  4. ADR-026 4c-7 — otherwise the sense PROPAGATES through the bump's
@@ -84,6 +87,13 @@ function pairSense(he: HalfEdge, twin: HalfEdge, hostFaceId: string): boolean | 
     const thisInner = isInnerLoopMember(he);
     const twinInner = isInnerLoopMember(twin);
     if (thisInner !== twinInner) return !thisInner;
+    // A ring that is one side's whole outline, and on the other side part
+    // of a longer loop (a ring touched at its corner by another, ADR-026
+    // 4c-X: the crescent's outline passes the corner twice): the side it
+    // bounds alone is the inside.
+    const thisAlone = he.face?.outerLoop === he && he.next === he;
+    const twinAlone = twin.face?.outerLoop === twin && twin.next === twin;
+    if (thisAlone !== twinAlone) return thisAlone;
     const thisPatch = he.face?.surface.kind === 'host-patch';
     const twinPatch = twin.face?.surface.kind === 'host-patch';
     if (thisPatch !== twinPatch) return thisPatch;

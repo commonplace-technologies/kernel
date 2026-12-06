@@ -26,9 +26,15 @@
  *    restated in that wall's own descriptor and drawn there too.
  * 3. **What it meets.** Every edge of every face on the wall is crossed
  *    with the circle first (K1, in the development, `intersectCurves`'
- *    `development` method). A tangent touch, a run along an edge, and a
- *    crossing with the foot of something standing off the wall (a raised
- *    or recessed circle) are refused. A circle that meets nothing but goes
+ *    `development` method). A run along an edge and a crossing with the
+ *    foot of something standing off the wall (a raised or recessed
+ *    circle) are refused. A tangent touch is a crossing at one point: the
+ *    edge is split there and the circle cut there, as on a flat face
+ *    (ADR-108 D4), so the region it bounds is a face whose loop passes the
+ *    point twice where the touch closes it against another loop. (The
+ *    decal's own check reads each loop as its render chords, which pass
+ *    inside a curved edge by their sag; a circle it admits is crossed
+ *    exactly here too, `touchOnWall`.) A circle that meets nothing but goes
  *    round what is there (an opening, another circle, a window) is a
  *    decal whose disc takes those holes.
  * 4. **The imprint.** The stretches go through the general imprint
@@ -99,9 +105,10 @@ import { activeWeldTolerance } from './Cutter';
 import { canonicalU, developPoint } from '../math/RuledDevelopment';
 import { relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { FLOAT64_EPSILON, TINY } from '../math/tolerances/basis';
+import { TINY } from '../math/tolerances/basis';
 import { renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import { ringSelfCrossings, rulingCrossings } from './WrappingRingCrossings';
 
 /**
  * What {@link imprintCircleOnWall} built.
@@ -133,7 +140,7 @@ const CROSSING_REASONS: ReadonlySet<string> = new Set(['crosses-edge', 'exits-ho
 export function checkCircleOnWall(
     mesh: HalfEdgeMesh, face: Face, center: readonly [number, number], radius: number,
 ): DevelopedTrimRejection | null {
-    const r = checkDevelopedCircle(mesh, face, center, radius);
+    const r = checkDevelopedCircle(mesh, face, center, radius) ?? touchOnWall(mesh, face, center, radius);
     if (!r || !(CROSSING_REASONS.has(r.reason) || r.reason === 'past-cut-locus')) return r;
     const pre = crossingPrecheck(mesh, face, center, radius, r.reason);
     return pre.kind === 'refused' ? pre.refusal : null;
@@ -154,7 +161,7 @@ export function imprintCircleOnWall(
     radius: number,
     opts: { startAngle?: number } = {},
 ): CircleOnWallResult {
-    const refusal = checkDevelopedCircle(mesh, face, center, radius);
+    const refusal = checkDevelopedCircle(mesh, face, center, radius) ?? touchOnWall(mesh, face, center, radius);
     if (!refusal) {
         const d = imprintDevelopedCircle(mesh, face, center, radius, { startAngle: opts.startAngle });
         return { railHost: d.railHost, edges: [d.discEdge], inside: [d.disc], decal: d, seam: d.seam };
@@ -167,6 +174,30 @@ export function imprintCircleOnWall(
     if (pre.kind === 'refused') throw pre.refusal;
     if (pre.kind === 'wrap') return imprintWrappingCircle(mesh, face, center, radius, opts.startAngle ?? 0);
     return imprintDevelopedCircleWithCrossings(mesh, face, center, radius, opts.startAngle ?? 0);
+}
+
+/**
+ * A circle the decal admits (clear of every edge by its sampled check)
+ * that still TOUCHES an edge on its wall, read exactly (K1, a tangent
+ * crossing within the tolerance): the decal's check reads each loop as
+ * its render chords, which pass inside a curved edge by their sag. Such a
+ * circle is imprinted with its crossings (the touch), so this answers it
+ * as `crosses-edge`; `null` when it meets nothing.
+ */
+function touchOnWall(
+    mesh: HalfEdgeMesh, face: Face, center: readonly [number, number], radius: number,
+): DevelopedTrimRejection | null {
+    const w = resolveWall(mesh, face);
+    if (w instanceof DevelopedTrimRejection) return null;
+    const ws = wallSurfaceOf(w.railHost);
+    if (!ws) return null;
+    const ring = ringOf(w.railHost, ws, [canonicalCenterU(ws, center[0]), center[1]], radius, 0);
+    const tol = Math.max(activeWeldTolerance(), relativeCoincidenceTolerance(ws.scale));
+    const plan = planWall(w.wall, w.railHost, ws, ring, tol);
+    if (!plan || plan.intervals !== 'whole') return null;
+    return meetings(mesh, plan, tol).kind === 'some'
+        ? new DevelopedTrimRejection('crosses-edge', 'The circle touches an edge on the wall.')
+        : null;
 }
 
 /** What {@link crossingPrecheck} decided. */
@@ -463,126 +494,6 @@ function ringUVFn(ws: WallSurface, railHost: Face, ring: IntrinsicCircleTrim): (
     };
 }
 
-/** Samples of the ring for seeding its own crossings. */
-const WRAP_SAMPLES = 512;
-/** Newton's difference step and settled step for those crossings (curve parameters). */
-const WRAP_DIFF = 1 / (1 << 22);
-const WRAP_SETTLE = 64 * FLOAT64_EPSILON;
-
-/**
- * Where a circle round a closed band meets itself: the parameters `t₁`,
- * `t₂` at which its point is the same point of the wall, one period apart
- * in `u` (`ring(t₁) = ring(t₂) + (1, 0)`), each pair solved by Newton from
- * the crossings of its `(u, v)` polyline with that polyline moved a period
- * over. `'too-wide'` when it also meets the copy two periods over (it goes
- * more than twice round); `null` when the ring cannot be read.
- */
-function ringSelfCrossings(uvAt: (t: number) => [number, number] | null): Array<[number, number]> | 'too-wide' | null {
-    const n = WRAP_SAMPLES;
-    const pts: Array<[number, number]> = [];
-    for (let i = 0; i <= n; i++) {
-        const p = uvAt(i / n);
-        if (!p) return null;
-        pts.push(p);
-    }
-    // (The ring is closed: its last sample is its first.)
-    pts[n] = [pts[0][0], pts[0][1]];
-    const out: Array<[number, number]> = [];
-    for (const k of [1, 2]) {
-        for (let i = 0; i < n; i++) {
-            const a = pts[i], b = pts[i + 1];
-            for (let j = 0; j < n; j++) {
-                const c: [number, number] = [pts[j][0] + k, pts[j][1]], d: [number, number] = [pts[j + 1][0] + k, pts[j + 1][1]];
-                if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.min(a[0], b[0]) > Math.max(c[0], d[0])) continue;
-                if (Math.max(a[1], b[1]) < Math.min(c[1], d[1]) || Math.min(a[1], b[1]) > Math.max(c[1], d[1])) continue;
-                const hit = segmentCross(a, b, c, d);
-                if (!hit) continue;
-                if (k === 2) return 'too-wide';
-                const sol = solveSelfCrossing(uvAt, (i + hit[0]) / n, (j + hit[1]) / n, k);
-                if (!sol) return null;
-                const wrap = (t: number) => { const x = t - Math.floor(t); return x >= 1 ? 0 : x; };
-                const pair: [number, number] = [wrap(sol[0]), wrap(sol[1])];
-                if (!out.some((q) => Math.abs(q[0] - pair[0]) <= TOLERANCES.curveSplitParamInset)) out.push(pair);
-            }
-        }
-    }
-    return out;
-}
-
-/** Where segments `a b` and `c d` cross: the parameter along each, or `null`. */
-function segmentCross(
-    a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[],
-): [number, number] | null {
-    const d1x = b[0] - a[0], d1y = b[1] - a[1], d2x = d[0] - c[0], d2y = d[1] - c[1];
-    const den = d1x * d2y - d1y * d2x;
-    if (den === 0) return null;
-    const s = ((c[0] - a[0]) * d2y - (c[1] - a[1]) * d2x) / den;
-    const t = ((c[0] - a[0]) * d1y - (c[1] - a[1]) * d1x) / den;
-    return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? [s, t] : null;
-}
-
-/** Newton on `ring(t₁) − ring(t₂) − (k, 0) = 0`. */
-function solveSelfCrossing(
-    uvAt: (t: number) => [number, number] | null, t1: number, t2: number, k: number,
-): [number, number] | null {
-    for (let it = 0; it < 40; it++) {
-        const p = uvAt(t1), q = uvAt(t2);
-        const p1 = uvAt(t1 + WRAP_DIFF), p0 = uvAt(t1 - WRAP_DIFF), q1 = uvAt(t2 + WRAP_DIFF), q0 = uvAt(t2 - WRAP_DIFF);
-        if (!p || !q || !p1 || !p0 || !q1 || !q0) return null;
-        // (`u` is continuous within one turn of the ring; a difference
-        // across its `t = 0` is put back on the same sheet.)
-        const fu = p[0] - q[0] - k, fv = p[1] - q[1];
-        const a11 = (p1[0] - p0[0] - Math.round(p1[0] - p0[0])) / (2 * WRAP_DIFF), a21 = (p1[1] - p0[1]) / (2 * WRAP_DIFF);
-        const a12 = -(q1[0] - q0[0] - Math.round(q1[0] - q0[0])) / (2 * WRAP_DIFF), a22 = -(q1[1] - q0[1]) / (2 * WRAP_DIFF);
-        const det = a11 * a22 - a12 * a21;
-        if (!(Math.abs(det) > 0)) return null;
-        const d1 = -(a22 * fu - a12 * fv) / det;
-        const d2 = -(-a21 * fu + a11 * fv) / det;
-        t1 += d1;
-        t2 += d2;
-        if (!Number.isFinite(t1) || !Number.isFinite(t2)) return null;
-        if (Math.abs(d1) <= WRAP_SETTLE && Math.abs(d2) <= WRAP_SETTLE) return [t1, t2];
-    }
-    return null;
-}
-
-/** The ring's parameters where it crosses the ruling `u ≡ u0` (any period). */
-function rulingCrossings(uvAt: (t: number) => [number, number] | null, u0: number): number[] | null {
-    const n = WRAP_SAMPLES;
-    const us: number[] = [];
-    for (let i = 0; i <= n; i++) {
-        const p = uvAt(i / n);
-        if (!p) return null;
-        us.push(p[0]);
-    }
-    const lo = Math.floor(Math.min(...us) - u0), hi = Math.ceil(Math.max(...us) - u0);
-    const out: number[] = [];
-    for (let k = lo; k <= hi; k++) {
-        const g = (t: number) => { const p = uvAt(t); return p ? p[0] - u0 - k : NaN; };
-        for (let i = 0; i < n; i++) {
-            const g0 = us[i] - u0 - k, g1 = us[i + 1] - u0 - k;
-            if (g0 === 0) { out.push(i / n); continue; }
-            if ((g0 < 0) === (g1 < 0) || g1 === 0) continue;
-            const t = bisect(g, i / n, (i + 1) / n, g0);
-            if (t !== null) out.push(t);
-        }
-    }
-    return out;
-}
-
-/** A sign change of `g` on `[a, b]`, by bisection to rounding. */
-function bisect(g: (t: number) => number, a: number, b: number, ga: number): number | null {
-    let lo = a, hi = b, glo = ga;
-    for (let i = 0; i < 64 && hi - lo > FLOAT64_EPSILON * Math.max(1, Math.abs(hi)); i++) {
-        const m = 0.5 * (lo + hi);
-        const gm = g(m);
-        if (!Number.isFinite(gm)) return null;
-        if (gm === 0) return m;
-        if ((gm < 0) === (glo < 0)) { lo = m; glo = gm; } else hi = m;
-    }
-    return 0.5 * (lo + hi);
-}
-
 /** The refusal sentence for a circle wider than its band that cannot be drawn. */
 function wrapsBand(detail: string): DevelopedTrimRejection {
     return new DevelopedTrimRejection('wraps-band', `This circle is wider than the wall is round, and ${detail}. Make it smaller.`);
@@ -758,11 +669,11 @@ function wallFaces(mesh: HalfEdgeMesh, wall: Face): Face[] {
 
 /**
  * Where the circle of `plan` meets the edges of the faces on its wall
- * (K1, in the development): `none`, `some`, or a refusal — a tangent
- * touch (the circle would pass through a point of an edge without
- * crossing it), a run along an edge, or a crossing with an edge whose
- * other face stands off the wall (the foot of a raised or recessed
- * circle), none of which the imprint builds.
+ * (K1, in the development): `none`, `some` (a crossing, or a tangent
+ * touch, which the imprint builds through the point it touches), or a
+ * refusal — a run along an edge, or a crossing with an edge whose other
+ * face stands off the wall (the foot of a raised or recessed circle),
+ * which it does not.
  */
 function meetings(
     mesh: HalfEdgeMesh, plan: WallPlan, tol: number, skip?: ReadonlySet<HalfEdge>,
@@ -795,9 +706,6 @@ function meetings(
                         return { kind: 'refused', refusal: new DevelopedTrimRejection('crosses-edge', 'The circle runs along an edge already on the wall. Draw it a little larger or smaller.') };
                     }
                     if (r.crossings.length > 0) {
-                        if (r.crossings.some((x) => x.tangent)) {
-                            return { kind: 'refused', refusal: new DevelopedTrimRejection('crosses-edge', 'The circle only touches an edge on the wall. Move it a little so that it crosses the edge or keeps clear of it.') };
-                        }
                         const across = [h.face, h.twin.face].filter((x): x is Face => !!x && !onWall.has(x));
                         if (across.length > 0 && !outline.has(h) && !outline.has(h.twin)) {
                             return { kind: 'refused', refusal: new DevelopedTrimRejection('crosses-edge', 'The circle crosses the foot of a raised or recessed shape on the wall, which cannot be cut yet. Draw it clear of that shape.') };
