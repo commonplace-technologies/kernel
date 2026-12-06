@@ -17,14 +17,20 @@
  *    edge another face's cut made at the same place (an imprint into one
  *    shell reuses that edge, and the second face stays whole).
  * 2. **Cut.** Each sheet is imprinted with the curves where its face
- *    crosses the others (exact: `imprintCurveOfFaceCurve`).
+ *    crosses the others (exact: `imprintCurveOfFaceCurve`). Flat faces
+ *    are instead drawn in their planes with those curves, every face of a
+ *    plane in one drawing (`SelfUnionFlat.ts`), so faces that overlap
+ *    across an area and a face whose outline crosses itself (a bow tie)
+ *    come apart into regions; a region is a piece. A flat face with no
+ *    area (its outline on one line) bounds nothing and goes.
  * 3. **Classify.** Each piece is read at the points inside it farthest
  *    from its outline, a step to each side: the generalized winding number
- *    of the shell as built (its tessellation's solid angles, `4π` a turn)
- *    there. The points must agree, or the shell is left as built. A piece with the
+ *    of the shell as built (its tessellation's solid angles, `4π` a turn;
+ *    a flat face's fan, the chain its outline bounds) there. The points must agree, or the shell is left as built. A piece with the
  *    union (winding ≠ 0) on exactly one side bounds it and is kept, turned
  *    over when the union lies in front of it; a piece with the union on
- *    both sides, or on neither, goes.
+ *    both sides, or on neither, goes. Regions of a plane read alike are
+ *    drawn again as one, so the plane's kept area is one face per region.
  * 4. **Sew.** The kept pieces go into one mesh, each edge split where
  *    another piece's corner lies on it, and each use of an edge made the
  *    twin of one running the other way along it (where four meet, the
@@ -55,6 +61,11 @@ import { newEntityId } from './EntityId';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { SELF_UNION_STEP_REACH, SELF_UNION_STEP_REL } from '../math/tolerances/halfEdge';
+import earcut from 'earcut';
+import {
+    boundsNoArea, cellSheet, crossingItem, edgesBetween, faceLoops, flatGroups, groupItems, outlineFan, planeCells, to2, to3, winding2,
+    type FlatGroup, type FlatPlane, type PlaneCell,
+} from './SelfUnionFlat';
 
 /**
  * Why the shell was left as it was.
@@ -149,12 +160,12 @@ const VOTES = 5;
  * largest triangle sits at a corner, where a step off it can cross the
  * face beside it).
  */
-function samplesOf(mesh: HalfEdgeMesh, face: Face, tris: readonly Tri[]): Array<{ p: Vector3; n: Vector3; reach: number }> {
+function samplesOf(mesh: HalfEdgeMesh, face: Face, tris: readonly Tri[]): Sample[] {
     const rim: Vector3[] = [];
     const loops = [mesh.getFaceHalfEdges(face, 'outer')];
     for (let i = 0; i < face.innerLoops.length; i++) loops.push(mesh.getFaceHalfEdges(face, i));
     for (const h of loops.flat()) rim.push(...sampleHalfEdgeUniform(h, EDGE_SAMPLES, mesh));
-    const out: Array<{ p: Vector3; n: Vector3; reach: number }> = [];
+    const out: Sample[] = [];
     for (const t of tris) {
         if (t.faceId !== face.id) continue;
         const [a, b, c] = t.vertices;
@@ -165,6 +176,70 @@ function samplesOf(mesh: HalfEdgeMesh, face: Face, tris: readonly Tri[]): Array<
         out.push({ p, n: t.normal.clone().normalize(), reach });
     }
     return out.sort((x, y) => y.reach - x.reach).slice(0, VOTES);
+}
+
+/** A point of a piece and its normal, with how far it is from the piece's outline. */
+interface Sample { p: Vector3; n: Vector3; reach: number }
+
+/**
+ * A piece read at `samples`, a step to each side: `drop` (the union on
+ * both sides or neither), `keep` (behind it), `turn` (in front of it), or
+ * `null` when the samples disagree (a crossing was not cut).
+ */
+function classify(shellTris: readonly Tri[], samples: readonly Sample[], diag: number): 'drop' | 'keep' | 'turn' | null {
+    let keepVotes = 0, turnVotes = 0;
+    for (const x of samples) {
+        // A step each way, within its distance to the outline, so the step stays on this piece.
+        const step = Math.min(x.reach / 2, Math.max(diag * SELF_UNION_STEP_REL, x.reach * SELF_UNION_STEP_REACH));
+        const front = windingAt(shellTris, x.p.clone().addScaledVector(x.n, step));
+        const back = windingAt(shellTris, x.p.clone().addScaledVector(x.n, -step));
+        if ((front !== 0) !== (back !== 0)) { keepVotes++; if (front !== 0) turnVotes++; }
+    }
+    // The samples must agree: a piece they split runs through the shell.
+    if ((keepVotes !== 0 && keepVotes !== samples.length) || (turnVotes !== 0 && turnVotes !== keepVotes)) return null;
+    if (keepVotes === 0) return 'drop';
+    return turnVotes !== 0 ? 'turn' : 'keep';
+}
+
+/** Points well inside a plane region (its triangles farthest from its outline), with the plane's normal. */
+function cellSamples(group: FlatGroup, cell: PlaneCell, tol: number): Sample[] {
+    const flat: number[] = [];
+    const holeStarts: number[] = [];
+    for (const q of cell.ring2) flat.push(q.x, q.y);
+    for (const h of cell.holes2) { holeStarts.push(flat.length / 2); for (const q of h) flat.push(q.x, q.y); }
+    const tri = earcut(flat, holeStarts.length > 0 ? holeStarts : undefined);
+    const rims = [cell.ring2, ...cell.holes2];
+    const out: Sample[] = [];
+    for (let i = 0; i < tri.length; i += 3) {
+        const [a, b, c] = [tri[i], tri[i + 1], tri[i + 2]];
+        const ax = flat[2 * a], ay = flat[2 * a + 1], bx = flat[2 * b], by = flat[2 * b + 1], cx = flat[2 * c], cy = flat[2 * c + 1];
+        if (!(Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) > 0)) continue;
+        const x = (ax + bx + cx) / 3, y = (ay + by + cy) / 3;
+        let reach = Infinity;
+        for (const r of rims) {
+            for (let k = 0; k < r.length; k++) {
+                const p = r[k], q = r[(k + 1) % r.length];
+                const dx = q.x - p.x, dy = q.y - p.y;
+                const len = dx * dx + dy * dy;
+                const t = len > 0 ? Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / len)) : 0;
+                reach = Math.min(reach, Math.hypot(x - p.x - dx * t, y - p.y - dy * t));
+            }
+        }
+        // A sliver along a straight run of the outline reads nothing.
+        if (reach > tol) out.push({ p: to3(group.plane, { x, y }), n: group.plane.normal.clone(), reach });
+    }
+    return out.sort((u, v) => v.reach - u.reach).slice(0, VOTES);
+}
+
+/** The face of `group` that covers the plane point `p` (its outline winds round it), for the region's attributes. */
+function coveringFace(mesh: HalfEdgeMesh, group: FlatGroup, p: Vector3): Face {
+    const q = to2(group.plane, p);
+    for (const f of group.faces) {
+        let w = 0;
+        for (const loop of faceLoops(mesh, f)) w += winding2(loop.map((h) => to2(group.plane, h.vertex.position)), q);
+        if (w !== 0) return f;
+    }
+    return group.faces[0];
 }
 
 /** One use of an edge in a kept piece, read for the sew. */
@@ -384,14 +459,17 @@ function closed(mesh: HalfEdgeMesh): boolean {
  * curves where each face crosses another. See the module comment.
  * @internal
  */
-export function selfUnionShell(mesh: HalfEdgeMesh, faces: readonly Face[], curvesOf: ReadonlyMap<Face, readonly ImprintCurve[]>): SelfUnionResult {
+export function selfUnionShell(
+    mesh: HalfEdgeMesh, faces: readonly Face[], curvesOf: ReadonlyMap<Face, readonly ImprintCurve[]>,
+    flatSeeds: ReadonlySet<Face> = new Set(),
+): SelfUnionResult {
     const shellIds = new Set<string>();
     for (const f of faces) faceClosure(mesh, f, shellIds);
     // Steps 1–4 read `mesh` and change only copies, so a kernel step that
     // throws there leaves the shell as built: it is then named, as before.
     let out: HalfEdgeMesh;
     try {
-        const r = unionOf(mesh, faces, curvesOf, shellIds);
+        const r = unionOf(mesh, faces, curvesOf, shellIds, flatSeeds);
         if (!(r instanceof Mesh)) return r;
         out = r;
     } catch (e) {
@@ -403,20 +481,68 @@ export function selfUnionShell(mesh: HalfEdgeMesh, faces: readonly Face[], curve
 }
 
 /** Steps 1–4: the shell's union, sewn and checked, in a mesh of its own. */
-function unionOf(mesh: HalfEdgeMesh, faces: readonly Face[], curvesOf: ReadonlyMap<Face, readonly ImprintCurve[]>, shellIds: ReadonlySet<string>): HalfEdgeMesh | SelfUnionResult {
+function unionOf(
+    mesh: HalfEdgeMesh, faces: readonly Face[], curvesOf: ReadonlyMap<Face, readonly ImprintCurve[]>,
+    shellIds: ReadonlySet<string>, flatSeeds: ReadonlySet<Face>,
+): HalfEdgeMesh | SelfUnionResult {
     const shell = copyPartOrClone(mesh, shellIds);
     if (!closed(shell)) return refuse('not-closed', 'The faces given are not one closed shell.');
-    const shellTris = trianglesOf(shell);
     let diag = 0;
     {
         const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
         for (const v of shell.vertices.values()) { lo.min(v.position); hi.max(v.position); }
         diag = lo.distanceTo(hi);
     }
+    const tol = Math.max(activeWeldTolerance(), diag * RESOLUTION_REL);
+
+    // Flat faces are resolved as drawings in their planes
+    // (`SelfUnionFlat.ts`): faces that overlap in a plane or fold through
+    // themselves must be; the winding number reads each as the chain its
+    // outline bounds (a fan), whatever its tessellation makes of a bow tie.
+    const drawsIn = (f: Face, plane: FlatPlane): boolean => (curvesOf.get(f) ?? []).every((c) => crossingItem(plane, c, tol) !== null);
+    const groups = flatGroups(mesh, faces, flatSeeds, tol, drawsIn);
+    if (typeof groups === 'string') return refuse('uncut', groups);
+    const inGroup = new Set(groups.flatMap((g) => g.faces.map((f) => f.id)));
+    const shellTris = trianglesOf(shell).filter((t) => !inGroup.has(t.faceId));
+    for (const id of inGroup) {
+        for (const vertices of outlineFan(shell, shell.faces.get(id)!)) {
+            const [a, b, c] = vertices;
+            shellTris.push({ vertices, normal: b.clone().sub(a).cross(c.clone().sub(a)), faceId: id });
+        }
+    }
 
     // 1–3: each face apart, cut, its pieces classified.
     const kept: HalfEdgeMesh[] = [];
+    for (const g of groups) {
+        const segments = groupItems(mesh, g, curvesOf, tol);
+        if (typeof segments === 'string') return refuse('uncut', segments);
+        // Each region of the drawing read; then the regions read alike
+        // merged (the drawing again, of the edges between regions read
+        // differently) and read again, so a plane's kept area is as few
+        // faces as it is regions.
+        let cells: PlaneCell[] | string = planeCells(g.plane, segments, tol);
+        for (let pass = 0; pass < 2; pass++) {
+            if (typeof cells === 'string') return refuse('uncut', cells);
+            const read: Array<{ cell: PlaneCell; verdict: 'drop' | 'keep' | 'turn'; at: Vector3 }> = [];
+            for (const cell of cells) {
+                const samples = cellSamples(g, cell, tol);
+                if (samples.length === 0) return refuse('unclassified', 'A region of a plane the shell overlaps in has no area to read.');
+                const verdict = classify(shellTris, samples, diag);
+                if (!verdict) return refuse('unclassified', 'A region of a plane the shell overlaps in lies partly inside and partly outside.');
+                read.push({ cell, verdict, at: samples[0].p });
+            }
+            if (pass === 0) {
+                cells = planeCells(g.plane, edgesBetween(cells, read.map((r) => r.verdict)), tol);
+                continue;
+            }
+            for (const { cell, verdict, at } of read) {
+                if (verdict === 'drop') continue;
+                kept.push(cellSheet(cell, g.plane, verdict === 'turn', coveringFace(mesh, g, at), tol));
+            }
+        }
+    }
     for (const f of faces) {
+        if (inGroup.has(f.id) || boundsNoArea(mesh, f, tol)) continue;
         const ids = new Set<string>();
         faceClosure(mesh, f, ids);
         const sheet = copyPartOrClone(mesh, ids);
@@ -434,21 +560,12 @@ function unionOf(mesh: HalfEdgeMesh, faces: readonly Face[], curvesOf: ReadonlyM
         for (const piece of [...sheet.faces.values()]) {
             const samples = samplesOf(sheet, piece, tris);
             if (samples.length === 0) return refuse('unclassified', `A piece of face ${f.id} has no area to read.`);
-            // Each sample a step each way (within its distance to the outline, so the step stays on this piece).
-            let keepVotes = 0, turnVotes = 0;
-            for (const x of samples) {
-                const step = Math.min(x.reach / 2, Math.max(diag * SELF_UNION_STEP_REL, x.reach * SELF_UNION_STEP_REACH));
-                const front = windingAt(shellTris, x.p.clone().addScaledVector(x.n, step));
-                const back = windingAt(shellTris, x.p.clone().addScaledVector(x.n, -step));
-                if ((front !== 0) !== (back !== 0)) { keepVotes++; if (front !== 0) turnVotes++; }
-            }
             // The samples must agree: a piece they split runs through the
             // shell, so a crossing was not cut and the union is unknown.
-            if ((keepVotes !== 0 && keepVotes !== samples.length) || (turnVotes !== 0 && turnVotes !== keepVotes)) {
-                return refuse('unclassified', `A piece of face ${f.id} lies partly inside and partly outside.`);
-            }
-            if (keepVotes === 0) { drop.add(piece.id); continue; }
-            if (turnVotes !== 0) turn.push(piece);
+            const verdict = classify(shellTris, samples, diag);
+            if (!verdict) return refuse('unclassified', `A piece of face ${f.id} lies partly inside and partly outside.`);
+            if (verdict === 'drop') { drop.add(piece.id); continue; }
+            if (verdict === 'turn') turn.push(piece);
         }
         // Each kept piece apart: two pieces of one face may bound the
         // union from opposite sides (one turned over), so they cannot keep
