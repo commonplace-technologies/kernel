@@ -40,6 +40,13 @@
  *   validator rule 30's walk round the faces' sides read each copy alone,
  *   so the sheet seemed to join the solid's inside to its outside (a
  *   negative count of loops).
+ * - `loop-beside-fin-on-shared-edge`: a side closed a loop in a face's
+ *   plane on the free side of that face's edge, an edge a fin standing on
+ *   it also uses. The new face took the free half without joining the
+ *   edge's radial ring, so the next side's walk round the edge never
+ *   returned to its start. The ring now takes the half; the rectangle
+ *   itself is refused, typed (its last side's cell would take a dart of
+ *   the fin's), the model untouched.
  */
 import { beforeAll, describe, it } from 'vitest';
 import { Vector3 } from 'three';
@@ -50,7 +57,7 @@ import { commitAndCheck, loadSoakFindChecks } from './soakFindChecks.testutil';
 
 const CASES = RECTANGLE_SOAK_FINDS;
 /** Cases whose rectangle is refused, typed, rather than drawn. */
-const REFUSED = new Set(['chord-under-curved-wall']);
+const REFUSED = new Set(['chord-under-curved-wall', 'loop-beside-fin-on-shared-edge']);
 
 beforeAll(loadSoakFindChecks, 60_000);
 

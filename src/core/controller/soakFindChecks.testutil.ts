@@ -59,8 +59,8 @@ export function openRings(mesh: HalfEdgeMesh): string[] {
 /**
  * Commit `make(mesh)`'s commands in order, each followed by the commit
  * imprint of what it added, and check the result. `refused`: the last
- * command is refused instead, typed (`NonManifoldRejection`), the model as
- * it was before it.
+ * command is refused instead, typed (an error named `*Rejection`, such as
+ * `NonManifoldRejection`), the model as it was before it.
  * @internal
  */
 export function commitAndCheck(mesh: HalfEdgeMesh, steps: readonly (() => SnapshotCommand)[], refused = false): void {
@@ -76,7 +76,7 @@ export function commitAndCheck(mesh: HalfEdgeMesh, steps: readonly (() => Snapsh
         if (last && refused) {
             expect(ok).toBe(false);
             const refusal = history.lastRefusal();
-            expect(refusal?.kind === 'threw' && refusal.error.name).toBe('NonManifoldRejection');
+            expect(refusal?.kind === 'threw' ? refusal.error.name : String(refusal?.kind)).toMatch(/Rejection$/);
             expect(bytes(mesh)).toBe(prior);
             return;
         }

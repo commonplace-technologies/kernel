@@ -34,6 +34,7 @@ import { dartHalfEdge, planeTolerance } from './ArrangementSync';
 import { adoptSketchPlane } from './ClusterAdoption';
 import { cellCutsThroughSolid } from './CrossSection';
 import { clearThreading, setHalfEdgeFace, setInnerLoops } from '../half-edge/LinkSplice';
+import { edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 
 /**
  * Each loop a legacy draw closed, filled from the arrangement of a plane
@@ -316,6 +317,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     });
     mesh.faces.set(face.id, face);
     setHalfEdgeFace([...loop, ...holes.flat()], face);
+    resortRings(mesh, [...loop, ...holes.flat()]);
     const bound = mesh.loopWalkBound();
     const all = [...corners, ...holes.flatMap((hl) => hl.map((h) => h.vertex))];
     for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
@@ -343,6 +345,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
         // off again, its wires detached as they were.
         const halves = [...loop, ...holes.flat()];
         setHalfEdgeFace(halves, null);
+        resortRings(mesh, halves);
         mesh.faces.delete(face.id);
         for (const h of halves) {
             const t = h.twin!;
@@ -354,6 +357,18 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     }
     mesh.indexFace(face);
     return face;
+}
+
+/**
+ * Re-read the radial ring of each of `halves`' edges that stores one: a
+ * free half of an edge with more than one use (a sheet's edge two
+ * sheets share) was just given a face, or had it taken off again, and
+ * the ring takes it in or lets it go.
+ */
+function resortRings(mesh: HalfEdgeMesh, halves: readonly HalfEdge[]): void {
+    for (const h of halves) {
+        if (edgeStoresRadialRing(h)) requireRadialEdgeOps('fillLoopInPlane').resortEdgeRing(mesh, h);
+    }
 }
 
 /**
