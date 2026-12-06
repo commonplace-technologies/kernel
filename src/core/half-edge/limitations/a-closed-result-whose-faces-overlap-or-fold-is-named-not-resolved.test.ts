@@ -1,8 +1,8 @@
-// Regression for docs/limitations/live/a-closed-result-whose-faces-overlap-or-fold-is-named-not-resolved.md
+// Regression for docs/limitations/retired/a-closed-result-whose-faces-overlap-or-fold-is-named-not-resolved.md
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
-import { validateMesh } from '../MeshValidator';
+import { computeSignedVolume, validateMesh } from '../MeshValidator';
 
 describe('regression: a closed result whose faces overlap or fold is named, not resolved (ADR-108 Layer 4, 2026-11-29)', () => {
     /** A square swept up 10, across 1 and back down 10: the way back overlaps the way up. */
@@ -22,22 +22,16 @@ describe('regression: a closed result whose faces overlap or fold is named, not 
         return { mesh, impl: mod.COMMIT_IMPRINT_IMPL };
     }
 
-    it('today: faces overlapping across an area and faces whose rulings cross are found; nothing is cut, the solid stays as built', async () => {
+    it('is resolved as the solid its surface encloses (the box [−1, 2] × [−1, 1] × [0, 7]), so it no longer crosses itself — CLOSED 2026-12-06', async () => {
         const { mesh, impl } = await uTurnSweep();
-        const before = JSON.stringify(mesh.toJSON());
-        const ids = [...mesh.faces.keys()];
-        const r = impl.resolveSelfCrossings(mesh, ids);
+        const r = impl.resolveSelfCrossings(mesh, [...mesh.faces.keys()]);
         expect(r.found.some((c) => c.kind === 'overlap')).toBe(true);
         expect(r.found.some((c) => c.kind === 'rulings')).toBe(true);
-        expect(r.cutFaces).toBe(0);
-        expect(r.reported.length).toBeGreaterThan(0);
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        expect(r.reported).toEqual([]);
+        expect(r.resolved).toBe(1);
         expect(validateMesh(mesh)).toEqual([]);
-    }, 600_000);
-
-    it.fails('SHOULD be composed as the solid its surface encloses, so it no longer crosses itself (flip when overlapping or folded faces are resolved)', async () => {
-        const { mesh, impl } = await uTurnSweep();
-        impl.resolveSelfCrossings(mesh, [...mesh.faces.keys()]);
+        expect(mesh.faces.size).toBe(6);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(42, 9);
         expect(impl.findSelfCrossings(mesh, [...mesh.faces.keys()])).toEqual([]);
     }, 600_000);
 });

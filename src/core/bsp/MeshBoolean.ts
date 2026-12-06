@@ -105,6 +105,7 @@ import type * as ExactBooleanModule from './ExactBoolean';
 import { booleanBandFor, booleanChord, bspWeld, withBooleanBand, withOperandWeld, type BooleanBand } from './BooleanScale';
 import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
 import { polygonsVolume, volumeOutOfBounds } from './VolumeBounds';
+import { BOOLEAN_VOLUME_BOUND_REL } from '../math/tolerances/halfEdge';
 import { clearRingEntries } from '../half-edge/LinkSplice';
 
 // What a caller of the curved re-fit needs beside the three entry points
@@ -430,7 +431,8 @@ function assembleBoolean(
         // folds onto itself the classification closed the other operand
         // whole). It is a numerical failure, which `OperandRepair` retries
         // or explains.
-        const bounds = volumeOutOfBounds(op, polygonsVolume(polysA), polygonsVolume(polysB), polygonsVolume(tris));
+        const [volA, volB, volSoup] = [polygonsVolume(polysA), polygonsVolume(polysB), polygonsVolume(tris)];
+        const bounds = volumeOutOfBounds(op, volA, volB, volSoup);
         if (bounds) return { ok: false, reason: 'numerical-failure', detail: bounds };
 
         // Assemble the recombined triangles WITHOUT the coplanar merge
@@ -510,8 +512,13 @@ function assembleBoolean(
                 refit = null;
                 threw = true;
             }
+            // A third check: the re-fit bounds the soup's volume, less its
+            // chords. A valid re-fit with the soup's topology can still put
+            // a region on the wrong side of a wall where two walls touch
+            // along a ruling (a cylinder inside another, touching it).
             if (refit && report.refitted.length > 0 && sameTopology(plainCounts(), refit)
-                && validateMesh(refit, '+1', { expectClosed: true }).length === 0) {
+                && validateMesh(refit, '+1', { expectClosed: true }).length === 0
+                && Math.abs(computeSignedVolume(refit) - volSoup) <= BOOLEAN_VOLUME_BOUND_REL * (Math.abs(volA) + Math.abs(volB))) {
                 if (options.refitReport) Object.assign(options.refitReport, report);
                 return refit.faces.size === 0
                     ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) }

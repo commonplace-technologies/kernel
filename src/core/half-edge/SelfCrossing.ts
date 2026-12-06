@@ -37,12 +37,15 @@
  *   result's regions are separate faces, as two open sheets crossing are
  *   cut on commit (ADR-108 D8). A face cut is replaced by its pieces, and
  *   the pieces are tried again, until no pair crosses.
- * - **A closed shell crossing itself** is reported, not cut: cutting its
- *   faces does not tell inside from outside where it runs through itself,
- *   and solids are composited, not imprinted (ruling 1(b)). The operation
- *   says where it crosses.
- * - **One face whose rulings cross** is reported: a face cannot be cut
- *   against itself.
+ * - **A closed shell crossing itself** is resolved as the solid its
+ *   surface encloses (`SelfUnion.selfUnionShell`): its faces are cut where
+ *   they cross, flat faces that overlap across an area or fold through
+ *   themselves (a bow tie) are redrawn in their planes, and each piece is
+ *   kept by the winding number either side of it. A shell the union
+ *   refuses is reported, as before (a curved face that crosses itself,
+ *   which cannot be cut against itself).
+ * - **One face of an open sheet whose rulings cross** is reported: a face
+ *   cannot be cut against itself.
  * - **A touch** (the faces meet only at a point) is reported (ADR-108 D4:
  *   the contact is returned, the result is kept).
  *
@@ -544,11 +547,15 @@ export function resolveSelfCrossings(mesh: HalfEdgeMesh, faces: Iterable<Face>):
     const curvesOf = new Map<Face, ImprintCurve[]>();
     const crossingsOf = new Map<Face, SelfCrossing[]>();
     const closedCurvesOf = new Map<Face, ImprintCurve[]>();
+    // Faces of a closed shell that overlap another in its plane, or fold
+    // through themselves: the self-union resolves them in their plane.
+    const flatSeeds = new Set<Face>();
     for (const { a, b, closed } of pairs) {
         const c = crossingOf(mesh, a, b, boundary, tol);
         if (!c) continue;
         const sc: SelfCrossing = { kind: c.kind, faceIds: [a.id, b.id], at: c.at, closed };
         found.push(sc);
+        if (closed && c.kind === 'overlap') { flatSeeds.add(a); flatSeeds.add(b); }
         if (c.kind !== 'crossing' || c.curves.length === 0) continue;
         if (closed) {
             for (const f of [a, b]) {
@@ -566,7 +573,9 @@ export function resolveSelfCrossings(mesh: HalfEdgeMesh, faces: Iterable<Face>):
     const shellOf = shells(mesh);
     for (const f of start) {
         const p = rulingsCrossing(mesh, f, tol);
-        if (p) found.push({ kind: 'rulings', faceIds: [f.id], at: p, closed: shellOf(f).closed });
+        if (!p) continue;
+        found.push({ kind: 'rulings', faceIds: [f.id], at: p, closed: shellOf(f).closed });
+        if (shellOf(f).closed) flatSeeds.add(f);
     }
     const result: SelfCrossingResult = { found, cutFaces: 0, edges: [], reported: [], faces: start, resolvedShells: 0 };
     for (const c of found) if (c.kind !== 'crossing' || c.closed) result.reported.push(c);
@@ -585,7 +594,7 @@ export function resolveSelfCrossings(mesh: HalfEdgeMesh, faces: Iterable<Face>):
     }
     result.reported.push(...uncut);
     result.faces = liveFaces(mesh, start.flatMap((f) => replaced.get(f) ?? [f]));
-    if (closedCurvesOf.size > 0) unionClosedShells(mesh, closedCurvesOf, result);
+    if (closedCurvesOf.size > 0 || flatSeeds.size > 0) unionClosedShells(mesh, closedCurvesOf, flatSeeds, result);
     return result;
 }
 
@@ -602,22 +611,27 @@ export function resolveSelfCrossings(mesh: HalfEdgeMesh, faces: Iterable<Face>):
  * by face id up front: a resolution leaves every other shell's ids as
  * they were).
  */
-function unionClosedShells(mesh: HalfEdgeMesh, curvesOf: ReadonlyMap<Face, ImprintCurve[]>, result: SelfCrossingResult): void {
+function unionClosedShells(
+    mesh: HalfEdgeMesh, curvesOf: ReadonlyMap<Face, ImprintCurve[]>, flatSeeds: ReadonlySet<Face>, result: SelfCrossingResult,
+): void {
     const shellOf = shells(mesh);
-    const byShell = new Map<Shell, { faceIds: string[]; curves: Map<string, ImprintCurve[]> }>();
-    for (const [f, curves] of curvesOf) {
+    const byShell = new Map<Shell, { faceIds: string[]; curves: Map<string, ImprintCurve[]>; seeds: Set<string> }>();
+    const entry = (f: Face) => {
         const s = shellOf(f);
-        if (!byShell.has(s)) byShell.set(s, { faceIds: [], curves: new Map() });
-        byShell.get(s)!.curves.set(f.id, curves);
-    }
+        if (!byShell.has(s)) byShell.set(s, { faceIds: [], curves: new Map(), seeds: new Set() });
+        return byShell.get(s)!;
+    };
+    for (const [f, curves] of curvesOf) entry(f).curves.set(f.id, curves);
+    for (const f of flatSeeds) entry(f).seeds.add(f.id);
     for (const f of mesh.faces.values()) byShell.get(shellOf(f))?.faceIds.push(f.id);
     let faceIds = result.faces.map((f) => f.id);
     let edgeIds = result.edges.map((h) => h.id);
-    for (const { faceIds: shellIds, curves: curvesById } of byShell.values()) {
+    for (const { faceIds: shellIds, curves: curvesById, seeds: seedIds } of byShell.values()) {
         const faces = shellIds.map((id) => mesh.faces.get(id)).filter((f): f is Face => f !== undefined);
         const curves = new Map<Face, ImprintCurve[]>();
         for (const f of faces) { const c = curvesById.get(f.id); if (c) curves.set(f, c); }
-        const r = selfUnionShell(mesh, faces, curves);
+        const seeds = new Set(faces.filter((f) => seedIds.has(f.id)));
+        const r = selfUnionShell(mesh, faces, curves, seeds);
         if (r.kind !== 'resolved') continue;
         result.resolvedShells++;
         const ids = new Set(shellIds);

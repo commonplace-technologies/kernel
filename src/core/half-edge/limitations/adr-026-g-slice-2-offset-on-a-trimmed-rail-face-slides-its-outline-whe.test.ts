@@ -1,4 +1,4 @@
-// Regression for docs/limitations/live/adr-026-g-a-bsp-boolean-s-curved-walls-come-back-on-their-surface-only.md
+// Regression for docs/limitations/live/offset-of-a-trimmed-rail-wall-refuses-what-it-cannot-carry.md
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Vector3 } from 'three';
 import { validateMesh } from '../MeshValidator';
