@@ -118,8 +118,14 @@ describe('ADR-108 D7 — splitEdge on a geodesic ring and on a geodesic arc', ()
                     expect(openDirected(gl.triVerts)).toBe(0);
                     expect(openEdges(tessellateMeshForBsp(w.mesh, 'A'), quantKey(w.scale))).toBe(0);
                 }
-                // A circle split like this is not raised (typed, with a sentence).
-                expect(planOffset(w.mesh, res.disc, 0.1 * f.k)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
+                // A circle split like this is raised as a piece (ADR-026 4c-X, `CirclePieceBump.ts`).
+                expect(planOffset(w.mesh, res.disc, 0.1 * f.k).kind).not.toBe('reject');
+                w.mesh.extrudeFace(res.disc, 0.1 * f.k);
+                expect(validateMesh(w.mesh, solid ? '+1' : undefined, { ...RULES, expectClosed: solid })).toEqual([]);
+                if (solid) {
+                    expect(openDirected(halfEdgeToMeshGL(w.mesh, 0).triVerts)).toBe(0);
+                    expect(openEdges(tessellateMeshForBsp(w.mesh, 'A'), quantKey(w.scale))).toBe(0);
+                }
             }, 60_000);
         }
 

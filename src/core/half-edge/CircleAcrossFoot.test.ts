@@ -17,7 +17,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { computeEulerPoincareCounts, validateMesh } from './MeshValidator';
-import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
+import { developedArcImplOrNull, loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { checkCircleOnWall, imprintCircleOnWall } from './DevelopedCircleCrossing';
 import { imprintDevelopedCircle } from './DevelopedCircleImprint';
 import { developSurfaceTrimHost } from './DevelopedArcTrim';
@@ -124,7 +124,7 @@ describe('ADR-026 4c-X — a circle across the foot of a raised or recessed circ
 });
 
 describe('ADR-026 4c-X — after a circle crossed the foot of a raised circle', () => {
-    it('Offset refuses, typed, the raised circle\'s top (its rim is split), the new face, and the side wall or a piece of it', () => {
+    it('Offset refuses, typed, the new face beside the raised wall and the side wall or a piece of it; the raised top is pushed back or raised again', () => {
         const w = crossWall('cylinder', CROSS_FRAMES[0]);
         const { disc } = imprintDevelopedCircle(w.mesh, w.wall, [0.3, 0.5], 1);
         w.mesh.extrudeFace(disc, 0.4);
@@ -132,9 +132,20 @@ describe('ADR-026 4c-X — after a circle crossed the foot of a raised circle', 
         expect(planOffset(w.mesh, whole, 0.2)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
         const cap = [...w.mesh.faces.values()].find((x) => x.surface.kind === 'host-patch')!;
         const res = imprintCircleOnWall(w.mesh, w.wall, [0.34, 0.55], 1);
-        for (const f of [cap, res.inside[0], ...[...w.mesh.faces.values()].filter((x) => isTrimRailWall(x))]) {
+        for (const f of [res.inside[0], ...[...w.mesh.faces.values()].filter((x) => isTrimRailWall(x))]) {
             for (const d of [0.2, -0.2]) expect(planOffset(w.mesh, f, d)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
         }
+        // The top, its rim now three stretches, is a piece of a circle (`CirclePieceBump.ts`).
+        expect(planOffset(w.mesh, cap, -0.2)).toMatchObject({ kind: 'disc-reoffset' });
+        expect(planOffset(w.mesh, cap, -0.5)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
+        developedArcImplOrNull()!.bump.reoffsetCap(w.mesh, cap, -0.2);
+        expect(validateMesh(w.mesh, '+1', { expectClosed: true, ...STRICT })).toEqual([]);
+        const before = computeEulerPoincareCounts(w.mesh);
+        w.mesh.extrudeFace(cap, 0.3);
+        const after = computeEulerPoincareCounts(w.mesh);
+        expect([after.V - before.V, after.E - before.E, after.F - before.F]).toEqual([3, 6, 3]);
+        expect(validateMesh(w.mesh, '+1', { expectClosed: true, ...STRICT })).toEqual([]);
+        expect(openEdges(tessellateMeshForBsp(w.mesh, 'A'), quantKey(w.scale))).toBe(0);
     });
 });
 

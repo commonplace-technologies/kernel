@@ -12,7 +12,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edg
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { closedBandReach } from '../half-edge/ClosedBandReach';
 import { moveRefusal } from '../half-edge/OffsetRefusalText';
-import { isIntrinsicDiscFace } from '../half-edge/HostPatchCore';
+import { isIntrinsicDiscFace, isIntrinsicPatchFace } from '../half-edge/HostPatchCore';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { cutterSpanInAir, densifiedOuterBoundary, isRefittableRailWall, offsetFaceNormal, type OffsetPlan } from '../half-edge/OffsetPlan';
 import { isOffsetSurgeryFallback, offsetSurface, removeSlabPushedThrough, type FaceTranslation } from '../half-edge/OffsetSurface';
@@ -160,7 +160,7 @@ export function planFaceExtend(mesh: HalfEdgeMesh, face: Face): PlaneMovePlan | 
  */
 export function extrudeDistanceAlongOutward(mesh: HalfEdgeMesh, face: Face, distance: number): number {
     const along = extrudeFaceNormal(mesh, face).dot(offsetFaceNormal(mesh, face));
-    return along < 0 ? -distance : distance;
+    return along < 0 && !isIntrinsicPatchFace(face) ? -distance : distance; // (a circle or a piece of one: along its wall's normals)
 }
 
 

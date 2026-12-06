@@ -42,7 +42,7 @@ import { attachWire, removeFromRing, writeRingAroundFaces, writeRingFromThreadin
 import { OUTSET_BLOCKED, outsetFrameSide } from './FrameOutset';
 import { linkNext, rerootLoops, setHalfEdgeFace, setOutgoing, threadLoops } from './LinkSplice';
 import { developedArcImplOrNull } from './DevelopedArcCore';
-import { isIntrinsicDiscFace } from './HostPatchCore';
+import { isIntrinsicPatchFace } from './HostPatchCore';
 import { newEntityId } from './EntityId';
 import { Vector3 } from 'three';
 import type { ArcCurve, BezierCurve, EdgeCurve, EllipseCurve, RationalBezierCubic, RationalBezierGeneralEdgeCurve } from './EdgeCurve';
@@ -438,7 +438,7 @@ export function extrudeFace(
     // a host-patch only once the developed-arc chunk has loaded.
     // ADR-108 D7 — a geodesic-circle disc (on a wall that does not unroll)
     // bumps the same way, its rim lifted along that wall's normals.
-    if (isIntrinsicDiscFace(face)) {
+    if (isIntrinsicPatchFace(face)) {
         const impl = developedArcImplOrNull();
         if (!impl) throw new Error('extrudeFace: host-patch not loaded');
         return impl.bump.extrudeDisc(mesh, face, distance, out, scale);
