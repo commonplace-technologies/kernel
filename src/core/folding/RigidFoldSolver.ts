@@ -240,7 +240,10 @@ export class RigidFoldSolver {
      * radians) reaches its angle, the others moving as the mechanism
      * makes them. `prefer` (one weight per crease, or none) nudges free
      * creases while they move: a mark's direction, so a sheet leaving flat
-     * takes the branch its marks ask for.
+     * takes the branch its marks ask for. A free crease the drive brings
+     * shut stays shut while the drive goes on, as paper's does
+     * ({@link cameShut}); the drive ends at `angle-limit` only when it can
+     * then go no further.
      */
     drive(targets: ReadonlyMap<number, number>, prefer?: Float64Array): FoldDriveResult {
         const n = this.creaseCount;
@@ -256,8 +259,16 @@ export class RigidFoldSolver {
         const move = new Float64Array(n);
         const creep = new CreepWatch(this.delta, this.maxStep);
         const shut = this.shutCreases();
+        const past = new Uint8Array(n);
+        let shutAt = -1;
+        let remaining = Infinity;
+        /** How a drive that can go no further ends: right after a crease came to shut, at its angle limit. */
+        const stopped = (why: 'locked' | 'contact'): FoldDriveResult => {
+            const outcome = shutAt !== steps ? why : remaining <= FOLD_MIN_STEP ? 'reached' : 'angle-limit';
+            return { outcome, steps, residual: this.residualNorm() };
+        };
         for (let guard = 0; guard < 100000; guard++) {
-            let remaining = 0;
+            remaining = 0;
             for (const [c, target] of targets) remaining = Math.max(remaining, Math.abs(target - this.angle(c)));
             if (remaining <= this.tolerance) {
                 return { outcome: 'reached', steps, residual: this.residualNorm() };
@@ -271,30 +282,28 @@ export class RigidFoldSolver {
             }
             saved.set(this.delta);
             const hold = this.projectShut(move, held, shut);
-            let limit = false;
-            for (let c = 0; c < n; c++) {
-                this.delta[c] += move[c];
-                if (Math.abs(this.angle(c)) > Math.PI) limit = true;
-            }
+            const limit = this.goesPast(move, past);
+            for (let c = 0; c < n; c++) this.delta[c] += move[c];
             this.update();
             const closed = this.close(hold);
             if (limit) {
                 this.delta.set(saved);
                 this.update();
                 if (size.rejected(false)) continue;
+                if (this.cameShut(past, shut)) { shutAt = steps; size.restart(); continue; }
                 return { outcome: 'angle-limit', steps, residual: this.residualNorm() };
             }
             if (!closed) {
                 this.delta.set(saved);
                 this.update();
                 if (size.rejected(false)) continue;
-                return { outcome: 'locked', steps, residual: this.residualNorm() };
+                return stopped('locked');
             }
             if (this.blocked?.(this)) {
                 this.delta.set(saved);
                 this.update();
                 if (size.rejected(true)) continue;
-                return { outcome: 'contact', steps, residual: this.residualNorm() };
+                return stopped('contact');
             }
             steps++;
             if (creep.stalled(this.delta)) return { outcome: 'locked', steps, residual: this.residualNorm() };
@@ -403,14 +412,41 @@ export class RigidFoldSolver {
         return Uint8Array.from(this.sheet.creases, (_, c) => (Math.PI - Math.abs(this.angle(c)) <= FOLD_MIN_STEP ? 1 : 0));
     }
 
+    /** Whether step `move` carries a crease past ±180°; those it does are marked in `past` (cleared first). */
+    private goesPast(move: Float64Array, past: Uint8Array): boolean {
+        let any = false;
+        for (let c = 0; c < past.length; c++) {
+            past[c] = Math.abs(this.angle(c) + move[c]) > Math.PI ? 1 : 0;
+            if (past[c]) any = true;
+        }
+        return any;
+    }
+
+    /**
+     * A drive whose least step still carries a crease past ±180° has
+     * brought that crease shut (to within that step). Paper folded on
+     * then keeps it shut and moves on, as the creases shut when the drive
+     * began are kept ({@link projectShut}): mark the creases in `past`
+     * shut. Whether any was not shut already: if none, the drive stops
+     * at its angle limit.
+     */
+    private cameShut(past: Uint8Array, shut: Uint8Array): boolean {
+        let added = false;
+        for (let c = 0; c < past.length; c++) {
+            if (past[c] && !shut[c]) { shut[c] = 1; added = true; }
+        }
+        return added;
+    }
+
     /**
      * {@link project}, except that a free crease that was folded shut when
      * the drive began (`shut`) is not carried past shut: the least-norm step
      * knows nothing of the limit and would nudge it through, and every
      * later drive of the sheet would stop at `angle-limit` before it moved.
      * Such a crease is held where it is and the step projected again; one
-     * the step opens moves freely. A crease that comes to shut during the
-     * drive still ends it at `angle-limit`. Returns the creases to hold
+     * the step opens moves freely. In {@link drive}, a crease that comes
+     * to shut during the drive joins them ({@link cameShut}); in
+     * {@link foldMarks} it ends the drive at `angle-limit`. Returns the creases to hold
      * while the step closes: `held`, or a copy with those creases added.
      */
     private projectShut(move: Float64Array, held: Uint8Array, shut: Uint8Array): Uint8Array {
@@ -818,6 +854,11 @@ class StepSize {
         if (this.step <= MIN_STEP) return false;
         this.step /= 2;
         return true;
+    }
+
+    /** Start again from the largest step allowed (under the contact ceiling): the drive's constraints changed. */
+    restart(): void {
+        this.step = Math.min(this.largest, this.ceiling / 2);
     }
 
     /** A step was taken. */

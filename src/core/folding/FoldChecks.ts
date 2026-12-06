@@ -28,7 +28,7 @@ import { MOUNTAIN_SIGN, readFoldSheet, type FoldSheet, type FoldSheetRefusal } f
 import { FOLD_REFUSALS } from './planFold';
 import { FOLD_CHECK_DEGREES, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { RigidFoldSolver } from './RigidFoldSolver';
-import { layerOrder } from './LayerOrder';
+import { LAYER_CHECK_MAX_PANELS, layerOrder } from './LayerOrder';
 
 /**
  * What a check found at one interior vertex.
@@ -150,14 +150,6 @@ export type GlobalFlatFold =
     | { readonly verdict: 'not-flat-foldable'; readonly edgeIds: readonly string[] }
     | { readonly verdict: 'undecided' }
     | { readonly verdict: 'not-checked'; readonly why: 'unmarked' | 'local' | 'large' };
-
-/**
- * The most panels the Fold tool and {@link checkFlatFold} order layers
- * for: the overlap pairs grow as the square of the panels, the triples
- * as the cube. A count, not a tolerance.
- * @internal
- */
-export const LAYER_CHECK_MAX_PANELS = 400;
 
 /**
  * {@link GlobalFlatFold} for `sheet`: its marks folded shut from the

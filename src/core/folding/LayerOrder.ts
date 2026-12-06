@@ -62,6 +62,14 @@ export type LayerOrderResult =
  */
 export const LAYER_ORDER_BUDGET = 200_000;
 
+/**
+ * The most panels the Fold tool and `FoldChecks.checkFlatFold` order layers
+ * for: the overlap pairs grow as the square of the panels, the triples
+ * as the cube. A count, not a tolerance.
+ * @internal
+ */
+export const LAYER_CHECK_MAX_PANELS = 400;
+
 type P2 = readonly [number, number];
 
 /** A constraint: a table of the value tuples its pair variables may take (0: lower index above, 1: higher above). */

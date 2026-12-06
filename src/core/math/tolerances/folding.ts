@@ -76,6 +76,21 @@ export const FOLD_FLAT_ANGLE = ANGULAR_RESOLUTION;
 export const FOLD_CONTACT_GAP = decades(RESOLUTION_REL, 1); // 1e-8
 
 /**
+ * Where a panel lies against another's plane in the contact check:
+ * corners closer than this, relative to the sheet's size, are on it.
+ * Layers folded flat lie on one another only as closely as the solver
+ * leaves them: a crease is shut within {@link FOLD_MIN_STEP} of 180°,
+ * so a panel's far corner stands up to that angle times the sheet's
+ * size off the layer it lies on, to either side (4e-7 measured on a
+ * bird base). Read to {@link FOLD_CONTACT_GAP}, that hair would be a
+ * side, and a layer lifting off another the way it came would read as
+ * passing through it. Penetrations shallower than this are not seen.
+ * Basis: `decades(APPROXIMATION_REL, 1)`.
+ * @internal
+ */
+export const FOLD_CONTACT_REST = decades(APPROXIMATION_REL, 1); // 1e-5
+
+/**
  * A `ruled` panel with a curved side is flat when every point of its
  * boundary lies this close to its outline's plane, relative to its size.
  * Basis: `decades(RESOLUTION_REL, 1)`, the contact
