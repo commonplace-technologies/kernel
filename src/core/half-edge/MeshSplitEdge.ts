@@ -24,6 +24,11 @@ import { CURVE_END_PARAM_INSET } from '../math/tolerances/halfEdge';
 import { markCarried } from './CreationTags';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import { developedArcImplOrNull } from './DevelopedArcCore';
+
+/** A ruled face whose rails are trims: the side wall of an Offset bump. */
+const isTrimWall = (f: Face): boolean =>
+    f.surface.kind === 'ruled' && f.surface.railA.curve.type === 'surface-trim' && f.surface.railB.curve.type === 'surface-trim';
 
 /**
  * Splits an existing edge at a specific point, creating a new vertex.
@@ -331,6 +336,9 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
     for (const f of [edge.face, twin.face, ...otherFaces]) {
         if (!f || !hasRails(f.surface)) continue;
         const loop = mesh.getFaceHalfEdges(f);
+        // ADR-026 4c-X — a bump wall whose rim was split is cut along the
+        // ruling there into walls of the same kind (`BumpWallCut.ts`).
+        if (loop.length !== 4 && isTrimWall(f) && developedArcImplOrNull()?.bump.cutWallAt(mesh, f, M)) continue;
         if (loop.length !== 4) {
             // Remembered so a heal of M (the inverse of mesh split)
             // can put the descriptor back (`SplitDescriptorMemo`).

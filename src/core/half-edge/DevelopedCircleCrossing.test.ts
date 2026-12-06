@@ -314,15 +314,6 @@ describe('ADR-026 4c-X — what is still refused', () => {
         expect(res.inside).toHaveLength(1);
     });
 
-    it('a circle across the foot of a raised circle is refused (crosses-edge), the mesh untouched', () => {
-        const w = crossWall('cylinder', CROSS_FRAMES[0]);
-        const { disc } = imprintDevelopedCircle(w.mesh, w.wall, [0.3, 0.5], 1);
-        w.mesh.extrudeFace(disc, 0.4);
-        const before = JSON.stringify(w.mesh.toJSON());
-        expect(() => imprintCircleOnWall(w.mesh, w.wall, [0.34, 0.5], 1)).toThrow(/foot of a raised/);
-        expect(JSON.stringify(w.mesh.toJSON())).toBe(before);
-    });
-
     it('on a wall that does not unroll a circle across another is imprinted with its crossings too (geodesic circles; full coverage in GeodesicCircleCrossing.test.ts)', () => {
         const g = hyparSheet(FRAMES[0]);
         imprintDevelopedCircle(g.mesh, g.host, [0.5, 0.5], 0.3);

@@ -76,6 +76,7 @@ import { discDrillFrame, discGraphConditionRefusal } from './DevelopedDiscThroug
 import { developedDiscOf, type DevelopedDisc } from './DevelopedDisc';
 import { WALL_PROBE_NUDGE_REL } from '../math/tolerances/halfEdge';
 import { renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
+import { cutBumpWallAt, ringPieceWalksForward } from './BumpWallCut';
 
 // This module is reached through `DEVELOPED_ARC_IMPL.bump` and reads the
 // evaluator back through the same registry, never by a static import of
@@ -611,7 +612,8 @@ export function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: nu
  * `surface-trim`s is the side wall of a bump, and its rulings are the
  * normal segments of ONE ring only if:
  *
- *  (a) both rails are ring self-loops of the same kind (`developed-arc`,
+ *  (a) both rails are ring self-loops (or, on a wall cut along its
+ *      rulings, the same stretch of the ring) of the same kind (`developed-arc`,
  *      or `geodesic-circle` on a wall that does not unroll) on the same
  *      rail host with the identical ring (center, radius, start, sweep);
  *  (b) their offsets differ (a zero-height wall is a sliver);
@@ -657,7 +659,9 @@ export function checkTrimRailWall(face: Face, errors: string[]): void {
         errors.push(`${tag} 7d(c): the loop is not railA → ruling → railB → ruling`);
         return;
     }
-    if (selfLoopTrimForward(s.railA) !== true || selfLoopTrimForward(s.railB) !== false) {
+    // (A piece of a wall cut along a ruling, `BumpWallCut.ts`, has open rails.)
+    const sense = (h: HalfEdge) => (h.twin?.vertex === h.vertex ? selfLoopTrimForward(h) : ringPieceWalksForward(h));
+    if (sense(s.railA) !== true || sense(s.railB) !== false) {
         errors.push(`${tag} 7d(d): rail A must walk the ring forward and rail B in reverse`);
     }
 }
@@ -676,6 +680,8 @@ export interface DiscBumpImpl {
     dragLimits: typeof discDragLimits;
     wallDepth(mesh: HalfEdgeMesh, face: Face): { depth: number; inward: Vector3 } | null;
     checkTrimRailWall: typeof checkTrimRailWall;
+    /** ADR-026 4c-X — cut a wall along a ruling where a rim was split (`BumpWallCut.ts`). */
+    cutWallAt: typeof cutBumpWallAt;
 }
 
 /** @internal */
@@ -696,4 +702,5 @@ export const DISC_BUMP_IMPL: DiscBumpImpl = {
         return { depth: discWallDepth(mesh, disc, -1), inward: probe.front.clone().negate() };
     },
     checkTrimRailWall,
+    cutWallAt: cutBumpWallAt,
 };

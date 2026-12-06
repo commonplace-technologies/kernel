@@ -68,8 +68,10 @@ export function hasBandFeatures(f: BandFeatures): boolean {
  * the feature whole.
  * @internal
  */
-export function featuresLeftOut(f: BandFeatures, cut: readonly Face[]): boolean {
-    return f.faces.some((x) => !cut.includes(x));
+export function featuresLeftOut(f: BandFeatures, cut: readonly Face[], decal = false): boolean {
+    // (Under the decal rule a curve on the wall stops at the foot of a
+    // raised or recessed shape: its cap, off the wall, is never crossed.)
+    return f.faces.some((x) => !cut.includes(x) && !(decal && x.surface.kind === 'host-patch' && x.surface.offset !== 0));
 }
 
 /**

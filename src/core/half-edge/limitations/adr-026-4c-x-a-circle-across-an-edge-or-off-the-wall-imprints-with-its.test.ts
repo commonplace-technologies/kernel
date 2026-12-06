@@ -23,7 +23,7 @@ import { FRAMES as GEODESIC_FRAMES, hyparSheet } from '../GeodesicCircle.testuti
 // seam decal (pillar clear), and the refusal with the pillar still inside
 // a ring on the covered wall.
 // =====================================================================
-describe('regression: ADR-026 4c-X — a circle across an edge or off the wall imprints with its crossings, on any wall, and one wider than its band is cut where it overlaps itself; a column-wide circle, a touch, and the foot of a raised circle are refused', () => {
+describe('regression: ADR-026 4c-X — a circle across an edge or off the wall imprints with its crossings, on any wall, and one wider than its band is cut where it overlaps itself; a column-wide circle is refused', () => {
     // (Narrows the Phase 4c entry: `crosses-edge` / `exits-host-face` no
     // longer reach a circle drawn on a curved wall, developed or geodesic,
     // and `wraps-band` only a circle that comes all the way round inside
@@ -83,7 +83,19 @@ describe('regression: ADR-026 4c-X — a circle across an edge or off the wall i
         expect(after.F - before.F).toBe(1);
     });
 
-    it('STILL REFUSED (typed, mesh untouched): wider than a column it stays on all the way round, the foot of a raised circle', async () => {
+    it('NARROWED: a circle across the foot of a raised circle is imprinted up to the foot; the raised wall is cut along its rulings (V+4, E+7, F+3)', async () => {
+        await loadDevelopedArcEvaluator();
+        const c = cylinderWall('monogon cylinder', 5, 8);
+        const { disc } = imprintDevelopedCircle(c.mesh, c.host, [0.3, 0.5], 1);
+        c.mesh.extrudeFace(disc, 0.4);
+        const before = computeEulerPoincareCounts(c.mesh);
+        imprintCircleOnWall(c.mesh, c.host, [0.34, 0.5], 1);
+        expect(validateMesh(c.mesh, '+1', { expectClosed: true, checkLoopMembership: true, checkFaceLiveness: true })).toEqual([]);
+        const after = computeEulerPoincareCounts(c.mesh);
+        expect([after.V - before.V, after.E - before.E, after.F - before.F, after.H - before.H]).toEqual([4, 7, 3, 0]);
+    });
+
+    it('STILL REFUSED (typed, mesh untouched): wider than a column it stays on all the way round', async () => {
         await loadDevelopedArcEvaluator();
         const reasonOf = (f: () => unknown): string => {
             try { f(); return 'ok'; } catch (e) { return (e as { reason?: string }).reason ?? String(e); }
@@ -92,11 +104,5 @@ describe('regression: ADR-026 4c-X — a circle across an edge or off the wall i
         const json = JSON.stringify(a.mesh.toJSON());
         expect(reasonOf(() => imprintCircleOnWall(a.mesh, a.host, [0.3, 0.5], 16))).toBe('wraps-band');
         expect(JSON.stringify(a.mesh.toJSON())).toBe(json);
-        const c = cylinderWall('monogon cylinder', 5, 8);
-        const { disc } = imprintDevelopedCircle(c.mesh, c.host, [0.3, 0.5], 1);
-        c.mesh.extrudeFace(disc, 0.4);
-        const jc = JSON.stringify(c.mesh.toJSON());
-        expect(reasonOf(() => imprintCircleOnWall(c.mesh, c.host, [0.34, 0.5], 1))).toBe('crosses-edge');
-        expect(JSON.stringify(c.mesh.toJSON())).toBe(jc);
     });
 });
