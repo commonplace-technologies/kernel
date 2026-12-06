@@ -190,21 +190,23 @@ describe('ADR-026 4c-8 — refusals and the cap cases', () => {
         expect(planOffset(w2.mesh, d2, -4)).toMatchObject({ kind: 'disc-through-cut' });
     });
 
-    it('a RAISED cap pushed back through its wall is refused (patch-unsupported), typed, untouched', () => {
+    it('a RAISED cap pushed back through its wall drills the same hole as the flat disc (the bump comes off)', () => {
+        const flat = HOSTS[0].make();
+        const { disc: fd } = imprint(flat, HOSTS[0].center, HOSTS[0].r);
         const w = HOSTS[0].make();
         const { disc } = imprint(w, HOSTS[0].center, HOSTS[0].r);
         const { cap } = bump(w.mesh, disc, 1);
-        const before = JSON.stringify(w.mesh.toJSON());
-        const plan = planOffset(w.mesh, cap, -12);
-        expect(plan).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
-        expect((plan as { reason: string }).reason).toMatch(/raised circle/);
-        let err: unknown;
-        try { carveDevelopedDiscThroughHost(w.mesh, cap); } catch (e) { err = e; }
-        expect((err as DevelopedTrimRejection).reason).toBe('through-cut-unsupported');
-        expect(JSON.stringify(w.mesh.toJSON())).toBe(before);
+        expect(planOffset(w.mesh, cap, -12)).toMatchObject({ kind: 'disc-through-cut' });
         // Pushed back down to its base it is a re-offset, not a cut.
         expect(planOffset(w.mesh, cap, -0.5)).toMatchObject({ kind: 'disc-reoffset' });
-    });
+        expect(carveDevelopedDiscThroughHost(w.mesh, cap).carved).toBe(true);
+        expect(carveDevelopedDiscThroughHost(flat.mesh, fd).carved).toBe(true);
+        expect(validateMesh(w.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeEulerPoincareCounts(w.mesh)).toEqual(computeEulerPoincareCounts(flat.mesh));
+        const key = (p: Vector3) => `${p.x.toFixed(5)},${p.y.toFixed(5)},${p.z.toFixed(5)}`;
+        const set = (m: HalfEdgeMesh) => [...m.vertices.values()].map((v) => key(v.position)).sort();
+        expect(set(w.mesh)).toEqual(set(flat.mesh));
+    }, 60_000);
 
     it('a RECESSED cap pushed on through drills the same hole as the flat disc (the stack is healed)', () => {
         const flat = HOSTS[0].make();

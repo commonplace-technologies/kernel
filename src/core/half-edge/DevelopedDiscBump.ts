@@ -72,7 +72,8 @@ import {
 import type { HostDevelopment } from './DevelopedArcTrim';
 import { raycastFace } from './RuledSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { discDrillFrame, discGraphConditionRefusal } from './DevelopedDiscThroughCut';
+import { discDrillFrame, discGraphConditionRefusal, healDevelopedDisc } from './DevelopedDiscThroughCut';
+import { imprintDevelopedCircle } from './DevelopedCircleImprint';
 import { developedDiscOf, type DevelopedDisc } from './DevelopedDisc';
 import { WALL_PROBE_NUDGE_REL } from '../math/tolerances/halfEdge';
 import { renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
@@ -387,16 +388,12 @@ export function planDiscOffset(mesh: HalfEdgeMesh, face: Face, distance: number)
     const o1 = disc.offset + distance;
     let kind: 'bump' | 'reoffset' = 'bump';
     if (base !== null && Math.sign(distance) !== Math.sign(disc.offset - base)) {
-        // Toward the base: shorten the bump. Past (or onto) the base is not
-        // a shorter bump — refuse rather than fold the wall through itself.
+        // Toward the base: shorten the bump. Onto the base, the circle is
+        // flat on its wall again; past it, it is raised or recessed the
+        // other way (`reoffsetDevelopedCap` takes the bump off and offsets
+        // the circle again) — for a circle standing on its wall.
         if (Math.sign(o1 - base) !== Math.sign(disc.offset - base) || Math.abs(o1 - base) <= OFFSET_REL * Math.abs(disc.offset - base)) {
-            return {
-                kind: 'reject',
-                code: 'bump-unsupported',
-                reason: disc.offset > base
-                    ? 'That would push a raised circle through the wall it stands on. Push it back down first, then push it through.'
-                    : 'That would push the circle through its own base. Try a smaller distance.',
-            };
+            return pastBase(mesh, disc, base, o1);
         }
         kind = 'reoffset';
     }
@@ -433,6 +430,41 @@ export function planDiscOffset(mesh: HalfEdgeMesh, face: Face, distance: number)
 }
 
 /**
+ * A bump's cap pushed onto or past its base: `reoffset` (flat again, or
+ * the other way) for a circle standing on its wall with nothing on its
+ * cap, when the push the other way is one the wall takes (short of the
+ * focal distance and of any face behind it); else refused.
+ */
+function pastBase(mesh: HalfEdgeMesh, disc: DevelopedDisc, base: number, o1: number): DiscOffsetPlan {
+    const refuse = (reason: string): DiscOffsetPlan => ({ kind: 'reject', code: 'bump-unsupported', reason });
+    if (base !== 0 || disc.face.innerLoops.length > 0) {
+        return refuse(disc.offset > base
+            ? 'That would push a raised circle through the wall it stands on. Push it back down first, then push it through.'
+            : 'That would push the circle through its own base. Try a smaller distance.');
+    }
+    const rest = o1 - base;
+    if (Math.abs(rest) <= OFFSET_REL * Math.abs(disc.offset - base)) return { kind: 'reoffset' };
+    const flat = { ...disc, offset: 0 };
+    const room = rest < 0 ? discThroughThreshold(mesh, flat) : discWallDepth(mesh, flat, 1);
+    if (room !== null && Number.isFinite(room) && Math.abs(rest) >= room * (1 - WALL_DEPTH_REL_TOL)) {
+        if (rest > 0) return { kind: 'reject', code: 'reaches-far-wall', reason: 'That push runs into another face. Try a smaller distance.' };
+        // Through the wall it stands on: drilled, as the circle flat on its
+        // wall would be (the drill takes the bump off first).
+        const frame = discDrillFrame(mesh, disc.face);
+        const refusal = frame ? discGraphConditionRefusal(frame) : null;
+        if (refusal) return { kind: 'reject', code: 'decal-too-wide-for-straight-cut', reason: refusal.message };
+        return { kind: 'through-cut', depth: disc.offset - base + room };
+    }
+    try {
+        assertBelowFocal(disc.host, disc.trim, rest);
+    } catch (err) {
+        if (err instanceof DevelopedTrimRejection) return { kind: 'reject', code: 'offset-past-focal', reason: err.message };
+        throw err;
+    }
+    return { kind: 'reoffset' };
+}
+
+/**
  * The largest offset MAGNITUDE the live drag may preview in each
  * direction of the disc's front: the focal limit on the side it folds,
  * the measured wall depth, and — back toward a bump's base — the base.
@@ -450,8 +482,18 @@ export function discDragLimits(mesh: HalfEdgeMesh, face: Face): { toFront: numbe
     }
     const base = baseOffsetBelow(disc);
     if (base !== null) {
-        if (disc.offset > base) toBack = Math.min(toBack, disc.offset - base);
-        else toFront = Math.min(toFront, base - disc.offset);
+        // Back past the wall it stands on, a circle standing on its wall is
+        // offset the other way (`pastBase`): as far as a flat circle goes.
+        const flips = base === 0 && disc.face.innerLoops.length === 0;
+        const flat = { ...disc, offset: 0 };
+        const flatFocal = discFocalLimit(disc.host, disc.trim);
+        if (disc.offset > base) {
+            const beyond = flips ? Math.min(discThroughThreshold(mesh, flat) ?? Infinity, flatFocal?.toBack ?? Infinity) : 0;
+            toBack = disc.offset - base + beyond;
+        } else {
+            const beyond = flips ? Math.min(discWallDepth(mesh, flat, 1), flatFocal?.toFront ?? Infinity) : 0;
+            toFront = base - disc.offset + beyond;
+        }
     }
     return { toFront, toBack };
 }
@@ -625,7 +667,22 @@ export function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: nu
         );
     }
     const disc = developedDiscOf(cap, mesh)!;
-    setCapOffset(mesh, cap, disc.offset + distance);
+    const base = baseOffsetBelow(disc);
+    const o1 = disc.offset + distance;
+    if (base === null || Math.sign(o1 - base) === Math.sign(disc.offset - base) && Math.abs(o1 - base) > OFFSET_REL * Math.abs(disc.offset - base)) {
+        setCapOffset(mesh, cap, o1);
+        return;
+    }
+    // Onto or past the base: the bump comes off (the circle flat on its
+    // wall, as drawn), and the rest of the push offsets it the other way.
+    const { center, radius, startAngle } = disc.trim.uvCurve;
+    const holder = disc.meshHost;
+    healDevelopedDisc(mesh, cap);
+    const live = mesh.faces.get(holder.id);
+    if (!live) throw new DevelopedTrimRejection('bump-unsupported', 'The wall under the raised circle could not be read again.');
+    const { disc: flat } = imprintDevelopedCircle(mesh, live, [center[0], center[1]], radius, { startAngle, relocateSeam: false });
+    const rest = o1 - base;
+    if (Math.abs(rest) > OFFSET_REL * Math.abs(disc.offset - base)) extrudeDevelopedDisc(mesh, flat, rest);
 }
 
 // ─── Validator rule 7d ──────────────────────────────────────────

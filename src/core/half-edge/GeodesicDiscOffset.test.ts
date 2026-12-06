@@ -384,8 +384,8 @@ describe('ADR-108 D7 — a geodesic cap raised again, pushed back; routing and p
                 const e = liftError(w, p, 0.1 * f.k);
                 expect(e.off + e.along).toBeLessThan(2e-9 * w.scale);
             }
-            // Pushed back through its base: refused, typed.
-            expect(planOffset(w.mesh, cap, -0.2 * f.k)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
+            // Pushed back past its base: offset the other way (CapPastBase.test.ts).
+            expect(planOffset(w.mesh, cap, -0.2 * f.k)).toMatchObject({ kind: 'disc-reoffset' });
             const { cap: cap2 } = bump(w.mesh, cap, 0.15 * f.k);
             expect(cap2.surface).toEqual({ kind: 'host-patch', hostFaceId: w.host.id, offset: 0.25 * f.k });
             expect(validateMesh(w.mesh, undefined, RULES)).toEqual([]);
@@ -542,20 +542,21 @@ describe('ADR-108 D7 — the straight drill through a geodesic disc', () => {
         expect(plan).toMatchObject({ kind: 'reject', code: 'decal-too-wide-for-straight-cut' });
     });
 
-    it('a raised geodesic circle is not drilled; a sheet has nothing to come out of (the focal guard refuses instead)', () => {
+    it('a raised geodesic circle is drilled as the circle on its wall; a sheet has nothing to come out of (the focal guard refuses instead)', () => {
         const w = tiltedBand(FRAMES[0]);
         const { disc } = imprint(w, 1.5);
         const { cap } = bump(w.mesh, disc, 0.5);
-        const json = JSON.stringify(w.mesh.toJSON());
-        let caught: unknown = null;
-        try { carveDevelopedDiscThroughHost(w.mesh, cap); } catch (e) { caught = e; }
-        expect((caught as DevelopedTrimRejection).reason).toBe('through-cut-unsupported');
-        expect(JSON.stringify(w.mesh.toJSON())).toBe(json);
+        const flat = tiltedBand(FRAMES[0]);
+        const { disc: fd } = imprint(flat, 1.5);
+        expect(carveDevelopedDiscThroughHost(w.mesh, cap).carved).toBe(true);
+        expect(carveDevelopedDiscThroughHost(flat.mesh, fd).carved).toBe(true);
+        expect(validateMesh(w.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(counts(w.mesh)).toEqual(counts(flat.mesh));
         const sheet = hyparSheet(FRAMES[0]);
         const { disc: d2 } = imprint(sheet, 0.8);
         expect(impl().bump.throughThreshold(sheet.mesh, d2)).toBeNull();
         expect(planOffset(sheet.mesh, d2, -3)).toMatchObject({ kind: 'reject', code: 'offset-past-focal' });
-    });
+    }, 60_000); // two drills through the kernel's Boolean
 
     it('healing a geodesic disc is the exact inverse of the imprint', () => {
         const w = twistedTopBox(FRAMES[1]);

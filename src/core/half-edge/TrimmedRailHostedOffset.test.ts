@@ -16,7 +16,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Ray, Vector3 } from 'three';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from './MeshValidator';
-import { loadDevelopedArcEvaluator, developedArcImplOrNull, DevelopedTrimRejection } from './DevelopedArcCore';
+import { loadDevelopedArcEvaluator, developedArcImplOrNull } from './DevelopedArcCore';
 import { imprintDevelopedCircle } from './DevelopedCircleImprint';
 import { computeFaceSurfaceArea } from './FaceArea';
 import { raycastFace } from './RuledSurface';
@@ -192,7 +192,9 @@ describe('ADR-026 §G slice 4b — a circle on a trimmed-rail face is raised and
         const f = decalFixture(monogonHost('cylinder', { radius: 5, height: 8 }));
         const { cap } = bump(f, 0.6);
         const limits = developedArcImplOrNull()!.bump.dragLimits(f.mesh, cap)!;
-        expect(limits.toBack).toBeCloseTo(0.6, 9); // back to its base, no further
+        // Back to its base, and past it as far as the circle flat on its wall
+        // could be recessed (CapPastBase.test.ts).
+        expect(limits.toBack).toBeGreaterThan(0.6);
         // Back toward the base: a re-offset, no new topology.
         const faces = f.mesh.faces.size;
         expect(planOffset(f.mesh, cap, -0.25).kind).toBe('disc-reoffset');
@@ -203,9 +205,8 @@ describe('ADR-026 §G slice 4b — a circle on a trimmed-rail face is raised and
             expect(Math.abs(f.host.offWall(p) - 0.35)).toBeLessThan(1e-9);
         }
         clean(f.mesh);
-        // Past the base is refused (push it down first, then through).
-        const past = planOffset(f.mesh, cap, -0.5);
-        expect(past.kind).toBe('reject');
+        // Past the base the bump comes off and the circle is recessed by the rest.
+        expect(planOffset(f.mesh, cap, -0.5).kind).toBe('disc-reoffset');
         // Up again: a second wall on the first.
         expect(planOffset(f.mesh, cap, 0.3).kind).toBe('grow');
         const out: { topFace?: Face } = {};
@@ -293,12 +294,14 @@ describe('ADR-026 §G slice 4b — a circle on a trimmed-rail face is drilled th
         }, T);
     }
 
-    it('refused, typed and untouched: a raised circle pushed through, and a circle too wide to drill straight', () => {
+    it('a raised circle pushed through is drilled as the circle on its wall; one too wide to drill straight is refused, typed and untouched', () => {
         const f = decalFixture(monogonHost('cylinder', { radius: 5, height: 8 }));
         const { cap } = bump(f, 0.4);
-        const before = JSON.stringify(f.mesh.toJSON());
-        expect(() => drillDiscOnTrimmedRail(f.mesh, cap)).toThrow(DevelopedTrimRejection);
-        expect(JSON.stringify(f.mesh.toJSON())).toBe(before);
+        const g = decalFixture(monogonHost('cylinder', { radius: 5, height: 8 }));
+        drillDiscOnTrimmedRail(f.mesh, cap);
+        drillDiscOnTrimmedRail(g.mesh, g.disc);
+        clean(f.mesh);
+        expect(computeEulerPoincareCounts(f.mesh)).toEqual(computeEulerPoincareCounts(g.mesh));
 
         // Developed half-width 1.43 R: the wall turns 82° across the circle.
         const wide = decalFixture(monogonHost('cylinder', { radius: 5, height: 30 }), 1.43, 0.3);
