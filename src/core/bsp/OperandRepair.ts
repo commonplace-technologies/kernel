@@ -43,6 +43,7 @@ import { toleranceContext } from '../ToleranceContext';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { overlapsItself, surfaceCrossesItself } from '../half-edge/SurfaceSelfCrossing';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
+import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';
 
 /**
  * One run of the BSP engine: the caller's Boolean (`asked`), or a union of an operand's shells.
@@ -57,6 +58,16 @@ export type BspRun = (a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, asked: bo
 export const SELF_CROSSING_DETAIL =
     'This solid\'s surface passes through or folds onto itself, so it does not bound one volume and cannot be cut. ' +
     'Repair the model where its faces cross or overlap and try again.';
+
+/**
+ * The detail of the refusal for an operand with an edge shorter than its
+ * linear tolerance.
+ * @internal
+ */
+export const SUB_TOLERANCE_DETAIL =
+    'One of these solids has an edge shorter than the kernel can tell apart at this size (a face moved by less than ' +
+    'the tolerance), so the solids could not be combined and the model was left unchanged. ' +
+    'Move that face by more, or back to where it was, and try again.';
 
 /**
  * The BSP engine on `a` and `b`, and when it refuses with a numerical
@@ -97,7 +108,15 @@ export function bspWithOperandRepair(a: HalfEdgeMesh, b: HalfEdgeMesh, op: Boole
     // Two other trees that both keep nothing are believed over the first's open soup (Thingi10K 1017019: a
     // rail inside the cutter, one sliver of the cutter's face read inside the rail where its facets' planes
     // run 0.01 mm apart).
-    return coarse.reason === 'empty-result' && reversed.reason === 'empty-result' ? reversed : first;
+    if (coarse.reason === 'empty-result' && reversed.reason === 'empty-result') return reversed;
+    // An operand with an edge shorter than its linear tolerance (a curved
+    // face pushed out by a millionth of the part, its walls that wide)
+    // holds a feature the engines cannot tell from none: where its seams
+    // run within that of the other operand's faces, neither closes the
+    // result. That is the answer, not a numerical failure.
+    return hasSubToleranceEdge(a) || hasSubToleranceEdge(b)
+        ? { ok: false, reason: 'unsupported-input', detail: SUB_TOLERANCE_DETAIL }
+        : first;
 }
 
 /**
@@ -164,6 +183,22 @@ function meshBox(mesh: HalfEdgeMesh): Box {
         for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[k]); max[k] = Math.max(max[k], p[k]); }
     }
     return { min, max };
+}
+
+/**
+ * Whether `mesh` has an edge between two vertices closer than its linear
+ * tolerance (`LINEAR_REL` of its box's diagonal). A closed curve's one
+ * vertex is not such an edge.
+ */
+function hasSubToleranceEdge(mesh: HalfEdgeMesh): boolean {
+    const { min, max } = meshBox(mesh);
+    const tol = contextLinearTolerance(Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]), 0);
+    for (const h of mesh.halfEdges.values()) {
+        const from = h.twin?.vertex;
+        if (!from || from === h.vertex) continue;
+        if (from.position.distanceTo(h.vertex.position) < tol) return true;
+    }
+    return false;
 }
 
 /** Whether box `a` lies in box `b`. */

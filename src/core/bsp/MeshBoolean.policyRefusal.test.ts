@@ -14,7 +14,7 @@ import { Vector3 } from 'three';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { setEdgeTolerance } from '../half-edge/ToleranceOps';
-import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
+import { exactFallbackRefusal, exactPolicyRefusal, SLIVER_RESULT_DETAIL } from './ExactBooleanPolicy';
 import { loadExactBooleanEngine, meshUnion, TOLERANCE_OVER_CAP_DETAIL } from './MeshBoolean';
 
 beforeAll(async () => {
@@ -81,6 +81,9 @@ describe('the BSP engine does not override an exact policy refusal', () => {
         // The BSP engine's own answers stand.
         expect(exactFallbackRefusal('sew:seams-cross', unsupported)).toBe(unsupported);
         expect(exactFallbackRefusal('sew:seams-cross', empty)).toBe(empty);
+        // A piece the exact engine found no point inside of is a sliver.
+        expect(exactFallbackRefusal('classify:no-interior', numerical)).toEqual({ ok: false, reason: 'unsupported-input', detail: SLIVER_RESULT_DETAIL });
+        expect(exactFallbackRefusal('classify:no-interior', empty)).toBe(empty);
         // Other exact refusals leave the BSP failure as it is.
         expect(exactFallbackRefusal('sew:seam-sense', numerical)).toBe(numerical);
         expect(exactFallbackRefusal(undefined, numerical)).toBe(numerical);

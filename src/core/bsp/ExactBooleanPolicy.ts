@@ -67,13 +67,33 @@ export function exactPolicyRefusal(code: string | undefined): Extract<BooleanRes
 const PINCHED_IF_BSP_FAILS: ReadonlySet<string> = new Set(['sew:seams-cross']);
 
 /**
+ * The refusal for a cut with a piece narrower than the kernel can tell
+ * apart at the solids' size: where one solid only grazes another (a curved
+ * face pushed a few millionths past the other's flat face), the piece
+ * between the seams is a sliver with no point clear of its edges.
+ *
+ * @internal
+ */
+export const SLIVER_RESULT_DETAIL =
+    'One of these solids only grazes the other here, by less than the kernel can tell apart at this size, ' +
+    'so the solids could not be combined and the model was left unchanged. ' +
+    'Move one of them so they overlap by more, or not at all, and try again.';
+
+/** The exact engine's refusals whose BSP numerical failure is reported as a sliver it cannot resolve. */
+const SLIVER_IF_BSP_FAILS: ReadonlySet<string> = new Set(['classify:no-interior']);
+
+/**
  * The Boolean's refusal when the BSP engine refused `failure` after the
  * exact engine refused with `code`. Seams that cross where the solids'
  * surfaces touch (`sew:seams-cross`) are not a verdict on their own (the
  * imprint may have split one vertex in two, and the BSP engine may close
  * the solid), but where the BSP engine's soup does not close either
  * (`numerical-failure`), the result would touch itself there, and saying
- * so beats a numerical failure. Any other refusal of the BSP engine (an
+ * so beats a numerical failure. A piece the exact engine found no point
+ * inside of (`classify:no-interior`, narrower than its classification
+ * tolerance) is a sliver where one solid grazes the other: where the BSP
+ * engine's soup does not close either, that is said instead: a cut the
+ * kernel's tolerance cannot decide is refused cleanly. Any other refusal of the BSP engine (an
  * operand it does not take, an empty result) is its own answer and is
  * returned as it is.
  * @internal
@@ -82,7 +102,8 @@ export function exactFallbackRefusal(
     code: string | undefined,
     failure: Extract<BooleanResult, { ok: false }>,
 ): Extract<BooleanResult, { ok: false }> {
-    return code !== undefined && PINCHED_IF_BSP_FAILS.has(code) && failure.reason === 'numerical-failure'
-        ? { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL }
-        : failure;
+    if (code === undefined || failure.reason !== 'numerical-failure') return failure;
+    if (PINCHED_IF_BSP_FAILS.has(code)) return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
+    if (SLIVER_IF_BSP_FAILS.has(code)) return { ok: false, reason: 'unsupported-input', detail: SLIVER_RESULT_DETAIL };
+    return failure;
 }
