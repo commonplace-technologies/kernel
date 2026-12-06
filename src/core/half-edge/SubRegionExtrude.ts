@@ -75,7 +75,7 @@
  * sign accordingly.
  */
 
-import { Matrix4, Ray, Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { toVector3, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { HalfEdgeMesh as HalfEdgeMeshClass } from './HalfEdgeMesh';
@@ -84,8 +84,9 @@ import type { EdgeCurveJSON } from './EdgeCurve';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { composePolyhedralSyncIfReady, liveComposerReady } from './LiveComposer';
 import { cutterSpanInAir } from './OffsetPlan';
+import { subRegionReach, wallAboveOutline } from './SubRegionReach';
 import { detectSubRegionDispatch } from './SubRegionDispatch';
-import { isEffectivelyPlanar, normalAt, raycastFace } from './RuledSurface';
+import { isEffectivelyPlanar, normalAt } from './RuledSurface';
 import { densifyLoop, isAdmissibleLoopLength, isShortLoop } from './ShortCurvedLoop';
 import { DevelopedTrimRejection, developedArcImplOrNull } from './DevelopedArcCore';
 import { isIntrinsicDiscFace } from './HostPatchCore';
@@ -96,8 +97,8 @@ import { loopOperandScale } from './PointLocation';
 import { onSurfaceUV } from './OnSurfaceUV';
 import { degenerateDistanceFloor, scaleFor } from '../math/ScaleRelativeTolerance';
 import { MAX_BOUNDARY_WALK_STEPS } from './FaceBounds';
-import { ANGULAR_RESOLUTION_SQ, RESOLUTION_REL } from '../math/tolerances/basis';
-import { FACE_NORMAL_AREA_REL, WINDOW_RAY_NUDGE_REL } from '../math/tolerances/halfEdge';
+import { ANGULAR_RESOLUTION_SQ } from '../math/tolerances/basis';
+import { FACE_NORMAL_AREA_REL } from '../math/tolerances/halfEdge';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import './CurvedSurfaceBuilders';
 import { DegenerateFaceNormal } from './DegeneracyErrors';
@@ -632,6 +633,18 @@ export interface SubRegionWallDepth {
      * (`innerLoopHalfEdge.twin.face`).
      */
     inscribedFace: Face;
+    /**
+     * How far IN a recess can follow a curved wall's normals before they
+     * meet under the window (its focal distance there); `+Infinity` on a
+     * flat wall or one curving away. Past it {@link subRegionOffset}
+     * cuts the window straight in.
+     */
+    focalIn?: number;
+    /**
+     * How far OUT a raise can follow them (a wall curving away, a bore's);
+     * `+Infinity` otherwise. {@link subRegionOffset} refuses a raise past it.
+     */
+    focalOut?: number;
 }
 
 /**
@@ -641,51 +654,24 @@ export interface SubRegionWallDepth {
  *
  * ## Measurement
  *
- * 1. The inscribed face is `innerLoopHalfEdge.twin.face` (the same
- *    derivation {@link extrudeFaceSubRegionBump} uses). Its outer-loop
- *    vertices are the window corners; their centroid is the ray origin.
- * 2. The **outward** surface normal at that centroid is derived from the
- *    host's geometry:
- *      - **Curved host** (`!isEffectivelyPlanar(host, hostFace)`): the
- *        per-vertex–averaged `RuledSurface.normalAt(host, hostFace, u, v)`
- *        over the inscribed corners' host `(u, v)` projections — a
- *        representative outward normal of the curved patch under the
- *        window. (The bump itself follows the true *per-vertex* field;
- *        for the scalar depth a single representative direction is the
- *        right granularity — wall depth is one number.)
- *      - **Planar / faceted host**: the inscribed outer loop's Newell
- *        normal, which points outward for the CCW-from-outside winding
- *        ADR-006 gives inscribed loops. This is exact for a faceted wall
- *        (the inscribed face is coplanar with the host quad).
- * 3. The **inward** direction is the negated outward normal. A ray is
- *    cast from the centroid (nudged a hair inward to clear the origin
- *    face) along the inward normal and tested against **every host face
- *    except the inscribed face and the host wall face the loop sits on**
- *    (those are co-located with the origin and would self-hit). The
- *    nearest hit distance is the wall depth.
+ * `SubRegionReach.subRegionReach` measures; the Offset verb's plan shares it.
+ * The inscribed face is `innerLoopHalfEdge.twin.face`. Rays are cast
+ * from its centroid and from every point of its densified outline (moved
+ * a hair inside it), along the straight cut's direction (the outline's
+ * outward Newell normal, negated) and, on a curved wall, along the
+ * wall's own inward normal at that point too. Every face but the
+ * inscribed one is a candidate, the wall the window lies on included: on
+ * a one-face wall (a cylinder made from one ruled face) its far side is
+ * that same face. The depth is the NEAREST hit over all of them, so a far
+ * wall that slants, or that one corner of the window is nearer to, is
+ * found where it is nearest. On a curved wall the focal distance under
+ * the window is read too (`focalIn`, `focalOut`).
  *
- * ## Assumptions & ambiguity handling
- *
- * - **Nearest opposite hit wins.** A non-convex host whose inward ray
- *   pierces several faces is handled by taking the *first* (nearest)
- *   hit — the wall whose crossing first turns the bump into a
- *   through-cut. This is the conservative, correct choice for the
- *   dispatch decision (cross the nearest wall ⇒ through-cut).
- * - **No opposite face ⇒ `+Infinity`.** An open sheet (the inward ray
- *   escapes the solid), or a measurement-frame degeneracy, yields no
- *   hit. The dispatcher reads `+Infinity` as "an inward bump can never
- *   cross a wall here" and routes to the bump. This is safe: a bump that
- *   doesn't cross a wall is exactly what the kernel-native sweep handles.
- *   (Note: the depth is always measured along the INWARD normal — it is
- *   a geometric fact independent of the gesture's sign. The outward case
- *   is handled by the dispatcher's direction check, not by the depth.)
- * - **Representative-normal granularity.** The depth is one scalar along
- *   one representative inward direction. For strongly-curved hosts where
- *   the wall depth varies across the window, this is the depth at the
- *   window's centroid — the dispatch point. A window that grazes a wall
- *   at one corner but not its centroid is out of scope (it would need a
- *   per-corner depth field); the single-scalar dispatch matches the
- *   single-scalar `distance` the operation takes.
+ * - **No opposite face ⇒ `+Infinity`.** An open sheet (the inward rays
+ *   escape the solid) yields no hit; an inward bump then never crosses
+ *   a wall.
+ * - The depth is a geometric property of the host, measured inward
+ *   regardless of the gesture's sign.
  *
  * @param host - The host mesh.
  * @param hostFace - The face carrying the inner loop.
@@ -722,63 +708,23 @@ export function measureSubRegionWallDepth(
         if (probe) return { depth: probe.depth, inwardNormal: probe.inward, inscribedFace };
     }
 
-    const corners = inscribedOutline(host, inscribedFace);
-    if (corners.length < 3) {
+    const reach = subRegionReach(host, hostFace, inscribedFace);
+    if (reach.outline.length < 3) {
         // Degenerate inscribed face — can't form a centroid / Newell
         // normal. Report an unbounded depth so the caller bumps (the
         // bump path will surface the real degeneracy with a precise
         // error if the geometry is truly broken).
         return { depth: Infinity, inwardNormal: null, inscribedFace };
     }
-
-    const centroid = corners
-        .reduce((s, c) => s.add(c), new Vector3())
-        .divideScalar(corners.length);
-
-    // Outward surface normal at the inscribed window's representative
-    // point. Curved hosts: average the per-vertex ruled normal; planar /
-    // faceted hosts: the inscribed outer loop's (outward) Newell normal.
-    const outward = host.faces.has(hostFace.id) && !isEffectivelyPlanar(host, hostFace)
-        ? representativeCurvedOutwardNormal(host, hostFace, corners)
-        : outwardNewellNormal(corners);
-
-    if (!outward || outward.lengthSq() < ANGULAR_RESOLUTION_SQ) {
-        // No normal to aim the ray; Infinity sent every push to a bump.
-        throw new DegenerateFaceNormal('measureSubRegionWallDepth', inscribedFace.id);
-    }
-
-    const inwardNormal = outward.clone().negate();
-
-    // Nudge the origin a hair inward so the ray clears the origin /
-    // host-wall faces it is co-planar with, then raycast every OTHER
-    // face. The nudge is scaled to the geometry so it is invisible at
-    // any model scale but always lifts the origin off the coincident
-    // faces. ADR-083 D2: the floor is relative to the window's extent
-    // (the old absolute 1e-7 at unit extent); the second term keeps it
-    // above the float noise of coordinates far from the origin.
-    const nudge = Math.max(WINDOW_RAY_NUDGE_REL * (scaleFor(corners) || 1), centroid.length() * RESOLUTION_REL);
-    const origin = centroid.clone().addScaledVector(inwardNormal, nudge);
-    const ray = new Ray(origin, inwardNormal.clone());
-
-    let nearest = Infinity;
-    const hit = new Vector3();
-    for (const f of host.faces.values()) {
-        // Skip the inscribed face (the origin face) and the host wall
-        // face the inscribed loop sits on — both are co-located with the
-        // origin and would register a spurious ~0 self-hit.
-        if (f === inscribedFace || f === hostFace) continue;
-        const fverts = host.getFaceVertices(f);
-        if (raycastFace(f, fverts, ray, hit)) {
-            const d = hit.distanceTo(origin);
-            if (d < nearest) nearest = d;
-        }
-    }
-
-    // Add the nudge back so `depth` is measured from the true inscribed
-    // surface, not the nudged origin (keeps the threshold honest at the
-    // sub-nudge scale, which only matters for absurdly tiny models).
-    const depth = nearest === Infinity ? Infinity : nearest + nudge;
-    return { depth, inwardNormal, inscribedFace };
+    // No normal to aim the rays; Infinity sent every push to a bump.
+    if (!reach.inward) throw new DegenerateFaceNormal('measureSubRegionWallDepth', inscribedFace.id);
+    return {
+        depth: reach.depth,
+        inwardNormal: reach.inward,
+        inscribedFace,
+        focalIn: reach.focalIn,
+        focalOut: reach.focalOut,
+    };
 }
 
 /**
@@ -817,38 +763,6 @@ function outwardNewellNormal(corners: ReadonlyArray<Vector3>): Vector3 | null {
     const len = n.length();
     if (len < FACE_NORMAL_AREA_REL * extent * extent || len === 0) return null;
     return n.divideScalar(len);
-}
-
-/**
- * Representative outward surface normal of a CURVED host under the
- * inscribed window: the normalized average of the host's per-vertex
- * ruled normal (`RuledSurface.normalAt`) at each inscribed corner's host
- * `(u, v)` projection. Corners whose projection or `normalAt` fails are
- * skipped. Falls back to the corners' Newell normal when no per-vertex
- * normal could be evaluated (e.g. every projection failed). Returns
- * `null` only when even that fallback is degenerate.
- */
-function representativeCurvedOutwardNormal(
-    host: HalfEdgeMesh,
-    hostFace: Face,
-    corners: ReadonlyArray<Vector3>,
-): Vector3 | null {
-    const acc = new Vector3();
-    let count = 0;
-    for (const c of corners) {
-        const uv = onSurfaceUV(host, hostFace, c);
-        if (!uv) continue;
-        const n = normalAt(host, hostFace, uv.u, uv.v);
-        if (n.lengthSq() < ANGULAR_RESOLUTION_SQ) continue;
-        acc.add(n);
-        count++;
-    }
-    if (count > 0 && acc.lengthSq() >= ANGULAR_RESOLUTION_SQ) {
-        return acc.normalize();
-    }
-    // Fallback: the chord-plane Newell normal (still outward for the
-    // CCW-from-outside inscribed winding).
-    return outwardNewellNormal(corners);
 }
 
 /**
@@ -943,7 +857,7 @@ export function subRegionOffset(
     distance: number,
 ):
     | { path: 'bump'; translatedFace: Face; wallDepth: number }
-    | { path: 'through-cut'; carved: boolean; wallDepth: number } {
+    | { path: 'through-cut' | 'carve'; carved: boolean; wallDepth: number } {
     const offsetFloor = degenerateDistanceFloor(subRegionLoopScale(innerLoopHalfEdge));
     if (!(Math.abs(distance) > offsetFloor)) {
         throw new Error(
@@ -965,11 +879,8 @@ export function subRegionOffset(
     const splitRim = pane?.surface.kind === 'host-patch' ? developedArcImplOrNull()?.geodesic.splitRimRefusal(pane) : null;
     if (splitRim) throw new DevelopedTrimRejection('bump-unsupported', splitRim);
 
-    const { depth: wallDepth } = measureSubRegionWallDepth(
-        host,
-        hostFace,
-        innerLoopHalfEdge,
-    );
+    const measured = measureSubRegionWallDepth(host, hostFace, innerLoopHalfEdge);
+    const wallDepth = measured.depth;
 
     // ADR-026 4c-8 — a developed-circle disc dispatches through its own
     // classifier: the through-cut threshold is the far wall OR the focal
@@ -990,13 +901,19 @@ export function subRegionOffset(
         }
     }
 
-    // Outward gestures never cross a wall → always bump. Inward gestures
-    // bump while shallower than the (tolerance-pulled) wall depth.
-    const crossesWall =
-        distance < 0 &&
-        Math.abs(distance) >= wallDepth * (1 - WALL_DEPTH_REL_TOL);
+    // Outward gestures never cross a wall. Inward gestures bump while
+    // shallower than the (tolerance-pulled) wall depth everywhere under
+    // the window and than the wall's focal distance; past the first the
+    // window is cut through (where it reaches the far wall: under part of
+    // the window only, or all of it), past the second straight in.
+    const near = 1 - WALL_DEPTH_REL_TOL;
+    const crossesWall = distance < 0 && Math.abs(distance) >= wallDepth * near;
+    const pastFocal = distance < 0 && Math.abs(distance) >= (measured.focalIn ?? Infinity) * near;
+    if (distance > 0 && distance >= (measured.focalOut ?? Infinity) * near) {
+        throw new DevelopedTrimRejection('offset-past-focal', 'That is further than the curve of this wall allows. Try a smaller distance.');
+    }
 
-    if (!crossesWall) {
+    if (!crossesWall && !pastFocal) {
         const { translatedFace } = extrudeFaceSubRegionBump(
             host,
             hostFace,
@@ -1024,9 +941,9 @@ export function subRegionOffset(
         // No plane to lift the cutter off (a degenerate outline): the
         // carve reports it.
         const carved = carveSubRegionThroughHost(host, corners, -Math.abs(distance));
-        return { path: 'through-cut', carved, wallDepth };
+        return { path: crossesWall ? 'through-cut' : 'carve', carved, wallDepth };
     }
-    if (!liveComposerReady()) return { path: 'through-cut', carved: false, wallDepth };
+    if (!liveComposerReady()) return { path: crossesWall ? 'through-cut' : 'carve', carved: false, wallDepth };
 
     // The cutter in general position (see `cutterSpanInAir`): when the
     // push ends on the far wall it comes out past it; and the window is
@@ -1035,8 +952,22 @@ export function subRegionOffset(
     // declines keeps its loop and the flush start, as before.
     const span = cutterSpanInAir(host, inscribedFace, outward, distance);
     const before = host.toJSON();
-    if (!healInscribedFace(host, inscribedFace)) span.lift = 0;
-    const lifted = corners.map((c) => c.clone().addScaledVector(outward, span.lift));
+    let outline = corners;
+    if (!healInscribedFace(host, inscribedFace)) {
+        span.lift = 0;
+    } else {
+        // On a curved wall the cutter starts above the wall over the
+        // window (a cylinder bulges between a window's corners), on the
+        // outline's shadow in the plane of its lowest point: a cap of the
+        // wall left under its start came back as a loose sliver.
+        const above = wallAboveOutline(host, hostFace, corners, outward);
+        if (above > 0) {
+            span.lift += above;
+            const base = Math.min(...corners.map((c) => c.dot(outward)));
+            outline = corners.map((c) => c.clone().addScaledVector(outward, base - c.dot(outward)));
+        }
+    }
+    const lifted = outline.map((c) => c.clone().addScaledVector(outward, span.lift));
     let carved: boolean;
     try {
         carved = carveSubRegionThroughHost(host, lifted, -(span.lift + span.depth));
@@ -1045,7 +976,7 @@ export function subRegionOffset(
         throw err;
     }
     if (!carved) host.fromJSON(before);
-    return { path: 'through-cut', carved, wallDepth };
+    return { path: crossesWall ? 'through-cut' : 'carve', carved, wallDepth };
 }
 
 /**

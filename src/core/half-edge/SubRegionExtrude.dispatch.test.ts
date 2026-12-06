@@ -309,17 +309,12 @@ describe('subRegionOffset — BUMP dispatch (sub-wall push)', () => {
 });
 
 describe('subRegionOffset — monogon-cylinder host (single-face wall)', () => {
-    it('safely falls back to the bump: the lone ruled face is both near + far wall, so no opposite hit', () => {
+    it('measures the far side of the one-face wall, and recesses short of the focal distance', () => {
         // On a MONOGON cylinder the entire curved wall is ONE ruled face
-        // (`hostFace`). The inward wall-depth ray skips `hostFace` (the
-        // origin/near wall) — but on a monogon that is ALSO the far wall,
-        // so there is no separate opposite face to hit. The measurement
-        // returns +Infinity and the dispatcher conservatively BUMPS. This
-        // is the safe, documented behavior: a deep inward push produces a
-        // validator-clean recess (no through-cut, no corruption) rather
-        // than a silent wrong dispatch. The faceted cylinder (separate
-        // far-wall quads) reaches the through-cut; the monogon does not
-        // via this op. See its limitation entry (docs/limitations/) for the rest.
+        // (`hostFace`), which is also its far wall: the depth counts it
+        // (ADR-026 Phase 2(b) limitation, retired 2026-12-06). A push
+        // short of the radius (the focal distance) is a recess; deeper
+        // ones are cut (the limitation's regression).
         const radius = 5;
         const height = 8;
         const { mesh, sideFace } = buildMonogonCylinder(radius, height);
@@ -329,14 +324,12 @@ describe('subRegionOffset — monogon-cylinder host (single-face wall)', () => {
         expect(validateMesh(mesh)).toEqual([]);
 
         const { depth } = measureSubRegionWallDepth(mesh, sideFace, innerHE);
-        expect(depth).toBe(Infinity);
+        expect(depth).toBeCloseTo(2 * radius * Math.cos(Math.PI / 8), 3);
 
-        // Even a deep inward push (far past the true ~2·radius wall depth)
-        // routes to the bump — the conservative fallback.
         const result = subRegionOffset(mesh, sideFace, innerHE, -3);
         expect(result.path).toBe('bump');
         expect(validateMesh(mesh)).toEqual([]);
-        expect(holeCount(mesh)).toBe(1); // unchanged — no through-cut
+        expect(holeCount(mesh)).toBe(1); // a recess: no through-cut
         expect(eulerCounts(mesh).chi).toBe(2); // still a single closed shell
     });
 });

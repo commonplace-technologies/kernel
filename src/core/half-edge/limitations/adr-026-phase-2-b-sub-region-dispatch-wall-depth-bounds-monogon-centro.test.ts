@@ -1,66 +1,44 @@
-// Regression for docs/limitations/live/adr-026-phase-2-b-sub-region-offset-dispatch-wall-depth-measurement-bo.md
+// Regression for docs/limitations/retired/adr-026-phase-2-b-sub-region-offset-dispatch-wall-depth-measurement-bo.md
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../HalfEdgeMesh';
-import { validateMesh } from '../MeshValidator';
+import { computeEulerPoincareCounts, computeSignedVolume, validateMesh } from '../MeshValidator';
 import { addCuboidShell, addPolygonPrismShell, closeBottomFromNullFaceLoop } from '../CuboidBuilder';
 import { loadKernel } from '../../kernelLoad';
 import { measureSubRegionWallDepth, subRegionOffset } from '../SubRegionExtrude';
+import { loadRailSweep } from '../../scene/railSweepLoader';
 
 // =====================================================================
 // ADR-026 Phase 2(b) — sub-region offset dispatch wall-depth bounds.
+// RETIRED 2026-12-06.
 //
-// The limitations list: "ADR-026 sub-region offset dispatch — centroid-granular
-// wall depth." `subRegionOffset(host, hostFace, innerLoopHE, distance)`
-// auto-routes an inward push to the kernel-native BUMP (sweep stays
-// inside the wall) or the composer THROUGH-CUT (sweep crosses the
-// opposite wall) by measuring how far the inscribed sub-region can sweep
-// inward before it hits the host's opposite wall
-// (`measureSubRegionWallDepth`). That depth is ONE scalar: a raycast from
-// the window's CENTROID along ONE representative inward normal, taking
-// the nearest opposite-face hit, skipping the origin (inscribed) face and
-// the host wall face the loop sits on.
+// `subRegionOffset` (and the Offset verb's plan, `OffsetPlan.planOffset`)
+// decide between a recess (the window's floor follows the wall) and a cut
+// by measuring how far the window can go in. That measure was ONE ray,
+// from the window's centroid, skipping the wall the window lies on, and
+// two scope boundaries followed:
 //
-// TWO bounded scope boundaries follow from that measurement, both locked
-// below (both PASS — documented contract, not kernel bugs):
+//   (1) MONOGON host: the whole curved wall is one face, so skipping it
+//       left no far wall: depth +Infinity, and every inward push was a
+//       recess, however deep (past the axis its floor turned inside out:
+//       validator-clean, the wrong solid).
+//   (2) CENTROID depth: on a far wall that slants, a push under the
+//       centroid depth but past the shallowest corner was a recess whose
+//       floor came out through the far wall (validator-clean, the wrong
+//       solid).
 //
-//   (1) MONOGON (single-face) host — through-cut not reachable. On a
-//       monogon cylinder the ENTIRE curved wall is one ruled face
-//       (`hostFace`). The ray skips `hostFace` as the near/origin wall —
-//       but that face is ALSO the far wall, so no separate opposite face
-//       is hit and the depth is +Infinity. The dispatcher then
-//       conservatively BUMPS for any inward distance — a validator-clean
-//       deep recess, never a silent wrong dispatch. The faceted cylinder
-//       (separate far-wall quads) reaches the through-cut; the monogon
-//       does not via this op. Structural close: raycast the host face's
-//       own FAR side (its back-facing tessellation), or split the monogon
-//       wall, in a follow-up sub-phase.
-//
-//   (2) CENTROID-granular depth on a varying-depth host (below).
-//
-// The bounded scope: when the opposite wall is SLANTED so the true wall
-// depth varies sharply across the window, the centroid depth is not the
-// minimum over the window. A push whose magnitude is under the centroid
-// depth (→ dispatched to BUMP) could, in principle, cross the opposite
-// wall at the SHALLOWEST corner — a geometry the single-scalar dispatch
-// does not detect. The matching-granularity argument: the operation
-// itself takes a single scalar `distance`, so a single-scalar depth is
-// the natural dispatch granularity; a per-corner depth field (and the
-// partial-through-cut topology it would imply) is out of Phase 2(b)'s
-// scope.
-//
-// This regression LOCKS the documented behavior: on a wedge host whose
-// back wall slants, the measured depth equals the CENTROID depth (not the
-// per-corner minimum), and a same-magnitude push on a UNIFORM-depth host
-// dispatches correctly. It PASSES — the limitation is a documented scope
-// boundary, not a kernel bug (the dispatch correctly implements what it
-// documents). The structural close (a per-corner / minimum-over-window
-// depth field) is a future sub-phase if a workflow demands partial
-// through-cuts.
+// Both closed by `SubRegionReach.subRegionReach`: rays from the centroid
+// and every outline point (along the cut and along the wall's own
+// normal), the wall the window lies on counted, the NEAREST hit taken;
+// plus the wall's focal distance under the window. Past either the window
+// is cut by a Boolean (it cuts through where it reaches the far wall, and
+// only there), which the tests below check by volume.
 // =====================================================================
 describe('regression: ADR-026 Phase 2(b) sub-region dispatch wall-depth bounds (monogon + centroid-granular)', () => {
     beforeAll(async () => {
         await loadKernel();
+        // The kernel's Boolean, which a cut composes with.
+        await loadRailSweep();
     }, 30000);
 
     /**
@@ -122,35 +100,63 @@ describe('regression: ADR-026 Phase 2(b) sub-region dispatch wall-depth bounds (
         return H;
     }
 
-    it('MONOGON host, POLYGONAL window: through-cut is NOT reachable — dispatch safely falls back to a clean bump', () => {
-        // The lone ruled face is both near + far wall, so the inward ray
-        // (which skips the origin host face) finds no opposite face ⇒
-        // depth +Infinity ⇒ conservative bump for any inward distance.
-        //
-        // NARROWED 2026-09-24 (ADR-026 4c-9): a DEVELOPED-CIRCLE disc now
-        // counts the host and measures its far side (see the 4c-7 / 4c-8
-        // blocks). Counting the host for a polygonal window was tried in
-        // the same slice and is NOT safe yet: the window's pane stays in
-        // the host during the composer carve, and the result came back
-        // validator-clean at G = 3 / H = 1 (not the genus-1 tunnel), and a
-        // window straddling the seam was refused by manifold outright. So
-        // this path keeps the conservative bump.
+    /** The analytic volume a straight cut of depth `d` (from the window's corners) removes from the cylinder. */
+    function cutVolume(radius: number, halfAngle: number, height: number, d: number): number {
+        const a = radius * Math.sin(halfAngle);
+        const base = radius * Math.cos(halfAngle) - d;
+        const n = 20000;
+        let s = 0;
+        for (let i = 0; i < n; i++) {
+            const y = -a + ((i + 0.5) * 2 * a) / n;
+            const top = Math.sqrt(radius * radius - y * y);
+            s += Math.max(0, top - Math.max(base, -top));
+        }
+        return (height * s * 2 * a) / n;
+    }
+
+    it('CLOSED 2026-12-06: MONOGON host, POLYGONAL window: the far side of the one-face wall is measured, and a deep push cuts', () => {
+        // Before: the lone ruled face was skipped as the near wall, so
+        // the depth was +Infinity and every inward push a recess, past
+        // the axis an inside-out one.
         const radius = 5;
         const { mesh, sideFace } = buildMonogonCylinder(radius, 8);
-        const innerHE = authorCylinderWindow(
-            mesh, sideFace, radius, Math.PI / 4, Math.PI / 2, 3, 5,
-        );
+        const innerHE = authorCylinderWindow(mesh, sideFace, radius, Math.PI / 4, Math.PI / 2, 3, 5);
         expect(validateMesh(mesh)).toEqual([]);
+        const full = Math.PI * radius * radius * 8;
 
-        const { depth } = measureSubRegionWallDepth(mesh, sideFace, innerHE);
-        expect(depth).toBe(Infinity); // no separate opposite wall to hit
+        // Nearest far side: under the window's side edges, a chord of
+        // 2·R·cos(22.5°); the focal distance is the radius.
+        const measured = measureSubRegionWallDepth(mesh, sideFace, innerHE);
+        expect(measured.depth).toBeCloseTo(2 * radius * Math.cos(Math.PI / 8), 3);
+        expect(measured.focalIn).toBeCloseTo(radius, 3);
 
-        // A deep inward push (far past the true ~2·radius wall) still
-        // bumps — validator-clean recess, no through-cut, no corruption.
+        const result = subRegionOffset(mesh, sideFace, innerHE, -12);
+        expect(result.path).toBe('through-cut');
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeEulerPoincareCounts(mesh)).toMatchObject({ C: 1, G: 1 });
+        expect(computeSignedVolume(mesh)).toBeCloseTo(full - cutVolume(radius, Math.PI / 8, 2, 12), 1);
+    });
+
+    it('CLOSED 2026-12-06: past the focal distance, short of the far side, the window is cut straight in (not recessed inside out)', () => {
+        const radius = 5;
+        const { mesh, sideFace } = buildMonogonCylinder(radius, 8);
+        const innerHE = authorCylinderWindow(mesh, sideFace, radius, Math.PI / 4, Math.PI / 2, 3, 5);
+        const full = Math.PI * radius * radius * 8;
+        const result = subRegionOffset(mesh, sideFace, innerHE, -6);
+        expect(result.path).toBe('carve');
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeEulerPoincareCounts(mesh)).toMatchObject({ C: 1, G: 0 });
+        expect(computeSignedVolume(mesh)).toBeCloseTo(full - cutVolume(radius, Math.PI / 8, 2, 6), 1);
+    });
+
+    it('a push short of the focal distance is still a recess', () => {
+        const radius = 5;
+        const { mesh, sideFace } = buildMonogonCylinder(radius, 8);
+        const innerHE = authorCylinderWindow(mesh, sideFace, radius, Math.PI / 4, Math.PI / 2, 3, 5);
         const result = subRegionOffset(mesh, sideFace, innerHE, -3);
         expect(result.path).toBe('bump');
         expect(validateMesh(mesh)).toEqual([]);
-        expect(holeCount(mesh)).toBe(1); // unchanged — no punch-through
+        expect(holeCount(mesh)).toBe(1);
     });
 
     /**
@@ -203,34 +209,28 @@ describe('regression: ADR-026 Phase 2(b) sub-region dispatch wall-depth bounds (
         return closing.face === face ? closing : closing.twin!;
     }
 
-    it('measures the wall depth at the window centroid on a varying-depth wedge (documented scope boundary)', () => {
+    it('CLOSED 2026-12-06: on a varying-depth wedge the depth is the nearest over the window, and a push past it cuts through where it reaches', () => {
         const { mesh, frontWall } = buildWedge();
         const innerHE = authorInscribedQuadHole(mesh, frontWall, 0.25);
         expect(validateMesh(mesh)).toEqual([]);
 
-        const { depth, inwardNormal } = measureSubRegionWallDepth(
-            mesh, frontWall, innerHE,
-        );
-
-        // The inward normal is +X (into the wedge from the x=0 front wall).
+        const { depth, inwardNormal } = measureSubRegionWallDepth(mesh, frontWall, innerHE);
         expect(inwardNormal).not.toBeNull();
         expect(inwardNormal!.x).toBeGreaterThan(0.99);
+        // The window spans y 2.5 → 7.5; the back wall is x = 8 − 0.6·y,
+        // so the nearest far wall is at y = 7.5: x = 3.5 (the centroid
+        // read 5).
+        expect(depth).toBeCloseTo(3.5, 4);
 
-        // The window centroid sits at y≈5 (the inscribe is centered). The
-        // back wall there is at x≈5, so the measured depth is the
-        // CENTROID depth ≈5 — NOT the per-corner minimum (the shallowest
-        // corner, nearer y=10's x=2 edge, is shallower). This is the
-        // documented single-scalar granularity.
-        expect(depth).toBeCloseTo(5, 1);
-
-        // The true depth VARIES across the window: at the y=0 side the
-        // back wall is at x=8, at the y=10 side it is at x=2. So the
-        // centroid value (5) genuinely is not the minimum — confirming
-        // the granularity boundary is real (and why this is a documented
-        // limitation, not a claim that depth is uniform).
-        const fverts = mesh.getFaceVertices(frontWall);
-        const ys = fverts.map((v) => v.position.y);
-        expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(1); // tall window → depth spread
+        // A push of 4: under the centroid depth, past the shallowest
+        // corner. Before, a recess whose floor came out through the back
+        // wall; now cut, through for y > 6.67 and a pocket below.
+        const result = subRegionOffset(mesh, frontWall, innerHE, -4);
+        expect(result.path).toBe('through-cut');
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeEulerPoincareCounts(mesh)).toMatchObject({ C: 1, G: 1 });
+        // 300 − 3·(∫ min(4, 8 − 0.6·y) dy over 2.5 → 7.5) = 240.625.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(240.625, 6);
     });
 
     it('dispatches correctly on a UNIFORM-depth host at the same magnitude (the supported case)', () => {

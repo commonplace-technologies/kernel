@@ -424,7 +424,7 @@ export const RAY_ORIGIN_NUDGE_REL = APPROXIMATION_REL; // 1e-6
 
 /**
  * Floor of a sub-region window's inward ray nudge, as a fraction of the
- * window's extent; relative to a size; `SubRegionExtrude`. Basis: `decades(APPROXIMATION_REL, -1)`.
+ * window's extent; relative to a size; `SubRegionReach`. Basis: `decades(APPROXIMATION_REL, -1)`.
  * @internal
  */
 export const WINDOW_RAY_NUDGE_REL = decades(APPROXIMATION_REL, -1); // 1e-7

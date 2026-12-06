@@ -221,12 +221,13 @@ describe('MeshGLConverter — holed curved ruled faces', () => {
         if ('carved' in res) expect(res.carved).toBe(true);
         expect(mesh.faces.size).toBeGreaterThan(before);
         expect(validateMesh(mesh)).toEqual([]);
-        // The prism starts at the window's chord plane, so the strip of
-        // wall bulging past it stays across the opening: two tunnels (the
-        // manifold composer, faceting the wall, made the same G 2). The
-        // kernel's Boolean keeps the wall exact, so the mouths are holes
-        // in the two curved faces, not facets.
-        expect(computeEulerPoincareCounts(mesh)).toMatchObject({ C: 1, G: 2 });
+        // The prism starts above the wall's bulge over the window
+        // (`SubRegionReach.wallAboveOutline`; from the window's chord
+        // plane, the strip of wall bulging past it stayed across the
+        // opening: two tunnels, G 2): one tunnel. The kernel's Boolean
+        // keeps the wall exact, so the mouths are holes in the two curved
+        // faces, not facets.
+        expect(computeEulerPoincareCounts(mesh)).toMatchObject({ C: 1, G: 1 });
         const holed = [...mesh.faces.values()].filter((f) => f.innerLoops.length > 0);
         expect(holed.length).toBeGreaterThan(0);
         for (const f of holed) expect(f.surface.kind).toBe('ruled');

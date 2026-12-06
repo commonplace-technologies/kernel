@@ -923,7 +923,7 @@ export const TOLERANCES = Object.freeze({
     /**
      * The wall-depth probe starts this fraction of
      * the pane's coordinate scale off the pane, so its own wall is not hit
-     * at the start (`OffsetPlan.paneWallDepth`); floored at `rayParity`.
+     * at the start (`DevelopedDiscBump`'s disc probe); floored at `rayParity`.
      *
      * **Empirical range:** dimensionless, a few float64 ulps of scale.
      */

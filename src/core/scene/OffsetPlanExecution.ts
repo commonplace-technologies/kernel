@@ -21,6 +21,7 @@ import { PlaneResolveRejection, applyPlaneMove, isPlaneResolveRejection, planPla
 import { composePolyhedralSyncIfReady, liveComposerReady } from '../half-edge/LiveComposer';
 import { closedShellsBeside, collectShellFaces } from '../half-edge/ShellParts';
 import { detectSubRegionDispatch } from '../half-edge/SubRegionDispatch';
+import { wallAboveOutline } from '../half-edge/SubRegionReach';
 import { carveDevelopedDiscThroughHost, cutterFrame, extrudeFaceSubRegionBump, healInscribedFace } from '../half-edge/SubRegionExtrude';
 import { trimmedRailImplOrNull } from '../half-edge/TrimmedRailCore';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -784,24 +785,38 @@ export function carvePocketIntoSolid(
     const islands = flat && !exactFlat && distance < 0 ? islandOutlines(host, face) : []; // a pin in the face keeps its ground
     // R1 (`ExactCarve.ts`): curved faces kept; a curved outline on a flat solid carved flush, else composed; rail-wall windows re-fit (E2).
     const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
-    const outline = flat && !exactFlat && distance < 0 && nn.lengthSq() > 0 && hasCurvedOutline(host, face)
+    const flatOutline = flat && !exactFlat && distance < 0 && nn.lengthSq() > 0 && hasCurvedOutline(host, face)
         ? carveFlatFaceExactly(host, face, -cutterSpanInAir(host, face, nn, distance).depth, shear.lengthSq() > 0, carver, said)
         : 'unused';
-    if (outline !== 'unused') return outline;
+    if (flatOutline !== 'unused') return flatOutline;
+    let outline = corners;
     let beforeHeal: ReturnType<HalfEdgeMesh['toJSON']> | null = null;
     if (distance < 0 && nn.lengthSq() > 0) {
         const inAir = cutterSpanInAir(host, face, nn, distance);
         span.depth = inAir.depth;
-        if (!exactFlat && liveComposerReady() && detectSubRegionDispatch(host, face)) {
+        const window = !exactFlat && liveComposerReady() ? detectSubRegionDispatch(host, face) : null;
+        if (window) {
             const snapshot = host.toJSON();
             if (healInscribedFace(host, face)) {
-                span.lift = inAir.lift;
+                // On a curved wall the cutter also starts above the wall
+                // over the window (a cylinder bulges between a window's
+                // corners): a cap of it left under the cutter's start
+                // would come back as a loose sliver.
+                const above = wallAboveOutline(host, window.hostFace, corners, nn);
+                span.lift = inAir.lift + above;
+                if (above > 0) {
+                    // Its outline is not flat either: the cutter is the
+                    // straight prism on the outline's shadow in the plane
+                    // of its lowest point, so both its caps are flat.
+                    const base = Math.min(...corners.map((c) => c.dot(nn)));
+                    outline = corners.map((c) => c.clone().addScaledVector(nn, base - c.dot(nn)));
+                }
                 beforeHeal = snapshot;
             }
         }
     }
     const slantPerUnit = shear.clone().divideScalar(reach);
-    const start = corners.map((c) => c.clone().addScaledVector(nn, span.lift).addScaledVector(slantPerUnit, -span.lift));
+    const start = outline.map((c) => c.clone().addScaledVector(nn, span.lift).addScaledVector(slantPerUnit, -span.lift));
     const sweep = span.lift + span.depth;
 
     if (!flat && !(face.surface.kind === 'host-patch' && onCurvedRailWall(host, face))) {
