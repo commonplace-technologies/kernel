@@ -47,8 +47,12 @@
  */
 import { Vector3 } from 'three';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import type { IntrinsicCircleTrim } from './EdgeCurve';
-import { isGeodesicCircleTrim } from './EdgeCurve';
+import type { EdgeCurve, IntrinsicCircleTrim } from './EdgeCurve';
+import { isGeodesicCircleTrim, isIntrinsicCircleTrim } from './EdgeCurve';
+import earcut from 'earcut';
+import type { ImprintCurve } from './Imprint';
+import { imprintCurvePoint } from './ImprintCurvePoint';
+import { railHostOf } from './RailHostView';
 import { DevelopedTrimRejection } from './DevelopedArcCore';
 import { addPolygonPrismShell } from './CuboidBuilder';
 import {
@@ -224,11 +228,12 @@ export function buildDevelopedDiscChordPrism(
 ): void {
     const { points, foldStart } = developedChordRing(trim, host);
     const nRaw = newellNormal(points);
-    if (!(nRaw.lengthSq() > 0) || !projectsStrictlyConvex(points, nRaw)) {
-        throw new DevelopedTrimRejection(
-            'promote-region-unsupported',
-            'This circle wraps too far around the curved face to promote as a straight-sided region.',
-        );
+    if (!(nRaw.lengthSq() > 0) || !projectsSimple(points, nRaw)) throw wrapsTooFar();
+    // (A ring that projects simple but not convex has its caps cut by
+    // their own triangulation, `chordPrism`.)
+    if (!projectsStrictlyConvex(points, nRaw)) {
+        chordPrism(mesh, points, nRaw, distance);
+        return;
     }
     const faces = addPolygonPrismShell(mesh, points, distance);
     const k = points.length;
@@ -246,4 +251,151 @@ export function buildDevelopedDiscChordPrism(
     const top = c0HasBase ? c1 : c0;
     foldCap(mesh, base, nearestOn(mesh, base, baseStart));
     foldCap(mesh, top, nearestOn(mesh, top, topStart));
+}
+
+function wrapsTooFar(): DevelopedTrimRejection {
+    return new DevelopedTrimRejection(
+        'promote-region-unsupported',
+        'This region wraps too far around the curved face to promote as a straight-sided region.',
+    );
+}
+
+/** `(x, y)` of `points` in the plane normal to `n`. */
+function projected(points: readonly Vector3[], n: Vector3): Array<[number, number]> {
+    const z = n.clone().normalize();
+    const x = new Vector3(1, 0, 0);
+    if (Math.abs(z.x) > 0.9) x.set(0, 1, 0);
+    x.sub(z.clone().multiplyScalar(x.dot(z))).normalize();
+    const y = new Vector3().crossVectors(z, x);
+    return points.map((p) => [p.dot(x), p.dot(y)]);
+}
+
+/** Does the ring project, onto the plane normal to `n`, to a simple polygon? */
+function projectsSimple(points: readonly Vector3[], n: Vector3): boolean {
+    const q = projected(points, n);
+    const k = q.length;
+    const orient = (a: [number, number], b: [number, number], c: [number, number]) =>
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    for (let i = 0; i < k; i++) {
+        const a = q[i], b = q[(i + 1) % k];
+        for (let j = i + 2; j < k; j++) {
+            if (i === 0 && j === k - 1) continue;
+            const c = q[j], d = q[(j + 1) % k];
+            const o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
+            if (o1 * o2 <= 0 && o3 * o4 <= 0) return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * The chord prism of a ring that projects simple onto the plane normal to
+ * `n` (`addPolygonPrismShell` along `n`), each cap cut into planar
+ * triangles along the soft diagonals of its projection's triangulation.
+ */
+function chordPrism(mesh: HalfEdgeMesh, points: readonly Vector3[], n: Vector3, distance: number): void {
+    const faces = addPolygonPrismShell(mesh, points.map((p) => p.clone()), distance);
+    const k = points.length;
+    for (const cap of faces.filter((f) => mesh.getFaceVertices(f, 'outer').length === k)) {
+        const loop = mesh.getFaceVertices(cap, 'outer');
+        const q = projected(loop.map((v) => v.position), n);
+        const tris = earcut(q.flat());
+        const done = new Set<string>();
+        for (let t = 0; t < tris.length; t += 3) {
+            for (const [a, b] of [[tris[t], tris[t + 1]], [tris[t + 1], tris[t + 2]], [tris[t + 2], tris[t]]]) {
+                const lo = Math.min(a, b), hi = Math.max(a, b);
+                // (A ring edge, or a diagonal already cut.)
+                if (hi - lo === 1 || (lo === 0 && hi === k - 1) || done.has(`${lo}|${hi}`)) continue;
+                done.add(`${lo}|${hi}`);
+                const he = mesh.makeFaceEdge(loop[lo], loop[hi]);
+                he.isSoft = true;
+                if (he.twin) he.twin.isSoft = true;
+            }
+        }
+    }
+}
+
+/**
+ * Plan 026 4c-X — the chord prism of a region bounded by pieces of
+ * circles drawn on a curved wall (a lens, a crescent, a circle cut by a
+ * window or a rim): each piece of a circle is replaced by chords through
+ * the points its rim is drawn with (as {@link developedChordRing} does for
+ * a whole circle), every other edge by its chord, and the ring extruded
+ * `distance` along its Newell normal, the caps cut into planar triangles
+ * (soft diagonals).
+ *
+ * `loop` is the region's boundary in order, each edge's curve and the
+ * point it starts at; `source` is the mesh the circles are exact in (their
+ * rail hosts are read there). An edge of another curve (a wall's rim) is
+ * replaced by chords through its points within the render deviation.
+ *
+ * @throws {DevelopedTrimRejection} `promote-region-unsupported` when a
+ *         host is gone or no longer develops, an edge cannot be read,
+ *         or the ring does
+ *         not project to a simple polygon. `mesh` is untouched when this
+ *         throws.
+ * @internal
+ */
+export function buildIntrinsicLoopChordPrism(
+    mesh: HalfEdgeMesh,
+    loop: ReadonlyArray<{ curve: EdgeCurve; start: Vector3 }>,
+    source: HalfEdgeMesh,
+    distance: number,
+): void {
+    const points: Vector3[] = [];
+    for (let i = 0; i < loop.length; i++) {
+        const { curve, start } = loop[i];
+        const end = loop[(i + 1) % loop.length].start;
+        if (curve.type === 'line') { points.push(start.clone()); continue; }
+        let pts: Vector3[] | null;
+        if (isIntrinsicCircleTrim(curve)) {
+            const host = railHostOf(source.faces.get(curve.hostFaceId));
+            if (!host) throw new DevelopedTrimRejection('promote-region-unsupported', 'The curved face this circle was drawn on is no longer in the model.');
+            const k = pieceSampleCount(curve, host);
+            const ts: number[] = [];
+            for (let j = 0; j < k; j++) ts.push(j / (k - 1));
+            pts = developedArcTrimPointsAt(curve, host, ts);
+        } else {
+            pts = curveSamples({ curve, start, end }, source);
+        }
+        if (!pts) throw new DevelopedTrimRejection('promote-region-unsupported', 'An edge of this region could not be read, so the region cannot be promoted.');
+        // (An edge may walk its curve from either end.)
+        if (pts[pts.length - 1].distanceToSquared(start) < pts[0].distanceToSquared(start)) pts.reverse();
+        points.push(start.clone(), ...pts.slice(1, -1));
+    }
+    const n = newellNormal(points);
+    if (points.length < 3 || !(n.lengthSq() > 0) || !projectsSimple(points, n)) throw wrapsTooFar();
+    chordPrism(mesh, points, n, distance);
+}
+
+/**
+ * A curve's points, doubled until no chord sags off the curve by more
+ * than the render deviation of the curve's size (at most 1024 chords).
+ */
+function curveSamples(ic: ImprintCurve, source: HalfEdgeMesh): Vector3[] | null {
+    // (Its own parameter, which may run either way along the edge.)
+    const at = imprintCurvePoint(ic, source);
+    if (!at) return null;
+    for (let n = 8; ; n *= 2) {
+        const pts: Vector3[] = [];
+        const mid: Vector3[] = [];
+        for (let i = 0; i <= n; i++) pts.push(at(i / n));
+        for (let i = 0; i < n; i++) mid.push(at((i + 0.5) / n));
+        let size = 0;
+        for (const p of pts) size = Math.max(size, p.distanceTo(pts[0]));
+        let sag = 0;
+        for (let i = 0; i < n; i++) sag = Math.max(sag, mid[i].distanceTo(pts[i].clone().lerp(pts[i + 1], 0.5)));
+        if (sag <= renderDeviationFor(size) || n >= 1024) return pts;
+    }
+}
+
+/** A piece of a circle's render sample count (both ends included). */
+function pieceSampleCount(trim: IntrinsicCircleTrim, host: Face): number {
+    const dev = renderDeviationFor(surfaceTrimSize(trim));
+    try {
+        if (isGeodesicCircleTrim(trim)) return Math.max(2, geodesicCircleSampleCount(trim, host, RAIL_ACCESS, dev));
+        const hd = developSurfaceTrimHost(host);
+        if (hd.ok) return Math.max(2, developedArcSampleCount(hd.development, trim.uvCurve, dev));
+    } catch { /* refused below */ }
+    throw new DevelopedTrimRejection('promote-region-unsupported', 'The curved face this circle was drawn on has changed, so the region cannot be promoted.');
 }
