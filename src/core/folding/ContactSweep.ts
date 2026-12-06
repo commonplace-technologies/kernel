@@ -51,8 +51,21 @@ function project(pts: Float64Array, u: readonly number[], v: readonly number[], 
 
 /** The convex hull of points (x, y pairs), counter-clockwise (Andrew's monotone chain). */
 function hull(xy: readonly number[]): number[] {
-    const idx = Array.from({ length: xy.length / 2 }, (_, i) => i);
-    idx.sort((a, b) => xy[a * 2] - xy[b * 2] || xy[a * 2 + 1] - xy[b * 2 + 1]);
+    // A stable insertion sort by x, then y: the same order as a stable
+    // sort, without its comparator calls on a handful of points.
+    const n = xy.length / 2;
+    const idx: number[] = new Array(n);
+    for (let i = 0; i < n; i++) {
+        const x = xy[i * 2], y = xy[i * 2 + 1];
+        let k = i;
+        while (k > 0) {
+            const j = idx[k - 1];
+            if ((xy[j * 2] - x || xy[j * 2 + 1] - y) <= 0) break;
+            idx[k] = j;
+            k--;
+        }
+        idx[k] = i;
+    }
     const cross = (o: number, a: number, b: number) =>
         (xy[a * 2] - xy[o * 2]) * (xy[b * 2 + 1] - xy[o * 2 + 1]) - (xy[a * 2 + 1] - xy[o * 2 + 1]) * (xy[b * 2] - xy[o * 2]);
     const lower: number[] = [], upper: number[] = [];
@@ -154,18 +167,25 @@ export function sweepSide(
     const ul = Math.hypot(ux, uy, uz);
     const u = [ux / ul, uy / ul, uz / ul];
     const v = [n1[1] * u[2] - n1[2] * u[1], n1[2] * u[0] - n1[0] * u[2], n1[0] * u[1] - n1[1] * u[0]];
-    const target: number[] = [];
-    project(b1, u, v, target);
-    const tb = hull(target);
+    // B as seen along its normal, made when first needed: most partial
+    // pairs have no part that changed side.
+    let tbMade: number[] | null = null;
+    const target = (): number[] => {
+        if (tbMade) return tbMade;
+        const xy: number[] = [];
+        project(b1, u, v, xy);
+        return (tbMade = hull(xy));
+    };
     if (partial) {
         const d0 = distances(a0, n0, b0), d1 = distances(a1, n1, b1);
         for (const side of [1, -1]) {
+            if (!mayChangeSide(d0, d1, side, gap)) continue;
             const part = changedSide(d0, d1, side, gap);
             if (!part) continue;
             const swept: number[] = [];
             project(atWeights(a0, part), u, v, swept);
             project(atWeights(a1, part), u, v, swept);
-            if (convexOverlap(hull(swept), tb, gap)) return THROUGH;
+            if (convexOverlap(hull(swept), target(), gap)) return THROUGH;
         }
         return NONE;
     }
@@ -173,11 +193,11 @@ export function sweepSide(
         const swept: number[] = [];
         project(a0, u, v, swept);
         project(a1, u, v, swept);
-        return convexOverlap(hull(swept), tb, gap) ? THROUGH : NONE;
+        return convexOverlap(hull(swept), target(), gap) ? THROUGH : NONE;
     }
     const at: number[] = [];
     project(a1, u, v, at);
-    return convexOverlap(hull(at), tb, gap) ? { through: false, resting: prior } : NONE;
+    return convexOverlap(hull(at), target(), gap) ? { through: false, resting: prior } : NONE;
 }
 
 /** The signed distances of triangle `t`'s three corners from the plane of `n` through `o`. */
@@ -200,6 +220,36 @@ function changedSide(d0: readonly number[], d1: readonly number[], side: number,
     if (poly.length) poly = clip(poly, (w) => -side * dot(w, d1) - gap);
     return poly.length >= 9 ? poly : null;
 }
+
+/**
+ * Whether {@link changedSide} may find a part: false only when no point of
+ * the triangle comes within a margin of being more than `gap` on `side`
+ * at the start and on the other side at the end, so the clipping has
+ * nothing to keep. Both conditions are affine over the triangle, so the
+ * best point is a corner or a point on a side where the two are equal.
+ * The margin is far above the clipping's rounding, so a pair this lets
+ * through is clipped as before, and one it stops would clip to nothing.
+ */
+function mayChangeSide(d0: readonly number[], d1: readonly number[], side: number, gap: number): boolean {
+    const a0 = side * d0[0] - gap, a1 = side * d0[1] - gap, a2 = side * d0[2] - gap;
+    const b0 = -side * d1[0] - gap, b1 = -side * d1[1] - gap, b2 = -side * d1[2] - gap;
+    const margin = SIDE_MARGIN * Math.max(Math.abs(a0), Math.abs(a1), Math.abs(a2), Math.abs(b0), Math.abs(b1), Math.abs(b2), gap);
+    let best = Math.max(Math.min(a0, b0), Math.min(a1, b1), Math.min(a2, b2));
+    // On each side, where the two conditions cross.
+    const across = (ap: number, bp: number, aq: number, bq: number) => {
+        const dp = ap - bp, dq = aq - bq;
+        if (dp * dq >= 0) return;
+        const t = dp / (dp - dq);
+        best = Math.max(best, ap + t * (aq - ap));
+    };
+    across(a0, b0, a1, b1);
+    across(a1, b1, a2, b2);
+    across(a2, b2, a0, b0);
+    return best > -margin;
+}
+
+/** {@link mayChangeSide}'s margin, as a part of the largest distance it compares. */
+const SIDE_MARGIN = 1e-9;
 
 function dot(w: readonly number[], d: readonly number[]): number {
     return w[0] * d[0] + w[1] * d[1] + w[2] * d[2];
