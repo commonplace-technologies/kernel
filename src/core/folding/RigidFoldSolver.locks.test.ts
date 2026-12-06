@@ -11,7 +11,7 @@
  *   three minutes) before it said `locked` (`seed3`, from its lock).
  * - A crease folded shut (±180°) stopped every later drive of the sheet
  *   at `angle-limit` before it moved: the least-norm step nudged the shut
- *   crease past shut (a Modeler fold fuzz case, 2026-12-05: a Miura sheet
+ *   crease past shut (a host's fold fuzz case: a Miura sheet
  *   with one crease bent shut answered `locked` to a fold that reaches
  *   contact).
  */
