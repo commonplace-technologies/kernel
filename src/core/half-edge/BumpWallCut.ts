@@ -31,6 +31,7 @@ import { newEntityId } from './EntityId';
 import { writeRingFromThreading } from './VertexRing';
 import { markCarried } from './CreationTags';
 import { linkNext, linkTwins, retargetEnd, setHalfEdgeFace, setOuterLoop, setOutgoing } from './LinkSplice';
+import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 
 const TAU = 2 * Math.PI;
 
@@ -119,7 +120,7 @@ export function cutBumpWallAt(mesh: HalfEdgeMesh, wall: Face, m: Vertex): Face |
         const c = h.curve;
         if (h === hin || h === hout || !isIntrinsicCircleTrim(c) || offsetOf(h) === offsetOf(hin)) return false;
         const a = angleAlong(phi, c.uvCurve.startAngle, c.uvCurve.sweepAngle);
-        const slack = 1e-9 * TAU;
+        const slack = PARAM_RESOLUTION * TAU;
         return a > slack && a < Math.abs(c.uvCurve.sweepAngle) - slack;
     });
     const yT = y?.twin;
