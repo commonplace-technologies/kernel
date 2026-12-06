@@ -35,6 +35,7 @@ import {
     type SweepPlan,
     type SweepRefusal,
     type SweepRegion,
+    type SweepRevolve,
 } from '../half-edge/TrimmedRailSweepPlan';
 import { bakeRigidTransform } from '../scene/bakeRigidTransform';
 import { newEntityId } from '../half-edge/EntityId';
@@ -157,7 +158,8 @@ export function buildSweepShell(plan: SweepPlan): HalfEdgeMesh | null {
  * @internal
  */
 export function buildRegionSolid(region: SweepRegion, size: number): HalfEdgeMesh | null {
-    let solid: HalfEdgeMesh | null = null;
+    let solid: HalfEdgeMesh | null = region.revolve ? buildRevolveSolid(region.revolve, size) : null;
+    if (region.revolve && !solid) return null;
     for (const plane of region.planes) {
         const z = plane.normal.clone().normalize();
         const seed = Math.abs(z.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
@@ -176,6 +178,36 @@ export function buildRegionSolid(region: SweepRegion, size: number): HalfEdgeMes
     }
     return solid;
 }
+
+/**
+ * ADR-106 Phase 5 — the inside of a curved neighbor's surface of
+ * revolution as a solid: a right cylinder or cone frustum about its axis,
+ * running `size` either way past its origin (a cone stopped short of its
+ * apex). `null` when it cannot be built.
+ * @internal
+ */
+export function buildRevolveSolid(r: SweepRevolve, size: number): HalfEdgeMesh | null {
+    const radius = (z: number): number => r.r0 + (r.r1 - r.r0) * (z - r.z0) / (r.z1 - r.z0);
+    let zA = -size, zB = size;
+    // A cone: stop where its radius falls to a tenth of the smaller rail's.
+    const floor = APEX_CLEARANCE * Math.min(r.r0, r.r1);
+    for (let i = 0; i < 60 && radius(zA) < floor; i++) zA = (zA + Math.min(r.z0, r.z1)) / 2;
+    for (let i = 0; i < 60 && radius(zB) < floor; i++) zB = (zB + Math.max(r.z0, r.z1)) / 2;
+    if (!(radius(zA) >= floor && radius(zB) >= floor && zB > zA)) return null;
+    try {
+        const mesh = new HalfEdgeMesh();
+        const { face: disk } = mesh.makeCircleEdge(r.origin.clone().addScaledVector(r.axis, zA), radius(zA), r.axis);
+        const baseOuterTwin = disk.outerLoop!.twin!;
+        mesh.extrudeFace(disk, zB - zA, undefined, radius(zB) / radius(zA));
+        closeBottomFromNullFaceLoop(mesh, baseOuterTwin);
+        return validateMesh(mesh, '+1', { expectClosed: true }).length === 0 ? mesh : null;
+    } catch {
+        return null;
+    }
+}
+
+/** How close to its apex a cone's protected inside runs, as a fraction of its smaller rail's radius. */
+const APEX_CLEARANCE = 0.1;
 
 /** Extent of a mesh's vertices about a point. */
 function reachOf(mesh: HalfEdgeMesh, about: Vector3): number {
@@ -217,7 +249,12 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
     const size = 4 * Math.max(reachOf(mesh, plan.frame.origin), reachOf(tool, plan.frame.origin));
     // One-plane regions first (a cap's plane cuts both skins cleanly and
     // leaves the many-plane cuts a simpler shell).
-    const regions = [...plan.regions].sort((p, q) => p.planes.length - q.planes.length);
+    const regions = [...plan.regions].filter((r) => !r.revolve).sort((p, q) => p.planes.length - q.planes.length);
+    // ADR-106 Phase 5 — a curved region (a bore beside a wall pushed out)
+    // is not cut from the shell: the shell's hole would lie on the bore's
+    // own surface, which the BSP cannot join. The shell fills it, and it
+    // is cut again from the result, the exact Boolean first.
+    const curved = plan.regions.filter((r) => r.revolve);
     for (const region of regions) {
         const solid = buildRegionSolid(region, size);
         if (!solid) return { ok: false, reason: 'tool-not-built', detail: 'a protected region could not be built' };
@@ -233,8 +270,34 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
         ? meshUnion(mesh, tool, { refitCurvedFaces: true, refitReport: report })
         : meshDifference(mesh, tool, { refitCurvedFaces: true, refitReport: report });
     if (!result.ok) return { ok: false, reason: 'boolean-failed', detail: result.detail };
-    if (validateMesh(result.mesh, '+1', { expectClosed: true }).length > 0
-        || computeEulerPoincareCounts(result.mesh).C !== before.C) {
+    let swept: HalfEdgeMesh | null = result.mesh;
+    let failed = '';
+    for (const region of curved) {
+        const solid = buildRegionSolid(region, size);
+        if (!solid) return { ok: false, reason: 'tool-not-built', detail: 'a protected region could not be built' };
+        const cut = meshDifference(swept, solid, { refitCurvedFaces: true, refitReport: report, exactFirst: true });
+        if (!cut.ok) { failed = cut.detail; swept = null; break; }
+        swept = cut.mesh;
+    }
+    if (!swept) {
+        // Cut again it would not close (a bore that runs out of the wall's
+        // outline, through a cap or a notch): the curved region comes out
+        // of the shell instead, and the shell joins the solid, both with
+        // the exact Boolean (its pieces stay as it splits them).
+        let shell = buildSweepShell(plan)!;
+        for (const region of [...regions, ...curved]) {
+            const cut = meshDifference(shell, buildRegionSolid(region, size)!, { refitCurvedFaces: true, exactFirst: true });
+            if (!cut.ok) return { ok: false, reason: 'boolean-failed', detail: `the curved region cut again: ${failed}; from the shell: ${cut.detail}` };
+            shell = cut.mesh;
+        }
+        const joined = distance > 0
+            ? meshUnion(mesh, shell, { refitCurvedFaces: true, refitReport: report, exactFirst: true })
+            : meshDifference(mesh, shell, { refitCurvedFaces: true, refitReport: report, exactFirst: true });
+        if (!joined.ok) return { ok: false, reason: 'boolean-failed', detail: `the curved region cut again: ${failed}; joined exactly: ${joined.detail}` };
+        swept = joined.mesh;
+    }
+    if (validateMesh(swept, '+1', { expectClosed: true }).length > 0
+        || computeEulerPoincareCounts(swept).C !== before.C) {
         return { ok: false, reason: 'boolean-failed', detail: 'the result is not one clean solid' };
     }
     // The faces on the pushed surface: curved, every boundary vertex on the skin.
@@ -242,12 +305,12 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
     const band = TOLERANCES.railSurfaceIncidenceRel * plan.scale;
     const wallFaceIds: string[] = [];
     if (skin) {
-        for (const f of result.mesh.faces.values()) {
+        for (const f of swept.faces.values()) {
             if (f.surface.kind !== 'trimmed-rail' && f.surface.kind !== 'ruled') continue;
             if (!f.outerLoop) continue;
             let on = true;
             let h = f.outerLoop;
-            for (let i = 0; i <= result.mesh.halfEdges.size; i++) {
+            for (let i = 0; i <= swept.halfEdges.size; i++) {
                 const p = new Vector3().subVectors(h.vertex.position, plan.frame.origin);
                 const z = p.dot(plan.frame.axis);
                 const r = p.addScaledVector(plan.frame.axis, -z).length();
@@ -265,5 +328,5 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
     if (wallFaceIds.length === 0) {
         return { ok: false, reason: 'wall-gone', detail: 'nothing of the result lies on the offset surface' };
     }
-    return { ok: true, mesh: result.mesh, wallFaceIds };
+    return { ok: true, mesh: swept, wallFaceIds };
 }

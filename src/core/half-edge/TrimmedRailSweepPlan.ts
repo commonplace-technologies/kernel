@@ -41,6 +41,7 @@
  * @internal
  */
 import { faceHasSharedEdge } from './RadialRingCore';
+import { railPairOfFace } from './RailPairOfFace';
 import { Vector3 } from 'three';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isEffectivelyPlanar } from './RuledSurface';
@@ -99,6 +100,23 @@ export type SweepRefusal =
  */
 export interface SweepRegion {
     planes: Plane[];
+    /** ADR-106 Phase 5 — the inside of a curved neighbor's surface of
+     * revolution (a bore's void, a pin's solid), cut by `planes` too. */
+    revolve?: SweepRevolve;
+}
+
+/**
+ * A right cylinder or cone about `axis` through `origin`: radius `r0` at
+ * axial position `z0`, `r1` at `z1` (linear between and beyond).
+ * @internal
+ */
+export interface SweepRevolve {
+    origin: Vector3;
+    axis: Vector3;
+    z0: number;
+    r0: number;
+    z1: number;
+    r1: number;
 }
 
 /**
@@ -162,6 +180,72 @@ function midOf(mesh: HalfEdgeMesh, h: HalfEdge): { at: Vector3; along: Vector3 }
     const along = new Vector3().subVectors(s[i + 1], s[i]);
     if (along.lengthSq() === 0) return null;
     return { at: new Vector3().addVectors(s[i], s[i + 1]).multiplyScalar(0.5), along: along.normalize() };
+}
+
+/** The outward normal of the curved face of `h` at `h`'s middle. */
+function curvedNormalAt(mesh: HalfEdgeMesh, h: HalfEdge): Vector3 | null {
+    const pair = h.face ? railPairOfFace(h.face)?.rails : null;
+    const m = pair ? midOf(mesh, h) : null;
+    if (!pair || !m) return null;
+    const q = projectToRailPair(pair, m.at);
+    const n = railPairNormal(pair, q.u, q.v);
+    return n.lengthSq() === 0 ? null : n;
+}
+
+/**
+ * The surface of revolution `f` lies on, when the region of a protected
+ * group (`into`: `+1` the side its outward normal points to, `−1` the
+ * other) is its INSIDE, the side of its axis. `null` for any other face,
+ * or when the region is outside it (not convex).
+ */
+function revolutionInside(mesh: HalfEdgeMesh, f: Face, into: number, scale: number): SweepRevolve | null {
+    const pair = railPairOfFace(f)?.rails;
+    if (!pair) return null;
+    const a = pair.railA, b = pair.railB;
+    if (a.type !== 'arc' || b.type !== 'arc') return null;
+    const axis = a.normal.clone().normalize();
+    if (Math.abs(Math.abs(axis.dot(b.normal.clone().normalize())) - 1) > SAME_PLANE) return null;
+    const between = new Vector3().subVectors(b.center, a.center);
+    const tol = TOLERANCES.railSurfaceIncidenceRel * scale;
+    if (between.clone().addScaledVector(axis, -between.dot(axis)).length() > 10 * tol) return null;
+    const rev: SweepRevolve = { origin: a.center.clone(), axis, z0: 0, r0: a.radius, z1: between.dot(axis), r1: b.radius };
+    if (Math.abs(rev.z1) <= tol) return null;
+    // The region's side at a point of the face: toward the axis?
+    const h = mesh.getFaceHalfEdges(f, 'outer')[0];
+    const n = h ? curvedNormalAt(mesh, h) : null;
+    const m = h ? midOf(mesh, h) : null;
+    if (!n || !m) return null;
+    const p = new Vector3().subVectors(m.at, rev.origin);
+    const radial = p.addScaledVector(axis, -p.dot(axis));
+    if (radial.lengthSq() === 0) return null;
+    return n.multiplyScalar(into).dot(radial) < 0 ? rev : null;
+}
+
+/** Is `p` inside (or within `band` of) `r`'s surface? */
+function insideRevolve(r: SweepRevolve, p: Vector3, band: number): boolean {
+    const q = new Vector3().subVectors(p, r.origin);
+    const z = q.dot(r.axis);
+    const radius = r.r0 + (r.r1 - r.r0) * (z - r.z0) / (r.z1 - r.z0);
+    return q.addScaledVector(r.axis, -z).length() <= radius + band;
+}
+
+/**
+ * Which way the solid turns at `h` toward a CURVED neighbor (`h.twin`'s
+ * face): `+1` reflex (the neighbor rises in front of `normal`, the wall's
+ * outward normal there), `−1` convex, `null` when the neighbor's surface
+ * cannot be read there or it continues the wall tangentially.
+ */
+function curvedTurn(mesh: HalfEdgeMesh, h: HalfEdge, normal: Vector3): number | null {
+    const g = h.twin?.face;
+    const pair = g ? railPairOfFace(g)?.rails : null;
+    const m = pair && h.twin ? midOf(mesh, h.twin) : null;
+    if (!pair || !m) return null;
+    const q = projectToRailPair(pair, m.at);
+    const ng = railPairNormal(pair, q.u, q.v);
+    if (ng.lengthSq() === 0) return null;
+    // Into `g`, along its tangent plane: to the left of its own half-edge.
+    const s = new Vector3().crossVectors(ng, m.along).dot(normal);
+    return Math.abs(s) <= SAME_PLANE ? null : Math.sign(s);
 }
 
 /**
@@ -242,11 +326,22 @@ export function planTrimmedRailSweep(
         zMax = Math.max(zMax, z);
         const g = h.twin?.face;
         if (g === face) continue; // its own seam
-        if (!g || !flat(g) || !h.twin) return { ok: false, reason: 'curved-neighbor' };
+        if (!g || !h.twin) return { ok: false, reason: 'curved-neighbor' };
         const mid = midOf(mesh, h)?.at;
         if (!mid) return { ok: false, reason: 'curved-neighbor' };
         const uv = projectToRailPair(rails, mid);
         const n = railPairNormal(rails, uv.u, uv.v);
+        if (!flat(g)) {
+            // ADR-106 Phase 5 — a curved neighbor across the curve the two
+            // share. One the push need not protect (a bore through a wall
+            // pushed in, a boss on it pushed out) is simply cut by the
+            // shell, and the re-fit puts the cut back on its surface. One
+            // it must protect has no region here.
+            const t = curvedTurn(mesh, h, n);
+            if (t === null) return { ok: false, reason: 'curved-neighbor' };
+            if (t === wanted && !seeds.has(g)) seeds.set(g, { at: mid, normal: n });
+            continue;
+        }
         if (turn(h, n) === wanted && !seeds.has(g)) seeds.set(g, { at: mid, normal: n });
         across.add(g);
     }
@@ -279,8 +374,8 @@ export function planTrimmedRailSweep(
         // bound solid on that side, which a union leaves as it is, so
         // they are not grouped with it (their outsides and the cap's
         // would not make one convex region).
-        if (distance > 0) {
-            const p = flat(seed)!;
+        const p = flat(seed);
+        if (distance > 0 && p) {
             if (wallRing.every((q) => p.normal.dot(new Vector3().subVectors(q, p.point)) <= band)) {
                 grouped.add(seed);
                 regions.push({ planes: [{ normal: p.normal.clone(), point: p.point.clone() }] });
@@ -290,17 +385,38 @@ export function planTrimmedRailSweep(
         const group: Face[] = [];
         const queue = [seed];
         grouped.add(seed);
+        // ADR-106 Phase 5 — a curved seed (a bore, a pin) is a surface of
+        // revolution whose inside is the region, with the flat faces
+        // joined to it (a blind hole's floor).
+        const curvedSeed = flat(seed) ? null : seed;
+        const into = distance > 0 ? 1 : -1;
+        let revolve: SweepRevolve | undefined;
+        if (curvedSeed) {
+            const r = revolutionInside(mesh, curvedSeed, into, scale);
+            if (!r) return { ok: false, reason: 'curved-neighbor' };
+            revolve = r;
+        }
         while (queue.length > 0) {
             const f = queue.pop()!;
             group.push(f);
-            const pf = flat(f)!;
+            const pf = flat(f);
             for (const h of edgesOf(mesh, f)) {
                 const g = h.twin?.face;
-                if (!g || g === face || grouped.has(g) || !flat(g)) continue;
+                if (!g || g === face || grouped.has(g)) continue;
+                const nf = pf?.normal ?? curvedNormalAt(mesh, h);
+                if (!nf) continue;
+                if (!flat(g)) {
+                    // A curved face that would bound this region too (a
+                    // slot whose floor is a bore): the region is not one
+                    // convex piece.
+                    const t = curvedTurn(mesh, h, nf);
+                    if (t === null || t === -wanted) return { ok: false, reason: 'curved-neighbor' };
+                    continue;
+                }
                 // Joined through an edge of the OTHER turn (a void's faces
                 // meet where the solid is reflex), or lying in one plane.
-                const t = turn(h, pf.normal);
-                if (t === -wanted || (t === 0 && Math.abs(pf.normal.dot(flat(g)!.normal)) > 1 - SAME_PLANE)) {
+                const t = turn(h, nf);
+                if (t === -wanted || (t === 0 && pf && Math.abs(pf.normal.dot(flat(g)!.normal)) > 1 - SAME_PLANE)) {
                     grouped.add(g);
                     queue.push(g);
                 }
@@ -308,16 +424,17 @@ export function planTrimmedRailSweep(
         }
         // Into the region: the void side of a void's face is its outward
         // normal; the solid side of a boss's face is the other way.
-        const into = distance > 0 ? 1 : -1;
         const planes: Plane[] = [];
         for (const f of group) {
+            if (f === curvedSeed) continue;
             const p = flat(f)!;
             const normal = p.normal.clone().multiplyScalar(into);
             if (planes.some((q) => q.normal.dot(normal) > 1 - SAME_PLANE
                 && Math.abs(q.normal.dot(new Vector3().subVectors(p.point, q.point))) < TOLERANCES.refitNeighborPlaneRel * scale)) continue;
             planes.push({ normal, point: p.point.clone() });
         }
-        // Convex: every vertex of every face of the group is in (or on) every plane's region.
+        // Convex: every vertex of every face of the group is in (or on) every plane's region,
+        // and inside the curved seed's surface.
         for (const f of group) {
             for (const v of mesh.getFaceVertices(f, 'outer')) {
                 for (const q of planes) {
@@ -325,6 +442,7 @@ export function planTrimmedRailSweep(
                         return { ok: false, reason: 'non-convex-neighbors' };
                     }
                 }
+                if (revolve && !insideRevolve(revolve, v.position, band)) return { ok: false, reason: 'non-convex-neighbors' };
             }
         }
         if (distance < 0) {
@@ -335,7 +453,7 @@ export function planTrimmedRailSweep(
                 point: beside.at.clone().addScaledVector(beside.normal, distance - near),
             });
         }
-        regions.push({ planes });
+        regions.push(revolve ? { planes, revolve } : { planes });
     }
     return { ok: true, plan: { distance, rails, scale, tLo, tHi, frame, skin, zMin, zMax, regions } };
 }

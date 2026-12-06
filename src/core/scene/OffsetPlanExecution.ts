@@ -536,6 +536,17 @@ export function executeOffsetPlan(
                 return { committed: true, validated: false };
             } catch (err) {
                 if (opts.startState) restoreStart(mesh, opts.startState);
+                // ADR-106 Phase 5 — an outline the direct op found it could
+                // not carry: the Boolean sweep re-derives it.
+                const again = mesh.faces.get(face.id);
+                const swept = again && err instanceof Error && err.name === 'TrimmedRailOffsetRejection'
+                    && /^boundary-/.test((err as Error & { reason?: string }).reason ?? '')
+                    && opts.operandSign() !== '-1' && !RAIL_SWEEP_HELD
+                    ? railSweepOrNull()?.sweepTrimmedRailFace(mesh, again, plan.distance) : undefined;
+                if (swept?.ok) {
+                    mesh.fromJSON(swept.mesh.toJSON());
+                    return { committed: true, validated: false, top: null };
+                }
                 refuse(env, 
                     'offset.rail-offset-failed',
                     err instanceof Error && err.name === 'TrimmedRailOffsetRejection'
