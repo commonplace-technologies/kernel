@@ -110,6 +110,7 @@ import { renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { ringSelfCrossings, rulingCrossings } from './WrappingRingCrossings';
 import { isTrimRailWall } from './HostPatchCore';
+import { faceRegionWires } from './FaceRegion';
 
 /**
  * What {@link imprintCircleOnWall} built.
@@ -420,17 +421,29 @@ function build(
         }
     }
 
-    // 3. Each wall: every face lying on it, cut by its stretches.
+    // 3. Each wall: every face lying on it, cut by its stretches. (A
+    //    stretch the same circle already runs along is not drawn again:
+    //    its edges are this circle's too.)
     const edges: HalfEdge[] = [];
     const inside: Face[] = [];
+    const already: Array<Along & { plan: WallPlan }> = [];
+    // (Read on every wall before any is cut.)
+    const alongOf = new Map(plans.map((plan) => {
+        const m = plan === first ? met : meetings(mesh, plan, tol);
+        return [plan, m.kind === 'refused' ? [] : m.along] as const;
+    }));
     for (const plan of plans) {
         // (A wall a neighbor's imprint has already cut is read through
         // its rail view.)
         const live = mesh.faces.get(plan.wall.id);
         const view = railHostOf(live);
         if (!live || !view) throw new DevelopedTrimRejection('crosses-edge', 'A wall the circle runs onto is no longer in the model.');
+        const along = alongOf.get(plan) ?? [];
+        for (const a of along) already.push({ ...a, plan });
+        const left = along.length > 0 ? uncovered(plan, along, tol) : plan.intervals;
+        if (left !== 'whole' && left.length === 0) continue;
         bindSurfaceTrimHost(plan.ring, live);
-        const curves = curvesOf({ ...plan, railHost: view });
+        const curves = curvesOf({ ...plan, intervals: left, railHost: view });
         if (curves.length === 0) continue;
         const faces: Face[] = [plan.wall];
         for (const f of mesh.faces.values()) {
@@ -452,6 +465,14 @@ function build(
             edges.push(fwd);
             if (fwd.face && !inside.includes(fwd.face)) inside.push(fwd.face);
         }
+    }
+    const view = railHostOf(mesh.faces.get(wall.id)) ?? railHost;
+    for (const { he, t, plan } of already) {
+        if (!mesh.halfEdges.has(he.id)) continue;
+        const fwd = halfInside(mesh, { ...plan, railHost: railHostOf(mesh.faces.get(plan.wall.id)) ?? view }, he, t);
+        if (edges.includes(fwd)) continue;
+        edges.push(fwd);
+        if (fwd.face && !inside.includes(fwd.face)) inside.push(fwd.face);
     }
     const errorsAfter = validateMesh(mesh);
     if (errorsAfter.length > errorsBefore) {
@@ -669,6 +690,25 @@ function wallFaces(mesh: HalfEdgeMesh, wall: Face): Face[] {
 }
 
 /**
+ * Of an edge the circle runs along (over its parameters `t`), the half
+ * whose face is inside the circle: the face holding a point just inside
+ * the circle there (the circle's inside is its center's side, as for a
+ * stretch it draws).
+ */
+function halfInside(mesh: HalfEdgeMesh, plan: WallPlan, h: HalfEdge, t: [number, number]): HalfEdge {
+    const a = plan.ring.uvCurve;
+    const inner = { ...plan.ring, uvCurve: { ...a, radius: a.radius * (1 - INSIDE_STEP) } } as IntrinsicCircleTrim;
+    const [p] = developedArcTrimPointsAt(inner, plan.railHost, [(t[0] + t[1]) / 2]);
+    return h.face && pointInFaceTrimmedTriState(mesh, p, h.face) === 'inside' ? h : h.twin ?? h;
+}
+
+/** How far inside the circle `halfInside` looks, as a share of its radius. */
+const INSIDE_STEP = 1e-3;
+
+/** A stretch of the circle an edge already runs along: the edge (a half of it), and the circle's parameters there. */
+interface Along { he: HalfEdge; t: [number, number] }
+
+/**
  * Where the circle of `plan` meets the edges of the faces on its wall
  * (K1, in the development): `none`, `some` (a crossing, or a tangent
  * touch, which the imprint builds through the point it touches), or a
@@ -678,7 +718,8 @@ function wallFaces(mesh: HalfEdgeMesh, wall: Face): Face[] {
  */
 function meetings(
     mesh: HalfEdgeMesh, plan: WallPlan, tol: number, skip?: ReadonlySet<HalfEdge>,
-): { kind: 'none' | 'some' } | { kind: 'refused'; refusal: DevelopedTrimRejection } {
+): { kind: 'none' | 'some'; along: Along[] } | { kind: 'refused'; refusal: DevelopedTrimRejection } {
+    const along: Along[] = [];
     const faces = wallFaces(mesh, plan.wall);
     const onWall = new Set<Face>(faces);
     const outline = new Set(mesh.getFaceHalfEdges(plan.wall, 'outer'));
@@ -686,42 +727,55 @@ function meetings(
     const ringRef = { curve: plan.ring, start: p, end: p };
     const seen = new Set<HalfEdge>();
     let any = false;
+    const meet = (h: HalfEdge): DevelopedTrimRejection | null => {
+        if (seen.has(h) || !h.twin || skip?.has(h)) return null;
+        seen.add(h);
+        seen.add(h.twin);
+        const r = intersectCurves(
+            ringRef,
+            { curve: h.curve, start: h.twin.vertex.position, end: h.vertex.position },
+            { tol, hostOf: (id) => mesh.faces.get(id) ?? null },
+        );
+        if (r.kind !== 'ok') {
+            return new DevelopedTrimRejection('crosses-edge', 'An edge the circle meets could not be read. Try again once the model has finished loading.');
+        }
+        if (r.overlaps.length > 0) {
+            // Only the same circle runs along a stretch of it (two circles
+            // meet in at most two points): that stretch is already drawn.
+            const c = h.curve;
+            if (!isIntrinsicCircleTrim(c) || c.uvCurve.type !== plan.ring.uvCurve.type) {
+                return new DevelopedTrimRejection('crosses-edge', 'The circle runs along an edge already on the wall. Draw it a little larger or smaller.');
+            }
+            for (const o of r.overlaps) along.push({ he: h, t: o.a });
+            any = true;
+        } else if (r.crossings.length > 0) {
+            const across = [h.face, h.twin.face].filter((x): x is Face => !!x && !onWall.has(x));
+            // (The side wall of a raised or recessed circle is cut along its
+            // rulings where its foot is crossed, `BumpWallCut.ts`.)
+            if (across.some((x) => !isTrimRailWall(x)) && !outline.has(h) && !outline.has(h.twin)) {
+                return new DevelopedTrimRejection('crosses-edge', 'The circle crosses the foot of a shape standing on the wall, which cannot be cut yet. Draw it clear of that shape.');
+            }
+            any = true;
+        }
+        return null;
+    };
     for (const f of faces) {
-        const loops = [f.outerLoop, ...f.innerLoops];
-        for (const root of loops) {
-            if (!root) continue;
+        // Its loops, and the wires reaching them (slits, bridges).
+        const halves: HalfEdge[] = [...faceRegionWires(mesh, f)];
+        for (const root of [f.outerLoop, ...f.innerLoops]) {
             let h: HalfEdge | null = root;
             for (let k = 0; h && k <= mesh.loopWalkBound(); k++) {
-                if (!seen.has(h) && h.twin && !skip?.has(h)) {
-                    seen.add(h);
-                    seen.add(h.twin);
-                    const r = intersectCurves(
-                        ringRef,
-                        { curve: h.curve, start: h.twin.vertex.position, end: h.vertex.position },
-                        { tol, hostOf: (id) => mesh.faces.get(id) ?? null },
-                    );
-                    if (r.kind !== 'ok') {
-                        return { kind: 'refused', refusal: new DevelopedTrimRejection('crosses-edge', 'An edge the circle meets could not be read. Try again once the model has finished loading.') };
-                    }
-                    if (r.overlaps.length > 0) {
-                        return { kind: 'refused', refusal: new DevelopedTrimRejection('crosses-edge', 'The circle runs along an edge already on the wall. Draw it a little larger or smaller.') };
-                    }
-                    if (r.crossings.length > 0) {
-                        const across = [h.face, h.twin.face].filter((x): x is Face => !!x && !onWall.has(x));
-                        // (The side wall of a raised or recessed circle is cut along its
-                        // rulings where its foot is crossed, `BumpWallCut.ts`.)
-                        if (across.some((x) => !isTrimRailWall(x)) && !outline.has(h) && !outline.has(h.twin)) {
-                            return { kind: 'refused', refusal: new DevelopedTrimRejection('crosses-edge', 'The circle crosses the foot of a shape standing on the wall, which cannot be cut yet. Draw it clear of that shape.') };
-                        }
-                        any = true;
-                    }
-                }
+                halves.push(h);
                 h = h.next;
                 if (h === root) break;
             }
         }
+        for (const h of halves) {
+            const refusal = meet(h);
+            if (refusal) return { kind: 'refused', refusal };
+        }
     }
-    return { kind: any ? 'some' : 'none' };
+    return { kind: any ? 'some' : 'none', along };
 }
 
 /**
@@ -792,6 +846,39 @@ function planWall(
         ? developedRingInDomain(ws.hd.development, (ring as DevelopedArcTrim).uvCurve, tol)
         : geodesicRingInDomain(ring as GeodesicCircleTrim, railHost, RAIL_ACCESS);
     return intervals === null ? null : { wall, railHost, ws, ring, intervals };
+}
+
+/**
+ * The stretches of `plan` not already drawn: its intervals less the
+ * parameter spans `along` where the same circle's edges run (a remnant
+ * shorter than `tol` is dropped, so a new stretch ends on an existing
+ * vertex).
+ */
+function uncovered(
+    plan: WallPlan, along: ReadonlyArray<{ t: [number, number] }>, tol: number,
+): Array<[number, number]> {
+    let left: Array<[number, number]> = plan.intervals === 'whole' ? [[0, 1]] : plan.intervals.map(([a, b]) => [a, b]);
+    // (A stretch may run past the circle's start, `t` past 1.)
+    for (const { t } of along.flatMap((x) => [-1, 0, 1].map((k) => ({ t: [x.t[0] + k, x.t[1] + k] })))) {
+        const lo = Math.min(t[0], t[1]);
+        const hi = Math.max(t[0], t[1]);
+        left = left.flatMap(([a, b]): Array<[number, number]> => {
+            if (hi <= a || lo >= b) return [[a, b]];
+            const out: Array<[number, number]> = [];
+            if (lo > a) out.push([a, lo]);
+            if (hi < b) out.push([hi, b]);
+            return out;
+        });
+    }
+    // (On a whole circle the stretches either side of its start are one.)
+    if (plan.intervals === 'whole' && left.length > 1 && left[0][0] === 0 && left[left.length - 1][1] === 1) {
+        const [, end] = left.shift()!;
+        left[left.length - 1][1] = 1 + end;
+    }
+    return left.filter(([a, b]) => {
+        const [p0, pm, p1] = developedArcTrimPointsAt(plan.ring, plan.railHost, [a, (a + b) / 2, b]);
+        return Math.max(p0.distanceTo(pm), pm.distanceTo(p1)) > tol;
+    });
 }
 
 /** A wall's stretches as curves to imprint (sub-arcs of its ring, or the whole ring). */
