@@ -531,6 +531,8 @@ export type TrimmedRailOffsetPlan =
 function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRailOffsetPlan {
     const reject = (code: TrimmedRailOffsetRejectionReason): TrimmedRailOffsetPlan =>
         ({ kind: 'reject', code, reason: MESSAGES[code] });
+    const sweepOr = (code: TrimmedRailOffsetRejectionReason): TrimmedRailOffsetPlan =>
+        (hostedFeatures(mesh, face)?.patches.size === 0 && planTrimmedRailSweep(mesh, face, distance).ok ? { kind: 'sweep' } : reject(code));
     if (face.surface.kind !== 'trimmed-rail') {
         return asTrimmedRail(mesh, face, () => planOffset(mesh, face, distance)) ?? reject('boundary-unsupported');
     }
@@ -548,7 +550,7 @@ function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRa
     if (!offsetRailPair(rails, probe, tol) && !offsetRailPair(rails, -probe, tol)) {
         return reject('offset-surface-not-a-rail-pair');
     }
-    if (rowsOutlineUncarried(mesh, face, rails, probe, tol)) return reject('boundary-unsupported');
+    if (rowsOutlineUncarried(mesh, face, rails, probe, tol)) return sweepOr('boundary-unsupported'); // swept at any distance
     const limits = dragLimits(mesh, face);
     const room = distance > 0 ? limits.toFront : limits.toBack;
     if (Math.abs(distance) < room * (1 - LIMIT_BACKOFF)) return { kind: 'offset' };
@@ -563,9 +565,7 @@ function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRa
     if (Math.abs(distance) >= open * (1 - LIMIT_BACKOFF)) {
         return reject((distance > 0 ? limits.openFrontBy : limits.openBackBy) ?? 'reaches-far-wall');
     }
-    const hosted = hostedFeatures(mesh, face);
-    if (!hosted || hosted.patches.size > 0) return reject(by);
-    return planTrimmedRailSweep(mesh, face, distance).ok ? { kind: 'sweep' } : reject(by);
+    return sweepOr(by);
 }
 
 // ─── The op ──────────────────────────────────────────────────────

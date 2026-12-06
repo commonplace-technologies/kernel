@@ -1,8 +1,8 @@
-// Regression for docs/limitations/live/adr-106-phase-5-the-curve-two-surfaces-share-is-split-snapped-to-carri.md
+// Regression for docs/limitations/retired/adr-106-phase-5-the-curve-two-surfaces-share-is-split-snapped-to-carri.md
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
-import { validateMesh } from '../MeshValidator';
+import { computeEulerPoincareCounts, computeSignedVolume, validateMesh } from '../MeshValidator';
 import { faceOfWire } from '../FaceRegion.testutil';
 import { tessellateHalfEdge } from '../EdgeTessellation';
 import type { ArcCurve } from '../EdgeCurve';
@@ -17,8 +17,14 @@ import { sketchDrawSegment } from '../../arrangement/ArrangementFaceSync';
 // The limitations list: "ADR-106 Phase 5 — the curve two surfaces share is split,
 // snapped to, carried and offset along; a flat face bounded by one cannot
 // be offset".
-describe('regression: ADR-106 Phase 5 — the shared curve is split and offset along; past the outline\'s limit a wall with a curved neighbor is not swept', () => {
-    beforeAll(async () => { await loadDevelopedArcEvaluator(); });
+describe('regression: ADR-106 Phase 5 — the shared curve is split and offset along; past the outline\'s limit a wall with a curved neighbor is swept', () => {
+    beforeAll(async () => {
+        await loadDevelopedArcEvaluator();
+        const { loadKernel } = await import('../../kernelLoad');
+        const { loadRailSweep } = await import('../../scene/railSweepLoader');
+        await loadKernel();
+        await loadRailSweep();
+    }, 60_000);
     // Rotated and off-origin.
     const tilt = (p: Vector3): Vector3 => p.applyAxisAngle(new Vector3(1, 2, 3).normalize(), 0.7).add(new Vector3(40, -25, 12));
     const at = (x: number, y: number, z: number): Vector3 => tilt(new Vector3(x, y, z));
@@ -90,23 +96,80 @@ describe('regression: ADR-106 Phase 5 — the shared curve is split and offset a
         }
     });
 
-    it('LIMITATION: past where the outline keeps its shape, a wall with a curved neighbor is not swept: refused, typed, mesh untouched', async () => {
-        const { monogonHost } = await import('../../bsp/TrimmedRailRefit.testutil');
+    // Past where the outline keeps its shape, a wall with a curved neighbor
+    // was refused (`boundary-would-change`): the Offset sweep built its
+    // protected regions from flat faces only. CLOSED 2026-12-06: a bore
+    // beside the wall is a region of its own (the inside of its surface of
+    // revolution); pushed in, the shell simply cuts it, pushed out the
+    // shell fills it and it is cut again. And a wall whose shared curve
+    // ends where a notch splits it, which the direct op cannot carry at
+    // any distance, is swept. Each result is the solid built directly at
+    // the new radius, to the volume.
+    const R = 5;
+    const exact = async () => {
         const { meshDifference } = await import('../../bsp/MeshBoolean');
         const { emptyRefitReport } = await import('../../bsp/TrimmedRailRefit');
-        const big = monogonHost('big', { radius: 5, height: 8 });
-        const small = monogonHost('small', { radius: 1.5, height: 16, center: new Vector3(-8, 0.4, 4.2), axis: new Vector3(1, 0, 0) });
-        const r = meshDifference(big.mesh, small.mesh, { refitCurvedFaces: true, refitReport: emptyRefitReport() });
-        if (!r.ok) throw new Error('Boolean failed');
-        const mesh = r.mesh;
-        const wall = [...mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-rail' && f.innerLoops.length === 2)!;
+        return (a: HalfEdgeMesh, b: HalfEdgeMesh): HalfEdgeMesh => {
+            const r = meshDifference(a, b, { refitCurvedFaces: true, refitReport: emptyRefitReport(), exactFirst: true });
+            if (!r.ok) throw new Error('Boolean failed');
+            return r.mesh;
+        };
+    };
+    /** The big cylinder (radius `radius`) less a bore along x, less a notch (host-local box) if given. */
+    const bored = async (radius: number, notch?: [Vector3, Vector3]): Promise<HalfEdgeMesh> => {
+        const { monogonHost, localBox } = await import('../../bsp/TrimmedRailRefit.testutil');
+        const diff = await exact();
+        const big = monogonHost('big', { radius, height: 8 });
+        const bore = monogonHost('bore', { radius: 1.5, height: 16, center: new Vector3(-8, 0.4, 4.2), axis: new Vector3(1, 0, 0) });
+        const m = diff(big.mesh, bore.mesh);
+        return notch ? diff(m, localBox(big, notch[0], notch[1])) : m;
+    };
+    const wallOf = (mesh: HalfEdgeMesh) => [...mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-rail'
+        && Math.abs(f.surface.rails.railA.type === 'arc' ? f.surface.rails.railA.radius - R : 1) < 1e-9)!;
+    const pushed = async (notch: [Vector3, Vector3] | undefined, d: number) => {
+        const { meshVerbContext } = await import('../../commands/MeshHistory');
+        const { activeMesh } = await import('../../verbs/VerbCore');
+        const { pushFaceVerb } = await import('../../verbs/offsetVerb');
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        const mesh = activeMesh(ctx);
+        mesh.fromJSON((await bored(R, notch)).toJSON());
+        const wall = wallOf(mesh);
         const before = JSON.stringify(mesh.toJSON());
-        const impl = trimmedRailImplOrNull()!.offset;
+        const out = await pushFaceVerb(ctx, { faceId: wall.id, distance: d });
+        return { mesh: activeMesh(ctx), out, before };
+    };
+    const sameSolid = async (mesh: HalfEdgeMesh, notch: [Vector3, Vector3] | undefined, d: number) => {
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeEulerPoincareCounts(mesh).C).toBe(1);
+        const want = computeSignedVolume(await bored(R + d, notch));
+        expect(Math.abs(computeSignedVolume(mesh) - want)).toBeLessThan(1e-6 * want);
+    };
+    const topNotch: [Vector3, Vector3] = [new Vector3(3.5, -1, 5), new Vector3(7, 1, 9)];
+    const crossNotch: [Vector3, Vector3] = [new Vector3(3, -6, 3.6), new Vector3(7, 6, 4.8)];
+
+    it('past where the outline keeps its shape, a wall with a bore beside it is swept', async () => {
+        const mesh = await bored(R);
+        const wall = wallOf(mesh);
         // Pushed in to radius 1.7 the wall no longer meets the bore all the
-        // way round: the outline would change, which only a sweep can do.
-        const plan = impl.plan(mesh, wall, -3.3);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-would-change');
-        expect(() => impl.offset(mesh, wall, -3.3)).toThrow();
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
-    }, 120_000);
+        // way round: the outline changes, which the sweep makes.
+        expect(trimmedRailImplOrNull()!.offset.plan(mesh, wall, -3.3).kind).toBe('sweep');
+        const r = await pushed(undefined, -3.3);
+        expect(r.out.error).toBeUndefined();
+        await sameSolid(r.mesh, undefined, -3.3);
+    }, 240_000);
+
+    it('a wall whose shared curve ends where a notch splits it is swept, in and out', async () => {
+        for (const d of [1, -1]) {
+            const r = await pushed(topNotch, d);
+            expect(r.out.error).toBeUndefined();
+            await sameSolid(r.mesh, topNotch, d);
+        }
+    }, 240_000);
+
+    it('pushed in far enough to cut the solid in two: refused, mesh untouched', async () => {
+        // At radius 1 the bore severs the cylinder: two bodies.
+        const r = await pushed(crossNotch, -4);
+        expect(r.out.error).toBeDefined();
+        expect(JSON.stringify(r.mesh.toJSON())).toBe(r.before);
+    }, 240_000);
 });
