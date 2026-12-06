@@ -91,6 +91,14 @@ const NEWTON_ITERATIONS = 12;
 const EPSILON = UNIT_ZERO;
 const MIN_STEP = FOLD_MIN_STEP;
 /**
+ * How far past ±180° a crease may read and still be shut, not folded
+ * through itself: a crease shut by an earlier fold sits at π give or take
+ * rounding (π + 4e-16 seen), and read strictly it stopped every later
+ * drive at `angle-limit` (a square folded in half could not then be
+ * folded in quarters).
+ */
+const SHUT_SLACK = UNIT_ZERO;
+/**
  * A drive whose last this many steps together turned no crease further
  * than {@link FOLD_LOCKED_DRIFT} is creeping against a lock: each step
  * closes only at the least step, so it would take the whole step budget
@@ -386,7 +394,7 @@ export class RigidFoldSolver {
             let limit = false;
             for (let i = 0; i < n; i++) {
                 this.delta[i] += move[i];
-                if (Math.abs(this.angle(i)) > Math.PI) limit = true;
+                if (Math.abs(this.angle(i)) > Math.PI + SHUT_SLACK) limit = true;
             }
             this.update();
             const closed = this.close(hold);
@@ -416,7 +424,7 @@ export class RigidFoldSolver {
     private goesPast(move: Float64Array, past: Uint8Array): boolean {
         let any = false;
         for (let c = 0; c < past.length; c++) {
-            past[c] = Math.abs(this.angle(c) + move[c]) > Math.PI ? 1 : 0;
+            past[c] = Math.abs(this.angle(c) + move[c]) > Math.PI + SHUT_SLACK ? 1 : 0;
             if (past[c]) any = true;
         }
         return any;
