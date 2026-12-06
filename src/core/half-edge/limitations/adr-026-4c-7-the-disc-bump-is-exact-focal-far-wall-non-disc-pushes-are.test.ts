@@ -1,4 +1,4 @@
-// Regression for docs/limitations/live/adr-026-phase-2-b-sub-region-offset-dispatch-wall-depth-measurement-bo.md
+// Regression for docs/limitations/retired/adr-026-phase-2-b-sub-region-offset-dispatch-wall-depth-measurement-bo.md
 import { describe, it, expect, beforeAll } from 'vitest';
 import { type Face } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';

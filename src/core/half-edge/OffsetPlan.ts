@@ -40,10 +40,10 @@ import { Ray, Vector3 } from 'three';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { raycastFace, isEffectivelyPlanar } from './RuledSurface';
 import { detectSubRegionDispatch } from './SubRegionDispatch';
+import { subRegionReach } from './SubRegionReach';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { degenerateDistanceFloor, scaleFor } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './FaceDetection';
 import { MAX_BOUNDARY_WALK_STEPS } from './FaceBounds';
 import { walkWallCandidates, wallCandidates, type WallCandidate } from './WallRayBroadPhase';
 import { insetBoundary } from './OutlineInset';
@@ -804,32 +804,33 @@ export function planOffset(
 
     // 2 — strict inscribed sub-region.
     const dispatch = detectSubRegionDispatch(mesh, face);
-    // A window drawn on a curved rail wall (a
-    // cylinder, a cone, a `trimmed-rail` face) pushed in to the wall's far
-    // side is a through-cut: the executor carves it with the BSP Boolean
-    // re-fitted, so the wall stays on its surface. The far side is the
-    // host's own on a one-face wall, so the host is counted.
-    if (dispatch && distance < 0 && face.surface.kind === 'host-patch' && isRefittableRailWall(dispatch.hostFace)) {
-        const depth = paneWallDepth(mesh, face);
-        if (Number.isFinite(depth) && Math.abs(distance) >= depth * (1 - TOLERANCES.paneThroughDepthRel)) {
-            return { kind: 'through-cut', distance, depth };
+    if (dispatch && (dispatch.hostFace.surface.kind === 'trimmed-rail' || !isEffectivelyPlanar(mesh, dispatch.hostFace))) {
+        // A window drawn on a curved wall is recessed along the wall's
+        // normals while every point of its floor stays in the material:
+        // short of the far wall everywhere under it (the wall it lies on
+        // counts: on a one-face wall its far side is that face), and short
+        // of the focal distance, where the normals under it meet. Past the
+        // far wall anywhere it is a through-cut, past the focal distance a
+        // straight pocket: both carved by a Boolean along the window's
+        // normal (the BSP re-fitted on a rail wall, so the wall stays on
+        // its surface), which also makes the cut that comes out of the far
+        // wall under part of the window only. Raised past the focal
+        // distance of a wall curving away (a bore's), the raise would turn
+        // inside out: refused.
+        const reach = subRegionReach(mesh, dispatch.hostFace, face);
+        const near = 1 - TOLERANCES.paneThroughDepthRel;
+        if (distance < 0 && Number.isFinite(reach.depth) && -distance >= reach.depth * near) {
+            return { kind: 'through-cut', distance, depth: reach.depth };
         }
-    }
-    if (dispatch && dispatch.hostFace.surface.kind === 'trimmed-rail') {
-        // ADR-026 §G slice 4 — a window pane on a `trimmed-rail` face is
-        // raised or recessed along the face's normals. Past the focal
-        // distance its floor would pass through the surface's axis (the
-        // polygonal-window bump has no through-cut on a curved wall,
-        // trimmed or not: the Phase 2(b) limitation).
-        if (trimmedRailImplOrNull()?.offset.pastFocal(dispatch.hostFace, distance) !== false) {
+        if (distance < 0 && -distance >= reach.focalIn * near) return { kind: 'composer-carve', distance };
+        if (distance > 0 && distance >= reach.focalOut * near) {
             return {
                 kind: 'reject',
                 code: 'offset-past-focal',
-                reason: 'That is deeper than the curve of this wall allows. Try a smaller distance.',
+                reason: 'That is further than the curve of this wall allows. Try a smaller distance.',
             };
         }
-    }
-    if (dispatch) {
+    } else if (dispatch) {
         // An inward push on a flat inscribed face that reaches the
         // opposing wall is a through-hole, not a bump: the bump would
         // sweep its floor onto (or past) the far wall — a zero-thickness
@@ -837,7 +838,7 @@ export function planOffset(
         // Same wall measurement and threshold as the planar solid branch
         // below. Applies to every flat inscribed face (found driving
         // Offset through an imprinted circle, ADR-026 4c-0).
-        if (distance < 0 && isEffectivelyPlanar(mesh, dispatch.hostFace)) {
+        if (distance < 0) {
             const curvedEdges = hasCurvedEdges(mesh, face);
             if (!curvedEdges || planarCurvedBoundary(mesh, face)) {
                 const n = offsetFaceNormal(mesh, face);
@@ -849,6 +850,8 @@ export function planOffset(
                 }
             }
         }
+    }
+    if (dispatch) {
         return {
             kind: 'sub-region-bump',
             hostFaceId: dispatch.hostFace.id,
@@ -952,42 +955,4 @@ export function isRefittableRailWall(f: Face): boolean {
     const off = b.center.clone().sub(a.center);
     const across = off.addScaledVector(a.normal, -off.dot(a.normal)).length();
     return across <= TOLERANCES.coaxialRailRel * Math.max(a.radius, b.radius, 1);
-}
-
-/**
- * The depth of the solid behind a window pane drawn on a curved wall: a ray
- * from its corners' centroid (inside the wall, below its chords) along the
- * inward Newell normal, to the nearest face but the pane. The wall the
- * pane lies on is counted: on a one-face wall its far side is that face.
- * `+∞` when nothing is hit or the corners are degenerate.
- */
-function paneWallDepth(mesh: HalfEdgeMesh, pane: Face): number {
-    const corners = mesh.getFaceVertices(pane, 'outer').map((v) => v.position);
-    if (corners.length < 3) return Infinity;
-    const n = new Vector3();
-    const centroid = new Vector3();
-    for (let i = 0; i < corners.length; i++) {
-        const a = corners[i];
-        const b = corners[(i + 1) % corners.length];
-        n.x += (a.y - b.y) * (a.z + b.z);
-        n.y += (a.z - b.z) * (a.x + b.x);
-        n.z += (a.x - b.x) * (a.y + b.y);
-        centroid.add(a);
-    }
-    // Raw Newell ([L⁴]): Family 5's deriver on the pane's own extent,
-    // 1e-12 at unit extent as before (ADR-083 Wave 1).
-    if (n.lengthSq() < degenerateLoopAreaFloorSq(corners, PATH_NORMAL_AREA_CALIBRATION)) return Infinity;
-    centroid.divideScalar(corners.length);
-    const inward = n.normalize().negate();
-    const nudge = Math.max(TOLERANCES.rayParity, centroid.length() * TOLERANCES.paneProbeNudgeRel);
-    const ray = new Ray(centroid.clone().addScaledVector(inward, nudge), inward);
-    const hit = new Vector3();
-    let best = Infinity;
-    for (const f of mesh.faces.values()) {
-        if (f === pane) continue;
-        const verts = mesh.getFaceVertices(f, 'outer');
-        if (verts.length === 0 || !raycastFace(f, verts, ray, hit)) continue;
-        best = Math.min(best, hit.distanceTo(ray.origin) + nudge);
-    }
-    return best;
 }
