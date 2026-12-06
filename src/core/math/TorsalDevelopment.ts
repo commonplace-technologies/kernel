@@ -382,6 +382,56 @@ function basePoint(t: TorsalTable, u: number, v: number): { x: number; y: number
 }
 
 /**
+ * An open band's development continued past its end ruling `u = end` as
+ * the plane beyond it: `D(u, v) = D(end, 0) + v·r + (u − end)·L·n̂`, with
+ * `r` the developed end ruling, `n̂` the unit normal to it on the side `u`
+ * grows to, and `L` the normal part of `X′(end)`. Affine, so one-to-one
+ * onto that half-plane, and equal to `D` along the ruling itself. It
+ * places a point off the wall (the center of a circle that runs on to
+ * this wall from the one across the ruling); nothing on the wall is read
+ * through it.
+ */
+interface Beyond { end: 0 | 1; p0: { x: number; y: number }; r: { x: number; y: number }; n: { x: number; y: number }; len: number }
+
+function beyondFrame(t: TorsalTable, end: 0 | 1): Beyond {
+    const p0 = basePoint(t, end, 0);
+    const p1 = basePoint(t, end, 1);
+    const r = { x: p1.x - p0.x, y: p1.y - p0.y };
+    const i = end === 1 ? t.n - 1 : 0;
+    const du = { x: t.speed[i] * Math.cos(t.psi[i]), y: t.speed[i] * Math.sin(t.psi[i]) };
+    const rl = Math.hypot(r.x, r.y);
+    let n = { x: -r.y / rl, y: r.x / rl };
+    if (n.x * du.x + n.y * du.y < 0) n = { x: -n.x, y: -n.y };
+    return { end, p0, r, n, len: n.x * du.x + n.y * du.y };
+}
+
+function beyondPoint(b: Beyond, u: number, v: number): { x: number; y: number } {
+    const s = (u - b.end) * b.len;
+    return { x: b.p0.x + v * b.r.x + s * b.n.x, y: b.p0.y + v * b.r.y + s * b.n.y };
+}
+
+/**
+ * The inverse of an open band's development past its end rulings
+ * ({@link beyondFrame}): the `(u, v)` of a developed point beyond one of
+ * them, `u < 0` or `u > 1`; `null` on a closed band, or for a point
+ * between the two end rulings' lines on neither side.
+ * @internal
+ */
+export function undevelopTorsalBeyond(dev: TorsalDevelopment, p: { x: number; y: number }): { u: number; v: number } | null {
+    if (dev.closed) return null;
+    for (const end of [1, 0] as const) {
+        const b = beyondFrame(dev.table, end);
+        if (!(b.len > 0)) continue;
+        const wx = p.x - b.p0.x, wy = p.y - b.p0.y;
+        const s = (wx * b.n.x + wy * b.n.y) / b.len;
+        if (end === 1 ? !(s > 0) : !(s < 0)) continue;
+        const v = (wx * b.r.x + wy * b.r.y) / (b.r.x * b.r.x + b.r.y * b.r.y);
+        return { u: end + s, v };
+    }
+    return null;
+}
+
+/**
  * The period of a closed band: `D(u + 1) = T(D(u))` with
  * `T(p) = X(1) + R(Δψ)·p` (`X(0) = 0`, `ψ(0) = 0`). Applied `k` times
  * (negative `k` inverts it).
@@ -405,10 +455,13 @@ function applyPeriod(t: TorsalTable, p: { x: number; y: number }, k: number): { 
  * `D(u, v)`. Exact at the table's tolerance: `X`, `ψ` by Hermite between
  * nodes, the ruling's length and angle evaluated at `u` itself. On a
  * closed band any real `u` is accepted (the period is a rigid motion);
- * on an open band `u` is clamped to `[0, 1]`.
+ * on an open band a `u` past an end ruling is the plane beyond that
+ * ruling ({@link beyondFrame}): where a circle drawn across the ruling
+ * from the wall next door has its center.
  * @internal
  */
 export function developTorsalPoint(dev: TorsalDevelopment, u: number, v: number): { x: number; y: number } {
+    if (!dev.closed && (u < 0 || u > 1)) return beyondPoint(beyondFrame(dev.table, u > 1 ? 1 : 0), u, v);
     if (!dev.closed || (u >= 0 && u <= 1)) return basePoint(dev.table, u, v);
     const k = Math.floor(u);
     return applyPeriod(dev.table, basePoint(dev.table, u - k, v), k);
@@ -503,6 +556,10 @@ export function torsalPartials(
     v: number,
 ): { du: { x: number; y: number }; dv: { x: number; y: number } } {
     const t = dev.table;
+    if (!dev.closed && (u < 0 || u > 1)) {
+        const b = beyondFrame(t, u > 1 ? 1 : 0);
+        return { du: { x: b.len * b.n.x, y: b.len * b.n.y }, dv: { ...b.r } };
+    }
     const uu = wrapU(dev, u);
     const f = frameAt(t, uu);
     const l = local(t.rails, uu);
@@ -609,6 +666,18 @@ export function undevelopTorsal(
                 }
             }
             fPrev = fCur;
+        }
+        // A point on an open band's end ruling, a rounding past it, has no
+        // sign change at the last node: read it on that ruling.
+        if (!best && !dev.closed) {
+            for (const e of [0, 1]) {
+                if (!(Math.abs(exact(e)) <= RESIDUAL_REL * dev.scale)) continue;
+                const f = frameAt(t, e);
+                const l = local(t.rails, e);
+                const ang = f.psi + l.beta;
+                const v = ((q.x - f.x) * Math.cos(ang) + (q.y - f.y) * Math.sin(ang)) / l.ell;
+                if (v >= -tolV && v <= 1 + tolV) best = { u: e, v: Math.min(1, Math.max(0, v)) };
+            }
         }
     }
     return best ? { ok: true, ...best } : { ok: false, reason: 'outside-domain' };
