@@ -466,7 +466,20 @@ function applyAcrossAxis(mesh: HalfEdgeMesh, across: RevolveAcrossAxisPlan, axis
     const { radians: sweepRadians, segments } = sweep;
     const exact = !!trimmedRailImplOrNull();
     const turn = exact ? REVOLVE_EXACT_ARC_TURN : REVOLVE_FACETED_ARC_TURN;
-    let pieces = across.chains.map((c, i) => splitProfileSegments(c, across.curves?.[i] ?? [], false, turn));
+    // A piece needs a corner off the axis to sweep: a curve that runs from
+    // the axis back to it (the small side of a disc the axis cuts near its
+    // edge) is cut in half until it has one.
+    const d = axis.direction.clone().normalize();
+    const onAxis = (p: Vector3) => { const w = p.clone().sub(axis.origin); return w.addScaledVector(d, -w.dot(d)).length() <= across.tol; };
+    let pieces = across.chains.map((c, i) => {
+        let cut = turn;
+        let piece = splitProfileSegments(c, across.curves?.[i] ?? [], false, cut);
+        while (piece.points.length < 3 && piece.points.every(onAxis) && cut > turn / 64) {
+            cut /= 2;
+            piece = splitProfileSegments(c, across.curves?.[i] ?? [], false, cut);
+        }
+        return piece;
+    });
     if (sweepRadians >= 2 * Math.PI && pieces.length === 2 && mirroredPieces(pieces[0], pieces[1], axis, across.tol)) {
         pieces = [pieces[0]];
     }
