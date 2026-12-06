@@ -233,12 +233,17 @@ export function sweepTrimmedRailFace(mesh: HalfEdgeMesh, face: Face, distance: n
         if (last.ok) return last;
         // A refusal of the plan itself does not depend on the skin.
         if (last.reason !== 'boolean-failed' && last.reason !== 'wall-gone' && last.reason !== 'tool-not-built') return last;
+        // Nor does a curved region that will not close (its new wall lies on its old one's surface wherever the skin is).
+        if (last.detail.startsWith(CURVED_CUT)) return last;
     }
     return last;
 }
 
 /** Near-skin offsets tried in turn, as multiples of the planned one. */
 const NEAR_SKIN_TRIES = [1, 1.7, 0.6, 2.9] as const;
+
+/** How a curved region's failed cut starts its detail. */
+const CURVED_CUT = 'the curved region cut again';
 
 function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: number): TrimmedRailSweepResult {
     const planned = planTrimmedRailSweep(mesh, face, distance, nearScale);
@@ -287,13 +292,13 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
         let shell = buildSweepShell(plan)!;
         for (const region of [...regions, ...curved]) {
             const cut = meshDifference(shell, buildRegionSolid(region, size)!, { refitCurvedFaces: true, exactFirst: true });
-            if (!cut.ok) return { ok: false, reason: 'boolean-failed', detail: `the curved region cut again: ${failed}; from the shell: ${cut.detail}` };
+            if (!cut.ok) return { ok: false, reason: 'boolean-failed', detail: `${CURVED_CUT}: ${failed}; from the shell: ${cut.detail}` };
             shell = cut.mesh;
         }
         const joined = distance > 0
             ? meshUnion(mesh, shell, { refitCurvedFaces: true, refitReport: report, exactFirst: true })
             : meshDifference(mesh, shell, { refitCurvedFaces: true, refitReport: report, exactFirst: true });
-        if (!joined.ok) return { ok: false, reason: 'boolean-failed', detail: `the curved region cut again: ${failed}; joined exactly: ${joined.detail}` };
+        if (!joined.ok) return { ok: false, reason: 'boolean-failed', detail: `${CURVED_CUT}: ${failed}; joined exactly: ${joined.detail}` };
         swept = joined.mesh;
     }
     if (validateMesh(swept, '+1', { expectClosed: true }).length > 0
