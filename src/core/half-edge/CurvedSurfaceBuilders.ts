@@ -1213,7 +1213,7 @@ function extrudeFaceApexCollapse(
     const baseVerts = mesh.getFaceVertices(face, 'outer');
     const baseEdges = mesh.getFaceEdges(face, 'outer');
     const n = baseVerts.length;
-    if (n < 3) {
+    if (n < 3 && baseEdges.every((e) => e.curve.type === 'line')) {
         throw new Error(
             `extrudeFace: apex collapse requires at least 3 outer-loop vertices (got ${n}).`
         );

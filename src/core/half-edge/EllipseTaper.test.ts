@@ -253,11 +253,11 @@ describe('ADR-107 slice 3 — a tapered extrude over an ellipse is an elliptic f
                 expect(validateMesh(mesh)).toEqual([]);
             });
 
-            it('apex collapse of a one-edge ellipse is still refused (fewer than three corners), mesh untouched', () => {
+            it('apex collapse of a one-edge ellipse is an elliptic cone on its disc', () => {
                 const { mesh, face } = ellipticFace(f, 'disc');
-                const before = JSON.stringify(mesh.toJSON());
-                expect(() => mesh.extrudeFace(face, f.r, undefined, 0)).toThrow(/at least 3/);
-                expect(JSON.stringify(mesh.toJSON())).toBe(before);
+                mesh.extrudeFace(face, f.r, undefined, 0);
+                expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+                expect([...mesh.faces.values()].map((x) => x.surface.kind).sort()).toEqual(['planar', 'trimmed-rail']);
             });
         });
     }
