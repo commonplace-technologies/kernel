@@ -652,8 +652,9 @@ export interface SubRegionWallDepth {
  * inscribed sub-region: how far the sub-region's bump can sweep before it
  * would cross the opposite wall of the host solid.
  *
- * ## Measurement (`SubRegionReach.subRegionReach`, shared with the Offset verb's plan)
+ * ## Measurement
  *
+ * `SubRegionReach.subRegionReach` measures; the Offset verb's plan shares it.
  * The inscribed face is `innerLoopHalfEdge.twin.face`. Rays are cast
  * from its centroid and from every point of its densified outline (moved
  * a hair inside it), along the straight cut's direction (the outline's
