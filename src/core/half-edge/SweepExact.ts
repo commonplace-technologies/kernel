@@ -1,6 +1,5 @@
 /**
- * An exact sweep along a path of lines and circular
- * arcs.
+ * An exact sweep along a path of lines, circular arcs and flat curves.
  *
  * The faceted sweep ({@link sweepProfileAlongPath}) places the profile at
  * stations along the path and rules a strip between each pair, so a curved
@@ -22,11 +21,14 @@
  * constant along a line, turned about the axis along an arc, turned by the
  * least turn at a miter. Parallel transport and the rotation-minimizing
  * frame are exactly that on such a path; the fixed-up frame is when its up
- * stays square to every arc's plane (a path in a horizontal plane). A path
- * whose frame is not (a tilted arc under fixed-up, a closed path whose
- * frame comes back turned), an ellipse on the path, a sharp corner beside
- * an arc, or a Bézier profile edge is left to the faceted sweep:
- * {@link planExactSweep} returns `null`.
+ * stays square to every arc's plane (a path in a horizontal plane). Along a
+ * flat ellipse or Bézier the profile turns in the curve's plane, each
+ * corner's edge the curve's offset (`SweepPlanarCurve.ts`); a curve that is
+ * not flat, or under a frame that does not turn that way, is followed
+ * along its chords. A path whose frame is not carried (a tilted arc under
+ * fixed-up, a closed path whose frame comes back turned), a sharp corner
+ * beside an arc or curve, or a Bézier profile edge is left to the faceted
+ * sweep: {@link planExactSweep} returns `null`.
  *
  * The sweep records itself (ADR-091 band 4, `SweepRecord.ts`) with how
  * each strip moves the profile, so a direct edit of one ring re-fits the
@@ -53,6 +55,7 @@ import { scaleFor } from '../math/ScaleRelativeTolerance';
 import type { Frame, FrameMode } from './Sweep';
 import { computeProfileBasis, fixedUpFrame, type ProfileBasis } from './SweepFrame';
 import { curveImage } from './SweepMaps';
+import { applyPlanarCurveRun, planarCurvePieces, planarCurveRims, planarCurveTangent, type PlanarCurveRun } from './SweepPlanarCurve';
 
 // Out of this module so the refit reads it without importing it (plan 132 W1).
 export { curveImage } from './SweepMaps';
@@ -73,7 +76,12 @@ export type Run =
      * the piece (`null` straight), walked from `from`, the path point at
      * the run's first station.
      */
-    | { kind: 'track'; curve: ProfileCurve | null; from: Vector3 };
+    | { kind: 'track'; curve: ProfileCurve | null; from: Vector3 }
+    /**
+     * A flat ellipse or Bézier piece, the profile turning with it
+     * (`SweepPlanarCurve.ts`): each corner's edge an offset of the curve.
+     */
+    | PlanarCurveRun;
 
 /**
  * An exact sweep's stations, decided before the mesh changes: where the
@@ -96,6 +104,8 @@ interface PathPiece {
     from: Vector3;
     to: Vector3;
     arc: { center: Vector3; normal: Vector3; angle: number } | null;
+    /** A flat curve piece followed exactly (`SweepPlanarCurve.ts`). */
+    curve?: PlanarCurveRun;
 }
 
 /** Most an arc run turns between two stations (as {@link exactRevolutionWalls} asks). */
@@ -123,7 +133,10 @@ export function planExactSweep(
     // flat, where the faceted strips cut the corners and twist off the
     // ground plane).
     if (!opts.polygonOnPolyline && !profileEdges.some((h) => h.curve.type !== 'line') && path.every((h) => h.curve.type === 'line')) return null;
-    const stations = planPathStations(path, frameMode);
+    // A curved profile edge has no exact sweep along a turning curve: such
+    // a path is followed along its chords.
+    const curvedProfile = profileEdges.some((h) => h.curve.type !== 'line');
+    const stations = (curvedProfile ? null : planPathStations(path, frameMode, { exactCurves: true })) ?? planPathStations(path, frameMode);
     if (!stations) return null;
     const basis = profileBasisOf(mesh, profileFace);
     if (!basis) return null;
@@ -135,6 +148,17 @@ export function planExactSweep(
     // the start of the run before it, a ruling turns round and its wall
     // crosses itself: no valid flat wall. Such a sweep stays faceted.
     if (opts.polygonOnPolyline && !rulingsAdvance(mesh.getFaceVertices(profileFace).map((v) => v.position), placements, stations.runs.length, basis.centroid)) return null;
+    // Along a flat curve, every corner's offset must not fold where the
+    // curve bends tighter than the corner reaches; else the chords again.
+    if (stations.runs.some((r) => r.kind === 'offset')) {
+        const authored = mesh.getFaceVertices(profileFace).map((v) => v.position);
+        const ok = stations.runs.every((r, s) => r.kind !== 'offset' || planarCurveRims(r, authored.map((p) => p.clone().applyMatrix4(placements[s]))) !== null);
+        if (!ok) {
+            const chords = planPathStations(path, frameMode);
+            if (!chords) return null;
+            return { placements: chords.frames.map((m) => m.clone().multiply(toProfile)), runs: chords.runs, closed: chords.closed, basis };
+        }
+    }
     return { placements, runs: stations.runs, closed: stations.closed, basis };
 }
 
@@ -162,7 +186,9 @@ function rulingsAdvance(corners: readonly Vector3[], placements: readonly Matrix
 
 /**
  * The stations of a sweep along a path of lines and circular arcs (an
- * ellipse or Bézier on it followed along its chords), decided before the
+ * ellipse or Bézier on it followed exactly where it is flat and
+ * `exactCurves` is asked, `SweepPlanarCurve.ts`, else along its chords),
+ * decided before the
  * mesh changes: at each, the map from the carried frame's own axes (right,
  * up, forward, at its origin) into the world, mitered at a sharp corner; and
  * how each strip between two stations moves what is carried. `start` is
@@ -176,6 +202,7 @@ function rulingsAdvance(corners: readonly Vector3[], placements: readonly Matrix
 export function planPathStations(
     path: readonly HalfEdge[],
     frameMode: FrameMode,
+    opts: { exactCurves?: boolean } = {},
 ): { frames: Matrix4[]; start: Matrix4; runs: Run[]; closed: boolean } | null {
     if (path.length === 0) return null;
     const pieces: PathPiece[] = [];
@@ -188,6 +215,8 @@ export function planPathStations(
             const arc = arcTurn(h.curve, from, to);
             if (!arc) return null;
             pieces.push({ from: from.clone(), to: to.clone(), arc });
+        } else if (opts.exactCurves && planarCurvePieces(h, from, to, frameMode)) {
+            for (const p of planarCurvePieces(h, from, to, frameMode)!) pieces.push({ from: p.from, to: p.to, arc: null, curve: p.run });
         } else if (isProfileCurve(h.curve)) {
             // An ellipse or Bézier is followed along its chords, each
             // turning at most a few degrees, mitered where they meet: the
@@ -217,7 +246,7 @@ export function planPathStations(
 
     // Station 0: a closed path whose seam is a corner is mitered there.
     const seamSharp = closed && sharp(tangentIn(pieces[pieces.length - 1]), tangentOut(pieces[0]));
-    if (seamSharp && (pieces[0].arc || pieces[pieces.length - 1].arc)) return null;
+    if (seamSharp && (pieces[0].arc || pieces[pieces.length - 1].arc || pieces[0].curve || pieces[pieces.length - 1].curve)) return null;
     frames.push(place(frame));
     if (!fixedUpOk(frame)) return null;
 
@@ -235,6 +264,16 @@ export function planPathStations(
                 const last = i === n && k === pieces.length - 1;
                 if (!(last && closed)) frames.push(place(frame));
             }
+        } else if (p.curve) {
+            // Turned in the curve's plane by the tangent's turn, carried to its end.
+            const t0 = planarCurveTangent(p.curve, 0), t1 = planarCurveTangent(p.curve, 1);
+            const angle = Math.atan2(t0.clone().cross(t1).dot(p.curve.normal), t0.dot(t1));
+            const turned = turnFrame(frame, new Quaternion().setFromAxisAngle(p.curve.normal, angle), frame.origin);
+            frame = { ...turned, origin: p.to.clone() };
+            if (!fixedUpOk(frame)) return null;
+            runs.push(p.curve);
+            const last = k === pieces.length - 1;
+            if (!(last && closed)) frames.push(place(frame));
         } else {
             frame = { ...frame, origin: p.to.clone() };
             runs.push({ kind: 'line' });
@@ -247,7 +286,7 @@ export function planPathStations(
         const tIn = tangentIn(p);
         const tOut = tangentOut(next);
         if (!sharp(tIn, tOut)) continue;
-        if (p.arc || next.arc) return null;
+        if (p.arc || next.arc || p.curve || next.curve) return null;
         // A miter: the station at the corner is the incoming placement
         // carried along the incoming run onto the bisector plane.
         const corner = p.to;
@@ -453,6 +492,12 @@ export function sweepExact(
             mesh.reindexFace(wall);
         }
     }
+    // Flat curve runs: each corner's edge its offset of the curve, the walls ruled between.
+    for (let s = 0; s < plan.runs.length; s++) {
+        const run = plan.runs[s];
+        if (run.kind !== 'offset') continue;
+        applyPlanarCurveRun(mesh, run, rings[s], s + 1 < rings.length ? rings[s + 1] : rings[0], strips[s]);
+    }
     // Straight runs (and any arc-run wall left a quad): ruled between the
     // station edges, read now they carry their curves.
     const sideFaces = strips.flat().filter((f) => mesh.faces.has(f.id));
@@ -472,8 +517,10 @@ export function sweepExact(
     // ADR-091 band 4: the record, so an edited ring re-fits the rest. A
     // profile of two corners has two edges between one pair of vertices,
     // which the re-fit could not tell apart: it stays ordinary geometry.
-    // A translation sweep is not recorded yet: the re-fit reads lines and arcs.
-    if (M >= 3 && plan.runs.every((r) => r.kind !== 'track')) recordSweep(mesh, rings, plan.placements.map((m) => invertiblePlacement(m, plan.basis)), plan.runs.map((r) => (r.kind === 'arc' ? 'arc' : 'line')));
+    if (M >= 3) {
+        const kinds = plan.runs.map((r) => (r.kind === 'arc' ? 'arc' : r.kind === 'offset' ? 'offset' : r.kind === 'track' && r.curve ? 'track' : 'line'));
+        recordSweep(mesh, rings, plan.placements.map((m) => invertiblePlacement(m, plan.basis)), kinds);
+    }
     return { finalCap, startCap, sideFaces };
 }
 
@@ -561,6 +608,7 @@ function curveChords(h: HalfEdge): Vector3[] {
 
 /** The unit tangent of a path piece at its start (`t = 0`) or end (`t = 1`). */
 function tangentAt(p: PathPiece, t: 0 | 1): Vector3 {
+    if (p.curve) return planarCurveTangent(p.curve, t);
     if (!p.arc) return p.to.clone().sub(p.from).normalize();
     const at = t === 0 ? p.from : p.to;
     return p.arc.normal.clone().cross(at.clone().sub(p.arc.center)).multiplyScalar(Math.sign(p.arc.angle)).normalize();

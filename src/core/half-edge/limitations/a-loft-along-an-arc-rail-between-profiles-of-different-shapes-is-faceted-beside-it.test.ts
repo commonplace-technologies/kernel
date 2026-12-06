@@ -1,4 +1,4 @@
-// Regression for docs/limitations/live/a-loft-along-an-arc-rail-between-profiles-of-different-shapes-is-faceted-beside-it.md
+// Regression for docs/limitations/retired/a-loft-along-an-arc-rail-between-profiles-of-different-shapes-is-faceted-beside-it.md
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
@@ -48,15 +48,19 @@ describe('regression: a loft along an arc rail between profiles of different sha
         expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
     });
 
-    it('today: an arc rail beside a Bézier rail is faceted at 15° stations, the rails exact, the solid valid and closed', () => {
+    it('since 2026-12-06: an arc rail beside a Bézier rail is exact, no station added, the solid valid and closed', () => {
         const { mesh, result, rec, edge } = arcRailToSmaller(bezierOnCorner2);
-        expect(result.faceted).toBeGreaterThan(0);
-        expect(rec.rings.length).toBeGreaterThan(3);
-        for (let k = 0; k + 1 < rec.rings.length; k++) expect(edge(k, 0).curve.type).toBe('arc');
+        expect(result.faceted).toBe(0);
+        // The half circle's two quarter pieces, nothing between.
+        expect(rec.rings.length).toBe(3);
+        for (let k = 0; k + 1 < rec.rings.length; k++) {
+            expect(edge(k, 0).curve.type).toBe('arc');
+            expect(edge(k, 1).curve.type).toBe('rational-bezier-general');
+        }
         expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
     });
 
-    it.fails('SHOULD loft an arc rail beside a Bézier rail with every wall edge exact (flip when a kind carries the track)', () => {
+    it('loft an arc rail beside a Bézier rail with every wall edge exact (CLOSED 2026-12-06: a rational track of general degree)', () => {
         const { result } = arcRailToSmaller(bezierOnCorner2);
         expect(result.faceted).toBe(0);
     });

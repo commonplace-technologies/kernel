@@ -21,7 +21,7 @@ export const LOFT_RAIL_REFUSAL: Readonly<Record<LoftRailRefusalCode, string>> = 
     'rail-misses-profile':
         'Loft: a guide rail must run from a corner of the first profile to the matching corner of the last, through the matching corner of every profile between.',
     'rail-curve-kind':
-        'Loft: a guide rail can be made of lines, arcs, ellipses and cubic Béziers only.',
+        'Loft: a guide rail can be made of lines, arcs, ellipses and Béziers only, not a curve on a surface or where two surfaces meet.',
     'rails-share-corner':
         'Loft: two guide rails start at the same corner; keep one.',
     'rail-not-a-wire':

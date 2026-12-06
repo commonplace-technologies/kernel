@@ -4,7 +4,8 @@
  *
  * The rail's curve is the wall edge at its corner, exactly; the other
  * corners' edges are exact where a kind carries them (a translated arc, a
- * cubic Bézier) and chords at 15° stations where none does. Each solid
+ * cubic Bézier, a rational Bézier of general degree beside rails that do
+ * not share a denominator: `LoftRailGeneralTrack.test.ts`). Each solid
  * validates closed and converts to a closed soup manifold-3d takes, with
  * the volume of a closed form (Cavalieri: a solid whose horizontal
  * sections are known).
