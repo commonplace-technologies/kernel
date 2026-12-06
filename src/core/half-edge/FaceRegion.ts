@@ -744,9 +744,9 @@ export function rebuildFaceRegion(
     const separators = new Set<HalfEdge>();
     for (const h of toBoundary) { separators.add(h); separators.add(h.twin!); }
     // ADR-026 4c-X — on a curved wall a hole cut by a chord (a circle
-    // across a window's jamb, across another circle) leaves one loop that
-    // is still a hole and one that is a new part's outline; which is which
-    // is a cut loop's winding in the wall's `(u, v)` (read in the lazy
+    // across a window's jamb, across another circle; a ring touching one at
+    // a point, whose loop is new separators alone) leaves one loop that is
+    // still a hole and one a new part's outline; which is which is a cut loop's winding in the wall's `(u, v)` (read in the lazy
     // chunk; until it has loaded, the rule below stands, as before).
     const wall = normal ? null : orientationHost(mesh, face);
     const patchFace = !normal && face.surface.kind === 'trimmed-patch' ? face.surface : null;
@@ -754,7 +754,7 @@ export function rebuildFaceRegion(
         const area = areaOf ? areaOf(loop) : 0;
         const hasOldInner = loop.some((h) => oldInner.has(h));
         const hasSeparator = loop.some((h) => separators.has(h));
-        const curvedHole = wall && hasSeparator && loop.some((h) => oldHoleEdges.has(h))
+        const curvedHole = wall && hasSeparator && (loop.some((h) => oldHoleEdges.has(h)) || !loop.some((h) => oldOutline.has(h)))
             ? developedArcImplOrNull()?.railLoopRunsWithHostDense(mesh, wall, loop) ?? null
             : null;
         // On a trimmed patch, the same read in its grid's `(u, v)`.

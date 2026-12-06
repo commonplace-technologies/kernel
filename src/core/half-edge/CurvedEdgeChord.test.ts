@@ -24,6 +24,7 @@ import { extrudeFace } from './CurvedSurfaceBuilders';
 import { sweepProfileAlongPath } from './Sweep';
 import { MergeController } from '../controller/MergeController';
 import { loadHostPatchImpl } from './HostPatchCore';
+import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import {
     halfEdgeCurveLength,
     halfEdgeCurveMidpoint,
@@ -448,7 +449,8 @@ describe('extrudeFace carries every Bezier kind to the top loop exactly', () => 
 
 // ─── Site 6: sweep ───────────────────────────────────────────────────
 
-describe('sweepProfileAlongPath follows a cubic Bézier path edge, not its chord, and refuses a general one', () => {
+describe('sweepProfileAlongPath follows a Bézier path edge of any kind, not its chord', () => {
+    beforeAll(async () => { await loadDevelopedArcEvaluator(); });
     for (const [frame, M] of FRAMES) {
         for (const kind of BEZIER_KINDS) {
             it(`${kind} path (${frame})`, () => {
@@ -459,22 +461,20 @@ describe('sweepProfileAlongPath follows a cubic Bézier path edge, not its chord
                 for (let i = 0; i < 4; i++) f.mesh.makeFaceEdge(q[i], q[(i + 1) % 4]);
                 const profile = [...f.mesh.faces.values()][0];
                 expect(profile).toBeTruthy();
-                if (kind.endsWith('general')) {
-                    // A general-degree Bézier is not followed: refused, mesh untouched.
-                    const before = JSON.stringify(f.mesh.toJSON());
-                    expect(() => sweepProfileAlongPath(f.mesh, profile, [f.he], { frameMode: 'rotation-minimizing' }))
-                        .toThrow(new RegExp(`'${kind}' path edge is not supported`));
-                    expect(JSON.stringify(f.mesh.toJSON())).toBe(before);
-                    return;
-                }
                 const [start, middle, end] = sampleHalfEdgeUniform(f.he, 3);
                 // The curve's middle is well off its chord, so a sweep along the chord misses it.
                 expect(middle.distanceTo(start.clone().add(end).multiplyScalar(0.5))).toBeGreaterThan(0.5);
                 // No frame asked for: a fixed-up frame does not follow a path
-                // off the ground plane, so the sweep carries a rotation-minimizing one.
+                // off the ground plane, so the sweep carries a rotation-minimizing
+                // one; the arch is flat, so each corner's edge is its offset.
                 sweepProfileAlongPath(f.mesh, profile, [f.he]);
                 expect(validateMesh(f.mesh)).toEqual([]);
-                const nearest = Math.min(...[...f.mesh.vertices.values()].map((v) => v.position.distanceTo(middle)));
+                // The swept edges pass beside the curve's middle.
+                let nearest = Infinity;
+                for (const h of f.mesh.halfEdges.values()) {
+                    if (h === f.he || h === f.he.twin) continue;
+                    for (const p of sampleHalfEdgeUniform(h, 65, f.mesh)) nearest = Math.min(nearest, p.distanceTo(middle));
+                }
                 expect(nearest).toBeLessThan(0.35);
             });
         }

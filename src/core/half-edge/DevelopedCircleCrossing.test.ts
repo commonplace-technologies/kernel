@@ -299,15 +299,19 @@ describe('ADR-026 4c-X — what is still refused', () => {
         expect(JSON.stringify(w.mesh.toJSON())).toBe(before);
     });
 
-    it('a circle that only touches another is refused (crosses-edge), the mesh untouched', () => {
+    it('a circle that only touches another is imprinted through the touch (full coverage in CircleTouch.test.ts)', () => {
         const w = crossWall('cylinder', CROSS_FRAMES[0]);
         imprintDevelopedCircle(w.mesh, w.wall, [0.3, 0.5], 1);
-        const before = JSON.stringify(w.mesh.toJSON());
+        const before = computeEulerPoincareCounts(w.mesh);
         // Centers 2 apart along the wall (R = 5), radii 1: they touch.
         const c: [number, number] = [0.3 + 2 / (2 * Math.PI * 5), 0.5];
-        expect(checkCircleOnWall(w.mesh, w.wall, c, 1)?.reason).toBe('crosses-edge');
-        expect(() => imprintCircleOnWall(w.mesh, w.wall, c, 1)).toThrow(/only touches/);
-        expect(JSON.stringify(w.mesh.toJSON())).toBe(before);
+        expect(checkCircleOnWall(w.mesh, w.wall, c, 1)).toBeNull();
+        const res = imprintCircleOnWall(w.mesh, w.wall, c, 1);
+        expect(validateMesh(w.mesh, '+1', { expectClosed: true, ...STRICT })).toEqual([]);
+        const after = computeEulerPoincareCounts(w.mesh);
+        // (The first ring's own corner is the touch: it is not split.)
+        expect([after.V - before.V, after.E - before.E, after.F - before.F, after.H - before.H]).toEqual([1, 2, 1, 0]);
+        expect(res.inside).toHaveLength(1);
     });
 
     it('a circle across the foot of a raised circle is refused (crosses-edge), the mesh untouched', () => {

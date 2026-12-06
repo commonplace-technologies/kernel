@@ -7,14 +7,14 @@
  */
 import { Vector3 } from 'three';
 import type { EdgeCurve } from './EdgeCurve';
-import { isArc } from './EdgeCurve';
+import { isArc, isIntrinsicCircleTrim, type IntrinsicCircleTrim } from './EdgeCurve';
 import { pointOnArc, arcTangentAt } from '../math/ArcMath';
 import { getPlanarityRel } from './useExactTopology';
 import { scaleFor, planarityBand } from '../math/ScaleRelativeTolerance';
-import { sampleHalfEdgeUniform, selfLoopArcForward } from './EdgeTessellation';
+import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform, selfLoopArcForward } from './EdgeTessellation';
 import { curveTangentLeaving, bentTowardCenter, chartStepLeaving, isFreeformCurve } from './CurvedEdgeGeometry';
 import { lineFanNormal } from './DegeneracyErrors';
-import { UNIT_ZERO } from '../math/tolerances/basis';
+import { ANGULAR_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 
 /**
@@ -49,7 +49,39 @@ export function outgoingEdgeDirection(mesh: HalfEdgeMesh, v: Vertex, edge: HalfE
         const tan = selfLoopArcForward(edge) ? arcTangentAt(c, 0) : arcTangentAt(c, 1).negate();
         if (tan.lengthSq() > UNIT_ZERO) return bentTowardCenter(tan, c, v.position);
     }
+    // An intrinsic circle on a wall (a developed arc, a geodesic circle,
+    // whole or a piece): the secant over a short fixed LENGTH along the
+    // half, so two circles leaving `v` along one tangent (a touch) are
+    // told apart by how they bend, the tighter one turning more (as
+    // `bentTowardCenter` does for an arc), and a whole ring's two halves
+    // by its sense.
+    if (c.type === 'surface-trim' && isIntrinsicCircleTrim(c) && edge.twin?.vertex === v) {
+        const tan = intrinsicCircleLeaving(edge, v.position);
+        if (tan) return tan;
+    }
     return curveDirectionLeaving(mesh, v.position, edge.vertex.position, edge.curve);
+}
+
+/**
+ * The secant leaving `from` along the intrinsic-circle half `he` over the
+ * length {@link ANGULAR_RESOLUTION} × 100 of the position's magnitude
+ * (≥ 1): its turn off the tangent is `κ·s/2`, so darts leaving along one
+ * tangent order by curvature. `null` when the half cannot be sampled.
+ */
+function intrinsicCircleLeaving(he: HalfEdge, from: Vector3): Vector3 | null {
+    const c = he.curve as IntrinsicCircleTrim;
+    const len = Math.abs(c.uvCurve.radius * c.uvCurve.sweepAngle);
+    if (!(len > 0)) return null;
+    const s = 100 * ANGULAR_RESOLUTION * Math.max(1, Math.abs(from.x), Math.abs(from.y), Math.abs(from.z));
+    const t = Math.min(0.25, s / len);
+    let pts: Vector3[];
+    try {
+        pts = sampleHalfEdgeAtParameters(he, [0, t]);
+    } catch {
+        return null;
+    }
+    const d = pts[1].sub(from);
+    return d.lengthSq() > UNIT_ZERO * s * s ? d : null;
 }
 
 /**

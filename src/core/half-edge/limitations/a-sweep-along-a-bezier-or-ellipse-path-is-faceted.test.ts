@@ -1,17 +1,18 @@
-// Regression for docs/limitations/live/a-sweep-along-a-bezier-or-ellipse-path-is-faceted.md
+// Regression for docs/limitations/retired/a-sweep-along-a-bezier-or-ellipse-path-is-faceted.md
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { setEdgeCurve } from '../RadialRingCore';
 import { sweepProfileAlongPath } from '../Sweep';
+import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
 
 // ─────────────────────────────────────────────────────────────────────
 // The exactness work left a Bézier or ellipse path to the faceted
-// sweep: a square along a quarter ellipse is 4 × N one-quad strips. A
-// translation sweep is exact since 2026-11-28;
-// a frame that turns the profile along the curve still follows its
-// chords. Closes with plan §5's decision for a rotating frame.
+// sweep. A translation sweep is exact since 2026-11-28, and since
+// 2026-12-06 a frame that turns the profile along a flat curve is too
+// (`SweepPlanarCurve.ts`: each corner's edge the curve's offset in its
+// plane). An explicit station count still asks for the chords.
 // ─────────────────────────────────────────────────────────────────────
 describe('regression: a sweep along a Bézier or ellipse path is faceted', () => {
     /** A quarter ellipse (semi-axes 5 and 3) from (5, 0, 0) to (0, 3, 0), walked in that order. */
@@ -37,7 +38,7 @@ describe('regression: a sweep along a Bézier or ellipse path is faceted', () =>
 
     const curvedEdges = (mesh: HalfEdgeMesh) => [...mesh.halfEdges.values()].filter((h) => h.curve.type !== 'line').length;
 
-    it('today: a square along a quarter ellipse is one-quad strips with straight edges, closed and clean', () => {
+    it('an explicit station count: a square along a quarter ellipse is one-quad strips with straight edges, closed and clean', () => {
         const { mesh, face } = square(0.5);
         const res = sweepProfileAlongPath(mesh, face, [quarterEllipse()], { segments: 16, frameMode: 'rotation-minimizing' });
         expect(res.sideFaces.length).toBe(4 * 16);
@@ -65,7 +66,8 @@ describe('regression: a sweep along a Bézier or ellipse path is faceted', () =>
         }
     });
 
-    it.fails('SHOULD carry the ellipse along the sweep\'s long edges', () => {
+    it('carry the ellipse along the sweep\'s long edges (CLOSED 2026-12-06: each an offset of the ellipse)', async () => {
+        await loadDevelopedArcEvaluator();
         const { mesh, face } = square(0.5);
         sweepProfileAlongPath(mesh, face, [quarterEllipse()], { frameMode: 'rotation-minimizing' });
         expect(curvedEdges(mesh)).toBeGreaterThan(0);

@@ -20,7 +20,7 @@ import { Ray, Vector3 } from 'three';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { computeEulerPoincareCounts, validateMesh } from './MeshValidator';
 import { loadHostPatchImpl } from './HostPatchCore';
-import { DevelopedTrimRejection, loadDevelopedArcEvaluator } from './DevelopedArcCore';
+import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { checkCircleOnWall, imprintCircleOnWall } from './DevelopedCircleCrossing';
 import { imprintDevelopedCircle } from './DevelopedCircleImprint';
 import { RAIL_ACCESS } from './DevelopedArcTrim';
@@ -267,7 +267,7 @@ describe('ADR-026 4c-X on a wall that does not unroll — the seam, the corner, 
             expect(Math.abs(piece - want) / want).toBeLessThan(1e-4);
         });
 
-        it(`a circle that only touches a window's jamb is refused, typed, the mesh untouched; a hair larger crosses (${f.name})`, () => {
+        it(`a circle that only touches a window's jamb is imprinted through the touch (${f.name})`, () => {
             const w = hyparSheet(f);
             addWindowOnWall(w, WIN);
             const c: [number, number] = [WIN.u1 + 0.05, 0.5];
@@ -280,16 +280,11 @@ describe('ADR-026 4c-X on a wall that does not unroll — the seam, the corner, 
                 if (d(m1) <= d(m2)) hi = m2; else lo = m1;
             }
             const touch = d(0.5 * (lo + hi));
-            const json = JSON.stringify(w.mesh.toJSON());
-            let err: unknown = null;
-            try { imprintCircleOnWall(w.mesh, w.host, c, touch); } catch (e) { err = e; }
-            expect(err).toBeInstanceOf(DevelopedTrimRejection);
-            expect((err as DevelopedTrimRejection).reason).toBe('crosses-edge');
-            expect((err as DevelopedTrimRejection).message).toMatch(/only touches/);
-            expect(JSON.stringify(w.mesh.toJSON())).toBe(json);
-            expect(checkCircleOnWall(w.mesh, w.host, c, touch)?.reason).toBe('crosses-edge');
-            expect(checkCircleOnWall(w.mesh, w.host, c, touch * 1.01)).toBeNull();
-            imprintCircleOnWall(w.mesh, w.host, c, touch * 1.01);
+            expect(checkCircleOnWall(w.mesh, w.host, c, touch)).toBeNull();
+            const before = computeEulerPoincareCounts(w.mesh);
+            const res = imprintCircleOnWall(w.mesh, w.host, c, touch);
+            expect(counts(w.mesh, before)).toEqual([2, 3, 1, 0]);
+            expect(res.inside).toHaveLength(1);
             expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
         });
     }

@@ -72,7 +72,18 @@ describe('regression: ADR-026 4c-X — a circle across an edge or off the wall i
         expect([after.V - before.V, after.E - before.E, after.F - before.F, after.H - before.H]).toEqual([6, 10, 4, 0]);
     });
 
-    it('STILL REFUSED (typed, mesh untouched): wider than a column it stays on all the way round, a touch, the foot of a raised circle', async () => {
+    it('NARROWED: a circle that only touches another is imprinted through the touch (a disc of its own)', async () => {
+        await loadDevelopedArcEvaluator();
+        const b = cylinderWall('monogon cylinder', 5, 8);
+        imprintDevelopedCircle(b.mesh, b.host, [0.3, 0.5], 1);
+        const before = computeEulerPoincareCounts(b.mesh);
+        imprintCircleOnWall(b.mesh, b.host, [0.3 + 2 / (2 * Math.PI * 5), 0.5], 1);
+        expect(validateMesh(b.mesh, '+1', { expectClosed: true, checkLoopMembership: true, checkFaceLiveness: true })).toEqual([]);
+        const after = computeEulerPoincareCounts(b.mesh);
+        expect(after.F - before.F).toBe(1);
+    });
+
+    it('STILL REFUSED (typed, mesh untouched): wider than a column it stays on all the way round, the foot of a raised circle', async () => {
         await loadDevelopedArcEvaluator();
         const reasonOf = (f: () => unknown): string => {
             try { f(); return 'ok'; } catch (e) { return (e as { reason?: string }).reason ?? String(e); }
@@ -81,11 +92,6 @@ describe('regression: ADR-026 4c-X — a circle across an edge or off the wall i
         const json = JSON.stringify(a.mesh.toJSON());
         expect(reasonOf(() => imprintCircleOnWall(a.mesh, a.host, [0.3, 0.5], 16))).toBe('wraps-band');
         expect(JSON.stringify(a.mesh.toJSON())).toBe(json);
-        const b = cylinderWall('monogon cylinder', 5, 8);
-        imprintDevelopedCircle(b.mesh, b.host, [0.3, 0.5], 1);
-        const jb = JSON.stringify(b.mesh.toJSON());
-        expect(reasonOf(() => imprintCircleOnWall(b.mesh, b.host, [0.3 + 2 / (2 * Math.PI * 5), 0.5], 1))).toBe('crosses-edge');
-        expect(JSON.stringify(b.mesh.toJSON())).toBe(jb);
         const c = cylinderWall('monogon cylinder', 5, 8);
         const { disc } = imprintDevelopedCircle(c.mesh, c.host, [0.3, 0.5], 1);
         c.mesh.extrudeFace(disc, 0.4);
