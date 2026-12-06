@@ -48,7 +48,7 @@ import { MAX_BOUNDARY_WALK_STEPS } from './FaceBounds';
 import { walkWallCandidates, wallCandidates, type WallCandidate } from './WallRayBroadPhase';
 import { insetBoundary } from './OutlineInset';
 import { developedArcImplOrNull } from './DevelopedArcCore';
-import { isIntrinsicDiscFace } from './HostPatchCore';
+import { isIntrinsicDiscFace, isTrimRailWall } from './HostPatchCore';
 import { collectVertexRing } from './VertexRing';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from './RadialRingCore';
 import { patchPushLimit, pushablePatchFrame, raiseRefusal } from './PatchPush';
@@ -760,6 +760,9 @@ export function planOffset(
             // A bump's cap raised again: `extrudeFace` stacks a new wall.
             : { kind: 'grow', distance };
     }
+
+    // The side wall of a raised or recessed circle, or a piece of one (it used to fail in the extrude).
+    if (isTrimRailWall(face)) return { kind: 'reject', code: 'patch-unsupported', reason: 'The side of a raised or recessed circle cannot be offset on its own. Offset its top instead.' };
 
     // 1b′ — ADR-028 R4 slice 6: a patch that is no sphere or torus piece (a
     // swept Bézier). Pushed on its own its neighbors would

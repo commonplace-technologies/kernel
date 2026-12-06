@@ -109,6 +109,7 @@ import { TINY } from '../math/tolerances/basis';
 import { renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { ringSelfCrossings, rulingCrossings } from './WrappingRingCrossings';
+import { isTrimRailWall } from './HostPatchCore';
 
 /**
  * What {@link imprintCircleOnWall} built.
@@ -707,8 +708,10 @@ function meetings(
                     }
                     if (r.crossings.length > 0) {
                         const across = [h.face, h.twin.face].filter((x): x is Face => !!x && !onWall.has(x));
-                        if (across.length > 0 && !outline.has(h) && !outline.has(h.twin)) {
-                            return { kind: 'refused', refusal: new DevelopedTrimRejection('crosses-edge', 'The circle crosses the foot of a raised or recessed shape on the wall, which cannot be cut yet. Draw it clear of that shape.') };
+                        // (The side wall of a raised or recessed circle is cut along its
+                        // rulings where its foot is crossed, `BumpWallCut.ts`.)
+                        if (across.some((x) => !isTrimRailWall(x)) && !outline.has(h) && !outline.has(h.twin)) {
+                            return { kind: 'refused', refusal: new DevelopedTrimRejection('crosses-edge', 'The circle crosses the foot of a shape standing on the wall, which cannot be cut yet. Draw it clear of that shape.') };
                         }
                         any = true;
                     }

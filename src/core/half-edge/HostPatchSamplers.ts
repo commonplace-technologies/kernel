@@ -9,13 +9,12 @@
 import { Vector3 } from 'three';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { crossingAtU, signedArea, type UvPoint, type UvTriangle } from '../math/RuledStripTrim';
-import { snapPointToGrid, splitAtCellLines, triangulateTrimmedStrip } from '../math/RuledStripColumnTrim';
+import { snapPointToCells, snapPointToGrid, splitAtCellLines, triangulateTrimmedStrip } from '../math/RuledStripColumnTrim';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { BooleanTessellationRejection } from './TessellationRejection';
 import { OWN_PLANES, SampledFaceBuilder, type SampledFace } from './SampledFace';
 import type { RimSampler } from './RimSampler';
-import { addUnlessSliver, frameRing, hasStripRails, isClosedBand, liftFrame, routesToStrip, type Orientation, type TrimFrame } from './RimSamplerFrames';
-import { cellRingPoint } from './RimSamplerSplits';
+import { addUnlessSliver, frameRing, hasStripRails, meetsMoreThanItsRim, isClosedBand, liftFrame, routesToStrip, type Orientation, type TrimFrame } from './RimSamplerFrames';
 import { seamBittenDomain, seamBites } from '../math/SeamBite';
 
 
@@ -319,9 +318,16 @@ export function sampleBumpWallFace(
     // snap onto a grid line, so the wall's column crossings
     // are bitwise the ones both of them make.
     const vGrid = frame.vGrid;
-    const ring = vGrid
-        ? rim.uv.map(([u, v]) => cellRingPoint(frame, u, v))
-        : rim.uv.map(([u, v]) => snapPointToGrid([frame.toDomain(u), v], frame.uGrid));
+    // Its corners where another edge meets them (a ruling it was cut
+    // along, `BumpWallCut.ts`) are where the faces across put them
+    // ({@link frameRing}).
+    const uv = rim.uv.map(([u, v]): UvPoint => [frame.toDomain(u), v]);
+    const ends = [[0, railA.twin?.vertex], [uv.length - 1, railA.vertex]] as const;
+    for (const [i, c] of ends) if (c && meetsMoreThanItsRim(c)) uv[i] = frame.pinCorner(c, uv[i]);
+    const clamp = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+    const snap = (p: UvPoint): UvPoint => (vGrid ? snapPointToCells([clamp(p[0]), clamp(p[1])], frame.uGrid, vGrid) : snapPointToGrid(p, frame.uGrid));
+    const ring = uv.map(snap);
+    for (const [i, c] of ends) if (c && meetsMoreThanItsRim(c)) frame.pin(ring[i]);
     const dense: UvPoint[] = [ring[0]];
     const last = frame.uGrid.length - 1;
     for (let i = 0; i + 1 < ring.length; i++) {
@@ -346,6 +352,14 @@ export function sampleBumpWallFace(
     const top = liftFrame(face, frame, trimB.offset ?? 0);
     const a = dense.map((uv) => bottom.surfaceAt(uv));
     const b = dense.map((uv) => top.surfaceAt(uv));
+    // The top rim's corners likewise, where the cap puts them.
+    const tops = [[0, railB.vertex], [dense.length - 1, railB.twin?.vertex]] as const;
+    for (const [i, c] of tops) {
+        if (!c || !meetsMoreThanItsRim(c)) continue;
+        const at = snap(frame.pinCorner(c, uv[i === 0 ? 0 : uv.length - 1]));
+        frame.pin(at);
+        b[i] = top.surfaceAt(at);
+    }
     return stripBetween(a, b);
 }
 

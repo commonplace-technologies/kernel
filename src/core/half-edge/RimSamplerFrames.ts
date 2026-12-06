@@ -310,6 +310,10 @@ export interface TrimFrame {
     readonly vGrid: readonly number[] | null;
     /** Keep `uv` on the surface in {@link surfaceAt}: a rim corner, a mesh vertex. */
     pin(uv: UvPoint): void;
+    /** Pin mesh vertex `v` at `uv` the first time, and return the `(u', v)`
+     * it was first pinned at: every ring meeting `v` puts it at one point,
+     * whichever of its edges' samples it was read from. */
+    pinCorner(v: Vertex, uv: UvPoint): UvPoint;
 }
 
 /**
@@ -432,7 +436,15 @@ export function buildTrimFrame(
     const maxResidual = estimateFaceDiameter(face) * HOLE_OUTLINE_RESIDUAL_REL;
     const taper = columnTaperOf(N - 1, (i, top) => (top ? bSamples[i] : aSamples[i]));
     const vGrid = sampler.rowsOf(face);
-    return { host: face, N, seamShift, orientation, uGrid, maxResidual, toDomain, toFace, surfaceAt, taper, vGrid, pin: (uv) => { if (onChords) pinned.add(`${uv[0]}|${uv[1]}`); } };
+    const pin = (uv: UvPoint): void => { if (onChords) pinned.add(`${uv[0]}|${uv[1]}`); };
+    const corners = new Map<Vertex, UvPoint>();
+    const pinCorner = (v: Vertex, uv: UvPoint): UvPoint => {
+        const at = corners.get(v) ?? uv;
+        corners.set(v, at);
+        pin(at);
+        return at;
+    };
+    return { host: face, N, seamShift, orientation, uGrid, maxResidual, toDomain, toFace, surfaceAt, taper, vGrid, pin, pinCorner };
 }
 
 /**
@@ -492,8 +504,8 @@ export function frameRing(
         for (let j = start; j < rim.uv.length; j++) {
             const [u, v] = rim.uv[j];
             const p: UvPoint = [frame.toDomain(u), v];
-            if ((j === 0 && meetsMoreThanItsRim(he.twin?.vertex)) || (j === rim.uv.length - 1 && meetsMoreThanItsRim(he.vertex))) frame.pin(p);
-            ring.push(p);
+            const corner = j === 0 ? he.twin?.vertex : j === rim.uv.length - 1 ? he.vertex : undefined;
+            ring.push(corner && meetsMoreThanItsRim(corner) ? frame.pinCorner(corner, p) : p);
         }
     }
     if (ring.length < 3) {
