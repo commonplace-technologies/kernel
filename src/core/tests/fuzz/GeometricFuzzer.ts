@@ -99,6 +99,8 @@ export interface FuzzFailure {
     errors: string[];
     /** Mesh state immediately before the failing op. JSON for replay. */
     meshBeforeJSON: unknown;
+    /** The thrown error's stack when `kind === 'apply-threw'` (the hunt buckets by its top kernel frame). */
+    stack?: string;
 }
 
 /** @internal */
@@ -172,6 +174,7 @@ export function runSequence(
                     args: item.args,
                     errors: [err instanceof Error ? err.message : String(err)],
                     meshBeforeJSON: beforeJSON,
+                    stack: err instanceof Error ? err.stack : undefined,
                 },
             };
         }

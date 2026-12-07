@@ -14,6 +14,8 @@
     "corpus": "node scripts/corpus/run.mjs",
     "corpus:fetch": "node scripts/corpus/fetch.mjs",
     "fuzz:soak": "FUZZ_NUM_RUNS=2000 FUZZ_PRINT_TELEMETRY=1 vitest run src/core/tests/fuzz/fuzz.test.ts",
+    "fuzz:hunt": "mkdir -p hunt-out && FUZZ_HUNT_OUT=${FUZZ_HUNT_OUT:-hunt-out/shard-0.json} vitest run src/core/tests/fuzz/hunt/hunt.test.ts && node scripts/fuzz-hunt/triage.mjs --in hunt-out --out hunt-out/triage",
+    "fuzz:hunt:selftest": "rm -rf hunt-out/selftest && mkdir -p hunt-out/selftest && FUZZ_HUNT_SELFTEST=1 FUZZ_HUNT_TARGETS=selftest FUZZ_HUNT_MINUTES=0.2 FUZZ_HUNT_OUT=hunt-out/selftest/shard-0.json vitest run src/core/tests/fuzz/hunt/hunt.test.ts && node scripts/fuzz-hunt/triage.mjs --in hunt-out/selftest --out hunt-out/selftest-triage",
     "build:kernel": "node scripts/build-kernel-package.mjs",
     "test:kernel-package": "node scripts/kernel-package-smoke.mjs && node scripts/kernel-mcp-smoke.mjs",
     "mcp": "tsx --tsconfig tsconfig.app.json src/kernel-mcp/bin.ts",
