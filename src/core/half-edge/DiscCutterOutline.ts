@@ -118,3 +118,45 @@ export function smoothClosedOutline(at: (ts: readonly number[]) => Vector3[], ra
     }
     return null;
 }
+
+/**
+ * The outline of a closed run of open stretches (a piece of a circle's
+ * boundary: corners where the stretches meet), `stretches[i].at(t)`,
+ * `t ∈ [0, 1]`, from corner `i` to corner `i + 1`, cut into
+ * `stretches[i].segments` curves; within `OUTLINE_REL · radius` of it, or
+ * `null` when no degree tried is. The corners are the stretches' exact
+ * ends, so the cutter's seams run through them.
+ * @internal
+ */
+export function smoothPiecewiseOutline(
+    stretches: ReadonlyArray<{ at: (ts: readonly number[]) => Vector3[]; segments: number }>,
+    radius: number,
+): SmoothOutline | null {
+    const tol = OUTLINE_REL * radius;
+    const runs: Array<{ pts: Vector3[]; mids: Vector3[] }> = [];
+    for (const s of stretches) {
+        for (let k = 0; k < s.segments; k++) {
+            const ts = Array.from({ length: FIT_SAMPLES + 1 }, (_, i) => (k + i / FIT_SAMPLES) / s.segments);
+            runs.push({ pts: s.at(ts), mids: s.at(ts.slice(0, -1).map((t) => t + 0.5 / (FIT_SAMPLES * s.segments))) });
+        }
+    }
+    // Each run ends where the next begins: two stretches meet at a corner
+    // only to their own solves' rounding, and the cutter's corner is one point.
+    runs.forEach((run, k) => { run.pts[run.pts.length - 1] = runs[(k + 1) % runs.length].pts[0]; });
+    for (const n of DEGREES) {
+        const binom = binomials(n);
+        const curves: BezierGeneralJSON[] = [];
+        let error = 0;
+        for (const run of runs) {
+            const controls = fitSegment(run.pts, n);
+            if (!controls) { error = Infinity; break; }
+            curves.push({ type: 'bezier-general', controls: controls.map((p) => [p.x, p.y, p.z]) });
+            for (let i = 0; i < FIT_SAMPLES; i++) {
+                error = Math.max(error, evalBezier(controls, (i + 0.5) / FIT_SAMPLES, binom).distanceTo(run.mids[i]));
+            }
+            if (error > tol) break;
+        }
+        if (error <= tol) return { corners: runs.map((r) => r.pts[0].clone()), curves, error };
+    }
+    return null;
+}

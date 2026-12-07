@@ -1,0 +1,138 @@
+# The nightly fuzz hunt: many seeds on many hosted shards, every failure
+# kept and sorted into root-cause buckets, one GitHub issue per bucket
+# (src/core/tests/fuzz/hunt/README.md).
+#
+# This is NOT the gate. The gate is fuzz-nightly.yml (one seed, stops at
+# the first failure, files the `fuzz-soak` issue), and its run of green
+# nights is the launch count. A hunt find goes on a `fuzz-hunt` issue and
+# never touches the gate or its count. The hunt job is green when the
+# hunt ran, whatever it found: a find is a queue item, not a broken build.
+#
+# Runners: GitHub-hosted (free for this public repository). It runs at
+# 06:00 UTC so it is done well before the gate's 12:00 UTC run.
+name: Fuzz hunt (nightly, not the gate)
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: Number of parallel shards
+        default: '20'
+      minutes:
+        description: Hunting minutes per shard (80% hunting, 20% shrinking)
+        default: '110'
+      targets:
+        description: Comma-separated target names (empty = all)
+        default: ''
+      file_issues:
+        description: Open and update fuzz-hunt issues
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-hunt
+  cancel-in-progress: false
+
+env:
+  SHARDS: ${{ inputs.shards || '20' }}
+  MINUTES: ${{ inputs.minutes || '110' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      step_timeout: ${{ steps.plan.outputs.step_timeout }}
+      job_timeout: ${{ steps.plan.outputs.job_timeout }}
+    steps:
+      # Expressions cannot add, so the timeouts are worked out here: the
+      # hunt step gets its minutes plus 15, the job 15 more for install and
+      # upload, within the 6-hour cap of a hosted job.
+      - id: plan
+        run: |
+          echo "shards=$(node -e "console.log(JSON.stringify([...Array(Number(process.env.SHARDS)).keys()]))")" >> "$GITHUB_OUTPUT"
+          echo "step_timeout=$(( MINUTES + 15 ))" >> "$GITHUB_OUTPUT"
+          echo "job_timeout=$(( MINUTES + 30 > 360 ? 360 : MINUTES + 30 ))" >> "$GITHUB_OUTPUT"
+
+  hunt:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.job_timeout) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Hunt
+        # A case that never returns is cut off here; the shard's output and
+        # the case it was running (`.inflight.json`) still upload below.
+        timeout-minutes: ${{ fromJSON(needs.plan.outputs.step_timeout) }}
+        continue-on-error: true
+        env:
+          FUZZ_HUNT_OUT: hunt-out/shard-${{ matrix.shard }}.json
+          FUZZ_HUNT_SEED: ${{ github.run_number }}
+          FUZZ_HUNT_SHARD: ${{ matrix.shard }}
+          FUZZ_HUNT_SHARDS: ${{ env.SHARDS }}
+          FUZZ_HUNT_MINUTES: ${{ env.MINUTES }}
+          FUZZ_HUNT_TARGETS: ${{ inputs.targets }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          mkdir -p hunt-out
+          # The generators' version, so new buckets per CPU-hour compare like with like.
+          export FUZZ_HUNT_GENERATOR="$(git rev-parse --short HEAD:src/core/tests/fuzz)"
+          npx vitest run src/core/tests/fuzz/hunt/hunt.test.ts 2>&1 | tail -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hunt-shard-${{ matrix.shard }}
+          path: hunt-out/
+          retention-days: 14
+          if-no-files-found: warn
+
+  triage:
+    needs: [plan, hunt]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hunt-shard-*
+          path: shards
+      - name: Triage, and keep one issue per bucket
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          FILE_ISSUES: ${{ github.event_name == 'schedule' || inputs.file_issues }}
+        run: |
+          flags=""
+          [ "$FILE_ISSUES" = "true" ] && flags="--issues"
+          node scripts/fuzz-hunt/triage.mjs --in shards --out triage --run-url "$RUN_URL" $flags
+          cat triage/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hunt-triage
+          path: triage/
+          retention-days: 30
+          if-no-files-found: warn

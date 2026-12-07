@@ -5,35 +5,14 @@
  * every check of `VerbFuzzer.ts`. A case is plain JSON: `{ steps }`, and a
  * straddling case also says what it straddles.
  *
- * The types here are the hunt contract's shape, stated again so this file
- * stands on its own; the hunt's target list registers the targets.
+ * The hunt's target list (`../hunt/targets.ts`) registers the targets.
  * @internal
  */
-import type * as fc from 'fast-check';
+import type { HuntFailure, HuntTarget } from '../hunt/HuntTarget';
 import { setMeshPostconditionGate, setMeshPostconditionRefusalHandler } from '../../../commands/MeshPostconditionGate';
 import { arbRevolvePushSequence, arbVerbSequence } from './arbVerbSequence';
 import { arbStraddleCase, type StraddleCase } from './straddle';
 import { runVerbSequence, type VerbFailure, type VerbFailureKind, type VerbStep } from './VerbFuzzer';
-
-/** A hunt finding (`HuntFailure`). */
-interface VerbHuntFailure {
-    kind: string;
-    step: number;
-    op: string;
-    errors: string[];
-    code?: string;
-    rule?: string;
-    stack?: string;
-    severity: 'wrong-result' | 'invalid' | 'crash' | 'refusal';
-}
-
-/** A hunt target (`HuntTarget`). */
-interface VerbHuntTarget<Case> {
-    name: string;
-    setup?(): Promise<void>;
-    arbitrary(): fc.Arbitrary<Case>;
-    run(c: Case): Promise<VerbHuntFailure | null>;
-}
 
 /**
  * A verb case: steps run on a fresh document.
@@ -41,7 +20,7 @@ interface VerbHuntTarget<Case> {
  */
 export interface VerbCase { steps: VerbStep[] }
 
-const SEVERITY: Record<VerbFailureKind, VerbHuntFailure['severity']> = {
+const SEVERITY: Record<VerbFailureKind, HuntFailure['severity']> = {
     'threw': 'crash',
     'postcondition-refused': 'invalid',
     'invalid': 'invalid',
@@ -60,8 +39,8 @@ const SEVERITY: Record<VerbFailureKind, VerbHuntFailure['severity']> = {
  * validator rule a problem names, and the stack of a throw.
  * @internal
  */
-export function huntFailureOfVerb(f: VerbFailure): VerbHuntFailure {
-    const out: VerbHuntFailure = { kind: f.kind, step: f.index, op: f.step.op, errors: f.messages, severity: SEVERITY[f.kind] };
+export function huntFailureOfVerb(f: VerbFailure): HuntFailure {
+    const out: HuntFailure = { kind: f.kind, step: f.index, op: f.step.op, errors: f.messages, severity: SEVERITY[f.kind] };
     if (f.kind === 'suspect-refusal') out.code = `${f.step.op}/${f.messages[0]?.split(':')[0] ?? ''}`;
     if (f.kind === 'postcondition-refused') out.code = `${f.step.op}/postcondition-refused`;
     if (f.kind === 'invalid' || f.kind === 'postcondition-refused') {
@@ -80,7 +59,7 @@ async function setup(): Promise<void> {
     setMeshPostconditionRefusalHandler(() => {});
 }
 
-async function runSteps(steps: readonly VerbStep[]): Promise<VerbHuntFailure | null> {
+async function runSteps(steps: readonly VerbStep[]): Promise<HuntFailure | null> {
     const { failure } = await runVerbSequence(steps, { undoRedo: true });
     return failure ? huntFailureOfVerb(failure) : null;
 }
@@ -92,17 +71,17 @@ export const VERB_HUNT_TARGETS = [
         setup,
         arbitrary: () => arbVerbSequence(10).map((steps) => ({ steps })),
         run: (c) => runSteps(c.steps),
-    } satisfies VerbHuntTarget<VerbCase>,
+    } satisfies HuntTarget<VerbCase>,
     {
         name: 'verbs/revolve-push',
         setup,
         arbitrary: () => arbRevolvePushSequence().map((steps) => ({ steps })),
         run: (c) => runSteps(c.steps),
-    } satisfies VerbHuntTarget<VerbCase>,
+    } satisfies HuntTarget<VerbCase>,
     {
         name: 'verbs/straddle',
         setup,
         arbitrary: () => arbStraddleCase(),
         run: (c) => runSteps(c.steps),
-    } satisfies VerbHuntTarget<StraddleCase>,
+    } satisfies HuntTarget<StraddleCase>,
 ];

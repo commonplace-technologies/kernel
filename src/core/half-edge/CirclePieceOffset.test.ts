@@ -173,11 +173,11 @@ describe('ADR-026 4c-X — the Offset command on a piece of a split circle', () 
 });
 
 describe('ADR-026 4c-X — what Offset still refuses on a piece of a split circle, typed', () => {
-    it('a push into the wall\'s far side (a piece is not drilled), and the top pushed through its base', () => {
+    it('a push into the wall\'s far side drills (`CirclePieceDrill.test.ts`); the top pushed through its base is refused', () => {
         const w = crossWall('cylinder', CROSS_FRAMES[0]);
         imprintDevelopedCircle(w.mesh, w.wall, C1, 1);
         const res = imprintCircleOnWall(w.mesh, w.wall, C2, 1);
-        expect(planOffset(w.mesh, res.inside[0], -12)).toMatchObject({ kind: 'reject' });
+        expect(planOffset(w.mesh, res.inside[0], -12)).toMatchObject({ kind: 'disc-through-cut' });
         const out: { topFace?: Face } = {};
         w.mesh.extrudeFace(res.inside[0], 0.4, out);
         expect(planOffset(w.mesh, out.topFace!, -0.5)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });

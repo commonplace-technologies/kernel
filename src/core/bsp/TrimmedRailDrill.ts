@@ -31,6 +31,8 @@ import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
+import { circlePieceOf } from '../half-edge/CirclePieceBump';
+import { throughCutCirclePiece } from '../half-edge/CirclePieceDrill';
 export { tightenFaceEdges } from '../half-edge/ToleranceTighten';
 
 /**
@@ -110,8 +112,8 @@ function carveByBoolean(mesh: HalfEdgeMesh, corners: ReadonlyArray<Vector3>, dep
 }
 
 /**
- * Drill `disc` (a developed disc on a curved wall, or a recessed one's
- * cap) straight through the wall it lies on.
+ * Drill `disc` (a developed disc on a curved wall, a recessed one's cap,
+ * or a piece of a split circle) straight through the wall it lies on.
  *
  * @throws {DevelopedTrimRejection} as `throughCutDevelopedDisc` does; the
  *   document is untouched.
@@ -125,5 +127,7 @@ export function drillDiscOnTrimmedRail(mesh: HalfEdgeMesh, disc: Face): { carved
             'The curved-wall tools are still loading. Try again in a moment.',
         );
     }
+    // A piece of a split circle (a lens, a crescent) is drilled with the circles beside it drawn back.
+    if (circlePieceOf(disc, mesh)) return { carved: throughCutCirclePiece(mesh, disc, carveByBoolean).carved };
     return { carved: impl.throughCut.throughCut(mesh, disc, carveByBoolean).carved };
 }
