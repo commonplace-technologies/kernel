@@ -103,7 +103,8 @@ import { gridSurfaceEval, type GridSurfaceValue } from './GridSurface';
 import { trimAt, usableTrims } from '../half-edge/ParametricTrimEval';
 import type { ParametricTrimCurve } from '../half-edge/ParametricTrim';
 import { TOLERANCES } from './KernelTolerances';
-import { ellipseMajorRadius, isEllipseCollapsed } from './EllipseMath';
+import { ellipseBoundingBox, isEllipseCollapsed } from './EllipseMath';
+import { arcBoundingBox } from './ArcMath';
 import {
     CURVE_SURFACE_TANGENT_SIN, type Box3, type CurveEval, type QuadricOfRevolution, type SurfaceEval,
     arcCurve, arcParamOfAngle, bernsteinCurve, ellipseCurve, boxDiag, crossingSin, curvePlaneRoots,
@@ -727,16 +728,15 @@ function boundsOfNodes(surf: SurfaceEval): Box3 {
 
 function boundsOfLoops(face: Face): Box3 {
     const b: Box3 = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
-    const add = (p: Vector3, pad = 0) => {
-        b.lo[0] = Math.min(b.lo[0], p.x - pad); b.lo[1] = Math.min(b.lo[1], p.y - pad); b.lo[2] = Math.min(b.lo[2], p.z - pad);
-        b.hi[0] = Math.max(b.hi[0], p.x + pad); b.hi[1] = Math.max(b.hi[1], p.y + pad); b.hi[2] = Math.max(b.hi[2], p.z + pad);
+    const add = (p: Vector3) => {
+        for (let k = 0; k < 3; k++) { b.lo[k] = Math.min(b.lo[k], p.getComponent(k)); b.hi[k] = Math.max(b.hi[k], p.getComponent(k)); }
     };
     for (const start of face.outerLoop ? [face.outerLoop] : []) {
         for (const he of walkLoop(start) ?? []) {
             add(originOf(he));
             const c = he.curve;
-            if (c.type === 'arc') add(c.center, c.radius);
-            else if (c.type === 'ellipse') add(c.center, ellipseMajorRadius(c));
+            // The swept span, not the whole circle: a near-axis cut of a cylinder leaves an ellipse far longer than the part.
+            if (c.type === 'arc' || c.type === 'ellipse') for (const p of Object.values(c.type === 'arc' ? arcBoundingBox(c) : ellipseBoundingBox(c))) add(p);
             else if ('controls' in c) for (const p of c.controls as readonly Vector3[]) add(p);
             else if (c.type !== 'line') for (const p of edgePoints(he, 31)) add(p);
         }
