@@ -18,7 +18,7 @@
  *   four-sided panel, whose corner triangles are the bilinear patch's map
  *   there). That is the measure a flat pattern's strain map reports
  *   (`Arap.ts`: `σ₁ − 1` stretch, `1 − σ₂` compression), so the allowed
- *   strain means the same in both. Strain costs energy `½ Σ (σ − 1)²`, so
+ *   strain means the same in both. Strain costs energy `½ Σ |E|²` (Green strain, smooth), so
  *   the sheet stretches only where folding needs it, and `σ₁ − 1` and
  *   `1 − σ₂` never pass the allowed strain. A four-sided panel may also
  *   twist out of its plane, which strains it to second order and costs a
@@ -50,7 +50,7 @@ import { creaseTargetDegrees } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
 import { SparseNormalSolver } from './NormalSolve';
-import { anchorsOf, cross3, directionalMiss, directionalUse, dist, loopVertices, normalGradient, panelGrainAngles, patternOf, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, rowsOf, sideNormal, wrap, type FlexStrainLimits, type Pattern } from './FlexFoldParts';
+import { anchorsOf, cross3, directionalMiss, directionalUse, dist, loopVertices, normalGradient, panelGrainAngles, greenStrain, patternOf, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, rowsOf, sideNormal, wrap, type FlexStrainLimits, type Pattern } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 
@@ -336,13 +336,15 @@ export class FlexFoldSolver {
         this.role = new Uint8Array(nc);
         this.target = new Float64Array(nc);
 
-        // Residuals, energy side: rigid bars' penalties, strain (two per
-        // sample: its principal stretches), caps (two per sample: stretch,
+        // Residuals, energy side: rigid bars' penalties, strain (three per
+        // sample: its Green strain, smooth where its principal stretches
+        // are not), caps (two per sample: stretch,
         // squeeze), planes, creases.
         const nb = barA.length, np = planeNorm.length;
         const residualVerts: number[][] = [];
         for (let i = 0; i < nb; i++) residualVerts.push([barA[i], barB[i]]);
-        for (let i = 0; i < 4 * ns; i++) residualVerts.push([so[(i >> 1) % ns], sp[(i >> 1) % ns], sq[(i >> 1) % ns]]);
+        for (let i = 0; i < 3 * ns; i++) residualVerts.push([so[Math.floor(i / 3)], sp[Math.floor(i / 3)], sq[Math.floor(i / 3)]]);
+        for (let i = 0; i < 2 * ns; i++) residualVerts.push([so[i >> 1], sp[i >> 1], sq[i >> 1]]);
         for (let i = 0; i < np; i++) residualVerts.push([planes[i * 4], planes[i * 4 + 1], planes[i * 4 + 2], planes[i * 4 + 3]]);
         for (let i = 0; i < nc; i++) residualVerts.push([...this.creaseVerts.subarray(i * CS, i * CS + CS)]);
         const gnPattern = patternOf(residualVerts, this.varOf);
@@ -713,24 +715,25 @@ export class FlexFoldSolver {
             skip[i] = 0;
             put(i, HARD_WEIGHT, this.barStrain(i, g), 2);
         }
-        for (let i = 0; i < 2 * ns; i++) {
+        for (let i = 0; i < 3 * ns; i++) {
+            const s = Math.floor(i / 3);
             skip[nb + i] = 0;
-            put(nb + i, 1, this.principal(i >> 1, i & 1, g) - 1, 3);
+            put(nb + i, 1, greenStrain(this.x, this.sampO[s], this.sampP[s], this.sampQ[s], this.sampB, s * 4, i % 3, g), 3);
         }
-        for (let k = nb + 2 * ns; k < nb + 4 * ns; k++) {
-            const i = k - nb - 2 * ns;
+        for (let k = nb + 3 * ns; k < nb + 5 * ns; k++) {
+            const i = k - nb - 3 * ns;
             const over = this.capMiss(i, g);
             skip[k] = over > 0 ? 0 : 1;
             if (over > 0) put(k, HARD_WEIGHT, over, 3);
             else r[k] = 0;
         }
         for (let i = 0; i < np; i++) {
-            const k = nb + 4 * ns + i;
+            const k = nb + 5 * ns + i;
             skip[k] = 0;
             put(k, i < this.planeHard ? HARD_WEIGHT : TWIST_WEIGHT, this.planeValue(i, g), 4);
         }
         for (let c = 0; c < this.cur.length; c++) {
-            const k = nb + 4 * ns + np + c;
+            const k = nb + 5 * ns + np + c;
             const role = this.shutRole(c);
             const w = role === Role.Driven || role === Role.Shut ? HARD_WEIGHT : role === Role.Mark ? MARK_WEIGHT : role === Role.Pull ? PULL_WEIGHT : role === Role.Prefer && first ? PREFER_WEIGHT : 0;
             skip[k] = w > 0 ? 0 : 1;

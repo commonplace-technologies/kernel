@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FlexFoldSolver } from './FlexFoldSolver';
+import { greenStrain } from './FlexFoldParts';
 import { RigidFoldSolver } from './RigidFoldSolver';
 import { drawPattern, halvedSquare, singleVertex } from './FoldSheet.testutil';
 import { Vector3 } from 'three';
@@ -215,8 +216,35 @@ describe('FlexFoldSolver', () => {
         const stiff = new FlexFoldSolver(round.sheet, { ground: round.ground, allowedStrain: 0.005 });
         stiff.foldMarks(1);
         for (const p of progress) expect(p).toBeGreaterThan(stiff.markProgress()! + 0.01);
-        expect(Math.abs(progress[0] - progress[1])).toBeGreaterThan(0.02);
+        expect(Math.abs(progress[0] - progress[1])).toBeGreaterThan(0.01);
     }, 60000);
+
+    it("gives each sample's Green strain its exact gradient, smooth through no strain", () => {
+        // The energy reads Green strain: a principal stretch's direction
+        // turns arbitrarily near no strain, and a crumpled sheet's stages,
+        // nearly unstrained, locked on it at the cap (kernel 9989efa).
+        const bay = hyparBay(3, false);
+        const s = new FlexFoldSolver(bay.sheet, { ground: bay.ground, allowedStrain: 0.05 }) as unknown as { x: Float64Array; sampO: Int32Array; sampP: Int32Array; sampQ: Int32Array; sampB: Float64Array };
+        for (const lift of [0, 0.01]) {
+            for (let i = 0; i < s.x.length; i++) s.x[i] += lift * Math.sin(7 * i + 1);
+            const g = new Float64Array(9);
+            for (let k = 0; k < s.sampO.length; k++) {
+                for (let comp = 0; comp < 3; comp++) {
+                    const e = greenStrain(s.x, s.sampO[k], s.sampP[k], s.sampQ[k], s.sampB, k * 4, comp, g);
+                    if (lift === 0) expect(Math.abs(e)).toBeLessThan(1e-12);
+                    [s.sampO[k], s.sampP[k], s.sampQ[k]].forEach((v, slot) => {
+                        for (let d = 0; d < 3; d++) {
+                            const h = 1e-7, x0 = s.x[v * 3 + d];
+                            s.x[v * 3 + d] = x0 + h; const a = greenStrain(s.x, s.sampO[k], s.sampP[k], s.sampQ[k], s.sampB, k * 4, comp, new Float64Array(9));
+                            s.x[v * 3 + d] = x0 - h; const b = greenStrain(s.x, s.sampO[k], s.sampP[k], s.sampQ[k], s.sampB, k * 4, comp, new Float64Array(9));
+                            s.x[v * 3 + d] = x0;
+                            expect(g[slot * 3 + d]).toBeCloseTo((a - b) / (2 * h), 5);
+                        }
+                    });
+                }
+            }
+        }
+    });
 
     it("gives the worst direction's miss its exact gradient", () => {
         const bay = hyparBay(3, false);

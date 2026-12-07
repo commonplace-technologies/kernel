@@ -430,3 +430,30 @@ export function quadSplit(x: Float64Array, loop: readonly number[], strained: bo
     const angle = Math.atan2((mx * ex + my * ey + mz * ez) / Math.hypot(ex, ey, ez), n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]);
     return { a, b, angle, strain: first ? s02 : s13 };
 }
+
+/**
+ * One component of a strain sample's Green strain `E = ½ (FᵀF − I)` in
+ * its rest frame (`comp` 0: `E₀₀`, 1: `E₁₁`, 2: `√2 E₀₁`, so the three
+ * squared sum to `|E|²`), and its gradient into `g` (slots: corner, its
+ * two neighbors). Smooth everywhere, unlike a principal stretch, whose
+ * direction turns arbitrarily as a panel nears no strain: the energy the
+ * solver lowers is read from these.
+ * @internal
+ */
+export function greenStrain(x: Float64Array, corner: number, next: number, prev: number, B: Float64Array, b: number, comp: number, g: Float64Array): number {
+    const o = corner * 3, p = next * 3, q = prev * 3;
+    const ux = x[p] - x[o], uy = x[p + 1] - x[o + 1], uz = x[p + 2] - x[o + 2];
+    const wx = x[q] - x[o], wy = x[q + 1] - x[o + 1], wz = x[q + 2] - x[o + 2];
+    const b00 = B[b], b01 = B[b + 1], b10 = B[b + 2], b11 = B[b + 3];
+    // C_ij = α uu + β uw + γ ww; E = (C − I) / 2.
+    let al: number, be: number, ga: number, k: number, off: number;
+    if (comp === 0) { al = b00 * b00; be = 2 * b00 * b10; ga = b10 * b10; k = 0.5; off = 1; }
+    else if (comp === 1) { al = b01 * b01; be = 2 * b01 * b11; ga = b11 * b11; k = 0.5; off = 1; }
+    else { al = b00 * b01; be = b00 * b11 + b10 * b01; ga = b10 * b11; k = Math.SQRT1_2; off = 0; }
+    const uu = ux * ux + uy * uy + uz * uz, uw = ux * wx + uy * wy + uz * wz, ww = wx * wx + wy * wy + wz * wz;
+    // dC = α 2u·du + β (w·du + u·dw) + γ 2w·dw.
+    g[3] = k * (2 * al * ux + be * wx); g[4] = k * (2 * al * uy + be * wy); g[5] = k * (2 * al * uz + be * wz);
+    g[6] = k * (be * ux + 2 * ga * wx); g[7] = k * (be * uy + 2 * ga * wy); g[8] = k * (be * uz + 2 * ga * wz);
+    g[0] = -(g[3] + g[6]); g[1] = -(g[4] + g[7]); g[2] = -(g[5] + g[8]);
+    return k * (al * uu + be * uw + ga * ww - off);
+}
