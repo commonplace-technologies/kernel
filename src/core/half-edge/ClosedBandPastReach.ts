@@ -27,6 +27,7 @@ import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { faceFrame } from './PlaneResolveFrames';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL } from '../math/tolerances/basis';
+import './CurvedSurfaceBuilders';
 
 /**
  * How a closed band past its reach is pushed: the cylinder to cut out of
