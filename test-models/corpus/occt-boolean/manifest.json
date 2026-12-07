@@ -5,7 +5,8 @@
  "license": "OpenCASCADE is LGPL-2.1 with the OCCT exception. Its test scripts are replayed with OpenCASCADE when the check runs and the operands written to STEP in a cache; nothing of OpenCASCADE is committed, only each case's name and OpenCASCADE's measures of its result.",
  "occtCommit": "53706f78a8640c4407bdcc6752df13a270b159f2",
  "ocp": "cadquery-ocp==8.0.1.1.0",
- "generator": "python scripts/occt/build.py <OCCT checkout>",
+ "generator": "python scripts/corpus/occt-build.py <OCCT checkout>",
+ "steps": [],
  "entries": [
   {"id":"bcommon_simple-A1","file":"bcommon_simple/A1.step","sha256":"c2e7e636330cb5eb9e574e3a790b14b678ac861b5658fd5a802f55f6e73d4ee7","steps":[{"op":"boolean","kind":"common","reference":{"area":3.9269908169872414,"volume":0.5235987755982977,"centroid":[0.37499999999996714,0.37499999999996714,0.37499999999999994],"bbox":[[0.0,-2.4492935982947064e-16,-1.8369701987210297e-16],[1.0,1.0,1.0]],"shells":1,"rel":1e-06}}]},
   {"id":"bcommon_simple-A2","file":"bcommon_simple/A2.step","sha256":"3a876180dd3e616acfb0dc5eb5202f5e6507c537391d3e90c8eae9a8ce6f2ea8","steps":[{"op":"boolean","kind":"common","reference":{"area":3.926990816660205,"volume":0.5235987756161515,"centroid":[0.37500000002053324,0.37499999987328975,0.37499999999513817],"bbox":[[0.0,-6.123233995736766e-17,-1.8369701987210297e-16],[1.0,1.0,1.0]],"shells":1,"rel":1e-06}}]},

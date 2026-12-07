@@ -1,0 +1,131 @@
+# The model corpus, nightly (test-models/corpus/README.md): public models
+# read or built with the kernel, the suite's edits run on each, and every
+# step held to the suite's record. A step that passed and no longer does
+# turns its shard red; each shard's summary lists what regressed, what
+# improved and what does not pass as recorded, and the report job puts
+# the suites together.
+#
+# The models are fetched into the Actions cache, one entry a suite, keyed
+# on its manifest; nothing fetched is committed. The occt-boolean suite's
+# operands are made with OpenCASCADE instead; it also runs on every pull
+# request (occt.yml). The report job writes the results page the site
+# serves at /corpus/ (site.yml publishes it).
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Model corpus (nightly)
+
+on:
+  schedule:
+    # Daily at 07:00 UTC.
+    - cron: '0 7 * * *'
+  # A pull request that changes the corpus itself: its manifests, records,
+  # scripts or this workflow.
+  pull_request:
+    paths:
+      - 'test-models/corpus/**'
+      - 'scripts/corpus/**'
+      - '.github/workflows/corpus.yml'
+  # A maintainer can start a run by hand from the Actions tab, on any branch.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corpus-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  suite:
+    name: ${{ matrix.suite }} ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: occt-boolean, shard: 1/1 }
+          - { suite: nist, shard: 1/1 }
+          - { suite: nist-pmi, shard: 1/2 }
+          - { suite: nist-pmi, shard: 2/2 }
+          - { suite: mfcad, shard: 1/1 }
+          - { suite: deepcad, shard: 1/1 }
+          - { suite: abc, shard: 1/4 }
+          - { suite: abc, shard: 2/4 }
+          - { suite: abc, shard: 3/4 }
+          - { suite: abc, shard: 4/4 }
+          - { suite: abc-0007, shard: 1/2 }
+          - { suite: abc-0007, shard: 2/2 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Restore the models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/kernel-corpus/${{ matrix.suite }}
+          key: corpus-models-${{ matrix.suite }}-${{ hashFiles(format('test-models/corpus/{0}/manifest.json', matrix.suite), 'scripts/corpus/occt-build.py') }}
+
+      # A no-op when the cache held them all. ABC's archives are 7-Zip files,
+      # which the runner's 7z extracts; the archive is dropped once its models
+      # are out, so the cache holds the models only.
+      - name: Fetch the models
+        if: matrix.suite != 'occt-boolean'
+        run: node scripts/corpus/fetch.mjs ${{ matrix.suite }} --drop-archives
+
+      - if: matrix.suite == 'occt-boolean'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Make the operands with OpenCASCADE
+        if: matrix.suite == 'occt-boolean'
+        run: scripts/corpus/occt-operands.sh
+
+      - name: Run the suite
+        env:
+          CORPUS_JOBS: 4
+          CORPUS_SHARD: ${{ matrix.shard }}
+          CORPUS_SUMMARY: ${{ runner.temp }}/corpus-summary.json
+        run: node scripts/corpus/run.mjs ${{ matrix.suite }}
+
+      - name: Name the summary
+        if: always()
+        id: name
+        env:
+          SUITE: ${{ matrix.suite }}
+          SHARD: ${{ matrix.shard }}
+        run: echo "artifact=corpus-${SUITE}-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: ${{ runner.temp }}/corpus-summary.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  report:
+    needs: suite
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: corpus-*
+          path: ${{ runner.temp }}/summaries
+      # The runs before this one, from the page as published, so the trend goes on.
+      - name: Fetch the published history
+        run: curl -fsSL -o "$RUNNER_TEMP/history.json" "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/corpus/history.json" || echo '[]' > "$RUNNER_TEMP/history.json"
+      - run: node scripts/corpus/report.mjs "$RUNNER_TEMP/summaries" corpus-site "$RUNNER_TEMP/history.json"
+      - run: cat corpus-site/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corpus-site
+          path: corpus-site
+          retention-days: 90

@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+// Fetch a corpus suite's models into the cache (test-models/corpus/README.md):
+//
+//   node scripts/corpus/fetch.mjs <suite> [<suite> …] [--drop-archives]
+//
+// Reads test-models/corpus/<suite>/manifest.json and puts each entry's
+// file at $CORPUS_CACHE/<suite>/<file> (default ~/.cache/kernel-corpus).
+// An entry is fetched from its own URL, or extracted from the suite's
+// archive (downloaded once into $CORPUS_CACHE/.archive/; --drop-archives
+// removes it once its members are out, as CI does to keep its cache to
+// the models). An archive may hold another (`archive.inner`), from which
+// the members are taken. Every file is checked against the SHA-256 the
+// manifest pins; a mismatch is an error and the file is removed. The
+// models are never committed: the manifest holds their names, their
+// hashes and where they come from.
+//
+// A suite made rather than fetched (its manifest names a `generator`,
+// such as occt-boolean) is skipped with a word.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { fileURLToPath } from 'node:url';
+
+const SUITES = resolve(dirname(fileURLToPath(import.meta.url)), '../../test-models/corpus');
+const args = process.argv.slice(2);
+const dropArchives = args.includes('--drop-archives');
+const suites = args.filter((a) => !a.startsWith('--'));
+const cacheRoot = resolve(process.env.CORPUS_CACHE ?? join(homedir(), '.cache', 'kernel-corpus'));
+if (!suites.length) {
+    console.error('usage: node scripts/corpus/fetch.mjs <suite> [<suite> …] [--drop-archives]');
+    process.exit(2);
+}
+
+const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+
+async function download(url, to) {
+    const res = await fetch(url, { redirect: 'follow' });
+    if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
+    mkdirSync(dirname(to), { recursive: true });
+    const part = `${to}.part`;
+    await pipeline(Readable.fromWeb(res.body), createWriteStream(part));
+    renameSync(part, to);
+}
+
+/** Extract `members` of `archive` into `into` (a .zip, a .7z, or anything tar reads). */
+function extract(archive, members, into) {
+    const list = join(into, '.members');
+    writeFileSync(list, `${members.join('\n')}\n`);
+    const lower = archive.toLowerCase();
+    const io = { stdio: ['ignore', 'ignore', 'inherit'] };
+    let r;
+    if (lower.endsWith('.zip')) r = spawnSync('unzip', ['-q', '-o', archive, ...members, '-d', into], io);
+    else if (lower.endsWith('.7z')) {
+        r = spawnSync('7z', ['x', '-y', `-o${into}`, archive, `@${list}`], io);
+        if (r.error) {
+            // No 7z tool: py7zr from $CORPUS_PYTHON (pip install py7zr).
+            const py = 'import py7zr, sys\nwith py7zr.SevenZipFile(sys.argv[1]) as z:\n    z.extract(path=sys.argv[2], targets=open(sys.argv[3]).read().split())\n';
+            r = spawnSync(process.env.CORPUS_PYTHON ?? 'python3', ['-I', '-c', py, archive, into, list], io);
+        }
+    } else r = spawnSync('tar', ['-xf', archive, '-C', into, '-T', list], io);
+    if (r.status !== 0) console.error(`extracting ${archive} exited ${r.status}; going on with what came out`);
+}
+
+async function fetchSuite(suite) {
+    const manifestPath = join(SUITES, suite, 'manifest.json');
+    if (!existsSync(manifestPath)) { console.error(`${suite}: no manifest at ${manifestPath}`); return 1; }
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    if (manifest.generator) { console.error(`${suite}: made, not fetched: ${manifest.generator}`); return 0; }
+    const root = join(cacheRoot, suite);
+    mkdirSync(root, { recursive: true });
+    const todo = manifest.entries.filter((e) => !existsSync(join(root, e.file)) || sha256(join(root, e.file)) !== e.sha256);
+    let failed = 0;
+
+    const fromArchive = todo.filter((e) => e.member);
+    if (fromArchive.length) {
+        const a = manifest.archive;
+        const archive = join(cacheRoot, '.archive', a.file);
+        if (!existsSync(archive) || sha256(archive) !== a.sha256) {
+            console.error(`${suite}: downloading ${a.url} …`);
+            await download(a.url, archive);
+            if (sha256(archive) !== a.sha256) { console.error(`${suite}: ${a.file} is not the pinned ${a.sha256}`); rmSync(archive); return 1; }
+        }
+        // Extract beside the cache, not in the system temp folder: the members are renamed into the cache.
+        const tmp = mkdtempSync(join(root, '.extract-'));
+        try {
+            let from = archive;
+            if (a.inner) {
+                extract(archive, [a.inner], tmp);
+                from = join(tmp, a.inner);
+            }
+            extract(from, fromArchive.map((e) => e.member), tmp);
+            for (const e of fromArchive) {
+                const got = join(tmp, e.member);
+                if (!existsSync(got)) { console.error(`${e.id}: ${e.member} is not in the archive`); failed++; continue; }
+                mkdirSync(dirname(join(root, e.file)), { recursive: true });
+                renameSync(got, join(root, e.file));
+            }
+        } finally {
+            rmSync(tmp, { recursive: true, force: true });
+        }
+        if (dropArchives) rmSync(archive, { force: true });
+    }
+    for (const e of todo.filter((e) => !e.member)) {
+        try {
+            await download(e.url, join(root, e.file));
+        } catch (err) {
+            console.error(`${e.id}: ${err.message}`);
+            failed++;
+        }
+    }
+    let ready = 0;
+    for (const e of manifest.entries) {
+        const p = join(root, e.file);
+        if (!existsSync(p)) continue;
+        if (sha256(p) === e.sha256) ready++;
+        else { console.error(`${e.id}: not the pinned sha256; removed`); rmSync(p); failed++; }
+    }
+    console.error(`${suite}: ${ready} of ${manifest.entries.length} in ${root}${failed ? `, ${failed} failed` : ''}`);
+    return failed ? 1 : 0;
+}
+
+let status = 0;
+for (const s of suites) status |= await fetchSuite(s);
+process.exit(status);
