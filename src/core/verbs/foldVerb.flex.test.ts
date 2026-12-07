@@ -2,7 +2,8 @@
  * Fold with flex (`allowedStrain`): a sheet that locks rigid folds a
  * little further, no edge past the allowed strain; each edge's strain is
  * kept on the edge (and in the file), so folding back to flat returns the
- * flat sheet; at allowed strain 0 nothing changes.
+ * flat sheet; at allowed strain 0 nothing changes. A four-sided panel
+ * may twist, and is written as two flat triangles when it does.
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
@@ -32,6 +33,31 @@ function fanDoc(): { ctx: MeshHostContext; mesh: HalfEdgeMesh; vs: Vertex[]; cre
 
 const faces = (ctx: MeshHostContext) => kernelQuery(activeMesh(ctx))!.faceIds();
 
+/**
+ * The plain pleated hypar bay: `n` concentric squares on a unit sheet,
+ * joined at their corners by the square's diagonals, every panel
+ * four-sided (trapezoids) but the center's four triangles; rings marked mountain and valley in turn from the
+ * outermost, each corner segment as its inner ring, every mark 180°.
+ * Rigid, it cannot leave flat (Demaine et al. 2011).
+ */
+function plainHyparDoc(n: number): { ctx: MeshHostContext; corners: Vertex[] } {
+    const ctx: MeshHostContext = meshVerbContext(new HalfEdgeMesh());
+    const mesh = activeMesh(ctx);
+    const ring: Vertex[][] = [];
+    for (let k = n; k >= 1; k--) ring[k] = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([x, y]) => mesh.addVertex(new Vector3((x * k) / (2 * n), (y * k) / (2 * n), 0)));
+    for (let j = 0; j < 4; j++) mesh.makeFaceEdge(ring[n][j], ring[n][(j + 1) % 4]);
+    const marked: [ReturnType<HalfEdgeMesh['makeFaceEdge']>, 'mountain' | 'valley'][] = [];
+    for (let k = n - 1; k >= 1; k--) {
+        const kind = (n - 1 - k) % 2 === 0 ? 'mountain' : 'valley';
+        for (let j = 0; j < 4; j++) marked.push([mesh.makeFaceEdge(ring[k + 1][j], ring[k][j]), kind]);
+        for (let j = 0; j < 4; j++) marked.push([mesh.makeFaceEdge(ring[k][j], ring[k][(j + 1) % 4]), kind]);
+    }
+    const center = mesh.addVertex(new Vector3(0, 0, 0));
+    for (let j = 0; j < 4; j++) mesh.makeFaceEdge(ring[1][j], center);
+    for (const [h, kind] of marked) { h.crease = { kind, angle: 180 }; h.twin!.crease = { kind, angle: 180 }; }
+    return { ctx, corners: ring[n] };
+}
+
 describe('fold with allowedStrain', () => {
     it('folds a sheet that locks rigid, within the allowed strain, and keeps each edge\'s strain', async () => {
         const { ctx, crease } = fanDoc();
@@ -49,7 +75,8 @@ describe('fold with allowedStrain', () => {
         expect(r.value!.strain).toBeLessThanOrEqual(0.03 + 1e-9);
         const strains = Object.values(r.value!.edgeStrains ?? {});
         expect(strains.length).toBeGreaterThan(0);
-        expect(Math.max(...strains.map(Math.abs))).toBeCloseTo(r.value!.strain!, 12);
+        // The sheet's strain is its panels' largest principal strain: at least any edge's.
+        expect(Math.max(...strains.map(Math.abs))).toBeLessThanOrEqual(r.value!.strain! + 1e-12);
         const mesh = activeMesh(ctx);
         expect(validateMesh(mesh)).toEqual([]);
         // Kept on both halves, and in the file.
@@ -91,6 +118,46 @@ describe('fold with allowedStrain', () => {
         ctx.commandManager.undo();
         for (const h of activeMesh(ctx).halfEdges.values()) expect(h.foldStrain).toBeUndefined();
     });
+
+    it('folds the plain pleated hypar, which locks rigid, by twisting its four-sided panels', async () => {
+        const { ctx, corners } = plainHyparDoc(4);
+        const rigid = await fold(ctx, { faceIds: faces(ctx), progress: 0.5 });
+        expect(rigid.ok).toBe(false);
+        if (!rigid.ok) expect(rigid.error?.code).toBe('locked');
+
+        const panels = faces(ctx).length;
+        const r = await fold(ctx, { faceIds: faces(ctx), progress: 0.5, allowedStrain: 0.03 });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.value!.sheet).toBe('strained');
+        expect(r.value!.strain).toBeGreaterThan(1e-3);
+        expect(r.value!.strain).toBeLessThanOrEqual(0.03 + 1e-9);
+        // The bay's corners drew in from the flat sheet's √2.
+        const d = Math.min(corners[0].position.distanceTo(corners[2].position), corners[1].position.distanceTo(corners[3].position));
+        expect(d).toBeLessThan(Math.SQRT2 - 0.05);
+        // Each twisted panel became two flat triangles along a diagonal, kept with its strain.
+        const mesh = activeMesh(ctx);
+        expect(r.value!.bentEdgeIds.length).toBeGreaterThan(0);
+        expect(faces(ctx).length).toBe(panels + r.value!.bentEdgeIds.length);
+        const q = kernelQuery(mesh)!;
+        for (const id of r.value!.bentEdgeIds) expect(Math.abs(r.value!.angles[id])).toBeGreaterThan(0);
+        expect(validateMesh(mesh)).toEqual([]);
+        for (const f of faces(ctx)) {
+            const vs = q.face(f)!.outline.map((v) => mesh.vertices.get(v)!.position);
+            if (vs.length < 4) continue;
+            // A four-sided panel left whole is still flat.
+            const n = new Vector3().subVectors(vs[1], vs[0]).cross(new Vector3().subVectors(vs[2], vs[0])).normalize();
+            expect(Math.abs(n.dot(new Vector3().subVectors(vs[3], vs[0])))).toBeLessThan(1e-9);
+        }
+
+        // Back to flat by the marks, no strain left.
+        const back = await fold(ctx, { faceIds: faces(ctx), progress: 0, allowedStrain: 0.03 });
+        expect(back.ok).toBe(true);
+        if (!back.ok) return;
+        expect(back.value!.outcome).toBe('reached');
+        expect(back.value!.strain).toBe(0);
+        expect(validateMesh(activeMesh(ctx))).toEqual([]);
+    }, 120000);
 
     it('refuses flex with bend', async () => {
         const { ctx, crease } = fanDoc();
