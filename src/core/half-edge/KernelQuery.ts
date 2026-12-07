@@ -148,6 +148,8 @@ export interface EdgeRecord {
     crease?: CreaseMark;
     /** Its fold angle after each step of its sheet's fold sequence, degrees, when it has one. */
     foldSteps?: number[];
+    /** Its strain from a flexible fold (its length over its length in the flat sheet, less 1), when it has one. */
+    foldStrain?: number;
     /** Its tag ids (ADR-128 D2), when it has any. */
     tags?: string[];
 }
@@ -471,6 +473,7 @@ class HalfEdgeQuery implements KernelQuery {
             ...(h.crease ? { crease: cloneCreaseMark(h.crease) } : {}),
             // Read from either half: a split may pair a half that has it with a new one.
             ...(h.foldSteps ?? h.twin?.foldSteps ? { foldSteps: [...(h.foldSteps ?? h.twin!.foldSteps!)] } : {}),
+            ...((h.foldStrain ?? h.twin?.foldStrain) !== undefined ? { foldStrain: (h.foldStrain ?? h.twin!.foldStrain)! } : {}),
             ...(h.tags ? { tags: [...h.tags] } : {}),
         };
     }

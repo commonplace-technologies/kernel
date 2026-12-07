@@ -35,7 +35,7 @@ import { faceSurfaceFromJSON } from './FaceSurface';
 import { paramTrimFromJSON } from './ParametricTrim';
 import { parseTolerance } from './EntityTolerance';
 import { parseEntityLineage } from '../lineage';
-import { parseCreaseMark, parseFoldSteps } from '../folding/CreaseMark';
+import { parseCreaseMark, parseFoldSteps, parseFoldStrain } from '../folding/CreaseMark';
 import { parseCurvedFoldRecord } from './CurvedFoldRecord';
 import { parseTagSet } from '../tags/TagSet';
 import { revolutionsFromJSON } from './RevolutionRecord';
@@ -114,6 +114,7 @@ function readHalfEdge(h: HalfEdge, r: RecordJSON): void {
     h.attachedToEdgeId = typeof r.attachedToEdgeId === 'string' ? r.attachedToEdgeId : undefined;
     h.crease = parseCreaseMark(r.crease);
     h.foldSteps = parseFoldSteps(r.foldSteps);
+    h.foldStrain = parseFoldStrain(r.foldStrain);
     h.curvedFold = parseCurvedFoldRecord(r.curvedFold);
     // Curve-sense C4: the stored sense is in the record.
     const sense = typeof r.curveForward === 'boolean' ? r.curveForward : undefined;

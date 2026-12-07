@@ -169,6 +169,24 @@ A fold stops short where panels would pass through each other
 bend along a diagonal. `material` folds a sheet of a given thickness,
 with bends of a given radius, and tests contact on the plates.
 
+Real sheets give a little as they fold, and paper gives more than sheet
+metal. `allowedStrain` lets a fold use that give: a fraction of each
+edge's length, such as 0.002 for sheet metal or 0.03 for paper (the
+number a material's `allowedStrain` states). Triangular panels may then
+stretch or squeeze, only as much as the fold needs and never past that
+fraction, so a pattern that locks with rigid panels can fold further.
+The result reports the largest strain (`strain`) and each strained edge's
+(`edgeStrains`), and each edge keeps its strain (`foldStrain`), so the
+next fold, or a fold back to flat with the same setting, starts from the
+flat sheet. Panels of four corners or more stay rigid. At 0, the
+default, `fold` works with rigid panels as before.
+
+```ts
+const flat = await fold(ctx, { faceIds: q.faceIds(), progress: 0, allowedStrain: 0.03 });
+flat.value!.strain;      // the largest stretch or squeeze of any edge, at most 0.03 (here 0)
+flat.value!.edgeStrains; // each strained edge's strain, by edge id
+```
+
 ## Fold layers of a flat stack
 
 Once a sheet is folded flat, origami goes on by folding some of its

@@ -379,6 +379,8 @@ export function duplicateEntitiesMapped(mesh: HalfEdgeMesh, vertexIds: ReadonlyS
         if (twin.crease) h2.crease = cloneCreaseMark(twin.crease);
         if (he.foldSteps) h1.foldSteps = [...he.foldSteps];
         if (twin.foldSteps) h2.foldSteps = [...twin.foldSteps];
+        if (he.foldStrain !== undefined) h1.foldStrain = he.foldStrain;
+        if (twin.foldStrain !== undefined) h2.foldStrain = twin.foldStrain;
         if (he.curveForward !== undefined) h1.curveForward = he.curveForward;
         if (twin.curveForward !== undefined) h2.curveForward = twin.curveForward;
         if (he.curvedFold) h1.curvedFold = cloneCurvedFoldRecord(he.curvedFold);

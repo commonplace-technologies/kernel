@@ -220,7 +220,7 @@ export const MARK_CREASE_CODES = ['not-a-crease', 'nothing-to-mark'] as const;
  */
 export const FOLD_CODES = refusalsCovering<FoldPlanRefusal | ReshapePlanRefusal>()([
     'empty', 'unknown-face', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
-    'unknown-crease', 'nothing-to-fold', 'locked', 'contact', 'steps-lost', 'no-such-step', 'plate',
+    'unknown-crease', 'nothing-to-fold', 'locked', 'contact', 'steps-lost', 'no-such-step', 'plate', 'not-flexible',
     'has-holes', 'curved-sides', 'fixed-vertex', 'odd-vertex', 'not-closed',
 ] as const);
 
@@ -257,7 +257,7 @@ export const LAY_OUT_NET_CODES = [
  */
 export const FOLD_UP_NET_CODES = refusalsCovering<FoldPlanRefusal>()([
     'empty', 'unknown-face', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
-    'unknown-crease', 'nothing-to-fold', 'locked', 'contact', 'steps-lost', 'no-such-step', 'plate',
+    'unknown-crease', 'nothing-to-fold', 'locked', 'contact', 'steps-lost', 'no-such-step', 'plate', 'not-flexible',
     'seam-gap', 'not-closed',
 ] as const);
 

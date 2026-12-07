@@ -16,14 +16,15 @@
 import { z } from 'zod';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../half-edge/KernelQuery';
-import { checkFoldOperands, checkReshapeOperands, planFold, planReshape } from '../folding/planFold';
+import { checkFoldOperands, checkReshapeOperands, planFlexFold, planFold, planReshape } from '../folding/planFold';
 import { readFoldSheet, type FoldSheet } from '../folding/FoldSheet';
 import { checkSheetIsometry, sheetReferenceOf } from '../folding/SheetIsometry';
 import { extendFoldRecord, foldStepsOn } from '../folding/FoldSequence';
 import type { FoldDriveOutcome } from '../folding/RigidFoldSolver';
+import { FlexFoldSolver } from '../folding/FlexFoldSolver';
 import { sheetMaterialFrom, type PlainSheetMaterial } from '../folding/SheetPlate';
 import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
-import { FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
+import { FOLD_FLAT_ANGLE, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { FOLD_CODES, MARK_CREASE_CODES } from './verbCodes';
@@ -207,6 +208,12 @@ export const foldParams = z.object({
         })
         .optional()
         .describe('The sheet\'s material: contact then tests its plates, not its faces, and a sheet the material cannot be plated in is refused (plate).'),
+    allowedStrain: z
+        .number()
+        .min(0)
+        .lt(1)
+        .optional()
+        .describe('How far the sheet may stretch or squeeze as it folds, as a fraction of each edge\'s length in the flat sheet (a material\'s allowedStrain: about 0.002 for sheet metal, 0.02 to 0.05 for paper). Default 0: panels rigid. Above 0 the panels that are triangles may change shape, never past this strain, and only as much as the fold needs; each edge\'s strain is kept, so a later fold, or folding back to flat, starts from the flat sheet. Needs straight-sided panels, without bend or material (not-flexible).'),
 });
 
 /**
@@ -227,6 +234,7 @@ export interface FoldParams {
     bend?: boolean | undefined;
     reshape?: { vertexId: string; to: [number, number, number]; flatFoldable?: boolean | undefined } | undefined;
     material?: PlainSheetMaterial | undefined;
+    allowedStrain?: number | undefined;
 }
 
 /**
@@ -247,11 +255,17 @@ export interface FoldValue {
      * it was? `kept` when every panel side and corner is unchanged (a rigid
      * fold, certified here rather than inferred); `lost` when a reshape
      * changed them ({@link sheetLoss} says so); `unchecked` when panels
-     * bent, which splits them into new ones.
+     * bent, which splits them into new ones; `strained` when a fold with
+     * `allowedStrain` left some edge stretched or squeezed from the flat
+     * sheet (by {@link strain} at most, each edge's in {@link edgeStrains}).
      */
-    sheet: 'kept' | 'lost' | 'unchecked';
+    sheet: 'kept' | 'lost' | 'unchecked' | 'strained';
     /** With `sheet: 'lost'`: the stated loss, "no longer folds from its sheet". */
     sheetLoss?: string;
+    /** With `allowedStrain`: the largest strain of any edge from the flat sheet after the step, a fraction (0 when none). */
+    strain?: number;
+    /** With `allowedStrain`: each strained edge's strain from the flat sheet, signed (stretched positive), by edge id; unstrained edges left out. */
+    edgeStrains?: Record<string, number>;
 }
 
 /** The sheet verdict of a step, against the sheet it started from. */
@@ -260,6 +274,42 @@ function sheetVerdict(start: FoldSheet, mesh: HalfEdgeMesh): Pick<FoldValue, 'sh
     if (v.status === 'kept') return { sheet: 'kept' };
     if (v.status === 'lost') return { sheet: 'lost', sheetLoss: v.loss };
     return { sheet: 'unchecked' };
+}
+
+/**
+ * Store each sheet edge's strain on both its halves (`HalfEdge.foldStrain`;
+ * cleared where it is back within {@link SHEET_ISOMETRY_REL} of the flat
+ * sheet), and say what was stored.
+ */
+function recordStrains(mesh: HalfEdgeMesh, sheet: FoldSheet, solver: FlexFoldSolver): { strain: number; edgeStrains: Record<string, number> } {
+    const index = new Map(sheet.vertexIds.map((id, i) => [id, i] as const));
+    const q = kernelQuery(mesh)!;
+    const edgeStrains: Record<string, number> = {};
+    let strain = 0;
+    const seen = new Set<string>();
+    for (const id of sheet.panelIds) {
+        for (const e of q.face(id)?.edgeIds ?? []) {
+            const canonical = q.edgeIdOf(e) ?? e;
+            if (seen.has(canonical)) continue;
+            seen.add(canonical);
+            const h = mesh.halfEdges.get(canonical);
+            const r = q.edge(canonical);
+            if (!h || !r || r.start === null) continue;
+            const s = solver.strainOfEdge(index.get(r.start)!, index.get(r.end)!) ?? 0;
+            const kept = Math.abs(s) > SHEET_ISOMETRY_REL ? s : undefined;
+            if (h.foldStrain !== kept) h.foldStrain = kept;
+            if (h.twin && h.twin.foldStrain !== kept) h.twin.foldStrain = kept;
+            if (kept === undefined) continue;
+            edgeStrains[canonical] = kept;
+            strain = Math.max(strain, Math.abs(kept));
+        }
+    }
+    return { strain, edgeStrains };
+}
+
+/** The sheet verdict of a flexible step: the flat sheet's, to its strain. */
+function flexVerdict(flex: { strain: number }): Pick<FoldValue, 'sheet'> {
+    return { sheet: flex.strain > 0 ? 'strained' : 'kept' };
 }
 
 const IDENTITY = new Matrix4();
@@ -293,10 +343,14 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
             return mesh;
         },
         body: (_notify, mesh) => {
-            if (params.reshape) return reshape(ctx, mesh, params, params.reshape);
+            if (params.reshape) {
+                if ((params.allowedStrain ?? 0) > 0) throw new VerbOperandError('A folded sheet is reshaped rigid: reshape takes no allowedStrain.', 'not-flexible');
+                return reshape(ctx, mesh, params, params.reshape);
+            }
             const q = kernelQuery(mesh)!;
             const { material, ...rest } = params;
-            const plan = planFold(q, material ? { ...rest, material: sheetMaterialFrom(material, (id) => q.edgeIdOf(id)) } : rest);
+            const request = material ? { ...rest, material: sheetMaterialFrom(material, (id) => q.edgeIdOf(id)) } : rest;
+            const plan = (params.allowedStrain ?? 0) > 0 ? planFlexFold(q, request) : planFold(q, request);
             if (!plan.ok) throw new VerbOperandError(plan.message, plan.code);
             const { sheet, solver, outcome } = plan;
             const positions = solver.positions();
@@ -347,8 +401,9 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
                     h.foldSteps = list;
                     h.twin.foldSteps = [...list];
                 }
-                const verdict = bentEdgeIds.length ? { sheet: 'unchecked' as const } : sheetVerdict(sheet, mesh);
-                const value: FoldValue = { outcome, angles, movedVertexIds, bentEdgeIds, ...verdict };
+                const flex = solver instanceof FlexFoldSolver ? recordStrains(mesh, sheet, solver) : null;
+                const verdict = bentEdgeIds.length ? { sheet: 'unchecked' as const } : flex ? flexVerdict(flex) : sheetVerdict(sheet, mesh);
+                const value: FoldValue = { outcome, angles, movedVertexIds, bentEdgeIds, ...verdict, ...(flex ?? {}) };
                 return value;
             });
         },
