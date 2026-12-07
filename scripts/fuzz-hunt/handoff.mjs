@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// The fix handoff for fuzz hunt buckets (plan item 7;
+// src/core/tests/fuzz/hunt/README.md, "Fix handoff").
+//
+//   node scripts/fuzz-hunt/handoff.mjs [--repo owner/name] [--severity crash,invalid,wrong-result] [--mark <issue>...]
+//
+// Lists the open `fuzz-hunt` issues still labeled `needs-thread`, worst
+// first, each with the brief its fix thread starts from, as JSON on stdout.
+// `--severity` keeps only those severities (default: all but `refusal`,
+// which waits for a batch). `--mark` swaps `needs-thread` for
+// `thread-started` on the issues named, once a thread has taken them, so
+// no bucket ever gets two threads.
+import { execFileSync } from 'node:child_process';
+
+const SEVERITY_ORDER = ['wrong-result', 'invalid', 'crash', 'refusal'];
+
+function parseArgs(argv) {
+    const args = { repo: process.env.GITHUB_REPOSITORY ?? 'commonplace-technologies/kernel', severity: ['wrong-result', 'invalid', 'crash'], mark: [] };
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (a === '--repo') args.repo = argv[++i];
+        else if (a === '--severity') args.severity = argv[++i].split(',');
+        else if (a === '--mark') while (argv[i + 1] && !argv[i + 1].startsWith('--')) args.mark.push(Number(argv[++i]));
+        else throw new Error(`handoff: unknown argument ${a}`);
+    }
+    return args;
+}
+
+const gh = (args, input) => execFileSync('gh', args, { encoding: 'utf-8', input, stdio: ['pipe', 'pipe', 'inherit'] });
+const ghJSON = (path, method = 'GET', body) => {
+    const out = gh(['api', '-X', method, path, ...(body ? ['--input', '-'] : [])], body ? JSON.stringify(body) : undefined);
+    return out.trim() ? JSON.parse(out) : null;
+};
+
+/** The brief a fix thread starts from. */
+export function brief(issue, severity, bucket) {
+    return [
+        `Fix fuzz hunt bucket ${bucket} (${severity}): ${issue.title.replace(/^Fuzz hunt: /, '')}.`,
+        `Issue: ${issue.html_url}. It holds the shrunk case, the messages, the top kernel frame, the bucket's history and a ready guard test.`,
+        `Deliver, in one kernel PR (John merges; 1-2 open PRs per subsystem; no stacked PRs):`,
+        `1. A root-cause line in the PR and on the issue: what in the kernel is wrong, not what the fuzzer did.`,
+        `2. The guard from the issue committed as src/core/tests/fuzz/hunt/guards/hunt-${bucket}.test.ts with it.fails flipped to it, passing.`,
+        `3. A hunt rerun on the branch showing the bucket is gone: Actions > Fuzz hunt > Run workflow on the branch, file_issues off, targets as the issue lists; or locally FUZZ_HUNT_TARGETS=<target> FUZZ_HUNT_MINUTES=10 npm run fuzz:hunt. Paste the summary table.`,
+        `4. npm run fuzz:soak green against a same-main baseline (the gate must not lose ground).`,
+        `A clean typed refusal is an acceptable fix only where a ruling already makes it the answer; say which. Close the issue as completed when the PR merges; the hunt reopens it if the bucket comes back.`,
+    ].join('\n');
+}
+
+function main() {
+    const args = parseArgs(process.argv.slice(2));
+    if (args.mark.length) {
+        for (const n of args.mark) {
+            ghJSON(`repos/${args.repo}/issues/${n}/labels/needs-thread`, 'DELETE');
+            ghJSON(`repos/${args.repo}/issues/${n}/labels`, 'POST', { labels: ['thread-started'] });
+        }
+        return;
+    }
+    const out = [];
+    for (let page = 1; ; page++) {
+        const items = ghJSON(`repos/${args.repo}/issues?labels=fuzz-hunt,needs-thread&state=open&per_page=100&page=${page}`);
+        for (const it of items) {
+            if (it.pull_request) continue;
+            const severity = it.labels.map((l) => l.name).find((n) => n.startsWith('hunt:'))?.slice(5) ?? 'crash';
+            if (!args.severity.includes(severity)) continue;
+            const bucket = /<!-- fuzz-hunt-bucket: ([\w-]+) -->/.exec(it.body ?? '')?.[1] ?? '?';
+            out.push({ number: it.number, url: it.html_url, title: it.title, severity, bucket, brief: brief(it, severity, bucket) });
+        }
+        if (items.length < 100) break;
+    }
+    out.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || a.number - b.number);
+    process.stdout.write(JSON.stringify(out, null, 2) + '\n');
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main();

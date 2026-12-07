@@ -1,0 +1,90 @@
+# The fuzz hunt
+
+The hunt looks for kernel bugs at scale. It is separate from the gate.
+
+| | Gate (`fuzz-nightly.yml`) | Hunt (`fuzz-hunt.yml`) |
+|---|---|---|
+| When | 12:00 UTC daily | 06:00 UTC daily, or by hand |
+| Budget | one seed, 2,000 sequences a property | 20 shards × 110 minutes, a new seed every batch |
+| On a failure | stops that property | keeps going, and keeps every failure |
+| Output | the one `fuzz-soak` issue, red job | one `fuzz-hunt` issue per root-cause bucket, green job |
+| Counts toward the green-night gate | yes | **no** |
+
+A hunt find never touches the gate or its run of green nights.
+
+## How it works
+
+1. **Hunt** (`hunt.test.ts`). Each shard draws batches of cases from every
+   registered target (`targets.ts`), with a new seed per batch (from the run
+   number, the shard and the round). It runs every case and sorts each
+   failure into a bucket (`signature.ts`). It spends 80% of its time hunting
+   and the rest shrinking. Its output is rewritten after every batch. The
+   case it is running is written to `<out>.inflight.json` first, so a case
+   that hangs is reported even when the job timeout kills the shard.
+2. **Bucket** (`signature.ts`). A bucket key is: the failure kind, the step,
+   the refusal code (else the validator rule, else the normalized message
+   stem), the top kernel stack frame (function and file, no line), and the
+   engine path. The target is not in the key, so one root reached from two
+   fuzzers is one bucket. Geometry tags (near-coincident, far from origin,
+   sliver, tangent, coincident) are reported but not keyed.
+3. **Shrink** (`shrink.ts`). One case per bucket, worst first. It drops
+   steps (ddmin over every step list), then simplifies every number (0, 1,
+   −1, integers, powers of ten, halves, fewer digits) and every `true`. It
+   keeps a change only while the case still fails *in the same bucket*.
+4. **Triage** (`scripts/fuzz-hunt/triage.mjs`). It merges the shards and
+   writes `summary.md`, `buckets.json` and one guard test per bucket. It
+   then keeps one GitHub issue per bucket:
+   - a new bucket opens an issue labeled `fuzz-hunt`, `hunt:<severity>`
+     and `needs-thread` (at most 15 a night; the rest wait);
+   - an open bucket gets its counts and last-seen date updated;
+   - a bucket whose issue was closed as completed **reopens** it, labeled
+     `recurred`. One closed as not planned stays closed.
+5. **Guard**. Each issue carries a ready-to-commit
+   `guards/hunt-<bucket>.test.ts` that replays the shrunk case as
+   `it.fails`. The fix's PR commits it and flips it to `it`.
+   (`guard.ts`: the test fails if the case still fails, in this bucket or
+   any other.)
+
+Severity sets the handling. `wrong-result`, `invalid` and `crash` get a fix
+thread at once. A `refusal` (a clean typed refusal) waits for a batch.
+
+## Fix handoff
+
+`node scripts/fuzz-hunt/handoff.mjs` lists the open `needs-thread` issues,
+worst first, each with the brief its fix thread starts from (refusals are
+left out unless `--severity` names them). One thread per bucket, never two:
+once a thread takes a bucket, `handoff.mjs --mark <issue>` swaps
+`needs-thread` for `thread-started`.
+
+A fix thread delivers:
+
+1. a root-cause line (what in the kernel is wrong);
+2. the guard, flipped to `it`, passing;
+3. a hunt rerun on its branch showing the bucket is gone;
+4. `npm run fuzz:soak` green against a same-main baseline.
+
+John merges. Close the issue as completed when the fix merges; the hunt
+reopens it if the bucket comes back.
+
+## Adding a target
+
+A target is a fuzzer that can draw a case from a fast-check arbitrary and
+run it deterministically (`HuntTarget.ts`). The case must be plain JSON
+with its parameters in it as numbers, so the shrinker can work on it
+without knowing what the steps mean. `run` returns the failure; it never
+throws for a finding. Add one line to `targets.ts`.
+
+## Running it locally
+
+```sh
+FUZZ_HUNT_MINUTES=10 npm run fuzz:hunt           # every target, 10 minutes
+FUZZ_HUNT_TARGETS=kernel/phase-2 npm run fuzz:hunt
+npm run fuzz:hunt:selftest                       # a target that fails on purpose: checks the pipeline
+```
+
+The output is in `hunt-out/`: the shard JSON, and `triage/` with
+`summary.md`, `buckets.json` and `guards/`. Issues are filed only with
+`--issues` (the scheduled run).
+
+The hunt workflow can also run on a branch: **Actions → Fuzz hunt → Run
+workflow**, with `file_issues` off.
