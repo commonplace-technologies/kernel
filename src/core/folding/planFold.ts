@@ -311,11 +311,13 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     const { sheet, request, ground } = read;
     if (!((request.allowedStrain ?? 0) > 0)) return refuse('not-flexible', 'A fold with flex needs an allowedStrain above 0.') as FoldPlan<FlexFoldSolver>;
     let blocked: ((x: Float64Array) => boolean) | undefined;
+    let blockedMark: (() => () => void) | undefined;
     if (request.contact !== 'pass') {
         const contact = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
         if (!contact.trivial) {
             contact.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
             blocked = (x) => contact.step(x);
+            blockedMark = () => contact.mark();
         }
     }
     const strains = sheetEdgeStrains(q, sheet);
@@ -325,6 +327,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
         allowedStrain: request.allowedStrain!,
         strainOf: (a, b) => strains.get(a < b ? a * nv + b : b * nv + a) ?? 0,
         blocked,
+        blockedMark,
     });
     let outcome: FoldDriveOutcome;
     if (request.angles) {
