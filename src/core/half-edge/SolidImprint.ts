@@ -776,7 +776,7 @@ export interface PieceClassification {
 }
 
 /** @internal */
-export type PieceClassifyRefusal = 'no-interior' | 'face-unresolved' | 'no-clean-ray' | 'empty-shell' | 'on-sense-unresolved';
+export type PieceClassifyRefusal = 'no-interior' | 'face-unresolved' | 'no-clean-ray' | 'empty-shell' | 'on-sense-unresolved' | 'seams-do-not-divide';
 
 /** @internal */
 export type PieceClassifyResult =
@@ -907,6 +907,8 @@ function classifySide(
             break;
         }
         if (!rep) return first!;
+        const leak = rep.side === 'on' ? null : splitRegionPiece(own, other, region, rep, isSeam, classify);
+        if (leak) return leak;
         if (rep.side === 'on') {
             // Not expected (an `on` piece is bounded by seams), but not
             // assumed either: every piece of the region on its own.
@@ -920,6 +922,55 @@ function classifySide(
         for (const f of region) byFace.set(f, { face: f, side: rep.side, point: rep.point });
     }
     return [...own.faces.values()].map((f) => byFace.get(f)!);
+}
+
+/**
+ * The check behind one sample per region: a region is bounded by seams,
+ * so where a seam has the region on both sides, the pieces beside it were
+ * joined round some other way, and that way must not cross the other
+ * solid. It does when the other solid crosses a face of `own` narrower
+ * than the imprint's tolerance, which is never cut (a torus face pushed
+ * in 2.5e-6, a step the other torus crosses: the step joins the pieces
+ * inside the other torus to those outside, and every piece read as
+ * outside; the revolve-push soak, seed 14). Each piece beside such
+ * a seam is classified on its own (a seam that only touches, as a
+ * cylinder lying on a box's face, has the same side on both sides); a
+ * piece on the other side of the region's sample refuses
+ * (`seams-do-not-divide`), as the cut cannot be decided at the solids'
+ * tolerance. Null when every such piece agrees.
+ */
+function splitRegionPiece(
+    own: HalfEdgeMesh, other: HalfEdgeMesh, region: readonly Face[], rep: PieceClassification,
+    isSeam: (h: HalfEdge) => boolean, classify: Classify,
+): Extract<PieceClassifyResult, { kind: 'refused' }> | null {
+    if (region.length < 2) return null;
+    const inRegion = new Set(region);
+    const beside = new Set<Face>();
+    for (const f of region) {
+        for (const head of [f.outerLoop, ...f.innerLoops]) {
+            let h = head;
+            for (let i = 0; h && i < own.halfEdges.size; i++) {
+                const across = h.twin?.face ?? null;
+                if (across && across !== f && inRegion.has(across) && isSeam(h)) beside.add(f);
+                h = h.next;
+                if (h === head) break;
+            }
+        }
+    }
+    beside.delete(rep.face);
+    for (const f of region) {
+        if (!beside.has(f)) continue;
+        const s = interiorSamplePoint(f, { faces: own.faces });
+        if (s.kind === 'refused') continue;
+        const c = classify(other, s.point);
+        if (c.kind === 'refused' || c.side === 'on' || c.side === rep.side) continue;
+        return {
+            kind: 'refused', reason: 'seams-do-not-divide', face: f,
+            message: `The piece lies ${c.side}side the other solid, but piece ${rep.face.id}, joined to it without a seam, ` +
+                `lies ${rep.side}side: a face between them, narrower than the cut can resolve, crosses the other solid uncut.`,
+        };
+    }
+    return null;
 }
 
 /**
