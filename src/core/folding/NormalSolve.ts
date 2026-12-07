@@ -187,7 +187,21 @@ export class SparseNormalSolver {
                 w[i] = 0;
             }
         }
-        // L z = P b, then Lᵀ x = z, y = Pᵀ x.
+        return this.substitute(b);
+    }
+
+    /**
+     * Solve the system the last {@link solve} factored, for another right
+     * side `b`: substitution only, no new factor.
+     */
+    resolve(b: Float64Array): Float64Array {
+        return this.substitute(b);
+    }
+
+    /** `L z = P b`, then `Lᵀ x = z`, `y = Pᵀ x`, on the factor in place. */
+    private substitute(b: Float64Array): Float64Array {
+        const n = this.rows;
+        const { colStart, rowIndex, lower: l, diagonal: diag, work: w } = this;
         for (let i = 0; i < n; i++) w[i] = b[this.perm[i]];
         for (let j = 0; j < n; j++) {
             const v = (w[j] /= diag[j]);

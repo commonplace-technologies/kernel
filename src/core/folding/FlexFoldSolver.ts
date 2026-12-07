@@ -71,16 +71,30 @@ const HARD_WEIGHT = 1 / Math.sqrt(UNIT_ZERO) / 1e3; // 1e3
  * The weight pulling a marked crease towards its share of the progress
  * (per radian; strain weighs 1). Light, so the sheet folds as its
  * mechanism lets it and strains only where the progress needs it: at 1
- * a pleated hypar bay strained to its limit at once and locked at half
- * the progress it reaches rigid.
+ * a pleated hypar bay locked at half the progress it reaches rigid, and
+ * at 0.1 a 3 × 3 grid of bays strained to a 5 % cap by 50° of progress
+ * on a path that folds rigid to contact.
  */
-const MARK_WEIGHT = 0.1;
+const MARK_WEIGHT = 0.01;
 /** The weight nudging a free marked crease its mark's way as a drive leaves flat (first iteration of a step only). */
 const PREFER_WEIGHT = 0.1;
+/**
+ * The farthest one energy step moves any vertex, as a part of the
+ * sheet's size. Unbounded, the first step off flat leapt to a strained
+ * branch the cap then held (a 3 × 3 hypar grid at its cap by 10°).
+ */
+const GN_TRUST = 0.02;
+/** The weight pulling a whole state's creases towards their step's angles (per radian; strain weighs 1). */
+const PULL_WEIGHT = 1;
+/** A pulled step must bring the farthest crease this part of the step closer to its angle, or it is refused. */
+const PULL_PROGRESS = 0.1;
+/** How far from a whole state's angles the pull hands over to driving them exact. */
+const POLISH = DEFAULT_MAX_STEP;
 /** Damping of the energy steps: the sheet's mechanisms cost no energy to first order. */
 const ENERGY_DAMPING = PARAM_RESOLUTION;
-/** Damping of the projection's least-norm steps. */
+/** Damping of the projection's least-norm steps: the least, and the first tried (Levenberg–Marquardt). */
 const PROJECT_DAMPING = UNIT_ZERO;
+const PROJECT_START_DAMPING = PARAM_RESOLUTION;
 /** How closely the hard conditions are met (radians, strains, parts of the sheet's size). */
 const PROJECT_TOLERANCE = FOLD_CLOSURE;
 const ENERGY_ITERATIONS = 40;
@@ -99,7 +113,7 @@ interface Pattern {
 }
 
 /** The role a crease's angle plays in a step. */
-const Role = { Free: 0, Driven: 1, Shut: 2, Mark: 3, Prefer: 4 } as const;
+const Role = { Free: 0, Driven: 1, Shut: 2, Mark: 3, Prefer: 4, Pull: 5 } as const;
 type Role = (typeof Role)[keyof typeof Role];
 
 /**
@@ -330,14 +344,15 @@ export class FlexFoldSolver {
             if (!(Number.isInteger(c) && c >= 0 && c < n)) throw new RangeError(`FlexFoldSolver.drive: ${c} is not a crease of the sheet.`);
             if (!Number.isFinite(t)) throw new RangeError(`FlexFoldSolver.drive: crease ${c}'s target ${t} is not a finite angle.`);
         }
-        return this.run(() => {
+        const left = () => {
             let remaining = 0;
             for (const [c, t] of targets) remaining = Math.max(remaining, Math.abs(t - this.cur[c]));
-            return remaining <= FOLD_CLOSURE ? null : remaining;
-        }, (step, remaining) => {
+            return remaining;
+        };
+        const aim = (role: Role) => (step: number, remaining: number) => {
             const k = Math.min(1, step / remaining);
             this.role.fill(Role.Free);
-            for (const [c, t] of targets) { this.role[c] = Role.Driven; this.target[c] = this.cur[c] + (t - this.cur[c]) * k; }
+            for (const [c, t] of targets) { this.role[c] = role; this.target[c] = this.cur[c] + (t - this.cur[c]) * k; }
             if (prefer) {
                 for (let c = 0; c < n; c++) {
                     if (this.role[c] !== Role.Free || !prefer[c]) continue;
@@ -346,7 +361,17 @@ export class FlexFoldSolver {
                 }
             }
             this.goal = NaN;
-        });
+        };
+        // Far from the targets the angles are pulled, not held: the sheet
+        // takes the least-strain way there (a straight line in angles is
+        // far from one, and held exact from flat it strained a 3 × 3 grid
+        // of hypar bays to its cap at the first step), then the last
+        // stretch is driven exact.
+        if (left() > POLISH) {
+            const soft = this.run(() => { const r = left(); return r <= POLISH ? null : r; }, aim(Role.Pull), left);
+            if (soft.outcome !== 'reached') return soft;
+        }
+        return this.run(() => { const r = left(); return r <= FOLD_CLOSURE ? null : r; }, aim(Role.Driven));
     }
 
     /**
@@ -379,31 +404,36 @@ export class FlexFoldSolver {
 
     /**
      * The drive loop both drives share: `remaining` says how far there is
-     * to go (null: there), `aim` sets the step's roles and targets.
+     * to go (null: there), `aim` sets the step's roles and targets. With
+     * `gap`, a step that does not bring it down by part of the step
+     * ({@link PULL_PROGRESS}) is refused like one that fails.
      */
-    private run(remaining: () => number | null, aim: (step: number, remaining: number) => void): FoldDriveResult {
+    private run(remaining: () => number | null, aim: (step: number, remaining: number) => void, gap?: () => number): FoldDriveResult {
         let step = this.maxStep;
         let steps = 0;
         const savedX = new Float64Array(this.x.length);
         const savedCur = new Float64Array(this.cur.length);
         const start = Float64Array.from(this.cur);
         let window = 0;
+        let touched = false;
         for (let guard = 0; guard < 100000; guard++) {
             const left = remaining();
             if (left === null) return this.result('reached', steps);
             aim(step, left);
             savedX.set(this.x);
             savedCur.set(this.cur);
-            const ok = this.solveStep();
+            const ok = this.solveStep() && (!gap || gap() < left - step * PULL_PROGRESS);
             const contact = ok && this.blocked?.(this.x) === true;
             if (!ok || contact) {
                 this.x.set(savedX);
                 this.cur.set(savedCur);
+                touched ||= contact;
                 if (step > FOLD_MIN_STEP) { step /= 2; continue; }
-                if (contact) return this.result('contact', steps);
+                if (touched) return this.result('contact', steps);
                 return this.result(this.anyShut() ? 'angle-limit' : 'locked', steps);
             }
             steps++;
+            touched = false;
             step = Math.min(this.maxStep, step * 2);
             // A drive creeping against a lock: in 256 steps no crease turned further than the drift bar.
             if (++window >= 256) {
@@ -449,18 +479,52 @@ export class FlexFoldSolver {
             for (let e = pattern.start[k]; e < pattern.start[k + 1]; e++) b[pattern.variable[e]] -= values[e] * r[k];
         }
         const d = solver.solve(values, skip, ENERGY_DAMPING, b);
+        if (!Number.isNaN(this.goal)) this.holdProgress(d);
         let largest = 0;
         for (let i = 0; i < d.length; i++) largest = Math.max(largest, Math.abs(d[i]));
         if (largest * this.scale <= UNIT_ZERO * this.scale) return false;
+        if (largest > GN_TRUST) { const f = GN_TRUST / largest; for (let i = 0; i < d.length; i++) d[i] *= f; largest = GN_TRUST; }
         const save = Float64Array.from(this.x);
         const saveCur = Float64Array.from(this.cur);
         for (let t = 1; t >= 1 / 64; t /= 2) {
             this.apply(d, t);
-            if (this.energy(first) <= before) return largest * t > PARAM_RESOLUTION;
+            const after = this.energy(first);
+            if (after <= before) return largest * t > PARAM_RESOLUTION;
             this.x.set(save);
             this.cur.set(saveCur);
         }
         return false;
+    }
+
+    /**
+     * Make the energy step `d` keep the progress to first order: the
+     * progress row is dense (every marked crease), so it is not one of
+     * the step's sparse rows but a constraint on it, by the factor already
+     * made: `d ← d − v (gᵀd + r) / (gᵀv)`, `v = A⁻¹g`, with `g` the
+     * progress's gradient and `r` its miss. Without it the energy steps
+     * left the progress to the projection, whose least-norm steps strain
+     * the sheet freely (a 3 × 3 grid of hypar bays reached its strain cap
+     * at a 30° fold that folds rigid).
+     */
+    private holdProgress(d: Float64Array): void {
+        const g = new Float64Array(this.variables);
+        const grad = new Float64Array(24);
+        const cv = this.creaseVerts;
+        for (const c of this.marked) {
+            this.angleGradient(c, grad);
+            const w = (this.markSign[c] / this.markTotal) * this.scale;
+            for (let slot = 0; slot < 8; slot++) {
+                const j = this.varOf[cv[c * 8 + slot]];
+                if (j < 0) continue;
+                g[j] += w * grad[slot * 3]; g[j + 1] += w * grad[slot * 3 + 1]; g[j + 2] += w * grad[slot * 3 + 2];
+            }
+        }
+        const v = this.gn.solver.resolve(g);
+        let gd = 0, gv = 0;
+        for (let i = 0; i < g.length; i++) { gd += g[i] * d[i]; gv += g[i] * v[i]; }
+        if (!(gv > 0)) return;
+        const k = (gd + this.markProgress()! - this.goal) / gv;
+        for (let i = 0; i < d.length; i++) d[i] -= v[i] * k;
     }
 
     /** `x += t·scale·d` over the free variables, the angles following. */
@@ -517,13 +581,14 @@ export class FlexFoldSolver {
         for (let c = 0; c < this.cur.length; c++) {
             const k = 2 * nb + np + c;
             const role = this.shutRole(c);
-            const w = role === Role.Driven || role === Role.Shut ? HARD_WEIGHT : role === Role.Mark ? MARK_WEIGHT : role === Role.Prefer && first ? PREFER_WEIGHT : 0;
+            const w = role === Role.Driven || role === Role.Shut ? HARD_WEIGHT : role === Role.Mark ? MARK_WEIGHT : role === Role.Pull ? PULL_WEIGHT : role === Role.Prefer && first ? PREFER_WEIGHT : 0;
             skip[k] = w > 0 ? 0 : 1;
             if (w === 0) { r[k] = 0; continue; }
             this.angleGradient(c, g);
             const t = role === Role.Shut ? Math.sign(this.cur[c]) * Math.PI : this.target[c];
             put(k, w, this.cur[c] - t, 8);
         }
+        if (!Number.isNaN(this.goal)) energy += 0.5 * (HARD_WEIGHT * (this.markProgress()! - this.goal)) ** 2;
         return energy;
     }
 
@@ -554,6 +619,15 @@ export class FlexFoldSolver {
             h[k] = 0;
             for (let e = pattern.start[k]; e < pattern.start[k + 1]; e++) values[e] = 0;
         };
+        // Levenberg–Marquardt on the projection: the hard rows of a large
+        // sheet driven whole (every crease) are nearly dependent, and plain
+        // Newton at the least damping overshot to NaN (a 3 × 3 hypar grid).
+        let mu = PROJECT_START_DAMPING;
+        let best = Infinity;
+        const bestCap = new Int8Array(this.cap.length);
+        let retried = false;
+        const bestX = new Float64Array(this.x.length);
+        const bestCur = new Float64Array(this.cur.length);
         for (let it = 0; it <= PROJECT_ITERATIONS; it++) {
             let worst = 0;
             for (let i = 0; i < nb; i++) {
@@ -591,8 +665,28 @@ export class FlexFoldSolver {
                 worst = Math.max(worst, Math.abs(h[kp]));
             }
             if (worst <= PROJECT_TOLERANCE) return this.capsHold();
+            let ss = 0;
+            for (let k = 0; k < h.length; k++) ss += h[k] * h[k];
+            if (retried) {
+                retried = false;
+            } else if (!(ss < best)) {
+                // The last step made it worse: back, and damp harder.
+                if (best === Infinity || mu > 1) return false;
+                this.x.set(bestX);
+                this.cur.set(bestCur);
+                this.cap.set(bestCap);
+                mu *= 100;
+                retried = true;
+                continue;
+            } else {
+                best = ss;
+                bestX.set(this.x);
+                bestCur.set(this.cur);
+                bestCap.set(this.cap);
+                mu = Math.max(PROJECT_DAMPING, mu / 10);
+            }
             if (it === PROJECT_ITERATIONS) return false;
-            const y = solver.solve(values, null, PROJECT_DAMPING, h);
+            const y = solver.solve(values, null, mu, h);
             const d = new Float64Array(this.variables);
             for (let k = 0; k < h.length; k++) {
                 if (y[k] === 0) continue;
