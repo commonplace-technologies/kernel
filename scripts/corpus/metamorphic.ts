@@ -26,8 +26,9 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import {
-    type HalfEdgeMesh,
+    HalfEdgeMesh,
     computeMassProperties,
+    draw,
     intersect,
     loadKernel,
     meshVerbContext,
@@ -38,7 +39,8 @@ import {
     validate,
 } from '@commonplace-technologies/kernel';
 import { readStep } from '@commonplace-technologies/kernel-step';
-import type { Manifest } from './measure';
+import type { Entry, Manifest } from './measure';
+import { replayDeepcad } from './deepcad';
 
 const env = process.env;
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -94,6 +96,15 @@ const kindOf = (o: Outcome) => (o.kind === 'refused' ? `refused ${o.code}` : o.k
 
 interface Break { relation: string; detail: string }
 
+/**
+ * The case's tolerance band: the volume a surface moved by the linear
+ * tolerance (1e-6 of the pair's box diagonal) sweeps over both operands'
+ * area. A break inside it is a measure-level disagreement; past it, the
+ * result's geometry differs by more than the kernel's tolerance.
+ */
+let band = 0;
+const graded = (diff: number) => (Math.abs(diff) <= band ? ' [inside the tolerance band]' : ' [past the tolerance band]');
+
 /** Two outcomes that should be the same (`scale` = expected ratio of volumes, 1 for none). */
 function same(relation: string, p: Outcome, q: Outcome, size: number, out: Break[]): void {
     const kp = kindOf(p), kq = kindOf(q);
@@ -101,7 +112,7 @@ function same(relation: string, p: Outcome, q: Outcome, size: number, out: Break
     const vp = vol(p), vq = vol(q);
     if (vp === null || vq === null) return;
     const tol = (loose(p, q) ? REL_FACETED : REL) * size;
-    if (Math.abs(vp - vq) > tol) out.push({ relation, detail: `volume ${show(p)} vs ${show(q)}` });
+    if (Math.abs(vp - vq) > tol) out.push({ relation, detail: `volume ${show(p)} vs ${show(q)}${graded(vp - vq)}` });
     if (p.kind === 'solid' && q.kind === 'solid' && p.shells !== q.shells) out.push({ relation, detail: `${p.shells} shells vs ${q.shells}` });
 }
 
@@ -117,20 +128,67 @@ function sums(relation: string, terms: [number, Outcome | number][], size: numbe
         s += sign * v;
     }
     const tol = (loose(...os) ? REL_FACETED : REL) * size;
-    if (Math.abs(s) > tol) out.push({ relation, detail: `off by ${s.toPrecision(3)} (${(Math.abs(s) / size).toExponential(2)} of the operands' volume): ${terms.map(([g, t]) => `${g > 0 ? '+' : '−'}${typeof t === 'number' ? t.toPrecision(9) : show(t)}`).join(' ')}` });
+    if (Math.abs(s) > tol) out.push({ relation, detail: `off by ${s.toPrecision(3)} (${(Math.abs(s) / size).toExponential(2)} of the operands' volume): ${terms.map(([g, t]) => `${g > 0 ? '+' : '−'}${typeof t === 'number' ? t.toPrecision(9) : show(t)}`).join(' ')}${graded(s)}` });
 }
 
-async function runCase(id: string, file: string, seed: number): Promise<{ id: string; status: string; breaks?: Break[]; detail?: string; ms: number }> {
+
+/**
+ * The two solids a case's Booleans run on: a file's two solids, or its
+ * first solid and the box the corpus's `subtract-box` step cuts it with
+ * (0.4 of its extent, a little off its center). A string says why a case
+ * is left out.
+ */
+async function pairOf(entry: Entry): Promise<[HalfEdgeMesh, HalfEdgeMesh] | string> {
+    let solids: HalfEdgeMesh[];
+    if (entry.kind === 'deepcad') {
+        const r = await replayDeepcad(JSON.parse(readFileSync(join(cache, entry.file), 'utf8')), entry.scale ?? 1);
+        if (r.failures.length) return `build: ${r.failures[0]}`;
+        solids = r.solids;
+    } else {
+        const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
+        if (!read.ok) return `read: ${read.code}`;
+        solids = [];
+        for (const body of read.bodies.filter((x) => !x.open)) {
+            const placed = read.placements.filter((p) => p.bodyId === body.id);
+            for (const p of placed.length ? placed : [null]) {
+                const mesh = placed.length > 1 ? body.mesh.clone() : body.mesh;
+                const matrix = p ? new Matrix4().fromArray(p.matrix) : null;
+                if (matrix && !matrix.equals(new Matrix4()) && !(await move(meshVerbContext(mesh), { matrix })).ok) return 'placing a body refused';
+                solids.push(mesh);
+            }
+        }
+    }
+    const steps = entry.steps ?? manifest.steps;
+    if (steps.some((s) => s.op === 'boolean')) return solids.length === 2 ? [solids[0], solids[1]] : `${solids.length} solids`;
+    if (solids.length === 0) return 'no solid';
+    const host = solids[0];
+    const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const v of host.vertices.values()) { lo.min(v.position as Vector3); hi.max(v.position as Vector3); }
+    const ext = hi.clone().sub(lo), c = lo.clone().add(hi).multiplyScalar(0.5).addScaledVector(ext, 0.0137);
+    const a = c.clone().addScaledVector(ext, -0.2), b = c.clone().addScaledVector(ext, 0.2);
+    const cutter = new HalfEdgeMesh();
+    const drawn = await draw.cuboid(meshVerbContext(cutter), {
+        base: { shape: 'rectangle', corners: [[a.x, a.y, a.z], [b.x, a.y, a.z], [b.x, b.y, a.z], [a.x, b.y, a.z]] },
+        height: b.z - a.z,
+    });
+    return drawn.ok ? [host, cutter] : `cutter: ${drawn.error?.code}`;
+}
+
+async function runCase(entry: Entry, seed: number): Promise<{ id: string; status: string; breaks?: Break[]; detail?: string; ms: number }> {
+    const id = entry.id;
     const start = performance.now();
     const ms = () => Math.round(performance.now() - start);
-    const read = await readStep(new Uint8Array(readFileSync(join(cache, file))));
-    if (!read.ok) return { id, status: 'skipped', detail: `read: ${read.code}`, ms: ms() };
-    const solids = read.bodies.filter((b) => !b.open).map((b) => b.mesh);
-    if (solids.length !== 2 || read.placements.some((p) => !new Matrix4().fromArray(p.matrix).equals(new Matrix4()))) return { id, status: 'skipped', detail: `${solids.length} solids`, ms: ms() };
+    const pair = await pairOf(entry);
+    if (typeof pair === 'string') return { id, status: 'skipped', detail: pair, ms: ms() };
+    const solids = pair;
     const [a, b] = solids;
     const va = computeMassProperties(a).volume ?? 0, vb = computeMassProperties(b).volume ?? 0;
     const size = Math.max(Math.abs(va) + Math.abs(vb), Number.MIN_VALUE);
     const breaks: Break[] = [];
+    const areaOf = (m: HalfEdgeMesh) => computeMassProperties(m).shells.reduce((t, sh) => t + sh.area, 0);
+    const blo = new Vector3(Infinity, Infinity, Infinity), bhi = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const m of [a, b]) for (const v of m.vertices.values()) { blo.min(v.position as Vector3); bhi.max(v.position as Vector3); }
+    band = 1e-6 * bhi.distanceTo(blo) * (areaOf(a) + areaOf(b));
 
     const base = {} as Record<Op, Outcome>;
     for (const op of Object.keys(OPS) as Op[]) base[op] = await booleanOf(a, b, op);
@@ -178,7 +236,7 @@ async function main(): Promise<void> {
     setMeshPostconditionGate(true);
     await loadKernel();
     const only = env.CORPUS_ONLY ? new Set(env.CORPUS_ONLY.split(',')) : null;
-    let entries = manifest.entries.filter((e) => (!only || only.has(e.id)) && (e.steps ?? manifest.steps).some((s) => s.op === 'boolean'));
+    let entries = manifest.entries.filter((e) => (!only || only.has(e.id)) && (e.steps ?? manifest.steps).some((s) => s.op === 'boolean' || s.op === 'subtract-box'));
     if (env.MM_SHARD) {
         const [i, n] = env.MM_SHARD.split('/').map(Number);
         entries = entries.filter((_, k) => k % n === i - 1);
@@ -189,7 +247,7 @@ async function main(): Promise<void> {
         if (!existsSync(join(cache, e.file))) { tally.missing = (tally.missing ?? 0) + 1; continue; }
         let out;
         try {
-            out = await runCase(e.id, e.file, seedOf(e.id, seed));
+            out = await runCase(e, seedOf(e.id, seed));
         } catch (error) {
             out = { id: e.id, status: 'threw', detail: String(error instanceof Error ? error.message : error).split('\n')[0], ms: 0 };
         }
