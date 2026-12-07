@@ -141,6 +141,7 @@ export function cloneMeshInto(src: HalfEdgeMesh, out: HalfEdgeMesh): boolean {
         // Its fold-step angles and a folded curved sheet's flat state: a
         // fold dry-run on a copy reads them as the commit does (`meshToJSON` saves both).
         if (s.foldSteps) e.foldSteps = [...s.foldSteps];
+        if (s.foldStrain !== undefined) e.foldStrain = s.foldStrain;
         if (s.curvedFold) e.curvedFold = cloneCurvedFoldRecord(s.curvedFold);
         if (s.tags) { const tags = parseTagSet(tagSetToJSON(s.tags)); if (tags) e.tags = tags; }
         if (s.hidden) { e.hidden = true; markMayHide(out); }

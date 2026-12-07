@@ -33,7 +33,7 @@ import { rulingTwistRatio } from '../math/RulingTwist';
 import { paramTrimFromJSON, paramTrimToJSON } from './ParametricTrim';
 import { clampLoadedTolerances, hasToleranceOverCap, parseTolerance } from './EntityTolerance';
 import { cloneEntityLineage, parseEntityLineage } from '../lineage';
-import { cloneCreaseMark, parseCreaseMark, parseFoldSteps } from '../folding/CreaseMark';
+import { cloneCreaseMark, parseCreaseMark, parseFoldSteps, parseFoldStrain } from '../folding/CreaseMark';
 import { cloneCurvedFoldRecord, parseCurvedFoldRecord } from './CurvedFoldRecord';
 import { parseTagSet, tagSetToJSON } from '../tags/TagSet';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
@@ -146,6 +146,8 @@ export function halfEdgeToRecord(e: HalfEdge): Record<string, unknown> {
         ...(e.crease ? { crease: cloneCreaseMark(e.crease) } : {}),
         // Its angle at each fold step; only when present.
         ...(e.foldSteps ? { foldSteps: [...e.foldSteps] } : {}),
+        // A flexible fold's strain on the edge; only when present.
+        ...(e.foldStrain !== undefined ? { foldStrain: e.foldStrain } : {}),
         // A folded curved sheet's flat state; only when present.
         ...(e.curvedFold ? { curvedFold: cloneCurvedFoldRecord(e.curvedFold) } : {}),
         // Curve-sense plan C4 — which way a whole conic's half walks it; only where stored.
@@ -318,6 +320,8 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
         if (crease) e.crease = crease;
         const foldSteps = parseFoldSteps(eData.foldSteps);
         if (foldSteps) e.foldSteps = foldSteps;
+        const foldStrain = parseFoldStrain(eData.foldStrain);
+        if (foldStrain !== undefined) e.foldStrain = foldStrain;
         const curvedFold = parseCurvedFoldRecord(eData.curvedFold);
         if (curvedFold) e.curvedFold = curvedFold;
         if (typeof eData.curveForward === 'boolean') e.curveForward = eData.curveForward;

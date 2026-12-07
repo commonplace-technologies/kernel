@@ -204,7 +204,7 @@ export function insertionSerial(): number {
  * (`attachedToEdgeId`, a sheet closed on a solid edge that is not joined
  * yet) and the fold steps are here too.
  */
-type RareHalfEdgeFields = { hidden?: true; tags?: TagSet; tol?: number; crease?: CreaseMark; paramTrim?: ParametricTrimCurve; lineage?: EntityLineage; attachedToEdgeId?: string; foldSteps?: number[]; curvedFold?: CurvedFoldRecord; curveForward?: boolean };
+type RareHalfEdgeFields = { hidden?: true; tags?: TagSet; tol?: number; crease?: CreaseMark; paramTrim?: ParametricTrimCurve; lineage?: EntityLineage; attachedToEdgeId?: string; foldSteps?: number[]; foldStrain?: number; curvedFold?: CurvedFoldRecord; curveForward?: boolean };
 
 /**
  * A half-edge whose writes are journaled.
@@ -247,6 +247,7 @@ export class JournaledHalfEdge extends JournalRecord implements HalfEdge {
         if (init.hidden !== undefined) this.rare().hidden = init.hidden;
         if (init.tol !== undefined) this.rare().tol = init.tol;
         if (init.foldSteps !== undefined) this.rare().foldSteps = init.foldSteps;
+        if (init.foldStrain !== undefined) this.rare().foldStrain = init.foldStrain;
         if (init.curvedFold !== undefined) this.rare().curvedFold = init.curvedFold;
         if (init.curveForward !== undefined) this.rare().curveForward = init.curveForward;
     }
@@ -277,6 +278,8 @@ export class JournaledHalfEdge extends JournalRecord implements HalfEdge {
     set crease(v: CreaseMark | undefined) { if (v !== undefined || this._rare) this.rare().crease = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get foldSteps(): number[] | undefined { return this._rare?.foldSteps; }
     set foldSteps(v: number[] | undefined) { if (v !== undefined || this._rare) this.rare().foldSteps = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
+    get foldStrain(): number | undefined { return this._rare?.foldStrain; }
+    set foldStrain(v: number | undefined) { if (v !== undefined || this._rare) this.rare().foldStrain = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get curvedFold(): CurvedFoldRecord | undefined { return this._rare?.curvedFold; }
     set curvedFold(v: CurvedFoldRecord | undefined) { if (v !== undefined || this._rare) this.rare().curvedFold = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get curveForward(): boolean | undefined { return this._rare?.curveForward; }

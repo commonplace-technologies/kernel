@@ -20,6 +20,7 @@ import { FOLD_STEPS_LOST, driveToState, foldStepsOn } from './FoldSequence';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { reshapeFolded, type FreeformRefusal } from './FreeformSolver';
+import { FlexFoldSolver } from './FlexFoldSolver';
 
 /**
  * What to fold: the sheet's faces, the panel that stays still, and either
@@ -68,23 +69,29 @@ export interface FoldPlanRequest {
      * material the sheet cannot be plated in is refused (`plate`).
      */
     readonly material?: SheetMaterial;
+    /**
+     * How far the sheet's edges may stretch or squeeze as it folds, as a
+     * fraction (the material's `allowedStrain`; 0.002 is 0.2 %), read by
+     * {@link planFlexFold}; {@link planFold} folds rigid.
+     */
+    readonly allowedStrain?: number;
 }
 
 /**
  * Why a fold cannot be planned: the sheet's reason, or one of the operands'.
  * @internal
  */
-export type FoldPlanRefusal = FoldSheetRefusal | 'unknown-crease' | 'nothing-to-fold' | 'locked' | 'contact' | 'steps-lost' | 'no-such-step' | 'plate';
+export type FoldPlanRefusal = FoldSheetRefusal | 'unknown-crease' | 'nothing-to-fold' | 'locked' | 'contact' | 'steps-lost' | 'no-such-step' | 'plate' | 'not-flexible';
 
 /**
  * A planned fold, or why there is none.
  * @internal
  */
-export type FoldPlan =
+export type FoldPlan<Solver = RigidFoldSolver> =
     | {
         readonly ok: true;
         readonly sheet: FoldSheet;
-        readonly solver: RigidFoldSolver;
+        readonly solver: Solver;
         readonly ground: number;
         readonly outcome: FoldDriveOutcome;
     }
@@ -110,6 +117,7 @@ export const FOLD_REFUSALS: Readonly<Record<FoldPlanRefusal, string>> = {
     'steps-lost': FOLD_STEPS_LOST,
     'no-such-step': 'The sheet has no fold step of that number.',
     'plate': 'The sheet\'s material cannot be made into a plate here.',
+    'not-flexible': 'A sheet folds with flex (allowedStrain) only when its panels are straight-sided, without bend or a material plate.',
 };
 
 /** `nothing-to-fold` given `followMarks: true` and no angles or progress. */
@@ -156,6 +164,7 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
         const canonical = q.edgeIdOf(edgeId);
         if (canonical === null || sheet.creaseByEdge.get(canonical) === undefined) return no('unknown-crease', `Edge ${edgeId} is not a crease of this sheet.`);
     }
+    if ((request.allowedStrain ?? 0) > 0 && (request.bend || request.material || sheet.panelCurvedEdges.some((e) => e.length > 0))) return no('not-flexible');
     let plates: PlateBodies | undefined;
     if (request.contact !== 'pass' && request.material) {
         const bodies = plateBodies(sheet, request.material);
@@ -286,6 +295,77 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
         return refuse(outcome === 'contact' ? 'contact' : 'locked');
     }
     return { ok: true, sheet, solver, ground, outcome };
+}
+
+/**
+ * {@link planFold} with flex: the sheet's edges may strain up to
+ * `given.allowedStrain` (above 0), each measured from the flat sheet
+ * (`HalfEdge.foldStrain`), solved by {@link FlexFoldSolver}. A whole
+ * state's angles are driven together. ({@link planFold} reads no
+ * `allowedStrain`: it folds rigid.)
+ * @internal
+ */
+export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<FlexFoldSolver> {
+    const read = foldOperands(q, given);
+    if (!read.ok) return read;
+    const { sheet, request, ground } = read;
+    if (!((request.allowedStrain ?? 0) > 0)) return refuse('not-flexible', 'A fold with flex needs an allowedStrain above 0.') as FoldPlan<FlexFoldSolver>;
+    let blocked: ((x: Float64Array) => boolean) | undefined;
+    if (request.contact !== 'pass') {
+        const contact = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
+        if (!contact.trivial) {
+            contact.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+            blocked = (x) => contact.step(x);
+        }
+    }
+    const strains = sheetEdgeStrains(q, sheet);
+    const nv = sheet.vertexIds.length;
+    const solver = new FlexFoldSolver(sheet, {
+        ground,
+        allowedStrain: request.allowedStrain!,
+        strainOf: (a, b) => strains.get(a < b ? a * nv + b : b * nv + a) ?? 0,
+        blocked,
+    });
+    let outcome: FoldDriveOutcome;
+    if (request.angles) {
+        const targets = new Map<number, number>();
+        for (const { edgeId, degrees } of request.angles) targets.set(sheet.creaseByEdge.get(q.edgeIdOf(edgeId)!)!, (degrees * Math.PI) / 180);
+        const prefer = request.whole || request.followMarks === false ? null : preferenceFromMarks(sheet);
+        outcome = solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined).outcome;
+    } else {
+        outcome = solver.foldMarks(request.progress!).outcome;
+    }
+    if (solver.delta.every((d) => Math.abs(d) < UNIT_ZERO)) {
+        return (outcome === 'reached'
+            ? refuse('nothing-to-fold', 'The sheet is already folded so.')
+            : refuse(outcome === 'contact' ? 'contact' : 'locked')) as FoldPlan<FlexFoldSolver>;
+    }
+    if (outcome !== 'reached' && solver.delta.every((d) => Math.abs(d) < FOLD_LOCKED_DRIFT)) {
+        return refuse(outcome === 'contact' ? 'contact' : 'locked') as FoldPlan<FlexFoldSolver>;
+    }
+    return { ok: true, sheet, solver, ground, outcome };
+}
+
+/**
+ * The strain each edge of `sheet` carries from earlier flexible folds
+ * (`EdgeRecord.foldStrain`), keyed by its ends' vertex indices
+ * (`lower * vertices + higher`); edges with none are left out.
+ * @internal
+ */
+export function sheetEdgeStrains(q: KernelQuery, sheet: FoldSheet): Map<number, number> {
+    const index = new Map(sheet.vertexIds.map((id, i) => [id, i] as const));
+    const nv = sheet.vertexIds.length;
+    const out = new Map<number, number>();
+    for (const id of sheet.panelIds) {
+        for (const e of q.face(id)?.edgeIds ?? []) {
+            const r = q.edge(e);
+            if (!r?.foldStrain || r.start === null) continue;
+            const a = index.get(r.start), b = index.get(r.end);
+            if (a === undefined || b === undefined) continue;
+            out.set(a < b ? a * nv + b : b * nv + a, r.foldStrain);
+        }
+    }
+    return out;
 }
 
 /**

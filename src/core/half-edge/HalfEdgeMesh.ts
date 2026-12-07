@@ -159,13 +159,13 @@ export interface HalfEdge {
      */
     paramTrim?: ParametricTrimCurve;
     /**
-     * ADR-123 D2 — a crease's mountain / valley mark (`CreaseMark.ts`):
-     * intent, never geometry; the viewport draws it. Origami O1c: `foldSteps`
-     * is its angle after each fold step (`parseFoldSteps`). Both on both
-     * halves, saved omit-when-absent; an edit that retires the edge drops them.
+     * ADR-123 D2 — a crease's mountain / valley mark (`CreaseMark.ts`): intent, never geometry.
+     * `foldSteps`: its angle after each fold step (`parseFoldSteps`); `foldStrain`: a flexible
+     * Fold's strain from the flat sheet (`FlexFoldSolver`). Both halves, saved omit-when-absent.
      */
     crease?: CreaseMark;
     foldSteps?: number[];
+    foldStrain?: number;
     /**
      * ADR-123 D10 (C4b) — on each piece of a folded curved
      * crease, the sheet's exact flat state (`CurvedFoldRecord.ts`), which

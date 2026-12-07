@@ -64,6 +64,16 @@ export function parseCreaseMark(value: unknown): CreaseMark | undefined {
 }
 
 /**
+ * A flexible Fold's strain on an edge (`HalfEdge.foldStrain`): a finite
+ * fraction above −1 and below 1, not 0. Returns `undefined` for
+ * anything else, so an older or foreign file loads without one.
+ * @internal
+ */
+export function parseFoldStrain(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isFinite(value) && value > -1 && value < 1 && value !== 0 ? value : undefined;
+}
+
+/**
  * The fold angles a crease had after each step of its
  * sheet's fold sequence, in degrees, positive a mountain (the Fold verb's
  * sign); the flat sheet before step 1 is no entry. On both halves, saved

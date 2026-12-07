@@ -74,7 +74,7 @@ but a quad is carried on its rails.
 | `faceIds` | The faces on the edge: none for a wire, one on a sheet's border, two inside a closed shell, one more for each further use (a fin or an inner wall on the edge) |
 | `wire` | No face on either side |
 | `soft` | A seam drawn smooth: its two faces read as one surface |
-| `crease`, `foldSteps`, `tags` | A crease mark, its fold angles, its tags, when it has them |
+| `crease`, `foldSteps`, `foldStrain`, `tags` | A crease mark, its fold angles, its strain from the flat sheet after a fold with `allowedStrain`, its tags, when it has them |
 
 Evaluating an edge, from its start (`t = 0`) to its end (`t = 1`):
 
