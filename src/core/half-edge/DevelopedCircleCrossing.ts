@@ -75,7 +75,7 @@
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { Vector3 } from 'three';
 import {
-    bindSurfaceTrimHost, isIntrinsicCircleTrim, type DevelopedArc, type DevelopedArcTrim, type GeodesicCircleTrim,
+    bindSurfaceTrimHost, isIntrinsicCircleTrim, type DevelopedArcTrim, type GeodesicCircleTrim,
     type IntrinsicCircleTrim,
 } from './EdgeCurve';
 import { hasRails } from './FaceSurface';
@@ -93,7 +93,7 @@ import { checkGeodesicRingEmbedded } from '../math/GeodesicCircle';
 import {
     checkDevelopedCircle, imprintDevelopedCircle, type ImprintDevelopedCircleResult,
 } from './DevelopedCircleImprint';
-import { developedFrame, developedSubArc, polishOntoHost } from './DevelopedArcSplit';
+import { developedSubArc, polishOntoHost } from './DevelopedArcSplit';
 import { developedRingInDomain } from './DevelopedArcCrossing';
 import { relocateClosedBandSeam, seamRelocationRefusal, type SeamRelocationOutcome } from './ClosedBandSeamRelocation';
 import { imprint, type ImprintCurve, type ImprintSkipReason } from './Imprint';
@@ -111,6 +111,7 @@ import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { ringSelfCrossings, rulingCrossings } from './WrappingRingCrossings';
 import { isTrimRailWall } from './HostPatchCore';
 import { faceRegionWires } from './FaceRegion';
+import { circleAcrossRuling, flatFaceArcs, imprintFlatFaceArcs } from './CircleOntoNeighborWall';
 
 /**
  * What {@link imprintCircleOnWall} built.
@@ -421,6 +422,10 @@ function build(
         }
     }
 
+    const flatArcs = flatFaceArcs(mesh, plans.flatMap((p) => (p.ws.kind === 'developed-arc'
+        ? [{ wall: p.wall, railHost: p.railHost, hd: p.ws.hd, arc: (p.ring as DevelopedArcTrim).uvCurve }]
+        : [])), tol);
+
     // 3. Each wall: every face lying on it, cut by its stretches. (A
     //    stretch the same circle already runs along is not drawn again:
     //    its edges are this circle's too.)
@@ -466,6 +471,10 @@ function build(
             if (fwd.face && !inside.includes(fwd.face)) inside.push(fwd.face);
         }
     }
+    // The parts on flat faces across a straight edge (a rounded outline's sides).
+    const flat = imprintFlatFaceArcs(mesh, flatArcs);
+    for (const e of flat.edges) edges.push(e);
+    for (const f of flat.inside) if (!inside.includes(f)) inside.push(f);
     const view = railHostOf(mesh.faces.get(wall.id)) ?? railHost;
     for (const { he, t, plan } of already) {
         if (!mesh.halfEdges.has(he.id)) continue;
@@ -725,7 +734,10 @@ function meetings(
     const faces = wallFaces(mesh, plan.wall);
     const onWall = new Set<Face>(faces);
     const outline = new Set(mesh.getFaceHalfEdges(plan.wall, 'outer'));
-    const [p] = developedArcTrimPointsAt(plan.ring, plan.railHost, [0]);
+    // (The ring's own point at `t = 0` may be off a torsal wall, where it
+    // has no pre-image: the first point on the wall stands in for it.)
+    const t0 = plan.intervals === 'whole' || plan.intervals.length === 0 ? 0 : plan.intervals[0][0];
+    const [p] = developedArcTrimPointsAt(plan.ring, plan.railHost, [t0 - Math.floor(t0)]);
     const ringRef = { curve: plan.ring, start: p, end: p };
     const seen = new Set<HalfEdge>();
     let any = false;
@@ -899,91 +911,36 @@ function curvesOf(plan: WallPlan): ImprintCurve[] {
 }
 
 /**
- * The walls next to `plan`'s across its outline that carry on its surface
- * where the circle leaves it (the other half of a digon cylinder; the
- * next band of a revolve on the same cone), each with the circle restated
- * in its own descriptor. Closed-form walls only (a torsal development is
- * not read past its own domain).
+ * The walls next to `plan`'s across a straight edge of its outline that
+ * the circle runs on to (the other half of a digon cylinder; the next
+ * wall of a solid over a curved outline), each with the circle restated
+ * in its own descriptor (`CircleOntoNeighborWall`). Walls that unroll
+ * only: a circle of a wall that does not unroll has no plane to carry it
+ * across in.
  */
 function neighborWalls(mesh: HalfEdgeMesh, plan: WallPlan, tol: number): WallPlan[] {
-    // (A wall that does not unroll is not read past its own domain.)
-    if (plan.intervals === 'whole' || plan.ws.kind !== 'developed-arc' || plan.ws.hd.development.class === 'torsal') return [];
+    if (plan.intervals === 'whole' || plan.ws.kind !== 'developed-arc') return [];
     const from = plan.ws.hd;
     const a = (plan.ring as DevelopedArcTrim).uvCurve;
-    // A parameter of the circle off this wall, one per stretch off it.
-    const off: number[] = [];
-    const iv = plan.intervals;
-    if (iv.length === 0) off.push(0.5);
-    for (let i = 0; i < iv.length; i++) {
-        const t0 = iv[i][1];
-        const t1 = i + 1 < iv.length ? iv[i + 1][0] : iv[0][0] + 1;
-        off.push(((t0 + t1) / 2) % 1);
-    }
     const out: WallPlan[] = [];
     const seen = new Set<Face>([plan.wall]);
     for (const h of mesh.getFaceHalfEdges(plan.wall, 'outer')) {
         const n = h.twin?.face;
-        if (!n || seen.has(n) || !hasRails(n.surface)) continue;
-        seen.add(n);
+        if (!n || seen.has(n) || !(hasRails(n.surface) || n.surface.kind === 'trimmed-rail')) continue;
         const host = railHostOf(n);
         if (!host) continue;
         const hd = developSurfaceTrimHost(host);
-        if (!hd.ok || hd.development.class === 'torsal') continue;
-        for (const t of off) {
-            const ring = restate(from, a, t, host, hd, tol);
-            if (!ring) continue;
-            const ws: WallSurface = {
-                kind: 'developed-arc', hd, closed: hd.development.closed, scale: hd.development.scale, surfaceAt: hd.surfaceAt,
-            };
-            const p = planWall(n, host, ws, ring, tol);
-            if (p && p.intervals !== 'whole' && p.intervals.length > 0) { out.push(p); break; }
-        }
+        if (!hd.ok) continue;
+        const ring = circleAcrossRuling(from, plan.railHost, a, h, host, hd, tol);
+        if (!ring) continue;
+        seen.add(n);
+        const ws: WallSurface = {
+            kind: 'developed-arc', hd, closed: hd.development.closed, scale: hd.development.scale, surfaceAt: hd.surfaceAt,
+        };
+        const p = planWall(n, host, ws, ring, tol);
+        if (p && p.intervals !== 'whole' && p.intervals.length > 0) out.push(p);
     }
     return out;
-}
-
-/**
- * The circle of `plan` restated on the wall `host` (same surface): its
- * center `(u, v)` read on `host`'s surface carried on past its domain, its
- * angles turned by the angle between the two walls' `+∂S/∂u`. Checked at
- * three points of the circle off `plan`'s wall; `null` when the walls are
- * not one surface there, or a point of the circle off `plan`'s wall is not
- * on `host`.
- */
-function restate(
-    from: Extract<HostDevelopment, { ok: true }>, a: DevelopedArc, tOff: number, host: Face,
-    hd: Extract<HostDevelopment, { ok: true }>, tol: number,
-): DevelopedArcTrim | null {
-    const c3 = from.surfaceAt(a.center[0], a.center[1]);
-    const cUV = polishOntoHost(hd.surfaceAt, host, c3);
-    if (!cUV || !(cUV.gap <= tol)) return null;
-    const pointAt = (t: number): Vector3 | null => {
-        const uv = developedArcUV(from.development, a, t);
-        return uv ? from.surfaceAt(uv.u, uv.v) : null;
-    };
-    const p3 = pointAt(tOff);
-    if (!p3) return null;
-    const pUV = polishOntoHost(hd.surfaceAt, host, p3);
-    if (!pUV || !(pUV.gap <= tol) || !(pUV.v >= 0 && pUV.v <= 1 && pUV.u >= 0 && pUV.u <= 1)) return null;
-    const f = developedFrame(hd.development, cUV.u, cUV.v);
-    if (!f) return null;
-    const pD = developPoint(hd.development, pUV.u, pUV.v);
-    const phiThere = Math.atan2(pD.y - f.cy, pD.x - f.cx) - f.frame;
-    const delta = phiThere - (a.startAngle + tOff * a.sweepAngle);
-    const ring: DevelopedArcTrim = {
-        type: 'surface-trim',
-        hostFaceId: host.id,
-        uvCurve: { type: 'developed-arc', center: [cUV.u, cUV.v], radius: a.radius, startAngle: a.startAngle + delta, sweepAngle: a.sweepAngle },
-    };
-    bindSurfaceTrimHost(ring, host);
-    // The same circle: three more points agree.
-    for (const dt of [-0.05, 0.03, 0.07]) {
-        const t = tOff + dt;
-        const q = pointAt(t);
-        const uv = developedArcUV(hd.development, ring.uvCurve, t);
-        if (!q || !uv || !(hd.surfaceAt(uv.u, uv.v).distanceTo(q) <= tol)) return null;
-    }
-    return ring;
 }
 
 /** The half of a circle-piece edge that walks its sweep forward (its origin at the piece's `t = 0`). */
