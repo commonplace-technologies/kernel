@@ -31,7 +31,7 @@ import type { relocateClosedBandSeam, relocateSeamIfStraddled } from './ClosedBa
 import type { DiscThroughCutImpl } from './DevelopedDiscThroughCut';
 import type { Vector3 } from 'three';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import type { DevelopedArcTrim, GeodesicCircleTrim, IntrinsicCircleTrim, SurfaceTrim } from './EdgeCurve';
+import type { DevelopedArcTrim, EdgeCurve, GeodesicCircleTrim, IntrinsicCircleTrim, SurfaceTrim } from './EdgeCurve';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import { kernelPart } from '../kernelPart';
 import type { HostDevelopment } from './DevelopedArcTrim';
@@ -213,6 +213,12 @@ export interface DevelopedArcImpl {
     /** ADR-026 4c-10 — build the Option-A chord prism of a developed-arc
      * disc into a fresh `mesh` (`DevelopedDiscPromote.ts`). */
     promoteDisc(mesh: HalfEdgeMesh, trim: IntrinsicCircleTrim, host: Face, distance: number): void;
+    /** Plan 026 4c-X — the chord prism of a region bounded by pieces of
+     * circles on a wall (and lines) into a fresh `mesh` (`DevelopedDiscPromote.ts`). */
+    promoteLoop(
+        mesh: HalfEdgeMesh, loop: ReadonlyArray<{ curve: EdgeCurve; start: Vector3 }>,
+        source: HalfEdgeMesh, distance: number,
+    ): void;
     /** ADR-026 4c-5 — curved-face picking (`CurvedFacePick.ts`). */
     pick: CurvedPickImpl;
     /** ADR-026 4c-7 — the Offset bump of a disc (`DevelopedDiscBump.ts`). */

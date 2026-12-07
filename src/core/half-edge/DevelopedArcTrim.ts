@@ -74,7 +74,7 @@ import { TRIMMED_RAIL_IMPL } from './TrimmedRail';
 import { TRIMMED_RAIL_OFFSET_IMPL } from './TrimmedRailOffset';
 import { liesOnRail } from './TrimmedRailOnRail';
 import { SURFACE_INTERSECTION_IMPL } from './SurfaceIntersectionEdge';
-import { buildDevelopedDiscChordPrism } from './DevelopedDiscPromote';
+import { buildDevelopedDiscChordPrism, buildIntrinsicLoopChordPrism } from './DevelopedDiscPromote';
 import { CURVED_PICK_IMPL } from './CurvedFacePick';
 import { DISC_THROUGH_CUT_IMPL } from './DevelopedDiscThroughCut';
 import { CIRCLE_BUMP_IMPL } from './CirclePieceBump';
@@ -126,6 +126,7 @@ export const DEVELOPED_ARC_IMPL: DevelopedArcImpl = {
     surfaceIntersection: SURFACE_INTERSECTION_IMPL,
     curvedEdge: CURVED_EDGE_OPS,
     promoteDisc: (mesh, trim, host, distance) => buildDevelopedDiscChordPrism(mesh, trim, host, distance),
+    promoteLoop: buildIntrinsicLoopChordPrism,
     pick: CURVED_PICK_IMPL,
     bump: CIRCLE_BUMP_IMPL,
     railLoopRunsWithHost,
