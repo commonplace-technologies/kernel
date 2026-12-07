@@ -78,6 +78,24 @@ describe('Skin where a ruling meets topology already there', () => {
         expect(snapshot(mesh)).toBe(before);
     });
 
+    it('two wires both running into one vertex build no face and leave the mesh as it was', () => {
+        // Found by fuzzing: two wires in a line, each picked pointing at the
+        // vertex between them. The quad's corners there are one vertex.
+        const mesh = new HalfEdgeMesh();
+        const hub = mesh.addVertex(new Vector3(0, 1 / 3, 0));
+        const { edge: toA } = mesh.makeEdgeVertex(hub, new Vector3(0.5, 0.5, -0.5));
+        const { edge: toB } = mesh.makeEdgeVertex(hub, new Vector3(-1, 0, 1));
+        const before = snapshot(mesh);
+        const a = toA.twin!;
+        const b = toB.twin!;
+        expect(a.vertex).toBe(hub);
+        expect(b.vertex).toBe(hub);
+        expect(mesh.loftBetweenEdges(a, b)).toBeNull();
+        // Both leaving the vertex reads the same.
+        expect(mesh.loftBetweenEdges(toA, toB)).toBeNull();
+        expect(snapshot(mesh)).toBe(before);
+    });
+
     it('two opposite edges of an open box skin across the opening onto the two edges between them: the box closes', () => {
         const mesh = openBox();
         const edgesBefore = mesh.halfEdges.size;
