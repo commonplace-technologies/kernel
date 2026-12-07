@@ -397,6 +397,23 @@ export class PanelContact {
         return false;
     }
 
+    /**
+     * Where {@link step} now measures from; the function returned goes
+     * back there (a drive that tried one way and takes another).
+     */
+    mark(): () => void {
+        const last = this.last?.map((t) => Float64Array.from(t)) ?? null;
+        const lastBox = Float64Array.from(this.lastBox);
+        const resting = new Map(this.resting);
+        const coarse = this.coarse?.mark();
+        return () => {
+            this.last = last?.map((t) => Float64Array.from(t)) ?? null;
+            this.lastBox.set(lastBox);
+            this.resting = new Map(resting);
+            coarse?.();
+        };
+    }
+
     /** This check at {@link FOLD_CONTACT_THROUGH} ({@link coarse}), made once. */
     private coarseCheck(): PanelContact {
         const { sheet, obstacles, plates } = this.made;

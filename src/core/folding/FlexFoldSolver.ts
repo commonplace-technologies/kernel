@@ -62,6 +62,8 @@ export interface FlexFoldOptions {
     readonly maxStep?: number;
     /** Whether the sheet at `positions` (model units, 3 per vertex) may not be reached (`PanelContact.step`). */
     readonly blocked?: (positions: Float64Array) => boolean;
+    /** Where `blocked` now measures from: the function returned goes back there (`PanelContact.mark`). */
+    readonly blockedMark?: () => () => void;
 }
 
 const DEFAULT_MAX_STEP = (2 * Math.PI) / 180;
@@ -128,6 +130,7 @@ export class FlexFoldSolver {
     readonly delta: Float64Array;
     private readonly maxStep: number;
     private readonly blocked?: (positions: Float64Array) => boolean;
+    private readonly blockedMark?: () => () => void;
     /** Positions now, model units, 3 per vertex. */
     private readonly x: Float64Array;
     private readonly scale: number;
@@ -171,6 +174,7 @@ export class FlexFoldSolver {
         this.allowedStrain = options.allowedStrain;
         this.maxStep = options.maxStep ?? DEFAULT_MAX_STEP;
         this.blocked = options.blocked;
+        this.blockedMark = options.blockedMark;
         this.scale = sheet.scale;
         const nv = sheet.vertexIds.length;
         this.x = Float64Array.from(sheet.positions);
@@ -363,15 +367,24 @@ export class FlexFoldSolver {
             this.goal = NaN;
         };
         // Far from the targets the angles are pulled, not held: the sheet
-        // takes the least-strain way there (a straight line in angles is
-        // far from one, and held exact from flat it strained a 3 × 3 grid
-        // of hypar bays to its cap at the first step), then the last
-        // stretch is driven exact.
-        if (left() > POLISH) {
-            const soft = this.run(() => { const r = left(); return r <= POLISH ? null : r; }, aim(Role.Pull), left);
-            if (soft.outcome !== 'reached') return soft;
-        }
-        return this.run(() => { const r = left(); return r <= FOLD_CLOSURE ? null : r; }, aim(Role.Driven));
+        // takes the least-strain way there (from flat, a straight line in
+        // angles is far from one: held exact, a 3 × 3 grid of hypar bays
+        // strained to its cap at the first step), then the last stretch
+        // is driven exact. Where the pull stops short, the straight line
+        // is tried from the start too, and the drive that got closer kept:
+        // between close states (a crumple's stages) it is the way clear of
+        // the paper.
+        const exact = () => this.run(() => { const r = left(); return r <= FOLD_CLOSURE ? null : r; }, aim(Role.Driven));
+        if (left() <= POLISH) return exact();
+        const start = this.keep();
+        const soft = this.run(() => { const r = left(); return r <= POLISH ? null : r; }, aim(Role.Pull), left);
+        if (soft.outcome === 'reached') return exact();
+        const pulled = this.keep(), pulledGap = left();
+        start();
+        const straight = exact();
+        if (straight.outcome === 'reached' || left() <= pulledGap) return straight;
+        pulled();
+        return this.result(soft.outcome, soft.steps);
     }
 
     /**
@@ -445,6 +458,13 @@ export class FlexFoldSolver {
             }
         }
         return this.result('locked', steps);
+    }
+
+    /** The sheet as it stands (and where contact measures from); the function returned goes back there. */
+    private keep(): () => void {
+        const x = Float64Array.from(this.x), cur = Float64Array.from(this.cur);
+        const contact = this.blockedMark?.();
+        return () => { this.x.set(x); this.cur.set(cur); contact?.(); };
     }
 
     private result(outcome: FoldDriveResult['outcome'], steps: number): FoldDriveResult {
