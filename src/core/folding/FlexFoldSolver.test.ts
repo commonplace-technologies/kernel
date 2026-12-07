@@ -187,6 +187,56 @@ describe('FlexFoldSolver', () => {
         }
     });
 
+    it('reads one number as the same limits every way', () => {
+        const a = hyparBay(4, false), b = hyparBay(4, false);
+        const one = new FlexFoldSolver(a.sheet, { ground: a.ground, allowedStrain: 0.02 });
+        const four = new FlexFoldSolver(b.sheet, { ground: b.ground, allowedStrain: { along: { tension: 0.02, compression: 0.02 }, across: { tension: 0.02, compression: 0.02 } } });
+        one.foldMarks(1); four.foldMarks(1);
+        expect(four.positions()).toEqual(one.positions());
+        expect(one.strainUse()).toBeCloseTo(1, 6);
+    }, 60000);
+
+    it('holds limits that differ along and across the grain, in every direction', () => {
+        // Stiff across the grain, giving along it: which way the grain runs
+        // changes how far the bay folds, and no direction passes its limit.
+        const limits = { along: { tension: 0.05, compression: 0.05 }, across: { tension: 0.005, compression: 0.005 } };
+        const progress: number[] = [];
+        for (const grain of [[1, 0, 0], [1, 1, 0]]) {
+            const bay = hyparBay(4, false);
+            const f = new FlexFoldSolver(bay.sheet, { ground: bay.ground, allowedStrain: limits, grain });
+            f.foldMarks(1);
+            expect(f.strainUse()).toBeLessThanOrEqual(1 + 1e-6);
+            expect(f.strainUse()).toBeGreaterThan(0.9);
+            // Past the stiff limit somewhere, so the grain was read.
+            expect(f.worstStrain()).toBeGreaterThan(0.006);
+            progress.push(f.markProgress()!);
+        }
+        const round = hyparBay(4, false);
+        const stiff = new FlexFoldSolver(round.sheet, { ground: round.ground, allowedStrain: 0.005 });
+        stiff.foldMarks(1);
+        for (const p of progress) expect(p).toBeGreaterThan(stiff.markProgress()! + 0.01);
+        expect(Math.abs(progress[0] - progress[1])).toBeGreaterThan(0.02);
+    }, 60000);
+
+    it("gives the worst direction's miss its exact gradient", () => {
+        const bay = hyparBay(3, false);
+        const s = new FlexFoldSolver(bay.sheet, { ground: bay.ground, allowedStrain: { along: { tension: 0.03, compression: 0.01 }, across: { tension: 0.01, compression: 0.02 } }, grain: [1, 0.3, 0] }) as unknown as { x: Float64Array; sampO: Int32Array; sampP: Int32Array; sampQ: Int32Array; capMiss(i: number, g: Float64Array): number };
+        for (let i = 0; i < s.x.length; i++) s.x[i] += 0.01 * Math.sin(7 * i + 1);
+        const g = new Float64Array(9);
+        for (let i = 0; i < 2 * s.sampO.length; i += 3) {
+            s.capMiss(i, g);
+            [s.sampO[i >> 1], s.sampP[i >> 1], s.sampQ[i >> 1]].forEach((v, slot) => {
+                for (let d = 0; d < 3; d++) {
+                    const h = 1e-7, x0 = s.x[v * 3 + d];
+                    s.x[v * 3 + d] = x0 + h; const a = s.capMiss(i, new Float64Array(9));
+                    s.x[v * 3 + d] = x0 - h; const b = s.capMiss(i, new Float64Array(9));
+                    s.x[v * 3 + d] = x0;
+                    expect(g[slot * 3 + d]).toBeCloseTo((a - b) / (2 * h), 4);
+                }
+            });
+        }
+    });
+
     it('folds the plain pleated hypar, which locks rigid, by twisting its four-sided panels', () => {
         // No diagonals: every panel four-sided. Rigid, it cannot leave flat
         // (Demaine et al. 2011); a twist charged as strain lets it fold the

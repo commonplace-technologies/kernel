@@ -159,6 +159,31 @@ describe('fold with allowedStrain', () => {
         expect(validateMesh(activeMesh(ctx))).toEqual([]);
     }, 120000);
 
+    it("folds within a material's stretch limits along and across its grain", async () => {
+        // A material preset's `stretch`: giving along the grain, stiff across it.
+        const stretch = { along: { tension: 0.05, compression: 0.05 }, across: { tension: 0.005, compression: 0.005 } };
+        const { ctx } = plainHyparDoc(3);
+        const r = await fold(ctx, { faceIds: faces(ctx), progress: 0.5, allowedStrain: stretch, grain: [1, 1, 0] });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.value!.sheet).toBe('strained');
+        expect(r.value!.strainUse).toBeGreaterThan(0.5);
+        expect(r.value!.strainUse).toBeLessThanOrEqual(1 + 1e-6);
+        // Past the stiff limit along some direction: the grain was read.
+        expect(r.value!.strain).toBeGreaterThan(0.005);
+        expect(validateMesh(activeMesh(ctx))).toEqual([]);
+    }, 120000);
+
+    it('refuses limits that differ along and across without a grain, or with one across the sheet', async () => {
+        const stretch = { along: { tension: 0.05, compression: 0.05 }, across: { tension: 0.005, compression: 0.005 } };
+        const { ctx } = plainHyparDoc(3);
+        for (const grain of [undefined, [0, 0, 1] as [number, number, number]]) {
+            const r = await fold(ctx, { faceIds: faces(ctx), progress: 0.5, allowedStrain: stretch, ...(grain ? { grain } : {}) });
+            expect(r.ok).toBe(false);
+            if (!r.ok) expect(r.error?.code).toBe('not-flexible');
+        }
+    });
+
     it('refuses flex with bend', async () => {
         const { ctx, crease } = fanDoc();
         const r = await fold(ctx, { faceIds: faces(ctx), angles: [{ edgeId: crease(4, 0), degrees: 20 }], allowedStrain: 0.01, bend: true });
