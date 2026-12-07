@@ -444,13 +444,16 @@ describe.each(FRAMES)('taper pivot — $name', ({ frame: fr }) => {
         expect(apex.position.distanceTo(fr.C)).toBeCloseTo(9, 9);
     });
 
-    it('apex collapse of a monogon / digon is still refused (n < 3), and the mesh is untouched', () => {
+    it('apex collapse of a monogon / digon is a right cone, its apex on the axis (ApexCollapseCircle.test.ts)', () => {
         const mesh = new HalfEdgeMesh();
         const { face: disk } = mesh.makeCircleEdge(fr.C, 5, fr.n);
-        expect(() => mesh.extrudeFace(disk, 8, undefined, 0)).toThrow(/at least 3/);
+        const [apex] = mesh.extrudeFace(disk, 8, undefined, 0);
         expect(validateMesh(mesh)).toEqual([]);
+        expect(offAxis(fr, apex.position)).toBeLessThan(1e-9);
         const d = makeArcCircle(fr, 4, [0.3, 0.3 + Math.PI]);
-        expect(() => d.mesh.extrudeFace(d.face, 8, undefined, 0)).toThrow(/at least 3/);
+        const [apex2] = d.mesh.extrudeFace(d.face, 8, undefined, 0);
+        expect(validateMesh(d.mesh)).toEqual([]);
+        expect(offAxis(fr, apex2.position)).toBeLessThan(1e-9);
     });
 
     it('a HALF-DISK keeps its arc center (a right half-cone), not its area centroid', () => {
