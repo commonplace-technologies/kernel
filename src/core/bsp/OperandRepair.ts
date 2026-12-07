@@ -32,6 +32,7 @@
  * Only a result the engine has already refused comes here, so an operand
  * that cuts cleanly costs nothing more.
  */
+import { Vector3 } from 'three';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, meshUnionOfParts, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import type { BspPolygon } from './BspTree';
@@ -113,8 +114,10 @@ export function bspWithOperandRepair(a: HalfEdgeMesh, b: HalfEdgeMesh, op: Boole
     // face pushed out by a millionth of the part, its walls that wide)
     // holds a feature the engines cannot tell from none: where its seams
     // run within that of the other operand's faces, neither closes the
-    // result. That is the answer, not a numerical failure.
-    return hasSubToleranceEdge(a) || hasSubToleranceEdge(b)
+    // result. That is the answer, not a numerical failure. Only such an
+    // edge on the other operand's surface counts: an imported part's short
+    // edges away from the cut (ABC 00068663) say nothing of why it failed.
+    return subToleranceEdgeOn(a, b) || subToleranceEdgeOn(b, a)
         ? { ok: false, reason: 'unsupported-input', detail: SUB_TOLERANCE_DETAIL }
         : first;
 }
@@ -185,20 +188,56 @@ function meshBox(mesh: HalfEdgeMesh): Box {
     return { min, max };
 }
 
+/** How far from the other operand's surface, in its linear tolerances, a short edge counts as on it. */
+const SUB_TOLERANCE_REACH = 4;
+
 /**
  * Whether `mesh` has an edge between two vertices closer than its linear
- * tolerance (`LINEAR_REL` of its box's diagonal). A closed curve's one
- * vertex is not such an edge.
+ * tolerance (`LINEAR_REL` of its box's diagonal) lying on `other`'s
+ * surface: its midpoint within {@link SUB_TOLERANCE_REACH} tolerances of
+ * one of `other`'s faces, read off their facets (a curved face's chord
+ * can only leave such an edge unread, and the Boolean a numerical
+ * failure, as before). A closed curve's one vertex is not such an edge.
+ * @internal
  */
-function hasSubToleranceEdge(mesh: HalfEdgeMesh): boolean {
+export function subToleranceEdgeOn(mesh: HalfEdgeMesh, other: HalfEdgeMesh): boolean {
     const { min, max } = meshBox(mesh);
     const tol = contextLinearTolerance(Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]), 0);
+    const mids: Vector3[] = [];
     for (const h of mesh.halfEdges.values()) {
         const from = h.twin?.vertex;
         if (!from || from === h.vertex) continue;
-        if (from.position.distanceTo(h.vertex.position) < tol) return true;
+        if (from.position.distanceTo(h.vertex.position) < tol) mids.push(from.position.clone().add(h.vertex.position).multiplyScalar(0.5));
     }
-    return false;
+    if (mids.length === 0) return false;
+    const reach = SUB_TOLERANCE_REACH * tol;
+    const facets = tessellateMeshForBsp(other, 'B', booleanChord());
+    return mids.some((m) => facets.some((f) => {
+        const v = f.vertices;
+        for (let k = 1; k + 1 < v.length; k++) if (distanceToTriangle(m, v[0], v[k], v[k + 1]) <= reach) return true;
+        return false;
+    }));
+}
+
+/** The distance from `p` to the triangle `a b c` (Ericson, Real-Time Collision Detection, 5.1.5). */
+function distanceToTriangle(p: Vector3, a: Vector3, b: Vector3, c: Vector3): number {
+    const ab = new Vector3().subVectors(b, a), ac = new Vector3().subVectors(c, a), ap = new Vector3().subVectors(p, a);
+    const d1 = ab.dot(ap), d2 = ac.dot(ap);
+    if (d1 <= 0 && d2 <= 0) return p.distanceTo(a);
+    const bp = new Vector3().subVectors(p, b);
+    const d3 = ab.dot(bp), d4 = ac.dot(bp);
+    if (d3 >= 0 && d4 <= d3) return p.distanceTo(b);
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) return p.distanceTo(a.clone().addScaledVector(ab, d1 / (d1 - d3)));
+    const cp = new Vector3().subVectors(p, c);
+    const d5 = ab.dot(cp), d6 = ac.dot(cp);
+    if (d6 >= 0 && d5 <= d6) return p.distanceTo(c);
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) return p.distanceTo(a.clone().addScaledVector(ac, d2 / (d2 - d6)));
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return p.distanceTo(b.clone().addScaledVector(new Vector3().subVectors(c, b), (d4 - d3) / (d4 - d3 + d5 - d6)));
+    const denom = 1 / (va + vb + vc);
+    return p.distanceTo(a.clone().addScaledVector(ab, vb * denom).addScaledVector(ac, vc * denom));
 }
 
 /** Whether box `a` lies in box `b`. */

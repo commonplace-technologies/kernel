@@ -26,7 +26,7 @@ import { revolveVerb } from '../verbs/revolveVerb';
 import { activeMesh } from '../verbs/VerbCore';
 import { SLIVER_RESULT_DETAIL } from './ExactBooleanPolicy';
 import { loadExactBooleanEngine, meshUnion } from './MeshBoolean';
-import { SUB_TOLERANCE_DETAIL } from './OperandRepair';
+import { SUB_TOLERANCE_DETAIL, subToleranceEdgeOn } from './OperandRepair';
 
 beforeAll(async () => { await Promise.all([loadKernel(), loadExactBooleanEngine()]); }, 60_000);
 
@@ -78,4 +78,15 @@ describe('a union where one solid grazes the other by a few millionths', () => {
         expect(r.ok).toBe(true);
         if (r.ok) expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
     }, 120_000);
+});
+
+describe('a short edge counts only on the other solid', () => {
+    it('the pushed torus against the box it grazes, and against a box clear of it', async () => {
+        const torus = await grazingTorus(1.5e-6);
+        expect(subToleranceEdgeOn(torus, box())).toBe(true);
+        // An imported part's short edges away from the cut say nothing of why a Boolean failed (ABC 00068663).
+        const clear = new HalfEdgeMesh();
+        addCuboidShell(clear, { min: new Vector3(-3, -3, 0), max: new Vector3(-2, -2, 1) });
+        expect(subToleranceEdgeOn(torus, clear)).toBe(false);
+    }, 60_000);
 });
