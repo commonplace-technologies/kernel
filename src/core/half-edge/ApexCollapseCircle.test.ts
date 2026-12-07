@@ -8,7 +8,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Euler, Quaternion, Vector3 } from 'three';
-import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import { computeEulerPoincareCounts, validateMesh } from './MeshValidator';
 import { arcFromThreePoints } from '../math/ArcMath';
 import { buildMonogonSolid } from './DevelopedArcTrim.testutil';
@@ -71,7 +71,7 @@ describe('ADR-002 Level 2b — a circle collapses to a cone', () => {
         it(`a free circle: a cone on its disc, the apex on the axis (${f.name})`, () => {
             const m = new HalfEdgeMesh();
             const { face } = m.makeCircleEdge(c, r, n);
-            const out: { apexVertex?: { position: Vector3 } } = {};
+            const out: { apexVertex?: Vertex } = {};
             m.extrudeFace(face, h, out, 0);
             expectClosedValid(m);
             expect(computeEulerPoincareCounts(m)).toMatchObject({ V: 2, E: 2, F: 2, H: 0 });
