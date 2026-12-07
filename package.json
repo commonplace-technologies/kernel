@@ -13,6 +13,7 @@
     "fuzz": "vitest run src/core/tests/fuzz/fuzz.test.ts src/core/tests/fuzz/corpus.test.ts",
     "corpus": "node scripts/corpus/run.mjs",
     "corpus:fetch": "node scripts/corpus/fetch.mjs",
+        "corpus:metamorphic": "TSX_TSCONFIG_PATH=tsconfig.app.json node --import tsx scripts/corpus/metamorphic.ts",
     "fuzz:soak": "FUZZ_NUM_RUNS=2000 FUZZ_PRINT_TELEMETRY=1 vitest run src/core/tests/fuzz/fuzz.test.ts",
     "build:kernel": "node scripts/build-kernel-package.mjs",
     "test:kernel-package": "node scripts/kernel-package-smoke.mjs && node scripts/kernel-mcp-smoke.mjs",

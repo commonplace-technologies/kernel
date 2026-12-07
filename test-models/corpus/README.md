@@ -58,3 +58,17 @@ needs the `7z` tool, or the Python package `py7zr` (name its Python in
 at once, `CORPUS_SHARD=<i>/<n>` runs one share of each suite, and
 `CORPUS_WRITE=1` writes the run's outcomes into the record. Commit the
 record with the change that moved it.
+
+## Metamorphic checks
+
+`npm run corpus:metamorphic -- occt-boolean` runs each two-solid Boolean
+case against the kernel's own results instead of a reference: union plus
+intersection must hold the operands' volume, each difference must be its
+operand less the intersection, union and intersection must not depend on
+operand order, and all four Booleans must give the same outcomes and
+volumes after one rigid motion of the pair. A relation that breaks is a
+finding whether or not OpenCASCADE's measure agrees. `MM_SEED` picks the
+motions, `MM_SHIFT` how far the pair moves (in box diagonals, default 10),
+`MM_SHARD=<i>/<n>` one share of the cases, and `MM_OUT=<file>` writes one
+JSON line per case. Nothing is recorded yet: the run is a search, and what
+it finds is filed as an issue.
