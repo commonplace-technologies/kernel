@@ -185,3 +185,248 @@ export function rowsOf(p: Pattern, count: number): Int32Array {
     for (let k = 0; k < count; k++) out.fill(k, p.start[k], p.start[k + 1]);
     return out;
 }
+
+/**
+ * How far a sheet that flexes may stretch (`tension`) and squeeze
+ * (`compression`), each a fraction from 0 to below 1, along its grain and
+ * across it: a material's stretch limits (`MaterialSpec.stretch`). One
+ * number is the same limit every way.
+ * @internal
+ */
+export interface FlexStrainLimits {
+    readonly along: { readonly tension: number; readonly compression: number };
+    readonly across: { readonly tension: number; readonly compression: number };
+}
+
+/**
+ * `limits` as four numbers: tension along, across; compression along,
+ * across. A string says what is wrong with it.
+ * @internal
+ */
+export function readFlexLimits(limits: number | FlexStrainLimits): { ta: number; tc: number; ca: number; cc: number } | string {
+    const ok = (x: number) => Number.isFinite(x) && x >= 0 && x < 1;
+    if (typeof limits === 'number') {
+        if (!(ok(limits) && limits > 0)) return 'allowedStrain must be above 0 and below 1.';
+        return { ta: limits, tc: limits, ca: limits, cc: limits };
+    }
+    const { along, across } = limits;
+    const all = [along.tension, across.tension, along.compression, across.compression];
+    if (!all.every(ok)) return 'Each strain limit must be from 0 to below 1.';
+    if (!all.some((x) => x > 0)) return 'A sheet that flexes needs some limit above 0.';
+    return { ta: along.tension, tc: across.tension, ca: along.compression, cc: across.compression };
+}
+
+/** Coarse directions searched for the worst one (half a turn), then refined. */
+const DIRECTION_SAMPLES = 36;
+const DIRECTION_REFINE = 24;
+
+/**
+ * A strain sample's worst miss against limits that differ along and
+ * across the grain: over every direction `β` from the grain (rest frame,
+ * `psi` the grain's angle from the sample's first edge), the stretch
+ * `|F u| − 1` past `t(β) = tAlong cos²β + tAcross sin²β` (or, with
+ * `compression`, the squeeze `1 − |F u|` past the same blend of the
+ * compression limits), as `Material.strainLimitAt` blends them. Positive
+ * past the limit. Its gradient into `g` (slots: corner, its two
+ * neighbors), by the envelope theorem at the worst direction.
+ * @internal
+ */
+export function directionalMiss(
+    x: Float64Array, corner: number, next: number, prev: number, B: Float64Array, b: number,
+    psi: number, along: number, across: number, compression: boolean, g: Float64Array,
+): number {
+    const o = corner * 3, p = next * 3, q = prev * 3;
+    const ux = x[p] - x[o], uy = x[p + 1] - x[o + 1], uz = x[p + 2] - x[o + 2];
+    const wx = x[q] - x[o], wy = x[q + 1] - x[o + 1], wz = x[q + 2] - x[o + 2];
+    const uu = ux * ux + uy * uy + uz * uz, uw = ux * wx + uy * wy + uz * wz, ww = wx * wx + wy * wy + wz * wz;
+    const b00 = B[b], b01 = B[b + 1], b10 = B[b + 2], b11 = B[b + 3];
+    const miss = (beta: number): number => {
+        const c = Math.cos(psi + beta), s = Math.sin(psi + beta);
+        const a0 = b00 * c + b01 * s, a1 = b10 * c + b11 * s;
+        const len = Math.sqrt(Math.max(a0 * a0 * uu + 2 * a0 * a1 * uw + a1 * a1 * ww, 0));
+        const cb = Math.cos(beta), limit = along * cb * cb + across * (1 - cb * cb);
+        return compression ? 1 - len - limit : len - 1 - limit;
+    };
+    let best = 0, bestMiss = -Infinity;
+    const h = Math.PI / DIRECTION_SAMPLES;
+    for (let k = 0; k < DIRECTION_SAMPLES; k++) {
+        const m = miss(k * h);
+        if (m > bestMiss) { bestMiss = m; best = k * h; }
+    }
+    // Golden-section search round the best coarse direction.
+    let lo = best - h, hi = best + h;
+    const r = (Math.sqrt(5) - 1) / 2;
+    let x1 = hi - r * (hi - lo), x2 = lo + r * (hi - lo), f1 = miss(x1), f2 = miss(x2);
+    for (let k = 0; k < DIRECTION_REFINE; k++) {
+        if (f1 > f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - r * (hi - lo); f1 = miss(x1); }
+        else { lo = x1; x1 = x2; f1 = f2; x2 = lo + r * (hi - lo); f2 = miss(x2); }
+    }
+    const beta = f1 > bestMiss || f2 > bestMiss ? (f1 > f2 ? x1 : x2) : best;
+    const c = Math.cos(psi + beta), s = Math.sin(psi + beta);
+    const a0 = b00 * c + b01 * s, a1 = b10 * c + b11 * s;
+    const fx = a0 * ux + a1 * wx, fy = a0 * uy + a1 * wy, fz = a0 * uz + a1 * wz;
+    const len = Math.hypot(fx, fy, fz);
+    const k = (len > 0 ? 1 / len : 0) * (compression ? -1 : 1);
+    g[3] = a0 * fx * k; g[4] = a0 * fy * k; g[5] = a0 * fz * k;
+    g[6] = a1 * fx * k; g[7] = a1 * fy * k; g[8] = a1 * fz * k;
+    g[0] = -(g[3] + g[6]); g[1] = -(g[4] + g[7]); g[2] = -(g[5] + g[8]);
+    return miss(beta);
+}
+
+/**
+ * The grain's angle in each panel's rest frame, from the direction
+ * `grain` (model space) read in the ground panel's plane: each panel laid
+ * out flat counter-clockwise about its front (`layout`, vertex → 2D), the
+ * angle carried across each crease by the crease's direction in both
+ * panels. NaN for a panel not reached; null when `grain` lies across the
+ * ground panel.
+ * @internal
+ */
+export function panelGrainAngles(sheet: FoldSheet, ground: number, grain: readonly number[], layout: readonly ReadonlyMap<number, readonly [number, number]>[]): Float64Array | null {
+    const np = sheet.panelVertices.length;
+    const out = new Float64Array(np).fill(NaN);
+    const loop = sheet.panelVertices[ground];
+    const pos = sheet.positions;
+    const ex = [pos[loop[1] * 3] - pos[loop[0] * 3], pos[loop[1] * 3 + 1] - pos[loop[0] * 3 + 1], pos[loop[1] * 3 + 2] - pos[loop[0] * 3 + 2]];
+    const el = Math.hypot(ex[0], ex[1], ex[2]);
+    const n = [sheet.panelNormals[ground * 3], sheet.panelNormals[ground * 3 + 1], sheet.panelNormals[ground * 3 + 2]];
+    const nl = Math.hypot(n[0], n[1], n[2]);
+    const xh = ex.map((v) => v / el), nh = n.map((v) => v / nl);
+    const yh = [nh[1] * xh[2] - nh[2] * xh[1], nh[2] * xh[0] - nh[0] * xh[2], nh[0] * xh[1] - nh[1] * xh[0]];
+    const gx = grain[0] * xh[0] + grain[1] * xh[1] + grain[2] * xh[2];
+    const gy = grain[0] * yh[0] + grain[1] * yh[1] + grain[2] * yh[2];
+    const gl = Math.hypot(grain[0], grain[1], grain[2]);
+    if (!(gl > 0) || Math.hypot(gx, gy) < 0.1 * gl) return null;
+    const edgeAngle = (p: number, a: number, b: number) => {
+        const A = layout[p].get(a)!, Bv = layout[p].get(b)!;
+        return Math.atan2(Bv[1] - A[1], Bv[0] - A[0]);
+    };
+    // The ground's layout has loop[0] → loop[1] along +x.
+    out[ground] = Math.atan2(gy, gx) + edgeAngle(ground, loop[0], loop[1]);
+    const queue = [ground];
+    while (queue.length) {
+        const p = queue.shift()!;
+        for (const c of sheet.creases) {
+            const q = c.out === p ? c.in : c.in === p ? c.out : -1;
+            if (q < 0 || !Number.isNaN(out[q])) continue;
+            out[q] = out[p] - edgeAngle(p, c.start, c.end) + edgeAngle(q, c.start, c.end);
+            queue.push(q);
+        }
+    }
+    return out;
+}
+
+/**
+ * How much of its limits a strain sample uses, the worst direction's
+ * stretch or squeeze over its limit there (`1` at the limit), as
+ * {@link directionalMiss} blends the limits; sampled every 2.5°. A limit
+ * of 0 makes any strain past `zero` infinitely over.
+ * @internal
+ */
+export function directionalUse(
+    x: Float64Array, corner: number, next: number, prev: number, B: Float64Array, b: number,
+    psi: number, limits: { ta: number; tc: number; ca: number; cc: number }, zero: number,
+): number {
+    const o = corner * 3, p = next * 3, q = prev * 3;
+    const ux = x[p] - x[o], uy = x[p + 1] - x[o + 1], uz = x[p + 2] - x[o + 2];
+    const wx = x[q] - x[o], wy = x[q + 1] - x[o + 1], wz = x[q + 2] - x[o + 2];
+    const uu = ux * ux + uy * uy + uz * uz, uw = ux * wx + uy * wy + uz * wz, ww = wx * wx + wy * wy + wz * wz;
+    let worst = 0;
+    for (let k = 0; k < 72; k++) {
+        const beta = (k * Math.PI) / 72;
+        const c = Math.cos(psi + beta), s = Math.sin(psi + beta);
+        const a0 = B[b] * c + B[b + 1] * s, a1 = B[b + 2] * c + B[b + 3] * s;
+        const e = Math.sqrt(Math.max(a0 * a0 * uu + 2 * a0 * a1 * uw + a1 * a1 * ww, 0)) - 1;
+        const cb = Math.cos(beta), c2 = cb * cb;
+        const limit = e > 0 ? limits.ta * c2 + limits.tc * (1 - c2) : limits.ca * c2 + limits.cc * (1 - c2);
+        const m = Math.abs(e);
+        if (m <= zero) continue;
+        worst = Math.max(worst, limit > 0 ? m / limit : Infinity);
+    }
+    return worst;
+}
+
+/**
+ * Each panel of `sheet` laid flat at rest, counter-clockwise about its
+ * front (vertex → 2D): a triangle that flexes from its sides' rest
+ * lengths (`restOf`), any other panel as it stands, in its own plane.
+ * @internal
+ */
+export function restLayouts(sheet: FoldSheet, flexPanel: Uint8Array, restOf: (a: number, b: number) => number): Map<number, readonly [number, number]>[] {
+    return sheet.panelVertices.map((loop, p) => {
+        const m = new Map<number, readonly [number, number]>();
+        if (flexPanel[p] && loop.length === 3) {
+            const la = restOf(loop[0], loop[1]), lb = restOf(loop[0], loop[2]), lab = restOf(loop[1], loop[2]);
+            const cos = Math.max(-1, Math.min(1, (la * la + lb * lb - lab * lab) / (2 * la * lb)));
+            m.set(loop[0], [0, 0]); m.set(loop[1], [la, 0]); m.set(loop[2], [lb * cos, lb * Math.sqrt(1 - cos * cos)]);
+            return m;
+        }
+        const P = sheet.positions, o = loop[0] * 3;
+        const ex = [P[loop[1] * 3] - P[o], P[loop[1] * 3 + 1] - P[o + 1], P[loop[1] * 3 + 2] - P[o + 2]];
+        const el = Math.hypot(ex[0], ex[1], ex[2]);
+        const n = [sheet.panelNormals[p * 3], sheet.panelNormals[p * 3 + 1], sheet.panelNormals[p * 3 + 2]];
+        const nl = Math.hypot(n[0], n[1], n[2]);
+        const xh = ex.map((v) => v / el), nh = n.map((v) => v / nl);
+        const yh = [nh[1] * xh[2] - nh[2] * xh[1], nh[2] * xh[0] - nh[0] * xh[2], nh[0] * xh[1] - nh[1] * xh[0]];
+        for (const v of loopVertices(sheet, p)) {
+            const d = [P[v * 3] - P[o], P[v * 3 + 1] - P[o + 1], P[v * 3 + 2] - P[o + 2]];
+            m.set(v, [d[0] * xh[0] + d[1] * xh[1] + d[2] * xh[2], d[0] * yh[0] + d[1] * yh[1] + d[2] * yh[2]]);
+        }
+        return m;
+    });
+}
+
+/**
+ * The strain samples of the panels that flex: a triangle's one, a
+ * four-sided panel's one at each corner (the bilinear patch's map there
+ * is its corner triangle's). Each keeps its corner (`so`), the corner's
+ * next and previous neighbors (`sp`, `sq`), its panel, and the inverse
+ * of its rest triangle's 2 × 2 edge matrix (`sb`, 4 each, row-major),
+ * from the rest lengths `restOf` gives.
+ * @internal
+ */
+export function strainSamples(sheet: FoldSheet, flexPanel: Uint8Array, restOf: (a: number, b: number) => number): { so: Int32Array; sp: Int32Array; sq: Int32Array; sb: Float64Array; sPanel: Int32Array } {
+    const so: number[] = [], sp: number[] = [], sq: number[] = [], sb: number[] = [], sPanel: number[] = [];
+    sheet.panelVertices.forEach((loop, p) => {
+        if (!flexPanel[p]) return;
+        const corners = loop.length === 3 ? [0] : [0, 1, 2, 3];
+        for (const k of corners) {
+            const o = loop[k], a = loop[(k + 1) % loop.length], b = loop[(k + loop.length - 1) % loop.length];
+            const la = restOf(o, a), lb = restOf(o, b), lab = restOf(a, b);
+            const cos = Math.max(-1, Math.min(1, (la * la + lb * lb - lab * lab) / (2 * la * lb)));
+            const sin = Math.sqrt(1 - cos * cos);
+            // Rest edges P = (la, 0), Q = (lb cos, lb sin); B = [P Q]⁻¹.
+            const det = la * lb * sin;
+            so.push(o); sp.push(a); sq.push(b); sPanel.push(p);
+            sb.push(lb * sin / det, -lb * cos / det, 0, la / det);
+        }
+    });
+    return { so: Int32Array.from(so), sp: Int32Array.from(sp), sq: Int32Array.from(sq), sb: Float64Array.from(sb), sPanel: Int32Array.from(sPanel) };
+}
+
+/**
+ * How a four-sided panel (`loop`, at `x`) that flexed is written: null
+ * when it is not `strained` and its fourth corner is within `flat` of
+ * its other three's plane; else the diagonal `a`–`b` that kept its
+ * length best (its strain `s02` from loop[0] to loop[2], `s13` from
+ * loop[1] to loop[3]), as two flat triangles, and the diagonal's fold
+ * angle (signed as a crease's: start `a` to end `b`, its out triangle the
+ * one winding `a` → `b`).
+ * @internal
+ */
+export function quadSplit(x: Float64Array, loop: readonly number[], strained: boolean, flat: number, s02: number, s13: number): { a: number; b: number; angle: number; strain: number } | null {
+    const n = normalAt(x, loop[0], loop[1], loop[2]);
+    const nl = Math.hypot(n[0], n[1], n[2]);
+    const k = loop[3] * 3, o = loop[0] * 3;
+    const height = Math.abs(n[0] * (x[k] - x[o]) + n[1] * (x[k + 1] - x[o + 1]) + n[2] * (x[k + 2] - x[o + 2])) / nl;
+    if (!strained && height <= flat) return null;
+    // Paper bends along the line it does not stretch.
+    const first = Math.abs(s02) <= Math.abs(s13);
+    const [a, b, c, d] = first ? [loop[0], loop[2], loop[1], loop[3]] : [loop[1], loop[3], loop[2], loop[0]];
+    // Out: the triangle winding a → b, (b, d, a); in: (a, c, b).
+    const n1 = normalAt(x, b, d, a), n2 = normalAt(x, a, c, b);
+    const ex = x[b * 3] - x[a * 3], ey = x[b * 3 + 1] - x[a * 3 + 1], ez = x[b * 3 + 2] - x[a * 3 + 2];
+    const mx = n1[1] * n2[2] - n1[2] * n2[1], my = n1[2] * n2[0] - n1[0] * n2[2], mz = n1[0] * n2[1] - n1[1] * n2[0];
+    const angle = Math.atan2((mx * ex + my * ey + mz * ez) / Math.hypot(ex, ey, ez), n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]);
+    return { a, b, angle, strain: first ? s02 : s13 };
+}

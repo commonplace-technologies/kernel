@@ -21,6 +21,7 @@ import { UNIT_ZERO } from '../math/tolerances/basis';
 import { FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { reshapeFolded, type FreeformRefusal } from './FreeformSolver';
 import { FlexFoldSolver } from './FlexFoldSolver';
+import { readFlexLimits, type FlexStrainLimits } from './FlexFoldParts';
 
 /**
  * What to fold: the sheet's faces, the panel that stays still, and either
@@ -74,7 +75,21 @@ export interface FoldPlanRequest {
      * fraction (the material's `allowedStrain`; 0.002 is 0.2 %), read by
      * {@link planFlexFold}; {@link planFold} folds rigid.
      */
-    readonly allowedStrain?: number;
+    readonly allowedStrain?: number | FlexStrainLimits;
+    /** With limits that differ along and across: the grain's direction, model space (`FlexFoldOptions.grain`). */
+    readonly grain?: readonly number[];
+}
+
+/**
+ * Whether `allowedStrain` asks for flex: a number above 0, or limits with
+ * one above 0.
+ * @internal
+ */
+export function flexes(allowedStrain: number | FlexStrainLimits | undefined): boolean {
+    if (allowedStrain === undefined) return false;
+    if (typeof allowedStrain === 'number') return allowedStrain > 0;
+    const { along, across } = allowedStrain;
+    return along.tension > 0 || along.compression > 0 || across.tension > 0 || across.compression > 0;
 }
 
 /**
@@ -164,7 +179,7 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
         const canonical = q.edgeIdOf(edgeId);
         if (canonical === null || sheet.creaseByEdge.get(canonical) === undefined) return no('unknown-crease', `Edge ${edgeId} is not a crease of this sheet.`);
     }
-    if ((request.allowedStrain ?? 0) > 0 && (request.bend || request.material || sheet.panelCurvedEdges.some((e) => e.length > 0))) return no('not-flexible');
+    if (flexes(request.allowedStrain) && (request.bend || request.material || sheet.panelCurvedEdges.some((e) => e.length > 0))) return no('not-flexible');
     let plates: PlateBodies | undefined;
     if (request.contact !== 'pass' && request.material) {
         const bodies = plateBodies(sheet, request.material);
@@ -309,7 +324,11 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     const read = foldOperands(q, given);
     if (!read.ok) return read;
     const { sheet, request, ground } = read;
-    if (!((request.allowedStrain ?? 0) > 0)) return refuse('not-flexible', 'A fold with flex needs an allowedStrain above 0.') as FoldPlan<FlexFoldSolver>;
+    if (!flexes(request.allowedStrain)) return refuse('not-flexible', 'A fold with flex needs an allowedStrain above 0.') as FoldPlan<FlexFoldSolver>;
+    const limits = readFlexLimits(request.allowedStrain!);
+    if (typeof limits === 'string') return refuse('not-flexible', limits) as FoldPlan<FlexFoldSolver>;
+    const round = limits.ta === limits.tc && limits.ca === limits.cc;
+    if (!round && !request.grain) return refuse('not-flexible', 'Strain limits that differ along and across the grain need the grain.') as FoldPlan<FlexFoldSolver>;
     let blocked: ((x: Float64Array) => boolean) | undefined;
     let blockedMark: (() => () => void) | undefined;
     if (request.contact !== 'pass') {
@@ -322,13 +341,20 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     }
     const strains = sheetEdgeStrains(q, sheet);
     const nv = sheet.vertexIds.length;
-    const solver = new FlexFoldSolver(sheet, {
-        ground,
-        allowedStrain: request.allowedStrain!,
-        strainOf: (a, b) => strains.get(a < b ? a * nv + b : b * nv + a) ?? 0,
-        blocked,
-        blockedMark,
-    });
+    let solver: FlexFoldSolver;
+    try {
+        solver = new FlexFoldSolver(sheet, {
+            ground,
+            allowedStrain: request.allowedStrain!,
+            ...(round ? {} : { grain: request.grain }),
+            strainOf: (a, b) => strains.get(a < b ? a * nv + b : b * nv + a) ?? 0,
+            blocked,
+            blockedMark,
+        });
+    } catch (e) {
+        // The grain lies across the ground panel.
+        return refuse('not-flexible', e instanceof RangeError ? e.message.replace('FlexFoldSolver: ', '') : String(e)) as FoldPlan<FlexFoldSolver>;
+    }
     let outcome: FoldDriveOutcome;
     if (request.angles) {
         const targets = new Map<number, number>();

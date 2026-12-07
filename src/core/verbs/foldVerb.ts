@@ -16,7 +16,7 @@
 import { z } from 'zod';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../half-edge/KernelQuery';
-import { checkFoldOperands, checkReshapeOperands, planFlexFold, planFold, planReshape } from '../folding/planFold';
+import { checkFoldOperands, checkReshapeOperands, flexes, planFlexFold, planFold, planReshape } from '../folding/planFold';
 import { readFoldSheet, type FoldSheet } from '../folding/FoldSheet';
 import { checkSheetIsometry, sheetReferenceOf } from '../folding/SheetIsometry';
 import { extendFoldRecord, foldStepsOn } from '../folding/FoldSequence';
@@ -209,11 +209,19 @@ export const foldParams = z.object({
         .optional()
         .describe('The sheet\'s material: contact then tests its plates, not its faces, and a sheet the material cannot be plated in is refused (plate).'),
     allowedStrain: z
-        .number()
-        .min(0)
-        .lt(1)
+        .union([
+            z.number().min(0).lt(1),
+            z.object({
+                along: z.object({ tension: z.number().min(0).lt(1), compression: z.number().min(0).lt(1) }),
+                across: z.object({ tension: z.number().min(0).lt(1), compression: z.number().min(0).lt(1) }),
+            }),
+        ])
         .optional()
-        .describe('How far the sheet may stretch or squeeze as it folds, as a fraction of its size in the flat sheet, in any direction (a material\'s allowedStrain: about 0.002 for sheet metal, 0.02 to 0.05 for paper; the principal strain a flat pattern\'s strain map reports). Default 0: panels rigid. Above 0 the panels that are triangles may change shape, and four-sided panels may also twist; never past this strain, and only as much as the fold needs. A four-sided panel that twisted or changed shape becomes two flat triangles along the diagonal that kept its length best (in bentEdgeIds). Each edge\'s strain is kept, so a later fold, or folding back to flat, starts from the flat sheet. Panels of five sides or more stay rigid. Needs straight-sided panels, without bend or material (not-flexible).'),
+        .describe('How far the sheet may stretch or squeeze as it folds, from its flat shape: one fraction every way (about 0.002 for sheet metal, 0.02 to 0.05 for paper), or a material\'s stretch limits, tension and compression along its grain and across it (a material preset\'s `stretch`; give `grain`). Read in every direction, the measure a flat pattern\'s strain map reports. Default 0: panels rigid. Otherwise triangles and four-sided panels may change shape, and four-sided panels may also twist; never past the limits, and only as much as the fold needs. A four-sided panel that twisted or changed shape becomes two flat triangles along the diagonal that kept its length best (in bentEdgeIds). Each edge\'s strain is kept, so a later fold, or folding back to flat, starts from the flat sheet. Panels of five sides or more stay rigid. Needs straight-sided panels, without bend or material (not-flexible).'),
+    grain: z
+        .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+        .optional()
+        .describe('With allowedStrain limits that differ along and across: the grain\'s direction, read in the ground panel\'s plane and carried across the sheet as it lies flat (not-flexible without it, or when it lies across the ground panel).'),
 });
 
 /**
@@ -234,7 +242,8 @@ export interface FoldParams {
     bend?: boolean | undefined;
     reshape?: { vertexId: string; to: [number, number, number]; flatFoldable?: boolean | undefined } | undefined;
     material?: PlainSheetMaterial | undefined;
-    allowedStrain?: number | undefined;
+    allowedStrain?: number | { along: { tension: number; compression: number }; across: { tension: number; compression: number } } | undefined;
+    grain?: [number, number, number] | undefined;
 }
 
 /**
@@ -269,6 +278,12 @@ export interface FoldValue {
      * pattern's strain map reports, and at least any edge's.
      */
     strain?: number;
+    /**
+     * With `allowedStrain`: how much of its limits the sheet uses after the
+     * step, the worst strain over its limit in that direction (1 at the
+     * limit; 0 when none), as a flat piece is rated against a material.
+     */
+    strainUse?: number;
     /** With `allowedStrain`: each strained edge's strain from the flat sheet, signed (stretched positive), by edge id; unstrained edges left out. */
     edgeStrains?: Record<string, number>;
 }
@@ -286,7 +301,7 @@ function sheetVerdict(start: FoldSheet, mesh: HalfEdgeMesh): Pick<FoldValue, 'sh
  * cleared where it is back within {@link SHEET_ISOMETRY_REL} of the flat
  * sheet), and say what was stored.
  */
-function recordStrains(mesh: HalfEdgeMesh, sheet: FoldSheet, solver: FlexFoldSolver, splitFaceIds: readonly string[]): { strain: number; edgeStrains: Record<string, number> } {
+function recordStrains(mesh: HalfEdgeMesh, sheet: FoldSheet, solver: FlexFoldSolver, splitFaceIds: readonly string[]): { strain: number; strainUse: number; edgeStrains: Record<string, number> } {
     const index = new Map(sheet.vertexIds.map((id, i) => [id, i] as const));
     const q = kernelQuery(mesh)!;
     const edgeStrains: Record<string, number> = {};
@@ -312,7 +327,7 @@ function recordStrains(mesh: HalfEdgeMesh, sheet: FoldSheet, solver: FlexFoldSol
     // pattern's strain map's measure, at least any edge's.
     const worst = solver.worstStrain();
     if (worst > SHEET_ISOMETRY_REL) strain = worst;
-    return { strain, edgeStrains };
+    return { strain, strainUse: strain > 0 ? solver.strainUse() : 0, edgeStrains };
 }
 
 /** The sheet verdict of a flexible step: the flat sheet's, to its strain. */
@@ -352,13 +367,13 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
         },
         body: (_notify, mesh) => {
             if (params.reshape) {
-                if ((params.allowedStrain ?? 0) > 0) throw new VerbOperandError('A folded sheet is reshaped rigid: reshape takes no allowedStrain.', 'not-flexible');
+                if (flexes(params.allowedStrain)) throw new VerbOperandError('A folded sheet is reshaped rigid: reshape takes no allowedStrain.', 'not-flexible');
                 return reshape(ctx, mesh, params, params.reshape);
             }
             const q = kernelQuery(mesh)!;
             const { material, ...rest } = params;
             const request = material ? { ...rest, material: sheetMaterialFrom(material, (id) => q.edgeIdOf(id)) } : rest;
-            const plan = (params.allowedStrain ?? 0) > 0 ? planFlexFold(q, request) : planFold(q, request);
+            const plan = flexes(params.allowedStrain) ? planFlexFold(q, request) : planFold(q, request);
             if (!plan.ok) throw new VerbOperandError(plan.message, plan.code);
             const { sheet, solver, outcome } = plan;
             const positions = solver.positions();

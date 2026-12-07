@@ -50,7 +50,7 @@ import { creaseTargetDegrees } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
 import { SparseNormalSolver } from './NormalSolve';
-import { anchorsOf, cross3, dist, loopVertices, normalAt, normalGradient, patternOf, principalStretch, rowsOf, sideNormal, wrap, type Pattern } from './FlexFoldParts';
+import { anchorsOf, cross3, directionalMiss, directionalUse, dist, loopVertices, normalGradient, panelGrainAngles, patternOf, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, rowsOf, sideNormal, wrap, type FlexStrainLimits, type Pattern } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 
@@ -61,8 +61,18 @@ import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 export interface FlexFoldOptions {
     /** The ground panel, which never moves. Default 0. */
     readonly ground?: number;
-    /** The largest strain any flexible edge may take, stretched or squeezed: a fraction, above 0 and below 1. */
-    readonly allowedStrain: number;
+    /**
+     * How far a panel that flexes may stretch or squeeze: one fraction
+     * (above 0, below 1) every way, or a material's limits along its grain
+     * and across it ({@link FlexStrainLimits}), read in every direction.
+     */
+    readonly allowedStrain: number | FlexStrainLimits;
+    /**
+     * The grain's direction (model space, 3 numbers), read in the ground
+     * panel's plane and carried across the sheet as it lies flat. Needed
+     * when the limits differ along and across it.
+     */
+    readonly grain?: readonly number[];
     /**
      * The strain edge `a`–`b` (vertex indices) already carries as the
      * sheet is read, from an earlier flexible fold; 0 when it carries
@@ -135,7 +145,12 @@ type Role = (typeof Role)[keyof typeof Role];
 export class FlexFoldSolver {
     readonly sheet: FoldSheet;
     readonly ground: number;
-    readonly allowedStrain: number;
+    /** The limits: tension along the grain and across it, compression along and across. */
+    readonly limits: { readonly ta: number; readonly tc: number; readonly ca: number; readonly cc: number };
+    /** Whether the limits are the same every way (no grain read). */
+    private readonly round: boolean;
+    /** Each sample's grain angle from its first edge, at rest (0 when round). */
+    private readonly sampPsi: Float64Array;
     /** Each crease's fold angle minus its angle when the sheet was read. */
     readonly delta: Float64Array;
     private readonly maxStep: number;
@@ -193,10 +208,13 @@ export class FlexFoldSolver {
     private goal = NaN;
 
     constructor(sheet: FoldSheet, options: FlexFoldOptions) {
-        if (!(options.allowedStrain > 0 && options.allowedStrain < 1)) throw new RangeError('FlexFoldSolver: allowedStrain must be above 0 and below 1.');
+        const limits = readFlexLimits(options.allowedStrain);
+        if (typeof limits === 'string') throw new RangeError(`FlexFoldSolver: ${limits}`);
         this.sheet = sheet;
         this.ground = options.ground ?? 0;
-        this.allowedStrain = options.allowedStrain;
+        this.limits = limits;
+        this.round = limits.ta === limits.tc && limits.ca === limits.cc;
+        if (!this.round && !options.grain) throw new RangeError('FlexFoldSolver: limits that differ along and across the grain need the grain.');
         this.maxStep = options.maxStep ?? DEFAULT_MAX_STEP;
         this.blocked = options.blocked;
         this.blockedMark = options.blockedMark;
@@ -278,31 +296,23 @@ export class FlexFoldSolver {
         this.planeV = Int32Array.from(planes);
         this.planeNorm = Float64Array.from(planeNorm);
 
-        // Strain samples: a triangle's one, a four-sided panel's one at
-        // each corner (the bilinear patch's map there is its corner
-        // triangle's). Each keeps its corner, the corner's two neighbors,
-        // and the inverse of its rest triangle's 2 × 2 edge matrix.
-        const so: number[] = [], sp: number[] = [], sq: number[] = [], sb: number[] = [], sPanel: number[] = [];
         const restOf = (a: number, b: number) => this.rest[this.barByKey.get(key(a, b))!];
-        sheet.panelVertices.forEach((loop, p) => {
-            if (!this.flexPanel[p]) return;
-            const corners = loop.length === 3 ? [0] : [0, 1, 2, 3];
-            for (const k of corners) {
-                const o = loop[k], a = loop[(k + 1) % loop.length], b = loop[(k + loop.length - 1) % loop.length];
-                const la = restOf(o, a), lb = restOf(o, b), lab = restOf(a, b);
-                const cos = Math.max(-1, Math.min(1, (la * la + lb * lb - lab * lab) / (2 * la * lb)));
-                const sin = Math.sqrt(1 - cos * cos);
-                // Rest edges P = (la, 0), Q = (lb cos, lb sin); B = [P Q]⁻¹.
-                const det = la * lb * sin;
-                so.push(o); sp.push(a); sq.push(b); sPanel.push(p);
-                sb.push(lb * sin / det, -lb * cos / det, 0, la / det);
+        const { so, sp, sq, sb, sPanel } = strainSamples(sheet, this.flexPanel, restOf);
+        this.sampO = so;
+        this.sampP = sp;
+        this.sampQ = sq;
+        this.sampB = sb;
+        this.sampPanel = sPanel;
+        this.sampPsi = new Float64Array(so.length);
+        if (!this.round) {
+            const layout = restLayouts(sheet, this.flexPanel, restOf);
+            const theta = panelGrainAngles(sheet, this.ground, options.grain!, layout);
+            if (!theta) throw new RangeError('FlexFoldSolver: the grain lies across the ground panel, not along it.');
+            for (let k = 0; k < so.length; k++) {
+                const L = layout[sPanel[k]], A = L.get(so[k])!, Bv = L.get(sp[k])!;
+                this.sampPsi[k] = theta[sPanel[k]] - Math.atan2(Bv[1] - A[1], Bv[0] - A[0]);
             }
-        });
-        this.sampO = Int32Array.from(so);
-        this.sampP = Int32Array.from(sp);
-        this.sampQ = Int32Array.from(sq);
-        this.sampB = Float64Array.from(sb);
-        this.sampPanel = Int32Array.from(sPanel);
+        }
 
         const nc = sheet.creases.length;
         this.creaseVerts = new Int32Array(nc * CS);
@@ -418,30 +428,13 @@ export class FlexFoldSolver {
                 if (this.sampPanel[s] !== p) continue;
                 if (this.principal(s, 0, g) - 1 > SHEET_ISOMETRY_REL || 1 - this.principal(s, 1, g) > SHEET_ISOMETRY_REL) strained = true;
             }
-            const n = normalAt(this.x, loop[0], loop[1], loop[2]);
-            const nl = Math.hypot(n[0], n[1], n[2]);
-            const k = loop[3] * 3, o = loop[0] * 3;
-            const height = Math.abs(n[0] * (this.x[k] - this.x[o]) + n[1] * (this.x[k + 1] - this.x[o + 1]) + n[2] * (this.x[k + 2] - this.x[o + 2])) / nl;
-            if (!strained && height <= FOLD_PANEL_FLAT_REL * this.scale) return;
-            const s02 = this.strainOfEdge(loop[0], loop[2])!, s13 = this.strainOfEdge(loop[1], loop[3])!;
-            // Paper bends along the line it does not stretch.
-            const [a, b, c, d] = Math.abs(s02) <= Math.abs(s13) ? [loop[0], loop[2], loop[1], loop[3]] : [loop[1], loop[3], loop[2], loop[0]];
-            // Out: the triangle winding a → b, (b, d, a); in: (a, c, b).
-            const n1 = normalAt(this.x, b, d, a), n2 = normalAt(this.x, a, c, b);
-            const ex = this.x[b * 3] - this.x[a * 3], ey = this.x[b * 3 + 1] - this.x[a * 3 + 1], ez = this.x[b * 3 + 2] - this.x[a * 3 + 2];
-            const mx = n1[1] * n2[2] - n1[2] * n2[1], my = n1[2] * n2[0] - n1[0] * n2[2], mz = n1[0] * n2[1] - n1[1] * n2[0];
-            const angle = Math.atan2((mx * ex + my * ey + mz * ez) / Math.hypot(ex, ey, ez), n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]);
-            out.push({ panel: p, a, b, angle, strain: Math.abs(s02) <= Math.abs(s13) ? s02 : s13 });
+            const t = quadSplit(this.x, loop, strained, FOLD_PANEL_FLAT_REL * this.scale, this.strainOfEdge(loop[0], loop[2])!, this.strainOfEdge(loop[1], loop[3])!);
+            if (t) out.push({ panel: p, ...t });
         });
         return out;
     }
 
-    /**
-     * The four corners panel `p`'s normal at its side `a` → `b` is read
-     * from ({@link sideNormal}): for a four-sided panel that flexes, the
-     * side and its other two corners in turn; else its anchors, the third
-     * twice.
-     */
+    /** The four corners panel `p`'s normal at its side `a` → `b` is read from ({@link sideNormal}): a flexing quad's side and other corners, else its anchors, the third twice. */
     private sideCorners(p: number, a: number, b: number): [number, number, number, number] {
         const loop = this.sheet.panelVertices[p];
         if (this.flexPanel[p] && loop.length === 4) {
@@ -868,18 +861,36 @@ export class FlexFoldSolver {
         return true;
     }
 
-    /**
-     * Cap `i` (sample `i >> 1`; even: stretch, odd: squeeze): how far its
-     * principal stretch is past `1 ± ε` (positive past it), its gradient
-     * into `g` (slots: corner, its two neighbors).
-     */
+    /** Cap `i` (sample `i >> 1`; even: stretch, odd: squeeze): how far past its limit (principal, or the worst direction's), its gradient into `g`. */
     private capMiss(i: number, g: Float64Array): number {
-        const sigma = this.principal(i >> 1, i & 1, g);
-        if (i & 1) {
-            for (let k = 0; k < 9; k++) g[k] = -g[k];
-            return 1 - this.allowedStrain - sigma;
+        const s = i >> 1, squeeze = (i & 1) === 1;
+        const { ta, tc, ca, cc } = this.limits;
+        if (!this.round) {
+            return directionalMiss(this.x, this.sampO[s], this.sampP[s], this.sampQ[s], this.sampB, s * 4, this.sampPsi[s], squeeze ? ca : ta, squeeze ? cc : tc, squeeze, g);
         }
-        return sigma - 1 - this.allowedStrain;
+        const sigma = this.principal(s, i & 1, g);
+        if (squeeze) {
+            for (let k = 0; k < 9; k++) g[k] = -g[k];
+            return 1 - ca - sigma;
+        }
+        return sigma - 1 - ta;
+    }
+
+    /** How much of its limits the sheet uses now: the worst strain over its limit there (`1` at the limit), as `MaterialStrain.ts` rates a piece. */
+    strainUse(): number {
+        const g = new Float64Array(9);
+        const { ta, ca } = this.limits;
+        let worst = 0;
+        for (let s = 0; s < this.sampO.length; s++) {
+            if (!this.round) {
+                worst = Math.max(worst, directionalUse(this.x, this.sampO[s], this.sampP[s], this.sampQ[s], this.sampB, s * 4, this.sampPsi[s], this.limits, SHEET_ISOMETRY_REL));
+                continue;
+            }
+            const up = this.principal(s, 0, g) - 1, down = 1 - this.principal(s, 1, g);
+            if (up > SHEET_ISOMETRY_REL) worst = Math.max(worst, ta > 0 ? up / ta : Infinity);
+            if (down > SHEET_ISOMETRY_REL) worst = Math.max(worst, ca > 0 ? down / ca : Infinity);
+        }
+        return worst;
     }
 
     /** Sample `s`'s principal stretch, the largest (`which` 0) or the smallest (1), its gradient into `g` ({@link principalStretch}). */
