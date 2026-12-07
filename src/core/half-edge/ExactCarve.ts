@@ -44,6 +44,7 @@ import { splitBezierKindAt, type BezierKind } from '../math/BezierKindSplit';
 import type { RailCurveValue } from '../math/RailPairEval';
 import { densifiedLoop } from './FaceRegionLoop';
 import { newellNormal } from './ShortCurvedLoop';
+import { closedBandPastReach } from './ClosedBandPastReach';
 
 /**
  * Why an exact carve was not made: `emptied` when the cutter holds the
@@ -792,6 +793,17 @@ export function pushCylinderWallPastReach(
     refuse: (code: string, message: string, detail: string) => void,
 ): boolean | 'unused' {
     if (flatFaceNormal(host, face)) return 'unused';
+    // One closed band (a hole cut exactly as tall as its plate): the cylinder of the pushed radius.
+    const band = closedBandPastReach(host, face, distance);
+    if (band) {
+        const drill = loadedCarver(carver, refuse);
+        if (!drill) return false;
+        const why = band.carve ? drill.carveCutterExactly(host, band.cylinder) : drill.fuseSolidExactly(host, band.cylinder);
+        if (why === null) return true;
+        if (!why.emptied) return 'unused';
+        refuse('offset.face-too-far', 'Too far: that push would remove the whole solid.', `Offset: the solid behind the face is thinner than the push, so nothing would be left. ${why.detail}`);
+        return false;
+    }
     const nn = newellNormal(densifiedLoop(host, host.getFaceHalfEdges(face, 'outer')));
     if (nn.lengthSq() === 0) return 'unused';
     nn.normalize();
