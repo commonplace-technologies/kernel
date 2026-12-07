@@ -57,7 +57,7 @@ describe('ADR-026 4c — a circle drawn along a circle already on the wall', () 
                 const res = imprintCircleOnWall(w.mesh, w.wall, [0.3, 0.5], 1 * f.k);
                 expect(counts(w.mesh)).toEqual(before);
                 expect(res.inside).toEqual([disc]);
-                expect(validateMesh(w.mesh, STRICT)).toEqual([]);
+                expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
             });
 
             it(`the same circle after another split it draws nothing new (${name})`, () => {
@@ -71,7 +71,7 @@ describe('ADR-026 4c — a circle drawn along a circle already on the wall', () 
                 // The lens and the crescent; every edge reported is on the first circle.
                 expect(res.inside.length).toBe(2);
                 for (const e of res.edges) expect((e.curve as DevelopedArcTrim).uvCurve.center[1]).toBeCloseTo(0.5, 12);
-                expect(validateMesh(w.mesh, STRICT)).toEqual([]);
+                expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
             });
 
             it(`a circle over the rim drawn again changes nothing (${name})`, () => {
@@ -82,7 +82,7 @@ describe('ADR-026 4c — a circle drawn along a circle already on the wall', () 
                 const res = imprintCircleOnWall(w.mesh, w.wall, [0.3, 0.9], 1.5 * f.k);
                 expect(counts(w.mesh)).toEqual(before);
                 expect(new Set(res.inside)).toEqual(new Set(first.inside));
-                expect(validateMesh(w.mesh, STRICT)).toEqual([]);
+                expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
             });
 
             it(`a circle over the rim half of which is drawn from the rim is finished from that arc's end (${name})`, () => {
@@ -111,7 +111,7 @@ describe('ADR-026 4c — a circle drawn along a circle already on the wall', () 
                 const expected = bspAreaOf(tessellateMeshForBsp(ref2.mesh, 'A'), new Set(whole.inside.map((x) => x.id)));
                 // (The two are sampled at different vertices: their chords differ.)
                 expect(Math.abs(area / expected - 1)).toBeLessThan(2e-3);
-                expect(validateMesh(w.mesh, STRICT)).toEqual([]);
+                expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
             });
         }
     }
@@ -128,7 +128,7 @@ describe('ADR-026 4c — a circle drawn along a circle already on the wall', () 
             expect(checkCircleOnWall(g.mesh, g.host, c, 1.5 * f.k)).toBeNull();
             expect(imprintCircleOnWall(g.mesh, g.host, c, 1.5 * f.k).inside.length).toBe(2);
             expect(counts(g.mesh)).toEqual(before);
-            expect(validateMesh(g.mesh, STRICT)).toEqual([]);
+            expect(validateMesh(g.mesh, undefined, STRICT)).toEqual([]);
         });
     }
 });

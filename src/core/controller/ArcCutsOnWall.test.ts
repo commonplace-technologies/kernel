@@ -83,7 +83,7 @@ describe('Plan 026 4c-X — an arc on a curved wall cuts what it meets', () => {
                 // Two ends, two crossings on the ring (split); three pieces; the disc in two.
                 expect(counts(w.mesh).map((x, i) => x - before[i])).toEqual([4, 5, 1]);
                 expect(edges).toHaveLength(3);
-                expect(validateMesh(w.mesh, STRICT)).toEqual([]);
+                expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
                 const hd = developSurfaceTrimHost(w.wall);
                 if (!hd.ok) throw new Error('no development');
                 const A = developPoint(hd.development, ...c1), B = developPoint(hd.development, ...c2);
@@ -107,7 +107,7 @@ describe('Plan 026 4c-X — an arc on a curved wall cuts what it meets', () => {
                 ];
                 const last = drawArc(w.mesh, w.wall, ring, 2.3, 2 * Math.PI - 5.3);
                 expect(last.plan.cuts).toBe(true);
-                expect(validateMesh(w.mesh, STRICT)).toEqual([]);
+                expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
                 const live = [...all.flat(), ...last.edges].filter((e) => w.mesh.halfEdges.has(e.id));
                 const inside = leftFaces(live);
                 expect(Math.abs(bspArea(w.mesh, inside) / (Math.PI * r * r) - 1)).toBeLessThan(0.02);
@@ -131,13 +131,13 @@ describe('Plan 026 4c-X — an arc on a curved wall cuts what it meets', () => {
                 const slit = drawArc(w.mesh, w.wall, ring, a0, 0.5);
                 expect(slit.plan.cuts).toBe(true);
                 expect(counts(w.mesh).map((x, i) => x - before[i])).toEqual([2, 2, 0]);
-                expect(validateMesh(w.mesh, STRICT)).toEqual([]);
+                expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
                 // On to the rim again: the wall is cut in two (V+1, E+2, F+1).
                 before = counts(w.mesh);
                 const rest = drawArc(w.mesh, w.wall, ring, a0 + 0.5, a1 - a0 - 0.5);
                 expect(rest.plan.cuts).toBe(true);
                 expect(counts(w.mesh).map((x, i) => x - before[i])).toEqual([1, 2, 1]);
-                expect(validateMesh(w.mesh, STRICT)).toEqual([]);
+                expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
             });
 
             it(`an arc from a corner of a face on the wall is drawn on the wall (${name})`, () => {
@@ -157,7 +157,7 @@ describe('Plan 026 4c-X — an arc on a curved wall cuts what it meets', () => {
                 const before = counts(w.mesh);
                 commitArcOnCurvedWall(w.mesh, plan);
                 expect(counts(w.mesh).map((x, i) => x - before[i])).toEqual([1, 1, 0]);
-                expect(validateMesh(w.mesh, STRICT)).toEqual([]);
+                expect(validateMesh(w.mesh, undefined, STRICT)).toEqual([]);
             });
         }
     }
@@ -174,7 +174,7 @@ describe('Plan 026 4c-X — an arc on a curved wall cuts what it meets', () => {
             expect(plan.cuts).toBe(true);
             expect(counts(g.mesh).map((x, i) => x - before[i])).toEqual([4, 5, 1]);
             expect(edges).toHaveLength(3);
-            expect(validateMesh(g.mesh, STRICT)).toEqual([]);
+            expect(validateMesh(g.mesh, undefined, STRICT)).toEqual([]);
         });
 
         it(`a geodesic arc from the rim, then on to the rim, cuts the wall (tilted band, ${f.name})`, () => {
@@ -187,11 +187,11 @@ describe('Plan 026 4c-X — an arc on a curved wall cuts what it meets', () => {
             let before = counts(g.mesh);
             expect(drawArc(g.mesh, g.host, ring, a0, 0.5).plan.cuts).toBe(true);
             expect(counts(g.mesh).map((x, i) => x - before[i])).toEqual([2, 2, 0]);
-            expect(validateMesh(g.mesh, STRICT)).toEqual([]);
+            expect(validateMesh(g.mesh, undefined, STRICT)).toEqual([]);
             before = counts(g.mesh);
             expect(drawArc(g.mesh, g.host, ring, a0 + 0.5, a1 - a0 - 0.5).plan.cuts).toBe(true);
             expect(counts(g.mesh).map((x, i) => x - before[i])).toEqual([1, 2, 1]);
-            expect(validateMesh(g.mesh, STRICT)).toEqual([]);
+            expect(validateMesh(g.mesh, undefined, STRICT)).toEqual([]);
         });
     }
 });
