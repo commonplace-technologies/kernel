@@ -307,7 +307,11 @@ export function sphereTorusPlaneCircles(
         return { circles: [circle(foot, Math.sqrt(R * R - h * h), e1, e2, false)], points: [] };
     }
     const c = n.dot(f.axis);
-    const s = Math.sqrt(Math.max(0, 1 - c * c));
+    // The sine as the cross product's length, not √(1 − c²): one ulp of a
+    // cosine near 1 is a sine of 1.5e-8, past `tol` on a torus of size 5,
+    // so a plane square to the axis read as aslant in one frame and not in
+    // another (OCCT ZL2–ZL5 turned and moved off the origin).
+    const s = new Vector3().crossVectors(n, f.axis).length();
     const reach = f.ring + f.radius;
     if (s * reach <= tol) {
         // Square to the axis: circles round it at height z.
