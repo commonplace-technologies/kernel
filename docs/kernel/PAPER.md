@@ -182,8 +182,9 @@ flat sheet. Panels of four corners or more stay rigid. At 0, the
 default, `fold` works with rigid panels as before.
 
 ```ts
-const flexed = await fold(ctx, { faceIds: q.faceIds(), progress: 1, allowedStrain: 0.03 });
-flexed.value!.strain; // the largest stretch or squeeze of any edge, at most 0.03
+const flat = await fold(ctx, { faceIds: q.faceIds(), progress: 0, allowedStrain: 0.03 });
+flat.value!.strain;      // the largest stretch or squeeze of any edge, at most 0.03 (here 0)
+flat.value!.edgeStrains; // each strained edge's strain, by edge id
 ```
 
 ## Fold layers of a flat stack
