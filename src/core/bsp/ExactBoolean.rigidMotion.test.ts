@@ -3,8 +3,8 @@
  * solids, turned and moved off the origin together, gives the same outcome
  * and volume (the metamorphic check on the OCCT suite, 2026-12-07, found
  * 25 of 1,269 cases that did not). Each motion here is the one the check
- * found, as the metamorphic check (`scripts/corpus/metamorphic.ts`, pull
- * request 108) draws it for the case, seed 1.
+ * found, as the metamorphic check (pull request 108) draws it for the
+ * case, seed 1.
  *
  * - A cylinder inside another touching it along a line (`bfuse_complex`
  *   J1): the difference touches itself along the line (ADR-034), and is
