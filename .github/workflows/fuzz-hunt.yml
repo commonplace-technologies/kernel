@@ -8,8 +8,11 @@
 # never touches the gate or its count. The hunt job is green when the
 # hunt ran, whatever it found: a find is a queue item, not a broken build.
 #
-# Runners: GitHub-hosted (free for this public repository). It runs at
-# 06:00 UTC so it is done well before the gate's 12:00 UTC run.
+# Runners: GitHub-hosted (free for this public repository). At most 12
+# shards run at once (max-parallel), so pull request CI, CodeQL, the site
+# and the gate nightly always find free runners under the organization's
+# concurrent-job limit. It runs at 06:00 UTC (11 PM Denver) and is done by
+# about 08:30 UTC, well before the gate's 12:00 UTC run.
 name: Fuzz hunt (nightly, not the gate)
 
 on:
@@ -18,8 +21,8 @@ on:
   workflow_dispatch:
     inputs:
       shards:
-        description: Number of parallel shards
-        default: '20'
+        description: Number of shards (at most 12 run at once)
+        default: '12'
       minutes:
         description: Hunting minutes per shard (80% hunting, 20% shrinking)
         default: '110'
@@ -39,7 +42,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SHARDS: ${{ inputs.shards || '20' }}
+  SHARDS: ${{ inputs.shards || '12' }}
   MINUTES: ${{ inputs.minutes || '110' }}
 
 jobs:
@@ -66,6 +69,8 @@ jobs:
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.job_timeout) }}
     strategy:
       fail-fast: false
+      # Keep well under the concurrent-job limit: CI must never queue behind the hunt.
+      max-parallel: 12
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
