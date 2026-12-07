@@ -1,14 +1,14 @@
-// Regression for docs/limitations/live/a-curved-face-that-crosses-itself-is-named-not-resolved.md
+// Regression for docs/limitations/retired/a-curved-face-that-crosses-itself-is-named-not-resolved.md
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { HalfEdgeMesh, type HalfEdge } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 
-describe('regression: a curved face that crosses itself is named, not resolved (ADR-108 Layer 4, 2026-12-06)', () => {
+describe('regression: a curved face that crosses itself is named, not resolved (ADR-108 Layer 4, 2026-12-06) — CLOSED 2026-12-07', () => {
     /**
      * A unit circle swept up 10, over a half turn 1 across and back down.
-     * Round an arc (radius 0.5) its torus patches ran through themselves;
-     * round a cubic Bézier of the same width they still do.
+     * Round an arc (radius 0.5) its torus patches ran through themselves,
+     * and round a cubic Bézier of the same width its mitered chords did.
      */
     async function bentPipe(turn: 'arc' | 'bezier') {
         const { loadCommitImprint } = await import('../CommitImprintCore');
@@ -49,20 +49,11 @@ describe('regression: a curved face that crosses itself is named, not resolved (
         expect(impl.findSelfCrossings(mesh, [...mesh.faces.keys()])).toEqual([]);
     }, 600_000);
 
-    it('today: round a BÉZIER turn its crossings are found and named; the shell is not resolved, and stays as built', async () => {
+    it('CLOSED 2026-12-07: round a BÉZIER turn the sweep follows arcs within 1e-4 of the curve, each tight arc a revolve across its axis, and nothing crosses itself', async () => {
         const { mesh, impl } = await bentPipe('bezier');
         expect(validateMesh(mesh)).toEqual([]);
-        const before = JSON.stringify(mesh.toJSON());
         const r = impl.resolveSelfCrossings(mesh, [...mesh.faces.keys()]);
-        expect(r.found.length).toBeGreaterThan(0);
-        expect(r.resolved).toBe(0);
-        expect(r.reported.length).toBeGreaterThan(0);
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
-    }, 600_000);
-
-    it.fails('SHOULD be resolved as the solid its surface encloses, so it no longer crosses itself (flip when a face is cut along its own crossing)', async () => {
-        const { mesh, impl } = await bentPipe('bezier');
-        impl.resolveSelfCrossings(mesh, [...mesh.faces.keys()]);
+        expect(r.found).toEqual([]);
         expect(impl.findSelfCrossings(mesh, [...mesh.faces.keys()])).toEqual([]);
     }, 600_000);
 });

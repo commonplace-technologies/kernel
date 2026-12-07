@@ -39,7 +39,9 @@
 import { Vector3 } from 'three';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from './HalfEdgeMesh';
-import { LINE_CURVE, type EdgeCurve } from './EdgeCurve';
+import { LINE_CURVE, type ArcCurve, type EdgeCurve } from './EdgeCurve';
+import { arcFromThreePoints } from '../math/ArcMath';
+import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { newEntityId } from './EntityId';
 import { newFace, newHalfEdge } from './KernelJournal';
 import { writeRingFromThreading } from './VertexRing';
@@ -196,9 +198,12 @@ export function boundsNoArea(mesh: HalfEdgeMesh, face: Face, tol: number): boole
 
 /**
  * A crossing curve as something `plane` can draw: a line in it, an arc or
- * a Bézier lying in it, or a curve of another kind (a plane's section of
- * a flat ruled face) whose samples all lie on its chord, drawn as that
- * line. `null` when it is none of these.
+ * a Bézier lying in it, or a curve of another kind whose samples all lie
+ * on its chord (a plane's section of a flat ruled face), drawn as that
+ * line, or on the circle through its ends and middle (where a curved
+ * face's circular rim crosses a face of the plane: the end of a sweep
+ * round a tight turn running through the cap at its other end), drawn
+ * as that arc. `null` when it is none of these.
  * @internal
  */
 export function crossingItem(plane: FlatPlane, c: ImprintCurve, tol: number): PlaneItem | null {
@@ -217,7 +222,34 @@ export function crossingItem(plane: FlatPlane, c: ImprintCurve, tol: number): Pl
         const t = Math.max(0, Math.min(1, p.clone().sub(c.start).dot(ab) / len2));
         return p.distanceTo(c.start.clone().addScaledVector(ab, t)) <= tol;
     });
-    return straight ? { a: c.start, b: c.end, curve: LINE_CURVE } : null;
+    if (straight) return { a: c.start, b: c.end, curve: LINE_CURVE };
+    const arc = circularThrough(plane, pts, tol);
+    return arc ? { a: c.start, b: c.end, curve: arc } : null;
+}
+
+/**
+ * The arc from the first of `pts` through their middle to the last, when
+ * every one of them lies on it within `tol` and it lies in `plane`.
+ */
+function circularThrough(plane: FlatPlane, pts: readonly Vector3[], tol: number): ArcCurve | null {
+    const a = pts[0], m = pts[Math.floor(pts.length / 2)], b = pts[pts.length - 1];
+    if (!(a.distanceTo(b) > tol) || !(a.distanceTo(m) > tol) || !(m.distanceTo(b) > tol)) return null;
+    let arc: ArcCurve;
+    try { arc = arcFromThreePoints(a, m, b); } catch { return null; }
+    if (Math.abs(Math.abs(arc.normal.dot(plane.normal)) - 1) > PARAM_RESOLUTION || !onPlane(plane, arc.center, tol)) return null;
+    // Each sample at its own angle along the arc: on the circle, and in the stretch the arc sweeps, in order.
+    const bin = new Vector3().crossVectors(arc.normal, arc.refAxis);
+    const sense = Math.sign(arc.sweepAngle), slack = tol / arc.radius;
+    let last = -Infinity;
+    for (const p of pts) {
+        const q = p.clone().sub(arc.center);
+        if (Math.abs(q.length() - arc.radius) > tol) return null;
+        let t = sense * Math.atan2(q.dot(bin), q.dot(arc.refAxis));
+        if (t < -slack) t += 2 * Math.PI;
+        if (t < last - slack || t > Math.abs(arc.sweepAngle) + slack) return null;
+        last = t;
+    }
+    return arc;
 }
 
 /**

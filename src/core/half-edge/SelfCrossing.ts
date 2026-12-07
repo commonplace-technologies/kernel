@@ -44,8 +44,12 @@
  *   kept by the winding number either side of it. A shell the union
  *   refuses is reported, as before (a curved face that crosses itself,
  *   which cannot be cut against itself).
- * - **One face of an open sheet whose rulings cross** is reported: a face
- *   cannot be cut against itself.
+ * - **One face of an open sheet whose rulings cross** is first cut along
+ *   a ruling between each pair that meet (`RulingCrossingSplit.ts`), so
+ *   where it crosses itself is two faces crossing, cut as above; a face
+ *   singular inside it (the rulings that meet run to one another: a
+ *   pinch point, a fold, every ruling through one point) is reported, as
+ *   a touch is.
  * - **A touch** (the faces meet only at a point) is reported (ADR-108 D4:
  *   the contact is returned, the result is kept).
  *
@@ -71,6 +75,7 @@ import { nearestPointOnArc } from '../math/ArcMath';
 import { nearestPointOnEllipse } from '../math/EllipseMath';
 import { pointOnFreeformEdgeInterior } from './CurvedEdgeOps';
 import { selfUnionShell } from './SelfUnion';
+import { cutRulingCrossings } from './RulingCrossingSplit';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -400,28 +405,50 @@ function rulingsCrossing(mesh: HalfEdgeMesh, f: Face, tol: number): Vector3 | nu
     if (!hasRails(f.surface)) return null;
     const rails = [f.surface.railA, f.surface.railB];
     if (rails.every((h) => h.curve.type === 'line')) return straightQuadCrossing(mesh, f, tol);
+    return rulingMeetings(mesh, f, tol, true)[0]?.at ?? null;
+}
+
+/** Line × line (`a + s·d`, `s ∈ [0, 1]`): the meeting point when it is inside both segments. */
+function rulingsMeet(a0: Vector3, d0: Vector3, a1: Vector3, d1: Vector3, tol: number): Vector3 | null {
+    const n = d0.clone().cross(d1);
+    const nn = n.lengthSq();
+    if (nn <= TOLERANCES.ruledIntersectionParallelSinSq * d0.lengthSq() * d1.lengthSq()) return null; // parallel rulings never cross
+    const w = a1.clone().sub(a0);
+    const s = w.clone().cross(d1).dot(n) / nn;
+    const t = w.clone().cross(d0).dot(n) / nn;
+    const inset = TOLERANCES.curveSplitParamInset;
+    if (s <= inset || s >= 1 - inset || t <= inset || t >= 1 - inset) return null;
+    const p = a0.clone().addScaledVector(d0, s), q = a1.clone().addScaledVector(d1, t);
+    return p.distanceTo(q) <= tol ? p.add(q).multiplyScalar(0.5) : null;
+}
+
+/**
+ * One place two rulings of a face meet inside both: their parameters
+ * (`u1 < u2`, the face model's own) and the point.
+ * @internal
+ */
+export interface RulingMeeting { u1: number; u2: number; at: Vector3 }
+
+/**
+ * Where the rulings of a rail-pair face with a curved rail meet inside
+ * both (see the module doc for the test): from each of
+ * {@link RULING_SAMPLES} rulings, every later one it meets; with `first`,
+ * only the first found; with `range`, only the rulings in it.
+ * @internal
+ */
+export function rulingMeetings(mesh: HalfEdgeMesh, f: Face, tol: number, first = false, range: readonly [number, number] = [0, 1]): RulingMeeting[] {
+    const out: RulingMeeting[] = [];
+    if (!hasRails(f.surface)) return out;
     const m = cachedFaceModel(f, { faces: mesh.faces }, faceModel);
-    if (typeof m === 'string' || !m.rails) return null;
+    if (typeof m === 'string' || !m.rails) return out;
     const { a: A, b: B } = m.rails;
-    const us = Array.from({ length: RULING_SAMPLES + 1 }, (_, i) => i / RULING_SAMPLES);
+    const [lo0, hi0] = range;
+    const us = Array.from({ length: RULING_SAMPLES + 1 }, (_, i) => lo0 + ((hi0 - lo0) * i) / RULING_SAMPLES);
     const As = us.map(A), Bs = us.map(B);
     const ds = us.map((_, i) => Bs[i].clone().sub(As[i]));
     const T = (a0: Vector3, d0: Vector3, u: number): { t: number; a: Vector3; d: Vector3 } => {
         const a = A(u), d = B(u).sub(a);
         return { t: a.clone().sub(a0).dot(d0.clone().cross(d)), a, d };
-    };
-    /** Line × line: the meeting point when it is inside both segments. */
-    const meet = (a0: Vector3, d0: Vector3, a1: Vector3, d1: Vector3): Vector3 | null => {
-        const n = d0.clone().cross(d1);
-        const nn = n.lengthSq();
-        if (nn <= TOLERANCES.ruledIntersectionParallelSinSq * d0.lengthSq() * d1.lengthSq()) return null; // parallel rulings never cross
-        const w = a1.clone().sub(a0);
-        const s = w.clone().cross(d1).dot(n) / nn;
-        const t = w.clone().cross(d0).dot(n) / nn;
-        const inset = TOLERANCES.curveSplitParamInset;
-        if (s <= inset || s >= 1 - inset || t <= inset || t >= 1 - inset) return null;
-        const p = a0.clone().addScaledVector(d0, s), q = a1.clone().addScaledVector(d1, t);
-        return p.distanceTo(q) <= tol ? p.add(q).multiplyScalar(0.5) : null;
     };
     for (let i = 0; i < us.length; i++) {
         const a0 = As[i], d0 = ds[i];
@@ -435,18 +462,19 @@ function rulingsCrossing(mesh: HalfEdgeMesh, f: Face, tol: number): Vector3 | nu
                     const tm = T(a0, d0, mid).t;
                     if (Math.sign(tm) === Math.sign(tLo)) { lo = mid; tLo = tm; } else hi = mid;
                 }
-                const root = T(a0, d0, (lo + hi) / 2);
-                const p = meet(a0, d0, root.a, root.d);
-                if (p) return p;
+                const u2 = (lo + hi) / 2;
+                const root = T(a0, d0, u2);
+                const p = rulingsMeet(a0, d0, root.a, root.d, tol);
+                if (p) { out.push({ u1: us[i], u2, at: p }); if (first) return out; }
             }
             if (here.t === 0) {
-                const p = meet(a0, d0, here.a, here.d);
-                if (p) return p;
+                const p = rulingsMeet(a0, d0, here.a, here.d, tol);
+                if (p) { out.push({ u1: us[i], u2: us[j], at: p }); if (first) return out; }
             }
             prev = here;
         }
     }
-    return null;
+    return out;
 }
 
 // ─── Finding ─────────────────────────────────────────────────────────
@@ -534,7 +562,23 @@ export function findSelfCrossings(mesh: HalfEdgeMesh, faces: Iterable<Face>): Se
  * @internal
  */
 export function resolveSelfCrossings(mesh: HalfEdgeMesh, faces: Iterable<Face>): SelfCrossingResult {
-    const start = liveFaces(mesh, faces);
+    const given = liveFaces(mesh, faces);
+    // An open face whose rulings meet is cut along rulings first, so
+    // where it crosses itself is two faces crossing (`RulingCrossingSplit.ts`).
+    const rulingsCut: SelfCrossing[] = [];
+    let start = given;
+    if (given.some((f) => hasRails(f.surface))) {
+        const shellOf0 = shells(mesh);
+        const tol0 = bandFor(candidatePairs(mesh, given).scale);
+        start = given.flatMap((f) => {
+            if (shellOf0(f).closed || !hasRails(f.surface)) return [f];
+            const at = rulingsCrossing(mesh, f, tol0);
+            const pieces = at ? cutRulingCrossings(mesh, f, tol0, rulingMeetings) : null;
+            if (!pieces) return [f];
+            rulingsCut.push({ kind: 'rulings', faceIds: [f.id], at: at!, closed: false });
+            return pieces;
+        });
+    }
     const { pairs, scale } = candidatePairs(mesh, start);
     const tol = bandFor(scale);
     const boundaries = new Map<Face, (p: Vector3, tol: number) => boolean>();
@@ -543,7 +587,7 @@ export function resolveSelfCrossings(mesh: HalfEdgeMesh, faces: Iterable<Face>):
         if (!b) { b = onBoundaryOf(mesh, f); boundaries.set(f, b); }
         return b;
     };
-    const found: SelfCrossing[] = [];
+    const found: SelfCrossing[] = [...rulingsCut];
     const curvesOf = new Map<Face, ImprintCurve[]>();
     const crossingsOf = new Map<Face, SelfCrossing[]>();
     const closedCurvesOf = new Map<Face, ImprintCurve[]>();
@@ -578,7 +622,7 @@ export function resolveSelfCrossings(mesh: HalfEdgeMesh, faces: Iterable<Face>):
         if (shellOf(f).closed) flatSeeds.add(f);
     }
     const result: SelfCrossingResult = { found, cutFaces: 0, edges: [], reported: [], faces: start, resolvedShells: 0 };
-    for (const c of found) if (c.kind !== 'crossing' || c.closed) result.reported.push(c);
+    for (const c of found) if ((c.kind !== 'crossing' || c.closed) && !rulingsCut.includes(c)) result.reported.push(c);
 
     const replaced = new Map<Face, Face[]>();
     const uncut = new Set<SelfCrossing>();

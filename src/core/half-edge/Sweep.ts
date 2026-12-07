@@ -213,10 +213,10 @@ export interface SweepOptions {
      */
     frameMode?: FrameMode;
     /**
-     * ADR-108 Layer 4: `'keep'` builds a sweep round a corner tighter than
-     * the profile instead of refusing it ({@link assertPathNotTooTightForProfile}
-     * is skipped). The result may cross itself; the caller checks it
-     * exactly (`SelfCrossing.ts`) and says where. Default `'refuse'`.
+     * ADR-108 Layer 4: `'keep'` builds a sweep round a turn tighter than the
+     * profile instead of refusing it, in pieces that cross nothing where it
+     * can (`SweepTightTurn.ts`); else the caller checks the result exactly
+     * (`SelfCrossing.ts`) and says where it crosses. Default `'refuse'`.
      */
     tightPath?: 'refuse' | 'keep';
 }
