@@ -10,7 +10,7 @@
 // CORPUS_CACHE is the folder the models were fetched or made into, one
 // folder a suite (default ~/.cache/kernel-corpus; scripts/corpus/fetch.mjs
 // fills it). CORPUS_JOBS processes run at once (default: the machine's
-// cores); each case is held to CORPUS_CASE_SECONDS (default 600), and a
+// cores); each case is held to CORPUS_CASE_SECONDS (default 1800: a hosted runner takes up to twice as long as a desktop machine), and a
 // case past it has its process stopped and its steps count as `timeout`.
 // CORPUS_SHARD=<i>/<n> runs every n-th case of each suite from the i-th.
 //
@@ -33,7 +33,7 @@ const SUITES = join(ROOT, 'test-models/corpus');
 const env = process.env;
 const cacheRoot = resolve(env.CORPUS_CACHE ?? join(homedir(), '.cache', 'kernel-corpus'));
 const jobs = Math.max(1, Number(env.CORPUS_JOBS) || availableParallelism());
-const caseMs = 1000 * (Number(env.CORPUS_CASE_SECONDS) || 600);
+const caseMs = 1000 * (Number(env.CORPUS_CASE_SECONDS) || 1800);
 const only = env.CORPUS_ONLY ? new Set(env.CORPUS_ONLY.split(',').map((s) => s.trim())) : null;
 const named = process.argv.slice(2);
 const suites = named.length ? named : readdirSync(SUITES).filter((d) => existsSync(join(SUITES, d, 'manifest.json'))).sort();
