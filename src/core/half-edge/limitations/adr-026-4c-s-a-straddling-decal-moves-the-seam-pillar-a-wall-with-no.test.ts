@@ -1,4 +1,4 @@
-// Regression for docs/limitations/live/adr-026-phase-4c-the-developed-circle-trim-is-exact-on-developable-hos.md
+// Regression for docs/limitations/retired/adr-026-phase-4c-the-developed-circle-trim-is-exact-on-developable-hos.md
 import { describe, it, expect, beforeAll } from 'vitest';
 import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
