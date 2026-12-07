@@ -84,6 +84,37 @@ export function sphereTorusSection(
             if (uc === u && vc === v && !(surf.point(u, v).distanceTo(P) <= cx.tol)) return null;
         }
         const inside = (s: number) => inRegion(at(TWO_PI * s));
+        // Where the circle runs along the face's boundary (a sphere's
+        // equator on its octants' edges), which side of the boundary it is
+        // is rounding, so the clip finds a stretch's end past a corner
+        // only to the tangent merge length, and where depends on the frame
+        // (OCCT ZI5 turned and moved off the origin: ends 2e-5 apart, the
+        // pieces' measure 1e-4 off). An end that close to a corner of the
+        // region lying on the circle is put on that corner.
+        const reach = TOLERANCES.curveSurfaceTangentMergeRel * cx.scale / (TWO_PI * c.radius);
+        const onCircle: number[] = [];
+        const corners: P2[] = [];
+        for (const loop of [...(r.outer ? [r.outer] : []), ...r.holes]) {
+            if (loop.kind === 'path') for (const piece of loop.pieces) corners.push(piecePoint(piece, 0));
+        }
+        // With no outer loop the region is the whole domain: its corners.
+        const dom = r.domain;
+        if (!r.outer && dom) corners.push([dom.x0, dom.y0], [dom.x1, dom.y0], [dom.x1, dom.y1], [dom.x0, dom.y1]);
+        for (const q of corners) {
+            const K = surf.point(q[0], q[1]);
+            const w = K.clone().sub(c.center);
+            if (!(Math.abs(cx.n.dot(K) - cx.d) <= cx.tol) || !(Math.abs(w.length() - c.radius) <= cx.tol)) continue;
+            const th = Math.atan2(w.dot(c.V), w.dot(c.U)) / TWO_PI;
+            onCircle.push(th < 0 ? th + 1 : th);
+        }
+        const snapToCorner = (x: number): number => {
+            let best = x, gap = reach;
+            for (const k of onCircle) {
+                const sk = k + Math.round(x - k);
+                if (Math.abs(sk - x) <= gap) { gap = Math.abs(sk - x); best = sk; }
+            }
+            return best;
+        };
         const pieces = absorbAlong(splitWithCorners(surf, r, cx, c, inside), (s) => inside(s) || near(at(TWO_PI * s)));
         const ins = pieces.filter((p) => p.inside).map((p) => ({ a: p.s0, b: p.s1 }));
         let spans = ins;
@@ -92,6 +123,7 @@ export function sphereTorusSection(
             const first = ins[0], last = ins[ins.length - 1];
             spans = [...ins.slice(1, -1), { a: last.a, b: 1 + first.b }];
         }
+        spans = spans.map(({ a, b }) => (a === 0 && b === 1 ? { a, b } : { a: snapToCorner(a), b: snapToCorner(b) }));
         for (const { a, b } of spans) {
             const whole = a === 0 && b === 1;
             // A stretch along the face's own boundary (a great circle on a

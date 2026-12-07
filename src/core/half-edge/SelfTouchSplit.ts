@@ -91,8 +91,11 @@ function chordsCrossing([a0, a1]: [Vector3, Vector3], [b0, b1]: [Vector3, Vector
     return a0.clone().addScaledVector(d1, s).add(b0.clone().addScaledVector(d2, t)).multiplyScalar(0.5);
 }
 
-/** The two parameters where `at` passes one point twice (within `tol`), and that point. */
-function doublePoint(at: (t: number) => Vector3, tol: number): { t1: number; t2: number; P: Vector3 } | null {
+/**
+ * The two parameters where `at` passes one point twice (its two passes
+ * refined to within `reach`, by default `tol`), and that point.
+ */
+function doublePoint(at: (t: number) => Vector3, tol: number, reach = tol): { t1: number; t2: number; P: Vector3 } | null {
     const pts: Vector3[] = Array.from({ length: SAMPLES }, (_, i) => at(i / SAMPLES));
     let best = Infinity, bi = -1, bj = -1;
     for (let i = 0; i < SAMPLES; i++) {
@@ -112,7 +115,7 @@ function doublePoint(at: (t: number) => Vector3, tol: number): { t1: number; t2:
         t2 = argMin((t) => at(t).distanceTo(q1), Math.max(0, t2 - h), Math.min(1, t2 + h));
     }
     const p1 = at(t1), p2 = at(t2);
-    if (p1.distanceTo(p2) > tol) return null;
+    if (p1.distanceTo(p2) > reach) return null;
     return { t1, t2, P: p1.clone().add(p2).multiplyScalar(0.5) };
 }
 
@@ -155,7 +158,13 @@ export function splitSelfTouching(ic: ImprintCurve, mesh: HalfEdgeMesh, tol: num
  */
 export function splitFaceCurveAtDoublePoint(fc: FaceFaceCurve, tol: number): FaceFaceCurve[] | null {
     if (!fc.closed) return null;
-    const d = doublePoint((t) => fc.point(t), tol);
+    // The nearest passes are only where to look: refined each to the
+    // other's nearest point a few rounds, where they cross at a shallow
+    // angle they can stop 5e-5 short of the crossing, as the samples fall
+    // (OCCT ZE7 turned). The crossing is placed by the chords below, and
+    // each pass must then reach it, so the passes need only come within
+    // that reach here.
+    const d = doublePoint((t) => fc.point(t), tol, CROSS_STEP_FAR * tol);
     if (!d) return null;
     // Near the point the solver's curve may follow either pass (they cross
     // there), so the point is where the two passes' chords a step either

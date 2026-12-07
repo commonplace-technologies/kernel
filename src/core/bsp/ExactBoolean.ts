@@ -595,6 +595,17 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             // nowhere across it. Each keeps its own edge, on its own
             // vertices, and the result's shared edge is joined as two uses
             // once the mesh is built (as the BSP engine does).
+            const straight = a0.position.distanceTo(b0.position) + a1.position.distanceTo(b1.position)
+                <= a0.position.distanceTo(b1.position) + a1.position.distanceTo(b0.position);
+            // The join after the build finds the two edges' ends by exact
+            // position (`joinCoincidentShells`), so B's ends take A's: two
+            // imprints of one point can differ in the last bits, and in
+            // one frame and not in another (a cylinder's wall read at a
+            // half turn, 1e-15 off its axis plane; the metamorphic check,
+            // OCCT bfuse_complex J1 moved).
+            for (const [vb, va] of [[b0, straight ? a0 : a1], [b1, straight ? a1 : a0]] as const) {
+                if (vb.position.distanceTo(va.position) <= activeWeldTolerance()) vb.position.copy(va.position);
+            }
             edgeTouching.push({ a: ha, b: hb });
             continue;
         }
