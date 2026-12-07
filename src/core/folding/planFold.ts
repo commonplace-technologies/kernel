@@ -70,7 +70,7 @@ export interface FoldPlanRequest {
      */
     readonly material?: SheetMaterial;
     /**
-     * How far the sheet's edges may stretch or squeeze as it folds, as a
+     * How far the sheet may stretch or squeeze as it folds, as a
      * fraction (the material's `allowedStrain`; 0.002 is 0.2 %), read by
      * {@link planFlexFold}; {@link planFold} folds rigid.
      */

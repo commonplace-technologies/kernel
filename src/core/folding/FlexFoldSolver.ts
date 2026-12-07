@@ -11,13 +11,23 @@
  * Simulator's (Ghassaei et al., 7OSME 2018) is, but with the material's
  * limit as a hard cap and not a spring:
  *
- * - a **flexible edge** (every panel on it a triangle) carries a strain
- *   `s = ℓ/L − 1` against its rest length `L` (its length in the flat
- *   sheet). Strain costs energy `½ Σ s²`, so the sheet stretches only
- *   where folding needs it, and `|s|` never passes the allowed strain;
- * - a panel of four corners or more stays rigid and flat (bars between
- *   three anchor corners and from them to every other corner, and each
- *   further corner in the anchors' plane);
+ * - a panel of three or four corners **flexes**: its strain is the map
+ *   from its rest shape (its shape in the flat sheet) to where it stands,
+ *   measured by its principal stretches `σ₁ ≥ σ₂` (the singular values of
+ *   that map), at its one sample (a triangle) or at each of its corners (a
+ *   four-sided panel, whose corner triangles are the bilinear patch's map
+ *   there). That is the measure a flat pattern's strain map reports
+ *   (`Arap.ts`: `σ₁ − 1` stretch, `1 − σ₂` compression), so the allowed
+ *   strain means the same in both. Strain costs energy `½ Σ (σ − 1)²`, so
+ *   the sheet stretches only where folding needs it, and `σ₁ − 1` and
+ *   `1 − σ₂` never pass the allowed strain. A four-sided panel may also
+ *   twist out of its plane, which strains it to second order and costs a
+ *   little energy besides ({@link TWIST_WEIGHT}); the plain pleated hypar,
+ *   every panel four-sided, folds so. Each side keeps a strain
+ *   `s = ℓ/L − 1` against its rest length `L` (stored on the edge);
+ * - a panel of five corners or more, or with a hole, stays rigid and flat
+ *   (bars between three anchor corners and from them to every other
+ *   corner, and each further corner in the anchors' plane);
  * - the driven creases reach their angles exactly; a crease never folds
  *   through itself (past ±180°, held shut there instead).
  *
@@ -40,7 +50,8 @@ import { creaseTargetDegrees } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
 import { SparseNormalSolver } from './NormalSolve';
-import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP } from '../math/tolerances/folding';
+import { anchorsOf, cross3, dist, loopVertices, normalAt, normalGradient, patternOf, principalStretch, rowsOf, sideNormal, wrap, type Pattern } from './FlexFoldParts';
+import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 
 /**
@@ -67,6 +78,8 @@ export interface FlexFoldOptions {
 }
 
 const DEFAULT_MAX_STEP = (2 * Math.PI) / 180;
+/** The vertices a crease's angle reads: its start and end, and four corners of each panel on it. */
+const CS = 10;
 /** The weight of a hard condition while the energy is lowered; the projection then meets it exactly. */
 const HARD_WEIGHT = 1 / Math.sqrt(UNIT_ZERO) / 1e3; // 1e3
 /**
@@ -86,6 +99,13 @@ const PREFER_WEIGHT = 0.1;
  * branch the cap then held (a 3 × 3 hypar grid at its cap by 10°).
  */
 const GN_TRUST = 0.02;
+/**
+ * The weight of a four-sided panel's twist (its height out of plane over
+ * its size; strain weighs 1): a panel twists as far as the fold needs and
+ * no further. Twist costs strain only to second order, so without it a
+ * flat panel's twist is free and drifts.
+ */
+const TWIST_WEIGHT = 0.1;
 /** The weight pulling a whole state's creases towards their step's angles (per radian; strain weighs 1). */
 const PULL_WEIGHT = 1;
 /** A pulled step must bring the farthest crease this part of the step closer to its angle, or it is refused. */
@@ -103,16 +123,6 @@ const ENERGY_ITERATIONS = 40;
 const PROJECT_ITERATIONS = 60;
 /** A crease may read this far past ±180° and still be shut, not folded through itself. */
 const SHUT_SLACK = UNIT_ZERO;
-
-/** One residual's entries: the vertices it reads (repeats allowed) and, per free entry, its slot, axis and variable. */
-interface Pattern {
-    /** Start of each residual's free entries. */
-    readonly start: Int32Array;
-    /** Each free entry: the slot (index into the residual's vertex list), axis, and variable. */
-    readonly slot: Int32Array;
-    readonly axis: Int32Array;
-    readonly variable: Int32Array;
-}
 
 /** The role a crease's angle plays in a step. */
 const Role = { Free: 0, Driven: 1, Shut: 2, Mark: 3, Prefer: 4, Pull: 5 } as const;
@@ -144,10 +154,25 @@ export class FlexFoldSolver {
     private readonly flexible: Uint8Array;
     /** Bars by their ends' key, for {@link strainOfEdge}. */
     private readonly barByKey: Map<number, number>;
-    /** Planarity conditions: the corner, the three anchors, and the anchors' cross product's length at rest. */
+    /**
+     * Planarity conditions: the corner, the three anchors, and the anchors'
+     * cross product's length at rest. The first {@link planeHard} hold a
+     * rigid panel flat; the rest weigh a four-sided panel's twist.
+     */
+    private readonly planeHard: number;
     private readonly planeV: Int32Array;
     private readonly planeNorm: Float64Array;
-    /** Each crease's 8 vertices: start, end, its out panel's anchors, its in panel's anchors. */
+    /** Whether each panel flexes: a triangle or a four-sided panel, without holes. */
+    private readonly flexPanel: Uint8Array;
+    /** Each panel's three anchor corners (a rigid panel's normal is theirs). */
+    private readonly anchors: (readonly [number, number, number])[];
+    /** Strain samples: corner, its two neighbors, the inverse rest edge matrix (4 each, row-major), the panel. */
+    private readonly sampO: Int32Array;
+    private readonly sampP: Int32Array;
+    private readonly sampQ: Int32Array;
+    private readonly sampB: Float64Array;
+    private readonly sampPanel: Int32Array;
+    /** Each crease's {@link CS} vertices: start, end, then each side's four corners ({@link sideNormal}), out panel first. */
     private readonly creaseVerts: Int32Array;
     /** Each crease's angle now, unwrapped from read time. */
     private readonly cur: Float64Array;
@@ -160,8 +185,8 @@ export class FlexFoldSolver {
 
     private readonly gn: { readonly pattern: Pattern; readonly solver: SparseNormalSolver; readonly values: Float64Array; readonly r: Float64Array; readonly skip: Uint8Array };
     private readonly proj: { readonly pattern: Pattern; readonly solver: SparseNormalSolver; readonly values: Float64Array; readonly h: Float64Array };
-    /** Per step: each flexible bar's cap (+1 or −1 when held at ±ε), each crease's role and target. */
-    private readonly cap: Int8Array;
+    /** Per step: each sample's caps held (2 per sample: stretch, squeeze), each crease's role and target. */
+    private readonly cap: Uint8Array;
     private readonly role: Uint8Array;
     private readonly target: Float64Array;
     /** In a progress drive, the progress the step must reach; NaN otherwise. */
@@ -181,18 +206,24 @@ export class FlexFoldSolver {
         this.delta = new Float64Array(sheet.creases.length);
 
         const fixed = new Uint8Array(nv);
-        for (const v of loopVertices(sheet, this.ground)) fixed[v] = 1;
+        // The ground stands still: a rigid one whole, a four-sided one that
+        // flexes by three corners, so it may twist as the others do.
+        const groundLoop = sheet.panelVertices[this.ground];
+        const groundFlexes = groundLoop.length === 4 && !(sheet.panelHoles[this.ground]?.length);
+        for (const v of groundFlexes ? anchorsOf(sheet, this.ground) : loopVertices(sheet, this.ground)) fixed[v] = 1;
         this.varOf = new Int32Array(nv).fill(-1);
         let nvar = 0;
         for (let v = 0; v < nv; v++) if (!fixed[v]) { this.varOf[v] = nvar; nvar += 3; }
         this.variables = nvar;
 
-        // Which edges are flexible: every panel on them a triangle.
+        // Which panels flex: triangles and four-sided panels (without
+        // holes). A side is flexible when every panel on it flexes.
+        this.flexPanel = Uint8Array.from(sheet.panelVertices, (loop, p) => ((loop.length === 3 || loop.length === 4) && !(sheet.panelHoles[p]?.length) ? 1 : 0));
         const key = (a: number, b: number) => (a < b ? a * nv + b : b * nv + a);
-        const onPolygon = new Set<number>();
+        const onRigid = new Set<number>();
         sheet.panelVertices.forEach((loop, p) => {
-            if (loop.length === 3 && !(sheet.panelHoles[p]?.length)) return;
-            for (const l of [loop, ...(sheet.panelHoles[p] ?? [])]) for (let k = 0; k < l.length; k++) onPolygon.add(key(l[k], l[(k + 1) % l.length]));
+            if (this.flexPanel[p]) return;
+            for (const l of [loop, ...(sheet.panelHoles[p] ?? [])]) for (let k = 0; k < l.length; k++) onRigid.add(key(l[k], l[(k + 1) % l.length]));
         });
         const barA: number[] = [], barB: number[] = [], flex: number[] = [];
         this.barByKey = new Map();
@@ -204,12 +235,14 @@ export class FlexFoldSolver {
         };
         const planes: number[] = [];
         const planeNorm: number[] = [];
-        const anchors: (readonly [number, number, number])[] = [];
+        this.anchors = [];
         sheet.panelVertices.forEach((loop, p) => {
             const anchor = anchorsOf(sheet, p);
-            anchors.push(anchor);
-            if (loop.length === 3 && !(sheet.panelHoles[p]?.length)) {
-                for (let k = 0; k < 3; k++) addBar(loop[k], loop[(k + 1) % 3], !onPolygon.has(key(loop[k], loop[(k + 1) % 3])));
+            this.anchors.push(anchor);
+            if (this.flexPanel[p]) {
+                for (let k = 0; k < loop.length; k++) addBar(loop[k], loop[(k + 1) % loop.length], !onRigid.has(key(loop[k], loop[(k + 1) % loop.length])));
+                // A four-sided panel's diagonals: its shape (with its sides) and its twist.
+                if (loop.length === 4) { addBar(loop[0], loop[2], true); addBar(loop[1], loop[3], true); }
                 return;
             }
             const [a, b, c] = anchor;
@@ -231,13 +264,50 @@ export class FlexFoldSolver {
             const s = this.flexible[i] ? options.strainOf?.(barA[i], barB[i]) ?? 0 : 0;
             this.rest[i] = l / (1 + s);
         }
+        // A four-sided panel's twist, as a soft condition: its fourth
+        // corner's height over its other three's plane, a part of its size
+        // (planeValue's scale, over the panel's size, not the sheet's).
+        this.planeHard = planeNorm.length;
+        sheet.panelVertices.forEach((loop, p) => {
+            if (!this.flexPanel[p] || loop.length !== 4) return;
+            const n = cross3(sheet.positions, loop[0], loop[1], loop[2]);
+            const size = Math.max(dist(this.x, loop[0], loop[2]), dist(this.x, loop[1], loop[3]));
+            planes.push(loop[3], loop[0], loop[1], loop[2]);
+            planeNorm.push((Math.hypot(n[0], n[1], n[2]) * size) / this.scale);
+        });
         this.planeV = Int32Array.from(planes);
         this.planeNorm = Float64Array.from(planeNorm);
 
+        // Strain samples: a triangle's one, a four-sided panel's one at
+        // each corner (the bilinear patch's map there is its corner
+        // triangle's). Each keeps its corner, the corner's two neighbors,
+        // and the inverse of its rest triangle's 2 × 2 edge matrix.
+        const so: number[] = [], sp: number[] = [], sq: number[] = [], sb: number[] = [], sPanel: number[] = [];
+        const restOf = (a: number, b: number) => this.rest[this.barByKey.get(key(a, b))!];
+        sheet.panelVertices.forEach((loop, p) => {
+            if (!this.flexPanel[p]) return;
+            const corners = loop.length === 3 ? [0] : [0, 1, 2, 3];
+            for (const k of corners) {
+                const o = loop[k], a = loop[(k + 1) % loop.length], b = loop[(k + loop.length - 1) % loop.length];
+                const la = restOf(o, a), lb = restOf(o, b), lab = restOf(a, b);
+                const cos = Math.max(-1, Math.min(1, (la * la + lb * lb - lab * lab) / (2 * la * lb)));
+                const sin = Math.sqrt(1 - cos * cos);
+                // Rest edges P = (la, 0), Q = (lb cos, lb sin); B = [P Q]⁻¹.
+                const det = la * lb * sin;
+                so.push(o); sp.push(a); sq.push(b); sPanel.push(p);
+                sb.push(lb * sin / det, -lb * cos / det, 0, la / det);
+            }
+        });
+        this.sampO = Int32Array.from(so);
+        this.sampP = Int32Array.from(sp);
+        this.sampQ = Int32Array.from(sq);
+        this.sampB = Float64Array.from(sb);
+        this.sampPanel = Int32Array.from(sPanel);
+
         const nc = sheet.creases.length;
-        this.creaseVerts = new Int32Array(nc * 8);
+        this.creaseVerts = new Int32Array(nc * CS);
         sheet.creases.forEach((c, i) => {
-            this.creaseVerts.set([c.start, c.end, ...anchors[c.out], ...anchors[c.in]], i * 8);
+            this.creaseVerts.set([c.start, c.end, ...this.sideCorners(c.out, c.start, c.end), ...this.sideCorners(c.in, c.end, c.start)], i * CS);
         });
         this.cur = new Float64Array(nc);
         sheet.creases.forEach((c, i) => { this.cur[i] = c.angle0 + wrap(this.rawAngle(i) - c.angle0); });
@@ -251,18 +321,20 @@ export class FlexFoldSolver {
             total += this.markTarget[i];
         });
         this.markTotal = total;
-        this.cap = new Int8Array(barA.length);
+        const ns = so.length;
+        this.cap = new Uint8Array(2 * ns);
         this.role = new Uint8Array(nc);
         this.target = new Float64Array(nc);
 
-        // Residuals, energy side: bars (strain, or a rigid bar's penalty),
-        // caps (one per bar), planes, creases.
+        // Residuals, energy side: rigid bars' penalties, strain (two per
+        // sample: its principal stretches), caps (two per sample: stretch,
+        // squeeze), planes, creases.
         const nb = barA.length, np = planeNorm.length;
         const residualVerts: number[][] = [];
         for (let i = 0; i < nb; i++) residualVerts.push([barA[i], barB[i]]);
-        for (let i = 0; i < nb; i++) residualVerts.push([barA[i], barB[i]]);
+        for (let i = 0; i < 4 * ns; i++) residualVerts.push([so[(i >> 1) % ns], sp[(i >> 1) % ns], sq[(i >> 1) % ns]]);
         for (let i = 0; i < np; i++) residualVerts.push([planes[i * 4], planes[i * 4 + 1], planes[i * 4 + 2], planes[i * 4 + 3]]);
-        for (let i = 0; i < nc; i++) residualVerts.push([...this.creaseVerts.subarray(i * 8, i * 8 + 8)]);
+        for (let i = 0; i < nc; i++) residualVerts.push([...this.creaseVerts.subarray(i * CS, i * CS + CS)]);
         const gnPattern = patternOf(residualVerts, this.varOf);
         const gnCount = residualVerts.length;
         this.gn = {
@@ -272,14 +344,15 @@ export class FlexFoldSolver {
             r: new Float64Array(gnCount),
             skip: new Uint8Array(gnCount),
         };
-        // Projection side: bars, planes, creases, then the progress row.
+        // Projection side: bars, caps, planes, creases, then the progress row.
         const projVerts: number[][] = [];
         for (let i = 0; i < nb; i++) projVerts.push([barA[i], barB[i]]);
+        for (let i = 0; i < 2 * ns; i++) projVerts.push([so[i >> 1], sp[i >> 1], sq[i >> 1]]);
         for (let i = 0; i < np; i++) projVerts.push([planes[i * 4], planes[i * 4 + 1], planes[i * 4 + 2], planes[i * 4 + 3]]);
-        for (let i = 0; i < nc; i++) projVerts.push([...this.creaseVerts.subarray(i * 8, i * 8 + 8)]);
+        for (let i = 0; i < nc; i++) projVerts.push([...this.creaseVerts.subarray(i * CS, i * CS + CS)]);
         const markedVerts: number[] = [];
         const marked: number[] = [];
-        for (let i = 0; i < nc; i++) if (this.markSign[i]) { marked.push(i); markedVerts.push(...this.creaseVerts.subarray(i * 8, i * 8 + 8)); }
+        for (let i = 0; i < nc; i++) if (this.markSign[i]) { marked.push(i); markedVerts.push(...this.creaseVerts.subarray(i * CS, i * CS + CS)); }
         this.marked = Int32Array.from(marked);
         projVerts.push(markedVerts);
         const projPattern = patternOf(projVerts, this.varOf);
@@ -313,11 +386,70 @@ export class FlexFoldSolver {
         return i === undefined ? null : dist(this.x, a, b) / this.rest[i] - 1;
     }
 
-    /** The largest strain (stretch or squeeze, as a fraction) of any edge now. */
+    /**
+     * The largest strain (stretch or squeeze, as a fraction) anywhere in
+     * the sheet now: the largest principal strain of any panel that flexes
+     * (`σ₁ − 1` or `1 − σ₂`, the flat pattern's strain map's measure, at
+     * least any edge's), or a rigid panel's drift.
+     */
     worstStrain(): number {
+        const g = new Float64Array(9);
         let worst = 0;
-        for (let i = 0; i < this.rest.length; i++) worst = Math.max(worst, Math.abs(dist(this.x, this.barA[i], this.barB[i]) / this.rest[i] - 1));
+        for (let i = 0; i < this.rest.length; i++) if (!this.flexible[i]) worst = Math.max(worst, Math.abs(dist(this.x, this.barA[i], this.barB[i]) / this.rest[i] - 1));
+        for (let s = 0; s < this.sampO.length; s++) worst = Math.max(worst, this.principal(s, 0, g) - 1, 1 - this.principal(s, 1, g));
         return worst;
+    }
+
+    /**
+     * For each four-sided panel that changed shape or twisted: the
+     * diagonal (vertex indices) that kept its length best, along which the
+     * panel is written as two flat triangles, and that diagonal's fold
+     * angle (radians, signed as a crease's: start `a` to end `b`, its out
+     * triangle the one that winds `a` → `b`). Panels still flat and
+     * unstrained are left out.
+     */
+    twistedPanels(): { panel: number; a: number; b: number; angle: number; strain: number }[] {
+        const out: { panel: number; a: number; b: number; angle: number; strain: number }[] = [];
+        const g = new Float64Array(9);
+        this.sheet.panelVertices.forEach((loop, p) => {
+            if (!this.flexPanel[p] || loop.length !== 4) return;
+            let strained = false;
+            for (let s = 0; s < this.sampO.length; s++) {
+                if (this.sampPanel[s] !== p) continue;
+                if (this.principal(s, 0, g) - 1 > SHEET_ISOMETRY_REL || 1 - this.principal(s, 1, g) > SHEET_ISOMETRY_REL) strained = true;
+            }
+            const n = normalAt(this.x, loop[0], loop[1], loop[2]);
+            const nl = Math.hypot(n[0], n[1], n[2]);
+            const k = loop[3] * 3, o = loop[0] * 3;
+            const height = Math.abs(n[0] * (this.x[k] - this.x[o]) + n[1] * (this.x[k + 1] - this.x[o + 1]) + n[2] * (this.x[k + 2] - this.x[o + 2])) / nl;
+            if (!strained && height <= FOLD_PANEL_FLAT_REL * this.scale) return;
+            const s02 = this.strainOfEdge(loop[0], loop[2])!, s13 = this.strainOfEdge(loop[1], loop[3])!;
+            // Paper bends along the line it does not stretch.
+            const [a, b, c, d] = Math.abs(s02) <= Math.abs(s13) ? [loop[0], loop[2], loop[1], loop[3]] : [loop[1], loop[3], loop[2], loop[0]];
+            // Out: the triangle winding a → b, (b, d, a); in: (a, c, b).
+            const n1 = normalAt(this.x, b, d, a), n2 = normalAt(this.x, a, c, b);
+            const ex = this.x[b * 3] - this.x[a * 3], ey = this.x[b * 3 + 1] - this.x[a * 3 + 1], ez = this.x[b * 3 + 2] - this.x[a * 3 + 2];
+            const mx = n1[1] * n2[2] - n1[2] * n2[1], my = n1[2] * n2[0] - n1[0] * n2[2], mz = n1[0] * n2[1] - n1[1] * n2[0];
+            const angle = Math.atan2((mx * ex + my * ey + mz * ez) / Math.hypot(ex, ey, ez), n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]);
+            out.push({ panel: p, a, b, angle, strain: Math.abs(s02) <= Math.abs(s13) ? s02 : s13 });
+        });
+        return out;
+    }
+
+    /**
+     * The four corners panel `p`'s normal at its side `a` → `b` is read
+     * from ({@link sideNormal}): for a four-sided panel that flexes, the
+     * side and its other two corners in turn; else its anchors, the third
+     * twice.
+     */
+    private sideCorners(p: number, a: number, b: number): [number, number, number, number] {
+        const loop = this.sheet.panelVertices[p];
+        if (this.flexPanel[p] && loop.length === 4) {
+            const i = loop.indexOf(a);
+            if (i >= 0 && loop[(i + 1) % 4] === b) return [a, b, loop[(i + 2) % 4], loop[(i + 3) % 4]];
+        }
+        const [x, y, z] = this.anchors[p];
+        return [x, y, z, z];
     }
 
     /** Not kept: a flexible fold's panels are straight-sided and placed by their corners. */
@@ -528,13 +660,13 @@ export class FlexFoldSolver {
      */
     private holdProgress(d: Float64Array): void {
         const g = new Float64Array(this.variables);
-        const grad = new Float64Array(24);
+        const grad = new Float64Array(CS * 3);
         const cv = this.creaseVerts;
         for (const c of this.marked) {
             this.angleGradient(c, grad);
             const w = (this.markSign[c] / this.markTotal) * this.scale;
-            for (let slot = 0; slot < 8; slot++) {
-                const j = this.varOf[cv[c * 8 + slot]];
+            for (let slot = 0; slot < CS; slot++) {
+                const j = this.varOf[cv[c * CS + slot]];
                 if (j < 0) continue;
                 g[j] += w * grad[slot * 3]; g[j + 1] += w * grad[slot * 3 + 1]; g[j + 2] += w * grad[slot * 3 + 2];
             }
@@ -571,9 +703,8 @@ export class FlexFoldSolver {
      */
     private fillEnergy(first: boolean, jacobian = true): number {
         const { pattern, values, r, skip } = this.gn;
-        const nb = this.rest.length, np = this.planeNorm.length;
-        const eps = this.allowedStrain;
-        const g = new Float64Array(24);
+        const nb = this.rest.length, np = this.planeNorm.length, ns = this.sampO.length;
+        const g = new Float64Array(CS * 3);
         let energy = 0;
         const put = (k: number, w: number, value: number, slots: number) => {
             r[k] = w * value;
@@ -585,28 +716,35 @@ export class FlexFoldSolver {
             }
         };
         for (let i = 0; i < nb; i++) {
-            const s = this.barStrain(i, g);
+            if (this.flexible[i]) { skip[i] = 1; r[i] = 0; continue; }
             skip[i] = 0;
-            put(i, this.flexible[i] ? 1 : HARD_WEIGHT, s, 2);
-            const over = this.flexible[i] ? Math.abs(s) - eps : 0;
-            skip[nb + i] = over > 0 ? 0 : 1;
-            if (over > 0) put(nb + i, HARD_WEIGHT, s - Math.sign(s) * eps, 2);
-            else r[nb + i] = 0;
+            put(i, HARD_WEIGHT, this.barStrain(i, g), 2);
+        }
+        for (let i = 0; i < 2 * ns; i++) {
+            skip[nb + i] = 0;
+            put(nb + i, 1, this.principal(i >> 1, i & 1, g) - 1, 3);
+        }
+        for (let k = nb + 2 * ns; k < nb + 4 * ns; k++) {
+            const i = k - nb - 2 * ns;
+            const over = this.capMiss(i, g);
+            skip[k] = over > 0 ? 0 : 1;
+            if (over > 0) put(k, HARD_WEIGHT, over, 3);
+            else r[k] = 0;
         }
         for (let i = 0; i < np; i++) {
-            const k = 2 * nb + i;
+            const k = nb + 4 * ns + i;
             skip[k] = 0;
-            put(k, HARD_WEIGHT, this.planeValue(i, g), 4);
+            put(k, i < this.planeHard ? HARD_WEIGHT : TWIST_WEIGHT, this.planeValue(i, g), 4);
         }
         for (let c = 0; c < this.cur.length; c++) {
-            const k = 2 * nb + np + c;
+            const k = nb + 4 * ns + np + c;
             const role = this.shutRole(c);
             const w = role === Role.Driven || role === Role.Shut ? HARD_WEIGHT : role === Role.Mark ? MARK_WEIGHT : role === Role.Pull ? PULL_WEIGHT : role === Role.Prefer && first ? PREFER_WEIGHT : 0;
             skip[k] = w > 0 ? 0 : 1;
             if (w === 0) { r[k] = 0; continue; }
             this.angleGradient(c, g);
             const t = role === Role.Shut ? Math.sign(this.cur[c]) * Math.PI : this.target[c];
-            put(k, w, this.cur[c] - t, 8);
+            put(k, w, this.cur[c] - t, CS);
         }
         if (!Number.isNaN(this.goal)) energy += 0.5 * (HARD_WEIGHT * (this.markProgress()! - this.goal)) ** 2;
         return energy;
@@ -625,9 +763,8 @@ export class FlexFoldSolver {
      */
     private project(): boolean {
         const { pattern, solver, values, h } = this.proj;
-        const nb = this.rest.length, np = this.planeNorm.length, nc = this.cur.length;
-        const eps = this.allowedStrain;
-        const g = new Float64Array(24);
+        const nb = this.rest.length, np = this.planeNorm.length, nc = this.cur.length, ns = this.sampO.length;
+        const g = new Float64Array(CS * 3);
         const fill = (k: number, value: number, slots: number) => {
             h[k] = value;
             for (let e = pattern.start[k]; e < pattern.start[k + 1]; e++) {
@@ -644,33 +781,40 @@ export class FlexFoldSolver {
         // Newton at the least damping overshot to NaN (a 3 × 3 hypar grid).
         let mu = PROJECT_START_DAMPING;
         let best = Infinity;
-        const bestCap = new Int8Array(this.cap.length);
+        const bestCap = new Uint8Array(this.cap.length);
         let retried = false;
         const bestX = new Float64Array(this.x.length);
         const bestCur = new Float64Array(this.cur.length);
         for (let it = 0; it <= PROJECT_ITERATIONS; it++) {
             let worst = 0;
             for (let i = 0; i < nb; i++) {
-                const s = this.barStrain(i, g);
-                if (this.flexible[i] && !this.cap[i] && Math.abs(s) > eps) this.cap[i] = s > 0 ? 1 : -1;
-                if (!this.flexible[i]) fill(i, s, 2);
-                else if (this.cap[i]) fill(i, s - this.cap[i] * eps, 2);
-                else { zero(i); continue; }
+                if (this.flexible[i]) { zero(i); continue; }
+                fill(i, this.barStrain(i, g), 2);
                 worst = Math.max(worst, Math.abs(h[i]));
             }
+            // A sample past its cap is held at it for the rest of the step.
+            for (let i = 0; i < 2 * ns; i++) {
+                const k = nb + i;
+                const miss = this.capMiss(i, g);
+                if (!this.cap[i] && miss > 0) this.cap[i] = 1;
+                if (!this.cap[i]) { zero(k); continue; }
+                fill(k, miss, 3);
+                worst = Math.max(worst, Math.abs(h[k]));
+            }
             for (let i = 0; i < np; i++) {
-                fill(nb + i, this.planeValue(i, g), 4);
-                worst = Math.max(worst, Math.abs(h[nb + i]));
+                if (i >= this.planeHard) { zero(nb + 2 * ns + i); continue; }
+                fill(nb + 2 * ns + i, this.planeValue(i, g), 4);
+                worst = Math.max(worst, Math.abs(h[nb + 2 * ns + i]));
             }
             for (let c = 0; c < nc; c++) {
-                const k = nb + np + c;
+                const k = nb + 2 * ns + np + c;
                 const role = this.shutRole(c);
                 if (role !== Role.Driven && role !== Role.Shut) { zero(k); continue; }
                 this.angleGradient(c, g);
-                fill(k, this.cur[c] - (role === Role.Shut ? Math.sign(this.cur[c]) * Math.PI : this.target[c]), 8);
+                fill(k, this.cur[c] - (role === Role.Shut ? Math.sign(this.cur[c]) * Math.PI : this.target[c]), CS);
                 worst = Math.max(worst, Math.abs(h[k]));
             }
-            const kp = nb + np + nc;
+            const kp = nb + 2 * ns + np + nc;
             if (Number.isNaN(this.goal)) {
                 zero(kp);
             } else {
@@ -678,9 +822,9 @@ export class FlexFoldSolver {
                 h[kp] = this.markProgress()! - this.goal;
                 let at = -1;
                 for (let e = pattern.start[kp]; e < pattern.start[kp + 1]; e++) {
-                    const m = pattern.slot[e] >> 3;
+                    const m = Math.floor(pattern.slot[e] / CS);
                     if (m !== at) { at = m; this.angleGradient(this.marked[m], g); }
-                    values[e] = (this.markSign[this.marked[m]] / this.markTotal) * this.scale * g[(pattern.slot[e] & 7) * 3 + pattern.axis[e]];
+                    values[e] = (this.markSign[this.marked[m]] / this.markTotal) * this.scale * g[(pattern.slot[e] % CS) * 3 + pattern.axis[e]];
                 }
                 worst = Math.max(worst, Math.abs(h[kp]));
             }
@@ -717,21 +861,38 @@ export class FlexFoldSolver {
         return false;
     }
 
-    /** Whether every flexible bar is within its cap (to the projection's tolerance). */
+    /** Whether every sample is within its caps (to the projection's tolerance). */
     private capsHold(): boolean {
-        const g = new Float64Array(6);
-        for (let i = 0; i < this.rest.length; i++) {
-            if (this.flexible[i] && Math.abs(this.barStrain(i, g)) > this.allowedStrain + PROJECT_TOLERANCE) return false;
-        }
+        const g = new Float64Array(9);
+        for (let i = 0; i < 2 * this.sampO.length; i++) if (this.capMiss(i, g) > PROJECT_TOLERANCE) return false;
         return true;
+    }
+
+    /**
+     * Cap `i` (sample `i >> 1`; even: stretch, odd: squeeze): how far its
+     * principal stretch is past `1 ± ε` (positive past it), its gradient
+     * into `g` (slots: corner, its two neighbors).
+     */
+    private capMiss(i: number, g: Float64Array): number {
+        const sigma = this.principal(i >> 1, i & 1, g);
+        if (i & 1) {
+            for (let k = 0; k < 9; k++) g[k] = -g[k];
+            return 1 - this.allowedStrain - sigma;
+        }
+        return sigma - 1 - this.allowedStrain;
+    }
+
+    /** Sample `s`'s principal stretch, the largest (`which` 0) or the smallest (1), its gradient into `g` ({@link principalStretch}). */
+    private principal(s: number, which: number, g: Float64Array): number {
+        return principalStretch(this.x, this.sampO[s], this.sampP[s], this.sampQ[s], this.sampB, s * 4, which, g);
     }
 
     /** The largest miss of any hard condition, for the drive's result. */
     private hardResidual(): number {
-        const g = new Float64Array(24);
+        const g = new Float64Array(CS * 3);
         let worst = 0;
         for (let i = 0; i < this.rest.length; i++) if (!this.flexible[i]) worst = Math.max(worst, Math.abs(this.barStrain(i, g)));
-        for (let i = 0; i < this.planeNorm.length; i++) worst = Math.max(worst, Math.abs(this.planeValue(i, g)));
+        for (let i = 0; i < this.planeHard; i++) worst = Math.max(worst, Math.abs(this.planeValue(i, g)));
         return worst;
     }
 
@@ -778,24 +939,24 @@ export class FlexFoldSolver {
         return Math.atan2(y, x);
     }
 
-    /** The angle's gradient into `g`: 8 slots (start, end, out anchors, in anchors). */
+    /** The angle's gradient into `g`: {@link CS} slots (start, end, each side's four corners). */
     private angleGradient(c: number, g: Float64Array): void {
         this.angleParts(c, g);
     }
 
     /**
      * `θ = atan2(y, x)` with `x = n₁·n₂`, `y = (n₁ × n₂)·â`: the panels'
-     * (unnormalized) normals from their anchors, `â` the crease's unit
+     * (unnormalized) normals at the crease ({@link sideNormal}), `â` the crease's unit
      * direction. With `g`, the gradient of θ.
      */
     private angleParts(c: number, g: Float64Array | null): [number, number] {
-        const x = this.x, cv = this.creaseVerts, o = c * 8;
+        const x = this.x, cv = this.creaseVerts, o = c * CS;
         const s = cv[o] * 3, t = cv[o + 1] * 3;
         let ex = x[t] - x[s], ey = x[t + 1] - x[s + 1], ez = x[t + 2] - x[s + 2];
         const el = Math.hypot(ex, ey, ez);
         ex /= el; ey /= el; ez /= el;
-        const n1 = normalAt(x, cv[o + 2], cv[o + 3], cv[o + 4]);
-        const n2 = normalAt(x, cv[o + 5], cv[o + 6], cv[o + 7]);
+        const n1 = sideNormal(x, cv, o + 2);
+        const n2 = sideNormal(x, cv, o + 6);
         const mx = n1[1] * n2[2] - n1[2] * n2[1], my = n1[2] * n2[0] - n1[0] * n2[2], mz = n1[0] * n2[1] - n1[1] * n2[0];
         const X = n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2];
         const Y = mx * ex + my * ey + mz * ez;
@@ -808,8 +969,10 @@ export class FlexFoldSolver {
         const an1 = [ey * n1[2] - ez * n1[1], ez * n1[0] - ex * n1[2], ex * n1[1] - ey * n1[0]];
         const u1 = [fx * n2[0] + fy * n2a[0], fx * n2[1] + fy * n2a[1], fx * n2[2] + fy * n2a[2]];
         const u2 = [fx * n1[0] + fy * an1[0], fx * n1[1] + fy * an1[1], fx * n1[2] + fy * an1[2]];
-        normalGradient(x, cv[o + 2], cv[o + 3], cv[o + 4], u1, g, 2);
-        normalGradient(x, cv[o + 5], cv[o + 6], cv[o + 7], u2, g, 5);
+        normalGradient(x, cv[o + 2], cv[o + 3], cv[o + 4], u1, g, [2, 3, 4]);
+        normalGradient(x, cv[o + 2], cv[o + 3], cv[o + 5], u1, g, [2, 3, 5]);
+        normalGradient(x, cv[o + 6], cv[o + 7], cv[o + 8], u2, g, [6, 7, 8]);
+        normalGradient(x, cv[o + 6], cv[o + 7], cv[o + 9], u2, g, [6, 7, 9]);
         // dâ = (I − â âᵀ) de / |e|.
         const md = mx * ex + my * ey + mz * ez;
         const kx = (fy * (mx - md * ex)) / el, ky = (fy * (my - md * ey)) / el, kz = (fy * (mz - md * ez)) / el;
@@ -817,87 +980,4 @@ export class FlexFoldSolver {
         g[3] += kx; g[4] += ky; g[5] += kz;
         return [Y, X];
     }
-}
-
-/** `(b − a) × (c − a)` for vertices `a`, `b`, `c` of `x`. */
-function normalAt(x: Float64Array, a: number, b: number, c: number): [number, number, number] {
-    const ux = x[b * 3] - x[a * 3], uy = x[b * 3 + 1] - x[a * 3 + 1], uz = x[b * 3 + 2] - x[a * 3 + 2];
-    const wx = x[c * 3] - x[a * 3], wy = x[c * 3 + 1] - x[a * 3 + 1], wz = x[c * 3 + 2] - x[a * 3 + 2];
-    return [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
-}
-
-/**
- * Add the gradient of `n · u` (u held), `n = (b − a) × (c − a)`, into
- * `g` at slots `at` (a), `at + 1` (b), `at + 2` (c):
- * `∂/∂b = (c − a) × u`, `∂/∂c = u × (b − a)`, `∂/∂a = (b − c) × u`.
- */
-function normalGradient(x: Float64Array, a: number, b: number, c: number, u: number[], g: Float64Array, at: number): void {
-    const ux = x[b * 3] - x[a * 3], uy = x[b * 3 + 1] - x[a * 3 + 1], uz = x[b * 3 + 2] - x[a * 3 + 2];
-    const wx = x[c * 3] - x[a * 3], wy = x[c * 3 + 1] - x[a * 3 + 1], wz = x[c * 3 + 2] - x[a * 3 + 2];
-    const gb = [wy * u[2] - wz * u[1], wz * u[0] - wx * u[2], wx * u[1] - wy * u[0]];
-    const gc = [u[1] * uz - u[2] * uy, u[2] * ux - u[0] * uz, u[0] * uy - u[1] * ux];
-    for (let d = 0; d < 3; d++) {
-        g[at * 3 + d] += -(gb[d] + gc[d]);
-        g[(at + 1) * 3 + d] += gb[d];
-        g[(at + 2) * 3 + d] += gc[d];
-    }
-}
-
-/** The vertices of panel `p`: its outline's, then its holes'. */
-function loopVertices(sheet: FoldSheet, p: number): readonly number[] {
-    const holes = sheet.panelHoles?.[p];
-    return holes && holes.length ? [...sheet.panelVertices[p], ...holes.flat()] : sheet.panelVertices[p];
-}
-
-/**
- * Three corners of panel `p` its normal is read from: the outline's first
- * and the consecutive pair making the fan triangle of largest area turned
- * as the panel faces.
- */
-function anchorsOf(sheet: FoldSheet, p: number): readonly [number, number, number] {
-    const loop = sheet.panelVertices[p];
-    const nx = sheet.panelNormals[p * 3], ny = sheet.panelNormals[p * 3 + 1], nz = sheet.panelNormals[p * 3 + 2];
-    let best: [number, number, number] = [loop[0], loop[1], loop[2]];
-    let bestArea = -Infinity;
-    for (let i = 1; i + 1 < loop.length; i++) {
-        const n = normalAt(sheet.positions, loop[0], loop[i], loop[i + 1]);
-        const area = n[0] * nx + n[1] * ny + n[2] * nz;
-        if (area > bestArea) { bestArea = area; best = [loop[0], loop[i], loop[i + 1]]; }
-    }
-    return best;
-}
-
-function cross3(x: Float64Array, a: number, b: number, c: number): [number, number, number] {
-    return normalAt(x, a, b, c);
-}
-
-function dist(x: Float64Array, a: number, b: number): number {
-    return Math.hypot(x[b * 3] - x[a * 3], x[b * 3 + 1] - x[a * 3 + 1], x[b * 3 + 2] - x[a * 3 + 2]);
-}
-
-/** `a` brought into (−π, π]. */
-function wrap(a: number): number {
-    return a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
-}
-
-/** Each residual's free entries, from the vertices it reads. */
-function patternOf(residuals: readonly (readonly number[])[], varOf: Int32Array): Pattern {
-    const start = new Int32Array(residuals.length + 1);
-    const slot: number[] = [], axis: number[] = [], variable: number[] = [];
-    residuals.forEach((verts, k) => {
-        verts.forEach((v, s) => {
-            const j = varOf[v];
-            if (j < 0) return;
-            for (let d = 0; d < 3; d++) { slot.push(s); axis.push(d); variable.push(j + d); }
-        });
-        start[k + 1] = slot.length;
-    });
-    return { start, slot: Int32Array.from(slot), axis: Int32Array.from(axis), variable: Int32Array.from(variable) };
-}
-
-/** Each entry's residual index. */
-function rowsOf(p: Pattern, count: number): Int32Array {
-    const out = new Int32Array(p.slot.length);
-    for (let k = 0; k < count; k++) out.fill(k, p.start[k], p.start[k + 1]);
-    return out;
 }

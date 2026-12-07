@@ -213,7 +213,7 @@ export const foldParams = z.object({
         .min(0)
         .lt(1)
         .optional()
-        .describe('How far the sheet may stretch or squeeze as it folds, as a fraction of each edge\'s length in the flat sheet (a material\'s allowedStrain: about 0.002 for sheet metal, 0.02 to 0.05 for paper). Default 0: panels rigid. Above 0 the panels that are triangles may change shape, never past this strain, and only as much as the fold needs; each edge\'s strain is kept, so a later fold, or folding back to flat, starts from the flat sheet. Needs straight-sided panels, without bend or material (not-flexible).'),
+        .describe('How far the sheet may stretch or squeeze as it folds, as a fraction of its size in the flat sheet, in any direction (a material\'s allowedStrain: about 0.002 for sheet metal, 0.02 to 0.05 for paper; the principal strain a flat pattern\'s strain map reports). Default 0: panels rigid. Above 0 the panels that are triangles may change shape, and four-sided panels may also twist; never past this strain, and only as much as the fold needs. A four-sided panel that twisted or changed shape becomes two flat triangles along the diagonal that kept its length best (in bentEdgeIds). Each edge\'s strain is kept, so a later fold, or folding back to flat, starts from the flat sheet. Panels of five sides or more stay rigid. Needs straight-sided panels, without bend or material (not-flexible).'),
 });
 
 /**
@@ -248,7 +248,7 @@ export interface FoldValue {
     angles: Record<string, number>;
     /** The vertices moved. */
     movedVertexIds: string[];
-    /** The edges made where a panel bent (`bend`). */
+    /** The edges made where a panel bent (`bend`), or where a four-sided panel twisted or changed shape under `allowedStrain` (it is written as two flat triangles). */
     bentEdgeIds: string[];
     /**
      * Plan 202 K7 §6 rule 5: does the sheet still fold from the sheet
@@ -256,13 +256,18 @@ export interface FoldValue {
      * fold, certified here rather than inferred); `lost` when a reshape
      * changed them ({@link sheetLoss} says so); `unchecked` when panels
      * bent, which splits them into new ones; `strained` when a fold with
-     * `allowedStrain` left some edge stretched or squeezed from the flat
+     * `allowedStrain` left the sheet stretched or squeezed from the flat
      * sheet (by {@link strain} at most, each edge's in {@link edgeStrains}).
      */
     sheet: 'kept' | 'lost' | 'unchecked' | 'strained';
     /** With `sheet: 'lost'`: the stated loss, "no longer folds from its sheet". */
     sheetLoss?: string;
-    /** With `allowedStrain`: the largest strain of any edge from the flat sheet after the step, a fraction (0 when none). */
+    /**
+     * With `allowedStrain`: the largest strain anywhere in the sheet after
+     * the step, a fraction (0 when none): the largest principal stretch or
+     * squeeze of any panel against the flat sheet, the measure a flat
+     * pattern's strain map reports, and at least any edge's.
+     */
     strain?: number;
     /** With `allowedStrain`: each strained edge's strain from the flat sheet, signed (stretched positive), by edge id; unstrained edges left out. */
     edgeStrains?: Record<string, number>;
@@ -281,13 +286,13 @@ function sheetVerdict(start: FoldSheet, mesh: HalfEdgeMesh): Pick<FoldValue, 'sh
  * cleared where it is back within {@link SHEET_ISOMETRY_REL} of the flat
  * sheet), and say what was stored.
  */
-function recordStrains(mesh: HalfEdgeMesh, sheet: FoldSheet, solver: FlexFoldSolver): { strain: number; edgeStrains: Record<string, number> } {
+function recordStrains(mesh: HalfEdgeMesh, sheet: FoldSheet, solver: FlexFoldSolver, splitFaceIds: readonly string[]): { strain: number; edgeStrains: Record<string, number> } {
     const index = new Map(sheet.vertexIds.map((id, i) => [id, i] as const));
     const q = kernelQuery(mesh)!;
     const edgeStrains: Record<string, number> = {};
     let strain = 0;
     const seen = new Set<string>();
-    for (const id of sheet.panelIds) {
+    for (const id of [...sheet.panelIds, ...splitFaceIds]) {
         for (const e of q.face(id)?.edgeIds ?? []) {
             const canonical = q.edgeIdOf(e) ?? e;
             if (seen.has(canonical)) continue;
@@ -301,9 +306,12 @@ function recordStrains(mesh: HalfEdgeMesh, sheet: FoldSheet, solver: FlexFoldSol
             if (h.twin && h.twin.foldStrain !== kept) h.twin.foldStrain = kept;
             if (kept === undefined) continue;
             edgeStrains[canonical] = kept;
-            strain = Math.max(strain, Math.abs(kept));
         }
     }
+    // The sheet's strain: its panels' largest principal strain, the flat
+    // pattern's strain map's measure, at least any edge's.
+    const worst = solver.worstStrain();
+    if (worst > SHEET_ISOMETRY_REL) strain = worst;
     return { strain, edgeStrains };
 }
 
@@ -361,8 +369,12 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
                 if (!c.virtual) angles[c.edgeId] = degrees;
                 else if (Math.abs(solver.angle(i)) > FOLD_FLAT_ANGLE) bent.push({ a: sheet.vertexIds[c.start], b: sheet.vertexIds[c.end], degrees });
             });
+            // With flex: each four-sided panel that twisted or changed shape,
+            // written as two flat triangles along a diagonal.
+            const twisted = solver instanceof FlexFoldSolver ? solver.twistedPanels() : [];
             const movedVertexIds: string[] = [];
             const bentEdgeIds: string[] = [];
+            const splitFaceIds: string[] = [];
             // The steps stored so far, and where this Fold starts.
             const prior = foldStepsOn(kernelQuery(mesh)!, sheet);
             const before = new Map<string, number>();
@@ -375,6 +387,13 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
                     const id = kernelQuery(mesh)!.edgeIdOf(h.id) ?? h.id;
                     bentEdgeIds.push(id);
                     angles[id] = degrees;
+                }
+                for (const t of twisted) {
+                    const h = drawFilledFromArrangement(mesh, () => [mesh.makeFaceEdge(mesh.vertices.get(sheet.vertexIds[t.a])!, mesh.vertices.get(sheet.vertexIds[t.b])!)], false)[0];
+                    const id = kernelQuery(mesh)!.edgeIdOf(h.id) ?? h.id;
+                    bentEdgeIds.push(id);
+                    angles[id] = (t.angle * 180) / Math.PI;
+                    for (const f of [h.face, h.twin?.face]) if (f) splitFaceIds.push(f.id);
                 }
                 sheet.vertexIds.forEach((id, i) => {
                     const v = mesh.vertices.get(id)!;
@@ -401,8 +420,8 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
                     h.foldSteps = list;
                     h.twin.foldSteps = [...list];
                 }
-                const flex = solver instanceof FlexFoldSolver ? recordStrains(mesh, sheet, solver) : null;
-                const verdict = bentEdgeIds.length ? { sheet: 'unchecked' as const } : flex ? flexVerdict(flex) : sheetVerdict(sheet, mesh);
+                const flex = solver instanceof FlexFoldSolver ? recordStrains(mesh, sheet, solver, splitFaceIds) : null;
+                const verdict = flex ? flexVerdict(flex) : bentEdgeIds.length ? { sheet: 'unchecked' as const } : sheetVerdict(sheet, mesh);
                 const value: FoldValue = { outcome, angles, movedVertexIds, bentEdgeIds, ...verdict, ...(flex ?? {}) };
                 return value;
             });

@@ -13,7 +13,7 @@ import { readFoldSheet } from './FoldSheet';
  * mountain and valley in turn from the outermost, each spoke segment as
  * its inner ring, every mark 180° (the canopy study, 2026-12-06).
  */
-function hyparBay(n: number) {
+function hyparBay(n: number, diagonals = true) {
     const mesh = new HalfEdgeMesh();
     const add = (x: number, y: number) => mesh.addVertex(new Vector3(x, y, 0));
     const center = add(0, 0);
@@ -25,7 +25,7 @@ function hyparBay(n: number) {
         const kind = (n - 1 - k) % 2 === 0 ? 'mountain' : 'valley';
         for (let j = 0; j < 4; j++) marked.push([mesh.makeFaceEdge(corner[k + 1][j], corner[k][j]), kind]);
         for (let j = 0; j < 4; j++) marked.push([mesh.makeFaceEdge(corner[k][j], corner[k][(j + 1) % 4]), kind]);
-        for (let j = 0; j < 4; j++) {
+        for (let j = 0; j < 4 && diagonals; j++) {
             if ((k + j) % 2 === 1) mesh.makeFaceEdge(corner[k + 1][j], corner[k][(j + 1) % 4]);
             else mesh.makeFaceEdge(corner[k][j], corner[k + 1][(j + 1) % 4]);
         }
@@ -73,12 +73,12 @@ describe('FlexFoldSolver', () => {
         rigid.drive(new Map([[0, 1.0]]));
         const s = new FlexFoldSolver({ ...f.sheet, positions: rigid.positions() }, { allowedStrain: 0.01 }) as unknown as Inner;
         const verts = (s as unknown as { creaseVerts: Int32Array }).creaseVerts;
-        const g = new Float64Array(24);
+        const g = new Float64Array(30);
         for (let c = 0; c < f.sheet.creases.length; c++) {
             s.angleParts(c, g);
             const num = new Map<number, number>();
-            for (let slot = 0; slot < 8; slot++) {
-                const v = verts[c * 8 + slot];
+            for (let slot = 0; slot < 10; slot++) {
+                const v = verts[c * 10 + slot];
                 for (let d = 0; d < 3; d++) num.set(v * 3 + d, (num.get(v * 3 + d) ?? 0) + g[slot * 3 + d]);
             }
             for (const [k, analytic] of num) {
@@ -150,7 +150,7 @@ describe('FlexFoldSolver', () => {
         rigid.foldMarks(1);
         const rigidClosure = closure(rigid.positions(), rigidBay.corners);
         let last = rigidClosure;
-        for (const eps of [0.02, 0.056]) {
+        for (const eps of [0.03, 0.056]) {
             const bay = hyparBay(6);
             const flex = new FlexFoldSolver(bay.sheet, { ground: bay.ground, allowedStrain: eps });
             flex.foldMarks(1);
@@ -160,7 +160,57 @@ describe('FlexFoldSolver', () => {
             expect(c).toBeLessThan(rigidClosure * 0.6);
             last = Math.min(last, c);
         }
-        // Rigid about 0.40 of the sheet's side. With contact left out, 2 % strain already closes it.
+        // Rigid about 0.40 of the sheet's side. With contact left out, 3 % strain (each panel's principal) already closes it to about 0.12.
         expect(last).toBeLessThan(rigidClosure * 0.6);
+    }, 60000);
+
+    it("gives each sample's principal stretch its exact gradient", () => {
+        const bay = hyparBay(3, false);
+        const s = new FlexFoldSolver(bay.sheet, { ground: bay.ground, allowedStrain: 0.05 }) as unknown as { x: Float64Array; sampO: Int32Array; sampP: Int32Array; sampQ: Int32Array; principal(s: number, which: number, g: Float64Array): number };
+        // Off the flat sheet: every vertex moved a little, in 3D.
+        for (let i = 0; i < s.x.length; i++) s.x[i] += 0.01 * Math.sin(7 * i + 1);
+        const g = new Float64Array(9);
+        for (let k = 0; k < s.sampO.length; k++) {
+            for (const which of [0, 1]) {
+                s.principal(k, which, g);
+                const verts = [s.sampO[k], s.sampP[k], s.sampQ[k]];
+                verts.forEach((v, slot) => {
+                    for (let d = 0; d < 3; d++) {
+                        const h = 1e-7, x0 = s.x[v * 3 + d];
+                        s.x[v * 3 + d] = x0 + h; const a = s.principal(k, which, new Float64Array(9));
+                        s.x[v * 3 + d] = x0 - h; const b = s.principal(k, which, new Float64Array(9));
+                        s.x[v * 3 + d] = x0;
+                        expect(g[slot * 3 + d]).toBeCloseTo((a - b) / (2 * h), 5);
+                    }
+                });
+            }
+        }
+    });
+
+    it('folds the plain pleated hypar, which locks rigid, by twisting its four-sided panels', () => {
+        // No diagonals: every panel four-sided. Rigid, it cannot leave flat
+        // (Demaine et al. 2011); a twist charged as strain lets it fold the
+        // further the more strain is allowed.
+        const rigidBay = hyparBay(6, false);
+        const rigid = new RigidFoldSolver(rigidBay.sheet, { ground: rigidBay.ground });
+        expect(rigid.foldMarks(1).outcome).toBe('locked');
+        expect(rigid.markProgress()!).toBeLessThan(1e-4);
+        let last = 0;
+        for (const eps of [0.02, 0.056]) {
+            const bay = hyparBay(6, false);
+            const flex = new FlexFoldSolver(bay.sheet, { ground: bay.ground, allowedStrain: eps });
+            flex.foldMarks(1);
+            expect(flex.worstStrain()).toBeLessThanOrEqual(eps + 1e-9);
+            expect(flex.markProgress()!).toBeGreaterThan(last + 0.1);
+            last = flex.markProgress()!;
+            const twisted = flex.twistedPanels();
+            expect(twisted.length).toBeGreaterThan(0);
+            for (const t of twisted) {
+                expect(Math.abs(t.angle)).toBeGreaterThan(0);
+                expect(Math.abs(t.strain)).toBeLessThanOrEqual(eps + 1e-9);
+            }
+        }
+        // About 0.26 of the way at 2 %, 0.48 at 5.6 %.
+        expect(last).toBeGreaterThan(0.4);
     }, 60000);
 });
