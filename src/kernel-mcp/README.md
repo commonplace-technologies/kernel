@@ -68,7 +68,7 @@ its folder.
 
 ## From the repository
 
-Before the package is on npm, or to try a change, run the server from a clone:
+To try a change before it is released, run the server from a clone:
 
 ```sh
 git clone https://github.com/commonplace-technologies/kernel
