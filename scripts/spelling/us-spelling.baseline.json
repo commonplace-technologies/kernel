@@ -1,13 +1,14 @@
 {
   "$comment": "Written by `node scripts/spelling/us-spelling.mjs --write-baseline`; see that file. Shrink-only: a new UK name or more UK prose in a file fails `npm run check:docs`; each kept name says why it stays.",
   "names": {
-    "COLOUR_RGB": "A STEP (ISO 10303) entity name, spelled as the standard spells it.",
-    "FILL_AREA_STYLE_COLOUR": "A STEP (ISO 10303) entity name, spelled as the standard spells it.",
-    "METRE": "The STEP (ISO 10303) SI unit enumeration value, '.METRE.'.",
     "cancelled": "The Model Context Protocol's 'notifications/cancelled' method name.",
+    "CentreOfMass": "OpenCASCADE's GProp_GProps method name (its Python binding), called by the corpus operand script.",
+    "COLOUR_RGB": "A STEP (ISO 10303) entity name, spelled as the standard spells it.",
     "colouredBodies": "Deprecated alias of StepStats.coloredBodies, published in 0.1; remove in 0.2.",
     "colouredFaces": "Deprecated alias of StepStats.coloredFaces, published in 0.1; remove in 0.2.",
-    "fibreStrain": "A material library key's earlier spelling, still read so libraries written before the rename load."
+    "fibreStrain": "A material library key's earlier spelling, still read so libraries written before the rename load.",
+    "FILL_AREA_STYLE_COLOUR": "A STEP (ISO 10303) entity name, spelled as the standard spells it.",
+    "METRE": "The STEP (ISO 10303) SI unit enumeration value, '.METRE.'."
   },
   "prose": {}
 }

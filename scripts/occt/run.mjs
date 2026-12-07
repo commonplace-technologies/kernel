@@ -124,7 +124,7 @@ for (const [o, why] of improved) console.log(`  improved ${o.id}: ${why}`);
 
 if (env.OCCT_SUMMARY) writeFileSync(env.OCCT_SUMMARY, `${JSON.stringify({ cases: outcomes.size, tally, exact, regressed: regressed.map(([o]) => o.id), outcomes: [...outcomes.values()] }, null, 1)}\n`);
 if (env.GITHUB_STEP_SUMMARY) {
-    const rows = (list) => list.map(([o, why]) => `| \`${o.id}\` | ${why.replace(/\|/g, '\\|')} |`).join('\n');
+    const rows = (list) => list.map(([o, why]) => `| \`${o.id}\` | ${why.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')} |`).join('\n');
     let md = `## OpenCASCADE Boolean check\n\n${outcomes.size} cases in ${secs} s: ${line}. ${exact} of the ok results came from the exact engine.`;
     if (missing.length) md += ` ${missing.length} cases were not run: their operands were not in the cache.`;
     md += `\n\n${regressed.length} regressed against the record, ${improved.length} improved.\n`;
