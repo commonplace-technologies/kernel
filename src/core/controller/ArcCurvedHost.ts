@@ -19,19 +19,21 @@
  * geodesic arc already drawn on the wall (a wire), both are split there
  * and joined (K1: the crossing solved on the log map).
  *
+ * An arc that runs into a face on the wall (across a circle or a window
+ * drawn there), ends on a corner of a face or on the wall's edge, or
+ * closes a loop of edges is imprinted like a circle's stretch (plan 026
+ * 4c-X, `Imprint.imprint` under the decal rule, planned on a copy first):
+ * it splits every edge it crosses and divides every face it runs across.
+ *
  * What it does not do (each falls back to the 3D arc, with the reason
  * shown; plan §8):
  *
  * - a wall that is neither developable nor read by the geodesic
  *   evaluator (a doubly curved face, a degenerate wall);
- * - an arc whose end is on the wall's edge, or which leaves the wall: a
- *   developed sub-arc must lie strictly inside its host (validator rule
- *   15(f)), so an arc cannot yet cut a curved wall;
- * - an end that is a corner of a face (it would split that face along a
- *   curve the face's own kind does not hold), or an arc that would close
- *   a loop of edges on the wall;
- * - a geodesic arc crossing an edge of a face on the wall (a circle's
- *   ring, a window's edge), which would split that face.
+ * - an arc that runs off the wall between its ends;
+ * - an arc the imprint cannot lay from end to end, or that would leave
+ *   the model invalid (the copy says so; the reason is the one that sent
+ *   it to the imprint).
  *
  * Lazy: rides with the developed-arc evaluator; the Arc tools load it
  * when they activate, and the Arc verbs before they run
@@ -45,7 +47,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdge
 import {
     bindSurfaceTrimHost, isGeodesicCircleTrim, type DevelopedArc, type GeodesicCircle, type GeodesicCircleTrim, type SurfaceTrim,
 } from '../half-edge/EdgeCurve';
-import { crossGeodesicTrims, geodesicArcThrough, geodesicSurfaceOf } from '../half-edge/GeodesicCircleTrim';
+import { crossGeodesicTrims, geodesicArcThrough, geodesicCircleUVAt, geodesicSurfaceOf } from '../half-edge/GeodesicCircleTrim';
 import { RAIL_ACCESS } from '../half-edge/DevelopedArcTrim';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { collectWholeVertexRing } from '../half-edge/VertexRing';
@@ -59,6 +61,8 @@ import {
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { withoutPlanarFaceDetection } from '../half-edge/FaceDetection';
+import { imprint, type ImprintSkipReason } from '../half-edge/Imprint';
+import { validateMesh } from '../half-edge/MeshValidator';
 
 /**
  * Why an arc on a curved wall was drawn as a 3D arc instead.
@@ -75,10 +79,10 @@ export type CurvedArcFallback = 'not-developable' | 'leaves-wall' | 'meets-face-
  */
 export const CURVED_ARC_FALLBACK_MESSAGES: Readonly<Record<CurvedArcFallback, string>> = {
     'not-developable': 'This wall cannot be unrolled, so the arc was drawn straight through it. Draw it with lines on the wall instead.',
-    'leaves-wall': 'An arc on a curved wall has to stay inside the wall, clear of its edges, for now; this one was drawn straight through it. Keep its ends off the wall\'s edges.',
-    'meets-face-edge': 'An arc on a curved wall cannot end on a corner of a face yet; this one was drawn straight through it. End it on the wall itself.',
-    'closes-loop': 'An arc on a curved wall cannot close a shape yet; this one was drawn straight through it. Draw the shape with lines, or as a circle.',
-    'crosses-edge': 'An arc on a curved wall cannot cross the edge of a shape on the wall yet; this one was drawn straight through it. Keep it clear of the circles and windows on the wall.',
+    'leaves-wall': 'This arc runs off the curved wall, or could not cut the wall where it reaches its edge; it was drawn straight through it. Keep it on the wall.',
+    'meets-face-edge': 'This arc could not be joined to the corner it ends on; it was drawn straight through the wall. Move its end a little.',
+    'closes-loop': 'The shape this arc closes could not be cut into the wall; the arc was drawn straight through it. Move it a little.',
+    'crosses-edge': 'The faces this arc crosses on the curved wall could not be cut along it; it was drawn straight through it. Move it a little.',
     'degenerate': 'The three points do not make an arc on the wall.',
 };
 
@@ -95,6 +99,9 @@ export type CurvedArcPlan =
         end: Vector3;
         /** ADR-108 D7 — geodesic arcs on the wall this one crosses, where (its parameter `t`), ascending. */
         crossings?: Array<{ edge: HalfEdge; point: Vector3; t: number }>;
+        /** 4c-X — the arc cuts what it crosses on the wall (a face's edge, a
+         * corner, a loop it closes): it is imprinted like a circle's stretch. */
+        cuts?: true;
       }
     | { ok: false; reason: CurvedArcFallback; message: string };
 
@@ -224,25 +231,36 @@ function planOnHost(
     // edge is not taken for a point inside it by rounding.
     const m = 64 * ON_WALL_REL;
     const N = 33;
+    // (An end may be on the wall's edge: the arc is then imprinted, and
+    // splits that edge, below.)
+    let onEdge = false;
     for (let i = 0; i < N; i++) {
         const uv = developedArcUV(dev, uvCurve, i / (N - 1));
-        if (!uv || !(uv.v > m && uv.v < 1 - m) || (!dev.closed && !(uv.u > m && uv.u < 1 - m))) return fallback('leaves-wall');
+        const inside = !!uv && uv.v > m && uv.v < 1 - m && (dev.closed || (uv.u > m && uv.u < 1 - m));
+        if (inside) continue;
+        const end = i === 0 || i === N - 1;
+        if (!end || !uv || !(uv.v > -m && uv.v < 1 + m) || (!dev.closed && !(uv.u > -m && uv.u < 1 + m))) return fallback('leaves-wall');
+        onEdge = true;
     }
     const ends = developedArcTrimPointsAt(trim, host, [0, 0.5, 1]);
     const scale = Math.max(dev.scale, 1);
     if (!(ends[0].distanceTo(pts[0]) <= 64 * ON_WALL_REL * scale) || !(ends[2].distanceTo(pts[2]) <= 64 * ON_WALL_REL * scale)) {
         return fallback('degenerate');
     }
+    // An arc that runs into a face on the wall, ends on a face's corner or
+    // closes a loop is imprinted like a circle's stretch (4c-X): it cuts
+    // what it crosses.
+    let cuts: CurvedArcFallback | null = onEdge ? 'leaves-wall' : null;
     for (const t of [0.25, 0.5, 0.75]) {
         const [p] = developedArcTrimPointsAt(trim, host, [t]);
-        if (mesh.pointInFaceTrimmed(p, wall) === false) return fallback('leaves-wall');
+        if (mesh.pointInFaceTrimmed(p, wall) === false) cuts ??= 'leaves-wall';
     }
-    // Ends: a new vertex, or an existing one that is not on a face's loop.
     const tol = activeWeldTolerance();
     const at = (p: Vector3): Vertex | null => mesh.findVertexAt(p, tol);
     const v0 = at(ends[0]), v1 = at(ends[2]);
-    for (const v of [v0, v1]) if (v && onAFace(mesh, v)) return fallback('meets-face-edge');
-    if (v0 && v1) return fallback('closes-loop');
+    for (const v of [v0, v1]) if (v && onAFace(mesh, v)) cuts ??= 'meets-face-edge';
+    if (v0 && v1) cuts ??= 'closes-loop';
+    if (cuts) return cutPlan(mesh, wall, trim, ends[0], ends[2], cuts);
     return { ok: true, wall, trim, start: ends[0], end: ends[2] };
 }
 
@@ -270,7 +288,14 @@ function planGeodesicOnHost(
     const guess = circumcenterUV(host, pts, closed, u0)
         ?? [(unwrapped[0][0] + unwrapped[1][0] + unwrapped[2][0]) / 3, (unwrapped[0][1] + unwrapped[1][1] + unwrapped[2][1]) / 3] as [number, number];
     const m = 64 * ON_WALL_REL;
-    const arc = geodesicArcThrough(host, [unwrapped[0], unwrapped[1], unwrapped[2]], guess, RAIL_ACCESS, m);
+    let arc = geodesicArcThrough(host, [unwrapped[0], unwrapped[1], unwrapped[2]], guess, RAIL_ACCESS, m);
+    // An end on the wall's edge: the arc is imprinted, and splits that
+    // edge (below), when it is inside the wall everywhere else.
+    let onEdge = false;
+    if (!arc.ok && arc.reason === 'exits-host-face') {
+        const edge = geodesicArcThrough(host, [unwrapped[0], unwrapped[1], unwrapped[2]], guess, RAIL_ACCESS, -m);
+        if (edge.ok && insideButEnds(host, closed, edge.uvCurve, m)) { arc = edge; onEdge = true; }
+    }
     if (!arc.ok) {
         return fallback(arc.reason === 'exits-host-face' ? 'leaves-wall' : arc.reason === 'host-kind-unsupported' ? 'not-developable' : 'degenerate');
     }
@@ -284,6 +309,7 @@ function planGeodesicOnHost(
     // is in the circle's hole.
     bindSurfaceTrimHost(trim, wall);
     const crossings: Array<{ edge: HalfEdge; point: Vector3; t: number }> = [];
+    let cuts: CurvedArcFallback | null = onEdge ? 'leaves-wall' : null;
     const seen = new Set<HalfEdge>();
     const inset = TOLERANCES.curveSplitParamInset;
     for (const h of mesh.halfEdges.values()) {
@@ -296,29 +322,40 @@ function planGeodesicOnHost(
         const inside = hits.filter((x) => x.tA > inset && x.tA < 1 - inset);
         if (inside.length === 0) continue;
         // A crossing with an edge that bounds a face (a disc's ring, a
-        // cap's rim) would split that face: refused.
-        if (h.face || h.twin.face) return fallback('crosses-edge');
+        // cap's rim) splits that face: the arc is imprinted (below).
+        if (h.face || h.twin.face) cuts ??= 'crosses-edge';
         for (const x of inside) crossings.push({ edge: h, point: x.point, t: x.tA });
     }
     for (const t of [0.25, 0.5, 0.75]) {
         const [p] = developedArcTrimPointsAt(trim, host, [t]);
-        if (mesh.pointInFaceTrimmed(p, wall) === false) return fallback('leaves-wall');
+        if (mesh.pointInFaceTrimmed(p, wall) === false) cuts ??= 'leaves-wall';
     }
     const v0 = mesh.findVertexAt(ends[0], tol), v1 = mesh.findVertexAt(ends[2], tol);
-    for (const v of [v0, v1]) if (v && onAFace(mesh, v)) return fallback('meets-face-edge');
-    if (v0 && v1) return fallback('closes-loop');
-    if (crossings.length > 0) {
+    for (const v of [v0, v1]) if (v && onAFace(mesh, v)) cuts ??= 'meets-face-edge';
+    if (v0 && v1) cuts ??= 'closes-loop';
+    if (crossings.length > 0 && !cuts) {
         // Two joins into one wire tree (or into a tree an end is on)
-        // would close a loop.
+        // close a loop: imprinted, so the loop bounds a face.
         const trees = crossings.map((x) => wireTreeOf(x.edge.vertex));
         const ends0 = [v0, v1].filter((v): v is Vertex => !!v).map((v) => wireTreeOf(v));
         const all = [...trees, ...ends0];
-        for (let i = 0; i < all.length; i++) {
-            for (let j = i + 1; j < all.length; j++) if (all[i] === all[j]) return fallback('closes-loop');
+        for (let i = 0; i < all.length && !cuts; i++) {
+            for (let j = i + 1; j < all.length; j++) if (all[i] === all[j]) { cuts = 'closes-loop'; break; }
         }
         crossings.sort((a, b) => a.t - b.t);
     }
+    if (cuts) return cutPlan(mesh, wall, trim, ends[0], ends[2], cuts);
     return { ok: true, wall, trim, start: ends[0], end: ends[2], crossings };
+}
+
+/** Is a geodesic arc strictly inside its wall's domain (by `m`) but at its two ends? */
+function insideButEnds(host: Face, closed: boolean, uvCurve: GeodesicCircle, m: number): boolean {
+    const trim: GeodesicCircleTrim = { type: 'surface-trim', hostFaceId: host.id, uvCurve };
+    const ts: number[] = [];
+    for (let i = 1; i < 32; i++) ts.push(i / 32);
+    let uv: Array<[number, number]>;
+    try { uv = geodesicCircleUVAt(trim, host, RAIL_ACCESS, ts); } catch { return false; }
+    return uv.every(([u, v]) => v > m && v < 1 - m && (closed || (u > m && u < 1 - m)));
 }
 
 /** The 3D circumcenter of three points, carried onto `host`, as a `(u, v)` near `u0`; `null` when it does not land. */
@@ -366,6 +403,7 @@ function onAFace(mesh: HalfEdgeMesh, v: Vertex): boolean {
  * @internal
  */
 export function commitArcOnCurvedWall(mesh: HalfEdgeMesh, plan: Extract<CurvedArcPlan, { ok: true }>): HalfEdge[] {
+    if (plan.cuts) return imprintArc(mesh, plan.wall, plan.trim, plan.start, plan.end) ?? [];
     const tol = activeWeldTolerance();
     const v0 = mesh.findVertexAt(plan.start, tol) ?? mesh.addVertex(plan.start.clone());
     const v1 = mesh.findVertexAt(plan.end, tol) ?? mesh.addVertex(plan.end.clone());
@@ -414,6 +452,66 @@ function commitCrossingGeodesicArc(
         setEdgeCurve(he, piece);
         bindSurfaceTrimHost(piece, wall);
         out.push(he);
+    }
+    return out;
+}
+
+/** Imprint skips that only say a face was not on the arc's way. */
+const PASSED_BY: ReadonlySet<ImprintSkipReason> = new Set(['outside-face', 'off-face']);
+
+/**
+ * Plan 026 4c-X — an arc that cuts what it meets on its wall, planned by
+ * imprinting it on a copy of the mesh: the plan when the whole arc is laid
+ * from end to end and the copy stays valid, else the fallback `why`.
+ */
+function cutPlan(
+    mesh: HalfEdgeMesh, wall: Face, trim: SurfaceTrim & { uvCurve: DevelopedArc | GeodesicCircle }, start: Vector3, end: Vector3,
+    why: CurvedArcFallback,
+): CurvedArcPlan {
+    const copy = mesh.clone();
+    const was = validateMesh(copy).length;
+    const copyWall = copy.faces.get(wall.id);
+    let ok = false;
+    try {
+        ok = !!copyWall && imprintArc(copy, copyWall, { ...trim, uvCurve: { ...trim.uvCurve } }, start, end) !== null
+            && validateMesh(copy).length <= was;
+    } catch {
+        ok = false;
+    }
+    return ok ? { ok: true, wall, trim, start, end, cuts: true } : fallback(why);
+}
+
+/**
+ * Imprint the arc on its wall and every patch lying on it (`imprint`
+ * under the decal rule): it splits every edge it crosses there and divides
+ * every face it runs across; its ends are vertices (an end inside a face
+ * is the end of a wire). Returns its edges from `start` to `end`, or
+ * `null` when it is not laid from end to end (the mesh may then be
+ * changed: plan on a copy first).
+ */
+function imprintArc(
+    mesh: HalfEdgeMesh, wall: Face, trim: SurfaceTrim & { uvCurve: DevelopedArc | GeodesicCircle }, start: Vector3, end: Vector3,
+): HalfEdge[] | null {
+    bindSurfaceTrimHost(trim, wall);
+    const faces: Face[] = [wall];
+    for (const f of mesh.faces.values()) {
+        if (f.surface.kind === 'host-patch' && f.surface.hostFaceId === wall.id && f.surface.offset === 0) faces.push(f);
+    }
+    const res = imprint(mesh, [{ curve: trim, start: start.clone(), end: end.clone() }], faces, { decal: true });
+    if (res.faces.some((f) => f.skipped.some((x) => !PASSED_BY.has(x.reason)))) return null;
+    // The pieces, chained from the vertex at `start` to the one at `end`.
+    const tol = activeWeldTolerance();
+    const from = mesh.findVertexAt(start, tol), to = mesh.findVertexAt(end, tol);
+    if (!from || !to) return null;
+    const pieces = new Set(res.edges.flatMap((h) => (h.twin ? [h, h.twin] : [h])));
+    const out: HalfEdge[] = [];
+    let at = from;
+    while (at !== to) {
+        const next = [...pieces].find((h) => h.twin?.vertex === at && !out.includes(h) && !out.includes(h.twin));
+        if (!next) return null;
+        out.push(next);
+        at = next.vertex;
+        if (out.length > pieces.size) return null;
     }
     return out;
 }
