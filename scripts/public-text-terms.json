@@ -89,7 +89,8 @@
     "^dist-kernel-mcp/",
     "^(model|claude_desktop_config)\\.json$",
     "^(results|history|corpus-summary|occt-summary)\\.json$",
-    "^summary\\.md$"
+    "^summary\\.md$",
+    "^(hunt-out/.*|buckets|shard-\\d+)(\\.json)?$"
   ],
   "missingFileSkip": [
     "^vendor/design-system/fonts/OFL\\.txt$",
