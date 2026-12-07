@@ -44,6 +44,7 @@ describe('fuzz hunt buckets', () => {
         expect(refusalCodeOf(['offset.carve-not-exact'])).toBe('offset.carve-not-exact');
         expect(refusalCodeOf(['see GeometricFuzzer.ts'])).toBeUndefined();
         expect(ruleOf(['validator rule 36b: faces overlap'])).toBe('36b');
+        expect(ruleOf(['[rule36] coincident faces'])).toBe('36');
         expect(bucketKey(failure({ errors: ['rule 25: ring does not close'] })).reason).toBe('rule:25');
         expect(bucketKey(failure({ code: 'skin/figure-eight', errors: ['rule 25'] })).reason).toBe('code:skin/figure-eight');
     });

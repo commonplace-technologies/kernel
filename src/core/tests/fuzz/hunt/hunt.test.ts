@@ -17,6 +17,8 @@
  *   FUZZ_HUNT_SHARDS        shard count
  *   FUZZ_HUNT_MINUTES       wall-clock budget (default 10)
  *   FUZZ_HUNT_BATCH         cases per batch (default 100)
+ *   FUZZ_HUNT_BATCH_SECONDS  a batch ends early past this (default 180), so a
+ *                           slow target (seconds a case) does not starve the rest
  *   FUZZ_HUNT_TARGETS       comma-separated target names (default: all)
  *   FUZZ_HUNT_SHRINK_SECONDS  cap per bucket on shrinking (default 120)
  *   FUZZ_HUNT_GENERATOR     the generators' version (the workflow passes the
@@ -103,6 +105,7 @@ describe.runIf(OUT)('fuzz hunt', () => {
         const shards = num('FUZZ_HUNT_SHARDS', 1);
         const budgetMs = num('FUZZ_HUNT_MINUTES', 10) * 60_000;
         const batch = Math.max(1, num('FUZZ_HUNT_BATCH', 100));
+        const batchMs = num('FUZZ_HUNT_BATCH_SECONDS', 180) * 1000;
         const shrinkCapMs = num('FUZZ_HUNT_SHRINK_SECONDS', 120) * 1000;
         const only = (process.env.FUZZ_HUNT_TARGETS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
         const targets = only.length ? HUNT_TARGETS.filter((t) => only.includes(t.name)) : HUNT_TARGETS;
@@ -154,6 +157,7 @@ describe.runIf(OUT)('fuzz hunt', () => {
                 const cases = fc.sample(t.arbitrary(), { seed, numRuns: batch });
                 const s = stats[t.name];
                 s.batches++;
+                const batchUntil = Date.now() + batchMs;
                 for (let index = 0; index < cases.length; index++) {
                     const c = cases[index];
                     writeFileSync(inflightPath, JSON.stringify({ target: t.name, seed, index, case: c, startedAt: new Date().toISOString() }));
@@ -179,7 +183,7 @@ describe.runIf(OUT)('fuzz hunt', () => {
                         s.failing++;
                         record(t, seed, index, c, f);
                     }
-                    if (Date.now() >= huntUntil) break;
+                    if (Date.now() >= huntUntil || Date.now() >= batchUntil) break;
                 }
                 save('hunting');
             }

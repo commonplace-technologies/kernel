@@ -96,7 +96,7 @@ export function refusalCodeOf(messages: string[]): string | undefined {
  */
 export function ruleOf(messages: string[]): string | undefined {
     for (const m of messages) {
-        const hit = /\brule\s+(\d+[a-z]?)\b/i.exec(m);
+        const hit = /\brule\s*(\d+[a-z]?)\b/i.exec(m);
         if (hit) return hit[1];
     }
     return undefined;
