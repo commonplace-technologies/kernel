@@ -29,6 +29,8 @@ import {
     HalfEdgeMesh,
     computeMassProperties,
     draw,
+    kernelQuery,
+    kernelTessellation,
     intersect,
     loadKernel,
     meshVerbContext,
@@ -164,6 +166,9 @@ async function pairOf(entry: Entry): Promise<[HalfEdgeMesh, HalfEdgeMesh] | stri
     const host = solids[0];
     const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
     for (const v of host.vertices.values()) { lo.min(v.position as Vector3); hi.max(v.position as Vector3); }
+    // A curved face bulges past its vertices (a cylinder's seam is one line): its triangles hold the box too.
+    const tris = kernelTessellation(host).selectedFaceTriangles(new Set(kernelQuery(host).faceIds()));
+    if (tris) for (let i = 0; i + 2 < tris.length; i += 3) { const p = new Vector3(tris[i], tris[i + 1], tris[i + 2]); lo.min(p); hi.max(p); }
     const ext = hi.clone().sub(lo), c = lo.clone().add(hi).multiplyScalar(0.5).addScaledVector(ext, 0.0137);
     const a = c.clone().addScaledVector(ext, -0.2), b = c.clone().addScaledVector(ext, 0.2);
     const cutter = new HalfEdgeMesh();
