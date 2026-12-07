@@ -162,6 +162,8 @@ for (const suite of suites) {
     console.log(`${suite}: ${cases} cases in ${run.secs} s, ${passing} with every step ok; ${stepsOk} of ${steps.length} steps ok; ${regressed.length} regressed, ${improved.length} improved`);
     for (const [at, why] of regressed) console.log(`  REGRESSED ${at}: ${why}`);
     for (const [at, why] of improved) console.log(`  improved ${at}: ${why}`);
+    // A case the record does not hold yet prints its outcomes, so a record can be written from a hosted run's log.
+    for (const c of run.outcomes.values()) if (!(c.id in record)) console.log(`  unrecorded ${JSON.stringify(c.id)}: ${JSON.stringify(c.steps)}`);
     if (regressed.length || (run.outcomes.size === 0 && !only)) failed = true;
     summary.push({ suite, cases, passing, steps: steps.length, stepsOk, missing: run.missing, regressed, improved, outcomes: [...run.outcomes.values()] });
     if (env.CORPUS_WRITE === '1') {
