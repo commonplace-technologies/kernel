@@ -12,8 +12,17 @@ import { projectFromSeed } from '../math/SurfaceProjectionRefine';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { projectToSurface, type SurfaceEval } from '../math/CurveSurfaceSolve';
 
-/** Within this of the surface's scale a point is on a pole (as `TRIMMED_PATCH_ON_SURFACE_REL`). */
-const POLE_ON_REL = TOLERANCES.railSurfaceIncidenceRel;
+/**
+ * Within this of the surface's scale a point is on a pole: the distance at
+ * which two points a curve × surface solve found are one point. A vertex a
+ * Boolean placed on a pole sits within the solid's resolution of it (`1e-9`
+ * of the solid's diagonal), which can be more than `1e-9` of the patch's
+ * own scale: OpenCASCADE `bopcut_simple/ZI4` leaves a sphere octant's pole
+ * vertex `3.5e-9` beside it, and read off the pole the vertex took the `u`
+ * of the edge before it, so the collapsed side was not opened and the
+ * region lost a corner of its square (`TrimmedPatch.nearPoleVertex.test.ts`).
+ */
+const POLE_ON_REL = TOLERANCES.curveSurfacePointMergeRel;
 
 /**
  * A point of a patch with a pole, projected with no seed. The coarse
