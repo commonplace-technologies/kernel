@@ -781,3 +781,13 @@ export const TWIST_TANGENT_STEP = APPROXIMATION_REL; // 1e-6
  * @internal
  */
 export const TWIST_NORMAL_STEP = decades(APPROXIMATION_REL, 2); // 1e-4
+
+/**
+ * ADR-108 Layer 4 — how near the arcs a sweep kept past a tight turn
+ * follows an ellipse or Bézier path edge along (`SweepArcSpline.ts`)
+ * stand to the curve, as a fraction of the sweep's size. The chords they
+ * replace stood ~2e-3 of the curve's radius off it. Dimensionless.
+ * Basis: `decades(APPROXIMATION_REL, 2)`.
+ * @internal
+ */
+export const SWEEP_ARC_SPLINE_FIT_REL = decades(APPROXIMATION_REL, 2); // 1e-4
