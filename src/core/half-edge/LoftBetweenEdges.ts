@@ -84,8 +84,11 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     // corners of its own until it joins the edge). A ruling from a corner
     // to itself (the rails share an end) would be an edge with no length,
     // and the face a ruled triangle the validator refuses: no face.
+    // Either way round: two rails running into one vertex (or out of it)
+    // share it as much as two that meet end to start.
     const railsShareEnd = (a: HalfEdge, b: HalfEdge): boolean =>
-        !!a.twin && !!b.twin && (a.vertex === b.twin.vertex || b.vertex === a.twin.vertex);
+        !!a.twin && !!b.twin && (a.vertex === b.twin.vertex || b.vertex === a.twin.vertex
+            || a.vertex === b.vertex || a.twin.vertex === b.twin.vertex);
     if (railsShareEnd(railAEdge, railBEdge)) return null;
     // ADR-110 phase 4 — a rail on an edge with no free side, or on an
     // edge that already has more than one use, takes a new use.
