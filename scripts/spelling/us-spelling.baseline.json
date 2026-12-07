@@ -2,6 +2,7 @@
   "$comment": "Written by `node scripts/spelling/us-spelling.mjs --write-baseline`; see that file. Shrink-only: a new UK name or more UK prose in a file fails `npm run check:docs`; each kept name says why it stays.",
   "names": {
     "COLOUR_RGB": "A STEP (ISO 10303) entity name, spelled as the standard spells it.",
+    "CentreOfMass": "OpenCASCADE's GProp_GProps method name (its Python binding), called by the corpus operand script.",
     "FILL_AREA_STYLE_COLOUR": "A STEP (ISO 10303) entity name, spelled as the standard spells it.",
     "METRE": "The STEP (ISO 10303) SI unit enumeration value, '.METRE.'.",
     "cancelled": "The Model Context Protocol's 'notifications/cancelled' method name.",

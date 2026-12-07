@@ -1,0 +1,85 @@
+# The OpenCASCADE Boolean check (test-models/occt-boolean/README.md):
+# 1,269 of OpenCASCADE's own Boolean tests run as kernel edits and
+# compared with OpenCASCADE's results, against the outcomes recorded in
+# test-models/occt-boolean/record.json. A case that passed and no longer
+# does turns the run red; the job summary lists what regressed and what
+# improved.
+#
+# The operands are made by OpenCASCADE from its test scripts (nothing of
+# it is committed) and kept in the Actions cache, keyed on the manifest
+# and the script that writes them, so a run that finds them there skips
+# Python and OpenCASCADE altogether.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: OpenCASCADE Boolean check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Daily at 06:00 UTC, so the cache stays warm and the record is checked
+    # against main even on a day nothing merges.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: occt-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  occt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Restore the operands
+        id: operands
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/kernel-occt
+          key: occt-operands-${{ hashFiles('test-models/occt-boolean/manifest.json', 'scripts/occt/build.py') }}
+
+      - if: steps.operands.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Make the operands with OpenCASCADE
+        if: steps.operands.outputs.cache-hit != 'true'
+        run: |
+          python -m venv "$RUNNER_TEMP/ocp"
+          "$RUNNER_TEMP/ocp/bin/pip" install --quiet "$(node -p "require('./test-models/occt-boolean/manifest.json').ocp")"
+          commit=$(node -p "require('./test-models/occt-boolean/manifest.json').occtCommit")
+          # Only tests/boolean, at the manifest's commit.
+          src="$RUNNER_TEMP/occt"
+          git init -q "$src"
+          git -C "$src" remote add origin https://github.com/Open-Cascade-SAS/OCCT
+          git -C "$src" sparse-checkout set tests/boolean
+          git -C "$src" fetch -q --depth 1 --filter=blob:none origin "$commit"
+          git -C "$src" checkout -q FETCH_HEAD
+          "$RUNNER_TEMP/ocp/bin/python" -I scripts/occt/build.py "$src" --cache-only
+
+      - name: Run the check
+        env:
+          OCCT_JOBS: 4
+          OCCT_SUMMARY: ${{ runner.temp }}/occt-summary.json
+        run: npm run occt
+
+      - name: Upload every case's outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: occt-outcomes
+          path: ${{ runner.temp }}/occt-summary.json
+          if-no-files-found: ignore
+          retention-days: 30
