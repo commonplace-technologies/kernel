@@ -69,7 +69,29 @@ export interface CirclePiece {
     loop: HalfEdge[];
     /** Does each loop edge walk its stretch forward (curve parameter 0 → 1)? */
     forward: boolean[];
+    /** The holes (circles drawn inside it, whole or in pieces), each as the outer loop is. */
+    holes: Array<{ loop: HalfEdge[]; forward: boolean[] }>;
     offset: number;
+}
+
+/** A loop of stretches (or one whole ring) on `hostId` at offset `o`, in order, and each edge's sense; `null` otherwise. */
+function loopOf(root: HalfEdge, hostId: string, o: number, mesh?: HalfEdgeMesh): { loop: HalfEdge[]; forward: boolean[] } | null {
+    const loop: HalfEdge[] = [];
+    for (let h: HalfEdge | null = root; h && loop.length < 4096; h = h.next) {
+        loop.push(h);
+        if (h.next === root) break;
+    }
+    if (loop[loop.length - 1].next !== root) return null;
+    const forward: boolean[] = [];
+    for (const h of loop) {
+        const c = h.curve;
+        if (!isIntrinsicCircleTrim(c) || c.hostFaceId !== hostId || (c.offset ?? 0) !== o) return null;
+        // (A whole ring walks from its one vertex round to it: either sense starts there.)
+        const f = loop.length === 1 ? true : ringPieceWalksForward(h, mesh);
+        if (f === null) return null;
+        forward.push(f);
+    }
+    return { loop, forward };
 }
 
 /**
@@ -81,25 +103,21 @@ export interface CirclePiece {
  */
 export function circlePieceOf(face: Face, mesh?: HalfEdgeMesh): CirclePiece | null {
     const s = face.surface;
-    if (s.kind !== 'host-patch' || !face.outerLoop || face.innerLoops.length > 0) return null;
-    const loop: HalfEdge[] = [];
-    for (let h: HalfEdge | null = face.outerLoop; h && loop.length < 4096; h = h.next) {
-        loop.push(h);
-        if (h.next === face.outerLoop) break;
+    if (s.kind !== 'host-patch' || !face.outerLoop) return null;
+    const outer = loopOf(face.outerLoop, s.hostFaceId, s.offset, mesh);
+    // (A whole disc with no holes is `developedDiscOf`'s.)
+    if (!outer || (outer.loop.length < 2 && face.innerLoops.length === 0)) return null;
+    const holes: CirclePiece['holes'] = [];
+    for (const root of face.innerLoops) {
+        const hole = root ? loopOf(root, s.hostFaceId, s.offset, mesh) : null;
+        if (!hole) return null;
+        holes.push(hole);
     }
-    if (loop.length < 2 || loop[loop.length - 1].next !== face.outerLoop) return null;
-    const forward: boolean[] = [];
-    for (const h of loop) {
-        const c = h.curve;
-        if (!isIntrinsicCircleTrim(c) || c.hostFaceId !== s.hostFaceId || (c.offset ?? 0) !== s.offset) return null;
-        const f = ringPieceWalksForward(h, mesh);
-        if (f === null) return null;
-        forward.push(f);
-    }
+    const { loop, forward } = outer;
     const meshHost = mesh ? mesh.faces.get(s.hostFaceId) : surfaceTrimHostCache(loop[0].curve as IntrinsicCircleTrim);
     const host = railHostOf(meshHost);
     if (!meshHost || !host || !hasRails(host.surface)) return null;
-    return { face, host, meshHost, loop, forward, offset: s.offset };
+    return { face, host, meshHost, loop, forward, holes, offset: s.offset };
 }
 
 function impl() {
@@ -108,22 +126,22 @@ function impl() {
     return i;
 }
 
-/** The piece's boundary as a closed `(u, v)` polygon, in its loop's order. */
-function ringOf(p: CirclePiece): Array<[number, number]> {
+/** A loop as a closed `(u, v)` polygon, in its order. */
+function ringOf(p: CirclePiece, l: { loop: HalfEdge[]; forward: boolean[] } = p): Array<[number, number]> {
     const ring: Array<[number, number]> = [];
-    p.loop.forEach((h, i) => {
+    l.loop.forEach((h, i) => {
         const trim = h.curve as IntrinsicCircleTrim;
         const uv = impl().developedArcUVSamples(trim, p.host, renderDeviationFor(surfaceTrimSize(trim)));
-        const walk = p.forward[i] ? uv : uv.slice().reverse();
+        const walk = l.forward[i] ? uv : uv.slice().reverse();
         ring.push(...(ring.length === 0 ? walk : walk.slice(1)));
     });
     return ring;
 }
 
-/** A point well inside the `(u, v)` polygon `ring`: the inside grid point farthest from its edges. */
-function insidePoint(ring: ReadonlyArray<[number, number]>): [number, number] | null {
+/** A point well inside the `(u, v)` polygon `ring` and outside its `holes`: the inside grid point farthest from their edges. */
+function insidePoint(outer: ReadonlyArray<[number, number]>, holes: ReadonlyArray<ReadonlyArray<[number, number]>> = []): [number, number] | null {
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (const [u, v] of ring) {
+    for (const [u, v] of outer) {
         u0 = Math.min(u0, u); u1 = Math.max(u1, u);
         v0 = Math.min(v0, v); v1 = Math.max(v1, v);
     }
@@ -133,15 +151,17 @@ function insidePoint(ring: ReadonlyArray<[number, number]>): [number, number] | 
         for (let j = 1; j < INSIDE_GRID; j++) {
             const u = u0 + ((u1 - u0) * i) / INSIDE_GRID;
             const v = v0 + ((v1 - v0) * j) / INSIDE_GRID;
-            if (!insideRing(ring, u, v)) continue;
+            if (!insideRing(outer, u, v) || holes.some((r) => insideRing(r, u, v))) continue;
             let d = Infinity;
-            for (let k = 0; k < ring.length; k++) {
-                const [au, av] = ring[k];
-                const [bu, bv] = ring[(k + 1) % ring.length];
-                const du = bu - au, dv = bv - av;
-                const len2 = du * du + dv * dv;
-                const t = len2 > 0 ? Math.max(0, Math.min(1, ((u - au) * du + (v - av) * dv) / len2)) : 0;
-                d = Math.min(d, Math.hypot(u - au - t * du, v - av - t * dv));
+            for (const ring of [outer, ...holes]) {
+                for (let k = 0; k < ring.length; k++) {
+                    const [au, av] = ring[k];
+                    const [bu, bv] = ring[(k + 1) % ring.length];
+                    const du = bu - au, dv = bv - av;
+                    const len2 = du * du + dv * dv;
+                    const t = len2 > 0 ? Math.max(0, Math.min(1, ((u - au) * du + (v - av) * dv) / len2)) : 0;
+                    d = Math.min(d, Math.hypot(u - au - t * du, v - av - t * dv));
+                }
             }
             if (d > bestD) { bestD = d; best = [u, v]; }
         }
@@ -152,7 +172,8 @@ function insidePoint(ring: ReadonlyArray<[number, number]>): [number, number] | 
 /** The piece's focal limits and its probe (a point inside, on its offset surface, and the front there). */
 function measure(p: CirclePiece): { focal: FocalLimit | null; probe: { origin: Vector3; front: Vector3 } | null } {
     const ring = ringOf(p);
-    const inside = insidePoint(ring);
+    // (The focal limit is read over the whole outline, holes included: on the safe side.)
+    const inside = insidePoint(ring, p.holes.map((x) => ringOf(p, x)));
     if (!inside) return { focal: null, probe: null };
     const focal = focalLimitOver(p.host, ring, inside);
     const hs = impl().hostSurface(p.host);
@@ -172,7 +193,8 @@ function measure(p: CirclePiece): { focal: FocalLimit | null; probe: { origin: V
 function baseBelow(p: CirclePiece): number | null | 'beside' {
     let base: number | null = null;
     let tops = 0;
-    for (const h of p.loop) {
+    const all = [p.loop, ...p.holes.map((x) => x.loop)].flat();
+    for (const h of all) {
         const wall = h.twin?.face;
         if (!wall || !isBumpWall(wall)) continue;
         const s = wall.surface as { railA: HalfEdge; railB: HalfEdge };
@@ -183,7 +205,7 @@ function baseBelow(p: CirclePiece): number | null | 'beside' {
         tops++;
     }
     if (tops === 0) return null;
-    return tops === p.loop.length ? base : 'beside';
+    return tops === all.length ? base : 'beside';
 }
 
 const reject = (code: Extract<DiscOffsetPlan, { kind: 'reject' }>['code'], reason: string): DiscOffsetPlan => ({ kind: 'reject', code, reason });
@@ -289,56 +311,66 @@ export function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: num
     }
     const p = circlePieceOf(face, mesh)!;
     const o1 = p.offset + distance;
-    const n = p.loop.length;
-    const lifted = p.loop.map((h) => liftedStretch(h.curve as IntrinsicCircleTrim, o1));
-    const base = p.loop.map((h) => h.twin!.vertex);
-    const top = lifted.map((t, i) => mesh.addVertex(startOf(t, p.host, p.forward[i])));
-    const up = base.map((v, i) => mesh.createHalfEdgePair(v, top[i])); // h1: base → top, h2: top → base
-    const capEdges: HalfEdge[] = [];
-    const wallTops: HalfEdge[] = [];
-    for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n;
-        const capE = newHalfEdge({
-            id: newEntityId(), vertex: top[j], twin: null, next: null, prev: null, rotationNext: null, radialNext: null, face: null, curve: lifted[i],
-        });
-        const wallTop = newHalfEdge({
-            id: newEntityId(), vertex: top[i], twin: capE, next: null, prev: null, rotationNext: null, radialNext: null, face: null, curve: lifted[i],
-        });
-        linkTwins(capE, wallTop);
-        for (const h of [capE, wallTop]) {
-            mesh.halfEdges.set(h.id, h);
-            mesh.spatialIndex.insert({ id: h.id, position: top[i].position, type: 'edge', start: top[i].position, end: top[j].position });
-        }
-        capEdges.push(capE);
-        wallTops.push(wallTop);
-        setOutgoing(top[i], capE);
-    }
     const tags = face.tags ? { tags: face.tags } : {};
     const hidden = face.hidden ? { hidden: true as const } : {};
     const walls: Face[] = [];
-    for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n;
-        const h = p.loop[i];
-        // railA (the edge) → up at its end → railB (lifted, reverse) → down at its start.
-        const loop = [h, up[j].h1, wallTops[i], up[i].h2];
-        const wall = newFace({ id: newEntityId(), outerLoop: h, innerLoops: [], surface: { kind: 'ruled', railA: h, railB: wallTops[i] }, ...tags, ...hidden });
-        for (let k = 0; k < 4; k++) linkNext(loop[k], loop[(k + 1) % 4]);
-        setHalfEdgeFace(loop, wall);
-        mesh.faces.set(wall.id, wall);
-        walls.push(wall);
-    }
-    const cap = newFace({ id: newEntityId(), outerLoop: capEdges[0], innerLoops: [], surface: { kind: 'host-patch', hostFaceId: p.meshHost.id, offset: o1 }, ...tags, ...hidden });
-    for (let i = 0; i < n; i++) linkNext(capEdges[i], capEdges[(i + 1) % n]);
-    setHalfEdgeFace(capEdges, cap);
+    const tops: Vertex[] = [];
+    // Each loop, the outline and every hole: a wall on each of its edges,
+    // and the loop of the top lifted above it.
+    const raised = [p, ...p.holes].map((l) => {
+        const n = l.loop.length;
+        const lifted = l.loop.map((h) => liftedStretch(h.curve as IntrinsicCircleTrim, o1));
+        const base = l.loop.map((h) => h.twin!.vertex);
+        const top = lifted.map((t, i) => mesh.addVertex(startOf(t, p.host, l.forward[i])));
+        tops.push(...top);
+        const up = base.map((v, i) => mesh.createHalfEdgePair(v, top[i])); // h1: base → top, h2: top → base
+        const capEdges: HalfEdge[] = [];
+        const wallTops: HalfEdge[] = [];
+        for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n;
+            const capE = newHalfEdge({
+                id: newEntityId(), vertex: top[j], twin: null, next: null, prev: null, rotationNext: null, radialNext: null, face: null, curve: lifted[i],
+            });
+            const wallTop = newHalfEdge({
+                id: newEntityId(), vertex: top[i], twin: capE, next: null, prev: null, rotationNext: null, radialNext: null, face: null, curve: lifted[i],
+            });
+            linkTwins(capE, wallTop);
+            for (const h of [capE, wallTop]) {
+                mesh.halfEdges.set(h.id, h);
+                mesh.spatialIndex.insert({ id: h.id, position: top[i].position, type: 'edge', start: top[i].position, end: top[j].position });
+            }
+            capEdges.push(capE);
+            wallTops.push(wallTop);
+            setOutgoing(top[i], capE);
+        }
+        for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n;
+            const h = l.loop[i];
+            // railA (the edge) → up at its end → railB (lifted, reverse) → down at its start.
+            const loop = [h, up[j].h1, wallTops[i], up[i].h2];
+            const wall = newFace({ id: newEntityId(), outerLoop: h, innerLoops: [], surface: { kind: 'ruled', railA: h, railB: wallTops[i] }, ...tags, ...hidden });
+            for (let k = 0; k < 4; k++) linkNext(loop[k], loop[(k + 1) % 4]);
+            setHalfEdgeFace(loop, wall);
+            mesh.faces.set(wall.id, wall);
+            walls.push(wall);
+        }
+        for (let i = 0; i < n; i++) linkNext(capEdges[i], capEdges[(i + 1) % n]);
+        return { loop: l.loop, capEdges, up };
+    });
+    const cap = newFace({
+        id: newEntityId(), outerLoop: raised[0].capEdges[0], innerLoops: raised.slice(1).map((r) => r.capEdges[0]),
+        surface: { kind: 'host-patch', hostFaceId: p.meshHost.id, offset: o1 }, ...tags, ...hidden,
+    });
+    for (const r of raised) setHalfEdgeFace(r.capEdges, cap);
     mesh.faces.set(cap.id, cap);
-    writeRingFromThreading([...p.loop, ...capEdges, ...up.map((x) => x.h1)]);
+    for (const r of raised) writeRingFromThreading([...r.loop, ...r.capEdges, ...r.up.map((x) => x.h1)]);
 
     mesh.spatialIndex.remove(face.id);
     mesh.faces.delete(face.id);
     for (const w of walls) mesh.indexFace(w);
     mesh.indexFace(cap);
     if (out) out.topFace = cap;
-    return top;
+    return tops;
 }
 
 /**
@@ -349,18 +381,18 @@ export function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: num
 export function setPieceCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): boolean {
     const p = circlePieceOf(cap, mesh);
     if (!p || cap.surface.kind !== 'host-patch') return false;
-    for (const h of p.loop) {
-        const c = h.curve as IntrinsicCircleTrim;
-        c.offset = offset;
-    }
+    const loops = [p, ...p.holes];
+    for (const l of loops) for (const h of l.loop) (h.curve as IntrinsicCircleTrim).offset = offset;
     cap.surface = { kind: 'host-patch', hostFaceId: cap.surface.hostFaceId, offset };
-    p.loop.forEach((h, i) => {
-        const v = h.twin!.vertex;
-        v.position.copy(startOf(h.curve as IntrinsicCircleTrim, p.host, p.forward[i]));
-        mesh.spatialIndex.update({ id: v.id, position: v.position, type: 'vertex' });
-    });
+    for (const l of loops) {
+        l.loop.forEach((h, i) => {
+            const v = h.twin!.vertex;
+            v.position.copy(startOf(h.curve as IntrinsicCircleTrim, p.host, l.forward[i]));
+            mesh.spatialIndex.update({ id: v.id, position: v.position, type: 'vertex' });
+        });
+    }
     const walls = new Set<Face>();
-    for (const h of p.loop) {
+    for (const h of loops.flatMap((l) => l.loop)) {
         for (const x of [h, h.twin!]) mesh.spatialIndex.update({ id: x.id, position: x.twin!.vertex.position, type: 'edge', start: x.twin!.vertex.position, end: x.vertex.position });
         if (h.twin?.face) walls.add(h.twin.face);
     }

@@ -698,8 +698,8 @@ export function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: nu
  *      rail host with the identical ring (center, radius, start, sweep);
  *  (b) their offsets differ (a zero-height wall is a sliver);
  *  (c) the loop is `railA → line → railB → line`;
- *  (d) rail A walks the ring forward and rail B in reverse (on a stretch,
- *      the two walk it opposite ways), so the ruled pairing
+ *  (d) rail A and rail B walk the ring opposite ways (A forward on a
+ *      disc's wall, A in reverse on a hole's), so the ruled pairing
  *      `A(u) ↔ B(1 − u)` joins equal ring parameters.
  *
  * A wall that fails this is a collapsed or twisted band the rest of the
@@ -742,12 +742,13 @@ export function checkTrimRailWall(face: Face, errors: string[]): void {
     }
     // (A wall on a stretch of the ring — a wall cut along a ruling,
     // `BumpWallCut.ts`, or raised on a piece of a split circle,
-    // `CirclePieceBump.ts` — has open rails: they walk it opposite ways.)
+    // `CirclePieceBump.ts` — has open rails; a wall on a hole's ring, rail
+    // A reverse and rail B forward. Either way they walk it opposite ways.)
     const open = s.railA.twin?.vertex !== s.railA.vertex;
     const sa = open ? ringPieceWalksForward(s.railA) : selfLoopTrimForward(s.railA);
     const sb = open ? ringPieceWalksForward(s.railB) : selfLoopTrimForward(s.railB);
-    if (open ? sa === null || sb === null || sa === sb : sa !== true || sb !== false) {
-        errors.push(`${tag} 7d(d): rail A must walk the ring forward and rail B in reverse`);
+    if (sa === null || sb === null || sa === sb) {
+        errors.push(`${tag} 7d(d): rails A and B must walk the ring opposite ways`);
     }
 }
 

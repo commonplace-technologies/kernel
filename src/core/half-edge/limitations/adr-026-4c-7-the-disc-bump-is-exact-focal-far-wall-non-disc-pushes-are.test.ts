@@ -42,7 +42,7 @@ describe('regression: ADR-026 4c-7 — the disc bump is exact; focal / far-wall 
         }
     });
 
-    it('offset-past-focal (the op), reaches-far-wall (outward) and patch-unsupported; the kernel refusal leaves the mesh untouched', () => {
+    it('offset-past-focal (the op) and reaches-far-wall (outward); the kernel refusal leaves the mesh untouched', () => {
         const w = cylinderWall('monogon cylinder', 5, 8);
         const { disc } = imprintDevelopedCircle(w.mesh, w.host, [0.25, 0.5], 1.5);
         // No recess exists past the focal distance: the PLAN drills through
@@ -58,9 +58,10 @@ describe('regression: ADR-026 4c-7 — the disc bump is exact; focal / far-wall 
         const box = c.clone().addScaledVector(outward, 2.25);
         addCuboidShell(w.mesh, { min: box.clone().subScalar(0.25), max: box.clone().addScalar(0.25) });
         expect(planOffset(w.mesh, disc, 2.5)).toMatchObject({ kind: 'reject', code: 'reaches-far-wall' });
-        // A disc carrying a nested decal is not a single disc.
+        // A disc carrying a nested decal is a ring and rises with it
+        // (CircleRingOffset.test.ts), so it is no longer refused.
         imprintDevelopedCircle(w.mesh, disc, [0.25, 0.5], 0.5);
-        expect(planOffset(w.mesh, disc, 1)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
+        expect(planOffset(w.mesh, disc, 1)).not.toMatchObject({ kind: 'reject' });
     });
 
     it('on a monogon cylinder the disc probe measures the host\'s own far side (4c-9: Phase 2(b) (1) retired for discs)', () => {
