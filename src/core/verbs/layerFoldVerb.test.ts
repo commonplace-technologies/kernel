@@ -93,8 +93,8 @@ describe('foldLayers: a flap to the front or back', () => {
         const along = (x: Strip, angles: Record<string, number>) => anglesAlong(x, angles, [0.5, 0], [0, 1]).sort();
         expect(along(front, f.value!.angles)).toEqual([-180, 180]);
         expect(along(back, b.value!.angles)).toEqual([-180, 180]);
-        const ids = (x: Strip, v: typeof f.value) => v!.creaseEdgeIds.map((id) => v!.angles[id]);
-        expect(ids(back, b.value).sort()).toEqual(ids(front, f.value).sort());
+        const ids = (v: typeof f.value) => v!.creaseEdgeIds.map((id) => v!.angles[id]);
+        expect(ids(b.value).sort()).toEqual(ids(f.value).sort());
         // The flap lies on the other side of the stack: the moved left corner's z order differs.
         expect(f.value!.movedFaceIds.length).toBe(b.value!.movedFaceIds.length);
     });
