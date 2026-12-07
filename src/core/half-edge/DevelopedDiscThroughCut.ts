@@ -375,12 +375,8 @@ export function throughCutDevelopedDisc(mesh: HalfEdgeMesh, face: Face, carve: P
     if (!frame) {
         throw new DevelopedTrimRejection('through-cut-unsupported', 'That face is not a circle drawn on a curved wall.');
     }
-    if (frame.disc.offset > 0) {
-        throw new DevelopedTrimRejection(
-            'through-cut-unsupported',
-            'A raised circle cannot be pushed through its wall. Push it back down first.',
-        );
-    }
+    // (A raised circle's bump is taken off with the rest of its stack when
+    // the disc is healed, below: it is drilled as the circle on its wall.)
     const refusal = discGraphConditionRefusal(frame);
     if (refusal) throw refusal;
 

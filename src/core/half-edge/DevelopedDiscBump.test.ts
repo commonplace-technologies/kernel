@@ -336,8 +336,10 @@ describe('ADR-026 4c-7 — seam straddle, stacked bumps, cap re-offset', () => {
         const { cap } = bump(w.mesh, disc, 1);
         expect(planOffset(w.mesh, cap, 0.5)).toEqual({ kind: 'grow', distance: 0.5 });
         expect(planOffset(w.mesh, cap, -0.5)).toEqual({ kind: 'disc-reoffset', distance: -0.5 });
-        expect(planOffset(w.mesh, cap, -1)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
-        expect(planOffset(w.mesh, cap, -2)).toMatchObject({ kind: 'reject', code: 'patch-unsupported' });
+        // Onto its base, and past it: the bump comes off and the circle is
+        // offset the other way (CapPastBase.test.ts).
+        expect(planOffset(w.mesh, cap, -1)).toEqual({ kind: 'disc-reoffset', distance: -1 });
+        expect(planOffset(w.mesh, cap, -2)).toEqual({ kind: 'disc-reoffset', distance: -2 });
 
         // Stack.
         const stacked = clone(w.mesh);
