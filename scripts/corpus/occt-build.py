@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build the OpenCASCADE Boolean check's operands (test-models/occt-boolean/README.md):
+"""Build the occt-boolean suite's operands (test-models/corpus/README.md):
 
     git clone --depth 1 https://github.com/Open-Cascade-SAS/OCCT <dir>
-    python scripts/occt/build.py <dir> --cache-only   # the nightly run: write the operands, keep the manifest
-    python scripts/occt/build.py <dir> [--only <grid/case>]   # draw the manifest again, references included
-    python scripts/occt/build.py <dir> --box-shells   # add the result's box and closed-shell count to each reference
+    python scripts/corpus/occt-build.py <dir> --cache-only   # the nightly run: write the operands, keep the manifest
+    python scripts/corpus/occt-build.py <dir> [--only <grid/case>]   # draw the manifest again, references included
+    python scripts/corpus/occt-build.py <dir> --box-shells   # add the result's box and closed-shell count to each reference
 
 OpenCASCADE's own Boolean tests (`tests/boolean/<grid>/<case>`) are DRAW
 scripts. The ones that build both operands from primitives (no shape from
@@ -16,15 +16,16 @@ OpenCASCADE (OCP):
   bcommon; checkprops -s / -v.
 
 For each such case, the two operands are written to one STEP file (object
-first, tool second) in the cache ($OCCT_CACHE/<grid>/<case>.step, by default
-~/.cache/kernel-occt),
+first, tool second) in the cache ($CORPUS_CACHE/occt-boolean/<grid>/<case>.step,
+by default under ~/.cache/kernel-corpus),
 and OpenCASCADE runs the same Boolean: its result's area, volume and
 centroid (a DRAW unit read as a meter) are the case's
 reference, its time the efficiency baseline, and the script's own
 `checkprops` value is kept beside it. A script line this replay does not
 know leaves the case out. The manifest is written to
-test-models/occt-boolean/manifest.json; then
-`OCCT_WRITE=1 node scripts/occt/run.mjs` records the kernel's outcome of each.
+test-models/corpus/occt-boolean/manifest.json; then
+`CORPUS_WRITE=1 node scripts/corpus/run.mjs occt-boolean` records the kernel's
+outcome of each.
 
 OCCT is LGPL-2.1 with the OCCT exception; nothing it ships is committed,
 only the manifest (case names, the commit, measured values).
@@ -60,8 +61,8 @@ from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 
 ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = ROOT / "test-models" / "occt-boolean" / "manifest.json"
-CACHE = Path(os.environ.get("OCCT_CACHE", Path.home() / ".cache" / "kernel-occt"))
+MANIFEST = ROOT / "test-models" / "corpus" / "occt-boolean" / "manifest.json"
+CACHE = Path(os.environ.get("CORPUS_CACHE", Path.home() / ".cache" / "kernel-corpus")) / "occt-boolean"
 # A DRAW length unit is read as a meter: the operands are written scaled by 1000 in millimeters,
 # and OpenCASCADE's measures of the unscaled shapes are then already in meters.
 MM_PER_M = 1000.0
@@ -413,10 +414,10 @@ def main():
         "ocp": f"cadquery-ocp=={version('cadquery-ocp')}",
         "license": "OCCT is LGPL-2.1 with the OCCT exception. The scripts are replayed with OpenCASCADE and their operands written to STEP in the cache; nothing of OCCT is committed.",
         "sample": {
-            "script": "scripts/occt/build.py", "seed": 0, "size": len(entries), "drawn": time.strftime("%Y-%m-%d"),
+            "script": "scripts/corpus/occt-build.py", "seed": 0, "size": len(entries), "drawn": time.strftime("%Y-%m-%d"),
             "notes": f"OCCT {commit}: every tests/boolean case whose operands are primitives. Left out: " + "; ".join(f"{k} ({v})" for k, v in sorted(skipped.items(), key=lambda kv: -kv[1])) + ".",
         },
-        "generator": "python scripts/occt/build.py <OCCT checkout>",
+        "generator": "python scripts/corpus/occt-build.py <OCCT checkout>",
         "steps": [],
         "entries": entries,
     }

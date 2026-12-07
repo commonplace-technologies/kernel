@@ -1,0 +1,60 @@
+# Model corpus
+
+Public models, read or built with the kernel, with a few edits run on
+each. Every step's outcome is kept in the suite's `record.json`, and each
+run is held to that record: a step that passed and no longer does turns
+the run red. The record is a regression record, not a score. Where a step
+does not pass, the record says so and why, in the open.
+
+The models are never committed. Each suite's `manifest.json` holds the
+cases' names, where each model comes from, the SHA-256 of its file, and
+OpenCASCADE's measures of the model. The run fetches the models (or, for
+`occt-boolean`, makes them with OpenCASCADE) into a cache, and checks every
+file against its pinned hash.
+
+| Suite | Models | Cases | Credit |
+|---|---|---|---|
+| `occt-boolean` | OpenCASCADE's own Boolean tests whose operands are primitives: the operands are written to STEP, and the Boolean is run as a kernel edit | 1,269 | OpenCASCADE (Open Cascade SAS), LGPL-2.1 with the OCCT exception |
+| `nist` | NIST's MBE PMI test parts, geometry only (STEP AP203) | 11 | NIST MBE PMI Validation and Conformance Testing Project |
+| `nist-pmi` | The same parts with PMI, from several CAD systems (AP203, AP242) | 22 | NIST MBE PMI Validation and Conformance Testing Project |
+| `mfcad` | Blocks with machining features (STEP) | 100 | Cao et al., IDETC-CIE 2020; MIT license |
+| `abc`, `abc-0007` | Single-part STEP models from chunks 0006 and 0007 of the ABC dataset | 200, 100 | Koch et al., CVPR 2019; each model's copyright stays with its creator |
+| `deepcad` | Sketch-and-extrude sequences, rebuilt with the kernel's drawing and editing verbs | 200 | Wu, Xiao and Zheng, ICCV 2021 |
+
+Each manifest's `credit` gives the full citation.
+
+## The steps
+
+Each case runs its suite's steps through the two packages' public
+surface, `@commonplace-technologies/kernel` and
+`@commonplace-technologies/kernel-step`, with the postcondition gate on,
+as a program using the packages would. Every edit runs on a fresh copy of
+the model.
+
+| Step | What it does | Passes when |
+|---|---|---|
+| `import` | Read the file with `readStep` (or, for `deepcad`, draw each profile with lines, arcs and circles, erase the inner loops' faces, push the profile to the extrude's depth, and combine the bodies with `unite`, `subtract` or `intersect`) | Every solid passes the validator, and the model's area, volume, volume centroid and closed shells agree with OpenCASCADE's to 1e-6 of each measure |
+| `subtract-box#i` | Subtract a box 0.4 of the solid's extent on each axis, a little off its center, from each of the first three solids | The result passes the validator and holds less volume, or the box missed the material |
+| `push#i.j±` | Push two faces of each of the first three bodies (curved and flat in turn) out and in by 5% of the body's box diagonal | The result adds no validator problem, does not rebuild curved faces as flat facets, and a solid's volume moves the way it was pushed |
+| `boolean` | `occt-boolean` only: the Boolean OpenCASCADE's test runs, with the object first and the tool second | The result passes the validator, and its measures agree with OpenCASCADE's result of the same Boolean to 1e-6 |
+
+A step comes out `ok`, `wrong` (a result that misses, with what it missed),
+`refused` (the edit refused, with its code), `read-failed`, `threw`, or
+`timeout`.
+
+## Running it
+
+```sh
+node scripts/corpus/fetch.mjs nist mfcad    # into ~/.cache/kernel-corpus (CORPUS_CACHE)
+node scripts/corpus/run.mjs nist mfcad      # every suite when none is named
+```
+
+The ABC archives are 7-Zip files of about 1.2 GB each: extracting them
+needs the `7z` tool, or the Python package `py7zr` (name its Python in
+`CORPUS_PYTHON`). `occt-boolean` is made, not fetched: see
+`scripts/corpus/occt-build.py`.
+
+`CORPUS_ONLY=<id>,<id>` runs those cases, `CORPUS_JOBS` sets how many run
+at once, `CORPUS_SHARD=<i>/<n>` runs one share of each suite, and
+`CORPUS_WRITE=1` writes the run's outcomes into the record. Commit the
+record with the change that moved it.

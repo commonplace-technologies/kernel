@@ -87,13 +87,16 @@
     "^src/core/half-edge/Example\\.ts$",
     "^(\\./)?bin\\.js$",
     "^dist-kernel-mcp/",
-    "^(model|claude_desktop_config)\\.json$"
+    "^(model|claude_desktop_config)\\.json$",
+    "^(results|history|corpus-summary|occt-summary)\\.json$",
+    "^summary\\.md$"
   ],
   "missingFileSkip": [
     "^vendor/design-system/fonts/OFL\\.txt$",
     "\\.(stp|step|STEP)$",
     "^package-lock\\.json$",
     "^scripts/public-text-terms\\.json$",
-    "^scripts/check-public-text\\.mjs$"
+    "^scripts/check-public-text\\.mjs$",
+    "^test-models/corpus/[^/]+/(manifest|record)\\.json$"
   ]
 }

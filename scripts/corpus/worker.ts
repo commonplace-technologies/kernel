@@ -1,0 +1,268 @@
+/**
+ * One process of the model corpus run (scripts/corpus/run.mjs). It reads
+ * case ids, one per line, on stdin, and writes one line per case on
+ * stdout: `@@corpus ` and the case's outcome as JSON. The parent holds
+ * each case to a time limit and starts a new process when one is stopped.
+ *
+ * Every case is what a program outside this repository would do with the
+ * two packages: read the model with `readStep`, or build it with the
+ * drawing and editing verbs, then run the suite's steps on it with the
+ * postcondition gate on, each on a fresh copy of the model.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { Matrix4 } from 'three';
+import {
+    HalfEdgeMesh,
+    computeMassProperties,
+    draw,
+    intersect,
+    kernelQuery,
+    kernelTessellation,
+    loadKernel,
+    meshVerbContext,
+    move,
+    offset,
+    setMeshPostconditionGate,
+    subtract,
+    unite,
+    validate,
+} from '@commonplace-technologies/kernel';
+import { readStep } from '@commonplace-technologies/kernel-step';
+import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference } from './measure';
+import { replayDeepcad } from './deepcad';
+
+const suite = process.env.CORPUS_SUITE_NAME!;
+const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;
+const cache = process.env.CORPUS_CACHE_DIR!;
+const entries = new Map<string, Entry>(manifest.entries.map((e) => [e.id, e]));
+
+type Vec = [number, number, number];
+
+/** The models a case runs its steps on: closed solids and open sheets, placed. */
+interface Model {
+    solids: HalfEdgeMesh[];
+    sheets: HalfEdgeMesh[];
+    /** Faces the reader left out. */
+    lost: number;
+}
+
+async function readModel(entry: Entry): Promise<Model | StepOutcome> {
+    if (entry.kind === 'deepcad') {
+        const r = await replayDeepcad(JSON.parse(readFileSync(join(cache, entry.file), 'utf8')), entry.scale ?? 1);
+        if (r.failures.length || r.solids.length === 0) return { status: 'refused', detail: `extrude ${r.built + 1} of ${r.extrudes}: ${r.failures[0] ?? 'nothing built'}` };
+        return { solids: r.solids, sheets: [], lost: 0 };
+    }
+    const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
+    if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
+    const model: Model = { solids: [], sheets: [], lost: read.ledger.filter((l) => l.effect === 'lost').length };
+    for (const body of read.bodies) {
+        const placed = read.placements.filter((p) => p.bodyId === body.id);
+        for (const p of placed.length ? placed : [null]) {
+            const mesh = placed.length > 1 ? body.mesh.clone() : body.mesh;
+            const matrix = p ? new Matrix4().fromArray(p.matrix) : null;
+            if (matrix && !matrix.equals(new Matrix4())) {
+                const moved = await move(meshVerbContext(mesh), { matrix });
+                if (!moved.ok) return { status: 'read-failed', detail: `placing a body: ${moved.error?.code}` };
+            }
+            (body.open ? model.sheets : model.solids).push(mesh);
+        }
+    }
+    return model;
+}
+
+/** The model's box: its vertices and its faces' triangles, which follow the curved faces (a disc's rim bulges past its vertices). */
+function bounds(mesh: HalfEdgeMesh): { min: Vec; max: Vec } {
+    const q = kernelQuery(mesh);
+    const min: Vec = [Infinity, Infinity, Infinity];
+    const max: Vec = [-Infinity, -Infinity, -Infinity];
+    const add = (x: number, y: number, z: number) => {
+        const p = [x, y, z];
+        for (let i = 0; i < 3; i++) { min[i] = Math.min(min[i], p[i]); max[i] = Math.max(max[i], p[i]); }
+    };
+    for (const id of q.vertexIds()) add(...q.position(id)!);
+    const tris = kernelTessellation(mesh).selectedFaceTriangles(new Set(q.faceIds()));
+    if (tris) for (let i = 0; i + 2 < tris.length; i += 3) add(tris[i], tris[i + 1], tris[i + 2]);
+    return { min, max };
+}
+
+const volumeOf = (mesh: HalfEdgeMesh) => computeMassProperties(mesh).volume;
+const problemsOf = (mesh: HalfEdgeMesh, closed: boolean) => new Set(validate(mesh, { expectClosed: closed }).problems.map((p) => p.message.split(':')[0]));
+
+/** The import step: the read model's measures against OpenCASCADE's measures of the same file. */
+function importStep(entry: Entry, model: Model): StepOutcome {
+    const all = [...model.solids, ...model.sheets];
+    if (all.length === 0) return { status: 'read-failed', detail: 'no body read' };
+    const problems = model.solids.flatMap((m) => [...problemsOf(m, true)]);
+    if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0]}`, lost: model.lost };
+    if (!entry.reference) return { status: 'ok', lost: model.lost };
+    const shells = all.flatMap((m) => computeMassProperties(m).shells);
+    const misses = compareReference({ shells }, entry.reference);
+    return misses.length
+        ? { status: 'wrong', detail: misses.join(', '), lost: model.lost }
+        : { status: 'ok', lost: model.lost };
+}
+
+/**
+ * Subtract a box from each solid (the first three): 0.4 of the solid's
+ * extent on each axis, centered a little off the solid's center so it does
+ * not sit on a plane of symmetry. The result must pass the validator and
+ * hold less volume; a box that misses the material (`disjoint`) is not a
+ * failure.
+ */
+async function subtractBoxStep(model: Model, size: number): Promise<Record<string, StepOutcome>> {
+    const out: Record<string, StepOutcome> = {};
+    for (const [i, solid] of model.solids.slice(0, 3).entries()) {
+        const key = `subtract-box#${i}`;
+        const host = solid.clone();
+        const before = volumeOf(host) ?? 0;
+        const { min, max } = bounds(host);
+        const ext = max.map((v, k) => v - min[k]);
+        const c = min.map((v, k) => (v + max[k]) / 2 + 0.0137 * ext[k]);
+        const lo = c.map((v, k) => v - (size / 2) * ext[k]) as Vec;
+        const hi = c.map((v, k) => v + (size / 2) * ext[k]) as Vec;
+        const cutter = new HalfEdgeMesh();
+        const drawn = await draw.cuboid(meshVerbContext(cutter), {
+            base: { shape: 'rectangle', corners: [[lo[0], lo[1], lo[2]], [hi[0], lo[1], lo[2]], [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]]] },
+            height: hi[2] - lo[2],
+        });
+        if (!drawn.ok) { out[key] = { status: 'threw', detail: `cutter: ${drawn.error?.code}` }; continue; }
+        const r = await subtract(meshVerbContext(host), { other: cutter });
+        if (!r.ok) {
+            out[key] = r.error?.code === 'disjoint' ? { status: 'ok', detail: 'the box missed the material' } : { status: 'refused', detail: r.error?.code ?? 'unknown' };
+            continue;
+        }
+        const engine = r.value?.engine, faceted = r.value?.faceted ?? 0;
+        const problems = [...problemsOf(host, true)];
+        const after = volumeOf(host);
+        if (problems.length) out[key] = { status: 'wrong', detail: `validator: ${problems[0]}`, engine, faceted };
+        else if (!(after !== null && after > 0 && after < before)) {
+            // The volume did not go down: right only where the box missed the material (it fell in a gap, or
+            // inside a hole), which the kernel's own intersection of the two says.
+            const missed = after !== null && Math.abs(after - before) <= 1e-6 * Math.abs(before) && !(await intersect(meshVerbContext(solid.clone()), { other: cutter })).ok;
+            out[key] = missed ? { status: 'ok', detail: 'the box missed the material', engine, faceted } : { status: 'wrong', detail: `volume ${after} from ${before}`, engine, faceted };
+        }
+        else out[key] = { status: 'ok', engine, faceted };
+    }
+    return out;
+}
+
+/** Polygons a push must add per curved face it loses before the loss reads as faceting. */
+const FACETS_PER_CURVED_FACE = 8;
+
+function faceCounts(mesh: HalfEdgeMesh): { curved: number; polygons: number } {
+    const q = kernelQuery(mesh);
+    let curved = 0, polygons = 0;
+    for (const id of q.faceIds()) {
+        const f = q.face(id)!;
+        if (!f.flat) curved++;
+        else if (f.edgeIds.every((e) => q.edge(e)?.curve === 'line')) polygons++;
+    }
+    return { curved, polygons };
+}
+
+/**
+ * Push faces of each model (the first three, solids then sheets): two
+ * faces, curved and flat in turn, each out and in by 5% of the model's
+ * box diagonal, each push on a fresh copy. A committed push must add no
+ * validator problem, must not rebuild curved faces as facets, and must
+ * move a solid's volume the way it pushed.
+ */
+async function pushFacesStep(model: Model, faces: number, distance: number): Promise<Record<string, StepOutcome>> {
+    const out: Record<string, StepOutcome> = {};
+    const hosts = [...model.solids.map((m) => [m, true] as const), ...model.sheets.map((m) => [m, false] as const)].slice(0, 3);
+    for (const [i, [mesh, closed]] of hosts.entries()) {
+        const q = kernelQuery(mesh);
+        const ids = q.faceIds();
+        const flat = ids.filter((id) => q.face(id)!.flat), curved = ids.filter((id) => !q.face(id)!.flat);
+        const pick: string[] = [];
+        for (let k = 0; pick.length < faces && (k < flat.length || k < curved.length); k++) {
+            if (k < curved.length) pick.push(curved[k]);
+            if (pick.length < faces && k < flat.length) pick.push(flat[k]);
+        }
+        const { min, max } = bounds(mesh);
+        const d = Math.hypot(...max.map((v, k) => v - min[k])) * distance;
+        for (const [j, faceId] of pick.entries()) {
+            for (const sign of [1, -1]) {
+                const key = `push#${i}.${j}${sign > 0 ? '+' : '-'}`;
+                const host = mesh.clone();
+                const problemsBefore = problemsOf(host, closed);
+                const countsBefore = faceCounts(host);
+                const volBefore = closed ? volumeOf(host) : null;
+                const r = await offset(meshVerbContext(host), { mode: 'push', faceIds: [faceId], distance: sign * d });
+                if (!r.ok) { out[key] = { status: 'refused', detail: r.error?.code ?? 'unknown' }; continue; }
+                const added = [...problemsOf(host, closed)].filter((p) => !problemsBefore.has(p));
+                const countsAfter = faceCounts(host);
+                const lost = countsBefore.curved - countsAfter.curved;
+                const volAfter = closed ? volumeOf(host) : null;
+                if (added.length) out[key] = { status: 'wrong', detail: `validator: ${added[0]}` };
+                else if (lost > 0 && countsAfter.polygons - countsBefore.polygons >= FACETS_PER_CURVED_FACE * lost) out[key] = { status: 'wrong', detail: 'faceted' };
+                else if (volBefore !== null && volAfter !== null && sign * (volAfter - volBefore) < -1e-6 * Math.abs(volBefore)) out[key] = { status: 'wrong', detail: 'volume moved the wrong way' };
+                else out[key] = { status: 'ok' };
+            }
+        }
+    }
+    return out;
+}
+
+const BOOLEANS = { fuse: unite, cut: subtract, tuc: subtract, common: intersect } as const;
+
+/** OpenCASCADE's Boolean of the file's two solids, the object first. */
+async function booleanStep(model: Model, step: Extract<Suite['steps'][number], { op: 'boolean' }>): Promise<StepOutcome> {
+    if (model.solids.length !== 2) return { status: 'read-failed', detail: `${model.solids.length} closed solids read, 2 expected` };
+    const [object, tool] = step.kind === 'tuc' ? [model.solids[1], model.solids[0]] : model.solids;
+    const r = await BOOLEANS[step.kind](meshVerbContext(object), { other: tool });
+    const empty = !r.ok || object.faces.size === 0;
+    if (step.expectEmpty) return empty ? { status: 'ok' } : { status: 'wrong', detail: 'a result where OpenCASCADE has none' };
+    if (!r.ok) return { status: 'refused', detail: r.error?.code ?? 'unknown' };
+    const engine = r.value?.engine, faceted = r.value?.faceted ?? 0;
+    const problems = validate(object, { expectClosed: true }).problems;
+    if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0].message}`, engine, faceted };
+    const misses = step.reference ? compareReference(computeMassProperties(object), step.reference) : [];
+    return misses.length ? { status: 'wrong', detail: misses.join(', '), engine, faceted } : { status: 'ok', engine, faceted };
+}
+
+async function runCase(entry: Entry): Promise<CaseOutcome> {
+    const start = performance.now();
+    const steps: Record<string, StepOutcome> = {};
+    const model = await readModel(entry);
+    if (!('solids' in model)) return { id: entry.id, steps: { read: model }, ms: Math.round(performance.now() - start) };
+    for (const step of entry.steps ?? manifest.steps) {
+        // A step that throws is that step's outcome; the steps after it still run.
+        try {
+            if (step.op === 'boolean') steps.boolean = await booleanStep(model, step);
+            else if (step.op === 'import') steps.import = importStep(entry, model);
+            else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));
+            else if (step.op === 'push-faces') Object.assign(steps, await pushFacesStep(model, step.faces ?? 2, step.distance ?? 0.05));
+        } catch (error) {
+            steps[step.op] = { status: 'threw', detail: String(error instanceof Error ? error.message : error).split('\n')[0] };
+        }
+    }
+    return { id: entry.id, steps, ms: Math.round(performance.now() - start) };
+}
+
+async function main(): Promise<void> {
+    // The kernel's own messages (a refusal's explanation) would bury the run's output; the outcome carries the code.
+    if (!process.env.CORPUS_VERBOSE) for (const k of ['log', 'info', 'warn', 'error', 'debug'] as const) console[k] = () => {};
+    setMeshPostconditionGate(true);
+    await loadKernel();
+    process.stdout.write(`@@corpus ${JSON.stringify({ ready: true, suite })}\n`);
+    for await (const line of createInterface({ input: process.stdin })) {
+        const id = line.trim();
+        if (!id) continue;
+        const entry = entries.get(id);
+        let out: CaseOutcome;
+        if (!entry) out = { id, steps: { read: { status: 'threw', detail: 'not in the manifest' } }, ms: 0 };
+        else {
+            try {
+                out = await runCase(entry);
+            } catch (error) {
+                out = { id, steps: { run: { status: 'threw', detail: String(error instanceof Error ? error.message : error).split('\n')[0] } }, ms: 0 };
+            }
+        }
+        process.stdout.write(`@@corpus ${JSON.stringify(out)}\n`);
+    }
+}
+
+void main();

@@ -1,8 +1,11 @@
 # The kernel's site on GitHub Pages, published from main: the API
 # reference for both packages (`npm run docs:api:kernel`) at the root,
 # checked for private terms and for links outside this repository before
-# it goes up, and the testbed (`npm run build:kernel-testbed`) at
-# /testbed/. A pull request builds and checks both; only main publishes.
+# it goes up, the testbed (`npm run build:kernel-testbed`) at /testbed/,
+# and the model corpus's results page at /corpus/, as the last nightly
+# corpus run on main wrote it (corpus.yml). A pull request builds and
+# checks the first two; only main publishes, and a finished nightly corpus
+# run publishes again so the page is the night's.
 #
 # Pages sends no headers of its own choosing: the testbed page carries its
 # Content Security Policy in a meta tag, but the run worker's policy
@@ -20,9 +23,15 @@ on:
     branches: [main]
   # A maintainer can publish by hand from the Actions tab.
   workflow_dispatch:
+  workflow_run:
+    workflows: ['Model corpus (nightly)']
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
+  # To read the corpus run's results page from its artifacts.
+  actions: read
 
 # On main, one publish at a time: a newer push waits rather than cancels
 # one mid-deploy. A pull request's run is replaced by its next push.
@@ -49,11 +58,22 @@ jobs:
       - run: npm run build:kernel-testbed
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+      - name: Fetch the corpus results page
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The last nightly corpus run on main that finished and wrote its page.
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/corpus.yml/runs?branch=main&status=completed&per_page=10" --jq '.workflow_runs[].id'); do
+            if gh run download "$id" --repo "$GITHUB_REPOSITORY" --name corpus-site --dir corpus-site 2>/dev/null; then break; fi
+          done
+          [ -f corpus-site/index.html ] || echo "No corpus results page yet: /corpus/ is left out."
       - name: Assemble the site
         run: |
           mkdir _site
           cp -R docs/api/kernel-reference/. _site/
           cp -R dist-kernel-testbed _site/testbed
+          if [ -f corpus-site/index.html ]; then cp -R corpus-site _site/corpus && rm -f _site/corpus/summary.md; fi
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:

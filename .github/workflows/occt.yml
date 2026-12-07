@@ -1,7 +1,8 @@
-# The OpenCASCADE Boolean check (test-models/occt-boolean/README.md):
+# The OpenCASCADE Boolean check, the corpus's occt-boolean suite
+# (test-models/corpus/README.md), on every pull request:
 # 1,269 of OpenCASCADE's own Boolean tests run as kernel edits and
 # compared with OpenCASCADE's results, against the outcomes recorded in
-# test-models/occt-boolean/record.json. A case that passed and no longer
+# test-models/corpus/occt-boolean/record.json. A case that passed and no longer
 # does turns the run red; the job summary lists what regressed and what
 # improved.
 #
@@ -46,8 +47,8 @@ jobs:
         id: operands
         uses: actions/cache@v4
         with:
-          path: ~/.cache/kernel-occt
-          key: occt-operands-${{ hashFiles('test-models/occt-boolean/manifest.json', 'scripts/occt/build.py') }}
+          path: ~/.cache/kernel-corpus/occt-boolean
+          key: corpus-models-occt-boolean-${{ hashFiles('test-models/corpus/occt-boolean/manifest.json', 'scripts/corpus/occt-build.py') }}
 
       - if: steps.operands.outputs.cache-hit != 'true'
         uses: actions/setup-python@v5
@@ -56,24 +57,13 @@ jobs:
 
       - name: Make the operands with OpenCASCADE
         if: steps.operands.outputs.cache-hit != 'true'
-        run: |
-          python -m venv "$RUNNER_TEMP/ocp"
-          "$RUNNER_TEMP/ocp/bin/pip" install --quiet "$(node -p "require('./test-models/occt-boolean/manifest.json').ocp")"
-          commit=$(node -p "require('./test-models/occt-boolean/manifest.json').occtCommit")
-          # Only tests/boolean, at the manifest's commit.
-          src="$RUNNER_TEMP/occt"
-          git init -q "$src"
-          git -C "$src" remote add origin https://github.com/Open-Cascade-SAS/OCCT
-          git -C "$src" sparse-checkout set tests/boolean
-          git -C "$src" fetch -q --depth 1 --filter=blob:none origin "$commit"
-          git -C "$src" checkout -q FETCH_HEAD
-          "$RUNNER_TEMP/ocp/bin/python" -I scripts/occt/build.py "$src" --cache-only
+        run: scripts/corpus/occt-operands.sh
 
       - name: Run the check
         env:
-          OCCT_JOBS: 4
-          OCCT_SUMMARY: ${{ runner.temp }}/occt-summary.json
-        run: npm run occt
+          CORPUS_JOBS: 4
+          CORPUS_SUMMARY: ${{ runner.temp }}/occt-summary.json
+        run: node scripts/corpus/run.mjs occt-boolean
 
       - name: Upload every case's outcome
         if: always()
