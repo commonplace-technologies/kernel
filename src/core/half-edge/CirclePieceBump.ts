@@ -42,6 +42,7 @@ import { newEntityId } from './EntityId';
 import { writeRingFromThreading } from './VertexRing';
 import { linkNext, linkTwins, setHalfEdgeFace, setOutgoing } from './LinkSplice';
 import { ringPieceWalksForward } from './BumpWallCut';
+import { GRAPH_CONDITION_COS, graphConditionTurnDegrees } from './StraightDrill';
 import { renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { WALL_PROBE_NUDGE_REL } from '../math/tolerances/halfEdge';
@@ -185,6 +186,51 @@ function measure(p: CirclePiece): { focal: FocalLimit | null; probe: { origin: V
 }
 
 /**
+ * What a straight drill through the piece `p` reads off its wall: the
+ * front at a point well inside it (the drill runs along its reverse), that
+ * point, the outline's `(u, v)` samples and the outline and an inside grid
+ * on the wall (the cutter starts above all of them). `null` when the piece
+ * cannot be measured.
+ * @internal
+ */
+export function pieceDrillFrame(p: CirclePiece): {
+    front: Vector3; origin: Vector3; uvs: Array<[number, number]>; samples: Vector3[];
+    normalAt: (u: number, v: number) => Vector3;
+} | null {
+    const uvs = ringOf(p);
+    const inside = insidePoint(uvs);
+    const hs = impl().hostSurface(p.host);
+    if (!inside || !hs) return null;
+    const front = hs.frontNormal(inside[0], inside[1]);
+    if (front.lengthSq() === 0) return null;
+    const samples = uvs.map(([u, v]) => hs.surfaceAt(u, v));
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const [u, v] of uvs) {
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+        v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    for (let i = 1; i < INSIDE_GRID; i++) {
+        for (let j = 1; j < INSIDE_GRID; j++) {
+            const u = u0 + ((u1 - u0) * i) / INSIDE_GRID, v = v0 + ((v1 - v0) * j) / INSIDE_GRID;
+            if (insideRing(uvs, u, v)) samples.push(hs.surfaceAt(u, v));
+        }
+    }
+    return { front, origin: hs.surfaceAt(inside[0], inside[1]), uvs, samples, normalAt: (u, v) => hs.frontNormal(u, v) };
+}
+
+/** The least `N(sample)·front` over the outline of `p` (the drill's graph condition), `null` when it cannot be read. */
+function pieceGraphWorst(p: CirclePiece): number | null {
+    const frame = pieceDrillFrame(p);
+    if (!frame) return null;
+    let worst = 1;
+    for (const [u, v] of frame.uvs) {
+        const n = frame.normalAt(u, v);
+        if (n.lengthSq() > 0) worst = Math.min(worst, n.dot(frame.front));
+    }
+    return worst;
+}
+
+/**
  * The offset of the base below a piece that is the top of a raised or
  * recessed piece (every edge the lifted rail B of a wall), `null` for a
  * piece lying on its wall; `'beside'` when an edge is the foot of a raised
@@ -212,7 +258,8 @@ const reject = (code: Extract<DiscOffsetPlan, { kind: 'reject' }>['code'], reaso
 
 /**
  * Classify an Offset of the piece `face` (the {@link DiscOffsetPlan} of a
- * disc, without `through-cut`). `null` when `face` is not a piece.
+ * disc; `through-cut` only for a piece lying on its wall). `null` when
+ * `face` is not a piece.
  * @internal
  */
 export function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscOffsetPlan | null {
@@ -234,6 +281,19 @@ export function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number
     }
     const { focal, probe } = measure(p);
     if (!probe) return reject('bump-unsupported', 'This piece of a circle could not be measured on its wall.');
+    // An inward push of a piece on its wall that reaches the far side (or
+    // the focal distance, with a far side behind it) drills through.
+    if (kind === 'bump' && distance < 0 && p.offset === 0 && base === null) {
+        const depth = wallDepthFrom(mesh, probe, face, p.meshHost.id, -1);
+        const threshold = Math.min(depth, focal ? focal.toBack : Infinity);
+        if (Number.isFinite(depth) && Math.abs(distance) >= threshold * (1 - WALL_DEPTH_REL_TOL)) {
+            const worst = pieceGraphWorst(p);
+            if (worst !== null && worst < GRAPH_CONDITION_COS) {
+                return reject('decal-too-wide-for-straight-cut', `That piece of a circle wraps too far round the wall to drill straight through (the wall turns ${graphConditionTurnDegrees(worst).toFixed(0)}° across it; at most 80°).`);
+            }
+            return { kind: 'through-cut', depth: threshold };
+        }
+    }
     try {
         assertBelowFocal(p.host, focal, o1);
     } catch (err) {
@@ -243,9 +303,8 @@ export function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number
     if (kind === 'bump') {
         const depth = wallDepthFrom(mesh, probe, face, p.meshHost.id, distance > 0 ? 1 : -1);
         if (Number.isFinite(depth) && Math.abs(distance) >= depth * (1 - WALL_DEPTH_REL_TOL)) {
-            return distance > 0
-                ? reject('reaches-far-wall', 'That push runs into another face. Try a smaller distance.')
-                : reject('bump-unsupported', 'A piece of a circle cannot be cut through the wall yet. Try a smaller distance.');
+            if (distance > 0) return reject('reaches-far-wall', 'That push runs into another face. Try a smaller distance.');
+            return reject('bump-unsupported', 'A raised or recessed piece of a circle cannot be cut through the wall yet. Try a smaller distance.');
         }
     }
     return { kind };
