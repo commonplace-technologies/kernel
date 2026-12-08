@@ -44,7 +44,8 @@
  * @internal
  */
 import { setEdgeCurve, faceMeetsAnotherUse } from './RadialRingCore';
-import { writeRingFromThreading } from './VertexRing';
+import { ringNext, writeRingFromThreading } from './VertexRing';
+import { straightenPillarSpikes } from './PillarSpike';
 import { Ray, Vector3 } from 'three';
 import { newEntityId } from './EntityId';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -94,7 +95,6 @@ import {
 import { followRuledIntersectionNode, ruledIntersectionChart } from '../math/RuledIntersectionChart';
 import { flatPlane, planTrimmedRailSweep, type Plane } from './TrimmedRailSweepPlan';
 import { capLoopsStayInNeighbor } from './TrimmedRailNeighborLoops';
-import { ringNext } from './VertexRing';
 import { newFace } from './KernelJournal';
 import { sliceRowEdge } from './RowEdge';
 import { journalFaceMemo } from './JournalFaceMemo';
@@ -1181,8 +1181,7 @@ function offsetCap(
     }
     const hosted = hostedFeatures(mesh, face);
     if (!hosted) return refuse('boundary-unsupported');
-    const placed = place(mesh, face);
-    const { rails, scale, loops, uv } = placed;
+    const { rails, scale, loops, uv } = place(mesh, face);
     const tol = TOLERANCES.railSurfaceIncidenceRel * scale;
     const cap = mesh.halfEdges.size + 8;
 
@@ -1660,6 +1659,7 @@ function offsetCap(
         mesh.fromJSON(before);
         refuse('boundary-would-change');
     }
+    if (opts.check !== false) straightenPillarSpikes(mesh, [...pillar.values()].flatMap((p) => [p.up, p.down]), tol); // a flat outline run out along a pillar and back (PillarSpike.ts)
     for (const v of rigVertex.values()) mesh.spatialIndex.update({ id: v.vertex.id, position: v.vertex.position, type: 'vertex' });
     if (out) out.topFace = face;
     const order: Vertex[] = [];
