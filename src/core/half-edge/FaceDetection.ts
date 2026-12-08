@@ -289,13 +289,13 @@ class OutlinePlane {
 }
 
 /**
- * Does a candidate loop's boundary, its arcs sampled along their curves,
- * lie in one plane? (Corners in a plane with arcs bowing out of it bound a
- * curved face: a rail pair's wall.)
+ * Does a candidate loop's boundary, its arcs and free splines sampled, lie in one plane? (Corners
+ * in a plane with curves bowing out of it bound a curved face: a rail pair's wall. A trim is its host's.)
  */
 function boundaryIsFlat(path: readonly HalfEdge[]): boolean {
     const dense = arcDensifiedLoop(path);
-    return !dense || OutlinePlane.of(dense, newellOfPoints(dense).normalize()) !== null;
+    return (!dense || OutlinePlane.of(dense, newellOfPoints(dense).normalize()) !== null)
+        && !freeCurvesLeavePlane(path, ['ellipse', 'bezier-cubic', 'rational-bezier-cubic', 'bezier-general', 'rational-bezier-general']);
 }
 
 /**
@@ -306,8 +306,8 @@ function boundaryIsFlat(path: readonly HalfEdge[]): boolean {
  * read as flat and left to the plane's arrangement, which cannot fill a
  * loop whose edges leave the plane (2026-11-30).
  */
-function freeCurvesLeavePlane(path: readonly HalfEdge[]): boolean {
-    const curves = path.filter((e) => e.curve.type !== 'line' && e.curve.type !== 'arc' && e.twin);
+function freeCurvesLeavePlane(path: readonly HalfEdge[], kinds?: readonly string[] /* only these count */): boolean {
+    const curves = path.filter((e) => e.curve.type !== 'line' && e.curve.type !== 'arc' && e.twin && (!kinds || kinds.includes(e.curve.type)));
     if (curves.length === 0) return false;
     const corners = arcDensifiedLoop(path) ?? path.map((e) => e.vertex.position);
     const plane = OutlinePlane.of(corners, newellOfPoints(corners).normalize());
