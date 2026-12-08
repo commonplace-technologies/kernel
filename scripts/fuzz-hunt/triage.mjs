@@ -16,12 +16,19 @@
 // `needs-thread`, which the fix handoff reads), a bucket already open gets
 // its counts updated, and a bucket whose issue was closed as completed
 // reopens it (labeled `recurred`). An issue closed as not planned stays
-// closed. Each run also adds one JSON line to the `fuzz-hunt-log` issue
-// (runRecord), which the tail metric reads. At most --max-new issues (default 15) open in one run; the rest
+// closed. An open issue whose guard is on the default branch as a passing
+// `it` (its fix merged) and whose bucket this run did not hit is closed as
+// completed. An issue rekeyed when the key changed carries
+// `<!-- fuzz-hunt-alias: <old id> -->` and answers to both ids. Each run
+// also adds one JSON line to the `fuzz-hunt-log` issue (runRecord), which
+// the tail metric reads. At most --max-new issues (default 15) open in one run; the rest
 // wait in summary.md for the next.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const GUARDS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/core/tests/fuzz/hunt/guards');
 
 const SEVERITY_ORDER = ['wrong-result', 'invalid', 'crash', 'refusal'];
 const MARKER = (id) => `<!-- fuzz-hunt-bucket: ${id} -->`;
@@ -225,8 +232,8 @@ function existingIssues(repo) {
     for (let page = 1; ; page++) {
         const items = ghJSON(`repos/${repo}/issues?labels=fuzz-hunt&state=all&per_page=100&page=${page}`);
         for (const it of items) {
-            const m = /<!-- fuzz-hunt-bucket: ([\w-]+) -->/.exec(it.body ?? '');
-            if (m && !it.pull_request) byId.set(m[1], it);
+            if (it.pull_request) continue;
+            for (const id of issueBucketIds(it)) byId.set(id, it);
         }
         if (items.length < 100) break;
     }
@@ -277,7 +284,7 @@ function syncIssues(buckets, { runUrl, maxNew }) {
     ensureLabel(repo, 'recurred', 'B60205', 'A fixed fuzz hunt bucket that came back');
     for (const s of SEVERITY_ORDER) ensureLabel(repo, `hunt:${s}`, 'C5DEF5', `Fuzz hunt severity: ${s}`);
     const issues = existingIssues(repo);
-    const result = { opened: [], updated: [], reopened: [], waiting: [] };
+    const result = { opened: [], updated: [], reopened: [], waiting: [], closed: [] };
     for (const b of buckets) {
         const issue = issues.get(b.id);
         if (!issue) {
@@ -310,7 +317,37 @@ function syncIssues(buckets, { runUrl, maxNew }) {
         }
         ghJSON(`repos/${repo}/issues/${issue.number}`, 'PATCH', patch);
     }
+    closeFixed(repo, issues, buckets, runUrl, result);
     return result;
+}
+
+/** The bucket ids an issue answers to: its own, and any it was rekeyed from. */
+function issueBucketIds(issue) {
+    return [...(issue.body ?? '').matchAll(/<!-- fuzz-hunt-(?:bucket|alias): ([\w-]+) -->/g)].map((m) => m[1]);
+}
+
+/**
+ * Closes, as completed, an open bucket issue whose guard is committed on
+ * the default branch as a plain `it` (the fix flipped it) and which this
+ * run did not hit. Closing is the hunt's own bookkeeping, on what a merged
+ * PR proved; if the bucket comes back, the next run reopens the issue.
+ */
+function closeFixed(repo, issues, buckets, runUrl, result) {
+    const hit = new Set(buckets.map((b) => b.id));
+    const seen = new Set();
+    for (const issue of issues.values()) {
+        if (issue.state !== 'open' || seen.has(issue.number)) continue;
+        seen.add(issue.number);
+        const ids = issueBucketIds(issue);
+        if (ids.some((id) => hit.has(id))) continue;
+        const guard = ids.map((id) => join(GUARDS_DIR, `hunt-${id}.test.ts`)).find((f) => existsSync(f));
+        if (!guard || /\bit\.fails\(/.test(readFileSync(guard, 'utf-8'))) continue;
+        ghJSON(`repos/${repo}/issues/${issue.number}/comments`, 'POST', {
+            body: `Closed by the fuzz hunt: the guard \`${guard.slice(guard.indexOf('src/'))}\` is on the default branch as a passing \`it\`, and ${runUrl || 'this run'} did not hit the bucket. The hunt reopens this issue if the bucket comes back.`,
+        });
+        ghJSON(`repos/${repo}/issues/${issue.number}`, 'PATCH', { state: 'closed', state_reason: 'completed' });
+        result.closed.push({ url: issue.html_url, number: issue.number });
+    }
 }
 
 export function summary(shards, buckets, sync) {
@@ -336,7 +373,7 @@ export function summary(shards, buckets, sync) {
         for (const b of buckets) lines.push(`| \`${b.id}\` | ${b.severity} | ${b.count} | ${bucketTitle(b).replace(/^Fuzz hunt: /, '').replace(/[\\|]/g, (ch) => `\\${ch}`)} | ${b.issue ?? ''} |`);
     }
     if (sync) {
-        lines.push('', `Issues: ${sync.opened.length} opened, ${sync.updated.length} updated, ${sync.reopened.length} reopened, ${sync.waiting.length} waiting for the next run (cap).`);
+        lines.push('', `Issues: ${sync.opened.length} opened, ${sync.updated.length} updated, ${sync.reopened.length} reopened, ${sync.closed.length} closed as fixed, ${sync.waiting.length} waiting for the next run (cap).`);
     }
     return lines.join('\n') + '\n';
 }
