@@ -39,6 +39,10 @@ It is two packages, and a server that lets an AI agent use them:
 - [Testbed](https://commonplace-technologies.github.io/kernel/testbed/):
   try it in your browser. The testbed runs a script against both packages
   and draws the result, with flat patterns beside the model.
+  The guides, reference and testbed count visits with Cloudflare Web
+  Analytics, which sets no cookies, stores nothing in your browser and
+  does not follow you between visits or other sites. It sees the page you
+  opened, the site that linked you there, and your browser and country.
 - [`src/kernel/README.md`](src/kernel/README.md): what the kernel is and is
   not, and a first edit.
 - [`examples/kernel/`](examples/kernel/README.md): runnable scripts and a
