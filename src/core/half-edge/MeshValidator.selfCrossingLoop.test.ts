@@ -18,6 +18,7 @@ import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import { selfCrossingOuterLoops } from './SelfCrossingLoop';
 import { validateMesh } from './MeshValidator';
 import { applySolidEdgeFillet, planSolidEdgeFilletFor } from './SolidEdgeFillet';
+import { consistentArcs, reconcileArcs } from '../commands/CurveReconciler';
 
 const FIXTURE = join(__dirname, '..', '..', '..', 'test-models', 'kernel', 'verb-fuzz-tab-wall.json');
 
@@ -127,5 +128,30 @@ describe('validateMesh rule 8g: a single-loop face does not cross itself', () =>
         expect(selfCrossingOuterLoops(mesh)).toEqual([]);
         const errors = selfCrossingOuterLoops(mesh, { flatRuled: true });
         expect(errors.some((e) => e.includes('at (0.000, 0.500, 0.083)'))).toBe(true);
+    });
+
+    // Fuzz hunt (makeFaceEdge bucket 1a44a26740, second route): a 4 x 2 box's
+    // upright edge at (4, 2) rounded with radius 0.4, then the arc's end at
+    // (4, 1.6) on the floor dragged to (0, 0.1). The re-fit keeps the arc's
+    // angle on its new chord, and the arc swings below y = 0, through the
+    // floor's straight side. Rule 8g used to test straight edges only.
+    it('reports a re-fit arc that swings through a straight side of its face', () => {
+        const mesh = new HalfEdgeMesh();
+        addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(4, 2, 1) });
+        const at = (p: Vector3, x: number, y: number, z: number): boolean => p.distanceTo(new Vector3(x, y, z)) < 1e-9;
+        const edge = [...mesh.halfEdges.values()].find((h) =>
+            at(h.twin!.vertex.position, 4, 2, 0) && at(h.vertex.position, 4, 2, 1))!;
+        const plan = planSolidEdgeFilletFor(mesh, edge, 0.4);
+        if (!plan.ok) throw new Error('fillet refused');
+        applySolidEdgeFillet(mesh, plan);
+        expect(selfCrossingOuterLoops(mesh)).toEqual([]);
+        const arcs = consistentArcs(mesh);
+        const v = [...mesh.vertices.values()].find((w) => at(w.position, 4, 1.6, 0))!;
+        v.position.set(0, 0.1, 0);
+        reconcileArcs(mesh, arcs, { notify: false });
+        const floor = [...mesh.halfEdges.values()].find((h) => h.vertex === v && h.curve.type === 'arc' && h.face?.surface.kind === 'planar');
+        expect(floor).toBeDefined();
+        const errors = selfCrossingOuterLoops(mesh);
+        expect(errors.some((e) => e.startsWith(`Face ${floor!.face!.id}:`) && / at \([\d.]+, -?0\.000, 0\.000\)/.test(e))).toBe(true);
     });
 });
