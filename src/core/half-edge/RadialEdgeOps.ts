@@ -48,7 +48,7 @@ import { pointOnArc } from '../math/ArcMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
-import { edgeFrame, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
+import { ccw, edgeFrame, firstCrossingAlongEdge, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
 import { joinLineCopies } from './SlitCopies';
 import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import { tessellateHalfEdge } from './EdgeTessellation';
@@ -68,7 +68,7 @@ import { linkNext } from './LinkSplice';
  * @internal
  */
 export class EdgeUseRejection extends Error {
-    readonly reason: 'not-coincident' | 'curve-differs' | 'no-face' | 'tied-angle' | 'no-angle' | 'overlapping-use' | 'same-edge';
+    readonly reason: 'not-coincident' | 'curve-differs' | 'no-face' | 'tied-angle' | 'no-angle' | 'overlapping-use' | 'same-edge' | 'crosses-face';
 
     constructor(reason: EdgeUseRejection['reason'], detail: string) {
         super(`addEdgeUse: ${detail}`);
@@ -157,14 +157,6 @@ function cycleOf(h: HalfEdge, bound: number): HalfEdge[] {
         if (x === h) break;
     }
     return out;
-}
-
-/** Counter-clockwise angle from `a` to `b` about `n`, in `[0, 2π)`. */
-function ccw(a: Vector3, b: Vector3, n: Vector3): number {
-    const x = a.dot(b);
-    const y = n.dot(a.clone().cross(b));
-    const t = Math.atan2(y, x);
-    return t < 0 ? t + 2 * Math.PI : t;
 }
 
 /**
@@ -532,7 +524,8 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex): void {
  * Throws {@link EdgeUseRejection}, changing nothing, when the ends or the
  * curves do not coincide, when `use` has no face, when it is already a
  * use of the edge, or when a face of `use` leaves the edge at the same
- * angle as one already on it (an overlap, ADR-108 D3), or when a use with
+ * angle as one already on it (an overlap, ADR-108 D3) or passes through
+ * one along the edge (`crossesAlongEdge`), or when a use with
  * two faces would not have them radially next to each other and no new
  * pairing of the faces can carry the ring ({@link pairUsesAgain}).
  * Where one can, the faces pair again (D3; decisions 2026-10-20 for
@@ -610,6 +603,9 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
     if (members.length >= 3 && radialSense(mesh, members) === 0) {
         throw new EdgeUseRejection('tied-angle', 'the faces on the edge would not be in angular order');
     }
+    // That order, read at the midpoint, holds along the edge only if no new face passes through one there.
+    const crossing = firstCrossingAlongEdge(mesh, target, added, ring);
+    if (crossing) throw new EdgeUseRejection('crosses-face', `the face of ${crossing[0].id} passes through that of ${crossing[1].id} along the edge`);
     // Each use with two faces must keep them radially next to each other
     // (rule 29). Where a new face lands between the two faces of a use,
     // or the new use's own two faces would lie apart, the faces on the
