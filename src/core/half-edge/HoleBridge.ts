@@ -454,6 +454,13 @@ export function planHoleBridge(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Hole
         const candidates = loops.filter((l) => l.edges.some((h) => h.vertex === v1) && l.edges.some((h) => h.vertex === v2));
         if (candidates.length === 0) continue;
         if (!segmentLeavesFlatFace(mesh, face, v1, v2)) continue;
+        // Outside the face at its middle is not enough: a line that leaves
+        // the opening through one of the face's loops runs on inside the
+        // face, and cutting the loop at its ends would hang the rest of the
+        // face off it (an outline crossing the hole it made). It is no line
+        // across an opening; `makeFaceEdge` refuses it as a line crossing
+        // the face's edge.
+        if (segmentCrossesFlatFaceLoop(mesh, face, v1, v2)) continue;
         const plane = flatPlane(mesh, face)!;
         const [left, right] = sideProbes(v1.position, v2.position, plane.normal);
         for (const { index, edges } of candidates) {
