@@ -364,9 +364,13 @@ export const moveVertexOp: FuzzOp<{ vertexIdx: number; pos: [number, number, num
         // such a wall as `planar` (a fillet's end face) is then judged by it.
         const crossingBefore = selfCrossingOuterLoops(mesh, { flatRuled: true }).length;
         const from = v.position.clone();
+        // The re-fit below can swing an arc through a straight side of its
+        // face, which the app's validation (after its reconcile) refuses too.
+        const before = arcs.size > 0 ? mesh.toJSON() : null;
         v.position.copy(target);
         if (selfCrossingOuterLoops(mesh, { flatRuled: true }).length > crossingBefore) { v.position.copy(from); return; }
         reconcileArcs(mesh, arcs, { notify: false });
+        if (before && selfCrossingOuterLoops(mesh, { flatRuled: true }).length > crossingBefore) mesh.fromJSON(before);
     },
 };
 

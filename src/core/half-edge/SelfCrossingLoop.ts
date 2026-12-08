@@ -11,6 +11,11 @@
  * triangulation of such a loop is a surface: the composer's soup of that
  * solid enclosed 6.84 where its corner fan read 4.03.
  *
+ * An arc or ellipse is tested against the straight edges as the conic it
+ * is (rule 8e's `conicCrossing`), so a re-fit arc that swings through a
+ * straight side of its own face is reported; two curved edges, or a
+ * curved edge of another kind, are not tested.
+ *
  * `planar` faces only by default: a `ruled` face may cross itself, flat
  * or not (a loft whose corners are paired half a turn round is kept and
  * says so). A caller that wants a flat `ruled` face held to the rule too
@@ -26,7 +31,11 @@
  * thinner than the band has every pair of sides along each other).
  */
 import type { Vector3 } from 'three';
-import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { SurfaceTrimUnresolved } from './EdgeCurve';
+import { tessellateHalfEdge } from './EdgeTessellation';
+import { deviationOf } from './RenderDeviation';
+import { conicCrossing } from './ConicLoopContainment';
 import { getSegmentIntersection } from '../math/MathUtils';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
@@ -52,6 +61,33 @@ function alongLine(p: Vector3, q: Vector3, a: Vector3, b: Vector3, band: number)
         return Math.hypot(wy * dz - wz * dy, wz * dx - wx * dz, wx * dy - wy * dx) / len;
     };
     return off(p) <= band && off(q) <= band;
+}
+
+/** A conic edge as the polyline it is drawn with, or `null` when it cannot be read. */
+function densified(mesh: HalfEdgeMesh, e: HalfEdge): Vector3[] | null {
+    try {
+        const pts = tessellateHalfEdge(e, deviationOf(e), mesh);
+        return pts.length >= 2 ? pts : null;
+    } catch (err) {
+        if (err instanceof SurfaceTrimUnresolved) return null;
+        throw err;
+    }
+}
+
+/**
+ * Where a straight edge crosses a conic one, read off the conic: its chords
+ * find the candidates, `conicCrossing` says whether the conic itself is
+ * crossed. `null` when it is not, or when the conic reading does not apply.
+ */
+function conicMeetsLine(eA: HalfEdge, pa: readonly Vector3[], eB: HalfEdge, pb: readonly Vector3[]): Vector3 | null {
+    let near = false;
+    for (let x = 0; x + 1 < pa.length && !near; x++) {
+        for (let y = 0; y + 1 < pb.length && !near; y++) {
+            near = getSegmentIntersection(pa[x], pa[x + 1], pb[y], pb[y + 1]) !== null;
+        }
+    }
+    if (!near) return null;
+    return conicCrossing(eA, pa, eB, pb) ?? null;
 }
 
 /**
@@ -81,15 +117,29 @@ export function selfCrossingOuterLoops(mesh: HalfEdgeMesh, options: { flatRuled?
             lo[i][0] > hi[j][0] || lo[j][0] > hi[i][0] ||
             lo[i][1] > hi[j][1] || lo[j][1] > hi[i][1] ||
             lo[i][2] > hi[j][2] || lo[j][2] > hi[i][2];
+        const conic = loop.map((e, i) => !straight[i] && (e.curve.type === 'arc' || e.curve.type === 'ellipse'));
+        // A conic edge's dense polyline and its box (its chord's box need not hold it).
+        const dense = loop.map((e, i) => (conic[i] ? densified(mesh, e) : null));
+        for (let i = 0; i < loop.length; i++) {
+            const d = dense[i];
+            if (!d) continue;
+            for (const q of d) {
+                lo[i][0] = Math.min(lo[i][0], q.x - pad); lo[i][1] = Math.min(lo[i][1], q.y - pad); lo[i][2] = Math.min(lo[i][2], q.z - pad);
+                hi[i][0] = Math.max(hi[i][0], q.x + pad); hi[i][1] = Math.max(hi[i][1], q.y + pad); hi[i][2] = Math.max(hi[i][2], q.z + pad);
+            }
+        }
         search: for (let i = 0; i < loop.length; i++) {
-            if (!straight[i]) continue;
+            if (!straight[i] && !dense[i]) continue;
             const a0 = loop[i].twin!.vertex, a1 = loop[i].vertex;
             for (let j = i + 1; j < loop.length; j++) {
-                if (!straight[j]) continue;
+                if (!straight[j] && !dense[j]) continue;
+                if (!straight[i] && !straight[j]) continue; // two curved edges: not tested
                 const b0 = loop[j].twin!.vertex, b1 = loop[j].vertex;
                 if (a0 === b0 || a0 === b1 || a1 === b0 || a1 === b1) continue;
                 if (apart(i, j)) continue;
-                const at = getSegmentIntersection(a0.position, a1.position, b0.position, b1.position);
+                const at = straight[i] && straight[j]
+                    ? getSegmentIntersection(a0.position, a1.position, b0.position, b1.position)
+                    : conicMeetsLine(loop[i], dense[i] ?? [a0.position, a1.position], loop[j], dense[j] ?? [b0.position, b1.position]);
                 if (!at) continue;
                 // Through the inside of both edges: a corner on a corner, or a
                 // sliver thinner than the band, is a degenerate face (rule 34).
@@ -97,8 +147,8 @@ export function selfCrossingOuterLoops(mesh: HalfEdgeMesh, options: { flatRuled?
                 // Edges lying along each other (a spike folded back on
                 // itself, a sliver thinner than the band): a near-parallel
                 // pair can still yield a point, so test it directly.
-                if (alongLine(b0.position, b1.position, a0.position, a1.position, pad)
-                    || alongLine(a0.position, a1.position, b0.position, b1.position, pad)) continue;
+                if (straight[i] && straight[j] && (alongLine(b0.position, b1.position, a0.position, a1.position, pad)
+                    || alongLine(a0.position, a1.position, b0.position, b1.position, pad))) continue;
                 errors.push(
                     `Face ${faceId}: outer edge ${loop[i].id} crosses outer edge ${loop[j].id} ` +
                     `at (${at.x.toFixed(3)}, ${at.y.toFixed(3)}, ${at.z.toFixed(3)})`,
