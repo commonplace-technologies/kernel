@@ -35,3 +35,19 @@ const CASE: unknown = {
 it("hunt bucket d288001ffe: push measure: kernel volume <n> but the surface encloses <n>", async () => {
     await expectCleanReplay("verbs/revolve-push", "d288001ffe", CASE);
 }, 120_000);
+
+// The same bucket, a second cause (a local soak of the same target): a
+// cap pushed down beside a torus's end carried a flat face's sliding edge
+// across one of its arcs, a figure-eight the straight-edge rule passes.
+const BESIDE_TORUS: unknown = {
+    "steps": [
+        { "op": "revolve", "inner": 1, "width": 6, "height": 6, "degrees": 270, "circle": true, "root": true, "at": [2, 3] },
+        { "op": "box", "root": true, "at": [1, 3, 0], "size": [5, 4, 2], "turn": 1, "jitter": 3 },
+        { "op": "push", "face": 215, "steps": 3, "reach": 1, "near": true },
+        { "op": "push", "face": 141, "steps": -5, "reach": 0, "near": true }
+    ]
+};
+
+it("hunt bucket d288001ffe: a flat face beside a pushed cap does not cross itself", async () => {
+    await expectCleanReplay("verbs/revolve-push", "d288001ffe", BESIDE_TORUS);
+}, 120_000);

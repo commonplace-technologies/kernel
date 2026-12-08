@@ -94,7 +94,7 @@ import {
 } from '../math/RuledRuledIntersection';
 import { followRuledIntersectionNode, ruledIntersectionChart } from '../math/RuledIntersectionChart';
 import { flatPlane, planTrimmedRailSweep, type Plane } from './TrimmedRailSweepPlan';
-import { capLoopsStayInNeighbor } from './TrimmedRailNeighborLoops';
+import { capLoopsStayInNeighbor, outerLoopStaysSimple } from './TrimmedRailNeighborLoops';
 import { newFace } from './KernelJournal';
 import { sliceRowEdge } from './RowEdge';
 import { journalFaceMemo } from './JournalFaceMemo';
@@ -1687,7 +1687,7 @@ function rigIsSound(mesh: HalfEdgeMesh, cap: Face): boolean {
     for (const nb of rig.neighbors) {
         if (!mesh.faces.has(nb.face.id)) continue;
         const now = flatPlane(mesh, nb.face);
-        if (!now || now.normal.dot(nb.normal) < 0.5 || !capLoopsStayInNeighbor(mesh, cap, nb.face, now.normal)) return false;
+        if (!now || now.normal.dot(nb.normal) < 0.5 || !capLoopsStayInNeighbor(mesh, cap, nb.face, now.normal) || !outerLoopStaysSimple(mesh, nb.face, now.normal)) return false;
     }
     return true;
 }
