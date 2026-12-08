@@ -10,6 +10,11 @@ corrections to the guides are all welcome.
   expected and what happened. A refusal with a clear reason is the
   kernel's intended answer to input it cannot handle, so say why you
   expected it to succeed.
+- **Test models.** A model from a real project, or a paper-surface design
+  the kernel should be able to make, is one of the most useful things you
+  can send. Use the "Share a test model" issue form; it asks for the
+  model, what the kernel should do with it, and permission to keep it as a
+  test.
 - **Security problems.** Do not open a public issue. Follow
   [`SECURITY.md`](SECURITY.md).
 - **Changes to the public API** (anything `src/kernel/` exports): open an
