@@ -69,7 +69,12 @@ export function messageStem(message: string): string {
     const head = subject ? subject[0] : '';
     const rest = n.slice(head.length);
     const cut = rest.search(/\s\(|:\s/);
-    return (head + (cut > 0 ? rest.slice(0, cut) : rest)).slice(0, 80);
+    if (cut <= 0) return (head + rest).slice(0, 80);
+    // A short tail of plain words after the colon is a verdict, not instance
+    // data ("not paper: ruled none" vs "not paper: ruled measured" are two
+    // causes), so it stays; a tail with numbers, ids or names is detail.
+    const tail = /^:\s([a-z][a-z -]{0,29})$/i.exec(rest.slice(cut));
+    return (head + rest.slice(0, cut) + (tail ? `: ${tail[1]}` : '')).slice(0, 80);
 }
 
 /**

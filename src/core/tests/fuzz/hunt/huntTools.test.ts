@@ -20,6 +20,14 @@ describe('fuzz hunt buckets', () => {
         expect(messageStem(a.errors[0])).toBe('Face <id>: ruled surface railA <id> not on boundary loop');
     });
 
+    it('keeps a short verdict after the colon, and drops instance detail', () => {
+        expect(messageStem('a new face is not paper: ruled none')).toBe('a new face is not paper: ruled none');
+        expect(messageStem('a new face is not paper: ruled measured')).toBe('a new face is not paper: ruled measured');
+        expect(messageStem('kernel volume 0.12 but the surface encloses 0.13')).toBe('kernel volume <n> but the surface encloses <n>');
+        expect(messageStem('outer edge crosses: at (1, 2, 3)')).toBe('outer edge crosses');
+        expect(messageStem("lines 3 on 4x5: face 'a'")).toBe('lines <n> on <n>x<n>');
+    });
+
     it('splits one message thrown from two kernel functions', () => {
         const stackIn = (fn: string, file: string) =>
             `Error: numerical-failure\n    at ${fn} (/w/kernel/src/core/bsp/${file}:12:3)\n    at apply (/w/kernel/src/core/tests/fuzz/operations/L2-constructors.ts:40:1)`;
