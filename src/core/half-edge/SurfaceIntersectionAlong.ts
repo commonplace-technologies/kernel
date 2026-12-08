@@ -88,6 +88,10 @@ const TURN_SECTIONS = 80;
  * finds a root that far out by Newton from the span's guess.
  */
 const TURN_PAST = APPROXIMATION_REL;
+/** The step (as a fraction of the span) a turn is read at to tell a corner from a smooth turn. */
+const TURN_CORNER_STEP = 1 / 256;
+/** Between a corner's ratio of falls (4) and a smooth turn's (16). */
+const TURN_CORNER_RATIO = 8;
 
 /**
  * The `surface-intersection` chart of a curve lying on two rail-pair
@@ -288,6 +292,26 @@ export function surfaceIntersectionAlong(
                 }
                 const top = [sc, sd, row[k]].reduce((x, y) => (score(y) > score(x) ? y : x));
                 if (!top || !(top.s > from.s && top.s < to.s)) continue;
+                // A projection held at a side of the patch (the curve running
+                // along or past it) is clamped there, not turning.
+                if (Math.min(top[which].u, 1 - top[which].u) <= TURN_PAST) continue;
+                // A smooth turn (the curve tangent to a ruling) is one the
+                // span's own solve follows; only a corner needs a node. Away
+                // from a corner the parameter falls off linearly, away from a
+                // smooth turn quadratically: a step a quarter as long falls a
+                // quarter as far at a corner, a sixteenth at a smooth turn.
+                const fall = (ds: number): number => {
+                    let sum = 0;
+                    for (const at of [top.s - ds, top.s + ds]) {
+                        if (at <= from.s || at >= to.s) continue;
+                        const sm = sampleAt(at, top);
+                        if (sm) sum += score(top) - score(sm);
+                    }
+                    return sum;
+                };
+                const span = to.s - from.s;
+                const far = fall(span * TURN_CORNER_STEP), close = fall(span * TURN_CORNER_STEP / 4);
+                if (!(close > 0) || far / close > TURN_CORNER_RATIO) continue;
                 const past = score(top) - sense * bound;
                 if (past > TURN_PAST && past > (best?.past ?? 0)) best = { sm: top, past };
             }
