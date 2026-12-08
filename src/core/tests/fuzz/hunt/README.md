@@ -5,7 +5,7 @@ The hunt looks for kernel bugs at scale. It is separate from the gate.
 | | Gate (`fuzz-nightly.yml`) | Hunt (`fuzz-hunt.yml`) |
 |---|---|---|
 | When | 12:00 UTC daily | 06:00 UTC daily, or by hand |
-| Budget | one seed, 2,000 sequences a property | 20 shards × 110 minutes, a new seed every batch |
+| Budget | one seed, 2,000 sequences a property | 12 shards × 110 minutes (at most 12 at once), a new seed every batch |
 | On a failure | stops that property | keeps going, and keeps every failure |
 | Output | the one `fuzz-soak` issue, red job | one `fuzz-hunt` issue per root-cause bucket, green job |
 | Counts toward the green-night gate | yes | **no** |
