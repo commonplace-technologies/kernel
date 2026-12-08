@@ -18,7 +18,9 @@ import type { HalfEdgeMesh } from './HalfEdgeMesh';
  * 2. **Carried whole.** Every ring vertex took one similarity (a Move,
  *    Rotate or uniform Scale of the whole solid): the placements are
  *    carried by it. Kept.
- * 3. **One profile edited (the re-fit).** Only one ring's vertices moved:
+ * 3. **One profile edited (the re-fit).** Only one ring's vertices moved,
+ *    and not all of them by one rigid motion (that moves a station, not
+ *    the profile: it demotes, `station-moved`):
  *    that ring is the profile now, and every other ring is re-derived as
  *    its placed copy. On the faceted sweep, only walls the re-fit carries
  *    by moving vertices: straight edges round the rings, flat or ruled
@@ -67,6 +69,10 @@ export type SweepOutcome = 'kept' | 'carried' | 'refit' | 'demoted';
  *
  * - `stale`: it did not hold before the command, or a ring vertex is gone.
  * - `unexplained`: no outcome explains the edit (two rings edited).
+ * - `station-moved`: one ring moved whole, its shape kept (an end face
+ *   offset or moved on its own): the profile is unchanged, so there is
+ *   nothing to re-fit, and carrying that ring's motion to the other
+ *   stations would move faces the edit left alone. The edit stands.
  * - `curved-wall`: an edge round a ring is curved, or a face there is
  *   neither flat nor ruled, so moving its vertices would not re-derive it.
  * - `wall-not-planar`: the re-fit would bend a flat face; it is undone.
@@ -83,6 +89,7 @@ export type SweepOutcome = 'kept' | 'carried' | 'refit' | 'demoted';
 export type SweepDemotion =
     | 'stale'
     | 'unexplained'
+    | 'station-moved'
     | 'curved-wall'
     | 'wall-not-planar'
     | 'curve-not-refit'
