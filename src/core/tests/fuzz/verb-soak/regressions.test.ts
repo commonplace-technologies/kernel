@@ -191,4 +191,24 @@ describe('a Boolean cut keeps its paper certificate', () => {
             { op: 'combine', kind: 'unite', a: 38, b: 46 },
         ])).toEqual([]);
     }, 120_000);
+    // A box a millionth off another (past the weld on x, inside it on y
+    // and z): the weld moves a corner of one box's side onto the other's,
+    // up to the weld off the side's plane. The side is still flat; ruled
+    // through that corner it read as a twisted quad (fuzz hunt bucket
+    // e74f40cac1). The unite is the exact engine's sew; the subtract, which
+    // the exact engine refuses, the BSP engine's re-tag.
+    it('a box side moved by the weld, exact unite', async () => {
+        expect(await notPaperAfter([
+            { op: 'box', root: false, at: [0, 0, -1], size: [1, 1, 1], turn: 0, jitter: 0 },
+            { op: 'box', root: false, at: [0, 0, 0], size: [1, 1, -1], turn: 0, jitter: 3 },
+            { op: 'combine', kind: 'unite', a: 0, b: 0 },
+        ])).toEqual([]);
+    }, 120_000);
+    it('a box side moved by the weld, BSP subtract', async () => {
+        expect(await notPaperAfter([
+            { op: 'box', root: false, at: [0, 0, -1], size: [1, 1, 1], turn: 0, jitter: 0 },
+            { op: 'box', root: false, at: [0, 0, -1], size: [1, 1, 2], turn: 0, jitter: 3 },
+            { op: 'combine', kind: 'subtract', a: 0, b: 0 },
+        ])).toEqual([]);
+    }, 120_000);
 });

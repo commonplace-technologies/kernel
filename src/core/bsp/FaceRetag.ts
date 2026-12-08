@@ -73,6 +73,9 @@ import { markCarried } from '../half-edge/CreationTags';
 import { Vector3 } from 'three';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
+import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
+import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
+import { activeWeldTolerance } from '../half-edge/Cutter';
 
 /**
  * Per-integer-ID record of the distinct source faces, built by
@@ -259,6 +262,15 @@ function retagRailBearingFace(mesh: HalfEdgeMesh, face: Face): void {
     // whatever it returns). The rails are half-edges on this face's own
     // outer loop, satisfying the `RuledFaceSurface` invariant.
     face.surface = makeQuadRuledSurface(loop);
+    // The weld that joined the soup moves a corner up to its tolerance:
+    // a flat side whose corner moved is ruled through a corner off its
+    // plane, a twisted quad it never was, and loses its paper certificate
+    // (a box subtracted from one a millionth off it, the exact engine
+    // refusing). Within the weld of one plane it is that plane.
+    if (face.surface.kind === 'ruled' && !isEffectivelyPlanar(mesh, face)
+        && cornersEffectivelyPlanar(loop.map((h) => h.vertex.position), activeWeldTolerance())) {
+        face.surface = { kind: 'planar' };
+    }
 }
 
 /**

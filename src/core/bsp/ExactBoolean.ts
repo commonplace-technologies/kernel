@@ -208,6 +208,8 @@ export interface PreparedExactBoolean {
      */
     volumeA?: number;
     volumeB?: number;
+    /** The imprint's weld: how far off its plane a cut piece of a flat face may lie and stay flat. */
+    tol?: number;
 }
 
 /**
@@ -449,8 +451,8 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
         const imp = imprintSolids(a, b, { inPlace: opts.consume === true });
         const t1 = now();
         if (imp.kind === 'refused') return refused({ stage: 'imprint', reason: imp.reason }, imp.message, { imprint: t1 - t0 });
-        flattenWeldedQuads(imp.a, a, imp.tol);
-        flattenWeldedQuads(imp.b, b, imp.tol);
+        flattenWeldedQuads(imp.a, [a], imp.tol);
+        flattenWeldedQuads(imp.b, [b], imp.tol);
         const cls = classifyImprintedPieces(imp);
         const t2 = now();
         const timings = { imprint: t1 - t0, classify: t2 - t1 };
@@ -466,6 +468,7 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
             timings,
             volumeA: volumes[0],
             volumeB: volumes[1],
+            tol: imp.tol,
         };
     } catch (e) {
         return refused({ stage: 'internal', reason: 'threw' }, e instanceof Error ? e.message : String(e));
@@ -473,21 +476,24 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
 }
 
 /**
- * The cut pieces of flat faces that the imprint left a hair off their
- * plane, made `planar`. A face lying on the other solid's face within the
- * weld takes that face's loop where they overlap, at the other face's
- * points: a quad of it between straight rails (ADR-003, a box's side) is
- * then ruled through corners up to the weld off its plane, a twisted quad
- * it never was, and loses its paper certificate (a cut keeps it). A face that was not flat before the cut keeps
- * its descriptor.
+ * The cut pieces of flat faces that the imprint or the sew left a hair
+ * off their plane, made `planar`. A face lying on the other solid's face
+ * within the weld takes that face's loop where they overlap, at the other
+ * face's points; and the sew moves each of B's seam ends onto A's vertex
+ * there, up to the weld away. A quad of it between straight rails
+ * (ADR-003, a box's side) is then ruled through corners up to the weld
+ * off its plane, a twisted quad it never was, and loses its paper
+ * certificate (a cut keeps it). A face that was not flat before (in the
+ * first of `sources` that holds its id) keeps its descriptor.
  * @internal
  */
-export function flattenWeldedQuads(cut: HalfEdgeMesh, source: HalfEdgeMesh, tol: number): void {
+export function flattenWeldedQuads(cut: HalfEdgeMesh, sources: readonly HalfEdgeMesh[], tol: number): void {
     for (const f of cut.faces.values()) {
         const s = f.surface;
         if (s.kind !== 'ruled' || s.railA.curve.type !== 'line' || s.railB.curve.type !== 'line' || isEffectivelyPlanar(cut, f)) continue;
-        const was = source.faces.get(f.id);
-        if (was && was.surface.kind !== 'planar' && !isEffectivelyPlanar(source, was)) continue;
+        const source = sources.find((m) => m.faces.has(f.id));
+        const was = source?.faces.get(f.id);
+        if (source && was && was.surface.kind !== 'planar' && !isEffectivelyPlanar(source, was)) continue;
         if (cornersEffectivelyPlanar(cut.getFaceVertices(f).map((v) => v.position), tol)) f.surface = { kind: 'planar' };
     }
 }
@@ -800,6 +806,10 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         timings.sew = now() - t;
         if (s.kind === 'refused') return { ...s, timings: { ...timings, ...s.timings } };
         const mesh = s.mesh;
+        // B's seam ends now sit on A's vertices: a flat piece of B whose
+        // corner moved up to the weld is still flat (a box
+        // united with one a millionth off it).
+        flattenWeldedQuads(mesh, [p.a, p.b], p.tol ?? activeWeldTolerance());
 
         // Heal the seams left on one plane.
         t = now();
