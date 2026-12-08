@@ -42,7 +42,7 @@ export function brief(issue, severity, bucket) {
         `2. The guard from the issue committed as src/core/tests/fuzz/hunt/guards/hunt-${bucket}.test.ts with it.fails flipped to it, passing.`,
         `3. A hunt rerun on the branch showing the bucket is gone: Actions > Fuzz hunt > Run workflow on the branch, file_issues off, targets as the issue lists; or locally FUZZ_HUNT_TARGETS=<target> FUZZ_HUNT_MINUTES=10 npm run fuzz:hunt. Paste the summary table.`,
         `4. npm run fuzz:soak green against a same-main baseline (the gate must not lose ground).`,
-        `A clean typed refusal is an acceptable fix only where a ruling already makes it the answer; say which. Close the issue as completed when the PR merges; the hunt reopens it if the bucket comes back.`,
+        `A clean typed refusal is an acceptable fix only where a ruling already makes it the answer; say which. Do not close the issue by hand: once the flipped guard is on main, the next hunt run closes it, and reopens it if the bucket comes back.`,
     ].join('\n');
 }
 
