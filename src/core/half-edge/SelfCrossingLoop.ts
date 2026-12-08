@@ -11,7 +11,10 @@
  * triangulation of such a loop is a surface: the composer's soup of that
  * solid enclosed 6.84 where its corner fan read 4.03.
  *
- * Flat faces, straight edges: a curved edge's chord can cross what the edge
+ * Flat faces: a `planar` face, or a `ruled` one whose corners lie in one
+ * plane (a box's walls are flat `ruled` quads; skipping them let a corner
+ * dragged across a box wall pass until a later step rebuilt the wall as
+ * `planar`). Straight edges: a curved edge's chord can cross what the edge
  * itself never touches, so a curved edge is left out of the test, but the
  * straight edges of a loop that also has curved ones are still tested
  * against each other. Leaving such a loop out whole (as this rule did
@@ -27,6 +30,17 @@ import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { getSegmentIntersection } from '../math/MathUtils';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
+import { newellNormal } from './ShortCurvedLoop';
+
+/** Whether every point of `pts` lies within `band` of their (Newell) plane. */
+function inOnePlane(pts: readonly Vector3[], band: number): boolean {
+    const n = newellNormal(pts);
+    const len = n.length();
+    if (!(len > 0) || !Number.isFinite(len)) return false;
+    n.divideScalar(len);
+    const c = pts[0];
+    return pts.every((p) => Math.abs((p.x - c.x) * n.x + (p.y - c.y) * n.y + (p.z - c.z) * n.z) <= band);
+}
 
 /** Whether `p` and `q` both lie within `band` of the line through `a` and `b`. */
 function alongLine(p: Vector3, q: Vector3, a: Vector3, b: Vector3, band: number): boolean {
@@ -49,13 +63,16 @@ export function selfCrossingOuterLoops(mesh: HalfEdgeMesh): string[] {
     const errors: string[] = [];
     for (const [faceId, face] of mesh.faces) {
         if (face.innerLoops.length > 0) continue; // rule 8e
-        if (face.surface.kind !== 'planar') continue; // a curved face's straight edges are rulings and seams, not its outline in a plane
+        const kind = face.surface.kind;
+        // A curved face's straight edges are rulings and seams, not its outline in a plane.
+        if (kind !== 'planar' && kind !== 'ruled') continue;
         const loop = mesh.getFaceHalfEdges(face, 'outer');
         if (loop.length < 4) continue; // a triangle cannot cross itself
         if (loop.some((e) => !e.twin)) continue;
         const straight = loop.map((e) => !e.curve || e.curve.type === 'line');
         const ends = loop.map((e) => [e.twin!.vertex.position, e.vertex.position] as const);
         const pad = LOOP_BOX_PAD_REL * scaleFor(ends.map(([a]) => a));
+        if (kind === 'ruled' && (!straight.every(Boolean) || !inOnePlane(ends.map(([a]) => a), pad))) continue;
         const lo = ends.map(([a, b]) => [Math.min(a.x, b.x) - pad, Math.min(a.y, b.y) - pad, Math.min(a.z, b.z) - pad]);
         const hi = ends.map(([a, b]) => [Math.max(a.x, b.x) + pad, Math.max(a.y, b.y) + pad, Math.max(a.z, b.z) + pad]);
         const apart = (i: number, j: number): boolean =>
