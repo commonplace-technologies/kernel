@@ -14,7 +14,7 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 /** The site token from the Cloudflare Web Analytics dashboard. It is public: it appears in every page. */
-const TOKEN = '';
+const TOKEN = 'd2e56d45b1cc4645b065a4af4592ef7c';
 
 const BEACON_ORIGIN = 'https://static.cloudflareinsights.com';
 const BEACON_SRC = `${BEACON_ORIGIN}/beacon.min.js`;
