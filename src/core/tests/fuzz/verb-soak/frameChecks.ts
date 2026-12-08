@@ -70,6 +70,7 @@ async function booleanOnCopies(edited: HalfEdgeMesh, other: HalfEdgeMesh, kind: 
  * The Boolean `kind` of `edited` and `other` on copies: both turned by one
  * random rotation about their common center and shifted by a few box
  * diagonals; and, for unite and intersect, with the operands swapped.
+ * @internal
  */
 export async function frameChecks(edited: HalfEdgeMesh, other: HalfEdgeMesh, kind: keyof typeof FRAME_VERBS, seed: number): Promise<FrameOutcome[]> {
     const r = frameRandom(seed);
