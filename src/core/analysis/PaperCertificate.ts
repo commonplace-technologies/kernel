@@ -17,7 +17,11 @@ import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { FACE_KIND_CARRIER } from '../half-edge/FaceCarrier';
 import { railPairOfFace } from '../half-edge/RailPairOfFace';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
-import { railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal } from '../math/RailPairRecognize';
+import {
+    RAIL_ROW_SAMPLES, railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal,
+    railRowsAreCone, railRowsAreCylinder, railRowsArePlane,
+} from '../math/RailPairRecognize';
+import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { railIsPoint, railPairSignature, railPoint, type RailPairValue } from '../math/RailPairSurface';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { circularFace } from './CircularFace';
@@ -60,6 +64,10 @@ export function paperReading(mesh: HalfEdgeMesh, face: Face): PaperReading | nul
     if (s.kind !== 'ruled' && s.kind !== 'trimmed-rail') return null;
     const pair = railPairOfFace(f);
     if (pair && railPairIsPlane(pair.rails)) return { certificate: 'constructed', flat: true };
+    if (!pair && s.kind === 'ruled') {
+        const swept = intersectionRailReading(f);
+        if (swept) return swept;
+    }
     // A cut keeps its certificate: a piece of a quad between straight
     // rails carries the quad's rails, whose ends are its corners, so it is
     // read the way the quad was (a wall turned a hair, 1e-7 rad, is a
@@ -110,6 +118,28 @@ function offsetRowsOfOneCylinder(rails: RailPairValue): boolean {
     if (ua.start[0] !== ub.start[0] || ua.end[0] !== ub.end[0]) return false;
     if (a.host !== b.host && railPairSignature(a.host) !== railPairSignature(b.host)) return false;
     return railPairIsCylinder(a.host);
+}
+
+/**
+ * The reading of a `ruled` face with a rail where two surfaces meet
+ * (`surface-intersection`, ADR-106), which has no by-value form, so
+ * {@link railPairOfFace} gives no pair: a wall a push or a pull sweeps
+ * from such an edge (the edge where a cut met a wall turned a hair), its
+ * other rail the same curve carried along the push. Read off the rulings
+ * as the face's own surface pairs them (`RuledSurface`: both rail edges
+ * sampled uniformly, rail B walked back), as the readings above read a
+ * pair: a plane, a general cylinder (a translation sweep) or a general
+ * cone. `null` otherwise.
+ */
+function intersectionRailReading(face: Face): PaperReading | null {
+    const s = face.surface;
+    if (s.kind !== 'ruled' || s.railA.face !== face || s.railB.face !== face) return null;
+    if (s.railA.curve.type !== 'surface-intersection' && s.railB.curve.type !== 'surface-intersection') return null;
+    const a = sampleHalfEdgeUniform(s.railA, RAIL_ROW_SAMPLES);
+    const b = sampleHalfEdgeUniform(s.railB, RAIL_ROW_SAMPLES).slice().reverse();
+    if (railRowsArePlane(a, b)) return { certificate: 'constructed', flat: true };
+    if (railRowsAreCylinder(a, b) || railRowsAreCone(a, b)) return { certificate: 'recognized', flat: false };
+    return null;
 }
 
 /** Are both rails straight (a line rail, captured by value as a segment)? */
