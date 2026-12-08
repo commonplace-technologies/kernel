@@ -1,0 +1,49 @@
+name: Share a test model
+description: A model the kernel should read, make or edit, to add to its tests.
+labels: ["test-model", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Models from real projects are the best tests the kernel can have. A paper-surface design it should be able to make is as welcome as a file it reads wrongly.
+
+        If the kernel already gets your model wrong, a bug report is fine instead; attach the model there.
+  - type: textarea
+    id: model
+    attributes:
+      label: The model
+      description: Attach the file (STEP, or a model the kernel saved), or paste the script that builds it.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What it is
+      description: What the model is, and which surfaces it uses (flat, ruled, developable, folded, curved creases, ...).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the kernel should do with it
+      description: Read it, make it, unfold it, cut it, push a face, ... and what a right answer looks like (a volume, a flat pattern, a refusal you'd accept).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kernel version you tried, if any
+      placeholder: 0.1.3, or a commit on main
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Permission
+      description: A shared model may be committed to the repository as a test and published with it.
+      options:
+        - label: I made this model, or its license lets it be redistributed, and I agree to its use as a test under CC BY 4.0 or a more permissive license.
+          required: true
+  - type: input
+    id: credit
+    attributes:
+      label: Credit
+      description: How to credit you or the model's author in the test, or leave blank for none.
