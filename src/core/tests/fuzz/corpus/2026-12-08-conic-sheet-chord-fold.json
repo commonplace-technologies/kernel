@@ -1,0 +1,22 @@
+{
+  "description": "A chord drawn across a conic developable sheet (beside a triangular prism) split it into two faces coplanar across the chord but wound opposite ways, 8.5e-7 degrees from flat (a zero-dihedral fold).",
+  "discoveredAt": "2026-12-08",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    { "opName": "addVertex", "args": [0, 0, 0] },
+    { "opName": "addPolygonPrismShell", "args": { "n": 3, "radius": 0.5, "height": 0.5, "cx": 0, "cy": 0, "cz": 0 } },
+    { "opName": "makeDevelopableBezierFace", "args": { "regime": "conic", "originX": -0.33326154947280884, "originY": 0, "originZ": 0, "offsetY": 0.5, "offsetZ": 0.5, "apexX": 0, "apexY": -0.0029643368907272816, "apexZ": 0, "conicScale": 0.30000001192092896, "twist": 0.10000000149011612 } },
+    { "opName": "makeFaceEdge", "args": { "aIdx": 52, "bIdx": 901 } },
+    { "opName": "splitEdge", "args": { "edgeIdx": 0, "pos": [0, 0, 0] } }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 3,
+    "opName": "makeFaceEdge",
+    "errorMatch": "coplanar across half-edge but wound in opposite directions (a zero-dihedral fold"
+  }
+}
