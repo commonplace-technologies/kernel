@@ -1,0 +1,52 @@
+{
+  "description": "A line closing a triangle on a Bezier rail that bows out of the triangle's plane (0.195 at extent 3) was filled as a planar face.",
+  "discoveredAt": "2026-12-08",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "makeDevelopableBezierFace",
+      "args": {
+        "regime": "cylindrical",
+        "originX": 0,
+        "originY": 0,
+        "originZ": 0,
+        "offsetY": 0.5,
+        "offsetZ": 0.5,
+        "apexX": 0,
+        "apexY": 0,
+        "apexZ": 0,
+        "conicScale": 0.30000001192092896,
+        "twist": 0.10000000149011612
+      }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 71,
+        "pos": [
+          0.09982018172740936,
+          0,
+          -0.005994274280965328
+        ]
+      }
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": {
+        "aIdx": 459,
+        "bIdx": 682
+      }
+    },
+    {
+      "opName": "extrudeFace",
+      "args": {
+        "faceIdx": 0,
+        "distance": 0
+      }
+    }
+  ]
+}
