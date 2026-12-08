@@ -363,6 +363,8 @@ export function executeOffsetPlan(
             };
             if (canMoveFaceInPlace(face) && isStraightPush(shear, plan.distance)) {
                 const slid = slideFace(mesh, face, plan.distance, expectClosed, env);
+                // Past where a corner runs round a curved edge: the face is carved.
+                if (slid === 'arc-runs-out') return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
                 if (slid !== 'unavailable') return keptPaper({ committed: slid === 'done', validated: false });
             }
             const beforeTranslate = sheared ? mesh.toJSON() : null;
@@ -683,6 +685,10 @@ function pastSlideReach(mesh: HalfEdgeMesh, face: Face, distance: number, said: 
  *    kind of curved face beside it, a coplanar neighbor, a corner
  *    that would split) or its result is not a valid solid. The mesh
  *    is untouched and the caller takes the rigid move.
+ *  - `'arc-runs-out'`: past where a corner sliding round a curved wall
+ *    reaches the far end of the arc it bounds (`withArcSweepLimits`);
+ *    sliding on would fold the faces on that arc over themselves.
+ *    Untouched, nothing said: the caller carves or extrudes instead.
  */
 function slideFace(
     mesh: HalfEdgeMesh,
@@ -690,10 +696,11 @@ function slideFace(
     distance: number,
     expectClosed: boolean,
     env: OffsetNoticeEnv,
-): 'done' | 'refused' | 'unavailable' {
+): 'done' | 'refused' | 'unavailable' | 'arc-runs-out' {
     const plan = planFaceExtend(mesh, face);
     if (!plan) return 'unavailable';
     const limit = planeMoveLimitAt(plan, distance);
+    if (limit?.arcRunsOut) return 'arc-runs-out';
     if (limit) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, 'out of range.'), env.formatDistance, limit.t), env);
     const check = openEditCheck(mesh);
     applyPlaneMove(plan, distance);
