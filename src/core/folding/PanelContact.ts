@@ -34,7 +34,7 @@
  */
 import earcut from 'earcut';
 import type { FoldSheet } from './FoldSheet';
-import { FOLD_CONTACT_GAP, FOLD_CONTACT_REST, FOLD_CONTACT_SHRINK, FOLD_CONTACT_THROUGH } from '../math/tolerances/folding';
+import { FOLD_CONTACT_GAP, FOLD_CONTACT_REST, FOLD_CONTACT_SHRINK, FOLD_CONTACT_THROUGH, FOLD_CONTACT_THROUGH_REST } from '../math/tolerances/folding';
 import { sideOf, sweepSide, triangleNormal } from './ContactSweep';
 import type { PlateBodies } from './PlateContact';
 
@@ -141,7 +141,8 @@ export class PanelContact {
     /** What this check was made of, to make {@link coarse} of. */
     private readonly made: { readonly sheet: FoldSheet; readonly obstacles?: ContactObstacles; readonly plates?: PlateBodies };
     /**
-     * The same check at the coarser {@link FOLD_CONTACT_THROUGH}, made
+     * The same check at the coarser {@link FOLD_CONTACT_THROUGH} (and
+     * {@link FOLD_CONTACT_THROUGH_REST}), made
      * when a gesture begins with a pair crossing only at this check's
      * resolution: that pair is tested at the coarser one ({@link begin}).
      */
@@ -152,10 +153,12 @@ export class PanelContact {
     /**
      * `plates` (ADR-135 D6, `PlateContact.plateBodies`) tests a thick
      * sheet's plates and bands in place of its zero-thickness panels.
+     * `shrink` and `rest` are relative to the sheet's size ({@link coarse}
+     * reads both coarser).
      */
-    constructor(sheet: FoldSheet, obstacles?: ContactObstacles, plates?: PlateBodies, shrink: number = FOLD_CONTACT_SHRINK) {
+    constructor(sheet: FoldSheet, obstacles?: ContactObstacles, plates?: PlateBodies, shrink: number = FOLD_CONTACT_SHRINK, rest: number = FOLD_CONTACT_REST) {
         this.gap = sheet.scale * FOLD_CONTACT_GAP;
-        this.rest = sheet.scale * FOLD_CONTACT_REST;
+        this.rest = sheet.scale * rest;
         this.shrink = shrink;
         this.made = { sheet, obstacles, plates };
         this.plates = plates ?? null;
@@ -259,8 +262,9 @@ export class PanelContact {
      * Whether any two panels, or a panel and the model, pass through each
      * other with the sheet's vertices at `positions`. `through` asks
      * whether they are through by more than this check resolves: crossing
-     * at the coarser {@link FOLD_CONTACT_THROUGH} too. A fold stopped at
-     * contact is never through so, however its panels are split.
+     * at the coarser {@link FOLD_CONTACT_THROUGH}, with corners within
+     * {@link FOLD_CONTACT_THROUGH_REST} of a plane on it, too. A fold
+     * stopped at contact is never through so, however its panels are split.
      */
     penetrates(positions: Float64Array, placement?: PanelPlacement, through = false): boolean {
         if (through) return this.coarseCheck().penetrates(positions, placement);
@@ -414,10 +418,16 @@ export class PanelContact {
         };
     }
 
-    /** This check at {@link FOLD_CONTACT_THROUGH} ({@link coarse}), made once. */
+    /**
+     * This check at {@link FOLD_CONTACT_THROUGH} ({@link coarse}), made once.
+     * It reads a panel as lying on another's plane at the coarser
+     * {@link FOLD_CONTACT_THROUGH_REST} as well: drawn in alone, a layer
+     * left a hair off another by a fold that stopped on it reads through
+     * it or not by how the panels are split.
+     */
     private coarseCheck(): PanelContact {
         const { sheet, obstacles, plates } = this.made;
-        return (this.coarse ??= new PanelContact(sheet, obstacles, plates, FOLD_CONTACT_THROUGH));
+        return (this.coarse ??= new PanelContact(sheet, obstacles, plates, FOLD_CONTACT_THROUGH, FOLD_CONTACT_THROUGH_REST));
     }
 
     /** Keep where the panels now stand as the step last accepted. */

@@ -120,6 +120,20 @@ export const FOLD_CONTACT_SHRINK = decades(APPROXIMATION_REL, 2); // 1e-4
 export const FOLD_CONTACT_THROUGH = decades(APPROXIMATION_REL, 3); // 1e-3
 
 /**
+ * Where a panel lies against another's plane when telling a pair through
+ * each other from one crossing only at the contact check's resolution
+ * (the {@link FOLD_CONTACT_THROUGH} check): ten times {@link FOLD_CONTACT_REST},
+ * as that check's shrink is ten times {@link FOLD_CONTACT_SHRINK}. A fold
+ * that stopped with layers on one another leaves them within about
+ * {@link FOLD_CONTACT_REST} of each other's planes, and on which side of
+ * it a corner falls depends on how the panels are split (a bent panel's
+ * triangles, then the same panel read back with its bends drawn): read at
+ * the same rest, that hair reads as through. Basis: `decades(APPROXIMATION_REL, 2)`.
+ * @internal
+ */
+export const FOLD_CONTACT_THROUGH_REST = decades(APPROXIMATION_REL, 2); // 1e-4
+
+/**
  * Curved creases (ADR-123 D10): the steepest the drawn crease may
  * stand against the rulings, as a fraction of the mirror plane's slope.
  * At the plane's own slope the cylinder's section stands vertical and
