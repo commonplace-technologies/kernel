@@ -75,6 +75,7 @@ import { isCurvedFaceDescription } from '../../../scene/IntersectionOverlay';
 import { kernelQuery } from '../../../half-edge/KernelQuery';
 import { normalizeMessage as norm } from './signature';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
+import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
 
 type P3 = [number, number, number];
@@ -179,7 +180,8 @@ export type VerbFailureKind =
     | 'suspect-refusal'
     | 'refusal-changed-model'
     | 'undo'
-    | 'redo';
+    | 'redo'
+    | 'frame';
 
 /**
  * A failed step.
@@ -371,6 +373,15 @@ export class FuzzDocument {
     /** The document just before the step's verb ran, after any profiles it drew first (`markVerb`). */
     verbBase: string | null = null;
 
+    /**
+     * Run each Boolean a second time on copies of its operands moved by one
+     * rigid motion, and (unite, intersect) with the operands swapped: the
+     * outcome must not change (`frameChecks`).
+     */
+    frames = false;
+    /** The seed of the next Boolean's motion. */
+    frameSeed = 1;
+
     /** Run once just before the next step's verb, after its operands are read (the history stress arms a fault here). */
     beforeVerb: (() => void) | null = null;
 
@@ -497,7 +508,7 @@ const TURNS = [0, Math.PI / 6, Math.PI / 4, 1e-7] as const;
  * The step's verb, run on `doc`. `null` when the step has no operands in this document (skipped).
  * @internal
  */
-export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ result: VerbResult<unknown>; check?: () => string[] } | null> {
+export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ result: VerbResult<unknown>; check?: () => string[]; frames?: FrameOutcome[] } | null> {
     switch (step.op) {
         case 'box': {
             const o = onGrid(step.at, step.jitter, step.nudge);
@@ -613,9 +624,10 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const va = solidVolume(a);
             const vb = solidVolume(b);
             const verb = { unite: combineUnite, subtract: combineSubtract, intersect: combineIntersect }[step.kind];
+            const frames = doc.frames && !doc.operandsCross ? await frameChecks(a.mesh, other, step.kind, doc.frameSeed++) : undefined;
             doc.markVerb();
             const result = await verb(doc.ctx(a.path), { other });
-            return { result, check: () => booleanBounds(doc, a.mesh, step.kind, va, vb) };
+            return { result, check: () => booleanBounds(doc, a.mesh, step.kind, va, vb), frames };
         }
         case 'move': {
             // A mesh of its own, whole (or the root), turned about z and moved on the grid; a scale is refused.
@@ -796,6 +808,7 @@ function pieceArea(loops: readonly (readonly Point2[])[]): number {
     return loops.reduce((sum, loop, i) => sum + (i === 0 ? shoelace(loop) : -shoelace(loop)), 0);
 }
 
+
 /** The bounds a Boolean's result volume keeps, given its operands'. */
 function booleanBounds(doc: FuzzDocument, mesh: HalfEdgeMesh, kind: 'unite' | 'subtract' | 'intersect', va: number, vb: number): string[] {
     if (doc.crossing.has(mesh)) return [];
@@ -840,9 +853,12 @@ export async function runVerbSequence(
          * By default, a class pinned in `knownVerbBugs.ts`.
          */
         knownPaper?: (signature: string) => boolean;
+        /** Check each Boolean against moved and swapped copies of its operands (`FuzzDocument.frames`). */
+        frames?: boolean;
     } = {},
 ): Promise<VerbRun> {
     const doc = new FuzzDocument();
+    doc.frames = opts.frames ?? false;
     const outcomes = new Map<string, number>();
     const count = (key: string) => outcomes.set(key, (outcomes.get(key) ?? 0) + 1);
     // The paper standing of the document as last read, so a step that
@@ -884,6 +900,10 @@ export async function runVerbSequence(
                 return fail(i, step, 'postcondition-refused', [...(result.error?.violations ?? []), result.error?.message ?? '']);
             }
             if (SUSPECT_CODES.has(code) && !doc.operandsCross) return fail(i, step, 'suspect-refusal', [`${code}: ${result.error?.message ?? ''}`]);
+            if (ran.frames) {
+                const breaks = frameBreaks(code, null, false, ran.frames, 1);
+                if (breaks.length) return fail(i, step, 'frame', breaks);
+            }
             count(`${step.op}/${code}`);
             // A refusal leaves the document as the verb found it. A profile a
             // step drew before its verb is its own undo step, and stays; a
@@ -904,6 +924,15 @@ export async function runVerbSequence(
         if (problems.length) return fail(i, step, 'invalid', problems);
         const wrong = check?.() ?? [];
         if (wrong.length) return fail(i, step, 'volume', wrong);
+        // runStep sets doc.lastMesh; read it through a local so the null set above doesn't narrow it.
+        const made = doc.lastMesh as HalfEdgeMesh | null;
+        if (ran.frames && made) {
+            const value = result.value as { engine?: string; faceted?: number } | undefined;
+            const loose = value?.engine === 'bsp' || (value?.faceted ?? 0) > 0;
+            const size = Math.max(1, ...ran.frames.map((f) => Math.abs(f.volume ?? 0)), Math.abs(computeSignedVolume(made)));
+            const breaks = frameBreaks('ok', made.faces.size ? computeSignedVolume(made) : 0, loose, ran.frames, size);
+            if (breaks.length) return fail(i, step, 'frame', breaks);
+        }
         if (doc.lastMesh && !doc.crossing.has(doc.lastMesh)) {
             const measure = measureDisagrees(doc.lastMesh);
             if (measure) return fail(i, step, 'measure', [measure]);
