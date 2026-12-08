@@ -5,13 +5,15 @@
  * (`chordLeavesTwistedRailFace`). `makeFaceEdge` refuses or draws as a
  * line a chord these say leaves its face.
  */
-import { Box3, type Vector3 } from 'three';
+import { Box3, Vector3 } from 'three';
 import { projectToRailPair } from '../math/RailPairEval';
 import { bandScale, planarityBand } from '../math/ScaleRelativeTolerance';
 import { hasRails } from './FaceSurface';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { pointInFaceTrimmedTriState } from './PointLocation';
 import { distanceToRailSurface } from './RailSurfaceDistance';
+import { deviationOf } from './RenderDeviation';
+import { tessellateHalfEdge } from './EdgeTessellation';
 import { getLinearRel, getPlanarityRel } from './useExactTopology';
 
 /**
@@ -171,4 +173,61 @@ function onSegment(p: Vector3, a: Vector3, b: Vector3, band: number): boolean {
     if (t < 0 || t > 1) return false;
     const dx = a.x + t * abx - p.x, dy = a.y + t * aby - p.y, dz = a.z + t * abz - p.z;
     return dx * dx + dy * dy + dz * dz <= band * band;
+}
+
+/**
+ * Would a straight chord from `v1` to `v2`, both corners of the flat
+ * face `face`'s outline, split it into two pieces wound against each
+ * other? Then the chord runs outside the face somewhere, past a corner
+ * closer to it than the loop-crossing test can see, and the split folds
+ * one piece flat over the other (validator rule 20; a line past the
+ * corner of a sliver of a sheet between two arcs, found by a fuzz run).
+ * `false` for a face that is not flat, or ends not on its outline.
+ * @internal
+ */
+export function chordFoldsFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
+    const loop = mesh.getFaceHalfEdges(face, 'outer');
+    const runs = loop.map((h) => {
+        const origin = h.twin?.vertex;
+        if (!origin) return null;
+        if (h.curve.type === 'line') return { origin, pts: [origin.position] };
+        const dense = tessellateHalfEdge(h, deviationOf(h), mesh);
+        return { origin, pts: dense.slice(0, -1) };
+    });
+    if (runs.some((r) => !r)) return false;
+    const ok = runs as { origin: Vertex; pts: Vector3[] }[];
+    const i1 = ok.findIndex((r) => r.origin === v1);
+    const i2 = ok.findIndex((r) => r.origin === v2);
+    if (i1 < 0 || i2 < 0 || ok.filter((r) => r.origin === v1 || r.origin === v2).length !== 2) return false;
+    const piece = (from: number, to: number): Vector3[] => {
+        const pts: Vector3[] = [];
+        for (let i = from; i !== to; i = (i + 1) % ok.length) pts.push(...ok[i].pts);
+        pts.push(ok[to].origin.position);
+        return pts;
+    };
+    const all = ok.flatMap((r) => r.pts);
+    const n = newellOf(all);
+    const box = new Box3().setFromPoints(all);
+    const extent = box.max.distanceTo(box.min);
+    if (!(n.length() > 0) || !(extent > 0)) return false;
+    n.normalize();
+    const band = planarityBand(extent, getPlanarityRel());
+    if (all.some((p) => Math.abs(p.clone().sub(all[0]).dot(n)) > band)) return false;
+    const a = newellOf(piece(i1, i2));
+    const b = newellOf(piece(i2, i1));
+    const tiny = getLinearRel() * bandScale(extent) * extent;
+    if (!(a.length() > tiny) || !(b.length() > tiny)) return false;
+    return a.dot(b) < 0;
+}
+
+function newellOf(points: readonly Vector3[]): Vector3 {
+    const n = new Vector3();
+    for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        n.x += (a.y - b.y) * (a.z + b.z);
+        n.y += (a.z - b.z) * (a.x + b.x);
+        n.z += (a.x - b.x) * (a.y + b.y);
+    }
+    return n;
 }
