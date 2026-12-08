@@ -170,20 +170,26 @@ bend along a diagonal. `material` folds a sheet of a given thickness,
 with bends of a given radius, and tests contact on the plates.
 
 Real sheets give a little as they fold, and paper gives more than sheet
-metal. `allowedStrain` lets a fold use that give: a fraction of each
-edge's length, such as 0.002 for sheet metal or 0.03 for paper (the
-number a material's `allowedStrain` states). Triangular panels may then
-stretch or squeeze, only as much as the fold needs and never past that
-fraction, so a pattern that locks with rigid panels can fold further.
-The result reports the largest strain (`strain`) and each strained edge's
-(`edgeStrains`), and each edge keeps its strain (`foldStrain`), so the
-next fold, or a fold back to flat with the same setting, starts from the
-flat sheet. Panels of four corners or more stay rigid. At 0, the
-default, `fold` works with rigid panels as before.
+metal. `allowedStrain` lets a fold use that give. It is either one
+fraction, the same in every direction, such as 0.002 for sheet metal or
+0.02 to 0.05 for paper, or a material's stretch limits: tension and
+compression along its grain and across it, the shape of a material's
+`stretch`, with `grain` giving the grain's direction. Triangles and
+four-sided panels may then stretch or squeeze, and four-sided panels may
+twist, only as much as the fold needs and never past the limits in any
+direction, so a pattern that locks with rigid panels can fold further. A
+four-sided panel that changed shape is written as two flat triangles
+(its new edge is in `bentEdgeIds`). The result reports the largest strain
+(`strain`), how much of its limits the sheet uses (`strainUse`, 1 at the
+limit) and each strained edge's strain (`edgeStrains`), and each edge
+keeps its strain (`foldStrain`), so the next fold, or a fold back to flat
+with the same setting, starts from the flat sheet. Panels of five sides
+or more stay rigid, and `allowedStrain` does not combine with `bend` or
+`material`. At 0, the default, `fold` works with rigid panels as before.
 
 ```ts
 const flat = await fold(ctx, { faceIds: q.faceIds(), progress: 0, allowedStrain: 0.03 });
-flat.value!.strain;      // the largest stretch or squeeze of any edge, at most 0.03 (here 0)
+flat.value!.strain;      // the largest stretch or squeeze anywhere in the sheet, at most 0.03 (here 0)
 flat.value!.edgeStrains; // each strained edge's strain, by edge id
 ```
 

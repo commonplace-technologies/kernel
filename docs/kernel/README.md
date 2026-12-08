@@ -6,6 +6,7 @@ site is the one rendering of these pages, with search, the full API
 reference and links between them.
 
 - [How the kernel works, in plain language](https://commonplace-technologies.github.io/kernel/documents/How_the_kernel_works,_in_plain_language.html)
+- [Build models with an AI agent](https://commonplace-technologies.github.io/kernel/documents/Build_models_with_an_AI_agent.html)
 - [Build your own modeler](https://commonplace-technologies.github.io/kernel/documents/Build_your_own_modeler.html)
 - [Verbs, by example](https://commonplace-technologies.github.io/kernel/documents/Verbs,_by_example.html)
 - [Paper surfaces](https://commonplace-technologies.github.io/kernel/documents/Paper_surfaces.html)
