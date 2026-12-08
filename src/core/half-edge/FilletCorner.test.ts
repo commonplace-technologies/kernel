@@ -129,6 +129,33 @@ describe('filletCorner', () => {
             expect(json(mesh)).toBe(before);
         });
     });
+
+    it('refuses a corner of a twisted (not flat) face, the mesh untouched', () => {
+        // Fuzz hunt bucket c2e9847aaa: the arc lies in the plane of the
+        // two edges, which only touches a twisted quad at the corner; the
+        // cut-off part came back `planar` with an outline 0.44 off flat.
+        const mesh = new HalfEdgeMesh();
+        const p = [[0, 0, 1], [0, 1, 0], [1, 0, 0], [0, 0, 0]].map(([x, y, z]) => mesh.addVertex(new Vector3(x, y, z)));
+        for (let i = 0; i < 4; i++) mesh.makeFaceEdge(p[i], p[(i + 1) % 4]);
+        expect(mesh.faces.size).toBe(1);
+        expect([...mesh.faces.values()][0].surface.kind).not.toBe('planar');
+        const a = mesh.findHalfEdge(p[3], p[0]) ?? mesh.findHalfEdge(p[0], p[3])!;
+        const b = mesh.findHalfEdge(p[0], p[1]) ?? mesh.findHalfEdge(p[1], p[0])!;
+        const before = { v: mesh.vertices.size, h: mesh.halfEdges.size };
+        const r = filletCorner(mesh, a, b, 0.1, { firstSide: p[3].position.clone(), secondSide: p[1].position.clone() });
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.reason).toBe('curved-face');
+        expect({ v: mesh.vertices.size, h: mesh.halfEdges.size }).toEqual(before);
+        expect(validateMesh(mesh)).toEqual([]);
+    });
+
+    it('still rounds a corner of a flat face whose surface is ruled', () => {
+        const { mesh, a, b } = quad();
+        const face = a.face ?? a.twin!.face!;
+        face.surface = { kind: 'ruled', railA: face.outerLoop!, railB: face.outerLoop!.next!.next! };
+        expect(planFilletCorner(mesh, a, b, 0.5).ok).toBe(true);
+    });
 });
 
 /**

@@ -36,6 +36,7 @@ import { collectVertexFans, edgeOf, facesAroundEdge, isRingCorruption } from './
 import { readSolidFilletEdge, type SolidEdgeReading, type SolidFilletRefusal } from './SolidEdgeFillet';
 import { APPROXIMATION_REL, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ } from '../math/tolerances/basis';
 import { toleranceContext } from '../ToleranceContext';
+import { TOLERANCES } from '../math/KernelTolerances';
 import { FILLET_LINES_MEET_REL, FILLET_MIN_ANGLE, FILLET_MIN_RADIUS_LINEAR, FILLET_SETBACK_SLACK_REL, FILLET_VERTEX_MATCH_REL, LINE_PARALLEL_DENOM } from '../math/tolerances/halfEdge';
 import { drawFilledFromArrangement } from './FaceDetection';
 import { assertFilletEdgePair, relinkVertexRotation } from './VertexFanSort';
@@ -62,10 +63,13 @@ export interface FilletCornerGeometry {
  * operands are one edge. `invalid-geometry`: the lines are parallel or
  * do not meet, the radius is not positive, or it does not fit on the
  * legs. `manifold-edge`: the ADR-034 preflight (the sketch trim on a
- * closed shell's face).
+ * closed shell's face). `curved-face`: the face the corner bounds is not
+ * flat (a twisted `ruled` / `ruled-chain` face): the arc lies in the
+ * plane of the two edges, off that face, as the solid fillet refuses a
+ * curved face beside its edge.
  * @internal
  */
-export type FilletCornerRefusalReason = 'not-a-line' | 'same-edge' | 'invalid-geometry' | 'manifold-edge';
+export type FilletCornerRefusalReason = 'not-a-line' | 'same-edge' | 'invalid-geometry' | 'manifold-edge' | 'curved-face';
 
 /**
  * A typed refusal of {@link filletCorner}.
@@ -339,6 +343,20 @@ export function defaultFilletSides(e1: HalfEdge, e2: HalfEdge): { firstSide: Vec
  * @internal
  */
 export function filletCornerRefusal(mesh: HalfEdgeMesh, edgeA: HalfEdge, edgeB: HalfEdge): FilletCornerRefusal | null {
+    // The arc is drawn in the plane of the two edges. On a face that is
+    // not flat (a twisted quad's `ruled` surface, an n-gon's
+    // `ruled-chain`) that plane only touches the face at the corner, so
+    // the arc would bound a region it is not on: the cut-off part is
+    // re-derived `planar` with an outline that is not flat (fuzz hunt
+    // bucket c2e9847aaa). Refused, as the solid fillet refuses a curved
+    // face beside its edge.
+    const bFaces = [edgeB.face, edgeB.twin?.face];
+    for (const face of [edgeA.face, edgeA.twin?.face]) {
+        if (!face || !bFaces.includes(face) || face.surface.kind === 'planar') continue;
+        if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) {
+            return { ok: false, reason: 'curved-face', message: 'Fillet rounds a corner of a flat face; the face at this corner is curved.' };
+        }
+    }
     try {
         assertFilletEdgePair(mesh, edgeA, edgeB);
         return null;
