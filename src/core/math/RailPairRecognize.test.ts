@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import type { RailCurveValue } from './RailPairEval';
-import { railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal } from './RailPairRecognize';
+import { railPoint } from './RailPairScale';
+import {
+    RAIL_ROW_SAMPLES, railPairIsCone, railPairIsCylinder, railPairIsPlane, railPairIsTorsal,
+    railRowsAreCone, railRowsAreCylinder, railRowsArePlane,
+} from './RailPairRecognize';
 
 const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const line = (a: Vector3, b: Vector3): RailCurveValue => ({ type: 'segment', a, b });
@@ -110,5 +114,36 @@ describe('railPairIsTorsal', () => {
         const b = along(0.4) as Extract<RailCurveValue, { type: 'bezier-cubic' }>;
         const twisted = cubic(b.controls[0], b.controls[1], b.controls[2].clone().add(V(0, 0, 1e-6)), b.controls[3]);
         expect(railPairIsTorsal({ railA: along(0.1), railB: twisted })).toBe(false);
+    });
+});
+
+describe('the readings off two rows of ruling ends', () => {
+    // A rail with no by-value form (a curve where two surfaces meet) is
+    // read through the face's own rulings, sampled off its rail edges.
+    const rowsOf = (a: RailCurveValue, b: RailCurveValue) => {
+        const ts = Array.from({ length: RAIL_ROW_SAMPLES }, (_, i) => i / (RAIL_ROW_SAMPLES - 1));
+        return [ts.map((t) => railPoint(a, t)), ts.map((t) => railPoint(b, t))] as const;
+    };
+    const c = [V(0, 0, 0), V(1, 1, 0), V(2, 1, 0.5), V(3, 0, 1)];
+
+    it('agree with the pair readings', () => {
+        const d = V(0.3, 1, 0.4);
+        const moved = cubic(...c.map((p) => p.clone().add(d)));
+        expect(railRowsAreCylinder(...rowsOf(cubic(...c), moved))).toBe(true);
+        expect(railRowsArePlane(...rowsOf(line(V(0, -1, 0), V(2, -1, 0)), S))).toBe(true);
+        const apex = V(0.4, -0.3, 5);
+        expect(railRowsAreCone(...rowsOf(cubic(...c), cubic(...c.map((p) => apex.clone().lerp(p, 0.4)))))).toBe(true);
+    });
+
+    it('a twisted pair is none of them', () => {
+        const rows = rowsOf(line(V(0, 0, 0), V(2, 0, 0)), line(V(0, 1, 1), V(2, 1, -1)));
+        expect(railRowsArePlane(...rows)).toBe(false);
+        expect(railRowsAreCylinder(...rows)).toBe(false);
+        expect(railRowsAreCone(...rows)).toBe(false);
+    });
+
+    it('rows of different lengths are not read', () => {
+        const [a, b] = rowsOf(cubic(...c), cubic(...c.map((p) => p.clone().add(V(0, 1, 0)))));
+        expect(railRowsAreCylinder(a, b.slice(1))).toBe(false);
     });
 });
