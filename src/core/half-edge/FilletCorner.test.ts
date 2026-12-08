@@ -7,6 +7,7 @@ import { Vector3 } from 'three';
 import { addCuboidShell } from './CuboidBuilder';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
+import { computeFaceSurfaceArea } from './FaceArea';
 import { defaultFilletSides, filletCorner, filletCornerGeometry, planFilletCorner } from './FilletCorner';
 import { toleranceContext } from '../ToleranceContext';
 // (Loads the arrangement: a loop the fillet closes is filled from it, ADR-080 W23.)
@@ -74,6 +75,41 @@ describe('filletCorner', () => {
         do { n++; h = h.next!; } while (h !== start && n < 16);
         expect(n).toBe(5); // three straight sides, two shortened, and the arc
         expect(validateMesh(mesh)).toEqual([]);
+    });
+
+    it('rounds an inward corner of a free face: the face grows by the corner sliver', () => {
+        // An L: the corner at (1, 1) points into the face, so the arc lies
+        // outside it and the face takes the arc in place of the two wings.
+        const mesh = new HalfEdgeMesh();
+        const p = [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]].map(([x, y]) => mesh.addVertex(new Vector3(x, y, 0)));
+        for (let i = 0; i < 6; i++) mesh.makeFaceEdge(p[i], p[(i + 1) % 6]);
+        const face = [...mesh.faces.values()][0];
+        const r = filletCorner(mesh, mesh.findHalfEdge(p[2], p[3])!, mesh.findHalfEdge(p[3], p[4])!, 0.3);
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh)).toEqual([]);
+        expect([...mesh.faces.values()]).toEqual([face]);
+        expect(near(mesh, new Vector3(1, 1, 0))).toBeUndefined();
+        expect(arcsOf(mesh).every((h) => h.face === face || h.twin?.face === face)).toBe(true);
+        expect(computeFaceSurfaceArea(mesh, face)).toBeCloseTo(3 + 0.09 * (1 - Math.PI / 4), 6);
+    });
+
+    it('rounds a corner of a hole: the hole shrinks, nothing fills it', () => {
+        const mesh = new HalfEdgeMesh();
+        const ring = (pts: number[][]) => {
+            const v = pts.map(([x, y]) => mesh.addVertex(new Vector3(x, y, 0)));
+            for (let i = 0; i < v.length; i++) mesh.makeFaceEdge(v[i], v[(i + 1) % v.length]);
+            return v;
+        };
+        ring([[0, 0], [4, 0], [4, 4], [0, 4]]);
+        const q = ring([[1, 1], [3, 1], [3, 3], [1, 3]]);
+        const plate = [...mesh.faces.values()].find((f) => f.innerLoops.length === 1)!;
+        mesh.deleteEntities(new Set([...mesh.faces.keys()].filter((id) => id !== plate.id)));
+        const edge = (a: number, b: number) => mesh.findHalfEdge(q[a], q[b]) ?? mesh.findHalfEdge(q[b], q[a])!;
+        const r = filletCorner(mesh, edge(0, 1), edge(3, 0), 0.3);
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh)).toEqual([]);
+        expect([...mesh.faces.values()]).toEqual([plate]);
+        expect(computeFaceSurfaceArea(mesh, plate)).toBeCloseTo(12 + 0.09 * (1 - Math.PI / 4), 6);
     });
 
     it('the default sides are the far ends of each edge', () => {

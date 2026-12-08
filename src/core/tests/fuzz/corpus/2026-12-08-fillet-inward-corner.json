@@ -1,0 +1,78 @@
+{
+  "description": "A fillet at an inward (reflex) corner of a free face (a triangle with an edge split past its end) put the arc outside the face, and trimming the corner left the face loop running through face-less half-edges.",
+  "discoveredAt": "2026-12-08",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addVertex",
+      "args": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 0,
+        "pos": [
+          -0.10000000149011612,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "splitEdge",
+      "args": {
+        "edgeIdx": 0,
+        "pos": [
+          0,
+          0,
+          0.10000000149011612
+        ]
+      }
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": {
+        "aIdx": 0,
+        "bIdx": 409
+      }
+    },
+    {
+      "opName": "splitEdge",
+      "args": {
+        "edgeIdx": 0,
+        "pos": [
+          0,
+          0,
+          -0.10000000149011612
+        ]
+      }
+    },
+    {
+      "opName": "filletEdgePair",
+      "args": {
+        "faceIdx": 0,
+        "cornerIdx": 551,
+        "radiusFrac": 0.05000000074505806
+      }
+    },
+    {
+      "opName": "splitEdge",
+      "args": {
+        "edgeIdx": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}
