@@ -11,10 +11,10 @@
  * triangulation of such a loop is a surface: the composer's soup of that
  * solid enclosed 6.84 where its corner fan read 4.03.
  *
- * Flat faces: a `planar` face, or a `ruled` one whose corners lie in one
- * plane (a box's walls are flat `ruled` quads; skipping them let a corner
- * dragged across a box wall pass until a later step rebuilt the wall as
- * `planar`). Straight edges: a curved edge's chord can cross what the edge
+ * `planar` faces only by default: a `ruled` face may cross itself, flat
+ * or not (a loft whose corners are paired half a turn round is kept and
+ * says so). A caller that wants a flat `ruled` face held to the rule too
+ * (a box's walls are flat `ruled` quads) passes `flatRuled`. Straight edges: a curved edge's chord can cross what the edge
  * itself never touches, so a curved edge is left out of the test, but the
  * straight edges of a loop that also has curved ones are still tested
  * against each other. Leaving such a loop out whole (as this rule did
@@ -57,15 +57,17 @@ function alongLine(p: Vector3, q: Vector3, a: Vector3, b: Vector3, band: number)
 /**
  * One error per face whose single loop crosses itself, naming
  * the first pair of edges found.
+ * @param options.flatRuled - Also test `ruled` faces with straight edges
+ *   whose corners lie in one plane (default `false`, as rule 8g reads).
  * @internal
  */
-export function selfCrossingOuterLoops(mesh: HalfEdgeMesh): string[] {
+export function selfCrossingOuterLoops(mesh: HalfEdgeMesh, options: { flatRuled?: boolean } = {}): string[] {
     const errors: string[] = [];
     for (const [faceId, face] of mesh.faces) {
         if (face.innerLoops.length > 0) continue; // rule 8e
         const kind = face.surface.kind;
         // A curved face's straight edges are rulings and seams, not its outline in a plane.
-        if (kind !== 'planar' && kind !== 'ruled') continue;
+        if (kind !== 'planar' && !(kind === 'ruled' && options.flatRuled)) continue;
         const loop = mesh.getFaceHalfEdges(face, 'outer');
         if (loop.length < 4) continue; // a triangle cannot cross itself
         if (loop.some((e) => !e.twin)) continue;

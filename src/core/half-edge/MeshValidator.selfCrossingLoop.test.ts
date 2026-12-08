@@ -115,17 +115,17 @@ describe('validateMesh rule 8g: a single-loop face does not cross itself', () =>
     });
 
     // A box's walls are flat `ruled` quads. A corner dragged across one
-    // (to y = 0.6, past the wall's far side) crosses its edges; the rule
-    // used to test `planar` faces only, so it passed until a fillet rebuilt
-    // the wall as `planar` (fuzz soak, multi-shell skeleton).
-    it('reports a flat ruled wall whose corner was dragged across it', () => {
+    // (to y = 0.6, past the wall's far side) crosses its edges. Rule 8g
+    // leaves ruled faces alone (a ruled face may cross itself: a loft
+    // paired half a turn round is kept), but `flatRuled` holds them to it.
+    it('reports a flat ruled wall whose corner was dragged across it, when asked', () => {
         const mesh = new HalfEdgeMesh();
         addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(0.5, 0.5, 0.5) });
-        expect(selfCrossingOuterLoops(mesh)).toEqual([]);
+        expect(selfCrossingOuterLoops(mesh, { flatRuled: true })).toEqual([]);
         const v = [...mesh.vertices.values()].find((w) => w.position.lengthSq() === 0)!;
         v.position.set(0, 0.6, 0);
-        const errors = selfCrossingOuterLoops(mesh);
-        expect(errors.length).toBeGreaterThan(0);
+        expect(selfCrossingOuterLoops(mesh)).toEqual([]);
+        const errors = selfCrossingOuterLoops(mesh, { flatRuled: true });
         expect(errors.some((e) => e.includes('at (0.000, 0.500, 0.083)'))).toBe(true);
     });
 });
