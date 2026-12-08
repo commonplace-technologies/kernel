@@ -17,7 +17,7 @@
  * @internal
  */
 import { Vector3 } from 'three';
-import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { editLane } from './EditLane';
@@ -132,4 +132,45 @@ export function checkSurfaceIntersectionEdges(mesh: HalfEdgeMesh): string[] {
         return impl ? impl.validate(mesh) : [`HalfEdge ${id}: surface-intersection evaluator not loaded`];
     }
     return [];
+}
+
+/**
+ * `params`, even in the curve's own parameter, over the curve less the
+ * seam spans at its ends. A seam span joins two copies of one point;
+ * inside the curve it is where the curve crosses a closed band's seam,
+ * and a face across the seam reads both copies. At an end it crosses
+ * nothing: the curve ends on the seam, and an even share of the samples
+ * there is a run of copies of the end point, each read on the far side
+ * of the seam from the face it bounds (fuzz hunt bucket d51db0e2ea).
+ * Applied to the curve's own parameter (after the walk's direction), so
+ * the half-edge across reads the same points, reversed.
+ */
+function evenOffEndSeams(curve: SurfaceIntersectionCurve, params: readonly number[]): number[] {
+    const spans = curve.nodes.length - 1;
+    let lo = 0, hi = spans;
+    while (lo < hi && curve.hold[lo] === 'seam') lo++;
+    while (hi > lo && curve.hold[hi - 1] === 'seam') hi--;
+    if (hi === lo || hi - lo === spans) return [...params];
+    return params.map((t) => (lo + Math.min(1, Math.max(0, t)) * (hi - lo)) / spans);
+}
+
+/**
+ * ADR-106 — points of a `surface-intersection` half-edge at parameters
+ * measured from ITS origin (`0`) to its destination (`1`). The shared
+ * curve runs from its first chart node; a half-edge whose origin is the
+ * other end reads it at `1 − u`. `offSeams`: even off the seam spans at
+ * its ends (`evenOffEndSeams`).
+ * @internal
+ */
+export function sampleSurfaceIntersection(
+    he: HalfEdge, origin: Vector3, dest: Vector3, params: readonly number[], offSeams = false,
+): Vector3[] {
+    const curve = he.curve;
+    if (curve.type !== 'surface-intersection') return [];
+    const first = surfaceIntersectionNodePoint(curve, 0);
+    const forward = !first || first.distanceToSquared(origin) <= first.distanceToSquared(dest);
+    const along = forward ? params : params.map((u) => 1 - u);
+    const ts = offSeams ? evenOffEndSeams(curve, along) : along;
+    const impl = surfaceIntersectionImplOrNull();
+    return impl ? impl.pointsAt(curve, ts) : surfaceIntersectionCoarseAt(curve, ts);
 }

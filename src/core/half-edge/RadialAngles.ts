@@ -16,7 +16,7 @@ import { hasRails } from './FaceSurface';
 import { normalAt } from './RuledSurface';
 import { projectToRailPair, railPairNormal } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { RADIAL_TANGENT_PROBE_REL } from '../math/tolerances/halfEdge';
+import { RADIAL_CROSS_ANGLE, RADIAL_TANGENT_PROBE_REL } from '../math/tolerances/halfEdge';
 
 /**
  * A point on an edge and the edge's unit tangent there, in `h`'s direction.
@@ -38,6 +38,16 @@ export interface EdgeFrame {
  * @internal
  */
 export function edgeFrame(mesh: HalfEdgeMesh, h: HalfEdge): EdgeFrame | null {
+    return edgeFrameAt(mesh, h, 0.5);
+}
+
+/**
+ * The point `fraction` of the way along `h` (by length, `0` at its
+ * origin) and `h`'s tangent there. {@link edgeFrame} is the halfway one.
+ *
+ * @internal
+ */
+export function edgeFrameAt(mesh: HalfEdgeMesh, h: HalfEdge, fraction: number): EdgeFrame | null {
     const pts = tessellateHalfEdge(h, undefined, mesh);
     if (pts.length < 2) return null;
     let total = 0;
@@ -48,7 +58,7 @@ export function edgeFrame(mesh: HalfEdgeMesh, h: HalfEdge): EdgeFrame | null {
         total += l;
     }
     if (!(total > 0)) return null;
-    const half = total / 2;
+    const half = total * Math.min(1, Math.max(0, fraction));
     let acc = 0;
     for (let i = 0; i < seg.length; i++) {
         if (seg[i] <= 0) continue;
@@ -252,4 +262,80 @@ export function radialSense(mesh: HalfEdgeMesh, members: readonly HalfEdge[]): 1
         }
     }
     return up ? 1 : down ? -1 : 0;
+}
+
+/** Where along an edge {@link crossesAlongEdge} reads the two faces: both ends' neighborhoods and between. */
+const CROSS_SAMPLES = [0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98] as const;
+
+/**
+ * ADR-110 D2 — does the face of `x` cross the face of `m` along the edge
+ * of `h` (`x` and `m` face-bearing halves on it)? The radial ring holds
+ * one order of the faces about the edge, read at its midpoint
+ * ({@link memberAngles}); that is the order everywhere only while no face
+ * passes through another along the edge. A twisted face (a skin between
+ * skew edges, which takes a use of an edge of a solid) can leave the edge
+ * on one side of a flat face near one end and on the other side near the
+ * other: it then cuts through that face, which no order of the ring
+ * describes. Read at points along the edge, the angle from `m` to `x`
+ * changes sign by more than `RADIAL_CROSS_ANGLE`: faces tangent
+ * along the whole edge (a cylinder inscribed in a box) stay tied, and two
+ * flat faces on a straight edge keep one angle.
+ *
+ * @internal
+ */
+export function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfEdge): boolean {
+    if (!x.face || !m.face) return false;
+    const eps = RADIAL_CROSS_ANGLE;
+    let prev: number | null = null;
+    let lo = Infinity, hi = -Infinity;
+    for (const f of CROSS_SAMPLES) {
+        const frame = edgeFrameAt(mesh, h, f);
+        if (!frame) return false;
+        const tx = memberTangent(mesh, x, h, frame);
+        const tm = memberTangent(mesh, m, h, frame);
+        if (!tx || !tm) continue;
+        // The signed angle from `m`'s face to `x`'s about the edge, in
+        // (−π, π], unwrapped against the last reading so a face swinging
+        // past the far side of `m` (π away) is not taken for a crossing.
+        let d = Math.atan2(tm.clone().cross(tx).dot(frame.d), tm.dot(tx));
+        if (prev !== null) {
+            while (d - prev > Math.PI) d -= 2 * Math.PI;
+            while (d - prev < -Math.PI) d += 2 * Math.PI;
+        }
+        prev = d;
+        lo = Math.min(lo, d);
+        hi = Math.max(hi, d);
+    }
+    if (!(hi >= lo)) return false;
+    // A crossing: the readings straddle a whole turn (0 mod 2π).
+    for (let k = Math.ceil((lo - eps) / (2 * Math.PI)); k * 2 * Math.PI <= hi + eps; k++) {
+        const c = k * 2 * Math.PI;
+        if (lo < c - eps && hi > c + eps) return true;
+    }
+    return false;
+}
+
+/**
+ * The first pair (`x` of `added`, `m` of `ring`) whose faces cross along
+ * the edge of `h` ({@link crossesAlongEdge}), or `null`.
+ *
+ * @internal
+ */
+export function firstCrossingAlongEdge(
+    mesh: HalfEdgeMesh, h: HalfEdge, added: readonly HalfEdge[], ring: readonly HalfEdge[],
+): [HalfEdge, HalfEdge] | null {
+    for (const x of added) for (const m of ring) if (crossesAlongEdge(mesh, h, x, m)) return [x, m];
+    return null;
+}
+
+/**
+ * Counter-clockwise angle from `a` to `b` about `n`, in `[0, 2π)`.
+ *
+ * @internal
+ */
+export function ccw(a: Vector3, b: Vector3, n: Vector3): number {
+    const x = a.dot(b);
+    const y = n.dot(a.clone().cross(b));
+    const t = Math.atan2(y, x);
+    return t < 0 ? t + 2 * Math.PI : t;
 }

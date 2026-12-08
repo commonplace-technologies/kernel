@@ -737,6 +737,19 @@ export const SHIFT_FOLD_AREA_REL = decades(APPROXIMATION_REL, 3); // 1e-3
 export const RADIAL_TANGENT_PROBE_REL = decades(APPROXIMATION_REL, 3); // 1e-3
 
 /**
+ * ADR-110 D2 — a face taking a use of an edge passes through another face
+ * on it when, read at points along the edge, the angle from that face to
+ * it changes sign by more than this (`RadialAngles.crossesAlongEdge`).
+ * Looser than `TOLERANCES.radialAngleTie` because a curved face's angle is
+ * read off its surface normal at several points. Faces tangent along the
+ * whole edge (a cylinder inscribed in a box) read below `1e-12`; the
+ * twisted skin of the fuzz case that found this reads `+0.45` to `−1.07`.
+ * Radians. Basis: `ANGULAR_RESOLUTION`.
+ * @internal
+ */
+export const RADIAL_CROSS_ANGLE = ANGULAR_RESOLUTION; // 1e-6
+
+/**
  * ADR-108 K7 (1) — the margin round a decal's `(u, v)` box on a closed
  * band, in the unit domain, inside which a cut all the way round the band
  * is read as running through the decal (`BandFeatures.cutClearOfFeatures`).

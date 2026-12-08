@@ -5,6 +5,7 @@ import { addCuboidShell } from './CuboidBuilder';
 import { dropPiecesAlongBoundary } from './ImprintAlongBoundary';
 import type { ImprintCurve } from './Imprint';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
+import { buildMonogonSolid } from './DevelopedArcTrim.testutil';
 
 const line = (a: Vector3, b: Vector3): ImprintCurve => ({ curve: { type: 'line' }, start: a, end: b } as ImprintCurve);
 
@@ -59,5 +60,19 @@ describe('dropPiecesAlongBoundary', () => {
         const onFace = new Map<Face, ImprintCurve[]>([[top, [leaves, along]]]);
         expect(dropPiecesAlongBoundary(mesh, onFace, tol)).toBe(1);
         expect(onFace.get(top)).toEqual([leaves]);
+    });
+    it('keeps a piece along a closed band\'s seam: the imprint moves the seam off it', () => {
+        // A box cut by a cylinder whose seam lies where the box's floor
+        // meets its wall: the stretch of that line inside the box is an
+        // edge of the cut box only. Dropped here, it was lost once the
+        // seam moved off the box's other curves (`imprint:unpartnered`).
+        const { mesh, wall } = buildMonogonSolid({ radius: 0.5, height: 0.5 });
+        const seam = mesh.getFaceHalfEdges(wall, 'outer').find((h) => h.twin?.face === wall)!;
+        expect(seam).toBeDefined();
+        const [p0, p1] = [seam.twin!.vertex.position, seam.vertex.position];
+        const part = line(p0.clone().lerp(p1, 0.25), p0.clone().lerp(p1, 0.75));
+        const onFace = new Map<Face, ImprintCurve[]>([[wall, [part]]]);
+        expect(dropPiecesAlongBoundary(mesh, onFace, 1e-6)).toBe(0);
+        expect(onFace.get(wall)).toEqual([part]);
     });
 });

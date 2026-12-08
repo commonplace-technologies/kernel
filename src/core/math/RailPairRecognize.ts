@@ -44,7 +44,7 @@ import { RESOLUTION_REL, TINY } from './tolerances/basis';
 /** More parameters than the degree of the identities checked (see the header). */
 const IDENTITY_SAMPLES = 17;
 
-function samples(rails: RailPairValue): { a: Vector3[]; b: Vector3[]; size: number } {
+function samples(rails: RailPairValue): { a: readonly Vector3[]; b: readonly Vector3[]; size: number } {
     const a: Vector3[] = [];
     const b: Vector3[] = [];
     for (let i = 0; i < IDENTITY_SAMPLES; i++) {
@@ -52,17 +52,44 @@ function samples(rails: RailPairValue): { a: Vector3[]; b: Vector3[]; size: numb
         a.push(railPoint(rails.railA, t));
         b.push(railPoint(rails.railB, t));
     }
+    return rows(a, b);
+}
+
+/** Two rows of ruling ends, paired by index, and the size of the pair they span. */
+function rows(a: readonly Vector3[], b: readonly Vector3[]): { a: readonly Vector3[]; b: readonly Vector3[]; size: number } {
     let size = 0;
     for (const p of [...a, ...b]) size = Math.max(size, p.distanceTo(a[0]));
     return { a, b, size };
 }
 
 /**
+ * How many ruling ends a caller reading rows of its own
+ * ({@link railRowsArePlane}, {@link railRowsAreCylinder},
+ * {@link railRowsAreCone}) samples on each rail: the count the pair
+ * readings use.
+ * @internal
+ */
+export const RAIL_ROW_SAMPLES = IDENTITY_SAMPLES;
+
+/**
  * Do both rails lie in one plane (so the face is a plane)?
  * @internal
  */
 export function railPairIsPlane(rails: RailPairValue): boolean {
-    const { a, b, size } = samples(rails);
+    return planeRows(samples(rails));
+}
+
+/**
+ * {@link railPairIsPlane} read off two rows of ruling ends (`a[i]` to
+ * `b[i]`, the same count, {@link RAIL_ROW_SAMPLES} of each) instead of a
+ * rail pair by value.
+ * @internal
+ */
+export function railRowsArePlane(a: readonly Vector3[], b: readonly Vector3[]): boolean {
+    return a.length === b.length && a.length > 1 && planeRows(rows(a, b));
+}
+
+function planeRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[]; size: number }): boolean {
     if (!(size > TINY)) return false;
     // Newell's normal of the outline A then B backwards: well conditioned
     // for any flat outline, whatever its first corners are.
@@ -93,7 +120,19 @@ export function railPairIsPlane(rails: RailPairValue): boolean {
  * @internal
  */
 export function railPairIsCylinder(rails: RailPairValue): boolean {
-    const { a, b, size } = samples(rails);
+    return cylinderRows(samples(rails));
+}
+
+/**
+ * {@link railPairIsCylinder} read off two rows of ruling ends (see
+ * {@link railRowsArePlane}).
+ * @internal
+ */
+export function railRowsAreCylinder(a: readonly Vector3[], b: readonly Vector3[]): boolean {
+    return a.length === b.length && a.length > 1 && cylinderRows(rows(a, b));
+}
+
+function cylinderRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[]; size: number }): boolean {
     if (!(size > TINY)) return false;
     const rulings = a.map((p, i) => new Vector3().subVectors(b[i], p));
     const band = RESOLUTION_REL * size;
@@ -110,7 +149,19 @@ export function railPairIsCylinder(rails: RailPairValue): boolean {
  * @internal
  */
 export function railPairIsCone(rails: RailPairValue): boolean {
-    const { a, b, size } = samples(rails);
+    return coneRows(samples(rails));
+}
+
+/**
+ * {@link railPairIsCone} read off two rows of ruling ends (see
+ * {@link railRowsArePlane}).
+ * @internal
+ */
+export function railRowsAreCone(a: readonly Vector3[], b: readonly Vector3[]): boolean {
+    return a.length === b.length && a.length > 1 && coneRows(rows(a, b));
+}
+
+function coneRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[]; size: number }): boolean {
     if (!(size > TINY)) return false;
     const band = RESOLUTION_REL * size;
     const lines = a.map((p, i) => ({ p, d: new Vector3().subVectors(b[i], p) }));

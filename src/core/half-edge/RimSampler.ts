@@ -485,7 +485,9 @@ export class RimSampler {
             // No resolvable origin (a boundary half-edge) — the
             // destination alone, matching `tessellateHalfEdge`.
             ? [he.vertex.position.clone()]
-            : sampleHalfEdgeUniform(he, n, this.mesh);
+            // Off the seam spans at a curve's ends: each is one point, and
+            // a share of the samples there would pile copies of it there.
+            : sampleHalfEdgeUniform(he, n, this.mesh, true);
         this.polylineByEdge.set(he, polyline);
         return polyline;
     }

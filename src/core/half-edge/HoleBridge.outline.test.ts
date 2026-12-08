@@ -25,6 +25,7 @@ import { computeEulerPoincareCounts, computeSignedVolume, validateMesh } from '.
 import { FRAMES, L_FOOTPRINT, U_FOOTPRINT, buildPrism, footprintArea, type Footprint, type Frame } from './ConcavePrismFixtures.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { NonManifoldRejection } from './NonManifoldRejection';
 
 const RULES = { checkCoplanarFold: true, checkLoopMembership: true, checkFaceLiveness: true };
 
@@ -124,6 +125,31 @@ describe('ADR-108 K9 row 2 — a line across an opening that is part of a flat f
                     expect(counts(mesh), label).toBe('V14 E20 F8 H0 C1 G0');
                     expect(validateMesh(mesh, '+1', { expectClosed: true, ...RULES }), label).toEqual([]);
                     for (const w of wires) expect(mesh.halfEdges.has(w.id), label).toBe(true);
+                }
+            });
+
+            it('a line that leaves the notch through the face\'s edge and runs on inside the face is no line across the opening', () => {
+                // Found 2026-12-08 (fuzz hunt, an octagonal prism with a top
+                // corner moved to the middle): outside the face at its middle,
+                // the line was taken across the notch, and cutting the outline
+                // at its ends left an outline crossing the hole it made. The
+                // raw edge is refused, typed, the mesh untouched; a draw
+                // divides the line where it crosses the edge.
+                const mesh = buildPrism(L_FOOTPRINT, frame);
+                const before = counts(mesh);
+                const a = vertexAt(mesh, frame, 3, 1, 1);
+                const b = vertexAt(mesh, frame, 0, 3, 1);
+                expect(() => mesh.makeFaceEdge(a, b)).toThrow(NonManifoldRejection);
+                expect(counts(mesh)).toBe(before);
+                expect(validateMesh(mesh, '+1', { expectClosed: true, ...RULES })).toEqual([]);
+                for (const arrangement of [false, true]) {
+                    const draw = arrangement ? sketchDrawSegment : legacyDraw;
+                    const drawn = buildPrism(L_FOOTPRINT, frame);
+                    const label = arrangement ? 'arrangement' : 'legacy';
+                    draw(drawn, vertexAt(drawn, frame, 3, 1, 1), vertexAt(drawn, frame, 0, 3, 1));
+                    expect(validateMesh(drawn, '+1', { expectClosed: true, ...RULES }), label).toEqual([]);
+                    const volume = footprintArea(L_FOOTPRINT) * frame.scale ** 3;
+                    expect(Math.abs(computeSignedVolume(drawn) / volume - 1), label).toBeLessThan(1e-9);
                 }
             });
 
