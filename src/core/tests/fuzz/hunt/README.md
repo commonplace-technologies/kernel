@@ -74,6 +74,14 @@ with its parameters in it as numbers, so the shrinker can work on it
 without knowing what the steps mean. `run` returns the failure; it never
 throws for a finding. Add one line to `targets.ts`.
 
+The verb and fold soaks join as `verbs/random`, `verbs/revolve-push`,
+`verbs/straddle` (`../verb-soak/`) and `folds/patterns` (`../fold-soak/`).
+Their cases differ a lot in cost: a fold or straddling case runs in tens
+of milliseconds, a revolve-push case in up to about 25 s, and a random
+verb sequence can take over a minute. So a batch of `verbs/random` may
+hold only a few cases before the batch cap ends it; give it its own
+shard, or more minutes, when it needs more cases.
+
 ## Running it locally
 
 ```sh
