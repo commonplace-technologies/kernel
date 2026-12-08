@@ -57,6 +57,9 @@ export function canMoveFaceInPlace(face: Face): boolean {
 /** The previews {@link curvedSlidePreview} made. */
 const CURVED_SLIDES = new WeakSet<FaceTranslation>();
 
+/** The refusal of a push no result of which keeps a flat face beside it paper (see `keptPaper`). */
+const BENDS_PAPER = 'That push is too small to make cleanly: it would bend a flat face beside this one out of its plane. Try a larger distance.';
+
 /**
  * The in-place preview of a face no translate can carry but the slide
  * can: a cylinder or cone wall, whose push changes its radius while the
@@ -359,7 +362,17 @@ export function executeOffsetPlan(
                 mesh.fromJSON(beforeStanding);
                 const restored = mesh.faces.get(face.id);
                 if (!restored) return { committed: false, validated: false };
-                return { committed: carvePocketIntoSolid(mesh, restored, plan.distance, shear, env), validated: false, top: null };
+                if (!carvePocketIntoSolid(mesh, restored, plan.distance, shear, env)) return { committed: false, validated: false };
+                // The carve keeps such a face paper by cutting it where the
+                // face's new plane crosses it. A push a hair over the weld
+                // cuts it that close to the edge it stood on, and the cut
+                // edge is joined onto that edge (the Boolean's sheet carry,
+                // `SheetImprint`), bending the face out of its plane: then no
+                // result keeps it paper, and the push is refused.
+                if (!standing!.offPaper()) return { committed: true, validated: false, top: null };
+                mesh.fromJSON(beforeStanding);
+                refuse(env, 'offset.carve-not-exact', BENDS_PAPER, `(distance ${plan.distance}: a flat face beside it would be left bent out of its plane)`);
+                return { committed: false, validated: false };
             };
             if (canMoveFaceInPlace(face) && isStraightPush(shear, plan.distance)) {
                 const slid = slideFace(mesh, face, plan.distance, expectClosed, env);

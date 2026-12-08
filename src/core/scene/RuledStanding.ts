@@ -42,10 +42,12 @@ export function facesAround(vertices: readonly Vertex[]): Set<Face> {
  * folds the faces on that edge over themselves (the validator reads a
  * loop of arcs that crosses itself as one that does not). Taken before
  * the face moves; `broken` says, after, whether the move did any of
- * these. `null` when there is nothing to check.
+ * these; `offPaper`, only whether a paper one is paper no longer (what a
+ * carve, which may cut and re-wire the faces around, must still keep).
+ * `null` when there is nothing to check.
  * @internal
  */
-export function ruledStandingAround(mesh: HalfEdgeMesh, vertices: readonly Vertex[]): { broken(): boolean } | null {
+export function ruledStandingAround(mesh: HalfEdgeMesh, vertices: readonly Vertex[]): { broken(): boolean; offPaper(): boolean } | null {
     const paper: string[] = [];
     const holed: { id: string; corners: Vector3[] }[] = [];
     for (const f of facesAround(vertices)) {
@@ -68,15 +70,17 @@ export function ruledStandingAround(mesh: HalfEdgeMesh, vertices: readonly Verte
         }
     }
     if (paper.length === 0 && holed.length === 0 && curved.size === 0) return null;
+    const offPaper = (): boolean => paper.some((id) => {
+        const f = mesh.faces.get(id);
+        return !!f && !isPaperCertificate(developabilityCertificate(mesh, f));
+    });
     return {
+        offPaper,
         broken: () => [...curved].some(([id, chord]) => {
             const h = mesh.halfEdges.get(id);
             const start = h?.twin?.vertex;
             return !!h && !!start && h.vertex.position.clone().sub(start.position).dot(chord) <= 0;
-        }) || paper.some((id) => {
-            const f = mesh.faces.get(id);
-            return !!f && !isPaperCertificate(developabilityCertificate(mesh, f));
-        }) || holed.some(({ id, corners }) => {
+        }) || offPaper() || holed.some(({ id, corners }) => {
             const f = mesh.faces.get(id);
             if (!f) return false;
             const now = mesh.getFaceVertices(f, 'outer');
