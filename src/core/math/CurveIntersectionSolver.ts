@@ -58,7 +58,8 @@ import {
 import { PARAM_RESOLUTION, TINY, UNIT_ZERO } from './tolerances/basis';
 import { DISTINCT_ROOT_PARAM, FIRST_FLATNESS_REL, NEWTON_FD_STEP, PARAM_STEP_STALL, ROUNDING_ZERO } from './tolerances/math';
 import { CENTRAL_DIFF_STEP } from './tolerances/shared';
-import { findOverlaps, projectOnto } from './CurveOverlapSearch';
+import { findOverlaps, projectOnto, togetherBeside } from './CurveOverlapSearch';
+import { type Box, boxOf, maxDistanceFromChord } from './CurvePieceBounds';
 import { withArcEndContacts } from './ArcEndContacts';
 import { isSurfaceBorne, uvCurveAt } from '../half-edge/CurveCarrier';
 
@@ -616,12 +617,6 @@ const NEWTON_ITERS = 64;
 
 // ─── Evaluables: one entry per curve kind ────────────────────────
 
-/** An axis-aligned box. */
-interface Box {
-    min: Vector3;
-    max: Vector3;
-}
-
 /**
  * A parameter interval of a curve with a CONSERVATIVE enclosure: the
  * curve over `[t0, t1]` lies inside `box`, and within `flat` of the chord
@@ -677,32 +672,6 @@ const EVALUATORS: {
 function evaluableOf(ref: CurveRef, ctx: Ctx): EvaluableOrRefusal {
     const make = EVALUATORS[ref.curve.type] as ((r: CurveRef, c: Ctx) => EvaluableOrRefusal) | undefined;
     return make ? make(ref, ctx) : 'unsupported-kind';
-}
-
-function boxOf(points: readonly Vector3[], margin: number): Box {
-    const min = new Vector3(Infinity, Infinity, Infinity);
-    const max = new Vector3(-Infinity, -Infinity, -Infinity);
-    for (const p of points) {
-        min.min(p);
-        max.max(p);
-    }
-    min.subScalar(margin);
-    max.addScalar(margin);
-    return { min, max };
-}
-
-/** The furthest any of `points` lies from the line through `p0`, `p1` (from `p0` when they coincide). */
-function maxDistanceFromChord(points: readonly Vector3[], p0: Vector3, p1: Vector3): number {
-    const d = new Vector3().subVectors(p1, p0);
-    const len2 = d.lengthSq();
-    let worst = 0;
-    const w = new Vector3();
-    for (const p of points) {
-        w.subVectors(p, p0);
-        const dist2 = len2 > 0 ? w.lengthSq() - (w.dot(d) ** 2) / len2 : w.lengthSq();
-        if (dist2 > worst) worst = dist2;
-    }
-    return Math.sqrt(Math.max(0, worst));
 }
 
 // line
@@ -1310,6 +1279,7 @@ function solveAtResolution(
     tol: number,
     overlaps: readonly CurveOverlap[],
     extraSeeds: ReadonlyArray<{ s: number; t: number }>,
+    maxPairs = MAX_PAIRS,
 ): CurveCrossing[] | null {
     const stack: Array<[Piece, Piece]> = [];
     for (const p of A.pieces()) for (const q of B.pieces()) stack.push([p, q]);
@@ -1322,7 +1292,7 @@ function solveAtResolution(
     });
     let examined = 0;
     while (stack.length > 0) {
-        if (++examined > MAX_PAIRS) return null;
+        if (++examined > maxPairs) return null;
         const [p, q] = stack.pop() as [Piece, Piece];
         if (!boxesMeet(p, q, tol)) continue;
         if (overlaps.length > 0 && insideOverlap(p, q)) continue;
@@ -1366,6 +1336,9 @@ function sameCrossings(p: readonly CurveCrossing[], q: readonly CurveCrossing[],
     return p.every((c) => q.some((d) => d.point.distanceTo(c.point) <= tol && d.tangent === c.tangent));
 }
 
+/** The pair budget of a first solve beside a contact where the curves lie together. */
+const BESIDE_PAIRS = MAX_PAIRS / 20;
+
 function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectionResult {
     const none: CurveIntersectionResult = { kind: 'ok', method: 'subdivision', crossings: [], overlaps: [] };
     const coarseA = A.coarse?.() ?? null;
@@ -1382,11 +1355,11 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
     if (!boxesMeet(boxA, boxB, tol)) return none;
     const all = unionBox([boxA, boxB]);
     const extent = all.max.clone().sub(all.min).length();
-    const settle = (overlaps: CurveOverlap[], contacts: ReadonlyArray<{ s: number; t: number }>): CurveIntersectionResult | null => {
+    const settle = (overlaps: CurveOverlap[], contacts: ReadonlyArray<{ s: number; t: number }>, maxPairs = MAX_PAIRS): CurveIntersectionResult | null => {
         let eps = Math.max(FIRST_FLATNESS_REL * extent, tol);
         let previous: CurveCrossing[] | null = null;
         for (let level = 0; level < MAX_LEVELS; level++) {
-            const roots = solveAtResolution(A, B, eps, tol, overlaps, contacts);
+            const roots = solveAtResolution(A, B, eps, tol, overlaps, contacts, maxPairs);
             if (!roots) break;
             if (previous && sameCrossings(previous, roots, tol)) {
                 return { kind: 'ok', method: 'subdivision', crossings: roots, overlaps };
@@ -1397,7 +1370,10 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
         return null;
     };
     const first = findOverlaps(A, B, tol);
-    const found = settle(first.overlaps, first.contacts);
+    // Together beside their one contact, the curves may share a stretch from
+    // a corner to where they part: a smaller budget first, then the parting.
+    const beside = first.overlaps.length === 0 && first.contacts.length === 1 && togetherBeside(A, B, first.contacts[0].s, tol);
+    const found = settle(first.overlaps, first.contacts, beside ? BESIDE_PAIRS : MAX_PAIRS);
     if (found) return found;
     // Crossings that never settle may be a shared stretch read as many
     // tangent crossings: once more, with the stretch found where it parts.
@@ -1406,6 +1382,8 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
         const again = settle(parted.overlaps, parted.contacts);
         if (again) return again;
     }
+    // No stretch found: the full budget the smaller one held back.
+    if (beside) return settle(first.overlaps, first.contacts) ?? unsupported('unresolved-topology');
     return unsupported('unresolved-topology');
 }
 

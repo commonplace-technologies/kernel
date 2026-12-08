@@ -57,6 +57,22 @@ export function projectOnto(E: CurvePoints, p: Vector3): { t: number; dist: numb
     return best;
 }
 
+/** How far from a contact (in `A`'s parameter) {@link togetherBeside} looks. */
+const BESIDE_STEP = 1 / 64;
+
+/**
+ * Whether `A` lies on `B` a step to either side of `A`'s parameter `s`
+ * (a contact the curves may share a stretch from).
+ * @internal
+ */
+export function togetherBeside(A: CurvePoints, B: CurvePoints, s: number, tol: number): boolean {
+    for (const t of [s - BESIDE_STEP, s + BESIDE_STEP]) {
+        if (t < 0 || t > 1) continue;
+        if (projectOnto(B, A.at(t)).dist <= tol) return true;
+    }
+    return false;
+}
+
 /**
  * Where `A`, lying on `B` from parameter `from` toward `to`, leaves it:
  * the curves agree at every probe from `from` up to a point, and not at

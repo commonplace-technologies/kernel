@@ -75,6 +75,23 @@ export const CHART_SAMPLES = 24;
  * @internal
  */
 export const CHART_REFINE_DEPTH = 6;
+/** Samples a span is read at to find where its free parameter turns. */
+const TURN_SAMPLES = 8;
+/** How far inside a span's end (as a fraction of it) a turn at that end is looked for. */
+const TURN_NEAR_END = 1 / 1024;
+/** Golden-section steps that place the turn (each keeps 0.618 of the bracket). */
+const TURN_SECTIONS = 80;
+/**
+ * How far past its ends' values a parameter must run inside a span to be
+ * a turn: projections of points near where two branches of the curve
+ * cross read their parameters to about 1e-8, and a span's own solve
+ * finds a root that far out by Newton from the span's guess.
+ */
+const TURN_PAST = APPROXIMATION_REL;
+/** The step (as a fraction of the span) a turn is read at to tell a corner from a smooth turn. */
+const TURN_CORNER_STEP = 1 / 256;
+/** Between a corner's ratio of falls (4) and a smooth turn's (16). */
+const TURN_CORNER_RATIO = 8;
 
 /**
  * The `surface-intersection` chart of a curve lying on two rail-pair
@@ -219,6 +236,88 @@ export function surfaceIntersectionAlong(
         nodes.pop(); points.pop(); hold.pop();
         return ok;
     };
+    // Where one of the curve's two ruling parameters turns between `from`
+    // and `to`, past the ends' own values: the sample there, else `null`.
+    // A span is followed on one ruling with the other found between the
+    // ends' values first, so both must run one way along it. A curve that
+    // turns inside a span (a corner where it meets another branch of the
+    // surfaces' common curve and runs on along it, such as the circle the
+    // two surfaces share) is solved near the turn on the wrong branch or
+    // not at all: the span reads as its chord there, a jump in the curve.
+    // A node at the turn keeps both parameters monotone on every span.
+    const turnBetween = (from: Sample, to: Sample): Sample | null => {
+        const row: Sample[] = [from];
+        for (let j = 1; j < TURN_SAMPLES; j++) {
+            const sm = sampleAt(from.s + (to.s - from.s) * j / TURN_SAMPLES, from);
+            if (!sm) return null;
+            row.push(sm);
+        }
+        row.push(to);
+        // A sample a hair inside each end (a turn can sit nearer an end than a row step).
+        const near: Array<Sample | null | undefined> = [undefined, undefined];
+        const nearEnd = (e: 0 | 1): Sample | null => {
+            if (near[e] === undefined) {
+                const ds = (to.s - from.s) * TURN_NEAR_END;
+                near[e] = sampleAt(e === 0 ? from.s + ds : to.s - ds, from);
+            }
+            return near[e] ?? null;
+        };
+        const phi = (Math.sqrt(5) - 1) / 2;
+        let best: { sm: Sample; past: number } | null = null;
+        for (const which of ['a', 'b'] as const) {
+            // Half a turn or more is a closed band's seam, not a turn of the curve.
+            if (row.some((sm, j) => j > 0 && Math.abs(sm[which].u - row[j - 1][which].u) >= 0.5)) continue;
+            const ends = [from[which].u, to[which].u];
+            for (const sense of [1, -1]) {
+                // The furthest the parameter runs in this sense, against the farther end.
+                const bound = sense * Math.max(sense * ends[0], sense * ends[1]);
+                const score = (sm: Sample | null): number => (sm ? sense * sm[which].u : -Infinity);
+                let k = 0;
+                for (let j = 1; j < row.length; j++) if (score(row[j]) > score(row[k])) k = j;
+                // At an end, a step just inside that runs back means no turn there.
+                if (k === 0 || k === row.length - 1) {
+                    const inside = nearEnd(k === 0 ? 0 : 1);
+                    if (!inside || score(inside) <= score(row[k])) continue;
+                }
+                // The extreme, by golden section round the best of the row (an end included).
+                let a = row[Math.max(0, k - 1)].s, b = row[Math.min(row.length - 1, k + 1)].s;
+                let c = b - phi * (b - a), d = a + phi * (b - a);
+                let sc = sampleAt(c, from), sd = sampleAt(d, from);
+                for (let it = 0; it < TURN_SECTIONS && b - a > PARAM_RESOLUTION * (to.s - from.s); it++) {
+                    if (score(sc) >= score(sd)) {
+                        b = d; d = c; sd = sc; c = b - phi * (b - a); sc = sampleAt(c, from);
+                    } else {
+                        a = c; c = d; sc = sd; d = a + phi * (b - a); sd = sampleAt(d, from);
+                    }
+                }
+                const top = [sc, sd, row[k]].reduce((x, y) => (score(y) > score(x) ? y : x));
+                if (!top || !(top.s > from.s && top.s < to.s)) continue;
+                // A projection held at a side of the patch (the curve running
+                // along or past it) is clamped there, not turning.
+                if (Math.min(top[which].u, 1 - top[which].u) <= TURN_PAST) continue;
+                // A smooth turn (the curve tangent to a ruling) is one the
+                // span's own solve follows; only a corner needs a node. Away
+                // from a corner the parameter falls off linearly, away from a
+                // smooth turn quadratically: a step a quarter as long falls a
+                // quarter as far at a corner, a sixteenth at a smooth turn.
+                const fall = (ds: number): number => {
+                    let sum = 0;
+                    for (const at of [top.s - ds, top.s + ds]) {
+                        if (at <= from.s || at >= to.s) continue;
+                        const sm = sampleAt(at, top);
+                        if (sm) sum += score(top) - score(sm);
+                    }
+                    return sum;
+                };
+                const span = to.s - from.s;
+                const far = fall(span * TURN_CORNER_STEP), close = fall(span * TURN_CORNER_STEP / 4);
+                if (!(close > 0) || far / close > TURN_CORNER_RATIO) continue;
+                const past = score(top) - sense * bound;
+                if (past > TURN_PAST && past > (best?.past ?? 0)) best = { sm: top, past };
+            }
+        }
+        return best?.sm ?? null;
+    };
     const addSpan = (from: Sample, to: Sample, depth: number): boolean => {
         const jumpA = Math.abs(to.a.u - from.a.u) > 0.5;
         const jumpB = Math.abs(to.b.u - from.b.u) > 0.5;
@@ -242,6 +341,9 @@ export function surfaceIntersectionAlong(
             push(right);
             return addSpan(right, to, depth);
         }
+        // A span where the curve turns inside it gets a node at the turn.
+        const turn = depth < CHART_REFINE_DEPTH ? turnBetween(from, to) : null;
+        if (turn) return addSpan(from, turn, depth + 1) && addSpan(turn, to, depth + 1);
         const h: 'u' | 's' = Math.abs(to.a.u - from.a.u) >= Math.abs(to.b.u - from.b.u) ? 'u' : 's';
         if (spanAgrees(from, to, h)) {
             hold.push(h);
