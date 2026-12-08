@@ -28,14 +28,21 @@ walk(inDir);
 
 // Shards of one suite add up.
 const bySuite = new Map();
+// Each outcome as the page names it, in the order the page lists them.
+const LABEL = { wrong: 'wrong', near: 'near the reference', unchecked: 'no usable reference', refused: 'refused', 'read-failed': 'not read', threw: 'threw', timeout: 'timed out' };
+const ORDER = Object.keys(LABEL);
 for (const f of files) {
     for (const s of JSON.parse(readFileSync(f, 'utf8'))) {
-        const t = bySuite.get(s.suite) ?? { suite: s.suite, cases: 0, passing: 0, steps: 0, stepsOk: 0, missing: 0, regressed: [], improved: [], notPassing: [] };
+        const t = bySuite.get(s.suite) ?? { suite: s.suite, cases: 0, passing: 0, steps: 0, stepsOk: 0, near: 0, wrong: 0, missing: 0, regressed: [], improved: [], notPassing: [] };
         t.cases += s.cases; t.passing += s.passing; t.steps += s.steps; t.stepsOk += s.stepsOk; t.missing += s.missing.length;
         t.regressed.push(...s.regressed.map(([at, why]) => ({ at, why })));
         t.improved.push(...s.improved.map(([at, why]) => ({ at, why })));
         for (const c of s.outcomes) {
-            for (const [step, o] of Object.entries(c.steps)) if (o.status !== 'ok') t.notPassing.push({ id: c.id, step, status: o.status, detail: o.detail ?? '' });
+            for (const [step, o] of Object.entries(c.steps)) {
+                if (o.status === 'near') t.near++;
+                if (o.status === 'wrong') t.wrong++;
+                if (o.status !== 'ok') t.notPassing.push({ id: c.id, step, status: o.status, detail: o.detail ?? '' });
+            }
         }
         bySuite.set(s.suite, t);
     }
@@ -44,7 +51,8 @@ const suites = [...bySuite.values()].sort((a, b) => a.suite.localeCompare(b.suit
 for (const s of suites) {
     const m = JSON.parse(readFileSync(join(ROOT, 'test-models/corpus', s.suite, 'manifest.json'), 'utf8'));
     Object.assign(s, { title: m.title ?? s.suite, homepage: m.homepage, credit: m.credit ?? m.license ?? '' });
-    s.notPassing.sort((a, b) => a.id.localeCompare(b.id) || a.step.localeCompare(b.step));
+    const at = (status) => (ORDER.includes(status) ? ORDER.indexOf(status) : ORDER.length);
+    s.notPassing.sort((a, b) => at(a.status) - at(b.status) || a.id.localeCompare(b.id) || a.step.localeCompare(b.step));
 }
 
 const run = {
@@ -53,7 +61,7 @@ const run = {
     runUrl: env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : null,
 };
 const history = previous && existsSync(previous) ? JSON.parse(readFileSync(previous, 'utf8')) : [];
-history.push({ ...run, suites: Object.fromEntries(suites.map((s) => [s.suite, { cases: s.cases, passing: s.passing, steps: s.steps, stepsOk: s.stepsOk, regressed: s.regressed.length }])) });
+history.push({ ...run, suites: Object.fromEntries(suites.map((s) => [s.suite, { cases: s.cases, passing: s.passing, steps: s.steps, stepsOk: s.stepsOk, near: s.near, wrong: s.wrong, regressed: s.regressed.length }])) });
 while (history.length > 120) history.shift();
 
 mkdirSync(outDir, { recursive: true });
@@ -65,8 +73,8 @@ const pct = (a, b) => (b ? `${((100 * a) / b).toFixed(1)}%` : '–');
 const cell = (s) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
 // The job summary.
-let md = `# Model corpus, ${run.date}\n\n| Suite | Cases | Every step passes | Steps passing | Regressed |\n|---|---|---|---|---|\n`;
-for (const s of suites) md += `| ${s.suite} | ${s.cases} | ${s.passing} | ${s.stepsOk} of ${s.steps} | ${s.regressed.length} |\n`;
+let md = `# Model corpus, ${run.date}\n\n| Suite | Cases | Every step passes | Steps passing | Near the reference | Wrong | Regressed |\n|---|---|---|---|---|---|---|\n`;
+for (const s of suites) md += `| ${s.suite} | ${s.cases} | ${s.passing} | ${s.stepsOk} of ${s.steps} | ${s.near} | ${s.wrong} | ${s.regressed.length} |\n`;
 for (const s of suites.filter((x) => x.regressed.length)) md += `\n## ${s.suite}: regressed\n\n${s.regressed.map((r) => `- \`${r.at}\`: ${cell(r.why)}`).join('\n')}\n`;
 writeFileSync(join(outDir, 'summary.md'), md);
 
@@ -80,14 +88,14 @@ function trend(suite) {
     return `<svg class="trend" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Share of steps passing, run by run"><polyline points="${d}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
 }
 
-const rows = suites.map((s) => `<tr><td><a href="#${esc(s.suite)}">${esc(s.suite)}</a></td><td class="n">${s.cases}</td><td class="n">${s.passing}</td><td class="n">${s.stepsOk} / ${s.steps} (${pct(s.stepsOk, s.steps)})</td><td class="n${s.regressed.length ? ' bad' : ''}">${s.regressed.length}</td><td>${trend(s.suite)}</td></tr>`).join('\n');
+const rows = suites.map((s) => `<tr><td><a href="#${esc(s.suite)}">${esc(s.suite)}</a></td><td class="n">${s.cases}</td><td class="n">${s.passing}</td><td class="n">${s.stepsOk} / ${s.steps} (${pct(s.stepsOk, s.steps)})</td><td class="n">${s.near}</td><td class="n">${s.wrong}</td><td class="n${s.regressed.length ? ' bad' : ''}">${s.regressed.length}</td><td>${trend(s.suite)}</td></tr>`).join('\n');
 const sections = suites.map((s) => {
     const reg = s.regressed.length ? `<h3>Regressed</h3><ul>${s.regressed.map((r) => `<li><code>${esc(r.at)}</code>: ${esc(r.why)}</li>`).join('')}</ul>` : '';
     const imp = s.improved.length ? `<h3>Improved</h3><ul>${s.improved.map((r) => `<li><code>${esc(r.at)}</code>: ${esc(r.why)}</li>`).join('')}</ul>` : '';
     const np = s.notPassing.length
-        ? `<details><summary>${s.notPassing.length} steps do not pass</summary><table><thead><tr><th>Case</th><th>Step</th><th>Outcome</th></tr></thead><tbody>${s.notPassing.map((n) => `<tr><td><code>${esc(n.id)}</code></td><td><code>${esc(n.step)}</code></td><td>${esc(n.status)}${n.detail ? `: ${esc(n.detail)}` : ''}</td></tr>`).join('')}</tbody></table></details>`
+        ? `<details><summary>${s.notPassing.length} steps do not pass</summary><table><thead><tr><th>Case</th><th>Step</th><th>Outcome</th></tr></thead><tbody>${s.notPassing.map((n) => `<tr><td><code>${esc(n.id)}</code></td><td><code>${esc(n.step)}</code></td><td>${esc(LABEL[n.status] ?? n.status)}${n.detail ? `: ${esc(n.detail)}` : ''}</td></tr>`).join('')}</tbody></table></details>`
         : '<p>Every step passes.</p>';
-    return `<section id="${esc(s.suite)}"><h2>${esc(s.title)}</h2><p class="credit">${esc(s.credit)}${s.homepage ? ` <a href="${esc(s.homepage)}">Source</a>.` : ''}</p><p>${s.cases} cases, ${s.passing} with every step passing; ${s.stepsOk} of ${s.steps} steps pass.${s.missing ? ` ${s.missing} cases were not run: their models could not be fetched.` : ''}</p>${reg}${imp}${np}</section>`;
+    return `<section id="${esc(s.suite)}"><h2>${esc(s.title)}</h2><p class="credit">${esc(s.credit)}${s.homepage ? ` <a href="${esc(s.homepage)}">Source</a>.` : ''}</p><p>${s.cases} cases, ${s.passing} with every step passing; ${s.stepsOk} of ${s.steps} steps pass${s.near || s.wrong ? `; ${s.near} come out near the reference and ${s.wrong} wrong` : ''}.${s.missing ? ` ${s.missing} cases were not run: their models could not be fetched.` : ''}</p>${reg}${imp}${np}</section>`;
 }).join('\n');
 
 const html = `<!DOCTYPE html>
@@ -120,9 +128,10 @@ summary { cursor: pointer; }
 <main>
 <h1>Model corpus</h1>
 <p>Every night the kernel reads or builds the public models below and runs a few edits on each, through the packages' public surface as any program using them would. Each step's outcome is held to the outcome recorded before it: this page is a regression record, not a score. Where a step does not pass, it is listed below with what it missed or why the edit refused. The models are never redistributed; each suite is credited to its authors. OpenCASCADE's measures of the same models are where the reference areas and volumes come from.</p>
+<p>A step that reads or builds a model passes when its area, volume and centroid agree with the reference to one part in a million and its closed shells agree in number. A step that misses by more than that but by no more than 0.1% of each measure, with the same shells and a clean validator, is listed as <em>near the reference</em>: at that size the kernel and OpenCASCADE can disagree because each measures curved, trimmed faces to a tolerance of its own, so the miss is not plainly either one's. It does not count as passing. A larger miss, a different number of shells, or a validator failure is <em>wrong</em>, and is listed first.</p>
 <p class="meta">Run of ${esc(run.date)}${run.commit ? `, commit <code>${esc(run.commit.slice(0, 7))}</code>` : ''}${run.runUrl ? `. <a href="${esc(run.runUrl)}">The run's log</a>` : ''}. <a href="results.json">results.json</a>, <a href="history.json">history.json</a>. What each step does: <a href="https://github.com/commonplace-technologies/kernel/blob/main/test-models/corpus/README.md">test-models/corpus</a>.</p>
 <table>
-<thead><tr><th>Suite</th><th class="n">Cases</th><th class="n">Every step passes</th><th class="n">Steps passing</th><th class="n">Regressed</th><th>Trend</th></tr></thead>
+<thead><tr><th>Suite</th><th class="n">Cases</th><th class="n">Every step passes</th><th class="n">Steps passing</th><th class="n">Near the reference</th><th class="n">Wrong</th><th class="n">Regressed</th><th>Trend</th></tr></thead>
 <tbody>
 ${rows}
 </tbody>
