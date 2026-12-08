@@ -103,7 +103,8 @@ async function runSuite(suite) {
 
 const describe = (o) => `${o.status}${o.detail ? `: ${o.detail}` : ''}`;
 const better = (now, was) => {
-    const rank = (o) => (o?.status === 'ok' ? 2 : o?.status === 'wrong' ? 0 : 1);
+    // `near` ranks between a pass and everything else; `wrong` ranks last.
+    const rank = (o) => ({ ok: 3, near: 2, wrong: 0 })[o?.status] ?? 1;
     return rank(now) > rank(was) || (now.status === 'ok' && was.status === 'ok' && was.engine === 'bsp' && now.engine === 'exact');
 };
 
@@ -117,6 +118,7 @@ function compare(run, record) {
             const at = `${c.id} ${key}`;
             if (!w) { if (o.status !== 'ok') held.push([at, `${describe(o)} (new)`]); continue; }
             if (w.status === 'ok' && o.status !== 'ok') regressed.push([at, `was ok, now ${describe(o)}`]);
+            else if (w.status === 'near' && o.status === 'wrong') regressed.push([at, `was near the reference, now ${describe(o)}`]);
             else if (w.status === 'ok' && w.engine === 'exact' && o.engine === 'bsp') regressed.push([at, 'was exact, now from the fallback engine']);
             else if (w.status === 'ok' && (o.faceted ?? 0) > (w.faceted ?? 0)) regressed.push([at, `faceted faces ${w.faceted ?? 0} → ${o.faceted}`]);
             else if ((o.lost ?? 0) > (w.lost ?? 0)) regressed.push([at, `faces left out by the reader ${w.lost ?? 0} → ${o.lost}`]);

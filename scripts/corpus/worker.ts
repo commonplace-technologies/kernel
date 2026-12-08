@@ -30,7 +30,7 @@ import {
     validate,
 } from '@commonplace-technologies/kernel';
 import { readStep } from '@commonplace-technologies/kernel-step';
-import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference } from './measure';
+import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference, unusableReference } from './measure';
 import { replayDeepcad } from './deepcad';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
@@ -97,11 +97,11 @@ function importStep(entry: Entry, model: Model): StepOutcome {
     const problems = model.solids.flatMap((m) => [...problemsOf(m, true)]);
     if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0]}`, lost: model.lost };
     if (!entry.reference) return { status: 'ok', lost: model.lost };
+    const unusable = unusableReference(entry.reference);
+    if (unusable) return { status: 'unchecked', detail: unusable, lost: model.lost };
     const shells = all.flatMap((m) => computeMassProperties(m).shells);
-    const misses = compareReference({ shells }, entry.reference);
-    return misses.length
-        ? { status: 'wrong', detail: misses.join(', '), lost: model.lost }
-        : { status: 'ok', lost: model.lost };
+    const { status, misses } = compareReference({ shells }, entry.reference);
+    return misses.length ? { status, detail: misses.join(', '), lost: model.lost } : { status, lost: model.lost };
 }
 
 /**
@@ -219,8 +219,9 @@ async function booleanStep(model: Model, step: Extract<Suite['steps'][number], {
     const engine = r.value?.engine, faceted = r.value?.faceted ?? 0;
     const problems = validate(object, { expectClosed: true }).problems;
     if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0].message}`, engine, faceted };
-    const misses = step.reference ? compareReference(computeMassProperties(object), step.reference) : [];
-    return misses.length ? { status: 'wrong', detail: misses.join(', '), engine, faceted } : { status: 'ok', engine, faceted };
+    if (!step.reference) return { status: 'ok', engine, faceted };
+    const { status, misses } = compareReference(computeMassProperties(object), step.reference);
+    return misses.length ? { status, detail: misses.join(', '), engine, faceted } : { status, engine, faceted };
 }
 
 async function runCase(entry: Entry): Promise<CaseOutcome> {
