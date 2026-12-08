@@ -38,9 +38,16 @@ the model.
 | `push#i.j±` | Push two faces of each of the first three bodies (curved and flat in turn) out and in by 5% of the body's box diagonal | The result adds no validator problem, does not rebuild curved faces as flat facets, and a solid's volume moves the way it was pushed |
 | `boolean` | `occt-boolean` only: the Boolean OpenCASCADE's test runs, with the object first and the tool second | The result passes the validator, and its measures agree with OpenCASCADE's result of the same Boolean to 1e-6 |
 
-A step comes out `ok`, `wrong` (a result that misses, with what it missed),
-`refused` (the edit refused, with its code), `read-failed`, `threw`, or
-`timeout`.
+A step comes out `ok`; `near` (the measures miss the reference by more
+than the step allows but by no more than 0.1% of each, with the same closed
+shells and a clean validator: at that size the kernel and OpenCASCADE can
+disagree because each measures curved, trimmed faces to a tolerance of its
+own, so the miss is listed apart, and it does not pass); `wrong` (a larger
+miss, a different number of shells, or a validator failure, with what it
+missed and by how much); `unchecked` (OpenCASCADE's own measures of the
+model are unusable, so only the validator held the step); `refused` (the
+edit refused, with its code); `read-failed`, `threw`, or `timeout`. A step
+recorded `near` that comes out `wrong` counts as regressed.
 
 ## Running it
 
