@@ -784,7 +784,8 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
     // Both engines weld at the operands' size when no weld is set (`withOperandWeld`).
     return withOperandWeld([a, b], () => {
         // A numerical failure on operands that are not one clean solid each is retried or explained (`OperandRepair.ts`).
-        const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => meshBoolean(p, q, o, asked ? options : {}, band, reversed));
+        const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => (
+            asked || !options?.refitCurvedFaces ? meshBoolean(p, q, o, asked ? options : {}, band, reversed) : repairUnionRefitted(p, q, o, band, reversed)));
         if (!options?.exactFirst) return bsp(a, b);
         const exact = tryExact(a, b, op, options);
         if (exact.mesh) return { ok: true, mesh: exact.mesh, engine: exact.engine };
@@ -805,6 +806,22 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         const r = bsp(a, b);
         return r.ok ? { ...r, engine: exact.engine } : exactFallbackRefusal(exact.engine.exactRefusal, r);
     });
+}
+
+/**
+ * A union the operand repair runs on its own (overlapping shells of one
+ * operand united before the cut) when the caller asked for the curved
+ * re-fit: re-fitted too, and refused when it would leave a curved face as
+ * facets. Unrefitted, it handed the cut a flat-faceted operand, whose
+ * facets no later report counts (the cut's own re-fit sees only flat
+ * sources): R1's "carved exactly or refused" was bypassed, and the push
+ * that fell back to the carve committed a cylinder as flat strips.
+ */
+function repairUnionRefitted(p: HalfEdgeMesh, q: HalfEdgeMesh, op: BooleanOp, band?: BooleanBand, reversed?: boolean): BooleanResult {
+    const report = emptyRefitReport();
+    const r = meshBoolean(p, q, op, { refitCurvedFaces: true, refitReport: report }, band, reversed);
+    if (!r.ok || report.leftFaceted === 0) return r;
+    return { ok: false, reason: 'numerical-failure', detail: `${report.leftFaceted} faces of curved surfaces would be left as facets by the shells' union` };
 }
 
 /**
