@@ -4,7 +4,9 @@
 // One file per limitation and one regression file per limitation
 // (src/core/half-edge/limitations/), so two PRs that add or retire different
 // limitations never edit the same lines. Nothing hand-maintains a list of
-// them: this script prints the index on demand.
+// them: this script prints the index on demand. The one exception is the
+// plain-language list at the top of docs/limitations/README.md, for readers
+// who are not fixing the kernel; check 6 holds it to the live entries.
 //
 //   node scripts/limitations-index.mjs           # print the index (markdown)
 //   node scripts/limitations-index.mjs --check   # validate; exit 1 on any problem
@@ -22,7 +24,9 @@
 //   4. src/core/half-edge/KnownLimitations.test.ts exists again (the
 //      regressions live one per file now);
 //   5. one limitation is in both live/ and retired/ (a retirement that
-//      copied the file instead of moving it).
+//      copied the file instead of moving it);
+//   6. docs/limitations/README.md's plain-language list ("What does not
+//      work yet") does not link every live entry, or links a retired one.
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -140,6 +144,21 @@ if (check) {
   const retiredFiles = new Set(entries.retired.map((e) => e.file));
   for (const e of entries.live) {
     if (retiredFiles.has(e.file)) problems.push(`${e.rel}: also in ${DOCS}/retired/ (git rm the live copy)`);
+  }
+
+  // 6. the README's plain-language list links every live entry and no other.
+  if (existsSync(join(repoRoot, readme))) {
+    const text = readFileSync(join(repoRoot, readme), 'utf8');
+    const section = /## What does not work yet\n([\s\S]*?)\n## /.exec(text)?.[1] ?? '';
+    if (!section) problems.push(`${readme}: no "## What does not work yet" section`);
+    const listed = new Set([...section.matchAll(/\]\(live\/([A-Za-z0-9._-]+\.md)\)/g)].map((m) => m[1]));
+    for (const e of entries.live) {
+      if (!listed.has(e.file)) problems.push(`${readme}: "What does not work yet" does not list live/${e.file} (add a plain-language line for it)`);
+    }
+    const liveFiles = new Set(entries.live.map((e) => e.file));
+    for (const f of listed) {
+      if (!liveFiles.has(f)) problems.push(`${readme}: "What does not work yet" lists live/${f}, which is not live (retired? remove its line)`);
+    }
   }
 
   // 4. the old single file stays gone.

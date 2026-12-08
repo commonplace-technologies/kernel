@@ -270,8 +270,8 @@ one book, and Marshall Bern and Barry Hayes proved in 1996 that deciding
 whether an arbitrary crease pattern folds flat is, in general,
 intractable.
 
-The kernel treats a folded sheet as one sheet of paper, with every panel
-flat and every crease a hinge. Folding also connects to the other ways:
+The kernel treats a folded sheet as one sheet of paper, with every crease
+a hinge and, unless the sheet is allowed to give, every panel flat. Folding also connects to the other ways:
 a flat face pushed out of plane can crease into flat pieces instead of
 twisting into a hypar, and every solid can be unfolded into a net and
 folded back up. What it does today:
@@ -299,6 +299,12 @@ folded back up. What it does today:
   it stopped.
 - **Bending panels.** A panel with four or more corners can be allowed to
   bend along a diagonal, as thin paper does, instead of staying rigid.
+- **Give.** Real sheets stretch a little as they fold: sheet metal hardly
+  at all, paper rather more. A fold can be allowed that give, as one
+  fraction or as a material's limits along and across its grain. Panels
+  then stretch, squeeze or twist just enough to keep folding where rigid
+  panels would lock, never past the limits, and the kernel reports how
+  much of them the fold used.
 - **Editing while folded.** A vertex of a folded sheet can be dragged;
   the crease pattern changes so every panel stays flat and every vertex
   can still fold flat.
@@ -466,7 +472,9 @@ a checker with a published list of rules inspects every model an edit
 leaves, and an edit that breaks a rule is refused; long runs of random
 edits every night look for the cases nobody thought to test; and public
 collections of CAD test files, from many sources, are read and combined
-to check the results hold up on real-world geometry.
+every night to check the results hold up on real-world geometry. Each
+file's results are recorded in the repository, and a night that does
+worse than the record fails.
 
 ## Speed
 

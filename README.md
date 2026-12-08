@@ -47,6 +47,9 @@ It is two packages, and a server that lets an AI agent use them:
   packages are laid out and how an edit moves through them.
 - [`docs/limitations/`](docs/limitations/README.md): what is known not to
   work, each entry with the regression test that pins it.
+- [`test-models/corpus/`](test-models/corpus/README.md): the public CAD
+  models the kernel is run against every night, and the record each run
+  is held to.
 - [`REFERENCES.md`](REFERENCES.md): the published work the kernel builds
   on, and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md): the code,
   packages, standards and test data it uses that others made.
@@ -55,9 +58,10 @@ It is two packages, and a server that lets an AI agent use them:
 
 Released as 0.1, and experimental: names and signatures can change
 between releases. On npm as
-[`@commonplace-technologies/kernel`](https://www.npmjs.com/package/@commonplace-technologies/kernel)
+[`@commonplace-technologies/kernel`](https://www.npmjs.com/package/@commonplace-technologies/kernel),
+[`@commonplace-technologies/kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step)
 and
-[`@commonplace-technologies/kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step).
+[`@commonplace-technologies/kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp).
 
 Licensed under the Apache License, Version 2.0: see [`LICENSE`](LICENSE).
 

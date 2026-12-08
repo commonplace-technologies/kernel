@@ -148,7 +148,7 @@ refusing only where it means to (`refusals`).
 | `npm run limitations` | The index of known limitations, each with its regression test |
 | `npm run check:kernel-package` | That the kernel package imports nothing outside itself and type-checks alone |
 
-The soundness and interop runs on public CAD corpora (OpenCASCADE's
-Boolean tests, DeepCAD, MFCAD, NIST), each case compared with its record
-and with OpenCASCADE as the reference for Boolean results, run in the
-kernel's source tree and are not part of this repository.
+The runs on public CAD models (OpenCASCADE's Boolean tests, NIST, MFCAD,
+ABC and DeepCAD), each case held to its recorded outcome, are in
+[`test-models/corpus/`](../../test-models/corpus/README.md). They run
+nightly in CI; `node scripts/corpus/run.mjs` runs them locally.

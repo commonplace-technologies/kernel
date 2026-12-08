@@ -12,6 +12,10 @@ with no native code and no server:
   modeled elsewhere) in a model for context; export sends parts to
   fabrication.
 
+A third package, `@commonplace-technologies/kernel-mcp`, is an MCP server
+that lets an AI agent build models with the same verbs: see
+[Build models with an AI agent](AI_AGENTS.md).
+
 ```sh
 npm install @commonplace-technologies/kernel
 npm install @commonplace-technologies/kernel-step   # STEP interop, optional
