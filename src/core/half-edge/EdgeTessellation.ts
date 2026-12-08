@@ -30,12 +30,7 @@ import {
     SurfaceTrimUnresolved,
 } from './EdgeCurve';
 import { developedArcImplOrNull, requireDevelopedArcImpl, selfLoopTrimForward } from './DevelopedArcCore';
-import {
-    surfaceIntersectionCoarseAt,
-    surfaceIntersectionImplOrNull,
-    surfaceIntersectionNodePoint,
-    surfaceIntersectionNodePoints,
-} from './SurfaceIntersectionCore';
+import { sampleSurfaceIntersection, surfaceIntersectionImplOrNull, surfaceIntersectionNodePoints } from './SurfaceIntersectionCore';
 import { patchIntersectionImplOrNull, samplePatchIntersection } from './PatchIntersectionCore';
 import { pointOnArc, tessellateArcAdaptive } from '../math/ArcMath';
 import { ellipseNormal, ellipseSegmentCount, pointOnEllipse, tessellateEllipseAdaptive } from '../math/EllipseMath';
@@ -510,24 +505,6 @@ function resolveSurfaceTrimPolyline(
     return points;
 }
 
-/**
- * ADR-106 — points of a `surface-intersection` half-edge at parameters
- * measured from ITS origin (`0`) to its destination (`1`). The shared
- * curve runs from its first chart node; a half-edge whose origin is the
- * other end reads it at `1 − u`.
- */
-function sampleSurfaceIntersection(
-    he: HalfEdge, origin: Vector3, dest: Vector3, params: readonly number[],
-): Vector3[] {
-    const curve = he.curve;
-    if (curve.type !== 'surface-intersection') return [];
-    const first = surfaceIntersectionNodePoint(curve, 0);
-    const forward = !first || first.distanceToSquared(origin) <= first.distanceToSquared(dest);
-    const ts = forward ? params : params.map((u) => 1 - u);
-    const impl = surfaceIntersectionImplOrNull();
-    return impl ? impl.pointsAt(curve, ts) : surfaceIntersectionCoarseAt(curve, ts);
-}
-
 /** A conic edge's point at `t` (ADR-107: an arc or an ellipse). */
 function pointOnConic(c: ArcCurve | EllipseCurve, t: number): Vector3 {
     return c.type === 'arc' ? pointOnArc(c, t) : pointOnEllipse(c, t);
@@ -815,14 +792,14 @@ export function tessellateHalfEdgeCount(
  *        the host bound to it, and one with no host bound degrades to
  *        the straight chord (linear interpolation between origin and
  *        destination).
+ * @param offSeams - A `surface-intersection` edge's points even over the
+ *        curve less the seam spans at its ends (a tessellation's rim; a
+ *        caller that pairs sample `i` with parameter `i / (count − 1)`
+ *        leaves it off).
  * @returns An array of `count` points from origin to destination.
  * @internal
  */
-export function sampleHalfEdgeUniform(
-    he: HalfEdge,
-    count: number,
-    mesh?: HalfEdgeMesh,
-): Vector3[] {
+export function sampleHalfEdgeUniform(he: HalfEdge, count: number, mesh?: HalfEdgeMesh, offSeams = false): Vector3[] {
     if (count < 2) throw new Error('sampleHalfEdgeUniform: count must be >= 2');
     const origin = he.twin ? he.twin.vertex.position : null;
     const dest = he.vertex.position;
@@ -835,7 +812,7 @@ export function sampleHalfEdgeUniform(
         // ADR-106 / ADR-108 K4 — `count` points uniform in the curve's own parameter.
         const params = Array.from({ length: count }, (_, i) => i / (count - 1));
         const pts = he.curve.type === 'surface-intersection'
-            ? sampleSurfaceIntersection(he, origin, dest, params)
+            ? sampleSurfaceIntersection(he, origin, dest, params, offSeams)
             : he.curve.type === 'trim-rim' ? rowEdgeHalfPointsAt(he.curve, origin, dest, params)
                 : samplePatchIntersection(he, origin, dest, params);
         pts[0] = origin.clone();
