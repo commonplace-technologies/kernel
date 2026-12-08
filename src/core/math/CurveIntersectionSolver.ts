@@ -1310,6 +1310,7 @@ function solveAtResolution(
     tol: number,
     overlaps: readonly CurveOverlap[],
     extraSeeds: ReadonlyArray<{ s: number; t: number }>,
+    maxPairs = MAX_PAIRS,
 ): CurveCrossing[] | null {
     const stack: Array<[Piece, Piece]> = [];
     for (const p of A.pieces()) for (const q of B.pieces()) stack.push([p, q]);
@@ -1322,7 +1323,7 @@ function solveAtResolution(
     });
     let examined = 0;
     while (stack.length > 0) {
-        if (++examined > MAX_PAIRS) return null;
+        if (++examined > maxPairs) return null;
         const [p, q] = stack.pop() as [Piece, Piece];
         if (!boxesMeet(p, q, tol)) continue;
         if (overlaps.length > 0 && insideOverlap(p, q)) continue;
@@ -1366,6 +1367,20 @@ function sameCrossings(p: readonly CurveCrossing[], q: readonly CurveCrossing[],
     return p.every((c) => q.some((d) => d.point.distanceTo(c.point) <= tol && d.tangent === c.tangent));
 }
 
+/** The pair budget of a first solve beside a contact where the curves lie together. */
+const BESIDE_PAIRS = MAX_PAIRS / 20;
+/** How far from a contact (in `A`'s parameter) {@link togetherBeside} looks. */
+const BESIDE_STEP = 1 / 64;
+
+/** Whether `A` lies on `B` a step to either side of `A`'s parameter `s`. */
+function togetherBeside(A: Evaluable, B: Evaluable, s: number, tol: number): boolean {
+    for (const t of [s - BESIDE_STEP, s + BESIDE_STEP]) {
+        if (t < 0 || t > 1) continue;
+        if (projectOnto(B, A.at(t)).dist <= tol) return true;
+    }
+    return false;
+}
+
 function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectionResult {
     const none: CurveIntersectionResult = { kind: 'ok', method: 'subdivision', crossings: [], overlaps: [] };
     const coarseA = A.coarse?.() ?? null;
@@ -1382,11 +1397,13 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
     if (!boxesMeet(boxA, boxB, tol)) return none;
     const all = unionBox([boxA, boxB]);
     const extent = all.max.clone().sub(all.min).length();
-    const settle = (overlaps: CurveOverlap[], contacts: ReadonlyArray<{ s: number; t: number }>): CurveIntersectionResult | null => {
+    const settle = (
+        overlaps: CurveOverlap[], contacts: ReadonlyArray<{ s: number; t: number }>, maxPairs = MAX_PAIRS,
+    ): CurveIntersectionResult | null => {
         let eps = Math.max(FIRST_FLATNESS_REL * extent, tol);
         let previous: CurveCrossing[] | null = null;
         for (let level = 0; level < MAX_LEVELS; level++) {
-            const roots = solveAtResolution(A, B, eps, tol, overlaps, contacts);
+            const roots = solveAtResolution(A, B, eps, tol, overlaps, contacts, maxPairs);
             if (!roots) break;
             if (previous && sameCrossings(previous, roots, tol)) {
                 return { kind: 'ok', method: 'subdivision', crossings: roots, overlaps };
@@ -1397,7 +1414,14 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
         return null;
     };
     const first = findOverlaps(A, B, tol);
-    const found = settle(first.overlaps, first.contacts);
+    // One contact with the curves together just beside it: a stretch they
+    // share from there (one curve turning onto the other at a corner) ends
+    // where they part, not at an end, and the subdivision would wear it
+    // down to the pair cap before the search for the parting ran. Such a
+    // pair gets a smaller budget first.
+    const beside = first.overlaps.length === 0 && first.contacts.length === 1
+        && togetherBeside(A, B, first.contacts[0].s, tol);
+    const found = settle(first.overlaps, first.contacts, beside ? BESIDE_PAIRS : MAX_PAIRS);
     if (found) return found;
     // Crossings that never settle may be a shared stretch read as many
     // tangent crossings: once more, with the stretch found where it parts.
@@ -1406,6 +1430,8 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
         const again = settle(parted.overlaps, parted.contacts);
         if (again) return again;
     }
+    // No stretch found: the full budget the smaller one held back.
+    if (beside) return settle(first.overlaps, first.contacts) ?? unsupported('unresolved-topology');
     return unsupported('unresolved-topology');
 }
 
