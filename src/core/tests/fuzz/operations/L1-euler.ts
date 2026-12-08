@@ -359,10 +359,13 @@ export const moveVertexOp: FuzzOp<{ vertexIdx: number; pos: [number, number, num
         // A raw write can drag a corner across its own face (a prism's cap
         // folded into a figure eight). The app's Move refuses that through
         // its validation (rule 8g); the fuzzer skips it as it skips a coincident vertex.
-        const crossingBefore = selfCrossingOuterLoops(mesh).length;
+        // A box's walls are flat `ruled` quads, which rule 8g leaves alone
+        // (a ruled face may cross itself), but a later step that rebuilds
+        // such a wall as `planar` (a fillet's end face) is then judged by it.
+        const crossingBefore = selfCrossingOuterLoops(mesh, { flatRuled: true }).length;
         const from = v.position.clone();
         v.position.copy(target);
-        if (selfCrossingOuterLoops(mesh).length > crossingBefore) { v.position.copy(from); return; }
+        if (selfCrossingOuterLoops(mesh, { flatRuled: true }).length > crossingBefore) { v.position.copy(from); return; }
         reconcileArcs(mesh, arcs, { notify: false });
     },
 };

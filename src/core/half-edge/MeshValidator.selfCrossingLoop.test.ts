@@ -17,6 +17,7 @@ import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import { selfCrossingOuterLoops } from './SelfCrossingLoop';
 import { validateMesh } from './MeshValidator';
+import { applySolidEdgeFillet, planSolidEdgeFilletFor } from './SolidEdgeFillet';
 
 const FIXTURE = join(__dirname, '..', '..', '..', 'test-models', 'kernel', 'verb-fuzz-tab-wall.json');
 
@@ -89,5 +90,42 @@ describe('validateMesh rule 8g: a single-loop face does not cross itself', () =>
         const mesh = new HalfEdgeMesh();
         addPolygonPrismShell(mesh, xy.map(([x, y]) => new Vector3(x, y, 0.2663041949272156)), 0.1);
         expect(selfCrossingOuterLoops(mesh).length).toBeGreaterThan(0);
+    });
+
+    // Fuzz hunt bucket a339fd7aa8: a box's bottom edge filleted, then the
+    // fillet's upper end on the front wall dragged to x = -1, past the
+    // wall's far side. The wall's straight edges cross; its loop also holds
+    // the fillet's arc, and the rule used to skip any loop with a curved
+    // edge, so the crossing passed until a re-fit turned the arc to a line.
+    it('reports straight edges that cross in a loop that also has an arc', () => {
+        const mesh = new HalfEdgeMesh();
+        addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+        const at = (p: Vector3, x: number, y: number, z: number): boolean => p.distanceTo(new Vector3(x, y, z)) < 1e-9;
+        const edge = [...mesh.halfEdges.values()].find((h) =>
+            at(h.twin!.vertex.position, 1, 0, 0) && at(h.vertex.position, 1, 1, 0))!;
+        const plan = planSolidEdgeFilletFor(mesh, edge, 0.1);
+        if (!plan.ok) throw new Error('fillet refused');
+        applySolidEdgeFillet(mesh, plan);
+        expect(selfCrossingOuterLoops(mesh)).toEqual([]);
+        const v = [...mesh.vertices.values()].find((w) => at(w.position, 1, 0, 0.1))!;
+        v.position.set(-1, 0, 0);
+        const errors = selfCrossingOuterLoops(mesh);
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatch(/crosses outer edge .* at \(0\.000, 0\.000, 0\.500\)/);
+    });
+
+    // A box's walls are flat `ruled` quads. A corner dragged across one
+    // (to y = 0.6, past the wall's far side) crosses its edges. Rule 8g
+    // leaves ruled faces alone (a ruled face may cross itself: a loft
+    // paired half a turn round is kept), but `flatRuled` holds them to it.
+    it('reports a flat ruled wall whose corner was dragged across it, when asked', () => {
+        const mesh = new HalfEdgeMesh();
+        addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(0.5, 0.5, 0.5) });
+        expect(selfCrossingOuterLoops(mesh, { flatRuled: true })).toEqual([]);
+        const v = [...mesh.vertices.values()].find((w) => w.position.lengthSq() === 0)!;
+        v.position.set(0, 0.6, 0);
+        expect(selfCrossingOuterLoops(mesh)).toEqual([]);
+        const errors = selfCrossingOuterLoops(mesh, { flatRuled: true });
+        expect(errors.some((e) => e.includes('at (0.000, 0.500, 0.083)'))).toBe(true);
     });
 });
