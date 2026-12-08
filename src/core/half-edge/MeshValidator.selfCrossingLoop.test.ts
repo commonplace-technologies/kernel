@@ -92,7 +92,7 @@ describe('validateMesh rule 8g: a single-loop face does not cross itself', () =>
         expect(selfCrossingOuterLoops(mesh).length).toBeGreaterThan(0);
     });
 
-    // Fuzz hunt (kernel issue 133): a box's bottom edge filleted, then the
+    // Fuzz hunt bucket a339fd7aa8: a box's bottom edge filleted, then the
     // fillet's upper end on the front wall dragged to x = -1, past the
     // wall's far side. The wall's straight edges cross; its loop also holds
     // the fillet's arc, and the rule used to skip any loop with a curved
