@@ -700,7 +700,7 @@ function slideFace(
     const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
     if (errors.length > 0) {
         applyPlaneMove(plan, 0);
-        // A closed band has no carve to fall back on: past its reach is too far.
+        // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
         if (reach === 0) return 'unavailable';
         return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection('walls-meet', 'out of range.'), env.formatDistance, reach), env);
