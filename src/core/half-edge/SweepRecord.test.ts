@@ -86,6 +86,32 @@ describe('ADR-091 band 4 — a sweep follows its profile', () => {
         expect(validateMesh(mesh)).toEqual([]);
     });
 
+    it('the end cap moved whole along the path, or turned about its center: a station moved, not the profile, so nothing else moves', () => {
+        const turn = new Matrix4().makeRotationY(0.3);
+        for (const motion of ['slide', 'turn'] as const) {
+            const { mesh, cmds, id, rec } = swept();
+            const ring = (k: number) => rec.rings[k].map((vid) => mesh.vertices.get(vid)!);
+            const others = [...ring(0), ...ring(1)].map((v) => [v, v.position.clone()] as const);
+            const end = ring(2);
+            const c = end.reduce((sum, v) => sum.add(v.position), new Vector3()).divideScalar(end.length);
+            const target = end.map((v) => (motion === 'slide'
+                ? v.position.clone().add(new Vector3(0, 2, 0))
+                : v.position.clone().sub(c).applyMatrix4(turn).add(c)));
+            cmds.execute(new SnapshotCommand(mesh, () => { end.forEach((v, i) => v.position.copy(target[i])); }, 'Offset faces'));
+            // The record no longer holds, and what the edit did stands.
+            expect(mesh.records.sweeps.has(id)).toBe(false);
+            for (const [v, p] of others) expect(v.position.distanceTo(p)).toBeLessThan(1e-12);
+            end.forEach((v, i) => expect(v.position.distanceTo(target[i])).toBeLessThan(1e-12));
+        }
+    });
+
+    it('a ring moved whole: the reconcile says why it demotes', () => {
+        const { mesh, id, rec } = swept();
+        const baseline = captureSweeps(mesh);
+        for (const vid of rec.rings[2]) mesh.vertices.get(vid)!.position.y += 2;
+        expect(reconcileSweeps(mesh, baseline)).toEqual([{ id, outcome: 'demoted', reason: 'station-moved' }]);
+    });
+
     it('an edit to the middle ring of a closed tube makes that ring the profile', () => {
         const { mesh, cmds, id, rec } = swept(SQUARE, true);
         const ring = rec.rings[2].map((vid) => mesh.vertices.get(vid)!);

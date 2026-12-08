@@ -38,6 +38,20 @@ function flat(mesh: HalfEdgeMesh, face: Face, at: (id: string, p: Vector3) => Ve
 }
 
 /**
+ * Is `to` a rigid motion of `from`: every distance between two of its
+ * points kept within `tol`? (A flat ring has no unique similarity fit,
+ * so it is read off its distances.)
+ */
+function congruent(from: readonly Vector3[], to: readonly Vector3[], tol: number): boolean {
+    for (let a = 0; a < from.length; a++) {
+        for (let b = a + 1; b < from.length; b++) {
+            if (Math.abs(from[a].distanceTo(from[b]) - to[a].distanceTo(to[b])) > tol) return false;
+        }
+    }
+    return true;
+}
+
+/**
  * Step 3: ring `j` is the edited profile; every other ring is re-derived
  * as its placed copy. `null` when re-fitted, else why it demotes. The
  * faceted sweep's walls follow their vertices; the exact sweep's curves
@@ -121,6 +135,16 @@ export const reconcileSweep: SweepReconcile = (mesh, id, rec, before, refitCurve
 
     // 3. One ring edited: re-derive the others from it.
     const touched = rec.rings.flatMap((ring, k) => (ring.some((v) => moved.has(v)) ? [k] : []));
+    // A ring moved whole, its shape kept (an end face offset along the
+    // path, or moved or turned on its own), is the same profile at another
+    // place: there is nothing to re-fit, and re-deriving the other rings
+    // from it would carry its motion, mapped through each station's
+    // placement, to faces the edit left alone (the far end and the miters
+    // move, and the walls between them twist off any developable surface).
+    // The edit stands as the command made it; the record no longer holds.
+    if (touched.length === 1 && !consistent && congruent(was[touched[0]], now[touched[0]], tol * 10)) {
+        return { id, outcome: 'demoted', reason: 'station-moved' };
+    }
     if (touched.length === 1 || consistent) {
         const reason = refit(mesh, rec, touched.length === 1 ? touched[0] : 0, now, before, tol, refitCurves);
         return reason ? { id, outcome: 'demoted', reason } : { id, outcome: 'refit' };
