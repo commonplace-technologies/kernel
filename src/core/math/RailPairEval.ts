@@ -266,7 +266,30 @@ export function projectToRailPair(
 ): RailPairProjection {
     const circular = circularRailPair(s);
     if (circular) return projectToCircularRailPair(circular, p, () => TOLERANCES.railSurfaceIncidenceRel * railPairScale(s), near);
-    return projectToRailPairBySearch(s, p, near);
+    return nearOnCollapsedRuling(s, p, projectToRailPairBySearch(s, p, near), near);
+}
+
+/**
+ * The ruling at `u` has no length (within the tie band of the projection):
+ * the rails cross there, and a point on it has no `v` of its own.
+ * @internal
+ */
+export function rulingCollapsedAt(s: RailPairValue, u: number): boolean {
+    return railPoint(s.railA, u).distanceTo(railPoint(s.railB, u)) <= TOLERANCES.railSurfaceIncidenceRel * railPairScale(s);
+}
+
+/**
+ * Where the two rails cross (a sweep turning back on itself pinches a face
+ * to a point between its miters), the ruling there has no length: every
+ * `v` on it is the same point, and the search returns any of them. A
+ * caller walking a loop wants the `v` it arrived at, so on such a ruling
+ * the foot keeps `near.v`. Without it a loop through the pinch along one
+ * rail read the pinch on the other rail, and crossed itself in `(u, v)`.
+ */
+function nearOnCollapsedRuling(s: RailPairValue, p: Vector3, r: RailPairProjection, near?: { u: number; v: number }): RailPairProjection {
+    if (!near || r.v === near.v || !rulingCollapsedAt(s, r.u)) return r;
+    const v = Math.min(1, Math.max(0, near.v));
+    return { u: r.u, v, dist: railPairPoint(s, r.u, v).distanceTo(p) };
 }
 
 /**

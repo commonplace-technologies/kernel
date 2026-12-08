@@ -41,7 +41,7 @@ import {
     railPairPartials,
     railPairScale,
     railPairIsClosed,
-    projectToRailPair,
+    projectToRailPair, rulingCollapsedAt,
     railIsPoint,
 } from '../math/RailPairSurface';
 import type { UvPoint, UvTriangle } from '../math/RuledStripTrim';
@@ -336,8 +336,8 @@ export function loopUV(rails: RailPairValue, pts: readonly Vector3[]): UvPoint[]
     let anchorUV = projectToRailPair(rails, pts[0]);
     let clear = -1;
     for (let i = 0; i < n; i++) {
-        if (isPole(i)) continue;
         const uv = i === 0 ? anchorUV : projectToRailPair(rails, pts[i]);
+        if (isPole(i) || rulingCollapsedAt(rails, uv.u)) continue; // a pinch (the rails cross) has no `v` to start from
         const off = Math.min(uv.u, 1 - uv.u);
         if (off > clear) {
             anchor = i;
