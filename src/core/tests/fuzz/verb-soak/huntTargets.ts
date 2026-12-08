@@ -31,6 +31,7 @@ const SEVERITY: Record<VerbFailureKind, HuntFailure['severity']> = {
     'refusal-changed-model': 'wrong-result',
     'undo': 'wrong-result',
     'redo': 'wrong-result',
+    'frame': 'wrong-result',
 };
 
 /**
@@ -42,6 +43,7 @@ const SEVERITY: Record<VerbFailureKind, HuntFailure['severity']> = {
 export function huntFailureOfVerb(f: VerbFailure): HuntFailure {
     const out: HuntFailure = { kind: f.kind, step: f.index, op: f.step.op, errors: f.messages, severity: SEVERITY[f.kind] };
     if (f.kind === 'suspect-refusal') out.code = `${f.step.op}/${f.messages[0]?.split(':')[0] ?? ''}`;
+    if (f.kind === 'frame') out.code = `${f.step.op}/frame:${f.messages[0]?.split(':')[0] ?? ''}`;
     if (f.kind === 'postcondition-refused') out.code = `${f.step.op}/postcondition-refused`;
     if (f.kind === 'invalid' || f.kind === 'postcondition-refused') {
         const rule = f.messages.join('\n').match(/\[rule\s*(\d+[a-z]?)\]|\brule\s+(\d+[a-z]?)/i);
@@ -59,8 +61,8 @@ async function setup(): Promise<void> {
     setMeshPostconditionRefusalHandler(() => {});
 }
 
-async function runSteps(steps: readonly VerbStep[]): Promise<HuntFailure | null> {
-    const { failure } = await runVerbSequence(steps, { undoRedo: true });
+async function runSteps(steps: readonly VerbStep[], frames = false): Promise<HuntFailure | null> {
+    const { failure } = await runVerbSequence(steps, frames ? { frames } : { undoRedo: true });
     return failure ? huntFailureOfVerb(failure) : null;
 }
 
@@ -84,4 +86,12 @@ export const VERB_HUNT_TARGETS = [
         arbitrary: () => arbStraddleCase(),
         run: (c) => runSteps(c.steps),
     } satisfies HuntTarget<StraddleCase>,
+    {
+        // Every Boolean of a random sequence run again on its operands moved by a rigid motion, and swapped:
+        // the outcome must not depend on the frame or the operand order.
+        name: 'verbs/frame',
+        setup,
+        arbitrary: () => arbVerbSequence(10).map((steps) => ({ steps })),
+        run: (c) => runSteps(c.steps, true),
+    } satisfies HuntTarget<VerbCase>,
 ];
