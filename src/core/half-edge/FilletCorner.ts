@@ -39,6 +39,7 @@ import { toleranceContext } from '../ToleranceContext';
 import { FILLET_LINES_MEET_REL, FILLET_MIN_ANGLE, FILLET_MIN_RADIUS_LINEAR, FILLET_SETBACK_SLACK_REL, FILLET_VERTEX_MATCH_REL, LINE_PARALLEL_DENOM } from '../math/tolerances/halfEdge';
 import { drawFilledFromArrangement } from './FaceDetection';
 import { assertFilletEdgePair, relinkVertexRotation } from './VertexFanSort';
+import { rerootLoops, setHalfEdgeFace } from './LinkSplice';
 
 /**
  * The tangent-arc geometry of a corner fillet.
@@ -458,6 +459,7 @@ export function applyFilletCorner(
     const v2 = ends[1] ?? mesh.splitEdge(secondNow, points[1]);
     if (v1.id === v2.id) return null;
     const edgesBefore = new Set(mesh.halfEdges.keys());
+    const facesBefore = new Set(mesh.faces.keys());
     // ADR-108 K1 — the arc is split wherever it crosses another
     // edge, of any kind (a Bézier or a trim included), at the true
     // crossing, as the Arc tools' arcs are; the pieces are its
@@ -475,7 +477,7 @@ export function applyFilletCorner(
     // removing a segment of a through-line would cut topology
     // the user didn't author.
     if (cornerVertex) {
-        trimFilletWings(mesh, v1, v2, cornerVertex, arcPieces);
+        trimFilletWings(mesh, v1, v2, cornerVertex, arcPieces, facesBefore);
     }
     return { ok: true, arcPieces, madeArcIds };
 }
@@ -565,6 +567,7 @@ export function trimFilletWings(
     v2: Vertex,
     cornerVertex: Vertex,
     arcPieces: readonly HalfEdge[],
+    facesBefore?: ReadonlySet<string>,
 ): void {
     // `findHalfEdge(from, to)` returns the half-edge from→to. Try both
     // orientations because we don't know which side of each pair is
@@ -642,6 +645,21 @@ export function trimFilletWings(
     // point of e1 and e2, both of which are now disconnected from it).
     // If a third edge happens to meet at the corner, leave the vertex in
     // place — it's still meaningful to that other edge.
+    // Faces the arc's draw filled (a corner of a hole fills the hole on
+    // both sides of the arc) count as going too.
+    const filled = new Set(idsToDelete);
+    if (facesBefore) for (const id of mesh.faces.keys()) if (!facesBefore.has(id)) filled.add(id);
+    const widened = arcOutsideFace(mesh, v1, v2, cornerVertex, arcPieces, filled);
+    if (widened) {
+        for (const h of arcPieces) for (const f of [h.face, h.twin?.face]) if (f && filled.has(f.id)) idsToDelete.add(f.id);
+        // A reflex corner: the arc lies outside the face the wings bound
+        // (the corner face, if the arrangement filled one, is outside it
+        // too, and goes). The face takes the arc in place of the wings: it
+        // grows by the corner's sliver.
+        setHalfEdgeFace(widened.arc, widened.face);
+        rerootLoops(widened.face, new Set([widened.wingBefore, widened.wingAfter]), widened.arc[0]);
+    }
+
     let remainingRefs = 0;
     for (const he of mesh.halfEdges.values()) {
         if (idsToDelete.has(he.id)) continue;
@@ -671,6 +689,50 @@ export function trimFilletWings(
     // via `v1.halfEdge → twin.next → ...`. (review.)
     relinkVertexRotation(mesh, v1);
     relinkVertexRotation(mesh, v2);
+    if (widened) for (const h of widened.arc.slice(1)) relinkVertexRotation(mesh, h.twin!.vertex);
+}
+
+/**
+ * At a reflex corner of a face the fillet arc lies outside it: the arc is
+ * a chain from `v1` to `v2` bounding no face but ones the fillet made
+ * (`dying`: the corner face, and what the arc's draw filled) on either side, and the wings are consecutive on
+ * one of the face's loops (`v1 → corner → v2` or the reverse). Returns
+ * that face, its two wing halves, and the arc's halves in the loop's
+ * direction; `null` when the arc bounds a face that stays (the convex
+ * case: the corner face cut off) or the wings are not one face's corner.
+ */
+function arcOutsideFace(
+    mesh: HalfEdgeMesh,
+    v1: Vertex,
+    v2: Vertex,
+    cornerVertex: Vertex,
+    arcPieces: readonly HalfEdge[],
+    dying: ReadonlySet<string>,
+): { face: Face; wingBefore: HalfEdge; wingAfter: HalfEdge; arc: HalfEdge[] } | null {
+    const gone = (f: Face | null) => !f || dying.has(f.id);
+    if (arcPieces.length === 0 || !arcPieces.every((h) => gone(h.face) && gone(h.twin?.face ?? null))) return null;
+    for (const [from, to] of [[v1, v2], [v2, v1]]) {
+        const wingBefore = mesh.findHalfEdge(from, cornerVertex);
+        const wingAfter = mesh.findHalfEdge(cornerVertex, to);
+        if (!wingBefore?.face || gone(wingBefore.face) || !wingAfter || wingBefore.next !== wingAfter || wingAfter.face !== wingBefore.face) continue;
+        const arc = arcChain(arcPieces, from, to);
+        if (arc) return { face: wingBefore.face, wingBefore, wingAfter, arc };
+    }
+    return null;
+}
+
+/** The halves of `pieces` (or their twins) that run as one chain from `from` to `to`; `null` if they do not. */
+function arcChain(pieces: readonly HalfEdge[], from: Vertex, to: Vertex): HalfEdge[] | null {
+    const halves = pieces.flatMap((h) => (h.twin ? [h, h.twin] : [h]));
+    const chain: HalfEdge[] = [];
+    let at = from;
+    while (at !== to) {
+        const step = halves.find((h) => h.twin?.vertex === at && !chain.includes(h) && !chain.includes(h.twin!));
+        if (!step || chain.length >= pieces.length) return null;
+        chain.push(step);
+        at = step.vertex;
+    }
+    return chain.length === pieces.length ? chain : null;
 }
 
 /**
