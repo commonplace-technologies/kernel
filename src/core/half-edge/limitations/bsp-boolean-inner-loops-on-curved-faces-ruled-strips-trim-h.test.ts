@@ -320,10 +320,12 @@ describe('regression: holed curved faces — ruled strips trim, residual sub-cas
             min: new Vector3(3, -1, 2),
             max: new Vector3(7, 1, 6),
         });
-        // The exact engine refuses it at the sew (the imprinted cutter is
-        // left with a wire, so it cannot be turned inside out).
+        // The exact engine refuses it (the imprinted cutter is left with a
+        // wire, so its seams do not divide it: a piece beside one lies
+        // inside the wrapped band and its region's sample outside; before
+        // that check, the sew found it could not turn the cutter inside out).
         const exact = exactBoolean(wrappedCyl, cutter, 'difference');
-        expect(exact.kind === 'refused' && `${exact.stage}:${exact.reason}`).toBe('sew:reverse-unsupported');
+        expect(exact.kind === 'refused' && `${exact.stage}:${exact.reason}`).toBe('classify:seams-do-not-divide');
         const result = meshDifference(wrappedCyl, cutter, { refitCurvedFaces: true, exactFirst: true });
         if (!result.ok) throw new Error(result.detail);
         expect(result.engine?.used).not.toBe('exact');

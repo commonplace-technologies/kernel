@@ -83,6 +83,22 @@ export const SLIVER_RESULT_DETAIL =
 const SLIVER_IF_BSP_FAILS: ReadonlySet<string> = new Set(['classify:no-interior']);
 
 /**
+ * The refusal for a cut across a step or sliver face of one solid that is
+ * narrower than the kernel can tell apart at the solids' size (a face
+ * pushed in a few millionths, which the other solid crosses): the cut
+ * cannot say which side of the other solid each part of it is on.
+ *
+ * @internal
+ */
+export const NARROW_FACE_DETAIL =
+    'One of these solids has a step or sliver narrower than the kernel can tell apart at this size, ' +
+    'and the other solid crosses it, so the solids could not be combined and the model was left unchanged. ' +
+    'Push the narrow face flush or further, or move one solid so the other does not cross it, and try again.';
+
+/** The exact engine's refusals whose BSP numerical failure is reported as a narrow face it cannot cut. */
+const NARROW_FACE_IF_BSP_FAILS: ReadonlySet<string> = new Set(['classify:seams-do-not-divide']);
+
+/**
  * The Boolean's refusal when the BSP engine refused `failure` after the
  * exact engine refused with `code`. Seams that cross where the solids'
  * surfaces touch (`sew:seams-cross`) are not a verdict on their own (the
@@ -93,7 +109,9 @@ const SLIVER_IF_BSP_FAILS: ReadonlySet<string> = new Set(['classify:no-interior'
  * inside of (`classify:no-interior`, narrower than its classification
  * tolerance) is a sliver where one solid grazes the other: where the BSP
  * engine's soup does not close either, that is said instead: a cut the
- * kernel's tolerance cannot decide is refused cleanly. Any other refusal of the BSP engine (an
+ * kernel's tolerance cannot decide is refused cleanly. So is a face of
+ * one solid narrower than that tolerance which the other crosses
+ * (`classify:seams-do-not-divide`). Any other refusal of the BSP engine (an
  * operand it does not take, an empty result) is its own answer and is
  * returned as it is.
  * @internal
@@ -105,5 +123,6 @@ export function exactFallbackRefusal(
     if (code === undefined || failure.reason !== 'numerical-failure') return failure;
     if (PINCHED_IF_BSP_FAILS.has(code)) return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
     if (SLIVER_IF_BSP_FAILS.has(code)) return { ok: false, reason: 'unsupported-input', detail: SLIVER_RESULT_DETAIL };
+    if (NARROW_FACE_IF_BSP_FAILS.has(code)) return { ok: false, reason: 'unsupported-input', detail: NARROW_FACE_DETAIL };
     return failure;
 }
