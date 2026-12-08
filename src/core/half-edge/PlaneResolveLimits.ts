@@ -8,7 +8,6 @@
  */
 import { Vector3 } from 'three';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import type { PlaneMoveLimit } from './PlaneResolve';
 import type { PlaneMoveArc } from './PlaneResolveFrames';
 import { isArc, type ArcCurve } from './EdgeCurve';
 import { halfEdgesOfEdge } from './RadialRingCore';
@@ -16,6 +15,24 @@ import { pointOnArc } from '../math/ArcMath';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { cornerPathAt, type CornerPath } from './PlaneResolvePaths';
+
+/**
+ * The end of the feasible range on one side of `t = 0`.
+ * @internal
+ */
+export interface PlaneMoveLimit {
+    /** The parameter at which the event happens. Feasible `t` lies strictly inside. */
+    t: number;
+    reason: 'edge-collapses' | 'face-inverts' | 'walls-meet' | 'needs-new-edge';
+    faceIds: readonly string[];
+    vertexIds: readonly string[];
+    /**
+     * The event is a corner on a curved path running round onto the far
+     * end of an arc (`withArcSweepLimits`): past it the faces on that arc
+     * would cross themselves. A push carves instead.
+     */
+    arcRunsOut?: true;
+}
 
 /** An edge has collapsed when it is this fraction of its starting length. */
 const COLLAPSED_EDGE = TOLERANCES.planeResolveCollapse;
@@ -54,14 +71,16 @@ export function quadraticRoots(a: number, b: number, c: number): number[] {
 
 /**
  * Narrow a feasible range by the arcs: an arc whose radius shrinks ends
- * the range where it reaches nothing.
+ * the range where it reaches nothing, and an arc with an end on a curved
+ * path ends it where that end runs round onto the other one
+ * (`withArcSweepLimits`).
  * @internal
  */
 export function withArcLimits(
     limits: { min: PlaneMoveLimit | null; max: PlaneMoveLimit | null },
     arcs: readonly PlaneMoveArc[],
 ): { min: PlaneMoveLimit | null; max: PlaneMoveLimit | null } {
-    let { min, max } = limits;
+    let { min, max } = withArcSweepLimits(limits, arcs);
     for (const arc of arcs) {
         if (arc.radiusRate === 0) continue;
         const t = -arc.curve.radius * (1 - COLLAPSED_EDGE) / arc.radiusRate;
@@ -183,4 +202,76 @@ export function arcAnglesFrom(arc: ArcCurve, start: Vector3, end: Vector3): { st
     const turn = 2 * Math.PI;
     sweepAngle += turn * Math.round((arc.sweepAngle - sweepAngle) / turn);
     return { startAngle, sweepAngle };
+}
+
+/** Samples per side when looking for where an arc's sweep runs out. */
+const SWEEP_SAMPLES = 64;
+/** Bisection steps once the sweep's end is bracketed. */
+const SWEEP_BISECTIONS = 60;
+
+/**
+ * The fraction of its planned sweep an arc with an end on a curved path
+ * keeps at `t`: its angles re-read from where its ends are (`arcAt`'s
+ * reading), about its center and radius at `t`.
+ */
+function sweepKeptAt(arc: PlaneMoveArc, t: number): number {
+    const [start, end] = arc.endsAt!(t);
+    const curve: ArcCurve = { ...arc.curve, center: arc.curve.center.clone().addScaledVector(arc.centerRate, t) };
+    return arcAnglesFrom(curve, start, end).sweepAngle / arc.curve.sweepAngle;
+}
+
+/**
+ * Narrow a feasible range by the arcs with an end on a curved path. Such
+ * an end slides round the wall's axis (a ring sector's end face moved
+ * square to itself: its corners slide along the round walls), and the
+ * arc's other end, a corner where the wall's facets meet, stays put or
+ * slides less; past the parameter where they meet, the arc would run
+ * backwards and the cap beside it would cross itself (fuzz hunt bucket
+ * e0f20209cb). The topology never changes in a plane move, so that is an
+ * end of the range, as a straight edge shrinking to nothing is; it is
+ * marked `arcRunsOut` so a push takes its carve there instead.
+ *
+ * The sweep is not a polynomial in `t` (the ends move on conics), so its
+ * end is found by sampling each side out to the nearer of the range's
+ * current end there and a bound of several radii (a corner held by a
+ * plane moving at unit rate reaches any point of the arc's circle well
+ * within it), then bisecting.
+ * @internal
+ */
+export function withArcSweepLimits(limits: Limits, arcs: readonly PlaneMoveArc[]): Limits {
+    let out = limits;
+    for (const arc of arcs) {
+        if (!arc.endsAt || !(Math.abs(arc.curve.sweepAngle) > 0)) continue;
+        const reach = 8 * arc.curve.radius;
+        for (const side of [1, -1] as const) {
+            const end = side > 0 ? out.max : out.min;
+            const bound = end ? Math.min(Math.abs(end.t), reach) : reach;
+            if (!(bound > 0)) continue;
+            const kept = (t: number): number => sweepKeptAt(arc, t) - COLLAPSED_EDGE;
+            let lo = 0;
+            let past: number | null = null;
+            for (let i = 1; i <= SWEEP_SAMPLES; i++) {
+                const t = (side * bound * i) / SWEEP_SAMPLES;
+                const k = kept(t);
+                if (!Number.isFinite(k)) break;
+                if (k <= 0) { past = t; break; }
+                lo = t;
+            }
+            if (past === null) continue;
+            let hi = past;
+            for (let i = 0; i < SWEEP_BISECTIONS; i++) {
+                const mid = (lo + hi) / 2;
+                if (mid === lo || mid === hi) break;
+                if (kept(mid) <= 0) hi = mid; else lo = mid;
+            }
+            out = nearer(out, {
+                t: hi,
+                reason: 'edge-collapses',
+                faceIds: arc.halfEdge.face ? [arc.halfEdge.face.id] : [],
+                vertexIds: [arc.halfEdge.vertex.id],
+                arcRunsOut: true,
+            });
+        }
+    }
+    return out;
 }

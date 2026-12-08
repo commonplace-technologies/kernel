@@ -72,7 +72,7 @@ import {
 import { collectVertexFans, facesAroundEdge, isRingCorruption, edgeStoresRadialRing, halfEdgesOfEdge } from './RadialRingCore';
 import { faceRegionWires } from './FaceRegion';
 import { cornerPathAt, planCornerPath, type CornerPath } from './PlaneResolvePaths';
-import { arcEndsAt, quadraticRoots, withArcLimits, withPathLimits, withRingLimits } from './PlaneResolveLimits';
+import { arcEndsAt, quadraticRoots, withArcLimits, withPathLimits, withRingLimits, type PlaneMoveLimit } from './PlaneResolveLimits';
 import { withEllipseLimits, ellipseSegmentsAt, planEllipses, setEllipsesAt, type PlaneMoveEllipse } from './PlaneResolveEllipse';
 
 /**
@@ -170,17 +170,7 @@ export function planeMoveVertexAt(m: PlaneMoveVertex, t: number, out = new Vecto
     return (m.path && cornerPathAt(m.path, t, out)) || out.copy(m.origin).addScaledVector(m.rate, t);
 }
 
-/**
- * The end of the feasible range on one side of `t = 0`.
- * @internal
- */
-export interface PlaneMoveLimit {
-    /** The parameter at which the event happens. Feasible `t` lies strictly inside. */
-    t: number;
-    reason: 'edge-collapses' | 'face-inverts' | 'walls-meet' | 'needs-new-edge';
-    faceIds: readonly string[];
-    vertexIds: readonly string[];
-}
+export type { PlaneMoveLimit } from './PlaneResolveLimits';
 
 /**
  * One way to split a corner where four faces meet into two corners joined
