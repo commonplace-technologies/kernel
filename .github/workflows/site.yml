@@ -11,7 +11,9 @@
 # Content Security Policy in a meta tag, but the run worker's policy
 # (RUN_WORKER_CSP in vite.kernel-testbed.config.ts) is not sent, so a
 # script run in the hosted testbed is not kept off the network. The site
-# sets no cookies and stores nothing, which is what keeps that safe.
+# sets no cookies and stores nothing, which is what keeps that safe. Its
+# visit counter (scripts/site-analytics.mjs) is cookieless too, and runs on
+# the page only, never in the run worker.
 #
 # Pages must be set to deploy from GitHub Actions (Settings, Pages,
 # Source: GitHub Actions) before the deploy job can run.
@@ -74,6 +76,9 @@ jobs:
           cp -R docs/api/kernel-reference/. _site/
           cp -R dist-kernel-testbed _site/testbed
           if [ -f corpus-site/index.html ]; then cp -R corpus-site _site/corpus && rm -f _site/corpus/summary.md; fi
+      # The visit counter goes only into what main publishes.
+      - if: github.event_name != 'pull_request'
+        run: node scripts/site-analytics.mjs _site
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
