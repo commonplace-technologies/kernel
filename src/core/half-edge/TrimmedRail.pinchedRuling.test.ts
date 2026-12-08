@@ -1,6 +1,6 @@
 /**
  * A rail-pair face whose rails cross: a sweep that turns back on itself
- * pinches the face between its mitres to a point, where the ruling has no
+ * pinches the face between its miters to a point, where the ruling has no
  * length. Read along a loop, that point takes the `v` of the rail the loop
  * arrives along (fuzz hunt bucket 13ba2c012f: an imprint through the pinch
  * split both rails there, and the loop read both new corners on one rail,
