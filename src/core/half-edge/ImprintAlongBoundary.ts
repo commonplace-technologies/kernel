@@ -53,7 +53,10 @@ function loopEdges(face: Face): HalfEdge[] {
 export function dropPiecesAlongBoundary(mesh: HalfEdgeMesh, onFace: Map<Face, ImprintCurve[]>, tol: number): number {
     let dropped = 0;
     for (const [face, list] of onFace) {
-        const edges = loopEdges(face);
+        // A closed band's seam (the face on both sides) is not kept: the
+        // imprint moves it off the curves it cuts (`moveSeamOffCurves`), and
+        // a piece along it is then cut where it lies.
+        const edges = loopEdges(face).filter((h) => h.twin?.face !== face);
         // Each edge's curve inside a box grown by `tol`: a point outside it
         // is off the edge's interior, so only its ends are asked (ABC
         // 00066881: a face of 2,221 edges, every one solved for every sample).
