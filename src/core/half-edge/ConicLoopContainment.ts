@@ -13,11 +13,11 @@
  */
 import { Vector3 } from 'three';
 import type { HalfEdge } from './HalfEdgeMesh';
-import { SurfaceTrimUnresolved } from './EdgeCurve';
+import { SurfaceTrimUnresolved, type ArcCurve } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { OWN_SIZE_DEVIATION } from './RenderDeviation';
 import { bounds2D, pointInBoundedLoop2D, type Point2D } from './PointInLoop2D';
-import { ZERO_LENGTH } from '../math/tolerances/halfEdge';
+import { FACE_PLANARITY, ZERO_LENGTH, ZERO_LENGTH_REL } from '../math/tolerances/halfEdge';
 import { conicCaps, inOddCaps } from './ConicCaps';
 
 /**
@@ -128,6 +128,7 @@ export function conicCrossing(
     eA: HalfEdge, pa: readonly Vector3[], eB: HalfEdge, pb: readonly Vector3[],
 ): Vector3 | null | undefined {
     const straight = (e: HalfEdge) => !e.curve || e.curve.type === 'line';
+    if (eA.curve?.type === 'arc' && eB.curve?.type === 'arc') return arcArcCrossing(eA.curve, pa, eB.curve, pb);
     const [conic, dense, line] = straight(eB) ? [eA, pa, pb] : straight(eA) ? [eB, pb, pa] : [null, null, null];
     if (!conic || !dense || !line || line.length !== 2 || straight(conic)) return undefined;
     const c = conic.curve;
@@ -138,6 +139,59 @@ export function conicCrossing(
         const hit = segmentCrossesConicPiece(c, dense[i], dense[i + 1], line[0], line[1]);
         if (hit === undefined) return undefined;
         if (hit) return hit;
+    }
+    return null;
+}
+
+/** Whether `x`, a point on `curve`'s circle, lies on the piece `dense` traces (each step under a quarter turn). */
+function onArcPiece(curve: ArcCurve, dense: readonly Vector3[], x: Vector3): boolean {
+    const n = curve.normal;
+    const side = (a: Vector3, b: Vector3, p: Vector3) => b.clone().sub(a).cross(p.clone().sub(a)).dot(n);
+    for (let i = 0; i + 1 < dense.length; i++) {
+        const centerSide = side(dense[i], dense[i + 1], curve.center);
+        if (centerSide !== 0 && side(dense[i], dense[i + 1], x) * centerSide <= 0) return true;
+    }
+    return false;
+}
+
+/**
+ * Rule 8e's crossing of two arcs in one plane, read off their circles: two
+ * circles a few millionths apart (a coaxial cylinder's cap rim beside the
+ * circle another cylinder imprinted on it) have chords that cross wherever
+ * the sag is wider than the gap, though the circles never meet. The
+ * crossing point, `null` for none (circles apart, nested, or touching at a
+ * double root), `undefined` when the arcs are not in one plane, lie on one
+ * circle, or are drawn in steps of a quarter turn or more (the chord
+ * reading stands).
+ * @internal
+ */
+export function arcArcCrossing(
+    a: ArcCurve, pa: readonly Vector3[], b: ArcCurve, pb: readonly Vector3[],
+): Vector3 | null | undefined {
+    for (const [c, dense] of [[a, pa], [b, pb]] as const) {
+        if (dense.length < 2 || Math.abs(c.sweepAngle) / (dense.length - 1) > Math.PI / 2) return undefined;
+    }
+    const size = Math.max(a.radius, b.radius);
+    const offset = b.center.clone().sub(a.center);
+    // One plane: parallel normals, and B's center in A's plane (both within the face's planarity band).
+    if (a.normal.clone().cross(b.normal).length() > FACE_PLANARITY) return undefined;
+    if (Math.abs(offset.dot(a.normal)) > FACE_PLANARITY * size) return undefined;
+    const u = a.refAxis;
+    const v = a.normal.clone().cross(u);
+    const dx = offset.dot(u), dy = offset.dot(v);
+    const d = Math.hypot(dx, dy);
+    if (d <= ZERO_LENGTH_REL * size && Math.abs(a.radius - b.radius) <= ZERO_LENGTH_REL * size) return undefined; // one circle
+    if (!(d > 0)) return null; // concentric, two radii: nested
+    // Distance along the center line to the chord through both crossings, and half that chord.
+    const along = (d * d + a.radius * a.radius - b.radius * b.radius) / (2 * d);
+    const h2 = a.radius * a.radius - along * along;
+    if (!(h2 > 0)) return null; // apart, nested, or touching (a double root does not cross)
+    const h = Math.sqrt(h2);
+    const ex = dx / d, ey = dy / d;
+    for (const s of [-1, 1]) {
+        const x2 = along * ex - s * h * ey, y2 = along * ey + s * h * ex;
+        const x = a.center.clone().addScaledVector(u, x2).addScaledVector(v, y2);
+        if (onArcPiece(a, pa, x) && onArcPiece(b, pb, x)) return x;
     }
     return null;
 }

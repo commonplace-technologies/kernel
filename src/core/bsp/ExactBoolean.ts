@@ -73,7 +73,7 @@ import { volumeOutOfBounds } from './VolumeBounds';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
-import { computeFaceMoments } from '../half-edge/FaceArea';
+import { computeFaceMoments, computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { M_AREA, M_VEC } from '../half-edge/SurfaceMoments';
 import { meshStoresRadialRing, radialEdgeOpsOrNull } from '../half-edge/RadialRingCore';
 import { writeRingFromThreading } from '../half-edge/VertexRing';
@@ -818,8 +818,13 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
             signedVolume: (vol) => { measured = vol; },
         });
         if (errs.length > 0) {
-            const pinched = pinchedVertices(mesh).length > 0;
             timings.validate = now() - t;
+            // Two faces of the operands that meet within the tolerance can
+            // sew a sliver whose walls coincide (an intersection of a box with
+            // one turned a millionth of a radian against it): nothing is kept.
+            // Only a closed shell refused for that alone is measured.
+            if (errs.every((e) => e.includes('[rule36]')) && thinnerThanWeld(mesh)) return refused({ stage: 'select', reason: 'empty-result' }, `The ${op} keeps only a sliver thinner than the tolerance.`, timings);
+            const pinched = pinchedVertices(mesh).length > 0;
             return refused({ stage: 'validate', reason: pinched ? 'pinched' : 'invalid' }, errs.slice(0, 3).join('; '), timings);
         }
         const ep = counts ?? computeEulerPoincareCounts(mesh);
@@ -845,6 +850,17 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
     } catch (e) {
         return refused({ stage: 'internal', reason: 'threw' }, e instanceof Error ? e.message : String(e), timings);
     }
+}
+
+/**
+ * Whether `mesh` encloses no more than a sheet the weld tolerance thick
+ * over its surface: volume at most half its area times the weld.
+ */
+function thinnerThanWeld(mesh: HalfEdgeMesh): boolean {
+    let area = 0;
+    for (const face of mesh.faces.values()) area += computeFaceSurfaceArea(mesh, face);
+    if (!(area > 0)) return false;
+    return Math.abs(computeSignedVolume(mesh)) <= (activeWeldTolerance() * area) / 2;
 }
 
 /**
