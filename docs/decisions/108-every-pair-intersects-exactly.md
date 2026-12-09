@@ -35,12 +35,17 @@ trims and patch surfaces use recursive subdivision with bounding-box
 exclusion for topology: both entities are split in half, and a pair of
 pieces whose conservative bounds do not meet is discarded. A Bézier piece
 is split by de Casteljau's algorithm and bounded by the convex hull of its
-control points. Points are found by Newton-Raphson iteration, in its
-least-squares forms (Gauss–Newton, Levenberg–Marquardt) where the number
-of equations and unknowns differ. Intersection curves between two curved
-surfaces are traced from those points by predictor–corrector continuation
-(marching): a step along the curve's tangent, then a Newton-Raphson
-correction back onto both surfaces. Wherever a trace decides topology, the
+control points. Each candidate is then taken to a point by the method that
+fits its system of equations: a curve against a curve (three equations, two
+unknowns) by the Gauss–Newton algorithm, with Levenberg damping only at a
+tangency or a step that does not reduce the gap; a curve against a surface
+(three equations, three unknowns) by Newton's method; and the starting
+points between two surfaces (three equations, four unknowns) by the
+Levenberg–Marquardt algorithm with minimum-norm steps. Intersection curves
+between two curved surfaces are traced from those points by
+predictor–corrector continuation (marching): a step along the curve's
+tangent, then a correction back onto both surfaces by Newton's method in
+the plane square to the tangent (four equations, four unknowns). Wherever a trace decides topology, the
 subdivision is run at two resolutions, which must agree.
 
 **D3. Overlap is an answer.** Collinear segments, arcs on one circle,

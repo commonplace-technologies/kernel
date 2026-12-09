@@ -44,8 +44,8 @@ path, which is a data-structure problem.
   predicates decide the same way on every machine
   ([ADR-083](083-exact-predicates-and-scale-relative-tolerances.md)).
 - Memory and speed work happens in TypeScript: typed-array storage, fewer
-  allocations in hot evaluators, and a sparse Cholesky factorization for
-  the fold solver.
+  allocations in hot evaluators, and a sparse Cholesky factorization,
+  after a minimum degree ordering, for the fold solver.
 - Reading the source is easy. That is fine: the source is published under
   Apache-2.0 ([ADR-132](132-kernel-first-release.md)).
 

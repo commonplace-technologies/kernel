@@ -34,9 +34,12 @@ that removes the edge drops it.
 by walking a spanning tree from a ground panel. A step drives the held
 creases and moves the free ones by the minimum-norm change that keeps
 every vertex closed to first order, found by solving the regularized
-normal equations with a sparse Cholesky factorization (Tachi's paper uses
-conjugate gradients, which do not converge near the flat state). It then
-closes every vertex by Newton-Raphson iteration to 1e-11 radians. A
+normal equations with a sparse Cholesky factorization after a minimum
+degree ordering (Tachi's paper uses conjugate gradients, which do not
+converge near the flat state). It then closes every vertex to 1e-11
+radians by Newton's method with minimum-norm steps (the Moore–Penrose
+pseudoinverse, regularized), since there are more fold angles than
+closure equations. A
 step that will not close is halved; a drive that cannot move reports
 `locked`. Kawasaki and Maekawa failures are reported as advice. At the flat
 state a pattern sits at a bifurcation, and the marks choose the branch.
