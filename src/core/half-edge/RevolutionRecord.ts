@@ -22,6 +22,10 @@ import { developedArcImplOrNull } from './DevelopedArcCore';
  * 2. **Carried whole.** Every ring vertex took one similarity (a Move,
  *    Rotate or uniform Scale of the whole solid). The axis is carried by
  *    it. Kept.
+ *    So is one station that slid round the axis (its ring turned about
+ *    it, every vertex by one angle: a face beside it moved, its corners
+ *    running along the turned wall): its angle is carried, and no other
+ *    ring moves.
  * 3. **One profile edited (the re-fit).** Only one ring's vertices moved:
  *    that ring is the profile now, and every other ring is re-derived as
  *    its turned copy. A vertex on the axis (a pole, shared by every ring)

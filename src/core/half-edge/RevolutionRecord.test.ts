@@ -118,6 +118,28 @@ describe('ADR-091 band 4 — a revolve follows its profile', () => {
         for (const [vid, p] of others) expect(mesh.vertices.get(vid)!.position.distanceTo(p)).toBe(0);
     });
 
+    it('one station turned about the axis slides alone: its angle follows, no other ring moves', () => {
+        // An Offset move of a face beside a full revolve slid a station's
+        // corners along the turned wall; re-deriving every other ring from
+        // it turned them all and left their arcs behind (fuzz hunt bucket a039bd23a4).
+        const { mesh, cmds, id, rec } = revolved(2 * Math.PI, 6);
+        const delta = 0.2;
+        const others = rec.rings.filter((_, k) => k !== 3).flat().map((vid) => [vid, mesh.vertices.get(vid)!.position.clone()] as const);
+        const spin = new Matrix4().makeRotationZ(delta);
+        cmds.execute(new SnapshotCommand(mesh, () => {
+            for (const vid of rec.rings[3]) mesh.vertices.get(vid)!.position.applyMatrix4(spin);
+        }, 'Move'));
+        expect(mesh.records.revolutions.has(id)).toBe(true);
+        const after = mesh.records.revolutions.get(id)!;
+        expect(after.angles[3]).toBeCloseTo(rec.angles[3] + delta, 9);
+        expect(isRevolution(mesh, id)).toBe(true);
+        for (const [vid, p] of others) expect(mesh.vertices.get(vid)!.position.distanceTo(p)).toBe(0);
+        cmds.undo();
+        expect(mesh.records.revolutions.get(id)!.angles[3]).toBeCloseTo(rec.angles[3], 12);
+        cmds.redo();
+        expect(mesh.records.revolutions.get(id)!.angles[3]).toBeCloseTo(rec.angles[3] + delta, 9);
+    });
+
     it('a slide along the axis keeps the record without moving anything else', () => {
         const { mesh, cmds, id } = revolved(Math.PI / 2);
         cmds.execute(new SnapshotCommand(mesh, () => {
