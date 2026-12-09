@@ -23,6 +23,7 @@ import earcut from 'earcut';
 import type { FoldSheet } from './FoldSheet';
 import { FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
 import { creaseJoint, sheetPlate, type PlateBand, type PlatePanel, type SheetMaterial, type SheetPlateResult } from './SheetPlate';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Chords a band is drawn in for contact. A count, not a tolerance: a 90°
@@ -62,7 +63,7 @@ const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: Vec3, b: Vec3, k = 1): Vec3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]); return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0]; };
+const unit = (a: Vec3): Vec3 => { const l = hypot3(a[0], a[1], a[2]); return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0]; };
 
 /** Edge `e` of `ring` moved into the polygon by `by[e]`, its corners sliding along the edges either side. */
 function drawIn(ring: Vec3[], normal: Vec3, by: readonly number[]): Vec3[] {

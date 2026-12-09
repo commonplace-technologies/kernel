@@ -14,6 +14,7 @@ import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from './checked
 import { METERS_PER_UNIT, type ImportLengthUnit } from './ImportIR';
 import type { LedgerEntry } from './ledger';
 import { readStep, STEP_OBJECTS, type StepStats, type StepValidation } from './readers/stepReader';
+import { hypot3 } from '../../math/hypot';
 
 /**
  * One validation property checked (ADR-131 D7): what the file states, what
@@ -65,7 +66,7 @@ export async function checkStepValidation(
             const bb = mesh.getBoundingBox();
             if (bb) for (const q of [bb.min, bb.max]) at([q.x, q.y, q.z]).forEach((x, r) => { lo[r] = Math.min(lo[r], x); hi[r] = Math.max(hi[r], x); });
         }
-        const size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+        const size = hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
         const near = (got: number, want: number, floor: number) => Math.abs(got - want) <= Math.max(STEP_VALIDATION_REL * Math.abs(want), floor);
         if (v.volume !== undefined) out.push({ of: v.of, property: 'volume', stated: v.volume, measured: missing ? null : volume,
             pass: !missing && near(volume, v.volume, area * uncertainty) });
@@ -74,7 +75,7 @@ export async function checkStepValidation(
         if (v.centroid) {
             const got: [number, number, number] | null = !missing && volume !== 0 ? [c[0] / volume, c[1] / volume, c[2] / volume] : null;
             out.push({ of: v.of, property: 'centroid', stated: v.centroid, measured: got,
-                pass: !!got && Math.hypot(got[0] - v.centroid[0], got[1] - v.centroid[1], got[2] - v.centroid[2]) <= Math.max(STEP_VALIDATION_REL * size, uncertainty) });
+                pass: !!got && hypot3(got[0] - v.centroid[0], got[1] - v.centroid[1], got[2] - v.centroid[2]) <= Math.max(STEP_VALIDATION_REL * size, uncertainty) });
         }
     }
     return out;

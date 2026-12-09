@@ -112,6 +112,7 @@ import { ringSelfCrossings, rulingCrossings } from './WrappingRingCrossings';
 import { isTrimRailWall } from './HostPatchCore';
 import { faceRegionWires } from './FaceRegion';
 import { circleAcrossRuling, flatFaceArcs, imprintFlatFaceArcs } from './CircleOntoNeighborWall';
+import { hypot2 } from '../math/hypot';
 
 /**
  * What {@link imprintCircleOnWall} built.
@@ -812,7 +813,7 @@ function encloseAsDecal(mesh: HalfEdgeMesh, plan: WallPlan, seam: SeamRelocation
         const C = developPoint(dev, uc, vc);
         inDisc = (u, v) => {
             const D = developPoint(dev, dev.closed ? u + Math.round(uc - u) : u, v);
-            return Math.hypot(D.x - C.x, D.y - C.y) < ring.uvCurve.radius;
+            return hypot2(D.x - C.x, D.y - C.y) < ring.uvCurve.radius;
         };
     } else {
         const test = geodesicDiscTest(ring as GeodesicCircleTrim, railHost, RAIL_ACCESS, renderDeviationFor(surfaceTrimSize(ring)));

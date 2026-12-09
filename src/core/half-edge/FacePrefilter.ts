@@ -14,6 +14,7 @@ import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { facePlanarityBand, RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
+import { hypot3 } from '../math/hypot';
 
 /** Bounded-walker cap, as `PointLocation`'s planarity walk. */
 const MAX_PLANARITY_LOOP_STEPS = 4096;
@@ -251,7 +252,7 @@ function prefilterTolerance(
     planarTolerance: number,
 ): number {
     // `scaleFor` over the corner positions, from their AABB.
-    const cornerScale = Math.hypot(
+    const cornerScale = hypot3(
         corners[3] - corners[0], corners[4] - corners[1], corners[5] - corners[2],
     );
     const operandScale = Math.max(cornerScale, arcDiameter);

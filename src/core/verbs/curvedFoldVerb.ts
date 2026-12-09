@@ -227,7 +227,7 @@ function quadFrom(mesh: HalfEdgeMesh, face: Face, start: HalfEdge): HalfEdge[] {
 
 const lineDir2 = (f: Frame, h: HalfEdge): Vec2 => {
     const a = to2(f, h.twin!.vertex.position), b = to2(f, h.vertex.position);
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
 };
 const parallel = (a: Vec2, b: Vec2) => Math.abs(a[0] * b[1] - a[1] * b[0]) <= ANGULAR_RESOLUTION;
@@ -439,7 +439,7 @@ function foldArc(mesh: HalfEdgeMesh, s: Sheet, degrees: number): { plan: ArcCrea
     return { plan, built: { faces: [s.ground, s.other], creaseEdges: creaseEdge ? [creaseEdge] : [] } };
 }
 
-const norm2 = (p: Vec2): Vec2 => { const l = Math.hypot(p[0], p[1]); return [p[0] / l, p[1] / l]; };
+const norm2 = (p: Vec2): Vec2 => { const l = Math.hypot(p[0], p[1]); return [p[0] / l, p[1] / l]; }; // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 
 // ─── The preview ───────────────────────────────────────────────────
 
@@ -873,7 +873,7 @@ function unfold(mesh: HalfEdgeMesh, h0: HalfEdge, changing: () => void): HalfEdg
     const plan = replan(record);
     const folded = foldedCorners(record, plan);
     const place = rigidFrom(folded, corners.map((v) => v.position));
-    const scale = Math.max(...record.corners.map((c) => Math.hypot(c[0] - record.corners[0][0], c[1] - record.corners[0][1])));
+    const scale = Math.max(...record.corners.map((c) => Math.hypot(c[0] - record.corners[0][0], c[1] - record.corners[0][1]))); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     if (!place || folded.some((p, i) => p.clone().applyMatrix4(place).distanceTo(corners[i].position) > APPROXIMATION_REL * scale)) {
         throw new Refused('sheet-edited', 'the sheet has been changed since it was folded');
     }

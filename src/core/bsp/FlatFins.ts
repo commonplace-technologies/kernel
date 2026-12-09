@@ -26,6 +26,7 @@
  */
 import type { BspPolygon } from './BspTree';
 import { createVertexWeld } from './VertexWeld';
+import { hypot3 } from '../math/hypot';
 
 /** A coplanar group past this many corners is not tested (a fin is a handful of fragments). */
 const MAX_GROUP_VERTICES = 4096;
@@ -100,7 +101,7 @@ export function flatFinFragments(polygons: readonly BspPolygon[], weldEpsilon: n
         const rep = new Map<number, number>();
         const verts: number[] = [];
         for (const v of all) {
-            const same = verts.find((w) => Math.hypot(pos[3 * v] - pos[3 * w], pos[3 * v + 1] - pos[3 * w + 1], pos[3 * v + 2] - pos[3 * w + 2]) <= tolerance);
+            const same = verts.find((w) => hypot3(pos[3 * v] - pos[3 * w], pos[3 * v + 1] - pos[3 * w + 1], pos[3 * v + 2] - pos[3 * w + 2]) <= tolerance);
             rep.set(v, same ?? v);
             if (same === undefined) verts.push(v);
         }
@@ -128,9 +129,9 @@ function onePlane(units: readonly (readonly number[])[], verts: readonly number[
             hi[k] = Math.max(hi[k], pos[3 * v + k]);
         }
     }
-    const extent = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    const extent = hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     const u0 = units[0];
-    return units.every((u) => Math.hypot(u[1] * u0[2] - u[2] * u0[1], u[2] * u0[0] - u[0] * u0[2], u[0] * u0[1] - u[1] * u0[0]) * extent <= tolerance);
+    return units.every((u) => hypot3(u[1] * u0[2] - u[2] * u0[1], u[2] * u0[0] - u[0] * u0[2], u[0] * u0[1] - u[1] * u0[0]) * extent <= tolerance);
 }
 
 /**
@@ -155,7 +156,7 @@ function cancels(loops: readonly (readonly number[])[], verts: readonly number[]
                 const s = (wx * dx + wy * dy + wz * dz) / len;
                 if (s <= tolerance || s >= len - tolerance) continue;
                 const ox = wy * dz - wz * dy, oy = wz * dx - wx * dz, oz = wx * dy - wy * dx;
-                if (Math.hypot(ox, oy, oz) / len <= tolerance) inside.push([s, c]);
+                if (hypot3(ox, oy, oz) / len <= tolerance) inside.push([s, c]);
             }
             inside.sort((x, y) => x[0] - y[0]);
             const chain = [a, ...inside.map(([, c]) => c), b];
