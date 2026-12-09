@@ -129,8 +129,13 @@ function offsetRowsOfOneCylinder(rails: RailPairValue): boolean {
  * whose by-value form misses its own samples by more than the fit band
  * (an ellipse cut from a cylinder by a plane a hair off its axis,
  * semi-axes 0.25 and 2.5e6 swept 2e-7 rad round `θ = π`: `sin θ` rounds
+<<<<<<< HEAD
  * by 1.2e-16, 3e-10 along the long axis, where the band is 5e-11; kernel
  * issue 122). Read off the rulings as the face's own surface pairs them
+=======
+ * by 1.2e-16, 3e-10 along the long axis, where the band is 5e-11). Read
+ * off the rulings as the face's own surface pairs them
+>>>>>>> claude/push-paper-122-172-1796810295
  * (`RuledSurface`: both rail edges sampled uniformly, rail B walked back),
  * as the readings above read a pair: a plane, a general cylinder (a
  * translation sweep) or a general cone.

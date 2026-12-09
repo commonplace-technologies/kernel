@@ -132,6 +132,8 @@ describe.runIf(OUT)('fuzz hunt', () => {
             const id = bucketId(key);
             const size = JSON.stringify(c).length;
             const example: Example = { target: t.name, seed, index, case: c, size };
+            // Debug (thread branch only, not for main): print the cases of the buckets under study.
+            if ((process.env.FUZZ_HUNT_PRINT ?? '617caaa6cd,472692e461').split(',').includes(id)) process.stderr.write(`HUNTCASE ${JSON.stringify({ id, errors: f.errors.slice(0, 3), target: t.name, case: c })}\n`);
             const b = buckets.get(id);
             if (!b) {
                 buckets.set(id, {
