@@ -34,6 +34,7 @@ import { addSectorPrismShell } from '../half-edge/SectorPrismBuilder';
 import { facePlane, type SolidFilletRefusal } from '../half-edge/SolidEdgeFillet';
 import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
 
 /**
  * A creased round, planned: the solid it leaves.
@@ -168,7 +169,9 @@ export function planCreaseFillet(mesh: HalfEdgeMesh, edge: HalfEdge, radius: num
         if (taken.reason === 'empty-result' || taken.reason === 'disjoint') return refuse('This round would cut nothing.');
         return notExact(taken);
     }
-    const slack = Math.max(TOLERANCES.facePlanarity, 1e-9) * Math.max(len, margin) + 1e-3 * margin;
+    // Numerical slack only: the taken part is bounded by the end faces in
+    // exact arithmetic.
+    const slack = Math.max(TOLERANCES.facePlanarity, RESOLUTION_REL) * Math.max(len, margin) + APPROXIMATION_REL * margin;
     for (const p of meshPoints(taken.mesh)) {
         const t = p.clone().sub(A).dot(dir);
         if (t < -(reachA + slack) || t > len + reachB + slack) {
