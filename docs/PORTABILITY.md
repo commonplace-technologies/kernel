@@ -1,7 +1,7 @@
 # Portability: the seams that keep a native core cheap
 
 The kernel is TypeScript and ships no WebAssembly or native code
-(ADR-037, ADR-132). This page
+([ADR-037](decisions/037-kernel-in-typescript.md), [ADR-132](decisions/132-kernel-first-release.md)). This page
 records what keeps a later port of its core, to Rust compiled to
 WebAssembly or to a native library a C++ or Python host links, a
 translation rather than a redesign, and what a port would still have to
@@ -21,7 +21,7 @@ out of TypeScript.
 
 ## Arithmetic a port must reproduce
 
-The exact predicates (ADR-083)
+The exact predicates ([ADR-083](decisions/083-exact-predicates-and-scale-relative-tolerances.md))
 decide the same way on every machine because `+`, `-`, `*`, `/` and
 `Math.sqrt` are IEEE 754 operations, rounded to nearest, in every
 ECMAScript engine and in Rust and C++. Three things are not fixed by the
