@@ -111,9 +111,8 @@ import {
     genericCurveSurface, lineQuadricRoots, lineRailPairRoots, newtonCurveSurface, offsetSurface,
     projectToSurface, railPairSurface, sampledRailPairSurface, type CurveSurfacePoint,
 } from './CurveSurfaceSolve';
-import {
-    type Loop2, type P2, type Piece2, type Region, regionCircleCrossings, regionContains, regionLineCrossings,
-} from './FaceTrimRegion';
+import { type Loop2, type P2, type Piece2, type Region, regionCircleCrossings, regionContains, regionLineCrossings } from './FaceTrimRegion';
+import { controlsOnChord } from './BezierOnChord';
 import { cachedFaceModel } from './FaceModelCache';
 import {
     lineRulingRoots, rulingPolynomialOfRails, rulingPolynomialOfTangentDevelopable, type RulingPolynomial,
@@ -401,7 +400,7 @@ function planeLoop(start: HalfEdge, f: PlaneModel): Loop2 | null {
             const ws = 'weights' in c ? (c.weights as readonly number[]) : ctrl.map(() => 1);
             const fwd = selfLoop || ctrl[0].distanceToSquared(ov.position) <= ctrl[0].distanceToSquared(he.vertex.position);
             const idx = ctrl.map((_, i) => (fwd ? i : ctrl.length - 1 - i));
-            pieces.push({
+            pieces.push(controlsOnChord(ctrl.map((x) => toFrame(f, x)), ws, a, b) ? { kind: 'seg', a, b } : {
                 kind: 'bez',
                 h: idx.map((i) => { const q = toFrame(f, ctrl[i]); return [ws[i] * q[0], ws[i] * q[1], ws[i]] as const; }),
                 a, b,
