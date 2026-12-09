@@ -36,6 +36,7 @@ import { cloneEntityLineage, parseEntityLineage } from '../lineage';
 import { cloneCreaseMark, parseCreaseMark, parseFoldSteps, parseFoldStrain } from '../folding/CreaseMark';
 import { cloneCurvedFoldRecord, parseCurvedFoldRecord } from './CurvedFoldRecord';
 import { parseTagSet, tagSetToJSON } from '../tags/TagSet';
+import { parseRecognized, recognizedToJSON } from './RecognizedSurface';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { detachWire, VertexRingCorruption, writeVertexRingFromThreading } from './VertexRing';
 import { FaceLoopCorruption } from './DegeneracyErrors';
@@ -200,6 +201,8 @@ export function faceToRecord(f: Face) {
         ...(f.semanticType ? { semanticType: f.semanticType } : {}),
         ...(f.lid ? { lid: true } : {}),
         ...(f.surface.kind !== 'planar' ? { surface: faceSurfaceToJSON(f.surface) } : {}),
+        // ADR-134 D5 — the cylinder or cone it came in on; only when known.
+        ...(f.recognized ? { recognized: recognizedToJSON(f.recognized) } : {}),
         // Authoring provenance (mirror of the
         // half-edge emission above).
         ...(f.lineage ? { lineage: cloneEntityLineage(f.lineage) } : {}),
@@ -285,6 +288,8 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
             f.semanticType = fData.semanticType as 'wall' | 'floor' | 'roof' | 'undefined';
         }
         if (fData.lid === true) f.lid = true;
+        const recognized = parseRecognized(fData.recognized);
+        if (recognized) f.recognized = recognized;
         // Restore authoring provenance. Malformed /
         // absent values parse to undefined (field omitted), matching
         // the omit-when-absent emission.
