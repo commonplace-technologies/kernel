@@ -2,7 +2,7 @@
  * ADR-134 D5 — the cached cylinder or cone on a face: its distance, its
  * image under a map, and that it is saved, cloned and undone with the face.
  */
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { describe, expect, it } from 'vitest';
 import { addCuboidShell } from './CuboidBuilder';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
