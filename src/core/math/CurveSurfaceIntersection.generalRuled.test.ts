@@ -9,7 +9,7 @@
  * and the right cylinder's closed form says so too.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { buildMonogonSolid, shearTopRail } from '../half-edge/DevelopedArcTrim.testutil';
 import { hasRails } from '../half-edge/FaceSurface';
 import { intersectCurveFace } from './CurveSurfaceIntersection';
