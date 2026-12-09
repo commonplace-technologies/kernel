@@ -127,13 +127,14 @@ describe.runIf(OUT)('fuzz hunt', () => {
             stats[t.name] = { cases: 0, failing: 0, batches: 0, ms: 0, slowestMs: 0, harnessErrors: 0 };
         }
 
+        const printed: string[] = [];
         const record = (t: HuntTarget, seed: number, index: number, c: unknown, f: HuntFailure) => {
             const key = bucketKey(f);
             const id = bucketId(key);
             const size = JSON.stringify(c).length;
             const example: Example = { target: t.name, seed, index, case: c, size };
             // Debug (thread branch only, not for main): print the cases of the buckets under study.
-            if ((process.env.FUZZ_HUNT_PRINT ?? '617caaa6cd,472692e461').split(',').includes(id)) process.stderr.write(`HUNTCASE ${JSON.stringify({ id, errors: f.errors.slice(0, 3), target: t.name, case: c })}\n`);
+            if ((process.env.FUZZ_HUNT_PRINT ?? '617caaa6cd,472692e461,4595b52b2b').split(',').includes(id)) printed.push(`HUNTCASE ${JSON.stringify({ id, errors: f.errors.slice(0, 3), target: t.name, case: c })}`);
             const b = buckets.get(id);
             if (!b) {
                 buckets.set(id, {
@@ -225,5 +226,6 @@ describe.runIf(OUT)('fuzz hunt', () => {
             save('shrinking');
         }
         save('done');
+        for (const line of printed.slice(0, 6)) console.log(line);
     }, 24 * 3600 * 1000);
 });
