@@ -30,6 +30,7 @@ import { sampleHalfEdgeAtParameters } from '../../half-edge/EdgeTessellation';
 import { gridPoint, projectToGrid, tangentDevelopableRails, toUnit, type GridSurfaceValue } from '../../math/GridSurface';
 import { railPairNormal, railPairPoint, railPoint, type RailCurveValue, type RailPairValue } from '../../math/RailPairEval';
 import { circularRailPair } from '../../math/RailPairCircular';
+import { recognizedAnalytic } from './RecognizedExport';
 import { exactTrimCurve } from './StepTrimExact';
 import { fitRailToSamples, offsetRailPair } from '../../math/RailPairSurface';
 import { TOLERANCES } from '../../math/KernelTolerances';
@@ -341,7 +342,10 @@ export class BrepGeometry {
             if (!hit) why('its surface was not written');
             return hit;
         }
-        const out = this.computeSurface(face, why);
+        let out = this.computeSurface(face, why);
+        // ADR-134 D5: the cylinder or cone the face came in on, when the surface written lies on it.
+        const cached = out?.kind === 'nurbs' && !out.analytic && !out.offset ? recognizedAnalytic(face, out, this.mirror, this.tolerance) : null;
+        if (cached && out?.kind === 'nurbs') out = { ...out, analytic: cached };
         this.surfaces.set(face, out);
         return out;
     }

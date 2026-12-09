@@ -99,6 +99,8 @@ export interface ShellFaceInput {
     ruled?: boolean;
     /** ADR-134 D1: the rails of the cut ruled face it is as well (`ImportShell` faces' `rails`), carried through. */
     rails?: ImportShell['faces'][number]['rails'];
+    /** ADR-134 D5: the cylinder or cone the source names (`ImportShell` faces' `analytic`), carried through to every piece. */
+    analytic?: ImportShell['faces'][number]['analytic'];
     /**
      * ADR-131 D4: the face is a cone's point (the kernel's cone tip): no
      * `nurbs`, its one loop as the face runs it, an arc rim and two
@@ -277,6 +279,9 @@ interface GEdge {
 
 /** Uses: `[edge, reversed]`. */
 type Use = [number, boolean];
+
+/** What a face's every built piece carries of it: its rails (ADR-134 D1) and the surface the source names (D5). */
+const carried = (f: ShellFaceInput): Pick<ImportShell['faces'][number], 'rails' | 'analytic'> => ({ ...(f.rails ? { rails: f.rails } : {}), ...(f.analytic ? { analytic: f.analytic } : {}) });
 
 /**
  * The ImportShell of a Brep whose faces are all flat or untrimmed NURBS
@@ -759,18 +764,18 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
 
     for (let fi = 0; fi < faces.length; fi++) {
         if (faces[fi].nurbs) continue;
-        out.faces.push({ loops: loops[fi].map(expand), ...(faces[fi].ruled ? { ruled: true } : {}), ...(faces[fi].tip ? { tip: true } : {}) });
+        out.faces.push({ loops: loops[fi].map(expand), ...(faces[fi].ruled ? { ruled: true } : {}), ...(faces[fi].tip ? { tip: true } : {}), ...carried(faces[fi]) });
     }
     for (const { fi, s, tl } of trimmedLoops) {
         const t = trimmedFace(faces[fi], s, tl, chains, out, fitTol, tol);
         if (!t) return null;
-        out.faces.push(faces[fi].rails ? { ...t, rails: faces[fi].rails } : t);
+        out.faces.push({ ...t, ...carried(faces[fi]) });
     }
     for (let k = 0; k < pieces.length; k++) {
         const p = pieces[k], f = faces[p.face];
         const samples = exactSamples(p, f, tol);
         if (!samples) return null;
-        out.faces.push({ surface: { nurbs: p.s, samples }, loops: [expand(pieceLoops[k].map((x) => x.use))], ...(f.rails ? { rails: f.rails } : {}) });
+        out.faces.push({ surface: { nurbs: p.s, samples }, loops: [expand(pieceLoops[k].map((x) => x.use))], ...carried(f) });
     }
     return { shell: out, segmentedCurvedEdges };
 }
