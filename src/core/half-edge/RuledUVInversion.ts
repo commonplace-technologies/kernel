@@ -5,7 +5,7 @@
  * search; the G2 monogon flip resolution), and the curve-dispatching rail
  * sampler they read. None reads mesh state beyond its arguments.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { isArc } from './EdgeCurve';
 import { pointOnEllipse } from '../math/EllipseMath';
 import { pointOnArc } from '../math/ArcMath';

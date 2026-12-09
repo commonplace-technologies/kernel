@@ -19,7 +19,7 @@
  * carries it ({@link transformRecognized}); any other map clears it.
  * @internal
  */
-import { Matrix3, Vector3, type Matrix4 } from 'three';
+import { Matrix3, Vector3, type Matrix4 } from '../math/linear';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { hypot3 } from '../math/hypot';
 
