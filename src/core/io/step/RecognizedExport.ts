@@ -11,7 +11,7 @@
  * is written as it would have been without the cache.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { Face } from '../../half-edge/HalfEdgeMesh';
 import { recognizedFits, recognizedSense } from '../../half-edge/RecognizedSurface';
 import { RESOLUTION_REL } from '../../math/tolerances/basis';
