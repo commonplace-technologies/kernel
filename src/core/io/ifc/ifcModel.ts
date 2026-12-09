@@ -9,6 +9,7 @@
  */
 import { partArgs, type StepEntity, type StepFile, type StepValue } from '../StepFile';
 import { RESOLUTION_REL, TINY } from '../../math/tolerances/basis';
+import { hypot3 } from '../../math/hypot';
 
 /**
  * Column-major 4×4.
@@ -105,7 +106,7 @@ export const dot = (a: readonly number[], b: readonly number[]): number => a[0] 
 /** @internal */
 export const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 /** @internal */
-export const len = (a: readonly number[]): number => Math.hypot(a[0], a[1], a[2]);
+export const len = (a: readonly number[]): number => hypot3(a[0], a[1], a[2]);
 /** @internal */
 export function unit(a: readonly number[], what = 'IFCDIRECTION'): V3 {
     const l = len(a);

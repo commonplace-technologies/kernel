@@ -21,6 +21,7 @@ import { IfcProfiles } from './ifcProfile';
 import { boxFaces, extrusionShell, IfcFacets, outward } from './ifcSolids';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
+import { hypot2, hypot3 } from '../../math/hypot';
 
 /**
  * What the reader found and did, for the ledger and the corpus.
@@ -376,9 +377,9 @@ function halfSpaceCutter(g: IfcModel, e: StepEntity, m: Mat4, cut: Part): Part {
     if (!isFalse(e.args[1])) n = [-n[0], -n[1], -n[2]];
     const ext = extentOf(cut);
     if (!ext) throw new IfcUnsupported(e.type, 'a clipping of nothing');
-    const size = Math.hypot(ext.hi[0] - ext.lo[0], ext.hi[1] - ext.lo[1], ext.hi[2] - ext.lo[2]);
+    const size = hypot3(ext.hi[0] - ext.lo[0], ext.hi[1] - ext.lo[1], ext.hi[2] - ext.lo[2]);
     const mid: V3 = [(ext.lo[0] + ext.hi[0]) / 2, (ext.lo[1] + ext.hi[1]) / 2, (ext.lo[2] + ext.hi[2]) / 2];
-    const big = 2 * size + 2 * Math.hypot(mid[0] - o[0], mid[1] - o[1], mid[2] - o[2]);
+    const big = 2 * size + 2 * hypot3(mid[0] - o[0], mid[1] - o[1], mid[2] - o[2]);
     if (e.type === 'IFCPOLYGONALBOUNDEDHALFSPACE') {
         // (BaseSurface, AgreementFlag, Position, PolygonalBoundary): the boundary's prism along the position's z, on the material side of the plane.
         const bm = mul(m, g.axis2(e.args[2]));
@@ -388,7 +389,7 @@ function halfSpaceCutter(g: IfcModel, e: StepEntity, m: Mat4, cut: Part): Part {
         const curve = g.entity(e.args[3], e.type);
         if (curve.type !== 'IFCPOLYLINE') throw new IfcUnsupported(curve.type, 'a half-space boundary that is not a polyline');
         let ring = listOf(curve.args[0]).map((p) => g.point(p));
-        if (ring.length > 1 && Math.hypot(ring[0][0] - ring.at(-1)![0], ring[0][1] - ring.at(-1)![1]) < UNIT_ZERO) ring = ring.slice(0, -1);
+        if (ring.length > 1 && hypot2(ring[0][0] - ring.at(-1)![0], ring[0][1] - ring.at(-1)![1]) < UNIT_ZERO) ring = ring.slice(0, -1);
         if (ring.length < 3) throw new IfcUnsupported(e.type, 'a boundary of fewer than three points');
         let area = 0;
         for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; }

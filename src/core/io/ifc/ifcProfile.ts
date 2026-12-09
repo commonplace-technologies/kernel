@@ -10,6 +10,7 @@
 import type { StepEntity, StepValue } from '../StepFile';
 import { IfcModel, IfcUnsupported, isFalse, listOf, num, type Mat4 } from './ifcModel';
 import { UNIT_ZERO } from '../../math/tolerances/basis';
+import { hypot2 } from '../../math/hypot';
 
 /** @internal */
 export type P2 = [number, number];
@@ -96,7 +97,7 @@ function tidy(loop: Loop2, eps: number): Loop2 {
     for (let i = 0; i < loop.length; i++) {
         const s = loop[i], e = segEnd(loop, i);
         const isWhole = s.arc && Math.abs(Math.abs(s.arc.sweep) - TWO_PI) < UNIT_ZERO;
-        if (!isWhole && Math.hypot(e[0] - s.p[0], e[1] - s.p[1]) <= eps) continue;
+        if (!isWhole && hypot2(e[0] - s.p[0], e[1] - s.p[1]) <= eps) continue;
         out.push(s);
     }
     return out;
@@ -108,11 +109,11 @@ const angleAt = (c: P2, p: P2): number => Math.atan2(p[1] - c[1], p[0] - c[0]);
 /** The circle through three points as an arc from the first to the third through the second, or null when they lie on a line. */
 function arcThrough(a: P2, b: P2, c: P2): Seg2['arc'] | null {
     const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
-    const size = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1]));
+    const size = Math.max(hypot2(b[0] - a[0], b[1] - a[1]), hypot2(c[0] - b[0], c[1] - b[1]));
     if (Math.abs(d) <= UNIT_ZERO * size * size) return null;
     const a2 = a[0] * a[0] + a[1] * a[1], b2 = b[0] * b[0] + b[1] * b[1], c2 = c[0] * c[0] + c[1] * c[1];
     const center: P2 = [(a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d, (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d];
-    const r = Math.hypot(a[0] - center[0], a[1] - center[1]);
+    const r = hypot2(a[0] - center[0], a[1] - center[1]);
     const a0 = angleAt(center, a);
     const ccw = d > 0; // the turn a → b → c
     const span = (t: number) => { const x = ((t - a0) % TWO_PI + TWO_PI) % TWO_PI; return ccw ? x : x - TWO_PI; };
@@ -219,7 +220,7 @@ export class IfcProfiles {
         const s = num(e.args[3]) ?? 1;
         if (Math.abs(s - 1) > UNIT_ZERO) throw new IfcUnsupported(e.type, 'a scaled profile');
         const x0 = this.g.maybe(e.args[0]) ? this.g.direction(e.args[0]) : [1, 0, 0];
-        const l = Math.hypot(x0[0], x0[1]);
+        const l = hypot2(x0[0], x0[1]);
         if (!(l > 0)) throw new IfcUnsupported(e.type, 'an axis of no length');
         const x = [x0[0] / l, x0[1] / l];
         let y = [-x[1], x[0]];
