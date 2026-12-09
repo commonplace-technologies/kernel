@@ -34,6 +34,8 @@ const env = process.env;
 const cacheRoot = resolve(env.CORPUS_CACHE ?? join(homedir(), '.cache', 'kernel-corpus'));
 const jobs = Math.max(1, Number(env.CORPUS_JOBS) || availableParallelism());
 const caseMs = 1000 * (Number(env.CORPUS_CASE_SECONDS) || 1800);
+// A case the manifest marks `solo` runs alone, after the rest, in its own process with this much heap.
+const soloHeapMb = Number(env.CORPUS_SOLO_HEAP_MB) || 8192;
 const only = env.CORPUS_ONLY ? new Set(env.CORPUS_ONLY.split(',').map((s) => s.trim())) : null;
 const named = process.argv.slice(2);
 const suites = named.length ? named : readdirSync(SUITES).filter((d) => existsSync(join(SUITES, d, 'manifest.json'))).sort();
@@ -59,12 +61,13 @@ async function runSuite(suite) {
     if (missing.length) process.stderr.write(`${suite}: ${missing.length} cases left out, their models not in ${cache} as pinned\n`);
 
     const outcomes = new Map();
-    const queue = todo.map((e) => e.id);
+    const queue = todo.filter((e) => !e.solo).map((e) => e.id);
+    const solo = todo.filter((e) => e.solo).map((e) => e.id);
     const started = Date.now();
-    const worker = () => new Promise((done) => {
+    const worker = (nodeArgs = []) => new Promise((done) => {
         let current = null;
         let timer = null;
-        const child = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'scripts/corpus/worker.ts')], {
+        const child = spawn(process.execPath, [...nodeArgs, '--import', 'tsx', join(ROOT, 'scripts/corpus/worker.ts')], {
             cwd: ROOT,
             env: { ...env, TSX_TSCONFIG_PATH: join(ROOT, 'tsconfig.app.json'), CORPUS_SUITE_NAME: suite, CORPUS_MANIFEST: manifestPath, CORPUS_CACHE_DIR: cache },
             stdio: ['pipe', 'pipe', 'inherit'],
@@ -94,10 +97,15 @@ async function runSuite(suite) {
             clearTimeout(timer);
             // A process that died under a case: the case counts as `threw`; the rest go on in a new process.
             if (current !== null) outcomes.set(current, { id: current, steps: { run: { status: 'threw', detail: `process ended (${signal ?? code})` } }, ms: 0 });
-            done(queue.length > 0 ? worker() : undefined);
+            done(queue.length > 0 ? worker(nodeArgs) : undefined);
         });
     });
-    await Promise.all(Array.from({ length: Math.min(jobs, Math.max(1, queue.length)) }, worker));
+    if (queue.length) await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, () => worker()));
+    // Each solo case alone: no other case shares the machine's memory with it.
+    for (const id of solo) {
+        queue.push(id);
+        await worker([`--max-old-space-size=${soloHeapMb}`]);
+    }
     return { suite, manifest, missing, outcomes, secs: Math.round((Date.now() - started) / 1000) };
 }
 

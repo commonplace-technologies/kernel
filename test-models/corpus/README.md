@@ -63,7 +63,9 @@ needs the `7z` tool, or the Python package `py7zr` (name its Python in
 
 `CORPUS_ONLY=<id>,<id>` runs those cases, `CORPUS_JOBS` sets how many run
 at once, `CORPUS_SHARD=<i>/<n>` runs one share of each suite, and
-`CORPUS_WRITE=1` writes the run's outcomes into the record. Commit the
+`CORPUS_WRITE=1` writes the run's outcomes into the record. A case marked
+`"solo": true` in its manifest needs more memory than it can share: it
+runs alone, after the rest, with an 8 GB heap (`CORPUS_SOLO_HEAP_MB`). Commit the
 record with the change that moved it.
 
 ## Metamorphic checks
