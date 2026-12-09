@@ -120,7 +120,7 @@ describe('ADR-125 D7: Fillet creases a round into the rounds at its corner', () 
     it.each([
         ['top edge, then the upright edge it meets', [top(0.4), upright(0.4)]],
         ['upright edge, then the top edge', [upright(0.4), top(0.4)]],
-        ['two top edges (the rim mitre)', [top(0.4), side(0.4)]],
+        ['two top edges (the rim miter)', [top(0.4), side(0.4)]],
         ['all three edges, top edges first', [top(0.4), side(0.4), upright(0.4)]],
         ['all three edges, upright first', [upright(0.4), top(0.4), side(0.4)]],
         ['a big upright round, then small top rounds', [upright(0.7), top(0.15), side(0.15)]],
