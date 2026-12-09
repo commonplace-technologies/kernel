@@ -17,6 +17,7 @@
 import { loadOffsetCircle } from '../half-edge/OffsetCircleCore';
 import { Vector3 } from '../math/linear';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
+import { hypot2, hypot3 } from '../math/hypot';
 import type { Command } from '../commands/Command';
 import { runCommitImprint } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
@@ -326,8 +327,8 @@ function offsetOperandExtent(mesh: HalfEdgeMesh, params: OffsetParams): number {
         const v = mesh.vertices.get(id);
         if (v) points.push(v.position);
     }
-    const reach = params.distance !== undefined ? Math.abs(params.distance) : params.vector ? Math.hypot(params.vector[0], params.vector[1], params.vector[2]) : 0;
-    return Math.hypot(operandExtentOf(points), Number.isFinite(reach) ? reach : 0);
+    const reach = params.distance !== undefined ? Math.abs(params.distance) : params.vector ? hypot3(params.vector[0], params.vector[1], params.vector[2]) : 0;
+    return hypot2(operandExtentOf(points), Number.isFinite(reach) ? reach : 0);
 }
 
 /** The amount a mode needs (the schema checks it; a direct call is checked here). */
