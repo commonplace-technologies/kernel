@@ -36,8 +36,8 @@ exclusion for topology: both entities are split in half, and a pair of
 pieces whose conservative bounds do not meet is discarded. A Bézier piece
 is split by de Casteljau's algorithm and bounded by the convex hull of its
 control points. Points are found by Newton-Raphson iteration, in its
-least-squares forms (Gauss–Newton, Levenberg–Marquardt) where there are
-more equations than unknowns. Wherever a trace decides topology, the
+least-squares forms (Gauss–Newton, Levenberg–Marquardt) where the number
+of equations and unknowns differ. Wherever a trace decides topology, the
 subdivision is run at two resolutions, which must agree.
 
 **D3. Overlap is an answer.** Collinear segments, arcs on one circle,
