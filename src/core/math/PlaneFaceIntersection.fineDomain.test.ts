@@ -11,7 +11,7 @@
  * (in its own metric) goes square to the curve.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { NurbsSurfaceBicubic } from './NurbsSurfaceMath';
 import { intersectPlaneFace, type PlaneInput } from './PlaneFaceIntersection';

@@ -30,7 +30,7 @@
  * along each other, are left to the degenerate-face rules (a sliver
  * thinner than the band has every pair of sides along each other).
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';

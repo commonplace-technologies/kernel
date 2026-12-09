@@ -10,7 +10,7 @@
  * piece may come back `exact`; a face declared planar keeps the band.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { flatPieceOfFace } from './FlatPattern';

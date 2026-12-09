@@ -23,7 +23,7 @@ import { developedSubArc } from './DevelopedArcSplit';
 import { developedArcTrimPointsAt } from './DevelopedArcHost';
 import { imprint } from './Imprint';
 import { tessellateMeshForBsp } from '../bsp/TessellationGateway';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { FRAMES as GEODESIC_FRAMES, tiltedBand } from './GeodesicCircle.testutil';
 
 const STRICT = { checkLoopMembership: true, checkFaceLiveness: true } as const;

@@ -36,7 +36,7 @@
  */
 
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { raycastFace, isEffectivelyPlanar } from './RuledSurface';
 import { detectSubRegionDispatch } from './SubRegionDispatch';

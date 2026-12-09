@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/retracing-an-edge-of-an-inner-wall-lays-a-second-wall-on-it.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { loadKernel } from '../../kernelLoad';

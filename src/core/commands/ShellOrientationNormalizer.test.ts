@@ -9,7 +9,7 @@
  * drawn, then turned over whole (`drawInvertedHouseInto`).
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Vertex, Face } from '../half-edge/HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from '../half-edge/MeshValidator';

@@ -39,6 +39,7 @@ export { gridPoint, projectToGrid, tangentDevelopableRails, toUnit } from '../co
 export type { GridSurfaceValue } from '../core/math/GridSurface';
 export { hypot2, hypot3 } from '../core/math/hypot';
 export { TOLERANCES } from '../core/math/KernelTolerances';
+export { Box3, Matrix3, Matrix4, Vector3 } from '../core/math/linear/index';
 export { basisInto, findSpan, insertKnot } from '../core/math/nurbs/NurbsCore';
 export { decomposeNurbsToRationalBeziers } from '../core/math/NurbsMath';
 export type { NurbsCurveCubic } from '../core/math/NurbsMath';

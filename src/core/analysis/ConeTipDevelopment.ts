@@ -21,7 +21,7 @@
  * quadrature on the rim's own parameter.
  * @internal
  */
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { railIsPoint, railPoint, type RailCurveValue } from '../math/RailPairSurface';
 import { TOLERANCES } from '../math/KernelTolerances';

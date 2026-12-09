@@ -22,7 +22,7 @@
  * - Rational-Bezier and NURBS directrix paths
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { isTangentDevelopable, isRuledSurface } from './FaceSurface';
 import type { BezierCurve, RationalBezierCubic } from './EdgeCurve';

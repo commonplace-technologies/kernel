@@ -42,7 +42,7 @@
  * @internal
  */
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import {
     bindSurfaceTrimHost, isGeodesicCircleTrim, type DevelopedArc, type GeodesicCircle, type GeodesicCircleTrim, type SurfaceTrim,

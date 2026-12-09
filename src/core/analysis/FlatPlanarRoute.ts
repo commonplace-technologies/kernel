@@ -12,7 +12,7 @@
  * reads (follow-up 2), so a face within the band but twisted past that
  * verdict is strips in both, never an exact sheet here and "twisted" there.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';

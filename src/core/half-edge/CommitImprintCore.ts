@@ -16,7 +16,7 @@
  * it has loaded and otherwise waits for it.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { kernelPart } from '../kernelPart';

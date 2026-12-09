@@ -4,7 +4,7 @@
  * intersection solved again between them (moved out of `Imprint.ts`).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { arcOntoVertices } from './ArcOntoEnds';
 import type { EdgeCurve, PatchIntersectionCurve, SurfaceIntersectionCurve } from './EdgeCurve';
 import type { Vertex } from './HalfEdgeMesh';

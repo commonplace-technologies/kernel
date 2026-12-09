@@ -14,7 +14,7 @@
  * exact cubic Bézier).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { buildBrepShell, isBrepShellRefusal } from '../half-edge/BrepShellBuilder';
 import type { NurbsSurfaceBicubic } from './NurbsSurfaceMath';

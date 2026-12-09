@@ -8,7 +8,7 @@
  * `θ` in `N` segments sweeps `(N/2)·sin(θ/N)·R²` per unit height.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
 import { planRevolveAcrossAxis, revolveAcrossAxis, wireMeetsAxis, REVOLVE_ACROSS_AXIS_MESSAGES } from './RevolveAcrossAxis';

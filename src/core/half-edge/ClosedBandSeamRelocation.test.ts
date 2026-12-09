@@ -23,7 +23,7 @@
  *  - the no-clear-ruling refusal leaves the document untouched.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { isSurfaceTrim, type ArcCurve, type DevelopedArcTrim, type SurfaceTrim } from './EdgeCurve';
 import { validateMesh, computeEulerPoincareCounts } from './MeshValidator';

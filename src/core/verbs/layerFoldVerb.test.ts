@@ -6,7 +6,7 @@
  * Each step is one undo step; each refusal is typed with the model unchanged.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';

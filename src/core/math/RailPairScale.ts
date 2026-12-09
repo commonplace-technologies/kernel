@@ -8,7 +8,7 @@
  *
  * @internal
  */
-import { Vector3, type Matrix4 } from 'three';
+import { Vector3, type Matrix4 } from './linear';
 import { pointOnArc } from './ArcMath';
 import { pointOnBezier } from './BezierMath';
 import { pointOnRationalBezier } from './RationalBezierMath';

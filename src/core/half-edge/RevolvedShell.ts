@@ -6,7 +6,7 @@
  * sphere is a half circle from pole to pole (eight patches), a torus a
  * whole circle off the axis cut in four quarters (sixteen).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { normalizeArcBasis, type ArcCurve } from './EdgeCurve';
 import { revolveOpenProfile, revolveProfileFaceted } from './Revolve';

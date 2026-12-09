@@ -22,7 +22,7 @@
  * changes side is an inflection.
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { faceModel } from '../math/CurveSurfaceIntersection';

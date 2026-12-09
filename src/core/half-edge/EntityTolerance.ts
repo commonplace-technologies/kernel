@@ -27,7 +27,7 @@
  * @internal
  */
 import { kernelPart } from '../kernelPart';
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCE_CAP_REL } from '../math/tolerances/halfEdge';
 import { hypot3 } from '../math/hypot';

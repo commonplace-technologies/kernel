@@ -62,7 +62,7 @@
  * for the quarterly-scale run).
  */
 import { describe, it, expect, beforeAll, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';

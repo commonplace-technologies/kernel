@@ -11,7 +11,7 @@
  * the difference. The face and the curve are the model's own.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
 import { pointOnEllipse } from '../math/EllipseMath';

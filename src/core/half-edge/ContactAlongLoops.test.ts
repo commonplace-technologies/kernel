@@ -7,7 +7,7 @@
  * surfaces go on beyond the faces.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { meetsBothOnlyOnLoops } from './ContactAlongLoops';

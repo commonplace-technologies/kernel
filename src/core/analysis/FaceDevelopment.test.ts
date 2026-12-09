@@ -17,7 +17,7 @@
  * cylinder, building-scale cylinder (the ADR-026 4c fixtures).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import type { RulingFamily } from '../math/BezierMath';

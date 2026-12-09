@@ -33,7 +33,7 @@
  * via downstream H2 routing failures elsewhere in the suite.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 

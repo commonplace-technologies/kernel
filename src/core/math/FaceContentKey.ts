@@ -6,7 +6,7 @@
  * the face-model readers coming with it.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3, isVector3 } from './linear';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { surfaceTrimHostCache } from '../half-edge/EdgeCurve';
 import { hasRails } from '../half-edge/FaceSurface';
@@ -61,7 +61,7 @@ export class KeyWriter {
             this.push(x);
             return;
         }
-        if (x instanceof Vector3) {
+        if (isVector3(x)) {
             this.push(M.vec); this.push(x.x); this.push(x.y); this.push(x.z);
             return;
         }

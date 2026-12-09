@@ -15,7 +15,7 @@
  * ({@link ruledIntersectionCrossing}).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { ringNext } from '../half-edge/VertexRing';
 import { type RailPairValue, projectToRailPair } from '../math/RailPairSurface';

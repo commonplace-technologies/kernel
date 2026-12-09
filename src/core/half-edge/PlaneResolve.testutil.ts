@@ -2,7 +2,7 @@
  * Shared fixtures for the ADR-101 plane-move and wall tests: three frames
  * and solids built natively in each. Not shipped (`*.testutil.ts`).
  */
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import { addPolygonPrismShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import type { ArcCurve } from './EdgeCurve';

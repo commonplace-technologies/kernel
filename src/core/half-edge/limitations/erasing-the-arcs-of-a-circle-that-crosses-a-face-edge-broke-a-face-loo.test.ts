@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/erasing-the-arcs-of-a-circle-that-crosses-a-face-edge-broke-a-face-loo.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { commitCircle } from '../../controller/DrawCommit';

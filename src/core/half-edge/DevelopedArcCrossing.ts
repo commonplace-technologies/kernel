@@ -21,7 +21,7 @@ import type { DevelopedArc, DevelopedArcTrim } from './EdgeCurve';
 import type { HostDevelopment } from './DevelopedArcTrim';
 import { developPoint, developedPartials, undevelopPoint, type AnyDevelopment } from '../math/RuledDevelopment';
 import { developedFrame as developedFrameOf, developedParamAtPoint, polishOntoHost } from './DevelopedArcSplit';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { intersectPlanarArcs, type PlanarArc } from '../math/CurveIntersectionSolver';

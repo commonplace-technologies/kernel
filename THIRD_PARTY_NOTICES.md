@@ -14,6 +14,38 @@ come from are in [REFERENCES.md](REFERENCES.md).
   (Shewchuk, *Discrete & Computational Geometry* 18, 1997) and checked
   against the C code operation for operation.
 
+- **three.js math**, three.js authors, r181 (`src/math/`), under the MIT
+  License. The kernel's vectors, matrices, quaternions, Euler angles,
+  boxes, spheres, planes, segments and rays (`src/core/math/linear/`) are
+  a TypeScript port of three.js's math classes, their arithmetic
+  unchanged, so the kernel needs no `three` at run time (ADR-132 §4).
+  `src/core/math/PinnedThreeMath.ts` keeps r181's answers for routines
+  whose results changed in later releases, and
+  `src/core/io/step/cssColor.ts` reads CSS colors as r181's
+  `Color.setStyle` does. Its license:
+
+  > The MIT License
+  >
+  > Copyright © 2010-2025 three.js authors
+  >
+  > Permission is hereby granted, free of charge, to any person obtaining a copy
+  > of this software and associated documentation files (the "Software"), to deal
+  > in the Software without restriction, including without limitation the rights
+  > to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  > copies of the Software, and to permit persons to whom the Software is
+  > furnished to do so, subject to the following conditions:
+  >
+  > The above copyright notice and this permission notice shall be included in
+  > all copies or substantial portions of the Software.
+  >
+  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  > IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  > FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  > AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  > THE SOFTWARE.
+
 No other file is a port of third-party code. Where a textbook or paper also
 printed a code listing, the kernel's code was written from the mathematics.
 
@@ -33,9 +65,15 @@ into either package:
 
 | Package | License | Used for |
 |---|---|---|
-| [`three`](https://github.com/mrdoob/three.js) | MIT, © three.js authors | Vector, matrix and quaternion value types |
 | [`earcut`](https://github.com/mapbox/earcut) | ISC, © Mapbox | Polygon triangulation |
 | [`zod`](https://github.com/colinhacks/zod) | MIT, © Colin McDonnell | Validating verb arguments |
+
+Optional peer dependency of `@commonplace-technologies/kernel`, imported
+only by its `./three` entry (the three.js adapter):
+
+| Package | License | Used for |
+|---|---|---|
+| [`three`](https://github.com/mrdoob/three.js) | MIT, © 2010-2025 three.js authors | Converting the kernel's values to three.js classes and its tessellation to `BufferGeometry` |
 
 Development only (tests and tooling; never shipped in a package):
 

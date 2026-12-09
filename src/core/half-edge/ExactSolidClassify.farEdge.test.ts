@@ -14,7 +14,7 @@
  * against a BigInt oracle of the same parity.
  */
 import { describe, it, expect } from 'vitest';
-import { Euler, Matrix4, Vector3 } from 'three';
+import { Euler, Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import { classifyPointInSolid } from './ExactSolidClassify';

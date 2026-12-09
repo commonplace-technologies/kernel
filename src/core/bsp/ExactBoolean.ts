@@ -49,7 +49,7 @@
  * @see ADR-118
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { newEntityId } from '../half-edge/EntityId';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';

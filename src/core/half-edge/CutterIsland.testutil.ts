@@ -14,7 +14,7 @@
  * pipe as an arc or an ellipse, ADR-106 Q4, and leaves the island flat.)
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { imprint, surfaceIntersectionAlong } from './Imprint';
 import { railPairOfFace } from './RailPairOfFace';

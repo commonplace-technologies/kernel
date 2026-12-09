@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-holed-wall-on-a-cone-emitted-triangles-facing-into-the-solid.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { tessellateMeshForBsp } from '../../bsp/TessellationGateway';
 import { buildBspTree, classifyPointAgainstBspTree } from '../../bsp/BspTree';
 import { frustumWall } from '../../bsp/TessellationGateway.hostPatch.testutil';

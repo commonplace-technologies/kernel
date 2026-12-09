@@ -9,7 +9,7 @@
  * radius) was on it, and one 5e-7 off a 100 m circle's plane was not.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { intersectArcArc, intersectLineArc } from './ArcMath';
 

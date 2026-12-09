@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/adr-026-surfacetrim-descriptor-level-not-boolean-level-fidelity-adr-02.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { isRuledSurface, hasRails } from '../FaceSurface';
 import { tessellateHalfEdge, tessellateSurfaceTrim } from '../EdgeTessellation';

@@ -12,7 +12,7 @@
  * left of the cone is the band between the walls y = 0 and y = 4.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { computeFaceMoments } from './FaceArea';
 import { M_AREA } from './SurfaceMoments';

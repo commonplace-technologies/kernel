@@ -4,7 +4,7 @@
  * Moved out of `CurveSurfaceSolve` (which re-exports it) for its size.
  * @module
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import { TOLERANCES } from './KernelTolerances';
 import { seamTwins } from './CoarseSeamTwins';

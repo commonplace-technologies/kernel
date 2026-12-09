@@ -10,7 +10,7 @@
  * and the line goes on as a wire.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { BezierCurve } from './EdgeCurve';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';

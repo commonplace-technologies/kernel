@@ -22,7 +22,7 @@
  *   face now, as an island a wire joins to the outline stays.
  */
 import { beforeAll, describe, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { drawLineSegment, type LineEnd } from './LineDraw';

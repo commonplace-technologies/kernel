@@ -11,7 +11,7 @@
  *
  * @module
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { hasRails, isRuledChain } from './FaceSurface';
 import { addPolygonPrismShell } from './CuboidBuilder';

@@ -33,7 +33,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4 } from 'three';
+import { Matrix4 } from '../math/linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { readStepBodies } from '../io/generated-import/stepBodies';

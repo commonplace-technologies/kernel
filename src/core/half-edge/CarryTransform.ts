@@ -70,7 +70,7 @@
  * carried wall, and a vertex moved afterwards would be moved twice.
  */
 import { setEdgeCurve } from './RadialRingCore';
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Matrix3, Matrix4, Vector3, isVector3 } from '../math/linear';
 
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isIntrinsicCircleTrim, type ArcCurve, type EdgeCurve, type EllipseCurve, type PatchIntersectionCurve, type PatchIntersectionSurface } from './EdgeCurve';
@@ -447,7 +447,7 @@ function patchIntersectionImage(r: PatchIntersectionCurve, matrix: Matrix4): Pat
 
 /** Plain data and `Vector3`s copied all the way down; a grid's patch cache is left to be rebuilt. */
 function copyValue<T>(x: T): T {
-    if (x instanceof Vector3) return x.clone() as T;
+    if (isVector3(x)) return x.clone() as T;
     if (Array.isArray(x)) return x.map(copyValue) as T;
     if (x && typeof x === 'object') {
         const out: Record<string, unknown> = {};

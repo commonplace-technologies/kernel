@@ -9,7 +9,7 @@
  * faces are never joined.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { assembleBrep } from './AssembleBrep';
 import type { BspPolygon } from './BspTree';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';

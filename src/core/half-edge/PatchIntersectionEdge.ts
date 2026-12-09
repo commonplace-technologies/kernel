@@ -19,7 +19,7 @@
  * Lazy: registered as `DEVELOPED_ARC_IMPL.patchIntersection`.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { vertexTubes } from './ParametricTrim';
 import type { PatchIntersectionCurve, PatchIntersectionSurface } from './EdgeCurve';

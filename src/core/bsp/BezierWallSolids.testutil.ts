@@ -13,7 +13,7 @@
  * @internal
  */
 import { newEntityId } from '../half-edge/EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { LINE_CURVE, type EdgeCurve } from '../half-edge/EdgeCurve';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';

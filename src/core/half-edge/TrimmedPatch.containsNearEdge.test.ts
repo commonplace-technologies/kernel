@@ -11,7 +11,7 @@
  * `y` runs nonlinearly in `v`, trimmed to a triangle of straight edges.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { buildBrepShell, isBrepShellRefusal } from './BrepShellBuilder';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';

@@ -19,7 +19,7 @@
  * skew axis off the origin, building scale.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { loadHostPatchImpl } from './HostPatchCore';

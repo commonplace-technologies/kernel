@@ -19,7 +19,7 @@
 // The edit lane, registered at load: this file builds meshes as it is collected (its first-paint rule).
 import '../kernel';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import type { Face } from './HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { meshAwaitsTwistGrid, railFaceMayTwist, tessellateRuledFace } from './RuledSurface';

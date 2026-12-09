@@ -10,7 +10,7 @@
  *   curve as it was.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../linear';
 import { decomposeNurbsToRationalBeziers } from '../NurbsMath';
 import { decomposeCubicReference } from '../NurbsMath.reference.testutil';
 import { evalNurbs, type Nurbs } from '../../io/step/StepNurbs';

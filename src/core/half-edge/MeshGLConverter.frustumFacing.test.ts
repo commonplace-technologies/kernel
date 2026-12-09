@@ -14,7 +14,7 @@
  * triangle facing in (placements 2 and 15).
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { paneOnWallWires } from './WallPane.testutil';

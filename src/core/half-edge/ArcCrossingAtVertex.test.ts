@@ -10,7 +10,7 @@
  * 9.7e-9. The sub-arcs are now cut at the vertex's own angle.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { checkCurveEnds, validateMesh } from './MeshValidator';

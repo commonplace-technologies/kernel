@@ -5,7 +5,7 @@
  * Gauss product rule), and against the closed forms of a whole band.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { ArcCurve } from './EdgeCurve';
 import { circularRailPair } from '../math/RailPairCircular';
 import { railPairPartials, railPairPoint, type RailPairValue } from '../math/RailPairEval';

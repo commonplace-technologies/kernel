@@ -13,7 +13,7 @@
  */
 import type { HalfEdge } from './HalfEdgeMesh';
 import { paddedCurveBox } from './FaceBounds';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 
 interface Kept { curve: HalfEdge['curve']; ax: number; ay: number; az: number; bx: number; by: number; bz: number; box: Float64Array | null }

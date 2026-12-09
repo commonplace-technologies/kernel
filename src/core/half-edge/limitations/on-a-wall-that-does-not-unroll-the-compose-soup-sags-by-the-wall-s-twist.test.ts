@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/on-a-wall-that-does-not-unroll-the-compose-soup-sags-by-the-wall-s-twist.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from '../MeshValidator';
 import { loadKernel } from '../../kernelLoad';

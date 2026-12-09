@@ -33,7 +33,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from './linear';
 import {
     unfoldTangentDevelopable,
     type TangentDevelopableUnfoldResult,

@@ -14,7 +14,7 @@
  *   the faces the segment touched.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { meshGLToHalfEdge } from '../half-edge/MeshGLConverter';
 import { meshVerbContext } from '../commands/MeshHistory';

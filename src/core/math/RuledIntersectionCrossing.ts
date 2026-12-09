@@ -12,7 +12,7 @@
  * along the branch from it (the facets' error there is tangential).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import { railPairPoint } from './RailPairEval';
 import { type RuledPair, meetRulings, ruledPairGradient, ruledPairResidual } from './RuledRuledIntersection';
 import { CENTRAL_DIFFERENCE_STEP, FLOAT64_EPSILON, PARAM_RESOLUTION } from './tolerances/basis';

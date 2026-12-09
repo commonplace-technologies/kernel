@@ -7,7 +7,7 @@
  * runs them, the command manager, stays in the app and re-exports them.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import type { IGeometryKernel } from '../IGeometryKernel';
 import { perfMark } from '../diagnostics/PerfInstrumentation';

@@ -5,7 +5,7 @@
  * W2). The scene graph re-exports {@link placeMeshForCompose}.
  * @internal
  */
-import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix3, Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { decomposeMatrix4 } from '../math/PinnedThreeMath';
 import type { RailCurveValue } from '../math/RailPairEval';
 import { UNIT_ZERO } from '../math/tolerances/basis';

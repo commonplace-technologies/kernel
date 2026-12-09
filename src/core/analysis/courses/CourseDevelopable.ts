@@ -43,7 +43,7 @@
  * Pure geometry: nothing is added to the mesh here.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { BezierCurve } from '../../half-edge/EdgeCurve';
 import { makeConicPartner, makeCylindricalPartner, pointOnBezier, splitBezierAtParameter } from '../../math/BezierMath';
 import type { ChainDecomposition, ChainStrip } from '../../math/DevelopableChain';

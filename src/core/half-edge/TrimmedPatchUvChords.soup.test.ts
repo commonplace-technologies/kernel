@@ -20,7 +20,7 @@
  * `(u, v)`; one along `x = const` is an iso-line run unevenly in `v`.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { buildBrepShell, isBrepShellRefusal } from './BrepShellBuilder';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';

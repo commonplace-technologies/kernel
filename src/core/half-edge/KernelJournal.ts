@@ -37,7 +37,7 @@
  * `hidden` (Hide and Show) on all three.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import type { EdgeCurve } from './EdgeCurve';
 import type { FaceSurface } from './FaceSurface';

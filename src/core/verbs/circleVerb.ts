@@ -21,7 +21,7 @@
  * @internal
  */
 import { markPresence } from '../half-edge/PresenceMark';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';

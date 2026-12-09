@@ -13,7 +13,7 @@
  * already did, so the result no longer depends on how the hole was made.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
 import { loadExactBooleanEngine, meshDifference } from '../bsp/MeshBoolean';
 import { emptyRefitReport } from '../bsp/TrimmedRailRefit';

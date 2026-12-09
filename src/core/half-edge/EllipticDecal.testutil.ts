@@ -8,7 +8,7 @@
  * (`TorsalDecal.testutil`), which read the 3D surface only.
  * @internal
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { carryGeometryWithVertices } from './CarryTransform';
 import { buildMonogonSolid, perpendicular } from './DevelopedArcTrim.testutil';

@@ -40,7 +40,7 @@
  * @internal
  */
 import { carryComposedFaceTags } from '../half-edge/composedFaceTags';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { computeEulerPoincareCounts, validateMesh } from '../half-edge/MeshValidator';
 import { halfEdgeToMeshGL } from '../half-edge/MeshGLConverter';

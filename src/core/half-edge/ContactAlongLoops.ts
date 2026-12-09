@@ -4,7 +4,7 @@
  *
  * @module
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { preparedContainment } from './FaceContainment';
 import { onImprintEdgeInterior } from './Imprint';

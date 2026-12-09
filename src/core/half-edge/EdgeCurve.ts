@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { isArcBasisOrthonormal, normalizeArcBasis } from './ArcBasis';
 import type { Face } from './HalfEdgeMesh';
 import type { RailCurveValue, RailPairValue, RailTrimRim } from '../math/RailPairSurface';

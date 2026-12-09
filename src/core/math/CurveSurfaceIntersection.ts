@@ -82,7 +82,7 @@
  * and skipped as holes, never thrown.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import type {
     ArcCurve, BezierCurve, BezierGeneralEdgeCurve, DevelopedArcTrim, EllipseCurve, GeodesicCircleTrim,

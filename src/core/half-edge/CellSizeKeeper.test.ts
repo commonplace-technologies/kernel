@@ -7,7 +7,7 @@
  * the test runner and threw: kept 0.5, a load's 1).
  */
 import { describe, expect, it } from 'vitest';
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { keepCellSize, keptCellSize } from './CellSizeKeeper';

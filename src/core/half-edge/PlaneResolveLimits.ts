@@ -6,7 +6,7 @@
  * corners, which keep their axis and radius rate and re-read their angles
  * from their ends.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { PlaneMoveArc } from './PlaneResolveFrames';
 import { isArc, type ArcCurve } from './EdgeCurve';

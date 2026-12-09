@@ -6,7 +6,7 @@
  * by-value rail sections (`RailPairSurface.railSectionCurve`).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { bezierOfKind, bezierWeights, type BezierKindCurve } from '../half-edge/EdgeCurve';
 
 /** The Bezier kinds: control points, with weights on the rational ones.

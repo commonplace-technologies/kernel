@@ -5,10 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh, draw, erase, kernelQuery, kernelTessellation, loadKernel, loadMesh, meshVerbContext, offset, planTransform, saveMesh,
-    transformEntities, validate,
+    HalfEdgeMesh, Matrix4, draw, erase, kernelQuery, kernelTessellation, loadKernel, loadMesh, meshVerbContext, offset, planTransform,
+    saveMesh, transformEntities, validate,
 } from '../../kernel/index';
-import { Matrix4 } from 'three';
 
 describe('docs/kernel/BUILD_A_MODELER.md', () => {
     it('draws, displays, picks, edits, undoes, saves and loads', async () => {

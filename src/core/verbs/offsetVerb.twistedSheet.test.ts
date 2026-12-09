@@ -5,7 +5,7 @@
  * the volume is the thickness times the sheet's vector area.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { MeshHistory, meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
 import { resolveMoveBend, type BendMode } from '../half-edge/BendResolve';
 import { applyBendTopology, displaceVertices } from './VertexPlacement';

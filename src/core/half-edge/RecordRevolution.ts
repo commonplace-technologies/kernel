@@ -4,7 +4,7 @@
  * paint; the record itself, its save and its reconcile are eager.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { distanceToAxis, tolerance, turn } from './RevolutionRecord';

@@ -17,7 +17,7 @@
  * Pure math.
  * @internal
  */
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from './linear';
 import { TOLERANCES } from './KernelTolerances';
 import type { RailCurveValue, RailTrimRim } from './RailPairEval';
 import { cloneTrimRimUV } from './RailPairEval';

@@ -8,7 +8,7 @@
  * form, its normal, its curvature — never from the development itself.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import {
     checkTorsalDiscAdmissible,
     developTorsal,

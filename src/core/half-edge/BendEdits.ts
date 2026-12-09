@@ -7,7 +7,7 @@
  * an edge, a weld takes one of each away, and no face is made or lost.
  */
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { splitCorner } from './PlaneResolve';
 import type { BendSplit, BendWeld } from './BendResolve';
 import { collectVertexFans } from './RadialRingCore';

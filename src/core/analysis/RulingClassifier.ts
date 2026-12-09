@@ -14,7 +14,7 @@
  * geometrically identical quads always receive the same label regardless
  * of how they were constructed.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { hasRails } from '../half-edge/FaceSurface';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { sampleHalfEdgeUniform, sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';

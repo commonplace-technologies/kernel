@@ -24,7 +24,7 @@
  * a rational parameter, so a sloped line or an arc on it stays fitted
  * (plan 114 (a)).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { ArcCurve, SurfaceTrim } from '../../half-edge/EdgeCurve';
 import type { CircularRailPair } from '../../math/RailPairCircular';
 import { railPairPoint, type RailPairValue } from '../../math/RailPairEval';

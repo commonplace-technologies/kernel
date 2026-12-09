@@ -17,7 +17,7 @@
  * to a wall of two triangles.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { flatFaceNormal } from './FaceRegion';
 import { halfEdgeToMeshGL, meshGLToHalfEdge, type MeshGLGridReport } from './MeshGLConverter';

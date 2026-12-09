@@ -7,7 +7,7 @@
  * other (ABC 00069433: read 4e-4 off a surface it lies on). The
  * projection starts from each of those samples as well.
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import { RESOLUTION_REL } from './tolerances/basis';
 
 type Sample = { u: number; v: number; p: Vector3 };

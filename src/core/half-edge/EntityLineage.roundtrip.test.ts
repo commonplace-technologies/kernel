@@ -11,7 +11,7 @@
  *      "extruding a traced face carries the plan-camera origin forward".
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import type { EntityLineage } from '../lineage';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';

@@ -14,7 +14,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve, BezierCurve } from '../half-edge/EdgeCurve';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';

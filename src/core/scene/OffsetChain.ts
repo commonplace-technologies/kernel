@@ -2,7 +2,7 @@
  * The offset curve of an edge chain (ADR-101 `Offset edges`) and its
  * lift, split out of `OffsetCore.ts`.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import type { ArcCurve } from '../half-edge/EdgeCurve';

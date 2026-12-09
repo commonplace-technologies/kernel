@@ -13,7 +13,7 @@
  * (A = C, at √½); y toward the kite corner Pb; the front faces the viewer.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, fold, loadKernel, markCrease, meshVerbContext, setMeshPostconditionGate, validate } from '../../kernel/index';
 import { foldLayers, unfold } from '../../kernel/experimental';
 import { activeMesh } from '../verbs/VerbCore';

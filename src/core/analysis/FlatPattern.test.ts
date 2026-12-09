@@ -9,7 +9,7 @@
  * tilted, off-origin frame (axis-aligned fixtures hide projection bugs).
  */
 import { describe, expect, it } from 'vitest';
-import { Matrix4, Vector2, Vector3 } from 'three';
+import { Matrix4, Vector2, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { isDevelopable } from './Developability';

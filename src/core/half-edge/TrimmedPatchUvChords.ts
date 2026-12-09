@@ -15,7 +15,7 @@ import type { UvPoint } from '../math/RuledStripTrim';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { type GridSurfaceValue, gridSurfaceEval, projectToGrid } from '../math/GridSurface';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
 import { atPole, gridPoles } from './TrimmedPatchProjection';
 import { projectFromSeed } from '../math/SurfaceProjectionRefine';

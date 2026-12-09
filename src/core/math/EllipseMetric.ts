@@ -4,7 +4,7 @@
  * `EllipseMath` (first paint) because only Sweep, a lazy chunk, asks them.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 
 import type { EllipseCurve } from '../half-edge/EdgeCurve';
 import { isAngleInArcSpan } from './ArcMath';

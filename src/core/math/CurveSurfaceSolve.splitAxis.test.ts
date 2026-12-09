@@ -7,7 +7,7 @@
  * of a closed loop came back as none, uncertified, after a second or more).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { bernsteinCurve, genericCurveSurface, netExtents, patchSurface, type Hom } from './CurveSurfaceSolve';
 
 /** A degree-4 Bézier loop in `u` (first control = last), extruded one unit in `v`. */

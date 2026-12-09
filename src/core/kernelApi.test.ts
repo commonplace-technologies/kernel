@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import { Vector3 } from 'three';
+import { Vector3 } from './math/linear';
 import { reverseFaceWindingByComponent } from './half-edge/CuboidBuilder';
 import { computeMassProperties, develop, draw, fillet, fold, markCrease, meshVerbContext, offset, patch, regrain, unfold, validate } from './kernelApi';
 // (Loads the arrangement: a loop an edge closes is filled from it, ADR-080 W23.)

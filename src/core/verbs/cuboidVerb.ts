@@ -12,7 +12,7 @@
  * no imprint-on-commit, so neither does the verb.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
@@ -33,7 +33,6 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbO
 import { CUBOID_CODES } from './verbCodes';
 import { VERB_MIN_EXTENT_LINEAR, VERB_OPERAND_REL, ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
-import { hypot2 } from '../math/hypot';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 

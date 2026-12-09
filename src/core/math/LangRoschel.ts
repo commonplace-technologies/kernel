@@ -4,7 +4,7 @@
  * rest of the Bezier module, so a document read can drop a saved claim of
  * developability without loading the editing math.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { isBezier, isRationalBezier } from '../half-edge/EdgeCurve';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
