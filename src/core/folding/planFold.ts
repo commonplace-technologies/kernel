@@ -141,6 +141,23 @@ const FOLLOW_MARKS_ALONE = 'Fold needs crease angles or a progress to fold to: f
 const refuse = (code: FoldPlanRefusal, message = FOLD_REFUSALS[code]): FoldPlan => ({ ok: false, code, message });
 
 /**
+ * `sheet` with each shut crease's fold angle on the side its stored
+ * steps say it folded to: the panels read ±180° alike.
+ */
+function signShutCreases(q: KernelQuery, sheet: FoldSheet): FoldSheet {
+    const last = foldStepsOn(q, sheet)?.at(-1)?.angles;
+    if (!last) return sheet;
+    let changed = false;
+    const creases = sheet.creases.map((c, i) => {
+        if (Math.PI - Math.abs(c.angle0) > FOLD_STEP_ANGLE || Math.PI - Math.abs(last[i]) > FOLD_STEP_ANGLE) return c;
+        if (Math.sign(last[i]) === Math.sign(c.angle0)) return c;
+        changed = true;
+        return { ...c, angle0: Math.sign(last[i]) * Math.abs(c.angle0) };
+    });
+    return changed ? { ...sheet, creases } : sheet;
+}
+
+/**
  * The operands of a fold, read and checked against the model before
  * anything is solved: the sheet, the step, the ground face, the crease
  * angles' edges and the material. What {@link planFold} solves from, and
@@ -162,7 +179,12 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
         const angles = read.sheet.creases.map((c, i) => ({ edgeId: c.edgeId, degrees: at ? (at[i] * 180) / Math.PI : 0 }));
         request = { ...given, angles, whole: true, bend: false, progress: undefined };
     }
-    const sheet = request.bend ? bendSheet(read.sheet) : read.sheet;
+    // A crease folded shut reads +180° or −180° alike from the panels;
+    // its stored steps say which side it folded to. Seed the drive from
+    // that side, or opening a crease shut as −180° reads as a turn the
+    // long way round from +180° and the drive locks.
+    const signed = signShutCreases(q, read.sheet);
+    const sheet = request.bend ? bendSheet(signed) : signed;
     if (!request.angles && request.progress === undefined) {
         // `followMarks` chooses the branch for `angles`; it names no motion
         // of its own. Folding every marked crease to its mark is `progress: 1`.
