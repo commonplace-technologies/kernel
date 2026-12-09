@@ -24,6 +24,7 @@
 
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { pinchedVertices } from './PinchedVertices';
+import { retargetEnd, setOutgoing } from './LinkSplice';
 
 /** The component of every half-edge of `mesh`. */
 function componentsOf(mesh: HalfEdgeMesh): Map<HalfEdge, HalfEdge> {
@@ -80,8 +81,8 @@ export function splitPinchBetweenShells(mesh: HalfEdgeMesh): number {
         for (const halves of byShell.values()) {
             const w = mesh.addVertex(v.position);
             if (v.tol !== undefined) w.tol = v.tol;
-            for (const h of halves) h.twin!.vertex = w;
-            w.halfEdge = halves[0];
+            for (const h of halves) retargetEnd(h.twin!, w);
+            setOutgoing(w, halves[0]);
             added++;
         }
     }
