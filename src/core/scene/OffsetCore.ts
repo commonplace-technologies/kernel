@@ -83,7 +83,6 @@ export {
 } from './OffsetLadder';
 export type { LadderEdgePlan, LadderCircle } from './OffsetLadder';
 export {
-    shearVertices,
     canMoveFaceInPlace,
     curvedSlidePreview,
     isCurvedSlide,
@@ -92,10 +91,9 @@ export {
     isStraightPush,
     planFaceExtend,
     extrudeDistanceAlongOutward,
-    onCurvedRailWall,
     executeOffsetPlan,
-    carvePocketIntoSolid,
 } from './OffsetPlanExecution';
+export { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 export type { FaceOffsetPolicy, FaceOffsetExecution } from './OffsetPlanExecution';
 export { planFaceSetOffset, faceSetRange, faceSetOffsetStep, THICKNESS_VARIES } from './OffsetFaceSet';
 export type { FaceSetMode, FaceSetPlans } from './OffsetFaceSet';

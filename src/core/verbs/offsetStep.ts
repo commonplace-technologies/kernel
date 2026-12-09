@@ -17,7 +17,6 @@
 import { loadOffsetCircle } from '../half-edge/OffsetCircleCore';
 import { Vector3 } from '../math/linear';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
-import { hypot2, hypot3 } from '../math/hypot';
 import type { Command } from '../commands/Command';
 import { runCommitImprint } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
@@ -54,6 +53,7 @@ import { RAIL_SWEEP_HELD, loadRailSweep } from '../scene/railSweepLoader';
 import type { OffsetParams } from './offsetVerb';
 import type { VerbNoticeSink } from './VerbNotice';
 import { VerbOperandError, activeMesh, type MeshVerbContext } from './VerbCore';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * What an Offset step did: whether its undo step landed, and the selection

@@ -73,10 +73,10 @@ describe('operand-first weld', () => {
         expect(mesh.vertices.size).toBe(2);
     });
 
-    it('the Circle minimum with no weld set: only a zero radius is refused; set, 1000 × the weld', () => {
+    it('the Circle minimum follows the circle\'s own size, weld set or not', () => {
         expect(circleMinRadius(0.0005)).toBeLessThan(0.0005);
         expect(circleMinRadius(0)).toBeCloseTo(0.001, 15);
         toleranceContext.update({ linearTolerance: 1e-6 });
-        expect(circleMinRadius(0.0005)).toBeCloseTo(0.001, 15);
+        expect(circleMinRadius(0.0005)).toBeLessThan(0.0005);
     });
 });
