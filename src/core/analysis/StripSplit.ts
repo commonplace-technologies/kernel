@@ -29,7 +29,7 @@
  * tried and the one needing fewer strips wins.
  * @internal
  */
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { hasRails } from '../half-edge/FaceSurface';
 import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';

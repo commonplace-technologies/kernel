@@ -18,7 +18,7 @@
  */
 import { rowSheet } from '../../half-edge/RowEdge.testutil';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../../half-edge/HalfEdgeMesh';
 import type { FaceSurfaceKind, RuledChainFaceSurface, TangentDevelopableFaceSurface, TrimmedPatchFaceSurface } from '../../half-edge/FaceSurface';
 import { buildGeneralBump } from '../../half-edge/TrimmedGeneralNurbsFace.testutil';

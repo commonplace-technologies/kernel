@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/adr-026-phase-2-b-sub-region-offset-dispatch-wall-depth-measurement-bo.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../HalfEdgeMesh';
 import { computeEulerPoincareCounts, computeSignedVolume, validateMesh } from '../MeshValidator';
 import { addCuboidShell, addPolygonPrismShell, closeBottomFromNullFaceLoop } from '../CuboidBuilder';

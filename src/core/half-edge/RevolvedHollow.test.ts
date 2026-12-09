@@ -6,7 +6,7 @@
  * and the wall's volume in closed form (on the tessellation, to 1 %).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { revolveOpenProfile, revolveProfileFaceted } from './Revolve';

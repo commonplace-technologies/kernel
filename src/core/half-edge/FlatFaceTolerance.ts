@@ -10,7 +10,7 @@
  * drops under `"sideEffects": false`. This module has no effects.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing } from './VertexRing';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';

@@ -60,7 +60,7 @@
  * did with every Bézier before K1.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { activeWeldTolerance } from '../half-edge/Cutter';

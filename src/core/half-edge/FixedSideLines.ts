@@ -5,7 +5,7 @@
  * @internal
  */
 import type { HalfEdge } from './HalfEdgeMesh';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { GridSurfaceValue } from '../math/GridSurface';
 import { gridLoopUV, type GridExtraLines } from './TrimmedPatch';
 import { trimUVsOf, usableTrim } from './ParametricTrimEval';

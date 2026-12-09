@@ -3,7 +3,7 @@
  * ordered by the exact sign of their projections' cross product.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { compareByAtan2, compareCcwFrom, crossSign, exactChord, exactOfVector, ExactPlaneFrame } from './ExactAngularOrder';
 import { big, rng, sgn } from './ExactOracle.testutil';
 

@@ -6,7 +6,7 @@
  * curve or refuses; these tests pin one of each.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
 import { makeQuadRuledSurface } from './FaceSurface';

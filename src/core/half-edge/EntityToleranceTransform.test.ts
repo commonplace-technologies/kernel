@@ -4,7 +4,7 @@
  * largest stretch of any other map.
  */
 import { describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { validateMesh } from './MeshValidator';

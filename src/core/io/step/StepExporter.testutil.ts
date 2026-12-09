@@ -4,7 +4,7 @@
  * counts the calls). The app's scene graph is the real one; the writer
  * reads either structurally (`StepDocument`).
  */
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { newEntityId } from '../../half-edge/EntityId';
 import type { StepContext, StepDocument, StepInstance } from './StepExporter';

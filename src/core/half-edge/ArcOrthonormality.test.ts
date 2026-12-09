@@ -28,7 +28,7 @@
  * @see src/core/half-edge/EdgeCurve.ts — {@link normalizeArcBasis}
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3, Matrix4 } from 'three';
+import { Vector3, Matrix4 } from '../math/linear';
 import type { ArcCurve } from './EdgeCurve';
 import { normalizeArcBasis } from './EdgeCurve';
 import { DegenerateArcBasis } from './DegeneracyErrors';

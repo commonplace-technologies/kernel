@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addCurvedPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import type { ArcCurve, EdgeCurveJSON, RationalBezierCubic } from '../half-edge/EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { hasRails } from '../half-edge/FaceSurface';
 import { flatFacePrism } from '../half-edge/ExactCarve';
-import { curveEndsOntoMapped, seamLine } from './ExactBoolean';
+import { curveEndsOntoMapped, seamLine } from './ExactBooleanSeams';
 
 /** A round prism (three 120° arcs) cut to a prism of ruled walls: their rulings are lines. */
 function ruling(): HalfEdge {

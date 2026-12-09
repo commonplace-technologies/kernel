@@ -29,7 +29,7 @@
  * pins that invariant on `intersectArcArc`.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { intersectArcArc, arcFromThreePoints } from './ArcMath';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 

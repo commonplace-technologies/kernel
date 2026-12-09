@@ -4,7 +4,7 @@
  * on every command.
  */
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { StrictMeshHistory } from './MeshHistory.testutil';

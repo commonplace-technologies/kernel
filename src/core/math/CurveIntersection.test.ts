@@ -8,7 +8,7 @@
  * at the parameter it reports, to 1e-9 of the fixture's scale.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix3, Matrix4, Quaternion, Vector3 } from './linear';
 import {
     intersectCurves,
     loadCurveIntersectionSolver,

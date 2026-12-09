@@ -15,7 +15,7 @@
  * S's outline), `φ` from 20° to 160°, in three frames.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { RADIAL_FRAMES, addQuadSheet, at, type RadialFrame } from '../half-edge/RadialFixtures.testutil';
 import { faceFaceCurvesNow } from './FaceFaceIntersection';

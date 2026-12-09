@@ -19,7 +19,7 @@
  * cluster its own scale.
  * @internal
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { largestTolerance } from '../half-edge/ToleranceOps';

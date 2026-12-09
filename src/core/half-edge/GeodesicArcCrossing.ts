@@ -29,7 +29,7 @@
  * the developed-arc chunk.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face } from './HalfEdgeMesh';
 import type { GeodesicCircleTrim } from './EdgeCurve';
 import type { RailAccess } from './DevelopedArcCore';

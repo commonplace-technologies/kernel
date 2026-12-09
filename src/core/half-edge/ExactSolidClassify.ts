@@ -99,7 +99,7 @@
  * @see ADR-118
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { boxGrid } from '../math/BoxGrid';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import {

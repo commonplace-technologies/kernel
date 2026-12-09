@@ -7,7 +7,7 @@
  * spiral ramp through a cylinder's wall meets it along a helix that goes
  * round the wall more than once.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpec } from './BrepShellBuilder';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';

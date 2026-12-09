@@ -44,7 +44,7 @@
  * @see plan 004
  * @see src/core/half-edge/FlipFaceGrain.ts (Phase 1)
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isRuledSurface, type RuledFaceSurface } from './FaceSurface';
 import { flipFaceGrain } from './FlipFaceGrain';

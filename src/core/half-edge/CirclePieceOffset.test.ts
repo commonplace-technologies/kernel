@@ -13,7 +13,7 @@
  * piece but the piece).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { computeEulerPoincareCounts, validateMesh } from './MeshValidator';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';

@@ -5,7 +5,7 @@
  * round, the corner 2.1e-6 off the plane).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { cornerWindowCuts } from './SectionCornerWindows';
 import { splitStretch } from './CurveSurfaceIntersection';
 import { regionContains, type Loop2, type P2, type Region } from './FaceTrimRegion';

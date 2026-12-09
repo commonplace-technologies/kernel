@@ -41,7 +41,7 @@
  * @see ADR-041
  */
 
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, Vertex, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { FaceSurfaceKind } from './FaceSurface';
 import { PLANAR_POLICY } from './policies/PlanarPolicy';

@@ -81,7 +81,7 @@
  * @see ADR-058
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import {
     classifyPointAgainstBspTree,
     classifyVertexAgainstPlane,

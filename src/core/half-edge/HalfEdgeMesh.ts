@@ -2,17 +2,15 @@ import { editLane } from './EditLane';
 import { FaceLoopCorruption, refuseZeroLengthEdge } from './DegeneracyErrors';
 import { MeshHistoryRecords } from './MeshHistoryRecords';
 import { newEntityId, randomUuid } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { SpatialIndex } from '../spatial/SpatialIndex';
 import type { IGeometryKernel, KernelBoundingBox } from '../IGeometryKernel';
 import { meshBoundingBox } from './MeshBoundingBox';
 import { toVector3, toVector3s, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
-import type { EdgeCurve, ArcCurve, BezierCurve, EllipseCurve, RationalBezierCubic, SurfaceTrim } from './EdgeCurve';
-import { LINE_CURVE, isArc, isBezier } from './EdgeCurve';
+import { LINE_CURVE, isArc, isBezier, type EdgeCurve, type ArcCurve, type BezierCurve, type EllipseCurve, type RationalBezierCubic, type SurfaceTrim } from './EdgeCurve';
 import { ellipseFoci, pointOnEllipse } from '../math/EllipseMath';
 import type { NurbsCurveCubic } from '../math/NurbsMath';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';
-import type { FaceSurface } from './FaceSurface';
 import {
     JournalMap,
     JournaledFace,
@@ -29,7 +27,8 @@ import type { ParametricTrimCurve } from './ParametricTrim';
 import type { CreaseMark } from '../folding/CreaseMark';
 import type { CurvedFoldRecord } from './CurvedFoldRecord';
 import type { TagSet } from '../tags/TagSet';
-import { hasRails } from './FaceSurface';
+import { hasRails, type FaceSurface } from './FaceSurface';
+import type { RecognizedSurface } from './RecognizedSurface';
 import { meshToJSON, meshFromJSON, indexEdgesAndFaces, fitSpatialIndex } from './HalfEdgeMeshIO';
 import { findEdgeAtPoint, nearestPointOnEdge } from './MeshEdgePick';
 import { invalidateFaceSimpleCacheAtVertex, isFaceOuterLoopSimple, isLoopSimple } from './MeshFaceSimple';
@@ -386,6 +385,8 @@ export interface Face {
      * region without changing the surface type (ADR-006).
      */
     surface: FaceSurface;
+    /** ADR-134 D5: the cylinder or cone the face came in on, a claim checked before use (`RecognizedSurface.ts`). @internal */
+    recognized?: RecognizedSurface;
     /**
      * Memoized result of `HalfEdgeMesh.isLoopSimple(face.outerLoop)`.
      *
@@ -2107,7 +2108,6 @@ export class HalfEdgeMesh implements IGeometryKernel {
             site: 'getFaceVertices',
         }).map((he) => he.vertex);
     }
-
 
 
     /**

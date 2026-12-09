@@ -339,7 +339,7 @@ export const VERB_MIN_EXTENT_LINEAR = 1;
 
 /**
  * A circle radius or ellipse semi-axis shorter than this multiple of the
- * model's weld is refused by the Circle tool and `tool.circle` /
+ * circle's own weld (the model's weld is only a ceiling) is refused by the Circle tool and `tool.circle` /
  * `tool.ellipse`. Dimensionless: relative to `toleranceContext.linear`,
  * read through `toleranceContext.linearTimes` (`circleMinRadius()` in
  * circleVerb). Basis: the user layer's `linear` (plan 041 P3, class 7 D1,

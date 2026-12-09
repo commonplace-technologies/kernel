@@ -35,7 +35,7 @@
  * @internal
  */
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { splitBezierKindAt, parametricCurveOf, nearestOnHalfEdgeCurve } from './CurvedEdgeOps';
 import type { BezierKindCurve } from './CurvedEdgeGeometry';
 import { activeWeldTolerance } from './Cutter';

@@ -9,7 +9,7 @@
  * keep the fixture small (its patch is 644 × 4); it is not swept.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { freeformSweep } from './FreeformShift';
 import { validateMesh } from './MeshValidator';

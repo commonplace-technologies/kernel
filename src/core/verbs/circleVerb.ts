@@ -21,7 +21,7 @@
  * @internal
  */
 import { markPresence } from '../half-edge/PresenceMark';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
@@ -56,14 +56,17 @@ const loadEllipse = kernelPart('ellipse-draw',
 
 /**
  * The smallest radius / semi-axis the Circle tool and `tool.circle` /
- * `tool.ellipse` commit: {@link CIRCLE_MIN_RADIUS_LINEAR} × the model's
- * weld (0.001 while no model size has set the weld). `radius`, the one
- * being checked, is the operand: with no weld set the weld is read off
- * it (operand first, decision 2026-11-11), so only a zero is refused.
+ * `tool.ellipse` commit: {@link CIRCLE_MIN_RADIUS_LINEAR} × the circle's
+ * OWN weld. `radius`, the one being checked, is the operand, so the weld
+ * is read off it (operand first, decision 2026-11-11), and a weld the host
+ * set from the model's size is only a ceiling (ADR-083 D2; decision
+ * 2026-12-09, "the smallest circle depends on the circle's own size"). In
+ * effect only a zero radius is refused; a guard against a stray click is
+ * the drawing tool's, in screen pixels. 0.001 with no radius given.
  * @internal
  */
 export function circleMinRadius(radius = 0): number {
-    return toleranceContext.withOperand(2 * radius, () => toleranceContext.modelLinearTimes(CIRCLE_MIN_RADIUS_LINEAR));
+    return toleranceContext.withOperand(2 * radius, () => toleranceContext.linearTimes(CIRCLE_MIN_RADIUS_LINEAR));
 }
 
 /**

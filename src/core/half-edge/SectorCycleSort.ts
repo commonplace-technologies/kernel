@@ -6,7 +6,7 @@
  * was public, for one release.
  */
 import { editLane } from './EditLane';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { canonicalizePlaneNormal } from '../math/CanonicalPlaneOrientation';
 import { lineFanNormal } from './DegeneracyErrors';
 import { fanProjector } from './FanAngularOrder';

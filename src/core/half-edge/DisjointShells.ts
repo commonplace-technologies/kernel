@@ -23,7 +23,7 @@
  * connected-components walk doesn't see them either.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { halfEdgeToMeshGL, meshGLToHalfEdge } from './MeshGLConverter';
 import { aabbOverlap, type AABB } from './VolumeClassifier';

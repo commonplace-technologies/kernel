@@ -3,7 +3,7 @@ import * as fc from 'fast-check';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { chordHasNoBearing } from './DegeneracyErrors';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 // ---------------------------------------------------------------------------
 // Arbitraries

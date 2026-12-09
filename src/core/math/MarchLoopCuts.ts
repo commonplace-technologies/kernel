@@ -12,7 +12,7 @@
  * that lie on a chain are cuts of it too.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import { piecePoint, type Region } from './FaceTrimRegion';
 import type { RootGrid } from './SampledRoots';
 import { hypot3 } from './hypot';

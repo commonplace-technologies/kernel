@@ -11,7 +11,7 @@
  *
  * @module
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { curveEndTolerance } from './CurveEndChecks';
 

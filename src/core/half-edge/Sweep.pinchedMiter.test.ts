@@ -8,7 +8,7 @@
  * one of them inside out; it now winds every strip as its loop runs.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
 import { sweepProfileAlongPath } from './Sweep';

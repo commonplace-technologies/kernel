@@ -28,7 +28,7 @@
  * left to the march.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import type { GridSurfaceValue } from './GridSurface';
 import { TOLERANCES } from './KernelTolerances';

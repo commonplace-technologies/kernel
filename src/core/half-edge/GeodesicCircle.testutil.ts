@@ -6,7 +6,7 @@
  * test (a discrete energy-minimizing path).
  * @internal
  */
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';

@@ -20,7 +20,7 @@
  * they produce the same number of samples at the same maxDeviation,
  * and the strip lines up cleanly.
  */
-import { Vector3, type Ray } from 'three';
+import { Vector3, type Ray } from '../math/linear';
 import { rayTriangle } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { isArc, isBezier, isConic } from './EdgeCurve';

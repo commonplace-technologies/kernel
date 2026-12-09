@@ -6,7 +6,7 @@
  * where it was refused as "The face boundary cannot be read".
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { newEntityId } from '../half-edge/EntityId';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve, EdgeCurve } from '../half-edge/EdgeCurve';

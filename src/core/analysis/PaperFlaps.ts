@@ -27,7 +27,7 @@
  * Coordinates are the pattern's: model units on the page, `y` up.
  * @internal
  */
-import { Vector2 } from 'three';
+import { Vector2 } from '../math/linear';
 import type { FlatPiece } from './FlatPattern';
 import { boundaryDistance, pieceContains, piecesOverlap } from './FlatPageGeometry';
 import type { EdgeRef, PaperSeam } from './PaperSeams';

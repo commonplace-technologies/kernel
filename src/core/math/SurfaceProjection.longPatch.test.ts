@@ -6,7 +6,7 @@
  * as off the surface by a pitch.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { projectToSurface, type SurfaceEval } from './CurveSurfaceSolve';
 
 /** A helicoid strip: `turns` turns round z, radius 1 to 1.2 across `v`, rising `pitch` a turn. */

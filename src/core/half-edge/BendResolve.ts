@@ -74,7 +74,7 @@
  * and changes no topology. Geometric self-intersection with a non-adjacent
  * face is not checked (ADR-100 D4), as elsewhere in the kernel.
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { facesAroundVertex, planarStraightNormal, planCornerSplit, solvePlaneVertex, type PlaneRate } from './PlaneResolve';
 import { TOLERANCES } from '../math/KernelTolerances';

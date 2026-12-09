@@ -25,7 +25,7 @@
  * `FaceArea` (`MassPropertiesCore.ts` is its seam).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { computeFaceMoments } from './FaceArea';
 import {

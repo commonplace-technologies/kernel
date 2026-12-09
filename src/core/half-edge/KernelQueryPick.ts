@@ -12,7 +12,7 @@
  * index and asks these per candidate, or screens with a bounding box.
  * @internal
  */
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { raycastFace } from './RuledSurface';
 import { tessellateHalfEdge } from './EdgeTessellation';

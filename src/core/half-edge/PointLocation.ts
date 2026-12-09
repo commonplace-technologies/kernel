@@ -47,7 +47,7 @@
  *   already lives in `RuledSurface.ts`; tessellation used by
  *   rendering stays in `EdgeTessellation.ts`.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { isArc, isConic } from './EdgeCurve';
 import { conicFrameOf, pointOnEllipse } from '../math/EllipseMath';
 import { pointOnArc, tessellateArcAdaptive } from '../math/ArcMath';

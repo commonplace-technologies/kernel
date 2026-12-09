@@ -17,7 +17,7 @@
  * The test groups exercise each property explicitly.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from './linear';
 import { incircle, insphere, orient2d, orient3d } from './ExactPredicates';
 
 // ─── helpers ────────────────────────────────────────────────────────

@@ -20,7 +20,7 @@
  */
 import { attachWire } from './VertexRing';
 import { describe, it, expect, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addPolygonPrismShell } from './CuboidBuilder';
 import { detectFace, walkCandidateLoop } from './FaceDetection';

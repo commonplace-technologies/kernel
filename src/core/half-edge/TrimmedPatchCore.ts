@@ -16,7 +16,7 @@
  *    (filled by its boundary, the pre-K4 behavior) and the load is started.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EditAnalysis, FaceKindInvariantPolicy, TopologyEdit } from './FaceKindInvariantPolicy';
 import { developedArcImplOrNull } from './DevelopedArcCore';

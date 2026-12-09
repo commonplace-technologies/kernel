@@ -18,7 +18,7 @@
  * rule is kept for rails whose planes are near perpendicular, where "the
  * same way round" stops meaning anything.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 import type { EdgeCurve } from './EdgeCurve';
 import { ellipseNormal } from '../math/EllipseMath';

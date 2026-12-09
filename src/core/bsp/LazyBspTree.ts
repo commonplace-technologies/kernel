@@ -22,7 +22,7 @@
  *   and tested there with the same arithmetic ({@link anyPolygonContainsPoint}).
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import {
     BACK,
     FRONT,

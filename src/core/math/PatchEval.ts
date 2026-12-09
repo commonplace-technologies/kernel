@@ -15,7 +15,7 @@
  * a call.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import type { Hom } from './CurveSurfaceSolve';
 
 /** Basis buffers, grown on demand for a degree above the common ones. */

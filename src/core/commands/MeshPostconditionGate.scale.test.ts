@@ -18,7 +18,7 @@
  * share (about 130 ms, against 90–120 ms for one whole check before).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { meshGLToHalfEdge } from '../half-edge/MeshGLConverter';

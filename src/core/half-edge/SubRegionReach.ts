@@ -24,7 +24,7 @@
  * experimental `subRegionOffset`, so both decide the same way.
  * @internal
  */
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isEffectivelyPlanar, normalAt, raycastFace } from './RuledSurface';
 import { railHostOf } from './RailHostView';

@@ -3,7 +3,7 @@
  * drawn standing on its upright x = y = 2 with the Line tool's commit.
  */
 import { expect } from 'vitest';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { addOrientedCuboidShell } from './CuboidBuilder';
 import { at, type RadialFrame } from './RadialFixtures.testutil';

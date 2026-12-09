@@ -44,7 +44,7 @@
  * profile cannot be consumed without opening its neighbor).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { revolveOpenProfile } from './Revolve';
 import { isProfileCurve, pointOnProfileCurve, subCurve, type ProfileCurve } from './RevolvePatch';

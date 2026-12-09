@@ -4,7 +4,7 @@
  * each side, and the net closes up so the folds still meet.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { loadUnfolding, type PatternPiece, type Point2 } from '../half-edge/KernelQuery';

@@ -19,7 +19,7 @@
  * the failing face ID in the assertion message.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import earcut from 'earcut';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateFaceBoundaryAllLoops } from './EdgeTessellation';

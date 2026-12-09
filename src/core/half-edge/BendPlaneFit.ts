@@ -3,7 +3,7 @@
  * through a face's pinned corners that moves its other corners least.
  * Split out of `BendResolve.ts` (file-size ratchet).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 
 /**

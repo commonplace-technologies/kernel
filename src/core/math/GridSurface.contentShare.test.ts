@@ -6,7 +6,7 @@
  * snapshot) does not place its edges on their surfaces again.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { NurbsSurfaceFaceSurface, RationalBezierBicubicPatchFaceSurface } from '../half-edge/FaceSurface';
 import type { ParametricTrimCurve } from '../half-edge/ParametricTrim';
 import { sameTrimValue, trimAt, trimUVsOf } from '../half-edge/ParametricTrimEval';

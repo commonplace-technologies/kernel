@@ -39,7 +39,7 @@
  * `PointInLoop2D` crossing rule, pick-appropriate budget and zero
  * allocation for straight-edged faces.
  */
-import { Vector3, type Ray } from 'three';
+import { Vector3, type Ray } from '../math/linear';
 import { rayTriangle } from '../math/PinnedThreeMath';
 import { isArc } from './EdgeCurve';
 import { ellipseMajorRadius } from '../math/EllipseMath';

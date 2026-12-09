@@ -2,7 +2,7 @@
  * The commit imprint's nesting of a sheet of several faces inside a flat
  * face of its plane (the one-face case is `CommitImprint`'s `nestSheet`).
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { activeWeldTolerance } from './Cutter';
 import { edgeStoresRadialRing } from './RadialRingCore';

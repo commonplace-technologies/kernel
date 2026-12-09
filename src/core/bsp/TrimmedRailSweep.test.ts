@@ -9,7 +9,7 @@
  *  - the volume is the closed-form solid's, integrated section by section.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume } from '../half-edge/MeshValidator';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';

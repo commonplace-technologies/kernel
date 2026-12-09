@@ -19,7 +19,7 @@
  * the production rational Bézier evaluator.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { surfaceAt } from '../bsp/TessellationGateway.hostPatch.testutil';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';

@@ -1,6 +1,6 @@
 # ADR-134: Imported cylinders and cones are recognized, not added as new face kinds
 
-**Status:** Accepted 2026-11-24 ("recognize, don't add"). Answers an
+**Status:** Accepted 2026-11-24 ("recognize, don't add"); D5 added 2026-12-09. Answers an
 independent engineering review's recommendation to add first-class
 `Cylinder` and `Cone` surface kinds.
 
@@ -47,6 +47,30 @@ tessellation all read it; none re-derives the fact from samples.
 any face the recognizer accepts, so a file the kernel writes reads back to
 the same faces.
 
+**D5** (added 2026-12-09). **The answer from the source is kept.**
+Recognizing a cylinder again from the face's shape is a judgment with a
+tolerance, and it can answer one way on import and another on export: a
+wall whose rails are the ellipses of a mitered corner, or a face that came
+in as a trimmed patch, reads as no cylinder at all. Measured before this
+change, one STEP read and write of NIST CTC 01 kept 41 of its 59
+cylinders and cones, and nine of the eleven NIST test parts lost some. So an
+imported face whose file names its surface a `CYLINDRICAL_SURFACE` or
+`CONICAL_SURFACE` keeps that surface (axis, radius, half-angle) on the
+face, whatever kind the face is built as, through save and load, undo
+and copy. A rigid move, a mirror or a uniform scale of the whole face
+carries it; any other change of shape leaves it unused. It is a claim,
+not a second representation: the STEP writer uses it only after checking
+that the surface it would otherwise write lies on it, to the kernel's
+resolution, and writes as before when it does not. D3's recognizer still
+answers for faces the kernel made itself.
+
+A round-trip fuzzer holds this: every committed STEP fixture, and random
+boxes with a cylinder or cone frustum added or cut away at any angle,
+placed under a random rotation, move, scale and mirror, in meters,
+millimeters or inches, are written, read, moved, written and read again.
+No surface written as a cylinder or cone may come back as anything else,
+and the second write must equal the first.
+
 **D4.** A new kind only if a measurement says recognition is not enough:
 faces in the public corpora that cannot be offset, carved or exported
 exactly because of their representation, with counts. Not before.
@@ -64,4 +88,6 @@ exactly because of their representation, with counts. Not before.
 ## In the code
 
 `src/core/math/RailPairCircular.ts`, `src/core/half-edge/FaceKindTier.ts`,
-and the STEP reader and writer in `src/core/io/step/`.
+and the STEP reader and writer in `src/core/io/step/`. D5:
+`src/core/half-edge/RecognizedSurface.ts`, `src/core/io/step/RecognizedExport.ts`
+and the fuzzer `src/core/tests/fuzz/step-round-trip/`.

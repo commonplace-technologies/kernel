@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-revolve-whose-profile-crossed-its-axis-was-refused-or-built-as-bow-t.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume } from '../MeshValidator';
 

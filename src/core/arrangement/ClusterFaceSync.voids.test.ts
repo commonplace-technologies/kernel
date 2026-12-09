@@ -29,7 +29,7 @@
  * suite.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { faceOfWire, effectiveH } from '../half-edge/FaceRegion.testutil';

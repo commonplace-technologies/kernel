@@ -8,7 +8,7 @@
  * never the development, so a wrong development cannot confirm itself.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import type { BezierCurve } from './EdgeCurve';
 import type { RulingFamily } from '../math/BezierMath';

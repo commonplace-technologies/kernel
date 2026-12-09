@@ -10,7 +10,7 @@
  * (plan 132 W1: no runtime import cycles in the kernel package).
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { conicMiddle, tessellateHalfEdge } from './EdgeTessellation';

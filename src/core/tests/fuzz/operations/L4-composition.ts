@@ -36,7 +36,7 @@
  * structural topology is fixed.
  */
 import * as fc from 'fast-check';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../../math/linear';
 import type { FuzzOp } from '../FuzzOp';
 import type {
     BezierCurve,

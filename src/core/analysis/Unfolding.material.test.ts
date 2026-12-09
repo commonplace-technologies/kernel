@@ -3,7 +3,7 @@
  * mold lines and takes each fold's bend deduction off the flat pattern.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { loadUnfolding, type Point2 } from '../half-edge/KernelQuery';

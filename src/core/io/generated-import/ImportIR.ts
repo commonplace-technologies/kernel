@@ -99,6 +99,21 @@ export interface ImportShellTrim {
 }
 
 /**
+ * ADR-134 D5: a right circular cylinder (`semiAngle` 0) or cone a source
+ * names. `origin` is on the axis where the radius is `radius`; `axis`
+ * (unit) runs the way a cone's radius grows; `x` (unit) is square to it.
+ * @internal
+ */
+export interface ImportAnalyticSurface {
+    type: 'cylinder' | 'cone';
+    origin: Vec3;
+    axis: Vec3;
+    x: Vec3;
+    radius: number;
+    semiAngle: number;
+}
+
+/**
  * A circular edge exactly (ADR-131 D4): the point at `t ∈ [0, 1]` is
  * `center + radius·(cos θ·refAxis + sin θ·(normal × refAxis))`, `θ =
  * startAngle + t·sweepAngle`; `normal` and `refAxis` are unit and
@@ -171,6 +186,12 @@ export interface ImportShell {
          * when the shell does not build that way.
          */
         rails?: { a: ImportShellArc; b: ImportShellArc };
+        /**
+         * ADR-134 D5: the right circular cylinder or cone the source names as the face's surface, whatever
+         * kind the face is built as (ruled, cut ruled or trimmed patch): kept on the built face so a reader
+         * need not recognize it again. In the file's units; `axis` and `x` unit.
+         */
+        analytic?: ImportAnalyticSurface;
         loops: number[][];
         /**
          * A trimmed NURBS face's trim curves, one per use, aligned with

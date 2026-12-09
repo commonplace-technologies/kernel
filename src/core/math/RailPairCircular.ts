@@ -13,7 +13,7 @@
  * paint with `RailPairEval`.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import type { RailCurveValue, RailPairProjection, RailPairValue } from './RailPairEval';
 import { TOLERANCES } from './KernelTolerances';

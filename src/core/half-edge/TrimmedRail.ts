@@ -22,7 +22,7 @@
  * are lazy already).
  * @internal
  */
-import { Vector3, type Ray } from 'three';
+import { Vector3, type Ray } from '../math/linear';
 import { rayTriangle } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EditAnalysis, TopologyEdit } from './FaceKindInvariantPolicy';

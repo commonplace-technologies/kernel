@@ -8,7 +8,7 @@
  * (ABC 00061495, 00062894, 00068438: offset.curved-push-unsupported).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { faceFrame } from './PlaneResolveFrames';

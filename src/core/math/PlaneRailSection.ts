@@ -22,7 +22,7 @@
  * modules only).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve, EllipseCurve } from '../half-edge/EdgeCurve';
 import { ellipseFromArc, isEllipseCollapsed } from './EllipseMath';
 import { TOLERANCES } from './KernelTolerances';

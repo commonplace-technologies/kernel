@@ -3,7 +3,7 @@
  * in `(u, v)` is read at the render sag (`TrimmedPatch.prepareContains`).
  * @module
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';

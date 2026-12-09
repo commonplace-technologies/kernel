@@ -1,4 +1,4 @@
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { pointOnArc } from '../math/ArcMath';
 import { pointOnEllipse } from '../math/EllipseMath';

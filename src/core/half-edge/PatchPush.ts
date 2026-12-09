@@ -13,7 +13,7 @@
  *
  * Refusals are thrown before anything changes.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { isArc } from './EdgeCurve';
 import { makeQuadRuledSurface } from './FaceSurface';

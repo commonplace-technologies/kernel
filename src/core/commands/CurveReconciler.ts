@@ -117,7 +117,7 @@
  * checks their ends, and `PromoteRegion` has its own demotion path.
  */
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
-import { Quaternion, Vector3, type Matrix4 } from 'three';
+import { Quaternion, Vector3, type Matrix4 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { carryArc, conicImage, leastTurn, similarityAbout } from '../half-edge/ConicCarry';

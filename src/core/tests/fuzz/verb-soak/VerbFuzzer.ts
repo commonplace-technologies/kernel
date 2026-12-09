@@ -42,7 +42,7 @@
  * an edit has no valid result), counted by its code.
  * @internal
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../../math/linear';
 import {
     draw,
     fold,

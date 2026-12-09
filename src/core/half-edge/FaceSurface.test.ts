@@ -15,7 +15,7 @@
  * orientations are structurally valid (4-line / planar quad).
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { makeQuadRuledSurface } from './FaceSurface';
 import { arcFromThreePoints } from '../math/ArcMath';

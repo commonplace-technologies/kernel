@@ -15,7 +15,7 @@
  * @internal
  */
 import { loadOffsetCircle } from '../half-edge/OffsetCircleCore';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 import type { Command } from '../commands/Command';
 import { runCommitImprint } from '../commands/CommitImprintStep';

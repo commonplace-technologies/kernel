@@ -6,7 +6,7 @@
  * `FlatPattern`'s pieces; split out of `FlatPattern.ts` to keep it under
  * the file-size cap.
  */
-import { Vector2 } from 'three';
+import { Vector2 } from '../math/linear';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { FlatPiece } from './FlatPattern';

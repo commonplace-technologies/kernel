@@ -21,7 +21,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { assembleBrep } from './AssembleBrep';
 import type { BspPolygon } from './BspTree';
 import { validateMesh, computeEulerPoincareCounts } from '../half-edge/MeshValidator';

@@ -3,7 +3,7 @@
  * through rail A when it is A's translated copy.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import type { PatchIntersectionCurve } from './EdgeCurve';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';

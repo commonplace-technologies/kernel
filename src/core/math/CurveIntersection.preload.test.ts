@@ -9,7 +9,7 @@
  * test runs before anything has loaded it.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { LINE_CURVE, type EdgeCurve } from '../half-edge/EdgeCurve';
 import { curveIntersectionSolverOrNull, intersectCurves, loadCurveIntersectionSolver, type CurveRef } from './CurveIntersection';
 
