@@ -10,7 +10,7 @@
     "src/core/half-edge/EdgeCurve.ts": 1400,
     "src/core/half-edge/EdgeTessellation.ts": 1459,
     "src/core/half-edge/FaceDetection.ts": 1407,
-    "src/core/half-edge/FaceRegion.ts": 1015,
+    "src/core/half-edge/FaceRegion.ts": 1014,
     "src/core/half-edge/FaceSurface.ts": 1123,
     "src/core/half-edge/HalfEdgeMesh.ts": 2623,
     "src/core/half-edge/Imprint.ts": 2238,

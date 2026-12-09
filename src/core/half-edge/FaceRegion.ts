@@ -61,7 +61,7 @@ import { developedArcImplOrNull } from './DevelopedArcCore';
 import { gridPatchImplOrNull } from './TrimmedPatchCore';
 import { railHostOf } from './RailHostView';
 import { collectVertexFans, facesAroundEdge } from './RadialRingCore';
-import { distanceToRailSurface } from './RailSurfaceDistance';
+import { wireMidOffRailSurface } from './RailSurfaceDistance';
 import { SLIVER_AREA_REL } from '../math/tolerances/halfEdge';
 import { newFace } from './KernelJournal';
 import { markCarried } from './CreationTags';
@@ -170,17 +170,16 @@ function wireLiesInWedge(mesh: HalfEdgeMesh, w: HalfEdge, s: HalfEdge, ring: Rin
     if (!p) return true;
     const tw = outgoingEdgeDirection(mesh, u, w).normalize();
     if (!n) {
-        // A face that is not flat. On a curved one, a curve drawn on it
-        // (a trim) lies in it, and a straight wire lies in it only if its
-        // midpoint is on the surface (a ruling); a chord across a window
-        // in the wall, through space, is not (ADR-108 §8, re-tested after
-        // ADR-109). A surface that cannot be read keeps the old answer.
-        if (w.curve.type !== 'line' || !editLane().isCurvedFaceForFanSort(face)) return true;
+        // A face that is not flat. On a curved one, a trim lies in it; a
+        // straight wire or a planar arc only if its middle is on the surface
+        // (a ruling, a section): a chord across a window, or a circle drawn
+        // in a plane touching the wall (hunt bucket 9b341efffb), is not
+        // (ADR-108 §8). A surface that cannot be read keeps the old answer.
+        if (!editLane().isCurvedFaceForFanSort(face)) return true;
         // A corner between two straight sides (a twisted quad, a flat face
         // folded mid-edit) keeps the old answer too.
         if (s.curve.type === 'line' && p.curve.type === 'line') return true;
-        const mid = u.position.clone().add(w.vertex.position).multiplyScalar(0.5);
-        const off = distanceToRailSurface(mesh, face, mid);
+        const off = wireMidOffRailSurface(mesh, face, w);
         if (off === null) return true;
         return off <= planarityBand(scaleFor([u.position, w.vertex.position]), getPlanarityRel());
     }
