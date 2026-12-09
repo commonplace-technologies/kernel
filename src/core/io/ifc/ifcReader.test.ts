@@ -211,6 +211,30 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
         expect(read.stats.refused).toEqual({ 'IfcSweptDiskSolid: this body kind is not read yet': 1 });
     });
 
+    it('cuts an opening in an element through the parts it aggregates, as in an elemented wall', async () => {
+        // Wall 90 has no body; its part, a 1000 x 200 x 1000 panel, is aggregated by it; the opening voids the wall.
+        const read = await readOk(ifc(`#90=IFCWALL('2ucZRLBGP4uxZW$9i1VAZ8',$,'W',$,$,#31,$,$,$);
+${element('IFCBUILDINGELEMENTPART', ref(113), ',$')}
+#91=IFCRELAGGREGATES('1fzLvTCX14ZPMFC2C3x$Zm',$,$,$,#90,(#100));
+#110=IFCRECTANGLEPROFILEDEF(.AREA.,$,#111,1000.,200.);
+#111=IFCAXIS2PLACEMENT2D(#112,$);
+#112=IFCCARTESIANPOINT((500.,100.));
+#113=IFCEXTRUDEDAREASOLID(#110,$,#40,1000.);
+#120=IFCOPENINGELEMENT('04TbpZcR19gve3AHcfQNmN',$,$,$,$,#121,#122,$,.OPENING.);
+#121=IFCLOCALPLACEMENT(#31,#123);
+#123=IFCAXIS2PLACEMENT3D(#124,$,$);
+#124=IFCCARTESIANPOINT((250.,-100.,250.));
+#122=IFCPRODUCTDEFINITIONSHAPE($,$,(#125));
+#125=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#126));
+#126=IFCEXTRUDEDAREASOLID(#127,$,#40,500.);
+#127=IFCRECTANGLEPROFILEDEF(.AREA.,$,#128,500.,400.);
+#128=IFCAXIS2PLACEMENT2D(#129,$);
+#129=IFCCARTESIANPOINT((250.,200.));
+#130=IFCRELVOIDSELEMENT('0PPCo0_gPA7wruqoSJRqNB',$,$,$,#90,#120);`));
+        expect(read.elements.map((e) => e.ifcClass)).toEqual(['IfcBuildingElementPart']);
+        expect(volumeOf(read.elements[0])).toBeCloseTo(0.2 - 0.5 * 0.5 * 0.2, 9);
+    });
+
     it('reads a triangulated face set written before IFC4 Addendum 1, whose fifth attribute is NormalIndex', async () => {
         // A unit tetrahedron in meters; the fifth attribute holds index triples, not PnIndex.
         const read = await readOk(ifc(`${element('IFCBUILDINGELEMENTPROXY', ref(110), ',$')}

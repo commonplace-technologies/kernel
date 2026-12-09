@@ -233,6 +233,27 @@ export function readIfcFile(file: StepFile): IfcRead {
         if (host === null || opening === null) continue;
         openingsOf.set(host, [...(openingsOf.get(host) ?? []), opening]);
     }
+    // An element's parts (IfcRelAggregates): an opening in an element cuts its parts too, as in an elemented wall whose panels carry the bodies.
+    const parentOf = new Map<number, number>();
+    for (const rel of file.ofType('IFCRELAGGREGATES')) {
+        // (GlobalId, OwnerHistory, Name, Description, RelatingObject, RelatedObjects)
+        const whole = refId(rel.args[4]);
+        if (whole === null) continue;
+        for (const r of listOf(rel.args[5])) {
+            const part = refId(r);
+            if (part !== null && !parentOf.has(part)) parentOf.set(part, whole);
+        }
+    }
+    /** The openings in an element and in every element it is a part of. */
+    const openingsFor = (id: number): number[] => {
+        const out: number[] = [];
+        const seen = new Set<number>();
+        for (let at: number | undefined = id; at !== undefined && !seen.has(at); at = parentOf.get(at)) {
+            seen.add(at);
+            out.push(...(openingsOf.get(at) ?? []));
+        }
+        return out;
+    };
 
     const bodyItems = (product: StepEntity): StepEntity[] => {
         const pds = g.maybe(product.args[6]);
@@ -270,9 +291,9 @@ export function readIfcFile(file: StepFile): IfcRead {
             if (!parts.length) { stats.elementsWithoutBody++; continue; }
             const name = str(el.args[2]);
             const info: IfcElementInfo = { step: el.id, globalId: str(el.args[0]), ifcClass: ifcClassName(type), name, definitions: [] };
-            // Openings, in this element's frame: each opening's body subtracted from every part.
+            // Openings, in this element's frame (its own and those of any element it is a part of): each opening's body subtracted from every part.
             const openingParts: Part[] = [];
-            for (const oid of openingsOf.get(el.id) ?? []) {
+            for (const oid of openingsFor(el.id)) {
                 const op = file.get(oid);
                 if (!op || !isProduct(op)) continue;
                 try {
