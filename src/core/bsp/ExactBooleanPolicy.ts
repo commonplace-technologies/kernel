@@ -64,7 +64,7 @@ export function exactPolicyRefusal(code: string | undefined): Extract<BooleanRes
 }
 
 /** The exact engine's refusals whose BSP numerical failure is reported as a result touching itself. */
-const PINCHED_IF_BSP_FAILS: ReadonlySet<string> = new Set(['sew:seams-cross']);
+const PINCHED_IF_BSP_FAILS: ReadonlySet<string> = new Set(['sew:seams-cross', 'sew:line-contact']);
 
 /**
  * The refusal for a cut with a piece narrower than the kernel can tell
@@ -105,7 +105,9 @@ const NARROW_FACE_IF_BSP_FAILS: ReadonlySet<string> = new Set(['classify:seams-d
  * imprint may have split one vertex in two, and the BSP engine may close
  * the solid), but where the BSP engine's soup does not close either
  * (`numerical-failure`), the result would touch itself there, and saying
- * so beats a numerical failure. A piece the exact engine found no point
+ * so beats a numerical failure; so does a line the solids touch along
+ * inside a face of one with surface kept on both sides
+ * (`sew:line-contact`). A piece the exact engine found no point
  * inside of (`classify:no-interior`, narrower than its classification
  * tolerance) is a sliver where one solid grazes the other: where the BSP
  * engine's soup does not close either, that is said instead: a cut the
