@@ -31,7 +31,7 @@ if (!force && existsSync(OUT) && statSync(OUT).mtimeMs > newest(join(ROOT, 'src'
 
 rmSync(TMP, { recursive: true, force: true });
 const tsc = join(ROOT, 'node_modules/typescript/bin/tsc');
-for (const config of ['tsconfig.kernel.build.json', 'tsconfig.kernel-step.build.json', 'tsconfig.kernel-ifc.build.json']) {
+for (const config of ['tsconfig.kernel.build.json', 'tsconfig.kernel-step.build.json', 'tsconfig.kernel-ifc.build.json', 'tsconfig.kernel-fold.build.json']) {
     execFileSync(process.execPath, [tsc, '-p', config, '--outDir', TMP], { cwd: ROOT, stdio: 'inherit' });
 }
 
@@ -45,7 +45,7 @@ const resolve = (from, spec) => {
     return null;
 };
 const files = {};
-const todo = [join(TMP, 'kernel/index.d.ts'), join(TMP, 'kernel-step/index.d.ts'), join(TMP, 'kernel-ifc/index.d.ts')];
+const todo = [join(TMP, 'kernel/index.d.ts'), join(TMP, 'kernel-step/index.d.ts'), join(TMP, 'kernel-ifc/index.d.ts'), join(TMP, 'kernel-fold/index.d.ts')];
 while (todo.length > 0) {
     const path = todo.pop();
     const key = relative(TMP, path).split('\\').join('/');
