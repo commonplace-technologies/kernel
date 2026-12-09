@@ -7,13 +7,16 @@
  *
  *     g(u) = (A(u) − O) · (D̂ × W(u)) = 0.
  *
- * `lineRailPairRoots` (`CurveSurfaceSolve.ts`) finds the roots of `g / |W|`
- * by sampling at two agreeing resolutions. When both rails are polynomial
+ * When both rails are polynomial
  * — straight segments (a twisted quad) and cubic Béziers (a developable
  * Bézier face), or the two ends of a tangent-developable face's rulings
  * over a cubic Bézier directrix, `A = c + s₀·c′`, `B = c + s₁·c′` — `g` is a
  * polynomial of degree `deg A + deg W`, and its Bernstein coefficients
  * follow from the rails' control points and the line by sums of products.
+ * Any other rail pair (arc, ellipse, rational or trim rails) is solved by
+ * the general curve × surface solve (`CurveSurfaceSolve.genericCurveSurface`),
+ * which matched the sampled form of this equation it replaced on every
+ * case the kernel's tests and fuzzers produce (ADR-108 D2).
  * {@link lineRulingRoots} isolates its roots by Bernstein subdivision
  * (`bernsteinRoots`: every root on `[0, 1]`, each bisected to rounding), so
  * nothing is sampled and the count is certified.
@@ -129,9 +132,9 @@ export function rulingPolynomialOfTangentDevelopable(s: TangentDevelopableFaceSu
 }
 
 /**
- * The line `O + t·D` against the ruled surface `poly`, as
- * `lineRailPairRoots` reports it (rulings the line meets, rulings it runs
- * along, or `degenerate` when `g` vanishes everywhere), plus whether the
+ * The line `O + t·D` against the ruled surface `poly`: rulings the line
+ * meets, rulings it runs along, or `degenerate` when `g` vanishes
+ * everywhere, plus whether the
  * root search ran out of budget.
  * @internal
  */

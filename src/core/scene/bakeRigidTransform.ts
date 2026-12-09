@@ -15,6 +15,7 @@ import { gridControlPoints } from '../half-edge/TrimmedPatchCore';
 import type { RailCurveValue } from '../math/RailPairEval';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { editLane } from '../half-edge/EditLane';
+import { transformRecognized } from '../half-edge/RecognizedSurface';
 
 /**
  * Apply a rigid transform (rotation + translation, no scale) to every
@@ -132,6 +133,8 @@ export function bakeRigidTransform(mesh: HalfEdgeMesh, matrix: Matrix4): void {
     }
 
     for (const face of mesh.faces.values()) {
+        // ADR-134 D5: a cached cylinder or cone moves with its face.
+        if (face.recognized) face.recognized = transformRecognized(face.recognized, matrix) ?? undefined;
         const s = face.surface as unknown as Record<string, unknown> | undefined;
         if (!s) continue;
         switch (s.kind) {

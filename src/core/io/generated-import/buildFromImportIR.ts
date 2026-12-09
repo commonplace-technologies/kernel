@@ -37,6 +37,7 @@ import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpe
 import { normalizeArcBasis, type ArcCurve } from '../../half-edge/EdgeCurve';
 import { reverseParamTrim, transposeParamTrim, type ParametricTrimCurve } from '../../half-edge/ParametricTrim';
 import type { FaceSurface, NurbsSurfaceBicubicFaceSurface, NurbsSurfaceFaceSurface } from '../../half-edge/FaceSurface';
+import type { RecognizedSurface } from '../../half-edge/RecognizedSurface';
 import type { NurbsSurface, NurbsSurfaceBicubic } from '../../math/NurbsSurfaceMath';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellTrim, type ImportSurfaceFace, type Vec3 } from './ImportIR';
 import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
@@ -626,6 +627,10 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
         type: 'arc', center: v(a.center), radius: a.radius * scale, normal: new Vector3(...a.normal), refAxis: new Vector3(...a.refAxis),
         startAngle: a.startAngle, sweepAngle: a.sweepAngle,
     });
+    // ADR-134 D5: the cylinder or cone the source names, in meters.
+    const recognized = ({ analytic: a }: ImportShell['faces'][number]): { recognized?: RecognizedSurface } => (a ? { recognized: {
+        type: a.type, origin: v(a.origin), axis: new Vector3(...a.axis), x: new Vector3(...a.x), radius: a.radius * scale, semiAngle: a.semiAngle,
+    } } : {});
     return {
         vertices: h.vertices.map(v),
         edges: h.edges.map((e) => ({
@@ -660,7 +665,7 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
                     const uses = l.map((x): BrepEdgeUse => (x >= 0 ? { edge: x, reversed: false } : { edge: -x - 1, reversed: true }));
                     return flip ? [...uses].reverse().map((u) => ({ edge: u.edge, reversed: !u.reversed })) : uses;
                 });
-                return { surface: { kind: 'trimmed-rail' as const, rails: { railA: circle(a), railB: circle(b) }, sourceKind: 'ruled' as const }, loops };
+                return { surface: { kind: 'trimmed-rail' as const, rails: { railA: circle(a), railB: circle(b) }, sourceKind: 'ruled' as const }, loops, ...recognized(f) };
             }
             const n = f.surface ? kernelNurbs(flip ? transposeNurbsSurface(f.surface.nurbs) : f.surface.nurbs, scale) : null;
             // Above 3 × 3 the surface is held at its own degrees, only ever under a trimmed patch (ADR-127).
@@ -684,7 +689,7 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
                     ...(u.paramTrim ? { paramTrim: transposeParamTrim(reverseParamTrim(u.paramTrim)) } : {}),
                 })) : uses;
             });
-            return { surface, loops, ...(f.ruled ? { ruled: true } : {}), ...(f.tip ? { tip: true } : {}) };
+            return { surface, loops, ...(f.ruled ? { ruled: true } : {}), ...(f.tip ? { tip: true } : {}), ...recognized(f) };
         }),
     };
 }

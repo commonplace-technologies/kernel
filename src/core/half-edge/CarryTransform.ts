@@ -76,6 +76,7 @@ import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isIntrinsicCircleTrim, type ArcCurve, type EdgeCurve, type EllipseCurve, type PatchIntersectionCurve, type PatchIntersectionSurface } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { hasRails } from './FaceSurface';
+import { transformRecognized } from './RecognizedSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { RailCurveValue, RailPairValue } from '../math/RailPairSurface';
 import { forgetSurfaceIntersection } from './SurfaceIntersectionCore';
@@ -375,6 +376,11 @@ function carryCurves(
     if (!probe) scaleTolerances(mesh, matrix, moved);
 
     for (const face of mesh.faces.values()) {
+        // ADR-134 D5: a cached cylinder or cone goes with its face under a similarity; any other map, or half the face, clears it.
+        if (!probe && face.recognized && mesh.getFaceHalfEdges(face, 'all').some((he) => moved.has(he.vertex.id))) {
+            const whole = mesh.getFaceHalfEdges(face, 'all').every((he) => moved.has(he.vertex.id));
+            face.recognized = (whole ? transformRecognized(face.recognized, matrix) : null) ?? undefined;
+        }
         const s = face.surface as unknown as Record<string, unknown> | undefined;
         if (!s) continue;
         const kind = s.kind;
