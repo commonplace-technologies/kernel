@@ -2,7 +2,8 @@
 
 **Status:** Accepted 2026-11-12. Restated 2026-11-28: the kernel is
 presented as a modeling kernel for architecture based on paper surfaces,
-not as a general B-rep kernel.
+not as a general B-rep kernel. Amended 2026-12-09: the kernel's vector
+types are its own, and `three` is optional.
 
 ## Context
 
@@ -26,11 +27,17 @@ parts out for fabrication.
 2. **The package is defined by a list, not a directory.**
    `eslint-rules/kernel-package.json` names its member files and the npm
    packages it may use. A member imports only members and those packages,
-   and from `three` only math value types. A guard test holds this at zero
+   and nothing from `three` outside the optional `./three` adapter entry. A guard test holds this at zero
    leaks, and CI type-checks the members on their own.
 3. **No WebAssembly or native code in the package.** A host that wants a
    live mesh composer registers its own.
-4. **`three` is a peer dependency.**
+4. **The kernel's vectors and matrices are its own.** `src/core/math/linear`
+   is a port of three.js r181's math classes with the arithmetic
+   unchanged, so results match three to the bit. `three` is an optional
+   peer dependency, imported only by the `./three` entry, which converts
+   the kernel's values to three's classes and builds three.js geometry
+   from a tessellation. (Amended 2026-12-09; it was a required peer
+   dependency.)
 5. **The public surface is operations and ids, not structure.** Half-edge
    pointers (`next`, `twin`, `rotationNext`) are internal. Queries, verbs
    with typed refusals, Booleans, tessellation, validation and the file
@@ -44,6 +51,8 @@ parts out for fabrication.
 - The kernel builds, tests and publishes without any application.
 - A kernel change that would need an application fails the guard. The fix
   is a hook the host fills.
+- An app that draws with three.js carries the kernel's 37 KB of math
+  beside three's; every other app saves three's 246 KB and its install.
 - Names and signatures can change between 0.x releases. The public API is
   checked against a recorded surface, so a change is deliberate.
 
