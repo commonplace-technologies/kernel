@@ -8,7 +8,7 @@
  * solver.
  */
 import { describe, it, expect } from 'vitest';
-import { Euler, Matrix4, Vector3 } from 'three';
+import { Euler, Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from './HalfEdgeMesh';
 import { addPolygonPrismShell, addCurvedPolygonPrismShell } from './CuboidBuilder';
 import { FIXTURE_EPS, FRAMES, P, X, Y, Z, neg, box, hex, ell, frustum, pyramid, localNormal, pick, type Frame } from './PlaneResolve.testutil';

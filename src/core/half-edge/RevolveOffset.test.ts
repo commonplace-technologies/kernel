@@ -17,7 +17,7 @@
  * 15–50 s; RevolveArcs.test.ts runs the sphere through it).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import Module from 'manifold-3d';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from './MeshValidator';

@@ -33,7 +33,7 @@
  *     the holed face and the inscribed face (no T-junction artifacts).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addPolygonPrismShell, addCuboidShell } from './CuboidBuilder';
 import { halfEdgeToMeshGL } from './MeshGLConverter';

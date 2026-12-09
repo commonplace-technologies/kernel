@@ -7,8 +7,9 @@
  * touching its wall at one point (OpenCASCADE's `bopcut_simple` ZE7–ZF1),
  * has such a result: the cut is a solid whose tunnel touches its outer
  * wall at that point, and the reverse cut is two solids touching there.
- * Both are the right shape and both are refused by policy. This reader
- * lets a Boolean say so, instead of reporting a numerical failure.
+ * Both are the right shape. The first is kept pinched; the second is kept
+ * as two solids, the vertex split (`splitPinchBetweenShells`, ADR-034
+ * property 4 as decided 2026-12-09). This reader finds them.
  *
  * A vertex is pinched when it has more outgoing half-edges than the fans
  * {@link collectVertexFans} gathers from `v.halfEdge`: that walk joins the

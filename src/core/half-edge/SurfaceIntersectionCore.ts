@@ -16,7 +16,7 @@
  *    of passing it.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';

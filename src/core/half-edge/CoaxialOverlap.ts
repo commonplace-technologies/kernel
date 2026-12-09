@@ -21,7 +21,7 @@
  *
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Face, HalfEdge } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { clipToFacesOf, type ImprintCurve } from './Imprint';
@@ -34,6 +34,7 @@ import { activeWeldTolerance } from './Cutter';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';
+import { hypot3 } from '../math/hypot';
 
 /**
  * `ic` with its arc put on `face`'s plane, where the arc's plane is
@@ -120,7 +121,7 @@ function ruledFaceBox(face: Face): { box: Float64Array; diag: number } | null {
         if (!b) return null;
         for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], b[k]); box[k + 3] = Math.max(box[k + 3], b[k + 3]); }
     }
-    return { box, diag: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) };
+    return { box, diag: hypot3(box[3] - box[0], box[4] - box[1], box[5] - box[2]) };
 }
 
 /**
@@ -133,7 +134,7 @@ function missesFace(c: ImprintCurve, f: { box: Float64Array; diag: number }): bo
     const ends = { vertex: { position: c.end }, twin: { vertex: { position: c.start } }, curve: c.curve } as unknown as HalfEdge;
     const cb = paddedCurveBox(ends, c.tube ?? 0);
     if (!cb) return false;
-    const diag = Math.hypot(cb[3] - cb[0], cb[4] - cb[1], cb[5] - cb[2]);
+    const diag = hypot3(cb[3] - cb[0], cb[4] - cb[1], cb[5] - cb[2]);
     const band = MISS_BAND * (activeWeldTolerance() + TOLERANCES.railSurfaceIncidenceRel * diag + RESIDUAL_REL * f.diag);
     for (let k = 0; k < 3; k++) if (cb[k] > f.box[k + 3] + band || f.box[k] > cb[k + 3] + band) return true;
     return false;

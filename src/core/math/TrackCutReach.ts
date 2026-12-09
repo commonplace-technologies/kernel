@@ -18,6 +18,7 @@
  */
 import type { P2, Piece2, PieceBounds } from './FaceTrimRegion';
 import { pieceBox } from './FaceTrimRegion';
+import { hypot2 } from './hypot';
 
 /**
  * `keep(lo, hi)` for the piece shifted by `sh` in x, or `undefined` when the piece has no bounds.
@@ -31,7 +32,7 @@ export function pieceReach(
     const x0 = b.x0 + sh, x1 = b.x1 + sh;
     return (lo, hi) => {
         const a = q(lo), c = q(hi);
-        const pad = 2 * Math.hypot(c[0] - a[0], c[1] - a[1]);
+        const pad = 2 * hypot2(c[0] - a[0], c[1] - a[1]);
         return Math.min(a[0], c[0]) - pad <= x1 && Math.max(a[0], c[0]) + pad >= x0
             && Math.min(a[1], c[1]) - pad <= b.y1 && Math.max(a[1], c[1]) + pad >= b.y0;
     };
@@ -57,7 +58,7 @@ export function trackReaches(
     let a = q(s0);
     for (let i = 1; i <= REACH_SAMPLES; i++) {
         const c = q(s0 + ((s1 - s0) * i) / REACH_SAMPLES);
-        const pad = 2 * Math.hypot(c[0] - a[0], c[1] - a[1]);
+        const pad = 2 * hypot2(c[0] - a[0], c[1] - a[1]);
         const xl = Math.min(a[0], c[0]) - pad, xh = Math.max(a[0], c[0]) + pad;
         const yl = Math.min(a[1], c[1]) - pad, yh = Math.max(a[1], c[1]) + pad;
         for (const b of bounds) {

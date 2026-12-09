@@ -16,7 +16,7 @@
  * `ApexCollapseExtrude.test.ts` covers the free-face (bottom-cap) case.
  */
 import { afterEach, describe, it, expect } from 'vitest';
-import { Euler, Quaternion, Vector3 } from 'three';
+import { Euler, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import {
     computeEulerPoincareCounts,

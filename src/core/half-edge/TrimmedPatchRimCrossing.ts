@@ -3,7 +3,7 @@
  * file-size entry): where an edge meets a cell line, read on the edge.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { gridSurfaceEval, projectToGrid, type GridSurfaceValue } from '../math/GridSurface';

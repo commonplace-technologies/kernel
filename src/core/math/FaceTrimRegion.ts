@@ -33,6 +33,7 @@ import { bernsteinProduct, bernsteinRoots } from './CurveSurfaceSolve';
 import { TOLERANCES } from './KernelTolerances';
 import { narrowSignChange } from './SignChangeRoot';
 import { ANGULAR_RESOLUTION, FLOAT64_EPSILON } from './tolerances/basis';
+import { hypot2 } from './hypot';
 
 /**
  * A point of the face's 2D domain.
@@ -200,7 +201,7 @@ function arcRootsInto(p: Extract<Piece2, { kind: 'arc' }>, q: Implicit2): number
         const ex = p.c[0] - q.c[0], ey = p.c[1] - q.c[1];
         al = 2 * p.r * ex; be = 2 * p.r * ey; ka = ex * ex + ey * ey + p.r * p.r - q.r * q.r;
     }
-    const rho = Math.hypot(al, be);
+    const rho = hypot2(al, be);
     if (!(rho > 0) || Math.abs(ka) > rho) return 0;
     const phi = Math.atan2(be, al), d = Math.acos(-ka / rho);
     let n = anglesToParamsInto(p.a0, p.sweep, phi + d, 0);
@@ -923,7 +924,7 @@ export function regionLineClip(
     const contains = (lam: number) => regionContains(r, p0[0] + lam * d[0], p0[1] + lam * d[1]);
     const raw = regionLineCrossings(r, p0, d, lam0, lam1);
     if (along.length === 0) return { cuts: raw, inside: contains, along };
-    const tl = tol / Math.hypot(d[0], d[1]);
+    const tl = tol / hypot2(d[0], d[1]);
     const near = (lam: number) => along.some(([a, b]) => lam >= a - tl && lam <= b + tl);
     const cuts = raw.filter((l) => !near(l));
     for (const [a, b] of along) for (const l of [a, b]) if (l > lam0 && l < lam1) cuts.push(l);
@@ -975,7 +976,7 @@ export function regionArcsAlong(r: Region, q: (s: number) => P2, tol: number): A
         if (loop.kind !== 'path') continue;
         for (const p of loop.pieces) {
             if (p.kind !== 'arc') continue;
-            if (pts.every((x) => Math.abs(Math.hypot(x[0] - p.c[0], x[1] - p.c[1]) - p.r) <= tol)) out.push(p);
+            if (pts.every((x) => Math.abs(hypot2(x[0] - p.c[0], x[1] - p.c[1]) - p.r) <= tol)) out.push(p);
         }
     }
     return out;
@@ -990,7 +991,7 @@ const ALONG_SAMPLES = 16;
  * @internal
  */
 export function onArcPiece(p: Extract<Piece2, { kind: 'arc' }>, x: P2, tol: number): boolean {
-    if (Math.hypot(x[0] - p.a[0], x[1] - p.a[1]) <= tol || Math.hypot(x[0] - p.b[0], x[1] - p.b[1]) <= tol) return true;
+    if (hypot2(x[0] - p.a[0], x[1] - p.a[1]) <= tol || hypot2(x[0] - p.b[0], x[1] - p.b[1]) <= tol) return true;
     const th = Math.atan2(x[1] - p.c[1], x[0] - p.c[0]);
     let d = (((th - p.a0) % TWO_PI) + TWO_PI) % TWO_PI;
     if (p.sweep < 0) d = d === 0 ? 0 : TWO_PI - d;

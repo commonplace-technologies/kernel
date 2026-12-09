@@ -18,7 +18,7 @@
  * fresh vertex.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { drawLineSegment, isSurfaceTrimHost, resolveLineEnd, type LineEnd } from '../controller/LineDraw';

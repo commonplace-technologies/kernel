@@ -13,7 +13,7 @@
  *
  * One sampler for both callers, so `K` can be evaluated per `v`.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { hasRails } from '../half-edge/FaceSurface';
 import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';

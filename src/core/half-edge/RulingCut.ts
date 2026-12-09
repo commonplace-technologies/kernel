@@ -17,7 +17,7 @@
  * reach is refused, with nothing changed.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { LINE_CURVE } from './EdgeCurve';
 import { makeQuadRuledSurface } from './FaceSurface';

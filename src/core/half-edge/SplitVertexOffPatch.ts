@@ -15,7 +15,7 @@
  */
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { TrimmedPatchFaceSurface, TrimmedRailFaceSurface } from './FaceSurface';
 import { projectToRailPair } from '../math/RailPairEval';
 import { railPairScale } from '../math/RailPairScale';

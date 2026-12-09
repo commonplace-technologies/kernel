@@ -53,7 +53,7 @@
  * @see ADR-036
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { BspPolygon } from './BspTree';
 import { createVertexWeld, type VertexWeld } from './VertexWeld';
 import { booleanChord } from './BooleanScale';

@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 const CONFIG_URL = new URL('./kernel-package.json', import.meta.url);
 
-/** @type {{ memberDirs: string[], memberFiles: string[], excludedFiles?: string[], packages: string[], stepPackage: { memberDirs: string[], memberFiles: string[], packages: string[], threeNames: string[] }, ifcPackage: { memberDirs: string[], memberFiles: string[], packages: string[] } }} */
+/** @type {{ memberDirs: string[], memberFiles: string[], excludedFiles?: string[], packages: string[], stepPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, threeAdapter: { memberFiles: string[] }, ifcPackage: { memberDirs: string[], memberFiles: string[], packages: string[] } }} */
 export const config = JSON.parse(readFileSync(CONFIG_URL, 'utf-8'));
 
 /** Test code is outside the package. */

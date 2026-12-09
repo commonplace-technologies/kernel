@@ -94,7 +94,7 @@ import { windFreeFacesAway } from '../half-edge/FreeFaceWinding';
 import { closeBesideCornerLids, planReorientation, reorientingMayApply } from '../half-edge/SheetReorientation';
 import { tryHostArrangementDraw } from './HostArrangementDraw';
 import { CHECK_LOCAL_READS, boxAround, halfEdgesNearBox } from '../half-edge/LocalReach';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { segmentLiesInFlatFace } from '../half-edge/HoleBridge';
 import { drawFilledFromArrangement, registerPlanarLoopFill, withoutPlanarFaceDetection } from '../half-edge/FaceDetection';

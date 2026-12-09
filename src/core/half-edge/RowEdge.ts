@@ -10,7 +10,7 @@
  * the half-edge whose origin is the `t = 0` end walks it forward.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { RailTrimRim } from '../math/RailPairEval';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';

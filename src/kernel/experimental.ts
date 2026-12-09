@@ -59,6 +59,17 @@ export type {
     TessellationFrame,
 } from '../core/half-edge/KernelTessellation';
 export type { Mat4Like, Vec3Like } from '../core/math/Vec3Like';
+export { Box3 } from '../core/math/linear/Box3';
+export { Euler } from '../core/math/linear/Euler';
+export { Line3 } from '../core/math/linear/Line3';
+export { Matrix3 } from '../core/math/linear/Matrix3';
+export { Matrix4 } from '../core/math/linear/Matrix4';
+export { Plane } from '../core/math/linear/Plane';
+export { Quaternion } from '../core/math/linear/Quaternion';
+export { Ray } from '../core/math/linear/Ray';
+export { Sphere } from '../core/math/linear/Sphere';
+export { Vector2 } from '../core/math/linear/Vector2';
+export { Vector3 } from '../core/math/linear/Vector3';
 export {
     MeshHistory,
     ToleranceContext,

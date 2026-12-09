@@ -22,14 +22,16 @@
  * there (OCCT `bopcut`/`boptuc` ZE7–ZF1). The tunnel is one shell
  * pinched at a point, kept since 2026-11-28 (ADR-110 ruling 5 as amended
  * 2026-11-25: rule 14 counts it on its cover). The two pieces are two
- * solids touching at a point only, still refused as pinched
- * (`validate:pinched`, `non-manifold-result`).
+ * solids touching at a point only: kept since 2026-12-09 as two solids,
+ * each with its own vertex there (`splitPinchBetweenShells`), as two
+ * boxes united corner to corner are (ADR-034 property 4: a point touch
+ * is kept, never shared).
  * Where the curve's two passes cross at a shallow angle (ZE7, the small
  * cylinder less the large one) the pair of nearest points lies off the
  * crossing; each pass is placed again at the crossing before the split.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { buildMonogonSolid } from '../half-edge/DevelopedArcTrim.testutil';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
@@ -37,7 +39,8 @@ import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { exactBoolean } from './ExactBoolean';
-import { loadExactBooleanEngine, meshDifference, PINCHED_RESULT_DETAIL } from './MeshBoolean';
+import { loadExactBooleanEngine, meshDifference } from './MeshBoolean';
+import { computeEulerPoincareCounts } from '../half-edge/MeshValidator';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { withOperandWeld } from './BooleanScale';
 import { computeMassProperties } from '../half-edge/MassProperties';
@@ -48,6 +51,9 @@ beforeAll(async () => {
 }, 120_000);
 
 const T = 120_000;
+
+/** Where the small cylinder (center x = `cx`) touches the large wall. */
+const touch = (cx: number) => new Vector3(Math.sign(cx), 0, 2);
 
 /** `8 ∫₀¹ s²(1 − s²)√(1 + s²) ds` by Simpson's rule: the common volume (see below). */
 function commonVolume(): number {
@@ -114,14 +120,20 @@ describe('exact Boolean: a cylinder inside another, touching it, axes square', (
             expect(Math.abs(volume - want) / want).toBeLessThan(1e-6);
             expect(meshDifference(a, b, { exactFirst: true }).ok).toBe(true);
         }, T);
-        it(`${layout}: small less large (two pieces touching) is refused as pinched`, () => {
+        it(`${layout}: small less large (two pieces touching) is kept as two solids, the point not shared`, () => {
             const { a, b } = operands();
             const res = withOperandWeld([b, a], () => exactBoolean(b, a, 'difference'));
-            if (res.kind !== 'refused') throw new Error('the pinched difference was returned');
-            expect(`${res.stage}:${res.reason}`).toBe('validate:pinched');
+            if (res.kind !== 'exact') throw new Error(`refused at ${res.stage}: ${res.reason} — ${res.message}`);
+            expect(validateMesh(res.mesh, '+1', { expectClosed: true })).toEqual([]);
+            expect(pinchedVertices(res.mesh)).toEqual([]);
+            expect(computeEulerPoincareCounts(res.mesh).C).toBe(2);
+            const atTouch = [...res.mesh.vertices.values()].filter((v) => v.position.distanceTo(touch(cx)) < 1e-6);
+            expect(atTouch.length).toBe(2);
+            const volume = computeMassProperties(res.mesh).volume!;
+            const want = Math.PI - common;
+            expect(Math.abs(volume - want) / want).toBeLessThan(1e-6);
             const r = meshDifference(b, a, { exactFirst: true });
-            expect(r.ok ? 'ok' : r.reason).toBe('non-manifold-result');
-            if (!r.ok) expect(r.detail).toBe(PINCHED_RESULT_DETAIL);
+            expect(r.ok).toBe(true);
         }, T);
     }
 });

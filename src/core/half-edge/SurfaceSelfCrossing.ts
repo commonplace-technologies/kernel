@@ -8,6 +8,7 @@
 import earcut from 'earcut';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Two flat faces of one shell overlapping in one plane, or coincident
@@ -129,7 +130,7 @@ const dot = (u: number[], v: number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2
 /** The unit normal of triangle `i`, or null for a sliver. */
 function unitNormal(P: Float64Array, i: number): number[] | null {
     const nrm = cross(sub(P, i, 1, 0), sub(P, i, 2, 0));
-    const len = Math.hypot(nrm[0], nrm[1], nrm[2]);
+    const len = hypot3(nrm[0], nrm[1], nrm[2]);
     return len > 0 ? nrm.map((x) => x / len) : null;
 }
 
@@ -160,7 +161,7 @@ function trianglesCross(P: Float64Array, i: number, j: number, band: number): bo
     const di = distances(P, nj, j, i);
     if (!(di.some((x) => x > band) && di.some((x) => x < -band))) return false;
     const line = cross(ni, nj);
-    const len = Math.hypot(line[0], line[1], line[2]);
+    const len = hypot3(line[0], line[1], line[2]);
     if (!(len > 0)) return false;
     const dir = line.map((x) => x / len);
     const [a0, a1] = span(P, i, di, dir);

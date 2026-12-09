@@ -5,7 +5,7 @@
  * these; the Offset tool reads them to preview and to word its refusal.
  * Moved out of CurvedSurfaceBuilders.ts for the file-size ratchet.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 import { LINE_PARALLEL_DENOM } from '../math/tolerances/halfEdge';
 import { scaleFor } from '../math/ScaleRelativeTolerance';

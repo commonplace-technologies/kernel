@@ -55,7 +55,7 @@
  * @see plan 026 slice 4c-1
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { TOLERANCES } from './KernelTolerances';
 import { relativeCoincidenceTolerance, scaleFor } from './ScaleRelativeTolerance';
@@ -67,6 +67,7 @@ import {
     undevelopTorsal,
     type TorsalDevelopment,
 } from './TorsalDevelopment';
+import { hypot2 } from './hypot';
 
 // ─── Constants ──────────────────────────────────────────────────
 
@@ -599,7 +600,7 @@ function recognizeClosedForm(
     const rB = arcB.radius;
     const dR = rB - rA;
     if (Math.abs(dR) <= lenTol) return null; // (a cylinder would have been caught above)
-    const slant = Math.hypot(dR, hAxis);
+    const slant = hypot2(dR, hAxis);
     const sinAlpha = Math.abs(dR) / slant;
     const cosAlpha = Math.abs(hAxis) / slant;
     const rhoA = rA / sinAlpha;
@@ -740,7 +741,7 @@ export function undevelopPoint(
     if (dev.class === 'cylindrical') {
         return { ok: true, u: p.x / (dev.sigma * dev.width), v: p.y / dev.height };
     }
-    const rho = Math.hypot(p.x, p.y);
+    const rho = hypot2(p.x, p.y);
     if (!(rho > relativeCoincidenceTolerance(dev.scale))) return { ok: false, reason: 'at-apex' };
     let phi = Math.atan2(p.y, p.x);
     const phiNear = dev.phiRate * nearU;

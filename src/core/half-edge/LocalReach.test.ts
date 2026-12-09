@@ -5,7 +5,7 @@
  * it, as a walk of every half-edge does.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { assembleBrep } from '../bsp/AssembleBrep';
 import type { BspPolygon } from '../bsp/BspTree';
 import { halfEdgesAt } from './LocalReach';

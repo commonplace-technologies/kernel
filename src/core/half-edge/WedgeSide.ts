@@ -3,7 +3,7 @@
  * its edges, about a face normal. Split out of FaceRegion's `wireLiesInWedge`
  * (ADR-109) for the tie case: a wire leaving along a side of the wedge.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';

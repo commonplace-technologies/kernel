@@ -18,7 +18,7 @@
  * off-origin.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix3, Matrix4, Vector2, Vector3 } from 'three';
+import { Matrix3, Matrix4, Vector2, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { hasRails } from '../half-edge/FaceSurface';
 import { buildMonogonSolid, perpendicular } from '../half-edge/DevelopedArcTrim.testutil';

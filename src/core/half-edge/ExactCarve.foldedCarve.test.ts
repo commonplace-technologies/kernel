@@ -6,7 +6,7 @@
  * 00076995 spent ten minutes measuring a thread patch's span first.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { LENS } from './FreeformShift.lens.testutil';
 import { freeformSweepFolds } from './FreeformShift';

@@ -7,7 +7,7 @@
  */
 import { editLane } from './EditLane';
 import { CHECK_LOCAL_READS, halfEdgesAt, halfEdgesNearBox, inMeshOrder } from './LocalReach';
-import { Vector3 } from 'three';
+import { Vector3, isVector3 } from '../math/linear';
 import type { EdgeCurve, ArcCurve } from './EdgeCurve';
 import { LINE_CURVE, isArc, isGeodesicCircleTrim, isIntrinsicCircleTrim } from './EdgeCurve';
 import { nearestPointOnEllipse } from '../math/EllipseMath';
@@ -394,7 +394,7 @@ function cutterBox(cutter: Cutter | CurveCutter, tol: number): { min: Vector3; m
     } else {
         const c = cutter.curve as { type: string; controls?: unknown };
         if (!/^(rational-)?bezier/.test(c.type) || !Array.isArray(c.controls)) return null;
-        for (const p of c.controls) if (p instanceof Vector3) pts.push(p); else return null;
+        for (const p of c.controls) if (isVector3(p)) pts.push(p); else return null;
         pts.push(cutter.start, cutter.end);
     }
     const min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity);

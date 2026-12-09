@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3 } from '../math/linear';
 import { fanWayPoints, reduceCollinearRuns, type WayPoints } from './CollinearRuns';
 
 const ROT = new Quaternion().setFromAxisAngle(new Vector3(0.6, 0.2, 0.77).normalize(), 0.4);

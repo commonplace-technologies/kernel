@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { intersectCurveFace, type CurveFaceIntersection } from './CurveSurfaceIntersection';
 import { FACE_MODEL_CACHE_STATS, setFaceModelCacheEnabled } from './FaceModelCache';

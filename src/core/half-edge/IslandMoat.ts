@@ -7,7 +7,7 @@
  * island loose from beneath. `ExactCarve.ts` does the same for the exact
  * carve on a part with curved faces.
  */
-import { Vector3, type Matrix4 } from 'three';
+import { Vector3, type Matrix4 } from '../math/linear';
 import { addPolygonPrismShell } from './CuboidBuilder';
 import { ISLAND_OVERHANG, standingLoops } from './ExactCarve';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';

@@ -13,7 +13,7 @@
  * pair, never by asking the solver that placed the point.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import type { BezierCurve } from './EdgeCurve';
 import { validateMesh } from './MeshValidator';

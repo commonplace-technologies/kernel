@@ -5,7 +5,7 @@
  * (`TrimmedPatch`).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { type GridSurfaceValue, gridScale, gridSurfaceEval } from '../math/GridSurface';
 import { projectFromSeed } from '../math/SurfaceProjectionRefine';

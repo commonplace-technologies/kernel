@@ -16,7 +16,7 @@
  * closing edge a wire.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { classifyPinchedWalk, findPinchedLoops, PINCHED_LOOPS_IMPL } from './PinchedLoops';

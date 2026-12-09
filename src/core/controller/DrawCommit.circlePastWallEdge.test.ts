@@ -11,7 +11,7 @@
  * The kernel case is `half-edge/ArcPastFaceEdge.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { newEntityId } from '../half-edge/EntityId';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { LINE_CURVE } from '../half-edge/EdgeCurve';

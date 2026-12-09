@@ -10,7 +10,7 @@
  *    more than a quarter turn), triangulated on that pair's own grid, which
  *    reads one point of the line at two places: a gap along the line.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { describe, expect, it } from 'vitest';
 
 import { addCuboidShell } from '../half-edge/CuboidBuilder';

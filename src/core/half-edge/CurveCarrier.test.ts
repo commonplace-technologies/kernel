@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { EdgeCurve, SurfaceTrim } from './EdgeCurve';
 import type { RailTrimRim } from '../math/RailPairEval';
 import { EDGE_KIND_CARRIER, curveCarrierKind, curveOnSurfaceOf, isByValueSurfaceBorne, isCurveOnSurface, isIntersection, isSurfaceBorne, sliceUVCurve, splitUVCurve, uvCurveAt } from './CurveCarrier';

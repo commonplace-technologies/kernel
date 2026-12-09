@@ -8,7 +8,7 @@
  * 2026-11-15: closed-form evaluators, cylinders and cones first).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { RailCurveValue, RailPairValue } from './RailPairEval';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 

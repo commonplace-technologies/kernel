@@ -14,7 +14,7 @@
  * Pure math: no mesh.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { piecePoint, type P2, type Region } from './FaceTrimRegion';
 
 /** World samples per boundary curve: the nearest one seeds the refinement. */

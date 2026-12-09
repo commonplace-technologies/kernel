@@ -6,7 +6,7 @@
  * own corners, never read back from the planner.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { FRAMES, P, box, type Frame } from './PlaneResolve.testutil';
 import { D, holedBox, house, vertexAt } from './BendResolve.testutil';

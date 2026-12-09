@@ -37,7 +37,7 @@
  * loft must stay at 0 boundary edges (the cases that already worked).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import Module from 'manifold-3d';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from './MeshValidator';

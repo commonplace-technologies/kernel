@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { loadCurvedSurfaceBuilders } from './CurvedSurfaceBuildersCore';

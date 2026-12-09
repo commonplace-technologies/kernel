@@ -46,7 +46,7 @@
  */
 import { edgeStoresRadialRing } from '../half-edge/RadialRingCore';
 import { isBezierKind } from '../half-edge/EdgeCurve';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { TOLERANCES } from '../math/KernelTolerances';

@@ -10,7 +10,7 @@
  * here, so a loft built headlessly is the loft the gesture builds.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { toleranceContext } from '../ToleranceContext';

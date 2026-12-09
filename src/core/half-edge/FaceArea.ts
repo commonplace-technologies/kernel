@@ -68,7 +68,7 @@
  */
 import { patchRailHost } from './RailHostView';
 import { isFlatFace } from './FlatFace';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessellation';
@@ -86,6 +86,7 @@ import {
     type SurfaceMoments,
 } from './SurfaceMoments';
 import { isIntersection } from './CurveCarrier';
+import { hypot3 } from '../math/hypot';
 
 // ─── Quadrature ──────────────────────────────────────────────────────
 
@@ -923,7 +924,7 @@ function triangleSumArea(mesh: HalfEdgeMesh, face: Face): number {
     for (let i = 0; i + 8 < tris.length; i += 9) {
         const ux = tris[i + 3] - tris[i], uy = tris[i + 4] - tris[i + 1], uz = tris[i + 5] - tris[i + 2];
         const vx = tris[i + 6] - tris[i], vy = tris[i + 7] - tris[i + 1], vz = tris[i + 8] - tris[i + 2];
-        a += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+        a += hypot3(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
     }
     return a;
 }

@@ -18,12 +18,13 @@
  * Pure, in the developed-arc chunk (no mesh state).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, surfaceTrimHostCache, type DevelopedArc, type DevelopedArcTrim, type IntrinsicCircleTrim } from './EdgeCurve';
 import { projectPointToRuledUV } from './PointLocation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { developPoint, developedPartials, type AnyDevelopment } from '../math/RuledDevelopment';
+import { hypot2 } from '../math/hypot';
 
 /**
  * A developed trim cut at its curve parameter `t`: `[0, t]` then `[t, 1]`
@@ -73,7 +74,7 @@ function angleAlong(x: number, start: number, sweep: number): number {
 export function developedFrame(dev: AnyDevelopment, uc: number, vc: number): { cx: number; cy: number; frame: number } | null {
     const c = developPoint(dev, uc, vc);
     const { du } = developedPartials(dev, uc, vc);
-    if (!(Math.hypot(du.x, du.y) > 0)) return null;
+    if (!(hypot2(du.x, du.y) > 0)) return null;
     return { cx: c.x, cy: c.y, frame: Math.atan2(du.y, du.x) };
 }
 

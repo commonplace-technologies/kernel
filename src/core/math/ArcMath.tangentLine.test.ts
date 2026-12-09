@@ -13,7 +13,7 @@
  * detection of the legacy cutter then had to work round.
  */
 import { describe, expect, it } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { intersectLineArc } from './ArcMath';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

@@ -3,7 +3,7 @@
  * a tetrahedron, a box and the golden-path house, drawn edge by edge in
  * three frames. Not shipped (`*.testutil.ts`).
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';

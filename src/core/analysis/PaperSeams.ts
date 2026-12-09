@@ -27,6 +27,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { halfOfFaceOnEdge } from './FlatPattern';
 import type { Pattern } from './Unfolding';
 import { PAPER_STRAIGHT_REL } from '../math/tolerances/folding';
+import { hypot2 } from '../math/hypot';
 
 /**
  * Where one side of a seam is on a pattern: island, piece in it, edge of
@@ -216,7 +217,7 @@ function isStraight(path: readonly (readonly [number, number])[]): boolean {
     if (path.length === 2) return true;
     const [ax, ay] = path[0];
     const [bx, by] = path[path.length - 1];
-    const len = Math.hypot(bx - ax, by - ay);
+    const len = hypot2(bx - ax, by - ay);
     if (!(len > 0)) return false;
     const tol = len * STRAIGHT_REL;
     return path.every(([x, y]) => Math.abs(((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / len) <= tol);

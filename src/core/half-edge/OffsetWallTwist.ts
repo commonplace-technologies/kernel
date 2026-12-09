@@ -22,7 +22,7 @@
  * Taken for selected `ruled` quads with line and arc edges that no exact
  * plane solve reads (no plane, right cylinder, cone, sphere or torus).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { framePlanesAt, type FaceFrame } from './PlaneResolveFrames';
 import { faceFrames, solvePlaneVertex, type PlaneRate } from './PlaneResolve';

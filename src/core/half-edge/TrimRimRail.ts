@@ -27,7 +27,7 @@
  * {@link TRIM_RIM_IMPL} as `trimRim`).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { SurfaceTrimUnresolved, surfaceTrimHostCache, type SurfaceTrim } from './EdgeCurve';
 import { hasRails } from './FaceSurface';

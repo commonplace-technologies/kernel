@@ -10,7 +10,9 @@
     "cancelled": "The Model Context Protocol's 'notifications/cancelled' method name.",
     "colouredBodies": "Deprecated alias of StepStats.coloredBodies, published in 0.1; remove in 0.2.",
     "colouredFaces": "Deprecated alias of StepStats.coloredFaces, published in 0.1; remove in 0.2.",
-    "fibreStrain": "A material library key's earlier spelling, still read so libraries written before the rename load."
+    "fibreStrain": "A material library key's earlier spelling, still read so libraries written before the rename load.",
+    "grey": "A CSS named color (grey, darkgrey, …) in the CSS color table the STEP writer reads.",
+    "maths": "Part of a cited euclideanspace.com URL in the ported three.js Matrix4."
   },
   "prose": {}
 }

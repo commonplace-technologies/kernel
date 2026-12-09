@@ -28,7 +28,7 @@ import { circularFace } from './CircularFace';
 import { facePlanarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 /**
  * A face that is paper: how it is known, and whether it is flat.

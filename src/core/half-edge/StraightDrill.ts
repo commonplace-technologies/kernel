@@ -15,7 +15,7 @@
  * @see ADR-026 §4c.8
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 
 /**

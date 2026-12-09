@@ -8,7 +8,7 @@
  * on a part a few centimeters across each query returned the whole part).
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { loadCommitImprint, type CommitImprintImpl } from './CommitImprintCore';

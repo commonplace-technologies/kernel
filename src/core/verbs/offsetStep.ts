@@ -15,7 +15,8 @@
  * @internal
  */
 import { loadOffsetCircle } from '../half-edge/OffsetCircleCore';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
+import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 import type { Command } from '../commands/Command';
 import { runCommitImprint } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
@@ -52,6 +53,7 @@ import { RAIL_SWEEP_HELD, loadRailSweep } from '../scene/railSweepLoader';
 import type { OffsetParams } from './offsetVerb';
 import type { VerbNoticeSink } from './VerbNotice';
 import { VerbOperandError, activeMesh, type MeshVerbContext } from './VerbCore';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * What an Offset step did: whether its undo step landed, and the selection
@@ -291,12 +293,42 @@ export function offsetStep(ctx: MeshVerbContext, params: OffsetParams, checked: 
     const definition = ctx.sceneGraph.getDefinitionFromPath([...ctx.activePath]) ?? ctx.sceneGraph.getRoot();
     const sign: '+1' | '-1' = definition.sign === '-1' ? '-1' : '+1';
     const env = verbEnv(ctx, mesh, notify);
-    const outcome = dispatch(mesh, sign, env, params, checked);
+    // Only under a weld the host set from the model's size: with none set,
+    // Offset keeps the weld it has always had (operand first for Offset
+    // with no weld set is a change of its own, not made here).
+    const outcome = toleranceContext.linearSet
+        ? toleranceContext.withOperand(offsetOperandExtent(mesh, params), () => dispatch(mesh, sign, env, params, checked))
+        : dispatch(mesh, sign, env, params, checked);
     if (!outcome.committed && env.refusal) {
         const r = env.refusal;
         throw new VerbOperandError(r.detail ?? r.message, r.code);
     }
     return outcome;
+}
+
+/**
+ * The extent of what an Offset acts on, for its weld (ADR-083 D2, local
+ * tolerance): the diagonal of the box of the named faces' corners, edges'
+ * ends and vertices, combined with how far they move. A weld set from the
+ * whole model's size is then a ceiling, not a floor: pushing a millimeter
+ * face on a site plan welds at a millionth of what the push spans.
+ */
+function offsetOperandExtent(mesh: HalfEdgeMesh, params: OffsetParams): number {
+    const points: Vector3[] = [];
+    for (const id of params.faceIds) {
+        const f = mesh.faces.get(id);
+        if (f) for (const v of mesh.getFaceVertices(f)) points.push(v.position);
+    }
+    for (const id of params.edgeIds) {
+        const h = mesh.halfEdges.get(id);
+        if (h) { points.push(h.vertex.position); if (h.twin) points.push(h.twin.vertex.position); }
+    }
+    for (const id of params.vertexIds) {
+        const v = mesh.vertices.get(id);
+        if (v) points.push(v.position);
+    }
+    const reach = params.distance !== undefined ? Math.abs(params.distance) : params.vector ? hypot3(params.vector[0], params.vector[1], params.vector[2]) : 0;
+    return hypot2(operandExtentOf(points), Number.isFinite(reach) ? reach : 0);
 }
 
 /** The amount a mode needs (the schema checks it; a direct call is checked here). */

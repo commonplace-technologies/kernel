@@ -49,15 +49,10 @@
  * @see ADR-118
  * @internal
  */
-import { Vector3 } from 'three';
-import type { EdgeCurve } from '../half-edge/EdgeCurve';
+import { Vector3 } from '../math/linear';
 import { activeWeldTolerance } from '../half-edge/Cutter';
-import { pointOnArc } from '../math/ArcMath';
-import { arcOntoVertices } from '../half-edge/ArcOntoEnds';
-import { pointOnEllipse } from '../math/EllipseMath';
 import { newEntityId } from '../half-edge/EntityId';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
-import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { meshFromJSON, meshToJSON } from '../half-edge/HalfEdgeMeshIO';
 import { computeEulerPoincareCounts, computeSignedVolume, validateMesh, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import {
@@ -65,13 +60,13 @@ import {
     type PieceClassifyRefusal, type SolidImprintRefusal, type SolidImprintStats,
 } from '../half-edge/SolidImprint';
 import type { LineContactSide } from '../half-edge/ImprintLineContact';
-import { hasRails } from '../half-edge/FaceSurface';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { turnInsideOut } from '../half-edge/MirrorPlacement';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
 import { volumeOutOfBounds } from './VolumeBounds';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
+import { shellOfVertex, splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { computeFaceMoments } from '../half-edge/FaceArea';
@@ -90,6 +85,7 @@ import { withOperandWeld } from './BooleanScale';
 import { exactBooleanByGroups, separateGroups } from './BooleanGroups';
 import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge/ToleranceOps';
 import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
+import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamLine, seatOnClosedRail } from './ExactBooleanSeams';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -243,145 +239,6 @@ function copyOf(mesh: HalfEdgeMesh): HalfEdgeMesh {
     return mesh.clone();
 }
 
-const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
-
-const isRailOf = (h: HalfEdge): boolean => {
-    const f = h.face;
-    if (!f || !hasRails(f.surface)) return false;
-    const s = f.surface;
-    return s.railA === h || s.railB === h;
-};
-
-/** Points along a seam's curve {@link seamLine} reads. */
-const SEAM_LINE_SAMPLES = 9;
-
-/**
- * The straight curve of a seam whose one half is a ruling of a band (a
- * non-rail edge of a ruled face, which must be straight) and whose other
- * half is a curve that runs straight between the same two ends, within the
- * weld or the seam's tolerance: an imported patch's iso line along its
- * extrusion read as an exact `patch-intersection` rim, met by a cut wall's
- * ruling (ABC 00069438). `null` for any other seam, which keeps the curve
- * the rail rule picks.
- * @internal
- */
-export function seamLine(x: HalfEdge, y: HalfEdge): EdgeCurve | null {
-    const line = x.curve.type === 'line' && isRulingOf(x) ? x : y.curve.type === 'line' && isRulingOf(y) ? y : null;
-    if (!line) return null;
-    const other = line === x ? y : x;
-    if (other.curve.type === 'line') return null;
-    const a = originOf(line).position, b = line.vertex.position;
-    const ab = b.clone().sub(a);
-    const len2 = ab.lengthSq();
-    if (!(len2 > 0)) return null;
-    const band = Math.max(activeWeldTolerance(), x.tol ?? 0, y.tol ?? 0);
-    const q = new Vector3();
-    for (const p of sampleHalfEdgeUniform(other, SEAM_LINE_SAMPLES)) {
-        const t = Math.min(1, Math.max(0, q.copy(p).sub(a).dot(ab) / len2));
-        if (!(q.copy(a).addScaledVector(ab, t).distanceTo(p) <= band)) return null;
-    }
-    return line.curve;
-}
-
-/** Is the half a ruling of a band: on a face with rails, and not one of them? */
-const isRulingOf = (h: HalfEdge): boolean => !!h.face && hasRails(h.face.surface) && !isRailOf(h);
-
-/**
- * B's kept Bézier and arc edges onto the vertices they end at once B's
- * seam vertices are replaced by their partners of A. A partner may stand
- * a rounding or two off B's vertex (within the imprint's band), so a
- * curve of B ending there (a cut wall's rail, its end control on B's
- * vertex; a cutter's rim arc, its plane a hair off A's face) would miss
- * its vertex by that much. Each Bézier end control within `cap` of its
- * vertex is put on it; an arc is put through both (`arcOntoVertices`,
- * which leaves it where that would move it by more than a hair: ABC 0007
- * 00073076, a rim arc 1e-10 off the plate's top its partner lies on). A
- * curve shared by two halves is replaced once.
- * @internal
- */
-export function curveEndsOntoMapped(halvesOfB: readonly HalfEdge[], mapped: (v: Vertex) => Vertex, cap: number): void {
-    const done = new Map<EdgeCurve, EdgeCurve>();
-    for (const h of halvesOfB) {
-        const c = h.curve;
-        const hit = done.get(c);
-        if (hit) { h.curve = hit; continue; }
-        if (c.type !== 'rational-bezier-cubic' && c.type !== 'bezier-cubic' && c.type !== 'arc') continue;
-        const p0 = mapped(originOf(h)).position, p1 = mapped(h.vertex).position;
-        const first = c.type === 'arc' ? pointOnArc(c, 0) : c.controls[0];
-        const last = c.type === 'arc' ? pointOnArc(c, 1) : c.controls[c.controls.length - 1];
-        const forward = first.distanceToSquared(p0) + last.distanceToSquared(p1) <= first.distanceToSquared(p1) + last.distanceToSquared(p0);
-        const [e0, e1] = forward ? [p0, p1] : [p1, p0];
-        if (first.equals(e0) && last.equals(e1)) continue;
-        if (first.distanceTo(e0) > cap || last.distanceTo(e1) > cap) continue;
-        let out: EdgeCurve;
-        if (c.type === 'arc') {
-            out = arcOntoVertices(c, e0, e1);
-            if (out === c) continue;
-        } else {
-            const controls = c.controls.map((p) => p.clone());
-            controls[0] = e0.clone();
-            controls[controls.length - 1] = e1.clone();
-            out = { ...c, controls } as EdgeCurve;
-        }
-        done.set(c, out);
-        h.curve = out;
-        if (h.twin && h.twin.curve === c) h.twin.curve = out;
-    }
-}
-
-/** Points per conic `sameClosedConic` compares. */
-const SAME_ARC_SAMPLES = 8;
-
-/** A circle's or ellipse's point at `t`, `null` for any other curve. */
-const conicPoint = (c: EdgeCurve, t: number): Vector3 | null =>
-    c.type === 'arc' ? pointOnArc(c, t) : c.type === 'ellipse' ? pointOnEllipse(c, t) : null;
-
-/**
- * Two closed conics through the same points from the same start, within
- * the weld, walked either way: one circle or ellipse, so each rail reads
- * the same points from either curve object. A closed band pairs its two
- * rails by the way they run round (`resolveRailBFlip`, at any start), so
- * a reversed copy serves as well as the curve itself; only a different
- * start would twist the band. A cutter's end circle laid on a host
- * wall's rail runs the other way round (ABC 00061495).
- */
-function sameClosedConic(c: EdgeCurve, d: EdgeCurve): boolean {
-    if (c.type !== d.type || (c.type !== 'arc' && c.type !== 'ellipse')) return false;
-    const tol = activeWeldTolerance();
-    const along = (reversed: boolean): boolean => {
-        for (let i = 0; i < SAME_ARC_SAMPLES; i++) {
-            const t = i / SAME_ARC_SAMPLES;
-            const p = conicPoint(c, t), q = conicPoint(d, reversed ? 1 - t : t);
-            if (!p || !q || !(p.distanceTo(q) <= tol)) return false;
-        }
-        return true;
-    };
-    return along(false) || along(true);
-}
-
-/**
- * A closed seam that keeps B's curve (a rail of B's band: a cutter's end
- * circle lying on A's flat face) puts A's one vertex on that curve's
- * start. A's rim there is the imprint of B's wall cut by A's plane, so
- * its start can sit a few ulps of the model off the rail's own start
- * (3e-9 on DeepCAD 0057, whose holes are sketched on a slanted face), and
- * the kept curve would not end at the vertex (validator rule: a curve
- * ends at its vertices). Only within the weld tolerance, and only when
- * nothing else of A ends at the vertex: moving it then moves the rim and
- * nothing else.
- */
-function seatOnClosedRail(ca: HalfEdgeMesh, x: HalfEdge, rail: EdgeCurve): void {
-    const v = x.vertex;
-    const p = conicPoint(rail, 0);
-    if (!p) return;
-    const gap = p.distanceTo(v.position);
-    if (gap === 0 || !(gap <= activeWeldTolerance())) return;
-    for (const h of ca.halfEdges.values()) {
-        if (h.vertex === v && h !== x && h !== x.twin) return;
-    }
-    v.position.copy(p);
-}
-
 // ─── Upfront bail (slice 4) ──────────────────────────────────────────
 
 /**
@@ -529,36 +386,6 @@ export function flattenWeldedQuads(cut: HalfEdgeMesh, notFlat: ReadonlySet<strin
 }
 
 // ─── Select, sew, heal, validate ─────────────────────────────────────
-
-/**
- * The shell each vertex of the sewn halves lies in: halves joined by their
- * loops and their twins, as an index per vertex.
- */
-function shellOfVertex(halves: readonly HalfEdge[]): Map<Vertex, number> {
-    const parent = new Map<HalfEdge, HalfEdge>();
-    const find = (h: HalfEdge): HalfEdge => {
-        let r = h;
-        while (parent.get(r) !== r) r = parent.get(r)!;
-        let x = h;
-        while (x !== r) { const n = parent.get(x)!; parent.set(x, r); x = n; }
-        return r;
-    };
-    const join = (x: HalfEdge, y: HalfEdge | null): void => {
-        if (!y || !parent.has(y)) return;
-        const rx = find(x), ry = find(y);
-        if (rx !== ry) parent.set(rx, ry);
-    };
-    for (const h of halves) parent.set(h, h);
-    for (const h of halves) { join(h, h.next); join(h, h.twin); }
-    const roots = new Map<HalfEdge, number>();
-    const out = new Map<Vertex, number>();
-    for (const h of halves) {
-        const r = find(h);
-        if (!roots.has(r)) roots.set(r, roots.size);
-        out.set(h.vertex, roots.get(r)!);
-    }
-    return out;
-}
 
 /** The sewn result before healing, or a refusal. */
 type Sewn = { kind: 'sewn'; mesh: HalfEdgeMesh; seamHalves: Set<string>; seamVertices: Set<string>; keptA: number; keptB: number; joined: number };
@@ -862,6 +689,10 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         // ADR-126 D8: a seam vertex's own tolerance below the seam's it now joins is the seam's.
         for (const id of s.seamVertices) { const v = mesh.vertices.get(id); if (v?.tol !== undefined) setVertexTolerance(v, v.tol); }
         timings.heal = now() - t;
+        // Pieces touching at one point they share are kept as separate
+        // solids, each with its own vertex there (ADR-034 property 4, decided
+        // 2026-12-09): the form two boxes united corner to corner already have.
+        splitPinchBetweenShells(mesh);
 
         // Validate.
         t = now();
@@ -997,5 +828,5 @@ function jointDiagonal(a: HalfEdgeMesh, b: HalfEdgeMesh): number {
             if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z;
         }
     }
-    return x0 <= x1 ? Math.hypot(x1 - x0, y1 - y0, z1 - z0) : 0;
+    return x0 <= x1 ? Math.hypot(x1 - x0, y1 - y0, z1 - z0) : 0; // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 }

@@ -9,7 +9,7 @@
  * clean operands as a numerical failure.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { meshVerbContext, MeshHistory } from '../commands/MeshHistory';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeMassProperties } from '../half-edge/MassProperties';

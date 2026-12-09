@@ -4,7 +4,7 @@
  * (`toleranceContext.angular`, default 1e-4 rad) instead of a constant.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { DEFAULT_TOLERANCES, toleranceContext } from '../ToleranceContext';
 import { ladderOffsetInPlane, type LadderEdgePlan } from './OffsetCore';
 

@@ -30,7 +30,7 @@
  * tighter than the profile reaches, and a sharp corner beside the curve.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve, EllipseCurve } from './EdgeCurve';
 import { bezierWeights, isBezierKind, narrowestBezierKind } from './EdgeCurve';

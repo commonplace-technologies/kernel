@@ -17,16 +17,18 @@
 import type { BooleanResult } from './MeshBoolean';
 
 /**
- * The refusal for a result pinched at a point (ADR-034 property 4,
- * ADR-110 ruling 5): fans of faces meeting at a vertex with no edge
- * between them, as when one cylinder lies inside another touching its
- * wall at a single point. The shape is right; a solid is not allowed to
- * touch itself, or another solid, at a point only.
+ * The refusal for a result pinched at a point the kernel cannot build
+ * (ADR-034 property 4, ADR-110 ruling 5): the exact engine left one solid
+ * touching itself at a point the validator does not take, or a seam where
+ * the solids only touch. Pieces that touch one another at a point are not
+ * refused: they are kept as separate solids, each with its own vertex
+ * there (`splitPinchBetweenShells`, decided 2026-12-09), and one solid
+ * touching itself at a point the validator takes is kept pinched.
  *
  * @internal
  */
 export const PINCHED_RESULT_DETAIL =
-    'The result would touch itself at a single point, which a solid cannot do, so the model ' +
+    'The result would touch itself at a single point here in a way the kernel cannot build, so the model ' +
     'was left unchanged. Move one of the solids so they overlap or stay apart there. ' +
     'Tag: manifold-vertex-fan';
 

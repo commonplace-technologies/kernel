@@ -23,6 +23,7 @@ import type { FoldSheet } from './FoldSheet';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { SparseNormalSolver } from './NormalSolve';
 import { FOLD_CLOSURE, FOLD_CONTACT_GAP, FREEFORM_STALL_REL } from '../math/tolerances/folding';
+import { hypot3 } from '../math/hypot';
 
 /**
  * The longest drag step, as a fraction of the sheet's size: short enough
@@ -111,7 +112,7 @@ export function reshapeFolded(
         g.fill(0);
         const scale = Math.min(1, maxStep / distance);
         for (let a = 0; a < 3; a++) g[vertex * 3 + a] = (target[a] - x[vertex * 3 + a]) * scale;
-        const asked = Math.hypot(g[vertex * 3], g[vertex * 3 + 1], g[vertex * 3 + 2]);
+        const asked = hypot3(g[vertex * 3], g[vertex * 3 + 1], g[vertex * 3 + 2]);
         const free = system.project(x, g);
         // How far the dragged vertex moves along what was asked.
         const along = (free[vertex * 3] * g[vertex * 3] + free[vertex * 3 + 1] * g[vertex * 3 + 1] + free[vertex * 3 + 2] * g[vertex * 3 + 2]) / asked;
@@ -138,7 +139,7 @@ export function reshapeFolded(
 }
 
 function dist(x: Float64Array, v: number, t: readonly [number, number, number]): number {
-    return Math.hypot(t[0] - x[v * 3], t[1] - x[v * 3 + 1], t[2] - x[v * 3 + 2]);
+    return hypot3(t[0] - x[v * 3], t[1] - x[v * 3 + 1], t[2] - x[v * 3 + 2]);
 }
 
 /**
@@ -217,14 +218,14 @@ class Constraints {
         for (const s of this.sectors) {
             const u = sub(x, s.a, s.v), w = sub(x, s.b, s.v);
             const c = cross(u, w);
-            const sinL = Math.hypot(c[0], c[1], c[2]);
+            const sinL = hypot3(c[0], c[1], c[2]);
             const cosL = u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
             const t = Math.atan2(sinL, cosL);
             const sign = s.reflex ? -1 : 1;
             theta.push(s.reflex ? 2 * Math.PI - t : t);
             // dθ/du = −(component of w across u, unit) / |u|, likewise for w.
             const du = across(u, w), dw = across(w, u);
-            const lu = Math.hypot(u[0], u[1], u[2]), lw = Math.hypot(w[0], w[1], w[2]);
+            const lu = hypot3(u[0], u[1], u[2]), lw = hypot3(w[0], w[1], w[2]);
             const ga: [number, number, number] = [-sign * du[0] / lu, -sign * du[1] / lu, -sign * du[2] / lu];
             const gb: [number, number, number] = [-sign * dw[0] / lw, -sign * dw[1] / lw, -sign * dw[2] / lw];
             const g = new Map<number, [number, number, number]>();
@@ -360,7 +361,7 @@ function across(u: readonly number[], w: readonly number[]): [number, number, nu
     const uu = u[0] * u[0] + u[1] * u[1] + u[2] * u[2];
     const k = (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / uu;
     const p: [number, number, number] = [w[0] - k * u[0], w[1] - k * u[1], w[2] - k * u[2]];
-    const l = Math.hypot(p[0], p[1], p[2]);
+    const l = hypot3(p[0], p[1], p[2]);
     return l > 0 ? [p[0] / l, p[1] / l, p[2] / l] : [0, 0, 0];
 }
 

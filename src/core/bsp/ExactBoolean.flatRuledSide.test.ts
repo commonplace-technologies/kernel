@@ -12,12 +12,16 @@
  * `numerical-failure`. A coordinate clear of zero over the whole surface
  * now settles it: no ruling runs along the ray.
  *
- * The cut then reaches its true verdict: the box's floor would be left
- * touching itself at the points where the circle touches its edges.
+ * The cut then reaches its true result: three pieces of the box, touching
+ * one another at the points where the circle touches the floor's edges.
+ * Since 2026-12-09 they are kept as three solids, each with its own vertex
+ * at each touching point (ADR-034 property 4: a point touch is kept, never
+ * shared). The volume, 0.26478, matches a midpoint-rule integration of the
+ * sheared box less the oblique cylinder over a 400 × 400 × 400 grid.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { meshFromJSON } from '../half-edge/HalfEdgeMeshIO';
 import { faceModel, intersectCurveFace } from '../math/CurveSurfaceIntersection';
@@ -25,7 +29,9 @@ import { loadKernel } from '../kernelLoad';
 import { exactBoolean } from './ExactBoolean';
 import { withOperandWeld } from './BooleanScale';
 import { meshDifference } from './MeshBoolean';
-import { PINCHED_RESULT_DETAIL } from './ExactBooleanPolicy';
+import { computeEulerPoincareCounts, validateMesh } from '../half-edge/MeshValidator';
+import { pinchedVertices } from '../half-edge/PinchedVertices';
+import { computeMassProperties } from '../half-edge/MassProperties';
 
 beforeAll(async () => {
     await loadKernel();
@@ -50,15 +56,19 @@ describe('a flat ruled side a few ulps off its plane', () => {
         expect(r.kind === 'intersection' && r.certified).toBe(true);
     });
 
-    it('the exact engine reaches the verdict: the floor would touch itself', () => {
+    it('the exact engine keeps the three pieces, each with its own vertex at the touching points', () => {
         const [a, b] = operands();
         const r = withOperandWeld([a, b], () => exactBoolean(a, b, 'difference'));
-        expect(r.kind === 'refused' && `${r.stage}:${r.reason}`).toBe('validate:pinched');
+        if (r.kind !== 'exact') throw new Error(`refused at ${r.stage}: ${r.reason} — ${r.message}`);
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(pinchedVertices(r.mesh)).toEqual([]);
+        expect(computeEulerPoincareCounts(r.mesh).C).toBe(3);
+        expect(computeMassProperties(r.mesh).volume!).toBeCloseTo(0.26478, 4);
     }, 60_000);
 
-    it('the difference is the stated refusal, not a numerical failure', () => {
+    it('the difference succeeds on the exact engine', () => {
         const [a, b] = operands();
         const r = meshDifference(a, b, { exactFirst: true });
-        expect(r.ok ? 'ok' : `${r.reason}: ${r.detail}`).toBe(`non-manifold-result: ${PINCHED_RESULT_DETAIL}`);
+        expect(r.ok ? r.engine?.used : r.reason).toBe('exact');
     }, 60_000);
 });

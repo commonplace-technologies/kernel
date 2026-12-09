@@ -56,7 +56,7 @@
  * @internal
  */
 import { newEntityId } from './EntityId';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { LINE_CURVE, type EdgeCurve } from './EdgeCurve';
 import { makeQuadRuledSurface, type FaceSurface } from './FaceSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -64,6 +64,7 @@ import type { ParametricTrimCurve } from './ParametricTrim';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { writeRingAlongLoop, writeRingAroundFaces } from './VertexRing';
 import { newFace } from './KernelJournal';
+import { cloneRecognized, type RecognizedSurface } from './RecognizedSurface';
 import { poleFaceSurface } from './RevolvePoleFaces';
 import { setEdgeTolerance } from './ToleranceOps';
 import { tightenEdges } from './ToleranceTighten';
@@ -113,6 +114,8 @@ export interface BrepShellSpec {
         ruled?: boolean;
         /** A cone tip (`surface` is then not read): see the module comment. */
         tip?: boolean;
+        /** ADR-134 D5: the cylinder or cone the source names as its surface, kept on the face. */
+        recognized?: RecognizedSurface;
     }[];
 }
 
@@ -269,7 +272,7 @@ export function buildBrepShell(mesh: HalfEdgeMesh, spec: BrepShellSpec): BrepShe
         hes[2 * i + 1] = h2;
     });
     const faces: Face[] = spec.faces.map((f, fi) => {
-        const face: Face = newFace({ id: newEntityId(), outerLoop: hes[loops[fi][0][0]], innerLoops: loops[fi].slice(1).map((l) => hes[l[0]]), surface: f.ruled || f.tip ? { kind: 'planar' } : f.surface });
+        const face: Face = newFace({ id: newEntityId(), outerLoop: hes[loops[fi][0][0]], innerLoops: loops[fi].slice(1).map((l) => hes[l[0]]), surface: f.ruled || f.tip ? { kind: 'planar' } : f.surface, ...(f.recognized ? { recognized: cloneRecognized(f.recognized) } : {}) });
         return face;
     });
     for (let h = 0; h < 2 * ne; h++) {

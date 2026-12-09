@@ -5,7 +5,7 @@
  * (`chordLeavesTwistedRailFace`). `makeFaceEdge` refuses or draws as a
  * line a chord these say leaves its face.
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { projectToRailPair } from '../math/RailPairEval';
 import { bandScale, planarityBand } from '../math/ScaleRelativeTolerance';
 import { hasRails } from './FaceSurface';

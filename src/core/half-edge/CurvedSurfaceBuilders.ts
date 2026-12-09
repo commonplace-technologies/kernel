@@ -44,7 +44,7 @@ import { linkNext, rerootLoops, setHalfEdgeFace, setOutgoing, threadLoops } from
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { isIntrinsicPatchFace } from './HostPatchCore';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { ArcCurve, BezierCurve, EdgeCurve, EllipseCurve, RationalBezierCubic, RationalBezierGeneralEdgeCurve } from './EdgeCurve';
 import { ellipseNormal } from '../math/EllipseMath';
 import { LINE_CURVE, isArc, isBezier } from './EdgeCurve';

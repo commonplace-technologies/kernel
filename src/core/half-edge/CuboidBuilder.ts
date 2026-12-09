@@ -22,7 +22,7 @@
 import { JournalMap, JournalRecord } from './KernelJournal';
 import { edgeStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
 import { reverseFaceWindingByComponent } from './FaceWinding';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { newEntityId } from './EntityId';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { faceOnWireLoop } from './WireLoopFace';

@@ -4,7 +4,7 @@
  * Shared by the row-edge tests and the STEP vocabulary test.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { BezierCurve } from './EdgeCurve';
 import { addQuadSheet } from './RadialFixtures.testutil';

@@ -23,7 +23,7 @@
  * `validateMesh`.
  */
 import { beforeAll, describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import type { ArcCurve } from './EdgeCurve';

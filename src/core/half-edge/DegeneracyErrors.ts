@@ -4,9 +4,10 @@
  * that is type-identical to a real answer (a partial loop, a zero
  * bearing, a substituted axis).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { coordinateFloor } from '../math/ScaleRelativeTolerance';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * A walk along a face loop's `.next` chain that did not come back to its
@@ -135,7 +136,7 @@ export function chordHasNoBearing(
 ): boolean {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const magnitude = Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(a.z), Math.abs(b.x), Math.abs(b.y), Math.abs(b.z));
-    return Math.hypot(dx, dy, dz) <= coordinateFloor(magnitude);
+    return hypot3(dx, dy, dz) <= coordinateFloor(magnitude);
 }
 
 /**
@@ -212,9 +213,9 @@ export function isDegenerateTriangle2D(tri: readonly { x: number; y: number }[])
     const [a, b, c] = tri;
     const area2 = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
     const longest = Math.max(
-        Math.hypot(b.x - a.x, b.y - a.y),
-        Math.hypot(c.x - b.x, c.y - b.y),
-        Math.hypot(a.x - c.x, a.y - c.y),
+        hypot2(b.x - a.x, b.y - a.y),
+        hypot2(c.x - b.x, c.y - b.y),
+        hypot2(a.x - c.x, a.y - c.y),
     );
     return !(longest > TOLERANCES.zeroVectorLength) || area2 / longest <= TOLERANCES.zeroVectorLength;
 }

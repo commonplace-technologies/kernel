@@ -40,6 +40,7 @@ import { isPoleRow, keepPoles, poleToV, reverseU, sideCollapsedAt } from './brep
 import { chainRun, closeTrimGaps, hasVPole, joinTrims, loopsCloseIn, putVerticesOnPoles, seamCrossed, trimProbes } from './brepShellTrims';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { SEAM_COMPLEMENT_REL, SHELL_CURVE_REFINE, SHELL_CURVE_SEEDS, SHELL_SIDE_PARAM_INSET, SHELL_SLIVER_PIECE_REL, SHELL_TRIM_EDGE_GAP_REL, SHELL_TRIM_TOLERANCE_FLOOR_REL } from '../../../math/tolerances/io';
+import { hypot3 } from '../../../math/hypot';
 
 /**
  * A Brep edge's curve, as rhino3dm gives it.
@@ -99,6 +100,8 @@ export interface ShellFaceInput {
     ruled?: boolean;
     /** ADR-134 D1: the rails of the cut ruled face it is as well (`ImportShell` faces' `rails`), carried through. */
     rails?: ImportShell['faces'][number]['rails'];
+    /** ADR-134 D5: the cylinder or cone the source names (`ImportShell` faces' `analytic`), carried through to every piece. */
+    analytic?: ImportShell['faces'][number]['analytic'];
     /**
      * ADR-131 D4: the face is a cone's point (the kernel's cone tip): no
      * `nurbs`, its one loop as the face runs it, an arc rim and two
@@ -132,8 +135,8 @@ export interface ShellInput {
 
 const sub = (a: readonly number[], b: readonly number[]): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const norm = (a: readonly number[]) => Math.hypot(a[0], a[1], a[2]);
-const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const norm = (a: readonly number[]) => hypot3(a[0], a[1], a[2]);
+const dist = (a: readonly number[], b: readonly number[]) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const v3 = (p: readonly number[]): Vec3 => [p[0], p[1], p[2]];
 
 /** Golden-section search for the parameter in `[a, b]` nearest `q`. */
@@ -277,6 +280,8 @@ interface GEdge {
 
 /** Uses: `[edge, reversed]`. */
 type Use = [number, boolean];
+
+/** What a face's every built piece carries of it: its rails (ADR-134 D1) and the surface the source names (D5). */ const carried = (f: ShellFaceInput): Pick<ImportShell['faces'][number], 'rails' | 'analytic'> => ({ ...(f.rails ? { rails: f.rails } : {}), ...(f.analytic ? { analytic: f.analytic } : {}) });
 
 /**
  * The ImportShell of a Brep whose faces are all flat or untrimmed NURBS
@@ -759,18 +764,18 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
 
     for (let fi = 0; fi < faces.length; fi++) {
         if (faces[fi].nurbs) continue;
-        out.faces.push({ loops: loops[fi].map(expand), ...(faces[fi].ruled ? { ruled: true } : {}), ...(faces[fi].tip ? { tip: true } : {}) });
+        out.faces.push({ loops: loops[fi].map(expand), ...(faces[fi].ruled ? { ruled: true } : {}), ...(faces[fi].tip ? { tip: true } : {}), ...carried(faces[fi]) });
     }
     for (const { fi, s, tl } of trimmedLoops) {
         const t = trimmedFace(faces[fi], s, tl, chains, out, fitTol, tol);
         if (!t) return null;
-        out.faces.push(faces[fi].rails ? { ...t, rails: faces[fi].rails } : t);
+        out.faces.push({ ...t, ...carried(faces[fi]) });
     }
     for (let k = 0; k < pieces.length; k++) {
         const p = pieces[k], f = faces[p.face];
         const samples = exactSamples(p, f, tol);
         if (!samples) return null;
-        out.faces.push({ surface: { nurbs: p.s, samples }, loops: [expand(pieceLoops[k].map((x) => x.use))], ...(f.rails ? { rails: f.rails } : {}) });
+        out.faces.push({ surface: { nurbs: p.s, samples }, loops: [expand(pieceLoops[k].map((x) => x.use))], ...carried(f) });
     }
     return { shell: out, segmentedCurvedEdges };
 }

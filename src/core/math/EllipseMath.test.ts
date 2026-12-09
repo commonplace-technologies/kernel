@@ -10,7 +10,7 @@
  * origin; and building scale, tilted, off the origin.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Matrix3, Matrix4, Vector3 } from './linear';
 
 import type { EllipseCurve } from '../half-edge/EdgeCurve';
 import {

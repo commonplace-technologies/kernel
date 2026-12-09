@@ -3,7 +3,7 @@
  * (`Imprint.ts`, where a stretch along the boundary is not a cut).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 
 /** The start of `h` (a loop edge has its twin, as `Imprint.ts` reads it). */

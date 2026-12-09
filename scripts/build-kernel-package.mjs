@@ -14,8 +14,9 @@
 //
 // The manifest is derived, never committed: versions and ranges come from
 // the repo's package.json, the dependency list from the kernel package's
-// own record (eslint-rules/kernel-package.json `packages`). `three` is a
-// peer dependency (ADR-132 §5); the rest are dependencies. It is `private`
+// own record (eslint-rules/kernel-package.json `packages`). `three` is an
+// optional peer dependency (ADR-132 §4): only the `./three` adapter entry
+// imports it; the rest are dependencies. It is `private`
 // so nothing can publish it by accident: the publish workflow
 // (.github/workflows/publish.yml) drops the flag from the built manifests
 // and is the one place that publishes them.
@@ -62,10 +63,10 @@ for (const abs of declarations(join(OUT, 'types'))) {
     if (tiered !== text) writeFileSync(abs, tiered);
 }
 
-// The points the kernel gives out are three `Vector3`s at run time (decision
-//  2026-11-13); the host reads them as such through the `Vec3Out`
-// alias, and a consumer of the package reads them as the structural
-// `Vec3Like` a `Vector3` is (plan 132 W3, src/core/math/Vec3Like.ts).
+// The points the kernel gives out are its own `Vector3`s at run time
+// (src/core/math/linear, ADR-132 §4); the host reads them as such through
+// the `Vec3Out` alias, and a consumer of the package reads them as the
+// structural `Vec3Like` a `Vector3` is (plan 132 W3, src/core/math/Vec3Like.ts).
 const vec3 = join(OUT, 'types/core/math/Vec3Like.d.ts');
 const vec3Text = readFileSync(vec3, 'utf8');
 const vec3Out = vec3Text.replace(/export type Vec3Out = Vector3;/, 'export type Vec3Out = Vec3Like;');
@@ -175,9 +176,14 @@ const manifest = {
         // For the STEP package only (plan 132 W5): the kernel names it
         // imports (src/kernel/step-support.ts). Not a supported surface.
         './step-support': entry('step-support'),
+        // The optional three.js adapter (ADR-132 §4): converters to three's
+        // classes and tessellation geometry. The one entry that needs `three`.
+        './three': entry('three'),
     },
     types: './types/kernel/index.d.ts',
     peerDependencies: pick(packages.filter((p) => PEERS.includes(p))),
+    // Nothing but `./three` imports it, so an app without three.js installs none.
+    peerDependenciesMeta: Object.fromEntries(packages.filter((p) => PEERS.includes(p)).sort().map((p) => [p, { optional: true }])),
     dependencies: pick(packages.filter((p) => !PEERS.includes(p))),
 };
 writeFileSync(join(OUT, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -312,7 +318,6 @@ run(bin('esbuild'), [
     `--external:${KERNEL_PACKAGE_NAME}`,
     `--external:${STEP_PACKAGE_NAME}`,
     '--external:zod',
-    '--external:three',
 ]);
 const mcpManifest = {
     name: MCP_PACKAGE_NAME,
@@ -328,7 +333,7 @@ const mcpManifest = {
     dependencies: {
         [KERNEL_PACKAGE_NAME]: root.version,
         [STEP_PACKAGE_NAME]: root.version,
-        ...pick(['three', 'zod']),
+        ...pick(['zod']),
     },
 };
 writeFileSync(join(MCP_OUT, 'package.json'), `${JSON.stringify(mcpManifest, null, 2)}\n`);

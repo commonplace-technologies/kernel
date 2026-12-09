@@ -8,7 +8,7 @@
  * preExisting rather than silently dropped).
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { splitEdgesByCutter } from './MeshEdgeSplit';

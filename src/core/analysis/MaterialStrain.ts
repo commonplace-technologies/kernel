@@ -33,12 +33,13 @@
  *
  * Pure: nothing here edits the model, and every symbol is internal.
  */
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { strainLimitAt, type MaterialSpec, type StrainLimit } from './Material';
 import { patchSurfaceMap, stripSurfaceMap, type GoreSplit, type StretchFlat, type StripSplit } from './StripSplit';
 import { APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
 import { flattenArap } from './Arap';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * One triangle's strain in the material's axes: `along` and `across` the
@@ -227,7 +228,7 @@ export function principalStrains(s: AxisStrain): [{ e: number; angle: number }, 
     const la = 1 + s.along, ln = 1 + s.across;
     const c11 = la * la, c22 = ln * ln, c12 = la * ln * Math.sin(s.shear);
     const mean = 0.5 * (c11 + c22);
-    const r = Math.hypot(0.5 * (c11 - c22), c12);
+    const r = hypot2(0.5 * (c11 - c22), c12);
     const theta = 0.5 * Math.atan2(2 * c12, c11 - c22);
     return [
         { e: Math.sqrt(mean + r) - 1, angle: theta },
@@ -284,7 +285,7 @@ export function pieceMaterialStrain(
 function spaceDegenerate(a: Vector3, b: Vector3, c: Vector3): boolean {
     const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
     const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
-    return !(Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) > 0);
+    return !(hypot3(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) > 0);
 }
 
 /** Columns across a band at least: a cell of the layout is split into sub-cells until there are this many. */

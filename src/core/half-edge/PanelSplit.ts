@@ -40,7 +40,7 @@
  * length along any iso-`v` curve.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { LINE_CURVE, type EdgeCurve, type EllipseCurve } from './EdgeCurve';
 import type { FaceSurface } from './FaceSurface';

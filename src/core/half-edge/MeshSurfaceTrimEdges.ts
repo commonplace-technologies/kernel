@@ -7,7 +7,7 @@
  */
 import { editLane } from './EditLane';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { EdgeCurve, ArcCurve, SurfaceTrim } from './EdgeCurve';
 import { LINE_CURVE, normalizeArcBasis, bindSurfaceTrimHost } from './EdgeCurve';
 import { newFace, newHalfEdge } from './KernelJournal';

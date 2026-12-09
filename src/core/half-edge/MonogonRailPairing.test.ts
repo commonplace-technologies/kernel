@@ -18,7 +18,7 @@
  * diagonal one `√((R_A + R_B)² + h²)`, shorter at every axis and seam.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { buildMonogonSolid } from './DevelopedArcTrim.testutil';
 import { surfaceAt } from '../bsp/TessellationGateway.hostPatch.testutil';
 import { projectPointToRuledUV } from './PointLocation';

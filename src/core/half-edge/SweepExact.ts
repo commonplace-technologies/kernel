@@ -35,7 +35,7 @@
  * rest (`SweepExactRefit.ts`).
  * @internal
  */
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { invertMatrix4 } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { reindexMovedVertices } from './ReindexMovedVertices';

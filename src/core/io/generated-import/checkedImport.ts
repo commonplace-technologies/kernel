@@ -13,6 +13,7 @@ import { collapseShortSides } from './readers/shellFacets';
 import { buildLedger } from './buildLedger';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import { loadToleranceOps } from '../../half-edge/EntityTolerance';
+import { hypot3 } from '../../math/hypot';
 
 /**
  * The Rhino face counts {@link buildCheckedThreeDm} words its ledger
@@ -75,7 +76,7 @@ export function checkThreeDm(read: ImportIR, absoluteTolerance: number): OracleC
     // judging by the model's size, takes for a repeated point. A facet that still repeats one (its side could not
     // be drawn in without parting an edge) is left out, counted lost with its shell face, not the whole model.
     const tol = oracleTolerance(read, { absoluteTolerance });
-    const close = Math.hypot(tol, tol, tol);
+    const close = hypot3(tol, tol, tol);
     const fallbackOf = (h: ImportShell): ImportShell => {
         const fallback = collapseShortSides(h.fallback, close, 0).filter((f) => ![f.outer, ...(f.holes ?? [])].some((l) => badLoop(l, tol)));
         return { ...h, fallback };

@@ -22,6 +22,7 @@
 import { bezierPoint, splitBezier, type ImportBezier } from '../importNurbs';
 import type { TrimChain } from './rhino3dmTrims';
 import { SEAM_CUT_CLEARANCE_REL } from '../../../math/tolerances/io';
+import { hypot2 } from '../../../math/hypot';
 
 /** A point of `(u, v)`. */
 type UV = [number, number];
@@ -144,7 +145,7 @@ function seatedOnSeam(loops: readonly TrimChain[][], dir: SeamDir, seam: { lo: n
     const across = (p: UV[], end: boolean) => {
         const [a, b] = end ? [p[2], p[3]] : [p[1], p[0]];
         const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
-        return dx > SEAT_CORNER * Math.hypot(dx, dy);
+        return dx > SEAT_CORNER * hypot2(dx, dy);
     };
     return loops.map((l) => {
         const at = l.flatMap((chain, ti) => chain.map((z, k) => ({ ti, k, p: frame(z) })));
@@ -208,7 +209,7 @@ function nearPolygon(q: UV, p: readonly UV[], d: number, sy = 1): boolean {
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
         const ax = p[j][0], ay = p[j][1] * sy, ex = p[i][0] - ax, ey = p[i][1] * sy - ay, ee = ex * ex + ey * ey;
         const t = ee > 0 ? Math.min(1, Math.max(0, ((qx - ax) * ex + (qy - ay) * ey) / ee)) : 0;
-        if (Math.hypot(qx - ax - t * ex, qy - ay - t * ey) <= d) return true;
+        if (hypot2(qx - ax - t * ex, qy - ay - t * ey) <= d) return true;
     }
     return false;
 }

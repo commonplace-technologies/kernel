@@ -30,6 +30,7 @@ const ENTRIES = [
     { file: 'src/kernel/experimental.ts', tier: 'experimental' },
     { file: 'src/kernel-step/index.ts', tier: 'experimental' },
     { file: 'src/kernel-ifc/index.ts', tier: 'experimental' },
+    { file: 'src/kernel/three.ts', tier: 'experimental' },
 ];
 const posix = (p) => p.split(sep).join('/');
 

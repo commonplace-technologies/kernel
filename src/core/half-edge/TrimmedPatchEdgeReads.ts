@@ -14,6 +14,7 @@ import { GRID_UV_SNAP } from './IsoEdgeStraighten';
 import { UV_BEND_PROBES, uvChordsFor } from './TrimmedPatchUvChords';
 import type { SurfaceEval } from '../math/CurveSurfaceSolve';
 import { isSurfaceBorne } from './CurveCarrier';
+import { hypot2 } from '../math/hypot';
 
 const SNAP = GRID_UV_SNAP;
 
@@ -69,7 +70,7 @@ function straightInUV(mesh: HalfEdgeMesh, g: GridSurfaceValue, he: HalfEdge): bo
     if (uv.length < 3) return true;
     const a = uv[0], b = uv[uv.length - 1];
     const dx = b[0] - a[0], dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy);
+    const len = hypot2(dx, dy);
     if (!(len > SNAP)) return false;
     return uv.every((p) => Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / len <= SNAP);
 }

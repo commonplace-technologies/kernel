@@ -12,7 +12,7 @@
  *
  * Coordinate system: Z-up world-space, unitless.
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import type { Vertex } from './HalfEdgeMesh';
 import { toleranceContext } from '../ToleranceContext';

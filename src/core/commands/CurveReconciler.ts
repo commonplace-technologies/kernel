@@ -117,7 +117,7 @@
  * checks their ends, and `PromoteRegion` has its own demotion path.
  */
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
-import { Quaternion, Vector3, type Matrix4 } from 'three';
+import { Quaternion, Vector3, type Matrix4 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { carryArc, conicImage, leastTurn, similarityAbout } from '../half-edge/ConicCarry';
@@ -139,6 +139,7 @@ import {
 } from '../math/ScaleRelativeTolerance';
 import { reconcilePoleFaces } from '../half-edge/RevolvePoleFaces';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION } from '../math/tolerances/basis';
+import { hypot2 } from '../math/hypot';
 
 /**
  * What happened to one curve whose geometry moved out from under it.
@@ -601,7 +602,7 @@ function tryRefitEllipseSameCurve(e: EllipseCurve, origin: Vector3, dest: Vector
         const c = ellipseCoordinates(e, p);
         if (!c || Math.abs(c.h) > tol) return false;
         // Off the curve by about `a·|r − 1|` (the pull-back's radial gap).
-        if (Math.abs(Math.hypot(c.x, c.y) - 1) * a > tol) return false;
+        if (Math.abs(hypot2(c.x, c.y) - 1) * a > tol) return false;
     }
     const co = ellipseCoordinates(e, origin)!;
     const cd = ellipseCoordinates(e, dest)!;

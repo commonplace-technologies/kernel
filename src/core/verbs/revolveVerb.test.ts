@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import {
     _resetMeshPostconditionGate,
     setMeshPostconditionGate,
@@ -16,7 +16,7 @@ import { isArc } from '../half-edge/EdgeCurve';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { revolveStations } from '../half-edge/RevolveExact';
 import { revolveSweepOfDegrees } from '../half-edge/RevolveCompose';
-import { Box3 } from 'three';
+import { Box3 } from '../math/linear';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { drawCircle } from './circleVerb';
 import { revolveParams, revolveVerb, type RevolveParams } from './revolveVerb';

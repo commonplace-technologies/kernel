@@ -18,13 +18,14 @@
  * All inputs are in world-space; the kernel is Z-up, unitless.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { degenerateLoopAreaFloorSq, type DegenerateAreaCalibration } from './FaceDetection';
 import { RESOLUTION_REL, UNIT_ZERO_SQ } from '../math/tolerances/basis';
 import { FACE_NORMAL_AREA_REL, ZERO_LENGTH } from '../math/tolerances/halfEdge';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Axis-aligned bounding box. `min` and `max` are inclusive world-space
@@ -50,7 +51,7 @@ export const CLASSIFIER_REL = RESOLUTION_REL;
 
 /** A box's diagonal, its length scale (0 for an empty box). */
 function boxDiagonal(b: AABB): number {
-    const d = Math.hypot(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z);
+    const d = hypot3(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z);
     return Number.isFinite(d) ? d : 0;
 }
 

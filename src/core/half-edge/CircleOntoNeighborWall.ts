@@ -27,7 +27,7 @@
  * second, are the same points.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, type ArcCurve, type DevelopedArc, type DevelopedArcTrim } from './EdgeCurve';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';
@@ -40,6 +40,7 @@ import { developedArcUV } from './DevelopedArcTrim';
 import { developedFrame, polishOntoHost } from './DevelopedArcSplit';
 import { developPoint, undevelopPoint, type AnyDevelopment } from '../math/RuledDevelopment';
 import { undevelopTorsalBeyond } from '../math/TorsalDevelopment';
+import { hypot2 } from '../math/hypot';
 
 type Dev = Extract<HostDevelopment, { ok: true }>;
 type P2 = { x: number; y: number };
@@ -74,8 +75,8 @@ export function circleAcrossRuling(
     const bP = onWall(hd, host, P, tol), bQ = onWall(hd, host, Q, tol);
     if (!aP || !aQ || !bP || !bQ) return null;
     // The edge's two ends, laid out at the same distance on both walls.
-    const la = Math.hypot(aQ.d.x - aP.d.x, aQ.d.y - aP.d.y);
-    const lb = Math.hypot(bQ.d.x - bP.d.x, bQ.d.y - bP.d.y);
+    const la = hypot2(aQ.d.x - aP.d.x, aQ.d.y - aP.d.y);
+    const lb = hypot2(bQ.d.x - bP.d.x, bQ.d.y - bP.d.y);
     if (!(la > tol) || !(Math.abs(la - lb) <= tol)) return null;
     // The rigid motion: turn by `turn` about `aP`, then move `aP` to `bP`.
     const turn = Math.atan2(bQ.d.y - bP.d.y, bQ.d.x - bP.d.x) - Math.atan2(aQ.d.y - aP.d.y, aQ.d.x - aP.d.x);
@@ -172,7 +173,7 @@ export function arcOntoFlatFace(
     n.normalize();
     // The face's plane as its own development: x along the edge, y = n × x.
     const L = P.distanceTo(Q);
-    const la = Math.hypot(aQ.d.x - aP.d.x, aQ.d.y - aP.d.y);
+    const la = hypot2(aQ.d.x - aP.d.x, aQ.d.y - aP.d.y);
     if (!(L > tol) || !(Math.abs(la - L) <= tol)) return null;
     const xh = Q.clone().sub(P).divideScalar(L);
     const yh = new Vector3().crossVectors(n, xh);
@@ -201,7 +202,7 @@ export function arcOntoFlatFace(
     if (!ends[0] || !ends[1]) return null;
     for (const e of ends) {
         const g = e!.clone().sub(P);
-        if (!(Math.abs(Math.hypot(g.dot(xh) - cB.x, g.dot(yh) - cB.y) - a.radius) <= tol) || !(Math.abs(g.dot(n)) <= tol)) return null;
+        if (!(Math.abs(hypot2(g.dot(xh) - cB.x, g.dot(yh) - cB.y) - a.radius) <= tol) || !(Math.abs(g.dot(n)) <= tol)) return null;
     }
     const mid = at(cB.x, cB.y + sideB * a.radius);
     const curve = arcFromThreePoints(ends[0]!, mid, ends[1]!);

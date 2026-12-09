@@ -49,7 +49,7 @@
  * machinery is needed). v1 caps BOTH ends → a closed solid loft.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { reindexMovedVertices } from './ReindexMovedVertices';
 import { edgeCurveFromJSON, edgeCurveToJSON, type ArcCurve, type BezierCurve, type EdgeCurve, type EllipseCurve } from './EdgeCurve';

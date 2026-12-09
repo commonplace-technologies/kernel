@@ -1,19 +1,20 @@
 /**
  * The kernel's points and vectors as its public signatures name them (plan
- * 132 W3). At run time every point the kernel holds or gives out is a
- * `three` `Vector3` (decision 2026-11-13: the package's value types are
- * three's); the signatures name a structural type, so a consumer can pass
- * `{ x, y, z }` without constructing three objects and needs no three
- * types to read the results.
+ * 132 W3). At run time every point the kernel holds or gives out is the
+ * kernel's own `Vector3` (src/core/math/linear, ADR-132 §4: three's math,
+ * no `three`); the signatures name a structural type, so a consumer can
+ * pass `{ x, y, z }`, or a three.js `Vector3`, and reads the results as
+ * plain points.
  *
  * - An input is a {@link Vec3Like}: the method takes `toVector3(p)` of it,
- *   which is `p` itself when it already is a `Vector3`, so the host's own
- *   calls behave exactly as before.
+ *   which is `p` itself when it already is the kernel's `Vector3` and a
+ *   copy otherwise (a three.js `Vector3` included), so the kernel never
+ *   holds a host's object.
  * - An output is a {@link Vec3Out}: a `Vector3` to the host, and a
  *   `Vec3Like` in the package's declarations (`build-kernel-package.mjs`
  *   rewrites the alias), which a `Vector3` is.
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from './linear';
 
 /**
  * A point or vector: three finite coordinates. What the kernel's public

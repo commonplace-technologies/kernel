@@ -18,7 +18,7 @@
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform, tessellateHalfEdgeCount } from './EdgeTessellation';
 import { heldGridColumns, planHeldRows, planRuledRows } from '../math/RuledTwistGrid';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { loopChordCaps } from './LoopChordClearance';
 import { OWN_SIZE_DEVIATION, deviationOfSurface, edgeDeviation, faceDeviation, type ChordDeviation } from './RenderDeviation';
 import { railGridCount, railPairDeviation } from './TrimmedRail';

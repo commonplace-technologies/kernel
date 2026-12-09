@@ -8,7 +8,7 @@
  * term of `alift`'s permanent, so the filter certified a wrong sign.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from './linear';
 import { incircle, insphere, orient2d, orient2dXY, orient3d } from './ExactPredicates';
 import { big, rng, sgn } from './ExactOracle.testutil';
 

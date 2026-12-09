@@ -4,7 +4,7 @@
  * trip is unchanged.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import {
     bezierOfKind, bezierWeights, edgeCurveFromJSON, edgeCurveToJSON, isBezierKind, narrowestBezierKind,
     type BezierKindCurve,
