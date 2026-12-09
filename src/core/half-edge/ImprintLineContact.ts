@@ -1,0 +1,124 @@
+/**
+ * Lines where one solid touches the inside of a face of the other from one
+ * side only (`SolidImprint` step 4e): the imprint leaves the line on that
+ * face as a loose wire, both ends free, which divides nothing and which no
+ * closed shell can hold (it is a component of its own, and the operand
+ * fails the Euler–Poincaré check, `imprint:invalid`). A quarter cylinder
+ * lying in a box with its flat wall up to the box's top meets the top
+ * along the wall's top edge: a line across the top face's middle (fuzz
+ * hunt fb9ff3ce53, 4293349a53). The engine then handed every such
+ * Boolean to the BSP fallback, whose answer changed when the operands
+ * were moved or swapped.
+ *
+ * The wire is taken out and its seam pairing with it. What the line was
+ * for is kept as a contact: the face it lies in, on that side, and the
+ * other side's edge (or face, where the line is loose on both). The sew
+ * then reads whether the result keeps surface on both sides of the line
+ * (`lineContactTouches`): if so, the result touches itself along it.
+ * @internal
+ */
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { isDetachedWire } from './VertexRing';
+import { collectVertexRing } from './VertexRingWalk';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { shellBoundaryTest } from './ExactSolidClassify';
+
+/**
+ * One side of a line contact: an edge of that operand, or the face the line lies inside.
+ * @internal
+ */
+export type LineContactSide = { edge: HalfEdge } | { face: Face };
+
+/**
+ * A line along which the two operands touch, loose inside a face on at
+ * least one side.
+ * @internal
+ */
+export interface LineContact {
+    a: LineContactSide;
+    b: LineContactSide;
+}
+
+/** The pieces of `mesh` that are wires only, touching no face's loop at any vertex: their edges, one half each. */
+function floatingWires(mesh: HalfEdgeMesh): Set<HalfEdge> {
+    const out = new Set<HalfEdge>();
+    const seen = new Set<Vertex>();
+    const bound = mesh.loopWalkBound();
+    for (const start of mesh.vertices.values()) {
+        if (seen.has(start) || !start.halfEdge) continue;
+        const piece: HalfEdge[] = [];
+        const stack = [start];
+        seen.add(start);
+        let free = true;
+        while (stack.length > 0) {
+            const v = stack.pop()!;
+            let ring: HalfEdge[];
+            try { ring = collectVertexRing(v, bound, 'imprint/line-contact'); } catch { free = false; continue; }
+            for (const e of ring) {
+                if (!isDetachedWire(e)) { free = false; continue; }
+                piece.push(e);
+                if (!seen.has(e.vertex)) { seen.add(e.vertex); stack.push(e.vertex); }
+            }
+        }
+        if (free) for (const e of piece) if (!out.has(e.twin!)) out.add(e);
+    }
+    return out;
+}
+
+/** The one face of `mesh` the wire `w` lies inside (its interior samples on it), or `null`. */
+function faceUnder(mesh: HalfEdgeMesh, w: HalfEdge, tol: number): Face | null {
+    const samples = sampleHalfEdgeUniform(w, 4, mesh).slice(1, -1);
+    let found: Face | null = null;
+    for (const f of mesh.faces.values()) {
+        const test = shellBoundaryTest(mesh, { faces: [f], tol }, true);
+        if (typeof test === 'string') return null;
+        if (!samples.every((p) => test.on(p))) continue;
+        if (found) return null;
+        found = f;
+    }
+    return found;
+}
+
+/** Take the wires out of `mesh`, and an end either leaves with no edge. */
+function removeWires(mesh: HalfEdgeMesh, wires: Iterable<HalfEdge>): void {
+    for (const h of wires) {
+        const ends = [h.vertex, h.twin!.vertex];
+        mesh.deleteEntities(new Set([h.id, h.twin!.id]));
+        for (const v of ends) if (mesh.vertices.get(v.id) === v && !v.halfEdge) mesh.killVertex(v);
+    }
+}
+
+/**
+ * Take every loose wire out of both cut operands, with its seam pairing,
+ * and return the line contacts they stood for and the partners left. A
+ * message where a loose wire is no seam, or lies inside no one face: the
+ * operand stays as it was, and the caller's validation refuses it.
+ * @internal
+ */
+export function takeLineContacts<P extends { a: HalfEdge; b: HalfEdge }>(
+    a: HalfEdgeMesh, b: HalfEdgeMesh, partners: readonly P[], tol: number,
+): { contacts: LineContact[]; partners: P[] } | string {
+    const loose = { a: floatingWires(a), b: floatingWires(b) };
+    if (loose.a.size === 0 && loose.b.size === 0) return { contacts: [], partners: [...partners] };
+    const isLoose = (s: Set<HalfEdge>, h: HalfEdge) => s.has(h) || (h.twin !== null && s.has(h.twin));
+    const contacts: LineContact[] = [];
+    const kept: P[] = [];
+    const paired = { a: new Set<HalfEdge>(), b: new Set<HalfEdge>() };
+    for (const p of partners) {
+        const la = isLoose(loose.a, p.a), lb = isLoose(loose.b, p.b);
+        if (!la && !lb) { kept.push(p); continue; }
+        const fa = la ? faceUnder(a, p.a, tol) : null;
+        const fb = lb ? faceUnder(b, p.b, tol) : null;
+        if ((la && !fa) || (lb && !fb)) return `A loose seam wire lies inside no one face (${la ? 'A' : 'B'}).`;
+        contacts.push({ a: fa ? { face: fa } : { edge: p.a }, b: fb ? { face: fb } : { edge: p.b } });
+        if (la) paired.a.add(p.a);
+        if (lb) paired.b.add(p.b);
+    }
+    for (const [name, set] of [['A', loose.a], ['B', loose.b]] as const) {
+        const done = name === 'A' ? paired.a : paired.b;
+        for (const h of set) if (!done.has(h) && !done.has(h.twin!)) return `A loose wire of ${name} is no seam.`;
+    }
+    removeWires(a, loose.a);
+    removeWires(b, loose.b);
+    return { contacts, partners: kept };
+}

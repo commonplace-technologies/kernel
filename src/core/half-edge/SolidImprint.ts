@@ -69,8 +69,8 @@
  */
 import { Vector3 } from 'three';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
-import { vertexTubes } from './ParametricTrim';
 import { seamEndsOntoBands } from './SeamEndBands';
+import { lendSeamTubes } from './SeamTubes';
 import { conicSeamEndsOntoVertices } from './ConicSeamEnds';
 import { coplanarBands, cosurfaceBands, railsInPlaneBand } from './CoplanarBand';
 import { imprintSeamsAcrossFaces } from './SeamAcrossFace';
@@ -81,7 +81,6 @@ import { snapCoincidentCylinders } from './CoincidentCylinderSnap';
 import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
 import { preparedContainment } from './FaceContainment';
 import { onSense, type Classify } from './SolidImprintSense';
-import { meshHasTolerance, vertexTolerance } from './ToleranceOps';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
@@ -107,6 +106,7 @@ import { crossingRingBands, cutBandChains, joinBandRings } from './BandRingJoin'
 import { dropPiecesAlongBoundary } from './ImprintAlongBoundary';
 import { curvesInCutOrder } from './ImprintOrder';
 import { removeEdgeCopies, removeStubs } from './ImprintStubs';
+import { takeLineContacts, type LineContact } from './ImprintLineContact';
 import { onWithinTolerance } from './ImprintOnTolerance';
 import { paddedCurveBox } from './FaceBounds';
 import { PieceReach, reachOf } from './ImprintReach';
@@ -195,6 +195,8 @@ export type SolidImprintResult =
         partners: SeamPartner[];
         /** The partner of a half-edge of either side's seam (its edge's partner's half-edge), or `null`. */
         partnerOf: (h: HalfEdge) => HalfEdge | null;
+        /** Lines the solids touch along inside a face of one, from one side (`ImprintLineContact`). */
+        lineContacts: LineContact[];
         tol: number;
         stats: SolidImprintStats;
     }
@@ -416,40 +418,7 @@ export {
 
 // ─── The imprint ─────────────────────────────────────────────────────
 
-/**
- * The tubes each operand's seam vertices borrow from their partners on the
- * other (ADR-041(b), amended 2026-11-13). A cut through an imported
- * tolerant edge ends at a vertex on that edge, where curves solved on the
- * edge's two faces meet only within its tube; the other solid's vertex
- * there is the same vertex once the result is sewn, so it is judged by
- * the same band. No tube grows: each is the edge's own.
- * @internal
- */
-export function lendSeamTubes(
-    a: HalfEdgeMesh, b: HalfEdgeMesh, partners: readonly SeamPartner[],
-): { a: Map<Vertex, number>; b: Map<Vertex, number> } {
-    const tubesA = vertexTubes(a), tubesB = vertexTubes(b);
-    const lentA = new Map<Vertex, number>(), lentB = new Map<Vertex, number>();
-    if (tubesA.size === 0 && tubesB.size === 0 && !meshHasTolerance(a) && !meshHasTolerance(b)) return { a: lentA, b: lentB };
-    // A vertex's tolerance (ADR-126 D8; its own, as `SplitVertexOffPatch`
-    // gives a cut vertex standing off its patch as the edge it split does,
-    // else its widest edge's: an imported part's vertex a fillet's rim
-    // ends on) is lent as the tube whose two widths it is.
-    const tubeOfA = (v: Vertex) => Math.max(tubesA.get(v) ?? 0, 0.5 * vertexTolerance(v)) || undefined;
-    const tubeOfB = (v: Vertex) => Math.max(tubesB.get(v) ?? 0, 0.5 * vertexTolerance(v)) || undefined;
-    const lend = (to: Map<Vertex, number>, v: Vertex, t: number | undefined) => {
-        if (t !== undefined && t > (to.get(v) ?? 0)) to.set(v, t);
-    };
-    for (const p of partners) {
-        const endsA = [originOf(p.a), p.a.vertex], endsB = [originOf(p.b), p.b.vertex];
-        for (const vb of endsB) {
-            const va = endsA[0].position.distanceToSquared(vb.position) <= endsA[1].position.distanceToSquared(vb.position) ? endsA[0] : endsA[1];
-            lend(lentB, vb, tubeOfA(va));
-            lend(lentA, va, tubeOfB(vb));
-        }
-    }
-    return { a: lentA, b: lentB };
-}
+export { lendSeamTubes } from './SeamTubes';
 
 /**
  * Cut two closed solids against each other (see the module doc). The
@@ -729,6 +698,9 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;
         return refuse('unpartnered', `Seam edges with no partner: A ${lonelyA.length} [${lonelyA.slice(0, 4).map(at).join('; ')}], B ${lonelyB.length} [${lonelyB.slice(0, 4).map(at).join('; ')}].`);
     }
+    // 4e. A line one solid touches the inside of the other's face along, left there as a loose wire: a contact.
+    const lines = takeLineContacts(a, b, partners, tol);
+    if (typeof lines !== 'string') partners = lines.partners;
 
     // 5. Both operands still valid closed shells. Without the sign, so
     // rule 10 (the volume's sign, measured on a tessellation for a curved
@@ -754,7 +726,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     for (const p of partners) {
         for (const [x, y] of [[p.a, p.b], [p.a.twin!, p.b], [p.b, p.a], [p.b.twin!, p.a]] as const) across.set(x, y);
     }
-    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, tol, stats };
+    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: typeof lines === 'string' ? [] : lines.contacts, tol, stats };
 }
 
 // ─── Classification (ADR-118 D2 step 2) ──────────────────────────────
@@ -982,7 +954,8 @@ function splitRegionPiece(
  * @internal
  */
 export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: 'imprinted' }>): PieceClassifyResult {
-    const isSeam = (h: HalfEdge) => r.partnerOf(h) !== null || (h.twin !== null && r.partnerOf(h.twin) !== null);
+    const lineEdges = new Set(r.lineContacts.flatMap((c) => [c.a, c.b]).flatMap((s) => ('edge' in s ? [s.edge, s.edge.twin] : [])));
+    const isSeam = (h: HalfEdge) => r.partnerOf(h) !== null || (h.twin !== null && r.partnerOf(h.twin) !== null) || lineEdges.has(h);
     // Each operand stands still while the pieces are classified: its faces
     // are read once, for every point asked of it.
     const held = new Map<HalfEdgeMesh, (p: Vector3) => SolidClassification>();

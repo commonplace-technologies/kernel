@@ -107,6 +107,7 @@ import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
 import { polygonsVolume, volumeOutOfBounds } from './VolumeBounds';
 import { BOOLEAN_VOLUME_BOUND_REL } from '../math/tolerances/halfEdge';
 import { clearRingEntries } from '../half-edge/LinkSplice';
+import { pinchedVertices } from '../half-edge/PinchedVertices';
 
 // What a caller of the curved re-fit needs beside the three entry points
 // (the hooks reach this module through one lazy import).
@@ -804,6 +805,13 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         const policy = exactPolicyRefusal(exact.engine.exactRefusal);
         if (policy) return policy;
         const r = bsp(a, b);
+        // The policy is the result's, whichever engine made it: a fallback
+        // result pinched at a point is refused as the exact engine's is
+        // (`validate:pinched`). A tangency the exact engine reads in one
+        // frame and fails to imprint in another (a cone's rim touching a
+        // box's edge, moved: fuzz hunt fb9ff3ce53) gave the BSP engine's
+        // pinched soup there and the refusal here.
+        if (r.ok && pinchedVertices(r.mesh).length > 0) return exactPolicyRefusal('validate:pinched')!;
         return r.ok ? { ...r, engine: exact.engine } : exactFallbackRefusal(exact.engine.exactRefusal, r);
     });
 }

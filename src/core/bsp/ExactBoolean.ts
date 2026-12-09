@@ -64,6 +64,7 @@ import {
     classifyImprintedPieces, imprintSolids,
     type PieceClassifyRefusal, type SolidImprintRefusal, type SolidImprintStats,
 } from '../half-edge/SolidImprint';
+import type { LineContactSide } from '../half-edge/ImprintLineContact';
 import { hasRails } from '../half-edge/FaceSurface';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
@@ -73,7 +74,8 @@ import { volumeOutOfBounds } from './VolumeBounds';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
-import { computeFaceMoments, computeFaceSurfaceArea } from '../half-edge/FaceArea';
+import { computeFaceMoments } from '../half-edge/FaceArea';
+import { thinnerThanWeld, withoutWeldThinShells } from './WeldThinShells';
 import { M_AREA, M_VEC } from '../half-edge/SurfaceMoments';
 import { meshStoresRadialRing, radialEdgeOpsOrNull } from '../half-edge/RadialRingCore';
 import { writeRingFromThreading } from '../half-edge/VertexRing';
@@ -116,7 +118,10 @@ import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-e
  *   or two seams cross at one point where the solids' surfaces touch
  *   (`seams-cross`: not a verdict, as the imprint may have split one
  *   vertex in two; the BSP engine is still asked, and its failure is
- *   reported as a result touching itself, `ExactBooleanPolicy`);
+ *   reported as a result touching itself, `ExactBooleanPolicy`), or
+ *   the result keeps surface on both sides of a line the solids touch
+ *   along inside a face of one (`line-contact`, `ImprintLineContact`:
+ *   not a verdict either, and reported the same way);
  * - `validate`: the result fails `validateMesh` (`invalid`; `pinched`
  *   when it touches itself at a point, ADR-034 property 4), its Euler–
  *   Poincaré counts are not those of closed shells (`euler`), its volume
@@ -136,7 +141,7 @@ export type ExactBooleanRefusal =
     | {
         stage: 'sew';
         reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'more-than-two-uses' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap'
-            | 'touches-itself' | 'seams-cross';
+            | 'touches-itself' | 'seams-cross' | 'line-contact';
     }
     | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
     | { stage: 'internal'; reason: 'threw' };
@@ -193,6 +198,8 @@ export interface PreparedExactBoolean {
     b: HalfEdgeMesh;
     /** Seam partners by half-edge id: one half of A's edge, one half of B's. */
     partners: ReadonlyArray<{ a: string; b: string }>;
+    /** Lines the solids touch along inside a face of one (`ImprintLineContact`): each side an edge's half or a face, by id. */
+    lineContacts?: ReadonlyArray<{ a: { edge: string } | { face: string }; b: { edge: string } | { face: string } }>;
     /** Each piece's classification against the other operand, by face id. */
     sideA: ReadonlyMap<string, PieceSide>;
     sideB: ReadonlyMap<string, PieceSide>;
@@ -462,6 +469,10 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
             a: imp.a,
             b: imp.b,
             partners: imp.partners.map((p) => ({ a: p.a.id, b: p.b.id })),
+            lineContacts: imp.lineContacts.map((c) => {
+                const id = (x: LineContactSide) => ('edge' in x ? { edge: x.edge.id } : { face: x.face.id });
+                return { a: id(c.a), b: id(c.b) };
+            }),
             sideA: sides(cls.a),
             sideB: sides(cls.b),
             stats: imp.stats,
@@ -572,6 +583,20 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         return refused({ stage: 'select', reason: 'empty-result' }, `The ${op} keeps no piece of either solid.`);
     }
     const kept = (h: HalfEdge | null): boolean => !!h && !!h.face && (keptA.has(h.face) || keptB.has(h.face));
+    // A line the solids touch along inside a face of one, with surface
+    // kept on both sides of it: the result needs an edge there that the
+    // face does not have. Not a verdict (two solids touching along a line
+    // are joined there, ADR-110 ruling 4): the BSP engine is asked.
+    for (const c of p.lineContacts ?? []) {
+        const uses = (mesh: HalfEdgeMesh, x: { edge: string } | { face: string }): number => {
+            if ('face' in x) { const f = mesh.faces.get(x.face); return f && (keptA.has(f) || keptB.has(f)) ? 2 : 0; }
+            const h = mesh.halfEdges.get(x.edge);
+            return h ? [h, h.twin].filter(kept).length : 0;
+        };
+        if (uses(ca, c.a) === 2 && uses(cb, c.b) === 2) {
+            return refused({ stage: 'sew', reason: 'line-contact' }, 'The result keeps surface on both sides of a line the solids only touch along, inside a face of one.');
+        }
+    }
 
     // Seams: the kept halves on each side, B's ends merged into A's.
     // Only a joined seam's ends are merged: a seam no kept piece crosses
@@ -805,7 +830,8 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         const s = sew(p, op);
         timings.sew = now() - t;
         if (s.kind === 'refused') return { ...s, timings: { ...timings, ...s.timings } };
-        const mesh = s.mesh;
+        // A shell thinner than the weld among others is no part of the result (`withoutWeldThinShells`).
+        const mesh = withoutWeldThinShells(s.mesh);
         // B's seam ends now sit on A's vertices: a flat piece of B whose
         // corner moved up to the weld is still flat (a box
         // united with one a millionth off it).
@@ -866,13 +892,6 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
  * Whether `mesh` encloses no more than a sheet the weld tolerance thick
  * over its surface: volume at most half its area times the weld.
  */
-function thinnerThanWeld(mesh: HalfEdgeMesh): boolean {
-    let area = 0;
-    for (const face of mesh.faces.values()) area += computeFaceSurfaceArea(mesh, face);
-    if (!(area > 0)) return false;
-    return Math.abs(computeSignedVolume(mesh)) <= (activeWeldTolerance() * area) / 2;
-}
-
 /**
  * The exact Boolean of two closed solids (ADR-118; see the module doc):
  * the result mesh, or a typed refusal naming the stage that stopped it.

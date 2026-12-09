@@ -11,6 +11,7 @@ import { pointOnArc } from '../math/ArcMath';
 import { pointOnEllipse } from '../math/EllipseMath';
 import { edgeDeviation, type ChordDeviation } from './RenderDeviation';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
+import { projectToRailPair, railPairPoint, type RailPairValue } from '../math/RailPairSurface';
 
 /**
  * Degree-4 symmetric quadrature on a triangle (6 points).
@@ -45,6 +46,7 @@ export function cutCurveAreaSamples(
 ): Vector3[] {
     const c = he.curve;
     if (c.type === 'arc' || c.type === 'ellipse') return conicAreaSamples(mesh, he, c, first, pass);
+    if (c.type === 'line' && he.face?.surface.kind === 'trimmed-rail') return lineAreaSamples(he, he.face.surface.rails, edgeDeviation(first, he), pass);
     const impl = c.type === 'surface-intersection' ? surfaceIntersectionImplOrNull() : null;
     const origin = he.twin?.vertex.position;
     if (c.type !== 'surface-intersection' || !impl || !origin || c.nodes.length < 2) return tessellateHalfEdge(he, deviation, mesh);
@@ -114,6 +116,45 @@ function conicAreaSamples(
     out[chords] = he.vertex.position.clone();
     return out;
 }
+
+/**
+ * A straight edge's samples for one pass. A line on a rail pair's surface
+ * is straight in `(u, v)` only along a ruling or a straight rail; across
+ * the rulings (a cut a Boolean sewed along another solid's straight edge)
+ * its pre-image bows, and a tiling that chorded it once in `(u, v)` lost
+ * or gained the sliver between: the union of a twisted loft with a box
+ * read 8e-5 of its volume short in one operand order and not the other,
+ * where the same seam kept the other solid's surface-intersection curve
+ * (fuzz hunt 4293349a53). The first pass halves the line until each
+ * chord's `(u, v)` midpoint lands within `dev` of the surface point under
+ * the line's midpoint; the second halves each chord again.
+ */
+function lineAreaSamples(he: HalfEdge, rails: RailPairValue, dev: number, pass: 1 | 2): Vector3[] {
+    const p0 = he.twin?.vertex.position;
+    if (!p0) return [he.vertex.position.clone()];
+    const p1 = he.vertex.position;
+    const out: Vector3[] = [p0.clone()];
+    const refine = (a: Vector3, b: Vector3, ua: { u: number; v: number }, ub: { u: number; v: number }, depth: number): void => {
+        const mid = a.clone().add(b).multiplyScalar(0.5);
+        // Across a closed band's seam the two `(u, v)` are a turn apart: no midpoint to read.
+        if (depth < MAX_LINE_DEPTH && Math.abs(ua.u - ub.u) < 0.5) {
+            const um = projectToRailPair(rails, mid, { u: 0.5 * (ua.u + ub.u), v: 0.5 * (ua.v + ub.v) });
+            const chordMid = railPairPoint(rails, 0.5 * (ua.u + ub.u), 0.5 * (ua.v + ub.v));
+            if (chordMid.distanceTo(railPairPoint(rails, um.u, um.v)) > dev) {
+                refine(a, mid, ua, um, depth + 1);
+                refine(mid, b, um, ub, depth + 1);
+                return;
+            }
+        }
+        if (pass === 2) out.push(mid);
+        out.push(b.clone());
+    };
+    refine(p0, p1, projectToRailPair(rails, p0), projectToRailPair(rails, p1), 0);
+    return out;
+}
+
+/** Halvings of a straight edge's first pass at most (`lineAreaSamples`). */
+const MAX_LINE_DEPTH = 8;
 
 type Chord = { k: number; l0: number; l1: number } | null;
 /** Each edge's last first pass, for the second (taken next, on the same curve at the same deviation). */
