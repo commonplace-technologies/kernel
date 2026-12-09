@@ -136,7 +136,8 @@ export function filletCornerStep(
  * (`faceId`). Refusals: `unknown-edge`, `not-a-line`, `same-edge`,
  * `invalid-geometry` (parallel, not meeting, or the radius does not fit),
  * `manifold-edge`, and at a solid's corner the solid-edge fillet's own
- * reasons (`vertex-blend`, `radius-too-large`, …).
+ * reasons (`vertex-blend`, `radius-too-large`, …), after the ADR-125 D7
+ * corner has been tried.
  * @internal
  */
 export function filletCornerVerb(
