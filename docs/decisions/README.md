@@ -24,6 +24,7 @@ of amendments.
 | [ADR-132](132-kernel-first-release.md) | The kernel is its own Apache-2.0 package, with a closed boundary and a public surface of operations, not structure |
 | [ADR-037](037-kernel-in-typescript.md) | The kernel is written in TypeScript, with no native code |
 | [ADR-300](300-verbs-and-the-validator-gate.md) | Every edit is a verb with typed refusals, `canRun` and dry runs; an edit that would leave the model invalid is refused |
+| [ADR-306](306-public-api-stability.md) | Every export declares its tier, and the public surface is frozen in a file |
 | [ADR-301](301-the-mesh-file-format.md) | A model saves as plain JSON of its exact records, with every id kept, versioned by date |
 
 ## Exact, or refused with a reason
@@ -32,7 +33,7 @@ of amendments.
 |---|---|
 | [ADR-108](108-every-pair-intersects-exactly.md) | Every pair of entities intersects exactly, and the refusals that remain are a named list |
 | [ADR-118](118-exact-boolean.md) | The exact Boolean (imprint, classify, select, sew), with a triangle engine behind it as a fallback |
-| [ADR-034](034-non-manifold-policy.md) | Non-manifold input is refused at the boundary, by name, and each refusal is revisited |
+| [ADR-034](034-non-manifold-policy.md) | Non-manifold input is refused at the boundary, by name, and each refusal is revisited; a point touch is kept and never shared between solids |
 | [ADR-026](026-cutting-through-curved-walls.md) | Openings in curved walls are exact; a circle on a wall is a circle in its development, or a geodesic circle |
 | [ADR-106](106-intersection-curves-of-ruled-surfaces.md) | The curve two ruled surfaces share is stored as their intersection, not fitted |
 
@@ -77,6 +78,8 @@ of amendments.
 | Record | Decision |
 |---|---|
 | [ADR-018](018-geometric-fuzzing-discipline.md) | Sequenced invariant fuzzing is the kernel's main quality discipline |
+| [ADR-304](304-determinism.md) | The same edit on the same model gives the same result: no random draws, and ids name but do not order |
+| [ADR-305](305-corpus-regression-record.md) | Public models are run against the kernel's own record, not scored |
 
 See also [`docs/KERNEL_ARCHITECTURE.md`](../KERNEL_ARCHITECTURE.md) for how
 the packages are laid out, and [`docs/limitations/`](../limitations/README.md)
