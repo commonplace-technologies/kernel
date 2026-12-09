@@ -20,6 +20,7 @@
  * @internal
  */
 import { Matrix3, Vector3, type Matrix4 } from 'three';
+import { UNIT_ZERO } from '../math/tolerances/basis';
 
 /**
  * A right circular cylinder (`semiAngle` 0) or cone, in the mesh's frame.
@@ -52,7 +53,7 @@ export interface RecognizedSurfaceJSON {
 }
 
 /** How far a uniform map's three column lengths, and their pairwise dot products, may differ, relative to the scale. */
-const SIMILARITY_REL = 1e-12;
+const SIMILARITY_REL = UNIT_ZERO;
 
 /**
  * The distance from `p` to the surface: to the cylinder, or to the
