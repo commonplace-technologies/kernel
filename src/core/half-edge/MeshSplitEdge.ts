@@ -10,10 +10,10 @@ import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import { LINE_CURVE, isArc } from './EdgeCurve';
-import { ellipseParameterOfPoint, pointOnEllipse, splitEllipseAtParameter } from '../math/EllipseMath';
+import { pointOnEllipse, pointToEllipseAngle, splitEllipseAtParameter } from '../math/EllipseMath';
 import { newHalfEdge } from './KernelJournal';
 import { hasRails } from './FaceSurface';
-import { pointOnArc, pointToArcAngle, angleToParameter, splitArcAtParameter } from '../math/ArcMath';
+import { isAngleInArcSpan, pointOnArc, pointToArcAngle, angleToParameter, splitArcAtParameter } from '../math/ArcMath';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { selfLoopArcForward } from './EdgeTessellation';
 import { curvedEdgeOpsOrNull, isFreeformCurve, isSplittableFreeformCurve, splitCurveAt } from './CurvedEdgeGeometry';
@@ -42,6 +42,13 @@ const isTrimWall = (f: Face): boolean =>
 export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3): Vertex {
     // Validation
     if (!edge.twin) throw new Error("Edge must have a twin to split (manifold or bi-directional wire)");
+    // An arc or an ellipse is cut at the parameter of the point's angle,
+    // and the new vertex goes at the curve's point there, as a freeform
+    // curve's does (`freeformSplit.point`): both pieces then end at it. A
+    // vertex left at a point beside the curve (fuzz hunt bucket
+    // 1f6a46c440) left both pieces ending away from it. A point past the
+    // curve's ends is refused here, with the mesh untouched.
+    const conicSplit = conicSplitAt(edge.curve, position);
     // A curve that is neither a line nor an arc is split as the curve
     // it is: de Casteljau for a Bezier of any kind, the `(u, v)` curve
     // for a surface trim, the chart sliced at a node solved onto both
@@ -131,7 +138,7 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
     // surface: the trim is cut where the new vertex goes, both pieces
     // keeping its tolerance (ADR-041, 2026-10-20). Read now, while the
     // trim's ends are still mesh edge's vertices.
-    const at = freeformSplit?.point ?? position;
+    const at = freeformSplit?.point ?? conicSplit?.point ?? position;
     const trimCut = (h: HalfEdge) => (h.paramTrim && curvedEdgeOpsOrNull()?.splitParamTrim(h, at)) || null;
     const edgeTrims = trimCut(edge), twinTrims = trimCut(twin);
 
@@ -256,10 +263,7 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
     // out by checking which endpoint matches pointOnArc(arc, 0).
     if (isArc(originalCurve)) {
         const arc = originalCurve;
-        const angleM = pointToArcAngle(arc, position);
-        const tMRaw = angleToParameter(angleM, arc.startAngle, arc.sweepAngle);
-        const tM = Math.max(CURVE_END_PARAM_INSET, Math.min(1 - CURVE_END_PARAM_INSET, tMRaw));
-        const [subFirst, subSecond] = splitArcAtParameter(arc, tM);
+        const [subFirst, subSecond] = splitArcAtParameter(arc, conicSplit!.t);
         // subFirst spans arc parameter [0, tM]
         // subSecond spans arc parameter [tM, 1]
 
@@ -290,9 +294,7 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
         // exact for a point on the curve). The same convention as
         // the arc above for which half runs A..M.
         const e = originalCurve;
-        const inset = TOLERANCES.curveSplitParamInset;
-        const tM = Math.max(inset, Math.min(1 - inset, ellipseParameterOfPoint(e, position)));
-        const [subFirst, subSecond] = splitEllipseAtParameter(e, tM);
+        const [subFirst, subSecond] = splitEllipseAtParameter(e, conicSplit!.t);
         const P0 = pointOnEllipse(e, 0);
         const firstAtA = selfLoopForward !== null
             ? selfLoopForward
@@ -402,4 +404,32 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
 
     mesh.debugValidateAfterEdgeConstruction('splitEdge');
     return M;
+}
+
+/**
+ * Where `splitEdge` cuts an arc or an ellipse for a requested `position`:
+ * the parameter of the point's angle, kept clear of the ends, and the
+ * curve's point there, where the new vertex goes. A point whose angle is
+ * past the curve's ends names no point of it: that is refused (a caller
+ * cutting the wrong piece of a curve it split before), rather than put
+ * at a point the caller did not ask for. `null` for any other curve.
+ */
+function conicSplitAt(curve: EdgeCurve, position: Vector3): { t: number; point: Vector3 } | null {
+    let angle: number;
+    let inset: number;
+    let pointAt: (t: number) => Vector3;
+    if (isArc(curve)) {
+        angle = pointToArcAngle(curve, position);
+        inset = CURVE_END_PARAM_INSET;
+        pointAt = (t) => pointOnArc(curve, t);
+    } else if (curve.type === 'ellipse') {
+        angle = pointToEllipseAngle(curve, position);
+        inset = TOLERANCES.curveSplitParamInset;
+        pointAt = (t) => pointOnEllipse(curve, t);
+    } else return null;
+    if (!isAngleInArcSpan(angle, curve.startAngle, curve.sweepAngle)) {
+        throw new Error(`splitEdge: the point is past the ends of the '${curve.type}' edge.`);
+    }
+    const t = Math.max(inset, Math.min(1 - inset, angleToParameter(angle, curve.startAngle, curve.sweepAngle)));
+    return { t, point: pointAt(t) };
 }

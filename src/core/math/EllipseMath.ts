@@ -27,6 +27,7 @@ import { angleToParameter, isAngleInArcSpan } from './ArcMath';
 import { FLOAT64_EPSILON } from './tolerances/basis';
 import { ELLIPSE_LENGTH_REL } from './tolerances/math';
 import { boundedSegments } from './curveBudget';
+import { hypot2, hypot3 } from './hypot';
 
 const TWO_PI = 2 * Math.PI;
 
@@ -165,7 +166,7 @@ export function ellipseFoci(e: Pick<EllipseCurve, 'center' | 'axisU' | 'axisV'>)
 export function ellipseMajorRadius(e: Pick<EllipseCurve, 'axisU' | 'axisV'>): number {
     // σ_max² = (|U|² + |V|² + √((|U|² − |V|²)² + 4(U·V)²)) / 2
     const uu = e.axisU.lengthSq(), vv = e.axisV.lengthSq(), uv = e.axisU.dot(e.axisV);
-    return Math.sqrt((uu + vv + Math.hypot(uu - vv, 2 * uv)) / 2);
+    return Math.sqrt((uu + vv + hypot2(uu - vv, 2 * uv)) / 2);
 }
 
 // ─── Conversions and the round test (ADR-107 D5) ─────────────────
@@ -437,7 +438,7 @@ export function intersectLineEllipse(
     };
     /** World distance from the plane point at coordinates `(x, y)` to the curve on its ray. */
     const missAt = (x: number, y: number) => {
-        const r = Math.hypot(x, y);
+        const r = hypot2(x, y);
         if (!(r > 0)) return Infinity;
         const k = 1 - 1 / r;
         return new Vector3().addScaledVector(e.axisU, x * k).addScaledVector(e.axisV, y * k).length();
@@ -489,7 +490,7 @@ export function intersectPlaneEllipse(
     tolerance: number,
 ): number[] | 'in-plane' {
     const A = n.dot(e.axisU), B = n.dot(e.axisV), K = n.dot(e.center) - d;
-    const R = Math.hypot(A, B);
+    const R = hypot2(A, B);
     if (R <= tolerance && Math.abs(K) <= tolerance) return 'in-plane';
     if (!(R > 0) || Math.abs(K) > R) {
         // No crossing; a touch within tolerance is one contact.
@@ -521,7 +522,7 @@ export function intersectPlaneEllipse(
 export function ellipseTangentPointsFrom(e: EllipseCurve, p: Vector3): number[] {
     const c = ellipseCoordinates(e, p);
     if (!c) return [];
-    const r = Math.hypot(c.x, c.y);
+    const r = hypot2(c.x, c.y);
     if (!(r > 1)) return [];
     const base = Math.atan2(c.y, c.x);
     const half = Math.acos(1 / r);
@@ -601,7 +602,7 @@ function speedAt(e: EllipseCurve, th: number): number {
     const ux = -s * e.axisU.x + c * e.axisV.x;
     const uy = -s * e.axisU.y + c * e.axisV.y;
     const uz = -s * e.axisU.z + c * e.axisV.z;
-    return Math.hypot(ux, uy, uz);
+    return hypot3(ux, uy, uz);
 }
 
 function gl5(e: EllipseCurve, a: number, b: number): number {

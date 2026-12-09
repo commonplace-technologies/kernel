@@ -15,6 +15,7 @@
 import type { Vector3 } from './linear';
 import { piecePoint, type Region } from './FaceTrimRegion';
 import type { RootGrid } from './SampledRoots';
+import { hypot3 } from './hypot';
 
 /** Grid steps per loop piece {@link keptLoopPlaneCrossings} keeps: every resolution the roots sample (16 … 256) reads it. */
 const LOOP_GRID = 256;
@@ -53,7 +54,7 @@ export function keptLoopPlaneCrossings(
                 for (let i = 0; i <= LOOP_GRID; i++) {
                     const q = p(i / LOOP_GRID);
                     xyz[3 * i] = q.x; xyz[3 * i + 1] = q.y; xyz[3 * i + 2] = q.z;
-                    if (i > 0) chord = Math.max(chord, Math.hypot(q.x - xyz[3 * i - 3], q.y - xyz[3 * i - 2], q.z - xyz[3 * i - 1]));
+                    if (i > 0) chord = Math.max(chord, hypot3(q.x - xyz[3 * i - 3], q.y - xyz[3 * i - 2], q.z - xyz[3 * i - 1]));
                 }
                 pieces.push({ at: p, xyz, chord });
             }

@@ -52,6 +52,7 @@ import { planarityBand, degenerateAreaFloorSq, RESIDUAL_REL } from '../math/Scal
 import { PATH_NORMAL_AREA_CALIBRATION } from './FaceDetection';
 import { ARC_RAYCAST_DEVIATION_FLOOR, ARC_RAYCAST_DEVIATION_REL } from '../math/tolerances/halfEdge';
 import { deviationOf } from './RenderDeviation';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Chord-deviation budget for densifying a curved boundary edge for a pick.
@@ -87,7 +88,7 @@ function pickDeviation(he: HalfEdge): number {
             if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
             if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
         }
-        const halfDiag = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) / 2;
+        const halfDiag = hypot3(maxX - minX, maxY - minY, maxZ - minZ) / 2;
         if (halfDiag > 0) return arcRaycastDeviation(halfDiag);
     }
     return deviationOf(he);

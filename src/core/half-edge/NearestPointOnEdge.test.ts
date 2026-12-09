@@ -1,8 +1,10 @@
 /**
  * `HalfEdgeMesh.nearestPointOnEdge` — a point found NEAR an edge is split
  * ON it (found by the tool fuzzer, `offset-disc-and-chord-arc-gap`): `splitEdge`
- * cuts an arc at the point's angle and puts the new vertex at the point
+ * cut an arc at the point's angle and put the new vertex at the point
  * given, so a point off the arc left the sub-arcs' ends off their vertex.
+ * Since fuzz hunt bucket 1f6a46c440 `splitEdge` itself puts the vertex on
+ * the arc at that angle, as it does on a freeform curve.
  */
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -36,11 +38,12 @@ describe('nearestPointOnEdge (found by the tool fuzzer)', () => {
         expect(validateMesh(mesh)).toEqual([]);
     });
 
-    it('splitting at the unprojected point is what broke: the arc misses its vertex', () => {
+    it('splitting at the unprojected point puts the vertex on the arc at its angle', () => {
         const { mesh } = quarterArc();
         const p = new Vector3(Math.SQRT1_2, Math.SQRT1_2, 0).multiplyScalar(3 + 7e-3);
-        mesh.splitEdge(mesh.findEdgeAtPoint(p)!, p);
-        expect(validateMesh(mesh).join('\n')).toMatch(/arc does not end at its vertices/);
+        const v = mesh.splitEdge(mesh.findEdgeAtPoint(p)!, p);
+        expect(v.position.distanceTo(new Vector3(Math.SQRT1_2, Math.SQRT1_2, 0).multiplyScalar(3))).toBeLessThan(1e-12);
+        expect(validateMesh(mesh)).toEqual([]);
     });
 
     it('projects onto a line segment, clamped to its ends', () => {

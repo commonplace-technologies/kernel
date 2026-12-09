@@ -45,6 +45,7 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { overlapsItself, surfaceCrossesItself } from '../half-edge/SurfaceSelfCrossing';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';
+import { hypot3 } from '../math/hypot';
 
 /**
  * One run of the BSP engine: the caller's Boolean (`asked`), or a union of an operand's shells.
@@ -202,7 +203,7 @@ const SUB_TOLERANCE_REACH = 4;
  */
 export function subToleranceEdgeOn(mesh: HalfEdgeMesh, other: HalfEdgeMesh): boolean {
     const { min, max } = meshBox(mesh);
-    const tol = contextLinearTolerance(Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]), 0);
+    const tol = contextLinearTolerance(hypot3(max[0] - min[0], max[1] - min[1], max[2] - min[2]), 0);
     const mids: Vector3[] = [];
     for (const h of mesh.halfEdges.values()) {
         const from = h.twin?.vertex;

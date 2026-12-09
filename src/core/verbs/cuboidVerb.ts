@@ -31,7 +31,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { CUBOID_CODES } from './verbCodes';
 import { VERB_MIN_EXTENT_LINEAR, VERB_OPERAND_REL, ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
-import { toleranceContext } from '../ToleranceContext';
+import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -212,11 +212,30 @@ export function commitSolidVolumeStep(
 export function cuboid(ctx: MeshVerbContext, params: CuboidParams, run?: VerbRunOptions): VerbOutcome<undefined, typeof CUBOID_CODES> {
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
+    const extent = volumeOperandExtent(params);
     return runVerb(ctx, {
         name: 'Cuboid',
         codes: CUBOID_CODES,
         mesh,
-        check: () => ({ base: resolveVolumeOperands(params.base, params.height), target: mesh ?? activeMesh(ctx) }),
-        body: (_notify, { base, target }) => ({ committed: commitSolidVolumeStep(target, ctx.commandManager, base, params.height) }),
+        check: () => toleranceContext.withOperand(extent, () => ({ base: resolveVolumeOperands(params.base, params.height), target: mesh ?? activeMesh(ctx) })),
+        body: (_notify, { base, target }) => toleranceContext.withOperand(extent, () => ({ committed: commitSolidVolumeStep(target, ctx.commandManager, base, params.height) })),
     }, run);
+}
+
+/**
+ * The diagonal of the box a volume fills, its operand for the weld
+ * (ADR-083 D2, local tolerance): a 0.1 mm block on a site plan is
+ * checked and built at a millionth of its own size, not of the site's.
+ * Zero when a parameter is not a number (the checks then refuse it).
+ */
+function volumeOperandExtent(params: CuboidParams): number {
+    const b = params.base;
+    let across = 0;
+    if (b.shape === 'rectangle') {
+        across = operandExtentOf(b.corners.map(v));
+    } else {
+        across = 2 * v(b.rim).distanceTo(v(b.center));
+    }
+    const e = Math.hypot(across, params.height);
+    return Number.isFinite(e) ? e : 0;
 }

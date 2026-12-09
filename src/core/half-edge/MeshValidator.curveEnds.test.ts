@@ -151,11 +151,14 @@ describe.each(FRAMES)('rule 31 — a curve ends at its own vertices — $name', 
         expect(rule31(mesh)).toEqual([]);
     });
 
-    it('a piece split the old way (the second point cut on the piece the first split left) is reported', () => {
+    it('a piece split the old way (the second point cut on the piece the first split left) is refused', () => {
         // Both ends of a short chord named ONE edge; the first
         // split left that half-edge holding the piece from its origin to
-        // the new vertex, and the second point was cut on it anyway, so
-        // `splitEdge` clamped the cut to that piece's span.
+        // the new vertex, and the second point was cut on it anyway. The
+        // cut was clamped to that piece's span with the vertex left at the
+        // point, which rule 31 reported; since fuzz hunt bucket 1f6a46c440
+        // `splitEdge` puts its vertex on the curve, so a point past the
+        // piece's end is refused, with the mesh untouched.
         const { mesh, he } = openArc(f);
         const arc = he.curve as ArcCurve;
         const [p, q] = [0.3, 0.33].map((t) => pointOnArc(arc, t));
@@ -163,8 +166,9 @@ describe.each(FRAMES)('rule 31 — a curve ends at its own vertices — $name', 
         // `he` now holds the piece from its origin to v1, and q is past v1.
         expect(he.vertex).toBe(v1);
         expect(validateMesh(mesh)).toEqual([]);
-        mesh.splitEdge(he, q);
-        expect(rule31(mesh).length).toBeGreaterThan(0);
+        const before = JSON.stringify(mesh.toJSON());
+        expect(() => mesh.splitEdge(he, q)).toThrow(/past the ends/);
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
     });
 });
 

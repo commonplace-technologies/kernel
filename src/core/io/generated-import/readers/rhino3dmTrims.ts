@@ -18,8 +18,9 @@ import {
 import type { ImportNurbsSurface, ImportShellTrim, Vec3 } from '../ImportIR';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { SHELL_CURVE_SEEDS } from '../../../math/tolerances/io';
+import { hypot3 } from '../../../math/hypot';
 
-const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const dist = (a: readonly number[], b: readonly number[]) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
  * A trim's curve: Bézier pieces in the NURBS form's `(u, v)` (`z = 0`), in the trim's direction.

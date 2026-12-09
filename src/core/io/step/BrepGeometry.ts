@@ -39,6 +39,7 @@ import {
 } from './StepNurbs';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IO_LENGTH_FLOOR, NURBS_DIFFERENCE_STEP } from '../../math/tolerances/io';
+import { hypot3 } from '../../math/hypot';
 
 /**
  * A tensor-product NURBS surface: `rows[i][j]`, `i` along u, `j` along v,
@@ -772,9 +773,9 @@ export function newell(pts: readonly Vector3[]): Vector3 {
 function maxScale(m: Matrix4): number {
     const e = m.elements;
     return Math.max(
-        Math.hypot(e[0], e[1], e[2]),
-        Math.hypot(e[4], e[5], e[6]),
-        Math.hypot(e[8], e[9], e[10]),
+        hypot3(e[0], e[1], e[2]),
+        hypot3(e[4], e[5], e[6]),
+        hypot3(e[8], e[9], e[10]),
     ) || 1;
 }
 

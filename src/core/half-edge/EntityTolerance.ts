@@ -30,6 +30,7 @@ import { kernelPart } from '../kernelPart';
 import type { Matrix4 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCE_CAP_REL } from '../math/tolerances/halfEdge';
+import { hypot3 } from '../math/hypot';
 
 /**
  * A stored tolerance worth keeping: a finite number above zero.
@@ -87,7 +88,7 @@ function toleranceCap(mesh: HalfEdgeMesh): number {
         if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
         if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z;
     }
-    return x0 <= x1 ? TOLERANCE_CAP_REL * Math.hypot(x1 - x0, y1 - y0, z1 - z0) : 0;
+    return x0 <= x1 ? TOLERANCE_CAP_REL * hypot3(x1 - x0, y1 - y0, z1 - z0) : 0;
 }
 
 /**

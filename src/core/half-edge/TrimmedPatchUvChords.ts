@@ -19,6 +19,7 @@ import { Vector3 } from '../math/linear';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
 import { atPole, gridPoles } from './TrimmedPatchProjection';
 import { projectFromSeed } from '../math/SurfaceProjectionRefine';
+import { hypot2 } from '../math/hypot';
 
 /**
  * Points along an edge at which {@link uvChordsFor} reads its pre-image's bend.
@@ -44,10 +45,10 @@ export function uvChordsFor(uv: readonly (UvPoint | null)[]): number {
     let bend = 0, length = 0;
     for (let i = 1; i < uv.length; i++) {
         const a = uv[i - 1], b = uv[i];
-        if (a && b && near(a, b)) length += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (a && b && near(a, b)) length += hypot2(b[0] - a[0], b[1] - a[1]);
         const c = uv[i + 1];
         if (!a || !b || !c || !near(a, b) || !near(b, c)) continue;
-        bend = Math.max(bend, Math.hypot(a[0] - 2 * b[0] + c[0], a[1] - 2 * b[1] + c[1]) / (h * h));
+        bend = Math.max(bend, hypot2(a[0] - 2 * b[0] + c[0], a[1] - 2 * b[1] + c[1]) / (h * h));
     }
     if (!(length > 0) || !(bend > 0)) return 1;
     const n = Math.ceil(Math.sqrt(bend / (8 * TOLERANCES.gridAreaDeviationRel * length)));

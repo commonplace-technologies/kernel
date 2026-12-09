@@ -65,6 +65,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { collectVertexRing, writeRingAroundFaces } from './VertexRing';
 import { newFace } from './KernelJournal';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import { hypot2 } from '../math/hypot';
 
 /**
  * Why a solid-edge fillet was refused. Each is a row of the plan's §8.
@@ -700,7 +701,7 @@ function pointSegmentDistance(p: P2, a: P2, b: P2): number {
     const dy = b[1] - a[1];
     const l2 = dx * dx + dy * dy;
     const t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
-    return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+    return hypot2(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
 
 /** Whether two closed segments come within `tol` of each other. */

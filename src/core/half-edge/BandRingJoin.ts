@@ -41,6 +41,7 @@ import { projectToRailPair, type RailPairValue } from '../math/RailPairEval';
 import { pointOnArc } from '../math/ArcMath';
 import type { ArcCurve } from './EdgeCurve';
 import { intersectCurves, type CurveRef } from '../math/CurveIntersection';
+import { hypot2 } from '../math/hypot';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -54,7 +55,7 @@ function offCircle(arc: ArcCurve, p: Vector3): number {
     const d = new Vector3().subVectors(p, arc.center);
     const h = d.dot(arc.normal);
     const radial = Math.sqrt(Math.max(0, d.lengthSq() - h * h));
-    return Math.hypot(h, radial - arc.radius);
+    return hypot2(h, radial - arc.radius);
 }
 
 /** One piece of a chain: its index, and whether the chain walks it end to start. */

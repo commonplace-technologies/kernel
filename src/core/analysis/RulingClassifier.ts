@@ -20,6 +20,7 @@ import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { sampleHalfEdgeUniform, sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { RULING_CLASSIFY_TOL } from '../math/tolerances/other';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Tolerance for the DIMENSIONLESS ruling classification comparisons (the
@@ -98,7 +99,7 @@ export function classifyRuling(face: Face, sampleCount: number = 5): RulingKind 
         const dxi = bSamples[i].x - aSamples[i].x;
         const dyi = bSamples[i].y - aSamples[i].y;
         const dzi = bSamples[i].z - aSamples[i].z;
-        const err = Math.hypot(dxi - dx0, dyi - dy0, dzi - dz0);
+        const err = hypot3(dxi - dx0, dyi - dy0, dzi - dz0);
         if (err > lengthTol) {
             isParallel = false;
             break;

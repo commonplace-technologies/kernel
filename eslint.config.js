@@ -8,6 +8,15 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 
 import kernelBoundary from './eslint-rules/kernel-boundary.json' with { type: 'json' }
 
+// Math.hypot of two or three numbers allocates on every call in V8, and its
+// rounding is left to the engine: the kernel calls hypot2 / hypot3
+// (src/core/math/hypot.ts), V8's value to the bit, in every engine.
+const hypotCall = (n) => ({
+  selector: `CallExpression[callee.object.name="Math"][callee.property.name="hypot"][arguments.length=${n}]`,
+  message: `Use hypot${n} from src/core/math/hypot.ts: Math.hypot allocates on every call, and its rounding is the engine's.`,
+})
+const HYPOT = [hypotCall(2), hypotCall(3)]
+
 export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/testbed/generated', 'vendor']), {
   files: ['**/*.{ts,tsx}'],
   extends: [
@@ -42,6 +51,12 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
     }],
   },
 }, {
+  files: ['src/core/**/*.ts'],
+  ignores: ['**/*.test.ts', '**/*.testutil.ts', '**/*.bench.ts', '**/tests/**'],
+  rules: {
+    'no-restricted-syntax': ['error', ...HYPOT],
+  },
+}, {
   files: [
     'src/core/arrangement/ArrangementFaceSync.ts',
     'src/core/arrangement/ArrangementErase.ts',
@@ -56,6 +71,6 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
     'no-restricted-syntax': ['error', {
       selector: 'Program > VariableDeclaration[kind="let"], Program > ExportNamedDeclaration > VariableDeclaration[kind="let"]',
       message: 'No module-scope state in the draw router; pass it in a DrawSession.',
-    }],
+    }, ...HYPOT],
   },
 }])

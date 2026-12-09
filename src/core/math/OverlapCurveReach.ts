@@ -5,6 +5,7 @@
  * @internal
  */
 import type { Vector3 } from './linear';
+import { hypot3 } from './hypot';
 
 /** Samples of the curve read against the box. */
 const REACH_SAMPLES = 64;
@@ -24,7 +25,7 @@ export function keepsClearOf(P: (s: number) => Vector3, box: { lo: readonly numb
         const dx = Math.max(box.lo[0] - p.x, 0, p.x - box.hi[0]);
         const dy = Math.max(box.lo[1] - p.y, 0, p.y - box.hi[1]);
         const dz = Math.max(box.lo[2] - p.z, 0, p.z - box.hi[2]);
-        return Math.hypot(dx, dy, dz);
+        return hypot3(dx, dy, dz);
     };
     let prev = P(0), prevOff = off(prev);
     for (let i = 1; i <= REACH_SAMPLES; i++) {

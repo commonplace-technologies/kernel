@@ -28,6 +28,7 @@ import { ellipseFromArc, isEllipseCollapsed } from './EllipseMath';
 import { TOLERANCES } from './KernelTolerances';
 import { railPairScale, type RailCurveValue, type RailPairValue } from './RailPairSurface';
 import { TINY } from './tolerances/basis';
+import { hypot2 } from './hypot';
 
 /**
  * A full ellipse: `P(θ) = center + cos θ·axisU + sin θ·axisV`, the
@@ -214,7 +215,7 @@ export function projectiveSectionEllipse(
     if (!(det > 0)) return null;
     const xc = -(sq * bx - rr * by) / det, yc = -(p * by - rr * bx) / det;
     const kk = cc + bx * xc + by * yc;
-    const mean = (p + sq) / 2, dev = Math.hypot((p - sq) / 2, rr);
+    const mean = (p + sq) / 2, dev = hypot2((p - sq) / 2, rr);
     const l1 = mean + dev, l2 = mean - dev;
     if (!(l1 * kk < 0) || !(l2 * kk < 0)) return null;
     let q1: [number, number];

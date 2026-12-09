@@ -45,6 +45,7 @@ import type { RailCurveValue } from '../math/RailPairEval';
 import { densifiedLoop } from './FaceRegionLoop';
 import { newellNormal } from './ShortCurvedLoop';
 import { closedBandPastReach } from './ClosedBandPastReach';
+import { hypot2 } from '../math/hypot';
 
 /**
  * Why an exact carve was not made: `emptied` when the cutter holds the
@@ -851,7 +852,7 @@ export function carveCurvedFaceExactly(
     // its seam), along its axis as far as moves the cone `sweep` along its normals, as its slide does.
     const cone = faceFrame(host, face);
     const seamed = cone?.kind === 'cone' && cone.slope !== 0
-        ? seamedSweep(host, face, cone.axis.clone().multiplyScalar(Math.sign(cone.axis.dot(nn)) * sweep * Math.hypot(1, cone.slope) / Math.abs(cone.slope)))
+        ? seamedSweep(host, face, cone.axis.clone().multiplyScalar(Math.sign(cone.axis.dot(nn)) * sweep * hypot2(1, cone.slope) / Math.abs(cone.slope)))
         : null;
     const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
     if (!prism) {

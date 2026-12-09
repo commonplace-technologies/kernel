@@ -49,6 +49,9 @@ It is two packages, and a server that lets an AI agent use them:
   testbed.
 - [`docs/KERNEL_ARCHITECTURE.md`](docs/KERNEL_ARCHITECTURE.md): how the
   packages are laid out and how an edit moves through them.
+- [`docs/decisions/`](docs/decisions/README.md): the decision records
+  behind the design, such as why faces are paper surfaces, why Booleans
+  are exact or refused, and why there are no general blends.
 - [`docs/limitations/`](docs/limitations/README.md): what is known not to
   work, each entry with the regression test that pins it.
 - [`test-models/corpus/`](test-models/corpus/README.md): the public CAD

@@ -41,6 +41,7 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbO
 import { FOLD_UP_NET_CODES, LAY_OUT_NET_CODES } from './verbCodes';
 import { reverseFreeSheet } from '../half-edge/MeshReverse';
 import { sheetMaterialFrom, type PlainSheetMaterial } from '../folding/SheetPlate';
+import { hypot2 } from '../math/hypot';
 
 function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
     try { return activeMesh(ctx); } catch { return undefined; }
@@ -147,7 +148,7 @@ function pageNet(island: PatternIsland): { points: Point2[]; edges: PageEdge[]; 
     const eps = Math.max(size, TOLERANCES.zeroVectorLength) * RESIDUAL_REL * 16;
     const points: Point2[] = [];
     const at = (p: Point2): number => {
-        for (let i = 0; i < points.length; i++) if (Math.hypot(points[i][0] - p[0], points[i][1] - p[1]) <= eps) return i;
+        for (let i = 0; i < points.length; i++) if (hypot2(points[i][0] - p[0], points[i][1] - p[1]) <= eps) return i;
         points.push(p);
         return points.length - 1;
     };

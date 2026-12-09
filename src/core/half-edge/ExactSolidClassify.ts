@@ -116,6 +116,7 @@ import { FLOAT64_EPSILON, TINY } from '../math/tolerances/basis';
 import {
     onPolygon, raySegment, segmentCrossesPolygon, straightPolygon, type StraightPolygon,
 } from './ExactPolygonCrossing';
+import { hypot2 } from '../math/hypot';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -703,8 +704,8 @@ function boundaryOf(region: Region, bezChords = BEZ_CHORDS): BoundaryDistance | 
             // every candidate's clearance below zero.
             const chord = (s0: number, s1: number, a: P2, b: P2, depth: number): void => {
                 const m = piecePoint(p, 0.5 * (s0 + s1));
-                const dev = Math.hypot(m[0] - 0.5 * (a[0] + b[0]), m[1] - 0.5 * (a[1] + b[1]));
-                if (!(dev <= 0.25 * Math.hypot(b[0] - a[0], b[1] - a[1]))) {
+                const dev = hypot2(m[0] - 0.5 * (a[0] + b[0]), m[1] - 0.5 * (a[1] + b[1]));
+                if (!(dev <= 0.25 * hypot2(b[0] - a[0], b[1] - a[1]))) {
                     if (depth < JUMP_DEPTH) {
                         chord(s0, 0.5 * (s0 + s1), a, m, depth + 1);
                         chord(0.5 * (s0 + s1), s1, m, b, depth + 1);
@@ -729,7 +730,7 @@ function boundaryOf(region: Region, bezChords = BEZ_CHORDS): BoundaryDistance | 
 /** Distance in the domain from `(x, y)` to an arc piece. */
 function arcDistance(p: Extract<Piece2, { kind: 'arc' }>, x: number, y: number): number {
     const dx = x - p.c[0], dy = y - p.c[1];
-    const rho = Math.hypot(dx, dy);
+    const rho = hypot2(dx, dy);
     const sweep = Math.abs(p.sweep);
     if (sweep >= 2 * Math.PI) return Math.abs(rho - p.r);
     if (rho > 0) {
@@ -737,7 +738,7 @@ function arcDistance(p: Extract<Piece2, { kind: 'arc' }>, x: number, y: number):
         rel -= 2 * Math.PI * Math.floor(rel / (2 * Math.PI));
         if (rel <= sweep) return Math.abs(rho - p.r);
     }
-    return Math.min(Math.hypot(x - p.a[0], y - p.a[1]), Math.hypot(x - p.b[0], y - p.b[1]));
+    return Math.min(hypot2(x - p.a[0], y - p.a[1]), hypot2(x - p.b[0], y - p.b[1]));
 }
 
 /**
@@ -775,7 +776,7 @@ function boundaryClearance(
             const px = (x - segs[i]) * sx, py = (y - segs[i + 1]) * sy;
             const uu = ux * ux + uy * uy;
             const t = uu > 0 ? Math.min(1, Math.max(0, (px * ux + py * uy) / uu)) : 0;
-            const dist = Math.hypot(px - t * ux, py - t * uy) - (sag ? segs[i + 4] * sMax : 0);
+            const dist = hypot2(px - t * ux, py - t * uy) - (sag ? segs[i + 4] * sMax : 0);
             if (dist < best) {
                 best = dist;
                 if (best <= floor) return best;
@@ -834,8 +835,8 @@ function searchRegion(region: Region, chords: number): { region: Region; sag: nu
             // own reading crosses the same way, so it adds no sag.
             const chord = (s0: number, s1: number, a: P2, b: P2, depth: number): void => {
                 const m = p.at(0.5 * (s0 + s1));
-                const dev = Math.hypot(m[0] - 0.5 * (a[0] + b[0]), m[1] - 0.5 * (a[1] + b[1]));
-                if (dev > 0.25 * Math.hypot(b[0] - a[0], b[1] - a[1])) {
+                const dev = hypot2(m[0] - 0.5 * (a[0] + b[0]), m[1] - 0.5 * (a[1] + b[1]));
+                if (dev > 0.25 * hypot2(b[0] - a[0], b[1] - a[1])) {
                     if (depth < JUMP_DEPTH) {
                         chord(s0, 0.5 * (s0 + s1), a, m, depth + 1);
                         chord(0.5 * (s0 + s1), s1, m, b, depth + 1);

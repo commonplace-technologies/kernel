@@ -1,0 +1,83 @@
+# Decision records
+
+Why the kernel is the way it is. Each record states a decision, what led
+to it, and what it costs. They are public versions of the project's design
+records, edited to stand on their own, and they keep the original numbers,
+because comments in the code cite them that way (`ADR-108 D4`, `ADR-110
+D8`). Where the code cites a numbered part of a record (D1, D2, …), the
+public version keeps that number. A number cited in the code but not listed
+here is a record that is not published.
+
+Records numbered from 300 were first written in this repository.
+
+Statuses are given as they stand now, with the date each decision was
+taken. Later changes are folded into the text rather than kept as a trail
+of amendments.
+
+## What the kernel is
+
+| Record | Decision |
+|---|---|
+| [ADR-002](002-every-face-has-an-exact-surface.md) | Every face has an exact surface, and the surfaces are paper: flat, ruled and developable, with a small, deliberate vocabulary |
+| [ADR-134](134-recognize-dont-add-face-kinds.md) | Imported cylinders and cones are recognized on the existing kinds, not added as new ones |
+| [ADR-125](125-edge-treatment-not-general-blends.md) | No general blends; a round is built only where it is exact, and is otherwise the fabricator's |
+| [ADR-132](132-kernel-first-release.md) | The kernel is its own Apache-2.0 package, with a closed boundary and a public surface of operations, not structure |
+| [ADR-037](037-kernel-in-typescript.md) | The kernel is written in TypeScript, with no native code |
+| [ADR-300](300-verbs-and-the-validator-gate.md) | Every edit is a verb with typed refusals, `canRun` and dry runs; an edit that would leave the model invalid is refused |
+| [ADR-301](301-the-mesh-file-format.md) | A model saves as plain JSON of its exact records, with every id kept, versioned by date |
+
+## Exact, or refused with a reason
+
+| Record | Decision |
+|---|---|
+| [ADR-108](108-every-pair-intersects-exactly.md) | Every pair of entities intersects exactly, and the refusals that remain are a named list |
+| [ADR-118](118-exact-boolean.md) | The exact Boolean (imprint, classify, select, sew), with a triangle engine behind it as a fallback |
+| [ADR-034](034-non-manifold-policy.md) | Non-manifold input is refused at the boundary, by name, and each refusal is revisited |
+| [ADR-026](026-cutting-through-curved-walls.md) | Openings in curved walls are exact; a circle on a wall is a circle in its development, or a geodesic circle |
+| [ADR-106](106-intersection-curves-of-ruled-surfaces.md) | The curve two ruled surfaces share is stored as their intersection, not fitted |
+
+## Numbers
+
+| Record | Decision |
+|---|---|
+| [ADR-083](083-exact-predicates-and-scale-relative-tolerances.md) | Topological decisions use exact sign predicates; tolerances are relative to the size of what is edited |
+| [ADR-041](041-kernel-tolerances.md) | Tolerances are named, in one place, and counted |
+| [ADR-126](126-tolerant-modeling.md) | Tolerant edges and vertices, for imported geometry only |
+
+## Topology
+
+| Record | Decision |
+|---|---|
+| [ADR-001](001-half-edge-data-structure.md) | A half-edge mesh |
+| [ADR-109](109-vertex-ring-stored-apart-from-face-loops.md) | The ring of edges around a vertex is stored apart from the face loops |
+| [ADR-110](110-more-than-two-faces-on-an-edge.md) | An edge may carry more than two faces |
+| [ADR-006](006-faces-with-holes.md) | A face has an outer loop, inner loops, and a surface the loops trim |
+| [ADR-080](080-planar-faces-from-arrangements.md) | Flat faces are derived from a planar arrangement, so drawing order does not matter |
+| [ADR-043](043-edits-that-keep-a-face-kind.md) | An edit is analyzed against the face's kind before it is applied |
+
+## Curves and surfaces
+
+| Record | Decision |
+|---|---|
+| [ADR-038](038-face-kind-tiers.md) | Face kinds in two tiers: the paper kinds people make, and the kinds import brings in |
+| [ADR-009](009-developable-bezier-patches.md) | Developable Bézier patches, admitted by an exact test on their control points |
+| [ADR-031](031-tangent-developable-surfaces.md) | Tangent developable surfaces, developable by construction |
+| [ADR-107](107-ellipse-edges.md) | A stretched circle is an ellipse, and the ellipse is an edge |
+| [ADR-302](302-paper-certificate.md) | Whether a face is paper is a certificate read in closed form, never a measurement |
+
+## Sheet, fold and thickness
+
+| Record | Decision |
+|---|---|
+| [ADR-123](123-rigid-folding.md) | Rigid folding: a flat sheet folds exactly about its creases |
+| [ADR-135](135-sheet-thickness.md) | Thickness is read from the folded sheet, never stored |
+
+## How it is tested
+
+| Record | Decision |
+|---|---|
+| [ADR-018](018-geometric-fuzzing-discipline.md) | Sequenced invariant fuzzing is the kernel's main quality discipline |
+
+See also [`docs/KERNEL_ARCHITECTURE.md`](../KERNEL_ARCHITECTURE.md) for how
+the packages are laid out, and [`docs/limitations/`](../limitations/README.md)
+for what is known not to work yet.

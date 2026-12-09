@@ -30,6 +30,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import {
     patternDeviation, flatPieceOfFace, halfOfFaceOnEdge, unwrapNet, type FlatPiece, type HingeKind, type NetOptions,
 } from './FlatPattern';
+import { hypot2 } from '../math/hypot';
 
 /**
  * A point on the page.
@@ -326,7 +327,7 @@ function foldClosingEdges(mesh: HalfEdgeMesh, pieces: PatternPiece[]): void {
         for (const ring of p.loops) for (const [x, y] of ring) scale = Math.max(scale, Math.abs(x), Math.abs(y));
     }
     const eps = Math.max(scale, TOLERANCES.zeroVectorLength) * RESIDUAL_REL * 16;
-    const near = (a: Point2, b: Point2) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= eps;
+    const near = (a: Point2, b: Point2) => hypot2(a[0] - b[0], a[1] - b[1]) <= eps;
     for (const p of pieces) {
         for (const e of p.edges) {
             if (e.role !== 'cut' || e.mateFaceIds.length !== 1) continue;

@@ -9,6 +9,7 @@
 import type { StepValue } from '../../StepFile';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import type { StepGeometry } from './stepGeometry';
+import { hypot3 } from '../../../math/hypot';
 
 const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
 const listOf = (v: StepValue | undefined): StepValue[] => (v?.k === 'list' ? v.items : []);
@@ -32,7 +33,7 @@ export function hairVertices(g: StepGeometry, faces: readonly StepValue[]): Map<
                 if (e.type !== 'EDGE_CURVE' || a === null || b === null || a === b || g.entity(e.args[3], 'curve').type !== 'LINE') continue;
                 const pa = g.point(g.entity(e.args[1], 'VERTEX_POINT').args[1]), pb = g.point(g.entity(e.args[2], 'VERTEX_POINT').args[1]);
                 const size = Math.max(...pa.map(Math.abs), ...pb.map(Math.abs));
-                if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) > UNIT_ZERO * size) continue;
+                if (hypot3(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) > UNIT_ZERO * size) continue;
                 const ra = find(a), rb = find(b);
                 if (ra !== rb) parent.set(Math.max(ra, rb), Math.min(ra, rb));
             }

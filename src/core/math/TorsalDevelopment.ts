@@ -49,6 +49,7 @@
  */
 import { Vector3 } from './linear';
 import { RESIDUAL_REL, magnitudeFor, relativeCoincidenceTolerance, scaleFor } from './ScaleRelativeTolerance';
+import { hypot2 } from './hypot';
 
 /**
  * Relative convergence tolerance for the table (of the rails' scale).
@@ -311,7 +312,7 @@ export function developTorsal(input: TorsalRails, opts: { closed?: boolean } = {
         const next = rk4(rails, steps * 2);
         const a = prev[prev.length - 1];
         const b = next[next.length - 1];
-        const err = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.abs(a[2] - b[2]) * scale);
+        const err = Math.max(hypot2(a[0] - b[0], a[1] - b[1]), Math.abs(a[2] - b[2]) * scale);
         steps *= 2;
         prev = next;
         if (err <= TORSAL_REL * scale) break;
@@ -399,7 +400,7 @@ function beyondFrame(t: TorsalTable, end: 0 | 1): Beyond {
     const r = { x: p1.x - p0.x, y: p1.y - p0.y };
     const i = end === 1 ? t.n - 1 : 0;
     const du = { x: t.speed[i] * Math.cos(t.psi[i]), y: t.speed[i] * Math.sin(t.psi[i]) };
-    const rl = Math.hypot(r.x, r.y);
+    const rl = hypot2(r.x, r.y);
     let n = { x: -r.y / rl, y: r.x / rl };
     if (n.x * du.x + n.y * du.y < 0) n = { x: -n.x, y: -n.y };
     return { end, p0, r, n, len: n.x * du.x + n.y * du.y };
@@ -695,13 +696,13 @@ function distanceToDevelopedCurve(dev: TorsalDevelopment, c: { x: number; y: num
     let bestI = 0, bestD = Infinity;
     for (let i = 0; i <= steps; i++) {
         const p = developTorsalPoint(dev, u0 + ((u1 - u0) * i) / steps, v);
-        const d = Math.hypot(p.x - c.x, p.y - c.y);
+        const d = hypot2(p.x - c.x, p.y - c.y);
         if (d < bestD) { bestD = d; bestI = i; }
     }
     let a = u0 + ((u1 - u0) * Math.max(0, bestI - 1)) / steps;
     let b = u0 + ((u1 - u0) * Math.min(steps, bestI + 1)) / steps;
     const g = (Math.sqrt(5) - 1) / 2;
-    const dist = (u: number) => { const p = developTorsalPoint(dev, u, v); return Math.hypot(p.x - c.x, p.y - c.y); };
+    const dist = (u: number) => { const p = developTorsalPoint(dev, u, v); return hypot2(p.x - c.x, p.y - c.y); };
     for (let it = 0; it < 60; it++) {
         const x1 = b - g * (b - a), x2 = a + g * (b - a);
         if (dist(x1) < dist(x2)) b = x2; else a = x1;
@@ -742,7 +743,7 @@ export function checkTorsalDiscAdmissible(
     if (dev.closed) {
         for (const k of [-1, 1]) {
             const q = applyPeriod(dev.table, c, k);
-            if (!(Math.hypot(q.x - c.x, q.y - c.y) > 2 * radius + margin)) {
+            if (!(hypot2(q.x - c.x, q.y - c.y) > 2 * radius + margin)) {
                 return {
                     ok: false, reason: 'wraps-band',
                     detail: 'The circle is too large: it would overlap itself around the curved face.',
@@ -754,7 +755,7 @@ export function checkTorsalDiscAdmissible(
             const a = developTorsalPoint(dev, ue, 0), b = developTorsalPoint(dev, ue, 1);
             const abx = b.x - a.x, aby = b.y - a.y;
             const tt = Math.max(0, Math.min(1, ((c.x - a.x) * abx + (c.y - a.y) * aby) / (abx * abx + aby * aby)));
-            const d = Math.hypot(c.x - a.x - tt * abx, c.y - a.y - tt * aby);
+            const d = hypot2(c.x - a.x - tt * abx, c.y - a.y - tt * aby);
             if (!(d > radius + margin)) return exits('The circle crosses the edge of the curved face.');
         }
     }

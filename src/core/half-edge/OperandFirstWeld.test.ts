@@ -47,7 +47,12 @@ describe('operand-first weld', () => {
     it('a size set by the Context, or a reset, disarms it', () => {
         toleranceContext.armOperandFirst(LINEAR_REL);
         toleranceContext.update({ linearTolerance: 3e-6 });
-        expect(toleranceContext.withOperand(0.05, activeWeldTolerance)).toBe(3e-6);
+        expect(toleranceContext.operandFirstArmed).toBe(false);
+        // The Context's weld is a ceiling (local tolerance): an operand
+        // smaller than the model welds at its own size, a larger one at
+        // the Context's.
+        expect(toleranceContext.withOperand(0.05, activeWeldTolerance)).toBe(LINEAR_REL * 0.05);
+        expect(toleranceContext.withOperand(100, activeWeldTolerance)).toBe(3e-6);
         toleranceContext.resetLinear();
         expect(toleranceContext.operandFirstArmed).toBe(false);
     });

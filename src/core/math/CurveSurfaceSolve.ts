@@ -124,7 +124,7 @@ function padBox(b: Box3, pad: number): Box3 {
 
 /** @internal */
 export function boxDiag(b: Box3): number {
-    return Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]);
+    return Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 }
 
 function boxesMeet(a: Box3, b: Box3, pad: number): boolean {
@@ -1036,7 +1036,7 @@ export function curvePlaneRoots(
         const r = intersectPlaneEllipse(e, n, d, tol);
         if (r === 'in-plane') return { roots: [], overlap: true, exhausted: false };
         const A = n.dot(e.axisU), B = n.dot(e.axisV), K = n.dot(e.center) - d;
-        const touch = Math.hypot(A, B) - Math.abs(K) <= tol;
+        const touch = Math.hypot(A, B) - Math.abs(K) <= tol; // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
         return { roots: r.map((t) => ({ t, touch })), overlap: false, exhausted: false };
     }
     const ctrl = curve.form.ctrl;
@@ -1065,7 +1065,7 @@ export function arcPlaneRoots(arc: ArcCurve, n: Vector3, d: number, tol: number)
     const a = arc.radius * n.dot(arc.refAxis);
     const b = arc.radius * n.dot(bin);
     const c = n.dot(arc.center) - d;
-    const rho = Math.hypot(a, b);
+    const rho = Math.hypot(a, b); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     if (rho <= tol) return { roots: [], overlap: Math.abs(c) <= tol };
     if (Math.abs(c) > rho + tol) return { roots: [], overlap: false };
     const phi = Math.atan2(b, a);

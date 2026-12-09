@@ -23,6 +23,7 @@
 import type { Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import { refineProjection } from './SurfaceProjectionRefine';
+import { hypot3 } from './hypot';
 
 type Foot = { u: number; v: number; dist: number };
 type Node = { u: number; v: number; p: Vector3 };
@@ -60,9 +61,9 @@ function cellsOf(surf: SurfaceEval, grid: readonly Node[], n: number): Cell[] {
             const m = surf.point(uc, vc);
             const e = [midU[i][j], midU[i][j + 1], midV[i][j], midV[i + 1][j]];
             // How far each middle sags from the chord (or bilinear point) beside it.
-            const sag = (q: Vector3, x: Vector3, y: Vector3) => Math.hypot(q.x - (x.x + y.x) / 2, q.y - (x.y + y.y) / 2, q.z - (x.z + y.z) / 2);
+            const sag = (q: Vector3, x: Vector3, y: Vector3) => hypot3(q.x - (x.x + y.x) / 2, q.y - (x.y + y.y) / 2, q.z - (x.z + y.z) / 2);
             let grow = Math.max(sag(e[0], a, b), sag(e[1], c, d), sag(e[2], a, c), sag(e[3], b, d));
-            grow = Math.max(grow, Math.hypot(
+            grow = Math.max(grow, hypot3(
                 m.x - (a.x + b.x + c.x + d.x) / 4, m.y - (a.y + b.y + c.y + d.y) / 4, m.z - (a.z + b.z + c.z + d.z) / 4));
             const lo: [number, number, number] = [Infinity, Infinity, Infinity], hi: [number, number, number] = [-Infinity, -Infinity, -Infinity];
             for (const q of [a, b, c, d, m, ...e]) {

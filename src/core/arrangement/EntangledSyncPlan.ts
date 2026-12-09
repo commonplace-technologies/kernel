@@ -33,6 +33,7 @@ import {
     type ConstraintSplit,
     type SyncPlan,
 } from './ArrangementSync';
+import { hypot2 } from '../math/hypot';
 
 /**
  * ADR-080 Phase 3, step 2 — the plan for a sync on a plane entangled with
@@ -560,7 +561,7 @@ function planMixedRing(
                     const dir = new Vector3();
                     for (const h of b) dir.add(h.vertex.position.clone().sub(w.position).normalize());
                     const pd = { x: dir.dot(frame.u), y: dir.dot(frame.v) };
-                    if (Math.hypot(pd.x, pd.y) > RING_DIRECTION_IN_PLANE_REL * Math.max(1, dir.length())) theta = Math.atan2(pd.y, pd.x);
+                    if (hypot2(pd.x, pd.y) > RING_DIRECTION_IN_PLANE_REL * Math.max(1, dir.length())) theta = Math.atan2(pd.y, pd.x);
                 }
                 if (theta === null) {
                     // Wires square to the plane lie in no opening of it

@@ -25,6 +25,7 @@ import {
     type ProfileCurve,
     type ProfileSegment,
 } from './RevolvePatch';
+import { hypot2 } from '../math/hypot';
 
 /**
  * ADR-028 R4, slice 1 — a revolve's walls are surfaces of revolution, not
@@ -484,7 +485,7 @@ function pointSegDist(p: RH, a: RH, b: RH): number {
     const dr = b.r - a.r, dh = b.h - a.h;
     const len2 = dr * dr + dh * dh;
     const t = len2 > 0 ? Math.min(1, Math.max(0, ((p.r - a.r) * dr + (p.h - a.h) * dh) / len2)) : 0;
-    return Math.hypot(p.r - (a.r + t * dr), p.h - (a.h + t * dh));
+    return hypot2(p.r - (a.r + t * dr), p.h - (a.h + t * dh));
 }
 function segSegDist(a0: RH, a1: RH, b0: RH, b1: RH): number {
     const cross = (o: RH, p: RH, q: RH) => (p.r - o.r) * (q.h - o.h) - (p.h - o.h) * (q.r - o.r);

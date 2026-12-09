@@ -230,7 +230,7 @@ function meet(a: Box3, b: Box3, pad: number): boolean {
 }
 
 function boxScale(b: Box3): number {
-    return Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]);
+    return Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 }
 
 // ─── Pairs ───────────────────────────────────────────────────────────

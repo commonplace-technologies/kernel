@@ -24,6 +24,7 @@
  */
 import { Vector2, type Vector3 } from '../math/linear';
 import { RESIDUAL_REL, scaleFor } from '../math/ScaleRelativeTolerance';
+import { hypot2 } from '../math/hypot';
 
 /**
  * A triangle mesh to flatten, with a starting flat layout.
@@ -202,7 +203,7 @@ function principalStretches(src: [Vector2, Vector2, Vector2], dst: [Vector2, Vec
     const c = d1.y * i00 + d2.y * i10, d = d1.y * i01 + d2.y * i11;
     // Singular values of [[a, b], [c, d]].
     const e = (a + d) / 2, f = (a - d) / 2, g = (c + b) / 2, h = (c - b) / 2;
-    const q = Math.hypot(e, h), r = Math.hypot(f, g);
+    const q = hypot2(e, h), r = hypot2(f, g);
     return [q + r, Math.abs(q - r)];
 }
 
@@ -303,7 +304,7 @@ export function flattenArap(input: ArapInput): ArapResult {
         conjugateGradient(A, by, uy, CG_ITERATIONS, CG_TOLERANCE);
         // Converged: no vertex moved more than a sliver of the piece.
         let moved = 0;
-        for (let i = 0; i < n; i++) moved = Math.max(moved, Math.hypot(ux[i] - prevX[i], uy[i] - prevY[i]));
+        for (let i = 0; i < n; i++) moved = Math.max(moved, hypot2(ux[i] - prevX[i], uy[i] - prevY[i]));
         if (moved <= STEADY_REL * extent) { it++; break; }
     }
 

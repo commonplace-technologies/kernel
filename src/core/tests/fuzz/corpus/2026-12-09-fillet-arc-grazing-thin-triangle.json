@@ -1,0 +1,62 @@
+{
+  "description": "A fillet at an almost straight corner of a thin free triangle: its wide, almost flat arc runs within the weld tolerance of the triangle's long edge, so the cutter split that edge at a crossing on it, off the arc, and the arc's pieces ended away from the vertex there (fuzz hunt bucket ce42e60ff1).",
+  "discoveredAt": "2026-12-09",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addVertex",
+      "args": [
+        1,
+        5e-05,
+        0
+      ]
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 0,
+        "pos": [
+          -0.4,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": {
+        "aIdx": 98,
+        "bIdx": 1
+      }
+    },
+    {
+      "opName": "filletEdgePair",
+      "args": {
+        "faceIdx": 0,
+        "cornerIdx": 0,
+        "radiusFrac": 0.1
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 4,
+    "opName": "filletEdgePair",
+    "errorMatch": "arc does not end at its vertices"
+  }
+}
