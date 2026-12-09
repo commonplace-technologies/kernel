@@ -34,8 +34,10 @@ rails) and developable (ruled surfaces that unroll flat with no stretch).
    `S(u, v) = (1 − v)·A(u) + v·B(u)` between two rail curves `A` and `B`.
    Cylinders, cones, twisted quads, hypars and the general developable all
    live here. Whether a ruled face is developable is a property of its
-   geometry, which the kernel tests and certifies; it is not a separate
-   kind.
+   geometry, which the kernel tests and certifies (the torsal condition:
+   the scalar triple product of the directrix tangent, the ruling and the
+   ruling's derivative is zero at every sample, which is Gaussian curvature
+   `K = 0`); it is not a separate kind.
 3. **The vocabulary grows by decision, not by drift.** Each kind beyond the
    ruled core arrives with its own record and full coverage: tessellation,
    picking, bounds, unfold, developability, the validator, offset, the

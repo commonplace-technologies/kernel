@@ -37,7 +37,10 @@ pieces whose conservative bounds do not meet is discarded. A Bézier piece
 is split by de Casteljau's algorithm and bounded by the convex hull of its
 control points. Points are found by Newton-Raphson iteration, in its
 least-squares forms (Gauss–Newton, Levenberg–Marquardt) where the number
-of equations and unknowns differ. Wherever a trace decides topology, the
+of equations and unknowns differ. Intersection curves between two curved
+surfaces are traced from those points by predictor–corrector continuation
+(marching): a step along the curve's tangent, then a Newton-Raphson
+correction back onto both surfaces. Wherever a trace decides topology, the
 subdivision is run at two resolutions, which must agree.
 
 **D3. Overlap is an answer.** Collinear segments, arcs on one circle,

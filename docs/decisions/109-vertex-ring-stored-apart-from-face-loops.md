@@ -31,7 +31,9 @@ loop.
 every Euler operator is already written, and the ring lives in the record
 the save format already writes.
 
-**D3. The ring is saved.** Its order comes from a sort that depends on
+**D3. The ring is saved.** Its order comes from the sector-cycle sort,
+which chains each face's two edges at the vertex into a cycle and falls
+back to an angular sort in the tangent plane. That order depends on
 geometry and on the order edges were added, so recomputing it at load
 could differ. A half-edge's record carries `rotationNext` only where it
 differs from `twin.next`, so a model with no wires saves byte for byte as

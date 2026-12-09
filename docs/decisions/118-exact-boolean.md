@@ -5,9 +5,10 @@ default engine for union, intersection and difference.
 
 ## Context
 
-The first Boolean engine works on triangles: it tessellates both solids,
-splits the triangles against each other's planes in a BSP tree, selects by
-the Thibault–Naylor table, welds what it keeps, and then re-fits exact
+The first Boolean engine works on triangles: it tessellates both solids
+(earcut's ear-clipping triangulation on flat faces), splits the triangles
+against each other's planes in a binary space partitioning (BSP) tree,
+selects by Thibault and Naylor's classification table (1987), welds what it keeps, and then re-fits exact
 surfaces onto the result. The re-fit is good, but it is a recovery: it has
 to rediscover which triangles came from which cylinder or patch, and where
 it cannot, the result keeps facets.
@@ -46,15 +47,21 @@ back on their surfaces.
 4. **Sew** the kept pieces along their imprinted edges.
 5. **Validate.**
 
-**D3. Point in solid by exact ray parity.** Every crossing is solved
-against the exact surface, and nothing is tessellated. A ray that grazes a
+**D3. Point in solid by exact ray parity.** A point is inside a closed
+shell when a ray from it crosses the shell an odd number of times (the
+ray-casting parity test, from the Jordan curve theorem). Every crossing is
+solved against the exact surface, and nothing is tessellated. A ray that grazes a
 face, lies in one, or passes within tolerance of an edge or a vertex is
-degenerate, and the next of a fixed list of directions is cast, so the
-answer is deterministic. If no direction is clean, the classification
+degenerate, and the next of a fixed list of directions is cast (sixteen
+points of a spherical Fibonacci lattice, turned off the coordinate axes
+and face diagonals), so the answer is deterministic. If no direction is clean, the classification
 refuses and the Boolean falls back.
 
 **D4. Interior sample point.** The sample for a piece is found in the
-face's own 2D domain, as far from its loops as a search finds. A sliver
+face's own 2D domain by a grid search with successive refinement: each
+candidate on a grid is scored by its clearance (its distance to the nearest
+loop, in closed form per piece), and the best is refined on finer grids
+around it. A sliver
 with no point clear of its boundary is refused rather than guessed.
 
 **D5. Every face kind** the exact ray reads is in scope, including the

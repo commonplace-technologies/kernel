@@ -8,8 +8,8 @@
 A crease pattern folded with every panel rigid is a mechanism. The fold
 angles are its coordinates, and every interior vertex, where the panels
 round it must close up, constrains them. Tachi's method keeps those
-constraints while the sheet is driven: the motion is projected onto the
-constraints' null space and the drift is pulled back, so the result is
+constraints while the sheet is driven (Tachi, 2009): the motion is
+projected onto the constraints' null space and the drift is pulled back, so the result is
 exact kinematics, not a spring relaxation. Spring-based simulators (such as
 Origami Simulator, by Ghassaei, Demaine and Gershenfeld) are faster to
 build and not exact.
@@ -32,8 +32,11 @@ that removes the edge drops it.
 
 **D3. The solver** keeps one fold angle per crease. Panels' motions follow
 by walking a spanning tree from a ground panel. A step drives the held
-creases, moves the free ones by the least change that keeps every vertex
-closed, then closes every vertex by Newton-Raphson iteration to 1e-11 radians. A
+creases and moves the free ones by the minimum-norm change that keeps
+every vertex closed to first order, found by solving the regularized
+normal equations with a sparse Cholesky factorization (Tachi's paper uses
+conjugate gradients, which do not converge near the flat state). It then
+closes every vertex by Newton-Raphson iteration to 1e-11 radians. A
 step that will not close is halved; a drive that cannot move reports
 `locked`. Kawasaki and Maekawa failures are reported as advice. At the flat
 state a pattern sits at a bifurcation, and the marks choose the branch.
@@ -43,14 +46,16 @@ positions as one undo step. No edge or face is made or removed, so the
 validator's rules hold by construction.
 
 **D8. Panels do not pass through each other.** A fold stops where two
-panels would penetrate (each has corners strictly on both sides of the
-other's plane). Layers lying flat on one another only touch, and do not
-stop it. Each step is checked as a sweep, so a fast step cannot jump a
-panel through another.
+panels would penetrate, decided by Möller's triangle–triangle interval
+overlap test (1997) on the panels' triangles. Layers lying flat on one
+another only touch, and do not stop it. Each step is also checked as a
+sweep, with a separating-axis test on the region a panel sweeps, so a fast
+step cannot jump a panel through another.
 
 **D9. Panels may bend.** A pattern of quads, or one with a vertex of three
 creases, may not move at all while every panel is rigid. Optionally, each
-panel is split along diagonals that the solver may fold; only diagonals
+panel is triangulated (earcut, an ear-clipping triangulation) along
+diagonals that the solver may fold; only diagonals
 that actually bend become edges.
 
 ## Consequences

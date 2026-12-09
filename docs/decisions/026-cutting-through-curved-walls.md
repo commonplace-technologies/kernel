@@ -36,12 +36,19 @@ for the kernel's own surfaces.
    circle drawn on a wall is a circle in the wall's **development**: the map
    that unrolls the surface flat while keeping lengths. The kernel
    classifies each host as a right circular cylinder or a cone (closed
-   forms), a general developable (exact to a one-dimensional quadrature),
-   or not developable.
+   forms), a general developable, or not developable. A general
+   developable's development is integrated along the rail with the
+   classical fourth-order Runge–Kutta method (RK4), doubling the step count
+   until two passes agree (step doubling), and interpolated between nodes by
+   cubic Hermite interpolation; a point is mapped back by root finding on
+   the ruling through it, by the Illinois variant of the false-position
+   method (regula falsi) with a bisection fallback.
 5. **On a wall that does not unroll** (a twisted quad, a hypar), the circle
    is a **geodesic circle**: the points at a fixed distance from the center
-   measured along the surface, found by shooting geodesics from the center
-   with a certified step count. A ruled surface has `K ≤ 0`, so there are no
+   measured along the surface. Each ring point is the end of a geodesic shot
+   from the center (the exponential map), integrated from the geodesic
+   equations by RK4, with the step count certified per ring by step
+   doubling on eight probe rays. A ruled surface has `K ≤ 0`, so there are no
    conjugate points; a ring that meets itself is refused as past the cut
    locus.
 6. **4c-X: circles cross what they meet.** A developed or geodesic circle

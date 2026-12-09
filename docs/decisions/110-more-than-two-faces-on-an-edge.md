@@ -42,8 +42,8 @@ list of operations that must each remember a rule the data does not hold.
 **D1. An edge is one or more uses.** A use is a twin pair as before. A
 two-manifold edge has one use, which is every edge in an ordinary model.
 
-**D2. `radialNext` orders the faces round an edge,** in the order they are
-met turning about it. On a one-use edge it is `twin`, and is not stored.
+**D2. `radialNext` orders the faces round an edge,** by an angular sort of
+the faces' tangents normal to the edge, about the edge's direction. On a one-use edge it is `twin`, and is not stored.
 The order is computed when a face joins the edge and then stored, because
 recomputing it from geometry can tie.
 
