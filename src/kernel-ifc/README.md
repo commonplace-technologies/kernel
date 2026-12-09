@@ -45,4 +45,4 @@ for (const element of read.elements) {
 - Spaces, opening elements themselves and annotations are not building
   elements and are left out (counted in `stats.skipped`).
 
-`@commonplace-technologies/kernel` and `three` are peer dependencies.
+`@commonplace-technologies/kernel` is a peer dependency.

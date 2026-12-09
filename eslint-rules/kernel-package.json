@@ -245,7 +245,6 @@
       "src/core/ifcApi.ts"
     ],
     "packages": [
-      "three",
       "earcut"
     ]
   }
