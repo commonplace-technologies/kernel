@@ -35,7 +35,8 @@
     "check:api": "node scripts/kernel/check-api.mjs",
     "check:ratchets": "node scripts/kernel/ratchets/file-size.mjs && node scripts/kernel/ratchets/export-tags.mjs && node scripts/kernel/ratchets/health.mjs --check && node scripts/kernel/ratchets/link-writes.mjs --check",
     "check:docs": "node scripts/limitations-index.mjs --check && node scripts/spelling/us-spelling.mjs --check",
-    "bench:draw": "node scripts/perf/draw-scale.mjs"
+    "bench:draw": "node scripts/perf/draw-scale.mjs",
+    "bench:boolean": "node scripts/perf/boolean-scale.mjs"
   },
   "dependencies": {
     "earcut": "3.0.2",
