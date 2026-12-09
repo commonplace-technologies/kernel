@@ -42,7 +42,7 @@ import {
 } from './RadialRingCore';
 import { classifyRuling, RULE7C_PARAMS, rulingLengthTolerance } from '../analysis/RulingClassifier';
 import { Vector3 } from 'three';
-import { getCollinearOverlap, getSegmentIntersection } from '../math/MathUtils';
+import { getCollinearOverlap, getSegmentIntersection, segmentPairWeld } from '../math/MathUtils';
 import { selfCrossingOuterLoops } from './SelfCrossingLoop';
 import { checkEllipseEdges, curveEndTolerance } from './CurveEndChecks';
 export { checkEllipseEdges };
@@ -1810,7 +1810,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
             }
             return box;
         };
-        const loopAabbs = loopPolylines.map((loop) => loop.map(aabbOf));
+        const loopAabbs = loopPolylines.map((loop) => loop.map(aabbOf)), loopScale = loopPolylines.map((loop) => scaleFor(loop.flatMap((pl) => pl ?? [])));
         const aabbPad = LOOP_AABB_PAD_REL * scaleFor(loopPolylines.flat().flatMap((pl) => pl ?? []));
 
         for (let lA = 0; lA < allLoops.length; lA++) {
@@ -1860,14 +1860,14 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                             const exact = hit ? conicCrossing(eA, pa, eB, pb) : undefined;
                             if (exact !== undefined) hit = exact;
                         } else {
-                            hit = getSegmentIntersection(aStart, aEnd, bStart, bEnd);
+                            hit = getSegmentIntersection(aStart, aEnd, bStart, bEnd, segmentPairWeld(aStart, aEnd, bStart, bEnd, Math.min(loopScale[lA], loopScale[lB])));
                         }
                         // Two straight edges along each other cross nowhere,
                         // but the loop overlaps itself there all the same. (A
                         // curved edge is tested by its chord above, which may
                         // lie along a side it never touches.)
                         const straight = (e: HalfEdge) => !e.curve || e.curve.type === 'line';
-                        const along = hit || !straight(eA) || !straight(eB) ? null : getCollinearOverlap(aStart, aEnd, bStart, bEnd);
+                        const along = hit || !straight(eA) || !straight(eB) ? null : getCollinearOverlap(aStart, aEnd, bStart, bEnd, segmentPairWeld(aStart, aEnd, bStart, bEnd, Math.min(loopScale[lA], loopScale[lB])));
                         const at = hit ?? along;
                         if (at) {
                             const labelA = lA === 0 ? 'outer' : `innerLoops[${lA - 1}]`;

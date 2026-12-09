@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { toleranceContext } from '../ToleranceContext';
+import { magnitudeFor } from './ScaleRelativeTolerance';
 
 /** @internal */
 export function getSegmentIntersection(
@@ -53,6 +54,17 @@ export function getSegmentIntersection(
     }
 
     return null;
+}
+
+/**
+ * The weld two straight segments of a feature `size` across (the smaller
+ * of the loops that hold them) are judged at: the host's weld, but no
+ * more than its ratio × `size`, nor less than their coordinates resolve
+ * (local tolerance, ADR-083 D2, `ToleranceContext.localLinear`).
+ * @internal
+ */
+export function segmentPairWeld(a0: Vector3, a1: Vector3, b0: Vector3, b1: Vector3, size: number): number {
+    return toleranceContext.localLinear(magnitudeFor([a0, a1, b0, b1]), size);
 }
 
 /**
