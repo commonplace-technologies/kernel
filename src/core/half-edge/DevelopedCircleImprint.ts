@@ -84,6 +84,7 @@ import {
 } from '../math/RuledDevelopment';
 import { relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { deviationOf } from './RenderDeviation';
+import { hypot2 } from '../math/hypot';
 
 /**
  * What {@link imprintDevelopedCircle} built.
@@ -550,5 +551,5 @@ function distanceToSegment(p: DevelopedPoint, a: DevelopedPoint, b: DevelopedPoi
     const abx = b.x - a.x, aby = b.y - a.y;
     const len2 = abx * abx + aby * aby;
     const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2));
-    return Math.hypot(p.x - (a.x + abx * t), p.y - (a.y + aby * t));
+    return hypot2(p.x - (a.x + abx * t), p.y - (a.y + aby * t));
 }

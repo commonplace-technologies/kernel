@@ -39,6 +39,7 @@ export { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '../cor
 export { evenGrid, gridCrossings, snapToGridLines, triangulateGridRegion } from '../core/math/GridRegionTrim';
 export { gridPoint, projectToGrid, tangentDevelopableRails, toUnit } from '../core/math/GridSurface';
 export type { GridSurfaceValue } from '../core/math/GridSurface';
+export { hypot2, hypot3 } from '../core/math/hypot';
 export { TOLERANCES } from '../core/math/KernelTolerances';
 export { basisInto, findSpan, insertKnot } from '../core/math/nurbs/NurbsCore';
 export { decomposeNurbsToRationalBeziers } from '../core/math/NurbsMath';

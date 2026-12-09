@@ -31,6 +31,7 @@
 import { LINEAR_REL, PLANARITY_REL, scaleFor } from '../../math/ScaleRelativeTolerance';
 import { ZERO_AREA_REL } from '../../half-edge/DegeneracyRules';
 import { FOLD_PATCH_AREA_REL } from '../../math/tolerances/io';
+import { hypot3 } from '../../math/hypot';
 
 /** The soup arrays this pass reads and rewrites (`buildFromImportIR`'s `Soup`). */
 interface FoldSoup {
@@ -76,7 +77,7 @@ export function unfoldFlatPatches(s: FoldSoup, triangulate: Triangulate, planeTo
         const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
         const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        const l = Math.hypot(nx, ny, nz);
+        const l = hypot3(nx, ny, nz);
         areas[t] = l / 2;
         if (l > 0) { normals[t * 3] = nx / l; normals[t * 3 + 1] = ny / l; normals[t * 3 + 2] = nz / l; }
     }
@@ -325,7 +326,7 @@ function cross(u: V3, v: V3): V3 {
 }
 
 function normalize(u: V3): V3 {
-    const l = Math.hypot(u[0], u[1], u[2]);
+    const l = hypot3(u[0], u[1], u[2]);
     return [u[0] / l, u[1] / l, u[2] / l];
 }
 
@@ -411,9 +412,9 @@ function hasArea(P: readonly number[], a: number, b: number, c: number): boolean
     const n = triCross(P, a, b, c);
     let ext = 0;
     for (const [p, q] of [[a, b], [b, c], [c, a]]) {
-        ext = Math.max(ext, Math.hypot(P[q * 3] - P[p * 3], P[q * 3 + 1] - P[p * 3 + 1], P[q * 3 + 2] - P[p * 3 + 2]));
+        ext = Math.max(ext, hypot3(P[q * 3] - P[p * 3], P[q * 3 + 1] - P[p * 3 + 1], P[q * 3 + 2] - P[p * 3 + 2]));
     }
-    return Math.hypot(n[0], n[1], n[2]) > ZERO_AREA_REL * ext * ext;
+    return hypot3(n[0], n[1], n[2]) > ZERO_AREA_REL * ext * ext;
 }
 
 /**
@@ -514,7 +515,7 @@ function zipFlatStrips(s: FoldSoup, planeTol: number, groups?: number[]): number
     const count = T.length / 3;
     const pt = (v: number): V3 => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
     const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-    const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+    const len = (a: V3) => hypot3(a[0], a[1], a[2]);
     // The line a triangle lies along: its longest side, when every corner is within planeTol of it.
     const lineOf = (t: number): [number, number] | null => {
         let best: [number, number] | null = null, bl = 0;
@@ -659,7 +660,7 @@ function countFolds(s: FoldSoup, planeTol: number): number {
         const d = thirdOf(T, o, a, b);
         if (d < 0 || d === c) continue;
         const nt = triCross(P, a, b, c), no = triCross(P, b, a, d);
-        const lt = Math.hypot(nt[0], nt[1], nt[2]), lo = Math.hypot(no[0], no[1], no[2]);
+        const lt = hypot3(nt[0], nt[1], nt[2]), lo = hypot3(no[0], no[1], no[2]);
         if (lt === 0 || lo === 0 || dot3(nt, no) >= -cosRel * lt * lo) continue;
         const off = (nn: readonly number[], l: number, v: number) =>
             Math.abs((P[v * 3] - P[a * 3]) * nn[0] + (P[v * 3 + 1] - P[a * 3 + 1]) * nn[1] + (P[v * 3 + 2] - P[a * 3 + 2]) * nn[2]) / l;
@@ -708,7 +709,7 @@ function mendFoldedEdgesWith(s: FoldSoup, planeTol: number, group: ArrayLike<num
             for (let q = 0; q < 3; q++) if (T[o * 3 + q] !== a && T[o * 3 + q] !== b) d = T[o * 3 + q];
             if (d < 0 || d === c) continue;
             const nt = triCross(P, a, b, c), no = triCross(P, b, a, d);
-            const lt = Math.hypot(nt[0], nt[1], nt[2]), lo = Math.hypot(no[0], no[1], no[2]);
+            const lt = hypot3(nt[0], nt[1], nt[2]), lo = hypot3(no[0], no[1], no[2]);
             if (lt === 0 || lo === 0 || dot3(nt, no) >= -cosRel * lt * lo) continue;
             // Rule 20's separation: a far corner within the band of the other's plane.
             const off = (nn: readonly number[], l: number, v: number) =>
@@ -763,7 +764,7 @@ function mendFoldedEdgesWith(s: FoldSoup, planeTol: number, group: ArrayLike<num
                 for (const q of f) for (let i = 0; i < 3; i++) if (T[q * 3 + i] !== v) r.add(T[q * 3 + i]);
                 return r;
             };
-            const length = (p: number, q: number) => Math.hypot(P[q * 3] - P[p * 3], P[q * 3 + 1] - P[p * 3 + 1], P[q * 3 + 2] - P[p * 3 + 2]);
+            const length = (p: number, q: number) => hypot3(P[q * 3] - P[p * 3], P[q * 3 + 1] - P[p * 3 + 1], P[q * 3 + 2] - P[p * 3 + 2]);
             // Collapse `p q` onto `p` (`t1` holds p -> q, `t2` q -> p): both go.
             const collapse = (p: number, q: number, t1: number, t2: number): boolean => {
                 const r1 = thirdOf(T, t1, p, q), r2 = thirdOf(T, t2, p, q);
@@ -845,7 +846,7 @@ function flipsClean(
         const m = byEdge.get(q * n + p);
         if (m === undefined || m === t || m === o) continue;
         const nm = triCross(P, T[m * 3], T[m * 3 + 1], T[m * 3 + 2]);
-        const l = Math.hypot(nm[0], nm[1], nm[2]);
+        const l = hypot3(nm[0], nm[1], nm[2]);
         if (l > 0) for (let i = 0; i < 3; i++) around[i] += nm[i] / l;
     }
     return dot3(n1, around) > 0 && dot3(n2, around) > 0;
@@ -875,7 +876,7 @@ function capOf(
         const len = Math.sqrt(len2);
         if (t * len <= planeTol || (1 - t) * len <= planeTol) continue;
         const dx = wx - t * ex, dy = wy - t * ey, dz = wz - t * ez;
-        if (Math.hypot(dx, dy, dz) > planeTol) continue;
+        if (hypot3(dx, dy, dz) > planeTol) continue;
         const x = byEdge.get(q * n + p);
         if (x === undefined || x === cap || blocked(x)) continue;
         let w = -1;
@@ -915,7 +916,7 @@ function lensOf(
         const wx = P[v * 3] - P[a * 3], wy = P[v * 3 + 1] - P[a * 3 + 1], wz = P[v * 3 + 2] - P[a * 3 + 2];
         const s = (wx * ex + wy * ey + wz * ez) / len2;
         if (s * len <= planeTol || (1 - s) * len <= planeTol) return null;
-        return Math.hypot(wx - s * ex, wy - s * ey, wz - s * ez) <= planeTol ? s : null;
+        return hypot3(wx - s * ex, wy - s * ey, wz - s * ez) <= planeTol ? s : null;
     };
     const sc = along(c), sd = along(d);
     if (sc === null || sd === null || Math.abs(sc - sd) * len <= planeTol) return null;

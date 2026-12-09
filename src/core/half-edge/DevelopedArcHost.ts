@@ -101,6 +101,7 @@ import {
     torsalSignedNormalCurvature,
     torsalSurfacePoint,
 } from '../math/TorsalDevelopment';
+import { hypot2 } from '../math/hypot';
 
 // ─── Host development ───────────────────────────────────────────
 
@@ -418,7 +419,7 @@ export function developedArcUV(
     const [uc, vc] = arc.center;
     const c = developPoint(dev, uc, vc);
     const { du } = developedPartials(dev, uc, vc);
-    const len = Math.hypot(du.x, du.y);
+    const len = hypot2(du.x, du.y);
     if (!(len > 0)) return null;
     const e1x = du.x / len;
     const e1y = du.y / len;
@@ -479,7 +480,7 @@ export function developedArcSampleCount(
     const r = Math.abs(arc.radius);
     const sweep = Math.abs(arc.sweepAngle);
     if (!(r > 0) || !(sweep > 0) || !(maxDeviation > 0)) return DEVELOPED_ARC_MIN_SAMPLES;
-    const kappa = Math.hypot(1 / r, dev.maxNormalCurvature);
+    const kappa = hypot2(1 / r, dev.maxNormalCurvature);
     const ratio = Math.min(1, maxDeviation * kappa);
     const turning = 2 * Math.acos(1 - ratio);
     const perSeg = turning / (r * kappa);

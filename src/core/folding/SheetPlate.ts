@@ -28,6 +28,7 @@ import type { FoldSheet } from './FoldSheet';
 import { MOUNTAIN_SIGN } from './FoldSheet';
 import { bendAllowance, bendOffset, dinKFactor, type SheetSide } from './BendAllowance';
 import { FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
+import { hypot3 } from '../math/hypot';
 
 /**
  * How a crease joins its two plates (ADR-135 D1).
@@ -205,7 +206,7 @@ const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const scale = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Vec3): Vec3 => scale(a, 1 / Math.hypot(a[0], a[1], a[2]));
+const unit = (a: Vec3): Vec3 => scale(a, 1 / hypot3(a[0], a[1], a[2]));
 
 function at(positions: Float64Array, i: number): Vec3 {
     return [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]];
@@ -259,7 +260,7 @@ function sideOf(positions: Float64Array, sheet: FoldSheet, crease: number, panel
     const c = sheet.creases[crease];
     const start = at(positions, c.start);
     const d = sub(at(positions, c.end), start);
-    const length = Math.hypot(d[0], d[1], d[2]);
+    const length = hypot3(d[0], d[1], d[2]);
     const axis = scale(d, 1 / length);
     // The `out` panel holds the edge start to end, counter-clockwise about
     // its normal, so it lies on the edge's left: normal × axis.

@@ -92,6 +92,8 @@ export function deleteEntitiesFrom(mesh: HalfEdgeMesh, ids: Set<string>): void {
             do {
                 if (h.face === face) {
                     h.face = null;
+                    // Its (u, v) trim was in the face's surface (ADR-002 D1): it goes with the face.
+                    if (h.paramTrim) h.paramTrim = undefined;
                     unlabeled.push(h);
                 }
                 if (!h.next) break;

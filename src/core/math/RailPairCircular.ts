@@ -18,6 +18,7 @@ import type { ArcCurve } from '../half-edge/EdgeCurve';
 import type { RailCurveValue, RailPairProjection, RailPairValue } from './RailPairEval';
 import { TOLERANCES } from './KernelTolerances';
 import { FLOAT64_EPSILON } from './tolerances/basis';
+import { hypot2, hypot3 } from './hypot';
 
 /** Rounding band of the recognition, relative to the surface's size (or to 1 for unit vectors and angles). */
 const MATCH = 1024 * FLOAT64_EPSILON;
@@ -62,7 +63,7 @@ export function circularRailPair(s: RailPairValue): CircularRailPair | null {
     if (!frame || !(frame.radius > 0)) return null;
     const other = frame === a ? b : a;
     const { center: c, normal: n, refAxis: e } = frame;
-    const nl = Math.hypot(n.x, n.y, n.z), el = Math.hypot(e.x, e.y, e.z);
+    const nl = hypot3(n.x, n.y, n.z), el = hypot3(e.x, e.y, e.z);
     if (Math.abs(nl - 1) > MATCH || Math.abs(el - 1) > MATCH || Math.abs(n.x * e.x + n.y * e.y + n.z * e.z) > MATCH) return null;
     const fx = n.y * e.z - n.z * e.y, fy = n.z * e.x - n.x * e.z, fz = n.x * e.y - n.y * e.x;
     const ring = ringOf(other, c, n, e, fx, fy, fz, frame);
@@ -92,7 +93,7 @@ function ringOf(
         const dx = c.a.x - o.x, dy = c.a.y - o.y, dz = c.a.z - o.z;
         const z = dx * n.x + dy * n.y + dz * n.z;
         const px = dx - z * n.x, py = dy - z * n.y, pz = dz - z * n.z;
-        if (Math.hypot(px, py, pz) > MATCH * (frame.radius + Math.abs(z))) return null;
+        if (hypot3(px, py, pz) > MATCH * (frame.radius + Math.abs(z))) return null;
         return { r: 0, z };
     }
     if (c.type !== 'arc' || !(c.radius > 0)) return null;
@@ -102,7 +103,7 @@ function ringOf(
     const dx = c.center.x - o.x, dy = c.center.y - o.y, dz = c.center.z - o.z;
     const z = dx * n.x + dy * n.y + dz * n.z;
     const size = frame.radius + c.radius + Math.abs(z);
-    if (Math.hypot(dx - z * n.x, dy - z * n.y, dz - z * n.z) > MATCH * size) return null;
+    if (hypot3(dx - z * n.x, dy - z * n.y, dz - z * n.z) > MATCH * size) return null;
     // Its angle at `u = 0` and its rate, in the frame's angle.
     const cs = Math.cos(c.startAngle), sn = Math.sin(c.startAngle);
     const gx = cn.y * ce.z - cn.z * ce.y, gy = cn.z * ce.x - cn.x * ce.z, gz = cn.x * ce.y - cn.y * ce.x;
@@ -149,7 +150,7 @@ export function projectToCircularRailPair(
     const dx = p.x - m.ox, dy = p.y - m.oy, dz = p.z - m.oz;
     const z = dx * m.nx + dy * m.ny + dz * m.nz;
     const qx = dx * m.ex + dy * m.ey + dz * m.ez, qy = dx * m.fx + dy * m.fy + dz * m.fz;
-    const rho = Math.hypot(qx, qy);
+    const rho = hypot2(qx, qy);
     const phi = Math.atan2(qy, qx);
     const sweep = Math.abs(m.w);
     // The point's angle past the start, along the sweep.
@@ -227,7 +228,7 @@ export function circularCoplanarRoot(m: CircularRailPair, P: Vector3, D: Vector3
     const alpha = vx * m.ex + vy * m.ey + vz * m.ez;
     const beta = vx * m.fx + vy * m.fy + vz * m.fz;
     const gamma = dz * (cx * m.nx + cy * m.ny + cz * m.nz);
-    const rho = Math.hypot(alpha, beta);
+    const rho = hypot2(alpha, beta);
     if (!(rho > 0)) return null;
     const c = -gamma / rho;
     if (!(Math.abs(c) < TANGENT_COS)) return null;

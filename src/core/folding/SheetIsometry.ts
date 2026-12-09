@@ -25,6 +25,7 @@
 import type { KernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
 import { SHEET_ISOMETRY_ANGLE, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
+import { hypot3 } from '../math/hypot';
 
 /**
  * A sheet's reference: what an isometry keeps. Sides and corners are
@@ -91,10 +92,10 @@ function measure(loops: readonly (readonly (readonly number[])[])[], at: Read): 
                 const c = at(loop[(i + 1) % m]);
                 const ux = a[0] - b[0], uy = a[1] - b[1], uz = a[2] - b[2];
                 const vx = c[0] - b[0], vy = c[1] - b[1], vz = c[2] - b[2];
-                sides[k] = Math.hypot(vx, vy, vz);
+                sides[k] = hypot3(vx, vy, vz);
                 // atan2(|u × v|, u · v): accurate at every angle, unlike acos.
                 const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
-                corners[k] = Math.atan2(Math.hypot(cx, cy, cz), ux * vx + uy * vy + uz * vz);
+                corners[k] = Math.atan2(hypot3(cx, cy, cz), ux * vx + uy * vy + uz * vz);
                 k++;
             }
         }

@@ -46,6 +46,7 @@ import { newFace } from '../half-edge/KernelJournal';
 import { invalidateFaceSimpleCache } from '../half-edge/MeshFaceSimple';
 import { relinkVertexRotation } from '../half-edge/VertexFanSort';
 import { linkNext, setHalfEdgeFace, setInnerLoops, setOuterLoop, setOutgoing } from '../half-edge/LinkSplice';
+import { hypot2, hypot3 } from '../math/hypot';
 
 // ---------------------------------------------------------------------------
 // Adoption — rebuild the arrangement from the mesh (stateless)
@@ -267,7 +268,7 @@ export function planeTolerance(mesh: HalfEdgeMesh, extraPts: readonly Vector3[])
         if (p.z > z1) z1 = p.z;
     }
     if (x0 > x1) return 0;
-    return relativeCoincidenceTolerance(Math.hypot(x1 - x0, y1 - y0, z1 - z0), Math.max(-x0, x1, -y0, y1, -z0, z1));
+    return relativeCoincidenceTolerance(hypot3(x1 - x0, y1 - y0, z1 - z0), Math.max(-x0, x1, -y0, y1, -z0, z1));
 }
 
 /** @internal */
@@ -380,12 +381,12 @@ function withinClosedSpan(a: Pt, b: Pt, v: Pt): boolean {
 }
 
 function dist2D(a: Pt, b: Pt): number {
-    return Math.hypot(a.x - b.x, a.y - b.y);
+    return hypot2(a.x - b.x, a.y - b.y);
 }
 
 /** @internal */
 export function ptNear2(p: Pt, q: Pt, tol: number): boolean {
-    return Math.hypot(p.x - q.x, p.y - q.y) <= tol;
+    return hypot2(p.x - q.x, p.y - q.y) <= tol;
 }
 
 /** @internal */

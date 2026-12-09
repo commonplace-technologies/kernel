@@ -31,14 +31,31 @@ export function projectFromSeed(surf: SurfaceEval, p: Vector3, seed: { u: number
  * @internal
  */
 export function refineProjection(surf: SurfaceEval, p: Vector3, u: number, v: number): { u: number; v: number; dist: number } {
-    const clampU = (x: number) => (surf.closedU ? x : Math.min(surf.u1, Math.max(surf.u0, x)));
-    const clampV = (x: number) => Math.min(surf.v1, Math.max(surf.v0, x));
+    // The module's scratch, unless a surface read projects in turn (then
+    // this call's own): a projection takes up to hundreds of reads, and the
+    // validator projects every trim sample of every patch face.
+    const own = refining;
+    refining = true;
+    try {
+        return refineInto(surf, p, u, v, own ? SCRATCH_OWN() : SCRATCH);
+    } finally {
+        refining = own;
+    }
+}
+
+let refining = false;
+type Scratch = [Vector3, Vector3, Vector3, Vector3];
+const SCRATCH: Scratch = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+const SCRATCH_OWN = (): Scratch => [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+
+function refineInto(surf: SurfaceEval, p: Vector3, u: number, v: number, scratch: Scratch): { u: number; v: number; dist: number } {
+    const closedU = surf.closedU, u0 = surf.u0, u1 = surf.u1, v0 = surf.v0, v1 = surf.v1;
     // The surface point at `(u, v)`, kept from the step that reached it
     // (the evaluator is deterministic). Points and partials are read into
-    // this call's own vectors: a projection takes up to hundreds of reads.
-    let at = surfacePointInto(surf, u, v, new Vector3());
-    let q = new Vector3();
-    const su = new Vector3(), sv = new Vector3();
+    // the scratch vectors.
+    let at = surfacePointInto(surf, u, v, scratch[0]);
+    let q = scratch[1];
+    const su = scratch[2], sv = scratch[3];
     let d = at.distanceTo(p);
     for (let it = 0; it < 60; it++) {
         surfacePartialsInto(surf, u, v, su, sv);
@@ -61,7 +78,7 @@ export function refineProjection(surf: SurfaceEval, p: Vector3, u: number, v: nu
         let step = 1, moved = false;
         for (let k = 0; k < 30; k++) {
             if (step * reach <= rounding) break;
-            const nu = clampU(u + step * du), nv = clampV(v + step * dv);
+            const nu = closedU ? u + step * du : Math.min(u1, Math.max(u0, u + step * du)), nv = Math.min(v1, Math.max(v0, v + step * dv));
             // Halved to nothing, the step reads the point it stands on, and
             // every shorter one does too: none comes nearer. (Halving on to 30
             // was ~60% of the surface reads, NIST CTC 02 / FTC 07 / CTC 04

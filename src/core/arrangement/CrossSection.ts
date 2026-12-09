@@ -25,6 +25,7 @@ import type { Pt } from './predicates';
 import { planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { CROSS_SECTION_PROBE_FRACTION } from '../math/tolerances/other';
+import { hypot2 } from '../math/hypot';
 
 /** How far into the cell an edge's projected direction is probed (a fraction of its shortest side). */
 const PROBE_FRACTION = CROSS_SECTION_PROBE_FRACTION;
@@ -42,7 +43,7 @@ function shortestSide(poly: readonly Pt[]): number {
     for (let i = 0; i < poly.length; i++) {
         const a = poly[i];
         const b = poly[(i + 1) % poly.length];
-        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        const d = hypot2(b.x - a.x, b.y - a.y);
         if (d > 0) out = Math.min(out, d);
     }
     return out;
@@ -81,7 +82,7 @@ export function cellCutsThroughSolid(
             const off = planeDistance(frame, w) - level;
             if (Math.abs(off) <= tol) continue;
             const q = projectToPlane(frame, w);
-            const len = Math.hypot(q.x - at.x, q.y - at.y);
+            const len = hypot2(q.x - at.x, q.y - at.y);
             // (Straight up from the corner: over no cell.)
             if (len <= tol) continue;
             const dx = ((q.x - at.x) / len) * reach;

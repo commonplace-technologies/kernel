@@ -63,6 +63,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { withoutPlanarFaceDetection } from '../half-edge/FaceDetection';
 import { imprint, type ImprintSkipReason } from '../half-edge/Imprint';
 import { validateMesh } from '../half-edge/MeshValidator';
+import { hypot2 } from '../math/hypot';
 
 /**
  * Why an arc on a curved wall was drawn as a 3D arc instead.
@@ -133,11 +134,11 @@ function sub(a: DevelopedPoint, b: DevelopedPoint): DevelopedPoint {
 function circleThrough(a: DevelopedPoint, b: DevelopedPoint, c: DevelopedPoint): { c: DevelopedPoint; r: number } | null {
     const bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
     const d = 2 * (bx * cy - by * cx);
-    const scale = Math.max(Math.hypot(bx, by), Math.hypot(cx, cy));
+    const scale = Math.max(hypot2(bx, by), hypot2(cx, cy));
     if (!(Math.abs(d) > TOLERANCES.railSurfaceIncidenceRel * scale * scale)) return null;
     const b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
     const ux = (cy * b2 - by * c2) / d, uy = (bx * c2 - cx * b2) / d;
-    return { c: { x: a.x + ux, y: a.y + uy }, r: Math.hypot(ux, uy) };
+    return { c: { x: a.x + ux, y: a.y + uy }, r: hypot2(ux, uy) };
 }
 
 const wrap2pi = (a: number): number => {
@@ -208,7 +209,7 @@ function planOnHost(
     if (!inv.ok) return fallback('leaves-wall');
     const uc = inv.u, vc = inv.v;
     const { du } = developedPartials(dev, uc, vc);
-    const len = Math.hypot(du.x, du.y);
+    const len = hypot2(du.x, du.y);
     if (!(len > 0)) return fallback('degenerate');
     const e1 = { x: du.x / len, y: du.y / len };
     const e2 = { x: -e1.y, y: e1.x };

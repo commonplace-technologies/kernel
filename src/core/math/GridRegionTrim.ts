@@ -29,6 +29,7 @@ import {
     type UvPoint, type UvTriangle,
 } from './RuledStripTrim';
 import { triangulateTrimmedByColumn } from './RuledStripColumnTrim';
+import { hypot2 } from './hypot';
 
 /** `p→q` crossing the horizontal line `v = v0`, `v` exact, the rest
  * interpolated from the ends in a fixed order.
@@ -451,7 +452,7 @@ function traceCells(
             // Nudge toward the left normal so a segment ON a line lands in
             // the region-side cell.
             const dx = q[0] - p[0], dy = q[1] - p[1];
-            const len = Math.hypot(dx, dy);
+            const len = hypot2(dx, dy);
             const e = TOLERANCES.railSurfaceParam;
             const cx = cellOf(uGrid, Math.min(1, Math.max(0, mx - (dy / len) * e)));
             const cy = cellOf(vGrid, Math.min(1, Math.max(0, my + (dx / len) * e)));

@@ -68,7 +68,9 @@ export class KeyWriter {
         if (depth >= MAX_VALUE_DEPTH || typeof x !== 'object' || ArrayBuffer.isView(x)) { this.ok = false; return; }
         if (Array.isArray(x)) {
             this.push(M.arr); this.push(x.length);
-            for (const e of x) this.value(e, depth + 1);
+            // By index: an array iterator a call made a large share of a
+            // key's garbage (the key is written at every moment lookup).
+            for (let i = 0; i < x.length; i++) this.value(x[i], depth + 1);
             return;
         }
         const proto = Object.getPrototypeOf(x);

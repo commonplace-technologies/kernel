@@ -77,7 +77,7 @@ const EXTENT_PAD = 1 / 8;
 const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
 const bool = (v: StepValue | undefined): boolean => !(v?.k === 'enum' && v.v === 'F');
 const listOf = (v: StepValue | undefined): StepValue[] => (v?.k === 'list' ? v.items : []);
-const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 /** `x` into (−π, π]. */
 /** An arc about its normal turned over: the same points in the same order, about the opposite normal. */
 const turnedOver = (a: ImportShellArc): ImportShellArc => ({ ...a, normal: vec.mul(a.normal, -1), startAngle: -a.startAngle, sweepAngle: -a.sweepAngle });
@@ -675,7 +675,7 @@ export class StepBrep {
             const s = face.surface, md = s.meridian;
             for (const l of face.loops) for (const run of l.samples) for (const q of run) {
                 const { rho } = s.local(q.p), z = vec.dot(vec.sub(q.p, s.frame.o), s.frame.z);
-                const d = md.kind === 'line' ? Math.abs(rho - md.r0 - md.slope * z) / Math.hypot(1, md.slope) : Math.abs(Math.hypot(rho - md.rc, z) - md.a);
+                const d = md.kind === 'line' ? Math.abs(rho - md.r0 - md.slope * z) / Math.hypot(1, md.slope) : Math.abs(Math.hypot(rho - md.rc, z) - md.a); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
                 if (d > cap) throw new StepUnsupported(s.type, `an edge ${d.toExponential(2)} off its face's surface`);
                 this.offTol = Math.max(this.offTol, d);
             }
@@ -1314,7 +1314,7 @@ export class StepBrep {
                 trimChains: [[line([u0, v0], [u1, v0]), line([u1, v0], [u1, v1]), line([u1, v1], [u0, v1]), line([u0, v1], [u0, v0])]],
             };
         }
-        const uvDist = (a: [number, number], b: [number, number]) => Math.hypot((a[0] - b[0]) / (u1 - u0), (a[1] - b[1]) / (v1 - v0));
+        const uvDist = (a: [number, number], b: [number, number]) => Math.hypot((a[0] - b[0]) / (u1 - u0), (a[1] - b[1]) / (v1 - v0)); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
         const onSide = (c: TrimChain) => {
             const pts = c.flatMap((z) => z.controls);
             return pts.every((q) => Math.abs(q[0] - u0) <= gapU) || pts.every((q) => Math.abs(q[0] - u1) <= gapU)
