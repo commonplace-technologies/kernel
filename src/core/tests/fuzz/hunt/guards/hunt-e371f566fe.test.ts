@@ -54,3 +54,11 @@ const CASE: unknown = {
 it("hunt bucket e371f566fe: skin postcondition-refused: skin/postcondition-refused", async () => {
     await expectCleanReplay("verbs/random", "e371f566fe", CASE);
 }, 120_000);
+
+// The case the hunt found after the first fix (run 14): a Skin over a
+// twisted loft wall, whose rails differ in length.
+const CASE_2: unknown = {"steps":[{"op":"loft","size":[1,1,1],"top":[0,1,0],"turn":1,"circle":false},{"op":"skin","a":0,"b":450}]};
+
+it("hunt bucket e371f566fe, second cause: skin over a twisted loft wall", async () => {
+    await expectCleanReplay("verbs/random", "e371f566fe", CASE_2);
+}, 120_000);
