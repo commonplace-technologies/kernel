@@ -38,7 +38,8 @@
  * two end-face edges at it must be straight, and the end face must be
  * flat and square to the edge (so the section there is a circle). A
  * corner where more edges meet, or where the end face is itself curved
- * (another fillet), would need a vertex blend; an end face that is not
+ * (another fillet), is refused here; the Fillet verb rounds it as the
+ * ADR-125 D7 crease (`verbs/filletCrease.ts`). An end face that is not
  * square to the edge cuts the cylinder in an ellipse, which needs ADR-107
  * slice 2 (an ellipse as a rail of the rounded face). Those are refused
  * with a typed {@link SolidFilletRefusal}, as is a radius that would run
@@ -81,8 +82,11 @@ export type SolidFilletRefusalReason =
     | 'flat-edge'
     /**
      * An end of the edge is a corner where more than three edges meet,
-     * an end-face edge is curved, or the end face is not flat: rounding
-     * it needs a vertex blend.
+     * an end-face edge is curved, or the end face is not flat: this
+     * construction does not reach it. The Fillet verb then makes the
+     * ADR-125 D7 crease (`verbs/filletCrease.ts`), and the code stays the
+     * verb's for the corners it refuses. (The name predates D7: the kernel
+     * makes no vertex blends.)
      */
     | 'vertex-blend'
     /** An end face is not square to the edge: the section is an ellipse. */
@@ -273,8 +277,9 @@ const CURVE_SAMPLES = 16;
  * counter-clockwise about) and a point on it, with the boundary's extent.
  * `null` when the face is not flat (to `facePlanarity` of its extent) or
  * its boundary has no area.
+ * @internal
  */
-function facePlane(mesh: HalfEdgeMesh, face: Face): { normal: Vector3; point: Vector3; extent: number } | null {
+export function facePlane(mesh: HalfEdgeMesh, face: Face): { normal: Vector3; point: Vector3; extent: number } | null {
     if (face.surface.kind !== 'planar' && face.surface.kind !== 'ruled') return null;
     if (!face.outerLoop) return null;
     const pts: Vector3[] = [];
@@ -370,7 +375,7 @@ export function readSolidFilletEdge(
     for (const end of [endA.end, endB.end]) {
         const plane = facePlane(mesh, end.endFace);
         if (!plane) {
-            return refuse('vertex-blend', 'An end of this edge meets a curved face; rounding it there needs a vertex blend, which Fillet does not make yet.');
+            return refuse('vertex-blend', 'An end of this edge meets a curved face, so this construction cannot round it; the Fillet verb runs the round on until it meets that face (ADR-125 D7).');
         }
         end.normal = plane.normal;
         if (Math.abs(plane.normal.dot(dir)) < TOLERANCES.tangentParallelism) {
@@ -385,7 +390,7 @@ export function readSolidFilletEdge(
             // The end-face edge runs into its face, away from the edge.
             const expected = sideDirection(into, dir, plane.normal);
             if (along.dot(expected) <= 0 || along.clone().cross(expected).length() > TOLERANCES.facePlanarity) {
-                return refuse('vertex-blend', 'An end of this edge is not the corner of the two faces and its end face; rounding it there needs a vertex blend, which Fillet does not make yet.');
+                return refuse('vertex-blend', 'An end of this edge is not the corner of the two faces and its end face, so this construction cannot round it; the Fillet verb runs the round on until it meets what is there (ADR-125 D7).');
             }
             if (along.clone().cross(into).length() > TOLERANCES.solidFilletSquareSin) square = false;
         }
@@ -457,8 +462,8 @@ function readEnd(
         ok: false,
         refusal: refuse(
             'vertex-blend',
-            'An end of this edge is a corner where more than three edges meet, or where an edge is curved; ' +
-            'rounding it there needs a vertex blend, which Fillet does not make yet.',
+            'An end of this edge is a corner where more than three edges meet, or where an edge is curved, so this ' +
+            'construction cannot round it; the Fillet verb runs the round on until it meets what is there (ADR-125 D7).',
         ),
     });
     if (!f1Side || !f2Side || !f1Side.twin || !f2Side.twin) return blend();

@@ -129,6 +129,7 @@
     "src/core/verbs/developableBrushStep.ts",
     "src/core/verbs/developableVerb.ts",
     "src/core/verbs/filletCornerVerb.ts",
+    "src/core/verbs/filletCrease.ts",
     "src/core/verbs/filletSolidEdgeVerb.ts",
     "src/core/verbs/fitCoursesVerb.ts",
     "src/core/verbs/foldVerb.ts",
