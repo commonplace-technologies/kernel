@@ -941,13 +941,8 @@ export async function runVerbSequence(
         // of its loss has said so.
         if (step.op !== 'undo' && !result.notices.some((n) => n.level === 'warning' && LOSS_CODES.has(n.code))) {
             const losses = paperLosses(paperBefore, paperOf(doc.saved()));
-            // A Boolean whose BSP fallback could not put a cut curved wall
-            // back on its surface says how many flat facets it left
-            // (`CombineValue.faceted`): a facet of a curved wall is not
-            // paper, and that count states it. Losses past the count are
-            // still losses.
-            const faceted = step.op === 'combine' ? (result.value as { faceted?: number } | undefined)?.faceted ?? 0 : 0;
-            if (losses.length > faceted) {
+            // A Boolean states the facets of curved walls its BSP fallback left (`CombineValue.faceted`); losses past that count are still losses.
+            if (losses.length > (step.op === 'combine' ? (result.value as { faceted?: number } | undefined)?.faceted ?? 0 : 0)) {
                 const lost = fail(i, step, 'paper', losses);
                 if (!(opts.knownPaper ?? pinned)(lost.failure!.signature)) return lost;
                 count(`${step.op}/paper-known`);
