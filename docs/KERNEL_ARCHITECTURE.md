@@ -4,7 +4,8 @@ How the kernel package is laid out and how an edit moves through it. This is
 the map; what the kernel represents and promises (the face kinds, what
 "exact" means, the tolerance model, the Boolean engines) is in
 the guides in `docs/kernel/`, and why
-the package exists is in ADR-132.
+the package exists is in [ADR-132](decisions/132-kernel-first-release.md).
+The decisions behind the design are in [`docs/decisions/`](decisions/README.md).
 
 ## Two packages, cut out in place
 
