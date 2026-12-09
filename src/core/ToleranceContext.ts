@@ -181,14 +181,6 @@ export class ToleranceContext {
    * under `src/core/math/tolerances/` (`*_LINEAR`).
    */
   linearTimes(multiple: number): number { return multiple * (this.operandLinear ?? this.linear); }
-  /**
-   * `multiple` × the MODEL's weld: as {@link linearTimes}, but a weld the
-   * host set from the model's size is not lowered for a smaller operand
-   * in scope. For a gesture minimum that is a policy about the model, not
-   * a limit of the geometry (the Circle tool's least radius, decision
-   * 2026-10-21 "Follow tolerance"); the welds themselves are local.
-   */
-  modelLinearTimes(multiple: number): number { return multiple * (this.operandLinear ?? this.modelLinear); }
   /** The weld the host or an operation set, before {@link linear} lowers it for an operand in scope. */
   private get modelLinear(): number {
     const n = this.scopedWelds.length;
