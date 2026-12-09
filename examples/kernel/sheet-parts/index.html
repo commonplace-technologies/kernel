@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" class="theme-auto">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheet Parts</title>
+</head>
+<body>
+<header class="house-app-header bar">
+  <div class="house-app-header-start">
+    <h1 class="label-chrome house-app-wordmark">Sheet Parts</h1>
+    <span class="house-app-address" id="file-name">No model</span>
+  </div>
+  <div class="house-app-header-end">
+    <label class="field"><span class="house-cell-label">Sample</span> <span class="house-select house-select--compact"><select id="sample" class="house-input house-input--compact"></select></span></label>
+    <label class="house-button house-button--compact" for="file">Open OBJ or STL…</label>
+    <input type="file" id="file" accept=".obj,.stl" class="visually-hidden">
+    <button id="export-dxf" type="button" class="house-button house-button--prominent house-button--compact">Export DXF</button>
+  </div>
+</header>
+<main>
+  <section class="pane work">
+    <div class="stage" id="drop">
+      <div id="view" class="view" tabindex="0" role="img" aria-label="Model" aria-describedby="view-help">
+        <span class="visually-hidden" id="view-help">Drag with the left or middle button to orbit, Shift and middle or the right button to pan, and use the wheel to zoom. Drop an OBJ or STL file here to open it.</span>
+      </div>
+      <div id="flat" class="flat" role="region" aria-label="Sheets" tabindex="0" hidden></div>
+      <div class="float float-start house-editor-float">
+        <div class="house-segmented house-segmented--compact" role="radiogroup" aria-label="Show">
+          <button type="button" class="house-segmented-item" data-show="model" role="radio" aria-checked="false" title="The model split into regions (M)">Model</button>
+          <button type="button" class="house-segmented-item" data-show="parts" role="radio" aria-checked="true" title="The parts as they will build (P)">Parts</button>
+          <button type="button" class="house-segmented-item" data-show="sheets" role="radio" aria-checked="false" title="The parts flat on the sheets (L)">Sheets</button>
+        </div>
+      </div>
+      <div class="float float-end house-editor-float view-tools" role="toolbar" aria-label="View">
+        <button type="button" class="house-status-toggle" data-view="fit" title="Fit (F)">Fit</button>
+        <button type="button" class="house-status-toggle" data-view="top" title="Top (1)">Top</button>
+        <button type="button" class="house-status-toggle" data-view="front" title="Front (2)">Front</button>
+        <button type="button" class="house-status-toggle" data-view="iso" title="Iso (3)">Iso</button>
+      </div>
+    </div>
+    <footer class="house-status-bar">
+      <div class="house-status-bar-toggles" role="group" aria-label="Display">
+        <button type="button" class="house-status-toggle" id="projection" aria-pressed="false" title="Parallel projection">Parallel</button>
+      </div>
+      <div class="house-status-bar-main"><span id="status" class="status" role="status" aria-live="polite"></span></div>
+      <div class="house-status-bar-readouts">
+        <span class="house-status-field"><span class="house-cell-label">Parts</span><span class="house-status-field-value" id="ro-parts">–</span></span>
+        <span class="house-status-field"><span class="house-cell-label">Sheets</span><span class="house-status-field-value" id="ro-sheets">–</span></span>
+        <span class="house-status-field"><span class="house-cell-label">Largest gap</span><span class="house-status-field-value" id="ro-gap">–</span></span>
+      </div>
+    </footer>
+  </section>
+  <aside class="pane side" aria-label="Settings">
+    <div class="side-scroll">
+      <section class="house-panel-section">
+        <div class="house-panel-section-header"><span class="house-panel-title">Model</span></div>
+        <div class="house-panel-section-body">
+          <label class="house-labeled-row"><span class="house-control-label">Units</span><span class="house-select house-select--compact house-labeled-row-control"><select id="units" class="house-input house-input--compact">
+            <option value="1">Millimeters</option><option value="10">Centimeters</option><option value="25.4">Inches</option><option value="304.8">Feet</option><option value="1000">Meters</option>
+          </select></span></label>
+          <div class="house-readout"><span class="house-control-label">Size</span><span class="house-readout-value" id="ro-size">–</span></div>
+          <div class="house-readout"><span class="house-control-label">Triangles</span><span class="house-readout-value" id="ro-tris">–</span></div>
+          <p class="house-field-hint" id="ro-checks"></p>
+        </div>
+      </section>
+      <section class="house-panel-section">
+        <div class="house-panel-section-header"><span class="house-panel-title">Regions</span></div>
+        <div class="house-panel-section-body">
+          <label class="house-field"><span class="house-control-label">Split at edges sharper than</span>
+            <span class="house-slider-row"><input id="sharp" class="house-slider" type="range" min="2" max="90" step="1" value="30"><output class="house-slider-readout" for="sharp" id="sharp-out">30°</output></span></label>
+          <label class="house-field"><span class="house-control-label">Parts at least</span>
+            <span class="house-slider-row"><input id="parts" class="house-slider" type="range" min="0" max="60" step="1" value="0"><output class="house-slider-readout" for="parts" id="parts-out">Auto</output></span></label>
+          <label class="house-checkbox house-checkbox--compact"><input type="checkbox" id="autosplit" checked><span class="house-checkbox-box"></span><span>Split parts that will not lie flat</span></label>
+        </div>
+      </section>
+      <section class="house-panel-section">
+        <div class="house-panel-section-header"><span class="house-panel-title">Shape</span></div>
+        <div class="house-panel-section-body">
+          <label class="house-field"><span class="house-control-label">Flex</span>
+            <span class="house-slider-row"><input id="flex" class="house-slider" type="range" min="0" max="1" step="0.05" value="0.5"><output class="house-slider-readout" for="flex" id="flex-out">0.50</output></span>
+            <span class="house-field-hint">Stiff bends the sheet least. Flexible follows the model closest.</span></label>
+          <label class="house-field"><span class="house-control-label">Outline detail</span>
+            <span class="house-slider-row"><input id="detail" class="house-slider" type="range" min="0" max="1" step="0.05" value="0.5"><output class="house-slider-readout" for="detail" id="detail-out">0.50</output></span></label>
+        </div>
+      </section>
+      <section class="house-panel-section">
+        <div class="house-panel-section-header"><span class="house-panel-title">Joins and sheets</span></div>
+        <div class="house-panel-section-body">
+          <label class="house-field"><span class="house-control-label">Glue flap depth</span>
+            <span class="house-slider-row"><input id="flap" class="house-slider" type="range" min="0" max="30" step="1" value="8"><output class="house-slider-readout" for="flap" id="flap-out">8 mm</output></span></label>
+          <label class="house-labeled-row"><span class="house-control-label">Sheet</span><span class="house-select house-select--compact house-labeled-row-control"><select id="sheet" class="house-input house-input--compact">
+            <option value="610x457">610 × 457 mm (cutter bed)</option><option value="297x210">A4, 297 × 210 mm</option><option value="420x297">A3, 420 × 297 mm</option><option value="1220x610">1220 × 610 mm</option><option value="2440x1220">2440 × 1220 mm</option>
+          </select></span></label>
+        </div>
+      </section>
+      <section class="house-panel-section">
+        <div class="house-panel-section-header"><span class="house-panel-title">Parts</span></div>
+        <div class="house-panel-section-body">
+          <div class="house-table-wrap"><table class="house-table parts-table"><thead><tr><th>Part</th><th class="house-num">Flat size, mm</th><th class="house-num">Gap, mm</th><th>Note</th></tr></thead><tbody id="parts-body"></tbody></table></div>
+          <button id="export-svg" type="button" class="house-button house-button--compact">Export SVG</button>
+        </div>
+      </section>
+      <p class="house-field-hint credit">After Paul Haeberli's Lamina (2004).</p>
+    </div>
+  </aside>
+</main>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

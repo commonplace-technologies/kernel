@@ -29,6 +29,8 @@
     "example:kernel:step": "tsx --tsconfig tsconfig.app.json examples/kernel/step-cut-push.ts",
     "testbed:kernel": "vite -c vite.kernel-testbed.config.ts",
     "build:kernel-testbed": "vite build -c vite.kernel-testbed.config.ts",
+    "sheet-parts": "vite -c vite.sheet-parts.config.ts",
+    "build:sheet-parts": "vite build -c vite.sheet-parts.config.ts",
     "docs:api:kernel": "typedoc --options typedoc.kernel.json && node scripts/api-site-assets.mjs docs/api/kernel-reference",
     "limitations": "node scripts/limitations-index.mjs",
     "lint": "eslint .",

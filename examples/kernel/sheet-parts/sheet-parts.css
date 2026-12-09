@@ -1,0 +1,82 @@
+/* Sheet Parts in the Commonplace house style: the design system's tokens,
+   font and component classes, laid out as a house editor like the kernel
+   testbed. Monochrome chrome; color only on the work (the axes, the bend
+   lines on the sheets). The view's own classes come from the testbed. */
+@import "../../../vendor/design-system/tokens/commonplace.css";
+@import "../../../vendor/design-system/web/house.css";
+
+:root {
+    --pg-face-back: var(--border-color);
+    --pg-pick: var(--canvas-selection);
+    --sp-cut: var(--text-color);
+    --sp-score: var(--construction);
+    --sp-valley: var(--cat-green);
+    --sp-mountain: var(--axis-x);
+    --sp-sheet: var(--border-strong);
+    --sp-paper: var(--bg-color);
+}
+html, body { height: 100%; margin: 0; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+    font-family: var(--font-sans); color: var(--text-color); background: var(--bg-color);
+    display: flex; flex-direction: column; font-size: 0.82rem; line-height: 1.45; font-weight: 400;
+}
+.bar { flex-wrap: wrap; height: auto; min-height: var(--frame-bar); row-gap: var(--space-xs); }
+.bar h1 { margin: 0; font-weight: 700; }
+.house-app-address { color: var(--text-light); text-decoration: none; }
+.house-app-header-end { flex-wrap: wrap; }
+.field { display: flex; align-items: center; gap: var(--space-sm); }
+.field .house-cell-label { display: inline; }
+label.house-button { cursor: pointer; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
+.pane { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.side { border-left: var(--rule-hair) solid var(--border-color); }
+.side-scroll { overflow: auto; padding: var(--space-md) var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md); }
+.side .house-panel-section:first-child { border-top: 0; padding-top: 0; }
+.house-labeled-row select { width: 100%; }
+.parts-table { font-size: 12px; }
+.parts-table td, .parts-table th { padding: var(--space-xxs) var(--space-sm) var(--space-xxs) 0; }
+.parts-table tr[data-problem] td:last-child { font-weight: 700; }
+.credit { margin-top: auto; }
+
+.stage { position: relative; flex: 1; min-height: 260px; overflow: hidden; background: var(--bg-canvas); }
+.stage.dragging { box-shadow: inset 0 0 0 2px var(--ring); }
+.view, .flat { position: absolute; inset: 0; }
+.view { outline: none; }
+.view:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+.view canvas { display: block; width: 100%; height: 100%; }
+.float { position: absolute; top: var(--frame-float); display: flex; align-items: stretch; z-index: 1; }
+.float-start { left: var(--frame-float); }
+.float-end { right: var(--frame-float); }
+.float > .house-segmented { border: 0; }
+.view-tools { gap: var(--space-xxs); padding: 0 var(--space-xxs); }
+.view-tools .house-status-toggle { color: var(--text-color); }
+
+.axis-letter, .axis-origin { position: absolute; left: 0; top: 0; pointer-events: none; }
+.axis-letter { font-size: 13px; font-weight: 700; line-height: 1; padding: 1px 2px; background: var(--bg-canvas); }
+.axis-letter[data-axis="x"] { color: var(--axis-x); }
+.axis-letter[data-axis="y"] { color: var(--axis-y); }
+.axis-letter[data-axis="z"] { color: var(--axis-z); }
+.axis-origin { width: 7px; height: 7px; border-radius: 50%; background: var(--black); }
+.scale-bar { position: absolute; left: var(--space-lg); bottom: var(--space-md); overflow: visible; pointer-events: none; }
+.scale-bar .ink { fill: var(--black); }
+.scale-bar .paper { fill: var(--white); }
+.scale-bar .frame { fill: none; stroke: var(--black); stroke-width: 1; }
+.scale-bar text { fill: var(--text-color); font-family: var(--font-sans); font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* Sheets: paper on the field, one under another. */
+.flat { overflow: auto; padding: calc(var(--frame-float) * 2 + 28px) var(--space-lg) var(--space-lg); display: flex; flex-direction: column; gap: var(--space-lg); }
+.flat figure { margin: 0; }
+.flat svg { display: block; width: 100%; height: auto; max-height: 70vh; }
+.flat figcaption { color: var(--text-color); font-size: 0.75rem; text-align: center; margin-top: var(--space-sm); }
+
+.status { display: flex; align-items: center; padding: 0 var(--space-sm); color: var(--text-light); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status[data-state="error"] { color: var(--danger); font-weight: 700; }
+
+@media (max-width: 860px) {
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(320px, 1fr) auto; }
+    .side { border-left: 0; border-top: var(--rule-hair) solid var(--border-color); }
+}

@@ -28,7 +28,7 @@ export default defineConfig({
     test: {
         environment: 'node',
         globals: true,
-        include: ['src/**/*.test.ts'],
+        include: ['src/**/*.test.ts', 'examples/kernel/sheet-parts/**/*.test.ts'],
         execArgv: nodeMajor >= 24 ? ['--no-maglev-osr'] : [],
         // Each setup file loads a part of the kernel every test expects
         // loaded, in a fresh module graph per test file.

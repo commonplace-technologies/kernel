@@ -3,6 +3,7 @@ dist-kernel/
 dist-kernel-step/
 dist-kernel-mcp/
 dist-kernel-testbed/
+dist-sheet-parts/
 docs/api/
 *.out.step
 examples/kernel/testbed/generated/
