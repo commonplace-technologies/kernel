@@ -40,6 +40,7 @@ import { kernelQuery, type KernelQuery } from '../half-edge/KernelQuery';
 import { MOUNTAIN_SIGN, readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
 import { layerOrder, type LayerOrderResult } from './LayerOrder';
 import { extendFoldRecord, foldStepsOn } from './FoldSequence';
+import { layerOrderFromSteps } from './LayerHistory';
 import { largestPanel } from './planFold';
 import { checkSheetIsometry, sheetReferenceOf } from './SheetIsometry';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
@@ -204,7 +205,8 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
             refuse('not-folded-flat', 'The sheet is not folded flat: every crease must be flat or folded shut.');
         }
     }
-    const last = foldStepsOn(q, sheet)?.at(-1)?.angles;
+    const steps = foldStepsOn(q, sheet);
+    const last = steps?.at(-1)?.angles;
     const angles = new Float64Array(sheet.creases.length);
     for (let c = 0; c < sheet.creases.length; c++) {
         const { angle0, mark } = sheet.creases[c];
@@ -216,7 +218,9 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
         else if (mark) angles[c] = (mark.kind === 'mountain' ? MOUNTAIN_SIGN : -MOUNTAIN_SIGN) * Math.PI;
         else refuse('layers-unknown', 'A crease of the sheet is folded shut with no record of which way: fold it with Fold, or mark it.');
     }
-    const order: LayerOrderResult = layerOrder(sheet, positions, angles, ground, { up });
+    // The creases alone may allow more than one order; the stored steps
+    // say which the stack was folded to.
+    const order: LayerOrderResult = layerOrderFromSteps(sheet, positions, angles, ground, steps, { up });
     if (order.verdict !== 'order') {
         refuse('not-folded-flat', order.verdict === 'not-flat'
             ? 'The sheet is not folded flat: every crease must be flat or folded shut.'

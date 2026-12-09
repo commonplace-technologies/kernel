@@ -10,7 +10,8 @@ import type { KernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
 import { RigidFoldSolver, preferenceFromMarks, type FoldDriveOutcome } from './RigidFoldSolver';
 import { PanelContact, type ContactLayers } from './PanelContact';
-import { LAYER_CHECK_MAX_PANELS, layerOrder } from './LayerOrder';
+import { LAYER_CHECK_MAX_PANELS } from './LayerOrder';
+import { layerOrderFromSteps } from './LayerHistory';
 import { flatFoldAngles } from './FoldedLayers';
 import { plateBodies, type PlateBodies } from './PlateContact';
 import type { SheetMaterial } from './SheetPlate';
@@ -272,9 +273,7 @@ function flatLayers(q: KernelQuery, sheet: FoldSheet, ground: number): ContactLa
     const solver = new RigidFoldSolver(sheet, { ground });
     if (solver.pose(angles) > FOLD_STEP_ANGLE) return undefined;
     const positions = solver.positions();
-    const order = layerOrder(sheet, positions, angles, ground);
-    if (order.verdict !== 'order') return undefined;
-    // `layerOrder`'s "on top": along the ground panel's front, as it stands.
+    // "On top": along the ground panel's front, as it stands.
     const loop = sheet.panelVertices[ground];
     let x = 0, y = 0, z = 0;
     for (let k = 0; k < loop.length; k++) {
@@ -284,7 +283,12 @@ function flatLayers(q: KernelQuery, sheet: FoldSheet, ground: number): ContactLa
         z += (positions[a] - positions[b]) * (positions[a + 1] + positions[b + 1]);
     }
     const l = Math.hypot(x, y, z);
-    return l > 0 ? { up: [x / l, y / l, z / l], above: order.above } : undefined;
+    if (!(l > 0)) return undefined;
+    const up: [number, number, number] = [x / l, y / l, z / l];
+    // The creases alone may allow more than one order; the stored steps
+    // say which the sheet was folded to.
+    const order = layerOrderFromSteps(sheet, positions, angles, ground, foldStepsOn(q, sheet), { up });
+    return order.verdict === 'order' ? { up, above: order.above } : undefined;
 }
 
 /**
