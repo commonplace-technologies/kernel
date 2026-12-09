@@ -595,14 +595,14 @@ function onEdgeInterior(mesh: HalfEdgeMesh, he: HalfEdge, p: Vector3, band: numb
 
 /**
  * The vertex at `p` on the boundary of one of `faces`: an existing vertex
- * within `tol`, else a new one splitting the edge that holds `p`. `null`
- * when no boundary holds it.
+ * within `tol` (or `tube`, the tube of the edge the curve was read from,
+ * ADR-126), else a new one splitting the edge that holds `p`; or `null`.
  */
 function vertexOnBoundary(
-    mesh: HalfEdgeMesh, faces: readonly Face[], p: Vector3, tol: number, own: ReadonlySet<Face>,
+    mesh: HalfEdgeMesh, faces: readonly Face[], p: Vector3, tol: number, own: ReadonlySet<Face>, tube = 0,
 ): Vertex | null {
     let bestV: Vertex | null = null;
-    let bestD = tol;
+    let bestD = Math.max(tol, tube);
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
@@ -826,10 +826,10 @@ function planCurve(
     }
     const at = pointOf(ic, mesh);
     if (!at) { plan.skipped.push('curve-unsplittable'); return; }
-    const cuts = found.cuts;
+    const cuts = found.cuts, endTol = Math.max(tol, ic.tube ?? 0); // an end read off a tolerant edge meets the boundary in its tube (ADR-126)
     const params: Array<{ t: number; point: Vector3; cut: Cut | null }> = [];
     const addEnd = (t: number, p: Vector3): void => {
-        const near = cuts.find((c) => c.point.distanceTo(p) <= tol) ?? endOnLoop(mesh, face, p, t, tol, pl ? cornersOffPlane(mesh, face, pl, tol) : 0);
+        const near = cuts.find((c) => c.point.distanceTo(p) <= endTol) ?? endOnLoop(mesh, face, p, t, endTol, pl ? cornersOffPlane(mesh, face, pl, tol) : 0);
         params.push({ t, point: near ? near.point : p.clone(), cut: near ?? null });
     };
     addEnd(0, ic.start);
@@ -878,7 +878,7 @@ function planCurve(
         }
         const piece = sliceImprintCurve(ic, a.t, b.t, a.point, b.point, mesh);
         if (!piece) { plan.skipped.push('curve-unsplittable'); continue; }
-        plan.stretches.push({ curve: piece, inside: mid, ends: [kindOf(a), kindOf(b)] });
+        plan.stretches.push({ curve: ic.tube === undefined ? piece : { ...piece, tube: ic.tube }, inside: mid, ends: [kindOf(a), kindOf(b)] });
     }
     if (!any) plan.skipped.push('outside-face');
 }
@@ -1492,8 +1492,8 @@ function applyPlan(
     const across = plan.stretches.filter((st) => !st.petal && st.ends[0] === 'outer' && st.ends[1] === 'outer');
     for (const st of across) {
         const piece = pieceHolding(mesh, pieces, st.inside) ?? pieces[0];
-        const vA = vertexOnBoundary(mesh, [piece], st.curve.start, tol, own);
-        const vB = vertexOnBoundary(mesh, [piece], st.curve.end, tol, own);
+        const vA = vertexOnBoundary(mesh, [piece], st.curve.start, tol, own, st.curve.tube);
+        const vB = vertexOnBoundary(mesh, [piece], st.curve.end, tol, own, st.curve.tube);
         if (!vA || !vB || vA === vB || (st.curve.curve.type === 'line' && straightCopyAt(mesh, vA, vB, tol))) { out.skipped.push(skip('on-boundary')); continue; }
         const he = mesh.splitFaceAlongCurve(piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
         for (const f of [he.face, he.twin?.face]) if (f) settle(f);

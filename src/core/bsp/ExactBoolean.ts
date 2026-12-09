@@ -517,14 +517,14 @@ export function notFlatFaceIds(meshes: readonly HalfEdgeMesh[]): Set<string> {
  * off its plane, a twisted quad it never was, and loses its paper
  * certificate (a cut keeps it). A face whose id is in `notFlat` (read
  * before the cut: an imprint that consumes its operands cuts them in
- * place, so the operand then holds the twisted piece itself) keeps its
- * descriptor.
+ * place, so the operand then holds the twisted piece itself) keeps its descriptor.
  * @internal
  */
 export function flattenWeldedQuads(cut: HalfEdgeMesh, notFlat: ReadonlySet<string>, tol: number): void {
     for (const f of cut.faces.values()) {
         if (!isLineRuled(f) || notFlat.has(f.id) || isEffectivelyPlanar(cut, f)) continue;
-        if (cornersEffectivelyPlanar(cut.getFaceVertices(f).map((v) => v.position), tol)) f.surface = { kind: 'planar' };
+        const corners = cut.getFaceVertices(f); // a corner with its own tolerance (ADR-126 D6) is on the plane within it
+        if (cornersEffectivelyPlanar(corners.map((v) => v.position), corners.reduce((m, v) => Math.max(m, v.tol ?? 0), tol))) f.surface = { kind: 'planar' };
     }
 }
 
