@@ -685,8 +685,14 @@ function preparePlanarFaceTriState(
         const out: (ProjectedLoop | null)[] = [];
         for (let li = 0; li < face.innerLoops.length; li++) {
             const innerHalfEdges = mesh.getFaceHalfEdges(face, li);
+            // Each hole is chorded on its own size too (ADR-083 D2): a 1 mm
+            // circle in a 100 m face, chorded at the face's budget (1.4 mm),
+            // came out as one point, so the hole read as degenerate and
+            // every point beside it 'indeterminate'.
+            const holeScale = loopOperandScale(innerHalfEdges);
+            const holeDev = holeScale > 0 ? Math.min(CHORD_DEV, containmentChordDeviation(holeScale)) : CHORD_DEV;
             const hole = projectLoop(
-                innerHalfEdges.map((h) => tessellateHalfEdge(h, CHORD_DEV)),
+                innerHalfEdges.map((h) => tessellateHalfEdge(h, holeDev)),
                 innerHalfEdges.map((h) => h.curve),
                 frame2D,
                 closeSq,
