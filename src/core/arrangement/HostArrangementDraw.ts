@@ -22,7 +22,7 @@
  *
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { hasRails, makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { railHostOf } from '../half-edge/RailHostView';

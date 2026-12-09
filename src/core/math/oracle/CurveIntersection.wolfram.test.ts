@@ -15,7 +15,7 @@
  * lowest point over the ellipse's) are one tangent contact each.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../linear';
 import { intersectCurves, loadCurveIntersectionSolver, TANGENT_SIN, type CurveRef } from '../CurveIntersection';
 import type { ArcCurve, EllipseCurve } from '../../half-edge/EdgeCurve';
 import { pointOnArc } from '../ArcMath';

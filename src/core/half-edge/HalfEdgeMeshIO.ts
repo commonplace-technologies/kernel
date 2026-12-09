@@ -22,7 +22,7 @@ import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { reserveEntityIds } from './EntityId';
 import { editLane } from './EditLane';
 import { patchFillsFromJSON, patchFillsToJSON } from './PatchFillRecord';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { SpatialItem } from '../spatial/SpatialIndex';
 import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE, bindSurfaceTrimHost, type BezierCurve, type RationalBezierCubic } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';
@@ -36,6 +36,7 @@ import { cloneEntityLineage, parseEntityLineage } from '../lineage';
 import { cloneCreaseMark, parseCreaseMark, parseFoldSteps, parseFoldStrain } from '../folding/CreaseMark';
 import { cloneCurvedFoldRecord, parseCurvedFoldRecord } from './CurvedFoldRecord';
 import { parseTagSet, tagSetToJSON } from '../tags/TagSet';
+import { parseRecognized, recognizedToJSON } from './RecognizedSurface';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { detachWire, VertexRingCorruption, writeVertexRingFromThreading } from './VertexRing';
 import { FaceLoopCorruption } from './DegeneracyErrors';
@@ -50,6 +51,7 @@ import { readSettleFacts, rememberSettleFacts, settleWrites } from './SettleScop
 import { resortVertexRingByScan } from './VertexFanSort';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { storeMissingSenses } from './SelfLoopSense';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Serializes the entire mesh topology and geometry to a plain JSON object.
@@ -199,6 +201,8 @@ export function faceToRecord(f: Face) {
         ...(f.semanticType ? { semanticType: f.semanticType } : {}),
         ...(f.lid ? { lid: true } : {}),
         ...(f.surface.kind !== 'planar' ? { surface: faceSurfaceToJSON(f.surface) } : {}),
+        // ADR-134 D5 — the cylinder or cone it came in on; only when known.
+        ...(f.recognized ? { recognized: recognizedToJSON(f.recognized) } : {}),
         // Authoring provenance (mirror of the
         // half-edge emission above).
         ...(f.lineage ? { lineage: cloneEntityLineage(f.lineage) } : {}),
@@ -284,6 +288,8 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
             f.semanticType = fData.semanticType as 'wall' | 'floor' | 'roof' | 'undefined';
         }
         if (fData.lid === true) f.lid = true;
+        const recognized = parseRecognized(fData.recognized);
+        if (recognized) f.recognized = recognized;
         // Restore authoring provenance. Malformed /
         // absent values parse to undefined (field omitted), matching
         // the omit-when-absent emission.
@@ -742,7 +748,7 @@ function diagonalOf(mesh: HalfEdgeMesh): number {
         if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
         if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z;
     }
-    return x0 > x1 ? 0 : Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+    return x0 > x1 ? 0 : hypot3(x1 - x0, y1 - y0, z1 - z0);
 }
 
 /**

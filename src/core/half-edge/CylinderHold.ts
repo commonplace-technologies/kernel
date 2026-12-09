@@ -26,7 +26,7 @@
  *
  * Pure kernel: reads the mesh and changes nothing.
  */
-import { Matrix3, Vector3, type Matrix4 } from 'three';
+import { Matrix3, Vector3, type Matrix4 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { isArc, type EdgeCurve, type EllipseCurve } from './EdgeCurve';
 import type { FaceSurface } from './FaceSurface';

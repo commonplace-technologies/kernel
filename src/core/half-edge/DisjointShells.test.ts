@@ -6,7 +6,7 @@
  * edges between overlapping shells.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { findDisjointFaceShells, findSolidShells, shellsHaveAnyOverlap, solidShellsKeepingIds, splitDisjointShells } from './DisjointShells';

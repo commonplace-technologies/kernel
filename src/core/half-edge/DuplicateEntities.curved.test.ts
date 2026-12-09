@@ -14,7 +14,7 @@
  * geometric rules read a copy that stands on its own.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { ArcCurve, BezierCurve, EdgeCurve, SurfaceTrim } from './EdgeCurve';

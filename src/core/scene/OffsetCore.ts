@@ -31,7 +31,7 @@
  * sentences.
  * @internal
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { ExtrudeStateChangeCommand, StateChangeCommand, type OffsetGestureMetadata } from '../commands/MeshCommands';
 import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } from '../half-edge/CurvedSurfaceBuilders';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
@@ -83,7 +83,6 @@ export {
 } from './OffsetLadder';
 export type { LadderEdgePlan, LadderCircle } from './OffsetLadder';
 export {
-    shearVertices,
     canMoveFaceInPlace,
     curvedSlidePreview,
     isCurvedSlide,
@@ -92,10 +91,9 @@ export {
     isStraightPush,
     planFaceExtend,
     extrudeDistanceAlongOutward,
-    onCurvedRailWall,
     executeOffsetPlan,
-    carvePocketIntoSolid,
 } from './OffsetPlanExecution';
+export { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 export type { FaceOffsetPolicy, FaceOffsetExecution } from './OffsetPlanExecution';
 export { planFaceSetOffset, faceSetRange, faceSetOffsetStep, THICKNESS_VARIES } from './OffsetFaceSet';
 export type { FaceSetMode, FaceSetPlans } from './OffsetFaceSet';

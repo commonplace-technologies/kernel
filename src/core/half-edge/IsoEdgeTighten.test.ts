@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { isoLinePiece } from './IsoEdgeTighten';
 import { gridPoint, type GridSurfaceValue } from '../math/GridSurface';
 import { pointOnRationalBezier } from '../math/RationalBezierMath';

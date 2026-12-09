@@ -18,7 +18,7 @@
 import { edgeOf, edgeStoresRadialRing } from '../../../half-edge/RadialRingCore';
 import { DegenerateFaceNormal } from '../../../half-edge/DegeneracyErrors';
 import * as fc from 'fast-check';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../../math/linear';
 import type { FuzzOp } from '../FuzzOp';
 import { filletCorner } from '../../../half-edge/FilletCorner';
 import type { HalfEdge, HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';

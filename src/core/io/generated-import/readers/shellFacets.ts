@@ -29,6 +29,7 @@ import { samePoint, type UvPoint, type UvTriangle } from '../../../math/RuledStr
 import { PARAM_RESOLUTION } from '../../../math/tolerances/basis';
 import { RENDER_DEVIATION_REL } from '../../../math/tolerances/halfEdge';
 import { IMPORT_WELD_REL, STEP_FALLBACK_NORMAL_STEP_REL, STEP_FALLBACK_SLIVER_REL } from '../../../math/tolerances/io';
+import { hypot2, hypot3 } from '../../../math/hypot';
 
 type Shell = Omit<ImportShell, 'fallback'>;
 type ShellFace = Shell['faces'][number];
@@ -47,7 +48,7 @@ const GRID_SNAP_DIVISIONS = 64;
 const SIDE_SAMPLES = 64;
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const dist = (a: Vec3, b: Vec3) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const lerp2 = (a: UvPoint, b: UvPoint, t: number): UvPoint => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -166,8 +167,8 @@ export function facetShell(h: Shell, tol: number): ImportFace[] {
                     const { edge, sa, sb } = seg;
                     const na = a.unit!, nb = b.unit!;
                     for (const c of gridCrossings(na, nb, placed.uGrid, placed.vGrid, placed.snapEps)) {
-                        const span = Math.hypot(nb[0] - na[0], nb[1] - na[1]);
-                        const f01 = span > 0 ? Math.hypot(c[0] - na[0], c[1] - na[1]) / span : 0;
+                        const span = hypot2(nb[0] - na[0], nb[1] - na[1]);
+                        const f01 = span > 0 ? hypot2(c[0] - na[0], c[1] - na[1]) / span : 0;
                         insert(edge, sa + (sb - sa) * f01);
                     }
                 }
@@ -202,7 +203,7 @@ export function facetShell(h: Shell, tol: number): ImportFace[] {
         // A sliver with no plane the oracle can find (its corners in line to round-off) is left out: the
         // oracle would leave it out as a bad face. A thin one with a plane is kept, or its sides open.
         const n = newellNormal([a, b, c]);
-        const nl = Math.hypot(n[0], n[1], n[2]);
+        const nl = hypot3(n[0], n[1], n[2]);
         if (!(nl > 0)) return;
         const off = (p: Vec3) => Math.abs(((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1] + (p[2] - a[2]) * n[2]) / nl);
         if (Math.max(off(b), off(c)) > tol) return;
@@ -422,7 +423,7 @@ function place(f: ShellFace, s: ImportNurbsSurface, pointsOf: (x: number) => Use
                 });
                 const least = Math.min(...fit.filter((c) => c.forward).map((c) => c.err));
                 const near = fit.filter((c) => c.forward && c.err <= least + tol);
-                const goesOn = (c: (typeof near)[number]) => !!prevUv && Math.hypot(uvOn(c.t, pts[0].p)[0][0] - prevUv[0], uvOn(c.t, pts[0].p)[0][1] - prevUv[1]) <= PARAM_RESOLUTION * Math.max(u1 - u0, v1 - v0);
+                const goesOn = (c: (typeof near)[number]) => !!prevUv && hypot2(uvOn(c.t, pts[0].p)[0][0] - prevUv[0], uvOn(c.t, pts[0].p)[0][1] - prevUv[1]) <= PARAM_RESOLUTION * Math.max(u1 - u0, v1 - v0);
                 const pick = near.find(goesOn) ?? near[0];
                 if (!pick) throw new Error('no side');
                 track = pick.t;
@@ -431,14 +432,14 @@ function place(f: ShellFace, s: ImportNurbsSurface, pointsOf: (x: number) => Use
             pts.forEach((q, i) => {
                 const last = ring[ring.length - 1];
                 // A use starts where the last ended: one point, unless the loop jumped across a pole in (u, v).
-                if (i === 0 && last && Math.hypot(last.uv[0] - uvs[0][0], last.uv[1] - uvs[0][1]) <= PARAM_RESOLUTION * Math.max(u1 - u0, v1 - v0)) { (last.also ??= []).push({ edge: q.edge, s: q.s }); return; }
+                if (i === 0 && last && hypot2(last.uv[0] - uvs[0][0], last.uv[1] - uvs[0][1]) <= PARAM_RESOLUTION * Math.max(u1 - u0, v1 - v0)) { (last.also ??= []).push({ edge: q.edge, s: q.s }); return; }
                 ring.push({ ...q, uv: uvs[i] });
             });
             prevUv = uvs[uvs.length - 1];
         });
         // The last point is the first, closing the loop, unless across a pole.
         const first = ring[0], last = ring[ring.length - 1];
-        if (ring.length > 1 && Math.hypot(last.uv[0] - first.uv[0], last.uv[1] - first.uv[1]) <= PARAM_RESOLUTION * Math.max(u1 - u0, v1 - v0)) {
+        if (ring.length > 1 && hypot2(last.uv[0] - first.uv[0], last.uv[1] - first.uv[1]) <= PARAM_RESOLUTION * Math.max(u1 - u0, v1 - v0)) {
             ring.pop();
             (first.also ??= []).push({ edge: last.edge, s: last.s }, ...(last.also ?? []));
         }
@@ -544,8 +545,8 @@ function gridFacets(f: ShellFace, placed: Placed, pointsOf: (x: number) => UsePo
             // A crossing the edges did not get (rounding, or a pole's side): on the chord in space.
             const a = q[i], b = q[(i + 1) % q.length], A = full[i].p, B = full[(i + 1) % full.length].p;
             for (const c of gridCrossings(a, b, uGrid, vGrid, placed.snapEps)) {
-                const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
-                const fr = span > 0 ? Math.hypot(c[0] - a[0], c[1] - a[1]) / span : 0;
+                const span = hypot2(b[0] - a[0], b[1] - a[1]);
+                const fr = span > 0 ? hypot2(c[0] - a[0], c[1] - a[1]) / span : 0;
                 out.push(c);
                 if (!at.has(key(c))) at.set(key(c), lerp(A, B, fr));
             }
@@ -641,12 +642,12 @@ function gridFacets(f: ShellFace, placed: Placed, pointsOf: (x: number) => UsePo
 function facingSurface(t: UvPoint[], point: (p: UvPoint) => Vec3, surface: (p: UvPoint) => Vec3): number {
     const [A, B, C] = t.map(point);
     const n = cross(sub(B, A), sub(C, A));
-    const nl = Math.hypot(n[0], n[1], n[2]);
+    const nl = hypot3(n[0], n[1], n[2]);
     const m: UvPoint = [(t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3];
     const span = Math.max(Math.abs(t[1][0] - t[0][0]), Math.abs(t[2][0] - t[0][0]), Math.abs(t[1][1] - t[0][1]), Math.abs(t[2][1] - t[0][1]));
     const e = span * STEP_FALLBACK_NORMAL_STEP_REL;
     const S0 = surface(m), sn = cross(sub(surface([m[0] + e, m[1]]), S0), sub(surface([m[0], m[1] + e]), S0));
-    const sl = Math.hypot(sn[0], sn[1], sn[2]);
+    const sl = hypot3(sn[0], sn[1], sn[2]);
     if (!(nl > 0) || !(sl > 0)) return 1;
     return (n[0] * sn[0] + n[1] * sn[1] + n[2] * sn[2]) / (nl * sl);
 }
@@ -686,7 +687,7 @@ export function flipBoundarySlivers(tris: UvTriangle[], key: (p: UvPoint) => str
         // Its longest side, the chord.
         let k = 0, longest = -1;
         for (let e = 0; e < 3; e++) {
-            const d = Math.hypot(c[(e + 1) % 3][0] - c[e][0], c[(e + 1) % 3][1] - c[e][1]);
+            const d = hypot2(c[(e + 1) % 3][0] - c[e][0], c[(e + 1) % 3][1] - c[e][1]);
             if (d > longest) { longest = d; k = e; }
         }
         const at = area2(t.a, t.b, t.c);

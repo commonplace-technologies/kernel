@@ -5,7 +5,7 @@
  * stayed, when they reach the moved end. In three frames.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { perpendicular } from '../half-edge/DevelopedArcTrim.testutil';

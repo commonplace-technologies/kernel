@@ -4,7 +4,7 @@
  * joins (ABC 00067941, 83k faces).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { copyCandidates, shellLabels } from './CommitImprintMemo';

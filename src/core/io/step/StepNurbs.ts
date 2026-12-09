@@ -8,7 +8,7 @@
  *
  * @module
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import type { BezierCurve, EdgeCurve, RationalBezierCubic } from '../../half-edge/EdgeCurve';
 import type { RailCurveValue } from '../../math/RailPairEval';
 import { decomposeNurbsToRationalBeziers, type NurbsCurveCubic } from '../../math/NurbsMath';

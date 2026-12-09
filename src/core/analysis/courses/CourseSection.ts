@@ -19,7 +19,7 @@
  * Pure geometry on the mesh's faces: nothing is added to the mesh.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { BezierCurve } from '../../half-edge/EdgeCurve';
 import type { Face, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { frontNormalNear } from '../../half-edge/RadialAngles';

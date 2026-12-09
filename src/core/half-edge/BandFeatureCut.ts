@@ -17,7 +17,7 @@
  * the band refused `band-hosts-features`, as before.
  * @internal
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ImprintCurve, ImprintOptions, ImprintResult } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';
@@ -29,6 +29,7 @@ import { preparedContainment } from './FaceContainment';
 import { bindSurfaceTrimHost, type SurfaceTrim } from './EdgeCurve';
 import { activeWeldTolerance } from './Cutter';
 import { BAND_FEATURE_UV_MARGIN } from '../math/tolerances/halfEdge';
+import { hypot2 } from '../math/hypot';
 
 /** Points read along a curve for the stretches on a feature (a decal spans a few hundredths of a turn). */
 const FEATURE_CLIP_SAMPLES = 2048;
@@ -87,7 +88,7 @@ function uvLineOf(at: (t: number) => Vector3, t0: number, t1: number, rails: Rai
     const p = (t: number): Vector3 => at(t - Math.floor(t));
     const a = projectToRailPair(rails, p(t0)), b = projectToRailPair(rails, p(t1));
     const du = b.u - a.u, dv = b.v - a.v;
-    const len = Math.hypot(du, dv);
+    const len = hypot2(du, dv);
     if (!(len > BAND_FEATURE_UV_MARGIN)) return null;
     // The line in (u, v) must lie on the curve to the weld tolerance, in 3D: the
     // band at each sample's foot on the line is that sample.

@@ -4,7 +4,8 @@ How the kernel package is laid out and how an edit moves through it. This is
 the map; what the kernel represents and promises (the face kinds, what
 "exact" means, the tolerance model, the Boolean engines) is in
 the guides in `docs/kernel/`, and why
-the package exists is in ADR-132.
+the package exists is in [ADR-132](decisions/132-kernel-first-release.md).
+The decisions behind the design are in [`docs/decisions/`](decisions/README.md).
 
 ## Two packages, cut out in place
 
@@ -14,8 +15,8 @@ that a member imports only members and the packages the list names.
 
 | Package | Entry | Members | Runs with |
 |---|---|---|---|
-| `@commonplace-technologies/kernel` | `src/kernel/index.ts` | six whole directories under `src/core` and about 140 named files | `three` (peer), `earcut`, `zod`; no WebAssembly or native code (the host's live composer, on `manifold-3d`, stays outside the package) |
-| `@commonplace-technologies/kernel-step` | `src/kernel-step/index.ts` | `src/core/io/step` and the STEP half of `src/core/io/generated-import` | the kernel package and `three` (peers), `earcut` |
+| `@commonplace-technologies/kernel` | `src/kernel/index.ts` | six whole directories under `src/core` and about 140 named files | `earcut`, `zod`; its vectors and matrices are its own (`src/core/math/linear`, ported from three.js); `three` only as an optional peer for the `./three` adapter entry; no WebAssembly or native code (the host's live composer, on `manifold-3d`, stays outside the package) |
+| `@commonplace-technologies/kernel-step` | `src/kernel-step/index.ts` | `src/core/io/step` and the STEP half of `src/core/io/generated-import` | the kernel package (peer), `earcut` |
 
 `node eslint-rules/kernel-package.mjs --report` prints the current member
 counts and any import that leaves the package. The STEP package never bundles

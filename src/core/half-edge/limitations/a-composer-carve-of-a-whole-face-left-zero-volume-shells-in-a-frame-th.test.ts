@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-composer-carve-of-a-whole-face-left-zero-volume-shells-in-a-frame-th.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh, computeSignedVolume } from '../MeshValidator';
 import { loadKernel } from '../../kernelLoad';

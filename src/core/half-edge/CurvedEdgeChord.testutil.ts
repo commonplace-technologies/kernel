@@ -4,7 +4,7 @@
  * off-origin frame, and a window drawn on a cylinder wall (its sill and
  * head are `uv-line` surface trims).
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { isSurfaceTrim } from './EdgeCurve';
 import {

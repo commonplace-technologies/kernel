@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/an-arc-chain-crossing-a-quad-face-leaves-a-stale-ruled-desc.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from '../MeshValidator';
 import { hasRails } from '../FaceSurface';

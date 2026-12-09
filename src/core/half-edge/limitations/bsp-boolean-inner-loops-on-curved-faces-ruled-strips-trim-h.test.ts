@@ -1,6 +1,6 @@
 // Regression for docs/limitations/live/bsp-boolean-inner-loops-on-curved-faces-ruled-strips-trim-h.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from '../MeshValidator';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../CuboidBuilder';

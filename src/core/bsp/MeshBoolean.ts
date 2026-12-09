@@ -76,7 +76,7 @@
  */
 
 // The edit lane (its first-paint rule, Tier 1): registered before any edit here.
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { ruledChainStrips } from '../half-edge/RuledChainStrips';
 import '../half-edge/registerEditLane';
@@ -108,6 +108,7 @@ import { polygonsVolume, volumeOutOfBounds } from './VolumeBounds';
 import { BOOLEAN_VOLUME_BOUND_REL } from '../math/tolerances/halfEdge';
 import { clearRingEntries } from '../half-edge/LinkSplice';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
+import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 
 // What a caller of the curved re-fit needs beside the three entry points
 // (the hooks reach this module through one lazy import).
@@ -804,19 +805,21 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
             return { ok: false, reason: 'exact-refused', detail: `The exact Boolean refused (${exact.engine.exactRefusal ?? 'unknown'}).` };
         }
         // A refusal that is a verdict on the result (it would touch itself
-        // at a point, ADR-034 property 4; the cut needs a tolerance over
+        // at a point the kernel cannot build, ADR-034 property 4; the cut needs a tolerance over
         // ADR-126 D2's cap) stands: the BSP engine is not asked, as its
         // soup could close a solid the verdict forbids.
         const policy = exactPolicyRefusal(exact.engine.exactRefusal);
         if (policy) return policy;
         const r = bsp(a, b);
-        // The policy is the result's, whichever engine made it: a fallback
-        // result pinched at a point is refused as the exact engine's is
-        // (`validate:pinched`). A tangency the exact engine reads in one
-        // frame and fails to imprint in another (a cone's rim touching a
-        // box's edge, moved: fuzz hunt fb9ff3ce53) gave the BSP engine's
-        // pinched soup there and the refusal here.
-        if (r.ok && pinchedVertices(r.mesh).length > 0) return exactPolicyRefusal('validate:pinched')!;
+        // The policy is the result's, whichever engine made it: pieces of a
+        // fallback result touching at one point they share become separate
+        // solids, each with its own vertex there, as on the exact engine
+        // (ADR-034 property 4, decided 2026-12-09); one solid touching
+        // itself at a point is kept. A tangency the exact engine reads in
+        // one frame and fails to imprint in another (a cone's rim touching
+        // a box's edge, moved: fuzz hunt fb9ff3ce53) gets the same answer
+        // in every frame.
+        if (r.ok && pinchedVertices(r.mesh).length > 0) splitPinchBetweenShells(r.mesh);
         return r.ok ? { ...r, engine: exact.engine } : exactFallbackRefusal(exact.engine.exactRefusal, r);
     });
 }

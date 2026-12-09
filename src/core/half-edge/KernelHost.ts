@@ -11,13 +11,13 @@
  *
  * - itself, `core/math`, and the other pure geometry modules beside it
  *   (`bsp`, `arrangement`, `controller`, `analysis`, `spatial`, …);
- * - from `three`, only the math value types in
- *   {@link KERNEL_THREE_VALUE_TYPES}: the vectors, matrices and rays a
- *   port would marshal as arrays of numbers;
+ * - its own math value types, {@link KERNEL_VALUE_TYPES} from
+ *   `core/math/linear`: the vectors, matrices and rays a port would
+ *   marshal as arrays of numbers (nothing from `three`, ADR-132 §4);
  * - leaf libraries that are themselves pure (`earcut`, `uuid`,
  *   `manifold-3d`).
  *
- * What it may not: React, the store, three's scene and rendering types,
+ * What it may not: React, the store, `three`,
  * and the app (the scene graph, commands, tools, UI, I/O). The lint in
  * `eslint.config.js` enforces this from `eslint-rules/kernel-boundary.json`.
  * Where the app needs to hear from the kernel, the kernel offers a
@@ -33,23 +33,23 @@
  * internals are a host's own shrink-only list.
  * @internal
  */
-import type { Box3, Line3, Matrix3, Matrix4, Plane, Quaternion, Ray, Vector2, Vector3 } from 'three';
+import type { Box3, Line3, Matrix3, Matrix4, Plane, Quaternion, Ray, Vector2, Vector3 } from '../math/linear';
 import type { IGeometryKernel } from '../IGeometryKernel';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 
 /**
- * The `three` exports the kernel may import: math value types only.
+ * The kernel's math value types (`core/math/linear`).
  * @internal
  */
-export const KERNEL_THREE_VALUE_TYPES = [
+export const KERNEL_VALUE_TYPES = [
     'Box3', 'Line3', 'Matrix3', 'Matrix4', 'Plane', 'Quaternion', 'Ray', 'Vector2', 'Vector3',
 ] as const;
 
 /**
- * A `three` value the kernel may take or return.
+ * A math value the kernel may take or return.
  * @internal
  */
-export type KernelThreeValue = Box3 | Line3 | Matrix3 | Matrix4 | Plane | Quaternion | Ray | Vector2 | Vector3;
+export type KernelValue = Box3 | Line3 | Matrix3 | Matrix4 | Plane | Quaternion | Ray | Vector2 | Vector3;
 
 /**
  * Plain data across the boundary: what a WASM port could marshal. Numbers,
@@ -65,7 +65,7 @@ export type KernelData =
     | boolean
     | null
     | undefined
-    | KernelThreeValue
+    | KernelValue
     | readonly KernelData[]
     | { readonly [key: string]: KernelData };
 
@@ -98,7 +98,7 @@ export type IsPlainData<T> = false extends PlainMember<T> ? false : true;
 type PlainMember<T> =
     unknown extends T ? true
         : T extends HalfEdge | Face | Vertex | HalfEdgeMesh ? false
-        : T extends string | number | boolean | null | undefined | void | KernelThreeValue ? true
+        : T extends string | number | boolean | null | undefined | void | KernelValue ? true
             : T extends (...args: never[]) => unknown ? false
                 : T extends ReadonlyMap<unknown, unknown> | ReadonlySet<unknown> ? false
                     : T extends readonly (infer E)[] ? PlainMember<E>

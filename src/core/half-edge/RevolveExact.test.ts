@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import Module from 'manifold-3d';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';

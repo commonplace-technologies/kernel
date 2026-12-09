@@ -36,10 +36,11 @@
  *
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { boxDiag, type Box3 } from '../math/CurveSurfaceSolve';
 import { orient3d, planeSide } from '../math/ExactPredicates';
 import { FLOAT64_EPSILON, TINY } from '../math/tolerances/basis';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Relative rounding of a three-term dot product, the margin past which its
@@ -70,7 +71,7 @@ export interface StraightPolygon {
  */
 function sideInBand(p: Vector3, anchor: Vector3, n: Vector3, band: number): -1 | 0 | 1 {
     const dx = p.x - anchor.x, dy = p.y - anchor.y, dz = p.z - anchor.z;
-    const len = Math.hypot(n.x, n.y, n.z);
+    const len = hypot3(n.x, n.y, n.z);
     if (!(len > 0)) return 0;
     const dist = (dx * n.x + dy * n.y + dz * n.z) / len;
     if (Math.abs(dist) <= band) return 0;

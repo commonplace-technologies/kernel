@@ -7,7 +7,7 @@
  * through the journal, and this is what keeps the two the same.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { jsonEqual } from './RestoreInPlace';
 

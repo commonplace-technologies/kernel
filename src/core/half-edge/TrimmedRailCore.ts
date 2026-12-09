@@ -18,7 +18,7 @@
  * starts the load) or from the BSP re-fit, which is lazy itself.
  * @internal
  */
-import type { Ray, Vector3 } from 'three';
+import type { Ray, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EditAnalysis, FaceKindInvariantPolicy, TopologyEdit } from './FaceKindInvariantPolicy';
 import { developedArcImplOrNull } from './DevelopedArcCore';

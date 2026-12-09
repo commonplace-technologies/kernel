@@ -16,7 +16,7 @@
  * @internal
  */
 import { z } from 'zod';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

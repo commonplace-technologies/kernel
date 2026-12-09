@@ -5,7 +5,7 @@
  * pattern; plan 132 W3 changed its signature).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { KernelBoundingBox, Vec3Target } from '../IGeometryKernel';
 import { editLane } from './EditLane';

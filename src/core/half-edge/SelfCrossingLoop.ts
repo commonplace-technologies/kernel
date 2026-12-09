@@ -30,7 +30,7 @@
  * along each other, are left to the degenerate-face rules (a sliver
  * thinner than the band has every pair of sides along each other).
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';
@@ -40,6 +40,7 @@ import { getSegmentIntersection } from '../math/MathUtils';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
 import { newellNormal } from './ShortCurvedLoop';
+import { hypot3 } from '../math/hypot';
 
 /** Whether every point of `pts` lies within `band` of their (Newell) plane. */
 function inOnePlane(pts: readonly Vector3[], band: number): boolean {
@@ -54,11 +55,11 @@ function inOnePlane(pts: readonly Vector3[], band: number): boolean {
 /** Whether `p` and `q` both lie within `band` of the line through `a` and `b`. */
 function alongLine(p: Vector3, q: Vector3, a: Vector3, b: Vector3, band: number): boolean {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-    const len = Math.hypot(dx, dy, dz);
+    const len = hypot3(dx, dy, dz);
     if (len === 0) return false;
     const off = (v: Vector3): number => {
         const wx = v.x - a.x, wy = v.y - a.y, wz = v.z - a.z;
-        return Math.hypot(wy * dz - wz * dy, wz * dx - wx * dz, wx * dy - wy * dx) / len;
+        return hypot3(wy * dz - wz * dy, wz * dx - wx * dz, wx * dy - wy * dx) / len;
     };
     return off(p) <= band && off(q) <= band;
 }

@@ -15,7 +15,7 @@
  * other pair of chords is still read as chords.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { type GridSurfaceValue, gridSurfaceEval } from '../math/GridSurface';
 import type { UvPoint } from '../math/RuledStripTrim';
@@ -23,6 +23,7 @@ import type { ParametricTrimCurve } from './ParametricTrim';
 import { trimAt, usableTrims } from './ParametricTrimEval';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
+import { hypot2 } from '../math/hypot';
 
 /** Below this angle (rad) between the arriving and leaving tangents, a loop vertex is a tangent cusp. */
 const CUSP_ANGLE = TOLERANCES.tangentParallelism;
@@ -173,7 +174,7 @@ function endTangent(trim: ParametricTrimCurve, end: boolean, unit: Unit): UvPoin
     for (const k of order) {
         const dx = end ? at[0] - c[k][0] : c[k][0] - at[0];
         const dy = end ? at[1] - c[k][1] : c[k][1] - at[1];
-        const len = Math.hypot(dx, dy);
+        const len = hypot2(dx, dy);
         if (len > ON_TRIM) return [dx / len, dy / len];
     }
     return null;
@@ -213,7 +214,7 @@ function keepsToOneSide(arriving: ParametricTrimCurve, leaving: ParametricTrimCu
         const f = unit(trimAt(arriving, s));
         const a = unit(trimAt(arriving, s - h)), b = unit(trimAt(arriving, s + h));
         const tx = b[0] - a[0], ty = b[1] - a[1];
-        const side = (tx * (q[1] - f[1]) - ty * (q[0] - f[0])) / Math.hypot(tx, ty);
+        const side = (tx * (q[1] - f[1]) - ty * (q[0] - f[0])) / hypot2(tx, ty);
         if (Math.abs(side) <= ON_TRIM) continue;
         const sg = Math.sign(side);
         if (sign !== 0 && sg !== sign) return false;

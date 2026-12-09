@@ -6,7 +6,7 @@
  * (`numerical-failure`); the Boolean now runs on the closed shells and
  * carries the sheet, cut where the cutter takes its material.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { loadCommitImprint } from '../half-edge/CommitImprintCore';

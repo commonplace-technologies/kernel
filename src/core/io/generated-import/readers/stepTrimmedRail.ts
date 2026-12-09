@@ -9,7 +9,7 @@
  * trimmed patch when the shell does not build or validate with them.
  * @internal
  */
-import type { ImportShellArc, Vec3 } from '../ImportIR';
+import type { ImportAnalyticSurface, ImportShellArc, Vec3 } from '../ImportIR';
 import type { RevolvedSurface } from './stepSurface';
 
 /** How far past the loops' extent the rails stand, as a fraction of that extent (both ways). */
@@ -60,4 +60,25 @@ export function trimmedRailsOf(s: RevolvedSurface, points: readonly Vec3[], reve
 export function railsOf(face: { surface: RevolvedSurface; reversed: boolean; loops: readonly { samples: readonly (readonly { p: Vec3 }[])[] }[] }, tol: number): { rails?: { a: ImportShellArc; b: ImportShellArc } } {
     const rails = trimmedRailsOf(face.surface, face.loops.flatMap((l) => l.samples.flat().map((q) => q.p)), face.reversed, tol);
     return rails ? { rails } : {};
+}
+
+/**
+ * ADR-134 D5 — the cylinder or cone a face's `CYLINDRICAL_SURFACE` or `CONICAL_SURFACE` names, as the shell face's
+ * `analytic` (nothing for any other surface): the reader's answer, kept on the built face whatever kind it is built as.
+ * @internal
+ */
+export function analyticOf(s: RevolvedSurface): { analytic?: ImportAnalyticSurface } {
+    const md = s.meridian;
+    if ((s.type !== 'CYLINDRICAL_SURFACE' && s.type !== 'CONICAL_SURFACE') || md.kind !== 'line' || !(md.r0 >= 0)) return {};
+    const f = s.frame;
+    // ρ = r0 + slope·z along the frame's z: the axis runs the way ρ grows.
+    const up = md.slope >= 0;
+    const type = s.type === 'CYLINDRICAL_SURFACE' ? 'cylinder' : 'cone';
+    if (type === 'cone' ? md.slope === 0 : md.slope !== 0) return {};
+    return {
+        analytic: {
+            type, origin: [...f.o], axis: up ? [...f.z] : [-f.z[0], -f.z[1], -f.z[2]], x: [...f.x],
+            radius: md.r0, semiAngle: Math.atan(Math.abs(md.slope)),
+        },
+    };
 }

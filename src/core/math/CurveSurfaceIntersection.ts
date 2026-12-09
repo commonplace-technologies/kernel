@@ -41,15 +41,15 @@
  * Closed forms (`CurveSurfaceSolve.ts`): every curve × plane (a Bernstein
  * polynomial, or `a·cos θ + b·sin θ + c` for an arc); a line or ray × a
  * rail pair that certifies as a right circular cylinder or cone
- * (`classifyDevelopment`; a quadratic); a line or ray × any other rail
- * pair (one equation in the ruling parameter `u`: a Bernstein polynomial
- * when the rulings are, `RulingPolynomial.ts` — segment or cubic Bézier
- * rails, and the tangent developable over a cubic Bézier — else sampled
- * at two agreeing resolutions). Everything else —
- * arcs and Béziers × curved surfaces, every curve × the grid kinds and
- * lifted host patches — is the generic solve: subdivision of both with
- * conservative boxes, Newton for the point, at two resolutions that must
- * agree on the count.
+ * (`classifyDevelopment`; a quadratic); a line or ray × a rail pair
+ * whose rulings are polynomial — segment or cubic Bézier rails, and the
+ * tangent developable over a cubic Bézier — (one equation in the ruling
+ * parameter `u`, a Bernstein polynomial whose roots are isolated by
+ * subdivision, `RulingPolynomial.ts`). Everything else — a line × any
+ * other rail pair, arcs and Béziers × curved surfaces, every curve × the
+ * grid kinds and lifted host patches — is the general solve: recursive
+ * subdivision of both with conservative boxes, Newton's method for the
+ * point, at two resolutions that must agree on the count.
  *
  * Evaluators: rail pairs, rational bicubic patches and NURBS (through
  * their exact Bézier decomposition) have analytic partials. The
@@ -82,7 +82,7 @@
  * and skipped as holes, never thrown.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import type {
     ArcCurve, BezierCurve, BezierGeneralEdgeCurve, DevelopedArcTrim, EllipseCurve, GeodesicCircleTrim,
@@ -108,7 +108,7 @@ import { arcBoundingBox } from './ArcMath';
 import {
     CURVE_SURFACE_TANGENT_SIN, type Box3, type CurveEval, type QuadricOfRevolution, type SurfaceEval,
     arcCurve, arcParamOfAngle, bernsteinCurve, ellipseCurve, boxDiag, crossingSin, curvePlaneRoots,
-    genericCurveSurface, lineQuadricRoots, lineRailPairRoots, newtonCurveSurface, offsetSurface,
+    genericCurveSurface, lineQuadricRoots, newtonCurveSurface, offsetSurface,
     projectToSurface, railPairSurface, sampledRailPairSurface, type CurveSurfacePoint,
 } from './CurveSurfaceSolve';
 import {
@@ -532,7 +532,7 @@ function uvLoop(start: HalfEdge, h: UvHost): Loop2 | null {
                 const sp: P2 = [uc.center[0] + uc.radius * Math.cos(uc.startAngle), uc.center[1] + uc.radius * Math.sin(uc.startAngle)];
                 const e = uc.startAngle + uc.sweepAngle;
                 const ep: P2 = [uc.center[0] + uc.radius * Math.cos(e), uc.center[1] + uc.radius * Math.sin(e)];
-                const dist = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+                const dist = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
                 const shiftOf = (p: P2) => (h.closed ? Math.round(a[0] - p[0]) : 0);
                 const fwd = dist([sp[0] + shiftOf(sp), sp[1]], a) <= dist([ep[0] + shiftOf(ep), ep[1]], a);
                 const st = fwd ? sp : ep;
@@ -1054,73 +1054,51 @@ function solveQuadric(pc: PreparedCurve, m: FaceModel, tol: number, scale: numbe
     return { points: out, overlaps, method: 'closed-form', certified: true };
 }
 
-function solveRulingEquation(pc: PreparedCurve, m: FaceModel, tol: number, scale: number): Solved | null {
-    const poly = m.rulings ?? null;
-    const { a, b } = poly ?? m.rails!;
-    // The surface's `v` at the fraction along the ruling (a tangent
-    // developable's `v` is `s`, from `s₀` to `s₁`).
-    const vOf = poly ? poly.vOf : (w: number) => w;
+function solveRulingEquation(pc: PreparedCurve, m: FaceModel, poly: RulingPolynomial, tol: number, scale: number): Solved | null {
+    const { a, b } = poly;
     const surf = m.surf!;
     const { O, D } = pc.line!;
-    const run = (n: number): Solved | null => {
-        const res = poly ? lineRulingRoots(O, D, poly, tol) : lineRailPairRoots(O, D, a, b, n, tol);
-        if (res.degenerate) return null;
-        const pts: RawPoint[] = [];
-        const overlaps: RawOverlap[] = [];
-        const along = (u: number) => {
-            const A = a(u), B = b(u);
-            const dd = D.dot(D);
-            const sA = A.sub(O).dot(D) / dd, sB = B.sub(O).dot(D) / dd;
-            const s0 = Math.max(0, Math.min(sA, sB)), s1 = Math.min(1, Math.max(sA, sB));
-            if (s1 > s0 && !overlaps.some((o) => o.kind === 'ruling' && Math.abs(o.u - u) <= TOLERANCES.curveSurfaceAgreementRel)) {
-                overlaps.push({ s0, s1, kind: 'ruling', u });
-            }
-        };
-        for (const mt of res.meets) {
-            if (!inUnit(mt.u)) continue;
-            const A = a(mt.u), W = b(mt.u).sub(A);
-            const rr = A.clone().sub(O);
-            const dd = D.dot(D), dw = D.dot(W), ww = W.dot(W);
-            const det = dd * ww - dw * dw;
-            if (!(det > TOLERANCES.ruledIntersectionParallelSinSq * dd * ww)) {
-                // Parallel to the ruling: on it, or nowhere.
-                if (rr.clone().cross(D).length() / Math.sqrt(dd) <= tol) along(mt.u);
-                continue;
-            }
-            const s = (ww * D.dot(rr) - dw * W.dot(rr)) / det;
-            const v = (dw * D.dot(rr) - dd * W.dot(rr)) / det;
-            if (!inUnit(s) || !inUnit(v)) continue;
-            const p = polish(pc, surf, Math.min(1, Math.max(0, s)), mt.u, vOf(Math.min(1, Math.max(0, v))), tol, scale);
-            if (!p) continue;
-            p.touch = mt.touch;
-            pts.push(p);
+    const res = lineRulingRoots(O, D, poly, tol);
+    if (res.degenerate) return null;
+    const pts: RawPoint[] = [];
+    const overlaps: RawOverlap[] = [];
+    const along = (u: number) => {
+        const A = a(u), B = b(u);
+        const dd = D.dot(D);
+        const sA = A.sub(O).dot(D) / dd, sB = B.sub(O).dot(D) / dd;
+        const s0 = Math.max(0, Math.min(sA, sB)), s1 = Math.min(1, Math.max(sA, sB));
+        if (s1 > s0 && !overlaps.some((o) => o.kind === 'ruling' && Math.abs(o.u - u) <= TOLERANCES.curveSurfaceAgreementRel)) {
+            overlaps.push({ s0, s1, kind: 'ruling', u });
         }
-        for (const u of res.alongRuling) along(u);
-        // One point per place (a closed band's seam is u = 0 and u = 1).
-        const kept: RawPoint[] = [];
-        for (const p of pts.sort((x, y) => x.s - y.s)) {
-            if (kept.some((k) => k.point.distanceTo(p.point) <= TOLERANCES.curveSurfacePointMergeRel * scale)) continue;
-            if (overlaps.some((o) => p.s >= o.s0 - PARAM_SLACK && p.s <= o.s1 + PARAM_SLACK)) continue;
-            kept.push(p);
-        }
-        return {
-            points: kept, overlaps, method: 'ruling-equation',
-            certified: !('exhausted' in res && res.exhausted),
-        };
     };
-    // In closed form the roots are all found at once.
-    if (poly) return run(0);
-    let prev = run(64);
-    if (!prev) return null;
-    for (const n of [128, 256, 512]) {
-        const cur = run(n);
-        if (!cur) return null;
-        const agree = cur.points.length === prev.points.length && cur.overlaps.length === prev.overlaps.length
-            && cur.points.every((p) => prev!.points.some((q) => q.point.distanceTo(p.point) <= TOLERANCES.curveSurfaceAgreementRel * scale));
-        prev = cur;
-        if (agree) return cur;
+    for (const mt of res.meets) {
+        if (!inUnit(mt.u)) continue;
+        const A = a(mt.u), W = b(mt.u).sub(A);
+        const rr = A.clone().sub(O);
+        const dd = D.dot(D), dw = D.dot(W), ww = W.dot(W);
+        const det = dd * ww - dw * dw;
+        if (!(det > TOLERANCES.ruledIntersectionParallelSinSq * dd * ww)) {
+            // Parallel to the ruling: on it, or nowhere.
+            if (rr.clone().cross(D).length() / Math.sqrt(dd) <= tol) along(mt.u);
+            continue;
+        }
+        const s = (ww * D.dot(rr) - dw * W.dot(rr)) / det;
+        const v = (dw * D.dot(rr) - dd * W.dot(rr)) / det;
+        if (!inUnit(s) || !inUnit(v)) continue;
+        const p = polish(pc, surf, Math.min(1, Math.max(0, s)), mt.u, poly.vOf(Math.min(1, Math.max(0, v))), tol, scale);
+        if (!p) continue;
+        p.touch = mt.touch;
+        pts.push(p);
     }
-    return { ...prev, certified: false };
+    for (const u of res.alongRuling) along(u);
+    // One point per place (a closed band's seam is u = 0 and u = 1).
+    const kept: RawPoint[] = [];
+    for (const p of pts.sort((x, y) => x.s - y.s)) {
+        if (kept.some((k) => k.point.distanceTo(p.point) <= TOLERANCES.curveSurfacePointMergeRel * scale)) continue;
+        if (overlaps.some((o) => p.s >= o.s0 - PARAM_SLACK && p.s <= o.s1 + PARAM_SLACK)) continue;
+        kept.push(p);
+    }
+    return { points: kept, overlaps, method: 'ruling-equation', certified: !res.exhausted };
 }
 
 function solveGeneric(pc: PreparedCurve, surf: SurfaceEval, tol: number): Solved {
@@ -1279,7 +1257,7 @@ export function intersectCurveFace(
     let solved: Solved | null = null;
     if (model.plane) solved = solvePlane(pc, model.plane, tol);
     else if (pc.line && model.quadric) solved = solveQuadric(pc, model, tol, scale);
-    if (!solved && pc.line && (model.rails || model.rulings)) solved = solveRulingEquation(pc, model, tol, scale);
+    if (!solved && pc.line && model.rulings) solved = solveRulingEquation(pc, model, model.rulings, tol, scale);
     if (!solved) {
         // The same curve, segment and band against the same surface: the same answer (`memo`).
         const kept = memo && model.gridSurf ? memo.get(model.gridSurf) : undefined;

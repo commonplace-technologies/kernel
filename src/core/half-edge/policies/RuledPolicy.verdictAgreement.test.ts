@@ -8,7 +8,7 @@
  * read "twisted-ruled" and unrolled as strips.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { HalfEdgeMesh, Vertex } from '../HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from '../HalfEdgeMesh';
 import { readRuledDevelopability } from '../RuledDevelopability';

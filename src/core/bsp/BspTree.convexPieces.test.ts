@@ -7,7 +7,7 @@
  * fragments at one node and ran out of memory.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { buildBspTree, partitionNode, toRunList, type BspNode, type BspPolygon } from './BspTree';
 
 const tri = (a: Vector3, b: Vector3, c: Vector3): BspPolygon => ({

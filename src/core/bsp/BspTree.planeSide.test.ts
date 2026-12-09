@@ -10,7 +10,7 @@
  * BigInt arithmetic.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { classifyVertexAgainstPlane } from './BspTree';
 
 /** A double as an exact BigInt scaled by 2^1100 (every double used here is ≥ 2^-1074). */

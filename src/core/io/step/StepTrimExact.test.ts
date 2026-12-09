@@ -6,7 +6,7 @@
  * A sloped line on a cylinder has no exact form and stays fitted.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { HalfEdge, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { isSurfaceTrim, type SurfaceTrim } from '../../half-edge/EdgeCurve';

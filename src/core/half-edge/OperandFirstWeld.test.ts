@@ -7,7 +7,7 @@
  * 2026-10-17).
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { toleranceContext } from '../ToleranceContext';
 import { LINEAR_REL } from '../math/ScaleRelativeTolerance';
 import { activeWeldTolerance, DEFAULT_CUTTER_TOLERANCE } from './Cutter';
@@ -47,7 +47,12 @@ describe('operand-first weld', () => {
     it('a size set by the Context, or a reset, disarms it', () => {
         toleranceContext.armOperandFirst(LINEAR_REL);
         toleranceContext.update({ linearTolerance: 3e-6 });
-        expect(toleranceContext.withOperand(0.05, activeWeldTolerance)).toBe(3e-6);
+        expect(toleranceContext.operandFirstArmed).toBe(false);
+        // The Context's weld is a ceiling (local tolerance): an operand
+        // smaller than the model welds at its own size, a larger one at
+        // the Context's.
+        expect(toleranceContext.withOperand(0.05, activeWeldTolerance)).toBe(LINEAR_REL * 0.05);
+        expect(toleranceContext.withOperand(100, activeWeldTolerance)).toBe(3e-6);
         toleranceContext.resetLinear();
         expect(toleranceContext.operandFirstArmed).toBe(false);
     });
@@ -68,10 +73,10 @@ describe('operand-first weld', () => {
         expect(mesh.vertices.size).toBe(2);
     });
 
-    it('the Circle minimum with no weld set: only a zero radius is refused; set, 1000 × the weld', () => {
+    it('the Circle minimum follows the circle\'s own size, weld set or not', () => {
         expect(circleMinRadius(0.0005)).toBeLessThan(0.0005);
         expect(circleMinRadius(0)).toBeCloseTo(0.001, 15);
         toleranceContext.update({ linearTolerance: 1e-6 });
-        expect(circleMinRadius(0.0005)).toBeCloseTo(0.001, 15);
+        expect(circleMinRadius(0.0005)).toBeLessThan(0.0005);
     });
 });

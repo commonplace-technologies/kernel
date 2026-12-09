@@ -7,7 +7,7 @@
  * building scale, tilted and off-origin.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { tessellateHalfEdge } from './EdgeTessellation';

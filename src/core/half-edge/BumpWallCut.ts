@@ -21,7 +21,7 @@
  * In the developed-arc chunk (reached through `DISC_BUMP_IMPL.cutWallAt`).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, isIntrinsicCircleTrim, surfaceTrimHostCache, type IntrinsicCircleTrim } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';

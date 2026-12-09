@@ -8,7 +8,7 @@
  * piece lies on it.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { SolidClassification } from './ExactSolidClassify';
 import { newellNormal } from './ShortCurvedLoop';

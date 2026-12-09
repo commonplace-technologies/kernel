@@ -11,7 +11,7 @@
  * with the failing face ID in the assertion.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import earcut from 'earcut';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateFaceBoundaryAllLoops } from './EdgeTessellation';

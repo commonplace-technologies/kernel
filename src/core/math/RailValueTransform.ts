@@ -17,10 +17,11 @@
  * Pure math.
  * @internal
  */
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from './linear';
 import { TOLERANCES } from './KernelTolerances';
 import type { RailCurveValue, RailTrimRim } from './RailPairEval';
 import { cloneTrimRimUV } from './RailPairEval';
+import { hypot3 } from './hypot';
 
 /**
  * The linear part of `matrix` as a similarity: its uniform scale, and
@@ -31,7 +32,7 @@ import { cloneTrimRimUV } from './RailPairEval';
 export function similarityOf(matrix: Matrix4): { scale: number; mirror: boolean } | null {
     const e = matrix.elements;
     const c = [[e[0], e[1], e[2]], [e[4], e[5], e[6]], [e[8], e[9], e[10]]];
-    const len = c.map((v) => Math.hypot(v[0], v[1], v[2]));
+    const len = c.map((v) => hypot3(v[0], v[1], v[2]));
     const s = (len[0] + len[1] + len[2]) / 3;
     if (!(s > 0) || !Number.isFinite(s)) return null;
     const tol = TOLERANCES.carrySimilarityRel;

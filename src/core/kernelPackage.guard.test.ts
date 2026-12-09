@@ -1,7 +1,8 @@
 /**
  * The kernel package is closed (eslint-rules/kernel-package.mjs): the
  * files `kernel-package.json` names import only each other, the npm
- * packages it lists, and from three only the math value types. That is
+ * packages it lists, and nothing from three outside its optional three.js
+ * adapter (its math value types are its own, ADR-132 §4). That is
  * what lets the kernel be built and published on its own, ahead of the
  * host.
  *
@@ -9,8 +10,8 @@
  * - a member imports a source file that is not a member (move the import
  *   behind a registry, move the dependency into the kernel, or, when it
  *   is pure kernel code, add it to `memberFiles`);
- * - a member imports an npm package not in `packages`, or a `three`
- *   export that is not a math value type;
+ * - a member imports an npm package not in `packages`, or any `three`
+ *   export outside `threeAdapter`;
  * - a member other than `hostEnvironment.ts` reads `process` or
  *   `localStorage`;
  * - the manifest names a file or directory that does not exist, or
@@ -40,13 +41,14 @@ describe('kernel package', () => {
         expect(scanKernelPackage(repoRoot)).toEqual([]);
     });
 
-    it('takes only math value types from three', () => {
-        const allowed = new Set(kernelBoundary.threeValueTypes);
-        const bad = memberFiles(repoRoot).flatMap((f) =>
-            threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8'))
-                .filter((n) => !allowed.has(n))
-                .map((n) => `${f}: ${n}`));
+    it('imports nothing from three outside its optional three.js adapter (ADR-132 §4)', () => {
+        const adapter = new Set(config.threeAdapter.memberFiles);
+        const bad = memberFiles(repoRoot).filter((f) => !adapter.has(f))
+            .flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
+        for (const f of adapter) expect(memberFiles(repoRoot), f).toContain(f);
+        // Its own value types are the boundary's: nothing about them is three's.
+        expect(kernelBoundary.forbiddenPackages).toContain('three');
     });
 
     it('reads the host\'s globals only through hostEnvironment.ts', () => {
@@ -85,9 +87,9 @@ describe('kernel package', () => {
         expect(new Set(step.memberFiles).size).toBe(step.memberFiles.length);
         // No file is in both packages.
         expect(memberFiles(repoRoot, step).filter((f) => memberFiles(repoRoot).includes(f))).toEqual([]);
-        const allowed = new Set([...kernelBoundary.threeValueTypes, ...step.threeNames]);
+        expect(step.packages).not.toContain('three');
         const bad = memberFiles(repoRoot, step).flatMap((f) =>
-            threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
+            threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
         const text = readFileSync(join(repoRoot, 'tsconfig.kernel-step.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
         expect((JSON.parse(text) as { include: string[] }).include).toEqual([

@@ -11,7 +11,7 @@
  * split yet.
  */
 import { beforeAll, describe, it, expect } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve, SurfaceTrim } from './EdgeCurve';
 import { tessellateSurfaceTrim } from './EdgeTessellation';
@@ -296,5 +296,23 @@ describe('the cutter leaves Bézier edges alone until it can intersect them exac
         expect(mesh.halfEdges.has(he.id)).toBe(true);
         const bezierPairs = [...mesh.halfEdges.values()].filter((h) => h.curve.type === 'bezier-cubic');
         expect(bezierPairs).toHaveLength(2);
+    });
+});
+
+describe('an arc split at a point beside it', () => {
+    // Fuzz hunt bucket 1f6a46c440: the new vertex stayed at the requested
+    // point while the arc was cut at that point's angle, so both pieces
+    // ended away from it (validator rule 31).
+    it('puts the new vertex on the arc, where both pieces end', () => {
+        const mesh = new HalfEdgeMesh();
+        const a = mesh.addVertex(at(1, 0, 0));
+        const b = mesh.addVertex(at(0, 1, 0));
+        const center = at(0, 0, 0);
+        const normal = new Vector3(0, 0, 1).transformDirection(FRAME);
+        const refAxis = new Vector3().subVectors(a.position, center).normalize();
+        const he = mesh.makeArcEdge(a, b, { type: 'arc', center, normal, radius: 1, startAngle: 0, sweepAngle: Math.PI / 2, refAxis }, true);
+        const m = mesh.splitEdge(he, at(2, 2, 0.5));
+        expect(m.position.distanceTo(at(Math.SQRT1_2, Math.SQRT1_2, 0))).toBeLessThan(1e-12);
+        expect(validateMesh(mesh)).toEqual([]);
     });
 });

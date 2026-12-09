@@ -6,7 +6,7 @@
  * between a curve and a point, which is not built.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { revolveOpenProfile } from '../half-edge/Revolve';
 import { exactRevolutionWalls, revolveStations } from '../half-edge/RevolveExact';

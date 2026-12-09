@@ -3,7 +3,7 @@
  * what the ADR-043 gate's policies that judge a face after the edit read
  * (`RuledPolicy`'s developability guard, `TopologyEdit.after`).
  */
-import type { Matrix4, Vector3 } from 'three';
+import type { Matrix4, Vector3 } from '../math/linear';
 import type { ArcRule } from '../commands/CurveReconciler';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { HeldCurve } from '../half-edge/CylinderHold';

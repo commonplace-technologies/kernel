@@ -7,7 +7,7 @@
  * fragments must cover the hull's area.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { buildBspTree, type BspPolygon } from './BspTree';
 import type { PolygonVerdict } from './Classify';
 import { resolveCoplanarOnFragments, type SidedOnVerdict } from './CoplanarResolve';

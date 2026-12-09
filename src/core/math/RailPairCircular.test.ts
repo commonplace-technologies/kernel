@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { circularCoplanarRoot, circularRailPair } from './RailPairCircular';
 import { projectToRailPair, projectToRailPairBySearch, railPairPoint, type RailPairValue } from './RailPairEval';

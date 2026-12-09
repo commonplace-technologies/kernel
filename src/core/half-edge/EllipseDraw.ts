@@ -27,7 +27,7 @@
  * import (the Circle tool's Ellipse mode, Make Geometry's lazy core).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 import type { EllipseCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -45,6 +45,7 @@ import { planarityBand, relativeCoincidenceTolerance, scaleFor } from '../math/S
 import { getPlanarityRel } from './useExactTopology';
 import { TINY } from '../math/tolerances/basis';
 import { drawFilledFromArrangement } from './FaceDetection';
+import { hypot2 } from '../math/hypot';
 
 /**
  * The same closed ellipse swept `+2π` (counter-clockwise about its own
@@ -104,7 +105,7 @@ function originToSegment(ax: number, ay: number, bx: number, by: number): number
     const dx = bx - ax, dy = by - ay;
     const len2 = dx * dx + dy * dy;
     const t = len2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
-    return Math.hypot(ax + t * dx, ay + t * dy);
+    return hypot2(ax + t * dx, ay + t * dy);
 }
 
 /**

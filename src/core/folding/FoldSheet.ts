@@ -22,6 +22,7 @@
 import type { CreaseMark } from './CreaseMark';
 import type { FaceRecord, KernelQuery } from '../half-edge/KernelQuery';
 import { FOLD_PANEL_FLAT_REL, FOLD_SCALE_FLOOR } from '../math/tolerances/folding';
+import { hypot3 } from '../math/hypot';
 
 /**
  * The sign of a mountain's fold angle (see {@link FoldCrease.out}).
@@ -439,7 +440,7 @@ function ruledInPlane(q: KernelQuery, face: FaceRecord): boolean {
     const o = points[0];
     let size = 0, off = 0;
     for (const p of points) {
-        size = Math.max(size, Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]));
+        size = Math.max(size, hypot3(p[0] - o[0], p[1] - o[1], p[2] - o[2]));
         off = Math.max(off, Math.abs(n[0] * (p[0] - o[0]) + n[1] * (p[1] - o[1]) + n[2] * (p[2] - o[2])));
     }
     return off <= FOLD_PANEL_FLAT_REL * Math.max(size, FOLD_SCALE_FLOOR);
@@ -453,7 +454,7 @@ function sizeOf(positions: Float64Array): number {
         ly = Math.min(ly, positions[i + 1]); hy = Math.max(hy, positions[i + 1]);
         lz = Math.min(lz, positions[i + 2]); hz = Math.max(hz, positions[i + 2]);
     }
-    return Math.max(Math.hypot(hx - lx, hy - ly, hz - lz), FOLD_SCALE_FLOOR);
+    return Math.max(hypot3(hx - lx, hy - ly, hz - lz), FOLD_SCALE_FLOOR);
 }
 
 /** Unit direction from vertex `a` to vertex `b`. */
@@ -461,7 +462,7 @@ function direction(positions: Float64Array, a: number, b: number): [number, numb
     const x = positions[b * 3] - positions[a * 3];
     const y = positions[b * 3 + 1] - positions[a * 3 + 1];
     const z = positions[b * 3 + 2] - positions[a * 3 + 2];
-    const l = Math.hypot(x, y, z) || 1;
+    const l = hypot3(x, y, z) || 1;
     return [x / l, y / l, z / l];
 }
 

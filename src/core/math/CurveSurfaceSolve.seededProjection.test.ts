@@ -7,7 +7,7 @@
  * same surface reads.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { patchSurface, projectFromCoarseSeed, projectToSurface, type SurfaceEval } from './CurveSurfaceSolve';
 
 /** A bicubic saddle over [0, 3]², its evaluations counted. */

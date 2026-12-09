@@ -6,7 +6,7 @@
  * the face-model readers coming with it.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3, isVector3 } from './linear';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { surfaceTrimHostCache } from '../half-edge/EdgeCurve';
 import { hasRails } from '../half-edge/FaceSurface';
@@ -61,14 +61,16 @@ export class KeyWriter {
             this.push(x);
             return;
         }
-        if (x instanceof Vector3) {
+        if (isVector3(x)) {
             this.push(M.vec); this.push(x.x); this.push(x.y); this.push(x.z);
             return;
         }
         if (depth >= MAX_VALUE_DEPTH || typeof x !== 'object' || ArrayBuffer.isView(x)) { this.ok = false; return; }
         if (Array.isArray(x)) {
             this.push(M.arr); this.push(x.length);
-            for (const e of x) this.value(e, depth + 1);
+            // By index: an array iterator a call made a large share of a
+            // key's garbage (the key is written at every moment lookup).
+            for (let i = 0; i < x.length; i++) this.value(x[i], depth + 1);
             return;
         }
         const proto = Object.getPrototypeOf(x);

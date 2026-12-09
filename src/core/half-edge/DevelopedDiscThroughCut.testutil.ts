@@ -4,7 +4,7 @@
  * `await loadHostPatchImpl()` first (and `loadRailSweep()`, as the test does).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addCuboidShell, reverseFaceWindingByComponent } from './CuboidBuilder';
 import { buildMonogonSolid, perpendicular } from './DevelopedArcTrim.testutil';
 import type { Host } from './DevelopedDiscBump.testutil';

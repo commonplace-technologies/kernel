@@ -22,7 +22,7 @@
  *    faces are coplanar but NOT adjacent across an edge.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { validateMesh } from './MeshValidator';

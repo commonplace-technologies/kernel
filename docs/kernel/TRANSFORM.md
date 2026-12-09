@@ -10,8 +10,7 @@ step would make without touching the mesh, so a host can draw a live
 preview while the user drags and commit on release.
 
 ```ts
-import { Matrix4 } from 'three';
-import { kernelTessellation, meshVerbContext, planTransform, transformEntities } from '@commonplace-technologies/kernel';
+import { Matrix4, kernelTessellation, meshVerbContext, planTransform, transformEntities } from '@commonplace-technologies/kernel';
 
 const ctx = meshVerbContext(mesh);
 const start = { ids: [cornerId], matrix: new Matrix4().makeTranslation(0.3, 0.2, 0) };
@@ -31,7 +30,7 @@ done.ok;      // true
 done.removed; // the ids the step removed: drop them from the selection
 ```
 
-`matrix` is any `Mat4Like` (a three.js `Matrix4`, or `{ elements }` with
+`matrix` is any `Mat4Like` (the kernel's `Matrix4`, a three.js one, or `{ elements }` with
 16 numbers in column-major order): a translation, a rotation, a scale (uniform or not), or a product
 of them, with a positive determinant. An edge id moves both its ends; a face
 id moves every corner of the face, its holes' too.

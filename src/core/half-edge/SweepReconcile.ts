@@ -4,7 +4,7 @@
  * paint; the record, its save and its baseline are eager.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { tolerance } from './RevolutionRecord';
 import { fitSimilarity, moveTo } from './RevolutionReconcile';

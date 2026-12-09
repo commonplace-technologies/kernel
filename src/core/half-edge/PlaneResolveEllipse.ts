@@ -34,7 +34,7 @@
  * the section stays an ellipse: its center moves at `k·(c − apex) + a·axis`
  * and its axes scale by `1 + k·t` (`coneMotionOf`).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { ArcCurve, EllipseCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { PlaneMoveLimit } from './PlaneResolve';

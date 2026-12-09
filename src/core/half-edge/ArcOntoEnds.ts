@@ -15,7 +15,7 @@
  * circle passes through was solved 5.5e-5 rad (6.2e-8) short of the
  * corner, inside the band (ABC 0007-72586).
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { ArcCurve } from './EdgeCurve';
 import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';

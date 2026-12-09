@@ -21,7 +21,7 @@
  * gate removal isn't exposing a bug.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3, Ray } from 'three';
+import { Vector3, Ray } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { raycastFace } from './RuledSurface';
 import type { ArcCurve } from './EdgeCurve';

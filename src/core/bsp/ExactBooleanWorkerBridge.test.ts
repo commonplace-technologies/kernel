@@ -8,7 +8,7 @@
  * same handler after the bridge's schedule, never synchronously.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { meshFromJSON, meshToJSON } from '../half-edge/HalfEdgeMeshIO';

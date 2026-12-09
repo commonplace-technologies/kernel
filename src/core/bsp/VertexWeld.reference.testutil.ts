@@ -3,7 +3,7 @@
  * reference the number-keyed weld (`VertexWeld.ts`) is held to, answer
  * for answer (`VertexWeld.test.ts`).
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { VertexWeld } from './VertexWeld';
 
 /**

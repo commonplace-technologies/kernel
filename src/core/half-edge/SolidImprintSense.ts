@@ -4,7 +4,7 @@
  * `classifyImprintedPieces`' `on` sense, moved from `SolidImprint.ts`.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import type { SolidClassification, SolidSide } from './ExactSolidClassify';

@@ -31,7 +31,7 @@
  */
 
 import { halfEdgesOfEdge } from './RadialRingCore';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
 import { collectFaceWires } from './FaceWires';

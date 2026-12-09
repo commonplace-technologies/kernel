@@ -12,7 +12,7 @@
  */
 import { writeRingFromThreading } from './VertexRing';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { bindSurfaceTrimHost, type DevelopedArcTrim } from './EdgeCurve';

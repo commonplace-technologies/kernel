@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-wall-that-hosts-a-circle-drawn-on-it-cannot-be-scaled-unevenly-in-th.md
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { validateMesh } from '../MeshValidator';
 import { hasRails } from '../FaceSurface';
 import { tessellateHalfEdge } from '../EdgeTessellation';

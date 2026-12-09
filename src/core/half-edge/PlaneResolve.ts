@@ -50,7 +50,7 @@
  */
 import { poleFaceSurface } from './RevolvePoleFaces';
 import { writeRingFromThreading } from './VertexRing';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { makeQuadRuledSurface, type FaceSurface } from './FaceSurface';

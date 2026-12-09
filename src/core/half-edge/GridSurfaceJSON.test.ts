@@ -7,7 +7,7 @@
  * 132 W1); these pin that the split changed neither.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { edgeCurveFromJSON, edgeCurveToJSON, type EdgeCurveJSON, type PatchIntersectionCurve } from './EdgeCurve';
 import { faceSurfaceFromJSON, faceSurfaceToJSON, type FaceSurface, type FaceSurfaceJSON } from './FaceSurface';
 import type { GridFaceSurface } from './GridSurfaceJSON';

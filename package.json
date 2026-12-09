@@ -18,6 +18,7 @@
     "fuzz:verbs": "FUZZ_VERB_SOAK=${FUZZ_VERB_SOAK:-500} FUZZ_PRINT_TELEMETRY=1 vitest run --silent=false --reporter=verbose src/core/tests/fuzz/verb-soak/verbSoak.test.ts",
     "fuzz:fold": "FUZZ_FOLD_SOAK=${FUZZ_FOLD_SOAK:-500} FUZZ_PRINT_TELEMETRY=1 vitest run --silent=false --reporter=verbose src/core/tests/fuzz/fold-soak/foldSoak.test.ts",
     "fuzz:straddle": "FUZZ_STRADDLE_SOAK=1 vitest run --silent=false --reporter=verbose src/core/tests/fuzz/verb-soak/straddle.test.ts",
+    "fuzz:step-round-trip": "FUZZ_STEP_ROUND_TRIP_NUM_RUNS=${FUZZ_STEP_ROUND_TRIP_NUM_RUNS:-300} FUZZ_PRINT_TELEMETRY=1 vitest run --silent=false src/core/tests/fuzz/step-round-trip/stepRoundTrip.test.ts",
     "fuzz:revolve-push": "FUZZ_REVOLVE_PUSH_SOAK=${FUZZ_REVOLVE_PUSH_SOAK:-120} FUZZ_PRINT_TELEMETRY=1 vitest run --silent=false --reporter=verbose src/core/tests/fuzz/verb-soak/revolvePush.test.ts",
     "fuzz:hunt": "mkdir -p hunt-out && FUZZ_HUNT_OUT=${FUZZ_HUNT_OUT:-hunt-out/shard-0.json} vitest run src/core/tests/fuzz/hunt/hunt.test.ts && node scripts/fuzz-hunt/triage.mjs --in hunt-out --out hunt-out/triage",
     "fuzz:hunt:selftest": "rm -rf hunt-out/selftest && mkdir -p hunt-out/selftest && FUZZ_HUNT_SELFTEST=1 FUZZ_HUNT_TARGETS=selftest FUZZ_HUNT_MINUTES=0.2 FUZZ_HUNT_OUT=hunt-out/selftest/shard-0.json vitest run src/core/tests/fuzz/hunt/hunt.test.ts && node scripts/fuzz-hunt/triage.mjs --in hunt-out/selftest --out hunt-out/selftest-triage",

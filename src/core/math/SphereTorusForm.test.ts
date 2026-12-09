@@ -3,7 +3,7 @@
  * rational form, the closed-form inversion, and the plane sections.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { buildRevolvedShell, trialRevolvedShell, type RevolvedShellSpec } from '../half-edge/RevolvedShell';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';

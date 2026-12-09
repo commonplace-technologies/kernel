@@ -8,7 +8,7 @@
  * and mutate the mesh, so they are called inside the caller's
  * `SnapshotCommand` closure.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { normalizeArcBasis } from '../half-edge/EdgeCurve';

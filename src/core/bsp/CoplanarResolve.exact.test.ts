@@ -16,7 +16,7 @@
  * Checked against a BigInt oracle of the same decisions.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { buildBspTree, type BspNode, type BspPolygon } from './BspTree';
 import { PlaneProjection } from './CoplanarFragmentIndex';
 import { resolveCoplanarOnFragments, type SidedOnVerdict } from './CoplanarResolve';

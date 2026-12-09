@@ -16,7 +16,7 @@
  * repaired, gross drift kept verbatim and reported by validator rule 19).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import {
     ARC_BASIS_FIXED_POINT_EPS,

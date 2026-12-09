@@ -10,7 +10,7 @@
  * - Raycast hits the lofted surface
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3, Ray } from 'three';
+import { Vector3, Ray } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { isRuledSurface } from './FaceSurface';

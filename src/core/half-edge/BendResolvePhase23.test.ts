@@ -13,7 +13,7 @@
  * Euler operator says, and `validateMesh` clean.
  */
 import { describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { FRAMES, P, box, type Frame } from './PlaneResolve.testutil';
 import { D, bossedBox, holedBox, pieceSheet, roofedBox, splitEll, toLocal, vertexAt } from './BendResolve.testutil';

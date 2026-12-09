@@ -1,4 +1,4 @@
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 
 /**
  * The exact developability test of a (1, 3) Bézier patch: the twist

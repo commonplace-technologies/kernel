@@ -28,7 +28,7 @@ import { circularFace } from './CircularFace';
 import { facePlanarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 /**
  * A face that is paper: how it is known, and whether it is flat.
@@ -65,7 +65,7 @@ export function paperReading(mesh: HalfEdgeMesh, face: Face): PaperReading | nul
     const pair = railPairOfFace(f);
     if (pair && railPairIsPlane(pair.rails)) return { certificate: 'constructed', flat: true };
     if (!pair && s.kind === 'ruled') {
-        const swept = intersectionRailReading(f);
+        const swept = unpairedRailReading(f);
         if (swept) return swept;
     }
     // A cut keeps its certificate: a piece of a quad between straight
@@ -121,20 +121,24 @@ function offsetRowsOfOneCylinder(rails: RailPairValue): boolean {
 }
 
 /**
- * The reading of a `ruled` face with a rail where two surfaces meet
- * (`surface-intersection`, ADR-106), which has no by-value form, so
- * {@link railPairOfFace} gives no pair: a wall a push or a pull sweeps
- * from such an edge (the edge where a cut met a wall turned a hair), its
- * other rail the same curve carried along the push. Read off the rulings
- * as the face's own surface pairs them (`RuledSurface`: both rail edges
- * sampled uniformly, rail B walked back), as the readings above read a
- * pair: a plane, a general cylinder (a translation sweep) or a general
- * cone. `null` otherwise.
+ * The reading of a `ruled` face whose rails {@link railPairOfFace} cannot
+ * capture by value, so it gives no pair: a rail where two surfaces meet
+ * (`surface-intersection`, ADR-106), which has no by-value form (a wall a
+ * push or a pull sweeps from the edge where a cut met a wall turned a
+ * hair, its other rail the same curve carried along the push), or a rail
+ * whose by-value form misses its own samples by more than the fit band
+ * (an ellipse cut from a cylinder by a plane a hair off its axis,
+ * semi-axes 0.25 and 2.5e6 swept 2e-7 rad round `θ = π`: `sin θ` rounds
+ * by 1.2e-16, 3e-10 along the long axis, where the band is 5e-11). Read
+ * off the rulings as the face's own surface pairs them
+ * (`RuledSurface`: both rail edges sampled uniformly, rail B walked back),
+ * as the readings above read a pair: a plane, a general cylinder (a
+ * translation sweep) or a general cone.
+ * `null` otherwise.
  */
-function intersectionRailReading(face: Face): PaperReading | null {
+function unpairedRailReading(face: Face): PaperReading | null {
     const s = face.surface;
     if (s.kind !== 'ruled' || s.railA.face !== face || s.railB.face !== face) return null;
-    if (s.railA.curve.type !== 'surface-intersection' && s.railB.curve.type !== 'surface-intersection') return null;
     const a = sampleHalfEdgeUniform(s.railA, RAIL_ROW_SAMPLES);
     const b = sampleHalfEdgeUniform(s.railB, RAIL_ROW_SAMPLES).slice().reverse();
     if (railRowsArePlane(a, b)) return { certificate: 'constructed', flat: true };

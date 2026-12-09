@@ -2,7 +2,7 @@
  * The fuzz ops' coincident-vertex skip: a vertex authored on top of another one is a
  * state the ops never make (`L1-euler`, `L3-surfaces`).
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../../../math/linear';
 import type { HalfEdgeMesh, Vertex } from '../../../half-edge/HalfEdgeMesh';
 
 /**

@@ -29,7 +29,7 @@
  * the `linkEdgePairAtVertex` pre-splice does not touch (ADR-053 Risk #1).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { SurfaceTrimUnresolved } from './EdgeCurve';

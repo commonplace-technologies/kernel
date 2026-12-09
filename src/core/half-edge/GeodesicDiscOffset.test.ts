@@ -23,7 +23,7 @@
  *    principal curvatures there are `±1`, both sides.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { isGeodesicCircleTrim, isSurfaceTrim, type GeodesicCircleTrim } from './EdgeCurve';
 import { DevelopedTrimRejection, developedArcImplOrNull, loadDevelopedArcEvaluator } from './DevelopedArcCore';

@@ -11,7 +11,8 @@
  * the copies against three directly.
  */
 import { describe, expect, it } from 'vitest';
-import { Line3, Matrix4, Quaternion, Ray, REVISION, Vector3 } from 'three';
+import { Line3, Matrix4, Quaternion, Ray, Vector3 } from './linear';
+import { REVISION } from 'three';
 import { closestPointOnLine, decomposeMatrix4, invertMatrix4, matrix4Determinant, rayTriangle } from './PinnedThreeMath';
 
 /** A seeded stream of numbers in [-2, 2). */

@@ -9,11 +9,12 @@
  */
 import { NonManifoldRejection } from '../../../half-edge/NonManifoldSanitizer';
 import * as fc from 'fast-check';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../../../half-edge/HalfEdgeMesh';
 import { isCurvedFaceForFanSort } from '../../../half-edge/CurvedFanSort';
 import { angleToParameter, pointOnArc, pointToArcAngle } from '../../../math/ArcMath';
 import { isArc } from '../../../half-edge/EdgeCurve';
+import { ellipseParameterOfPoint } from '../../../math/EllipseMath';
 import { sampleHalfEdgeAtParameters } from '../../../half-edge/EdgeTessellation';
 import { isFirstHalfOfPair } from '../../../half-edge/CanonicalHalfEdge';
 import type { FuzzOp } from '../FuzzOp';
@@ -186,6 +187,16 @@ function nearestOnEdge(edge: HalfEdge, p: Vector3): Vector3 | null {
     return best;
 }
 
+/** Whether `p`'s angle about an arc or an ellipse is past the curve's ends (a split there is refused) or within `SPLIT_END_INSET` of them. */
+function pastConicEnds(edge: HalfEdge, p: Vector3): boolean {
+    const curve = edge.curve;
+    let t: number;
+    if (isArc(curve)) t = angleToParameter(pointToArcAngle(curve, p), curve.startAngle, curve.sweepAngle);
+    else if (curve.type === 'ellipse') t = ellipseParameterOfPoint(curve, p);
+    else return false;
+    return !(t > SPLIT_END_INSET && t < 1 - SPLIT_END_INSET);
+}
+
 /** Steps of a curve's parameter `nearestOnEdge` reads a curve other than a line or an arc at. */
 const NEAREST_SAMPLES = 32;
 
@@ -238,6 +249,11 @@ const SPLIT_END_INSET = 0.1;
  * eight (validator rule 8g), as a raw `moveVertex` can; the op then puts
  * the vertex on the edge instead, and skips the split when even that
  * leaves a loop crossed, as `moveVertex` skips such a move.
+ * An arc or an ellipse is split at the curve's point at the drawn
+ * point's angle (`splitEdge` puts the vertex there); a drawn point whose
+ * angle is past the curve's ends names no point of it, which `splitEdge`
+ * refuses, so the op asks for the nearest point of the edge instead
+ * (`pastConicEnds`).
  * @internal
  */
 export const splitEdgeOp: FuzzOp<{ edgeIdx: number; pos: [number, number, number] }> = {
@@ -266,7 +282,8 @@ export const splitEdgeOp: FuzzOp<{ edgeIdx: number; pos: [number, number, number
         if (canonicalEdges.length === 0) return;
         const edge = canonicalEdges[edgeIdx % canonicalEdges.length];
         const drawn = new Vector3(pos[0], pos[1], pos[2]);
-        const target = onCurvedFaceEdge(edge, drawn) ?? inFlatFaces(mesh, edge, drawn);
+        const target = (pastConicEnds(edge, drawn) ? nearestOnEdge(edge, drawn) : null)
+            ?? onCurvedFaceEdge(edge, drawn) ?? inFlatFaces(mesh, edge, drawn);
         // Coincident-vertex skip: same rationale as makeEdgeVertex.
         if (wouldCreateCoincidentVertex(mesh, target, null)) return;
         const onEdge = nearestOnEdge(edge, drawn);

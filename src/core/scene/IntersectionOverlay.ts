@@ -48,7 +48,7 @@
  * kept in a `WeakMap`. A compose mints a fresh mesh, so the entry is never
  * stale, and it goes when the assembly cache drops the mesh.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 import { FLOAT32_UNIT_ROUNDOFF, FLOAT64_EPSILON } from '../math/tolerances/basis';

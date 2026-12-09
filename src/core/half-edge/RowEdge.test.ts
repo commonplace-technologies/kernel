@@ -5,7 +5,7 @@
  * back from JSON, split, moved, bounded and checked (validator rule 38).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 import { HalfEdgeMesh } from './HalfEdgeMesh';

@@ -11,7 +11,7 @@
  * (`bsp/BooleanScale.ts`), which outside a Boolean is the table's.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing } from './VertexRingWalk';
 import { TOLERANCES } from '../math/KernelTolerances';

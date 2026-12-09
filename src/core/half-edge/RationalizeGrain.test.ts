@@ -9,7 +9,7 @@
  * and the mesh stays valid.
  */
 import { describe, it, expect } from 'vitest';
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { isRuledSurface } from './FaceSurface';
 import { resolveDrawVertex } from '../controller/DrawCommit';

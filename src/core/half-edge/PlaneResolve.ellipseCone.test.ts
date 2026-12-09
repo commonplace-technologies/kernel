@@ -8,7 +8,7 @@
  * the apex's run. It used to read as no cone, and both moves were refused.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isArc, type ArcCurve, type EllipseCurve } from './EdgeCurve';
 import { computeSignedVolume, validateMesh } from './MeshValidator';

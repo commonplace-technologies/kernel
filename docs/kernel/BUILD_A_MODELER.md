@@ -17,9 +17,8 @@ snapping, scenes and rendering are the host's.
 ## 1. Load once, make a model
 
 ```ts
-import { Matrix4 } from 'three';
 import {
-    HalfEdgeMesh, draw, kernelQuery, kernelTessellation, loadKernel,
+    HalfEdgeMesh, Matrix4, draw, kernelQuery, kernelTessellation, loadKernel,
     erase, loadMesh, meshVerbContext, offset, planTransform, saveMesh,
     transformEntities, validate,
 } from '@commonplace-technologies/kernel';

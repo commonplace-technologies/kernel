@@ -18,6 +18,9 @@
 //      or a type the package does not ship fails here.
 // A dependency the build left out of the manifest is an unresolved import
 // in step 1; one the declarations need is an error in step 2.
+//   4. `three` is not installed for steps 1 to 3 (ADR-132 §4: the kernel's
+//      value types are its own, three an optional peer). Then it is, and a
+//      second file uses the `./three` adapter entry.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -46,7 +49,9 @@ const link = (name, target) => {
 const TYPES = { three: '@types/three', earcut: '@types/earcut' };
 try {
     link(manifest.name, DIST);
-    for (const dep of [...Object.keys(manifest.dependencies), ...Object.keys(manifest.peerDependencies)]) {
+    const optional = new Set(Object.entries(manifest.peerDependenciesMeta ?? {}).filter(([, m]) => m.optional).map(([d]) => d));
+    if (!optional.has('three')) throw new Error('kernel-package-smoke: three is not an optional peer dependency of the kernel package');
+    for (const dep of [...Object.keys(manifest.dependencies), ...Object.keys(manifest.peerDependencies).filter((d) => !optional.has(d))]) {
         link(dep, join(ROOT, 'node_modules', dep));
         const types = TYPES[dep];
         if (types && existsSync(join(ROOT, 'node_modules', types))) link(types, join(ROOT, 'node_modules', types));
@@ -60,7 +65,7 @@ try {
     // The entry, its lane-free twin and the STEP package's, and no declaration
     // claims a stable tier: everything is experimental in 0.1.
     const entries = Object.keys(manifest.exports).sort().join(', ');
-    if (entries !== '., ./core, ./step-support') throw new Error(`kernel-package-smoke: the package exports ${entries}, not its entry, ./core and ./step-support`);
+    if (entries !== '., ./core, ./step-support, ./three') throw new Error(`kernel-package-smoke: the package exports ${entries}, not its entry, ./core, ./step-support and ./three`);
     const stable = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory()
         ? stable(join(dir, d.name))
         : d.name.endsWith('.d.ts') && readFileSync(join(dir, d.name), 'utf8').includes('@stability stable') ? [join(dir, d.name)] : []);
@@ -72,9 +77,8 @@ try {
 import {
     HalfEdgeMesh, loadKernel, draw, validate, isMeshClosed, computeMassProperties, meshVerbContext,
     meshDifference, kernelTessellation, toleranceContext, setMeshPostconditionGate, subtract, move, develop, offset,
-    decomposeNurbsSurfaceToRationalBezierPatches, kernelQuery, saveMesh, loadMesh,
+    decomposeNurbsSurfaceToRationalBezierPatches, kernelQuery, saveMesh, loadMesh, Matrix4,
 } from '${manifest.name}';
-import { Matrix4 } from 'three';
 import { readStep, writeStep } from '${stepManifest.name}';
 
 /** @type {(ok: unknown, what: string) => asserts ok} */
@@ -208,7 +212,7 @@ console.log('kernel-package-smoke: a STEP write, read and edit ran through', '${
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
     const external = [...new Set([manifest, stepManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
-        .filter((d) => d !== manifest.name);
+        .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part
     // statically (src/kernel/allParts.ts), so no chunk the await loads
@@ -242,7 +246,6 @@ console.log('kernel-package-smoke: a STEP write, read and edit ran through', '${
         writeFileSync(join(project, `${name}.mjs`), source);
         execFileSync(join(ROOT, 'node_modules/.bin/esbuild'), [
             `${name}.mjs`, '--bundle', '--format=esm', '--platform=browser', '--splitting', '--minify', `--outdir=shaken-${name}`, `--metafile=shaken-${name}.json`, '--log-level=error',
-            '--external:three',
         ], { cwd: project, stdio: 'inherit' });
         const { outputs } = JSON.parse(readFileSync(join(project, `shaken-${name}.json`), 'utf8'));
         const seen = new Set();
@@ -259,7 +262,7 @@ console.log('kernel-package-smoke: a STEP write, read and edit ran through', '${
         return { eager, whole: Object.values(outputs).reduce((sum, o) => sum + o.bytes, 0) };
     };
     const { eager, whole } = upFront('one', `import { computeSignedVolume } from '${manifest.name}';\nconsole.log(typeof computeSignedVolume);\n`);
-    console.log(`kernel-package-smoke: esbuild, importing one function from the main entry loads ${(eager / 1e6).toFixed(2)} of the bundle's ${(whole / 1e6).toFixed(2)} MB up front (minified, three external).`);
+    console.log(`kernel-package-smoke: esbuild, importing one function from the main entry loads ${(eager / 1e6).toFixed(2)} of the bundle's ${(whole / 1e6).toFixed(2)} MB up front (minified).`);
     // The lane-free entry. Bundled by Rollup (Vite),
     // importing the mesh class from `./core` keeps a fraction of what the
     // same import from the main entry keeps, which registers the edit lane
@@ -271,7 +274,7 @@ console.log('kernel-package-smoke: a STEP write, read and edit ran through', '${
         writeFileSync(join(project, `${name}.mjs`), source);
         writeFileSync(join(project, `vite.${name}.config.mjs`), `export default {
     logLevel: 'error',
-    build: { outDir: 'shaken-vite-${name}', emptyOutDir: true, minify: true, target: 'es2022', rollupOptions: { input: '${name}.mjs', external: ['three'], output: { format: 'es', entryFileNames: 'entry.js' } } },
+    build: { outDir: 'shaken-vite-${name}', emptyOutDir: true, minify: true, target: 'es2022', rollupOptions: { input: '${name}.mjs', output: { format: 'es', entryFileNames: 'entry.js' } } },
 };`);
         execFileSync(join(ROOT, 'node_modules/.bin/vite'), ['build', '-c', `vite.${name}.config.mjs`], { cwd: project, stdio: 'inherit' });
         const dir = join(project, `shaken-vite-${name}`);
@@ -315,6 +318,44 @@ console.log('kernel-package-smoke: a STEP write, read and edit ran through', '${
     }));
     execFileSync(join(ROOT, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.json'], { cwd: project, stdio: 'inherit' });
     console.log('kernel-package-smoke: the declarations type-check in a consumer.');
+    if (existsSync(join(modules, 'three'))) throw new Error('kernel-package-smoke: three was installed for the steps that must run without it');
+    console.log('kernel-package-smoke: all of the above ran with no three installed.');
+
+    // The `./three` adapter, with three installed as the consumer's own.
+    link('three', join(ROOT, 'node_modules', 'three'));
+    if (existsSync(join(ROOT, 'node_modules/@types/three'))) link('@types/three', join(ROOT, 'node_modules/@types/three'));
+    writeFileSync(join(project, 'adapter.mjs'), `
+import * as THREE from 'three';
+import { HalfEdgeMesh, Vector3, draw, kernelTessellation, loadKernel, meshVerbContext, move } from '${manifest.name}';
+import { facesToBufferGeometry, edgesToBufferGeometry, toThreeVector3, toThreeMatrix4 } from '${manifest.name}/three';
+/** @type {(ok: unknown, what: string) => asserts ok} */
+const check = (ok, what) => { if (!ok) throw new Error(what); };
+await loadKernel();
+const mesh = new HalfEdgeMesh();
+const ctx = meshVerbContext(mesh);
+await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });
+// three's own values go in as they are.
+const moved = await move(ctx, { matrix: new THREE.Matrix4().makeTranslation(0, 0, 2) });
+check(moved.ok, 'a three.js Matrix4 did not move the box');
+const v = mesh.addVertex(new THREE.Vector3(5, 5, 5));
+check(v.position instanceof Vector3 && !(v.position instanceof THREE.Vector3), 'the kernel kept a three.js object as a position');
+check(toThreeVector3(v.position) instanceof THREE.Vector3 && toThreeMatrix4({ elements: new THREE.Matrix4().elements }) instanceof THREE.Matrix4, 'the adapter did not make three.js classes');
+const frame = kernelTessellation(mesh).frame({ curvature: false, faceDebug: false });
+const faces = facesToBufferGeometry(frame);
+check(faces instanceof THREE.BufferGeometry && faces.groups.length === 6, 'facesToBufferGeometry made ' + faces.groups.length + ' groups');
+check(edgesToBufferGeometry(frame).getAttribute('position').count === 24, 'edgesToBufferGeometry did not draw 12 edges');
+console.log('kernel-package-smoke: the ./three adapter ran with three', THREE.REVISION);
+`);
+    execFileSync(process.execPath, ['adapter.mjs'], { cwd: project, stdio: 'inherit' });
+    writeFileSync(join(project, 'tsconfig.adapter.json'), JSON.stringify({
+        compilerOptions: {
+            target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+            strict: true, noEmit: true, skipLibCheck: false, types: [], allowJs: true, checkJs: true,
+        },
+        files: ['adapter.mjs'],
+    }));
+    execFileSync(join(ROOT, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.adapter.json'], { cwd: project, stdio: 'inherit' });
+    console.log('kernel-package-smoke: the ./three declarations type-check with three installed.');
 } finally {
     rmSync(project, { recursive: true, force: true });
 }

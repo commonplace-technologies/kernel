@@ -3,7 +3,7 @@
 // within the two edges' tolerances of the face's own ridge runs along it and
 // is not imprinted, so the two ridges pair as one seam.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';

@@ -6,7 +6,7 @@
  * whose parameters are not the face's, fails here.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { buildMonogonSolid, shearTopRail } from './DevelopedArcTrim.testutil';

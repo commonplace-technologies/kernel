@@ -1,7 +1,7 @@
 /**
  * A sheet with a curved side, for the folding tests.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { arcFromThreePoints } from '../math/ArcMath';
 

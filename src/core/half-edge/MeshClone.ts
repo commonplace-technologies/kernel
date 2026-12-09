@@ -27,7 +27,7 @@
  *
  * The file format is not read or written here, so it cannot change.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE } from './EdgeCurve';
 import { loadRadialRing } from './RadialRingCore';
@@ -38,6 +38,7 @@ import { cloneEntityLineage, parseEntityLineage } from '../lineage';
 import { cloneCreaseMark, parseCreaseMark } from '../folding/CreaseMark';
 import { cloneCurvedFoldRecord } from './CurvedFoldRecord';
 import { parseTagSet, tagSetToJSON } from '../tags/TagSet';
+import { cloneRecognized } from './RecognizedSurface';
 import { writeVertexRingFromThreading } from './VertexRing';
 import { markMayHide } from './MayHide';
 import { meshRecordsToJSON, readMeshRecords, settleLoadedMesh, shareEdgeCurves } from './HalfEdgeMeshIO';
@@ -113,6 +114,7 @@ export function cloneMeshInto(src: HalfEdgeMesh, out: HalfEdgeMesh): boolean {
         if (s.semanticType === 'wall' || s.semanticType === 'floor'
             || s.semanticType === 'roof' || s.semanticType === 'undefined') f.semanticType = s.semanticType;
         if (s.lid) f.lid = true;
+        if (s.recognized) f.recognized = cloneRecognized(s.recognized);
         if (s.lineage) { const lineage = parseEntityLineage(cloneEntityLineage(s.lineage)); if (lineage) f.lineage = lineage; }
         if (s.tags) { const tags = parseTagSet(tagSetToJSON(s.tags)); if (tags) f.tags = tags; }
         if (s.hidden) { f.hidden = true; markMayHide(out); }

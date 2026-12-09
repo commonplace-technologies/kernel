@@ -12,7 +12,7 @@
  * The Line tool's windows are in a host test.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Ray, Vector3 } from 'three';
+import { Matrix4, Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from './MeshValidator';
 import { loadDevelopedArcEvaluator, DevelopedTrimRejection } from './DevelopedArcCore';

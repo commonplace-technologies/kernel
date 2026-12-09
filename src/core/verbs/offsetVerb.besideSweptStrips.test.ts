@@ -6,7 +6,7 @@
  * verb must not leave. The push carves the face instead.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
 import {
     _resetMeshPostconditionGate,

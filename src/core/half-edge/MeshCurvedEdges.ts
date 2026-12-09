@@ -5,7 +5,7 @@
  * over the mesh. The class keeps a delegating method for each one that
  * was public, for one release.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { EdgeCurve, ArcCurve, BezierCurve, RationalBezierCubic } from './EdgeCurve';
 import { isArc, normalizeArcBasis } from './EdgeCurve';
 import { hasRails } from './FaceSurface';
@@ -22,6 +22,7 @@ import { makeDigonArcEdge } from './MeshSurfaceTrimEdges';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { arcLeavesFlatFace } from './HoleBridge';
 import { chordEndOffRailSurface } from './FlatFaceChord';
+import { curveEndTolerance } from './CurveEndChecks';
 
 // --- F5b-kernel curve validators ---
 //
@@ -101,6 +102,22 @@ function arcParameterOfVertex(arc: ArcCurve, vertex: Vertex, tSolver: number): n
 }
 
 /**
+ * A crossing the cutter found within its tolerance of the arc, not on it
+ * (an arc running almost along an edge it passes near), puts its vertex on
+ * that edge: the arc's pieces end at the arc's point there, off the
+ * vertex. The vertex takes the gap as its tolerance (ADR-126 D4, as a
+ * carried intersection's ends do in `PatchIntersectionCarry.ts`), so
+ * validator rule 31 reads it as a tolerant end (fuzz hunt bucket
+ * ce42e60ff1). A gap within rule 31's own band changes nothing.
+ */
+function toleranceForCrossingOffArc(arc: ArcCurve, vertex: Vertex, t: number): void {
+    const on = pointOnArc(arc, t);
+    const gap = vertex.position.distanceTo(on);
+    const box = [arc.center.clone().addScalar(arc.radius), arc.center.clone().subScalar(arc.radius), vertex.position, on];
+    if (gap > 2 * curveEndTolerance(box)) vertex.tol = Math.max(vertex.tol ?? 0, gap);
+}
+
+/**
  * Create one or more arc edges between two existing vertices, auto-
  * splitting any existing edge that the new arc crosses and partitioning
  * the input arc into sub-arcs at every intersection point. The arc
@@ -171,7 +188,9 @@ export function makeArcEdgeWithCrossings(
         if (hit.tCutter < TOL_T || hit.tCutter > 1 - TOL_T) continue;
         const last = chain[chain.length - 1];
         if (last.vertex === hit.vertex) continue;
-        chain.push({ vertex: hit.vertex, t: arcParameterOfVertex(arc, hit.vertex, hit.tCutter) });
+        const t = arcParameterOfVertex(arc, hit.vertex, hit.tCutter);
+        chain.push({ vertex: hit.vertex, t });
+        toleranceForCrossingOffArc(arc, hit.vertex, t);
     }
     chain.push({ vertex: v2, t: 1 });
 

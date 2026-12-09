@@ -11,7 +11,7 @@
  * needs the lazy `trimmed-rail` implementation.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';

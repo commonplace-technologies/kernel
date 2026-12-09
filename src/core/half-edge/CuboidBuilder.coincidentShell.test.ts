@@ -20,7 +20,7 @@
  * volumes, opt-in validator rules 20 / 22 / 23.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import { computeEulerPoincareCounts, computeSignedVolume, validateMesh } from './MeshValidator';
 import { addPolygonPrismShell } from './CuboidBuilder';

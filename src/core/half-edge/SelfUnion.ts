@@ -44,7 +44,7 @@
  * entities are replaced by the result's.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from './HalfEdgeMesh';
 import { imprint, type ImprintCurve } from './Imprint';
@@ -66,6 +66,7 @@ import {
     boundsNoArea, cellSheet, crossingItem, edgesBetween, faceLoops, flatGroups, groupItems, outlineFan, planeCells, to2, to3, winding2,
     type FlatGroup, type FlatPlane, type PlaneCell,
 } from './SelfUnionFlat';
+import { hypot2 } from '../math/hypot';
 
 /**
  * Why the shell was left as it was.
@@ -222,7 +223,7 @@ function cellSamples(group: FlatGroup, cell: PlaneCell, tol: number): Sample[] {
                 const dx = q.x - p.x, dy = q.y - p.y;
                 const len = dx * dx + dy * dy;
                 const t = len > 0 ? Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / len)) : 0;
-                reach = Math.min(reach, Math.hypot(x - p.x - dx * t, y - p.y - dy * t));
+                reach = Math.min(reach, hypot2(x - p.x - dx * t, y - p.y - dy * t));
             }
         }
         // A sliver along a straight run of the outline reads nothing.

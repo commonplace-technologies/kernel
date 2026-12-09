@@ -13,7 +13,7 @@
  * of the flat faces at it — one equation in one parameter.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { type GridSurfaceValue, gridDomain, gridPoint } from '../math/GridSurface';
 
 /** A side of a grid surface's domain.

@@ -12,7 +12,7 @@
  * Wolfram was given; the full turn is the double `2 * Math.PI`.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../linear';
 import type { EllipseCurve } from '../../half-edge/EdgeCurve';
 import {
     ellipseBoundingBox,

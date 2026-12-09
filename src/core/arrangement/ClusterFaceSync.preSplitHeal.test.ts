@@ -17,7 +17,7 @@
  * of the chord it removes.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';

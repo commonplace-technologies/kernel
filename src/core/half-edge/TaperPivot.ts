@@ -33,7 +33,7 @@
  *
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge, Vertex } from './HalfEdgeMesh';
 import type { ArcCurve, BezierCurve, EllipseCurve } from './EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';

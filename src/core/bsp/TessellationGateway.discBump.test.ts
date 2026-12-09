@@ -20,7 +20,7 @@
  *  - S: a seam-straddling disc; a Boolean against a clear cuboid.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { tessellateMeshForBsp } from './TessellationGateway';
 import { assembleBrep } from './AssembleBrep';

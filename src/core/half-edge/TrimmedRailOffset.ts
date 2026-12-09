@@ -46,7 +46,7 @@
 import { setEdgeCurve, faceMeetsAnotherUse } from './RadialRingCore';
 import { ringNext, writeRingFromThreading } from './VertexRing';
 import { straightenPillarSpikes } from './PillarSpike';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { newEntityId } from './EntityId';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import {
@@ -94,7 +94,7 @@ import {
 } from '../math/RuledRuledIntersection';
 import { followRuledIntersectionNode, ruledIntersectionChart } from '../math/RuledIntersectionChart';
 import { flatPlane, planTrimmedRailSweep, type Plane } from './TrimmedRailSweepPlan';
-import { capLoopsStayInNeighbor, outerLoopStaysSimple } from './TrimmedRailNeighborLoops';
+import { capLoopsStayInNeighbor, lineWallsStayFlat, outerLoopStaysSimple } from './TrimmedRailNeighborLoops';
 import { newFace } from './KernelJournal';
 import { sliceRowEdge } from './RowEdge';
 import { journalFaceMemo } from './JournalFaceMemo';
@@ -1679,7 +1679,7 @@ function offsetCap(
 function rigIsSound(mesh: HalfEdgeMesh, cap: Face): boolean {
     const rig = rigOf.get(cap);
     if (!rig) return false;
-    if (validateTrimmedRailFaces(mesh, cap).length > 0) return false;
+    if (validateTrimmedRailFaces(mesh, cap).length > 0 || !lineWallsStayFlat(mesh, cap)) return false;
     if (rig.hosted.loops.length > 0 && !hostedStayClear(mesh, cap, rig)) return false;
     // ADR-106 Phase 5 — each curved neighbor and shared curve still valid (rule 37).
     for (const tr of rig.tracks) if (validateTrimmedRailFaces(mesh, tr.face).length > 0) return false;

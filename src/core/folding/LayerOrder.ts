@@ -37,6 +37,7 @@ import type { FoldSheet } from './FoldSheet';
 import { MOUNTAIN_SIGN } from './FoldSheet';
 import { FOLD_CONTACT_GAP, FOLD_CONTACT_SHRINK, FOLD_OVERLAP_REL, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { TINY } from '../math/tolerances/basis';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * A layer order, or why there is none.
@@ -345,7 +346,7 @@ function newell(p: Float64Array, loop: readonly number[]): [number, number, numb
         y += (p[a + 2] - p[b + 2]) * (p[a] + p[b]);
         z += (p[a] - p[b]) * (p[a + 1] + p[b + 1]);
     }
-    const l = Math.hypot(x, y, z) || 1;
+    const l = hypot3(x, y, z) || 1;
     return [x / l, y / l, z / l];
 }
 
@@ -354,7 +355,7 @@ function axisAcross(n: readonly number[]): [number, number, number] {
     const a = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
     const d = a[0] * n[0] + a[1] * n[1] + a[2] * n[2];
     const x = a[0] - d * n[0], y = a[1] - d * n[1], z = a[2] - d * n[2];
-    const l = Math.hypot(x, y, z);
+    const l = hypot3(x, y, z);
     return [x / l, y / l, z / l];
 }
 
@@ -432,7 +433,7 @@ const inTriangles = (tris: readonly P2[][], p: P2) =>
  */
 function crossesInside(s: readonly [P2, P2], tris: readonly P2[][], tol: number, off: number): boolean {
     const [a, b] = s;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = hypot2(b[0] - a[0], b[1] - a[1]);
     if (len <= tol) return false;
     const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
     // Sample the segment where each triangle edge could cut it: between its ends and every crossing.
@@ -457,7 +458,7 @@ function crossesInside(s: readonly [P2, P2], tris: readonly P2[][], tol: number,
 /** Whether two segments lie on one line and share more than `tol` of it. */
 function collinearOverlap(s: readonly [P2, P2], r: readonly [P2, P2], tol: number): boolean {
     const [a, b] = s;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = hypot2(b[0] - a[0], b[1] - a[1]);
     if (len <= tol) return false;
     const dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len;
     const off = (p: P2) => Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx);

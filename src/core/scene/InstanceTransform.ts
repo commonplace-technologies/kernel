@@ -4,7 +4,7 @@
  * SIMILARITY? A leaf module so the cutter can ask it without importing the
  * scene graph.
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { LINEAR_MAP_REL, UNIT_DOT_BAND } from '../math/tolerances/scene';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 

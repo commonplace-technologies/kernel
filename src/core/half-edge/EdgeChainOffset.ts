@@ -30,7 +30,7 @@
  * found by a scan. A chain of straight edges only is planned exactly as
  * before.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { LINEAR_REL, WELD_REL } from '../math/ScaleRelativeTolerance';
 import type { ArcCurve } from './EdgeCurve';

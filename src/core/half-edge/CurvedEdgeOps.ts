@@ -10,7 +10,7 @@
  * @internal
  */
 import { rowEdgePointsAt, sliceRowEdge } from './RowEdge';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import type { EdgeCurve, SurfaceTrim } from './EdgeCurve';

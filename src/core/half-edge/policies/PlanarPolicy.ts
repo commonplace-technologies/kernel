@@ -31,7 +31,7 @@
  *  - Translate-edge → analyze as the equivalent translate-vertex on
  *    both endpoints; permit if both stay in plane, else confirm.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { Face, HalfEdge, Vertex, HalfEdgeMesh } from '../HalfEdgeMesh';
 import type { FaceKindInvariantPolicy, TopologyEdit, EditAnalysis, EditProposal } from '../FaceKindInvariantPolicy';
 import { TOLERANCES } from '../../math/KernelTolerances';

@@ -29,7 +29,7 @@
  * the developed-arc chunk.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face } from './HalfEdgeMesh';
 import type { GeodesicCircleTrim } from './EdgeCurve';
 import type { RailAccess } from './DevelopedArcCore';
@@ -38,6 +38,7 @@ import { geodesicSurfacePoint, type GeodesicRing } from '../math/GeodesicCircle'
 import { geodesicHostSurface, geodesicRingOfTrim, geodesicSubArc } from './GeodesicCircleTrim';
 import { uvPathOnWall } from './DevelopedArcCrossing';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * A crossing of a geodesic circle with a curve on its wall: the circle's
@@ -185,7 +186,7 @@ export function crossGeodesicArcWithPath(
         if (!r) return;
         const p = chart(ring, r);
         for (const e of seen) {
-            if (Math.hypot(p[0] - e.p[0], p[1] - e.p[1], p[2] - e.p[2]) <= tol) return;
+            if (hypot3(p[0] - e.p[0], p[1] - e.p[1], p[2] - e.p[2]) <= tol) return;
         }
         seen.push({ t: tA, s: tB, p });
         out.push({ tA, tB, tangent });
@@ -280,7 +281,7 @@ function crossingSine(
 /** The 3D length of the chart segment between two `(u, v)`. */
 function segLen(ring: GeodesicRing, a: readonly [number, number], b: readonly [number, number]): number {
     const p = chart(ring, a), q = chart(ring, b);
-    return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    return hypot3(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 }
 
 /** The ring sample nearest the point at `uv` (3D distance), with its `t`. */
@@ -291,7 +292,7 @@ function nearestOnRing(
     let best = { t: 0, dist: Infinity };
     for (let i = 0; i < rs.xyz.length; i++) {
         const q = rs.xyz[i];
-        const d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+        const d = hypot3(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
         if (d < best.dist) best = { t: rs.ts[i], dist: d };
     }
     return best;
@@ -331,7 +332,7 @@ function newtonCross(
     const R = ringAt(ring, t);
     const P = R ? pathAt(s, R[0] - k) : null;
     if (!R || !P) return null;
-    const gap = Math.hypot(R[0] - (P[0] + k), R[1] - P[1]);
+    const gap = hypot2(R[0] - (P[0] + k), R[1] - P[1]);
     return gap <= 64 * FLOAT64_EPSILON * Math.max(1, Math.abs(R[0]), Math.abs(R[1])) ? { t, s } : null;
 }
 
@@ -380,7 +381,7 @@ function closestApproach(
 }
 
 function norm(r: readonly number[]): number {
-    return Math.hypot(r[0], r[1], r[2]);
+    return hypot3(r[0], r[1], r[2]);
 }
 
 /**

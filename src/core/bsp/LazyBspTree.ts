@@ -22,7 +22,7 @@
  *   and tested there with the same arithmetic ({@link anyPolygonContainsPoint}).
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import {
     BACK,
     FRONT,
@@ -39,6 +39,7 @@ import {
     type SourceFaceTag,
 } from './BspTree';
 import { booleanChord, currentBooleanBand, withBooleanBand, type BooleanBand } from './BooleanScale';
+import { hypot3 } from '../math/hypot';
 
 /**
  * `buildBspTree`'s tree, each node partitioned the first time a
@@ -99,7 +100,7 @@ export function reachBoxOf(polygons: readonly BspPolygon[]): ReachBox {
  */
 function clipReach(box: ReachBox, plane: { anchor: Vector3; normal: Vector3 }, sign: 1 | -1): ReachBox {
     const { anchor, normal } = plane;
-    const nLen = Math.hypot(normal.x, normal.y, normal.z);
+    const nLen = hypot3(normal.x, normal.y, normal.z);
     if (!(nLen > 0)) return box;
     const band = booleanChord();
     const ux = sign * normal.x / nLen, uy = sign * normal.y / nLen, uz = sign * normal.z / nLen;

@@ -3,7 +3,7 @@
  * the wall samples of Sweep's wall-distance check (`OffsetPlan`) are cast
  * from just inside the pushed face's boundary.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 /**
  * Each point of a closed outline moved `by` into the region it bounds,

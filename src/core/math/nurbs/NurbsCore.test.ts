@@ -4,7 +4,7 @@
  * degrees 1 to 11, rational and not.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../linear';
 import { nurbsCurvePoint, nurbsSurfacePoint } from '../../io/generated-import/importNurbs';
 import type { ImportNurbsSurface } from '../../io/generated-import/ImportIR';
 import { decomposeNurbsSurfaceToBezierPatches } from '../NurbsSurfaceMath';

@@ -27,12 +27,13 @@
  * Coordinates are the pattern's: model units on the page, `y` up.
  * @internal
  */
-import { Vector2 } from 'three';
+import { Vector2 } from '../math/linear';
 import type { FlatPiece } from './FlatPattern';
 import { boundaryDistance, pieceContains, piecesOverlap } from './FlatPageGeometry';
 import type { EdgeRef, PaperSeam } from './PaperSeams';
 import type { Pattern, Point2 } from './Unfolding';
 import { PAPER_PROBE_REL, PAPER_STRAIGHT_REL } from '../math/tolerances/folding';
+import { hypot2 } from '../math/hypot';
 
 /**
  * The shape of a flap.
@@ -181,7 +182,7 @@ function tryFlap(
             const tab = tabOn(p, q, depth * f, tan, own);
             if (!tab) { fits = false; break; }
             const shape = shapeOf([tab]);
-            const eps = Math.hypot(q[0] - p[0], q[1] - p[1]) * OVERLAP_REL;
+            const eps = hypot2(q[0] - p[0], q[1] - p[1]) * OVERLAP_REL;
             const crosses = shapes[side.island].some((x) => piecesOverlap(shape, x, eps))
                 || flapsOf[side.island].some((x) => piecesOverlap(shape, x, eps))
                 || placed.some((x) => piecesOverlap(shape, x, eps));
@@ -227,7 +228,7 @@ function tabOn(pa: Point2, pb: Point2, depth: number, tan: number, own: FlatPiec
  */
 export function tabRuns(path: readonly Point2[], depth: number): [Point2, Point2][] {
     const cum = [0];
-    for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+    for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + hypot2(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
     const total = cum[cum.length - 1];
     if (!(total > 0)) return [];
     const at = (s: number): Point2 => {
@@ -239,12 +240,12 @@ export function tabRuns(path: readonly Point2[], depth: number): [Point2, Point2
     };
     const sag = (s0: number, s1: number): number => {
         const a = at(s0), b = at(s1);
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const len = hypot2(b[0] - a[0], b[1] - a[1]);
         let worst = 0;
         for (let i = 0; i < path.length; i++) {
             if (cum[i] <= s0 || cum[i] >= s1) continue;
             const [x, y] = path[i];
-            worst = Math.max(worst, len > 0 ? Math.abs((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / len : Math.hypot(x - a[0], y - a[1]));
+            worst = Math.max(worst, len > 0 ? Math.abs((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / len : hypot2(x - a[0], y - a[1]));
         }
         return worst;
     };
