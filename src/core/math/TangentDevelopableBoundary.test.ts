@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { RationalBezierCubic } from '../half-edge/EdgeCurve';
 import type { NurbsCurveCubic } from './NurbsMath';
 import { pointOnRationalBezierGeneral } from './BezierGeneralMath';

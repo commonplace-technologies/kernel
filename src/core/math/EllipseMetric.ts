@@ -4,19 +4,20 @@
  * `EllipseMath` (first paint) because only Sweep, a lazy chunk, asks them.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 
 import type { EllipseCurve } from '../half-edge/EdgeCurve';
 import { isAngleInArcSpan } from './ArcMath';
 import { ellipseAngle, ellipseLength, ellipsePrincipalForm } from './EllipseMath';
 import { ELLIPSE_ARC_LENGTH_INVERSE_REL } from './tolerances/math';
+import { hypot3 } from './hypot';
 
 const TWO_PI = 2 * Math.PI;
 
 /** `|dP/dθ|` at angle `θ`. */
 function speed(e: EllipseCurve, th: number): number {
     const c = Math.cos(th), s = Math.sin(th);
-    return Math.hypot(-s * e.axisU.x + c * e.axisV.x, -s * e.axisU.y + c * e.axisV.y, -s * e.axisU.z + c * e.axisV.z);
+    return hypot3(-s * e.axisU.x + c * e.axisV.x, -s * e.axisU.y + c * e.axisV.y, -s * e.axisU.z + c * e.axisV.z);
 }
 
 /**

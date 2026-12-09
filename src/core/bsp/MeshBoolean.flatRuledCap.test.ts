@@ -8,7 +8,7 @@
  * after it was refused: its merge made a loop that crosses itself.
  * `isFlatRuledFace` sends such a face to the planar path.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { describe, expect, it } from 'vitest';
 
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

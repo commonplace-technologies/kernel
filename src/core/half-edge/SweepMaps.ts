@@ -8,7 +8,7 @@
  * importing each other (plan 132 W1: no runtime import cycles in the
  * kernel package).
  */
-import { Vector3, type Matrix4 } from 'three';
+import { Vector3, type Matrix4 } from '../math/linear';
 import { invertMatrix4 } from '../math/PinnedThreeMath';
 import { conicImage } from './ConicCarry';
 import { isConicCurve, type ProfileCurve } from './RevolvePatch';

@@ -17,7 +17,7 @@
  * asserts outcomes, never timings.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { computeEulerPoincareCounts, validateMesh } from '../half-edge/MeshValidator';
 import { meshDifference } from './MeshBoolean';
 import { cylinderWall, surfaceAt, cuboidAround } from './TessellationGateway.hostPatch.testutil';

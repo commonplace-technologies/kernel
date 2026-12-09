@@ -5,7 +5,7 @@
  * verb states a loss with.
  * @internal
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../../../math/linear';
 import { developabilityCertificate, isPaperCertificate } from '../../../analysis/DevelopabilityCertificate';
 import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 

@@ -8,7 +8,7 @@
  * typed, the mesh untouched; a chord inside the face still splits it.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from './HalfEdgeMesh';
 import { NonManifoldRejection } from './NonManifoldRejection';
 import { validateMesh } from './MeshValidator';

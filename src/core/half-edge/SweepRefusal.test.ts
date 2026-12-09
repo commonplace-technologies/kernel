@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { sweepProfileAlongPath } from './Sweep';
 import { SweepRefusal } from './SweepRefusal';

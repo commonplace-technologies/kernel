@@ -62,7 +62,7 @@ import { activeWeldTolerance } from './Cutter';
 import { edgeStoresRadialRing, radialEdgeOpsOrNull } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { IntersectAndImprintRejection, imprint, imprintWirePierces, intersectAndImprint, type IntersectAndImprintResult } from './Imprint';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { LINE_CURVE, type ArcCurve, type EdgeCurve } from './EdgeCurve';
 import { arcMidpoint, arcsShareCircle, isAngleInArcSpan, pointToArcAngle } from '../math/ArcMath';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
@@ -230,7 +230,7 @@ function meet(a: Box3, b: Box3, pad: number): boolean {
 }
 
 function boxScale(b: Box3): number {
-    return Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]);
+    return Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 }
 
 // ─── Pairs ───────────────────────────────────────────────────────────

@@ -35,7 +35,7 @@
  */
 import { FaceLoopCorruption } from './DegeneracyErrors';
 import { kernelPart } from '../kernelPart';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { hostPatchImplOrNull, loadHostPatchImpl, meshNeedsGridFill, type HostPatchViewportFill } from './HostPatchCore';
 import { editLane, editLaneOpsLoaded } from './EditLane';

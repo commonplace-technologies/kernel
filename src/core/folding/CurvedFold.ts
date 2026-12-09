@@ -52,9 +52,10 @@
  *
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
 import { CURVED_FOLD_STEEP_MARGIN, FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
+import { hypot2 } from '../math/hypot';
 
 /**
 
@@ -296,15 +297,15 @@ export function planGraphCreaseFold(req: GraphCreaseFoldRequest): GraphCreaseFol
     if (req.crease.length === 0) return { ok: false, reason: 'degenerate', detail: 'no crease' };
     const first = req.crease[0][0], last = req.crease[req.crease.length - 1][3];
     const chord: Vec2 = [last[0] - first[0], last[1] - first[1]];
-    const chordLen = Math.hypot(chord[0], chord[1]);
+    const chordLen = hypot2(chord[0], chord[1]);
     let scale = chordLen;
-    for (const c of req.crease) for (const p of c) scale = Math.max(scale, Math.hypot(p[0] - first[0], p[1] - first[1]));
+    for (const c of req.crease) for (const p of c) scale = Math.max(scale, hypot2(p[0] - first[0], p[1] - first[1]));
     if (!(scale > 0)) return { ok: false, reason: 'degenerate', detail: 'the crease has no length' };
 
     // Corners between pieces: tangents must agree.
     for (let i = 1; i < req.crease.length; i++) {
         const a = req.crease[i - 1], b = req.crease[i];
-        if (Math.hypot(a[3][0] - b[0][0], a[3][1] - b[0][1]) > RESOLUTION_REL * scale) {
+        if (hypot2(a[3][0] - b[0][0], a[3][1] - b[0][1]) > RESOLUTION_REL * scale) {
             return { ok: false, reason: 'degenerate', detail: `crease pieces ${i - 1} and ${i} do not meet` };
         }
         const ta = [a[3][0] - a[2][0], a[3][1] - a[2][1]], tb = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
@@ -316,7 +317,7 @@ export function planGraphCreaseFold(req: GraphCreaseFoldRequest): GraphCreaseFol
 
     let d: Vec2;
     if (req.rulingDirection) {
-        const n = Math.hypot(req.rulingDirection[0], req.rulingDirection[1]);
+        const n = hypot2(req.rulingDirection[0], req.rulingDirection[1]);
         if (!(n > 0)) return { ok: false, reason: 'degenerate', detail: 'zero ruling direction' };
         d = [req.rulingDirection[0] / n, req.rulingDirection[1] / n];
     } else {
@@ -596,7 +597,7 @@ export function planArcCreaseFold(req: ArcCreaseFoldRequest): ArcCreaseFold | Cu
 
     // Flat polar (r, ψ relative to the start, same sign as the sweep).
     const polar = (p: Vec2): { r: number; psi: number } | null => {
-        const r = Math.hypot(p[0] - cx, p[1] - cy);
+        const r = hypot2(p[0] - cx, p[1] - cy);
         if (!(r > 0)) return null;
         let psi = Math.atan2(p[1] - cy, p[0] - cx) - s0;
         const tol = ANGULAR_RESOLUTION;

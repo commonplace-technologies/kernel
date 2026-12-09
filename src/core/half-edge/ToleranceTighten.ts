@@ -23,7 +23,7 @@
  * would have to be solved again, a later case).
  * @internal
  */
-import { Matrix3, Vector3 } from 'three';
+import { Matrix3, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { newellNormal } from './ShortCurvedLoop';

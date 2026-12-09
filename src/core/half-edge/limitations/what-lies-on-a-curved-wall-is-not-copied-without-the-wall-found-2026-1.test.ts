@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/what-lies-on-a-curved-wall-is-not-copied-without-the-wall-found-2026-1.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Matrix4 } from 'three';
+import { Matrix4 } from '../../math/linear';
 import { validateMesh } from '../MeshValidator';
 import type { SurfaceTrim } from '../EdgeCurve';
 import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';

@@ -12,7 +12,7 @@
  * add up to `πr²` to 2 %.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Face } from '../half-edge/HalfEdgeMesh';
 import { computeEulerPoincareCounts, validateMesh } from '../half-edge/MeshValidator';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';

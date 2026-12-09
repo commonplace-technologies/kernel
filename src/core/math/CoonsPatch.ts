@@ -23,7 +23,7 @@
  * ADR-117 D3.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { EdgeCurve, RationalBezierCubic } from '../half-edge/EdgeCurve';
 import { LINE_CURVE } from '../half-edge/EdgeCurve';
 import { arcFromThreePoints, pointOnArc } from './ArcMath';

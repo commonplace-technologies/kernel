@@ -21,7 +21,7 @@
  * back as `null` or `'unknown'`.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { facesAroundEdge, isRingCorruption } from './RadialRingCore';
@@ -45,6 +45,7 @@ import type { MassPropertiesOptions, MassPropertiesResult } from './MassProperti
 import { unfoldingOrNull } from '../analysis/UnfoldingCore';
 import type { DevelopResult, Pattern, UnfoldOptions } from '../analysis/Unfolding';
 import { isFlatFace, loopTrace, newellOf } from './FlatFace';
+import { isTier2 } from './FaceKindTier';
 import { faceSurfaceAreaOrNull } from './FaceAreaCore';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
 import { canonical, pickEdgeNearRay, pickFaceAlongRay, type EdgeHit, type FaceHit } from './KernelQueryPick';
@@ -106,6 +107,16 @@ export interface FaceRecord {
     surface: string;
     /** Whether the face is flat, whatever its surface kind (a ruled or trimmed face whose rails lie in one plane is). */
     flat: boolean;
+    /**
+     * A doubly curved patch carried for context (an imported NURBS or Bézier
+     * patch, not one of the paper surfaces): `true`. Carried, not
+     * guaranteed. Its shape is kept exactly through a move, any affine
+     * map, a save, a Boolean and a STEP export, but the paper promises do
+     * not hold on it: it never unrolls exactly, a push shifts it rigidly
+     * or is refused, and edge treatments refuse it. `docs/kernel/QUERY.md`
+     * lists what each verb does with one.
+     */
+    carried: boolean;
     /** The outline's Newell normal (unit), traced along its edges (curved ones too), or `null` when degenerate. */
     normal: Point3 | null;
     /**
@@ -448,6 +459,7 @@ class HalfEdgeQuery implements KernelQuery {
             id: face.id,
             surface: face.surface?.kind ?? 'planar',
             flat,
+            carried: isTier2(face.surface),
             normal: n ? tuple(n) : null,
             area: flat ? flatArea(mesh, face) : null,
             outline: outline.map((v) => v.id),

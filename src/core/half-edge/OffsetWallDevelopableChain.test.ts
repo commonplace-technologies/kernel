@@ -6,7 +6,7 @@
  * over it; the inner side of a cone's apex and a crease are refused.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { decomposeRailPair, type ChainDecomposition, type ChainStrip } from '../math/DevelopableChain';
 import { chainFixtures } from '../math/DevelopableChain.testutil';
 import { splitBezierAtParameter } from '../math/BezierMath';

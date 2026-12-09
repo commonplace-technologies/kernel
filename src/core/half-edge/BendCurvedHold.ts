@@ -9,7 +9,7 @@
  *
  * Pure: reads the mesh, writes nothing.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { PlaneRate } from './PlaneResolve';
 import { coneOf, coneRulingPlanes, recutCone } from './BendConeHold';

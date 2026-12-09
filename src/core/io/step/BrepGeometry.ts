@@ -15,7 +15,7 @@
  * @module
  */
 import { chainPoint, ruledChainRails } from '../../half-edge/RuledChain';
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Matrix3, Matrix4, Vector3 } from '../../math/linear';
 import { matrix4Determinant } from '../../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import type { ArcCurve, SurfaceTrim } from '../../half-edge/EdgeCurve';
@@ -30,6 +30,7 @@ import { sampleHalfEdgeAtParameters } from '../../half-edge/EdgeTessellation';
 import { gridPoint, projectToGrid, tangentDevelopableRails, toUnit, type GridSurfaceValue } from '../../math/GridSurface';
 import { railPairNormal, railPairPoint, railPoint, type RailCurveValue, type RailPairValue } from '../../math/RailPairEval';
 import { circularRailPair } from '../../math/RailPairCircular';
+import { recognizedAnalytic } from './RecognizedExport';
 import { exactTrimCurve } from './StepTrimExact';
 import { fitRailToSamples, offsetRailPair } from '../../math/RailPairSurface';
 import { TOLERANCES } from '../../math/KernelTolerances';
@@ -39,6 +40,7 @@ import {
 } from './StepNurbs';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IO_LENGTH_FLOOR, NURBS_DIFFERENCE_STEP } from '../../math/tolerances/io';
+import { hypot3 } from '../../math/hypot';
 
 /**
  * A tensor-product NURBS surface: `rows[i][j]`, `i` along u, `j` along v,
@@ -341,7 +343,10 @@ export class BrepGeometry {
             if (!hit) why('its surface was not written');
             return hit;
         }
-        const out = this.computeSurface(face, why);
+        let out = this.computeSurface(face, why);
+        // ADR-134 D5: the cylinder or cone the face came in on, when the surface written lies on it.
+        const cached = out?.kind === 'nurbs' && !out.analytic && !out.offset ? recognizedAnalytic(face, out, this.mirror, this.tolerance) : null;
+        if (cached && out?.kind === 'nurbs') out = { ...out, analytic: cached };
         this.surfaces.set(face, out);
         return out;
     }
@@ -772,9 +777,9 @@ export function newell(pts: readonly Vector3[]): Vector3 {
 function maxScale(m: Matrix4): number {
     const e = m.elements;
     return Math.max(
-        Math.hypot(e[0], e[1], e[2]),
-        Math.hypot(e[4], e[5], e[6]),
-        Math.hypot(e[8], e[9], e[10]),
+        hypot3(e[0], e[1], e[2]),
+        hypot3(e[4], e[5], e[6]),
+        hypot3(e[8], e[9], e[10]),
     ) || 1;
 }
 

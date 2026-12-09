@@ -12,7 +12,7 @@
  * anything is wound).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { emitViewportFace, resolveHostPatchViewportFill, softEdgeSmoothNormals, type ViewportFaceFillSinks } from './ViewportFill';
 import { OWN_SIZE_DEVIATION } from './RenderDeviation';

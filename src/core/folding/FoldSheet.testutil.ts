@@ -3,7 +3,7 @@
  * draws them: the outline first, then each crease as a line across the
  * sheet, every line splitting the face it crosses.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery, type KernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet, type FoldSheet } from './FoldSheet';

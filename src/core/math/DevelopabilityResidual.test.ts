@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { isLangRoschelDevelopable, makeConicPartner, makeCylindricalPartner } from './BezierMath';

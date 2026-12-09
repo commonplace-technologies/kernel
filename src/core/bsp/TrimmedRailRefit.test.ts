@@ -4,7 +4,7 @@
  * forms (`TrimmedRailRefit.testutil.ts`), never a face descriptor.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';

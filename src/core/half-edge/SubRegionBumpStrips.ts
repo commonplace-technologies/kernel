@@ -2,7 +2,7 @@
  * The side strips of a sub-region bump on a curved wall
  * (`extrudeFaceSubRegionBump`): see {@link ruleTrimStrips}.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isSurfaceTrim } from './EdgeCurve';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';

@@ -6,7 +6,7 @@
  * own account is at its call in `validateMesh`.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { newellNormal } from './ShortCurvedLoop';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';

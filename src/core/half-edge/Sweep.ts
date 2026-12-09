@@ -105,7 +105,7 @@
  * Cleanup of self-intersecting sweeps is deferred (S2+).
  */
 
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { invertMatrix4 } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { reindexMovedVertices } from './ReindexMovedVertices';
@@ -893,7 +893,7 @@ export function profilePerpendicularExtent(
         const rel = vtx.position.clone().sub(basis.centroid);
         const a = rel.dot(basis.u);
         const b = rel.dot(basis.v);
-        maxExtent = Math.max(maxExtent, Math.hypot(a, b));
+        maxExtent = Math.max(maxExtent, Math.hypot(a, b)); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     }
     return maxExtent;
 }

@@ -3,7 +3,7 @@
  * right cylinders and cones, in three frames.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isArc, type ArcCurve } from './EdgeCurve';
 import { computeSignedVolume, validateMesh } from './MeshValidator';

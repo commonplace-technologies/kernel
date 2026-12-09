@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
 import type { RationalBezierBicubicPatchFaceSurface } from './FaceSurface';
 

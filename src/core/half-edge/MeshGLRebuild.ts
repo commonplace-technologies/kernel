@@ -9,7 +9,7 @@
 import { editLane } from './EditLane';
 import { newFace, newHalfEdge } from './KernelJournal';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
 import type { SourcePlane, SourcePlanes } from '../controller/MergeController';

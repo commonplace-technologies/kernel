@@ -5,7 +5,7 @@
  * the render / compose emitter runs too.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { gridTriangles, type PlacedGridLoops } from './TrimmedPatch';
 import { flipRimChords } from './GridRimChordFlip';

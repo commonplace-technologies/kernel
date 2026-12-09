@@ -4,7 +4,7 @@
  * they stray from its chord.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 
 /**
  * An axis-aligned box.

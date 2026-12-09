@@ -15,7 +15,7 @@
  * twist, and never reads the kernel's pairing.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { buildMonogonSolid, perpendicular } from './DevelopedArcTrim.testutil';

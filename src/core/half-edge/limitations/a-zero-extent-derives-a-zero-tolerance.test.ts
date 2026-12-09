@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-zero-extent-derives-a-zero-tolerance.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { planarityBand, scaleFor } from '../../math/ScaleRelativeTolerance';
 
 describe('regression: a zero extent gives a zero band — CLOSED 2026-11-28', () => {

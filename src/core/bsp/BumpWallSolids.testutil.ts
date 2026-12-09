@@ -6,7 +6,7 @@
  * kernel's development or normal maps (`DevelopedDiscBump.testutil`).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { perpendicular } from '../half-edge/DevelopedArcTrim.testutil';

@@ -7,13 +7,16 @@
  *
  *     g(u) = (A(u) − O) · (D̂ × W(u)) = 0.
  *
- * `lineRailPairRoots` (`CurveSurfaceSolve.ts`) finds the roots of `g / |W|`
- * by sampling at two agreeing resolutions. When both rails are polynomial
+ * When both rails are polynomial
  * — straight segments (a twisted quad) and cubic Béziers (a developable
  * Bézier face), or the two ends of a tangent-developable face's rulings
  * over a cubic Bézier directrix, `A = c + s₀·c′`, `B = c + s₁·c′` — `g` is a
  * polynomial of degree `deg A + deg W`, and its Bernstein coefficients
  * follow from the rails' control points and the line by sums of products.
+ * Any other rail pair (arc, ellipse, rational or trim rails) is solved by
+ * the general curve × surface solve (`CurveSurfaceSolve.genericCurveSurface`),
+ * which matched the sampled form of this equation it replaced on every
+ * case the kernel's tests and fuzzers produce (ADR-108 D2).
  * {@link lineRulingRoots} isolates its roots by Bernstein subdivision
  * (`bernsteinRoots`: every root on `[0, 1]`, each bisected to rounding), so
  * nothing is sampled and the count is certified.
@@ -28,11 +31,12 @@
  * and checked by the ruling's ends.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { RailCurveValue, RailPairValue } from './RailPairSurface';
 import type { TangentDevelopableFaceSurface } from '../half-edge/FaceSurface';
 import { bernsteinProduct, bernsteinRoots, evalBernstein, type LineRailPairResult } from './CurveSurfaceSolve';
 import { PARAM_RESOLUTION } from './tolerances/basis';
+import { hypot3 } from './hypot';
 
 type Coeffs3 = [number[], number[], number[]];
 
@@ -93,7 +97,7 @@ function build(A: Coeffs3, B: Coeffs3, vOf: (w: number) => number): RulingPolyno
     const Be = B.map((c) => elevateTo(c, deg)) as Coeffs3;
     const W = Ae.map((c, k) => c.map((x, i) => Be[k][i] - x)) as Coeffs3;
     let wMax = 0;
-    for (let i = 0; i < W[0].length; i++) wMax = Math.max(wMax, Math.hypot(W[0][i], W[1][i], W[2][i]));
+    for (let i = 0; i < W[0].length; i++) wMax = Math.max(wMax, hypot3(W[0][i], W[1][i], W[2][i]));
     const at = (C: Coeffs3, u: number) => new Vector3(evalBernstein(C[0], u), evalBernstein(C[1], u), evalBernstein(C[2], u));
     return { A: Ae, W, wMax, a: (u) => at(Ae, u), b: (u) => at(Be, u), vOf };
 }
@@ -128,16 +132,16 @@ export function rulingPolynomialOfTangentDevelopable(s: TangentDevelopableFaceSu
 }
 
 /**
- * The line `O + t·D` against the ruled surface `poly`, as
- * `lineRailPairRoots` reports it (rulings the line meets, rulings it runs
- * along, or `degenerate` when `g` vanishes everywhere), plus whether the
+ * The line `O + t·D` against the ruled surface `poly`: rulings the line
+ * meets, rulings it runs along, or `degenerate` when `g` vanishes
+ * everywhere, plus whether the
  * root search ran out of budget.
  * @internal
  */
 export function lineRulingRoots(
     O: Vector3, D: Vector3, poly: RulingPolynomial, tol: number,
 ): LineRailPairResult & { exhausted: boolean } {
-    const len = Math.hypot(D.x, D.y, D.z);
+    const len = hypot3(D.x, D.y, D.z);
     const dx = D.x / len, dy = D.y / len, dz = D.z / len;
     const [Wx, Wy, Wz] = poly.W;
     // C = D̂ × W, coefficient by coefficient.
@@ -159,7 +163,7 @@ export function lineRulingRoots(
     // simple root in general. Rulings found so are checked by their ends.
     const offLine = (p: Vector3) => {
         const rx = p.x - O.x, ry = p.y - O.y, rz = p.z - O.z;
-        return Math.hypot(ry * dz - rz * dy, rz * dx - rx * dz, rx * dy - ry * dx);
+        return hypot3(ry * dz - rz * dy, rz * dx - rx * dz, rx * dy - ry * dx);
     };
     const alongRuling: number[] = [];
     let exhausted = roots.exhausted;

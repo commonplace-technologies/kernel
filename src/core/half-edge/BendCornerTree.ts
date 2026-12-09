@@ -22,7 +22,7 @@
  *
  * Pure: reads the mesh, writes nothing.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
 import type { BendSplit } from './BendResolve';
 import { edgeIn, solvePlaneVertex, type PlaneMoveSplitOption, type PlaneRate } from './PlaneResolve';

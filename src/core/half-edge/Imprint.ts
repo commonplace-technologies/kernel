@@ -72,7 +72,7 @@ import {
 } from './SurfaceIntersectionAlong';
 import { halfEdgesOfEdge } from './RadialRingCore';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import {
     LINE_CURVE, edgeCurveFromJSON, edgeCurveToJSON, isIntrinsicCircleTrim,
@@ -482,7 +482,7 @@ export function hostOf(mesh: HalfEdgeMesh, face: Face, opts: ImprintOptions = {}
     const model = faceModel(face, { faces: mesh.faces });
     if (typeof model === 'string') return 'face-kind-unsupported';
     const b = model.bounds;
-    const scale = Math.max(Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]), TINY);
+    const scale = Math.max(Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]), TINY); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     if (model.plane && (s.kind === 'planar' || hasRails(s))) {
         return { kind: 'flat', model, rails: null, sourceKind: 'ruled', closedBand: false, scale };
     }

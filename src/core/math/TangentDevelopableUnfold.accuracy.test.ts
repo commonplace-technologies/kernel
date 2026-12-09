@@ -8,7 +8,7 @@
  * 2e-16 (it measured only the edges its construction made exact).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { unfoldTangentDevelopable } from './TangentDevelopableUnfold';
 import { pointOnTangentDevelopable, type TangentDevelopableSurface } from './TangentDevelopableMath';
 

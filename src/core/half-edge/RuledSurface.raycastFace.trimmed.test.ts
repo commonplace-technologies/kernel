@@ -23,7 +23,7 @@
  * mouth"), and the unit under test is always the real `raycastFace`.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3, Ray } from 'three';
+import { Vector3, Ray } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { raycastFace } from './RuledSurface';

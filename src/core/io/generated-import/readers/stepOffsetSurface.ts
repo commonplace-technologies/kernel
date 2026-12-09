@@ -13,6 +13,7 @@ import { StepUnsupported, vec, type StepGeometry } from './stepGeometry';
 import type { StepEntity } from '../../StepFile';
 import { NURBS_DIFFERENCE_STEP, STEP_INVERT_DIFF_REL, STEP_OFFSET_REFINES, STEP_OFFSET_SAMPLES_PER_PIECE } from '../../../math/tolerances/io';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
+import { hypot3 } from '../../../math/hypot';
 
 /**
  * The unit normal `S_u × S_v` of `s` at `(u, v)`, by differences inside its
@@ -227,5 +228,5 @@ function solveCholesky(L: number[][], b: Vec3[]): Vec3[] {
 export function netSize(s: ImportNurbsSurface): number {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of s.controls) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
-    return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }

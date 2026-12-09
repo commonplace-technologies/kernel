@@ -24,7 +24,7 @@
  * cylinders) give a quartic and are refused, as is a line that meets the
  * surface tangentially (a filleted corner: a double root).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { FaceFrame, FramePlane } from './PlaneResolveFrames';
 import { TOLERANCES } from '../math/KernelTolerances';
 

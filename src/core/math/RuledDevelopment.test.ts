@@ -10,7 +10,7 @@
  * off 3D positions, not off `D`.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { pointOnArc } from './ArcMath';
 import { TOLERANCES } from './KernelTolerances';

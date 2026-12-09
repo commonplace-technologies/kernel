@@ -16,8 +16,8 @@
  * reported; now it is a wire like any other, and the solid is valid.
  */
 import { describe, it, expect } from 'vitest';
-import type { Matrix4 } from 'three';
-import { Vector3 } from 'three';
+import type { Matrix4 } from '../math/linear';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { isDetachedWire } from './VertexRing';

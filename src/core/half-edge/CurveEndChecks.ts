@@ -2,7 +2,7 @@
  * Validator rule 26 (ADR-107 ellipse edges) and the curve-end band rules 26
  * and 31 share. Moved out of `MeshValidator.ts` (file-size cap).
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { ellipseMajorRadius, isEllipseCollapsed, pointOnEllipse } from '../math/EllipseMath';
 import { relativeCoincidenceTolerance, scaleFor } from '../math/ScaleRelativeTolerance';

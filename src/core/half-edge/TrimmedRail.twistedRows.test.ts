@@ -22,7 +22,7 @@
  * and their emission is pinned by count.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';

@@ -16,7 +16,7 @@
  *
  * @module
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { nearestPointOnArc } from '../math/ArcMath';
 import { nearestPointOnEllipse } from '../math/EllipseMath';

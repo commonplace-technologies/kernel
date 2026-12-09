@@ -70,12 +70,13 @@
  * carried wall, and a vertex moved afterwards would be moved twice.
  */
 import { setEdgeCurve } from './RadialRingCore';
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Matrix3, Matrix4, Vector3, isVector3 } from '../math/linear';
 
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isIntrinsicCircleTrim, type ArcCurve, type EdgeCurve, type EllipseCurve, type PatchIntersectionCurve, type PatchIntersectionSurface } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { hasRails } from './FaceSurface';
+import { transformRecognized } from './RecognizedSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { RailCurveValue, RailPairValue } from '../math/RailPairSurface';
 import { forgetSurfaceIntersection } from './SurfaceIntersectionCore';
@@ -375,6 +376,11 @@ function carryCurves(
     if (!probe) scaleTolerances(mesh, matrix, moved);
 
     for (const face of mesh.faces.values()) {
+        // ADR-134 D5: a cached cylinder or cone goes with its face under a similarity; any other map, or half the face, clears it.
+        if (!probe && face.recognized && mesh.getFaceHalfEdges(face, 'all').some((he) => moved.has(he.vertex.id))) {
+            const whole = mesh.getFaceHalfEdges(face, 'all').every((he) => moved.has(he.vertex.id));
+            face.recognized = (whole ? transformRecognized(face.recognized, matrix) : null) ?? undefined;
+        }
         const s = face.surface as unknown as Record<string, unknown> | undefined;
         if (!s) continue;
         const kind = s.kind;
@@ -447,7 +453,7 @@ function patchIntersectionImage(r: PatchIntersectionCurve, matrix: Matrix4): Pat
 
 /** Plain data and `Vector3`s copied all the way down; a grid's patch cache is left to be rebuilt. */
 function copyValue<T>(x: T): T {
-    if (x instanceof Vector3) return x.clone() as T;
+    if (isVector3(x)) return x.clone() as T;
     if (Array.isArray(x)) return x.map(copyValue) as T;
     if (x && typeof x === 'object') {
         const out: Record<string, unknown> = {};

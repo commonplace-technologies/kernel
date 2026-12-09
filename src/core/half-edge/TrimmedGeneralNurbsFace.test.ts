@@ -9,7 +9,7 @@
  * (`TrimmedGeneralNurbsFace.testutil.ts`).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';

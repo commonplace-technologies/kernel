@@ -5,7 +5,7 @@
  * and cut to a probe budget.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { floorCells } from './raycastFloor';
 import { RAY_DIRECTION_ZERO_SUBSTITUTE } from '../math/tolerances/other';
 import type { RaycastBudget, RaycastStats } from './SpatialIndex';

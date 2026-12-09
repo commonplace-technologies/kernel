@@ -11,7 +11,7 @@
  * are the doubles JavaScript parses them to, and the moves are exact.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../linear';
 import { incircle, insphere, orient2d, orient3d } from '../ExactPredicates';
 import { orient2d as arrangementOrient2d } from '../../arrangement/predicates';
 import fixture from './predicates.wolfram.json';

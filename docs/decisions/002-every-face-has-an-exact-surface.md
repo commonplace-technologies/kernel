@@ -2,7 +2,9 @@
 
 **Status:** Accepted 2026-04-08. Widened 2026-04-16 (a face may have holes)
 and 2026-05-12 (doubly curved patches admitted for import and explicit
-use).
+use). Amended 2026-12-09: decision 1 names `(u, v)` trims as the general
+way an edge lies on a curved face, and decision 4 says what a carried
+patch is and is not promised.
 
 ## Context
 
@@ -28,8 +30,18 @@ rails) and developable (ruled surfaces that unroll flat with no stretch).
 
 1. **Every face has a surface `S(u, v)` it lies on exactly**, and a closed
    outer loop, with any number of inner loops (holes) as ordinary
-   half-edge cycles on the face. The loops are the trim; there is no
-   separate trim representation in parameter space.
+   half-edge cycles on the face. The loops are the trim: there is no
+   second trim structure beside them. Each edge of a loop is held
+   exactly in one of two ways: as a curve of its own that lies on the
+   surface (a line, an arc, an ellipse, a Bézier), or as a curve in the
+   `(u, v)` of the surface it lies on, evaluated through that surface.
+   The second is the general mechanism, not an exception made for one
+   case: a window outline on a ruled wall
+   ([ADR-026](026-cutting-through-curved-walls.md)), each use of an
+   imported trimmed patch's edge, the rim of a bump raised on a wall, and
+   an intersection curve between two curved faces (which carries both
+   faces' parameters) are all edges held this way. A new surface kind
+   takes its edges the same way, through its own `(u, v)`.
 2. **Ruled surfaces are the core of the vocabulary.** A ruled face is
    `S(u, v) = (1 − v)·A(u) + v·B(u)` between two rail curves `A` and `B`.
    Cylinders, cones, twisted quads, hypars and the general developable all
@@ -47,9 +59,18 @@ rails) and developable (ruled surfaces that unroll flat with no stretch).
    (`trimmed-rail`), patches on a host face, and, as fallbacks for
    imported or explicitly built geometry, bicubic Bézier and NURBS
    patches.
-4. **Doubly curved patches are admitted, not encouraged.** A bicubic patch
-   is not developable. Unfold and the developability test say so rather
-   than approximate, and verbs that need a ruled face refuse with a reason.
+4. **Doubly curved patches are admitted, not encouraged: carried, not
+   guaranteed.** A bicubic or NURBS patch (imported, or built explicitly)
+   is held exactly: a move or any affine map, a save and a STEP export
+   keep its own surface, and the exact Boolean cuts it along its true
+   intersection (a fallback says how many faces it left faceted). But the
+   promises the kernel makes about paper surfaces do not hold on it: it
+   is not developable, so unfold never lays it out exactly (refused, or
+   approximated with its stretch reported); a push shifts it rigidly
+   rather than offsetting it, or is refused; edge treatments refuse its
+   edges. The query API says which faces these are (`FaceRecord.carried`),
+   the developer guide lists what each verb does with one
+   (`docs/kernel/QUERY.md`), and a test pins that list.
 5. **No spheres, tori or general blends** as authored face kinds. See
    [ADR-125](125-edge-treatment-not-general-blends.md) for rounds and
    [ADR-134](134-recognize-dont-add-face-kinds.md) for imported cylinders

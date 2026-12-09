@@ -7,7 +7,7 @@
  * flat face (ADR-100 (bend) D6) are permitted as before.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from '../HalfEdgeMesh';
 import { analyzeEditOnFace } from '../FaceKindInvariantPolicy';
 import { analyzeVertexMoveInvariants } from '../analyzeVertexMoveInvariants';

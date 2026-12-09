@@ -29,7 +29,7 @@
  * fit and stays the stated ruled fallback.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { LANG_ROSCHEL_TOLERANCE, pointOnBezier, splitBezierAtParameter } from '../math/BezierMath';
 import { torsalResidual, type ChainDecomposition } from '../math/DevelopableChain';

@@ -13,7 +13,7 @@
  * Off the first-paint path (the carve's chunk).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import type { RationalBezierCubic } from './EdgeCurve';
 import type { ParametricTrimCurve, TrimUV } from './ParametricTrim';

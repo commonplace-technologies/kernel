@@ -24,7 +24,7 @@
  * ties faces that leave an edge tangent to each other on purpose
  * (`radialAngleTie`, ADR-110 D2).
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import {
     exactChord,
     exactOfVector,

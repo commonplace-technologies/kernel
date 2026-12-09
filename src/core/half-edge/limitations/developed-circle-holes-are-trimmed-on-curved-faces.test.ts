@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/raycastface-did-not-trim-inner-loops.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3, Ray } from 'three';
+import { Vector3, Ray } from '../../math/linear';
 import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
 import { cylinderWall, surfaceAt } from '../../bsp/TessellationGateway.hostPatch.testutil';
 import { loadHostPatchImpl } from '../HostPatchCore';

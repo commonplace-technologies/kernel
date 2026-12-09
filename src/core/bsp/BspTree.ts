@@ -49,11 +49,12 @@
 
 import type { RailPairValue } from '../math/RailPairSurface';
 import type { GridSurfaceValue } from '../math/GridSurface';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { planeSide } from '../math/ExactPredicates';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { booleanChord, booleanZeroCross } from './BooleanScale';
 import { DegenerateBspPlane } from '../half-edge/DegeneracyErrors';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Source-face back-pointer carried on each {@link BspPolygon}. Used in
@@ -375,7 +376,7 @@ export function partitionNode(input: RunList, drop = 0): { node: BspNode; front:
     // and a spanning polygon is split as `classifyPolygon` splits it.
     const ax = anchor.x, ay = anchor.y, az = anchor.z;
     const nx = normal.x, ny = normal.y, nz = normal.z;
-    const nLen = Math.hypot(nx, ny, nz);
+    const nLen = hypot3(nx, ny, nz);
     const sideBits = (p: Vector3): number => {
         if (nLen > 0) {
             const dx = p.x - ax;
@@ -459,7 +460,7 @@ export const FRONT = 1, BACK = 2;
  * @internal
  */
 export function boxSideOfPlane(box: Float64Array, anchor: Vector3, normal: Vector3): number {
-    const nLen = Math.hypot(normal.x, normal.y, normal.z);
+    const nLen = hypot3(normal.x, normal.y, normal.z);
     if (!(nLen > 0)) return -1;
     const band = planeDistanceTolerance();
     const ax = anchor.x, ay = anchor.y, az = anchor.z;
@@ -535,7 +536,7 @@ export function classifyVertexAgainstPlane(
     const dx = p.x - anchor.x;
     const dy = p.y - anchor.y;
     const dz = p.z - anchor.z;
-    const nLen = Math.hypot(normal.x, normal.y, normal.z);
+    const nLen = hypot3(normal.x, normal.y, normal.z);
     if (!(nLen > 0)) throw new DegenerateBspPlane('classifyVertexAgainstPlane'); // read all 'on'
     const planeDist = (dx * normal.x + dy * normal.y + dz * normal.z) / nLen;
     if (Math.abs(planeDist) <= planeDistanceTolerance()) return 'on';

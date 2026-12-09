@@ -3,7 +3,7 @@
  * chart sample holds the seam at that sample (ABC 00066670).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { surfaceIntersectionAlong, CHART_SAMPLES } from './SurfaceIntersectionAlong';
 import { railPairPoint, type RailPairValue } from '../math/RailPairSurface';

@@ -7,7 +7,7 @@
  * two 100 m boxes 5e-8 apart (float drift there) did not.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { aabbOverlap, type AABB } from './VolumeClassifier';
 
 describe.each([

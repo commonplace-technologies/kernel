@@ -6,7 +6,7 @@
  * since such a cap exists only once that chunk has loaded.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { sampleWithDerivative, type RailHost } from './FaceArea';

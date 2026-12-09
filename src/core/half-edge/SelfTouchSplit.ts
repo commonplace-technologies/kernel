@@ -16,7 +16,7 @@
  * the point both passes reach to within `tol`.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import type { FaceFaceCurve } from '../math/FaceIntersection';

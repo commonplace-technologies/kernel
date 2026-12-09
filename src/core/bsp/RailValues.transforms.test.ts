@@ -7,7 +7,7 @@
  * had before, so a wrong transform cannot confirm itself.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';

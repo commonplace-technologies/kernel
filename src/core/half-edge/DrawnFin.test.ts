@@ -17,7 +17,7 @@
  * - Erasing the fin leaves the edge one-use, byte for byte the box before.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addOrientedCuboidShell } from './CuboidBuilder';
 import { computeSignedVolume, isMeshClosed, validateMesh } from './MeshValidator';

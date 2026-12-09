@@ -4,7 +4,7 @@
  * and the headless pattern's provenance (`Unfolding`).
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';

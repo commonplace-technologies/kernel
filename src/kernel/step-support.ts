@@ -26,6 +26,8 @@ export { computeSignedVolume, validateMesh } from '../core/half-edge/MeshValidat
 export { reverseParamTrim, transposeParamTrim } from '../core/half-edge/ParametricTrim';
 export type { ParametricTrimCurve, ParametricTrimPiece } from '../core/half-edge/ParametricTrim';
 export { halfEdgesOfEdge, radialEdgeOpsOrNull, runsSameWay } from '../core/half-edge/RadialRingCore';
+export { recognizedFits, recognizedSense } from '../core/half-edge/RecognizedSurface';
+export type { RecognizedSurface } from '../core/half-edge/RecognizedSurface';
 export { buildRevolvedShell, trialRevolvedShell } from '../core/half-edge/RevolvedShell';
 export type { RevolvedShellSpec } from '../core/half-edge/RevolvedShell';
 export { chainPoint, ruledChainRails } from '../core/half-edge/RuledChain';
@@ -37,7 +39,9 @@ export { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '../cor
 export { evenGrid, gridCrossings, snapToGridLines, triangulateGridRegion } from '../core/math/GridRegionTrim';
 export { gridPoint, projectToGrid, tangentDevelopableRails, toUnit } from '../core/math/GridSurface';
 export type { GridSurfaceValue } from '../core/math/GridSurface';
+export { hypot2, hypot3 } from '../core/math/hypot';
 export { TOLERANCES } from '../core/math/KernelTolerances';
+export { Box3, Matrix3, Matrix4, Vector3 } from '../core/math/linear/index';
 export { basisInto, findSpan, insertKnot } from '../core/math/nurbs/NurbsCore';
 export { decomposeNurbsToRationalBeziers } from '../core/math/NurbsMath';
 export type { NurbsCurveCubic } from '../core/math/NurbsMath';

@@ -24,6 +24,7 @@
  */
 import type { KernelQuery, Point3 } from '../half-edge/KernelQuery';
 import { CREASE_GUIDE_ANGLE, CREASE_GUIDE_PROBE_REL, FOLD_CHECK_DEGREES, FOLD_CONTACT_GAP, FOLD_SCALE_FLOOR } from '../math/tolerances/folding';
+import { hypot3 } from '../math/hypot';
 
 /**
  * A grid's pattern (see the module header).
@@ -60,7 +61,7 @@ interface FacePlane {
 const sub = (a: Point3, b: Point3): Point3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Point3, b: Point3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Point3, b: Point3): Point3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Point3): Point3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const unit = (a: Point3): Point3 => { const l = hypot3(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** `faceId` read as a plane, `u` along the side `along` names or its longest side. */
 function facePlane(q: KernelQuery, faceId: string, along?: readonly [Point3, Point3]): FacePlane | null {
@@ -74,7 +75,7 @@ function facePlane(q: KernelQuery, faceId: string, along?: readonly [Point3, Poi
         let best = -1;
         outline.forEach((p, k) => {
             const d = sub(outline[(k + 1) % outline.length], p);
-            const l = Math.hypot(d[0], d[1], d[2]);
+            const l = hypot3(d[0], d[1], d[2]);
             if (l > best) { best = l; u = unit(d); }
         });
     }

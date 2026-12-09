@@ -46,7 +46,7 @@
  * comes back `'deferred'` for the caller's strip unroll.
  */
 import { TOLERANCES } from '../math/KernelTolerances';
-import { Vector2, type Vector3 } from 'three';
+import { Vector2, type Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { hasRails } from '../half-edge/FaceSurface';
 import { railHostOf } from '../half-edge/RailHostView';
@@ -78,6 +78,7 @@ import type { EllipseCurve } from '../half-edge/EdgeCurve';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { edgeOf } from '../half-edge/RadialRingCore';
 import { developConeTip } from './ConeTipDevelopment';
+import { hypot2 } from '../math/hypot';
 
 /**
  * One flattened curved face, before it becomes a `FlatPiece`.
@@ -242,7 +243,7 @@ function adaptiveParams(f: (u: number) => { x: number; y: number }, deviation: n
     const walk = (a: number, b: number, pa: { x: number; y: number }, pb: { x: number; y: number }, depth: number) => {
         const m = (a + b) / 2;
         const pm = f(m);
-        const sag = Math.hypot(pm.x - (pa.x + pb.x) / 2, pm.y - (pa.y + pb.y) / 2);
+        const sag = hypot2(pm.x - (pa.x + pb.x) / 2, pm.y - (pa.y + pb.y) / 2);
         if (depth < TORSAL_RAIL_DEPTH && sag > deviation) {
             walk(a, m, pa, pm, depth + 1);
             walk(m, b, pm, pb, depth + 1);

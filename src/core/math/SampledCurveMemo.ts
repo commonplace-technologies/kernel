@@ -2,7 +2,7 @@
  * The curve × curve solver's kept points (`CurveIntersectionSolver.ts`).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 
 /**

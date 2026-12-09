@@ -14,7 +14,7 @@
  * holds them on a surface no move of its corners keeps.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { facePlanarityBand, scaleFor } from '../math/ScaleRelativeTolerance';

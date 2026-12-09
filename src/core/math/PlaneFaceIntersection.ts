@@ -85,7 +85,7 @@
  * `unreadableLoops` and skipped, as in K2.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { bezierWeights } from '../half-edge/EdgeCurve';
 import type { Face } from '../half-edge/HalfEdgeMesh';
@@ -689,7 +689,7 @@ function closedFormRecord(m: FaceModel, cx: Ctx, ua: number, ub: number, closed:
     const qs = quadricSection(q, A, cx);
     const phiOf = (u: number) => A.startAngle + u * A.sweepAngle;
     const uvOf = (P: Vector3) => quadricUV(q, A, P, ua, ub, surf.closedU);
-    const scaleW = Math.abs(qs.e) + Math.abs(qs.k) * Math.hypot(qs.a, qs.b);
+    const scaleW = Math.abs(qs.e) + Math.abs(qs.k) * Math.hypot(qs.a, qs.b); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     if (!(Math.abs(qs.g) > INCIDENCE_REL * q.r0 * scaleW) || !(scaleW > 0)) return null;
 
     let rec: PlaneFaceCurve | null = null;

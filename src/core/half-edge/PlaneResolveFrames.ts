@@ -50,7 +50,7 @@
  * whose radius changes about its fixed center.
  */
 import { setEdgeCurve } from './RadialRingCore';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { isArc, type ArcCurve, type EllipseCurve } from './EdgeCurve';
 import { ellipseOnCone, ellipseOnCylinder, ellipticWallOf } from './PlaneResolveEllipse';
@@ -69,6 +69,7 @@ import type { RationalBezierBicubicPatchFaceSurface } from './FaceSurface';
 import { deviationOf } from './RenderDeviation';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
+import { hypot2 } from '../math/hypot';
 
 /** Two unit directions closer than this (`1 − |cos|`) are one direction. */
 const SAME_DIRECTION = TOLERANCES.planeResolveAgreement;
@@ -620,7 +621,7 @@ export function frameDistance(frame: FaceFrame, onFace: Vector3, p: Vector3): nu
     const d = p.clone().sub(frame.base);
     const along = d.dot(frame.axis);
     const out = d.addScaledVector(frame.axis, -along).length();
-    return Math.abs(out - (frame.radius + frame.slope * along)) / Math.hypot(1, frame.slope);
+    return Math.abs(out - (frame.radius + frame.slope * along)) / hypot2(1, frame.slope);
 }
 
 /**

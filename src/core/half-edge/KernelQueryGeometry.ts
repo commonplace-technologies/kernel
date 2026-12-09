@@ -17,7 +17,7 @@
  * stored curve to the record's direction, so a host never has to.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ArcCurve, EdgeCurve, EllipseCurve } from './EdgeCurve';
 import { conicWalksForward, sampleHalfEdgeAtParameters } from './EdgeTessellation';

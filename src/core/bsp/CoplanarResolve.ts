@@ -81,7 +81,7 @@
  * @see ADR-058
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import {
     classifyPointAgainstBspTree,
     classifyVertexAgainstPlane,
@@ -903,7 +903,7 @@ function pointStrictlyInsideConvex(p: P2, poly: readonly HullPoint[]): boolean {
         const a = poly[i].p2;
         const b = poly[(i + 1) % poly.length].p2;
         const cr = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1; // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
         const dist = cr / len; // signed perpendicular distance to the edge line
         if (Math.abs(dist) <= tol) return false; // on the boundary
         const s = dist > 0 ? 1 : -1;
@@ -1010,7 +1010,7 @@ export function groupByPlane<T>(items: readonly T[], polygonOf: (item: T) => Bsp
     for (const item of items) {
         const p = polygonOf(item);
         const n = p.normal;
-        if (!(Math.hypot(n.x, n.y, n.z) > 0)) throw new DegenerateBspPlane('CoplanarResolve.groupByPlane');
+        if (!(Math.hypot(n.x, n.y, n.z) > 0)) throw new DegenerateBspPlane('CoplanarResolve.groupByPlane'); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
         const g = groups.find((c) => coplanarInBand(p, c.first));
         if (g) g.members.push(item);
         else groups.push({ first: p, members: [item] });

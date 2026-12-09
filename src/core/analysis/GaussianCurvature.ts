@@ -27,7 +27,7 @@
  * See ADR-002 (Shelden
  * forward plan, Phase A).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, Vertex, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { isRuledSurface } from '../half-edge/FaceSurface';

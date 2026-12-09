@@ -17,7 +17,7 @@
  *   (OCCT `bop*_simple ZE2`).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { ArcCurve, EllipseCurve } from '../half-edge/EdgeCurve';
 import { normalizeConic, pointOnEllipseAtAngle, pointToEllipseAngle } from '../math/EllipseMath';
 import { planeSectionEllipse } from '../math/PlaneRailSection';

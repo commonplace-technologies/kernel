@@ -15,7 +15,7 @@
  * tilted and off-origin). Validator rules 20, 22, 23 and 31.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { computeFaceSurfaceArea } from './FaceArea';

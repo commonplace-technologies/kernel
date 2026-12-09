@@ -49,7 +49,9 @@ function hostExcludedDirs() {
     return [...(readJson(ALLOWLIST_URL).excludedDirs ?? []), ...(readJson(HOST_ALLOWLIST_URL).excludedDirs ?? [])];
 }
 /** Directories under {@link SCOPE} that are not geometry. */
-export const EXCLUDED_DIRS = ['src/core/schema', ...hostExcludedDirs()];
+// src/core/math/linear is three.js r181's math, ported unchanged (ADR-132 §4):
+// its few epsilons are three's own, kept so results match three to the bit.
+export const EXCLUDED_DIRS = ['src/core/schema', 'src/core/math/linear', ...hostExcludedDirs()];
 /** The tolerance model's own homes: where a tolerance value belongs. */
 export const HOMES = [
     'src/core/math/KernelTolerances.ts',

@@ -75,7 +75,7 @@
  * sign accordingly.
  */
 
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { toVector3, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { HalfEdgeMesh as HalfEdgeMeshClass } from './HalfEdgeMesh';

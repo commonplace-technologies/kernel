@@ -10,7 +10,7 @@
  * side lengths, which the verb turns into the same four corners.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { rectangleCommand, type RectangleCorners } from '../controller/RectangleDraw';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

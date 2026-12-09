@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-vertex-erase-healed-the-vertex-it-was-taking-apart-and-kept-the-edge.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Vertex } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { eraseVertices } from '../../controller/EraseController';

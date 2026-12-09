@@ -9,7 +9,7 @@
  * flip in x, and a flip with an uneven scale, a rotation and a translation.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3 } from '../math/linear';
 
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';

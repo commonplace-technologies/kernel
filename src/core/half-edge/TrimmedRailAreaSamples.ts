@@ -3,7 +3,7 @@
  * triangle rule it integrates each `(u, v)` triangle with, and the
  * boundary samples of its two passes.
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { conicWalksForward, tessellateHalfEdge } from './EdgeTessellation';
 import type { ArcCurve, EllipseCurve } from './EdgeCurve';

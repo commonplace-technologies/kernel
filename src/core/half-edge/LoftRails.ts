@@ -4,7 +4,7 @@
  * `LoftRailRecord` in `LoftResample.ts`.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { loftFaceThroughProfiles, loftFaceToProfile } from './Loft';
 import { applyLoftRailTracks, planLoftRails, scaleTolerance, type RailPiece } from './LoftRailMath';

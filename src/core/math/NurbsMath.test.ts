@@ -27,7 +27,7 @@
  * `t = (u - leftKnot) / (rightKnot - leftKnot)`.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import {
     decomposeNurbsToRationalBeziers,
     type NurbsCurveCubic,

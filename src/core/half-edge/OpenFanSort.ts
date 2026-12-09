@@ -5,7 +5,7 @@
  * over the mesh. The class keeps a delegating method for each one that
  * was public, for one release.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { getPlanarityRel } from './useExactTopology';
 import { planarityBand } from '../math/ScaleRelativeTolerance';
 import { FaceLoopCorruption } from './DegeneracyErrors';

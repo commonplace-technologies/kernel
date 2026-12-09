@@ -6,7 +6,7 @@
  * alone; the operation's own result stands, with a note.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { CommitImprintImpl, CommitImprintReport } from '../half-edge/CommitImprintCore';
 import { RADIAL_FRAMES, addQuadSheet, boxWithFin } from '../half-edge/RadialFixtures.testutil';

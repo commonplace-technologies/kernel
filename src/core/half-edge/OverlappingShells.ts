@@ -6,6 +6,7 @@
  */
 import { relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
+import { hypot3 } from '../math/hypot';
 
 /**
  * A manifold `boundingBox()`.
@@ -39,7 +40,7 @@ export function overlappingParts(manifold: any, near: Box3Like): { parts: any[];
     if (parts.length < 2) return free();
     const boxes = parts.map((p) => p.boundingBox() as Box3Like);
     const whole = manifold.boundingBox() as Box3Like;
-    const margin = relativeCoincidenceTolerance(Math.hypot(whole.max[0] - whole.min[0], whole.max[1] - whole.min[1], whole.max[2] - whole.min[2]));
+    const margin = relativeCoincidenceTolerance(hypot3(whole.max[0] - whole.min[0], whole.max[1] - whole.min[1], whole.max[2] - whole.min[2]));
     const group = parts.map((_, i) => i);
     const find = (i: number): number => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
     let joined = false;
@@ -69,7 +70,7 @@ export function overlappingParts(manifold: any, near: Box3Like): { parts: any[];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function unitedParts(wasm: any, manifold: any, { parts, group }: { parts: any[]; group: number[] }): any {
     const whole = manifold.boundingBox() as Box3Like;
-    const simplifyBy = APPROXIMATION_REL * Math.hypot(whole.max[0] - whole.min[0], whole.max[1] - whole.min[1], whole.max[2] - whole.min[2]);
+    const simplifyBy = APPROXIMATION_REL * hypot3(whole.max[0] - whole.min[0], whole.max[1] - whole.min[1], whole.max[2] - whole.min[2]);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const groups = new Map<number, any[]>();
     parts.forEach((p, i) => { const g = groups.get(group[i]); if (g) g.push(p); else groups.set(group[i], [p]); });

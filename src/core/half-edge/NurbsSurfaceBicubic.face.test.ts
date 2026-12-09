@@ -22,7 +22,7 @@
  * agree with `pointOnRationalBezierBicubic`.
  */
 import { describe, it, expect } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import {
     isNurbsSurfaceBicubicFace,

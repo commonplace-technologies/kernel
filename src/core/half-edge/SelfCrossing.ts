@@ -59,7 +59,7 @@
  * Lazy: loaded with the imprint on commit (`CommitImprintCore.ts`).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from './FaceBounds';
 import { faceFaceCurves, type FaceFaceIntersection } from '../math/FaceIntersection';

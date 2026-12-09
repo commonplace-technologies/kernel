@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import './CurvedSurfaceBuilders';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';

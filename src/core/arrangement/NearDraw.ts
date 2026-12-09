@@ -8,7 +8,7 @@
  */
 import { CHECK_LOCAL_READS, boxAround, halfEdgesAt, inMeshOrder, verticesNearBox } from '../half-edge/LocalReach';
 import { JournalMap, type JournalReader } from '../half-edge/KernelJournal';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { type Pt } from './predicates';

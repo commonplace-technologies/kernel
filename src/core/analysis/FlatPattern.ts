@@ -60,7 +60,7 @@
  * textbook net), and the edge is a seam to join. Folds are taken before
  * touches. Caller seams (`NetOptions.seams`) are never hinged.
  */
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { hasRails } from '../half-edge/FaceSurface';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';

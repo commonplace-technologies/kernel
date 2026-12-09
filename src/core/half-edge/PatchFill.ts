@@ -41,7 +41,7 @@ import {
 } from '../math/CoonsPatch';
 import { makeQuadRuledSurface, type FaceSurface } from './FaceSurface';
 import { registerPatchFillReconcile, type PatchFillBaseline, type PatchFillReconciliation } from './PatchFillRecord';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 
 /**

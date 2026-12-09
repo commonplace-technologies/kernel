@@ -28,11 +28,12 @@
  * left to the march.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import type { GridSurfaceValue } from './GridSurface';
 import { TOLERANCES } from './KernelTolerances';
 import { UNIT_ZERO } from './tolerances/basis';
+import { hypot2 } from './hypot';
 
 const TWO_PI = 2 * Math.PI;
 /** Samples per side of the domain for the shape and round-trip checks. */
@@ -158,7 +159,7 @@ function anglesOf(s: Shape, p: Vector3): { theta: number; phi: number; rho: numb
     const z = d.dot(s.axis);
     const x = d.dot(s.ref);
     const y = d.dot(new Vector3().crossVectors(s.axis, s.ref));
-    const rho = Math.hypot(x, y);
+    const rho = hypot2(x, y);
     return { theta: Math.atan2(y, x), phi: Math.atan2(z, rho - s.ring), rho, z };
 }
 
@@ -171,7 +172,7 @@ export function shapeDistance(s: Pick<SphereTorusForm, 'center' | 'axis' | 'ring
     if (s.ring === 0) return d.length() - s.radius;
     const z = d.dot(s.axis);
     const rho = Math.sqrt(Math.max(0, d.lengthSq() - z * z));
-    return Math.hypot(rho - s.ring, z) - s.radius;
+    return hypot2(rho - s.ring, z) - s.radius;
 }
 
 /** The angle of `which` at `p`, unwrapped nearest `near`. */

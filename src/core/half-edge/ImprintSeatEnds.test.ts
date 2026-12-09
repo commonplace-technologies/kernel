@@ -4,7 +4,7 @@
  * 31's band, refused the push as `imprint:invalid`).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { seatBezierEnds } from './ImprintSeatEnds';
 

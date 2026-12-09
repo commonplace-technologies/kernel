@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-half-edge-labeled-with-a-face-but-on-none-of-its-loops-is-checked-only-on-request.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import type { Face } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';

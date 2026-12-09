@@ -26,11 +26,12 @@
  *
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { writeRingFromThreading } from './VertexRing';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { hostEnvVar } from '../hostEnvironment';
+import { hypot2 } from '../math/hypot';
 
 function loopOf(head: HalfEdge, bound: number): HalfEdge[] | null {
     const out: HalfEdge[] = [];
@@ -670,7 +671,7 @@ function basisOf(n: Vector3): [Vector3, Vector3] {
 function segmentsCross(a: number[], b: number[], c: number[], d: number[], tol: number): boolean {
     const cross = (o: number[], p: number[], q: number[]) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
     const d1 = cross(a, b, c), d2 = cross(a, b, d), d3 = cross(c, d, a), d4 = cross(c, d, b);
-    const lab = Math.hypot(b[0] - a[0], b[1] - a[1]), lcd = Math.hypot(d[0] - c[0], d[1] - c[1]);
+    const lab = hypot2(b[0] - a[0], b[1] - a[1]), lcd = hypot2(d[0] - c[0], d[1] - c[1]);
     return ((d1 > tol * lab && d2 < -tol * lab) || (d1 < -tol * lab && d2 > tol * lab))
         && ((d3 > tol * lcd && d4 < -tol * lcd) || (d3 < -tol * lcd && d4 > tol * lcd));
 }
@@ -691,7 +692,7 @@ function distanceToRing(p: number[], ring: number[][]): number {
         const dx = b[0] - a[0], dy = b[1] - a[1];
         const l2 = dx * dx + dy * dy;
         const t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
-        best = Math.min(best, Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]));
+        best = Math.min(best, hypot2(a[0] + t * dx - p[0], a[1] + t * dy - p[1]));
     }
     return best;
 }

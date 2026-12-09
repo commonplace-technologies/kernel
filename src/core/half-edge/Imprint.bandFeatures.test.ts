@@ -7,7 +7,7 @@
  * decal is still refused `band-hosts-features`, with nothing changed.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';

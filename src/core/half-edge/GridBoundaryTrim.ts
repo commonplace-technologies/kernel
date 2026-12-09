@@ -21,7 +21,7 @@
  * patch band (rule 27's `TRIMMED_PATCH_ON_SURFACE_REL`), which needs none. Lazy: reached through the `trimmed-patch` impl.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ParametricTrimCurve, TrimUV } from './ParametricTrim';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';

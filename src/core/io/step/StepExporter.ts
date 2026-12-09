@@ -19,7 +19,8 @@
  *
  * @module
  */
-import { Box3, Color, Matrix4, SRGBColorSpace, Vector3 } from 'three';
+import { Box3, Matrix4, Vector3 } from '../../math/linear';
+import { cssColorToSRGB } from './cssColor';
 import { invertMatrix4, matrix4Determinant } from '../../math/PinnedThreeMath';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { Part21Data, stepList, stepReal, stepString } from './Part21';
@@ -493,11 +494,9 @@ class StepFileWriter {
 
     /** The presentation style of one color, written once. */
     private style(css: string): string {
-        const c = new Color();
-        try { c.setStyle(css); } catch { /* an unreadable color stays white */ }
-        const rgb = c.getRGB({ r: 0, g: 0, b: 0 }, SRGBColorSpace);
-        // On the 8-bit grid a CSS color is authored on (the linear round trip
-        // leaves noise in the last digits).
+        // An unreadable color reads as white.
+        const rgb = cssColorToSRGB(css);
+        // On the 8-bit grid a CSS color is authored on.
         const key = [rgb.r, rgb.g, rgb.b].map((x) => stepReal(Math.round(x * 255) / 255)).join(',');
         const hit = this.styles.get(key);
         if (hit) return hit;

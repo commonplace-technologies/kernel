@@ -40,7 +40,7 @@
  * `v`-column for u-knots, then each `u`-column for v-knots.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { Vec3Out } from './Vec3Like';
 import type { RationalBezierBicubicPatch } from './RationalBezierSurfaceMath';
 import { decomposeSurface, toHomogeneous } from './nurbs/NurbsCore';

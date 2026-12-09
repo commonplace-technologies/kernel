@@ -24,7 +24,7 @@
  *
  * @module
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from './DisjointShells';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { meshStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';

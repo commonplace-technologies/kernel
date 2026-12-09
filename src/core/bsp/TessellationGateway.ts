@@ -130,7 +130,7 @@
  * @see ../math/KernelTolerances.ts
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Face } from '../half-edge/HalfEdgeMesh';
 import type { BspPolygon, SourceFaceTag } from './BspTree';
 import { TOLERANCES } from '../math/KernelTolerances';

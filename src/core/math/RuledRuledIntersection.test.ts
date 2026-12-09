@@ -9,7 +9,7 @@
  * axis-aligned, rotated and off-origin, and the same at building scale.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve, BezierCurve } from '../half-edge/EdgeCurve';
 import { type RailCurveValue, type RailPairValue, railPairPoint } from './RailPairSurface';
 import {

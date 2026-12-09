@@ -9,7 +9,7 @@
  * a `surface-intersection` edge's.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { PatchIntersectionCurve } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';

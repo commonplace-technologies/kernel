@@ -28,7 +28,7 @@
  * to the chord.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ParametricTrimCurve } from './ParametricTrim';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';

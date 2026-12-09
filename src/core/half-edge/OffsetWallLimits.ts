@@ -3,7 +3,7 @@
  * limit `planOffsetWall` adds to the edge, arc and ring limits of a plane
  * move. Moved out of `OffsetWall.ts` (file-size cap).
  */
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { facesAroundVertex, type PlaneMoveLimit } from './PlaneResolve';
 import { raycastFace } from './RuledSurface';

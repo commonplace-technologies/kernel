@@ -37,7 +37,7 @@
  * @module
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './math/linear';
 import type { Vec3Like } from './math/Vec3Like';
 import { TOLERANCES, TOLERANCE_DIMENSIONS } from './math/KernelTolerances';
 import {
@@ -50,8 +50,10 @@ import {
   RESIDUAL_REL,
   COPY_MATCH_REL,
   DEGENERATE_DISTANCE_REL,
+  coordinateFloor,
 } from './math/ScaleRelativeTolerance';
 import { ANGULAR_RESOLUTION, REFERENCE_SIZE, decades } from './math/tolerances/basis';
+import { getLinearRel } from './half-edge/useExactTopology';
 
 /**
  * User-facing tolerance configuration (layer 1 of the model above).
@@ -123,8 +125,24 @@ export class ToleranceContext {
   }
 
   get linear(): number {
-    const n = this.scopedWelds.length;
-    return n > 0 ? this.scopedWelds[n - 1] : this.config.linearTolerance;
+    const base = this.modelLinear;
+    // Only the host's weld is lowered: unset, it is the default; an
+    // operation's own (`withLinear`) is already its operands'.
+    if (!this.linearIsSet || this.scopedWelds.length > 0) return base;
+    const own = this.ownOperandWeld(getLinearRel());
+    return own !== null && own < base ? own : base;
+  }
+  /**
+   * The weld the operand in scope ({@link withOperand}) has of its own:
+   * the operand ratio × its extent, or `null` with no operand of any size
+   * in scope. Local tolerance (ADR-083 D2, amendment 2026-12-09): a weld
+   * the host set from the whole model's size is a ceiling, never imposed
+   * on a smaller operand, so a millimeter detail on a site plan welds at
+   * a millionth of a millimeter, not of the site.
+   */
+  private ownOperandWeld(rel: number): number | null {
+    const extent = this.operandExtents[this.operandExtents.length - 1];
+    return extent !== undefined && extent > 0 ? (this.operandRel ?? rel) * extent : null;
   }
   /**
    * Whether `linear` was set (by the auto-scale from a model's size, or by
@@ -163,6 +181,11 @@ export class ToleranceContext {
    * under `src/core/math/tolerances/` (`*_LINEAR`).
    */
   linearTimes(multiple: number): number { return multiple * (this.operandLinear ?? this.linear); }
+  /** The weld the host or an operation set, before {@link linear} lowers it for an operand in scope. */
+  private get modelLinear(): number {
+    const n = this.scopedWelds.length;
+    return n > 0 ? this.scopedWelds[n - 1] : this.config.linearTolerance;
+  }
 
   /**
    * ADR-083 decision B, operand first (decision 2026-11-11): with no
@@ -199,8 +222,24 @@ export class ToleranceContext {
    */
   get operandLinear(): number | null {
     if (this.linearSet) return null;
-    const extent = this.operandExtents[this.operandExtents.length - 1];
-    return extent !== undefined && extent > 0 ? (this.operandRel ?? LINEAR_REL) * extent : null;
+    return this.ownOperandWeld(LINEAR_REL);
+  }
+  /**
+   * The weld for a decision about features of the given sizes (edge
+   * lengths, a face's extent): {@link linear}, but never more than the
+   * host's ratio × the smallest of them, nor less than what coordinates
+   * of `magnitude` resolve. Local tolerance (ADR-083 D2, amendment
+   * 2026-12-09): two 20 cm edges a 0.4 mm groove apart on a 300 m site
+   * are judged at a millionth of 20 cm, not of the site. With no weld set
+   * by the host, or under an operation's own, it is `linear`, as before.
+   */
+  localLinear(magnitude: number, ...sizes: number[]): number {
+    const base = this.linear;
+    if (!this.linearIsSet || this.scopedWelds.length > 0) return base;
+    let size = Infinity;
+    for (const s of sizes) if (s > 0 && s < size) size = s;
+    if (size === Infinity) return base;
+    return Math.min(base, Math.max(getLinearRel() * size, coordinateFloor(magnitude)));
   }
   get angular(): number { return this.config.angularTolerance; }
   get vertexAperture(): number { return this.config.vertexAperture; }

@@ -11,7 +11,7 @@ import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { isMeshClosed } from '../half-edge/MeshValidator';
 import { RADIAL_FRAMES, boxWithFin } from '../half-edge/RadialFixtures.testutil';
 import { invertedShellBesideSheets, normalizeShellOrientation, setShellSignResolver } from './ShellOrientationNormalizer';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 afterEach(() => setShellSignResolver(null));
 

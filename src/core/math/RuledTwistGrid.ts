@@ -33,6 +33,7 @@
  */
 
 import type { GridFace, RuledGridPlan } from './RuledStripTrim';
+import { hypot3 } from './hypot';
 
 type P = { x: number; y: number; z: number };
 
@@ -184,14 +185,14 @@ function measureTwist(
         const dB = sub(b[i + 1], b[i]);
         const twist = scale(sub(dB, dA), c);
         const sv = sub(mid(b[i], b[i + 1]), mid(a[i], a[i + 1]));
-        svMax = Math.max(svMax, Math.hypot(sv.x, sv.y, sv.z));
+        svMax = Math.max(svMax, hypot3(sv.x, sv.y, sv.z));
         const aa = columnSecond(a, i);
         const bb = columnSecond(b, i);
         for (const v of PROBE_V) {
             const su = scale(lerp(dA, dB, v), c);
-            suMin = Math.min(suMin, Math.hypot(su.x, su.y, su.z));
+            suMin = Math.min(suMin, hypot3(su.x, su.y, su.z));
             const n = cross(su, sv);
-            const len = Math.hypot(n.x, n.y, n.z);
+            const len = hypot3(n.x, n.y, n.z);
             if (!(len > 0)) continue;
             const suu = lerp(aa, bb, v);
             U = Math.max(U, Math.abs(dot(suu, n)) / len / 8);

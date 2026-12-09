@@ -28,7 +28,7 @@
  * @internal
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { meshGLToHalfEdge, OpenBoundaryRejection, orientSoupPositive } from '../../half-edge/MeshGLConverter';
 import { HalfEdgeMesh, type Face, type Vertex } from '../../half-edge/HalfEdgeMesh';
 import { storeFoldSteps } from './storeFoldSteps';
@@ -37,6 +37,7 @@ import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpe
 import { normalizeArcBasis, type ArcCurve } from '../../half-edge/EdgeCurve';
 import { reverseParamTrim, transposeParamTrim, type ParametricTrimCurve } from '../../half-edge/ParametricTrim';
 import type { FaceSurface, NurbsSurfaceBicubicFaceSurface, NurbsSurfaceFaceSurface } from '../../half-edge/FaceSurface';
+import type { RecognizedSurface } from '../../half-edge/RecognizedSurface';
 import type { NurbsSurface, NurbsSurfaceBicubic } from '../../math/NurbsSurfaceMath';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellTrim, type ImportSurfaceFace, type Vec3 } from './ImportIR';
 import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
@@ -56,6 +57,7 @@ import { buildRevolvedShell, trialRevolvedShell, type RevolvedShellSpec } from '
 import { twinGridSurfaces } from '../../half-edge/GridSurfaceTwins';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../../half-edge/CurvedSurfaceBuilders';
+import { hypot3 } from '../../math/hypot';
 
 /** @internal */
 export type RefusalReason =
@@ -141,7 +143,7 @@ function toSoup(def: ImportDefinition, scale: number, weldTol: number): Soup & {
     const raw: number[] = [];
     def.faces.forEach((f, fi) => {
         const n = normals[fi];
-        if (Math.hypot(n[0], n[1], n[2]) === 0) return;
+        if (hypot3(n[0], n[1], n[2]) === 0) return;
         for (const l of [f.outer, ...(f.holes ?? [])]) for (const p of l) raw.push(p[0] * scale, p[1] * scale, p[2] * scale);
     });
     const { rep, moved } = weldPoints(raw, weldTol);
@@ -165,7 +167,7 @@ function toSoup(def: ImportDefinition, scale: number, weldTol: number): Soup & {
     def.faces.forEach((f, fi) => {
         const loops = [f.outer, ...(f.holes ?? [])];
         const n = normals[fi];
-        const nl = Math.hypot(n[0], n[1], n[2]);
+        const nl = hypot3(n[0], n[1], n[2]);
         if (nl === 0) return;
         const u: Vec3 = [n[0] / nl, n[1] / nl, n[2] / nl];
         const [ax, ay] = projectionAxes(n);
@@ -593,7 +595,7 @@ function boxDiagonal(mesh: HalfEdgeMesh): number {
         const p = [v.position.x, v.position.y, v.position.z];
         for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
     }
-    return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
 /**
@@ -615,7 +617,7 @@ function diagonal(d: ImportDefinition): number {
     for (const f of d.faces) for (const l of [f.outer, ...(f.holes ?? [])]) for (const p of l) for (let a = 0; a < 3; a++) {
         lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]);
     }
-    return Number.isFinite(lo[0]) ? Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
+    return Number.isFinite(lo[0]) ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
 }
 
 /** A shell's kernel spec, in meters; turned over when `flip`. */
@@ -625,6 +627,10 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
         type: 'arc', center: v(a.center), radius: a.radius * scale, normal: new Vector3(...a.normal), refAxis: new Vector3(...a.refAxis),
         startAngle: a.startAngle, sweepAngle: a.sweepAngle,
     });
+    // ADR-134 D5: the cylinder or cone the source names, in meters.
+    const recognized = ({ analytic: a }: ImportShell['faces'][number]): { recognized?: RecognizedSurface } => (a ? { recognized: {
+        type: a.type, origin: v(a.origin), axis: new Vector3(...a.axis), x: new Vector3(...a.x), radius: a.radius * scale, semiAngle: a.semiAngle,
+    } } : {});
     return {
         vertices: h.vertices.map(v),
         edges: h.edges.map((e) => ({
@@ -659,7 +665,7 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
                     const uses = l.map((x): BrepEdgeUse => (x >= 0 ? { edge: x, reversed: false } : { edge: -x - 1, reversed: true }));
                     return flip ? [...uses].reverse().map((u) => ({ edge: u.edge, reversed: !u.reversed })) : uses;
                 });
-                return { surface: { kind: 'trimmed-rail' as const, rails: { railA: circle(a), railB: circle(b) }, sourceKind: 'ruled' as const }, loops };
+                return { surface: { kind: 'trimmed-rail' as const, rails: { railA: circle(a), railB: circle(b) }, sourceKind: 'ruled' as const }, loops, ...recognized(f) };
             }
             const n = f.surface ? kernelNurbs(flip ? transposeNurbsSurface(f.surface.nurbs) : f.surface.nurbs, scale) : null;
             // Above 3 × 3 the surface is held at its own degrees, only ever under a trimmed patch (ADR-127).
@@ -683,7 +689,7 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
                     ...(u.paramTrim ? { paramTrim: transposeParamTrim(reverseParamTrim(u.paramTrim)) } : {}),
                 })) : uses;
             });
-            return { surface, loops, ...(f.ruled ? { ruled: true } : {}), ...(f.tip ? { tip: true } : {}) };
+            return { surface, loops, ...(f.ruled ? { ruled: true } : {}), ...(f.tip ? { tip: true } : {}), ...recognized(f) };
         }),
     };
 }

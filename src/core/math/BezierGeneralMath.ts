@@ -58,7 +58,7 @@
  *   (general (1, n) Lang & Röschel 1992 reference)
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { BezierCurve, RationalBezierCubic } from '../half-edge/EdgeCurve';
 import { UNIT_ZERO } from './tolerances/basis';
 import { VANISHING_FLOOR } from './tolerances/math';

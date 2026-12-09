@@ -36,7 +36,7 @@
  *
  * @see ADR-004
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { flipFaceGrain } from './FlipFaceGrain';
 import { facesAroundEdge } from './RadialRingCore';
@@ -48,6 +48,7 @@ import {
     type BinaryLabelingResult,
     type SubmodularityReport,
 } from '../math/BinaryLabeling';
+import { hypot3 } from '../math/hypot';
 
 /**
  * The geometry the labeling reads: per face its two candidate rulings
@@ -192,7 +193,7 @@ export function grainFramesFromQuads(
             let tx = positions[3 * b] - positions[3 * a];
             let ty = positions[3 * b + 1] - positions[3 * a + 1];
             let tz = positions[3 * b + 2] - positions[3 * a + 2];
-            const len = Math.hypot(tx, ty, tz);
+            const len = hypot3(tx, ty, tz);
             if (len <= TOLERANCES.minRulingMagnitude) continue;
             tx /= len; ty /= len; tz /= len;
             pi.push(other); pj.push(q); tg.push(tx, ty, tz);

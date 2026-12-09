@@ -22,7 +22,7 @@
  * are lazy already).
  * @internal
  */
-import { Vector3, type Ray } from 'three';
+import { Vector3, type Ray } from '../math/linear';
 import { rayTriangle } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EditAnalysis, TopologyEdit } from './FaceKindInvariantPolicy';
@@ -57,6 +57,7 @@ import { circularRegion } from './CircularRegionMeasure';
 import { railViewOf, isRailViewFace } from './RailHostViewBuild';
 import { edgeOf } from './RadialRingCore';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
+import { ringIsSimple } from './UvRingSimple';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
 import { seamVertexTolerance } from './ToleranceOps';
 import { vertexTubes } from './ParametricTrim';
@@ -500,25 +501,6 @@ export function uvInRing(u: number, v: number, ring: readonly UvPoint[]): boolea
         if ((vi > v) !== (vj > v) && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) inside = !inside;
     }
     return inside;
-}
-
-/** Do segments `ab` and `cd` cross at an interior point of both? */
-function properCross(a: UvPoint, b: UvPoint, c: UvPoint, d: UvPoint): boolean {
-    const o = (p: UvPoint, q: UvPoint, r: UvPoint) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-    const d1 = o(a, b, c), d2 = o(a, b, d), d3 = o(c, d, a), d4 = o(c, d, b);
-    const e = 64 * FLOAT64_EPSILON;
-    return ((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) && ((d3 > e && d4 < -e) || (d3 < -e && d4 > e));
-}
-
-function ringIsSimple(ring: readonly UvPoint[]): boolean {
-    const n = ring.length;
-    for (let i = 0; i < n; i++) {
-        for (let j = i + 2; j < n; j++) {
-            if (i === 0 && j === n - 1) continue;
-            if (properCross(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n])) return false;
-        }
-    }
-    return true;
 }
 
 /**

@@ -9,7 +9,7 @@
  * coplanar pairs is checked against a dense count of sign changes.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix3, Matrix4, Quaternion, Vector3 } from './linear';
 import { intersectCurves, loadCurveIntersectionSolver, type CurveIntersectionResult, type CurveRef } from './CurveIntersection';
 import type { ArcCurve, EllipseCurve } from '../half-edge/EdgeCurve';
 import { pointOnArc } from './ArcMath';

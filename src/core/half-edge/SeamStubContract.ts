@@ -18,7 +18,7 @@
  * its end nearer that vertex, and the edges at its other end follow.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { arcOntoVertices } from './ArcOntoEnds';
