@@ -33,7 +33,7 @@ that removes the edge drops it.
 **D3. The solver** keeps one fold angle per crease. Panels' motions follow
 by walking a spanning tree from a ground panel. A step drives the held
 creases, moves the free ones by the least change that keeps every vertex
-closed, then closes every vertex by Newton iteration to 1e-11 radians. A
+closed, then closes every vertex by Newton-Raphson iteration to 1e-11 radians. A
 step that will not close is halved; a drive that cannot move reports
 `locked`. Kawasaki and Maekawa failures are reported as advice. At the flat
 state a pattern sits at a bifurcation, and the marks choose the branch.

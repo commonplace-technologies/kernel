@@ -31,7 +31,7 @@ the entities' own definitions. A tessellated answer is not an answer.
 
 **D2. Closed form where one exists; a certified solve otherwise.** Lines,
 planes, circles, ellipses, cylinders and cones use closed forms. Béziers,
-trims and patch surfaces use subdivision for topology and Newton for
+trims and patch surfaces use subdivision for topology and Newton-Raphson for
 points, with an agreement check at two resolutions wherever a trace
 decides topology.
 
