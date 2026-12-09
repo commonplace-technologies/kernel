@@ -17,7 +17,6 @@
     "src/core/half-edge/MeshValidator.ts": 2897,
     "src/core/half-edge/OffsetWall.ts": 1007,
     "src/core/half-edge/PlaneResolve.ts": 1219,
-    "src/core/half-edge/PointLocation.ts": 1177,
     "src/core/half-edge/RadialEdgeOps.ts": 2280,
     "src/core/half-edge/RuledSurface.ts": 1684,
     "src/core/half-edge/SubRegionExtrude.ts": 1055,
