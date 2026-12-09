@@ -79,6 +79,7 @@ the kernel makes about paper surfaces do not hold on it.
 | `unfold` | Never exact. With `exactOnly` it is refused (`not-exact`, `not-developable` or `failed`); without, it may be laid out in strips or gores with its stretch reported |
 | `offset` push or pull | A rigid shift of the patch along its facing direction, its shape unchanged, with straight side walls; refused (`offset.patch-push-refused`, `offset.carve-not-exact`) where that does not make a valid solid. Never a true offset surface |
 | `fillet` on its edges | Refused |
+| `erase` | As on any face: erasing an edge takes the faces on it |
 
 Every other face (`carried: false`) is a paper surface: flat, ruled or
 developable, and the verbs' full promises apply. This contract is pinned

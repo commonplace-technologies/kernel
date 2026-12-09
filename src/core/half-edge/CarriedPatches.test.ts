@@ -17,7 +17,7 @@ import { Matrix4, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../kernel';
 import { MeshHistory, meshVerbContext } from '../commands/MeshHistory';
-import { fillet, offset, subtract, transformEntities, unfold, move } from '../kernelApi';
+import { erase, fillet, offset, subtract, transformEntities, unfold, move } from '../kernelApi';
 import { loadKernel } from '../kernelLoad';
 import { readStep, writeStep } from '../stepApi';
 import { addCuboidShell } from './CuboidBuilder';
@@ -102,6 +102,14 @@ describe.each(FILES)('a carried patch: %s', (name) => {
         // A box adds at most its six sides and splits what it crosses; facets would add hundreds of faces.
         expect(m.faces.size).toBeLessThanOrEqual(faces0 + 12);
         expect(validateMesh(m, '+1', { expectClosed: true })).toEqual([]);
+    }, 120_000);
+
+    it('erasing one of its edges takes its faces and their (u, v) trims with them', async () => {
+        const m = await load(name);
+        const edge = m.getFaceHalfEdges(carriedFaces(m)[0])[0];
+        expect((await erase(ctx(m), { ids: [edge.id] })).ok).toBe(true);
+        // Before 2026-12-09 the trims stayed on the face-less halves (validator rule 27(e)).
+        expect(validateMesh(m, '+1', { expectClosed: false })).toEqual([]);
     }, 120_000);
 
     it('is not guaranteed: never unrolled exactly, a push shifts or refuses, a fillet refuses', async () => {
