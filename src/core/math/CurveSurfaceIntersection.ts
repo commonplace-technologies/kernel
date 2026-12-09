@@ -532,7 +532,7 @@ function uvLoop(start: HalfEdge, h: UvHost): Loop2 | null {
                 const sp: P2 = [uc.center[0] + uc.radius * Math.cos(uc.startAngle), uc.center[1] + uc.radius * Math.sin(uc.startAngle)];
                 const e = uc.startAngle + uc.sweepAngle;
                 const ep: P2 = [uc.center[0] + uc.radius * Math.cos(e), uc.center[1] + uc.radius * Math.sin(e)];
-                const dist = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+                const dist = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
                 const shiftOf = (p: P2) => (h.closed ? Math.round(a[0] - p[0]) : 0);
                 const fwd = dist([sp[0] + shiftOf(sp), sp[1]], a) <= dist([ep[0] + shiftOf(ep), ep[1]], a);
                 const st = fwd ? sp : ep;

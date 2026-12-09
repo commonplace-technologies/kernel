@@ -24,6 +24,7 @@ import {
 import { numberPaperModel, seamKey, type PaperNumbering, type PreviousNumbering } from './PaperSeams';
 import { unfoldFaces, type Pattern, type PatternPiece, type Point2, type UnfoldOptions } from './Unfolding';
 import { PAPER_PROBE_REL } from '../math/tolerances/folding';
+import { hypot2 } from '../math/hypot';
 
 /**
  * The layers a page's lines are drawn on: one per action a cutting
@@ -462,14 +463,14 @@ function alongText(
     side: number,
 ): { text: string; at: PagePoint; size: number; angle: number } | null {
     let length = 0;
-    for (let i = 1; i < path.length; i++) length += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    for (let i = 1; i < path.length; i++) length += hypot2(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
     const size = Math.min(maxSize, length * perLength);
     if (!(size >= MIN_TEXT_MM)) return null;
     // The point and direction at half the length.
     let acc = 0;
     for (let i = 1; i < path.length; i++) {
         const a = path[i - 1], b = path[i];
-        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const l = hypot2(b[0] - a[0], b[1] - a[1]);
         if (acc + l >= length / 2 && l > 0) {
             const t = (length / 2 - acc) / l;
             const dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l;
@@ -492,7 +493,7 @@ const MIN_TEXT_MM = 1;
 function insideSign(piece: PatternPiece, path: readonly Point2[]): number {
     const a = path[0], b = path[path.length - 1];
     const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const len = hypot2(b[0] - a[0], b[1] - a[1]) || 1;
     const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
     const probe: Point2 = [mx + nx * len * PAPER_PROBE_REL, my + ny * len * PAPER_PROBE_REL];
     // Rotation keeps handedness, so the side in the pattern is the side on the page.

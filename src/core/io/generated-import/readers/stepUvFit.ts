@@ -8,8 +8,9 @@ import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import type { TrimChain } from './rhino3dmTrims';
 import { RESOLUTION_REL } from '../../../math/tolerances/basis';
 import { STEP_TRIM_AIM_DEPTH, STEP_TRIM_FIT_DEPTH, STEP_TRIM_TANGENT_STEP } from '../../../math/tolerances/io';
+import { hypot2, hypot3 } from '../../../math/hypot';
 
-const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const dist = (a: readonly number[], b: readonly number[]) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const sub2 = (a: [number, number], b: [number, number]): [number, number] => [a[0] - b[0], a[1] - b[1]];
 
 /**
@@ -33,7 +34,7 @@ export function fitUvChain(
     // inversions held to the domain) is halved, which shortens them; only at the last depth is a control moved
     // onto the side.
     const [u0, u1, v0, v1] = nurbsDomain(nurbs);
-    const slack = RESOLUTION_REL * Math.hypot(u1 - u0, v1 - v0);
+    const slack = RESOLUTION_REL * hypot2(u1 - u0, v1 - v0);
     const within = (q: readonly number[]) => q[0] >= u0 - slack && q[0] <= u1 + slack && q[1] >= v0 - slack && q[1] <= v1 + slack;
     const onto = (q: readonly number[]): [number, number, number] => [Math.min(u1, Math.max(u0, q[0])), Math.min(v1, Math.max(v0, q[1])), 0];
     const piece = (fa: number, fb: number, depth: number): boolean => {

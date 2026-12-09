@@ -7,6 +7,7 @@
  * @module
  */
 import type { FoldSheet } from './FoldSheet';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * One residual's entries: the vertices it reads (repeats allowed) and, per free entry, its slot, axis and variable.
@@ -46,13 +47,13 @@ export function principalStretch(x: Float64Array, corner: number, next: number, 
     const g00 = uu * b00 + uw * b10, g01 = uu * b01 + uw * b11;
     const g10 = uw * b00 + ww * b10, g11 = uw * b01 + ww * b11;
     const c00 = b00 * g00 + b10 * g10, c01 = b00 * g01 + b10 * g11, c11 = b01 * g01 + b11 * g11;
-    const m = (c00 + c11) / 2, d = Math.hypot((c00 - c11) / 2, c01);
+    const m = (c00 + c11) / 2, d = hypot2((c00 - c11) / 2, c01);
     const lambda = which === 0 ? m + d : m - d;
     // Its unit eigenvector: the larger of the two forms, (1, 0) when C is round.
     let v0 = lambda - c11, v1 = c01;
     const e0 = c01, e1 = lambda - c00;
-    if (Math.hypot(e0, e1) > Math.hypot(v0, v1)) { v0 = e0; v1 = e1; }
-    const vl = Math.hypot(v0, v1);
+    if (hypot2(e0, e1) > hypot2(v0, v1)) { v0 = e0; v1 = e1; }
+    const vl = hypot2(v0, v1);
     if (vl > 0) { v0 /= vl; v1 /= vl; } else { v0 = 1; v1 = 0; }
     const a0 = b00 * v0 + b01 * v1, a1 = b10 * v0 + b11 * v1;
     const fx = a0 * ux + a1 * wx, fy = a0 * uy + a1 * wy, fz = a0 * uz + a1 * wz;
@@ -147,7 +148,7 @@ export function cross3(x: Float64Array, a: number, b: number, c: number): [numbe
  * @internal
  */
 export function dist(x: Float64Array, a: number, b: number): number {
-    return Math.hypot(x[b * 3] - x[a * 3], x[b * 3 + 1] - x[a * 3 + 1], x[b * 3 + 2] - x[a * 3 + 2]);
+    return hypot3(x[b * 3] - x[a * 3], x[b * 3 + 1] - x[a * 3 + 1], x[b * 3 + 2] - x[a * 3 + 2]);
 }
 
 /**
@@ -265,7 +266,7 @@ export function directionalMiss(
     const c = Math.cos(psi + beta), s = Math.sin(psi + beta);
     const a0 = b00 * c + b01 * s, a1 = b10 * c + b11 * s;
     const fx = a0 * ux + a1 * wx, fy = a0 * uy + a1 * wy, fz = a0 * uz + a1 * wz;
-    const len = Math.hypot(fx, fy, fz);
+    const len = hypot3(fx, fy, fz);
     const k = (len > 0 ? 1 / len : 0) * (compression ? -1 : 1);
     g[3] = a0 * fx * k; g[4] = a0 * fy * k; g[5] = a0 * fz * k;
     g[6] = a1 * fx * k; g[7] = a1 * fy * k; g[8] = a1 * fz * k;
@@ -288,15 +289,15 @@ export function panelGrainAngles(sheet: FoldSheet, ground: number, grain: readon
     const loop = sheet.panelVertices[ground];
     const pos = sheet.positions;
     const ex = [pos[loop[1] * 3] - pos[loop[0] * 3], pos[loop[1] * 3 + 1] - pos[loop[0] * 3 + 1], pos[loop[1] * 3 + 2] - pos[loop[0] * 3 + 2]];
-    const el = Math.hypot(ex[0], ex[1], ex[2]);
+    const el = hypot3(ex[0], ex[1], ex[2]);
     const n = [sheet.panelNormals[ground * 3], sheet.panelNormals[ground * 3 + 1], sheet.panelNormals[ground * 3 + 2]];
-    const nl = Math.hypot(n[0], n[1], n[2]);
+    const nl = hypot3(n[0], n[1], n[2]);
     const xh = ex.map((v) => v / el), nh = n.map((v) => v / nl);
     const yh = [nh[1] * xh[2] - nh[2] * xh[1], nh[2] * xh[0] - nh[0] * xh[2], nh[0] * xh[1] - nh[1] * xh[0]];
     const gx = grain[0] * xh[0] + grain[1] * xh[1] + grain[2] * xh[2];
     const gy = grain[0] * yh[0] + grain[1] * yh[1] + grain[2] * yh[2];
-    const gl = Math.hypot(grain[0], grain[1], grain[2]);
-    if (!(gl > 0) || Math.hypot(gx, gy) < 0.1 * gl) return null;
+    const gl = hypot3(grain[0], grain[1], grain[2]);
+    if (!(gl > 0) || hypot2(gx, gy) < 0.1 * gl) return null;
     const edgeAngle = (p: number, a: number, b: number) => {
         const A = layout[p].get(a)!, Bv = layout[p].get(b)!;
         return Math.atan2(Bv[1] - A[1], Bv[0] - A[0]);
@@ -363,9 +364,9 @@ export function restLayouts(sheet: FoldSheet, flexPanel: Uint8Array, restOf: (a:
         }
         const P = sheet.positions, o = loop[0] * 3;
         const ex = [P[loop[1] * 3] - P[o], P[loop[1] * 3 + 1] - P[o + 1], P[loop[1] * 3 + 2] - P[o + 2]];
-        const el = Math.hypot(ex[0], ex[1], ex[2]);
+        const el = hypot3(ex[0], ex[1], ex[2]);
         const n = [sheet.panelNormals[p * 3], sheet.panelNormals[p * 3 + 1], sheet.panelNormals[p * 3 + 2]];
-        const nl = Math.hypot(n[0], n[1], n[2]);
+        const nl = hypot3(n[0], n[1], n[2]);
         const xh = ex.map((v) => v / el), nh = n.map((v) => v / nl);
         const yh = [nh[1] * xh[2] - nh[2] * xh[1], nh[2] * xh[0] - nh[0] * xh[2], nh[0] * xh[1] - nh[1] * xh[0]];
         for (const v of loopVertices(sheet, p)) {
@@ -416,7 +417,7 @@ export function strainSamples(sheet: FoldSheet, flexPanel: Uint8Array, restOf: (
  */
 export function quadSplit(x: Float64Array, loop: readonly number[], strained: boolean, flat: number, s02: number, s13: number): { a: number; b: number; angle: number; strain: number } | null {
     const n = normalAt(x, loop[0], loop[1], loop[2]);
-    const nl = Math.hypot(n[0], n[1], n[2]);
+    const nl = hypot3(n[0], n[1], n[2]);
     const k = loop[3] * 3, o = loop[0] * 3;
     const height = Math.abs(n[0] * (x[k] - x[o]) + n[1] * (x[k + 1] - x[o + 1]) + n[2] * (x[k + 2] - x[o + 2])) / nl;
     if (!strained && height <= flat) return null;
@@ -427,7 +428,7 @@ export function quadSplit(x: Float64Array, loop: readonly number[], strained: bo
     const n1 = normalAt(x, b, d, a), n2 = normalAt(x, a, c, b);
     const ex = x[b * 3] - x[a * 3], ey = x[b * 3 + 1] - x[a * 3 + 1], ez = x[b * 3 + 2] - x[a * 3 + 2];
     const mx = n1[1] * n2[2] - n1[2] * n2[1], my = n1[2] * n2[0] - n1[0] * n2[2], mz = n1[0] * n2[1] - n1[1] * n2[0];
-    const angle = Math.atan2((mx * ex + my * ey + mz * ez) / Math.hypot(ex, ey, ez), n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]);
+    const angle = Math.atan2((mx * ex + my * ey + mz * ez) / hypot3(ex, ey, ez), n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]);
     return { a, b, angle, strain: first ? s02 : s13 };
 }
 

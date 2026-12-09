@@ -81,6 +81,7 @@ import { countCurvedFacets, refitTrimmedCurvedFaces, type TrimmedRailRefitReport
 import { booleanChord } from './BooleanScale';
 import { mendFoldedEdges, unfoldFlatPatches } from '../io/generated-import/foldedTriangles';
 import { triangulateRings } from '../io/generated-import/ringTriangulation';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Options for {@link assembleBrep}.
@@ -715,7 +716,7 @@ function cornersOnOneLine(points: readonly Vector3[], tolerance: number): boolea
     for (const p of points) {
         const px = p.x - a.x, py = p.y - a.y, pz = p.z - a.z;
         const cx = py * uz - pz * uy, cy = pz * ux - px * uz, cz = px * uy - py * ux;
-        if (Math.hypot(cx, cy, cz) / Math.sqrt(far) > tolerance) return false;
+        if (hypot3(cx, cy, cz) / Math.sqrt(far) > tolerance) return false;
     }
     return true;
 }

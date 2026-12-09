@@ -54,6 +54,18 @@ export function bsplineBasisAt(k: readonly number[], n: number, d: number, t: nu
  * @internal
  */
 export function nurbsSurfacePoint(s: ImportNurbsSurface, u: number, v: number): Vec3 {
+    const q = nurbsSurfacePointInto(s, u, v, POINT);
+    return [q[0], q[1], q[2]];
+}
+const POINT = new Float64Array(3);
+
+/**
+ * {@link nurbsSurfacePoint} written into `out` (and returned): the same
+ * value, with nothing allocated, for the readers' inversions, which read
+ * the surface thousands of times a face.
+ * @internal
+ */
+export function nurbsSurfacePointInto(s: ImportNurbsSurface, u: number, v: number, out: Float64Array): Float64Array {
     const { degreeU: p, degreeV: q, countU, countV, knotsU, knotsV } = s;
     if (NU.length <= p) NU = new Float64Array(p + 1);
     if (NV.length <= q) NV = new Float64Array(q + 1);
@@ -66,7 +78,8 @@ export function nurbsSurfacePoint(s: ImportNurbsSurface, u: number, v: number): 
         const c = s.controls[idx], wt = s.weights[idx] * Nu[a] * Nv[b];
         x += c[0] * wt; y += c[1] * wt; z += c[2] * wt; w += wt;
     }
-    return [x / w, y / w, z / w];
+    out[0] = x / w; out[1] = y / w; out[2] = z / w;
+    return out;
 }
 
 /**

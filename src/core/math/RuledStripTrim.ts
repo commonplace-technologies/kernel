@@ -73,6 +73,7 @@ import earcut from 'earcut';
 import { TOLERANCES } from './KernelTolerances';
 import { FLOAT64_EPSILON, PARAM_RESOLUTION, UNIT_ZERO } from './tolerances/basis';
 import { UV_SLIVER_AREA_MIN } from './tolerances/math';
+import { hypot2, hypot3 } from './hypot';
 
 /** A point in the face's `(u, v)` parameter domain.
  * @internal */
@@ -375,9 +376,9 @@ export function isRepairableSliver(t: UvTriangle): boolean {
     const area = Math.abs(signedArea([t.a, t.b, t.c]));
     if (area >= UV_SLIVER_AREA) return false;
     const longest = Math.max(
-        Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]),
-        Math.hypot(t.c[0] - t.b[0], t.c[1] - t.b[1]),
-        Math.hypot(t.a[0] - t.c[0], t.a[1] - t.c[1]),
+        hypot2(t.b[0] - t.a[0], t.b[1] - t.a[1]),
+        hypot2(t.c[0] - t.b[0], t.c[1] - t.b[1]),
+        hypot2(t.a[0] - t.c[0], t.a[1] - t.c[1]),
     );
     return 2 * area <= UV_ON_EDGE * longest;
 }
@@ -399,7 +400,7 @@ export function edgeParameterIfOn(p: UvPoint, q: UvPoint, w: UvPoint): number | 
     if (t * len <= UV_ON_EDGE || (1 - t) * len <= UV_ON_EDGE) return null;
     const ex = p[0] + dx * t - w[0];
     const ey = p[1] + dy * t - w[1];
-    return Math.hypot(ex, ey) <= UV_ON_EDGE ? t : null;
+    return hypot2(ex, ey) <= UV_ON_EDGE ? t : null;
 }
 
 /**
@@ -602,7 +603,7 @@ export function columnTaperOf(
     const chord = (i: number, top: boolean): number => {
         const p = corner(i, top);
         const q = corner(i + 1, top);
-        return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+        return hypot3(q.x - p.x, q.y - p.y, q.z - p.z);
     };
     const ratios: number[] = [];
     let tapered = false;

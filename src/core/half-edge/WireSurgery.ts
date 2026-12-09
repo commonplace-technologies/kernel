@@ -23,7 +23,8 @@ export function demoteFaceToWires(mesh: HalfEdgeMesh, face: Face): void {
         let h: HalfEdge | null = start;
         let steps = 0;
         do {
-            if (h.face === face) h.face = null;
+            // A (u, v) trim was in the face's surface (ADR-002 D1): it goes with the face.
+            if (h.face === face) { h.face = null; if (h.paramTrim) h.paramTrim = undefined; }
             h = h.next;
             steps++;
         } while (h && h !== start && steps < guardMax);

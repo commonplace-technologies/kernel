@@ -20,6 +20,7 @@
 import type { KernelQuery } from '../half-edge/KernelQuery';
 import type { FoldSheet } from './FoldSheet';
 import type { ContactObstacles } from './PanelContact';
+import { hypot3 } from '../math/hypot';
 
 /**
  * The longest distance across panels from the ground panel `ground` to a
@@ -34,7 +35,7 @@ export function sheetReach(sheet: FoldSheet, ground: number): number {
     const panelsOf: number[][] = Array.from({ length: n }, () => []);
     sheet.panelVertices.forEach((loop, k) => { for (const v of loop) panelsOf[v].push(k); });
     for (const v of sheet.panelVertices[ground]) dist[v] = 0;
-    const d = (a: number, b: number) => Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]);
+    const d = (a: number, b: number) => hypot3(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]);
     let far = 0;
     for (;;) {
         let v = -1;
@@ -57,7 +58,7 @@ export function sheetReach(sheet: FoldSheet, ground: number): number {
         if (!fill) return;
         for (let i = 0; i < fill.length; i += 3) {
             let near = Infinity;
-            for (const v of sheet.panelVertices[k]) near = Math.min(near, Math.hypot(fill[i] - p[v * 3], fill[i + 1] - p[v * 3 + 1], fill[i + 2] - p[v * 3 + 2]));
+            for (const v of sheet.panelVertices[k]) near = Math.min(near, hypot3(fill[i] - p[v * 3], fill[i + 1] - p[v * 3 + 1], fill[i + 2] - p[v * 3 + 2]));
             bulge = Math.max(bulge, near);
         }
     });
@@ -105,7 +106,7 @@ export function readModelObstacles(q: KernelQuery, sheet: FoldSheet, ground: num
         }
         if (!(min[0] <= max[0])) continue;
         if (!face.flat) {
-            const grow = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+            const grow = hypot3(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
             for (let a = 0; a < 3; a++) { min[a] -= grow; max[a] += grow; }
         }
         if (!meets(min, max)) continue;

@@ -49,6 +49,14 @@ path, which is a data-structure problem.
 - Reading the source is easy. That is fine: the source is published under
   Apache-2.0 ([ADR-132](132-kernel-first-release.md)).
 
+## The portability seams
+
+What keeps a later port of the core a translation rather than a redesign
+(the pure boundary, the one writer of topology, results written into the
+caller's buffers, rounding fixed where the language leaves it to the
+engine), what a port must still decide, and the memory-layout
+measurements are kept in [`docs/PORTABILITY.md`](../PORTABILITY.md).
+
 ## In the code
 
 `src/core/half-edge/KernelHost.ts` (the boundary),

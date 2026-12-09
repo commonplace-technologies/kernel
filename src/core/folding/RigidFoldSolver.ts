@@ -39,6 +39,7 @@ import { MOUNTAIN_SIGN, type FoldRingEntry, type FoldSheet } from './FoldSheet';
 import { SparseNormalSolver } from './NormalSolve';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
+import { hypot3 } from '../math/hypot';
 
 /**
  * How a drive ended.
@@ -169,7 +170,7 @@ export class RigidFoldSolver {
             const x = p[c.end * 3] - p[c.start * 3];
             const y = p[c.end * 3 + 1] - p[c.start * 3 + 1];
             const z = p[c.end * 3 + 2] - p[c.start * 3 + 2];
-            const l = Math.hypot(x, y, z) || 1;
+            const l = hypot3(x, y, z) || 1;
             this.axis[i * 3] = x / l;
             this.axis[i * 3 + 1] = y / l;
             this.axis[i * 3 + 2] = z / l;
@@ -520,7 +521,7 @@ export class RigidFoldSolver {
     residualNorm(): number {
         const r = this.residual();
         let worst = 0;
-        for (let i = 0; i < r.length; i += 3) worst = Math.max(worst, Math.hypot(r[i], r[i + 1], r[i + 2]));
+        for (let i = 0; i < r.length; i += 3) worst = Math.max(worst, hypot3(r[i], r[i + 1], r[i + 2]));
         return worst;
     }
 
@@ -592,7 +593,7 @@ export class RigidFoldSolver {
                 if (Number.isNaN(first[v * 3])) {
                     first.set(scratch, v * 3);
                 } else {
-                    worst = Math.max(worst, Math.hypot(
+                    worst = Math.max(worst, hypot3(
                         scratch[0] - first[v * 3], scratch[1] - first[v * 3 + 1], scratch[2] - first[v * 3 + 2]));
                 }
             }
@@ -972,7 +973,7 @@ function rankOf(m: Float64Array, rows: number, cols: number): number {
  */
 function rotationVector(m: Float64Array, out: Float64Array): void {
     const sx = (m[7] - m[5]) / 2, sy = (m[2] - m[6]) / 2, sz = (m[3] - m[1]) / 2;
-    const sin = Math.hypot(sx, sy, sz);
+    const sin = hypot3(sx, sy, sz);
     const cos = Math.max(-1, Math.min(1, (m[0] + m[4] + m[8] - 1) / 2));
     const theta = Math.atan2(sin, cos);
     if (cos > 0 || sin > Math.SQRT1_2) {
@@ -987,11 +988,11 @@ function rotationVector(m: Float64Array, out: Float64Array): void {
     let best = 0, bestNorm = -1;
     for (let c = 0; c < 3; c++) {
         const x = (m[c] + (c === 0 ? 1 : 0)) / 2, y = (m[3 + c] + (c === 1 ? 1 : 0)) / 2, z = (m[6 + c] + (c === 2 ? 1 : 0)) / 2;
-        const norm = Math.hypot(x, y, z);
+        const norm = hypot3(x, y, z);
         if (norm > bestNorm) { bestNorm = norm; best = c; }
     }
     let ax = (m[best] + (best === 0 ? 1 : 0)) / 2, ay = (m[3 + best] + (best === 1 ? 1 : 0)) / 2, az = (m[6 + best] + (best === 2 ? 1 : 0)) / 2;
-    const len = Math.hypot(ax, ay, az);
+    const len = hypot3(ax, ay, az);
     ax /= len; ay /= len; az /= len;
     if (ax * sx + ay * sy + az * sz < 0) { ax = -ax; ay = -ay; az = -az; }
     out[0] = ax * theta; out[1] = ay * theta; out[2] = az * theta;

@@ -1,3 +1,4 @@
+import { hypot3 } from './hypot';
 /**
  * The extents of a (rational) Bézier sub-net, for the generic curve ×
  * surface solve's choice of split direction (`CurveSurfaceSolve.ts`).
@@ -21,7 +22,7 @@ type Hom = readonly [number, number, number, number];
 export function netExtents(H: readonly Hom[], du: number, dv: number): [number, number] {
     const at = (i: number, j: number): Hom => H[i * (dv + 1) + j];
     const gap = (a: Hom, b: Hom): number =>
-        Math.hypot(a[0] / a[3] - b[0] / b[3], a[1] / a[3] - b[1] / b[3], a[2] / a[3] - b[2] / b[3]);
+        hypot3(a[0] / a[3] - b[0] / b[3], a[1] / a[3] - b[1] / b[3], a[2] / a[3] - b[2] / b[3]);
     let lu = 0, lv = 0;
     for (let j = 0; j <= dv; j++) {
         let len = 0;
