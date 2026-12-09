@@ -1,6 +1,6 @@
 /**
  * The few scalar helpers the kernel's linear algebra classes use, from
- * three.js r181 `src/math/MathUtils.js` and `src/constants.js` (MIT; see
+ * three.js r181 MathUtils and constants (MIT; see
  * THIRD_PARTY_NOTICES.md).
  */
 

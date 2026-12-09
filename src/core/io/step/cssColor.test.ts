@@ -12,7 +12,7 @@ const grid = (x: number) => Math.round(x * 255) / 255;
 describe('cssColorToSRGB', () => {
     it('reads every form three.js reads, to the same 8-bit color', () => {
         const styles = [
-            '#a1b2c3', '#ABC', '#fff', '#000000', '#12345', 'rgb(10, 20, 30)', 'rgba(255,0,0,0.5)', 'rgb(300,0,0)',
+            '#a1b2c3', '#ABC', '#fff', '#000000', '#abcde', 'rgb(10, 20, 30)', 'rgba(255,0,0,0.5)', 'rgb(300,0,0)',
             'rgb(10%, 50%, 100%)', 'hsl(120, 50%, 50%)', 'hsla(300,100%,25%,0.2)', 'hsl(0.5, 0%, 73%)', 'hsl(725, 40%, 60%)',
             'red', 'RebeccaPurple', 'darkgrey', 'lightgoldenrodyellow', 'not-a-color', '', 'cmyk(1,2,3)', 'rgb(1,2)',
         ];

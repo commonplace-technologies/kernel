@@ -1,4 +1,4 @@
-// Ported from three.js r181 `src/math/Ray.js` (MIT License, Copyright © 2010-2025
+// Ported from three.js r181 `Ray` (MIT License, Copyright © 2010-2025
 // three.js authors; see THIRD_PARTY_NOTICES.md) to TypeScript for the kernel, so
 // the kernel needs no `three` at run time. The arithmetic is three's, line for
 // line: results match three's bit for bit. Typed from three's JSDoc; inputs it
@@ -291,7 +291,7 @@ export class Ray {
 
     intersectsSphere(sphere: Sphere): boolean {
         if (sphere.radius < 0)
-            return false; // handle empty spheres, see #31187
+            return false; // handle empty spheres
         return this.distanceSqToPoint(sphere.center) <= (sphere.radius * sphere.radius);
     }
 

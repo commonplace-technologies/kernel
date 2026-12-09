@@ -75,7 +75,7 @@ function fromHsl(hue: number, saturation: number, lightness: number): SRGB {
     return { r: hueToRgb(q, p, h + 1 / 3), g: hueToRgb(q, p, h), b: hueToRgb(q, p, h - 1 / 3) };
 }
 
-/** three's sRGB transfer functions (r181 `ColorManagement.js`). */
+/** three's sRGB transfer functions (r181 ColorManagement). */
 const srgbToLinear = (c: number) => (c < 0.04045) ? c * 0.0773993808 : Math.pow(c * 0.9478672986 + 0.0521327014, 2.4);
 const linearToSrgb = (c: number) => (c < 0.0031308) ? c * 12.92 : 1.055 * (Math.pow(c, 0.41666)) - 0.055;
 

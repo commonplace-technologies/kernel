@@ -1,4 +1,4 @@
-// Ported from three.js r181 `src/math/Quaternion.js` (MIT License, Copyright © 2010-2025
+// Ported from three.js r181 `Quaternion` (MIT License, Copyright © 2010-2025
 // three.js authors; see THIRD_PARTY_NOTICES.md) to TypeScript for the kernel, so
 // the kernel needs no `three` at run time. The arithmetic is three's, line for
 // line: results match three's bit for bit. Typed from three's JSDoc; inputs it
@@ -408,7 +408,7 @@ export class Quaternion {
     setFromUnitVectors(vFrom: Vector3, vTo: Vector3): Quaternion {
         // assumes direction vectors vFrom and vTo are normalized
         let r = vFrom.dot(vTo) + 1;
-        if (r < 1e-8) { // the epsilon value has been discussed in #31286
+        if (r < 1e-8) {
             // vFrom and vTo point in opposite directions
             r = 0;
             if (Math.abs(vFrom.x) > Math.abs(vFrom.z)) {
