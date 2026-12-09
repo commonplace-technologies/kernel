@@ -49,3 +49,13 @@ const CASE: unknown = {
 it("hunt bucket 4293349a53: combine frame: combine/frame:order", async () => {
     await expectCleanReplay("verbs/frame", "4293349a53", CASE);
 }, 120_000);
+
+// A second cause of the bucket, found by the hunt rerun on the fix's branch:
+// a twisted loft united with a folded box, 8e-5 of the volume short in one
+// operand order (a straight seam edge across the loft's rulings, measured as
+// one chord in (u, v)).
+const CASE_LOFT: unknown = {"steps":[{"op":"loft","size":[1,1,6],"top":[-1,0,2],"turn":3,"circle":false},{"op":"net","size":[1,3,1],"turn":0},{"op":"combine","kind":"unite","a":0,"b":0}]};
+
+it("hunt bucket 4293349a53: combine frame: combine/frame:order (twisted loft)", async () => {
+    await expectCleanReplay("verbs/frame", "4293349a53", CASE_LOFT);
+}, 120_000);
