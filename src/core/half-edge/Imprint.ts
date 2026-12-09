@@ -72,7 +72,7 @@ import {
 } from './SurfaceIntersectionAlong';
 import { halfEdgesOfEdge } from './RadialRingCore';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import {
     LINE_CURVE, edgeCurveFromJSON, edgeCurveToJSON, isIntrinsicCircleTrim,

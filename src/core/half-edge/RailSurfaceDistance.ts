@@ -1,4 +1,4 @@
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh, Face } from './HalfEdgeMesh';
 import { projectPointToRuledUV } from './PointLocation';
 import { isArc, isEllipse } from './EdgeCurve';

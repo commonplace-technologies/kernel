@@ -53,7 +53,7 @@
  * @see ADR-026 §4c.8
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurveJSON, IntrinsicCircleTrim } from './EdgeCurve';
 import { smoothClosedOutline } from './DiscCutterOutline';

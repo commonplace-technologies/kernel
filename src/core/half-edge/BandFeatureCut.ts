@@ -17,7 +17,7 @@
  * the band refused `band-hosts-features`, as before.
  * @internal
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ImprintCurve, ImprintOptions, ImprintResult } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';

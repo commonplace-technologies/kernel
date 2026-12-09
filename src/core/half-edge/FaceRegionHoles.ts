@@ -3,7 +3,7 @@
  * the part whose outline holds it, tested at a point of the hole.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 

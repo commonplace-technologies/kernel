@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Matrix4 } from 'three';
+import { Matrix4 } from '../math/linear';
 import { MeshHistory, meshVerbContext } from '../commands/MeshHistory';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeMassProperties } from '../half-edge/MassProperties';

@@ -33,7 +33,7 @@
  * the vocabulary and stay faceted (plan §5).
  * @internal
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isConicCurve, isProfileCurve, pointOnProfileCurve, profileCurvePieces, profileNetOf, subCurve, type ProfileCurve } from './RevolvePatch';
 import type { RationalBezierBicubicPatchFaceSurface } from './FaceSurface';

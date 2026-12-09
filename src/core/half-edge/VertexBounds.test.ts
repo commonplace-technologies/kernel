@@ -4,7 +4,7 @@
  * every entity after each kind of edit.
  */
 import { describe, expect, it } from 'vitest';
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 

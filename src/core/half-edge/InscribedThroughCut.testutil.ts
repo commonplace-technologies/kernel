@@ -4,7 +4,7 @@
  * on its top cap, off-center, in each of the three frames of
  * `ConcavePrismFixtures.testutil`. Not shipped (`*.testutil.ts`).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { addPolygonPrismShell } from './CuboidBuilder';
 import { computeEulerPoincareCounts } from './MeshValidator';

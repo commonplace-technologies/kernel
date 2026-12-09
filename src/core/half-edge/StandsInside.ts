@@ -3,7 +3,7 @@
  * imprint's test, moved out of `CommitImprint.ts`).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { activeWeldTolerance } from './Cutter';
 import { faceSize, outlineDistance } from './FaceOutlineMeasure';

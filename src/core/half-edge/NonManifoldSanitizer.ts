@@ -98,7 +98,7 @@
  * @see ADR-034
  */
 
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { isUnitLengthNormal } from './FaceDetection';
 import { planarityBand } from '../math/ScaleRelativeTolerance';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';

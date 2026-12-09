@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/what-the-placement-sweep-left-three-assembly-and-merge-defe.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { validateMesh, computeEulerPoincareCounts } from '../MeshValidator';
 import { assembleBrep } from '../../bsp/AssembleBrep';
 import { cylinderWall } from '../../bsp/TessellationGateway.hostPatch.testutil';

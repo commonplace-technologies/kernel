@@ -3,7 +3,7 @@
  * patch face on them, one undo step through the W13 gate.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import {
     _resetMeshPostconditionGate,
     setMeshPostconditionGate,

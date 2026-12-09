@@ -3,7 +3,7 @@
  * sheet; a vertex dragged, a scale or a shear does not, and says so.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet } from './FoldSheet';
 import { halvedSquare } from './FoldSheet.testutil';

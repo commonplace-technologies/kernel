@@ -80,7 +80,7 @@
  * Pure math: no mesh, no topology.
  * @internal
  */
-import { Matrix3, Vector3 } from 'three';
+import { Matrix3, Vector3 } from './linear';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { LANG_ROSCHEL_MIN_RULING, LANG_ROSCHEL_TOLERANCE, pointOnBezier, splitBezierAtParameter } from './BezierMath';
 import { isDevelopableRailPair } from './DevelopabilityResidual';

@@ -14,7 +14,7 @@
  * distinguish "sample-in-hole" from "sample-outside-patch".
  */
 import { describe, it, expect, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 

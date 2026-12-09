@@ -56,7 +56,7 @@
  * the wall (`HostedCircleCarry`).
  * @internal
  */
-import { Matrix4 } from 'three';
+import { Matrix4 } from '../math/linear';
 
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve, SurfaceTrim } from './EdgeCurve';

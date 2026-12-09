@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addedSince, markPresence } from './PresenceMark';
 import { isDetachedWire, releaseFromRing, removeFromRing, writeRingFromThreading } from './VertexRing';
 import { facesAroundVertexRegion, faceRegionWires } from './FaceRegion';

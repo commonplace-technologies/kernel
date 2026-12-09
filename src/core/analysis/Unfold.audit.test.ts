@@ -10,7 +10,7 @@
  *   gave it `π·|ruling|` of area, 5.5 % too much here.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve, BezierCurve } from '../half-edge/EdgeCurve';
 import { unfoldFace, unfoldRuledStrip } from './Unfold';

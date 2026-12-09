@@ -5,7 +5,7 @@
  * the W13 gate armed, and a flat sheet in a frame.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Face } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import {

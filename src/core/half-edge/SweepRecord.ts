@@ -1,5 +1,5 @@
 import { kernelPart } from '../kernelPart';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 
 /**

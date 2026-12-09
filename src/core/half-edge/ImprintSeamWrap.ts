@@ -3,7 +3,7 @@
  * the band's rails (`Imprint.ts`, step 2 of planning a curve).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { type RailPairValue, projectToRailPair } from '../math/RailPairSurface';
 
 /**

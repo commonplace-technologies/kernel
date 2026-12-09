@@ -1,5 +1,5 @@
 import { kernelPart } from '../kernelPart';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { ARC_BASIS_FIXED_POINT_EPS } from './EdgeCurve';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';

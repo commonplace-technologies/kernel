@@ -20,7 +20,7 @@
  * build predates / lacks the close). No kernel fix needed.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { faceOnWireLoop } from './WireLoopFace';

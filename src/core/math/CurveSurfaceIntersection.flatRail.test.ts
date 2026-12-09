@@ -9,7 +9,7 @@
  * face model cache on and off.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import '../half-edge/CurvedSurfaceBuilders';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';

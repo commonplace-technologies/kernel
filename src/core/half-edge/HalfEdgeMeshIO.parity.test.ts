@@ -29,7 +29,7 @@
  *     Path Y, ADR-109 phase 4.)
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { edgeCurveToJSON, normalizeArcBasis, type ArcCurve } from './EdgeCurve';
 import { faceSurfaceToJSON } from './FaceSurface';

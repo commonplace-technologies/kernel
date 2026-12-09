@@ -45,7 +45,7 @@
  * @see ADR-026 §4c.8
  * @see plan 026 slice 4c-10
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve, IntrinsicCircleTrim } from './EdgeCurve';
 import { isGeodesicCircleTrim, isIntrinsicCircleTrim } from './EdgeCurve';

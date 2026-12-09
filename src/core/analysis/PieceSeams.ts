@@ -17,7 +17,7 @@
  * user's). Nothing here is drawn by itself.
  * @module
  */
-import { Vector2 } from 'three';
+import { Vector2 } from '../math/linear';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
 import type { GoreSplit, StripSplit } from './StripSplit';

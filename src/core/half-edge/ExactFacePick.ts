@@ -47,7 +47,7 @@
  * @see ADR-108
  * @internal
  */
-import type { Ray, Vector3 } from 'three';
+import type { Ray, Vector3 } from '../math/linear';
 import type { Face } from './HalfEdgeMesh';
 import { intersectCurveFace } from '../math/CurveSurfaceIntersection';
 

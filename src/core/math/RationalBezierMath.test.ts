@@ -16,7 +16,7 @@
  * the helper isn't exported from this module yet.)
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import {
     pointOnRationalBezier,
     rationalBezierTangentAt,

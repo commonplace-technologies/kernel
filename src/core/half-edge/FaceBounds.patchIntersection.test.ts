@@ -6,7 +6,7 @@
  * every face at such an edge had an unbounded sphere.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { growBoxByEdge } from './FaceBounds';
 import type { HalfEdge } from './HalfEdgeMesh';
 import type { RationalBezierBicubicPatchFaceSurface } from './FaceSurface';

@@ -27,7 +27,7 @@
  * import (the Circle tool's Ellipse mode, Make Geometry's lazy core).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 import type { EllipseCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';

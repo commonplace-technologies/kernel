@@ -14,7 +14,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { loadExactCarve } from '../bsp/TrimmedRailDrill';
 import { pushFaceVerb } from '../verbs/offsetVerb';
 import { drawCircle } from '../verbs/circleVerb';

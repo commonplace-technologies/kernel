@@ -21,7 +21,7 @@
  * carve that could not be made exactly (DeepCAD 0021, 0051, 0067, 0079).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters, selfLoopArcForward } from './EdgeTessellation';
 import { flatFaceNormal } from './FaceRegion';

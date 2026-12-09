@@ -8,7 +8,7 @@
  * `CarryTransform` put the whole module on the critical path.
  * `CarryTransform` re-exports them.
  */
-import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix3, Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { ARC_BASIS_FIXED_POINT_EPS, normalizeArcBasis, type ArcCurve, type EllipseCurve } from './EdgeCurve';
 import { ellipseFromArc, ellipseNormal, isEllipseCollapsed, normalizeConic, pointOnEllipse } from '../math/EllipseMath';
 import { pointOnArc } from '../math/ArcMath';

@@ -3,7 +3,7 @@
  * sweeps to the solid (the hinge).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import { computeSignedVolume, validateMesh } from './MeshValidator';

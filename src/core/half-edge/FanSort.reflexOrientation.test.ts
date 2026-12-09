@@ -25,7 +25,7 @@
  * repeats so a uuid-dependent coin flip cannot pass by luck.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from './MeshValidator';
 import { newellNormal, densifyLoop } from './ShortCurvedLoop';

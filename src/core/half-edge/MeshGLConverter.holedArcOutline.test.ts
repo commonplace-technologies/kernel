@@ -25,7 +25,7 @@
  * closed-form area, so a fill that covered the rim twice would show.
  */
 import { describe, it, expect, beforeAll, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { halfEdgeToMeshGL } from './MeshGLConverter';
 import { faceFillTriangles } from './FaceFillTriangles';

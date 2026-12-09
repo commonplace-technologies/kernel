@@ -5,7 +5,7 @@
  * no volume is "too far" (nothing is left behind the face).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { buildDefinitions } from '../io/generated-import/buildFromImportIR';
 import type { ImportIR } from '../io/generated-import/ImportIR';
 import { addCuboidShell } from './CuboidBuilder';

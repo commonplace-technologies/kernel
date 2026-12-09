@@ -12,7 +12,7 @@
  * an imported corner need not: ABC 0007-00074482).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { shiftFreeformFace } from './FreeformShift';
 import { vertexTubes } from './ParametricTrim';

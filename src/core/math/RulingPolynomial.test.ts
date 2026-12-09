@@ -15,7 +15,7 @@
  *    direction): the equation vanishes, and the generic solve answers.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { surfaceAt } from '../bsp/TessellationGateway.hostPatch.testutil';
 import { pointOnTangentDevelopable } from './TangentDevelopableMath';

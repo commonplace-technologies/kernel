@@ -7,7 +7,7 @@
  * quad, so each face's boundary lies exactly on its surface.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { faceOnWireLoop } from './WireLoopFace';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';

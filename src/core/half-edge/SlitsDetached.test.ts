@@ -39,7 +39,7 @@
  *   each), and a face's corners are each listed once.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { HalfEdge, Vertex } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';

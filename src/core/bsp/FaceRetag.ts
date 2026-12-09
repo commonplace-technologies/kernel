@@ -70,7 +70,7 @@ import { isArc, isBezier } from '../half-edge/EdgeCurve';
 import type { SourceFaceTag } from './BspTree';
 import { internTagSet } from '../tags/TagSet';
 import { markCarried } from '../half-edge/CreationTags';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';

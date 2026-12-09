@@ -35,7 +35,7 @@
  * nesting (`OperandRepair.ts`).
  * @internal
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';

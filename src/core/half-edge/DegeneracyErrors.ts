@@ -4,7 +4,7 @@
  * that is type-identical to a real answer (a partial loop, a zero
  * bearing, a substituted axis).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { coordinateFloor } from '../math/ScaleRelativeTolerance';
 import { hypot2, hypot3 } from '../math/hypot';

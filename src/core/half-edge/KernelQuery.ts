@@ -21,7 +21,7 @@
  * back as `null` or `'unknown'`.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { facesAroundEdge, isRingCorruption } from './RadialRingCore';

@@ -8,7 +8,7 @@
  * On an edge with one use nothing changes (`KernelQuery.test.ts`).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { kernelQuery, type Point3 } from './KernelQuery';
 import { edgeOf, facesAroundEdge } from './RadialRingCore';

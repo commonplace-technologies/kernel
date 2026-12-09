@@ -25,7 +25,7 @@
  * the two cylinders).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeMassProperties } from '../half-edge/MassProperties';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';

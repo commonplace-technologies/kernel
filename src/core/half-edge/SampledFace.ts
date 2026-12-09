@@ -10,7 +10,7 @@
  * welds the points into indexed buffers.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { UvPoint } from '../math/RuledStripTrim';
 
 /**

@@ -5,7 +5,7 @@
  * 2026-10-23 amendment says is owed).
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve, RationalBezierCubic } from '../half-edge/EdgeCurve';
 import { LINE_CURVE } from '../half-edge/EdgeCurve';
 import {

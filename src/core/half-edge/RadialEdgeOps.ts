@@ -41,7 +41,7 @@
  * @module
  */
 import { newHalfEdge } from './KernelJournal';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { newEntityId } from './EntityId';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';

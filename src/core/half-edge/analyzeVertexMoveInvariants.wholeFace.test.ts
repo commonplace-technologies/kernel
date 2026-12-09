@@ -11,7 +11,7 @@
  * leave the surface it lies on.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { loadHostPatchImpl } from './HostPatchCore';
 import { analyzeVertexMoveInvariants } from './analyzeVertexMoveInvariants';

@@ -7,7 +7,7 @@
  * the results have the same vertices, edges and faces.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { cylinder, placed, sphere } from '../half-edge/RevolvedSolids.testutil';

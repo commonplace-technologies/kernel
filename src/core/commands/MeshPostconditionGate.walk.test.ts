@@ -18,7 +18,7 @@
  * are in the shipped kernel.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import type { Command } from './Command';

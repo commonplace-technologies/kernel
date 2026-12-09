@@ -8,7 +8,7 @@
  * golden-section search for a touch at each, for each plane.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { piecePoint, type Region } from './FaceTrimRegion';
 import { keptLoopPlaneCrossings } from './MarchLoopCuts';
 import { sampledRoots } from './SampledRoots';

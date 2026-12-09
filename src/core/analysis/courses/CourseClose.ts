@@ -25,7 +25,7 @@
  * an ordinary course.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { BezierCurve } from '../../half-edge/EdgeCurve';
 import { pointOnBezier, splitBezierAtParameter } from '../../math/BezierMath';
 import { COURSE_CLOSE_MAX_DOUBLINGS, COURSE_CLOSE_ROOT_SAMPLES } from '../../math/tolerances/courses';

@@ -3,7 +3,7 @@ import { FlexFoldSolver } from './FlexFoldSolver';
 import { greenStrain } from './FlexFoldParts';
 import { RigidFoldSolver } from './RigidFoldSolver';
 import { drawPattern, halvedSquare, singleVertex } from './FoldSheet.testutil';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet } from './FoldSheet';

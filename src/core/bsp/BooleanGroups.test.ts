@@ -11,7 +11,7 @@
  *   inside out on its own is refused, not carried into the result.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../half-edge/CuboidBuilder';
 import { meshUnionOfParts } from '../half-edge/DisjointShells';

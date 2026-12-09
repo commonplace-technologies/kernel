@@ -18,7 +18,7 @@
  */
 import { beforeAll, describe, it, expect } from 'vitest';
 import { tagWindowPanesAsHostPatch } from './WindowPaneHostPatch';
-import { Matrix3, Matrix4, Ray, Vector3 } from 'three';
+import { Matrix3, Matrix4, Ray, Vector3 } from '../math/linear';
 
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { EllipseCurve } from './EdgeCurve';

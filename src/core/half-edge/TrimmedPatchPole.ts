@@ -3,7 +3,7 @@
  * (split out of `TrimmedPatch.ts`).
  * @module
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { UvPoint } from '../math/RuledStripTrim';
 import type { GridSurfaceValue } from '../math/GridSurface';
 import { openCollapsedSide } from './TrimmedRail';

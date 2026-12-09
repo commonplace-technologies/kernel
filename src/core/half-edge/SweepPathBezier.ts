@@ -7,7 +7,7 @@
  * the curve itself.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { isBezierKind, type EdgeCurve } from './EdgeCurve';
 import { railDerivative, railPoint, type RailCurveValue } from '../math/RailPairEval';

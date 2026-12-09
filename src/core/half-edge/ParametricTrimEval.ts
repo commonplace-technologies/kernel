@@ -12,7 +12,7 @@
  * are the trim's ends, exactly.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import type { ParametricTrimCurve, ParametricTrimPiece } from './ParametricTrim';
 import type { GridSurfaceValue } from '../math/GridSurface';

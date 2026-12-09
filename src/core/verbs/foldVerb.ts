@@ -30,7 +30,7 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbO
 import { FOLD_CODES, MARK_CREASE_CODES } from './verbCodes';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { carryGeometryWithVertices } from '../half-edge/CarryTransform';
-import { Matrix4 } from 'three';
+import { Matrix4 } from '../math/linear';
 
 function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
     try { return activeMesh(ctx); } catch { return undefined; }

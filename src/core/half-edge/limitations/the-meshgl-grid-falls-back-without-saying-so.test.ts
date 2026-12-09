@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/the-meshgl-grid-falls-back-without-saying-so.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { closeBottomFromNullFaceLoop } from '../CuboidBuilder';
 import { halfEdgeToMeshGL, type MeshGLGridReport } from '../MeshGLConverter';

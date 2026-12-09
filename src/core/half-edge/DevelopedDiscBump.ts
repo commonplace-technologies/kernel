@@ -52,7 +52,7 @@
 import { newFace, newHalfEdge } from './KernelJournal';
 import { writeRingFromThreading } from './VertexRing';
 import { newEntityId } from './EntityId';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import {
     bindSurfaceTrimHost,

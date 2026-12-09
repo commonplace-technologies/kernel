@@ -5,7 +5,7 @@
  * three frames of the bend re-solve's fixtures.
  */
 import { describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { validateMesh } from './MeshValidator';
 import { FRAMES, flatAt, halfRound, P, round, toLocal, type Frame } from './PlaneResolve.testutil';
 import { applyHeldCurves, planCylinderHold, type CylinderHoldPlan } from './CylinderHold';

@@ -4,7 +4,7 @@
  * file awaits the load, so every assertion runs before it lands.
  */
 import { describe, it, expect } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { validateMesh } from './MeshValidator';

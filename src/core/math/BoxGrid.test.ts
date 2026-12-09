@@ -4,7 +4,7 @@
  * padded faces, and outside the union.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { boxGrid, type GridBox } from './BoxGrid';
 
 let seed = 5;

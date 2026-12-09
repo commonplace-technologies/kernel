@@ -10,7 +10,7 @@
  *   preview leaves the weld open, the edge squeezed to zero length;
  * - the typed refusals, with the mesh untouched.
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MeshHistory, meshVerbContext } from '../commands/MeshHistory';
 import {

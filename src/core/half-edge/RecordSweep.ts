@@ -3,7 +3,7 @@
  * Sweep makes one, so this half loads with it, off first paint.
  * @internal
  */
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from '../math/linear';
 import type { HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { SweepRun } from './SweepRecord';
 import { tolerance } from './RevolutionRecord';

@@ -5,7 +5,7 @@
  * twists.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { FRAMES } from './PlaneResolve.testutil';
 import { D, sheet } from './BendResolve.testutil';
 import { bilinearTurnsOver, resolveMoveBend } from './BendResolve';

@@ -5,7 +5,7 @@
  * random trims, points near the trims' images.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { gridSurfaceEval, type GridSurfaceValue } from '../math/GridSurface';
 import { trimAt, trimUVsOf, type TrimPoint } from './ParametricTrimEval';
 import type { ParametricTrimCurve, ParametricTrimPiece, TrimUV } from './ParametricTrim';

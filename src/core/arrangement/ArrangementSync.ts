@@ -26,7 +26,7 @@ import {
 import { rebuildFaceRegion } from '../half-edge/FaceRegion';
 import { rootIslandLoops } from './RootIslandLoops';
 import { newEntityId } from '../half-edge/EntityId';
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';

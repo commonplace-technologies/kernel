@@ -8,7 +8,7 @@
  * point of it is inside the face.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addPolygonPrismShell } from './CuboidBuilder';
 import { interiorSamplePoint } from './ExactSolidClassify';

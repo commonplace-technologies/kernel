@@ -10,7 +10,7 @@
  * (its BSP triangles) equal to 1e-9 — and the validator (strict).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { computeEulerPoincareCounts, validateMesh } from './MeshValidator';
 import { developedArcImplOrNull, loadDevelopedArcEvaluator } from './DevelopedArcCore';

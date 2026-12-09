@@ -11,7 +11,7 @@
  * neither does the verb.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { plotPointsStep } from '../controller/PointDraw';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

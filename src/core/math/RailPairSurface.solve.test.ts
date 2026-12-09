@@ -8,7 +8,7 @@
  * planes, and the points where they meet. Three frames.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { TOLERANCES } from './KernelTolerances';
 import { solvePointOnSurfaces, type RailPairValue } from './RailPairSurface';
 

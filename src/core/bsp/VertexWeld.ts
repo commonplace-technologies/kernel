@@ -32,7 +32,7 @@
  * @see ./ResolveTJunctions.ts
  */
 
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 
 /** @internal */
 export interface VertexWeld {

@@ -4,7 +4,7 @@
  * the Brush tool or a command around it.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { decomposeRailPair, type ChainDecomposition } from '../math/DevelopableChain';
 import { chainFixtures } from '../math/DevelopableChain.testutil';
 import { pointOnBezier } from '../math/BezierMath';

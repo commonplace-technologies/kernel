@@ -8,7 +8,7 @@
  * them by the side each solid lies on.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { computeMassProperties } from '../half-edge/MassProperties';

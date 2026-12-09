@@ -14,7 +14,7 @@
  *
  * Refusals are thrown before anything changes.
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { edgeCurveFromJSON, edgeCurveToJSON, type EdgeCurveJSON, type RailCurveValueJSON } from './EdgeCurve';
 import { railIsPoint } from '../math/RailPairSurface';

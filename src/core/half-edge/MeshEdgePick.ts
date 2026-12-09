@@ -6,7 +6,7 @@
  * was public, for one release.
  */
 import { CHECK_LOCAL_READS, halfEdgesNearBox } from './LocalReach';
-import { Vector3, Line3 } from 'three';
+import { Vector3, Line3 } from '../math/linear';
 import { closestPointOnLine } from '../math/PinnedThreeMath';
 import { toVector3, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
 import { isArc } from './EdgeCurve';

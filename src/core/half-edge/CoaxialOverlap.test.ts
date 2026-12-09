@@ -3,7 +3,7 @@
  * face's plane, are put on it (ABC 0007 00073076).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import type { ImprintCurve } from './Imprint';

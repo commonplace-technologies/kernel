@@ -14,7 +14,7 @@
  * the items it can make again as ids, and must still answer the same.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { SpatialIndex, type SpatialItem } from './SpatialIndex';
 import { ReferenceSpatialIndex } from './SpatialIndex.reference.testutil';
 

@@ -6,7 +6,7 @@
  * staying in step). It used to pass with nothing checked.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 vi.mock('../analysis/RulingClassifier', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../analysis/RulingClassifier')>()),

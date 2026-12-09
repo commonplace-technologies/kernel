@@ -41,7 +41,7 @@
  * resolutions per pick (twisted quad ×37, tangent developable ×42).
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 
 const gate = vi.hoisted(() => ({ loaded: true }));
 // Every ray–triangle test the kernel runs goes through `rayTriangle`

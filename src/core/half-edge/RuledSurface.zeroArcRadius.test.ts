@@ -4,7 +4,7 @@
  * (plan 041 P3, class 6; `ZERO_ARC_RADIUS_REL`).
  */
 import { describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { raycastFace } from './RuledSurface';
 import type { ArcCurve } from './EdgeCurve';

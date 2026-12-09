@@ -8,7 +8,7 @@
  * The cutter then split the arc (and the line) at points neither passes.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { intersectLineArc, pointOnArc } from './ArcMath';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

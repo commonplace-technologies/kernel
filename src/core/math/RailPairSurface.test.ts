@@ -2,7 +2,7 @@
  * ADR-026 §G — the by-value rail-pair surface (`RailPairSurface.ts`).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type {
     ArcCurve,
     BezierCurve,

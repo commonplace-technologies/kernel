@@ -32,7 +32,7 @@
  * Only a result the engine has already refused comes here, so an operand
  * that cuts cleanly costs nothing more.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, meshUnionOfParts, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import type { BspPolygon } from './BspTree';

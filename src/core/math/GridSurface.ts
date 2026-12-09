@@ -26,7 +26,7 @@
  * the BSP chunk and the developed-arc chunk.
  * @internal
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from './linear';
 import type {
     FaceSurface,
     NurbsSurfaceBicubicFaceSurface,

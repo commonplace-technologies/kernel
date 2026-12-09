@@ -5,7 +5,7 @@
  * history, with the postcondition gate, or a coded refusal and the mesh
  * as it was.
  */
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from '../math/linear';
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanOptions, type BooleanResult } from '../bsp/MeshBoolean';
 import { emptyRefitReport } from '../bsp/TrimmedRailRefit';
 import { editLane, editLaneOpsLoaded } from '../half-edge/EditLane';

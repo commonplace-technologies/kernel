@@ -76,7 +76,7 @@
  * unfolds as a 1D curve in the 2D pattern), but the strip will have
  * zero width at that row.
  */
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from './linear';
 import {
     firstFormTangentDevelopable,
     directrixTurning,

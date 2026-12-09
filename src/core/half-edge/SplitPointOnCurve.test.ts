@@ -4,7 +4,7 @@
  * off an arc rim, against the arc's band of 2.8e-10).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { buildMonogonSolid } from './DevelopedArcTrim.testutil';
 import { splitEdgeForImprint } from './Imprint';
 import { splitPointOnEdgeCurve } from './SplitPointOnCurve';

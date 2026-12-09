@@ -16,7 +16,7 @@
  * @internal
  */
 import { markPresence, type PresenceMark } from '../half-edge/PresenceMark';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 import { sketchDrawSegment, sketchDrawSegmentReport } from '../arrangement/ArrangementFaceSync';

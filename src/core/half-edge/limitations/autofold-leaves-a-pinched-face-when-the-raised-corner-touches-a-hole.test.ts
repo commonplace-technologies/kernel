@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/autofold-leaves-a-pinched-face-when-the-raised-corner-touches-a-hole.md
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { addOrientedCuboidShell } from '../CuboidBuilder';
