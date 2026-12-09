@@ -159,12 +159,12 @@ export async function readIfcBodies(bytes: Uint8Array): Promise<IfcBodiesResult>
 
     const ledger = [...checked.ledger];
     if (cutStats.made) ledger.push({ stage: 'build', effect: 'kept', subject: 'openings and clippings', count: cutStats.made, reversible: 'exact',
-        detail: `${cutStats.made} opening${cutStats.made > 1 ? 's and clippings were' : ' or clipping was'} cut with the kernel's Boolean.` });
+        detail: `Openings and clippings cut with the kernel's Boolean: ${cutStats.made}.` });
     const refusedCuts = Object.entries(cutStats.refused);
     if (refusedCuts.length) {
         const n = refusedCuts.reduce((k, [, v]) => k + v, 0);
         ledger.push({ stage: 'build', effect: 'lost', subject: 'openings and clippings', count: n, reversible: 'from-source',
-            detail: `${n} opening${n > 1 ? 's and clippings were' : ' or clipping was'} not cut, and the element${n > 1 ? 's were' : ' was'} kept whole there: ${refusedCuts.map(([why, k]) => `${k} ${why}`).join('; ')}.` });
+            detail: `Openings and clippings not cut, their elements kept whole there: ${n} (${refusedCuts.map(([why, k]) => `${k} ${why}`).join('; ')}).` });
     }
     return { ok: true, schema: read.schema, elements: out, unit: checked.kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger };
 }

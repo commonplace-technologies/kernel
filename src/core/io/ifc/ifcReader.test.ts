@@ -9,7 +9,7 @@ import { readIfcBodies, type IfcElement } from './ifcBodies';
 
 const FIXTURE = join(__dirname, '../../../../test-models/import/ifc/wall-opening-column.ifc');
 
-/** An IFC4 file in millimeters around `data` (entity lines numbered from #100; #13 is the body context, #31 the building story's placement, #40 +z). */
+/** An IFC4 file in millimeters around `data` (entity lines numbered from 100; entity 13 is the body context, 31 the building story's placement, 40 the +z direction). */
 function ifc(data: string, units = "#21=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);"): Uint8Array {
     return new TextEncoder().encode(`ISO-10303-21;
 HEADER;
@@ -33,10 +33,13 @@ END-ISO-10303-21;
 `);
 }
 
-/** An element `#100` whose body is the items `items` (a list of refs), at the building story's placement. */
+/** An element (entity 100) whose body is the items `items` (a list of refs), at the building story's placement. */
 const element = (type: string, items: string, extra = '') => `#100=${type}('1hOSvn6df7F8_7GcBWlRGQ',$,'E',$,$,#31,#101,$${extra});
 #101=IFCPRODUCTDEFINITIONSHAPE($,$,(#102));
 #102=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(${items}));`;
+
+/** A reference to entity `n`. */
+const ref = (n: number) => `#${n}`;
 
 const volumeOf = (e: IfcElement) => e.bodies.reduce((v, b) => v + (computeMassProperties(b.mesh).volume ?? NaN), 0);
 
@@ -84,7 +87,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
 
     it('cuts a half-space clipping, and a clipping of a clipping', async () => {
         // A 1000 cube clipped by the plane z = 600 (normal +z, the material above), then by x = 800.
-        const read = await readOk(ifc(`${element('IFCWALL', '#120', ',.STANDARD.')}
+        const read = await readOk(ifc(`${element('IFCWALL', ref(120), ',.STANDARD.')}
 #110=IFCRECTANGLEPROFILEDEF(.AREA.,$,#111,1000.,1000.);
 #111=IFCAXIS2PLACEMENT2D(#112,$);
 #112=IFCCARTESIANPOINT((500.,500.));
@@ -107,7 +110,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
 
     it('reads a polygonal bounded half-space as the prism of its boundary on the material side', async () => {
         // The cube's corner x > 500, y > 500 cut away above z = 700.
-        const read = await readOk(ifc(`${element('IFCWALL', '#120', ',.STANDARD.')}
+        const read = await readOk(ifc(`${element('IFCWALL', ref(120), ',.STANDARD.')}
 #110=IFCRECTANGLEPROFILEDEF(.AREA.,$,#111,1000.,1000.);
 #111=IFCAXIS2PLACEMENT2D(#112,$);
 #112=IFCCARTESIANPOINT((500.,500.));
@@ -128,7 +131,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
 
     it('reads a three-point arc of an indexed poly curve exactly', async () => {
         // A 2000 × 1000 rectangle whose right side bulges out as a half circle of radius 500.
-        const read = await readOk(ifc(`${element('IFCSLAB', '#113', ',.FLOOR.')}
+        const read = await readOk(ifc(`${element('IFCSLAB', ref(113), ',.FLOOR.')}
 #110=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#111);
 #111=IFCINDEXEDPOLYCURVE(#112,(IFCLINEINDEX((1,2)),IFCARCINDEX((2,3,4)),IFCLINEINDEX((4,5,1))),.F.);
 #112=IFCCARTESIANPOINTLIST2D(((0.,0.),(2000.,0.),(2500.,500.),(2000.,1000.),(0.,1000.)));
@@ -139,7 +142,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
 
     it('reads a faceted B-rep as one closed shell, whatever way its faces are wound, in feet', async () => {
         // A unit cube in feet, two of its faces written the other way round.
-        const read = await readOk(ifc(`${element('IFCBUILDINGELEMENTPROXY', '#110', ',$')}
+        const read = await readOk(ifc(`${element('IFCBUILDINGELEMENTPROXY', ref(110), ',$')}
 #110=IFCFACETEDBREP(#111);
 #111=IFCCLOSEDSHELL((#120,#121,#122,#123,#124,#125));
 #130=IFCCARTESIANPOINT((0.,0.,0.));
@@ -180,7 +183,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
 
     it('places a mapped item through a mirroring operator and keeps it facing out', async () => {
         // A 1000 × 500 × 300 box mapped through a mirror in y.
-        const read = await readOk(ifc(`${element('IFCFURNITURE', '#120', ',$')}
+        const read = await readOk(ifc(`${element('IFCFURNITURE', ref(120), ',$')}
 #110=IFCRECTANGLEPROFILEDEF(.AREA.,$,#111,1000.,500.);
 #111=IFCAXIS2PLACEMENT2D(#112,$);
 #112=IFCCARTESIANPOINT((500.,250.));
@@ -198,7 +201,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
     });
 
     it('leaves out a body it does not read, with the entity and the reason', async () => {
-        const read = await readIfcBodies(ifc(`${element('IFCMEMBER', '#110', ',$')}
+        const read = await readIfcBodies(ifc(`${element('IFCMEMBER', ref(110), ',$')}
 #110=IFCSWEPTDISKSOLID(#111,10.,$,$,$);
 #111=IFCPOLYLINE((#112,#113));
 #112=IFCCARTESIANPOINT((0.,0.,0.));
