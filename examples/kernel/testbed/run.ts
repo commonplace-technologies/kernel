@@ -6,6 +6,7 @@
  * function.
  */
 import * as kernel from '@commonplace-technologies/kernel';
+import * as ifc from '@commonplace-technologies/kernel-ifc';
 import * as step from '@commonplace-technologies/kernel-step';
 import { flatSVG } from './flat';
 
@@ -32,6 +33,12 @@ export interface RunSink {
     show?(mesh: kernel.HalfEdgeMesh, label: string): void;
 }
 
+/** A file the page opened for the script (`file`): its name and bytes. */
+export interface OpenedFile {
+    name: string;
+    bytes: Uint8Array;
+}
+
 /** A flat drawing `showFlat()` made: an SVG string. */
 export interface FlatDrawing {
     label: string;
@@ -50,9 +57,10 @@ export interface RunOutcome {
     lines: string[];
     /** Every verb call, in order. */
     trace: TraceEntry[];
-    /** The meshes it showed, in order, and their labels. */
+    /** The meshes it showed, in order, their labels, and where each stands (a column-major 4×4, or none). */
     shown: kernel.HalfEdgeMesh[];
     labels: string[];
+    matrices: (number[] | undefined)[];
     /** What it drew flat, in order. */
     flats: FlatDrawing[];
     /** The files it offered. */
@@ -73,7 +81,7 @@ const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor a
 
 /** The name a script's stack frames carry, so a thrown line can be found in any engine. */
 const SCRIPT_URL = 'testbed-script.js';
-const PARAMS = ['kernel', 'step', 'show', 'print', 'showFlat', 'download'] as const;
+const PARAMS = ['kernel', 'step', 'ifc', 'show', 'print', 'showFlat', 'download', 'file'] as const;
 const compile = (source: string): ScriptFunction => new AsyncFunction(...PARAMS, `${source}\n//# sourceURL=${SCRIPT_URL}`);
 
 /** The script's line from a stack, or undefined. */
@@ -153,7 +161,7 @@ function tracedKernel(record: (entry: TraceEntry) => void): typeof kernel {
 
 const MEDIA_TYPES: Record<string, string> = {
     svg: 'image/svg+xml', pdf: 'application/pdf', json: 'application/json', step: 'model/step', stp: 'model/step',
-    txt: 'text/plain', csv: 'text/csv', dxf: 'image/vnd.dxf',
+    txt: 'text/plain', csv: 'text/csv', dxf: 'image/vnd.dxf', ifc: 'application/x-step',
 };
 
 /**
@@ -176,17 +184,21 @@ export function downloadOf(name: unknown, data: unknown): Download {
 /**
  * Run `source`. It sees `kernel` (`@commonplace-technologies/kernel`, its
  * verbs traced), `step` (`@commonplace-technologies/kernel-step`),
- * `show(mesh, label?)` to draw a mesh, `print(...values)` to write a
+ * `ifc` (`@commonplace-technologies/kernel-ifc`), `file` (the file the page
+ * opened, or null), `show(mesh, label?, matrix?)` to draw a mesh, `print(...values)` to write a
  * line, `showFlat(x, label?)` to draw a pattern flat and
  * `download(name, data)` to offer a file. `sink` hears each as it happens.
  */
-export async function runScript(source: string, sink: RunSink = {}): Promise<RunOutcome> {
-    const outcome: RunOutcome = { lines: [], trace: [], shown: [], labels: [], flats: [], downloads: [] };
-    const show = (mesh: unknown, label?: unknown): void => {
+export async function runScript(source: string, sink: RunSink = {}, file: OpenedFile | null = null): Promise<RunOutcome> {
+    const outcome: RunOutcome = { lines: [], trace: [], shown: [], labels: [], matrices: [], flats: [], downloads: [] };
+    const show = (mesh: unknown, label?: unknown, matrix?: unknown): void => {
         if (!(mesh instanceof kernel.HalfEdgeMesh)) throw new Error('show(mesh) takes a HalfEdgeMesh.');
+        const placed = matrix === undefined || matrix === null ? undefined : Array.from(matrix as ArrayLike<number>);
+        if (placed && (placed.length !== 16 || !placed.every(Number.isFinite))) throw new Error('show(mesh, label, matrix): matrix must be 16 numbers, column-major.');
         const name = typeof label === 'string' && label !== '' ? label : `mesh ${outcome.shown.length + 1}`;
         outcome.shown.push(mesh);
         outcome.labels.push(name);
+        outcome.matrices.push(placed);
         sink.show?.(mesh, name);
     };
     const print = (...values: unknown[]): void => {
@@ -210,7 +222,7 @@ export async function runScript(source: string, sink: RunSink = {}): Promise<Run
         kernel.setMeshPostconditionGate(true);
         // A syntax error throws here, with no script line: engines do not name one.
         const script = compile(source);
-        await script(tracedKernel(record), step, show, print, showFlat, download);
+        await script(tracedKernel(record), step, ifc, show, print, showFlat, download, file);
     } catch (error) {
         outcome.error = error instanceof Error ? error.message : String(error);
         const line = error instanceof Error ? stackLine(error.stack) : undefined;

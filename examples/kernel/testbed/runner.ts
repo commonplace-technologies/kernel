@@ -5,7 +5,7 @@
  */
 import type { InspectRequest, Inspection } from './inspect';
 import type { MeshDrawing, WorkerMessage } from './protocol';
-import type { Download, FlatDrawing, TraceEntry } from './run';
+import type { Download, FlatDrawing, OpenedFile, TraceEntry } from './run';
 
 export type RunEnd =
     | { status: 'done'; ms: number; meshes: MeshDrawing[]; flats: FlatDrawing[]; downloads: Download[]; error?: string; errorLine?: number }
@@ -91,7 +91,7 @@ export class Runner {
     }
 
     /** Run `source`; resolves when it ends however it ends. One run at a time: a second call while running is refused. */
-    async run(source: string, handlers: RunHandlers): Promise<RunEnd> {
+    async run(source: string, handlers: RunHandlers, file: OpenedFile | null = null): Promise<RunEnd> {
         if (this.running) throw new Error('A run is already in flight.');
         const spare = this.spare ?? spawn();
         this.spare = spawn();
@@ -138,7 +138,8 @@ export class Runner {
         started = performance.now();
         clock.timer = setTimeout(() => finish({ status: 'timed-out', ms: performance.now() - started }, false), this.timeLimitMs);
         handlers.started();
-        worker.postMessage({ type: 'run', runId, source });
+        // The bytes are copied, not moved: the page keeps the file for the next run.
+        worker.postMessage({ type: 'run', runId, source, file });
         return ended;
     }
 }

@@ -9,7 +9,7 @@ import { readIfcBodies, type IfcElement } from './ifcBodies';
 
 const FIXTURE = join(__dirname, '../../../../test-models/import/ifc/wall-opening-column.ifc');
 
-/** An IFC4 file in millimeters around `data` (entity lines numbered from #100; #13 is the body context, #31 the storey's placement, #40 +z). */
+/** An IFC4 file in millimeters around `data` (entity lines numbered from #100; #13 is the body context, #31 the building story's placement, #40 +z). */
 function ifc(data: string, units = "#21=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);"): Uint8Array {
     return new TextEncoder().encode(`ISO-10303-21;
 HEADER;
@@ -33,7 +33,7 @@ END-ISO-10303-21;
 `);
 }
 
-/** An element `#100` whose body is the items `items` (a list of refs), at the storey's placement. */
+/** An element `#100` whose body is the items `items` (a list of refs), at the building story's placement. */
 const element = (type: string, items: string, extra = '') => `#100=${type}('1hOSvn6df7F8_7GcBWlRGQ',$,'E',$,$,#31,#101,$${extra});
 #101=IFCPRODUCTDEFINITIONSHAPE($,$,(#102));
 #102=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(${items}));`;
