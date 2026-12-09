@@ -941,7 +941,8 @@ export async function runVerbSequence(
         // of its loss has said so.
         if (step.op !== 'undo' && !result.notices.some((n) => n.level === 'warning' && LOSS_CODES.has(n.code))) {
             const losses = paperLosses(paperBefore, paperOf(doc.saved()));
-            if (losses.length) {
+            // A Boolean states the facets of curved walls its BSP fallback left (`CombineValue.faceted`); losses past that count are still losses.
+            if (losses.length > (step.op === 'combine' ? (result.value as { faceted?: number } | undefined)?.faceted ?? 0 : 0)) {
                 const lost = fail(i, step, 'paper', losses);
                 if (!(opts.knownPaper ?? pinned)(lost.failure!.signature)) return lost;
                 count(`${step.op}/paper-known`);

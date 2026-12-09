@@ -204,6 +204,34 @@ describe('a Boolean cut keeps its paper certificate', () => {
             { op: 'combine', kind: 'unite', a: 0, b: 0 },
         ])).toEqual([]);
     }, 120_000);
+    // A Boolean that consumes its operands imprints them in place, so the
+    // flat check read each cut piece against itself: a piece of the folded
+    // net's top the weld had moved a corner of (3e-7 off z = 0, beside a
+    // quarter cylinder 1e-6 off the grid) read as a twisted quad it was
+    // before the cut (hunt run 14).
+    it('a box side moved by the weld, operands consumed', async () => {
+        expect(await notPaperAfter([
+            { op: 'cylinder', root: true, at: [0, 4, 0], radius: 1, height: 4, axis: 1, wedge: 3, jitter: 3 },
+            { op: 'net', size: [2, 1, 3], turn: 3 },
+            { op: 'combine', kind: 'intersect', a: 41, b: 34 },
+        ])).toEqual([]);
+    }, 120_000);
+    // The BSP fallback left 15 facets of a pushed cylinder wall (it says so,
+    // `faceted`); one, a needle 5e-5 long, is ruled through corners 8e-7
+    // off one plane. A stated facet is not a paper loss (hunt run 14).
+    it('the facets a BSP fallback states are not a paper loss', async () => {
+        const { failure, outcomes } = await runVerbSequence([
+            { op: 'box', root: true, at: [5, 5, 2], size: [3, 2, 1], turn: 1, jitter: 1 },
+            { op: 'cylinder', root: true, at: [1, 6, 2], radius: 2, height: 4, axis: 2, wedge: 0, jitter: 1 },
+            { op: 'net', size: [6, 3, 4], turn: 1 },
+            { op: 'cylinder', root: false, at: [5, 3, 3], radius: 2, height: 5, axis: 1, wedge: 0, jitter: 4 },
+            { op: 'combine', kind: 'intersect', a: 34, b: 3 },
+            { op: 'push', face: 305, steps: 5, reach: 3 },
+            { op: 'combine', kind: 'intersect', a: 0, b: 60 },
+        ], { knownPaper: () => false });
+        expect(describeFailure(failure)).toBeNull();
+        expect(outcomes.get('combine/ok')).toBe(2);
+    }, 120_000);
     it('a box side moved by the weld, BSP subtract', async () => {
         expect(await notPaperAfter([
             { op: 'box', root: false, at: [0, 0, -1], size: [1, 1, 1], turn: 0, jitter: 0 },
