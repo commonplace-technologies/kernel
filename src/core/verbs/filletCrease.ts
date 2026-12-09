@@ -26,7 +26,7 @@
  * Only a convex edge is taken. The exact Boolean must make the result:
  * where it refuses, Fillet refuses, and never falls back to facets (R1).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { meshDifference, meshIntersection, type BooleanResult } from '../bsp/MeshBoolean';
 import { addOrientedCuboidShell } from '../half-edge/CuboidBuilder';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
