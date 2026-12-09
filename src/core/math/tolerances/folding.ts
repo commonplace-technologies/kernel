@@ -128,7 +128,10 @@ export const FOLD_CONTACT_THROUGH = decades(APPROXIMATION_REL, 3); // 1e-3
  * {@link FOLD_CONTACT_REST} of each other's planes, and on which side of
  * it a corner falls depends on how the panels are split (a bent panel's
  * triangles, then the same panel read back with its bends drawn): read at
- * the same rest, that hair reads as through. Basis: `decades(APPROXIMATION_REL, 2)`.
+ * the same rest, that hair reads as through. So does a corner of a panel
+ * that came down edge-first on another, left that hair below its plane
+ * with the panel's far corners well off it: that check takes a corner
+ * within this of a plane as on it. Basis: `decades(APPROXIMATION_REL, 2)`.
  * @internal
  */
 export const FOLD_CONTACT_THROUGH_REST = decades(APPROXIMATION_REL, 2); // 1e-4
