@@ -26,6 +26,8 @@ export { computeSignedVolume, validateMesh } from '../core/half-edge/MeshValidat
 export { reverseParamTrim, transposeParamTrim } from '../core/half-edge/ParametricTrim';
 export type { ParametricTrimCurve, ParametricTrimPiece } from '../core/half-edge/ParametricTrim';
 export { halfEdgesOfEdge, radialEdgeOpsOrNull, runsSameWay } from '../core/half-edge/RadialRingCore';
+export { recognizedFits, recognizedSense } from '../core/half-edge/RecognizedSurface';
+export type { RecognizedSurface } from '../core/half-edge/RecognizedSurface';
 export { buildRevolvedShell, trialRevolvedShell } from '../core/half-edge/RevolvedShell';
 export type { RevolvedShellSpec } from '../core/half-edge/RevolvedShell';
 export { chainPoint, ruledChainRails } from '../core/half-edge/RuledChain';

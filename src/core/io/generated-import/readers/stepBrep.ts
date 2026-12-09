@@ -64,7 +64,7 @@ import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, p
 import { arcAngle, arcNet, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles } from './stepSurface';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { TOLERANCE_CAP_REL } from '../../../math/tolerances/halfEdge';
-import { tallyCylinderCone } from './stepCylinderCensus'; import { railsOf } from './stepTrimmedRail';
+import { tallyCylinderCone } from './stepCylinderCensus'; import { analyticOf, railsOf } from './stepTrimmedRail';
 import {
     STEP_CAP_POLE_REL, STEP_FIT_REL, STEP_OFFSET_AIM_REL, STEP_OFFSET_FIT_REL, STEP_TRIM_AIM_REL, STEP_SEAM_BISECTIONS, STEP_CLOSURE_NET_REL, STEP_TRIM_SAMPLES,
     STEP_UV_GAP_REL, STEP_VERTEX_ON_CURVE_FLOOR, STEP_VERTEX_ON_CURVE_UNCERTAINTIES, STEP_OFF_SURFACE_FIT,
@@ -734,9 +734,8 @@ export class StepBrep {
         fitTol = this.fitTol();
         const why = new Map<number, string>(), ruled = this.ruledWalls(fitTol, why);
         tallyCylinderCone(this.cylinderCone, this.curved, ruled, why);
-        for (const { index, face } of this.curved) {
-            if (!ruled.has(index)) Object.assign(this.faces[index], this.curvedInput(face, fitTol), railsOf(face, this.measuredTol()));
-        }
+        // ADR-134 D5: every cylinder or cone face keeps the surface the file names, whatever it is built as.
+        for (const { index, face } of this.curved) Object.assign(this.faces[index], ruled.has(index) ? {} : { ...this.curvedInput(face, fitTol), ...railsOf(face, this.measuredTol()) }, analyticOf(face.surface));
         for (const [index, { trims, tip }] of ruled) Object.assign(this.faces[index], { reversed: false, ...(tip ? { tip: true } : { ruled: true }), loops: [{ outer: true, trims }] });
         this.coneTips = [...ruled.values()].filter((r) => r.tip).length;
         this.ruledFaces = ruled.size - this.coneTips;
