@@ -17,7 +17,8 @@
  */
 import type { KernelQuery } from '../half-edge/KernelQuery';
 import { MOUNTAIN_SIGN, readFoldSheet, type FoldSheet } from './FoldSheet';
-import { LAYER_CHECK_MAX_PANELS, layerOrder } from './LayerOrder';
+import { LAYER_CHECK_MAX_PANELS } from './LayerOrder';
+import { layerOrderFromSteps } from './LayerHistory';
 import { foldStepsOn } from './FoldSequence';
 import { FOLD_FLAT_ANGLE, FOLD_LAYER_LIFT_REL, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 
@@ -120,7 +121,10 @@ export function stackRanks(n: number, above: ReadonlyMap<string, number>): numbe
 function liftSheet(q: KernelQuery, sheet: FoldSheet, faces: Map<string, Lift>, edges: Map<string, Lift>): void {
     const angles = flatFoldAngles(q, sheet);
     if (!angles) return;
-    const order = layerOrder(sheet, sheet.positions, angles, 0);
+    // The creases alone may allow more than one order; the stored steps
+    // say which the sheet was folded to.
+    const n0 = sheet.panelNormals;
+    const order = layerOrderFromSteps(sheet, sheet.positions, angles, 0, foldStepsOn(q, sheet), { up: [n0[0], n0[1], n0[2]] });
     if (order.verdict !== 'order') return;
     const rank = stackRanks(sheet.panelIds.length, order.above);
     if (!rank) return;
