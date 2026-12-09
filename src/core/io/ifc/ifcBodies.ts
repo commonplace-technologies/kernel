@@ -1,0 +1,170 @@
+/**
+ * An IFC file as kernel bodies, one or more per building element: the
+ * reader (`ifcReader.ts`), the import oracle at the file's precision, the
+ * builder, and then each opening and clipping cut with the kernel's
+ * exact Boolean. A cut the Boolean refuses leaves the element uncut and
+ * is reported, with the Boolean's reason; nothing is approximated.
+ * @internal
+ */
+import { loadExactBooleanEngine, meshDifference } from '../../bsp/MeshBoolean';
+import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
+import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import { METERS_PER_UNIT, type ImportLengthUnit } from '../generated-import/ImportIR';
+import type { LedgerEntry } from '../generated-import/ledger';
+import { readIfc, type IfcStats } from './ifcReader';
+
+/**
+ * One body of an element: a mesh in meters, and where it stands (a
+ * column-major 4×4 matrix, its translation in meters). `open` when it is
+ * a sheet that does not close.
+ * @internal
+ */
+export interface IfcBody {
+    id: string;
+    mesh: HalfEdgeMesh;
+    open: boolean;
+    matrix: number[];
+}
+
+/**
+ * One building element read: its IFC identity and class, its name, and
+ * its bodies. `cuts` counts the openings and clippings made in it, and
+ * those the Boolean refused (the body is then uncut there).
+ * @internal
+ */
+export interface IfcElement {
+    globalId: string;
+    ifcClass: string;
+    name: string;
+    bodies: IfcBody[];
+    cuts: { made: number; refused: number };
+}
+
+/**
+ * What the cuts came to, over the whole file.
+ * @internal
+ */
+export interface IfcCutStats {
+    made: number;
+    /** Cutting solids that did not reach the body (nothing to cut). */
+    missed: number;
+    /** Refused, by the Boolean's reason (or the reason the cutter was not built). */
+    refused: Record<string, number>;
+    /** Results the exact engine did not make (the BSP engine's, re-fitted). */
+    bsp: number;
+    milliseconds: number;
+}
+
+/**
+ * What {@link readIfcBodies} read, or why nothing was built. `ledger`
+ * says, in sentences, what was kept, changed and left out.
+ * @internal
+ */
+export type IfcBodiesResult =
+    | {
+        ok: true;
+        schema: string;
+        elements: IfcElement[];
+        /** The file's length unit, and its precision in that unit (0 when it states none). */
+        unit: ImportLengthUnit;
+        precision: number;
+        stats: IfcStats;
+        cuts: IfcCutStats;
+        ledger: LedgerEntry[];
+    }
+    | { ok: false; code: 'unreadable' | 'rejected'; message: string; ledger: LedgerEntry[] };
+
+/**
+ * Read an IFC file into kernel bodies (see the module comment).
+ * @internal
+ */
+export async function readIfcBodies(bytes: Uint8Array): Promise<IfcBodiesResult> {
+    let read;
+    try {
+        read = readIfc(bytes);
+    } catch (e) {
+        const message = e instanceof Error ? e.message.split('\n')[0] : String(e);
+        return { ok: false, code: 'unreadable', message, ledger: [] };
+    }
+    const { ir, absoluteTolerance, stats, elements, cuts } = read;
+    const unit = ir.units.unit;
+    if (!ir.definitions.length) {
+        // Nothing to build: the counts say why (no element with a body, or none the reader reads).
+        const ledger: LedgerEntry[] = [...(ir.ledger ?? []).map((e) => ({ ...e, stage: 'adapter' as const })), ...ir.notLoaded.map((n) => ({ stage: 'adapter' as const, effect: 'lost' as const, subject: n.what, count: n.count, reversible: 'from-source' as const, detail: 'Present in the file, not read.' }))];
+        return { ok: true, schema: read.schema, elements: [], unit, precision: absoluteTolerance, stats, cuts: { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 }, ledger };
+    }
+    if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
+    const checked = buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: 'IFC body items' });
+    if (!checked.kept) {
+        return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
+    }
+    const meshes = new Map<string, { mesh: HalfEdgeMesh; open: boolean }>();
+    for (const b of checked.built) if (b.status === 'built' && b.mesh) meshes.set(b.id, { mesh: b.mesh, open: b.open === true });
+
+    // Cuts, host by host, in the order the file gives them.
+    const cutStats: IfcCutStats = { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 };
+    const perHost = new Map<string, { made: number; refused: number }>();
+    if (cuts.length) await loadExactBooleanEngine();
+    const t0 = Date.now();
+    for (const c of cuts) {
+        const tally = perHost.get(c.host) ?? { made: 0, refused: 0 };
+        perHost.set(c.host, tally);
+        const host = meshes.get(c.host), cutter = meshes.get(c.cutter);
+        const refuse = (why: string) => { cutStats.refused[why] = (cutStats.refused[why] ?? 0) + 1; tally.refused++; };
+        if (!host) continue; // the body itself was not built: reported by the build
+        if (!cutter) { refuse(`the ${c.kind}'s solid was not built`); continue; }
+        if (host.open) { refuse('the body is not closed'); continue; }
+        if (cutter.open) { refuse(`the ${c.kind}'s solid is not closed`); continue; }
+        const refitReport = emptyRefitReport();
+        let result;
+        try {
+            result = meshDifference(host.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
+        } catch (e) {
+            refuse(`the Boolean failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`);
+            continue;
+        }
+        if (!result.ok) {
+            if (result.reason === 'disjoint') { cutStats.missed++; continue; }
+            refuse(result.reason);
+            continue;
+        }
+        if (result.engine?.used === 'bsp') cutStats.bsp++;
+        host.mesh = result.mesh;
+        cutStats.made++;
+        tally.made++;
+    }
+    cutStats.milliseconds = Date.now() - t0;
+    for (const c of cuts) meshes.delete(c.cutter);
+
+    const scale = METERS_PER_UNIT[checked.kept.units.unit];
+    const placed = new Map<string, number[]>();
+    for (const inst of checked.kept.instances) {
+        const m = [...inst.transform];
+        m[12] *= scale; m[13] *= scale; m[14] *= scale;
+        placed.set(inst.definition, m);
+    }
+    const out: IfcElement[] = [];
+    for (const el of elements) {
+        const bodies: IfcBody[] = [];
+        const tally = { made: 0, refused: 0 };
+        for (const id of el.definitions) {
+            const b = meshes.get(id);
+            const t = perHost.get(id);
+            if (t) { tally.made += t.made; tally.refused += t.refused; }
+            if (b) bodies.push({ id, mesh: b.mesh, open: b.open, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
+        }
+        if (bodies.length) out.push({ globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, bodies, cuts: tally });
+    }
+
+    const ledger = [...checked.ledger];
+    if (cutStats.made) ledger.push({ stage: 'build', effect: 'kept', subject: 'openings and clippings', count: cutStats.made, reversible: 'exact',
+        detail: `${cutStats.made} opening${cutStats.made > 1 ? 's and clippings were' : ' or clipping was'} cut with the kernel's Boolean.` });
+    const refusedCuts = Object.entries(cutStats.refused);
+    if (refusedCuts.length) {
+        const n = refusedCuts.reduce((k, [, v]) => k + v, 0);
+        ledger.push({ stage: 'build', effect: 'lost', subject: 'openings and clippings', count: n, reversible: 'from-source',
+            detail: `${n} opening${n > 1 ? 's and clippings were' : ' or clipping was'} not cut, and the element${n > 1 ? 's were' : ' was'} kept whole there: ${refusedCuts.map(([why, k]) => `${k} ${why}`).join('; ')}.` });
+    }
+    return { ok: true, schema: read.schema, elements: out, unit: checked.kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger };
+}

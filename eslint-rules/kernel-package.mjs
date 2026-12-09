@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 const CONFIG_URL = new URL('./kernel-package.json', import.meta.url);
 
-/** @type {{ memberDirs: string[], memberFiles: string[], excludedFiles?: string[], packages: string[], stepPackage: { memberDirs: string[], memberFiles: string[], packages: string[], threeNames: string[] } }} */
+/** @type {{ memberDirs: string[], memberFiles: string[], excludedFiles?: string[], packages: string[], stepPackage: { memberDirs: string[], memberFiles: string[], packages: string[], threeNames: string[] }, ifcPackage: { memberDirs: string[], memberFiles: string[], packages: string[] } }} */
 export const config = JSON.parse(readFileSync(CONFIG_URL, 'utf-8'));
 
 /** Test code is outside the package. */
@@ -57,6 +57,17 @@ export function isMember(file) {
 export function isStepMember(file) {
     const step = config.stepPackage;
     return step.memberFiles.includes(file) || step.memberDirs.some((d) => file.startsWith(`${d}/`));
+}
+
+/**
+ * Is `file` a member of the IFC package? Its members may import each
+ * other, the STEP package's members (bundled into it) and the kernel
+ * package's members.
+ * @param {string} file repo-relative posix path
+ */
+export function isIfcMember(file) {
+    const ifc = config.ifcPackage;
+    return ifc.memberFiles.includes(file) || ifc.memberDirs.some((d) => file.startsWith(`${d}/`));
 }
 
 /** The npm package a bare specifier names (`three/examples/x` → `three`, `@a/b/c` → `@a/b`). */
@@ -147,6 +158,18 @@ export function scanKernelPackage(repoRoot) {
 export function scanStepPackage(repoRoot) {
     const world = { packages: config.stepPackage.packages, isMember: (f) => isStepMember(f) || isMember(f) };
     return memberFiles(repoRoot, config.stepPackage)
+        .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
+        .sort();
+}
+
+/**
+ * Every leak of the IFC package, sorted: an import of a file that is in
+ * none of the three packages, or of an npm package it does not list.
+ * @param {string} repoRoot
+ */
+export function scanIfcPackage(repoRoot) {
+    const world = { packages: config.ifcPackage.packages, isMember: (f) => isIfcMember(f) || isStepMember(f) || isMember(f) };
+    return memberFiles(repoRoot, config.ifcPackage)
         .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
         .sort();
 }

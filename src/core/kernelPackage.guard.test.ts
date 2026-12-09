@@ -27,6 +27,7 @@ import {
     memberFiles,
     scanHostGlobals,
     scanKernelPackage,
+    scanIfcPackage,
     scanStepPackage,
     stepKernelImports,
     threeNamesOf,
@@ -93,6 +94,26 @@ describe('kernel package', () => {
         expect((JSON.parse(text) as { include: string[] }).include).toEqual([
             ...step.memberDirs.map((d) => `${d}/**/*.ts`),
             ...step.memberFiles,
+        ]);
+    });
+
+    it('the IFC package imports only itself, the STEP and kernel packages and its listed packages', () => {
+        const ifc = config.ifcPackage;
+        expect(scanIfcPackage(repoRoot)).toEqual([]);
+        for (const p of [...ifc.memberDirs, ...ifc.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
+        // No file is in two packages.
+        const own = memberFiles(repoRoot, ifc);
+        expect(own.filter((f) => memberFiles(repoRoot).includes(f) || memberFiles(repoRoot, config.stepPackage).includes(f))).toEqual([]);
+        // It takes nothing from three but the math value types.
+        const allowed = new Set(kernelBoundary.threeValueTypes);
+        const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
+        expect(bad).toEqual([]);
+        expect(ifc.packages).not.toContain('manifold-3d');
+        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-ifc.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+            ...ifc.memberDirs.filter((d) => d !== 'src/kernel-ifc').map((d) => `${d}/**/*.ts`),
+            ...ifc.memberFiles,
+            'src/kernel-ifc/index.ts',
         ]);
     });
 
