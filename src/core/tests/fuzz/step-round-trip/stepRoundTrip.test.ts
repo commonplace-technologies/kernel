@@ -23,7 +23,7 @@
 import * as fc from 'fast-check';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../../../math/linear';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../../kernel';
 import { MeshHistory, meshVerbContext } from '../../../commands/MeshHistory';
