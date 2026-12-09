@@ -53,6 +53,7 @@ import { RAIL_SWEEP_HELD, loadRailSweep } from '../scene/railSweepLoader';
 import type { OffsetParams } from './offsetVerb';
 import type { VerbNoticeSink } from './VerbNotice';
 import { VerbOperandError, activeMesh, type MeshVerbContext } from './VerbCore';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * What an Offset step did: whether its undo step landed, and the selection
@@ -326,8 +327,8 @@ function offsetOperandExtent(mesh: HalfEdgeMesh, params: OffsetParams): number {
         const v = mesh.vertices.get(id);
         if (v) points.push(v.position);
     }
-    const reach = params.distance !== undefined ? Math.abs(params.distance) : params.vector ? Math.hypot(params.vector[0], params.vector[1], params.vector[2]) : 0;
-    return Math.hypot(operandExtentOf(points), Number.isFinite(reach) ? reach : 0);
+    const reach = params.distance !== undefined ? Math.abs(params.distance) : params.vector ? hypot3(params.vector[0], params.vector[1], params.vector[2]) : 0;
+    return hypot2(operandExtentOf(points), Number.isFinite(reach) ? reach : 0);
 }
 
 /** The amount a mode needs (the schema checks it; a direct call is checked here). */

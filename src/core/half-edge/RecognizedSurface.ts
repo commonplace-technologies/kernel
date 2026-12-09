@@ -21,6 +21,7 @@
  */
 import { Matrix3, Vector3, type Matrix4 } from 'three';
 import { UNIT_ZERO } from '../math/tolerances/basis';
+import { hypot3 } from '../math/hypot';
 
 /**
  * A right circular cylinder (`semiAngle` 0) or cone, in the mesh's frame.
@@ -64,7 +65,7 @@ const SIMILARITY_REL = UNIT_ZERO;
 export function recognizedDistance(r: RecognizedSurface, p: Vector3): number {
     const dx = p.x - r.origin.x, dy = p.y - r.origin.y, dz = p.z - r.origin.z;
     const z = dx * r.axis.x + dy * r.axis.y + dz * r.axis.z;
-    const rho = Math.hypot(dx - z * r.axis.x, dy - z * r.axis.y, dz - z * r.axis.z);
+    const rho = hypot3(dx - z * r.axis.x, dy - z * r.axis.y, dz - z * r.axis.z);
     if (r.type === 'cylinder') return Math.abs(rho - r.radius);
     const c = Math.cos(r.semiAngle), s = Math.sin(r.semiAngle);
     return Math.abs((rho - r.radius) * c - z * s);
