@@ -181,4 +181,33 @@ describe('RuledSurface.normalAt — planar ruled face (cuboid side wall)', () =>
         const n = normalAt(mesh, disk, 0.5, 0.5);
         expect(n.lengthSq()).toBe(0);
     });
+
+    it('is the bilinear patch normal inside a twisted face whose rails differ in length', () => {
+        // Fuzz hunt bucket e371f566fe, second cause: the derivative along
+        // the rails was each rail's unit tangent, so inside a face whose
+        // rails differ in length the normal tilted (0.012 rad on a loft
+        // wall), and a Skin laid over that wall read as leaving its edge at
+        // another angle.
+        const mesh = new HalfEdgeMesh();
+        const p00 = new Vector3(0, 0, 0), p10 = new Vector3(1, 0, 0);
+        const q0 = new Vector3(0, 1, 1), q1 = new Vector3(2.5, 2, 1);
+        const { edge: railA } = mesh.makeEdgeVertex(mesh.addVertex(p00), p10);
+        const { edge: railB } = mesh.makeEdgeVertex(mesh.addVertex(q1), q0);
+        const face = mesh.loftBetweenEdges(railA.face === null ? railA : railA.twin!, railB.face === null ? railB : railB.twin!);
+        expect(face?.surface.kind).toBe('ruled');
+        // S(s, t) = (1 − t)·lerp(p00, p10, s) + t·lerp(q0, q1, s).
+        const bilinear = (s: number, t: number): Vector3 => {
+            const su = p10.clone().sub(p00).multiplyScalar(1 - t).add(q1.clone().sub(q0).multiplyScalar(t));
+            const sv = q0.clone().lerp(q1, s).sub(p00.clone().lerp(p10, s));
+            return su.cross(sv).normalize();
+        };
+        for (const u of [0.2, 0.5, 0.8]) {
+            for (const v of [0.25, 0.5, 0.75]) {
+                // The face's (u, v) is (s, t) when rail A is the p00 → p10 side.
+                const n = normalAt(mesh, face!, u, v);
+                const s = face!.surface.kind === 'ruled' && face!.surface.railA.vertex.position.equals(p10) ? u : 1 - u;
+                expect(Math.abs(n.dot(bilinear(s, v)))).toBeGreaterThan(1 - 1e-12);
+            }
+        }
+    });
 });

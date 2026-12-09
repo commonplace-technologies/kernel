@@ -324,10 +324,12 @@ function unorientedNormal(railA: HalfEdge, railB: HalfEdge, flipB: boolean, u: n
     const pB = sampleHalfEdgeAtParameters(railB, [uB])[0];
     if (!pA || !pB) return null;
 
-    // ∂S/∂v = B(1−u) − A(u): the ruling chord. Rail tangents run their own way.
+    // ∂S/∂v = B(1−u) − A(u): the ruling chord. Rail derivatives run their own
+    // way, each its unit tangent times the rail's speed: unit tangents alone
+    // tilt the normal inside a face whose rails differ in length.
     const dSdv = new Vector3().subVectors(pB, pA);
-    const tanA = railTangentAtTraversal(railA, u);
-    const tanB = railTangentAtTraversal(railB, uB);
+    const tanA = railTangentAtTraversal(railA, u).multiplyScalar(railSpeedAt(railA, u));
+    const tanB = railTangentAtTraversal(railB, uB).multiplyScalar(railSpeedAt(railB, uB));
 
     // ∂S/∂u = (1−v)·A′(u) − v·B′(1−u)  (or `+v·B′(u)` when the monogon
     // pairing is un-flipped — encoded by `flipB`: d(uB)/du = −1 when
@@ -368,11 +370,9 @@ function unorientedNormal(railA: HalfEdge, railB: HalfEdge, flipB: boolean, u: n
  *   ∂S/∂u = (1 − v)·A′(u) + v·(d/du)B(1 − u)
  *         = (1 − v)·A′(u) − v·B′(1 − u)             … chain rule
  *
- * where `A′`, `B′` are the rails' unit tangents in their own traversal
- * direction (line rails → constant chord direction; arc / Bezier rails
- * → the analytic curve tangent at the resolved parameter — see
- * {@link railTangentAtTraversal}). The surface normal is the normalized
- * cross product
+ * where `A′`, `B′` are the rails' derivatives in their own traversal
+ * direction: the unit tangent ({@link railTangentAtTraversal}) times the
+ * rail's speed. The surface normal is the normalized cross product
  *
  *   n̂ = normalize(∂S/∂u × ∂S/∂v).
  *
@@ -383,29 +383,18 @@ function unorientedNormal(railA: HalfEdge, railB: HalfEdge, flipB: boolean, u: n
  *
  * ## Orientation convention
  *
- * The raw cross product's sign depends on the rails' winding. We orient
- * the normal **outward** — away from the solid's interior — by
- * comparing against the face's Newell normal (computed from its
- * topological corner vertices, the same outward-facing reference
- * `tessellateRuledFace` uses to fix strip winding). If the analytic
- * normal opposes the Newell reference, it is negated. For a genuinely
- * curved patch where the corner-Newell normal is itself degenerate
- * (e.g. a monogon side face whose 4 corners are collinear — only two
- * unique positions), we fall back to orienting **away from the rail-pair
- * centroid** (the patch's local interior axis), which points radially
- * outward for a convex host. This makes the returned normal
- * deterministic and outward-facing for the cylinder case the bump path
- * targets.
+ * The raw cross product's sign depends on the rails' winding; it is
+ * turned **outward** against the face's corner Newell normal (the
+ * reference `tessellateRuledFace` uses for strip winding). Where that is
+ * degenerate (a monogon side face with two unique corner positions) it
+ * points away from the rail-pair centroid, radially outward for a convex
+ * host.
  *
  * ## Planar faces
  *
- * On an effectively-planar ruled face (straight rails, coplanar
- * corners) the partials are constant across the patch and
- * `∂S/∂u × ∂S/∂v` is parallel to the Newell normal everywhere — so
- * `normalAt` returns (a unit vector equal to) the Newell normal at
- * every `(u, v)`. The planar sub-region bump fast-path therefore stays
- * geometrically identical whether it uses the single Newell normal or
- * `normalAt`; the curved path only diverges where curvature is real.
+ * On an effectively-planar ruled face the partials are constant and the
+ * normal equals the Newell normal at every `(u, v)`, so the planar
+ * sub-region bump fast-path and `normalAt` agree.
  *
  * @param mesh - The owning mesh (used only for the face's corner Newell
  *        reference; no mutation).
@@ -451,6 +440,14 @@ function ruledSurfacePoint(
     const b = sampleHalfEdgeAtParameters(railB, [uB])[0];
     if (!a || !b) return null;
     return new Vector3().addScaledVector(a, 1 - v).addScaledVector(b, v);
+}
+
+/** `|dA/dt|` of rail `he` at traversal `t`: a line's length, else a difference of its samples. */
+function railSpeedAt(he: HalfEdge, t: number): number {
+    if (he.curve.type === 'line' && he.twin) return he.twin.vertex.position.distanceTo(he.vertex.position);
+    const t0 = Math.max(0, t - RULED_DIFF_STEP), t1 = Math.min(1, t + RULED_DIFF_STEP);
+    const [p0, p1] = sampleHalfEdgeAtParameters(he, [t0, t1]);
+    return p0 && p1 && t1 > t0 ? p0.distanceTo(p1) / (t1 - t0) : 1;
 }
 
 /**
