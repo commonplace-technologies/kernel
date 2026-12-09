@@ -63,7 +63,7 @@ const loadEllipse = kernelPart('ellipse-draw',
  * @internal
  */
 export function circleMinRadius(radius = 0): number {
-    return toleranceContext.withOperand(2 * radius, () => toleranceContext.linearTimes(CIRCLE_MIN_RADIUS_LINEAR));
+    return toleranceContext.withOperand(2 * radius, () => toleranceContext.modelLinearTimes(CIRCLE_MIN_RADIUS_LINEAR));
 }
 
 /**

@@ -14,6 +14,7 @@ import { absorbAlong } from './BoundaryAlong';
 import { cornerWindowCuts } from './SectionCornerWindows';
 import { shapeDistance, sphereTorusOf, sphereTorusPlaneCircles, sphereTorusUV } from './SphereTorusForm';
 import type { PlaneFaceCircle, PlaneFaceContact, PlaneFaceCurve, PlaneFaceEllipse, PlaneFaceIntersection } from './PlaneFaceIntersection';
+import { hypot2 } from './hypot';
 
 const TWO_PI = 2 * Math.PI;
 /** Samples of a circle for the closed-form check and the along-boundary test. */
@@ -196,13 +197,13 @@ export function circleCornerEnds(
         if (loop.kind === 'path') for (const p of loop.pieces) corners.push(piecePoint(p, 0));
     }
     const c = toFrame(f, rec.center);
-    const onCircle = corners.filter((q) => Math.abs(Math.hypot(q[0] - c[0], q[1] - c[1]) - rec.radius) <= tol);
+    const onCircle = corners.filter((q) => Math.abs(hypot2(q[0] - c[0], q[1] - c[1]) - rec.radius) <= tol);
     const U = rec.axisU.clone().divideScalar(rec.radius), V = rec.axisV.clone().divideScalar(rec.radius);
     const reach = merge / (rec.radius * Math.abs(rec.sweepAngle));
     const snap = (s: number): number => {
         const q = toFrame(f, rec.point(s));
         for (const k of onCircle) {
-            if (Math.hypot(q[0] - k[0], q[1] - k[1]) > merge) continue;
+            if (hypot2(q[0] - k[0], q[1] - k[1]) > merge) continue;
             const P = f.origin.clone().addScaledVector(f.e1, k[0]).addScaledVector(f.e2, k[1]).sub(rec.center);
             const th = Math.atan2(P.dot(V), P.dot(U));
             const s0 = (th - rec.startAngle) / rec.sweepAngle;

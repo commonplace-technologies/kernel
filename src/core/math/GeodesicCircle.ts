@@ -54,6 +54,7 @@
  */
 import { TOLERANCES } from './KernelTolerances';
 import { TINY } from './tolerances/basis';
+import { hypot2, hypot3 } from './hypot';
 
 // ─── The surface ────────────────────────────────────────────────
 
@@ -149,7 +150,7 @@ export function geodesicGaussianCurvature(s: GeodesicSurface, u: number, v: numb
     const nx = J[4] * J[8] - J[5] * J[7];
     const ny = J[5] * J[6] - J[3] * J[8];
     const nz = J[3] * J[7] - J[4] * J[6];
-    const nl = Math.hypot(nx, ny, nz);
+    const nl = hypot3(nx, ny, nz);
     if (!(nl > 0)) return NaN;
     const M = (J[12] * nx + J[13] * ny + J[14] * nz) / nl;
     return -(M * M) / (E * G - F * F);
@@ -166,7 +167,7 @@ export function geodesicFrontNormal(s: GeodesicSurface, u: number, v: number, ou
     const nx = J[4] * J[8] - J[5] * J[7];
     const ny = J[5] * J[6] - J[3] * J[8];
     const nz = J[3] * J[7] - J[4] * J[6];
-    const nl = Math.hypot(nx, ny, nz);
+    const nl = hypot3(nx, ny, nz);
     if (!(nl > 0)) return false;
     out[0] = nx / nl; out[1] = ny / nl; out[2] = nz / nl;
     return true;
@@ -193,7 +194,7 @@ export function geodesicPrincipalCurvatures(s: GeodesicSurface, u: number, v: nu
     const nx = J[4] * J[8] - J[5] * J[7];
     const ny = J[5] * J[6] - J[3] * J[8];
     const nz = J[3] * J[7] - J[4] * J[6];
-    const nl = Math.hypot(nx, ny, nz);
+    const nl = hypot3(nx, ny, nz);
     if (!(nl > 0)) return null;
     const L = (J[9] * nx + J[10] * ny + J[11] * nz) / nl;
     const M = (J[12] * nx + J[13] * ny + J[14] * nz) / nl;
@@ -247,7 +248,7 @@ function centerFrame(s: GeodesicSurface, uc: number, vc: number): CenterFrame | 
     const su = [J[3], J[4], J[5]];
     const sv = [J[6], J[7], J[8]];
     const n = [su[1] * sv[2] - su[2] * sv[1], su[2] * sv[0] - su[0] * sv[2], su[0] * sv[1] - su[1] * sv[0]];
-    const nl = Math.hypot(n[0], n[1], n[2]);
+    const nl = hypot3(n[0], n[1], n[2]);
     const sul = Math.sqrt(E);
     const e1 = su.map((x) => x / sul) as [number, number, number];
     const nn = n.map((x) => x / nl) as [number, number, number];
@@ -480,7 +481,7 @@ function distanceToSegment(p: number[], a: number[], b: number[]): number {
     const len2 = abx * abx + aby * aby + abz * abz;
     let t = len2 > 0 ? ((p[0] - a[0]) * abx + (p[1] - a[1]) * aby + (p[2] - a[2]) * abz) / len2 : 0;
     t = Math.max(0, Math.min(1, t));
-    return Math.hypot(p[0] - (a[0] + t * abx), p[1] - (a[1] + t * aby), p[2] - (a[2] + t * abz));
+    return hypot3(p[0] - (a[0] + t * abx), p[1] - (a[1] + t * aby), p[2] - (a[2] + t * abz));
 }
 
 /** Tolerance of the certificate for `s` (world units). */
@@ -525,7 +526,7 @@ export function buildGeodesicRing(s: GeodesicSurface, spec: GeodesicCircleSpec):
         }
         let diff = 0;
         for (let k = 0; k < PROBES; k++) {
-            diff = Math.max(diff, Math.hypot(fine[k][0] - coarse[k][0], fine[k][1] - coarse[k][1], fine[k][2] - coarse[k][2]));
+            diff = Math.max(diff, hypot3(fine[k][0] - coarse[k][0], fine[k][1] - coarse[k][1], fine[k][2] - coarse[k][2]));
         }
         if (diff <= tol) return { ok: true, ring: new GeodesicRing(s, spec, frame, 2 * n, diff / 15) };
         n *= 2;
@@ -761,7 +762,7 @@ export function geodesicLog(
     const x = dx * frame.e1World[0] + dy * frame.e1World[1] + dz * frame.e1World[2];
     const y = dx * frame.e2World[0] + dy * frame.e2World[1] + dz * frame.e2World[2];
     let phi = Math.atan2(y, x);
-    let len = Math.hypot(dx, dy, dz);
+    let len = hypot3(dx, dy, dz);
     if (!(len > 0)) return { distance: 0, angle: 0, end: [0, 0] };
     const tol = TOLERANCES.geodesicLogParam * Math.max(1, Math.abs(uc), Math.abs(ut));
     const ray = (ph: number, l: number, n: number): RayEnd | null => {
@@ -780,7 +781,7 @@ export function geodesicLog(
             const pa = [0, 0, 0], pb = [0, 0, 0];
             geodesicSurfacePoint(s, a.u, a.v, pa);
             geodesicSurfacePoint(s, b.u, b.v, pb);
-            if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) <= ctol) return 2 * n;
+            if (hypot3(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) <= ctol) return 2 * n;
             n *= 2;
             a = b;
         }
@@ -793,7 +794,7 @@ export function geodesicLog(
             const e = ray(phi, len, steps);
             if (!e) return null;
             const fu = e.u - ut, fv = e.v - vt;
-            if (Math.hypot(fu, fv) <= tol) { done = e; break; }
+            if (hypot2(fu, fv) <= tol) { done = e; break; }
             const dphi = LOG_ANGLE_STEP;
             const e2 = ray(phi + dphi, len, steps);
             if (!e2) return null;
@@ -867,7 +868,7 @@ export function geodesicCircleThrough(
         let x = -(a22 * f1 - a12 * f2) / det;
         let y = -(-a21 * f1 + a11 * f2) / det;
         // Damp: a step no longer than half the current radius.
-        const step = Math.hypot(x, y);
+        const step = hypot2(x, y);
         const cap = 0.5 * Math.max(l0.distance, TINY);
         if (step > cap) { x *= cap / step; y *= cap / step; }
         u += x * frame.e1[0] + y * frame.e2[0];

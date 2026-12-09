@@ -4,15 +4,16 @@
  * image of a chain against its edge, and chains and loops run the other
  * way.
  */
-import { bezierPoint, nurbsCurveDomain, nurbsCurvePoint, nurbsDomain, nurbsSurfacePoint, type ImportBezier, type ImportNurbsCurve } from '../importNurbs';
+import { bezierPoint, nurbsCurveDomain, nurbsCurvePoint, nurbsDomain, nurbsSurfacePointInto, type ImportBezier, type ImportNurbsCurve } from '../importNurbs';
 import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import type { ShellEdgeCurve, ShellTrim } from './brepShell';
 import type { TrimChain } from './rhino3dmTrims';
 import { vec } from './stepGeometry';
 import { APPROXIMATION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
 
-const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const dist = (a: ArrayLike<number>, b: ArrayLike<number>) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 import { SHELL_CURVE_REFINE, SHELL_CURVE_SEEDS, STEP_CURVE_SAMPLES, STEP_TRIM_SAMPLES, STEP_TRIM_SAMPLES_PER_SPAN, STEP_UV_GAP_REL, STEP_INVERT_DIFF_REL, STEP_INVERT_GRID, STEP_INVERT_REFINE, STEP_INVERT_SEEDS, STEP_INVERT_STEPS, STEP_OFF_SURFACE_PROBES } from '../../../math/tolerances/io';
+import { hypot3 } from '../../../math/hypot';
 
 /**
  * The parameter on `c` where `d` (of the curve's point) is least: a
@@ -122,7 +123,7 @@ function fromGrid(s: ImportNurbsSurface, p: Vec3, grid0: number | readonly [read
     const NU = us.length - 1, NV = vs.length - 1;
     const grid: number[] = [];
     const at = (a: number, b: number): [number, number] => [us[a], vs[b]];
-    for (let a = 0; a <= NU; a++) for (let b = 0; b <= NV; b++) grid.push(dist(nurbsSurfacePoint(s, ...at(a, b)), p));
+    for (let a = 0; a <= NU; a++) for (let b = 0; b <= NV; b++) grid.push(dist(nurbsSurfacePointInto(s, us[a], vs[b], NEWTON_A), p));
     const g = (a: number, b: number) => grid[a * (NV + 1) + b];
     const minima: { a: number; b: number; d: number }[] = [];
     for (let a = 0; a <= NU; a++) for (let b = 0; b <= NV; b++) {
@@ -149,26 +150,34 @@ function newtonOn(s: ImportNurbsSurface, p: Vec3, u: number, v: number, closed: 
     const hu = (u1 - u0) * STEP_INVERT_DIFF_REL, hv = (v1 - v0) * STEP_INVERT_DIFF_REL;
     const clampU = (x: number) => Math.min(u1, Math.max(u0, x)), clampV = (x: number) => Math.min(v1, Math.max(v0, x));
     let turned = false;
+    // The surface reads go into this module's scratch (newtonOn calls
+    // nothing that comes back here): the steps of every inversion were a
+    // large share of what a STEP read allocates (NIST, 2026-12-09).
+    const q = NEWTON_Q, A = NEWTON_A, B = NEWTON_B, su = NEWTON_SU, sv = NEWTON_SV, r = NEWTON_R;
     for (let i = 0; i < STEP_INVERT_STEPS; i++) {
-        const q = nurbsSurfacePoint(s, u, v);
+        nurbsSurfacePointInto(s, u, v, q);
         const ua = clampU(u - hu), ub = clampU(u + hu), va = clampV(v - hv), vb = clampV(v + hv);
-        const su = vec.mul(vec.sub(nurbsSurfacePoint(s, ub, v), nurbsSurfacePoint(s, ua, v)), 1 / (ub - ua));
-        const sv = vec.mul(vec.sub(nurbsSurfacePoint(s, u, vb), nurbsSurfacePoint(s, u, va)), 1 / (vb - va));
-        const r = vec.sub(p, q);
-        const a = vec.dot(su, su), b = vec.dot(su, sv), c = vec.dot(sv, sv);
+        nurbsSurfacePointInto(s, ub, v, A); nurbsSurfacePointInto(s, ua, v, B);
+        const ku = 1 / (ub - ua);
+        su[0] = (A[0] - B[0]) * ku; su[1] = (A[1] - B[1]) * ku; su[2] = (A[2] - B[2]) * ku;
+        nurbsSurfacePointInto(s, u, vb, A); nurbsSurfacePointInto(s, u, va, B);
+        const kv = 1 / (vb - va);
+        sv[0] = (A[0] - B[0]) * kv; sv[1] = (A[1] - B[1]) * kv; sv[2] = (A[2] - B[2]) * kv;
+        r[0] = p[0] - q[0]; r[1] = p[1] - q[1]; r[2] = p[2] - q[2];
+        const a = dot3(su, su), b = dot3(su, sv), c = dot3(sv, sv);
         const det = a * c - b * b;
-        const ru = vec.dot(su, r), rv = vec.dot(sv, r);
+        const ru = dot3(su, r), rv = dot3(sv, r);
         // At a pole one direction has no speed: a step along the other alone moves off it.
         const singular = !(Math.abs(det) > UNIT_ZERO * a * c);
         if (singular && !(a > 0) && !(c > 0)) break;
         // On a pole (`u` has no speed) a step along `v` alone leaves `u` where it started, any of the
         // meridians: once, `u` is turned to the meridian a grid step inside that runs nearest `p`.
-        if (!turned && !(a > UNIT_ZERO * c) && vec.dot(r, r) > 0) {
+        if (!turned && !(a > UNIT_ZERO * c) && dot3(r, r) > 0) {
             turned = true;
             const vi = clampV(v + (v - v0 < v1 - v ? 1 : -1) * ((v1 - v0) / STEP_INVERT_GRID));
             let bd = Infinity;
             for (let k = 0; k < STEP_INVERT_GRID; k++) {
-                const uu = u0 + ((u1 - u0) * k) / STEP_INVERT_GRID, d = dist(nurbsSurfacePoint(s, uu, vi), p);
+                const uu = u0 + ((u1 - u0) * k) / STEP_INVERT_GRID, d = dist(nurbsSurfacePointInto(s, uu, vi, A), p);
                 if (d < bd) { bd = d; u = uu; }
             }
             continue;
@@ -180,8 +189,11 @@ function newtonOn(s: ImportNurbsSurface, p: Vec3, u: number, v: number, closed: 
         u = nu; v = nv;
         if (done) break;
     }
-    return { uv: [u, v], d: dist(nurbsSurfacePoint(s, u, v), p) };
+    return { uv: [u, v], d: dist(nurbsSurfacePointInto(s, u, v, q), p) };
 }
+const NEWTON_Q = new Float64Array(3), NEWTON_A = new Float64Array(3), NEWTON_B = new Float64Array(3);
+const NEWTON_SU = new Float64Array(3), NEWTON_SV = new Float64Array(3), NEWTON_R = new Float64Array(3);
+const dot3 = (a: Float64Array, b: Float64Array) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /**
  * How far an edge lies off a B-spline face's surface, at most, by

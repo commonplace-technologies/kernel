@@ -28,6 +28,7 @@ import type { ImportShell, Vec3 } from './ImportIR';
 import { newellNormal } from './oracle';
 import { TOLERANCE_CAP_REL } from '../../math/tolerances/halfEdge';
 import { FACE_PLANARITY_REL } from '../../math/ScaleRelativeTolerance';
+import { hypot3 } from '../../math/hypot';
 
 /** Points along an arc or ellipse, its ends and between. */
 const ARC_SAMPLES = 8;
@@ -66,7 +67,7 @@ export function shellEdgeTolerances(shell: ImportShell): (number | undefined)[] 
     const ne = shell.edges.length;
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of shell.vertices) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
-    const diag = shell.vertices.length ? Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
+    const diag = shell.vertices.length ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
     const cap = TOLERANCE_CAP_REL * diag, flat = FACE_PLANARITY_REL * diag;
     const tol = new Float64Array(ne);
     const eligible = new Uint8Array(ne).fill(1);
@@ -80,7 +81,7 @@ export function shellEdgeTolerances(shell: ImportShell): (number | undefined)[] 
         if (isFlat(f) && f.loops.length) {
             const pts: Vec3[] = f.loops[0].map((x) => shell.vertices[x >= 0 ? shell.edges[x].from : shell.edges[-x - 1].to]);
             const n = newellNormal(pts);
-            const len = Math.hypot(n[0], n[1], n[2]);
+            const len = hypot3(n[0], n[1], n[2]);
             if (len > 0) {
                 const c: Vec3 = [0, 0, 0];
                 for (const p of pts) for (let a = 0; a < 3; a++) c[a] += p[a] / pts.length;

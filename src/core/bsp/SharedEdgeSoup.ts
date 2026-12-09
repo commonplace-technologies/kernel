@@ -1,3 +1,4 @@
+import { hypot3 } from '../math/hypot';
 /**
  * ADR-110 — a Boolean whose result is two
  * closed shells that share an edge.
@@ -88,8 +89,8 @@ export function separateSharedEdges(positions: number[], tris: number[], eps: nu
         const d1 = [ax - vx, ay - vy, az - vz], d2 = [bx - vx, by - vy, bz - vz];
         if (d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2] <= 0) return false;
         const cx = d1[1] * d2[2] - d1[2] * d2[1], cy = d1[2] * d2[0] - d1[0] * d2[2], cz = d1[0] * d2[1] - d1[1] * d2[0];
-        const longer = Math.max(Math.hypot(d1[0], d1[1], d1[2]), Math.hypot(d2[0], d2[1], d2[2]));
-        return longer > 0 && Math.hypot(cx, cy, cz) / longer <= eps;
+        const longer = Math.max(hypot3(d1[0], d1[1], d1[2]), hypot3(d2[0], d2[1], d2[2]));
+        return longer > 0 && hypot3(cx, cy, cz) / longer <= eps;
     };
 
     const rewrites: Array<{ t: number; k: number; to: number }> = [];

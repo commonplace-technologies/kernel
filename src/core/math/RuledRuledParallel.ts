@@ -17,6 +17,7 @@ import type {
     RuledIntersectionResult,
     RuledPair,
 } from './RuledRuledIntersection';
+import { hypot2 } from './hypot';
 
 const NEAR_TANGENT_SIN = TOLERANCES.ruledIntersectionNearTangentSin;
 const PARAM_EPS = TOLERANCES.railSurfaceParam;
@@ -110,7 +111,7 @@ export function traceParallel(pair: RuledPair): RuledIntersectionResult {
                 if (Math.abs(du) + Math.abs(ds) <= 4 * FLOAT64_EPSILON) break;
             }
             const [c1x, c1y] = section(s1, u), [c2x, c2y] = section(s2, s);
-            const ok = Math.hypot(c1x - c2x, c1y - c2y) <= tol;
+            const ok = hypot2(c1x - c2x, c1y - c2y) <= tol;
             if (!ok || !within(u, PARAM_EPS) || !within(s, PARAM_EPS)) continue;
             u = clamp01(u);
             s = clamp01(s);
@@ -119,7 +120,7 @@ export function traceParallel(pair: RuledPair): RuledIntersectionResult {
             if (roots.some((r) => Math.abs(r.u - u) <= PARAM_EPS && Math.abs(r.s - s) <= PARAM_EPS)) continue;
             // The two cross-sections must cross, not graze.
             const [r1x, r1y] = sectionRate(s1, u), [r2x, r2y] = sectionRate(s2, s);
-            const speed = Math.hypot(r1x, r1y) * Math.hypot(r2x, r2y);
+            const speed = hypot2(r1x, r1y) * hypot2(r2x, r2y);
             if (!(speed > 0) || Math.abs(r1x * r2y - r1y * r2x) < NEAR_TANGENT_SIN * speed) {
                 return {
                     kind: 'refused',

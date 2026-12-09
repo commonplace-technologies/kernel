@@ -54,6 +54,7 @@ import {
 import { nurbsDomain, nurbsSurfacePoint, nurbsSurfaceProblem } from './importNurbs';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../../math/tolerances/basis';
 import { IMPORT_MIN_EXTENT_METERS, IO_LENGTH_FLOOR, TRIM_JOIN_REL } from '../../math/tolerances/io';
+import { hypot2, hypot3 } from '../../math/hypot';
 
 /** @internal */
 export type CheckStatus = 'pass' | 'fail' | 'info';
@@ -150,8 +151,8 @@ export function projectionAxes(n: Vec3): [number, number] {
     return n[1] >= 0 ? [2, 0] : [0, 2];
 }
 
-const len = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
-const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const len = (v: Vec3) => hypot3(v[0], v[1], v[2]);
+const dist = (a: readonly number[], b: readonly number[]) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const isFiniteVec = (p: unknown): p is Vec3 =>
     Array.isArray(p) && p.length === 3 && p.every((c) => typeof c === 'number' && Number.isFinite(c));
 
@@ -323,7 +324,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
     for (const { h } of shellRefs) for (const p of shellPoints(h)) for (let a = 0; a < 3; a++) {
         lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]);
     }
-    const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    const diag = hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     const tol = Math.max(diag * opts.relativeTolerance, opts.absoluteTolerance, IO_LENGTH_FLOOR);
 
     // Unresolved: what the adapter admits it could not decode.
@@ -366,12 +367,12 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
         if (opts.faceRelativeTolerance > 0) {
             const flo: Vec3 = [Infinity, Infinity, Infinity], fhi: Vec3 = [-Infinity, -Infinity, -Infinity];
             for (const p of f.outer) for (let a = 0; a < 3; a++) { flo[a] = Math.min(flo[a], p[a]); fhi[a] = Math.max(fhi[a], p[a]); }
-            faceTol = Math.max(tol, opts.faceRelativeTolerance * Math.hypot(fhi[0] - flo[0], fhi[1] - flo[1], fhi[2] - flo[2]));
+            faceTol = Math.max(tol, opts.faceRelativeTolerance * hypot3(fhi[0] - flo[0], fhi[1] - flo[1], fhi[2] - flo[2]));
         }
         if (facePlanar > faceTol) { bentFaces++; bad.add(ref); } else worstKept = Math.max(worstKept, facePlanar);
         if (f.plane) {
             const [a, b, cc, d] = f.plane;
-            const pl = Math.hypot(a, b, cc);
+            const pl = hypot3(a, b, cc);
             if (pl > 0) {
                 withPlane++;
                 for (const l of loopsOf(f)) for (const p of l)
@@ -427,7 +428,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
             let worst = 0;
             for (const q of f.samples) {
                 const e = nurbsSurfacePoint(f.nurbs, q.uv[0], q.uv[1]);
-                worst = Math.max(worst, Math.hypot(e[0] - q.p[0], e[1] - q.p[1], e[2] - q.p[2]));
+                worst = Math.max(worst, hypot3(e[0] - q.p[0], e[1] - q.p[1], e[2] - q.p[2]));
             }
             worstSample = Math.max(worstSample, worst);
             if (!(worst <= tol)) { strays++; bad.add(ref); }
@@ -507,7 +508,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
  * vertex of the shell and sample of its face on that surface.
  */
 function revolutionProblem(h: ImportShell, r: ImportShellRevolution, tol: number): string | null {
-    const len = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
+    const len = (v: Vec3) => hypot3(v[0], v[1], v[2]);
     if (Math.abs(len(r.axis) - 1) > ANGULAR_RESOLUTION || Math.abs(len(r.refAxis) - 1) > ANGULAR_RESOLUTION) return 'its axis and reference are not unit';
     if (Math.abs(r.axis[0] * r.refAxis[0] + r.axis[1] * r.refAxis[1] + r.axis[2] * r.refAxis[2]) > ANGULAR_RESOLUTION) return 'its reference is not square to its axis';
     if (!(r.radius > tol)) return 'its radius is not positive';
@@ -515,8 +516,8 @@ function revolutionProblem(h: ImportShell, r: ImportShellRevolution, tol: number
     const off = (p: Vec3) => {
         const q: Vec3 = [p[0] - r.center[0], p[1] - r.center[1], p[2] - r.center[2]];
         const z = q[0] * r.axis[0] + q[1] * r.axis[1] + q[2] * r.axis[2];
-        const rho = Math.hypot(q[0] - z * r.axis[0], q[1] - z * r.axis[1], q[2] - z * r.axis[2]);
-        return Math.abs(Math.hypot(rho - r.ring, z) - r.radius);
+        const rho = hypot3(q[0] - z * r.axis[0], q[1] - z * r.axis[1], q[2] - z * r.axis[2]);
+        return Math.abs(hypot2(rho - r.ring, z) - r.radius);
     };
     const points = [...h.vertices, ...h.faces.flatMap((f) => f.surface?.samples.map((q) => q.p) ?? [])];
     for (const p of points) if (off(p) > tol) return `a point off its surface (${off(p).toExponential(2)})`;
@@ -643,7 +644,7 @@ const TRIM_SAMPLES = 8;
 function trimProblem(h: ImportShell, f: ImportShell['faces'][number], tol: number): string | null {
     const s = f.surface!.nurbs;
     const [u0, u1, v0, v1] = nurbsDomain(s);
-    const diag = Math.hypot(u1 - u0, v1 - v0), join = TRIM_JOIN_REL * diag;
+    const diag = hypot2(u1 - u0, v1 - v0), join = TRIM_JOIN_REL * diag;
     const slack = RESOLUTION_REL * diag;
     const rings: UV[][] = [];
     for (const [li, l] of f.loops.entries()) {
@@ -656,7 +657,7 @@ function trimProblem(h: ImportShell, f: ImportShell['faces'][number], tol: numbe
             }
             for (let i = 0; i + 1 < t.pieces.length; i++) {
                 const a = t.pieces[i].controls[3], b = t.pieces[i + 1].controls[0];
-                if (Math.hypot(a[0] - b[0], a[1] - b[1]) > join) return 'a trim\'s pieces do not run end to end';
+                if (hypot2(a[0] - b[0], a[1] - b[1]) > join) return 'a trim\'s pieces do not run end to end';
             }
             const nextT = f.trims![li][(k + 1) % l.length];
             const end = t.pieces[t.pieces.length - 1].controls[3], start = nextT.pieces[0].controls[0];
@@ -666,7 +667,7 @@ function trimProblem(h: ImportShell, f: ImportShell['faces'][number], tol: numbe
             const within = t.tolerance + tol;
             const S = (q: UV) => nurbsSurfacePoint(s, q[0], q[1]);
             // Apart in (u, v) only across a side of the surface that is one point (a pole): the straight run between them maps to it.
-            if (Math.hypot(end[0] - start[0], end[1] - start[1]) > join) {
+            if (hypot2(end[0] - start[0], end[1] - start[1]) > join) {
                 const p = S(end);
                 const collapsed = [0.25, 0.5, 0.75, 1].every((f) => dist(S([end[0] + (start[0] - end[0]) * f, end[1] + (start[1] - end[1]) * f]), p) <= within);
                 if (!collapsed) return 'a loop\'s trims do not run end to end';
@@ -764,6 +765,9 @@ function edgeSamplePoints(e: ImportShell['edges'][number], vertices: Vec3[]): Ve
     return points;
 }
 
+/** Scratch for {@link edgePointDistance}'s de Casteljau rows, grown on demand. */
+let CASTELJAU = new Float64Array(32);
+
 /** Distance from `p` to an edge: the nearest of 64 samples, refined on the curve. */
 function edgeDistance(p: Vec3, e: ImportShell['edges'][number], vertices: Vec3[]): number {
     const N = EDGE_SAMPLES;
@@ -773,9 +777,60 @@ function edgeDistance(p: Vec3, e: ImportShell['edges'][number], vertices: Vec3[]
     let lo = Math.max(0, (bi - 1) / N), hi = Math.min(1, (bi + 1) / N);
     for (let it = 0; it < 40; it++) {
         const m1 = lo + (hi - lo) * 0.381966, m2 = hi - (hi - lo) * 0.381966;
-        if (dist(edgePoint(e, vertices, m1), p) < dist(edgePoint(e, vertices, m2), p)) hi = m2; else lo = m1;
+        if (edgePointDistance(e, vertices, m1, p) < edgePointDistance(e, vertices, m2, p)) hi = m2; else lo = m1;
     }
-    return Math.min(bd, dist(edgePoint(e, vertices, (lo + hi) / 2), p));
+    return Math.min(bd, edgePointDistance(e, vertices, (lo + hi) / 2, p));
+}
+
+/**
+ * `dist(edgePoint(e, vertices, t), p)`, the same to the bit, with no
+ * arrays made for a straight edge, an arc or a cubic: the 81 reads of
+ * each {@link edgeDistance} search were a large share of what a STEP
+ * read allocates (NIST, 2026-12-09).
+ */
+function edgePointDistance(e: ImportShell['edges'][number], vertices: Vec3[], t: number, p: Vec3): number {
+    let x: number, y: number, z: number;
+    if (e.arc) {
+        const a = e.arc;
+        const th = a.startAngle + t * a.sweepAngle, c = Math.cos(th), s = Math.sin(th);
+        const n = a.normal, r = a.refAxis;
+        const b0 = n[1] * r[2] - n[2] * r[1], b1 = n[2] * r[0] - n[0] * r[2], b2 = n[0] * r[1] - n[1] * r[0];
+        const minor = a.minor ?? a.radius;
+        x = a.center[0] + a.radius * c * r[0] + minor * s * b0;
+        y = a.center[1] + a.radius * c * r[1] + minor * s * b1;
+        z = a.center[2] + a.radius * c * r[2] + minor * s * b2;
+    } else if (!e.bezier) {
+        const a = vertices[e.from], b = vertices[e.to];
+        x = a[0] + (b[0] - a[0]) * t; y = a[1] + (b[1] - a[1]) * t; z = a[2] + (b[2] - a[2]) * t;
+    } else if (e.bezier.controls.length !== 4) {
+        // A piece of degree above 3: {@link edgePoint}'s homogeneous de
+        // Casteljau, in place in scratch (each row's entry `k` reads entry
+        // `k + 1` before that is overwritten, as the copying rows do).
+        const { controls: c, weights: w } = e.bezier;
+        const m = c.length;
+        if (CASTELJAU.length < 4 * m) CASTELJAU = new Float64Array(4 * m);
+        const H = CASTELJAU;
+        for (let k = 0; k < m; k++) { H[4 * k] = c[k][0] * w[k]; H[4 * k + 1] = c[k][1] * w[k]; H[4 * k + 2] = c[k][2] * w[k]; H[4 * k + 3] = w[k]; }
+        for (let len = m; len > 1; len--) {
+            for (let k = 0; k + 1 < len; k++) for (let j = 0; j < 4; j++) {
+                const x = H[4 * k + j];
+                H[4 * k + j] = x + (H[4 * (k + 1) + j] - x) * t;
+            }
+        }
+        x = H[0] / H[3]; y = H[1] / H[3]; z = H[2] / H[3];
+    } else {
+        const { controls: c, weights: w } = e.bezier;
+        const s = 1 - t;
+        const f0 = s * s * s * w[0], f1 = 3 * s * s * t * w[1], f2 = 3 * s * t * t * w[2], f3 = t * t * t * w[3];
+        let ww = 0;
+        x = 0; y = 0; z = 0;
+        x += f0 * c[0][0]; y += f0 * c[0][1]; z += f0 * c[0][2]; ww += f0;
+        x += f1 * c[1][0]; y += f1 * c[1][1]; z += f1 * c[1][2]; ww += f1;
+        x += f2 * c[2][0]; y += f2 * c[2][1]; z += f2 * c[2][2]; ww += f2;
+        x += f3 * c[3][0]; y += f3 * c[3][1]; z += f3 * c[3][2]; ww += f3;
+        x /= ww; y /= ww; z /= ww;
+    }
+    return hypot3(x - p[0], y - p[1], z - p[2]);
 }
 
 /**
@@ -815,6 +870,6 @@ export function oracleTolerance(ir: ImportIR, options: OracleOptions = {}): numb
         for (const f of d.surfaces ?? []) for (const { p } of f.samples) grow(p);
         for (const h of d.shells ?? []) for (const p of shellPoints(h)) grow(p);
     }
-    const diag = Number.isFinite(lo[0]) ? Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
+    const diag = Number.isFinite(lo[0]) ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
     return Math.max(diag * opts.relativeTolerance, opts.absoluteTolerance, IO_LENGTH_FLOOR);
 }

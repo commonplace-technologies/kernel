@@ -50,6 +50,7 @@ import { readSettleFacts, rememberSettleFacts, settleWrites } from './SettleScop
 import { resortVertexRingByScan } from './VertexFanSort';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { storeMissingSenses } from './SelfLoopSense';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Serializes the entire mesh topology and geometry to a plain JSON object.
@@ -742,7 +743,7 @@ function diagonalOf(mesh: HalfEdgeMesh): number {
         if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
         if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z;
     }
-    return x0 > x1 ? 0 : Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+    return x0 > x1 ? 0 : hypot3(x1 - x0, y1 - y0, z1 - z0);
 }
 
 /**

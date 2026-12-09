@@ -37,6 +37,7 @@ import type { FoldSheet } from './FoldSheet';
 import { FOLD_CONTACT_GAP, FOLD_CONTACT_REST, FOLD_CONTACT_SHRINK, FOLD_CONTACT_THROUGH, FOLD_CONTACT_THROUGH_REST } from '../math/tolerances/folding';
 import { sideOf, sweepSide, triangleNormal } from './ContactSweep';
 import type { PlateBodies } from './PlateContact';
+import { hypot3 } from '../math/hypot';
 
 /**
  * The rest of the model a sheet may meet as it folds: one entry per face,
@@ -707,7 +708,7 @@ export function trianglesCross(A: Float64Array, B: Float64Array, gap: number, re
     const db = straddle(B, na, A, snap, rest);
     if (!db) return false;
     const dx = na[1] * nb[2] - na[2] * nb[1], dy = na[2] * nb[0] - na[0] * nb[2], dz = na[0] * nb[1] - na[1] * nb[0];
-    const l = Math.hypot(dx, dy, dz);
+    const l = hypot3(dx, dy, dz);
     if (l === 0) return false;
     const dir = [dx / l, dy / l, dz / l];
     const [a0, a1] = crossing(A, da, dir);

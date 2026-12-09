@@ -972,5 +972,5 @@ function jointDiagonal(a: HalfEdgeMesh, b: HalfEdgeMesh): number {
             if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z;
         }
     }
-    return x0 <= x1 ? Math.hypot(x1 - x0, y1 - y0, z1 - z0) : 0;
+    return x0 <= x1 ? Math.hypot(x1 - x0, y1 - y0, z1 - z0) : 0; // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 }
