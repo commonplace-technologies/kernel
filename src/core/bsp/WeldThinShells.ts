@@ -1,0 +1,39 @@
+/**
+ * Shells of an exact Boolean's result thinner than the weld: no part of
+ * it (`sewExactBoolean`). Split from ExactBoolean.ts (file-size cap).
+ * @internal
+ */
+import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
+import { computeSignedVolume } from '../half-edge/MeshValidator';
+import { activeWeldTolerance } from '../half-edge/Cutter';
+import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
+
+/**
+ * `mesh` less every closed shell {@link thinnerThanWeld}, where another
+ * shell is left: two of the operands' faces a weld apart sewn into a
+ * shell of their own beside the real result (an intersection of two
+ * cylinders, one a millionth off the other's end: a flat shell of two
+ * coincident faces at that end, which the next Boolean could not read the
+ * sense of; fuzz hunt 4293349a53). The same verdict as a result that is
+ * all sliver (`select:empty-result`), shell by shell.
+ * @internal
+ */
+export function withoutWeldThinShells(mesh: HalfEdgeMesh): HalfEdgeMesh {
+    const { solids } = findSolidShells(mesh);
+    if (solids.length < 2) return mesh;
+    const keep = solids.filter((shell) => !thinnerThanWeld(solidPartOf(mesh, [shell])));
+    return keep.length === solids.length || keep.length === 0 ? mesh : solidPartOf(mesh, keep);
+}
+
+/**
+ * Whether `mesh` encloses no more than a surface moved by half the weld
+ * sweeps over its area.
+ * @internal
+ */
+export function thinnerThanWeld(mesh: HalfEdgeMesh): boolean {
+    let area = 0;
+    for (const face of mesh.faces.values()) area += computeFaceSurfaceArea(mesh, face);
+    if (!(area > 0)) return false;
+    return Math.abs(computeSignedVolume(mesh)) <= (activeWeldTolerance() * area) / 2;
+}

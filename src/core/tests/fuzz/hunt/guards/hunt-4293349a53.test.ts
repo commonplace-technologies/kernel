@@ -59,3 +59,13 @@ const CASE_LOFT: unknown = {"steps":[{"op":"loft","size":[1,1,6],"top":[-1,0,2],
 it("hunt bucket 4293349a53: combine frame: combine/frame:order (twisted loft)", async () => {
     await expectCleanReplay("verbs/frame", "4293349a53", CASE_LOFT);
 }, 120_000);
+
+// A third cause, found by the second rerun: an intersection of two
+// cylinders, one a millionth off the other's end, kept a flat shell of two
+// coincident faces there beside the result; the union after it could not
+// read that shell's sense, and the fallback's answer changed with the order.
+const CASE_THIN_SHELL: unknown = {"steps":[{"op":"cylinder","root":true,"at":[0,6,0],"radius":3,"height":5,"axis":0,"wedge":3,"jitter":3},{"op":"cylinder","root":false,"at":[3,5,0],"radius":6,"height":1,"axis":0,"wedge":3,"jitter":0},{"op":"combine","kind":"intersect","a":0,"b":0},{"op":"combine","kind":"unite","a":0,"b":0}]};
+
+it("hunt bucket 4293349a53: combine frame: combine/frame:order (thin shell)", async () => {
+    await expectCleanReplay("verbs/frame", "4293349a53", CASE_THIN_SHELL);
+}, 120_000);

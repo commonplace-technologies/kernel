@@ -74,7 +74,8 @@ import { volumeOutOfBounds } from './VolumeBounds';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
-import { computeFaceMoments, computeFaceSurfaceArea } from '../half-edge/FaceArea';
+import { computeFaceMoments } from '../half-edge/FaceArea';
+import { thinnerThanWeld, withoutWeldThinShells } from './WeldThinShells';
 import { M_AREA, M_VEC } from '../half-edge/SurfaceMoments';
 import { meshStoresRadialRing, radialEdgeOpsOrNull } from '../half-edge/RadialRingCore';
 import { writeRingFromThreading } from '../half-edge/VertexRing';
@@ -829,7 +830,8 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         const s = sew(p, op);
         timings.sew = now() - t;
         if (s.kind === 'refused') return { ...s, timings: { ...timings, ...s.timings } };
-        const mesh = s.mesh;
+        // A shell thinner than the weld among others is no part of the result (`withoutWeldThinShells`).
+        const mesh = withoutWeldThinShells(s.mesh);
         // B's seam ends now sit on A's vertices: a flat piece of B whose
         // corner moved up to the weld is still flat (a box
         // united with one a millionth off it).
@@ -890,13 +892,6 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
  * Whether `mesh` encloses no more than a sheet the weld tolerance thick
  * over its surface: volume at most half its area times the weld.
  */
-function thinnerThanWeld(mesh: HalfEdgeMesh): boolean {
-    let area = 0;
-    for (const face of mesh.faces.values()) area += computeFaceSurfaceArea(mesh, face);
-    if (!(area > 0)) return false;
-    return Math.abs(computeSignedVolume(mesh)) <= (activeWeldTolerance() * area) / 2;
-}
-
 /**
  * The exact Boolean of two closed solids (ADR-118; see the module doc):
  * the result mesh, or a typed refusal naming the stage that stopped it.
