@@ -11,7 +11,7 @@
  * The region a loop bounds is its chord polygon XOR the caps between its
  * chords and its conics ({@link conicCaps}).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { SurfaceTrimUnresolved, type ArcCurve } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';

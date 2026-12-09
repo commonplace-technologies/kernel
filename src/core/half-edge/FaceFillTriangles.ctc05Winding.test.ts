@@ -12,7 +12,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { readStepBodies } from '../io/generated-import/stepBodies';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';

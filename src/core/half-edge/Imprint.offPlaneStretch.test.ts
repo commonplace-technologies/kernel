@@ -11,7 +11,7 @@
  * partner on the cutter needed (`imprint:unpartnered`).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { handFace } from '../math/CurveSurfaceIntersection.testutil';
 import { imprint } from './Imprint';

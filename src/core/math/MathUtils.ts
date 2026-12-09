@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { toleranceContext } from '../ToleranceContext';
 
 /** @internal */

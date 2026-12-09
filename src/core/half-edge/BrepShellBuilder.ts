@@ -56,7 +56,7 @@
  * @internal
  */
 import { newEntityId } from './EntityId';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { LINE_CURVE, type EdgeCurve } from './EdgeCurve';
 import { makeQuadRuledSurface, type FaceSurface } from './FaceSurface';
 import { TOLERANCES } from '../math/KernelTolerances';

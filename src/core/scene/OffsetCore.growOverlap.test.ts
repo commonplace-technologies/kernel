@@ -19,7 +19,7 @@
  * the face sweeps to the solid instead, exactly: the groove's floor rises.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';

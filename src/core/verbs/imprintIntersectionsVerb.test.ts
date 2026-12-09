@@ -4,7 +4,7 @@
  * and no command run.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import {
     _resetMeshPostconditionGate,
     setMeshPostconditionGate,

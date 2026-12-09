@@ -47,7 +47,7 @@
  * @see ADR-026 §4c.2
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { RESIDUAL_REL, magnitudeFor, relativeCoincidenceTolerance, scaleFor } from './ScaleRelativeTolerance';
 
 /**

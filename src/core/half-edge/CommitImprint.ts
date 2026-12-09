@@ -62,7 +62,7 @@ import { activeWeldTolerance } from './Cutter';
 import { edgeStoresRadialRing, radialEdgeOpsOrNull } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { IntersectAndImprintRejection, imprint, imprintWirePierces, intersectAndImprint, type IntersectAndImprintResult } from './Imprint';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { LINE_CURVE, type ArcCurve, type EdgeCurve } from './EdgeCurve';
 import { arcMidpoint, arcsShareCircle, isAngleInArcSpan, pointToArcAngle } from '../math/ArcMath';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';

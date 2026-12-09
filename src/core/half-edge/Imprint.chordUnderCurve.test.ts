@@ -9,7 +9,7 @@
  * `imprint:unpartnered`.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { EllipseCurve } from './EdgeCurve';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { imprint, type ImprintCurve } from './Imprint';

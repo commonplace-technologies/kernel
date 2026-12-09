@@ -61,7 +61,7 @@
  * Ch VI.B (2002).
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { BezierCurve, RationalBezierCubic } from '../half-edge/EdgeCurve';
 import { pointOnBezier } from './BezierMath';
 import { pointOnRationalBezier } from './RationalBezierMath';

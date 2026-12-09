@@ -76,7 +76,7 @@
  */
 
 // The edit lane (its first-paint rule, Tier 1): registered before any edit here.
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { ruledChainStrips } from '../half-edge/RuledChainStrips';
 import '../half-edge/registerEditLane';

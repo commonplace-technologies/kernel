@@ -9,7 +9,7 @@
  * verb has no app path and runs no imprint.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { makeRationalBezierBicubicPatchFace } from '../half-edge/CurvedSurfaceBuilders';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

@@ -18,7 +18,7 @@
  * live Imprint Intersections cuts from a curved wall, slid the same way.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { validateMesh } from './MeshValidator';

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Vector3 } from 'three';
-import { KERNEL_THREE_VALUE_TYPES, type IsPlainData } from './KernelHost';
+import type { Vector3 } from '../math/linear';
+import { KERNEL_VALUE_TYPES, type IsPlainData } from './KernelHost';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 
 // ADR-037 Phase 1: the lint reads the boundary from a JSON file and the
@@ -10,10 +10,14 @@ import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 describe('KernelHost — the boundary the lint enforces', () => {
     const boundary = JSON.parse(
         readFileSync(resolve(__dirname, '../../../eslint-rules/kernel-boundary.json'), 'utf8'),
-    ) as { threeValueTypes: string[]; forbiddenAppDirs: string[] };
+    ) as { valueTypes: string[]; forbiddenPackages: string[]; forbiddenAppDirs: string[] };
 
-    it('allows the same three value types as the lint', () => {
-        expect([...boundary.threeValueTypes].sort()).toEqual([...KERNEL_THREE_VALUE_TYPES].sort());
+    it('names the same value types as the lint', () => {
+        expect([...boundary.valueTypes].sort()).toEqual([...KERNEL_VALUE_TYPES].sort());
+    });
+
+    it('forbids three: the value types are the kernel\'s own (ADR-132 §4)', () => {
+        expect(boundary.forbiddenPackages).toContain('three');
     });
 
     it('forbids the scene graph, the place the kernel last crossed the boundary', () => {

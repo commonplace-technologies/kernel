@@ -18,7 +18,7 @@
  * inside it, however near the rim).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import { bounds2D, pointInBoundedLoop2D, type Box2D, type Point2D } from './PointInLoop2D';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';

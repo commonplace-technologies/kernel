@@ -14,7 +14,7 @@
  * imprint judges everything else in, widened by the faces' own edge
  * tolerances, where the solve reads their overlap.
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { distanceToRailSurface } from './RailSurfaceDistance';

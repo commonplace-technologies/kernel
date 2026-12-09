@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-crossing-sketch-draw-left-a-face-loop-discontinuous.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { addCuboidShell } from '../CuboidBuilder';

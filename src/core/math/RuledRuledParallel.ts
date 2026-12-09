@@ -4,7 +4,7 @@
  * the cases `traceRuledIntersection` hands off before tracing.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { type RailPairValue, projectToRailPair, railDerivative, railPairNormal, railPairPoint } from './RailPairSurface';
 import { railPoint, railPairScale } from './RailPairScale';
 import { railIsPoint } from './RailPairEval';

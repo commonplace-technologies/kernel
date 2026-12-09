@@ -28,7 +28,7 @@
  * @internal
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { meshGLToHalfEdge, OpenBoundaryRejection, orientSoupPositive } from '../../half-edge/MeshGLConverter';
 import { HalfEdgeMesh, type Face, type Vertex } from '../../half-edge/HalfEdgeMesh';
 import { storeFoldSteps } from './storeFoldSteps';

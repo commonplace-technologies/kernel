@@ -17,7 +17,7 @@
  * §8 v1).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { RationalBezierCubic, RationalBezierGeneralEdgeCurve } from '../half-edge/EdgeCurve';
 import type { NurbsCurveCubic } from './NurbsMath';
 import { nurbsDirectrixPieces } from './TangentDevelopableMath';

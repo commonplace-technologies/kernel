@@ -44,7 +44,7 @@
  * entities are replaced by the result's.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from './HalfEdgeMesh';
 import { imprint, type ImprintCurve } from './Imprint';

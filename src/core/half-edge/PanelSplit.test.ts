@@ -5,7 +5,7 @@
  * the validator.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { LINE_CURVE, type ArcCurve, type EdgeCurve } from './EdgeCurve';
 import { faceOnWireLoop } from './WireLoopFace';

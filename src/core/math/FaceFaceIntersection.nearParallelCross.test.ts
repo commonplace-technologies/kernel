@@ -6,7 +6,7 @@
  * curve: Imprint then said "The two faces do not cross".
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { LINE_CURVE } from '../half-edge/EdgeCurve';

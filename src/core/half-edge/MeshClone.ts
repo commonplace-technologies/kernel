@@ -27,7 +27,7 @@
  *
  * The file format is not read or written here, so it cannot change.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE } from './EdgeCurve';
 import { loadRadialRing } from './RadialRingCore';

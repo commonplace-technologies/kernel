@@ -5,7 +5,7 @@
  * given, so a point off the arc left the sub-arcs' ends off their vertex.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';

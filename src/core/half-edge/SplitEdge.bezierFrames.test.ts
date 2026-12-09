@@ -15,7 +15,7 @@
  * and at building scale tilted off-origin.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import type { ArcCurve, BezierCurve, EdgeCurve, SurfaceTrim, UVArc, UVLine } from './EdgeCurve';
 import { bindSurfaceTrimHost } from './EdgeCurve';

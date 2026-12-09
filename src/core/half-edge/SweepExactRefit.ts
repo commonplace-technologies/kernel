@@ -22,7 +22,7 @@
  * carry; a failure while re-deriving puts back what it changed.
  * @internal
  */
-import { Vector3, type Matrix4 } from 'three';
+import { Vector3, type Matrix4 } from '../math/linear';
 import { LINE_CURVE, type EdgeCurve } from './EdgeCurve';
 import { makeQuadRuledSurface, type FaceSurface } from './FaceSurface';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';

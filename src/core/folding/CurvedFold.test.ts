@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { developTorsal } from '../math/TorsalDevelopment';
 import { railPoint, type RailCurveValue } from '../math/RailPairEval';
 import { circularRailPair } from '../math/RailPairCircular';

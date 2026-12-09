@@ -38,7 +38,7 @@
  * Pure math: no mesh, no topology.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve, EllipseCurve } from '../half-edge/EdgeCurve';
 import { ellipseDerivative, ellipseMajorRadius, intersectPlaneEllipse, pointOnEllipse } from './EllipseMath';
 import { type RailCurveValue, type RailPairValue, railPairPartials, railPairPoint } from './RailPairSurface';

@@ -9,7 +9,7 @@
  * pulled into the tower's hole adds the prism it sweeps, `area × d`.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { computeMassProperties } from './MassProperties';

@@ -14,8 +14,8 @@ that a member imports only members and the packages the list names.
 
 | Package | Entry | Members | Runs with |
 |---|---|---|---|
-| `@commonplace-technologies/kernel` | `src/kernel/index.ts` | six whole directories under `src/core` and about 140 named files | `three` (peer), `earcut`, `zod`; no WebAssembly or native code (the host's live composer, on `manifold-3d`, stays outside the package) |
-| `@commonplace-technologies/kernel-step` | `src/kernel-step/index.ts` | `src/core/io/step` and the STEP half of `src/core/io/generated-import` | the kernel package and `three` (peers), `earcut` |
+| `@commonplace-technologies/kernel` | `src/kernel/index.ts` | six whole directories under `src/core` and about 140 named files | `earcut`, `zod`; its vectors and matrices are its own (`src/core/math/linear`, ported from three.js); `three` only as an optional peer for the `./three` adapter entry; no WebAssembly or native code (the host's live composer, on `manifold-3d`, stays outside the package) |
+| `@commonplace-technologies/kernel-step` | `src/kernel-step/index.ts` | `src/core/io/step` and the STEP half of `src/core/io/generated-import` | the kernel package (peer), `earcut` |
 
 `node eslint-rules/kernel-package.mjs --report` prints the current member
 counts and any import that leaves the package. The STEP package never bundles

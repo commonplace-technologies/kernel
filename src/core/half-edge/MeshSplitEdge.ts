@@ -7,7 +7,7 @@
  */
 import { editLane, type EditLaneOps } from './EditLane';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import { LINE_CURVE, isArc } from './EdgeCurve';
 import { ellipseParameterOfPoint, pointOnEllipse, splitEllipseAtParameter } from '../math/EllipseMath';

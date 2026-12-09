@@ -16,7 +16,7 @@
  * keeps both walls curved (Phase 3), whose walls have implicit equations.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { tessellateHalfEdge } from './EdgeTessellation';

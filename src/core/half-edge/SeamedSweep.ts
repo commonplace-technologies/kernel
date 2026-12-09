@@ -17,7 +17,7 @@
  * does not close round a volume.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';

@@ -46,7 +46,7 @@
 import { setEdgeCurve, faceMeetsAnotherUse } from './RadialRingCore';
 import { ringNext, writeRingFromThreading } from './VertexRing';
 import { straightenPillarSpikes } from './PillarSpike';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { newEntityId } from './EntityId';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import {

@@ -20,7 +20,7 @@
  *
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { hasRails } from './FaceSurface';

@@ -105,7 +105,7 @@
  * faces appears in an overlap once from each face.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { TOLERANCES } from './KernelTolerances';
 import { memo } from './paramMemo';

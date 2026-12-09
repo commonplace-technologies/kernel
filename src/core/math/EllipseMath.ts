@@ -18,7 +18,7 @@
  * coordinates in the source circle's frame; the curve is `x² + y² = 1`.
  * @internal
  */
-import { Matrix3, type Matrix4, Vector3 } from 'three';
+import { Matrix3, type Matrix4, Vector3 } from './linear';
 
 import type { ArcCurve, EllipseCurve } from '../half-edge/EdgeCurve';
 import { normalizeArcBasis } from '../half-edge/EdgeCurve';

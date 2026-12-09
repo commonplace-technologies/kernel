@@ -6,7 +6,7 @@
  * pair, and at an apex.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve, BezierCurve } from '../half-edge/EdgeCurve';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import {

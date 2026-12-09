@@ -19,8 +19,8 @@
  * @internal
  */
 import { railHostOf as railViewOf } from '../half-edge/RailHostView';
-import type { Ray } from 'three';
-import { Vector3 } from 'three';
+import type { Ray } from '../math/linear';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { isGeodesicCircleTrim, type IntrinsicCircleTrim } from '../half-edge/EdgeCurve';
 import { hasRails } from '../half-edge/FaceSurface';

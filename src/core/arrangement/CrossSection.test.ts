@@ -3,7 +3,7 @@
  * off its plane reach over it from both sides.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import type { Cell } from './Arrangement2D';
 import { cellCutsThroughSolid } from './CrossSection';

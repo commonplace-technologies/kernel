@@ -18,7 +18,7 @@
  * All inputs are in world-space; the kernel is Z-up, unitless.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';

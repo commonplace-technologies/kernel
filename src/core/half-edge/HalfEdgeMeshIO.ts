@@ -22,7 +22,7 @@ import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { reserveEntityIds } from './EntityId';
 import { editLane } from './EditLane';
 import { patchFillsFromJSON, patchFillsToJSON } from './PatchFillRecord';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { SpatialItem } from '../spatial/SpatialIndex';
 import { edgeCurveToJSON, edgeCurveFromJSON, LINE_CURVE, bindSurfaceTrimHost, type BezierCurve, type RationalBezierCubic } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';

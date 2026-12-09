@@ -22,7 +22,7 @@
  * extreme is the piece's strain (ADR-098 D1).
  * @internal
  */
-import { Vector2, type Vector3 } from 'three';
+import { Vector2, type Vector3 } from '../math/linear';
 import { RESIDUAL_REL, scaleFor } from '../math/ScaleRelativeTolerance';
 
 /**

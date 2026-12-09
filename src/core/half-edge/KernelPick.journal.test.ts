@@ -9,7 +9,7 @@
  * one (`KernelPick`'s oracle), so a stale sphere throws.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { kernelPick, type KernelPick } from './KernelPick';
 import { addCuboidShell } from './CuboidBuilder';

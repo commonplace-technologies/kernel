@@ -42,7 +42,7 @@
  * empty list.
  * @internal
  */
-import { Vector3, type Ray } from 'three';
+import { Vector3, type Ray } from '../math/linear';
 import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
 import { newellNormal } from './ShortCurvedLoop';

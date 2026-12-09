@@ -29,7 +29,7 @@
  *   untouched.
  * @internal
  */
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Matrix3, Matrix4, Vector3 } from '../math/linear';
 import type { ArcRule } from '../commands/CurveReconciler';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { MergeController } from '../controller/MergeController';

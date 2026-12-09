@@ -14,7 +14,7 @@
  * bump wall's area is unchanged by the split (its BSP triangles, summed).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { computeEulerPoincareCounts, validateMesh } from './MeshValidator';
 import { developedArcImplOrNull, loadDevelopedArcEvaluator } from './DevelopedArcCore';

@@ -13,7 +13,7 @@
  */
 import { collectVertexRing, isDetachedWire } from '../half-edge/VertexRing';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { cellContains, interiorPoint, type ArrangementStructure, type CellDiff, type DartRec, type FragmentRec } from './Arrangement2D';
 import { type Pt } from './predicates';

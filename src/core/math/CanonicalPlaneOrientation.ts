@@ -45,7 +45,7 @@
  *
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import { LINEAR_REL } from './ScaleRelativeTolerance';
 
 /**

@@ -9,7 +9,7 @@
  */
 import { NonManifoldRejection } from '../../../half-edge/NonManifoldSanitizer';
 import * as fc from 'fast-check';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../../../half-edge/HalfEdgeMesh';
 import { isCurvedFaceForFanSort } from '../../../half-edge/CurvedFanSort';
 import { angleToParameter, pointOnArc, pointToArcAngle } from '../../../math/ArcMath';

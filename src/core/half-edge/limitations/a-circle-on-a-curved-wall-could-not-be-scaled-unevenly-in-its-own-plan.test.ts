@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-circle-on-a-curved-wall-could-not-be-scaled-unevenly-in-its-own-plan.md
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh, computeSignedVolume } from '../MeshValidator';
 import { hasRails } from '../FaceSurface';

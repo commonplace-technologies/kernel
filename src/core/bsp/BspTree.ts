@@ -49,7 +49,7 @@
 
 import type { RailPairValue } from '../math/RailPairSurface';
 import type { GridSurfaceValue } from '../math/GridSurface';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { planeSide } from '../math/ExactPredicates';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { booleanChord, booleanZeroCross } from './BooleanScale';

@@ -5,7 +5,7 @@
  * surface many more times for no nearer foot.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { patchSurface, type SurfaceEval } from './CurveSurfaceSolve';
 import { refineProjection } from './SurfaceProjectionRefine';
 import { FLOAT64_EPSILON } from './tolerances/basis';

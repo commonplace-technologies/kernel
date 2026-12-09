@@ -8,7 +8,7 @@
  * Framework-free: no tool, no store.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { isUnitLengthNormal } from '../half-edge/FaceDetection';

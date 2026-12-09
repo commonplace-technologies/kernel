@@ -9,7 +9,7 @@
  * at the default tolerance afterwards found the loop crossing itself.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { buildBrepShell, isBrepShellRefusal, type BrepShellSpec } from './BrepShellBuilder';
 import { validateMesh } from './MeshValidator';

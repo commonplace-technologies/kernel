@@ -23,7 +23,7 @@
  * reported in `chords` (`patch-seam`). Lazy (the BSP chunk).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { newEntityId } from '../half-edge/EntityId';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import type { EdgeCurve, PatchIntersectionSurface, RationalBezierCubic, RationalBezierGeneralEdgeCurve } from '../half-edge/EdgeCurve';

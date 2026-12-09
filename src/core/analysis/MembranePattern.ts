@@ -28,7 +28,7 @@
  *
  * Pure: nothing here edits the model, and every symbol is internal.
  */
-import { Vector2, type Vector3 } from 'three';
+import { Vector2, type Vector3 } from '../math/linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import type { MaterialSpec, SeamType } from './Material';
 import { pieceMaterialStrain, relaxedBand, type PieceMaterialStrain } from './MaterialStrain';

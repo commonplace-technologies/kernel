@@ -17,7 +17,7 @@
  * Offset tool reaches it through the host's rail-sweep loader.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';

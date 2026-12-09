@@ -50,7 +50,7 @@
  * whose radius changes about its fixed center.
  */
 import { setEdgeCurve } from './RadialRingCore';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { isArc, type ArcCurve, type EllipseCurve } from './EdgeCurve';
 import { ellipseOnCone, ellipseOnCylinder, ellipticWallOf } from './PlaneResolveEllipse';

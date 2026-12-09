@@ -33,7 +33,7 @@
  *
  * Pure: nothing here edits the model, and every symbol is internal.
  */
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { strainLimitAt, type MaterialSpec, type StrainLimit } from './Material';
 import { patchSurfaceMap, stripSurfaceMap, type GoreSplit, type StretchFlat, type StripSplit } from './StripSplit';

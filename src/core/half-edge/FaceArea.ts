@@ -68,7 +68,7 @@
  */
 import { patchRailHost } from './RailHostView';
 import { isFlatFace } from './FlatFace';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessellation';

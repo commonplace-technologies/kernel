@@ -41,7 +41,7 @@ import {
     collectVertexFans, loadRadialRing, meshStoresRadialRing, radialEdgeOpsOrNull, radialRingImplOrNull,
 } from './RadialRingCore';
 import { classifyRuling, RULE7C_PARAMS, rulingLengthTolerance } from '../analysis/RulingClassifier';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { getCollinearOverlap, getSegmentIntersection } from '../math/MathUtils';
 import { selfCrossingOuterLoops } from './SelfCrossingLoop';
 import { checkEllipseEdges, curveEndTolerance } from './CurveEndChecks';

@@ -20,7 +20,7 @@
  * @internal
  */
 import { z } from 'zod';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { invertMatrix4 } from '../math/PinnedThreeMath';
 import type { BezierCurve, ArcCurve, EdgeCurve } from '../half-edge/EdgeCurve';
 import { LINE_CURVE, edgeCurveFromJSON, edgeCurveToJSON } from '../half-edge/EdgeCurve';

@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/move-rotate-and-scale-moved-vertices-and-left-their-curves-behind.md
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
 import { validateMesh, computeSignedVolume } from '../MeshValidator';
 import { closeBottomFromNullFaceLoop } from '../CuboidBuilder';

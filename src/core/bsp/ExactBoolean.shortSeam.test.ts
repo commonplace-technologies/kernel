@@ -24,7 +24,7 @@
  *    neighboring face's curve's end; it is cut back to that end.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';

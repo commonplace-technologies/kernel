@@ -4,7 +4,7 @@
  * the points of a loop as drawn, the distance from a point to the outline,
  * and the face's size.
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateHalfEdge } from './EdgeTessellation';
 

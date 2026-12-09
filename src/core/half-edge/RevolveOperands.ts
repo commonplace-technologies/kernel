@@ -6,7 +6,7 @@
  * a host tool, which re-exports them.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { edgeOf } from './RadialRingCore';
 import { isProfileCurve, type ProfileCurve } from './RevolvePatch';

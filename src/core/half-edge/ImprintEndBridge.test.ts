@@ -8,7 +8,7 @@
  * `imprint:unpartnered` after an earlier change: a 1.8e-7 bridge to a cutter's corner).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';

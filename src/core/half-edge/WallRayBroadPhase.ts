@@ -18,7 +18,7 @@
  * the check's answer is the brute-force answer (`WallRayBroadPhase.test.ts`).
  * A face this module cannot bound has no boxes and is always picked.
  */
-import type { Ray, Vector3 } from 'three';
+import type { Ray, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { FaceSurface } from './FaceSurface';
 import { growBox, growBoxByEdge, growBoxByRailHull, MAX_BOUNDARY_WALK_STEPS, paddedCurveBox } from './FaceBounds';

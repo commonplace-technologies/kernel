@@ -20,7 +20,7 @@
  * tests then.
  * @module
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import { refineProjection } from './SurfaceProjectionRefine';
 

@@ -54,7 +54,7 @@
 import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
 import { DegenerateArcBasis } from './DegeneracyErrors';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { LINE_CURVE, normalizeArcBasis, type ArcCurve, type EllipseCurve } from './EdgeCurve';
 import { hasRails, makeQuadRuledSurface } from './FaceSurface';

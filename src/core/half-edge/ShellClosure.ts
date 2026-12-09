@@ -26,7 +26,7 @@
  *   which is which is not the draw's to decide), nor one that touches
  *   other faces at a vertex, nor one with a zero-volume (flat) interior.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';

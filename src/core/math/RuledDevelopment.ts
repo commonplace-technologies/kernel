@@ -55,7 +55,7 @@
  * @see plan 026 slice 4c-1
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { TOLERANCES } from './KernelTolerances';
 import { relativeCoincidenceTolerance, scaleFor } from './ScaleRelativeTolerance';

@@ -4,7 +4,7 @@
  * nodes with, and {@link projectFromSeed} for a run of points along a curve.
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import { surfacePartialsInto, surfacePointInto } from './SurfaceEvalInto';
 import { FLOAT64_EPSILON } from './tolerances/basis';

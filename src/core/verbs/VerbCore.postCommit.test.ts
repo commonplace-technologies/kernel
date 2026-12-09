@@ -6,7 +6,7 @@
  * says so in a notice.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 const loader = vi.hoisted(() => ({
     impl: null as unknown,

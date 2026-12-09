@@ -38,6 +38,7 @@ export { evenGrid, gridCrossings, snapToGridLines, triangulateGridRegion } from 
 export { gridPoint, projectToGrid, tangentDevelopableRails, toUnit } from '../core/math/GridSurface';
 export type { GridSurfaceValue } from '../core/math/GridSurface';
 export { TOLERANCES } from '../core/math/KernelTolerances';
+export { Box3, Matrix3, Matrix4, Vector3 } from '../core/math/linear/index';
 export { basisInto, findSpan, insertKnot } from '../core/math/nurbs/NurbsCore';
 export { decomposeNurbsToRationalBeziers } from '../core/math/NurbsMath';
 export type { NurbsCurveCubic } from '../core/math/NurbsMath';

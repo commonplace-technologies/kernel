@@ -8,7 +8,7 @@
  * on a 2 mm model.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { segmentCrossing, type CurveRef } from './CurveIntersection';
 import { LINE_CURVE } from '../half-edge/EdgeCurve';
 

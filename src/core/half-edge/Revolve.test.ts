@@ -30,7 +30,7 @@
  *  - Partial-sweep regression guard (caps still present, unchanged).
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from './MeshValidator';
 import { revolveProfileFaceted, revolveOpenProfile } from './Revolve';

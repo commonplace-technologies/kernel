@@ -24,7 +24,7 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import * as fc from 'fast-check';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { addPolygonPrismShell } from '../../half-edge/CuboidBuilder';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../../half-edge/MeshValidator';

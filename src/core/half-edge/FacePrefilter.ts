@@ -5,7 +5,7 @@
  * near the point. Moved out of `PointLocation.ts`; the soundness argument is
  * on {@link faceMayContainPoint}.
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { isConic } from './EdgeCurve';
 import { conicFrameOf } from '../math/EllipseMath';
 import { growBox, growBoxByEdge } from './FaceBounds';

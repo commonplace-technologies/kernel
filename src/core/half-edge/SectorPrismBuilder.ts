@@ -21,7 +21,7 @@
  * Both are raised by `extrudeFace`, the bottom claimed by
  * `closeBottomFromNullFaceLoop`, as `addPolygonPrismShell` does.
  */
-import { Vector3, type Matrix4 } from 'three';
+import { Vector3, type Matrix4 } from '../math/linear';
 import type { HalfEdgeMesh, Face } from './HalfEdgeMesh';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { normalizeArcBasis, type ArcCurve } from './EdgeCurve';

@@ -4,7 +4,7 @@
  * while the face stands as it is.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Box3 } from '../math/CurveSurfaceSolve';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { flatFaceNormal } from './FaceRegion';

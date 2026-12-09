@@ -6,7 +6,7 @@
  * they sample exactly as they did there. See {@link ./FaceSamplers.ts}.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { crossingAtU, signedArea, type UvPoint, type UvTriangle } from '../math/RuledStripTrim';
 import { snapPointToCells, snapPointToGrid, splitAtCellLines, triangulateTrimmedStrip } from '../math/RuledStripColumnTrim';

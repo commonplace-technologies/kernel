@@ -7,7 +7,7 @@
  * cut into arcs (ABC 00060961: a gear's disc cut by a box, its bore in
  * seven arcs).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { pointOnArc } from '../math/ArcMath';
 import { pointOnEllipse } from '../math/EllipseMath';

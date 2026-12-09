@@ -28,7 +28,7 @@
  * and checked by the ruling's ends.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { RailCurveValue, RailPairValue } from './RailPairSurface';
 import type { TangentDevelopableFaceSurface } from '../half-edge/FaceSurface';
 import { bernsteinProduct, bernsteinRoots, evalBernstein, type LineRailPairResult } from './CurveSurfaceSolve';

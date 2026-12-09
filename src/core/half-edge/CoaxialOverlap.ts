@@ -21,7 +21,7 @@
  *
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Face, HalfEdge } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { clipToFacesOf, type ImprintCurve } from './Imprint';

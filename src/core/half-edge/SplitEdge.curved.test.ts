@@ -11,7 +11,7 @@
  * split yet.
  */
 import { beforeAll, describe, it, expect } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve, SurfaceTrim } from './EdgeCurve';
 import { tessellateSurfaceTrim } from './EdgeTessellation';

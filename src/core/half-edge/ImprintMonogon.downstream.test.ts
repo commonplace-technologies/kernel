@@ -14,7 +14,7 @@
  * push through → through-hole; the tool's gesture: a host test).
  */
 import { beforeAll, describe, it, expect } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import earcut from 'earcut';
 
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';

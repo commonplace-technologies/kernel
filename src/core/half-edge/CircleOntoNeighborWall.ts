@@ -27,7 +27,7 @@
  * second, are the same points.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, type ArcCurve, type DevelopedArc, type DevelopedArcTrim } from './EdgeCurve';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';

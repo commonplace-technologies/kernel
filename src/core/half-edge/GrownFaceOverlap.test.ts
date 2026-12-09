@@ -7,7 +7,7 @@
  * half-cylinder.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addCuboidShell, addCurvedPolygonPrismShell } from './CuboidBuilder';
 import type { EdgeCurveJSON } from './EdgeCurve';
 import { HalfEdgeMesh } from './HalfEdgeMesh';

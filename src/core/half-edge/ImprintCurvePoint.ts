@@ -4,7 +4,7 @@
  * imprint's tube tests (`ImprintTubes.ts`).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { isIntrinsicCircleTrim, surfaceTrimHostCache } from './EdgeCurve';
 import { developedArcImplOrNull } from './DevelopedArcCore';

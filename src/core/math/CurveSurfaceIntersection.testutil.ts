@@ -9,7 +9,7 @@
  * @internal
  */
 import { newEntityId } from '../half-edge/EntityId';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from './linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve, BezierCurve, EdgeCurve } from '../half-edge/EdgeCurve';
 import { LINE_CURVE } from '../half-edge/EdgeCurve';

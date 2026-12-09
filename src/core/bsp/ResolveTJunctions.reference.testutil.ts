@@ -4,7 +4,7 @@
  * zip (`ResolveTJunctions.ts`) is held to, choice for choice
  * (`ResolveTJunctions.foldOrder.test.ts`).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { BspPolygon } from './BspTree';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { createVertexWeld, type VertexWeld } from './VertexWeld';

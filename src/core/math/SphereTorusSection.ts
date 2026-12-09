@@ -6,7 +6,7 @@
  * The shapes and their inversion are `SphereTorusForm.ts`.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import { TOLERANCES } from './KernelTolerances';
 import { splitStretch, toFrame, type FaceModel, type PlaneModel } from './CurveSurfaceIntersection';
 import { piecePoint, regionContains, type P2, type Region } from './FaceTrimRegion';

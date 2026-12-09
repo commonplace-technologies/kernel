@@ -2,7 +2,7 @@
 import '../kernel';
 import { describe, it, expect } from 'vitest';
 import earcut from 'earcut';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { earcutPlanarRing, halfEdgeToMeshGL, meshGLToHalfEdge } from './MeshGLConverter';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 

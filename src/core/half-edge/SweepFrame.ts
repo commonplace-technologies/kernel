@@ -6,7 +6,7 @@
  * without importing `Sweep.ts` back (plan 132 W1: no runtime import cycles
  * in the kernel package).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { isUnitLengthNormal } from './FaceDetection';

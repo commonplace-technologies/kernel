@@ -5,7 +5,7 @@
  * expressed in its fitted frame) and by De-contextualize (the dissolved
  * Context's mesh is brought back into its parent's frame).
  */
-import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix3, Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { decomposeMatrix4 } from '../math/PinnedThreeMath';
 
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

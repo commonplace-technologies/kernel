@@ -5,7 +5,7 @@
  * tools and Offset's rungs.
  * @internal
  */
-import { Matrix3, Vector3, type Matrix4 } from 'three';
+import { Matrix3, Vector3, type Matrix4 } from './linear';
 import { matrix4Determinant } from './PinnedThreeMath';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { TOLERANCES } from './KernelTolerances';

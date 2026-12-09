@@ -34,7 +34,7 @@ import { storeSelfLoopSense } from './SelfLoopSense';
 import { newFace, newHalfEdge } from './KernelJournal';
 import { writeRingFromThreading } from './VertexRing';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, HalfEdge, Face, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve, ArcCurve, EllipseCurve } from './EdgeCurve';
 import { pointOnEllipse } from '../math/EllipseMath';

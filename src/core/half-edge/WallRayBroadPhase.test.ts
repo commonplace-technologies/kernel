@@ -7,7 +7,7 @@
  * the nearest hit of every face picked.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Box3, Ray, Vector3 } from 'three';
+import { Box3, Ray, Vector3 } from '../math/linear';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { raycastFace } from './RuledSurface';

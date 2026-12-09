@@ -31,7 +31,7 @@
  * with a face drawn in a hole is refused.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { AxisEnds } from './RevolveOperands';
 import { revolve } from './RevolveCompose';

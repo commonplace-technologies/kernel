@@ -5,7 +5,7 @@
  * each face it cut, to find no feature on it.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { cutBandFeatures } from './BandFeatureCut';

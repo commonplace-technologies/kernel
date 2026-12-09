@@ -26,7 +26,7 @@
  * @see ../bsp/TessellationGateway.ts
  */
 
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 
 /**

@@ -4,7 +4,7 @@
  * projects every sample of it onto that surface.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 
 /** Samples of the curve read against the box. */
 const REACH_SAMPLES = 64;

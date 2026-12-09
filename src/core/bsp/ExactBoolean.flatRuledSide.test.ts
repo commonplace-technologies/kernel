@@ -17,7 +17,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { meshFromJSON } from '../half-edge/HalfEdgeMeshIO';
 import { faceModel, intersectCurveFace } from '../math/CurveSurfaceIntersection';

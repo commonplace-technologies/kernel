@@ -32,14 +32,9 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
   ignores: ['**/*.test.ts', '**/*.testutil.ts', '**/*.bench.ts', '**/tests/**'],
   rules: {
     'no-restricted-imports': ['error', {
-      paths: [{
-        name: 'three',
-        allowImportNames: kernelBoundary.threeValueTypes,
-        message: 'The kernel imports only three\'s math value types (eslint-rules/kernel-boundary.json).',
-      }],
       patterns: [{
         group: kernelBoundary.forbiddenPackages,
-        message: 'The kernel does not depend on UI frameworks, a store or three\'s add-ons.',
+        message: 'The kernel does not depend on three.js, UI frameworks or a store: its value types are its own (src/core/math/linear).',
       }, {
         group: kernelBoundary.forbiddenAppDirs.map((d) => `**/${d}/**`),
         message: 'The kernel does not import a host app. Invert the dependency with a registry.',

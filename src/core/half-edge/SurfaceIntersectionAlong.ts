@@ -6,7 +6,7 @@
  * the imprint module (an import cycle through `TrimmedRail.ts`).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import {
     type RuledIntersectionBranch,

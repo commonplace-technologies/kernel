@@ -1,5 +1,5 @@
 {
-  "$comment": "The kernel package (ADR-132, kernel-first release; plan 132): the source files the published kernel is made of, in place, and the npm packages it may depend on. Closed world: a member that imports a non-member source file, or a package not listed, is a leak, and src/core/kernelPackage.guard.test.ts fails on any. From three, members import only the math value types (eslint-rules/kernel-boundary.json threeValueTypes). To add a member, add it here; the guard then requires its own imports to be members too. `excludedFiles` are files under memberDirs that stay with the host (none today). The package ships no WebAssembly or native code: a host that composes live voids and unions offers its composer through src/core/half-edge/LiveComposer.ts (registerLiveComposerLoader), from its own files outside the kernel's folders. The host's `process` is read only in src/core/hostEnvironment.ts, and no member touches `localStorage`: a host registers its settings there (setKernelHostSettings).",
+  "$comment": "The kernel package (ADR-132, kernel-first release; plan 132): the source files the published kernel is made of, in place, and the npm packages it may depend on. Closed world: a member that imports a non-member source file, or a package not listed, is a leak, and src/core/kernelPackage.guard.test.ts fails on any. Members import nothing from three: the value types are the kernel's own (src/core/math/linear, ADR-132 §4). Only `threeAdapter` files import three, for the optional `./three` entry; three is an optional peer dependency. To add a member, add it here; the guard then requires its own imports to be members too. `excludedFiles` are files under memberDirs that stay with the host (none today). The package ships no WebAssembly or native code: a host that composes live voids and unions offers its composer through src/core/half-edge/LiveComposer.ts (registerLiveComposerLoader), from its own files outside the kernel's folders. The host's `process` is read only in src/core/hostEnvironment.ts, and no member touches `localStorage`: a host registers its settings there (setKernelHostSettings).",
   "memberDirs": [
     "src/core/half-edge",
     "src/core/math",
@@ -15,6 +15,8 @@
     "src/kernel/experimental.ts",
     "src/kernel/index.ts",
     "src/kernel/step-support.ts",
+    "src/kernel/three.ts",
+    "src/kernel/threeAdapter.ts",
     "src/core/kernelApi.ts",
     "src/core/kernelCanRun.ts",
     "src/core/kernelCurvedFold.ts",
@@ -178,7 +180,7 @@
     "zod"
   ],
   "stepPackage": {
-    "$comment": "The STEP package (plan 132 step 6): the STEP reader and writers, released beside the kernel. Its members import each other, kernel package members, and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it. From three it takes the math value types and `threeNames` (the writer reads a CSS colour with three's Color).",
+    "$comment": "The STEP package (plan 132 step 6): the STEP reader and writers, released beside the kernel. Its members import each other, kernel package members, and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it. It imports nothing from three (the writer reads CSS colors with src/core/io/step/cssColor.ts).",
     "memberDirs": [
       "src/core/io/step"
     ],
@@ -222,12 +224,14 @@
       "src/kernel-step/index.ts"
     ],
     "packages": [
-      "three",
       "earcut"
-    ],
-    "threeNames": [
-      "Color",
-      "SRGBColorSpace"
+    ]
+  },
+  "threeAdapter": {
+    "$comment": "The optional three.js adapter, the package's `./three` entry (ADR-132 §4): the only member files that import three. three is an optional peer dependency of the kernel package, needed only by a consumer that imports this entry.",
+    "memberFiles": [
+      "src/kernel/three.ts",
+      "src/kernel/threeAdapter.ts"
     ]
   }
 }

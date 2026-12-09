@@ -13,7 +13,7 @@
  * chords (the caller reports it). Lazy (the BSP chunk).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { PatchIntersectionCurve, PatchIntersectionSurface } from '../half-edge/EdgeCurve';
 import { PATCH_INTERSECTION_IMPL, patchIntersectionSurfaceEval } from '../half-edge/PatchIntersectionEdge';
 import { projectToSurface } from '../math/CurveSurfaceSolve';

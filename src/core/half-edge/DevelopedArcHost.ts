@@ -54,7 +54,7 @@
  * @see src/core/math/RuledDevelopment.ts (slice 4c-1)
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import type { ArcCurve, DevelopedArc, DevelopedArcTrim, IntrinsicCircleTrim, SurfaceTrim } from './EdgeCurve';
 import { SurfaceTrimUnresolved, isGeodesicCircleTrim, isIntrinsicCircleTrim } from './EdgeCurve';

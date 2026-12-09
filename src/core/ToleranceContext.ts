@@ -37,7 +37,7 @@
  * @module
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './math/linear';
 import type { Vec3Like } from './math/Vec3Like';
 import { TOLERANCES, TOLERANCE_DIMENSIONS } from './math/KernelTolerances';
 import {

@@ -15,7 +15,7 @@
  * sector less the triangle `C D P`: `R²θ/2 − Px·Py/2`.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import { LINE_CURVE } from './EdgeCurve';

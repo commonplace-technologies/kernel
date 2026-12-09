@@ -27,6 +27,8 @@
     "src/kernel/experimental.ts",
     "src/kernel/index.ts",
     "src/kernel/step-support.ts",
+    "src/kernel/three.ts",
+    "src/kernel/threeAdapter.ts",
     "src/core/kernelApi.ts",
     "src/core/kernelCanRun.ts",
     "src/core/kernelCurvedFold.ts",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { buildBrepShell, isBrepShellRefusal } from './BrepShellBuilder';
 import { seamedFace, seamedSweep } from './SeamedSweep';

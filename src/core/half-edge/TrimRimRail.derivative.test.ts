@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { homogeneousBezierDerivative } from './TrimRimRail';
 
 /** The array-per-level form `homogeneousBezierDerivative` had before it read a scratch array. */

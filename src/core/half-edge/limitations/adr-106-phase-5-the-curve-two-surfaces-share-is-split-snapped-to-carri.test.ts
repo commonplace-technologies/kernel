@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/adr-106-phase-5-the-curve-two-surfaces-share-is-split-snapped-to-carri.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { computeEulerPoincareCounts, computeSignedVolume, validateMesh } from '../MeshValidator';
 import { faceOfWire } from '../FaceRegion.testutil';

@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { TOLERANCES } from './KernelTolerances';
 
 /** Squared zero-length floor for the direction guards below. */

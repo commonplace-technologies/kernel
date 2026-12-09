@@ -29,7 +29,7 @@
  * crossing; each pass is placed again at the crossing before the split.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { buildMonogonSolid } from '../half-edge/DevelopedArcTrim.testutil';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';

@@ -14,7 +14,7 @@
  * of the first face (`FaceFaceIntersection.solveRails`).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import type { RailPairValue } from './RailPairEval';
 import { railPoint } from './RailPairScale';
