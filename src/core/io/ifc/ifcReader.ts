@@ -249,7 +249,8 @@ export function readIfcFile(file: StepFile): IfcRead {
     const candidates = file.types().filter((t) => t.startsWith('IFC') && !t.startsWith('IFCREL'));
     for (const type of candidates) {
         const all = file.ofType(type);
-        if (!all.length || !isProduct(all[0])) continue;
+        // Any occurrence, not the first: a part with no placement of its own (aggregated by a type) can come first.
+        if (!all.some(isProduct)) continue;
         if (SKIPPED.has(type)) { stats.skipped[ifcClassName(type)] = all.length; continue; }
         for (const el of all) {
             if (elements.length >= MAX_ELEMENTS) throw new IfcUnsupported(type, `more than ${MAX_ELEMENTS} elements`);

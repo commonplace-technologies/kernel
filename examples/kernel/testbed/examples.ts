@@ -590,7 +590,7 @@ show(loaded.mesh, 'loaded sheet');
     {
         id: 'step',
         group: 'Interop',
-        title: 'Write STEP and read it back',
+        title: 'Write STEP and read it back, or read your own',
         source: `const { HalfEdgeMesh, draw, meshVerbContext, subtract } = kernel;
 const { readStep, writeStep } = step;
 
@@ -612,10 +612,17 @@ const written = writeStep([{ mesh: part }], { name: 'notched block', timestamp: 
 print('wrote', written.text.length, 'bytes of STEP:', written.summary.faces);
 download('notched-block.step', written.text);
 
-const read = await readStep(new TextEncoder().encode(written.text));
+// Press Open file above to read a .step or .stp of your own instead.
+const read = await readStep(file ? file.bytes : new TextEncoder().encode(written.text));
 if (read.ok === false) throw new Error(read.code + ': ' + read.message);
-print('read back', read.bodies.length, 'body');
-show(read.bodies[0].mesh, 'read back');
+print(file ? file.name : 'read back', '-', read.bodies.length, read.bodies.length === 1 ? 'body' : 'bodies', 'in', read.unit);
+// Each body where the file places it; a body placed more than once shows once per placement.
+const byId = new Map(read.bodies.map((b) => [b.id, b]));
+const placed = read.placements.length ? read.placements : read.bodies.map((b) => ({ bodyId: b.id, matrix: undefined }));
+for (const p of placed) {
+    const body = byId.get(p.bodyId);
+    if (body) show(body.mesh, body.name || body.id, p.matrix);
+}
 `,
     },
     {

@@ -210,4 +210,23 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
         expect(read.elements).toEqual([]);
         expect(read.stats.refused).toEqual({ 'IfcSweptDiskSolid: this body kind is not read yet': 1 });
     });
+
+    it('reads a triangulated face set written before IFC4 Addendum 1, whose fifth attribute is NormalIndex', async () => {
+        // A unit tetrahedron in meters; the fifth attribute holds index triples, not PnIndex.
+        const read = await readOk(ifc(`${element('IFCBUILDINGELEMENTPROXY', ref(110), ',$')}
+#110=IFCTRIANGULATEDFACESET(#111,$,.T.,((1,3,2),(1,2,4),(2,3,4),(3,1,4)),((1,1,1),(1,1,1),(1,1,1),(1,1,1)));
+#111=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(1000.,0.,0.),(0.,1000.,0.),(0.,0.,1000.)));`));
+        expect(read.stats.refused).toEqual({});
+        expect(volumeOf(read.elements[0])).toBeCloseTo(1 / 6, 9);
+    });
+
+    it('finds an element whose class comes first in the file as a part with no placement of its own', async () => {
+        // Entity 90 is a member with no placement or shape (a part a type aggregates); entity 100 is placed.
+        const read = await readOk(ifc(`#90=IFCMEMBER('0a_4mEHnHCmQlwrbwchCWn',$,'Part',$,$,$,$,$,.PLATE.);
+${element('IFCMEMBER', ref(113), ',.PLATE.')}
+#110=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,100.,200.);
+#113=IFCEXTRUDEDAREASOLID(#110,$,#40,1000.);`));
+        expect(read.elements.map((e) => e.ifcClass)).toEqual(['IfcMember']);
+        expect(volumeOf(read.elements[0])).toBeCloseTo(0.02, 9);
+    });
 });

@@ -259,7 +259,10 @@ export class IfcFacets {
     /** `IfcTriangulatedFaceSet` (IFC4: Coordinates, Normals, Closed, CoordIndex, PnIndex; IFC4X3 swaps the second and third). */
     triangulated(e: StepEntity, m: Mat4): ImportFace[] {
         const pts = this.pointList(e.args[0], m);
-        const pn = listOf(e.args[4]).map((x) => num(x)!);
+        // Files written to the IFC4 release before Addendum 1 have NormalIndex
+        // here, a list of index triples, not PnIndex: it does not remap points.
+        const fifth = listOf(e.args[4]);
+        const pn = fifth.every((x) => num(x) !== null) ? fifth.map((x) => num(x)!) : [];
         const at = (k: number | null): Vec3 => {
             const i = k === null ? undefined : pn.length ? pn[k - 1] : k;
             const p = i === undefined ? undefined : pts[i - 1];
