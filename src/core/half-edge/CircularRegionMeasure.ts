@@ -17,7 +17,7 @@
  * rounding, with no triangulation and the surface in closed form.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { circularRailPair, type CircularRailPair } from '../math/RailPairCircular';
 import type { RailPairValue } from '../math/RailPairEval';
 import type { RegionMeasure } from './TrimmedPatchCore';

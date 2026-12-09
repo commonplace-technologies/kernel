@@ -13,11 +13,13 @@
  * same `Vector3` calls, so on 0.181.2 every result is the same to the bit
  * as calling three, and on a later three it is still that result.
  *
- * Kernel code calls these, not the three methods named above, on a
- * `Matrix4`, `Ray` or `Line3`. A column of a matrix is read with
+ * Since ADR-132 §4 the kernel's own `Matrix4`, `Ray` and `Line3`
+ * (`./linear`) are ports of three 0.181.2, so these now answer as their
+ * methods do; they stay the names kernel code calls. Kernel code calls
+ * these, not the methods named above, on a `Matrix4`, `Ray` or `Line3`. A column of a matrix is read with
  * `Vector3.setFromMatrixColumn`, which has not changed.
  */
-import { Vector3, type Line3, type Matrix4, type Quaternion, type Ray } from 'three';
+import { Vector3, type Line3, type Matrix4, type Quaternion, type Ray } from './linear';
 
 /**
  * `m`'s determinant, as three 0.181.2's `Matrix4.determinant`.

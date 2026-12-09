@@ -6,7 +6,7 @@
  * seam test read each sample of every edge against 3,569 cutter faces).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 
 /**
  * A box as `lo` and `hi` corners.

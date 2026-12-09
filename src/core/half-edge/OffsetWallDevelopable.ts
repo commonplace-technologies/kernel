@@ -21,7 +21,7 @@
  * refused with its reason ({@link DevelopableWallRefusal}).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { claimHalfEdges, setLoopRoot } from './LinkSplice';
 import type { OffsetWallPlan } from './OffsetWall';

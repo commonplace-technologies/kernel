@@ -16,7 +16,7 @@
  * gate-off case pins that they pass `exactFirst: false`, the soup alone.
  */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';

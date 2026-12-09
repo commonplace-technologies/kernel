@@ -25,7 +25,7 @@
 // The edit lane, registered at load: this file builds meshes as it is collected (the host's first-paint rule).
 import '../kernel';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { GeodesicCircleTrim, DevelopedArcTrim } from './EdgeCurve';
 import { bindSurfaceTrimHost } from './EdgeCurve';

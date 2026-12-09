@@ -18,7 +18,7 @@
  * {@link maxCourseSize} is the largest strip one sheet gives.
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';

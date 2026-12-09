@@ -4,7 +4,7 @@
  * intersection solver's overlap search, read before its crossings.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import type { CurveOverlap } from './CurveIntersection';
 import { PARAM_RESOLUTION } from './tolerances/basis';
 import { ROUNDING_ZERO } from './tolerances/math';

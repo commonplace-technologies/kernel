@@ -4,7 +4,7 @@
  * from a point and a branch from its neighbor.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 
 /**
  * The largest distance between two of the points.

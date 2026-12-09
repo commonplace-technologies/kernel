@@ -6,7 +6,7 @@
  * may twist, and is written as two flat triangles when it does.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
 import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../half-edge/KernelQuery';

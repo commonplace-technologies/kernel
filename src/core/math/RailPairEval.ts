@@ -10,7 +10,7 @@
  * Pure math: no mesh, no topology.
  * @internal
  */
-import { Vector3, type Matrix4 } from 'three';
+import { Vector3, type Matrix4, isVector3 } from './linear';
 import type {
     ArcCurve,
     BezierCurve,
@@ -190,7 +190,7 @@ export function cloneRailValue<T extends RailCurveValue>(c: T): T {
 
 /** Plain data and `Vector3`s, copied all the way down. */
 function deepCopy<T>(x: T): T {
-    if (x instanceof Vector3) return x.clone() as T;
+    if (isVector3(x)) return x.clone() as T;
     if (Array.isArray(x)) return x.map(deepCopy) as T;
     if (x && typeof x === 'object') {
         const out: Record<string, unknown> = {};

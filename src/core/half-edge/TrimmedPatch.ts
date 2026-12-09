@@ -25,7 +25,7 @@
  * the shared pieces directly (it is lazy already).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EditAnalysis, TopologyEdit } from './FaceKindInvariantPolicy';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';

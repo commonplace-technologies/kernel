@@ -17,7 +17,7 @@
  * be applied in step 7 and by the live drag.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { edgeCurveToJSON, type EdgeCurve, type PatchIntersectionCurve, type PatchIntersectionSurface, type SurfaceIntersectionCurve } from './EdgeCurve';
 import type { Vertex } from './HalfEdgeMesh';
 import { gridControlPoints } from './TrimmedPatchCore';

@@ -14,7 +14,7 @@
  * (in the host's viewport fill).
  */
 
-import { type Matrix4 } from 'three';
+import { type Matrix4 } from '../math/linear';
 import earcut from 'earcut';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { Face } from './HalfEdgeMesh';

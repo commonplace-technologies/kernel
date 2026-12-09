@@ -34,7 +34,7 @@
  *
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { newEntityId } from '../half-edge/EntityId';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { requireRadialEdgeOps } from '../half-edge/RadialRingCore';

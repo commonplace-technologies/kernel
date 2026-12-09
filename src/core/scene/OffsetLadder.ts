@@ -7,7 +7,7 @@
  */
 // The facade builders this file calls on a mesh are registered by this module.
 import '../half-edge/CurvedSurfaceBuilders';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { isProfileCurve, pointOnProfileCurve, type ProfileCurve } from '../half-edge/RevolvePatch';
 import { carryCurve } from '../math/CarryCurve';
 import { SnapshotCommand } from '../commands/MeshCommands';

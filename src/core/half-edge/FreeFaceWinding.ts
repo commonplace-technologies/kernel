@@ -18,7 +18,7 @@
  * ground, a floor drawn first) keeps its winding.
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { collectVertexRing } from './VertexRing';
 import { flatFaceNormal } from './FaceRegion';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';

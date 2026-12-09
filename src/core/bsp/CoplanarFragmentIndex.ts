@@ -16,7 +16,7 @@
  *
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { BspPolygon } from './BspTree';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON, PARAM_RESOLUTION } from '../math/tolerances/basis';

@@ -7,7 +7,7 @@
  * on, and the face × face curve there had no chart.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import fixture from './CurveSurfaceSolve.closedGrid.fixture.json';
 import { faceSurfaceFromJSON, type FaceSurfaceJSON } from '../half-edge/FaceSurface';
 import { gridSurfaceEval, projectToGrid } from './GridSurface';

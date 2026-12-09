@@ -24,7 +24,7 @@
  * name them without importing it.
  * @internal
  */
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 
 /**

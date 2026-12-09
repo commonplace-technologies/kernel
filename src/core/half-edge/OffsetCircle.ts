@@ -5,7 +5,7 @@
  * `OffsetCore.ladderCircleStep` runs them inside its command.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { commitCircle } from '../controller/DrawCommit';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 // The push below builds through the curved-surface builders (off first paint).

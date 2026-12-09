@@ -27,7 +27,7 @@
  * true end and no bridge is laid (ABC 00061028).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face } from './HalfEdgeMesh';
 import { clipToFacesOf, loopCurves, onImprintEdgeInterior, sliceImprintCurve, type ImprintCurve } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';

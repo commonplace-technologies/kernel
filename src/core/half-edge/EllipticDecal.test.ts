@@ -14,7 +14,7 @@
  * `(u, v)` pre-image.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Ray, Vector2, Vector3 } from 'three';
+import { Ray, Vector2, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from './HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from './MeshValidator';

@@ -60,7 +60,7 @@
  * Pure math: no mesh, no topology.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import {
     type RailPairValue,
     projectToRailPair,

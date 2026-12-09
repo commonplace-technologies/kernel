@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-trimmed-rail-face-cut-from-a-wall-that-does-not-unroll-is-drawn-one-row-deep.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { addCuboidShell } from '../CuboidBuilder';
 import { meshDifference } from '../../bsp/MeshBoolean';

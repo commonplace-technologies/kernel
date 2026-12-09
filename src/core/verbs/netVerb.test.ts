@@ -5,7 +5,7 @@
  * history (`meshVerbContext`, package members only), the W13 gate on.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Box3, Matrix4, Vector3 } from 'three';
+import { Box3, Matrix4, Vector3 } from '../math/linear';
 import { meshVerbContext } from '../commands/MeshHistory';
 import {
     _resetMeshPostconditionGate,

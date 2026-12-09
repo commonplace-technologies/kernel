@@ -8,7 +8,7 @@
  * profile end on the axis is a patch with a collapsed row.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import Module from 'manifold-3d';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';

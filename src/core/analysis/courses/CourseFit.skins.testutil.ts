@@ -2,7 +2,7 @@
  * Skins for the course-fitting tests (plan 113): imported
  * freeform faces as bicubic rational Bézier patches.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { Face, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { makeRationalBezierBicubicPatchFace } from '../../half-edge/CurvedSurfaceBuilders';
 

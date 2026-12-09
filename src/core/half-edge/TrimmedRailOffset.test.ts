@@ -2,7 +2,7 @@
  * ADR-026 §G slice 2 — Offset on a `trimmed-rail` face.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from './HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume } from './MeshValidator';

@@ -2,7 +2,7 @@
  * The faces around a set of corners, and what an in-place Offset of those
  * corners must leave standing in the ruled ones among them.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { developabilityCertificate, isPaperCertificate } from '../analysis/DevelopabilityCertificate';
 import { type Face, type HalfEdge, type HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from '../half-edge/RadialRingCore';

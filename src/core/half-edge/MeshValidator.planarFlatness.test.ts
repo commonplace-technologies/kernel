@@ -16,7 +16,7 @@
  * not part of its outline).
  */
 import { describe, expect, it } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from './HalfEdgeMesh';
 import { addPolygonPrismShell } from './CuboidBuilder';
 import { validateMesh } from './MeshValidator';

@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { pointInFaceTrimmedTriState, prepareFaceTrimmedTriState } from './PointLocation';
 import { isGridSurface } from '../math/GridSurface';

@@ -18,7 +18,7 @@ import { railHostOf } from './RailHostView';
 import { loopWindingVector } from './LoopWinding';
 import { holeAnchoredSense } from './SelfLoopHoleSense';
 import { checkedSense, registerSenseDerivation } from './SelfLoopSense';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import type { HalfEdge, Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';

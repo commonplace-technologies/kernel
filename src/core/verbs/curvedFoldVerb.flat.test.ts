@@ -6,7 +6,7 @@
  * step; a sheet changed since its fold is refused, unchanged.
  */
 import { describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { meshVerbContext } from '../commands/MeshHistory';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';

@@ -15,7 +15,7 @@
  * (`Arrangement2D.hasUnweldedNearCoincidence`, census row D3).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { faceOfWire } from '../half-edge/FaceRegion.testutil';

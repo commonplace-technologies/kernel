@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { toleranceContext } from '../ToleranceContext';
 import { LINE_CURVE, normalizeArcBasis, type ArcCurve, type EdgeCurve } from './EdgeCurve';

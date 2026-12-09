@@ -23,7 +23,7 @@
  * and a full turn (no end caps). Anything else is left to the plane
  * solve's refusal.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { isArc, type ArcCurve } from './EdgeCurve';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';

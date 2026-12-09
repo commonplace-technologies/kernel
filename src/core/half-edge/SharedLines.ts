@@ -20,7 +20,7 @@
  * @internal
  */
 import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { faceHoldingWire, faceRegionWires, flatFaceNormal } from './FaceRegion';
 import { collectVertexRing, isDetachedWire } from './VertexRing';

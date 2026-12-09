@@ -4,7 +4,7 @@
  * cylinder with a coaxial sphere or torus, against the closed-form volume.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { cylinder, placed, sphere, torus } from '../half-edge/RevolvedSolids.testutil';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';

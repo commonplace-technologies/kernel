@@ -1,7 +1,7 @@
 // Regression for docs/limitations/retired/a-chord-laid-along-a-wire-already-at-its-end-vertex-dropped-the-wire-o.md
 import { describe, it, expect } from 'vitest';
 import { loadCurveIntersectionSolver } from '../../math/CurveIntersection';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { sketchDrawSegment } from '../../arrangement/ArrangementFaceSync';

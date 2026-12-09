@@ -12,7 +12,7 @@
  * fraction of its height; each change of `inside` found there is bisected.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import { piecePoint, type Region } from './FaceTrimRegion';
 
 /** Samples across each corner's window. */

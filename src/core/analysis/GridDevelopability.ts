@@ -21,7 +21,7 @@
  * `|K|·L²` band the rail-pair test uses.
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { FaceSurface } from '../half-edge/FaceSurface';
 import { decomposeNurbsSurfaceToBezierPatches, type NurbsSurface, type RationalBezierPatchGeneral } from '../math/NurbsSurfaceMath';
 import { scaleFor } from '../math/ScaleRelativeTolerance';

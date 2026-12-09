@@ -18,7 +18,7 @@
  *   along the curved correspondence `u = φ(w)`, so no exact chain spans
  *   them, but a fitted one does (`analysis/RailPairChainFit.ts`).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { splitBezierAtParameter } from './BezierMath';
 

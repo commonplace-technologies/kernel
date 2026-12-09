@@ -13,7 +13,7 @@
 import { CHECK_LOCAL_READS, halfEdgesAt, inMeshOrder } from '../half-edge/LocalReach';
 import { isDetachedWire } from '../half-edge/VertexRing';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { Arrangement2D, interiorPoint, type FragmentRec } from './Arrangement2D';

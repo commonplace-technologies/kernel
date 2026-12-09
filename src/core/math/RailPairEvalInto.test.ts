@@ -3,7 +3,7 @@
  * on every closed-form rail kind, and only claims those kinds.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { railPairPartials, railPairPoint, type RailCurveValue, type RailPairValue } from './RailPairEval';
 import { isClosedFormRailPair, railPairPartialsInto, railPairPointInto } from './RailPairEvalInto';
 import { railPairSurface } from './CurveSurfaceSolve';

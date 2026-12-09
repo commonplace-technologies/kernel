@@ -51,7 +51,7 @@ import { buildRevolvedHollow, planRevolvedHollow, revolvedHollowSegments, type R
 import { writeRingAroundFaces } from './VertexRing';
 import { keepWalkThroughCurve, storeSenseLike } from './SelfLoopSense';
 import { selfLoopArcForward } from './EdgeTessellation';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { carryCurve } from '../math/CarryCurve';
 import { newEntityId } from './EntityId';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';

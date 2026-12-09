@@ -37,7 +37,7 @@
  * which a ruled face reads at their own `t`, the parameter they share.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { BezierGeneralEdgeCurve, BezierKindCurve, EdgeCurve, RationalBezierCubic, RationalBezierGeneralEdgeCurve } from './EdgeCurve';
 import { bezierOfKind, bezierWeights, isBezierKind, narrowestBezierKind } from './EdgeCurve';
 import type { FaceSurface } from './FaceSurface';

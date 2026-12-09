@@ -11,7 +11,7 @@
  * sections are known).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import Module from 'manifold-3d';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';

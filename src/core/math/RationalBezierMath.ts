@@ -50,7 +50,7 @@
  * Phase 2 can wire in incrementally without further math work.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { RationalBezierCubic } from '../half-edge/EdgeCurve';
 import { PARAM_RESOLUTION, UNIT_ZERO } from './tolerances/basis';
 import { VANISHING_FLOOR } from './tolerances/math';

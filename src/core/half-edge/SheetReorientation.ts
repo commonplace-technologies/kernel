@@ -34,7 +34,7 @@
  * {@link reorientSheetsToClose} (the corner's ring keeps its gaps), not by
  * {@link orientSheetsAlongSkewLoop}.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexFans } from './RadialRingCore';
 import { candidateLoopIsPlanar, walkCandidateLoop } from './FaceDetection';

@@ -18,7 +18,7 @@
  * the mesh.
  * @internal
  */
-import { Vector2 } from 'three';
+import { Vector2 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { facesAroundEdge } from '../half-edge/RadialRingCore';
 import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';

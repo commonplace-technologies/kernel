@@ -8,7 +8,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { computeEulerPoincareCounts, computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { flatFaceNormal } from '../half-edge/FaceRegion';

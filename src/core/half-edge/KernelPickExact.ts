@@ -10,7 +10,7 @@
  * imports it; what it reads behind the pick stays here.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { edgeDrawPolyline } from './CurvedEdgeGeometry';
 import { hasRails } from './FaceSurface';

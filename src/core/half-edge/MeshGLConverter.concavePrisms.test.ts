@@ -17,7 +17,7 @@
  * watertightness cannot see the defect.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import { halfEdgeToMeshGL, type MeshGLSoup } from './MeshGLConverter';

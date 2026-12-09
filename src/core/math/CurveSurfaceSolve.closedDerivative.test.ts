@@ -6,7 +6,7 @@
  * 0/0. It now differences across the seam.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { sampledRailPairSurface, sampledSurface } from './CurveSurfaceSolve';
 
 const TAU = 2 * Math.PI;

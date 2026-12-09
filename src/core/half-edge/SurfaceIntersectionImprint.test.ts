@@ -8,7 +8,7 @@
  * the solver that placed the point.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import type { ArcCurve, BezierCurve } from './EdgeCurve';

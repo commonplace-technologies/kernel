@@ -3,7 +3,7 @@
  * core (repeated single-knot insertion), kept to hold the core's to it
  * bit for bit.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { RationalBezierCubic } from '../half-edge/EdgeCurve';
 import type { NurbsCurveCubic } from './NurbsMath';
 

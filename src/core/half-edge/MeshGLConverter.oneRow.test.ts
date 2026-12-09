@@ -6,7 +6,7 @@
  * triangles, its rulings sampled at the rail count.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { carryGeometryWithVertices } from './CarryTransform';

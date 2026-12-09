@@ -17,7 +17,7 @@
  * and MeshGL emitters move here in T2 and T3.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import earcut from 'earcut';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';

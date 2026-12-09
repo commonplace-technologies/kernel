@@ -3,7 +3,7 @@
  * Built in the three frames of `PlaneResolve.testutil`. Not shipped
  * (`*.testutil.ts`).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Vertex } from './HalfEdgeMesh';
 import { addCurvedPolygonPrismShell, addPolygonPrismShell } from './CuboidBuilder';
 import { P, Y, Z, box, ell, neg, type Frame } from './PlaneResolve.testutil';

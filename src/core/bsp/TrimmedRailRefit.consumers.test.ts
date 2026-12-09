@@ -5,7 +5,7 @@
  * it as a solid is tested beside that composer, in the host app.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Ray, Vector3 } from 'three';
+import { Matrix4, Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';

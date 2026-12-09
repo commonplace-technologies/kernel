@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/meshdifference-fails-on-a-tilted-off-origin-building-scale.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { validateMesh } from '../MeshValidator';
 import { meshDifference } from '../../bsp/MeshBoolean';
 import { cylinderWall, surfaceAt, cuboidAround } from '../../bsp/TessellationGateway.hostPatch.testutil';

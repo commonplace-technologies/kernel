@@ -17,7 +17,7 @@
  *     passes that follow a command (`finishMeshStep`).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';

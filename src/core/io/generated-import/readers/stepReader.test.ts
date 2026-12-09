@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../../math/linear';
 import { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../../../half-edge/CuboidBuilder';
 import { computeSignedVolume } from '../../../half-edge/MeshValidator';

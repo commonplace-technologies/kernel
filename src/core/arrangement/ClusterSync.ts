@@ -11,7 +11,7 @@
  * @internal
  */
 import { CHECK_LOCAL_READS, boxAround, halfEdgesNearBox } from '../half-edge/LocalReach';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import type { HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';

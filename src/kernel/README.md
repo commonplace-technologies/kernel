@@ -76,10 +76,15 @@ npm run example:kernel        # a curved panel, laid flat
 npm run example:kernel:step   # STEP interop: read a part, cut it, write it back
 ```
 
-three is a peer dependency: the kernel works with three 0.181.2 through
-0.187, and is tested with the lowest and the highest of those. npm 7 and
-later install a three in that range for you; a project that already has
-three keeps its own if it is in the range.
+The kernel does not need three.js. Its vectors and matrices are its own
+(`Vector3`, `Matrix4` and the rest, exported from the package), ported
+from three.js's math with the same methods and the same arithmetic. If
+your app draws with three.js, its vectors and matrices go into the kernel
+as they are, and `@commonplace-technologies/kernel/three` converts the
+kernel's into three's classes and turns a tessellation into
+`BufferGeometry`. That entry is the only one that imports three, an
+optional peer dependency (0.181.2 through 0.187): install three yourself
+to use it.
 
 ## A first edit
 
@@ -137,7 +142,7 @@ use (solvers, evaluators, the exact Boolean, validator rules); await it once
 before the first edit, and nothing after it waits for a load. Coordinates are Z-up and unitless; the STEP
 package reads and writes meters.
 
-`three` is a peer dependency: every point the kernel holds is a three `Vector3`. The signatures name the structural `Vec3Like` (`{ x, y, z }`), so you can pass plain objects, the points you get back are typed as `Vec3Like`, and `move` takes any `{ elements }` in `Matrix4` order.
+Every point the kernel holds is its own `Vector3`. The signatures name the structural `Vec3Like` (`{ x, y, z }`), so you can pass plain objects or three.js vectors, the points you get back are typed as `Vec3Like`, and `move` takes any `{ elements }` in `Matrix4` order (the kernel's `Matrix4`, three's, or a plain object).
 
 The package ships one file per module, and its `"sideEffects"` lists only the
 few files that register parts of the kernel. The main entry holds the whole

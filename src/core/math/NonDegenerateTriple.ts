@@ -17,7 +17,7 @@
  * @see ADR-083
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { TOLERANCES } from './KernelTolerances';
 import { orient3d } from './ExactPredicates';
 import { facePlanarityBand, scaleFor } from './ScaleRelativeTolerance';

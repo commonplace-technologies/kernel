@@ -4,7 +4,7 @@
  * face, and faces on different planes keep their edge (DeepCAD 0057).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { addCuboidShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';

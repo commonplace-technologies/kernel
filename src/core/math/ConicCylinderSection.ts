@@ -6,7 +6,7 @@
  * cones in closed form itself. Off first paint.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import type { FaceModel } from './CurveSurfaceIntersection';
 import { ellipseFromArc } from './EllipseMath';
 import type { PlaneFaceCurve } from './PlaneFaceIntersection';

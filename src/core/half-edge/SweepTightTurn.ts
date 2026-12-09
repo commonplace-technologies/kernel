@@ -30,7 +30,7 @@
  * is not square to the path where it starts, or no tight arc.
  * @internal
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { ArcCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { revolve, revolveSweepOfDegrees } from './RevolveCompose';

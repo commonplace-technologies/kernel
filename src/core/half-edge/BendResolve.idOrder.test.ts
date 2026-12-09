@@ -7,7 +7,7 @@
  * digit, a loaded document's UUIDs).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { withReversedIds } from './IdOrder.testutil';
 import { FRAMES } from './PlaneResolve.testutil';

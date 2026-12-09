@@ -4,7 +4,7 @@
  * gate, one undo step each, typed refusals with the model unchanged.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import {
     _resetMeshPostconditionGate,
     setMeshPostconditionGate,

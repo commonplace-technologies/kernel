@@ -49,7 +49,9 @@ const ALLOWED = new Map<string, [number, string]>([
 /** The kernel packages' source files, repo-relative, tests excluded. */
 function sources(): string[] {
     const files = new Set([...memberFiles(ROOT), ...memberFiles(ROOT, config.stepPackage)]);
-    return [...files].filter((f) => /\.tsx?$/.test(f) && !/\.(test|testutil|bench)\./.test(f) && !f.endsWith('.d.ts'));
+    // src/core/math/linear is the 0.181.2 classes themselves (ADR-132 §4): its calls are 0.181.2's.
+    return [...files].filter((f) => /\.tsx?$/.test(f) && !/\.(test|testutil|bench)\./.test(f) && !f.endsWith('.d.ts')
+        && !f.startsWith('src/core/math/linear/'));
 }
 
 function count(): Map<string, number> {

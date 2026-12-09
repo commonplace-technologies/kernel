@@ -4,7 +4,7 @@
  * of its linear part, not its largest column norm, which a shear exceeds.
  */
 import { describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { largestStretch, placedTolerance } from './StepExporter';
 

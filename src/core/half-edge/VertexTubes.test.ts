@@ -13,7 +13,7 @@
  * 27(b) held it to 2e-10 once it was a `trimmed-patch`.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { vertexTubes, type ParametricTrimCurve } from './ParametricTrim';

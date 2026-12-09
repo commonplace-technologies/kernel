@@ -15,7 +15,7 @@
  * other pair of chords is still read as chords.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { type GridSurfaceValue, gridSurfaceEval } from '../math/GridSurface';
 import type { UvPoint } from '../math/RuledStripTrim';

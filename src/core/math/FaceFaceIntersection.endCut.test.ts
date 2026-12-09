@@ -8,7 +8,7 @@
  * and the difference refused (`sew:reverse-unsupported`, a loose wire).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { handFace } from './CurveSurfaceIntersection.testutil';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';

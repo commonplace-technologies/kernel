@@ -1,7 +1,7 @@
 // Regression for docs/limitations/retired/adr-108-k7-the-general-imprint-does-not-cut-a-closed-band-all-the-way.md
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadCurveIntersectionSolver } from '../../math/CurveIntersection';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { sampleHalfEdgeUniform } from '../EdgeTessellation';

@@ -22,7 +22,7 @@
  * Pure geometry: the verb builds the faces.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { Face, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { tessellateFaceBoundary } from '../../half-edge/EdgeTessellation';
 import {

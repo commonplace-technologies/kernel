@@ -36,7 +36,7 @@
  * approximation: a pair near a plane or a cylinder is not read as one.
  * @internal
  */
-import { Matrix3, Vector3 } from 'three';
+import { Matrix3, Vector3 } from './linear';
 import { railDerivative, type RailCurveValue, type RailPairValue } from './RailPairEval';
 import { railPoint } from './RailPairScale';
 import { RESOLUTION_REL, TINY } from './tolerances/basis';

@@ -51,7 +51,7 @@
  */
 import { detachWire, isDetachedWire, removeFromRing } from '../half-edge/VertexRing';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { MergeController } from './MergeController';
 import { deletePair, demoteFaceToWires, unthreadWirePair } from '../half-edge/WireSurgery';

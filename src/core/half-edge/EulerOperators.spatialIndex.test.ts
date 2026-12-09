@@ -16,7 +16,7 @@
  * covered next to the slit fixture in `KEMR.test.ts`.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { KEF } from './EulerOperators';
 

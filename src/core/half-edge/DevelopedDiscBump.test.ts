@@ -26,7 +26,7 @@
  *    side rule, and validator rules 7d / 15(i).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { isDevelopedArcTrim, isSurfaceTrim, type DevelopedArcTrim } from './EdgeCurve';
 import { addCuboidShell } from './CuboidBuilder';

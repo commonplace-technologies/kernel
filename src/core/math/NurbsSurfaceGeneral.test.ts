@@ -4,7 +4,7 @@
  * Bézier nets, checked against Cox–de Boor evaluation.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import {
     decomposeNurbsSurfaceToBezierPatches,
     decomposeNurbsSurfaceToRationalBezierPatches,

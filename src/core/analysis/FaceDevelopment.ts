@@ -46,7 +46,7 @@
  * comes back `'deferred'` for the caller's strip unroll.
  */
 import { TOLERANCES } from '../math/KernelTolerances';
-import { Vector2, type Vector3 } from 'three';
+import { Vector2, type Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { hasRails } from '../half-edge/FaceSurface';
 import { railHostOf } from '../half-edge/RailHostView';

@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-closed-result-whose-faces-overlap-or-fold-is-named-not-resolved.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from '../MeshValidator';
 

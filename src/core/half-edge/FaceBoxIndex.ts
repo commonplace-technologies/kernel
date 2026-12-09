@@ -33,7 +33,7 @@
  * faces around a written vertex (a moved point) are boxed again.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { JournalMap, JournaledFace, JournaledHalfEdge, JournaledVertex, type JournalReader } from './KernelJournal';
 import { faceContainmentBox, pointInBox } from './FacePrefilter';

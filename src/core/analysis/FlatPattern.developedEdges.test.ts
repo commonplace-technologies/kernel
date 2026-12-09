@@ -11,7 +11,7 @@
  *   taken for a flat sheet (`curvedBoundaryLiesFlat`).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { makeTangentDevelopableFace } from '../half-edge/CurvedSurfaceBuilders';

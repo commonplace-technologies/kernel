@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/a-composer-carve-through-a-curved-wall-returns-the-wall-faceted.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from '../MeshValidator';
 import { addPolygonPrismShell } from '../CuboidBuilder';

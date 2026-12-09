@@ -11,7 +11,7 @@
  * is the synchronous commit the Curve tool runs; the verb runs the same step.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { sketchDrawCurve } from '../arrangement/ArrangementFaceSync';
 import { SnapshotCommand } from '../commands/MeshCommands';

@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/hand-drawn-solids-the-last-face-of-a-shell-with-an-acute-dihedral-is-r.md
 import { describe, it, expect } from 'vitest';
-import { Matrix4 } from 'three';
+import { Matrix4 } from '../../math/linear';
 import { validateMesh } from '../MeshValidator';
 import { drawSolidCensus, ROTATED_OFF_ORIGIN } from './shared.testutil';
 

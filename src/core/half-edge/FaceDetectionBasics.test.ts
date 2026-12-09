@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 describe('face detection basics', () => {
   it('1. Triangle Creation — 3 vertices, 3 edges → 1 face', () => {

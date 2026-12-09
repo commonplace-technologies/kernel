@@ -12,7 +12,7 @@
  * cylinder, a circle), in three frames.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix3, Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import type { ArcCurve, BezierCurve, SurfaceTrim } from './EdgeCurve';
 import { tessellateSurfaceTrim } from './EdgeTessellation';

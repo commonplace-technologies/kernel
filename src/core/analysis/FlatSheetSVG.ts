@@ -4,7 +4,7 @@
  * strain maps, at full scale.
  * @module
  */
-import type { Vector2 } from 'three';
+import type { Vector2 } from '../math/linear';
 import type { FlatIsland, FlatPiece } from './FlatPattern';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';

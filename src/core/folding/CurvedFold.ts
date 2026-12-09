@@ -52,7 +52,7 @@
  *
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
 import { CURVED_FOLD_STEEP_MARGIN, FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';

@@ -39,7 +39,7 @@
  * stretches the wall.
  * @internal
  */
-import { Vector3, type Matrix4 } from 'three';
+import { Vector3, type Matrix4 } from '../math/linear';
 import { matrix4Determinant } from '../math/PinnedThreeMath';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { CarryCurves, CarryReport } from './CarryTransform';

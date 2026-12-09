@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { curvePieces } from './SampledCurveMemo';
 

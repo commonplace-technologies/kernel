@@ -9,7 +9,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { FRAMES, frameBox, nurbsDomeBox } from '../bsp/GridSolids.testutil';
 import { meshDifference } from '../bsp/MeshBoolean';
 import { loadKernel } from '../kernelLoad';

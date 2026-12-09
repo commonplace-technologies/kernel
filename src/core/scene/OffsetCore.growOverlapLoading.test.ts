@@ -10,7 +10,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { loadExactCarve } from '../bsp/TrimmedRailDrill';
 import { offsetParams, pushFaceVerb } from '../verbs/offsetVerb';
 import { checkOffset, offsetStep } from '../verbs/offsetStep';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { sharedGridJSON, twinGridSurfaces } from './GridSurfaceTwins';
 import { gridControlPoints } from './TrimmedPatchCore';

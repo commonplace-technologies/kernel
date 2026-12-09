@@ -36,7 +36,7 @@
  *
  * See Shelden Ch VII.I (Isometries) and Figure VI-23E.
  */
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { halfEdgeCurveLength } from '../half-edge/CurvedEdgeGeometry';
 import {
