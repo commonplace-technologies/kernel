@@ -110,3 +110,40 @@ export function cosurfaceBands(ma: HalfEdgeMesh, mb: HalfEdgeMesh, faces: Readon
         return on(ma, fa, mb, fb, band) || on(mb, fb, ma, fa, band) ? band : null;
     };
 }
+
+/** Points of each rail read against the plane: the rail's ends and between. */
+const FAN_RAIL_SAMPLES = 16;
+
+/**
+ * A flat face and a rail-pair face whose two rails both lie within `band`
+ * of the flat face's plane, either way round: every ruling joins a point
+ * of each rail, so the whole rail-pair surface lies in that band, and the
+ * two faces lie on one plane in it. The solve reads such a pair at its own
+ * incidence (a fan of rulings whose apex sits 1e-6 off its base curve's
+ * plane: fuzz hunt, verbs/random) as two surfaces meeting nearly tangent
+ * along every ruling, hundreds of tangent curves, no overlap; the imprint
+ * reads the pair as overlapping instead. `band` is the caller's
+ * ({@link cosurfaceBands}'s rule: the imprint's band plus the faces' own
+ * edge and vertex tolerances).
+ * @internal
+ */
+export function railsInPlaneBand(
+    ma: HalfEdgeMesh, mb: HalfEdgeMesh, faces: ReadonlyMap<string, Face>, tol: number,
+): (fa: Face, fb: Face) => boolean {
+    return (fa, fb) => {
+        const pa = planeOf(fa, faces), pb = planeOf(fb, faces);
+        if (!pa === !pb) return false;
+        const [pl, curved] = pa ? [pa, fb] : [pb!, fa];
+        const m = cachedFaceModel(curved, { faces }, faceModel, true);
+        if (typeof m === 'string' || !m.rails) return false;
+        let own = 0;
+        for (const [mesh, f] of [[ma, fa], [mb, fb]] as const) for (const h of mesh.getFaceHalfEdges(f, 'all')) own = Math.max(own, h.tol ?? 0, h.vertex.tol ?? 0);
+        const band = tol + own;
+        for (let i = 0; i <= FAN_RAIL_SAMPLES; i++) {
+            const u = i / FAN_RAIL_SAMPLES;
+            for (const p of [m.rails.a(u), m.rails.b(u)]) if (!(Math.abs(pl.n.dot(p) - pl.d) <= band)) return false;
+        }
+        return true;
+    };
+}
+
