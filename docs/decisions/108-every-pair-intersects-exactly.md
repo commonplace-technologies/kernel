@@ -31,9 +31,14 @@ the entities' own definitions. A tessellated answer is not an answer.
 
 **D2. Closed form where one exists; a certified solve otherwise.** Lines,
 planes, circles, ellipses, cylinders and cones use closed forms. Béziers,
-trims and patch surfaces use subdivision for topology and Newton-Raphson for
-points, with an agreement check at two resolutions wherever a trace
-decides topology.
+trims and patch surfaces use recursive subdivision with bounding-box
+exclusion for topology: both entities are split in half, and a pair of
+pieces whose conservative bounds do not meet is discarded. A Bézier piece
+is split by de Casteljau's algorithm and bounded by the convex hull of its
+control points. Points are found by Newton-Raphson iteration, in its
+least-squares forms (Gauss–Newton, Levenberg–Marquardt) where there are
+more equations than unknowns. Wherever a trace decides topology, the
+subdivision is run at two resolutions, which must agree.
 
 **D3. Overlap is an answer.** Collinear segments, arcs on one circle,
 coplanar faces and coincident curved surfaces return what they share.
