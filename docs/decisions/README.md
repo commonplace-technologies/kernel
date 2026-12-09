@@ -29,6 +29,7 @@ of amendments.
 | [ADR-108](108-every-pair-intersects-exactly.md) | Every pair of entities intersects exactly, and the refusals that remain are a named list |
 | [ADR-118](118-exact-boolean.md) | The exact Boolean (imprint, classify, select, sew), with a triangle engine behind it as a fallback |
 | [ADR-034](034-non-manifold-policy.md) | Non-manifold input is refused at the boundary, by name, and each refusal is revisited |
+| [ADR-036](036-bsp-boolean.md) | The triangle Boolean behind the exact one: a BSP tree with exact signs, re-fitted onto the surfaces |
 | [ADR-026](026-cutting-through-curved-walls.md) | Openings in curved walls are exact; a circle on a wall is a circle in its development, or a geodesic circle |
 
 ## Numbers
@@ -38,6 +39,7 @@ of amendments.
 | [ADR-083](083-exact-predicates-and-scale-relative-tolerances.md) | Topological decisions use exact sign predicates; tolerances are relative to the size of what is edited |
 | [ADR-041](041-kernel-tolerances.md) | Tolerances are named, in one place, and counted |
 | [ADR-126](126-tolerant-modeling.md) | Tolerant edges and vertices, for imported geometry only |
+| [ADR-133](133-bsp-band-relative-to-operands.md) | The triangle Boolean's band is relative to its operands, never looser than 10⁻⁶ |
 
 ## Topology
 
@@ -47,12 +49,24 @@ of amendments.
 | [ADR-109](109-vertex-ring-stored-apart-from-face-loops.md) | The ring of edges around a vertex is stored apart from the face loops |
 | [ADR-110](110-more-than-two-faces-on-an-edge.md) | An edge may carry more than two faces |
 
+## Operations
+
+| Record | Decision |
+|---|---|
+| [ADR-014](014-offset-is-one-operation.md) | Offset is one operation, the same in both directions, and never makes a new object |
+| [ADR-101](101-a-face-set-offsets-as-one-surface.md) | A face set offsets as one surface; the wall is the default |
+| [ADR-100](100-a-bent-face-re-solves-its-neighbors.md) | A bent face re-solves its neighbors: twist, keep flat, or fold, never triangulate |
+| [ADR-028](028-revolve.md) | Revolve is exact, on the face kinds the kernel already has |
+| [ADR-029](029-sweep.md) | Sweep is exact where its pieces are, and says which frame carries the profile |
+| [ADR-027](027-loft.md) | Loft rules each side between paired profile edges, or refuses |
+
 ## Sheet, fold and thickness
 
 | Record | Decision |
 |---|---|
 | [ADR-123](123-rigid-folding.md) | Rigid folding: a flat sheet folds exactly about its creases |
 | [ADR-135](135-sheet-thickness.md) | Thickness is read from the folded sheet, never stored |
+| [ADR-303](303-materials-are-data.md) | The kernel holds a material schema, not materials |
 
 ## How it is tested
 
