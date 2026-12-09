@@ -281,8 +281,7 @@ interface GEdge {
 /** Uses: `[edge, reversed]`. */
 type Use = [number, boolean];
 
-/** What a face's every built piece carries of it: its rails (ADR-134 D1) and the surface the source names (D5). */
-const carried = (f: ShellFaceInput): Pick<ImportShell['faces'][number], 'rails' | 'analytic'> => ({ ...(f.rails ? { rails: f.rails } : {}), ...(f.analytic ? { analytic: f.analytic } : {}) });
+/** What a face's every built piece carries of it: its rails (ADR-134 D1) and the surface the source names (D5). */ const carried = (f: ShellFaceInput): Pick<ImportShell['faces'][number], 'rails' | 'analytic'> => ({ ...(f.rails ? { rails: f.rails } : {}), ...(f.analytic ? { analytic: f.analytic } : {}) });
 
 /**
  * The ImportShell of a Brep whose faces are all flat or untrimmed NURBS
