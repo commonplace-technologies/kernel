@@ -118,13 +118,8 @@ export function outerLoopStaysSimple(mesh: HalfEdgeMesh, neighbor: Face, normal:
  * flat face, the corner moves in that face's plane instead; a plane that
  * does not hold the normal there (a box side meeting a cylinder at an
  * angle) carries the corner off the wall's plane, and the wall is a
-<<<<<<< HEAD
- * twisted quad, its cap edge a chord off the offset surface (kernel issue
- * 172). The outline would have to gain a corner there: the sweep's to make.
-=======
  * twisted quad, its cap edge a chord off the offset surface. The outline
  * would have to gain a corner there: the sweep's to make.
->>>>>>> claude/push-paper-122-172-1796810295
  * @internal
  */
 export function lineWallsStayFlat(mesh: HalfEdgeMesh, cap: Face): boolean {
