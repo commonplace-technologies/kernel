@@ -29,6 +29,7 @@ import { FOLD_REFUSALS } from './planFold';
 import { FOLD_CHECK_DEGREES, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { RigidFoldSolver } from './RigidFoldSolver';
 import { LAYER_CHECK_MAX_PANELS, layerOrder } from './LayerOrder';
+import { hypot3 } from '../math/hypot';
 
 /**
  * What a check found at one interior vertex.
@@ -58,7 +59,7 @@ export function sectorAngles(sheet: FoldSheet, k: number): number[] {
         const c = sheet.creases[ring[j].crease];
         const other = c.start === v ? c.end : c.start;
         const x = p[other * 3] - p[v * 3], y = p[other * 3 + 1] - p[v * 3 + 1], z = p[other * 3 + 2] - p[v * 3 + 2];
-        const l = Math.hypot(x, y, z) || 1;
+        const l = hypot3(x, y, z) || 1;
         return [x / l, y / l, z / l];
     };
     return ring.map((entry, j) => {

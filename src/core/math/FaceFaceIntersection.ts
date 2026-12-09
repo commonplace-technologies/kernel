@@ -620,8 +620,8 @@ function parallelRulings(s1: RailPairValue, s2: RailPairValue, A: Side, B: Side,
     // Segment lengths, read once (not per pair).
     const len1 = new Float64Array(m), len2 = new Float64Array(m);
     for (let i = 0; i < m; i++) {
-        len1[i] = Math.hypot(p1[i + 1][0] - p1[i][0], p1[i + 1][1] - p1[i][1]);
-        len2[i] = Math.hypot(p2[i + 1][0] - p2[i][0], p2[i + 1][1] - p2[i][1]);
+        len1[i] = Math.hypot(p1[i + 1][0] - p1[i][0], p1[i + 1][1] - p1[i][1]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
+        len2[i] = Math.hypot(p2[i + 1][0] - p2[i][0], p2[i + 1][1] - p2[i][1]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     }
     const roots: Array<{ u: number; s: number; tangent: boolean }> = [];
     const F = (u: number, s: number): P2 => { const a = sec(s1, u), b = sec(s2, s); return [a[0] - b[0], a[1] - b[1]]; };
@@ -643,7 +643,7 @@ function parallelRulings(s1: RailPairValue, s2: RailPairValue, A: Side, B: Side,
             let u = (i + 0.5) / m, s = (j + 0.5) / m;
             // Levenberg–Marquardt on |F|², a step kept only when it lowers |F| (a
             // touch converges linearly, halving the gap each step).
-            let fu = F(u, s), fv = Math.hypot(fu[0], fu[1]), mu = -1;
+            let fu = F(u, s), fv = Math.hypot(fu[0], fu[1]), mu = -1; // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
             for (let it = 0; it < 120 && fv > EPS4 * A.scale; it++) {
                 const ra = rate(s1, u), rb = rate(s2, s);
                 const g0 = ra[0] * fu[0] + ra[1] * fu[1], g1 = -(rb[0] * fu[0] + rb[1] * fu[1]);
@@ -656,20 +656,20 @@ function parallelRulings(s1: RailPairValue, s2: RailPairValue, A: Side, B: Side,
                     const du = ((h11 + mu) * g0 - h01 * g1) / det, ds = ((h00 + mu) * g1 - h01 * g0) / det;
                     const nu = u - du, ns = s - ds;
                     const nf = Number.isFinite(nu) && Number.isFinite(ns) ? F(nu, ns) : [Infinity, Infinity] as P2;
-                    const nv = Math.hypot(nf[0], nf[1]);
+                    const nv = Math.hypot(nf[0], nf[1]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
                     if (nv < fv) { u = nu; s = ns; fu = nf; fv = nv; mu /= 4; moved = true; } else mu *= 4;
                 }
                 if (!moved) break;
             }
             const f = F(u, s);
-            if (!(Math.hypot(f[0], f[1]) <= tol) || u < -PARAM_EPS || u > 1 + PARAM_EPS || s < -PARAM_EPS || s > 1 + PARAM_EPS) continue;
+            if (!(Math.hypot(f[0], f[1]) <= tol) || u < -PARAM_EPS || u > 1 + PARAM_EPS || s < -PARAM_EPS || s > 1 + PARAM_EPS) continue; // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
             u = Math.min(1, Math.max(0, u)); s = Math.min(1, Math.max(0, s));
             // A closed band's seam is one ruling.
             if (A.surf?.closedU && u >= 1 - Math.sqrt(PARAM_EPS)) u = 0;
             if (B.surf?.closedU && s >= 1 - Math.sqrt(PARAM_EPS)) s = 0;
             if (roots.some((r) => Math.abs(r.u - u) <= Math.sqrt(PARAM_EPS) && Math.abs(r.s - s) <= Math.sqrt(PARAM_EPS))) continue;
             const ra = rate(s1, u), rb = rate(s2, s);
-            const sp = Math.hypot(ra[0], ra[1]) * Math.hypot(rb[0], rb[1]);
+            const sp = Math.hypot(ra[0], ra[1]) * Math.hypot(rb[0], rb[1]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
             roots.push({ u, s, tangent: !(Math.abs(ra[0] * rb[1] - ra[1] * rb[0]) > TANGENT_SIN * sp) });
         }
     }

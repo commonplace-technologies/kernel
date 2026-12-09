@@ -7,6 +7,7 @@
 import type { Vector3 } from 'three';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateHalfEdge } from './EdgeTessellation';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Every loop half-edge of a face: the threaded outer loop, then each inner loop.
@@ -65,5 +66,5 @@ export function faceSize(mesh: HalfEdgeMesh, f: Face): number {
         const c = [v.position.x, v.position.y, v.position.z];
         for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], c[i]); hi[i] = Math.max(hi[i], c[i]); }
     }
-    return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }

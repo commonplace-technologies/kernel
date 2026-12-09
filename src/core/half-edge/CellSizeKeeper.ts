@@ -13,6 +13,7 @@
  * @internal
  */
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { hypot3 } from '../math/hypot';
 
 interface Kept {
     /**
@@ -127,7 +128,7 @@ function cellSizeOf(mesh: HalfEdgeMesh, k: Kept): number {
 
 function floorOf(b: readonly number[], across: number): number {
     if (b[0] > b[3]) return 0;
-    const x = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / across;
+    const x = hypot3(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / across;
     if (!(x > 0) || !Number.isFinite(x)) return 0;
     const p = 2 ** Math.ceil(Math.log2(x));
     return Math.min(1, p < x ? p * 2 : p);

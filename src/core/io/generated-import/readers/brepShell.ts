@@ -40,6 +40,7 @@ import { isPoleRow, keepPoles, poleToV, reverseU, sideCollapsedAt } from './brep
 import { chainRun, closeTrimGaps, hasVPole, joinTrims, loopsCloseIn, putVerticesOnPoles, seamCrossed, trimProbes } from './brepShellTrims';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { SEAM_COMPLEMENT_REL, SHELL_CURVE_REFINE, SHELL_CURVE_SEEDS, SHELL_SIDE_PARAM_INSET, SHELL_SLIVER_PIECE_REL, SHELL_TRIM_EDGE_GAP_REL, SHELL_TRIM_TOLERANCE_FLOOR_REL } from '../../../math/tolerances/io';
+import { hypot3 } from '../../../math/hypot';
 
 /**
  * A Brep edge's curve, as rhino3dm gives it.
@@ -132,8 +133,8 @@ export interface ShellInput {
 
 const sub = (a: readonly number[], b: readonly number[]): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const norm = (a: readonly number[]) => Math.hypot(a[0], a[1], a[2]);
-const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const norm = (a: readonly number[]) => hypot3(a[0], a[1], a[2]);
+const dist = (a: readonly number[], b: readonly number[]) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const v3 = (p: readonly number[]): Vec3 => [p[0], p[1], p[2]];
 
 /** Golden-section search for the parameter in `[a, b]` nearest `q`. */

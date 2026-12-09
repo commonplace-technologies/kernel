@@ -9,6 +9,7 @@ import { VertexRingCorruption } from './VertexRing';
 import { newellNormal } from './ShortCurvedLoop';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { FLOAT64_EPSILON, RESOLUTION_REL } from '../math/tolerances/basis';
+import { hypot3 } from '../math/hypot';
 
 /** A point, read only. */
 type Point = { readonly x: number; readonly y: number; readonly z: number };
@@ -147,7 +148,7 @@ function crossesItself(corners: readonly Point[], extent: number): boolean {
             const s = (uv * vw - vv * uw) / den, t = (uu * vw - uv * uw) / den;
             if (!(s > 0 && s < 1 && t > 0 && t < 1)) continue;
             const gx = wx + s * ux - t * vx, gy = wy + s * uy - t * vy, gz = wz + s * uz - t * vz;
-            if (Math.hypot(gx, gy, gz) <= tol) return true;
+            if (hypot3(gx, gy, gz) <= tol) return true;
         }
     }
     return false;
@@ -209,7 +210,7 @@ export function zeroAreaTriangle(pos: ArrayLike<number>, numProp: number, tv: Ar
     const a = tv[3 * t] * numProp, b = tv[3 * t + 1] * numProp, c = tv[3 * t + 2] * numProp;
     const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
     const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-    const cr = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-    const ext = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(vx - ux, vy - uy, vz - uz));
+    const cr = hypot3(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    const ext = Math.max(hypot3(ux, uy, uz), hypot3(vx, vy, vz), hypot3(vx - ux, vy - uy, vz - uz));
     return cr <= ZERO_AREA_REL * ext * ext;
 }

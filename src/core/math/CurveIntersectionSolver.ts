@@ -62,6 +62,7 @@ import { findOverlaps, projectOnto, togetherBeside } from './CurveOverlapSearch'
 import { type Box, boxOf, maxDistanceFromChord } from './CurvePieceBounds';
 import { withArcEndContacts } from './ArcEndContacts';
 import { isSurfaceBorne, uvCurveAt } from '../half-edge/CurveCarrier';
+import { hypot2 } from './hypot';
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
@@ -431,10 +432,10 @@ function conicChart(e: EllipseCurve, n: Vector3) {
  * the ray from its center in the source circle's frame, and off its plane.
  */
 function conicMiss(e: EllipseCurve, x: number, y: number, h: number): number {
-    const r = Math.hypot(x, y);
+    const r = hypot2(x, y);
     if (!(r > 0)) return Infinity;
     const k = 1 - 1 / r;
-    return Math.hypot(new Vector3().addScaledVector(e.axisU, x * k).addScaledVector(e.axisV, y * k).length(), h);
+    return hypot2(new Vector3().addScaledVector(e.axisU, x * k).addScaledVector(e.axisV, y * k).length(), h);
 }
 
 /**
@@ -470,7 +471,7 @@ function conicConic(e1: EllipseCurve, e2: EllipseCurve, tol: number): CurveInter
     };
 
     const A = n1.dot(e2.axisU), B = n1.dot(e2.axisV), K = n1.dot(e2.center) - n1.dot(e1.center);
-    if (Math.hypot(A, B) <= tol && Math.abs(K) <= tol) {
+    if (hypot2(A, B) <= tol && Math.abs(K) <= tol) {
         const c = chart1(e2.center), u = chart1(e2.axisU, true), v = chart1(e2.axisV, true);
         const on1 = (phi: number) => {
             const x = c.x + u.x * Math.cos(phi) + v.x * Math.sin(phi);
@@ -521,7 +522,7 @@ function conicConic(e1: EllipseCurve, e2: EllipseCurve, tol: number): CurveInter
         const chart2 = conicChart(e2, n2);
         const crossPlane = (e: EllipseCurve, n: Vector3, d: number): number[] => {
             const a = n.dot(e.axisU), b = n.dot(e.axisV), k = n.dot(e.center) - d;
-            const R = Math.hypot(a, b);
+            const R = hypot2(a, b);
             if (!(R > 0) || Math.abs(k) > R + tol) return [];
             const alpha = Math.atan2(b, a);
             const delta = Math.acos(Math.max(-1, Math.min(1, -k / R)));
@@ -1091,7 +1092,7 @@ export function intersectPlanarArcs(
     const r2 = B.radius;
     const dx = c2[0] - c1[0];
     const dy = c2[1] - c1[1];
-    const dist = Math.hypot(dx, dy);
+    const dist = hypot2(dx, dy);
     const out = { crossings: [] as UVCrossing[], overlaps: [] as Array<{ a: [number, number]; b: [number, number] }> };
     if (dist <= tol && Math.abs(r1 - r2) <= tol) {
         const minParam = tol / Math.max(r1 * Math.abs(A.sweepAngle), TINY);

@@ -80,6 +80,7 @@ import { offsetRailPair } from '../math/RailPairSurface';
 import { railPairScale } from '../math/RailPairScale';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { markCarried } from './CreationTags';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Which copy each original became. An entity with no copy has no entry.
@@ -164,7 +165,7 @@ function extentOf(cycle: Cycle): number {
             hi[i] = Math.max(hi[i], p[i]);
         }
     }
-    return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
 /**

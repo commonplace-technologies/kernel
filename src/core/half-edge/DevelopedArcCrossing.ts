@@ -26,6 +26,7 @@ import type { Face } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { intersectPlanarArcs, type PlanarArc } from '../math/CurveIntersectionSolver';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
+import { hypot2 } from '../math/hypot';
 
 /**
  * Crossings (each circle's own `t`, with a tangent flag) and shared
@@ -57,7 +58,7 @@ export function crossDevelopedArcs(
         const v = arc.center[1];
         const c = developPoint(dev, u, v);
         const { du } = developedPartials(dev, u, v);
-        if (!(Math.hypot(du.x, du.y) > 0)) return null;
+        if (!(hypot2(du.x, du.y) > 0)) return null;
         return {
             center: [c.x, c.y],
             radius: arc.radius,
@@ -147,7 +148,7 @@ export function crossDevelopedArcWithPath(
     const out: DevelopedPathCrossing[] = [];
     for (const k of copies) {
         const c = developPoint(dev, arc.center[0] + k, arc.center[1]);
-        const g = (p: { x: number; y: number }) => Math.hypot(p.x - c.x, p.y - c.y) - arc.radius;
+        const g = (p: { x: number; y: number }) => hypot2(p.x - c.x, p.y - c.y) - arc.radius;
         const gs = pts.map(g);
         const add = (s: number, uRef: number, tangent: boolean) => {
             const p = pointAt(s, uRef);

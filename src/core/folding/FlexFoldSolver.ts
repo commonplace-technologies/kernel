@@ -53,6 +53,7 @@ import { SparseNormalSolver } from './NormalSolve';
 import { anchorsOf, cross3, directionalMiss, directionalUse, dist, loopVertices, normalGradient, panelGrainAngles, greenStrain, patternOf, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, rowsOf, sideNormal, wrap, type FlexStrainLimits, type Pattern } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Settings for {@link FlexFoldSolver}.
@@ -270,7 +271,7 @@ export class FlexFoldSolver {
                 if (v === a || v === b || v === c) continue;
                 addBar(v, a, false); addBar(v, b, false);
                 planes.push(v, a, b, c);
-                planeNorm.push(Math.hypot(n[0], n[1], n[2]));
+                planeNorm.push(hypot3(n[0], n[1], n[2]));
             }
         });
         this.barA = Int32Array.from(barA);
@@ -291,7 +292,7 @@ export class FlexFoldSolver {
             const n = cross3(sheet.positions, loop[0], loop[1], loop[2]);
             const size = Math.max(dist(this.x, loop[0], loop[2]), dist(this.x, loop[1], loop[3]));
             planes.push(loop[3], loop[0], loop[1], loop[2]);
-            planeNorm.push((Math.hypot(n[0], n[1], n[2]) * size) / this.scale);
+            planeNorm.push((hypot3(n[0], n[1], n[2]) * size) / this.scale);
         });
         this.planeV = Int32Array.from(planes);
         this.planeNorm = Float64Array.from(planeNorm);
@@ -914,7 +915,7 @@ export class FlexFoldSolver {
     private barStrain(i: number, g: Float64Array): number {
         const a = this.barA[i] * 3, b = this.barB[i] * 3, x = this.x;
         const dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2];
-        const l = Math.hypot(dx, dy, dz);
+        const l = hypot3(dx, dy, dz);
         const k = 1 / (l * this.rest[i]);
         g[0] = -dx * k; g[1] = -dy * k; g[2] = -dz * k;
         g[3] = dx * k; g[4] = dy * k; g[5] = dz * k;
@@ -967,7 +968,7 @@ export class FlexFoldSolver {
         const x = this.x, cv = this.creaseVerts, o = c * CS;
         const s = cv[o] * 3, t = cv[o + 1] * 3;
         let ex = x[t] - x[s], ey = x[t + 1] - x[s + 1], ez = x[t + 2] - x[s + 2];
-        const el = Math.hypot(ex, ey, ez);
+        const el = hypot3(ex, ey, ez);
         ex /= el; ey /= el; ez /= el;
         const n1 = sideNormal(x, cv, o + 2);
         const n2 = sideNormal(x, cv, o + 6);
