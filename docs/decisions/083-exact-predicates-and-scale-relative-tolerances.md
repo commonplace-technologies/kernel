@@ -50,10 +50,12 @@ sign. Coordinates, intersection points and areas stay floating point. Only
 the sign that chooses a branch is exact.
 
 Curved decisions are not exact. Which side of a cylinder or a freeform
-surface a point is on, where a curve meets a surface (subdivision, then
-Newton-Raphson iteration on `C(t) − S(u, v)`), where two surfaces meet
-(marching along the intersection), and whether two surfaces are tangent
-are computed in floating point and decided against tolerance bands, each
+surface a point is on, where two curves meet (the Gauss–Newton
+algorithm), where a curve meets a surface (subdivision, then Newton's
+method on `C(t) − S(u, v)`), where two surfaces meet (starting points by
+the Levenberg–Marquardt algorithm, then predictor–corrector continuation
+along the intersection), and whether two surfaces are tangent are computed
+in floating point and decided against tolerance bands, each
 relative to the size of what is cut (D2). They can be wrong near a
 tangency or where two curved faces nearly coincide. The kernel's checks
 refuse a result they find invalid; a valid but wrong one is possible, and
