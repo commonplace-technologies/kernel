@@ -72,6 +72,7 @@ import { turnInsideOut } from '../half-edge/MirrorPlacement';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
 import { volumeOutOfBounds } from './VolumeBounds';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
+import { shellOfVertex, splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { computeFaceMoments } from '../half-edge/FaceArea';
@@ -530,36 +531,6 @@ export function flattenWeldedQuads(cut: HalfEdgeMesh, notFlat: ReadonlySet<strin
 
 // ─── Select, sew, heal, validate ─────────────────────────────────────
 
-/**
- * The shell each vertex of the sewn halves lies in: halves joined by their
- * loops and their twins, as an index per vertex.
- */
-function shellOfVertex(halves: readonly HalfEdge[]): Map<Vertex, number> {
-    const parent = new Map<HalfEdge, HalfEdge>();
-    const find = (h: HalfEdge): HalfEdge => {
-        let r = h;
-        while (parent.get(r) !== r) r = parent.get(r)!;
-        let x = h;
-        while (x !== r) { const n = parent.get(x)!; parent.set(x, r); x = n; }
-        return r;
-    };
-    const join = (x: HalfEdge, y: HalfEdge | null): void => {
-        if (!y || !parent.has(y)) return;
-        const rx = find(x), ry = find(y);
-        if (rx !== ry) parent.set(rx, ry);
-    };
-    for (const h of halves) parent.set(h, h);
-    for (const h of halves) { join(h, h.next); join(h, h.twin); }
-    const roots = new Map<HalfEdge, number>();
-    const out = new Map<Vertex, number>();
-    for (const h of halves) {
-        const r = find(h);
-        if (!roots.has(r)) roots.set(r, roots.size);
-        out.set(h.vertex, roots.get(r)!);
-    }
-    return out;
-}
-
 /** The sewn result before healing, or a refusal. */
 type Sewn = { kind: 'sewn'; mesh: HalfEdgeMesh; seamHalves: Set<string>; seamVertices: Set<string>; keptA: number; keptB: number; joined: number };
 
@@ -862,6 +833,10 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         // ADR-126 D8: a seam vertex's own tolerance below the seam's it now joins is the seam's.
         for (const id of s.seamVertices) { const v = mesh.vertices.get(id); if (v?.tol !== undefined) setVertexTolerance(v, v.tol); }
         timings.heal = now() - t;
+        // Pieces touching at one point they share are kept as separate
+        // solids, each with its own vertex there (ADR-034 property 4, decided
+        // 2026-12-09): the form two boxes united corner to corner already have.
+        splitPinchBetweenShells(mesh);
 
         // Validate.
         t = now();
