@@ -10,7 +10,7 @@
  * | any polynomial or rational curve × plane | {@link curvePlaneRoots}: the signed distance is a Bernstein polynomial (on the homogeneous numerator), roots by subdivision |
  * | arc × plane | {@link arcPlaneRoots}: `a·cos θ + b·sin θ + c = 0`, closed form |
  * | line × right circular cylinder / cone | {@link lineQuadricRoots}: a quadratic, closed form |
- * | line × any rail-pair surface | {@link lineRailPairRoots}: one equation in the ruling parameter `u` |
+ * | line × a rail pair with polynomial rulings (segment or cubic Bézier rails; the tangent developable over a cubic Bézier) | `RulingPolynomial.lineRulingRoots`: one polynomial equation in the ruling parameter `u`, roots isolated by Bernstein subdivision |
  * | everything else | {@link genericCurveSurface}: subdivision of both with conservative boxes, then Newton on `C(t) − S(u, v)` |
  *
  * Every solver returns points that lie on both entities to the caller's
@@ -1185,78 +1185,20 @@ export function lineQuadricRoots(
     return { roots: [{ t: Math.min(t1, t2), touch: false }, { t: Math.max(t1, t2), touch: false }], overlap: null };
 }
 
-// ─── One equation in u: line × rail pair ─────────────────────────────
+// ─── One equation in u: line × polynomial rail pair ──────────────────
 
 /**
- * What a line against a rail pair produced: candidate rulings `u` where
- * the line meets the ruling (`meets`), and rulings the line runs along.
+ * What a line against a rail pair produced (`RulingPolynomial.lineRulingRoots`):
+ * candidate rulings `u` where the line meets the ruling (`meets`), and
+ * rulings the line runs along.
  * @internal
  */
 export interface LineRailPairResult {
     meets: Array<{ u: number; touch: boolean }>;
     alongRuling: number[];
-    /** `f` vanished at every sample: the line meets every ruling (it lies
+    /** `g` vanishes identically: the line meets every ruling (it lies
      * on a straight section, or passes through a common point). */
     degenerate: boolean;
-}
-
-/**
- * The line `O + t·D` against `S(u, v) = (1 − v)·A(u) + v·B(u)`. It meets
- * ruling `u` exactly when the two lines are coplanar:
- *
- *     f(u) = (A(u) − O) · (D̂ × Ŵ(u)) = 0,   W = B − A
- *
- * (normalized by `|D|·|W|` so it is continuous and dimensioned as a
- * length). `f` is sampled at `n + 1` rulings; each sign change is
- * bisected to rounding, and each sampled local minimum of `|f|` within
- * `tol` is refined as a candidate touch. A ruling parallel to the line
- * and within `tol` of it is reported in `alongRuling`.
- * @internal
- */
-export function lineRailPairRoots(
-    O: Vector3, D: Vector3,
-    a: (u: number) => Vector3, b: (u: number) => Vector3,
-    n: number, tol: number,
-): LineRailPairResult {
-    const Dn = D.clone().normalize();
-    const f = (u: number): number => {
-        const A = a(u);
-        const Wv = b(u).sub(A);
-        const wl = Wv.length();
-        if (!(wl > 0)) return A.sub(O).cross(Dn).length();
-        return A.sub(O).dot(Dn.clone().cross(Wv)) / wl;
-    };
-    const us: number[] = [], fs: number[] = [];
-    for (let i = 0; i <= n; i++) { us.push(i / n); fs.push(f(i / n)); }
-    if (fs.every((x) => Math.abs(x) <= tol)) return { meets: [], alongRuling: [], degenerate: true };
-    const meets: Array<{ u: number; touch: boolean }> = [];
-    for (let i = 0; i < n; i++) {
-        if (fs[i] === 0) meets.push({ u: us[i], touch: false });
-        else if (fs[i] * fs[i + 1] < 0) meets.push({ u: bisectRoot(f, us[i], us[i + 1]), touch: false });
-    }
-    if (fs[n] === 0) meets.push({ u: 1, touch: false });
-    for (let i = 0; i <= n; i++) {
-        const l = i > 0 ? Math.abs(fs[i - 1]) : Infinity, r = i < n ? Math.abs(fs[i + 1]) : Infinity;
-        const m = Math.abs(fs[i]);
-        if (m > l || m > r) continue;
-        const sameSide = (i === 0 || fs[i - 1] * fs[i] > 0) && (i === n || fs[i + 1] * fs[i] > 0);
-        if (!sameSide) continue;
-        const lo = us[Math.max(0, i - 1)], hi = us[Math.min(n, i + 1)];
-        // A candidate touch: the caller keeps it only when the line's
-        // point there is within `tol` of the surface.
-        meets.push({ u: minimizeAbs(f, lo, hi).s, touch: true });
-    }
-    // A ruling parallel to the line, lying on it.
-    const alongRuling: number[] = [];
-    for (let i = 0; i <= n; i++) {
-        const A = a(us[i]);
-        const Wv = b(us[i]).sub(A);
-        const sinSq = Dn.clone().cross(Wv).lengthSq() / Math.max(Wv.lengthSq(), TINY);
-        if (sinSq > TOLERANCES.ruledIntersectionParallelSinSq) continue;
-        if (A.sub(O).cross(Dn).length() <= tol) alongRuling.push(us[i]);
-    }
-    meets.sort((p, q) => p.u - q.u);
-    return { meets, alongRuling, degenerate: false };
 }
 
 // ─── Generic: subdivision of both, then Newton ───────────────────────
