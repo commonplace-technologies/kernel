@@ -23,7 +23,7 @@
  * import cycle.
  */
 import { railHostOf } from './RailHostView';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { arcBoundingBox } from '../math/ArcMath';
 import { ellipseBoundingBox } from '../math/EllipseMath';
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';

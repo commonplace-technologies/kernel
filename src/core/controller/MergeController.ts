@@ -3,7 +3,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import type { HalfEdge, Vertex, Face } from '../half-edge/HalfEdgeMesh';
 import { hasRails } from '../half-edge/FaceSurface';
 import { renderDeviationFor } from '../half-edge/RenderDeviation';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { rebuildFaceRegion } from '../half-edge/FaceRegion';
 import { collectVertexFans, edgeOf, edgeStoresRadialRing, facesAroundEdge, isRingCorruption } from '../half-edge/RadialRingCore';
 import { ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';

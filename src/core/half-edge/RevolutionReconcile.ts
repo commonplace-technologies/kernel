@@ -5,7 +5,7 @@
  * record is decided here, registered as this module loads.
  * @internal
  */
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Matrix3, Matrix4, Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing } from './VertexRing';

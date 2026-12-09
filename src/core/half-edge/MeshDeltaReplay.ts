@@ -24,7 +24,7 @@
  * @internal
  */
 import { markMayHide } from './KernelVisibility';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { SpatialIndex } from '../spatial/SpatialIndex';
 import { JournalMap, insertionSerial, newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { LINE_CURVE, bindSurfaceTrimHost, edgeCurveFromJSON, unbindSurfaceTrimHost } from './EdgeCurve';
@@ -38,6 +38,7 @@ import { parseEntityLineage } from '../lineage';
 import { parseCreaseMark, parseFoldSteps, parseFoldStrain } from '../folding/CreaseMark';
 import { parseCurvedFoldRecord } from './CurvedFoldRecord';
 import { parseTagSet } from '../tags/TagSet';
+import { parseRecognized } from './RecognizedSurface';
 import { revolutionsFromJSON } from './RevolutionRecord';
 import { loftRailsFromJSON, loftResamplesFromJSON } from './LoftResample';
 import { sweepsFromJSON } from './SweepRecord';
@@ -102,6 +103,7 @@ function readFace(f: Face, r: RecordJSON): void {
     f.semanticType = r.semanticType === 'wall' || r.semanticType === 'floor'
         || r.semanticType === 'roof' || r.semanticType === 'undefined' ? r.semanticType : undefined;
     f.lid = r.lid === true ? true : undefined;
+    f.recognized = parseRecognized(r.recognized);
     f.lineage = parseEntityLineage(r.lineage);
     f.tags = parseTagSet(r.tags);
     if (r.hidden === true) f.hidden = true;

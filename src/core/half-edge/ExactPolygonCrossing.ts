@@ -36,7 +36,7 @@
  *
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { boxDiag, type Box3 } from '../math/CurveSurfaceSolve';
 import { orient3d, planeSide } from '../math/ExactPredicates';
 import { FLOAT64_EPSILON, TINY } from '../math/tolerances/basis';

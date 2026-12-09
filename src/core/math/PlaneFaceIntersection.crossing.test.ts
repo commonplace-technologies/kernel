@@ -8,7 +8,7 @@
  * ending at the crossing, on the plane all along.
  */
 import { expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { NurbsSurfaceBicubic } from './NurbsSurfaceMath';
 import { intersectPlaneFace } from './PlaneFaceIntersection';

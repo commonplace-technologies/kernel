@@ -31,7 +31,7 @@
  * sentences.
  * @internal
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { ExtrudeStateChangeCommand, StateChangeCommand, type OffsetGestureMetadata } from '../commands/MeshCommands';
 import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } from '../half-edge/CurvedSurfaceBuilders';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';

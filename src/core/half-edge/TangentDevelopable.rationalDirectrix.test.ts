@@ -21,7 +21,7 @@
  * sampled each boundary as a 16-segment polyline.)
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { isTangentDevelopable } from './FaceSurface';
 import type { BezierCurve, RationalBezierCubic } from './EdgeCurve';

@@ -8,7 +8,7 @@
  *
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateFaceBoundary, tessellateHalfEdge } from './EdgeTessellation';

@@ -19,7 +19,7 @@
  * point is the corner's own position, within `tol` of the curve.
  * @internal
  */
-import { Box3, type Vector3 } from 'three';
+import { Box3, type Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { loopsOf, sliceImprintCurve, type ImprintCurve } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';

@@ -40,7 +40,7 @@
  * @internal
  */
 import { addedSince, markPresence, type PresenceMark } from './PresenceMark';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
 import { intersectCurves } from '../math/CurveIntersection';

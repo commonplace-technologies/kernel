@@ -59,7 +59,7 @@
  * Lives in the lazy developed-arc chunk (`DEVELOPED_ARC_IMPL.seam`).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import {

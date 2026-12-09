@@ -16,7 +16,7 @@
  * `imprintMonogon` (host plane and admissibility).
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';

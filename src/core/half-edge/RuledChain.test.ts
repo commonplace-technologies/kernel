@@ -6,7 +6,7 @@
  * three frames of `PlaneResolve.testutil`.
  */
 import { describe, it, expect } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import { FRAMES, type Frame } from './PlaneResolve.testutil';
 import { D, house, vertexAt } from './BendResolve.testutil';

@@ -11,7 +11,7 @@
  * A mesh wholly inside is returned as it is, exact surfaces and all.
  * @internal
  */
-import { Matrix3, Vector3, type Matrix4 } from 'three';
+import { Matrix3, Vector3, type Matrix4 } from '../math/linear';
 import type { IGeometryKernel } from '../IGeometryKernel';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { aggregateSides, classifyVertexAgainstPlane, type BspPolygon } from './BspTree';

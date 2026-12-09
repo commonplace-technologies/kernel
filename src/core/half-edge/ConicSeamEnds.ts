@@ -17,7 +17,7 @@
  * imprint already read the two as one point in.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing } from './VertexRing';

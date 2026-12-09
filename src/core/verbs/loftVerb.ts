@@ -12,7 +12,7 @@
  * `LoftRailChain.ts`. The verb imprints as the tool does.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';

@@ -11,7 +11,7 @@
  *   the raw sub-floor Newell vector it returns can be far above 1e-12.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { computeProfileBasis, rotationMinimizingFrames } from './Sweep';
 

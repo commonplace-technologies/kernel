@@ -20,7 +20,7 @@
  * origin; building scale, rotated and off the origin.
  */
 import { describe, expect, it } from 'vitest';
-import { Euler, Quaternion, Vector3 } from 'three';
+import { Euler, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { addPolygonPrismShell } from './CuboidBuilder';
 import { computeEulerPoincareCounts, validateMesh } from './MeshValidator';

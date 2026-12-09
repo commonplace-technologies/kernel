@@ -7,7 +7,7 @@
  * 2026-10-17).
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { toleranceContext } from '../ToleranceContext';
 import { LINEAR_REL } from '../math/ScaleRelativeTolerance';
 import { activeWeldTolerance, DEFAULT_CUTTER_TOLERANCE } from './Cutter';

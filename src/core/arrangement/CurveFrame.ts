@@ -13,7 +13,7 @@
  * for bit; a Bézier's control points are lifted from the plane.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import {
     bezierWeights,
     narrowestBezierKind,

@@ -24,7 +24,7 @@
  * reads find the original's answers instead of piling up beside them.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { isGridKind } from './GridCarrier';
 

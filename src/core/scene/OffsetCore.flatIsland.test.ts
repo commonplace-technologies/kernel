@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { _resetMeshPostconditionGate, setMeshPostconditionGate, setMeshPostconditionRefusalHandler } from '../commands/MeshPostconditionGate';
 import { addCuboidShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { moatAroundIslands } from '../half-edge/IslandMoat';

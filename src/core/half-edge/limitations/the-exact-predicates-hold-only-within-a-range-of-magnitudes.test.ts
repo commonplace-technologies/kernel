@@ -1,6 +1,6 @@
 // Regression for docs/limitations/live/the-exact-predicates-hold-only-within-a-range-of-magnitudes.md
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { insphere, orient2dXY, orient3d } from '../../math/ExactPredicates';
 import { big, rng, sgn } from '../../math/ExactOracle.testutil';
 

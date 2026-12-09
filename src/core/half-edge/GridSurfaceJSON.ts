@@ -9,7 +9,7 @@
  * kept in `FaceSurface.ts`, it made the two an import cycle (plan 132 W1).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { BezierCurve, RationalBezierCubic } from './EdgeCurve';
 import type {
     FaceSurface,

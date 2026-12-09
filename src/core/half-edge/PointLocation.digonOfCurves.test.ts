@@ -7,7 +7,7 @@
  * island's hole (rule 8f). The plane is read off the densified boundary.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { newEntityId } from './EntityId';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';

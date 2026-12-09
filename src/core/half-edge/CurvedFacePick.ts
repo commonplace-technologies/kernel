@@ -61,9 +61,9 @@
  * @internal
  */
 import { railHostOf } from './RailHostView';
-import type { Ray } from 'three';
+import type { Ray } from '../math/linear';
 import { rayTriangle } from '../math/PinnedThreeMath';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { isGeodesicCircleTrim, isSurfaceTrim, surfaceTrimHostCache, type DevelopedArcTrim } from './EdgeCurve';
 import { hasRails } from './FaceSurface';

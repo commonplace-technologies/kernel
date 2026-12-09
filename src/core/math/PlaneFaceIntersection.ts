@@ -85,7 +85,7 @@
  * `unreadableLoops` and skipped, as in K2.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { bezierWeights } from '../half-edge/EdgeCurve';
 import type { Face } from '../half-edge/HalfEdgeMesh';

@@ -69,7 +69,7 @@
  * commutes with the derivation and a carried loft re-fits to where it is.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { LINE_CURVE, normalizeArcBasis, type ArcCurve, type BezierCurve, type EdgeCurve, type EllipseCurve, type RationalBezierCubic } from './EdgeCurve';
 import { pointOnRationalBezier } from '../math/RationalBezierMath';

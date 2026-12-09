@@ -6,7 +6,7 @@
  * tool does not pull the verb's schema into its chunk.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { CommandExecutor } from '../commands/Command';
 import { AddVerticesCommand } from '../commands/GranularCommands';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

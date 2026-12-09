@@ -2,7 +2,7 @@
  * Points and planes of a face's loops, as the curve-face intersection
  * reads them (`CurveSurfaceIntersection.ts`).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';

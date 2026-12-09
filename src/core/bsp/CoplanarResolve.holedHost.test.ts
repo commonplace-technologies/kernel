@@ -11,7 +11,7 @@
  * (DeepCAD 0009-00097593, 0078-00782084 carry such sub-band edges).
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { buildBspTree, type BspNode, type BspPolygon } from './BspTree';
 import { resolveCoplanarOnFragments, type SidedOnVerdict } from './CoplanarResolve';
 import { booleanChord } from './BooleanScale';

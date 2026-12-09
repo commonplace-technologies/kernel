@@ -7,7 +7,7 @@
  * element is.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { revolveProfileFaceted } from './Revolve';
 import { sweepProfileAlongPath } from './Sweep';

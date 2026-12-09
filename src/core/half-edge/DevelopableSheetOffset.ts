@@ -14,7 +14,7 @@
  * its wall is the rail pair between the two rows, by value: exact.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
 import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';

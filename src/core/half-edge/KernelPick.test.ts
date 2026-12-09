@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { addCuboidShell } from './CuboidBuilder';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { kernelPick, type KernelPick } from './KernelPick';

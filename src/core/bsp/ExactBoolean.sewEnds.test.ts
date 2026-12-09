@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addCurvedPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import type { ArcCurve, EdgeCurveJSON, RationalBezierCubic } from '../half-edge/EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';

@@ -56,7 +56,7 @@
  * Kernel-internal: called by `HalfEdgeMesh.makeFaceEdge` before
  * `splitFace` and before the sanitizer.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { arcTangentAt, pointOnArc } from '../math/ArcMath';

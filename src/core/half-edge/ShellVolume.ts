@@ -3,7 +3,7 @@
  * the bilinear quad's flux for a straight-edged ruled face, and the
  * moment measure for a shell its corners do not span.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { walkLoopStrict } from './DegeneracyErrors';
 import { computeFaceMoments } from './FaceArea';

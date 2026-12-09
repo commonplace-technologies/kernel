@@ -20,7 +20,7 @@ import {
     type RefusalCode,
 } from './kernelApi';
 import { GENERAL_REFUSALS } from './verbs/VerbCore';
-import { Matrix4 } from 'three';
+import { Matrix4 } from './math/linear';
 import { makeDevelopable, makeDevelopableParams } from './verbs/developableVerb';
 // (Loads the arrangement: a loop an edge closes is filled from it, ADR-080 W23.)
 import './arrangement/ArrangementFaceSync';

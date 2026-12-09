@@ -14,7 +14,7 @@
  * ruling itself (`SurfaceIntersectionAlong.ts`).
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 vi.mock('../math/RailPairSurface', async (original) => {
     const m = await original<typeof import('../math/RailPairSurface')>();

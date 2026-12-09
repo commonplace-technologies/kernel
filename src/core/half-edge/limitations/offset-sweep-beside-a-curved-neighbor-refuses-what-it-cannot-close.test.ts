@@ -1,6 +1,6 @@
 // Regression for docs/limitations/live/offset-sweep-beside-a-curved-neighbor-refuses-what-it-cannot-close.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face } from '../HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
 import { planTrimmedRailSweep } from '../TrimmedRailSweepPlan';

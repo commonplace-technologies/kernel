@@ -5,7 +5,7 @@
  * the loud answer. Triage: plan 132.
  */
 import { describe, it, expect } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';

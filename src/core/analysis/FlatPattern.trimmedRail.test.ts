@@ -10,7 +10,7 @@
  * The 3D area is read independently, by the kernel's surface quadrature.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';

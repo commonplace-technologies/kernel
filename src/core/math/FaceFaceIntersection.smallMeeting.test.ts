@@ -7,7 +7,7 @@
  * then kept both sides of the other end's cut (`sew:unbalanced-seam`).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { faceFaceCurvesNow } from './FaceFaceIntersection';
 

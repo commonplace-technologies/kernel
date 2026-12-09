@@ -19,7 +19,7 @@
  * @internal
  */
 import type { ArcCurve, EdgeCurve, EllipseCurve } from './EdgeCurve';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 // ─── The band split's conic and hosted-feature tests ─────────────────
 

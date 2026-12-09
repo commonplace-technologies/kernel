@@ -2,7 +2,7 @@
  * Shared fixtures for the ADR-026 4c-0 `imprintMonogon` tests.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import type { ArcCurve } from './EdgeCurve';

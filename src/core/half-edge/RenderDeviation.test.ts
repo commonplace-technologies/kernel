@@ -5,7 +5,7 @@
  * it by the model's size (`1000 · linear`).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { cylinder } from './RevolvedSolids.testutil';

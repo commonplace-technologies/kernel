@@ -21,7 +21,7 @@
  * half-edge back unchanged.
  * @internal
  */
-import { Line3, Vector3 } from 'three';
+import { Line3, Vector3 } from '../math/linear';
 import { closestPointOnLine } from '../math/PinnedThreeMath';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { nearestPointOnArc } from '../math/ArcMath';

@@ -9,7 +9,7 @@
  * of surface kinds, the clip and the tolerance.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { kernelPart } from '../kernelPart';
 import type { PlaneFaceCurve } from './PlaneFaceIntersection';

@@ -5,7 +5,7 @@
  * is deduped by id, and a piece misses nothing its own `raycast` finds.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { SpatialIndex } from './SpatialIndex';
 
 function field(): SpatialIndex {

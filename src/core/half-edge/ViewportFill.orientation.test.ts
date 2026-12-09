@@ -18,7 +18,7 @@
  * every one must face out of its solid, and its normals must agree.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { buildMonogonSolid, attachDecal } from './DevelopedArcTrim.testutil';

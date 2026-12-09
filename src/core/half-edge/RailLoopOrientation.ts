@@ -14,7 +14,7 @@
  *
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { tessellateHalfEdge } from './EdgeTessellation';

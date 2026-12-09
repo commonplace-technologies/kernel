@@ -16,7 +16,7 @@
  * ten times as long as one of four.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { BezierGeneralJSON } from './EdgeCurve';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { solveLinear } from '../math/FaceFaceRoots';

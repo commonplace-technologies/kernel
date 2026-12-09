@@ -21,7 +21,7 @@
  * consumer actually calls, not a local re-derivation of it.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import {
     validateMesh,

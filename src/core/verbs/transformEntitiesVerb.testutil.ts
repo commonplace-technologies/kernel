@@ -4,7 +4,7 @@
  * the host's Move, Rotate and Scale verbs: one list, so the two cover the
  * same cases.
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { box, type Frame } from '../half-edge/PlaneResolve.testutil';
 import { roofedBox, sheet, vertexAt } from '../half-edge/BendResolve.testutil';

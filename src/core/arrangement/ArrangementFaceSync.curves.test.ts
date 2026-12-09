@@ -16,7 +16,7 @@
  * goes to the legacy route (pinned below).
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from '../half-edge/MeshValidator';
 import { densifyLoop, newellNormal } from '../half-edge/ShortCurvedLoop';

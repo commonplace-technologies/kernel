@@ -31,7 +31,7 @@
  * @see ./FaceKindEditRequest.ts
  */
 
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, Vertex, HalfEdgeMesh } from './HalfEdgeMesh';
 import { analyzeEditOnFace, type EditAnalysis, type EditProposal, type Invariant } from './FaceKindInvariantPolicy';
 import { analyzeRuledDevelopability } from './policies/RuledPolicy';

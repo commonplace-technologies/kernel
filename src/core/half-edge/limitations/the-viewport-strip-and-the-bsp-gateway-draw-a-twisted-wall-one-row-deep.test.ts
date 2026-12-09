@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/the-viewport-strip-and-the-bsp-gateway-draw-a-twisted-wall-one-row-deep.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { tessellateMeshForBsp } from '../../bsp/TessellationGateway';
 import { FRAMES as GEODESIC_FRAMES, hyparSheet } from '../GeodesicCircle.testutil';
 import { tessellateRuledFace } from '../RuledSurface';

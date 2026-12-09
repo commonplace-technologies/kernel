@@ -22,7 +22,7 @@
  * (c) with K6 is asserted: every script exact.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';

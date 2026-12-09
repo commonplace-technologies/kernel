@@ -7,7 +7,7 @@
  * NaN (case 0090-00904404 at centimeter size).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { computeFaceBoundingSphere, paddedCurveBox, type FaceBoundingSphere } from './FaceBounds';
 import { tessellateHalfEdge } from './EdgeTessellation';

@@ -19,7 +19,7 @@
  *
  * See ADR-002.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import type { BezierCurve, RailCurveValueJSON, RationalBezierCubic } from './EdgeCurve';
 import { isSurfaceTrim, railValueFromJSON, railValueToJSON } from './EdgeCurve';

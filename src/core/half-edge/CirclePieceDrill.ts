@@ -33,7 +33,7 @@
  * outline), and anything the disc's drill refuses.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, isIntrinsicCircleTrim, type IntrinsicCircleTrim } from './EdgeCurve';
 import { DevelopedTrimRejection, developedArcImplOrNull } from './DevelopedArcCore';

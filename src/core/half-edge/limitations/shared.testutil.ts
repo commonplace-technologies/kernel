@@ -3,7 +3,7 @@
  * Each regression lives in its own file (one per limitation) so two PRs that
  * add or retire different limitations never edit the same lines.
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from '../MeshValidator';
 import { arcFromThreePoints } from '../../math/ArcMath';

@@ -7,7 +7,7 @@
  * fixture can still be built).
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 
 vi.mock('./DevelopedArcCore', async (importOriginal) => {
     const mod = await importOriginal<typeof import('./DevelopedArcCore')>();

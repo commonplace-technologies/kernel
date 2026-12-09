@@ -7,7 +7,7 @@
  * the outer curve's points landed 4.7e-2 off it (ABC 00061859).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { patchIntersectionImplOrNull } from './PatchIntersectionCore';
 import type { PatchIntersectionCurve } from './EdgeCurve';

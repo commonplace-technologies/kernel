@@ -16,7 +16,7 @@
  *
  * @module
  */
-import { type Matrix4, Vector3 } from 'three';
+import { type Matrix4, Vector3 } from '../../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import type { ArcCurve } from '../../half-edge/EdgeCurve';
 import { tessellateHalfEdge } from '../../half-edge/EdgeTessellation';

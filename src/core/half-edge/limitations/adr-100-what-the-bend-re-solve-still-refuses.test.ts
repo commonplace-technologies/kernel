@@ -1,6 +1,6 @@
 // Regression for docs/limitations/live/adr-100-what-the-bend-re-solve-still-refuses.md
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import type { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { resolveBend, resolveMoveBend, type MoveBendResult } from '../BendResolve';
 import { FRAMES, P, box, round } from '../PlaneResolve.testutil';

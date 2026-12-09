@@ -59,7 +59,7 @@ import { hostPatchImplOrNull } from './HostPatchCore';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 /** Why a candidate kept its kind (diagnostics / tests).
  * @internal */

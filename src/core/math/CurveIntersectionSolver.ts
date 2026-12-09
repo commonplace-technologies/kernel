@@ -8,7 +8,7 @@
  * that module's header for what every solver here answers and how.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type {
     ArcCurve, DevelopedArcTrim, EdgeCurve, EllipseCurve, SurfaceIntersectionCurve, PatchIntersectionCurve, RowEdgeCurve, SurfaceTrim, UVArc, UVLine,
 } from '../half-edge/EdgeCurve';

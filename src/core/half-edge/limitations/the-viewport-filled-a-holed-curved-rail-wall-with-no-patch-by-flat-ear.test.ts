@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/the-viewport-filled-a-holed-curved-rail-wall-with-no-patch-by-flat-ear.md
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { type Face } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { cylinderWall, digonBand, surfaceAt, type Wall } from '../../bsp/TessellationGateway.hostPatch.testutil';

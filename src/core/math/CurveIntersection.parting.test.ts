@@ -5,7 +5,7 @@
  * 00063470: a marched curve laid along a patch's Bézier edge).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { intersectCurves, loadCurveIntersectionSolver, type CurveRef } from './CurveIntersection';
 

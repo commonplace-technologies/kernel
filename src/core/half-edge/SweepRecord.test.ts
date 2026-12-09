@@ -3,7 +3,7 @@
  * edit re-fits it first, by the Revolve's rule. See `SweepRecord.ts`.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { sweepProfileAlongPath } from './Sweep';
 import { captureSweeps, reconcileSweeps } from './SweepRecord';

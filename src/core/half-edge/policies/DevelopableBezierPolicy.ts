@@ -34,7 +34,7 @@
  *  - Delete-edge / collapse-edge → permit; the face's invariant
  *    survives the boundary reduction.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import type { Face, HalfEdge, Vertex, HalfEdgeMesh } from '../HalfEdgeMesh';
 import type {
     FaceKindInvariantPolicy,

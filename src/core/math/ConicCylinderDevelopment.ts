@@ -39,7 +39,7 @@
  * @internal
  */
 import { TOLERANCES } from './KernelTolerances';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { EllipseCurve } from '../half-edge/EdgeCurve';
 import { ellipseBoundingBox, ellipseLength, pointOnEllipse } from './EllipseMath';
 

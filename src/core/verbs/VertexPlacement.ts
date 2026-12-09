@@ -6,7 +6,7 @@
  * the creases and ruled faces a bend makes. Mesh-only: the app's
  * transform core runs these inside its commands and re-exports them.
  */
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { arcRuleOffers, consistentArcs, reconcileArcs, type ArcRule } from '../commands/CurveReconciler';
 import type { BendSplit, BendWeld } from '../half-edge/BendResolve';
 import { applyBendEdits } from '../half-edge/BendEdits';

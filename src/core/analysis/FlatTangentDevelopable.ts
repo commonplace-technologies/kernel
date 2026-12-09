@@ -11,7 +11,7 @@
  * fixed handful of rail samples.
  * @module
  */
-import { Vector2, type Vector3 } from 'three';
+import { Vector2, type Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { faceSurfaceToMathSurface, isTangentDevelopable } from '../half-edge/FaceSurface';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';

@@ -51,7 +51,7 @@
  */
 import { editLane } from './EditLane';
 import { newEntityId } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { pointInLoop2D, type Point2D } from './PointInLoop2D';
 import { makeQuadRuledSurface } from './FaceSurface';
 import { pointOnArc } from '../math/ArcMath';

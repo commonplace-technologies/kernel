@@ -10,10 +10,10 @@
  * - the ruled strip tessellator produces a well-formed triangle strip
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { normalizeArcBasis, type ArcCurve } from './EdgeCurve';
-import { Ray } from 'three';
+import { Ray } from '../math/linear';
 import { isRuledSurface } from './FaceSurface';
 import { tessellateRuledFace, raycastFace, isEffectivelyPlanar } from './RuledSurface';
 import { validateMesh } from './MeshValidator';

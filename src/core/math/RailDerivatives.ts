@@ -7,7 +7,7 @@
  * registers it here, and the wall reads that instead.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 
 type Reader = (u: number) => Vector3;
 

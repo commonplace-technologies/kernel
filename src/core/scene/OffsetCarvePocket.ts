@@ -5,7 +5,7 @@
  * Boolean with the re-fit, or by the polyhedral composer), and the two
  * helpers it shares with the executors.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { HalfEdgeMesh, type Face, type Vertex } from '../half-edge/HalfEdgeMesh';

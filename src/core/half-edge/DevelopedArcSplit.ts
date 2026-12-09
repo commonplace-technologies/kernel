@@ -18,7 +18,7 @@
  * Pure, in the developed-arc chunk (no mesh state).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, surfaceTrimHostCache, type DevelopedArc, type DevelopedArcTrim, type IntrinsicCircleTrim } from './EdgeCurve';
 import { projectPointToRuledUV } from './PointLocation';

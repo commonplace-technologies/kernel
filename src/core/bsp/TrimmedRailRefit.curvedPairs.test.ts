@@ -8,7 +8,7 @@
  * from the analytic cylinder), not the evaluator that placed the points.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh, computeSignedVolume } from '../half-edge/MeshValidator';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';

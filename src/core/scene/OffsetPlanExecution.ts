@@ -3,7 +3,7 @@
  * extrude, slide, slant, carve a pocket — and the face-move helpers the
  * tool's preview also reads.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { closeBottomFromNullFaceLoop, reverseFaceWindingByComponent } from '../half-edge/CuboidBuilder';
 import { extrudeFaceNormal } from '../half-edge/CurvedSurfaceBuilders';
 import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';

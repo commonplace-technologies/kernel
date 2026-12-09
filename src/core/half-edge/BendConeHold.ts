@@ -13,7 +13,7 @@
  *
  * Pure: reads the mesh, writes nothing.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import type { FaceSurface } from './FaceSurface';

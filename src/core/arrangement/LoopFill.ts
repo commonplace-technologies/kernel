@@ -15,7 +15,7 @@ import { collectVertexRing, threadVertexFromRing } from '../half-edge/VertexRing
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { noteClosingFace } from '../half-edge/ShellClosure';
 import { newEntityId } from '../half-edge/EntityId';
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { candidateLoopIsPlanar, holeRoutingHostOf, isUnitLengthNormal, loopIsDegenerate, walkCandidateLoop } from '../half-edge/FaceDetection';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';

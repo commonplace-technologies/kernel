@@ -4,7 +4,7 @@
  * cylinder pieces, built as faces by the Developable Brush's builder.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face } from '../../half-edge/HalfEdgeMesh';
 import { buildDevelopableChain } from '../../half-edge/DevelopableChainBuild';
 import { validateMesh } from '../../half-edge/MeshValidator';

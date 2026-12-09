@@ -8,7 +8,7 @@
  * one closed octahedron.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { isMeshClosed, validateMesh } from '../half-edge/MeshValidator';
 import { FRAMES, OCTAHEDRON, censusOf, fullCensus, type Edge } from '../half-edge/HandDrawnSolids.testutil';

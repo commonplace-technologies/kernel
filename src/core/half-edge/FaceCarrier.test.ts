@@ -3,7 +3,7 @@
  * the geometry view returns the surface by value where the kind has one.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { addCuboidShell } from './CuboidBuilder';

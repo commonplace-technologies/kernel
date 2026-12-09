@@ -29,7 +29,7 @@ import type { DiscBumpImpl } from './DevelopedDiscBump';
 import type { liftedRailHost } from './LiftedRailArea';
 import type { relocateClosedBandSeam, relocateSeamIfStraddled } from './ClosedBandSeamRelocation';
 import type { DiscThroughCutImpl } from './DevelopedDiscThroughCut';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { DevelopedArcTrim, EdgeCurve, GeodesicCircleTrim, IntrinsicCircleTrim, SurfaceTrim } from './EdgeCurve';
 import { SurfaceTrimUnresolved } from './EdgeCurve';

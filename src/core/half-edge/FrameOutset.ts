@@ -2,7 +2,7 @@
  * Where a frame outset may grow a face: only across the plane it lies on.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { faceRegionWires, flatFaceNormal } from './FaceRegion';

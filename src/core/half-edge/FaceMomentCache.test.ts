@@ -5,7 +5,7 @@
  * its faces' moments, a copy's the same.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { meshFromJSON, meshToJSON } from './HalfEdgeMeshIO';
 import { buildMonogonSolid } from './DevelopedArcTrim.testutil';

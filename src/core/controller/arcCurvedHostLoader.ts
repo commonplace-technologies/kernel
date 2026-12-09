@@ -5,7 +5,7 @@
  * an arc is drawn as a 3D arc, as before.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { kernelPart } from '../kernelPart';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';

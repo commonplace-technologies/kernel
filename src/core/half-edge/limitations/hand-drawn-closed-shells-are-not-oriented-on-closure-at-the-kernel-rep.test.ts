@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/hand-drawn-closed-shells-are-not-oriented-on-closure-at-the-kernel-rep.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh, computeSignedVolume } from '../MeshValidator';
 import { MeshHistory } from '../../commands/MeshHistory';

@@ -16,7 +16,7 @@
 import { toleranceContext } from '../ToleranceContext';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { markPresence, type IdsBefore } from '../half-edge/PresenceMark';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { hasRails } from '../half-edge/FaceSurface';

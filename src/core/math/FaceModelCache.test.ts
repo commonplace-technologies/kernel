@@ -25,7 +25,7 @@
  * own production evaluators, cylinders through the implicit equation.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Matrix4, Ray, Vector3 } from 'three';
+import { Matrix4, Ray, Vector3 } from './linear';
 
 const gate = vi.hoisted(() => ({ loaded: true }));
 vi.mock('../half-edge/DevelopedArcCore', async (importOriginal) => {

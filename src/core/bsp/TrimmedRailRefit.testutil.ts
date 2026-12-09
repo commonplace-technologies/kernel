@@ -8,7 +8,7 @@
  * the wall is the closed-form surface of the fixture.
  * @internal
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../half-edge/CuboidBuilder';
 import { hasRails } from '../half-edge/FaceSurface';

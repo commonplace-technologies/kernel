@@ -10,7 +10,7 @@
  * perturbed planes); they are never read back from the solver.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { FRAMES, P, X, Y, Z, box, hex, neg, pick, round, type Frame } from './PlaneResolve.testutil';
 import { D, bossedBox, house, roofedBox, sheet, toLocal, vertexAt } from './BendResolve.testutil';

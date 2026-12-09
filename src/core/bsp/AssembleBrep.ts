@@ -65,7 +65,7 @@
 
 import { meshGLToHalfEdge, type MeshGLSoupInput } from '../half-edge/MeshGLConverter';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import { MergeController } from '../controller/MergeController';
 import type { BspPolygon, SourceFaceTag } from './BspTree';
 import {

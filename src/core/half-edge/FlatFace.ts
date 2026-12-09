@@ -9,7 +9,7 @@
  * of `other` while its area was measured as flat.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';

@@ -3,7 +3,7 @@
  * the length band but past the closed form's angle (ABC 00068911).
  */
 import { beforeAll, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { intersectCurves, loadCurveIntersectionSolver } from './CurveIntersection';
 import { pointOnArc } from './ArcMath';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
