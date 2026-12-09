@@ -50,8 +50,17 @@ describe('rule 8e: a loop that runs along itself', () => {
     });
 
     it('is invalid when they are within the linear tolerance of each other, however wide it is', () => {
+        // The weld a Boolean sets for its operands (`withOperandWeld`).
+        expect(runsAlong(toleranceContext.withLinear(6e-5, () => errorsOf(sheet(1e-5))))).toBe(true);
+    });
+
+    it('under a weld the host set from a much larger model, judges the loop at its own size', () => {
+        // Local tolerance (ADR-083 D2): the host's weld is a ceiling; an
+        // 11-unit hole is judged at a millionth of 11 units, so a sliver
+        // 1e-5 to 2e-5 wide is a thin hole, not an overlap.
         toleranceContext.update({ linearTolerance: 6e-5 });
-        expect(runsAlong(errorsOf(sheet(1e-5)))).toBe(true);
+        expect(runsAlong(errorsOf(sheet(1e-5)))).toBe(false);
+        expect(runsAlong(errorsOf(sheet(1e-6)))).toBe(true);
     });
 
     it('is a thin hole, not an overlap, when they are further apart than the tolerance', () => {
