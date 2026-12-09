@@ -34,6 +34,10 @@ const manifest = JSON.parse(readFileSync(join(DIST, 'package.json'), 'utf8'));
 // The STEP package (plan 132 step 6b), installed beside the kernel it runs on.
 const STEP_DIST = join(ROOT, 'dist-kernel-step');
 const stepManifest = JSON.parse(readFileSync(join(STEP_DIST, 'package.json'), 'utf8'));
+// The IFC package, built the same way.
+const IFC_DIST = join(ROOT, 'dist-kernel-ifc');
+const ifcManifest = JSON.parse(readFileSync(join(IFC_DIST, 'package.json'), 'utf8'));
+const IFC_FIXTURE = join(ROOT, 'test-models/import/ifc/wall-opening-column.ifc');
 const project = mkdtempSync(join(tmpdir(), 'kernel-package-'));
 const modules = join(project, 'node_modules');
 
@@ -54,7 +58,8 @@ try {
     // Copied, not linked: Node resolves a linked package's own imports from
     // its real path, where the kernel package is not installed.
     cpSync(STEP_DIST, join(modules, stepManifest.name), { recursive: true });
-    for (const dep of Object.keys(stepManifest.dependencies)) {
+    cpSync(IFC_DIST, join(modules, ifcManifest.name), { recursive: true });
+    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
     // The entry, its lane-free twin and the STEP package's, and no declaration
@@ -76,6 +81,7 @@ import {
 } from '${manifest.name}';
 import { Matrix4 } from 'three';
 import { readStep, writeStep } from '${stepManifest.name}';
+import { readIfc } from '${ifcManifest.name}';
 
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -196,6 +202,14 @@ const newer = loadMesh({ ...JSON.parse(saved), formatVersion: '2999-01-01' });
 check(!newer.ok && newer.error.code === 'newer-format', 'a newer document was not refused');
 console.log('kernel-package-smoke: body, verbs, history, query, Boolean and tessellation ran through', '${manifest.name}');
 console.log('kernel-package-smoke: a STEP write, read and edit ran through', '${stepManifest.name}');
+
+// IFC: a wall with an opening, a mapped window, a round column and a slab.
+const ifcRead = await readIfc(new TextEncoder().encode(${JSON.stringify(readFileSync(IFC_FIXTURE, 'utf8'))}));
+check(ifcRead.ok, 'readIfc refused the fixture');
+check(ifcRead.elements.length === 4 && ifcRead.cuts.made >= 1, 'readIfc read ' + ifcRead.elements.length + ' elements, ' + ifcRead.cuts.made + ' cuts');
+const wall = ifcRead.elements.find((e) => e.ifcClass === 'IfcWall');
+check(wall && Math.abs(wall.bodies.reduce((v, b) => v + (computeMassProperties(b.mesh).volume ?? NaN), 0) - 1.98) < 1e-6, 'the wall opening was not cut');
+console.log('kernel-package-smoke: an IFC building read and cut through', '${ifcManifest.name}');
 `;
     writeFileSync(join(project, 'consumer.mjs'), consumer);
     execFileSync(process.execPath, ['consumer.mjs'], { cwd: project, stdio: 'inherit' });
@@ -203,11 +217,12 @@ console.log('kernel-package-smoke: a STEP write, read and edit ran through', '${
     // Bundled, under the manifests' `"sideEffects"`: the kernel's lists only
     // the files the build kept for what they register (plan 132 W5), the
     // STEP package's is `false`.
+    if (ifcManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${ifcManifest.name} declares sideEffects ${JSON.stringify(ifcManifest.sideEffects)}, not false`);
     if (stepManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${stepManifest.name} declares sideEffects ${JSON.stringify(stepManifest.sideEffects)}, not false`);
     if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
-    const external = [...new Set([manifest, stepManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+    const external = [...new Set([manifest, stepManifest, ifcManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
         .filter((d) => d !== manifest.name);
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part
