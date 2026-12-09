@@ -7,7 +7,7 @@
  * (its loops' trims carry their surfaces by value) to check its rings.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';

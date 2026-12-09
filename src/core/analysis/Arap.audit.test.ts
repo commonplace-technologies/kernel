@@ -11,7 +11,7 @@
  *   so the system stays positive semi-definite (checked here directly).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import { flattenArap } from './Arap';
 
 const sliver = [new Vector3(0, 0, 0), new Vector3(2, 0, 0), new Vector3(1, 0.05, 0), new Vector3(1, -0.05, 0)];

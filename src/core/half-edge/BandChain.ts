@@ -6,7 +6,7 @@
  * (`splitBand`, `Imprint.ts`).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ImprintCurve } from './Imprint';
 import { imprintCurvePoint as pointOf } from './ImprintCurvePoint';

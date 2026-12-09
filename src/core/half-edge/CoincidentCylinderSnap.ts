@@ -30,7 +30,7 @@
  * them carries it).
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { ARC_AXIS_PARALLEL_EPS, isAngleInArcSpan, pointOnArc, pointToArcAngle } from '../math/ArcMath';

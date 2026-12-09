@@ -51,7 +51,7 @@
  * first-paint path: it drives the curved imprint. A caller that finds the
  * chunk not loaded keeps its old behavior.
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { DuplicateEntitiesMap } from './DuplicateEntities';

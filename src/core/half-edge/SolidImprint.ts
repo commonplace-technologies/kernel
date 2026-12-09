@@ -67,7 +67,7 @@
  * @see ADR-118
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { seamEndsOntoBands } from './SeamEndBands';
 import { lendSeamTubes } from './SeamTubes';
@@ -119,6 +119,7 @@ import { contractCrossedSeams, contractSeamStubs } from './SeamStubContract';
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { bridgesOnto } from './ImprintEndBridge';
+import { hypot3 } from '../math/hypot';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -230,7 +231,7 @@ function boxDiagonal(boxes: readonly Box3[]): number {
     for (const b of boxes) {
         for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], b.lo[k]); hi[k] = Math.max(hi[k], b.hi[k]); }
     }
-    return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;

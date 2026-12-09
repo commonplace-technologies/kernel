@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/the-legacy-route-lists-two-holes-meeting-at-a-corner-twice.md
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { sketchDrawSegment } from '../../arrangement/ArrangementFaceSync';

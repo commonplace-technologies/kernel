@@ -5,7 +5,7 @@
  * control. End to end: `src/core/bsp/DecalPlacementSweep.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { meshGLToHalfEdge, type MeshGLSoupInput } from '../half-edge/MeshGLConverter';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { MergeController } from './MergeController';

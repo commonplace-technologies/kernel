@@ -12,7 +12,7 @@
  * tilted off the origin).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, isGeodesicCircleTrim, type GeodesicCircleTrim } from './EdgeCurve';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';

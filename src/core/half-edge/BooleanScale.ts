@@ -35,7 +35,7 @@
  * nesting (`OperandRepair.ts`).
  * @internal
  */
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';
@@ -299,12 +299,16 @@ function finestOperandWeld(meshes: readonly HalfEdgeMesh[], joint: number): numb
  * @internal
  */
 export function withOperandWeld<T>(meshes: readonly HalfEdgeMesh[], fn: () => T): T {
-    // A weld set by hand or by the auto-scale is kept; one an outer
-    // operation set for its own operands is not this operation's.
-    if (toleranceContext.linearSet && !toleranceContext.linearScoped) return fn();
+    // A weld set by hand or by the auto-scale from the whole model's size
+    // is a ceiling (local tolerance, ADR-083 D2): operands smaller than
+    // the model weld at their own size. One an outer operation set for
+    // its own operands is not this operation's.
+    const ceiling = toleranceContext.linearSet && !toleranceContext.linearScoped ? toleranceContext.linear : Infinity;
     const diagonal = jointDiagonal(meshes);
     if (!(diagonal > 0)) return fn();
-    const own = finestOperandWeld(meshes, contextLinearTolerance(diagonal, toleranceContext.linear, getLinearRel()));
+    const joint = Math.min(ceiling, contextLinearTolerance(diagonal, toleranceContext.linear, getLinearRel()));
+    const own = finestOperandWeld(meshes, joint);
+    if (own === ceiling) return fn();
     // The operation's own weld, in scope for this call only: the Context's
     // setting is not written (`ToleranceContext.withLinear`).
     return toleranceContext.withLinear(own, fn);

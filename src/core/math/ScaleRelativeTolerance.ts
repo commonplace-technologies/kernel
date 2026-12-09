@@ -19,6 +19,7 @@
  */
 
 import { APPROXIMATION_REL, FLOAT64_EPSILON, REFERENCE_SIZE, RESOLUTION_REL, decades } from './tolerances/basis';
+import { hypot2, hypot3 } from './hypot';
 
 /**
  * The dimensionless coincidence-relative constant. Multiply by an operand
@@ -114,8 +115,8 @@ export function scaleFor(
     if (minX > maxX) return 0;
     const dx = maxX - minX;
     const dy = maxY - minY;
-    if (!hasZ) return Math.hypot(dx, dy);
-    return Math.hypot(dx, dy, maxZ - minZ);
+    if (!hasZ) return hypot2(dx, dy);
+    return hypot3(dx, dy, maxZ - minZ);
 }
 
 /**

@@ -18,7 +18,7 @@
  * axis-aligned-fixture blind spot) and at building scale.
  */
 import { beforeAll, describe, it, expect } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { isSurfaceTrim } from './EdgeCurve';

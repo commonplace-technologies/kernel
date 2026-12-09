@@ -3,7 +3,7 @@
  * copies of its operands moved by one rigid motion, and (unite, intersect)
  * with the operands swapped. Split from VerbFuzzer.ts (file-size cap).
  */
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from '../../../math/linear';
 import {
     intersect as combineIntersect,
     meshVerbContext,

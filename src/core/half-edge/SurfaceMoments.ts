@@ -28,7 +28,7 @@
  * origin a shell sums about (`FaceMomentCache.ts`).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 
 /**
  * `∬ dA` (unsigned).

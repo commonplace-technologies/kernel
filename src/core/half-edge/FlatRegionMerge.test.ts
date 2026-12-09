@@ -5,7 +5,7 @@
  * the same corners, a valid mesh.
  */
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import Module from 'manifold-3d';
 import type { HalfEdgeMesh, Face } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';

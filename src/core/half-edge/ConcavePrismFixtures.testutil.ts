@@ -4,7 +4,7 @@
  * and off-origin; building scale in that same tilted frame), and the
  * closed forms the tests compare against.
  */
-import { Euler, Matrix4, Vector3 } from 'three';
+import { Euler, Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addPolygonPrismShell } from './CuboidBuilder';
 

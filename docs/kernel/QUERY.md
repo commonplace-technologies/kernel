@@ -45,6 +45,7 @@ and `q.edgeIdOf(id)` gives the canonical one.
 |---|---|
 | `surface` | The surface kind the face lies on (below) |
 | `flat` | The face is flat, whatever its kind (a ruled quad on straight, coplanar rails is flat) |
+| `carried` | The face is a doubly curved patch carried for context, not a paper surface: carried, not guaranteed (below) |
 | `normal` | The outline's unit normal, or `null` when degenerate |
 | `area` | The area of a flat face, holes taken out; `null` for a curved one (use `massProperties`) |
 | `outline` | The outline's vertex ids, in loop order (counter-clockwise seen from the front) |
@@ -60,6 +61,29 @@ context: `planar`; the ruled family (`ruled`, `ruled-chain`,
 `nurbs-surface-bicubic`), carried for imported parts. Branch on `flat`
 before branching on the kind: most flat faces a verb makes are `planar`,
 but a quad is carried on its rails.
+
+### Carried, not guaranteed
+
+A face with `carried: true` is a doubly curved patch: a NURBS or Bézier
+surface that came in from an imported file (or was built with
+`patch`). The kernel keeps it so an imported part can sit in a model and
+be cut to fit, but it is not one of the paper surfaces, and the promises
+the kernel makes about paper surfaces do not hold on it.
+
+| What you do | On a carried patch |
+|---|---|
+| Move, rotate, mirror, scale, any affine map | Exact: the patch's control points take the map |
+| Save and load; STEP export | Exact: written as the same B-spline surface |
+| `subtract`, `unite`, `intersect` against it | Exact when the exact Boolean makes the result (`value.engine` is `'exact'`): the patch is cut along its true intersection and stays a patch. Where the Boolean falls back, `value.faceted` counts the faces left as facets |
+| Measure (`massProperties`) | On the patch's own surface |
+| `unfold` | Never exact. With `exactOnly` it is refused (`not-exact`, `not-developable` or `failed`); without, it may be laid out in strips or gores with its stretch reported |
+| `offset` push or pull | A rigid shift of the patch along its facing direction, its shape unchanged, with straight side walls; refused (`offset.patch-push-refused`, `offset.carve-not-exact`) where that does not make a valid solid. Never a true offset surface |
+| `fillet` on its edges | Refused |
+| `erase` | As on any face: erasing an edge takes the faces on it |
+
+Every other face (`carried: false`) is a paper surface: flat, ruled or
+developable, and the verbs' full promises apply. This contract is pinned
+by `src/core/half-edge/CarriedPatches.test.ts`.
 
 `q.neighborsOfFace(id)` gives the faces that share an edge with it.
 

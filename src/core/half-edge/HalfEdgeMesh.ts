@@ -2,7 +2,7 @@ import { editLane } from './EditLane';
 import { FaceLoopCorruption, refuseZeroLengthEdge } from './DegeneracyErrors';
 import { MeshHistoryRecords } from './MeshHistoryRecords';
 import { newEntityId, randomUuid } from './EntityId';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { SpatialIndex } from '../spatial/SpatialIndex';
 import type { IGeometryKernel, KernelBoundingBox } from '../IGeometryKernel';
 import { meshBoundingBox } from './MeshBoundingBox';

@@ -12,7 +12,7 @@
  * a rebuild, a map that is not journaled): the caller walks the mesh.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { JournalMap, JournalRecord } from './KernelJournal';
 import { collectVertexFans, halfEdgesOfEdge, isRingCorruption } from './RadialRingCore';

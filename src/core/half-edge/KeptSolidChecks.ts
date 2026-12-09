@@ -60,7 +60,7 @@ import { loopSignedVolume6 } from './DegeneracyRules';
 import { isRuledQuad, quadSignedVolume6 } from './ShellVolume';
 import { walkLoopStrict } from './DegeneracyErrors';
 import { CHECK_LOCAL_READS } from './LocalReach';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 
 /** Twice the unit roundoff: every bound below is taken with it, so it errs high. */

@@ -11,7 +11,7 @@
  * steps are what is tested; each single-shell run is the real engine.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { findSolidShells } from '../half-edge/DisjointShells';

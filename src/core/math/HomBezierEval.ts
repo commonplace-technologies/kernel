@@ -4,7 +4,7 @@
  * derivative, and a 3 × 3 solve. A profile of ABC 0007 00076995 spent a
  * fifth of its time collecting what that loop allocated per step.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 /** A homogeneous control point `[w·x, w·y, w·z, w]` (`CurveSurfaceSolve`'s `Hom`). */
 type Hom = readonly number[];
 

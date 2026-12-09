@@ -49,7 +49,7 @@
  *   the fin's), the model untouched.
  */
 import { beforeAll, describe, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { rectangleCommand, type RectangleCorners } from './RectangleDraw';
 import { RECTANGLE_SOAK_FINDS } from './RectangleDraw.soakFinds.testutil';

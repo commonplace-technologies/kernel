@@ -51,7 +51,7 @@
  * Bezier surfaces), §1.5 (de Casteljau evaluation).
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { VANISHING_FLOOR } from './tolerances/math';
 import { SingularRationalEvaluation } from '../half-edge/DegeneracyErrors';
 

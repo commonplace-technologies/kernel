@@ -24,7 +24,7 @@
  * @internal
  */
 import { markMayHide } from './KernelVisibility';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { SpatialIndex } from '../spatial/SpatialIndex';
 import { JournalMap, insertionSerial, newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { LINE_CURVE, bindSurfaceTrimHost, edgeCurveFromJSON, unbindSurfaceTrimHost } from './EdgeCurve';

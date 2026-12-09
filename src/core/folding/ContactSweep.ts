@@ -11,6 +11,7 @@
  */
 
 import { RESOLUTION_REL } from '../math/tolerances/basis';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * The unit normal of triangle `t` (9 numbers), or null when it has none.
@@ -20,7 +21,7 @@ export function triangleNormal(t: Float64Array): [number, number, number] | null
     const ux = t[3] - t[0], uy = t[4] - t[1], uz = t[5] - t[2];
     const vx = t[6] - t[0], vy = t[7] - t[1], vz = t[8] - t[2];
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const l = Math.hypot(nx, ny, nz);
+    const l = hypot3(nx, ny, nz);
     return l > 0 ? [nx / l, ny / l, nz / l] : null;
 }
 
@@ -95,7 +96,7 @@ function convexOverlap(a: readonly number[], b: readonly number[], gap: number):
         for (let i = 0; i < m; i++) {
             const j = (i + 1) % m;
             const ex = poly[j * 2] - poly[i * 2], ey = poly[j * 2 + 1] - poly[i * 2 + 1];
-            const l = Math.hypot(ex, ey);
+            const l = hypot2(ex, ey);
             if (l === 0) continue;
             const nx = -ey / l, ny = ex / l;
             let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
@@ -166,7 +167,7 @@ export function sweepSide(
     const ax = Math.abs(n1[0]), ay = Math.abs(n1[1]), az = Math.abs(n1[2]);
     const w = ax <= ay && ax <= az ? [1, 0, 0] : ay <= az ? [0, 1, 0] : [0, 0, 1];
     const ux = n1[1] * w[2] - n1[2] * w[1], uy = n1[2] * w[0] - n1[0] * w[2], uz = n1[0] * w[1] - n1[1] * w[0];
-    const ul = Math.hypot(ux, uy, uz);
+    const ul = hypot3(ux, uy, uz);
     const u = [ux / ul, uy / ul, uz / ul];
     const v = [n1[1] * u[2] - n1[2] * u[1], n1[2] * u[0] - n1[0] * u[2], n1[0] * u[1] - n1[1] * u[0]];
     // B as seen along its normal, made when first needed: most partial

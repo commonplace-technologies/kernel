@@ -15,7 +15,7 @@
  * spacing are the caller's options (the host's). Pure: nothing here edits
  * the model, and every symbol is internal.
  */
-import { Vector2 } from 'three';
+import { Vector2 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { strainLimitAt, type MaterialSpec, type SeamType } from './Material';
 import {

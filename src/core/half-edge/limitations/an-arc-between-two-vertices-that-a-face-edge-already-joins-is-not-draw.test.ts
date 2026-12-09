@@ -1,7 +1,7 @@
 // Regression for docs/limitations/retired/an-arc-between-two-vertices-that-a-face-edge-already-joins-is-not-draw.md
 import { describe, it, expect } from 'vitest';
 import { loadCurveIntersectionSolver } from '../../math/CurveIntersection';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh } from '../MeshValidator';
 import { arcFromThreePoints } from '../../math/ArcMath';

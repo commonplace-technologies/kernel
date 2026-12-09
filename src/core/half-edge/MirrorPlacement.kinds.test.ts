@@ -8,7 +8,7 @@
  * volume (a face turned the wrong way subtracts its share twice).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3 } from '../math/linear';
 
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';

@@ -19,7 +19,7 @@ import type { ImprintCurve } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';
 import { edgeHolds, tubeOf } from './ImprintTubes';
 import { paddedCurveBox } from './FaceBounds';
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 
 /** Samples per piece checked against the face's edges. */
 const SAMPLES = 8;

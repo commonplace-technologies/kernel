@@ -5,7 +5,7 @@
  * a chord's sag is area lost or gained (NIST STC 10).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { nodeTrim } from './ToleranceTighten';
 import type { PatchIntersectionCurve } from './EdgeCurve';
 import type { RationalBezierBicubicPatchFaceSurface } from './FaceSurface';

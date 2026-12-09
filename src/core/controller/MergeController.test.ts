@@ -14,7 +14,7 @@
  * propagates through `areFacesCoplanar` and short-circuits the merge.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { isRuledSurface } from '../half-edge/FaceSurface';

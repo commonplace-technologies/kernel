@@ -6,7 +6,7 @@
  * could go unnoticed if the random sequences happen to skip it.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../../math/linear';
 import { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../../../half-edge/MeshValidator';
 import { extrudeFaceOp, filletEdgePairOp } from './L2-constructors';

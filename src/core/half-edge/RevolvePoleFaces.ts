@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { FaceSurface } from './FaceSurface';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';

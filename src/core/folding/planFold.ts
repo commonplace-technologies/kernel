@@ -23,6 +23,7 @@ import { FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { reshapeFolded, type FreeformRefusal } from './FreeformSolver';
 import { FlexFoldSolver } from './FlexFoldSolver';
 import { readFlexLimits, type FlexStrainLimits } from './FlexFoldParts';
+import { hypot3 } from '../math/hypot';
 
 /**
  * What to fold: the sheet's faces, the panel that stays still, and either
@@ -282,7 +283,7 @@ function flatLayers(q: KernelQuery, sheet: FoldSheet, ground: number): ContactLa
         y += (positions[a + 2] - positions[b + 2]) * (positions[a] + positions[b]);
         z += (positions[a] - positions[b]) * (positions[a + 1] + positions[b + 1]);
     }
-    const l = Math.hypot(x, y, z);
+    const l = hypot3(x, y, z);
     if (!(l > 0)) return undefined;
     const up: [number, number, number] = [x / l, y / l, z / l];
     // The creases alone may allow more than one order; the stored steps

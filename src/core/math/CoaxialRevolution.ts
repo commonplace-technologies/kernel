@@ -19,12 +19,13 @@
  * `null` and keeps the march.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import type { FaceModel } from './CurveSurfaceIntersection';
 import type { RailPairValue } from './RailPairEval';
 import { railPoint } from './RailPairScale';
 import { sphereTorusOf } from './SphereTorusForm';
+import { hypot2 } from './hypot';
 
 type P2 = [number, number];
 
@@ -97,7 +98,7 @@ function crossings(p: Profile, q: Profile, tol: number): Array<{ x: P2; tangent:
     if (p.kind === 'circle' && q.kind === 'line') return crossings(q, p, tol);
     if (p.kind === 'line') {
         const d: P2 = [p.b[0] - p.a[0], p.b[1] - p.a[1]];
-        const len = Math.hypot(d[0], d[1]);
+        const len = hypot2(d[0], d[1]);
         if (!(len > tol)) return null;
         const t: P2 = [d[0] / len, d[1] / len], n: P2 = [-t[1], t[0]];
         if (q.kind === 'line') return null; // two rail pairs: not this solve's
@@ -113,7 +114,7 @@ function crossings(p: Profile, q: Profile, tol: number): Array<{ x: P2; tangent:
     }
     if (q.kind !== 'circle') return null;
     const dx = q.c[0] - p.c[0], dy = q.c[1] - p.c[1];
-    const d = Math.hypot(dx, dy);
+    const d = hypot2(dx, dy);
     if (d <= tol && Math.abs(p.r - q.r) <= tol) return null;
     if (d > p.r + q.r + tol || d < Math.abs(p.r - q.r) - tol || !(d > tol)) return [];
     const ux = dx / d, uy = dy / d;

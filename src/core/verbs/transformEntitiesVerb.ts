@@ -29,7 +29,7 @@
  *   untouched.
  * @internal
  */
-import { Matrix3, Matrix4, Vector3 } from 'three';
+import { Matrix3, Matrix4, Vector3 } from '../math/linear';
 import type { ArcRule } from '../commands/CurveReconciler';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { MergeController } from '../controller/MergeController';
@@ -52,6 +52,7 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbE
 import {
     applyBendTopology, bendEditNote, displaceVertices, hasBendTopology, mergeAfterMove, placeVertices, type BendTopology,
 } from './VertexPlacement';
+import { hypot3 } from '../math/hypot';
 
 /** The largest displacement or scale accepted (beyond it the spatial index would rasterize ~1e9 cells). */
 const MAX_TRANSFORM_MAGNITUDE = 1e7;
@@ -255,7 +256,7 @@ function checkMatrix(m: Matrix4): { linear: Matrix3; translation: boolean } {
         }
     }
     for (let c = 0; c < 3; c++) {
-        if (Math.hypot(l[3 * c], l[3 * c + 1], l[3 * c + 2]) > MAX_TRANSFORM_MAGNITUDE) {
+        if (hypot3(l[3 * c], l[3 * c + 1], l[3 * c + 2]) > MAX_TRANSFORM_MAGNITUDE) {
             throw new VerbOperandError(`Transform: the matrix scales by more than ${MAX_TRANSFORM_MAGNITUDE}.`, 'too-far');
         }
     }
@@ -275,7 +276,7 @@ function movesAsTranslation(mesh: HalfEdgeMesh, matrix: Matrix4, targets: Readon
     const zero = toleranceContext.linearTimes(VERB_ZERO_LENGTH_LINEAR);
     for (const [id, p] of targets) {
         const v = mesh.vertices.get(id)!.position;
-        if (Math.hypot(p.x - v.x - e[12], p.y - v.y - e[13], p.z - v.z - e[14]) > zero) return false;
+        if (hypot3(p.x - v.x - e[12], p.y - v.y - e[13], p.z - v.z - e[14]) > zero) return false;
     }
     return true;
 }

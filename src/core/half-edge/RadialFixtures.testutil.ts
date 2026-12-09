@@ -21,7 +21,7 @@
  * `expected` is ADR-110 D5's closed form for the complex (each vertex and
  * edge once) and the cover (each fan and use once).
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { addOrientedCuboidShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { normalizeArcBasis, type ArcCurve } from './EdgeCurve';

@@ -15,7 +15,7 @@
  * origin; building scale, tilted, off the origin.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Ray, Vector3 } from 'three';
+import { Matrix4, Ray, Vector3 } from '../math/linear';
 
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';

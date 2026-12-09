@@ -28,7 +28,7 @@
  * @internal
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { meshGLToHalfEdge, OpenBoundaryRejection, orientSoupPositive } from '../../half-edge/MeshGLConverter';
 import { HalfEdgeMesh, type Face, type Vertex } from '../../half-edge/HalfEdgeMesh';
 import { storeFoldSteps } from './storeFoldSteps';
@@ -56,6 +56,7 @@ import { buildRevolvedShell, trialRevolvedShell, type RevolvedShellSpec } from '
 import { twinGridSurfaces } from '../../half-edge/GridSurfaceTwins';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../../half-edge/CurvedSurfaceBuilders';
+import { hypot3 } from '../../math/hypot';
 
 /** @internal */
 export type RefusalReason =
@@ -141,7 +142,7 @@ function toSoup(def: ImportDefinition, scale: number, weldTol: number): Soup & {
     const raw: number[] = [];
     def.faces.forEach((f, fi) => {
         const n = normals[fi];
-        if (Math.hypot(n[0], n[1], n[2]) === 0) return;
+        if (hypot3(n[0], n[1], n[2]) === 0) return;
         for (const l of [f.outer, ...(f.holes ?? [])]) for (const p of l) raw.push(p[0] * scale, p[1] * scale, p[2] * scale);
     });
     const { rep, moved } = weldPoints(raw, weldTol);
@@ -165,7 +166,7 @@ function toSoup(def: ImportDefinition, scale: number, weldTol: number): Soup & {
     def.faces.forEach((f, fi) => {
         const loops = [f.outer, ...(f.holes ?? [])];
         const n = normals[fi];
-        const nl = Math.hypot(n[0], n[1], n[2]);
+        const nl = hypot3(n[0], n[1], n[2]);
         if (nl === 0) return;
         const u: Vec3 = [n[0] / nl, n[1] / nl, n[2] / nl];
         const [ax, ay] = projectionAxes(n);
@@ -593,7 +594,7 @@ function boxDiagonal(mesh: HalfEdgeMesh): number {
         const p = [v.position.x, v.position.y, v.position.z];
         for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
     }
-    return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
 /**
@@ -615,7 +616,7 @@ function diagonal(d: ImportDefinition): number {
     for (const f of d.faces) for (const l of [f.outer, ...(f.holes ?? [])]) for (const p of l) for (let a = 0; a < 3; a++) {
         lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]);
     }
-    return Number.isFinite(lo[0]) ? Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
+    return Number.isFinite(lo[0]) ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
 }
 
 /** A shell's kernel spec, in meters; turned over when `flip`. */

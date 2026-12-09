@@ -8,7 +8,7 @@
  * `await loadHostPatchImpl()` first.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { imprintDevelopedCircle } from './DevelopedCircleImprint';
 import { perpendicular } from './DevelopedArcTrim.testutil';

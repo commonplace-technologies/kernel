@@ -4,13 +4,14 @@
  * strain maps, at full scale.
  * @module
  */
-import type { Vector2 } from 'three';
+import type { Vector2 } from '../math/linear';
 import type { FlatIsland, FlatPiece } from './FlatPattern';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 // The fold module's FOLD_FLAT_ANGLE is this basis value; reading the basis
 // keeps the flat-pattern chunk from importing the fold tolerances chunk bare.
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
+import { hypot2 } from '../math/hypot';
 
 /** Millimeters in a meter, the unit every model length is in. */
 const MM_PER_METER = 1000;
@@ -195,7 +196,7 @@ function foldLabel(run: readonly Vector2[], text: string, sheetSize: number, Y: 
     const i = Math.max(1, Math.ceil(run.length / 2));
     const a = run[i - 1], b = run[Math.min(i, run.length - 1)];
     const dx = b.x - a.x, dy = b.y - a.y;
-    const l = Math.hypot(dx, dy) || 1;
+    const l = hypot2(dx, dy) || 1;
     // To the left of the run, by most of a line of text.
     const off = fontSize * 0.8;
     const x = run.length === 2 ? (a.x + b.x) / 2 : a.x;

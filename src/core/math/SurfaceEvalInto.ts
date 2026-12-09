@@ -5,7 +5,7 @@
  * return. Either way the values are the ones `point` / `partials` give.
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 
 /**

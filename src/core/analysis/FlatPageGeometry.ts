@@ -6,10 +6,11 @@
  * `FlatPattern`'s pieces; split out of `FlatPattern.ts` to keep it under
  * the file-size cap.
  */
-import { Vector2 } from 'three';
+import { Vector2 } from '../math/linear';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { FlatPiece } from './FlatPattern';
+import { hypot2 } from '../math/hypot';
 
 /** Points per run when comparing two runs. */
 const RUN_PROBES = 64;
@@ -236,7 +237,7 @@ export function boundaryDistance(piece: FlatPiece, p: Vector2): number {
             ap.subVectors(p, a);
             const l2 = ab.lengthSq();
             const t = l2 > 0 ? Math.max(0, Math.min(1, ap.dot(ab) / l2)) : 0;
-            best = Math.min(best, Math.hypot(ap.x - t * ab.x, ap.y - t * ab.y));
+            best = Math.min(best, hypot2(ap.x - t * ab.x, ap.y - t * ab.y));
         }
     }
     return best;

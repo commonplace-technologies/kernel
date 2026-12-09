@@ -4,7 +4,7 @@
  * last full evaluation, and a point read at the same `(u, v)` copies it).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { patchSurface, sampledSurface, type PatchPiece, type SurfaceEval } from './CurveSurfaceSolve';
 import { surfacePartialsInto, surfacePointInto } from './SurfaceEvalInto';
 import { trimAt, trimPieceAt } from '../half-edge/ParametricTrimEval';

@@ -4,7 +4,7 @@
  * keeps its lengths, holds the ground, and refuses with the mesh unchanged.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { meshVerbContext } from '../commands/MeshHistory';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';

@@ -36,7 +36,7 @@
  * Nothing here changes the mesh it reads.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from './HalfEdgeMesh';
 import { LINE_CURVE, type ArcCurve, type EdgeCurve } from './EdgeCurve';
@@ -53,6 +53,7 @@ import { Arrangement2D, type CellPiece } from '../arrangement/Arrangement2D';
 import { curvePoint, reverseCurve, type Curve2D } from '../arrangement/Curve2D';
 import { curveTo2D, liftCurve } from '../arrangement/CurveFrame';
 import type { Pt } from '../arrangement/predicates';
+import { hypot2 } from '../math/hypot';
 
 /**
  * A plane: a point on it, its unit normal, and two unit axes in it (`u × v = normal`).
@@ -335,7 +336,7 @@ export function to3(plane: FlatPlane, p: Pt): Vector3 {
 
 const sub2 = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, y: a.y - b.y });
 const cross2 = (a: Pt, b: Pt): number => a.x * b.y - a.y * b.x;
-const dist2 = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
+const dist2 = (a: Pt, b: Pt): number => hypot2(a.x - b.x, a.y - b.y);
 
 /** The distance from `p` to segment `ab`, and the parameter of its foot. */
 function footOn(p: Pt, a: Pt, b: Pt): { d: number; t: number } {
@@ -615,7 +616,7 @@ function joinRuns(edges: readonly CellEdge[], plane: FlatPlane, tol: number): Ce
             return f.d <= tol && f.t > 0 && f.t < 1;
         }
         if (p.c2?.kind === 'arc' && q.c2?.kind === 'arc') {
-            return Math.hypot(p.c2.cx - q.c2.cx, p.c2.cy - q.c2.cy) <= tol && Math.abs(p.c2.r - q.c2.r) <= tol
+            return hypot2(p.c2.cx - q.c2.cx, p.c2.cy - q.c2.cy) <= tol && Math.abs(p.c2.r - q.c2.r) <= tol
                 && Math.sign(p.c2.sweep) === Math.sign(q.c2.sweep);
         }
         return false;

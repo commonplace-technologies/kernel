@@ -19,7 +19,7 @@
  * and a flat patch trimmed to a circle of rational arcs.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpec } from './BrepShellBuilder';
 import type { RationalBezierCubic } from './EdgeCurve';

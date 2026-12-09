@@ -25,7 +25,7 @@
  * plane: each arc lies in the plane of its start tangent and chord.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { ArcCurve } from './EdgeCurve';
 import { isBezierKind } from './EdgeCurve';
 import type { HalfEdge } from './HalfEdgeMesh';

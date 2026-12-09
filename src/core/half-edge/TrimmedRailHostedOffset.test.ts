@@ -13,7 +13,7 @@
  * The window pane's bump is in a host test.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Ray, Vector3 } from 'three';
+import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts } from './MeshValidator';
 import { loadDevelopedArcEvaluator, developedArcImplOrNull } from './DevelopedArcCore';

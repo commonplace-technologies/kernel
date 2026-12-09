@@ -13,7 +13,7 @@
  * vertices with the cap; the translation moves them with the outline.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3, type Matrix4 } from 'three';
+import { Vector3, type Matrix4 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type Vertex } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { faceOfWire, wiresOfFace } from './FaceRegion.testutil';

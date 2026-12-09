@@ -7,7 +7,7 @@
  * in some frames only (OCCT `bopcommon_simple` ZL2–ZL5 turned and moved).
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { sphereTorusPlaneCircles } from './SphereTorusForm';
 
 describe('sphereTorusPlaneCircles: a plane square to the axis, its cosine an ulp under 1', () => {

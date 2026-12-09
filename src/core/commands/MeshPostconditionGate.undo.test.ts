@@ -5,7 +5,7 @@
  * unknown or the mesh was written outside the command loop since.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { editLane } from '../half-edge/EditLane';
 import { SnapshotCommand } from './MeshCommands';

@@ -19,7 +19,7 @@
  * weld band), so a mesh without coincident vertices draws exactly as
  * before.
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { pointInFaceTrimmedTriState } from './PointLocation';

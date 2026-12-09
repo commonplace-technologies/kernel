@@ -5,7 +5,8 @@ export declare const config: {
     memberFiles: string[];
     excludedFiles?: string[];
     packages: string[];
-    stepPackage: { memberDirs: string[]; memberFiles: string[]; packages: string[]; threeNames: string[] };
+    stepPackage: { memberDirs: string[]; memberFiles: string[]; packages: string[] };
+    threeAdapter: { memberFiles: string[] };
 };
 export declare function stripComments(source: string): string;
 export declare function isSource(file: string): boolean;

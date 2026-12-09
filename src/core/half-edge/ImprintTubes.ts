@@ -9,7 +9,7 @@
  * for any on-edge test are dropped (`dropPointPieces`).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { onImprintEdgeInterior, sliceImprintCurve, type ImprintCurve } from './Imprint';

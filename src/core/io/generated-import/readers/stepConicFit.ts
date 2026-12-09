@@ -9,6 +9,7 @@ import type { Vec3 } from '../ImportIR';
 import { vec, type Frame } from './stepGeometry';
 import { TOLERANCE_CAP_REL } from '../../../math/tolerances/halfEdge';
 import { WELD_REL } from '../../../math/ScaleRelativeTolerance';
+import { hypot2, hypot3 } from '../../../math/hypot';
 
 /**
  * The conic (`frame`, semi-axes `ra`, `rb`; a circle when `type` is
@@ -23,8 +24,8 @@ export function conicThroughVertices(
     const local = (p: Vec3): [number, number, number] => { const d = vec.sub(p, f.o); return [vec.dot(d, f.x), vec.dot(d, f.y), vec.dot(d, f.z)]; };
     if (type === 'CIRCLE' && whole) {
         // A whole circle through its one vertex: its radius and its plane taken through the vertex.
-        const [x, y, h] = local(pa), r = Math.hypot(x, y);
-        off(Math.hypot(h, r - ra));
+        const [x, y, h] = local(pa), r = hypot2(x, y);
+        off(hypot2(h, r - ra));
         return { f: { ...f, o: vec.add(f.o, vec.mul(f.z, h)) }, ra: r, rb: r };
     }
     if (type === 'CIRCLE') {
@@ -34,11 +35,11 @@ export function conicThroughVertices(
         // it may be a circle another face is built on (a torus's crest, where a plane touches it), which a
         // refit would part from that face by as much as it moves.
         const [xa, ya, ha] = local(pa), [xb, yb, hb] = local(pb);
-        const offs = [[xa, ya, ha], [xb, yb, hb]].map(([x, y, h]) => Math.hypot(h, Math.hypot(x, y) - ra));
+        const offs = [[xa, ya, ha], [xb, yb, hb]].map(([x, y, h]) => hypot2(h, hypot2(x, y) - ra));
         for (const d of offs) off(d);
         const mx = (xa + xb) / 2, my = (ya + yb) / 2, dx = xb - xa, dy = yb - ya, dd = dx * dx + dy * dy;
         // Half the band the validator gives an arc's two ends together (its box the circle's cube).
-        const band = WELD_REL * Math.hypot(2 * ra, 2 * ra, 2 * ra);
+        const band = WELD_REL * hypot3(2 * ra, 2 * ra, 2 * ra);
         if (!(dd > 0 && offs[0] + offs[1] > band)) return { f, ra, rb: ra };
         // The center c = m + s·(−dy, dx) nearest the old center (the origin here).
         const sc = -(mx * -dy + my * dx) / dd, cx = mx - sc * dy, cy = my + sc * dx;
@@ -59,8 +60,8 @@ export function conicThroughVertices(
     // 1/b²; scaled alike through a whole one's one vertex), its plane through both of them.
     const level = (x: number, y: number, a = ra, b = rb) => (x / a) ** 2 + (y / b) ** 2;
     // How far a point is off the ellipse, to first order: its level's departure from 1 over the level's gradient.
-    const offOf = ([x, y]: readonly number[], a = ra, b = rb) => Math.abs(level(x, y, a, b) - 1) / Math.hypot(2 * x / a ** 2, 2 * y / b ** 2);
-    for (const [x, y, h] of whole ? [local(pa)] : [local(pa), local(pb)]) off(Math.hypot(h, offOf([x, y])));
+    const offOf = ([x, y]: readonly number[], a = ra, b = rb) => Math.abs(level(x, y, a, b) - 1) / hypot2(2 * x / a ** 2, 2 * y / b ** 2);
+    for (const [x, y, h] of whole ? [local(pa)] : [local(pa), local(pb)]) off(hypot2(h, offOf([x, y])));
     if (!whole) {
         // Two vertices at heights further apart than the band the validator gives an arc's two ends together
         // (as for a circle above; the plane through their middle height leaves each half of it): the plane turned
@@ -68,7 +69,7 @@ export function conicThroughVertices(
         // tolerance cap (ABC 00069758: 4e-11 apart on an ellipse whose ends may be 6e-12 off).
         const ha = local(pa)[2], hb = local(pb)[2], r = Math.max(ra, rb);
         const chord = vec.unit(vec.sub(pb, pa));
-        const band = WELD_REL * Math.hypot(2 * r, 2 * r, 2 * r);
+        const band = WELD_REL * hypot3(2 * r, 2 * r, 2 * r);
         if (Math.abs(ha - hb) > band && Math.abs(ha - hb) <= TOLERANCE_CAP_REL * r && Math.abs(vec.dot(chord, f.z)) < 1) {
             const z = vec.unit(vec.sub(f.z, vec.mul(chord, vec.dot(f.z, chord))));
             const x = vec.unit(vec.sub(f.x, vec.mul(z, vec.dot(f.x, z))));

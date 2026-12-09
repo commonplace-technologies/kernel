@@ -50,7 +50,7 @@
  * holds the `canBeRuledQuad` guard's polarity stable.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { arcFromThreePoints } from '../math/ArcMath';
 import { validateMesh } from './MeshValidator';

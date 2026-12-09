@@ -5,7 +5,7 @@
  * over the mesh. The class keeps a delegating method for each one that
  * was public, for one release.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { isDetachedWire, ringPredecessor, ringNext, writeFanOrder } from './VertexRing';
 import { candidateLoopIsPlanar, candidateLoopSuccessor } from './FaceDetection';
 import type { HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';

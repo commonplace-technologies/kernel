@@ -36,7 +36,7 @@
  *
  * See Shelden Ch VII.I (Isometries) and Figure VI-23E.
  */
-import { Vector2, Vector3 } from 'three';
+import { Vector2, Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { halfEdgeCurveLength } from '../half-edge/CurvedEdgeGeometry';
 import {
@@ -55,6 +55,7 @@ import { circularFace } from './CircularFace';
 import type { CircularRailPair } from '../math/RailPairCircular';
 import { RULING_PARALLEL_SIN_SQ, STRIP_COLLAPSE_REL } from '../math/tolerances/other';
 import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
+import { hypot2 } from '../math/hypot';
 
 /**
  * Default sample count for unfolding. Higher = more accurate boundary
@@ -194,7 +195,7 @@ export function unfoldFace(
 function unfoldCircular(c: CircularRailPair, N: number): UnfoldResult | null {
     if (N < 2) return null;
     const dr = c.rB - c.rA, dz = c.zB - c.zA;
-    const slant = Math.hypot(dr, dz);
+    const slant = hypot2(dr, dz);
     const sweep = Math.abs(c.w);
     const lenA = sweep * c.rA, lenB = sweep * c.rB;
     if (!(slant > 0) || !(Math.max(lenA, lenB) > 0)) return null;

@@ -16,12 +16,13 @@
  *
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { BspPolygon } from './BspTree';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON, PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { orient2dXY } from '../math/ExactPredicates';
 import { BOOLEAN_BAND_COORDINATE_REL } from '../math/tolerances/halfEdge';
+import { hypot2 } from '../math/hypot';
 
 /**
  * Which coordinate the dominant-axis 2D projection drops.
@@ -305,7 +306,7 @@ export function insideBeyondBand(a: P2, b: P2, q: P2, side: number, band: number
     const l = ux * wy, r = uy * wx;
     const m = side * (l - r);
     const err = CROSS_ROUNDING_REL * (Math.abs(l) + Math.abs(r));
-    const reach = band * Math.hypot(ux, uy);
+    const reach = band * hypot2(ux, uy);
     if (Math.abs(m - reach) > err) return m > reach;
     // Within the rounding of the band's edge: the band decides where it is
     // wider than the rounding, the exact sign where it is not.

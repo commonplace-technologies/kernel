@@ -8,7 +8,7 @@
  * of it is tested beside that composer, in the host app.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { addPolygonPrismShell } from './CuboidBuilder';
 import { loadKernel } from '../kernelLoad';

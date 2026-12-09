@@ -13,7 +13,7 @@
  * remaining surfaces and planes — one equation in one parameter.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { type RailPairValue, projectToRailPair, railPairPoint, railPairScale } from '../math/RailPairSurface';
 import { TRIMMED_RAIL_ON_SURFACE_REL } from '../half-edge/TrimmedRail';
 

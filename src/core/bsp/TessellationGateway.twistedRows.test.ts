@@ -15,7 +15,7 @@
  * scale, tilted, off the origin).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { BspPolygon } from './BspTree';
 import { tessellateMeshForBsp } from './TessellationGateway';
 import { meshDifference } from './MeshBoolean';

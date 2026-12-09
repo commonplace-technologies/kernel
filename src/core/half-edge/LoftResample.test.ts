@@ -3,7 +3,7 @@
  * corners (decision 2026-10-16: re-fit first). See `LoftResample.ts`.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { loftFaceToProfile } from './Loft';
 import { recordLoftResamples } from './RecordLoftResample';

@@ -28,7 +28,7 @@
  * @see {@link ./ExactArithmetic.ts}
  */
 
-import type { Vector2, Vector3 } from 'three';
+import type { Vector2, Vector3 } from './linear';
 import {
     estimate,
     expansionDiff,

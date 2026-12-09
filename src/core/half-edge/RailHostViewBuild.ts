@@ -12,7 +12,7 @@
 import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { writeRingFromThreading } from './VertexRing';
 import { storeSelfLoopSense } from './SelfLoopSense';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
 import { LINE_CURVE, type ArcCurve, type EdgeCurve, type EllipseCurve } from './EdgeCurve';
 import { ellipseNormal } from '../math/EllipseMath';

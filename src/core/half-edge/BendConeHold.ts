@@ -13,7 +13,7 @@
  *
  * Pure: reads the mesh, writes nothing.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import type { FaceSurface } from './FaceSurface';
@@ -25,6 +25,7 @@ import { normalizeConic, pointToEllipseAngle } from '../math/EllipseMath';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { TINY } from '../math/tolerances/basis';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { hypot2 } from '../math/hypot';
 
 /** A rim may not come within this fraction of the wall's length of its other rim or the apex. */
 const COLLAPSED = TOLERANCES.planeResolveCollapse;
@@ -134,7 +135,7 @@ export function recutCone(
     // D keeps one sign over the span (the plane runs along no ruling).
     const s = Math.sign(D[0] + D[1] * Math.cos((t0 + t1) / 2) + D[2] * Math.sin((t0 + t1) / 2));
     if (s === 0 || !(trigMin(s * D[0], s * D[1], s * D[2], t0, t1) > 0)) return null;
-    const scale = Math.max(Math.abs(D[0]) + Math.hypot(D[1], D[2]), TINY);
+    const scale = Math.max(Math.abs(D[0]) + hypot2(D[1], D[2]), TINY);
     // The new rim stays on its side of the other rim, and short of the apex.
     const side = own - other;
     const gap = (target: number, sign: number): number =>

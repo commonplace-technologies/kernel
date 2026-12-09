@@ -19,6 +19,7 @@ import { StepUnsupported, vec, type Frame, type StepGeometry } from './stepGeome
 import { conicThroughVertices } from './stepConicFit';
 import { conicArc } from './stepSurface';
 import { ANGULAR_RESOLUTION } from '../../../math/tolerances/basis';
+import { hypot3 } from '../../../math/hypot';
 
 const TWO_PI = 2 * Math.PI;
 /** Most of a hyperbola's parameter one rational quadratic piece spans (its middle weight `cosh` of half of it). */
@@ -26,7 +27,7 @@ const HYPERBOLA_PIECE = 1;
 /** The most pieces one run is cut into: any finite run (|u| < 711) needs fewer. */
 const HYPERBOLA_MAX_PIECES = 2048;
 
-const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const dist = (a: Vec3, b: Vec3) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const at = (f: Frame, x: number, y: number): Vec3 => vec.add(vec.add(f.o, vec.mul(f.x, x)), vec.mul(f.y, y));
 
 /**
@@ -145,7 +146,7 @@ function offsetRun(g: StepGeometry, e: StepEntity, pa: Vec3, pb: Vec3, whole: bo
     if (basis.type === 'LINE') {
         const o = g.point(basis.args[1]);
         const T = g.direction(g.entity(basis.args[2], 'VECTOR').args[1]);
-        const side = vec.cross(T, V), sl = Math.hypot(side[0], side[1], side[2]);
+        const side = vec.cross(T, V), sl = hypot3(side[0], side[1], side[2]);
         if (whole) throw new StepUnsupported('OFFSET_CURVE_3D', 'a straight edge that closes on itself');
         if (!(sl > ANGULAR_RESOLUTION)) throw new StepUnsupported('OFFSET_CURVE_3D', 'a line offset along itself');
         const O = vec.add(o, vec.mul(side, d / sl));

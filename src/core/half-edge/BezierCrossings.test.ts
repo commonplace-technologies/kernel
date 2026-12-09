@@ -13,7 +13,7 @@
  * validator rules 20, 22 and 23 on.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
 import type { BezierKindCurve } from './CurvedEdgeGeometry';

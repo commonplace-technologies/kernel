@@ -6,7 +6,7 @@
  *
  * @module
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { FaceFaceCurve } from '../math/FaceIntersection';
 import { loopCurves, onImprintEdgeInterior, type ImprintCurve } from './Imprint';

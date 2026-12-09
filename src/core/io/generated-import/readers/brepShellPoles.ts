@@ -7,8 +7,9 @@
 import { nurbsDomain, nurbsSurfacePoint, transposeNurbsSurface } from '../importNurbs';
 import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import { RESOLUTION_REL } from '../../../math/tolerances/basis';
+import { hypot3 } from '../../../math/hypot';
 
-const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const dist = (a: Vec3, b: Vec3) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
  * The halves of a surface cut across, each pole of the whole (a `v`-side

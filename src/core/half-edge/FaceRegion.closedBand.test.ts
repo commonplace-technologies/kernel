@@ -11,7 +11,7 @@
  * corpus record holds the ABC part. Here: what `isClosedBandLoop` reads.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addCuboidShell } from './CuboidBuilder';
 import { isClosedBandLoop } from './FaceRegion';
 import { HalfEdgeMesh } from './HalfEdgeMesh';

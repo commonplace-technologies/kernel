@@ -10,7 +10,7 @@
  * genuinely on the descriptor path.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { buildMonogonSolid } from '../half-edge/DevelopedArcTrim.testutil';
 import { imprintDevelopedCircle } from '../half-edge/DevelopedCircleImprint';

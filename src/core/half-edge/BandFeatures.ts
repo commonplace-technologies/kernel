@@ -15,7 +15,7 @@
  * the band ({@link cutClearOfFeatures}).
  * @internal
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { projectToRailPair, type RailPairValue } from '../math/RailPairEval';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';

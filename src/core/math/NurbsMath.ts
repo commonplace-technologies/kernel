@@ -45,7 +45,7 @@
  *   pre-conversion to clamped form.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import type { RationalBezierCubic } from '../half-edge/EdgeCurve';
 import { decomposeCurve, toHomogeneous } from './nurbs/NurbsCore';
 

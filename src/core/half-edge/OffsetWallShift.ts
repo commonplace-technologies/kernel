@@ -28,7 +28,7 @@
  * which bound a bilinear patch's normal; on a face with a curved edge,
  * over a grid of its normals.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { OffsetWallPlan } from './OffsetWall';
 import type { PlaneMoveVertex } from './PlaneResolve';

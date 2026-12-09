@@ -5,7 +5,7 @@
  * would carry a Bézier's end is refused, since nothing re-fits it.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { BezierCurve } from './EdgeCurve';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';

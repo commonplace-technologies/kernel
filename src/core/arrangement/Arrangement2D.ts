@@ -257,7 +257,7 @@ export class Arrangement2D {
         const dy = this.maxY - this.minY;
         // Incremental running bbox stays here (perf-sensitive per-insert
         // path); the constant + formula live in ScaleRelativeTolerance.
-        return relativeCoincidenceTolerance(Math.hypot(dx, dy), Math.max(-this.minX, this.maxX, -this.minY, this.maxY));
+        return relativeCoincidenceTolerance(Math.hypot(dx, dy), Math.max(-this.minX, this.maxX, -this.minY, this.maxY)); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     }
 
     /**
@@ -280,7 +280,7 @@ export class Arrangement2D {
         const minY = Math.min(this.minY, a.y, b.y);
         const maxX = Math.max(this.maxX, a.x, b.x);
         const maxY = Math.max(this.maxY, a.y, b.y);
-        const tol = relativeCoincidenceTolerance(Math.hypot(maxX - minX, maxY - minY), Math.max(-minX, maxX, -minY, maxY));
+        const tol = relativeCoincidenceTolerance(Math.hypot(maxX - minX, maxY - minY), Math.max(-minX, maxX, -minY, maxY)); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
         if (band <= tol) return false;
         const tol2 = tol * tol;
         const band2 = band * band;

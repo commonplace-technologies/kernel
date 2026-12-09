@@ -3,7 +3,7 @@
  * wire L-corner, on a corner of a free face, and its typed refusals.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { addCuboidShell } from './CuboidBuilder';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';

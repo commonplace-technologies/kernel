@@ -4,7 +4,7 @@
  * collapsed edge can weld, and what the moved vertex set is. Split out of
  * `BendResolve.ts` (file-size ratchet).
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { BendWeld, MoveOperandClass } from './BendResolve';
 import type { BendPlane as Plane } from './BendPlaneFit';

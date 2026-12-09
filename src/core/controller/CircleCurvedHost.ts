@@ -19,8 +19,8 @@
  * @internal
  */
 import { railHostOf as railViewOf } from '../half-edge/RailHostView';
-import type { Ray } from 'three';
-import { Vector3 } from 'three';
+import type { Ray } from '../math/linear';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { isGeodesicCircleTrim, type IntrinsicCircleTrim } from '../half-edge/EdgeCurve';
 import { hasRails } from '../half-edge/FaceSurface';
@@ -38,6 +38,7 @@ import { relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { developPoint, type AnyDevelopment } from '../math/RuledDevelopment';
 import { APPROXIMATION_REL, PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { CURVED_PICK_ON_SURFACE_REL, PARAM_FD_STEP } from '../math/tolerances/other';
+import { hypot2 } from '../math/hypot';
 
 /**
  * A refusal the tool shows: the kernel's typed reason and its
@@ -260,7 +261,7 @@ export function developedRadiusTo(mesh: HalfEdgeMesh, host: CurvedCircleHost, p:
     const u = host.dev.closed ? uv[0] + Math.round(uc - uv[0]) : uv[0];
     const a = developPoint(host.dev, uc, vc);
     const b = developPoint(host.dev, u, uv[1]);
-    return Math.hypot(b.x - a.x, b.y - a.y);
+    return hypot2(b.x - a.x, b.y - a.y);
 }
 
 /**

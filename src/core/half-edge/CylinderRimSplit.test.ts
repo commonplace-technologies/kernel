@@ -22,7 +22,7 @@
  * off the origin. A frustum and a digon band are controls.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { buildMonogonSolid } from './DevelopedArcTrim.testutil';
 import { computeEulerPoincareCounts, computeSignedVolume, validateMesh } from './MeshValidator';

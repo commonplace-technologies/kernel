@@ -15,7 +15,7 @@
  * @internal
  */
 import { railHostOf } from './RailHostView';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { isSurfaceTrim } from './EdgeCurve';

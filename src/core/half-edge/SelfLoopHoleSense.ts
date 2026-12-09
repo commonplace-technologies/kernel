@@ -3,7 +3,7 @@
  * forced to by a hole: one inner loop of its face, or one written into
  * its face's outer loop.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { ellipseNormal } from '../math/EllipseMath';
 

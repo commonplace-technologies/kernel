@@ -5,7 +5,7 @@
  * bodies are the kernel package's `HalfEdgeMesh`. The host's own import
  * and export do not load this file.
  */
-import { Matrix4 } from 'three';
+import { Matrix4 } from './math/linear';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import {
     readStepBodies,

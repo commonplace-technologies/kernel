@@ -6,7 +6,7 @@
  * other numbers its own.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import type { RationalBezierCubic } from './EdgeCurve';
 import { halfEdgeCurveMidpoint } from './CurvedEdgeOps';

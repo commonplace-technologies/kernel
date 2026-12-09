@@ -3,7 +3,7 @@
  * (`SweptRegionCopy`): a decal's bump and a window's, out and in.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { imprintDevelopedCircle } from './DevelopedCircleImprint';

@@ -23,7 +23,7 @@
  * and a full turn (no end caps). Anything else is left to the plane
  * solve's refusal.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { isArc, type ArcCurve } from './EdgeCurve';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';
@@ -38,6 +38,7 @@ import { poleFaceSurface } from './RevolvePoleFaces';
 import { computeSignedVolume } from './MeshValidator';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { drawFilledFromArrangement } from './FaceDetection';
+import { hypot2 } from '../math/hypot';
 
 /** Model-relative tolerance for "on the axis", "in the half-plane", "parallel". */
 const REL = TOLERANCES.revolvedHollowRel;
@@ -206,7 +207,7 @@ export function planRevolvedHollow(mesh: HalfEdgeMesh, faces: readonly Face[]): 
     const inside: 1 | -1 = area > 0 ? 1 : -1;
     const partial = { origin: o, axis: ax, radial: rad, elements, closed, inside, min: null, max: null };
     if (!offsetProfile(partial, 0)) return null;
-    const scale = Math.max(...pts.map((p) => Math.hypot(p.r, p.z)), REL);
+    const scale = Math.max(...pts.map((p) => hypot2(p.r, p.z)), REL);
     const ids = faces.map((f) => f.id);
     return { ...partial, min: limitOf(partial, -1, scale, ids), max: limitOf(partial, 1, scale, ids) };
 }
@@ -234,7 +235,7 @@ const sub = (p: V2, q: V2): V2 => ({ r: p.r - q.r, z: p.z - q.z });
 const add = (p: V2, q: V2, s = 1): V2 => ({ r: p.r + s * q.r, z: p.z + s * q.z });
 const dot = (p: V2, q: V2) => p.r * q.r + p.z * q.z;
 const cross = (p: V2, q: V2) => p.r * q.z - p.z * q.r;
-const len = (p: V2) => Math.hypot(p.r, p.z);
+const len = (p: V2) => hypot2(p.r, p.z);
 const unit = (p: V2): V2 => { const l = len(p); return { r: p.r / l, z: p.z / l }; };
 
 /** The unit outward normal (away from the solid) at `p` on `el`. */

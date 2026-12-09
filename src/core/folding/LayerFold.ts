@@ -46,6 +46,7 @@ import { checkSheetIsometry, sheetReferenceOf } from './SheetIsometry';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
 import { FOLD_STEP_ANGLE, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
+import { hypot2, hypot3 } from '../math/hypot';
 
 /**
  * Where a layer fold puts its moving part.
@@ -239,7 +240,7 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
     // a few steps), so the line drawn through one may miss it by that much.
     const tol = SHEET_ISOMETRY_REL * sheet.scale / 2;
     const a = at(request.from), b = at(request.to);
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = hypot2(b[0] - a[0], b[1] - a[1]);
     if (!(len > tol)) refuse('degenerate-line', 'The fold line\'s two points are the same point on the stack.');
     const dir: P2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
     const raw = (p: P2) => (p[0] - a[0]) * -dir[1] + (p[1] - a[1]) * dir[0];
@@ -586,7 +587,7 @@ function flattened(positions: Float64Array, origin: V3, up: V3): Float64Array {
     return out;
 }
 
-const span = (p: Float64Array, i: number, j: number) => Math.hypot(p[i * 3] - p[j * 3], p[i * 3 + 1] - p[j * 3 + 1], p[i * 3 + 2] - p[j * 3 + 2]);
+const span = (p: Float64Array, i: number, j: number) => hypot3(p[i * 3] - p[j * 3], p[i * 3 + 1] - p[j * 3 + 1], p[i * 3 + 2] - p[j * 3 + 2]);
 
 function newell(p: Float64Array, loop: readonly number[]): V3 {
     let x = 0, y = 0, z = 0;
@@ -596,7 +597,7 @@ function newell(p: Float64Array, loop: readonly number[]): V3 {
         y += (p[a + 2] - p[b + 2]) * (p[a] + p[b]);
         z += (p[a] - p[b]) * (p[a + 1] + p[b + 1]);
     }
-    const l = Math.hypot(x, y, z) || 1;
+    const l = hypot3(x, y, z) || 1;
     return [x / l, y / l, z / l];
 }
 
@@ -605,6 +606,6 @@ function axisAcross(n: readonly number[]): V3 {
     const a = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
     const d = a[0] * n[0] + a[1] * n[1] + a[2] * n[2];
     const x = a[0] - d * n[0], y = a[1] - d * n[1], z = a[2] - d * n[2];
-    const l = Math.hypot(x, y, z);
+    const l = hypot3(x, y, z);
     return [x / l, y / l, z / l];
 }

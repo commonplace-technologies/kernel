@@ -4,7 +4,7 @@
  *
  * @module
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 
 /** Newell's method for a polygon's geometric normal — area-weighted
  * sum of edge cross products. Robust to non-planar drift; degenerate

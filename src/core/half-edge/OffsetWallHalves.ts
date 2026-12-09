@@ -2,7 +2,7 @@
  * The full circles of an Offset wall that are rebuilt as two half
  * circles (`OffsetWall.ts`, `planRings`): moved out of that file whole.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { isArc, type ArcCurve } from './EdgeCurve';
 import { frameNormalAt, type FaceFrame } from './PlaneResolveFrames';

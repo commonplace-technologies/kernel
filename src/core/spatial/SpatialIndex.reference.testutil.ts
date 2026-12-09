@@ -5,7 +5,7 @@
  * `SpatialIndex.equivalence.test.ts`: the flat index must return the same
  * items, in the same order, for every query after every edit.
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { RAY_DIRECTION_ZERO_SUBSTITUTE } from '../math/tolerances/other';
 
 /** @internal */

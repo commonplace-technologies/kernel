@@ -3,7 +3,7 @@
  * it too: its arc (or control points) is the image of the old one.
  */
 import { describe, it, expect } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../math/linear';
 
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ArcCurve, BezierCurve, EllipseCurve } from './EdgeCurve';

@@ -53,7 +53,7 @@
  * rejected developable-Bezier construction is not a kernel bug.
  */
 import * as fc from 'fast-check';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../../math/linear';
 import type {
     BezierCurve,
     BezierGeneralEdgeCurve,

@@ -30,7 +30,7 @@
  * route, exactly as it did for every curve before K6.
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { LINE_CURVE } from '../half-edge/EdgeCurve';
 import {
@@ -41,6 +41,7 @@ import {
 import type { Pt } from './predicates';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { BEZIER2D_DERIVATIVE_STEP, CURVATURE_END_INSET, CURVE_PROJECT_PARAM_STALL, PARAM_FD_STEP } from '../math/tolerances/other';
+import { hypot2 } from '../math/hypot';
 
 /**
  * A circular arc: `P(t) = c + r·(cos θ, sin θ)`, `θ = a0 + t·sweep`
@@ -195,14 +196,14 @@ export function dartTangent(c: Curve2D, atStart: boolean): { t: Pt; kappa: numbe
         const p1 = ctrl[1];
         const p2 = ctrl[2];
         const cross = (p1.x - p0.x) * (p2.y - p1.y) - (p1.y - p0.y) * (p2.x - p1.x);
-        const len = Math.hypot(d.x, d.y);
+        const len = hypot2(d.x, d.y);
         const wf = w ? (w[0] * w[2]) / (w[1] * w[1]) : 1;
         kappa = (((n - 1) / n) * wf * cross) / (len * len * len);
     } else {
         // Degenerate handle: read the curvature numerically just inside the end.
         const tt = atStart ? CURVATURE_END_INSET : 1 - CURVATURE_END_INSET;
         const { d1, d2 } = derivatives(c, tt);
-        const sp = Math.hypot(d1.x, d1.y);
+        const sp = hypot2(d1.x, d1.y);
         const cr = d1.x * d2.y - d1.y * d2.x;
         kappa = sp > 0 ? (atStart ? cr : -cr) / (sp * sp * sp) : 0;
     }
@@ -327,7 +328,7 @@ export function projectToCurve(c: Curve2D, p: Pt): { t: number; dist: number } {
             }
         }
         const q = curvePoint(c, t);
-        return { t, dist: Math.hypot(q.x - p.x, q.y - p.y) };
+        return { t, dist: hypot2(q.x - p.x, q.y - p.y) };
     }
     const n = Math.max(16, 16 * (c.ctrl.length - 1));
     let bestT = 0;
@@ -358,7 +359,7 @@ export function projectToCurve(c: Curve2D, p: Pt): { t: number; dist: number } {
         t = nt;
     }
     const q = bezierPoint(c, t);
-    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    const d = hypot2(q.x - p.x, q.y - p.y);
     return d * d <= bestD ? { t, dist: d } : { t: bestT, dist: Math.sqrt(bestD) };
 }
 

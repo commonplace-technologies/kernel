@@ -24,7 +24,7 @@
  * @see ADR-108 D7
  * @internal
  */
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { ArcCurve, GeodesicCircle, GeodesicCircleTrim } from './EdgeCurve';
 import { SurfaceTrimUnresolved, bindSurfaceTrimHost, surfaceTrimHostCache } from './EdgeCurve';
 import type { Face, HalfEdge } from './HalfEdgeMesh';

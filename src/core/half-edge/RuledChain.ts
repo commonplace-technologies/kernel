@@ -24,13 +24,14 @@
  * {@link applyRuledChains}.
  */
 
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { FaceSurface, RuledChainFaceSurface } from './FaceSurface';
 import { railPairToKeep } from './RailPairOfFace';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { facePlanarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import type { RailSegment } from '../math/RailPairEval';
+import { hypot2 } from '../math/hypot';
 
 /** The two rails of a `ruled-chain` face, each a polyline with its
  * breakpoints' normalized arc-length parameters (`t[0] = 0`, last `= 1`).
@@ -233,7 +234,7 @@ export function ruledChainTwist(r: RuledChainRails): { worst: number; sum: numbe
  */
 function crossesProperly(p0: number[], p1: number[], q0: number[], q1: number[], band: number): boolean {
     const side = (a: number[], b: number[], c: number[]) => {
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const len = hypot2(b[0] - a[0], b[1] - a[1]);
         const d = len > 0 ? ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / len : 0;
         return Math.abs(d) <= band ? 0 : d;
     };
@@ -289,7 +290,7 @@ function rulingsInside(loop: readonly HalfEdge[], rulingA: HalfEdge, rulingB: Ha
         let sign = 0;
         for (let c = 0; c < 4; c++) {
             const o = quad[c], e = quad[(c + 1) % 4], f = quad[(c + 3) % 4];
-            const le = Math.hypot(e[0] - o[0], e[1] - o[1]), lf = Math.hypot(f[0] - o[0], f[1] - o[1]);
+            const le = hypot2(e[0] - o[0], e[1] - o[1]), lf = hypot2(f[0] - o[0], f[1] - o[1]);
             if (!(le > band) || !(lf > band)) continue;
             const cross = ((e[0] - o[0]) * (f[1] - o[1]) - (e[1] - o[1]) * (f[0] - o[0])) / Math.max(le, lf);
             if (Math.abs(cross) <= band) continue;

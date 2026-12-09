@@ -16,6 +16,7 @@
 
 import { bendDeduction, dinKFactor, HEM_DEGREES, insideDepth, type SheetSide } from '../folding/BendAllowance';
 import type { Pattern, PatternEdge, PatternIsland, PatternPiece, Point2 } from './Unfolding';
+import { hypot2 } from '../math/hypot';
 
 /**
  * The plate a pattern is thickened for.
@@ -119,7 +120,7 @@ function shrink(w: Work, k: number, by: number): Point2 | null {
     const [i, j] = w.ends[k];
     const a = w.ring[i];
     const b = w.ring[j];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = hypot2(b[0] - a[0], b[1] - a[1]);
     const dir: Point2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
     // Outward: to the right of a counter-clockwise ring's edge.
     const out: Point2 = [w.turn * dir[1], -w.turn * dir[0]];

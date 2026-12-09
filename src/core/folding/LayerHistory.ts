@@ -31,6 +31,7 @@ import type { FoldStep } from './FoldSequence';
 import { layerOrder, type LayerOrderOptions, type LayerOrderResult } from './LayerOrder';
 import { RigidFoldSolver } from './RigidFoldSolver';
 import { FOLD_CONTACT_GAP, FOLD_STEP_ANGLE, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
+import { hypot3 } from '../math/hypot';
 
 /** A flat state of the replay: each panel's rigid motion since the sheet was read, 12 each, and the order. */
 interface FlatState {
@@ -175,7 +176,7 @@ function knownPairs(
         let together = true;
         for (const v of sheet.panelVertices[j]) {
             carried(prev.motion, v, pt);
-            const d = Math.hypot(pt[0] - positions[v * 3], pt[1] - positions[v * 3 + 1], pt[2] - positions[v * 3 + 2]);
+            const d = hypot3(pt[0] - positions[v * 3], pt[1] - positions[v * 3 + 1], pt[2] - positions[v * 3 + 2]);
             if (d > same) { together = false; break; }
         }
         if (together) {

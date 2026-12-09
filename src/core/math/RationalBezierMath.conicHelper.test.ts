@@ -22,7 +22,7 @@
  *   - Rejection paths (non-positive radius / out-of-range sweep).
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import {
     pointOnRationalBezier,
     makeCircularArcAsRationalBezier,

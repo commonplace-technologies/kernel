@@ -44,7 +44,7 @@
  * orientation.
  */
 
-import { Vector3, Matrix4 } from 'three';
+import { Vector3, Matrix4 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { reindexMovedVertices } from './ReindexMovedVertices';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';

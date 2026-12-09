@@ -1,6 +1,6 @@
 // Regression for docs/limitations/retired/three-crossing-cylinders-at-building-scale-came-back-faceted-adr-108-k.md
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../../math/linear';
 import { validateMesh } from '../MeshValidator';
 import { meshUnion } from '../../bsp/MeshBoolean';
 import type { TrimmedRailRefitReport } from '../../bsp/TrimmedRailRefit';

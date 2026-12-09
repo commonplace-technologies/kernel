@@ -5,7 +5,7 @@
  * with four fallback nodes; eight find its own crest.
  */
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from './linear';
 import { sampledSurface } from './CurveSurfaceSolve';
 import { projectToSurface } from './SurfaceProjection';
 

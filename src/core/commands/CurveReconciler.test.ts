@@ -23,7 +23,7 @@
  * baseline holds arc values, not curve objects.
  */
 import { describe, it, expect } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';

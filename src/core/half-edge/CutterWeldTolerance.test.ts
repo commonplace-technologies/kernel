@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { activeWeldTolerance, DEFAULT_CUTTER_TOLERANCE } from './Cutter';
 import { toleranceContext } from '../ToleranceContext';

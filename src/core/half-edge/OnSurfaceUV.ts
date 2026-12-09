@@ -2,7 +2,7 @@
  * The ruled inversion with its distance checked, for the
  * sub-region push (`SubRegionExtrude.ts`).
  */
-import type { Vector3 } from 'three';
+import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { faceOuterScale } from './PointLocation';
 import { TRIM_ON_SURFACE_REL } from '../math/tolerances/halfEdge';

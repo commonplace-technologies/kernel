@@ -1,6 +1,6 @@
 // Regression for docs/limitations/live/two-solids-touching-only-at-a-vertex-stay-apart.md (and the other ADR-110 phase 4 entries that name it, among them docs/limitations/retired/adr-110-cells-are-counted-not-named.md)
 import { describe, it, expect, beforeAll } from 'vitest';
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { validateMesh, computeSignedVolume } from '../MeshValidator';
 import { loadKernel } from '../../kernelLoad';

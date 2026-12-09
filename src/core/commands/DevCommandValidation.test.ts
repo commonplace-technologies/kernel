@@ -16,7 +16,7 @@
  *       when the mesh validates clean again.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { Vector3 } from 'three';
+import { Vector3 } from '../math/linear';
 import type { Command } from './Command';
 import { SnapshotCommand } from './MeshCommands';
 import { MeshHistory } from './MeshHistory';
