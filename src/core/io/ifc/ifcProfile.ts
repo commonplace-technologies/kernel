@@ -9,6 +9,7 @@
  */
 import type { StepEntity, StepValue } from '../StepFile';
 import { IfcModel, IfcUnsupported, isFalse, listOf, num, type Mat4 } from './ifcModel';
+import { UNIT_ZERO } from '../../math/tolerances/basis';
 
 /** @internal */
 export type P2 = [number, number];
@@ -94,7 +95,7 @@ function tidy(loop: Loop2, eps: number): Loop2 {
     const out: Loop2 = [];
     for (let i = 0; i < loop.length; i++) {
         const s = loop[i], e = segEnd(loop, i);
-        const isWhole = s.arc && Math.abs(Math.abs(s.arc.sweep) - TWO_PI) < 1e-12;
+        const isWhole = s.arc && Math.abs(Math.abs(s.arc.sweep) - TWO_PI) < UNIT_ZERO;
         if (!isWhole && Math.hypot(e[0] - s.p[0], e[1] - s.p[1]) <= eps) continue;
         out.push(s);
     }
@@ -108,7 +109,7 @@ const angleAt = (c: P2, p: P2): number => Math.atan2(p[1] - c[1], p[0] - c[0]);
 function arcThrough(a: P2, b: P2, c: P2): Seg2['arc'] | null {
     const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
     const size = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1]));
-    if (Math.abs(d) <= 1e-12 * size * size) return null;
+    if (Math.abs(d) <= UNIT_ZERO * size * size) return null;
     const a2 = a[0] * a[0] + a[1] * a[1], b2 = b[0] * b[0] + b[1] * b[1], c2 = c[0] * c[0] + c[1] * c[1];
     const center: P2 = [(a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d, (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d];
     const r = Math.hypot(a[0] - center[0], a[1] - center[1]);
@@ -116,7 +117,7 @@ function arcThrough(a: P2, b: P2, c: P2): Seg2['arc'] | null {
     const ccw = d > 0; // the turn a → b → c
     const span = (t: number) => { const x = ((t - a0) % TWO_PI + TWO_PI) % TWO_PI; return ccw ? x : x - TWO_PI; };
     let sweep = span(angleAt(center, c));
-    if (Math.abs(sweep) < 1e-15) sweep = ccw ? TWO_PI : -TWO_PI;
+    if (Math.abs(sweep) < UNIT_ZERO) sweep = ccw ? TWO_PI : -TWO_PI;
     return { c: center, r, a0, sweep };
 }
 
@@ -216,7 +217,7 @@ export class IfcProfiles {
         if (e.type !== 'IFCCARTESIANTRANSFORMATIONOPERATOR2D') throw new IfcUnsupported(e.type, 'a scaled or nonuniform profile operator');
         // (Axis1, Axis2, LocalOrigin, Scale)
         const s = num(e.args[3]) ?? 1;
-        if (Math.abs(s - 1) > 1e-12) throw new IfcUnsupported(e.type, 'a scaled profile');
+        if (Math.abs(s - 1) > UNIT_ZERO) throw new IfcUnsupported(e.type, 'a scaled profile');
         const x0 = this.g.maybe(e.args[0]) ? this.g.direction(e.args[0]) : [1, 0, 0];
         const l = Math.hypot(x0[0], x0[1]);
         if (!(l > 0)) throw new IfcUnsupported(e.type, 'an axis of no length');
@@ -317,7 +318,7 @@ export class IfcProfiles {
             // The circle's own sense, as seen in the profile's plane.
             const ccw = sense !== mirrored;
             let sweep = ccw ? ((a1 - a0) % TWO_PI + TWO_PI) % TWO_PI : -((((a0 - a1) % TWO_PI) + TWO_PI) % TWO_PI);
-            if (Math.abs(sweep) < 1e-12) sweep = ccw ? TWO_PI : -TWO_PI;
+            if (Math.abs(sweep) < UNIT_ZERO) sweep = ccw ? TWO_PI : -TWO_PI;
             const at = (a: number): P2 => [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)];
             return [{ p: at(a0), arc: { c, r, a0, sweep } }, { p: at(a0 + sweep) }];
         }
@@ -388,7 +389,7 @@ function circle(c: P2, r: number): Loop2 {
 function roundedRect(x: number, y: number, r: number, what: string): Loop2 {
     if (!(x > 0 && y > 0)) throw new IfcUnsupported(what, 'a size of no length');
     if (!(r > 0)) return [{ p: [-x, -y] }, { p: [x, -y] }, { p: [x, y] }, { p: [-x, y] }];
-    if (r > Math.min(x, y) + 1e-12) throw new IfcUnsupported(what, 'a rounding larger than the section');
+    if (r > Math.min(x, y) + UNIT_ZERO) throw new IfcUnsupported(what, 'a rounding larger than the section');
     const q = Math.PI / 2;
     const corner = (cx: number, cy: number, a0: number): Seg2 => ({ p: [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], arc: { c: [cx, cy], r, a0, sweep: q } });
     return [

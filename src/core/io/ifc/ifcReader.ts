@@ -19,6 +19,8 @@ import { ifcClassName } from './ifcClasses';
 import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFalse, listOf, mul, num, refId, str, unit, type Mat4, type V3 } from './ifcModel';
 import { IfcProfiles } from './ifcProfile';
 import { boxFaces, extrusionShell, IfcFacets, outward } from './ifcSolids';
+import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
+import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
 
 /**
  * What the reader found and did, for the ledger and the corpus.
@@ -118,13 +120,13 @@ export function readIfc(bytes: Uint8Array): IfcRead {
 export function readIfcFile(file: StepFile): IfcRead {
     const schema = file.schemas.find((s) => s.startsWith('IFC')) ?? '';
     const { meters, radians, precision, basis } = ifcUnits(file);
-    const named = UNIT_METERS.find(([, m]) => Math.abs(m - meters) <= 1e-12 * m);
+    const named = UNIT_METERS.find(([, m]) => Math.abs(m - meters) <= UNIT_ZERO * m);
     const unitName: ImportLengthUnit = named ? named[0] : 'm';
     const scale = named ? 1 : meters;
     const g = new IfcModel(file, scale, radians);
     const tol = precision * scale;
     // Pieces shorter than this in a profile are dropped: the file's own precision, or a micron.
-    const eps = Math.max(tol, 1e-6 / (named ? named[1] : 1));
+    const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? named[1] : 1));
     const profiles = new IfcProfiles(g, eps);
     const stats: IfcStats = {
         elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
@@ -361,11 +363,11 @@ function halfSpaceCutter(g: IfcModel, e: StepEntity, m: Mat4, cut: Part): Part {
         const bm = mul(m, g.axis2(e.args[2]));
         const axis = unit([bm[8], bm[9], bm[10]]);
         const along = axis[0] * n[0] + axis[1] * n[1] + axis[2] * n[2];
-        if (Math.abs(along) < 1e-9) throw new IfcUnsupported(e.type, 'a boundary prism lying in its plane');
+        if (Math.abs(along) < RESOLUTION_REL) throw new IfcUnsupported(e.type, 'a boundary prism lying in its plane');
         const curve = g.entity(e.args[3], e.type);
         if (curve.type !== 'IFCPOLYLINE') throw new IfcUnsupported(curve.type, 'a half-space boundary that is not a polyline');
         let ring = listOf(curve.args[0]).map((p) => g.point(p));
-        if (ring.length > 1 && Math.hypot(ring[0][0] - ring.at(-1)![0], ring[0][1] - ring.at(-1)![1]) < 1e-12) ring = ring.slice(0, -1);
+        if (ring.length > 1 && Math.hypot(ring[0][0] - ring.at(-1)![0], ring[0][1] - ring.at(-1)![1]) < UNIT_ZERO) ring = ring.slice(0, -1);
         if (ring.length < 3) throw new IfcUnsupported(e.type, 'a boundary of fewer than three points');
         let area = 0;
         for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; }

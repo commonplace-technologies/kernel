@@ -10,6 +10,7 @@ import type { ImportFace, ImportShell, ImportShellArc, Vec3 } from '../generated
 import type { StepEntity, StepValue } from '../StepFile';
 import { apply, applyDir, cross, det3, dot, IfcModel, IfcUnsupported, isFalse, len, listOf, num, unit, type Mat4, type V3 } from './ifcModel';
 import { segEnd, type Loop2, type Profile2 } from './ifcProfile';
+import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 
 /** Most points one item may hold: a guard against a file that names one point a billion times. */
 const MAX_ITEM_POINTS = 2_000_000;
@@ -21,7 +22,7 @@ const MAX_ITEM_POINTS = 2_000_000;
 export function similarityScale(m: Mat4): number | null {
     const cols = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
     const s = cols.map(len);
-    const tol = 1e-9 * Math.max(...s);
+    const tol = RESOLUTION_REL * Math.max(...s);
     if (Math.abs(s[0] - s[1]) > tol || Math.abs(s[0] - s[2]) > tol) return null;
     if (Math.abs(dot(cols[0], cols[1])) > tol * s[0] || Math.abs(dot(cols[0], cols[2])) > tol * s[0] || Math.abs(dot(cols[1], cols[2])) > tol * s[0]) return null;
     return s[0];
@@ -68,7 +69,7 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4): ImportShell {
     // backward. A whole circle that is a hole of a cap is the exception (the kernel's holes, ADR-026 4c-0): its
     // normal is its cap's outward one, as a STEP file's drilled hole has it.
     const topOut: V3 = v[2] > 0 ? nrm : [-nrm[0], -nrm[1], -nrm[2]];
-    const isHoleCircle = (k: number, a: NonNullable<Loop2[number]['arc']>) => k > 0 && Math.abs(Math.abs(a.sweep) - 2 * Math.PI) < 1e-12;
+    const isHoleCircle = (k: number, a: NonNullable<Loop2[number]['arc']>) => k > 0 && Math.abs(Math.abs(a.sweep) - 2 * Math.PI) < UNIT_ZERO;
     /** The arc's edge for ring `up`, and whether it runs against the loop. */
     const arc3 = (k: number, a: NonNullable<Loop2[number]['arc']>, up: boolean): { arc: ImportShellArc; back: boolean } => {
         let normal: V3 = mirror ? [-nrm[0], -nrm[1], -nrm[2]] : nrm;

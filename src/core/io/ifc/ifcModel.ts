@@ -8,6 +8,7 @@
  * @internal
  */
 import { partArgs, type StepEntity, type StepFile, type StepValue } from '../StepFile';
+import { RESOLUTION_REL, TINY } from '../../math/tolerances/basis';
 
 /**
  * Column-major 4×4.
@@ -68,7 +69,7 @@ export function invertAffine(m: Mat4): Mat4 {
     const [a, b, c, d, e, f, g, h, i] = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]];
     const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
     const det = a * A + b * B + c * C;
-    if (!Number.isFinite(det) || Math.abs(det) < 1e-300) throw new IfcUnsupported('IFCCARTESIANTRANSFORMATIONOPERATOR', 'a placement that cannot be inverted');
+    if (!Number.isFinite(det) || Math.abs(det) < TINY) throw new IfcUnsupported('IFCCARTESIANTRANSFORMATIONOPERATOR', 'a placement that cannot be inverted');
     const inv = [
         A / det, -(b * i - c * h) / det, (b * f - c * e) / det,
         B / det, (a * i - c * g) / det, -(a * f - c * d) / det,
@@ -184,7 +185,7 @@ export class IfcModel {
         const z = this.maybe(e.args[1]) ? unit(this.direction(e.args[1]), e.type) : [0, 0, 1] as V3;
         let xr: number[] = this.maybe(e.args[2]) ? this.direction(e.args[2]) : [1, 0, 0];
         let x = projectOff(xr, z);
-        if (len(x) < 1e-9) { xr = Math.abs(z[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]; x = projectOff(xr, z); }
+        if (len(x) < RESOLUTION_REL) { xr = Math.abs(z[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]; x = projectOff(xr, z); }
         const xu = unit(x, e.type);
         const y = cross(z, xu);
         return [...xu, 0, ...y, 0, ...z, 0, ...o, 1];
@@ -216,7 +217,7 @@ export class IfcModel {
         const [a1, a2, origin, sc, a3, sc2, sc3] = e.args;
         const z = this.maybe(a3) ? unit(this.direction(a3), e.type) : [0, 0, 1] as V3;
         let x = projectOff(this.maybe(a1) ? this.direction(a1) : [1, 0, 0], z);
-        if (len(x) < 1e-9) x = projectOff(Math.abs(z[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], z);
+        if (len(x) < RESOLUTION_REL) x = projectOff(Math.abs(z[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], z);
         const xu = unit(x, e.type);
         const yr = this.maybe(a2) ? this.direction(a2) : cross(z, xu);
         const yd = dot(yr, cross(z, xu)) < 0 ? -1 : 1;
