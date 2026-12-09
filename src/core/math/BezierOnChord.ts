@@ -4,6 +4,7 @@
  */
 import type { P2 } from './FaceTrimRegion';
 import { hypot2 } from './hypot';
+import { FLOAT64_EPSILON } from './tolerances/basis';
 
 /**
  * Do a Bézier's control points (in a plane frame) lie on its chord from
@@ -18,7 +19,7 @@ export function controlsOnChord(pts: readonly P2[], weights: readonly number[], 
     const ex = b[0] - a[0], ey = b[1] - a[1];
     const L = hypot2(ex, ey);
     if (!(L > 0) || weights.some((w) => !(w > 0))) return false;
-    const eps = 64 * Number.EPSILON * Math.max(1, Math.abs(a[0]), Math.abs(a[1]), Math.abs(b[0]), Math.abs(b[1]));
+    const eps = 64 * FLOAT64_EPSILON * Math.max(1, Math.abs(a[0]), Math.abs(a[1]), Math.abs(b[0]), Math.abs(b[1]));
     const along = pts.map((p) => ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (L * L));
     if (along[0] > 0.5) along.reverse();
     let prev = -eps;
