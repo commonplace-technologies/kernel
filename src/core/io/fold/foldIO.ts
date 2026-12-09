@@ -63,7 +63,7 @@ export function buildFold(text: string, label: string) {
 /**
  * The FOLD text for the faces of `geometry` in `selection` (all its faces
  * when none is selected), or the sentence saying why they are not a sheet.
- * Its stored fold steps (origami lane O1c) go in as frames; when an edit
+ * Its stored fold steps go in as frames; when an edit
  * has lost them, the sheet is written as it is and `note` says so.
  * @internal
  */
@@ -89,7 +89,7 @@ export function foldTextFor(
     }
     if (!read.ok && read.reason !== 'steps-lost') return { ok: false, message: FOLD_REFUSALS[read.reason] };
     const { sheet } = read as { sheet: FoldSheet };
-    // FOLD's edges are straight: a curved side (origami lane O1b) has no
+    // FOLD's edges are straight: a curved side has no
     // way into the file.
     if (sheet.panelCurvedEdges.some((e) => e.length > 0)) return { ok: false, message: FOLD_CURVED_SIDE };
     const steps = read.ok && read.steps.length ? read.steps : undefined;

@@ -1,5 +1,5 @@
 /**
- * ADR-123 D10 (lane O7, slice C4): FOLD export of a flat sheet with a
+ * ADR-123 D10: FOLD export of a flat sheet with a
  * curved crease. FOLD has no curves, so the crease (and a ring sector's
  * arc sides) is written as straight pieces within the pattern tolerance,
  * with a flat (`F`) crease along the ruling at each corner, the crease's

@@ -19,7 +19,7 @@
  *
  * The file's top-level frame is the sheet. A further frame off it that
  * states its fold angles is a step of the sheet's fold sequence
- * (origami lane O1c, `ImportDefinition.foldSteps`); other frames are
+ * (`ImportDefinition.foldSteps`); other frames are
  * counted, not read. A file of edges alone (no
  * `faces_vertices`) has its faces traced from the edges, which must be
  * flat (2D) and must not cross.
@@ -208,7 +208,7 @@ export function foldToImportIR(text: string, name = 'FOLD sheet'): ImportIR {
         ledger.push({ effect: 'changed', subject: 'cuts', count: cuts, reversible: 'from-source',
             detail: 'The file cuts the sheet along these edges; they were joined, and come in as unmarked creases.' });
     }
-    // Origami lane O1c: each further frame that states its fold angles,
+    // Each further frame that states its fold angles,
     // off the top-level frame, is a step of the sheet's fold sequence.
     const frames = Array.isArray(doc.file_frames) ? doc.file_frames : [];
     const foldSteps: ImportFoldStep[] = [];
@@ -320,7 +320,7 @@ function foldUnitFor(units: FoldUnits | null | undefined): { name: string; perMe
  * to). `ground` is the panel the pattern is laid flat on; `units` the
  * document's unit, which the lengths are written in.
  *
- * Origami lane O1c: given `steps` (a fold sequence, `FoldSequence`),
+ * Given `steps` (a fold sequence, `FoldSequence`),
  * each is written as a further frame instead, in order, its vertices
  * where its crease angles put them (`placeStep`). Throws when a step is
  * not a state the sheet can take.
@@ -446,7 +446,7 @@ function planeAxes(sheet: FoldSheet, ground: number): [Vec3, Vec3] {
 const pairKey = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
 
 /**
- * Origami lane O1b — a face with holes as one FOLD face loop: FOLD has no
+ * A face with holes as one FOLD face loop: FOLD has no
  * holes, so each hole is bridged from the nearest outline corner (in the
  * laid-flat pattern `flat`) to the hole's nearest corner, round the hole,
  * and back: `…a, b, …hole…, b, a…`. {@link unbridge} reads it back.

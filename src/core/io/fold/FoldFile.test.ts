@@ -206,7 +206,7 @@ describe('FOLD export', () => {
     });
 });
 
-describe('FOLD sheets with holes (origami lane O1b)', () => {
+describe('FOLD sheets with holes', () => {
     /** A 40 × 40 mm frame round a 20 × 20 hole, its top and bottom bars creased on x = 20 (two C-shaped faces). */
     const frame: FoldDocument = {
         file_spec: 1.1,
@@ -258,7 +258,7 @@ describe('FOLD sheets with holes (origami lane O1b)', () => {
     });
 });
 
-describe('FOLD and curved sides (origami lane O1b)', () => {
+describe('FOLD and curved sides', () => {
     it('does not write a sheet with a curved side, and says why', () => {
         const mesh = new Mesh();
         drawBulgingSheet(mesh);
@@ -266,7 +266,7 @@ describe('FOLD and curved sides (origami lane O1b)', () => {
     });
 });
 
-describe('a fold sequence through FOLD (origami lane O1c)', () => {
+describe('a fold sequence through FOLD', () => {
     it('writes a 3-step Miura fold as three frames, and reads them back as steps Fold takes the sheet through', () => {
         const { states } = threeFolds();
         const faceIds = states[0].faceIds();
