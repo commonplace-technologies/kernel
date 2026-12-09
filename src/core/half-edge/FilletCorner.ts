@@ -405,11 +405,27 @@ function filletArcThrough(geometry: FilletCornerGeometry, p1: Vector3, p2: Vecto
     const cosHalf = bisector.dot(d1);
     if (!(cosHalf > 0)) return null;
     const center = corner.clone().addScaledVector(bisector, (s1 + s2) / (2 * cosHalf));
+    // That center is equidistant from `p1` and `p2` only while both lie on
+    // their legs' lines. A reused end vertex need not: where the two
+    // lines meet at a shallow angle their computed corner lies off the
+    // authored corner, and the vertex lies beside the leg by about as
+    // much (fuzz hunt bucket ce42e60ff1), so a circle of `p1`'s radius
+    // missed it. Move the center onto the plane of points equidistant from
+    // both, and the plane onto the chord, so the arc runs through both.
+    const chord = new Vector3().subVectors(p2, p1);
+    const chordLen = chord.length();
+    if (!(chordLen > 0)) return null;
+    chord.divideScalar(chordLen);
+    const normal = geometry.arc.normal.clone().addScaledVector(chord, -geometry.arc.normal.dot(chord));
+    if (!(normal.lengthSq() > UNIT_ZERO_SQ)) return null;
+    normal.normalize();
+    const mid = new Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+    center.addScaledVector(chord, -new Vector3().subVectors(center, mid).dot(chord));
+    center.addScaledVector(normal, -new Vector3().subVectors(center, mid).dot(normal));
     const toP1 = new Vector3().subVectors(p1, center);
     const radius = toP1.length();
     if (!(radius > 0)) return null;
     const refAxis = toP1.divideScalar(radius);
-    const normal = geometry.arc.normal.clone();
     const binormal = new Vector3().crossVectors(normal, refAxis);
     const toP2 = new Vector3().subVectors(p2, center);
     const sweepAngle = Math.atan2(toP2.dot(binormal), toP2.dot(refAxis));
@@ -463,12 +479,13 @@ export function applyFilletCorner(
         points[j] = geometry.corner.clone().addScaledVector(dirs[j], setback);
         ends[j] = endAt(edges[j], points[j], matchTol, true);
     }
-    let arc = geometry.arc;
-    if (ends[0] || ends[1]) {
-        const refit = filletArcThrough(geometry, ends[0]?.position ?? points[0], ends[1]?.position ?? points[1]);
-        if (!refit) return null;
-        arc = refit;
-    }
+    // The arc is always fitted through the two points its vertices take,
+    // reused or split there: `geometry.arc`, built from a corner that may
+    // lie far off (a shallow corner), can miss its own tangent points by
+    // more than the band rule 31 allows at the arc's small size (fuzz hunt
+    // bucket ce42e60ff1). With no end reused the fit is that arc.
+    const arc = filletArcThrough(geometry, ends[0]?.position ?? points[0], ends[1]?.position ?? points[1]);
+    if (!arc) return null;
     // Split each edge at its tangent point where no end is reused.
     if (ends[0] && ends[0] === ends[1]) return null;
     const v1 = ends[0] ?? mesh.splitEdge(first, points[0]);

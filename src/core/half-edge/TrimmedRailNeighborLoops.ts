@@ -15,6 +15,7 @@ import { tessellateHalfEdge } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';
 import { pointInLoopDropAxis } from './PointInLoop2D';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
+import { isEffectivelyPlanar } from './RuledSurface';
 
 function loopPoints(mesh: HalfEdgeMesh, head: HalfEdge): Vector3[] {
     const pts: Vector3[] = [];
@@ -105,6 +106,28 @@ export function outerLoopStaysSimple(mesh: HalfEdgeMesh, neighbor: Face, normal:
             if (((s1 > band && s2 < -band) || (s1 < -band && s2 > band))
                 && ((s3 > band && s4 < -band) || (s3 < -band && s4 > band))) return false;
         }
+    }
+    return true;
+}
+
+/**
+ * `true` when every straight-railed wall beside the moved `cap` is still
+ * flat. A wall above a ruling (a line edge of a cylinder or cone) rises
+ * along the surface's normal, which is constant along the ruling, so it is
+ * a plane. Where a corner of that ruling also ends an edge that slides in a
+ * flat face, the corner moves in that face's plane instead; a plane that
+ * does not hold the normal there (a box side meeting a cylinder at an
+ * angle) carries the corner off the wall's plane, and the wall is a
+ * twisted quad, its cap edge a chord off the offset surface. The outline
+ * would have to gain a corner there: the sweep's to make.
+ * @internal
+ */
+export function lineWallsStayFlat(mesh: HalfEdgeMesh, cap: Face): boolean {
+    for (const h of mesh.getFaceHalfEdges(cap)) {
+        const f = h.twin?.face;
+        if (!f || f === cap || f.surface.kind !== 'ruled') continue;
+        if (f.surface.railA.curve.type !== 'line' || f.surface.railB.curve.type !== 'line') continue;
+        if (!isEffectivelyPlanar(mesh, f)) return false;
     }
     return true;
 }

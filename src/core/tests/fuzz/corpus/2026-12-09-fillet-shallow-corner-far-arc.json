@@ -1,0 +1,62 @@
+{
+  "description": "A fillet at a shallow corner of a free triangle (setback 0.2 of a short leg, corner about 96 units away): the arc, built from that far corner, missed its own tangent points by more than the band at its small size (fuzz hunt bucket ce42e60ff1).",
+  "discoveredAt": "2026-12-09",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addVertex",
+      "args": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 0,
+        "pos": [
+          0,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 1,
+        "pos": [
+          1,
+          -96,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": {
+        "aIdx": 194,
+        "bIdx": 0
+      }
+    },
+    {
+      "opName": "filletEdgePair",
+      "args": {
+        "faceIdx": 0,
+        "cornerIdx": 200,
+        "radiusFrac": 0.2
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 4,
+    "opName": "filletEdgePair",
+    "errorMatch": "arc does not end at its vertices"
+  }
+}

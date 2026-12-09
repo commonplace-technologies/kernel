@@ -1,0 +1,81 @@
+{
+  "description": "A split of a fillet's arc at a point whose angle is past the arc's ends: the cut was clamped to the end while the vertex stayed at the point, so both pieces ended away from it (fuzz hunt bucket 1f6a46c440).",
+  "discoveredAt": "2026-12-09",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addVertex",
+      "args": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 0,
+        "pos": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeEdgeVertex",
+      "args": {
+        "baseIdx": 0,
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": {
+        "aIdx": 1,
+        "bIdx": 782
+      }
+    },
+    {
+      "opName": "filletEdgePair",
+      "args": {
+        "faceIdx": 0,
+        "cornerIdx": 0,
+        "radiusFrac": 0.1
+      }
+    },
+    {
+      "opName": "filletEdgePair",
+      "args": {
+        "faceIdx": 0,
+        "cornerIdx": 1,
+        "radiusFrac": 0.4
+      }
+    },
+    {
+      "opName": "splitEdge",
+      "args": {
+        "edgeIdx": 894,
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 6,
+    "opName": "splitEdge",
+    "errorMatch": "arc does not end at its vertices"
+  }
+}
