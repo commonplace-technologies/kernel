@@ -159,6 +159,7 @@
     "src/core/scene/OffsetStepEnv.ts",
     "src/core/scene/OffsetLadder.ts",
     "src/core/scene/OffsetPlanExecution.ts",
+    "src/core/scene/OffsetCarvePocket.ts",
     "src/core/scene/RuledStanding.ts",
     "src/core/scene/OffsetFaceSet.ts",
     "src/core/io/generated-import/foldedTriangles.ts",

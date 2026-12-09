@@ -12,7 +12,7 @@ import { Vector3 } from 'three';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { onOpenSheet } from '../half-edge/ShellParts';
 import { buildTwoFaceBump } from '../half-edge/TrimmedNurbsFace.testutil';
-import { carvePocketIntoSolid } from './OffsetPlanExecution';
+import { carvePocketIntoSolid } from './OffsetCarvePocket';
 import type { OffsetNotice } from './OffsetStepEnv';
 
 describe('Offset (push) of a curved face of an open sheet, pushed in', () => {
