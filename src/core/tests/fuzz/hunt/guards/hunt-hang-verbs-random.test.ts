@@ -119,3 +119,13 @@ const CASE: unknown = {
 it("hunt bucket hang-verbs-random: verbs/random hang: case ran past the shard timeout", async () => {
     await expectCleanReplay("verbs/random", "hang-verbs-random", CASE);
 }, 120_000);
+
+// The case run 14 (2026-12-09) hung on after the first fix: the last
+// subtract's flat face beside a fan of rulings whose apex lies 1e-6 off
+// that face's plane. Neither band check read the pair (one flat, one
+// curved), and the solve's ~700 tangent rulings were cut in one by one.
+const CASE_2: unknown = {"steps":[{"op":"box","root":true,"at":[0,6,3],"size":[3,5,5],"turn":2,"jitter":3},{"op":"box","root":true,"at":[2,2,2],"size":[5,4,6],"turn":3,"jitter":0},{"op":"push","face":414,"steps":-5,"reach":2},{"op":"combine","kind":"subtract","a":23,"b":20},{"op":"revolve","inner":1,"width":4,"height":3,"degrees":270,"circle":true},{"op":"combine","kind":"intersect","a":39,"b":28},{"op":"revolve","inner":2,"width":6,"height":5,"degrees":360,"circle":true},{"op":"loft","size":[3,5,3],"top":[2,1,4],"turn":0,"circle":true},{"op":"combine","kind":"subtract","a":46,"b":50},{"op":"combine","kind":"subtract","a":52,"b":62}]};
+
+it("hunt bucket hang-verbs-random: verbs/random hang, second cause (flat face beside a near-flat fan)", async () => {
+    await expectCleanReplay("verbs/random", "hang-verbs-random", CASE_2);
+}, 120_000);

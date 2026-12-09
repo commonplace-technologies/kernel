@@ -72,7 +72,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeM
 import { vertexTubes } from './ParametricTrim';
 import { seamEndsOntoBands } from './SeamEndBands';
 import { conicSeamEndsOntoVertices } from './ConicSeamEnds';
-import { coplanarBands, cosurfaceBands } from './CoplanarBand';
+import { coplanarBands, cosurfaceBands, railsInPlaneBand } from './CoplanarBand';
 import { imprintSeamsAcrossFaces } from './SeamAcrossFace';
 import type { EdgeCurve } from './EdgeCurve';
 import { validateMesh } from './MeshValidator';
@@ -504,7 +504,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     };
     // The faces stand still until step 3, and a face is read against every face of the other solid: its
     // model is read once, not per pair (ABC 00060833: past the cache's key, rebuilt for each pair).
-    const coplanar = coplanarBands(a, b, merged, tol), cosurface = cosurfaceBands(a, b, merged, tol);
+    const coplanar = coplanarBands(a, b, merged, tol), cosurface = cosurfaceBands(a, b, merged, tol), fanInPlane = railsInPlaneBand(a, b, merged, tol);
     const refused = holdingFaceModels((): SolidImprintResult | null => {
         // The pairs whose boxes overlap, in the all-pairs order (a sweep, not every pair).
         const near = overlappingBoxPairs(facesA.map((f) => boxes.get(f)!), facesB.map((f) => boxes.get(f)!), tol);
@@ -514,7 +514,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
             for (const j of near[i]) {
                 const fb = facesB[j];
                 stats.pairs++;
-                let r = faceFaceCurves(fa, fb, { faces: merged, overlap: 'exists' });
+                let r = faceFaceCurves(fa, fb, { faces: merged, overlap: 'exists' }), inBand = false;
                 // Two faces the solve read apart, on one surface in the imprint's band: flat, or curved (kept for its overlap only).
                 // Two faces the solve read as touching only along tangent curves are re-solved in their
                 // band too, and read as overlapping where that finds the overlap (ABC 00073076:
@@ -527,10 +527,11 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                         if (!tangentOnly || (w.kind === 'intersection' && w.overlap)) r = w;
                     }
                     else if (curved !== null) { const w = faceFaceCurves(fa, fb, { faces: merged, tol: curved, overlap: 'exists' }); if (w.kind === 'intersection' && w.overlap) r = w; }
+                    else if (fanInPlane(fa, fb)) inBand = true; // a flat face and a rail pair in its plane: an overlap, not tangent rulings
                 }
                 if (r.kind === 'not-loaded') return refuse('not-loaded', 'The face × face solver has not loaded.');
                 if (r.kind === 'refused') return refuse('surface-unresolved', r.message);
-                for (const fc of r.curves) {
+                for (const fc of inBand ? [] : r.curves) {
                     // A curve that never leaves a point is a point contact (a
                     // corner of one face touching the other): nothing to cut.
                     if (isPointContact(fc, tol)) continue;
@@ -588,7 +589,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                     stats.curves += pieces.length; // each face's own, and bridges to its corners (`ImprintEndBridge`)
                     for (const [onX, s] of [[onA, pair[0]], [onB, pair[1]]] as const) push(onX, s.face, [...pieces, ...bridgesOnto(pieces, pair, s, merged, tol, inFaceOf(s.mesh, s.face))]);
                 }
-                if (r.overlap) {
+                if (r.overlap || inBand) {
                     const la = loopCurves(a, fa), lb = loopCurves(b, fb);
                     if (!la || !lb) return refuse('surface-kind-unsupported', `Faces ${fa.id} × ${fb.id} overlap, and a loop holds a surface trim.`);
                     stats.overlaps++;
