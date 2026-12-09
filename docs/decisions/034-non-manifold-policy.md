@@ -4,8 +4,8 @@
 [ADR-108](108-every-pair-intersects-exactly.md) (each refusal is revisited
 under "minimize refusals"; two retired) and 2026-10-15 by
 [ADR-110](110-more-than-two-faces-on-an-edge.md) (an edge may carry more
-than two faces). Amended 2026-12-09: a result that touches itself at a
-single point is kept, as separate manifold pieces.
+than two faces). Amended 2026-12-09: a result that touches at a single point
+is kept; a touch between solids is never shared.
 
 ## Context
 
@@ -45,14 +45,15 @@ reject it. Half-way is the worst of both.
    ([ADR-110](110-more-than-two-faces-on-an-edge.md)). A shell placed
    exactly on another, and a line drawn across an opening of a flat face,
    are authored rather than refused.
-5. **A result that touches itself at a point is kept, and the touch is
-   never shared.** Where an operation's result meets itself at a single
-   point (two solids joined corner to corner, a solid pinched by its own
-   cut), the result is not refused. Each piece around the point gets its
-   own vertex there, so every piece is manifold and the pieces coincide
-   in position at the point without being joined through it. No vertex
-   is ever shared by pieces that share no edge through it. (Decided
-   2026-12-09; until then such a result was refused.)
+5. **A point touch is kept, and never shared between solids.** A result
+   that touches at a single point is not refused. Two pieces that meet at
+   a point come back as separate solids, each with its own vertex there,
+   as two boxes placed corner to corner do: they coincide in position
+   and are not joined through the point. One solid that touches itself
+   at a point (pinched by its own cut) is kept as one pinched solid. A
+   refusal remains only where the kernel cannot build the result: a
+   self-pinch the validator rejects, or seams that cross. (Decided
+   2026-12-09; until then such results were refused.)
 
 ## Consequences
 
@@ -60,8 +61,8 @@ reject it. Half-way is the worst of both.
   that their output is.
 - Each refusal is a testable statement with a code a program can read
   ([`docs/kernel/REFUSALS.md`](../kernel/REFUSALS.md)).
-- Two shells touching at a single point are kept, each whole, and are
-  not joined through the point: moving one moves its own vertex there.
+- Two shells touching at a single point are still not joined through it:
+  each keeps its own vertex there.
 
 ## In the code
 
