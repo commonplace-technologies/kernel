@@ -10,6 +10,7 @@ import { beginOverCapRun, overCapError } from './ImprintOverCap';
 import { wholeMeshOf } from './ValidatorRuleScope';
 import { largestEdgeTolerance, mayBorderTolerantEdge, meshHasTolerance } from './ToleranceOps';
 import { checkFlatFacesWithinTolerance } from './FlatFaceTolerance';
+import { hypot3 } from '../math/hypot';
 
 /**
  * Validator rule 35 (ADR-126 D8), its structural half: every stored
@@ -43,7 +44,7 @@ export function checkTolerances(mesh: HalfEdgeMesh): string[] {
         lo[0] = Math.min(lo[0], p.x); lo[1] = Math.min(lo[1], p.y); lo[2] = Math.min(lo[2], p.z);
         hi[0] = Math.max(hi[0], p.x); hi[1] = Math.max(hi[1], p.y); hi[2] = Math.max(hi[2], p.z);
     }
-    const cap = lo ? TOLERANCE_CAP_REL * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
+    const cap = lo ? TOLERANCE_CAP_REL * hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
     // An entity's tolerance problem, or null; over the cap is recorded (`overCapError`).
     const problem = (what: string, tol: number) => (!usable(tol)
         ? `${what}: [rule35] tolerance is not a finite number above zero`

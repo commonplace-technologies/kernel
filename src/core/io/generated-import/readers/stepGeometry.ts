@@ -9,6 +9,7 @@ import type { StepEntity, StepFile, StepValue } from '../../StepFile';
 import { partArgs } from '../../StepFile';
 import type { ImportNurbsCurve } from '../importNurbs';
 import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
+import { hypot3 } from '../../../math/hypot';
 
 /**
  * How deep a curve's basis may nest (a `TRIMMED_CURVE` of a `SURFACE_CURVE`
@@ -42,7 +43,7 @@ const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Vec3): Vec3 => { const n = Math.hypot(a[0], a[1], a[2]); return n > 0 ? [a[0] / n, a[1] / n, a[2] / n] : a; };
+const unit = (a: Vec3): Vec3 => { const n = hypot3(a[0], a[1], a[2]); return n > 0 ? [a[0] / n, a[1] / n, a[2] / n] : a; };
 
 /** @internal */
 export const vec = { add, mul, dot, cross, unit, sub: (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]] };

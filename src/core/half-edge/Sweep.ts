@@ -893,7 +893,7 @@ export function profilePerpendicularExtent(
         const rel = vtx.position.clone().sub(basis.centroid);
         const a = rel.dot(basis.u);
         const b = rel.dot(basis.v);
-        maxExtent = Math.max(maxExtent, Math.hypot(a, b));
+        maxExtent = Math.max(maxExtent, Math.hypot(a, b)); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     }
     return maxExtent;
 }

@@ -15,6 +15,7 @@ import { tessellateHalfEdge } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';
 import { pointInLoopDropAxis } from './PointInLoop2D';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
+import { hypot2 } from '../math/hypot';
 import { isEffectivelyPlanar } from './RuledSurface';
 
 function loopPoints(mesh: HalfEdgeMesh, head: HalfEdge): Vector3[] {
@@ -88,11 +89,11 @@ export function outerLoopStaysSimple(mesh: HalfEdgeMesh, neighbor: Face, normal:
     let lo0 = Infinity, lo1 = Infinity, hi0 = -Infinity, hi1 = -Infinity;
     for (const [a, b] of ring) { lo0 = Math.min(lo0, a); hi0 = Math.max(hi0, a); lo1 = Math.min(lo1, b); hi1 = Math.max(hi1, b); }
     // The band rule 8g pads a crossing by: ends nearer the other piece's line than that do not cross it.
-    const band = LOOP_BOX_PAD_REL * Math.hypot(hi0 - lo0, hi1 - lo1);
+    const band = LOOP_BOX_PAD_REL * hypot2(hi0 - lo0, hi1 - lo1);
     /** Signed distance of `r` from the line through `p` and `q`. */
     const side = (p: [number, number], q: [number, number], r: [number, number]): number => {
         const dx = q[0] - p[0], dy = q[1] - p[1];
-        const len = Math.hypot(dx, dy);
+        const len = hypot2(dx, dy);
         return len === 0 ? 0 : (dx * (r[1] - p[1]) - dy * (r[0] - p[0])) / len;
     };
     for (let i = 0; i < n; i++) {

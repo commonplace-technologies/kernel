@@ -866,7 +866,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                 const dxi = bSamples[i].x - aSamples[i].x;
                 const dyi = bSamples[i].y - aSamples[i].y;
                 const dzi = bSamples[i].z - aSamples[i].z;
-                const err = Math.hypot(dxi - dx0, dyi - dy0, dzi - dz0);
+                const err = Math.hypot(dxi - dx0, dyi - dy0, dzi - dz0); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
                 if (err > lengthTol) {
                     errors.push(
                         `Face ${faceId}: ruled(parallel) invariant violated at u=${RULE7C_PARAMS[i]}: ` +

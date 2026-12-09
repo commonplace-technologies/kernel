@@ -50,6 +50,7 @@ import {
     DISC_BUMP_IMPL, assertBelowFocal, focalLimitOver, insideRing, isBumpWall, wallDepthFrom,
     type DiscBumpImpl, type DiscOffsetPlan, type FocalLimit,
 } from './DevelopedDiscBump';
+import { hypot2 } from '../math/hypot';
 
 const OFFSET_REL = WALL_PROBE_NUDGE_REL;
 const WALL_DEPTH_REL_TOL = TOLERANCES.wallDepthBackoffRel;
@@ -161,7 +162,7 @@ function insidePoint(outer: ReadonlyArray<[number, number]>, holes: ReadonlyArra
                     const du = bu - au, dv = bv - av;
                     const len2 = du * du + dv * dv;
                     const t = len2 > 0 ? Math.max(0, Math.min(1, ((u - au) * du + (v - av) * dv) / len2)) : 0;
-                    d = Math.min(d, Math.hypot(u - au - t * du, v - av - t * dv));
+                    d = Math.min(d, hypot2(u - au - t * du, v - av - t * dv));
                 }
             }
             if (d > bestD) { bestD = d; best = [u, v]; }

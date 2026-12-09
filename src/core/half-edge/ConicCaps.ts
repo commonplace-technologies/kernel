@@ -22,6 +22,7 @@ import type { Vector3 } from 'three';
 import type { EdgeCurve } from './EdgeCurve';
 import { bounds2D, pointInBoundedLoop2D, type Box2D, type Point2D } from './PointInLoop2D';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
+import { hypot2 } from '../math/hypot';
 
 /** `sin` of the largest angle between a conic's plane and the face's for it to be read exactly (else its chords). */
 const PARALLEL_SIN = ANGULAR_RESOLUTION;
@@ -97,11 +98,11 @@ export function conicCaps(
         const centerSide = Math.sign((bx - ax) * -ay - (by - ay) * -ax);
         if (centerSide === 0) continue;
         // The cap lies within the box of the chord's ends and the arc's midpoint, padded by the sag.
-        const ml = Math.hypot(ax + bx, ay + by);
+        const ml = hypot2(ax + bx, ay + by);
         if (!(ml > 0)) continue;
         const mux = (ax + bx) / ml, muy = (ay + by) / ml;
         const mx = cx + u0 * mux + v0 * muy, my = cy + u1 * mux + v1 * muy;
-        const sag = Math.hypot(mx - (pa[0] + pb[0]) / 2, my - (pa[1] + pb[1]) / 2);
+        const sag = hypot2(mx - (pa[0] + pb[0]) / 2, my - (pa[1] + pb[1]) / 2);
         caps.push({
             cx, cy, m00, m01, m10, m11, ax, ay, bx, by, centerSide,
             minX: Math.min(pa[0], pb[0], mx) - sag, maxX: Math.max(pa[0], pb[0], mx) + sag,

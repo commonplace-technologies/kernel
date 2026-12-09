@@ -19,6 +19,7 @@ import type { StepEntity } from '../../StepFile';
 import { StepUnsupported, vec, type Frame, type StepGeometry } from './stepGeometry';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { STEP_SPHERE_POLE_NEAR_REL, STEP_TRIM_SAMPLES } from '../../../math/tolerances/io';
+import { hypot2 } from '../../../math/hypot';
 
 const QUARTER = Math.PI / 2;
 const TWO_PI = 2 * Math.PI;
@@ -134,14 +135,14 @@ export class RevolvedSurface {
 
     /** The radius at which `m` moves a point: for the turn's tolerance. */
     get meridianScale(): number {
-        return this.meridian.kind === 'line' ? Math.hypot(1, this.meridian.slope) : this.meridian.a;
+        return this.meridian.kind === 'line' ? hypot2(1, this.meridian.slope) : this.meridian.a;
     }
 
     /** A point's `θ` (in (−π, π]), its distance `ρ` from the axis, and its `m` (its nearest point's on the meridian). */
     local(p: Vec3): { theta: number; rho: number; m: number } {
         const d = vec.sub(p, this.frame.o);
         const x = vec.dot(d, this.frame.x), y = vec.dot(d, this.frame.y), z = vec.dot(d, this.frame.z);
-        const rho = Math.hypot(x, y);
+        const rho = hypot2(x, y);
         const md = this.meridian;
         // The foot of the point on the meridian: a point off a cone by `d` read at its own `z` would be `d·√(1 + slope²)` off it.
         const m = md.kind === 'line' ? (z + md.slope * (rho - md.r0)) / (1 + md.slope * md.slope) : Math.atan2(z, rho - md.rc);

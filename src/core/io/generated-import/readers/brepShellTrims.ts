@@ -13,8 +13,9 @@ import type { ImportNurbsSurface, ImportShell, ImportShellTrim, Vec3 } from '../
 import { PARAM_RESOLUTION } from '../../../math/tolerances/basis';
 import type { TrimChain } from './rhino3dmTrims';
 import { SHELL_TRIM_SNAP_REL, TRIM_PROBE_OWN_LINE, TRIM_PROBE_STEP_REL, TRIM_PROBE_TANGENT_STEP } from '../../../math/tolerances/io';
+import { hypot2, hypot3 } from '../../../math/hypot';
 
-const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const dist = (a: readonly number[], b: readonly number[]) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
  * A loop's trims with the gaps in `(u, v)` between neighbors closed, each
@@ -66,14 +67,14 @@ const MAX_PROBES = 16;
  */
 export function trimProbes(loops: TrimChain[], s: ImportNurbsSurface): { uv: [number, number]; inside: boolean }[] {
     const [u0, u1, v0, v1] = nurbsDomain(s);
-    const step = TRIM_PROBE_STEP_REL * Math.hypot(u1 - u0, v1 - v0);
+    const step = TRIM_PROBE_STEP_REL * hypot2(u1 - u0, v1 - v0);
     const poly: [number, number][][] = loops.map((l) => l.flatMap((z) => Array.from({ length: 16 }, (_, i) => { const q = bezierPoint(z, i / 16); return [q[0], q[1]] as [number, number]; })));
     const near = (q: [number, number], skip: [number, number]) => poly.some((ring) => ring.some((a, i) => {
         const b = ring[(i + 1) % ring.length];
         if (a === skip || b === skip) return false;
         const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
         const t = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0;
-        return Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t) < step / 2;
+        return hypot2(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t) < step / 2;
     }));
     // Whether the step from a trim's middle to its probe crosses a trim: a strip narrower than the step (a
     // thread's flank between two helices) puts the probe past the trim across it, on the wrong side.
@@ -96,7 +97,7 @@ export function trimProbes(loops: TrimChain[], s: ImportNurbsSurface): { uv: [nu
         const b = ring[(i + 1) % ring.length];
         const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
         const t = l2 > 0 ? Math.max(0, Math.min(1, ((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2)) : 0;
-        return Math.hypot(m[0] - a[0] - dx * t, m[1] - a[1] - dy * t) < step;
+        return hypot2(m[0] - a[0] - dx * t, m[1] - a[1] - dy * t) < step;
     }));
     // A crossing within its first or last sixteenth is where it meets its neighbors, not across it.
     const crossedBy = (z: TrimChain[number], li: number, zi: number) => {
@@ -118,15 +119,15 @@ export function trimProbes(loops: TrimChain[], s: ImportNurbsSurface): { uv: [nu
     for (const [li, l] of loops.entries()) for (const [zi, z] of l.entries()) {
         if (out.length >= MAX_PROBES) return out;
         // A piece shorter than the probes' step (a sliver where a chain was cut a hair from its own joint) has no side to probe.
-        const span = z.controls.reduce((n, q, i) => (i ? n + Math.hypot(q[0] - z.controls[i - 1][0], q[1] - z.controls[i - 1][1]) : 0), 0);
+        const span = z.controls.reduce((n, q, i) => (i ? n + hypot2(q[0] - z.controls[i - 1][0], q[1] - z.controls[i - 1][1]) : 0), 0);
         if (!(span > step)) continue;
         // Nor does one that doubles back on itself (its controls run more than twice its chord): its tangent at
         // its middle says nothing of which side the face is on (a pcurve swinging across a nearly collapsed side
         // of its surface, where a swing in `u` is no length on the surface: ABC 00062635).
         const c0 = z.controls[0], c3 = z.controls[3];
-        if (span > 2 * Math.hypot(c3[0] - c0[0], c3[1] - c0[1])) continue;
+        if (span > 2 * hypot2(c3[0] - c0[0], c3[1] - c0[1])) continue;
         const a = bezierPoint(z, 0.5 - TRIM_PROBE_TANGENT_STEP), b = bezierPoint(z, 0.5 + TRIM_PROBE_TANGENT_STEP), m = bezierPoint(z, 0.5);
-        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+        const dx = b[0] - a[0], dy = b[1] - a[1], d = hypot2(dx, dy);
         if (!(d > 0)) continue;
         const nx = -dy / d, ny = dx / d;
         const mid: [number, number] = [m[0], m[1]];
@@ -179,14 +180,14 @@ export function closeTrimGaps(ts: ImportShellTrim[], s: ImportNurbsSurface, fitT
     // the kernel checks each direction against its own side, so on a domain far longer one way than the
     // other (a band whose `v` runs a few thousandths against a `u` of one) it is still open there. The start
     // is moved onto the end, and its trim's tolerance takes what that moves its image on the surface.
-    const reach = TRIM_PROBE_STEP_REL * Math.hypot(du1 - du0, dv1 - dv0);
+    const reach = TRIM_PROBE_STEP_REL * hypot2(du1 - du0, dv1 - dv0);
     const pieces = ts.flatMap((t) => t.pieces.map((z) => ({ z, t })));
     for (let k = 0; k < pieces.length; k++) {
         const a = pieces[(k - 1 + pieces.length) % pieces.length].z.controls[3], { z, t } = pieces[k], b = z.controls[0];
         if (a === b) continue;
         // Snapped (its move on the surface paid for too: after a run dropped above, it can be more than a hair).
         if (Math.abs(a[0] - b[0]) <= snapU && Math.abs(a[1] - b[1]) <= snapV) { t.tolerance += dist(S(a), S(b)); z.controls[0] = [a[0], a[1]]; continue; }
-        if (!(Math.hypot(a[0] - b[0], a[1] - b[1]) <= reach)) continue;
+        if (!(hypot2(a[0] - b[0], a[1] - b[1]) <= reach)) continue;
         const d = dist(nurbsSurfacePoint(s, a[0], a[1]), nurbsSurfacePoint(s, b[0], b[1]));
         if (!(d <= fitTol)) continue;
         t.tolerance += d;
@@ -327,5 +328,5 @@ export function loopsCloseIn(loops: readonly (readonly TrimChain[])[], k: 0 | 1,
  * @internal
  */
 export function chainRun(chain: TrimChain): number {
-    return chain.reduce((n, z) => n + Math.hypot(z.controls[3][0] - z.controls[0][0], z.controls[3][1] - z.controls[0][1]), 0);
+    return chain.reduce((n, z) => n + hypot2(z.controls[3][0] - z.controls[0][0], z.controls[3][1] - z.controls[0][1]), 0);
 }
