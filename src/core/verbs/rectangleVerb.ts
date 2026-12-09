@@ -54,7 +54,10 @@ export const drawRectangleParams = z.object({
  */
 export type DrawRectangleParams = z.infer<typeof drawRectangleParams>;
 
-/** Lengths and angles below this (relative to the rectangle's size) are none. */
+/**
+ * Lengths and angles below this (relative to the rectangle's own size, at
+ * any scale: no floor of one unit) are none.
+ */
 const REL_TOL = VERB_OPERAND_REL;
 
 /** The four corners `params` name, checked to be a rectangle. */
@@ -80,7 +83,7 @@ function cornersOf(name: string, params: DrawRectangleParams): RectangleCorners 
     n.normalize();
     const u = new Vector3(...xAxis);
     u.addScaledVector(n, -u.dot(n));
-    if (u.length() <= REL_TOL * Math.max(1, new Vector3(...xAxis).length())) {
+    if (u.length() <= REL_TOL * new Vector3(...xAxis).length()) {
         throw new VerbOperandError(`${name}: xAxis runs along the normal.`, 'degenerate-rectangle');
     }
     u.normalize();
@@ -97,7 +100,7 @@ function checkRectangle(name: string, [p0, p1, p2, p3]: RectangleCorners): void 
     const a = p1.clone().sub(p0);
     const b = p3.clone().sub(p0);
     const size = Math.max(a.length(), b.length());
-    if (a.length() <= REL_TOL * Math.max(1, size) || b.length() <= REL_TOL * Math.max(1, size)) {
+    if (!(a.length() > REL_TOL * size) || !(b.length() > REL_TOL * size)) {
         throw new VerbOperandError(`${name}: a side has no length.`, 'degenerate-rectangle');
     }
     const fourth = p1.clone().add(b);
