@@ -30,10 +30,11 @@ import {
     validate,
 } from '@commonplace-technologies/kernel';
 import { readStep } from '@commonplace-technologies/kernel-step';
-import { readIfc } from '@commonplace-technologies/kernel-ifc';
+import { readIfc, type IfcReadResult } from '@commonplace-technologies/kernel-ifc';
 import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference, unusableReference } from './measure';
 import { replayDeepcad } from './deepcad';
 import { type IfcRead, compareElements, comparePlacement, ifcElementsOf } from './ifc';
+import { type AttributeReference, attributesStep, documentStep } from './ifc-document';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;
@@ -50,6 +51,8 @@ interface Model {
     lost: number;
     /** An IFC model's elements, as read. */
     ifc?: IfcRead;
+    /** An IFC model's whole read (its source document included), and the file's bytes. */
+    ifcRead?: { read: Extract<IfcReadResult, { ok: true }>; bytes: Uint8Array };
 }
 
 async function readModel(entry: Entry): Promise<Model | StepOutcome> {
@@ -60,9 +63,10 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
     }
     if (entry.kind === 'ifc') {
         // Bodies stay in their element's frame: the steps measure volumes and cut boxes, which a placement does not change.
-        const read = await readIfc(new Uint8Array(readFileSync(join(cache, entry.file))));
+        const bytes = new Uint8Array(readFileSync(join(cache, entry.file)));
+        const read = await readIfc(bytes);
         if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
-        const model: Model = { solids: [], sheets: [], lost: Object.values(read.stats.refused).reduce((a, b) => a + b, 0), ifc: ifcElementsOf(read) };
+        const model: Model = { solids: [], sheets: [], lost: Object.values(read.stats.refused).reduce((a, b) => a + b, 0), ifc: ifcElementsOf(read), ifcRead: { read, bytes } };
         for (const e of read.elements) for (const b of e.bodies) (b.open ? model.sheets : model.solids).push(b.mesh);
         return model;
     }
@@ -259,6 +263,19 @@ function ifcVolumeStep(entry: Entry, model: Model, op: 'reference' | 'quantities
     return compareElements(model.ifc, reference, op === 'reference' ? 'volume' : 'netVolume', aside);
 }
 
+/** The source document's checks (scripts/corpus/ifc-document.ts). */
+function ifcDocumentStep(entry: Entry, model: Model, op: 'document' | 'attributes'): StepOutcome {
+    if (!model.ifcRead) return { status: 'unchecked', detail: 'not an IFC model' };
+    const { read, bytes } = model.ifcRead;
+    if (op === 'document') return documentStep(bytes, read);
+    const dir = dirname(process.env.CORPUS_MANIFEST!);
+    const path = join(dir, 'attributes', `${entry.id}.json`);
+    if (!existsSync(path)) return { status: 'unchecked', detail: 'no reference attributes (IfcOpenShell does not read this schema)' };
+    const asidePath = join(dir, 'attributes-set-aside.json');
+    const aside = existsSync(asidePath) ? (JSON.parse(readFileSync(asidePath, 'utf8')) as Record<string, Record<string, string>>)[entry.id] : undefined;
+    return attributesStep(read, JSON.parse(readFileSync(path, 'utf8')) as AttributeReference, aside);
+}
+
 async function runCase(entry: Entry): Promise<CaseOutcome> {
     const start = performance.now();
     const steps: Record<string, StepOutcome> = {};
@@ -270,6 +287,7 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
             if (step.op === 'boolean') steps.boolean = await booleanStep(model, step);
             else if (step.op === 'import') steps.import = importStep(entry, model);
             else if (step.op === 'reference' || step.op === 'quantities' || step.op === 'placement') steps[step.op] = ifcVolumeStep(entry, model, step.op);
+            else if (step.op === 'document' || step.op === 'attributes') steps[step.op] = ifcDocumentStep(entry, model, step.op);
             else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));
             else if (step.op === 'push-faces') Object.assign(steps, await pushFacesStep(model, step.faces ?? 2, step.distance ?? 0.05));
         } catch (error) {

@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/slab-standard-case",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["385$tKiSf6rQEPOC3cePN3"],
+ "products": {
+  "1uKP3mPKPDSxR9_M8BpQJz": ["","","58365ff6","575cf30a","1efc678b",""]
+ }
+}

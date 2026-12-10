@@ -1,0 +1,12 @@
+{
+ "id": "solidsandsheets/bsplinepathextrusion-facet",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": [],
+ "products": {
+  "006_i1V1D0tAKEh_$vljQt": ["f66e6bf5","","","","",""],
+  "0ORvzXzevF1he5ATgKuXGc": ["86f8eced","6ca30576","55ddf6b8","3af5c29f","b20329f8",""],
+  "3_IkJInE13hR6Xwo4VKOgh": ["74e0e4fa","","","","",""],
+  "3fi9MXNlvG0hg7NJeORvOA": ["dc4c8614","","","","",""]
+ }
+}

@@ -66,6 +66,8 @@ export interface IfcElementInfo {
     name: string;
     /** The definitions that hold its body: its plain items, then each clipped item. */
     definitions: string[];
+    /** Why parts of its body were not read, one entry per item (none when all were). */
+    refused: string[];
 }
 
 /**
@@ -104,6 +106,9 @@ const SPATIAL = /^IFC(PROJECT|PROJECTLIBRARY|SITE|BUILDING|BUILDINGSTOREY|SPACE|
 
 /** Representation types the reader looks in for a body. */
 const BODY_IDS = new Set(['BODY', 'FACETATION']);
+
+/** Why an element with a shape but no body representation has no bodies. */
+const NO_BODY = 'no Body or Facetation representation';
 
 /** Elements past this count are left out: a guard against a file that names a billion. */
 const MAX_ELEMENTS = 500_000;
@@ -146,9 +151,10 @@ export function readIfcFile(file: StepFile): IfcRead {
         elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, rules: rules.counts,
     };
-    const refuse = (e: unknown, fallback: string) => {
+    const refuse = (e: unknown, fallback: string): string => {
         const why = e instanceof IfcUnsupported ? `${ifcClassName(e.entity)}: ${e.why}` : `${fallback}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`;
         stats.refused[why] = (stats.refused[why] ?? 0) + 1;
+        return why;
     };
 
     /** A body item (and, through a mapped item, the items it maps) into `part`, its points through `m`. */
@@ -337,23 +343,25 @@ export function readIfcFile(file: StepFile): IfcRead {
         for (const el of all) {
             if (elements.length >= MAX_ELEMENTS) throw new IfcUnsupported(type, `more than ${MAX_ELEMENTS} elements`);
             if (!isProduct(el)) continue;
+            const guid = str(el.args[0]);
+            const name = str(el.args[2]);
+            // Every element with a shape is in `elements`, with the reasons where its body was not read.
+            const info: IfcElementInfo = { step: el.id, globalId: guid, ifcClass: ifcClassName(type), name, definitions: [], refused: [] };
+            const without = (why: string | null) => { if (why) info.refused.push(why); elements.push(info); stats.elementsWithoutBody++; };
             const items = bodyItems(el);
-            if (!items.length) { stats.elementsWithoutBody++; continue; }
+            if (!items.length) { without(NO_BODY); continue; }
             let world: Mat4;
             if (!g.maybe(el.args[5])) rules.note('LOP000');
-            try { world = g.placement(el.args[5]); } catch (e) { refuse(e, 'IfcLocalPlacement'); continue; }
-            const guid = str(el.args[0]);
+            try { world = g.placement(el.args[5]); } catch (e) { without(refuse(e, 'IfcLocalPlacement')); continue; }
             if (!isGlobalId(guid) || guids.has(guid)) rules.note('PJS003');
             guids.add(guid);
             const plain: Part = { shells: [], faces: [] };
             const clipped: { part: Part; cutters: Part[] }[] = [];
             for (const it of items) {
-                try { readItem(it, IDENTITY, plain, clipped); } catch (e) { refuse(e, ifcClassName(it.type)); }
+                try { readItem(it, IDENTITY, plain, clipped); } catch (e) { info.refused.push(refuse(e, ifcClassName(it.type))); }
             }
             const parts = [...(plain.shells.length || plain.faces.length ? [{ part: plain, cutters: [] as Part[] }] : []), ...clipped];
-            if (!parts.length) { stats.elementsWithoutBody++; continue; }
-            const name = str(el.args[2]);
-            const info: IfcElementInfo = { step: el.id, globalId: str(el.args[0]), ifcClass: ifcClassName(type), name, definitions: [] };
+            if (!parts.length) { without(info.refused.length ? null : 'its body items hold no geometry'); continue; }
             // Openings, in this element's frame (its own and those of any element it is a part of): each opening's body subtracted from every part.
             const openingParts: Part[] = [];
             for (const oid of openingsFor(el.id)) {

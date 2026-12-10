@@ -1,0 +1,26 @@
+{
+ "id": "iso-spec-archive/beam-standard-case",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0Xwup04AK2G8Mt0WNZVy_Z", "10cTefjFQoJexBQrSqFcWZ"],
+ "products": {
+  "0juf4qyggSI8rxA20Qwn3s": ["","","4064f759","4bd2993d","1aebdb05",""],
+  "0juf4qyggSI8rxA20Qwnab": ["","","4064f759","4bd2993d","1aebdb05",""],
+  "0juf4qyggSI8rxA20Qwng1": ["","","4064f759","4bd2993d","1aebdb05",""],
+  "0juf4qyggSI8rxA20Qwnlq": ["","","4064f759","4bd2993d","1aebdb05",""],
+  "0juf4qyggSI8rxA20Qwnsj": ["","","4064f759","4bd2993d","1aebdb05",""],
+  "0juf4qyggSI8rxA20sznsj": ["","","4064f759","4bd2993d","1aebdb05",""],
+  "0juf4qyggSI8s4A20sznrt": ["","","4064f759","4bd2993d","1aebdb05",""],
+  "0juf4qyggSI8s4A20sznsj": ["","","4064f759","4bd2993d","1aebdb05",""],
+  "0juf4qyggSI8s4A20sznw6": ["","","4064f759","4bd2993d","1aebdb05",""],
+  "3Qb5gsYoB7Hvx$4VHzijYi": ["","","4064f759","edeae3db","1aebdb05",""],
+  "3QbcAsYoB7Hvx$4VHzijYi": ["","","4064f759","edeae3db","1aebdb05",""],
+  "3QbcAsYsg7Hvx$4VHzij3V": ["","","4064f759","edeae3db","1aebdb05",""],
+  "3QbcAsYsg7Hvx$4VHzij71": ["","","4064f759","edeae3db","1aebdb05",""],
+  "3QbcAsYsg7Hvx$4VHzijGT": ["","","4064f759","edeae3db","1aebdb05",""],
+  "3QbcAsYsg7Hvx$4VHzijYi": ["","","4064f759","edeae3db","1aebdb05",""],
+  "3QbcAsYsg7Hvx$4VHzijdF": ["","","4064f759","edeae3db","1aebdb05",""],
+  "3QbcAsYsg7Hvx$4VHzijp1": ["","","4064f759","edeae3db","1aebdb05",""],
+  "3QbcAsYsg7Hvx$4VHzijvb": ["","","4064f759","edeae3db","1aebdb05",""]
+ }
+}

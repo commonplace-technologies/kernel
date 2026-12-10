@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/beam-revolved-solid",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["3uvY$5FxrCov51rMJmsbC8"],
+ "products": {
+  "3v1174zor6w9secwnbuYk1": ["","","7b4ee90f","43b5d057","9b265c60",""]
+ }
+}
