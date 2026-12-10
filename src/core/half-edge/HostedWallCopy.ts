@@ -68,6 +68,7 @@ import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { drawFilledFromArrangement } from './FaceDetection';
 import { coincidesWithEnd, crossingsOnSharedFace } from './CoincidentVertices';
 import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
+import { withLinesOnSurface } from './LinesOnSurface';
 
 /**
  * One decal or window the transform should place on its wall.
@@ -468,7 +469,7 @@ function placeWindow(
         if (crossed.length > 0) {
             return 'The window would cross an edge of the wall there.';
         }
-        for (const seg of drawFilledFromArrangement(mesh, () => [mesh.makeFaceEdge(a, b, false, true)], false)) {
+        for (const seg of withLinesOnSurface(() => drawFilledFromArrangement(mesh, () => [mesh.makeFaceEdge(a, b, false, true)], false))) {
             retagEdgeAsSurfaceTrim(mesh, seg, host);
         }
     }

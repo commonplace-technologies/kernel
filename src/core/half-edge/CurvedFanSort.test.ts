@@ -20,6 +20,7 @@ import { addCuboidShell } from './CuboidBuilder';
 import { isDetachedWire } from './VertexRing';
 import { faceOfWire } from './FaceRegion.testutil';
 import { kernelLine } from './KernelLine.testutil';
+import { withLinesOnSurface } from './LinesOnSurface';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 
@@ -150,13 +151,14 @@ describe('CurvedFanSort — a chord drawn from a notch jamb on a curved wall', (
             const d = mesh.splitEdge(upper, on(t1, 6.5));
             const b = mesh.addVertex(on(t2, 5.2));
             const c = mesh.addVertex(on(t2, 6.5));
-            const first = kernelLine(mesh, a, b);
+            // Drawn on the wall, as the Line tool draws on a host.
+            const first = withLinesOnSurface(() => kernelLine(mesh, a, b));
             // The first chord is a slit of the wall: a detached wire lying in it.
             for (const h of first) {
                 expect(isDetachedWire(h)).toBe(true);
                 expect(faceOfWire(mesh, h)).toBe(wall);
             }
-            const chain = [...first, ...kernelLine(mesh, b, c), ...kernelLine(mesh, c, d)];
+            const chain = [...first, ...withLinesOnSurface(() => [...kernelLine(mesh, b, c), ...kernelLine(mesh, c, d)])];
             expect(chain.length).toBe(3);
             for (const h of chain) {
                 expect(h.face === wall || h.twin!.face === wall).toBe(true);

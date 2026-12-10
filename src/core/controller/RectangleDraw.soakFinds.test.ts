@@ -25,8 +25,10 @@
  * - `chord-under-curved-wall`: a straight side between two points of a
  *   curved wall's boundary split the wall along a chord that runs under
  *   it, leaving a piece whose boundary is off its surface (rule 21). The
- *   side is a line now, not a split, and the rectangle it would close
- *   across the wall's opening is refused, typed, the model untouched.
+ *   side is a line now, not a split. The rectangle was then refused as
+ *   closing across the wall's opening along its surface, because the
+ *   wall (`trimmed-rail` once its outline was cut) could not be read;
+ *   read, its sides are lines through space (detached wires).
  * - `rectangle-over-divided-opening`: a side drawn across a box's open
  *   foot divided the opening into two holes of the face around it; the
  *   rectangle then closed over one of them, and the hole it covers stayed
@@ -57,7 +59,7 @@ import { commitAndCheck, loadSoakFindChecks } from './soakFindChecks.testutil';
 
 const CASES = RECTANGLE_SOAK_FINDS;
 /** Cases whose rectangle is refused, typed, rather than drawn. */
-const REFUSED = new Set(['chord-under-curved-wall', 'loop-beside-fin-on-shared-edge']);
+const REFUSED = new Set(['loop-beside-fin-on-shared-edge']);
 
 beforeAll(loadSoakFindChecks, 60_000);
 

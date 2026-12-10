@@ -62,6 +62,7 @@ import {
     type RulingFamily,
 } from '../math/BezierMath';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { developableStripFolds } from './DevelopableStripFold';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { taperPivot } from './TaperPivot';
 import { isUnitLengthNormal } from './FaceDetection';
@@ -2279,7 +2280,7 @@ export function revolveOpenProfileRings(
  * - Rails are distinct and not twins of each other.
  * - The eight control points satisfy the Lang–Röschel ladder and
  *   the rulings do not twist, per {@link isLangRoschelDevelopable}
- *   (default tolerance 1e-6).
+ *   (default tolerance 1e-6); the strip does not fold over itself ({@link developableStripFolds}).
  *   For rational rails, the weight tuples must additionally be
  *   proportional (`w_{B,j} = k·w_{A,j}` for constant `k > 0`,
  *   after Shelden, p. 184).
@@ -2308,9 +2309,8 @@ export function makeDevelopableBezierFace(mesh: HalfEdgeMesh, railA: HalfEdge, r
     const bType = railB.curve.type;
     if (aType !== 'bezier-cubic' && aType !== 'rational-bezier-cubic') return null;
     if (bType !== 'bezier-cubic' && bType !== 'rational-bezier-cubic') return null;
-    // Lang–Röschel ladder must hold.
-    const ladder = isLangRoschelDevelopable(railA, railB);
-    if (!ladder.ok) return null;
+    // Lang–Röschel ladder must hold, and the strip not fold over itself.
+    if (!isLangRoschelDevelopable(railA, railB).ok || developableStripFolds(railA, railB)) return null;
 
     // Identify the four corner vertices, mirroring loftBetweenEdges.
     const railATwin = railA.twin;

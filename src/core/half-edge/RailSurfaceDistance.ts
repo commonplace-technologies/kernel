@@ -4,19 +4,29 @@ import { projectPointToRuledUV } from './PointLocation';
 import { isArc, isEllipse } from './EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';
 import { pointOnEllipse } from '../math/EllipseMath';
+import { projectToRailPair } from '../math/RailPairEval';
 
 /**
  * Distance from `p` to the surface of a curved face with rails (`ruled`,
- * `developable-bezier`, or a `host-patch` on one), or `null` when the
+ * `developable-bezier`, the `trimmed-rail` such a face keeps by value once
+ * its outline is cut, or a `host-patch` on one), or `null` when the
  * surface is not one of those or cannot be inverted at `p`. Read to tell
  * a straight segment lying on such a face (a ruling) from one through
- * space (a chord), by its midpoint.
+ * space (a chord), by its midpoint. A `trimmed-rail` wall read `null`
+ * here, so a chord across a fillet that had been split once was taken
+ * into the wall and divided it off its surface (validator rule 21, fuzz
+ * hunt bucket 20604ae0d6), where the same chord across the whole fillet
+ * was a line.
  * @internal
  */
 export function distanceToRailSurface(mesh: HalfEdgeMesh, face: Face, p: Vector3): number | null {
     let host: Face | undefined = face;
     if (host.surface.kind === 'host-patch') host = mesh.faces.get(host.surface.hostFaceId);
     if (!host) return null;
+    if (host.surface.kind === 'trimmed-rail') {
+        const d = projectToRailPair(host.surface.rails, p).dist;
+        return Number.isFinite(d) ? d : null;
+    }
     const pr = projectPointToRuledUV(p, host);
     return pr ? Math.sqrt(pr.distSq) : null;
 }
