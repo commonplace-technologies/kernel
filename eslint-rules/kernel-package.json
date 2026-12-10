@@ -131,11 +131,12 @@
     "src/core/verbs/developableBrushStep.ts",
     "src/core/verbs/developableVerb.ts",
     "src/core/verbs/filletCornerVerb.ts",
+    "src/core/verbs/filletCrease.ts",
     "src/core/verbs/filletSolidEdgeVerb.ts",
     "src/core/verbs/fitCoursesVerb.ts",
     "src/core/verbs/foldVerb.ts",
-        "src/core/verbs/curvedFoldVerb.ts",
-        "src/core/verbs/layerFoldVerb.ts",
+    "src/core/verbs/curvedFoldVerb.ts",
+    "src/core/verbs/layerFoldVerb.ts",
     "src/core/verbs/grainVerb.ts",
     "src/core/verbs/imprintIntersectionsVerb.ts",
     "src/core/verbs/lineVerb.ts",
@@ -233,6 +234,19 @@
     "memberFiles": [
       "src/kernel/three.ts",
       "src/kernel/threeAdapter.ts"
+    ]
+  },
+  "ifcPackage": {
+    "$comment": "The IFC package: the IFC reader, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry), STEP package members (bundled into it: the Part 21 parser and the import builder they share), and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
+    "memberDirs": [
+      "src/core/io/ifc",
+      "src/kernel-ifc"
+    ],
+    "memberFiles": [
+      "src/core/ifcApi.ts"
+    ],
+    "packages": [
+      "earcut"
     ]
   }
 }

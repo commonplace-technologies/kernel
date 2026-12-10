@@ -257,10 +257,10 @@ function seamEdges(mesh: HalfEdgeMesh, on: OnBoundary, memo?: SeamMemo): HalfEdg
         if (same && was.ok && !was.byEdge) { out.push(h); continue; }
         const pts = sampleHalfEdgeUniform(h, SEAM_SAMPLES + 2, mesh);
         // Unchanged and off at a sample there: off unless that sample is now on.
-        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail]) && !on.edge(pts[was.fail], tube)) continue;
+        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail], tube) && !on.edge(pts[was.fail], tube)) continue;
         let fail = -1, byEdge = false;
         for (let i = 0; i < pts.length; i++) {
-            if (on.face(pts[i])) continue;
+            if (on.face(pts[i], tube)) continue;
             if (on.edge(pts[i], tube)) { byEdge = true; continue; }
             fail = i;
             break;
@@ -288,7 +288,7 @@ type SeamMemo = Map<HalfEdge, {
 }>;
 
 /** {@link onBoundaryOf}'s two tests: on a face, else on an edge. */
-interface OnBoundary { face: (p: Vector3) => boolean; edge: (p: Vector3, tube: number) => boolean }
+interface OnBoundary { face: (p: Vector3, tube: number) => boolean; edge: (p: Vector3, tube: number) => boolean }
 
 /**
  * On the boundary of `mesh`: on one of its faces (`onFace`, its surface
@@ -300,7 +300,7 @@ interface OnBoundary { face: (p: Vector3) => boolean; edge: (p: Vector3, tube: n
  * are read only when a point first needs them. `tube`: the tested point's
  * own edge's tube, which widens the second test (`seamEdges`).
  */
-function onBoundaryOf(mesh: HalfEdgeMesh, onFace: (p: Vector3) => boolean, tol: number): OnBoundary {
+function onBoundaryOf(mesh: HalfEdgeMesh, onFace: (p: Vector3, tube: number) => boolean, tol: number): OnBoundary {
     let boxes: Array<{ h: HalfEdge; lo: Vector3; hi: Vector3 }> | null = null;
     const edge = (p: Vector3, tube: number): boolean => {
         boxes ??= edgesOf(mesh).filter((h) => h.twin).map((h) => {

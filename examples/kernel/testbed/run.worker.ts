@@ -9,7 +9,7 @@ import { loadKernel, type HalfEdgeMesh } from '@commonplace-technologies/kernel'
 import { drawing } from './drawing';
 import { inspect } from './inspect';
 import type { MeshDrawing, PageMessage, WorkerMessage } from './protocol';
-import { runScript } from './run';
+import { runScript, type OpenedFile } from './run';
 
 const post = (message: WorkerMessage, transfer: Transferable[] = []): void => postMessage(message, { transfer });
 
@@ -17,19 +17,19 @@ let busy = false;
 let shown: HalfEdgeMesh[] = [];
 let labels: string[] = [];
 
-async function run(runId: number, source: string): Promise<void> {
+async function run(runId: number, source: string, file: OpenedFile | null): Promise<void> {
     busy = true;
     const started = performance.now();
     const outcome = await runScript(source, {
         print: (line) => post({ type: 'print', runId, line }),
         trace: (entry) => post({ type: 'trace', runId, entry }),
-    });
+    }, file);
     shown = outcome.shown;
     labels = outcome.labels;
     const meshes: MeshDrawing[] = [];
     let error = outcome.error;
     try {
-        outcome.shown.forEach((mesh, i) => meshes.push(drawing(mesh, outcome.labels[i])));
+        outcome.shown.forEach((mesh, i) => meshes.push(drawing(mesh, outcome.labels[i], outcome.matrices[i])));
     } catch (e) {
         error ??= `Drawing the result failed: ${e instanceof Error ? e.message : String(e)}`;
     }
@@ -46,7 +46,7 @@ async function run(runId: number, source: string): Promise<void> {
 onmessage = (event: MessageEvent<PageMessage>) => {
     const message = event.data;
     if (message.type === 'run') {
-        if (!busy) void run(message.runId, message.source);
+        if (!busy) void run(message.runId, message.source, message.file);
         return;
     }
     let inspection = null;

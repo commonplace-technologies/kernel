@@ -198,10 +198,19 @@ await draw.cuboid(meshVerbContext(tower), {
 });
 const joined = await unite(ctx, { other: tower });
 joined.value!.engine; // 'exact', or 'bsp' where the exact engine refused
+
+// Refuse instead of taking the BSP engine's answer:
+const strict = await subtract(ctx, { other: tower, exactOnly: true });
+if (!strict.ok && strict.error.code === 'exact-refused') {
+    // strict.error.message names the exact engine's refusal
+}
 ```
 
 `subtract` and `intersect` take the same operands. The other mesh is read,
-not changed. `imprint` cuts two faces of one mesh along the curve where
+not changed. Where the exact engine refuses, the BSP engine answers
+instead, and its result can hold flat facets of a curved wall
+(`value.faceted` counts them). With `exactOnly: true` the verb refuses
+with `exact-refused` instead, as above. `imprint` cuts two faces of one mesh along the curve where
 they cross; `merge` joins triangles into one face where they lie flat.
 
 ## Move, rotate, scale

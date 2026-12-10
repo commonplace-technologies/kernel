@@ -7,7 +7,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { activeWeldTolerance } from '../half-edge/Cutter';
-import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
+import { findSolidShells, solidPartOf, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 
 /**
  * `mesh` less every closed shell {@link thinnerThanWeld}, where another
@@ -22,7 +22,11 @@ import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
 export function withoutWeldThinShells(mesh: HalfEdgeMesh): HalfEdgeMesh {
     const { solids } = findSolidShells(mesh);
     if (solids.length < 2) return mesh;
-    const keep = solids.filter((shell) => !thinnerThanWeld(solidPartOf(mesh, [shell])));
+    // Each shell measured on its own copy, all of them split off in one pass:
+    // a whole-mesh copy per shell made this quadratic in the result (a cut
+    // into a 5,000-face model of 70 shells spent 15 s here).
+    const parts = solidShellsKeepingIds(mesh, solids);
+    const keep = solids.filter((_, i) => !thinnerThanWeld(parts[i]));
     return keep.length === solids.length || keep.length === 0 ? mesh : solidPartOf(mesh, keep);
 }
 

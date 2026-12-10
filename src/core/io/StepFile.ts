@@ -72,6 +72,8 @@ export interface StepFile {
     get(id: number): StepEntity | undefined;
     /** Every instance of `type` (upper case), in file order; a complex instance under each of its partial types. */
     ofType(type: string): StepEntity[];
+    /** Every type name the file has an instance of (upper case), a complex instance's partial types each. */
+    types(): string[];
 }
 
 /**
@@ -377,5 +379,6 @@ export function readStepFile(text: string): StepFile {
         schemas,
         get,
         ofType: (type) => [...new Set(byType.get(type.toUpperCase()) ?? [])].map((id) => get(id)!),
+        types: () => [...byType.keys()],
     };
 }

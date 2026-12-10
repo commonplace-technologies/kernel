@@ -4,7 +4,7 @@
  * page drops what a stopped run's worker sends late.
  */
 import type { InspectRequest, Inspection } from './inspect';
-import type { Download, FlatDrawing, TraceEntry } from './run';
+import type { Download, FlatDrawing, OpenedFile, TraceEntry } from './run';
 
 /** How an edge is inked. */
 export const EDGE_KINDS = ['hard', 'soft', 'valley', 'mountain'] as const;
@@ -37,7 +37,7 @@ export interface MeshDrawing {
 }
 
 export type PageMessage =
-    | { type: 'run'; runId: number; source: string }
+    | { type: 'run'; runId: number; source: string; file: OpenedFile | null }
     | { type: 'inspect'; queryId: number; request: InspectRequest };
 
 export type WorkerMessage =

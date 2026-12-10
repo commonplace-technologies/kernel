@@ -7,8 +7,24 @@ import { kernelQuery, kernelTessellation, type HalfEdgeMesh } from '@commonplace
 import { EDGE_KINDS, type MeshDrawing } from './protocol';
 import { describe } from './run';
 
-/** A mesh as the page draws it: the kernel's own tessellation, copied into arrays the page can own. */
-export function drawing(mesh: HalfEdgeMesh, label: string): MeshDrawing {
+/** Points `x, y, z` in place through a column-major 4×4 (`w` 1), or as directions (`w` 0, made unit again). */
+function place(xyz: Float32Array, m: readonly number[], w: 0 | 1): void {
+    for (let i = 0; i < xyz.length; i += 3) {
+        const x = xyz[i], y = xyz[i + 1], z = xyz[i + 2];
+        let px = m[0] * x + m[4] * y + m[8] * z + w * m[12];
+        let py = m[1] * x + m[5] * y + m[9] * z + w * m[13];
+        let pz = m[2] * x + m[6] * y + m[10] * z + w * m[14];
+        if (w === 0) { const l = Math.hypot(px, py, pz) || 1; px /= l; py /= l; pz /= l; }
+        xyz[i] = px; xyz[i + 1] = py; xyz[i + 2] = pz;
+    }
+}
+
+/**
+ * A mesh as the page draws it: the kernel's own tessellation, copied into
+ * arrays the page can own; placed by `matrix` (column-major 4×4, a
+ * rotation, translation and uniform scale) when one is given.
+ */
+export function drawing(mesh: HalfEdgeMesh, label: string, matrix?: readonly number[]): MeshDrawing {
     const frame = kernelTessellation(mesh).frame({ curvature: false, faceDebug: false });
     let floats = 0;
     for (const face of frame.faces) floats += face.positions.length;
@@ -40,6 +56,12 @@ export function drawing(mesh: HalfEdgeMesh, label: string): MeshDrawing {
     const vertexIds = q.vertexIds();
     const vertexPositions = new Float32Array(vertexIds.length * 3);
     vertexIds.forEach((id, i) => vertexPositions.set(q.position(id) ?? [0, 0, 0], i * 3));
+    if (matrix) {
+        place(positions, matrix, 1);
+        place(normals, matrix, 0);
+        place(edgePoints, matrix, 1);
+        place(vertexPositions, matrix, 1);
+    }
     return {
         label, summary: describe(mesh), positions, normals,
         faceIds: frame.faces.map((f) => f.face.id), faceStarts,

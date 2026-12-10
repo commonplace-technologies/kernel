@@ -24,6 +24,12 @@ import { RENDER_DEVIATION_REL } from './halfEdge';
 // ── format precision ────────────────────────────────────────────────────
 
 /**
+ * The least an IFC file's own precision is taken to be when the reader welds its points, in meters (`ifcReader`): a file that states a finer precision, or none, is read at 1 µm. Format precision: building models are drawn to the millimeter.
+ * @internal
+ */
+export const IFC_LENGTH_FLOOR = APPROXIMATION_REL;
+
+/**
  * The least distance a STEP vertex may lie off its edge's curve and still be read as its end, in the IR's length unit (`stepReader`), when the file's own uncertainty is smaller. Format precision: STEP writers state their uncertainty; this floor covers a file that states none.
  * @internal
  */
