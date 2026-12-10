@@ -293,12 +293,11 @@ export function offsetStep(ctx: MeshVerbContext, params: OffsetParams, checked: 
     const definition = ctx.sceneGraph.getDefinitionFromPath([...ctx.activePath]) ?? ctx.sceneGraph.getRoot();
     const sign: '+1' | '-1' = definition.sign === '-1' ? '-1' : '+1';
     const env = verbEnv(ctx, mesh, notify);
-    // Only under a weld the host set from the model's size: with none set,
-    // Offset keeps the weld it has always had (operand first for Offset
-    // with no weld set is a change of its own, not made here).
-    const outcome = toleranceContext.linearSet
-        ? toleranceContext.withOperand(offsetOperandExtent(mesh, params), () => dispatch(mesh, sign, env, params, checked))
-        : dispatch(mesh, sign, env, params, checked);
+    // Operand first (ADR-083 D2), with a weld the host set from the model's
+    // size or none: what the Offset acts on welds at a millionth of its own
+    // extent, the model's weld a ceiling. With none set it welded at the
+    // legacy 1e-4 whatever its size.
+    const outcome = toleranceContext.withOperand(offsetOperandExtent(mesh, params), () => dispatch(mesh, sign, env, params, checked));
     if (!outcome.committed && env.refusal) {
         const r = env.refusal;
         throw new VerbOperandError(r.detail ?? r.message, r.code);

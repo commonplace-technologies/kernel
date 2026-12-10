@@ -28,6 +28,7 @@ import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaid
 import { isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
 import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid } from './OffsetStepEnv';
+import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 
 /**
@@ -342,9 +343,11 @@ export function executeOffsetPlan(
                 // face's new plane crosses it. A push a hair over the weld
                 // cuts it that close to the edge it stood on, and the cut
                 // edge is joined onto that edge (the Boolean's sheet carry,
-                // `SheetImprint`), bending the face out of its plane: then no
-                // result keeps it paper, and the push is refused.
-                if (!standing!.offPaper()) return { committed: true, validated: false, top: null };
+                // `SheetImprint`), bending the face out of its plane, or, a
+                // few welds over, pulling its end onto the edge's corner, an
+                // edge of no length (rule 40): then no result keeps it
+                // paper, and the push is refused.
+                if (!standing!.offPaper() && checkZeroLengthLines(mesh).length === 0) return { committed: true, validated: false, top: null };
                 mesh.fromJSON(beforeStanding);
                 refuse(env, 'offset.carve-not-exact', BENDS_PAPER, `(distance ${plan.distance}: a flat face beside it would be left bent out of its plane)`);
                 return { committed: false, validated: false };
