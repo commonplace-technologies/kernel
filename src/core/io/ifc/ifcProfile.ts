@@ -253,7 +253,16 @@ export class IfcProfiles {
     /** Refuses a sloped flange or leg, which is not read yet. */
     private noSlope(v: StepValue | undefined, what: string): void {
         const x = num(v);
-        if (x !== null && Math.abs(x) > UNIT_ZERO) throw new IfcUnsupported(what, 'a sloped flange is not read yet');
+        // The standard does not fix where a sloped flange's thickness is measured on these sections (its text is
+        // silent and its figures show no slope, or disagree with readers); a guess would be a wrong solid, not a refusal.
+        if (x !== null && Math.abs(x) > UNIT_ZERO) throw new IfcUnsupported(what, 'a sloped flange (where its thickness is measured is not fixed by the standard)');
+    }
+
+    /** A flange slope in radians (0 when absent); refused at a right angle or more. */
+    private slope(v: StepValue | undefined, what: string): number {
+        const x = (num(v) ?? 0) * this.g.radians;
+        if (!(Math.abs(x) < Math.PI / 2)) throw new IfcUnsupported(what, 'a flange slope of a right angle or more');
+        return x;
     }
 
     /** An `IfcProfileDef` as its loops, outer counter-clockwise and holes clockwise. */
@@ -372,10 +381,13 @@ export class IfcProfiles {
                 // (ProfileType, ProfileName, Position, Depth, FlangeWidth, WebThickness, FlangeThickness, FilletRadius, EdgeRadius, FlangeSlope); IFC2X3 adds the centroid
                 const y = this.length(a[3], e.type) / 2, x = this.length(a[4], e.type) / 2, tw = this.length(a[5], e.type), tf = this.length(a[6], e.type);
                 const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type);
-                this.noSlope(a[9], e.type);
-                if (!(tw > 0 && tw < 2 * x && tf > 0 && tf < y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                // A sloped flange's inner face passes through its thickness on the profile's y axis, half the flange width
+                // from the web's back (the standard's figure), thickening toward the web.
+                const k = Math.tan(this.slope(a[9], e.type));
+                const inner = (u: number) => tf - u * k;
+                if (!(tw > 0 && tw < 2 * x && tf > 0 && inner(x) > 0 && inner(-x + tw) < y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
                 return { outer: placeLoop(rounded([
-                    [-x, -y, 0], [x, -y, 0], [x, -y + tf, re], [-x + tw, -y + tf, r], [-x + tw, y - tf, r], [x, y - tf, re], [x, y, 0], [-x, y, 0],
+                    [-x, -y, 0], [x, -y, 0], [x, -y + inner(x), re], [-x + tw, -y + inner(-x + tw), r], [-x + tw, y - inner(-x + tw), r], [x, y - inner(x), re], [x, y, 0], [-x, y, 0],
                 ], e.type), this.g.axis2(a[2])), holes: [] };
             }
             case 'IFCCSHAPEPROFILEDEF': {

@@ -55,6 +55,8 @@ const cases: [string, string, number][] = [
     ['C, lipped and rounded', 'IFCCSHAPEPROFILEDEF(.AREA.,$,#62,200.,75.,2.,20.,3.)', 2 * 75 * 2 + 196 * 2 + 2 * 18 * 2 - 4 * (k(5) - k(3))],
     ['C, sharp', 'IFCCSHAPEPROFILEDEF(.AREA.,$,#62,200.,75.,2.,20.,$)', 2 * 75 * 2 + 196 * 2 + 2 * 18 * 2],
     ['Z', 'IFCZSHAPEPROFILEDEF(.AREA.,$,#62,200.,80.,8.,12.,10.,5.)', 2 * 84 * 12 + 176 * 8 + 2 * k(10) - 2 * k(5)],
+    // A sloped flange, thickness 13.5 on the y axis (40 from the web's back), thickening toward the web by tan 0.08 a mm.
+    ['U, sloped flanges', 'IFCUSHAPEPROFILEDEF(.AREA.,$,#62,200.,80.,8.5,13.5,$,$,0.08)', 200 * 8.5 + 2 * (13.5 * 71.5 - Math.tan(0.08) * (40 * 40 - 31.5 * 31.5) / 2)],
     ['trapezium', 'IFCTRAPEZIUMPROFILEDEF(.AREA.,$,#62,300.,120.,200.,40.)', (300 + 120) / 2 * 200],
 ];
 
@@ -75,7 +77,19 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
     it('refuses a sloped flange by name', async () => {
         const read = await readIfcBodies(extruded('IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,16.,21.,4.,0.14)'));
         if (!read.ok) throw new Error(read.message);
-        expect(read.stats.refused).toEqual({ 'IfcIShapeProfileDef: a sloped flange is not read yet': 1 });
+        expect(read.stats.refused).toEqual({ 'IfcIShapeProfileDef: a sloped flange (where its thickness is measured is not fixed by the standard)': 1 });
+    });
+
+    it('a U section with sloped flanges and its roundings: closed, and between the sharp section and the sharp one less its toes', async () => {
+        const read = await readIfcBodies(extruded('IFCUSHAPEPROFILEDEF(.AREA.,$,#62,200.,80.,8.5,13.5,13.,6.5,0.08)'));
+        if (!read.ok) throw new Error(read.message);
+        expect(read.stats.refused).toEqual({});
+        const [b] = read.elements[0].bodies;
+        expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+        const sharp = (200 * 8.5 + 2 * (13.5 * 71.5 - Math.tan(0.08) * (40 * 40 - 31.5 * 31.5) / 2)) * 1e-6;
+        const v = computeMassProperties(b.mesh).volume!;
+        expect(v).toBeGreaterThan(sharp - 2 * k(6.5) * 1e-6);
+        expect(v).toBeLessThan(sharp + 2 * k(13) * 1e-6);
     });
 
     it('refuses roundings larger than the side between them', async () => {

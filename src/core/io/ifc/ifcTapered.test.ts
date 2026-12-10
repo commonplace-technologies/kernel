@@ -13,7 +13,7 @@ import { readIfcBodies } from './ifcBodies';
  */
 const NL = '\n';
 
-/** One column whose body tapers `start` (entity `#70`) to `#75` over `depth` along `direction`. */
+/** One column whose body tapers `start` to `end` over `depth` along `direction`. */
 function tapered(start: string, end: string, direction = '(0.,0.,1.)', depth = '4.'): Uint8Array {
     return new TextEncoder().encode(`ISO-10303-21;
 HEADER;
@@ -43,7 +43,7 @@ END-ISO-10303-21;
 `);
 }
 
-/** The end profile: `#70` scaled by `k` about the profile point (x, y). */
+/** The end profile: the start profile scaled by `k` about the profile point (x, y). */
 const scaled = (k: number, x = 0, y = 0) => `IFCDERIVEDPROFILEDEF(.AREA.,$,#70,#76,$);${NL}#76=IFCCARTESIANTRANSFORMATIONOPERATOR2D($,$,#77,${k.toFixed(3)});${NL}#77=IFCCARTESIANPOINT((${x.toFixed(3)},${y.toFixed(3)}))`;
 
 const frustum = (h: number, a0: number, k: number) => (h / 3) * (a0 + a0 * k * k + a0 * k);

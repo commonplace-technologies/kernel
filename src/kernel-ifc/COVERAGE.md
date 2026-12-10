@@ -80,7 +80,7 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcCircleProfileDef` | 2x3, 4, 4.3 | 10 |  |  |
 | `IfcOpenShell` | 2x3, 4, 4.3 | 10 |  |  |
 | `IfcCompositeCurve` | 2x3, 4, 4.3 | 9 | ● |  |
-| `IfcIShapeProfileDef` | 2x3, 4, 4.3 | 8 |  | With its fillets; sloped flanges are refused. |
+| `IfcIShapeProfileDef` | 2x3, 4, 4.3 | 8 |  | With its fillets; sloped flanges are refused, as the standard does not fix where their thickness is measured. |
 | `IfcArbitraryProfileDefWithVoids` | 2x3, 4, 4.3 | 7 | ● |  |
 | `IfcCompositeCurveSegment` | 2x3, 4, 4.3 | 7 |  |  |
 | `IfcCartesianPointList2D` | 4, 4.3 | 5 | ● |  |
@@ -94,15 +94,15 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcRectangleHollowProfileDef` | 2x3, 4, 4.3 | 2 |  |  |
 | `IfcVector` | 2x3, 4, 4.3 | 2 | ● |  |
 | `IfcRoundedRectangleProfileDef` | 2x3, 4, 4.3 | 1 |  |  |
-| `IfcTShapeProfileDef` | 2x3, 4, 4.3 | 1 |  | With its fillets; sloped flanges or web are refused. |
+| `IfcTShapeProfileDef` | 2x3, 4, 4.3 | 1 |  | With its fillets; a sloped flange or web is refused, as the standard does not fix where its thickness is measured. |
 | `Ifc2DCompositeCurve` | 2x3 |  |  |  |
 | `IfcCompositeCurveOnSurface` | 4, 4.3 |  |  |  |
 | `IfcCompositeProfileDef` | 2x3, 4, 4.3 |  | ● | Each profile a solid of its own; profiles that overlap are refused. |
 | `IfcCShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets. |
-| `IfcLShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets; a sloped leg is refused. |
+| `IfcLShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets; a sloped leg is refused, as the standard does not fix where its thickness is measured. |
 | `IfcMirroredProfileDef` | 4, 4.3 |  |  |  |
 | `IfcTrapeziumProfileDef` | 2x3, 4, 4.3 |  |  |  |
-| `IfcUShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets; a sloped flange is refused. |
+| `IfcUShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets and sloped flanges, the thickness measured on the y axis as the standard's figure shows. |
 | `IfcZShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets. |
 
 ## Not read yet
