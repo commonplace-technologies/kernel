@@ -6,7 +6,7 @@
  * is reported, with the Boolean's reason; nothing is approximated.
  * @internal
  */
-import { loadExactBooleanEngine, meshDifference } from '../../bsp/MeshBoolean';
+import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from '../../bsp/MeshBoolean';
 import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
 import { meshUnionOfParts } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
@@ -189,7 +189,8 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
         const refitReport = emptyRefitReport();
         let result;
         try {
-            result = meshDifference(host.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
+            const boolean = c.op === 'union' ? meshUnion : c.op === 'intersection' ? meshIntersection : meshDifference;
+            result = boolean(host.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
         } catch (e) {
             refuse(`the Boolean failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`);
             continue;

@@ -48,6 +48,8 @@ const cases: [string, string, number][] = [
     ['I, plain', 'IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,16.,$,$,$)', 2 * 200 * 16 + 368 * 10],
     ['I, root fillets', 'IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,16.,21.,$,$)', 2 * 200 * 16 + 368 * 10 + 4 * k(21)],
     ['I, root fillets and flange toes', 'IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,16.,21.,4.,$)', 2 * 200 * 16 + 368 * 10 + 4 * k(21) - 4 * k(4)],
+    ['asymmetric I, plain', 'IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,$,#62,300.,500.,12.,20.,$,200.,15.,$,$,$,$,$)', 300 * 20 + 200 * 15 + 465 * 12],
+    ['asymmetric I, root fillets and toes', 'IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,$,#62,300.,500.,12.,20.,18.,200.,15.,10.,5.,$,3.,$)', 300 * 20 + 200 * 15 + 465 * 12 + 2 * k(18) + 2 * k(10) - 2 * k(5) - 2 * k(3)],
     ['L, unequal legs', 'IFCLSHAPEPROFILEDEF(.AREA.,$,#62,150.,100.,12.,13.,6.5,$)', 150 * 12 + 88 * 12 + k(13) - 2 * k(6.5)],
     ['L, equal legs (width not given)', 'IFCLSHAPEPROFILEDEF(.AREA.,$,#62,100.,$,10.,12.,$,$)', 100 * 10 + 90 * 10 + k(12)],
     ['T', 'IFCTSHAPEPROFILEDEF(.AREA.,$,#62,120.,120.,13.,13.,10.,5.,5.,$,$)', 120 * 13 + 107 * 13 + 2 * k(10) - 2 * k(5) - 2 * k(5)],

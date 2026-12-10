@@ -7,10 +7,10 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 
 | | Entities |
 |---|---|
-| Read exactly | 22 |
-| Read as the faces the file gives | 6 |
-| Read inside the items above | 74 |
-| Not read yet | 28 |
+| Read exactly | 23 |
+| Read as the faces the file gives | 7 |
+| Read inside the items above | 75 |
+| Not read yet | 25 |
 | Not body geometry | 47 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
@@ -38,6 +38,7 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 | `IfcRightCircularCylinder` | 2x3, 4, 4.3 | 1 |  | A circle extruded: an exact cylinder. |
 | `IfcSurfaceCurveSweptAreaSolid` | 2x3, 4, 4.3 | 1 |  | The profile swept where it stands by the kernel's path sweep along lines and arcs, its x the plane's normal (as IfcOpenShell reads it); a closed directrix as two halves joined, holes swept and cut out. Refused on a reference surface other than a plane, a directrix off it, a profile curved other than as a circle's arc, or StartParam and EndParam short of the whole curve. |
 | `IfcAdvancedBrepWithVoids` | 4, 4.3 |  |  | As IfcAdvancedBrep, its voids inner shells. |
+| `IfcBoxedHalfSpace` | 2x3, 4, 4.3 |  |  | As the second operand of a difference, as its half-space: the enclosure only bounds where it is evaluated. |
 | `IfcDirectrixDerivedReferenceSweptAreaSolid` | 4.3 |  |  | As IfcFixedReferenceSweptAreaSolid: along lines and arcs the directrix carries no tangent plane, so nothing is added to the fixed reference. |
 | `IfcFixedReferenceSweptAreaSolid` | 4, 4.3 |  |  | The profile swept where it stands by the kernel's path sweep along lines and arcs, its x the fixed reference made square to the directrix; a closed directrix as two halves joined, holes swept and cut out. Refused where carrying the profile without rolling would turn it away from the fixed reference, on a profile curved other than as a circle's arc, or StartParam and EndParam short of the whole curve. |
 | `IfcRectangularPyramid` | 2x3, 4, 4.3 |  |  | Flat faces, the apex above the middle of the base. |
@@ -56,6 +57,7 @@ Faceted bodies: each face as written, or as triangles over its own points where 
 | `IfcFaceBasedSurfaceModel` | 2x3, 4, 4.3 | 11 |  |  |
 | `IfcShellBasedSurfaceModel` | 2x3, 4, 4.3 | 10 |  |  |
 | `IfcTriangulatedIrregularNetwork` | 4.3 | 9 |  |  |
+| `IfcFacetedBrepWithVoids` | 2x3, 4, 4.3 |  |  | Each void's solid cut from the outer one by the exact Boolean. |
 
 ## Read inside the items above
 
@@ -119,6 +121,7 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcRoundedRectangleProfileDef` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcTShapeProfileDef` | 2x3, 4, 4.3 | 1 |  | With its fillets, sloped flange and sloped web. The standard does not fix where a sloped thickness is measured; the flange is read halfway out along each side and the web at mid-depth, the places IfcOpenShell measures them. |
 | `Ifc2DCompositeCurve` | 2x3 |  |  |  |
+| `IfcAsymmetricIShapeProfileDef` | 2x3, 4, 4.3 |  |  | Its two flanges, fillets and toes as arcs; a sloped flange read as an I section's. |
 | `IfcBezierCurve` | 2x3 |  |  | In a profile, as IfcBSplineCurveWithKnots. |
 | `IfcCartesianTransformationOperator2DnonUniform` | 2x3, 4, 4.3 |  | ● | Its arcs become ellipses' arcs, exactly. |
 | `IfcClothoid` | 4.3 |  |  | Read for a linear placement: its Fresnel integrals by Gauss–Legendre quadrature, to the precision of a double. |
@@ -147,15 +150,12 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcSurfaceOfLinearExtrusion` | 2x3, 4, 4.3 | 7 |  |  |
 | `IfcCurveBoundedPlane` | 2x3, 4, 4.3 | 4 |  |  |
 | `IfcEdge` | 2x3, 4, 4.3 | 1 |  |  |
-| `IfcAsymmetricIShapeProfileDef` | 2x3, 4, 4.3 |  |  |  |
 | `IfcBoundaryCurve` | 4, 4.3 |  |  |  |
 | `IfcBoundedSurface` | 2x3 |  |  |  |
-| `IfcBoxedHalfSpace` | 2x3, 4, 4.3 |  |  |  |
 | `IfcCenterLineProfileDef` | 2x3, 4, 4.3 |  |  |  |
 | `IfcCraneRailAShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCraneRailFShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCurveBoundedSurface` | 4, 4.3 |  |  |  |
-| `IfcFacetedBrepWithVoids` | 2x3, 4, 4.3 |  |  | Voids are not carried yet. |
 | `IfcLoop` | 2x3, 4, 4.3 |  |  |  |
 | `IfcOffsetCurve2D` | 2x3, 4, 4.3 |  |  |  |
 | `IfcOffsetCurve3D` | 2x3, 4, 4.3 |  |  |  |

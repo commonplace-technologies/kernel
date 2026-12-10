@@ -394,6 +394,25 @@ export class IfcProfiles {
                     [b, h, 0], [-b, h, 0], [-b, h - tf, re], [-w, h - tw, r], [-w, -h + tw, r], [-b, -h + tf, re],
                 ], e.type), this.g.axis2(a[2])), holes: [] };
             }
+            case 'IFCASYMMETRICISHAPEPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, BottomFlangeWidth, OverallDepth, WebThickness, BottomFlangeThickness,
+                // BottomFlangeFilletRadius, TopFlangeWidth, TopFlangeThickness, TopFlangeFilletRadius, BottomFlangeEdgeRadius,
+                // BottomFlangeSlope, TopFlangeEdgeRadius, TopFlangeSlope); IFC2X3 stops at TopFlangeFilletRadius and the centroid.
+                const ifc4 = a.length >= 15;
+                const bb = this.length(a[3], e.type) / 2, h = this.length(a[4], e.type) / 2, w = this.length(a[5], e.type) / 2, tfb = this.length(a[6], e.type);
+                const rb = this.optLength(a[7], e.type);
+                const bt = num(a[8]) !== null ? this.length(a[8], e.type) / 2 : bb, tft = num(a[9]) !== null ? this.length(a[9], e.type) : tfb;
+                const rt = num(a[10]) !== null ? this.optLength(a[10], e.type) : rb;
+                const reb = ifc4 ? this.optLength(a[11], e.type) : 0, ret = ifc4 ? this.optLength(a[13], e.type) : 0;
+                // Each sloped flange read as an I section's is (FlangeThickness at its tips, thickening toward the web).
+                const kb = ifc4 ? Math.tan(this.slope(a[12], e.type)) : 0, kt = ifc4 ? Math.tan(this.slope(a[14], e.type)) : 0;
+                const twb = tfb + (bb - w) * kb, twt = tft + (bt - w) * kt;
+                if (!(w > 0 && w < bb && w < bt && tfb > 0 && tft > 0 && twb + twt < 2 * h)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                return { outer: placeLoop(rounded([
+                    [-bb, -h, 0], [bb, -h, 0], [bb, -h + tfb, reb], [w, -h + twb, rb], [w, h - twt, rt], [bt, h - tft, ret],
+                    [bt, h, 0], [-bt, h, 0], [-bt, h - tft, ret], [-w, h - twt, rt], [-w, -h + twb, rb], [-bb, -h + tfb, reb],
+                ], e.type), this.g.axis2(a[2])), holes: [] };
+            }
             case 'IFCLSHAPEPROFILEDEF': {
                 // (ProfileType, ProfileName, Position, Depth, Width, Thickness, FilletRadius, EdgeRadius, LegSlope); IFC2X3 adds the centroid
                 const d = this.length(a[3], e.type);
