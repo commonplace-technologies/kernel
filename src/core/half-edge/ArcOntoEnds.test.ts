@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
-import type { ArcCurve } from './EdgeCurve';
+import type { ArcCurve, EllipseCurve } from './EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';
-import { arcOntoVertices } from './ArcOntoEnds';
+import { arcOntoVertices, ellipseOntoVertices } from './ArcOntoEnds';
+import { pointOnEllipse } from '../math/EllipseMath';
 
 const quarter = (r: number): ArcCurve => ({
     type: 'arc', center: new Vector3(), normal: new Vector3(0, 0, 1), refAxis: new Vector3(1, 0, 0),
@@ -81,4 +82,33 @@ describe('an imprinted arc put on vertices a hair off its plane', () => {
             expect(out.normal.equals(new Vector3(0, 0, 1))).toBe(true);
         });
     }
+});
+
+describe('an imprinted ellipse turned along itself onto its vertices', () => {
+    it('a nearly flat ellipse is not turned past its own ends (ABC 00060088)', () => {
+        // 5e5 across and 1e-2 thin, a sweep of 1.2e-9 rad: a straight seam about 5e-4 long.
+        const e: EllipseCurve = {
+            type: 'ellipse', center: new Vector3(), axisU: new Vector3(5e5, 0, 0), axisV: new Vector3(0, 1e-2, 0),
+            startAngle: -0.9683416945823387, sweepAngle: 1.19876954631675e-9,
+        };
+        const a = pointOnEllipse(e, 0), end = pointOnEllipse(e, 1);
+        // The far vertex 1e-10 off the end, across the curve.
+        const b = end.clone().add(new Vector3(0, 1e-10, 0));
+        const out = ellipseOntoVertices(e, a, b);
+        expect(Math.sign(out.sweepAngle)).toBe(1);
+        expect(pointOnEllipse(out, 0).distanceTo(a)).toBeLessThan(1e-12);
+        expect(pointOnEllipse(out, 1).distanceTo(end)).toBeLessThan(1e-9);
+    });
+
+    it('an end clipped short of a vertex on the curve is turned onto it (fuzz hunt 2af00a2824)', () => {
+        // The box wall's section of a cylinder of radius 0.25 along y, ending 1.8e-8 rad short of the box corner.
+        const e: EllipseCurve = {
+            type: 'ellipse', center: new Vector3(0.5, 0, 0), axisU: new Vector3(0, 0, 0.25),
+            axisV: new Vector3(0.25, -0.4330127018922193, 0), startAngle: 4.712388998634811, sweepAngle: 1.570796308544776,
+        };
+        const corner = new Vector3(0.25, 0.4330127018922193, 0), top = new Vector3(0.5, 0, 0.25);
+        const out = ellipseOntoVertices(e, corner, top, 1e-8);
+        expect(pointOnEllipse(out, 0).distanceTo(corner)).toBeLessThan(1e-12);
+        expect(pointOnEllipse(out, 1).distanceTo(top)).toBeLessThan(1e-12);
+    });
 });
