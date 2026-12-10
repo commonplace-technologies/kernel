@@ -171,7 +171,8 @@ class ParamParser {
         this.text = text;
     }
 
-    private skip(): void {
+    /** Past whitespace and comments. */
+    skip(): void {
         const t = this.text;
         for (;;) {
             while (this.pos < t.length && /\s/.test(t[this.pos])) this.pos++;
@@ -387,13 +388,14 @@ export function readStepFile(text: string): StepFile {
         const p = new ParamParser(header);
         p.pos = header.indexOf(';', start) + 1;
         for (;;) {
-            const kw = /^\s*(?:\/\*[\s\S]*?\*\/\s*)*([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(header.slice(p.pos, p.pos + 4096));
+            p.skip();
+            const kw = /^([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(header.slice(p.pos, p.pos + 256));
             if (!kw || kw[1].toUpperCase() === 'ENDSEC') break;
             p.pos += kw[0].length;
             out.push({ type: kw[1].toUpperCase(), args: p.list() });
-            const semi = /^\s*;/.exec(header.slice(p.pos, p.pos + 64));
-            if (!semi) break;
-            p.pos += semi[0].length;
+            p.skip();
+            if (header[p.pos] !== ';') break;
+            p.pos++;
         }
         return out;
     };

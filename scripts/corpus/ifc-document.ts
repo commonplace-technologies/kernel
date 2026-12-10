@@ -23,13 +23,35 @@ type Read = Extract<IfcReadResult, { ok: true }>;
 /** Entities read back at a time in the round trip. */
 const ROUND_TRIP_CHUNK = 50_000;
 
-/** Entity numbers the file's text defines (`#12=` at the start of a statement), read from the text alone. */
+/**
+ * Entity numbers the file's text defines (`#12=` at the start of a
+ * statement), read from the text alone: statement by statement, past
+ * strings and comments, with no parser of the kernel's.
+ */
 function numbersInText(text: string): Set<number> {
-    const data = text.search(/\bDATA\s*;/);
     const out = new Set<number>();
-    const re = /(?:^|;)\s*(?:\/\*[\s\S]*?\*\/\s*)*#(\d+)\s*=/g;
-    re.lastIndex = data < 0 ? 0 : data;
-    for (let m = re.exec(text); m; m = re.exec(text)) out.add(Number(m[1]));
+    const data = /\bDATA\s*;/.exec(text);
+    let i = data ? data.index + data[0].length : 0;
+    const n = text.length;
+    const skipSpace = () => {
+        for (;;) {
+            while (i < n && /\s/.test(text[i])) i++;
+            if (text.startsWith('/*', i)) { const end = text.indexOf('*/', i + 2); i = end < 0 ? n : end + 2; continue; }
+            return;
+        }
+    };
+    while (i < n) {
+        skipSpace();
+        const head = /^#(\d+)\s*=/.exec(text.slice(i, i + 32));
+        if (head) out.add(Number(head[1]));
+        // To the statement's end: a `;` outside strings and comments.
+        while (i < n && text[i] !== ';') {
+            if (text[i] === "'") { i++; while (i < n && !(text[i] === "'" && text[i + 1] !== "'")) i += text[i] === "'" ? 2 : 1; i++; }
+            else if (text.startsWith('/*', i)) { const end = text.indexOf('*/', i + 2); i = end < 0 ? n : end + 2; }
+            else i++;
+        }
+        i++;
+    }
     return out;
 }
 
