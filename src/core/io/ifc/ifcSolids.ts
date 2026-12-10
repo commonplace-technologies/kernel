@@ -158,25 +158,29 @@ export class IfcFacets {
         const mirror = det3(m) < 0;
         const out: ImportFace[] = [];
         for (const fv of listOf(faces)) {
-            const f = this.g.entity(fv, 'IFCFACE');
-            // IfcFace(Bounds); IfcFaceBound(Bound, Orientation); IfcPolyLoop(Polygon)
-            const loops = listOf(f.args[0]).map((b) => {
+            const read = this.g.faceLoops(fv, (f) => ({ type: f.type, loops: listOf(f.args[0]).map((b) => {
+                // IfcFace(Bounds); IfcFaceBound(Bound, Orientation); IfcPolyLoop(Polygon)
                 const bound = this.g.entity(b, 'IFCFACEBOUND');
                 const loop = this.g.entity(bound.args[0], 'IFCPOLYLOOP');
                 if (loop.type !== 'IFCPOLYLOOP') throw new IfcUnsupported(loop.type, 'a faceted face needs polygon loops');
                 const refs = listOf(loop.args[0]);
-                this.count(refs.length, f.type);
                 // GEM111: no point within the precision of the one before it (the first after the last included).
                 const raw = refs.map((p) => this.g.point(p));
+                let near = 0;
                 const kept = raw.filter((p, i) => {
                     const q = raw[(i + raw.length - 1) % raw.length];
-                    const near = raw.length > 1 && hypot3(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= this.g.eps;
-                    if (near) this.g.rules.note('GEM111');
-                    return !near;
+                    const repeat = raw.length > 1 && hypot3(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= this.g.eps;
+                    if (repeat) near++;
+                    return !repeat;
                 });
-                let pts = kept.map((p) => apply(m, p));
-                if (isFalse(bound.args[1]) !== mirror) pts = pts.reverse();
-                return { outer: bound.type === 'IFCFACEOUTERBOUND', pts };
+                return { outer: bound.type === 'IFCFACEOUTERBOUND', reversed: isFalse(bound.args[1]), named: refs.length, near, pts: kept };
+            }) }));
+            const loops = read.loops.map((l) => {
+                this.count(l.named, read.type);
+                if (l.near) this.g.rules.note('GEM111', l.near);
+                let pts = l.pts.map((p) => apply(m, p));
+                if (l.reversed !== mirror) pts = pts.reverse();
+                return { outer: l.outer, pts };
             });
             if (!loops.length) continue;
             const k = Math.max(0, loops.findIndex((l) => l.outer));
@@ -210,14 +214,20 @@ export class IfcFacets {
             return k;
         };
         // Corner loops first, each face's as the file winds it.
-        const ring = (pts: Vec3[]): number[] => {
-            const ids = pts.map(vertex).filter((k, i, all) => k !== all[(i + 1) % all.length]);
-            return ids.length < 3 ? [] : ids;
+        const ring = (ids: number[]): number[] => {
+            const out = ids.filter((k, i, all) => k !== all[(i + 1) % all.length]);
+            return out.length < 3 ? [] : out;
         };
         const kept: { face: ImportFace; loops: number[][] }[] = [];
         for (const f of faces) {
-            const outer = ring(f.outer);
-            if (outer.length) kept.push({ face: f, loops: [outer, ...(f.holes ?? []).map(ring).filter((l) => l.length)] });
+            // A corner named from several faces is one point: each face's polygon holds the corner's own (the same
+            // coordinates), not a copy of its own.
+            const outerIds = f.outer.map(vertex);
+            const holeIds = (f.holes ?? []).map((h) => h.map(vertex));
+            f.outer = outerIds.map((k) => vertices[k]);
+            if (f.holes) f.holes = holeIds.map((h) => h.map((k) => vertices[k]));
+            const outer = ring(outerIds);
+            if (outer.length) kept.push({ face: f, loops: [outer, ...holeIds.map(ring).filter((l) => l.length)] });
         }
         // Writers wind a surface model's faces either way: turn faces over, neighbor by neighbor, until each shared
         // side is run once each way (where the faces allow it; a shell that cannot be is left to the checks).

@@ -36,7 +36,7 @@ const cacheRoot = resolve(env.CORPUS_CACHE ?? join(homedir(), '.cache', 'kernel-
 const jobs = Math.max(1, Number(env.CORPUS_JOBS) || availableParallelism());
 const caseMs = 1000 * (Number(env.CORPUS_CASE_SECONDS) || 1800);
 // A case the manifest marks `solo`, or whose process died under it, runs alone, after the rest, in its own process with this much heap.
-const soloHeapMb = Number(env.CORPUS_SOLO_HEAP_MB) || 12288;
+const soloHeapMb = Number(env.CORPUS_SOLO_HEAP_MB) || 8192;
 const only = env.CORPUS_ONLY ? new Set(env.CORPUS_ONLY.split(',').map((s) => s.trim())) : null;
 const named = process.argv.slice(2);
 const suites = named.length ? named : readdirSync(SUITES).filter((d) => existsSync(join(SUITES, d, 'manifest.json'))).sort();

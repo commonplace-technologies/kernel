@@ -269,9 +269,16 @@ const HEADER_SCAN = 1 << 20;
  * text is not a STEP file (no `ISO-10303-21` header or no `DATA`
  * section); an instance whose parameters are malformed or cut off throws
  * one when they are read.
+ *
+ * Each instance read is kept, so reading it again returns the same
+ * object, parsed once. `keep: false` keeps none: each read returns a
+ * fresh instance, parsed again when its parameters are read. A reader
+ * that walks a large file once (an IFC file's millions of points and
+ * faces) then holds only what it keeps itself.
  * @internal
  */
-export function readStepFile(text: string): StepFile {
+export function readStepFile(text: string, options: { keep?: boolean } = {}): StepFile {
+    const keep = options.keep !== false;
     if (!/^\s*ISO-10303-21\s*;/.test(text)) throw new StepParseError('not a STEP file: it does not start with ISO-10303-21', 0);
     // The schema is read from the header alone, and neither pattern can
     // run to the end of the file from each of many starts: a file of
@@ -377,7 +384,7 @@ export function readStepFile(text: string): StepFile {
                 get parts() { return (parts ??= readParts()); },
                 get args() { return (parts ??= readParts())[0]?.args ?? []; },
             };
-        cache.set(id, entity);
+        if (keep) cache.set(id, entity);
         return entity;
     };
     let headerEntries: { type: string; args: StepValue[] }[] | null = null;

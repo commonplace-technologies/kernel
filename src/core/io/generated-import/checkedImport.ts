@@ -6,7 +6,7 @@
  * @internal
  */
 import { buildDefinitions, fallbackLost, type BuiltDefinition } from './buildFromImportIR';
-import type { ImportIR, ImportShell } from './ImportIR';
+import type { ImportDefinition, ImportIR, ImportShell } from './ImportIR';
 import type { LedgerEntry } from './ledger';
 import { badLoop, oracleTolerance, runOracle, shellsToFacet, type OracleReport } from './oracle';
 import { collapseShortSides } from './readers/shellFacets';
@@ -120,12 +120,12 @@ export function checkThreeDm(read: ImportIR, absoluteTolerance: number): OracleC
  */
 export function buildCheckedThreeDm(
     checked: OracleCheckedThreeDm,
-    { stats, objects = 'Rhino objects' }: { stats?: RhinoFaceCounts; objects?: string } = {},
+    { stats, objects = 'Rhino objects', built: onBuilt }: { stats?: RhinoFaceCounts; objects?: string; built?: (input: ImportDefinition) => void } = {},
 ): CheckedThreeDm {
     const { oracle, kept } = checked;
     if (!kept) return { oracle, ledger: checked.ledger };
     // Welded at the band the oracle judged by: the file's tolerance.
-    const built = buildDefinitions(kept, { allowOpen: true, sourceTolerance: checked.absoluteTolerance });
+    const built = buildDefinitions(kept, { allowOpen: true, sourceTolerance: checked.absoluteTolerance, built: onBuilt });
     const ledger = buildLedger(kept, oracle, built);
     if (stats) {
         // The builder counts IR faces, which for a curved face are its facets: say it in Rhino's terms.

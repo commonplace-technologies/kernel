@@ -11,7 +11,7 @@ import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
 import { meshUnionOfParts } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
-import { METERS_PER_UNIT, type ImportLengthUnit } from '../generated-import/ImportIR';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit } from '../generated-import/ImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
 import { readStepFile } from '../StepFile';
 import { IfcDocument } from './ifcDocument';
@@ -92,9 +92,25 @@ export type IfcBodiesResult =
  * memory through the whole build.
  */
 function parse(bytes: Uint8Array, withDocument: boolean): { read: ReturnType<typeof readIfcFile>; document?: IfcDocument } {
-    const file = readStepFile(new TextDecoder().decode(bytes));
+    const file = readStepFile(new TextDecoder().decode(bytes), { keep: false });
     const read = readIfcFile(file);
     return withDocument ? { read, document: new IfcDocument(file) } : { read };
+}
+
+/**
+ * Lets each definition's geometry go once its body is built: a large
+ * file's IR and its meshes are then not both whole at once. The oracle's
+ * copies of a definition and the reader's own are emptied alike.
+ */
+function release(ir: ImportIR): (input: ImportDefinition) => void {
+    const byId = new Map(ir.definitions.map((d) => [d.id, d]));
+    const empty = (d: ImportDefinition | undefined) => {
+        if (!d) return;
+        d.faces = [];
+        delete d.shells;
+        delete d.surfaces;
+    };
+    return (input) => { empty(input); empty(byId.get(input.id)); byId.delete(input.id); };
 }
 
 /**
@@ -121,7 +137,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
     if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
     // Swept disks alone leave the IR empty: nothing for the oracle to check or the builder to build.
     const checked = ir.definitions.length
-        ? buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: 'IFC body items' })
+        ? buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: 'IFC body items', built: release(ir) })
         : { kept: ir, built: [], ledger: [] };
     if (!checked.kept) {
         return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };

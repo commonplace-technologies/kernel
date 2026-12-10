@@ -363,7 +363,7 @@ export type IfcDocumentResult = { ok: true; document: IfcDocument } | { ok: fals
  */
 export function readIfcDocument(bytes: Uint8Array): IfcDocumentResult {
     try {
-        return { ok: true, document: new IfcDocument(readStepFile(new TextDecoder().decode(bytes))) };
+        return { ok: true, document: new IfcDocument(readStepFile(new TextDecoder().decode(bytes), { keep: false })) };
     } catch (e) {
         return { ok: false, code: 'unreadable', message: e instanceof Error ? e.message.split('\n')[0] : String(e) };
     }
