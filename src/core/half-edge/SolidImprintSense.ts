@@ -66,3 +66,43 @@ export function onSense(
     }
     return null;
 }
+
+/** Directions in the piece's plane read by {@link touchSide}. */
+const TOUCH_DIRECTIONS = 8;
+
+/**
+ * Where {@link onSense} read no sense: the side of `other` a flat piece is
+ * on when its sample only touches `other` (lies on an edge or a corner of
+ * it, not on a face). Points of the piece half its clearance around the
+ * sample, in its plane, are asked: a piece lying on a face of `other` has
+ * every such point on it, so one that `other` reads in or out, with none
+ * read otherwise, is a piece wholly on that side (the imprint cut it
+ * wherever it crosses `other`'s boundary). `null` for a curved piece, or
+ * when no point reads, or two read apart. A disc cap whose center is a
+ * box's corner (the box standing on the cap's plane, one corner edge lying
+ * across the cap): the cap's best sample is that center, on the box's
+ * corner, and the box lies beside the cap, not on it.
+ * @internal
+ */
+export function touchSide(
+    own: HalfEdgeMesh, other: HalfEdgeMesh, face: Face, point: Vector3, at: [number, number], clearance: number, classify: Classify,
+): SolidSide | null {
+    const m = faceModel(face, { faces: own.faces });
+    if (typeof m === 'string' || m.space !== 'plane') return null;
+    const n = surfaceNormal(own, face, at);
+    if (!n || !(clearance > 0)) return null;
+    const u = new Vector3(1, 0, 0).cross(n);
+    if (u.lengthSq() < 0.5) u.crossVectors(new Vector3(0, 1, 0), n);
+    u.normalize();
+    const v = new Vector3().crossVectors(n, u);
+    let side: SolidSide | null = null;
+    for (let k = 0; k < TOUCH_DIRECTIONS; k++) {
+        const a = (2 * Math.PI * k) / TOUCH_DIRECTIONS;
+        const q = point.clone().addScaledVector(u, 0.5 * clearance * Math.cos(a)).addScaledVector(v, 0.5 * clearance * Math.sin(a));
+        const c = classify(other, q);
+        if (c.kind !== 'classified' || c.side === 'on') continue;
+        if (side && side !== c.side) return null;
+        side = c.side;
+    }
+    return side;
+}

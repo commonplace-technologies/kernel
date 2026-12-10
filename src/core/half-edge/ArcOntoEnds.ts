@@ -16,7 +16,8 @@
  * corner, inside the band (ABC 0007-72586).
  */
 import type { Vector3 } from '../math/linear';
-import type { ArcCurve } from './EdgeCurve';
+import type { ArcCurve, EllipseCurve } from './EdgeCurve';
+import { ellipseMajorRadius, pointOnEllipse, pointOnEllipseAtAngle, pointToEllipseAngle } from '../math/EllipseMath';
 import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';
 
@@ -74,4 +75,35 @@ export function arcOntoVertices(curve: ArcCurve, a: Vector3, b: Vector3, reach =
         startAngle: curve.startAngle + d0,
         sweepAngle: curve.sweepAngle + d1 - d0,
     };
+}
+
+/**
+ * The ellipse analog of {@link arcOntoVertices}, ends only: `curve` with
+ * each end turned along its own ellipse onto the vertex it joins, where
+ * that vertex lies on the ellipse (within a hair of its size, read along
+ * the affine ray through it) and the turn is at most a hair (an angle of
+ * `ARC_END_ANGLE_HAIR`) or `reach` along the curve. Else `curve` itself.
+ * A plane section of a cylinder that ends where it touches the other
+ * face's edge (a box corner on the cylinder, its vertical edge tangent to
+ * the wall) is clipped only to the square root of rounding: its end was
+ * 1.8e-8 rad short of the corner, which lies on the ellipse.
+ * @internal
+ */
+export function ellipseOntoVertices(curve: EllipseCurve, a: Vector3, b: Vector3, reach = 0): EllipseCurve {
+    const forward = pointOnEllipse(curve, 0).distanceToSquared(a) <= pointOnEllipse(curve, 0).distanceToSquared(b);
+    const [p0, p1] = forward ? [a, b] : [b, a];
+    const size = ellipseMajorRadius(curve);
+    if (!(size > 0)) return curve;
+    const turn = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+    const turnMax = Math.max(ARC_END_ANGLE_HAIR, reach / size);
+    const delta = (p: Vector3, at: number): number | null => {
+        const th = pointToEllipseAngle(curve, p);
+        if (pointOnEllipseAtAngle(curve, th).distanceTo(p) > ARC_END_ANGLE_HAIR * size) return null;
+        const d = turn(th - at);
+        return Math.abs(d) <= turnMax ? d : null;
+    };
+    const d0 = delta(p0, curve.startAngle);
+    const d1 = delta(p1, curve.startAngle + curve.sweepAngle);
+    if (d0 === null || d1 === null || (d0 === 0 && d1 === 0)) return curve;
+    return { ...curve, startAngle: curve.startAngle + d0, sweepAngle: curve.sweepAngle + d1 - d0 };
 }
