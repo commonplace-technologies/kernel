@@ -31,7 +31,6 @@ import { stampTracedTopology } from '../half-edge/TracedTopologyStamp';
 import type { EntityLineage } from '../lineage';
 import { resolveDrawVertex } from './DrawCommit';
 import { drawnVertexAt } from '../half-edge/CoincidentVertices';
-import { withStraightSides } from '../half-edge/StraightSides';
 
 /**
  * Four rectangle corners in order (p1 → p2 → p3 → p4 → p1), in the mesh's
@@ -95,8 +94,8 @@ export function drawRectangleEdges(mesh: HalfEdgeMesh, rect: RectangleCorners, l
     const preEdgeIds = markPresence(mesh, 'halfEdges');
     try {
         // The sides are straight, in the rectangle's plane: one running
-        // under a curved wall does not divide it.
-        withStraightSides(() => drawMarked(mesh, rect, lineage, preFaceIds, preEdgeIds));
+        // under a curved wall does not divide it (`makeFaceEdge`).
+        drawMarked(mesh, rect, lineage, preFaceIds, preEdgeIds);
     } finally {
         preFaceIds.release();
         preEdgeIds.release();

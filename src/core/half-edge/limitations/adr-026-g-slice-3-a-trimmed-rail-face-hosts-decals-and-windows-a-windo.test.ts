@@ -12,6 +12,7 @@ import { monogonHost, localBox, refit } from '../../bsp/TrimmedRailRefit.testuti
 import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
 import { planOffset } from '../OffsetPlan';
 import { kernelLine } from '../KernelLine.testutil';
+import { withLinesOnSurface } from '../LinesOnSurface';
 
 // The limitations list: the same entry, "It hosts decals and windows (slice 3)".
 describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals and windows; a window begun on the cut edge went to the wrong face — CLOSED 2026-10-04', () => {
@@ -121,11 +122,12 @@ describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals a
         const d = mesh.splitEdge(upper, on(t1, 6.5));
         const b = mesh.addVertex(on(t2, 5.2));
         const c = mesh.addVertex(on(t2, 6.5));
-        const chain = [
+        // Drawn on the wall, as the Line tool draws on a host.
+        const chain = withLinesOnSurface(() => [
             ...kernelLine(mesh, a, b),
             ...kernelLine(mesh, b, c),
             ...kernelLine(mesh, c, d),
-        ];
+        ]);
         return { mesh, wall, flat, chain };
     };
 

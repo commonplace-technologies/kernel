@@ -26,7 +26,7 @@ import { stampTracedTopology } from '../half-edge/TracedTopologyStamp';
 import { tagWindowPanesAsHostPatch } from '../half-edge/WindowPaneHostPatch';
 import type { EntityLineage } from '../lineage';
 import { retagEdgeAsSurfaceTrim } from '../half-edge/MeshSurfaceTrimEdges';
-import { withStraightSides } from '../half-edge/StraightSides';
+import { withLinesOnSurface } from '../half-edge/LinesOnSurface';
 
 /**
  * One end of a drawn segment, in the mesh's own frame.
@@ -187,10 +187,11 @@ function drawLineSegmentIn(
         // and a planar draw routed through the arrangement sync when it is on.
         // With no curved host the line is straight, as a rectangle's side
         // is: it does not divide a curved wall it only touches at its ends.
+        // On a host it is drawn on the wall, and made its trim below.
         const host = opts.surfaceHostId ? mesh.faces.get(opts.surfaceHostId) : undefined;
         const segments = host
-            ? sketchDrawSegment(mesh, v1.vertex, v2.vertex)
-            : withStraightSides(() => sketchDrawSegment(mesh, v1.vertex, v2.vertex));
+            ? withLinesOnSurface(() => sketchDrawSegment(mesh, v1.vertex, v2.vertex))
+            : sketchDrawSegment(mesh, v1.vertex, v2.vertex);
 
         if (host && mesh.faces.get(host.id) === host) applySurfaceTrim(mesh, host, segments, preFaceIds);
 
