@@ -29,6 +29,29 @@ suite('kernel testbed examples', () => {
         });
     }
 
+    it('hands the script the file the page opened, and places what it shows', async () => {
+        const { readFileSync } = await import('node:fs');
+        const { join } = await import('node:path');
+        const bytes = new Uint8Array(readFileSync(join(__dirname, '../../../test-models/import/ifc/wall-opening-column.ifc')));
+        const ifcExample = EXAMPLES.find((e) => e.id === 'ifc')!;
+        const outcome = await runScript(ifcExample.source, {}, { name: 'wall-opening-column.ifc', bytes });
+        expect(outcome.error).toBeUndefined();
+        expect(outcome.lines[0]).toMatch(/^wall-opening-column\.ifc - IFC4 in mm: 4 elements/);
+        const column = outcome.labels.indexOf('IfcColumn Round column');
+        expect(outcome.matrices[column]?.slice(12, 15)).toEqual([5, 0, 0]);
+    });
+
+    it('reads a STEP file the page opened through the STEP example', async () => {
+        const { readFileSync } = await import('node:fs');
+        const { join } = await import('node:path');
+        const bytes = new Uint8Array(readFileSync(join(__dirname, '../../../test-models/import/step/occt/box-square-hole.step')));
+        const stepExample = EXAMPLES.find((e) => e.id === 'step')!;
+        const outcome = await runScript(stepExample.source, {}, { name: 'box-square-hole.step', bytes });
+        expect(outcome.error).toBeUndefined();
+        expect(outcome.lines.some((l) => /^box-square-hole\.step - 1 body in /.test(l))).toBe(true);
+        expect(outcome.labels.length).toBe(1);
+    });
+
     it('reports what a script throws instead of throwing', async () => {
         const outcome = await runScript('throw new Error("no");');
         expect(outcome.error).toBe('no');

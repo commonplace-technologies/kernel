@@ -15,7 +15,10 @@
   </div>
   <div class="house-app-header-end">
     <label class="field"><span class="house-cell-label">Example</span> <span class="house-select house-select--compact example"><select id="example" class="house-input house-input--compact"></select></span></label>
-    <label class="field"><span class="house-cell-label">Time limit</span> <span class="house-select house-select--compact"><select id="limit" class="house-input house-input--compact"><option value="10" selected>10 s</option><option value="30">30 s</option><option value="60">60 s</option></select></span></label>
+    <button id="open-file" type="button" class="house-button house-button--compact" title="Open an IFC or STEP file: the script reads it as file.bytes">Open file</button>
+    <input id="file" type="file" accept=".ifc,.step,.stp" hidden>
+    <span id="file-name" class="house-cell-label" aria-live="polite"></span>
+    <label class="field"><span class="house-cell-label">Time limit</span> <span class="house-select house-select--compact"><select id="limit" class="house-input house-input--compact"><option value="10" selected>10 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="180">3 min</option></select></span></label>
     <button id="run" type="button" class="house-button house-button--prominent house-button--compact" title="Run (Ctrl+Enter or Cmd+Enter)">Run</button>
     <button id="stop" type="button" class="house-button house-button--prominent house-button--compact" title="Stop (Esc)" hidden>Stop</button>
   </div>

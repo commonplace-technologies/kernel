@@ -1,0 +1,16 @@
+// Declarations for the IFC package's library build
+// (scripts/build-kernel-package.mjs). The members are tsconfig.kernel-ifc.json's.
+// The build keeps the IFC members' declarations and those of the STEP
+// members bundled with them, and points their imports of kernel files at
+// the kernel package.
+{
+  "extends": "./tsconfig.kernel-ifc.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-ifc.build.tsbuildinfo",
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "./src",
+    "outDir": "./dist-kernel-ifc/types"
+  }
+}

@@ -1,5 +1,5 @@
-// What a testbed script sees, beside the language: the two packages and
-// the helpers. The editor checks scripts against this and the packages'
+// What a testbed script sees, beside the language: the three packages,
+// the file the page opened, and the helpers. The editor checks scripts against this and the packages'
 // own declarations (scripts/testbed-types.mjs). A script is the body of
 // an async function, run in a worker: there is no `document` or `window`.
 
@@ -7,11 +7,16 @@
 declare const kernel: typeof import('./kernel-types/kernel/index');
 /** `@commonplace-technologies/kernel-step`: read and write STEP. */
 declare const step: typeof import('./kernel-types/kernel-step/index');
+/** `@commonplace-technologies/kernel-ifc`: read IFC. */
+declare const ifc: typeof import('./kernel-types/kernel-ifc/index');
+/** The file opened with Open file (its name and bytes), or null when none is. */
+declare const file: { name: string; bytes: Uint8Array } | null;
 /**
  * Draw a mesh in the view, after the script ends, as it is then. The
- * Inspector names it by `label` (default `mesh 1`, `mesh 2` …).
+ * Inspector names it by `label` (default `mesh 1`, `mesh 2` …). `matrix`
+ * (16 numbers, column-major) places it, as an IFC body's `matrix` does.
  */
-declare function show(mesh: import('./kernel-types/kernel/index').HalfEdgeMesh, label?: string): void;
+declare function show(mesh: import('./kernel-types/kernel/index').HalfEdgeMesh, label?: string, matrix?: ArrayLike<number>): void;
 /** Write a line to Output. Values that are not strings are written as JSON. */
 declare function print(...values: unknown[]): void;
 /**

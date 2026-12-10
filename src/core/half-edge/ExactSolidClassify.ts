@@ -565,7 +565,7 @@ export function shellBoundaryTest(
     mesh: HalfEdgeMesh,
     opts: { faces?: readonly Face[]; tol?: number } = {},
     keepUncached = false,
-): { tol: number; on: (p: Vector3) => boolean } | string {
+): { tol: number; on: (p: Vector3, slack?: number) => boolean } | string {
     const faces = facesOf(mesh, opts);
     const read = readShell(faces, { faces: mesh.faces }, keepUncached);
     if (typeof read === 'string') return read;
@@ -577,11 +577,14 @@ export function shellBoundaryTest(
     const near = boxGrid(read.map((rf) => rf.bounds), (i) => tol + read[i].edgeTol);
     return {
         tol,
-        on: (p) => {
-            if (!inBox(box, p, tol)) return false;
+        on: (p, slack = 0) => {
+            const t = tol + slack;
+            if (!inBox(box, p, t)) return false;
             try {
                 const feet: Feet = new Map();
-                return near(p).some((i) => onFace(read[i], p, tol, feet));
+                // The slack (an edge's own tolerance, ADR-126) is lent to
+                // flat faces only: a curved wall's tube is its own.
+                return near(p).some((i) => onFace(read[i], p, read[i].face.surface.kind === 'planar' ? t : tol, feet));
             } catch {
                 return false;
             }

@@ -21,6 +21,13 @@ import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
 export interface CombineParams {
     /** The other solid. It is read, never changed. */
     other: HalfEdgeMesh;
+    /**
+     * Refuse with `exact-refused` where the exact engine refuses, instead
+     * of running the BSP fallback, whose result can hold flat facets of a
+     * curved wall (`CombineValue.faceted`). Default `false`: the fallback
+     * runs. With it the result is always the exact engine's (`engine: 'exact'`).
+     */
+    exactOnly?: boolean;
 }
 
 /**
@@ -75,10 +82,10 @@ function combine(
             // The exact engine first; where it refuses, the BSP engine with each
             // cut curved wall put back on its own surface (ADR-026 §G), as Bake asks.
             const refitReport = emptyRefitReport();
-            const result = op(target, params.other, { exactFirst: true, refitCurvedFaces: true, refitReport });
+            const result = op(target, params.other, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
             // The Boolean's own reason is the verb's code: `empty-result`,
             // `disjoint`, `numerical-failure`, `unsupported-input`,
-            // `non-manifold-result`, `invalid-operand`.
+            // `non-manifold-result`, `invalid-operand`; `exact-refused` with `exactOnly`.
             if (!result.ok) throw new VerbOperandError(result.detail, result.reason);
             // A structural copy (the edit lane's clone), not a JSON round
             // trip; JSON only where the result

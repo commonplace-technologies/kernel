@@ -7,6 +7,8 @@
 //   dist-kernel/step-support.js                      the kernel names the STEP package imports (plan 132 W5)
 //   dist-kernel/types/                               declarations (tsconfig.kernel.build.json)
 //   dist-kernel/package.json                         the manifest, written here
+//   dist-kernel-ifc/                                 the IFC package: its library (vite.kernel-ifc.config.ts),
+//                                                    declarations and manifest
 //   dist-kernel-step/                                the STEP package (plan 132 step 6b): its library
 //                                                    (vite.kernel-step.config.ts), declarations and manifest
 //
@@ -33,7 +35,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isMember, isStepMember } from '../eslint-rules/kernel-package.mjs';
+import { isIfcMember, isMember, isStepMember } from '../eslint-rules/kernel-package.mjs';
 import { effectModules } from './kernel/effect-modules.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -106,7 +108,7 @@ const effectFiles = new Set([...effectModules(ROOT)]
 assertNoEffectOnlyImports(OUT, effectFiles);
 
 const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const { packages, stepPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
+const { packages, stepPackage, ifcPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
 const range = (name) => {
     const r = root.dependencies?.[name] ?? root.devDependencies?.[name];
     if (!r) throw new Error(`build-kernel-package: ${name} is in kernel-package.json but not in package.json`);
@@ -244,6 +246,56 @@ writeFileSync(join(STEP_OUT, 'package.json'), `${JSON.stringify(stepManifest, nu
 copyFileSync(join(ROOT, 'src/kernel-step/README.md'), join(STEP_OUT, 'README.md'));
 copyNotices(STEP_OUT);
 console.log(`build-kernel-package: ${STEP_PACKAGE_NAME}@${stepManifest.version} in dist-kernel-step/`);
+
+// --- The IFC package -----------------------------------------------------------
+// Built as the STEP package is: an import of a kernel member goes to the
+// kernel's `./step-support` entry. The STEP members it uses (the Part 21
+// parser, the import builder and its checks) are bundled into it, so it does
+// not depend on the STEP package; their declarations ship with it.
+const IFC_OUT = join(ROOT, 'dist-kernel-ifc');
+/** The working name, beside the STEP package's. */
+export const IFC_PACKAGE_NAME = '@commonplace-technologies/kernel-ifc';
+
+run(bin('vite'), ['build', '-c', 'vite.kernel-ifc.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'tsconfig.kernel-ifc.build.json']);
+
+assertNoEffectOnlyImports(IFC_OUT);
+const IFC_TYPES = join(IFC_OUT, 'types');
+for (const abs of walk(IFC_TYPES)) {
+    const rel = relative(IFC_TYPES, abs).split(sep).join('/');
+    if (!rel.endsWith('.d.ts')) continue;
+    const own = (source) => isIfcMember(source) || isStepMember(source);
+    // tsc emits the kernel files the members import too: those ship in the kernel package.
+    if (!own(sourceOf(rel))) { rmSync(abs); continue; }
+    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
+        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
+        const source = sourceOf(`${target}.d.ts`);
+        if (!isMember(source) || own(source)) return whole;
+        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
+    });
+    writeFileSync(abs, text);
+}
+
+const ifcManifest = {
+    name: IFC_PACKAGE_NAME,
+    version: root.version,
+    description: 'IFC import for @commonplace-technologies/kernel: bring a building model in as context.',
+    private: true,
+    license: KERNEL_LICENSE,
+    ...PUBLISHING,
+    type: 'module',
+    sideEffects: false,
+    exports: { '.': { types: './types/kernel-ifc/index.d.ts', import: './index.js' } },
+    types: './types/kernel-ifc/index.d.ts',
+    // The exact kernel version, not a range: the IFC package imports the kernel's `./step-support` names,
+    // which are internal and may change in any release.
+    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(ifcPackage.packages.filter((p) => PEERS.includes(p))) },
+    dependencies: pick(ifcPackage.packages.filter((p) => !PEERS.includes(p))),
+};
+writeFileSync(join(IFC_OUT, 'package.json'), `${JSON.stringify(ifcManifest, null, 2)}\n`);
+copyFileSync(join(ROOT, 'src/kernel-ifc/README.md'), join(IFC_OUT, 'README.md'));
+copyNotices(IFC_OUT);
+console.log(`build-kernel-package: ${IFC_PACKAGE_NAME}@${ifcManifest.version} in dist-kernel-ifc/`);
 
 // --- The MCP server package ----------------------------------------------------
 // A command an MCP host starts (Claude Code, Claude Desktop, …) so an agent
