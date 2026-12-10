@@ -7,10 +7,10 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 
 | | Entities |
 |---|---|
-| Read exactly | 7 |
+| Read exactly | 9 |
 | Read as the faces the file gives | 6 |
-| Read inside the items above | 46 |
-| Not read yet | 67 |
+| Read inside the items above | 47 |
+| Not read yet | 64 |
 | Not body geometry | 51 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
@@ -28,6 +28,8 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 | `IfcPolygonalBoundedHalfSpace` | 2x3, 4, 4.3 | 3 |  | As the second operand of a difference, bounded by a polyline. |
 | `IfcHalfSpaceSolid` | 2x3, 4, 4.3 | 2 |  | As the second operand of a difference. |
 | `IfcRevolvedAreaSolid` | 2x3, 4, 4.3 | 2 |  | Profiles of straight pieces clear of the axis; a revolved arc (a torus) is refused. |
+| `IfcSweptDiskSolid` | 2x3, 4, 4.3 | 2 | ● | A circle or a ring swept along lines and arcs by the kernel's path sweep; bends are exact tori. A directrix that closes on itself, a bend tighter than the disk, or StartParam and EndParam short of the whole curve are refused. |
+| `IfcSweptDiskSolidPolygonal` | 4, 4.3 |  |  | Its corners rounded by the fillet radius, then as IfcSweptDiskSolid. |
 
 ## Read as the faces the file gives
 
@@ -88,6 +90,7 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcTShapeProfileDef` | 2x3, 4, 4.3 | 1 |  | With its fillets; sloped flanges or web are refused. |
 | `Ifc2DCompositeCurve` | 2x3 |  |  |  |
 | `IfcCompositeCurveOnSurface` | 4, 4.3 |  |  |  |
+| `IfcCompositeProfileDef` | 2x3, 4, 4.3 |  | ● | Each profile a solid of its own; profiles that overlap are refused. |
 | `IfcCShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets. |
 | `IfcLShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets; a sloped leg is refused. |
 | `IfcMirroredProfileDef` | 4, 4.3 |  |  |  |
@@ -122,7 +125,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcCylindricalSurface` | 4, 4.3 | 2 |  |  |
 | `IfcEllipse` | 2x3, 4, 4.3 | 2 |  |  |
 | `IfcExtrudedAreaSolidTapered` | 4, 4.3 | 2 |  |  |
-| `IfcSweptDiskSolid` | 2x3, 4, 4.3 | 2 | ● |  |
 | `IfcEdge` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcRightCircularCone` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcRightCircularCylinder` | 2x3, 4, 4.3 | 1 |  |  |
@@ -135,7 +137,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcBoxedHalfSpace` | 2x3, 4, 4.3 |  |  |  |
 | `IfcCartesianTransformationOperator2DnonUniform` | 2x3, 4, 4.3 |  | ● |  |
 | `IfcCenterLineProfileDef` | 2x3, 4, 4.3 |  |  |  |
-| `IfcCompositeProfileDef` | 2x3, 4, 4.3 |  | ● |  |
 | `IfcCraneRailAShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCraneRailFShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCurveBoundedSurface` | 4, 4.3 |  |  |  |
@@ -164,7 +165,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcSphericalSurface` | 4, 4.3 |  |  |  |
 | `IfcSubedge` | 2x3, 4, 4.3 |  |  |  |
 | `IfcSurfaceOfRevolution` | 2x3, 4, 4.3 |  |  |  |
-| `IfcSweptDiskSolidPolygonal` | 4, 4.3 |  |  |  |
 | `IfcToroidalSurface` | 4, 4.3 |  |  |  |
 | `IfcVertex` | 2x3, 4, 4.3 |  |  |  |
 | `IfcVertexLoop` | 2x3, 4, 4.3 |  |  |  |

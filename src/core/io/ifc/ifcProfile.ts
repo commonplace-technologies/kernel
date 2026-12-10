@@ -133,6 +133,30 @@ const MAX_CROSSING_PIECES = 4096;
  * @internal
  */
 export function crossesItself(loop: Loop2, eps: number): boolean {
+    const pts = chordPoints(loop, eps);
+    const n = pts.length;
+    if (n < 4 || n > MAX_CROSSING_PIECES) return false;
+    for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        for (let j = i + 2; j < n; j++) {
+            if (i === 0 && j === n - 1) continue;
+            if (piecesCross(a, b, pts[j], pts[(j + 1) % n], eps)) return true;
+        }
+    }
+    return false;
+}
+
+/** The side of `c` from the line `a`→`b`, as a signed distance. */
+const sideOf = (a: P2, b: P2, c: P2): number => ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / (hypot2(b[0] - a[0], b[1] - a[1]) || 1);
+
+/** Whether the pieces `a`→`b` and `c`→`d` pass through each other, each one's ends clear of the other's line by more than `eps`. */
+function piecesCross(a: P2, b: P2, c: P2, d: P2, eps: number): boolean {
+    const apart = (x: number, y: number) => (x > eps && y < -eps) || (x < -eps && y > eps);
+    return apart(sideOf(a, b, c), sideOf(a, b, d)) && apart(sideOf(c, d, a), sideOf(c, d, b));
+}
+
+/** A loop's corners, its arcs followed by chords within `eps` of them. */
+function chordPoints(loop: Loop2, eps: number): P2[] {
     const pts: P2[] = [];
     for (let i = 0; i < loop.length; i++) {
         const s = loop[i];
@@ -143,20 +167,52 @@ export function crossesItself(loop: Loop2, eps: number): boolean {
         const n = Math.min(256, Math.max(2, Math.ceil(Math.abs(sweep) / step)));
         for (let k = 1; k < n; k++) { const t = a0 + sweep * k / n; pts.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]); }
     }
-    const n = pts.length;
-    if (n < 4 || n > MAX_CROSSING_PIECES) return false;
-    // The side of c from the line a→b, as a signed distance.
-    const side = (a: P2, b: P2, c: P2) => ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / (hypot2(b[0] - a[0], b[1] - a[1]) || 1);
-    const apart = (x: number, y: number) => (x > eps && y < -eps) || (x < -eps && y > eps);
-    for (let i = 0; i < n; i++) {
-        const a = pts[i], b = pts[(i + 1) % n];
-        for (let j = i + 2; j < n; j++) {
-            if (i === 0 && j === n - 1) continue;
-            const c = pts[j], d = pts[(j + 1) % n];
-            if (apart(side(a, b, c), side(a, b, d)) && apart(side(c, d, a), side(c, d, b))) return true;
+    return pts;
+}
+
+/** How far `p` is from the loop of corners `pts`, and whether the loop winds around it. */
+function placeIn(pts: P2[], p: P2): { distance: number; inside: boolean } {
+    let wind = 0, distance = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const ab = [b[0] - a[0], b[1] - a[1]], l2 = ab[0] * ab[0] + ab[1] * ab[1];
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / l2)) : 0;
+        distance = Math.min(distance, hypot2(p[0] - a[0] - t * ab[0], p[1] - a[1] - t * ab[1]));
+        if (a[1] <= p[1]) { if (b[1] > p[1] && sideOf(a, b, p) > 0) wind++; } else if (b[1] <= p[1] && sideOf(a, b, p) < 0) wind--;
+    }
+    return { distance, inside: wind !== 0 };
+}
+
+/**
+ * Whether two profiles' areas overlap: a boundary of one passes through a
+ * boundary of the other, or a point inside one (a corner, or a point just
+ * inside its outer loop) is inside the other's area, clear of its edges.
+ * Touching along an edge or at a corner is not overlapping.
+ * @internal
+ */
+export function profilesOverlap(a: Profile2, b: Profile2, eps: number): boolean {
+    const loops = (p: Profile2) => [p.outer, ...p.holes].map((l) => chordPoints(l, eps));
+    const la = loops(a), lb = loops(b);
+    for (const x of la) {
+        for (const y of lb) {
+            for (let i = 0; i < x.length; i++) {
+                for (let j = 0; j < y.length; j++) {
+                    if (piecesCross(x[i], x[(i + 1) % x.length], y[j], y[(j + 1) % y.length], eps)) return true;
+                }
+            }
         }
     }
-    return false;
+    // Inside the outer loop and outside every hole, clear of them all by more than `eps`.
+    const inArea = (p: P2, l: P2[][]) => l.every((loop, k) => { const at = placeIn(loop, p); return at.distance > eps && at.inside === (k === 0); });
+    // Points of each inside the other: its corners, and a point just inside its outer loop's first piece (two equal profiles share every corner).
+    const probes = (l: P2[][]): P2[] => {
+        const o = l[0], p = o[0], q = o[1 % o.length];
+        const d = hypot2(q[0] - p[0], q[1] - p[1]) || 1, k = Math.min(4 * eps, d / 4) / d;
+        // The outer loop runs counter-clockwise: its inside is on the left.
+        const mid: P2 = [(p[0] + q[0]) / 2 - (q[1] - p[1]) * k, (p[1] + q[1]) / 2 + (q[0] - p[0]) * k];
+        return [...o, mid];
+    };
+    return probes(la).some((p) => inArea(p, lb)) || probes(lb).some((p) => inArea(p, la));
 }
 
 /**
@@ -215,6 +271,26 @@ export class IfcProfiles {
             outer: area > 0 ? outer : reverseLoop(outer),
             holes: holes.map((h) => (loopArea(h) < 0 ? h : reverseLoop(h))),
         };
+    }
+
+    /**
+     * A profile as the pieces it is made of: one, or each profile of an
+     * `IfcCompositeProfileDef(ProfileType, ProfileName, Profiles, Label)`
+     * (nested ones flattened). The pieces of a composite profile are one
+     * area together, so they may touch along their edges but not overlap:
+     * one that overlaps another is refused.
+     */
+    pieces(e: StepEntity, depth = 0): Profile2[] {
+        if (e.type !== 'IFCCOMPOSITEPROFILEDEF') return [this.profile(e, depth)];
+        if (depth > 8) throw new IfcUnsupported(e.type, 'profiles nested more than 8 deep');
+        const out = listOf(e.args[2]).flatMap((p) => this.pieces(this.g.entity(p, e.type), depth + 1));
+        if (!out.length) throw new IfcUnsupported(e.type, 'a composite profile of no profiles');
+        for (let i = 0; i < out.length; i++) {
+            for (let j = i + 1; j < out.length; j++) {
+                if (profilesOverlap(out[i], out[j], this.eps)) throw new IfcUnsupported(e.type, 'profiles that overlap');
+            }
+        }
+        return out;
     }
 
     private rawProfile(e: StepEntity, depth: number): Profile2 {

@@ -1,0 +1,308 @@
+/**
+ * Swept disk solids (`IfcSweptDiskSolid`, `IfcSweptDiskSolidPolygonal`):
+ * a circle, or a ring, swept along a directrix in space. The reader turns
+ * the directrix into straight pieces and circular arcs (`readSweptDisk`);
+ * the builder (`ifcSweptDiskBuild.ts`) sweeps the circle along them with
+ * the kernel's own path sweep, so a bar's bends stay exact.
+ * @internal
+ */
+import type { StepEntity, StepValue } from '../StepFile';
+import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
+
+const TWO_PI = 2 * Math.PI;
+
+/**
+ * One piece of a directrix, from `from` to `to`: straight, or along a
+ * circle of center `center` turning by `sweep` (0 to 2π) counter-clockwise
+ * about the unit `normal`.
+ * @internal
+ */
+export interface PathPiece3 {
+    from: V3;
+    to: V3;
+    arc?: { center: V3; normal: V3; sweep: number };
+}
+
+/**
+ * A swept disk read: its radius, its inner radius (0 for a solid bar)
+ * and its directrix, end to end, in the frame of the part it is in.
+ * @internal
+ */
+export interface SweptDisk {
+    radius: number;
+    inner: number;
+    path: PathPiece3[];
+}
+
+const sub = (a: readonly number[], b: readonly number[]): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: readonly number[], b: readonly number[]): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scaled = (a: readonly number[], s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
+const dist = (a: readonly number[], b: readonly number[]): number => len(sub(a, b));
+
+/** The point at angle `t` on the circle of center `c`, radius `r`, in the plane of the unit axes `x`, `y`. */
+const onCircle = (c: V3, r: number, x: V3, y: V3, t: number): V3 => add(c, add(scaled(x, r * Math.cos(t)), scaled(y, r * Math.sin(t))));
+
+/** The arc from `a` through `b` to `c`, or null when the three lie on a line. */
+function arcThrough3(a: V3, b: V3, c: V3): PathPiece3['arc'] | null {
+    const ab = sub(b, a), ac = sub(c, a);
+    const n = cross(ab, ac);
+    const nn = dot(n, n);
+    const size = Math.max(len(ab), len(ac));
+    if (!(Math.sqrt(nn) > 1e-9 * size * size)) return null;
+    // The circumcenter: a + (|ac|²·(n × ab) + |ab|²·(ac × n)) / 2|n|², n = ab × ac.
+    const center = add(a, scaled(add(scaled(cross(n, ab), dot(ac, ac)), scaled(cross(ac, n), dot(ab, ab))), 1 / (2 * nn)));
+    const normal = unit(n);
+    // a → b → c turns counter-clockwise about `normal`: the sweep from a to c that way.
+    const x = unit(sub(a, center)), y = cross(normal, x);
+    const v = sub(c, center);
+    let sweep = Math.atan2(dot(v, y), dot(v, x));
+    if (sweep <= 0) sweep += TWO_PI;
+    return { center, normal, sweep };
+}
+
+/**
+ * Reads directrices and swept disks from one IFC file, in the IR's units.
+ * @internal
+ */
+export class IfcDirectrix {
+    private readonly g: IfcModel;
+    private readonly eps: number;
+    constructor(g: IfcModel, eps: number) {
+        this.g = g;
+        this.eps = eps;
+    }
+
+    /**
+     * `IfcSweptDiskSolid(Directrix, Radius, InnerRadius, StartParam, EndParam)`
+     * and `IfcSweptDiskSolidPolygonal(…, FilletRadius)`, its directrix and
+     * size moved by `m` (rigid, or scaled alike in every direction).
+     */
+    sweptDisk(e: StepEntity, m: Mat4): SweptDisk {
+        const a = e.args;
+        const radius = (num(a[1]) ?? NaN) * this.g.scale;
+        const inner = (num(a[2]) ?? 0) * this.g.scale;
+        if (!(radius > 0)) throw new IfcUnsupported(e.type, 'a radius that is not positive');
+        if (!(inner >= 0 && inner < radius - this.eps)) throw new IfcUnsupported(e.type, 'an inner radius not inside the radius');
+        const directrix = this.g.entity(a[0], e.type);
+        let path: PathPiece3[];
+        if (e.type === 'IFCSWEPTDISKSOLIDPOLYGONAL') {
+            const fillet = (num(a[5]) ?? 0) * this.g.scale;
+            path = filleted(this.straightPoints(directrix), fillet, e.type, this.eps);
+        } else {
+            path = this.curve(directrix, 0);
+        }
+        this.wholeCurve(e, directrix, path);
+        path = this.joined(path, directrix.type);
+        // A closed directrix would be a ring, its two ends one: the path sweep takes an open one.
+        if (path.length > 1 && dist(path[0].from, path[path.length - 1].to) <= this.eps) throw new IfcUnsupported(e.type, 'a directrix that closes on itself is not read yet');
+        // A bend tighter than the disk would sweep it through itself (the informal proposition of IfcSweptDiskSolid).
+        if (path.some((p) => p.arc && dist(p.from, p.arc.center) <= radius + this.eps)) throw new IfcUnsupported(e.type, 'a bend tighter than the disk');
+        // Moved into the part's frame: a uniform scale scales the radii; a mirror turns each arc the other way about its moved normal.
+        const s = len(applyDir(m, [1, 0, 0]));
+        const sy = len(applyDir(m, [0, 1, 0])), sz = len(applyDir(m, [0, 0, 1]));
+        if (Math.abs(sy - s) > 1e-9 * s || Math.abs(sz - s) > 1e-9 * s || Math.abs(Math.abs(det3(m)) - s * s * s) > 1e-9 * s * s * s) {
+            throw new IfcUnsupported(e.type, 'a swept disk under a nonuniform map');
+        }
+        const flip = det3(m) < 0 ? -1 : 1;
+        const moved = path.map((p): PathPiece3 => ({
+            from: apply(m, p.from), to: apply(m, p.to),
+            ...(p.arc ? { arc: { center: apply(m, p.arc.center), normal: scaled(unit(applyDir(m, p.arc.normal)), flip), sweep: p.arc.sweep } } : {}),
+        }));
+        return { radius: radius * s, inner: inner * s, path: moved };
+    }
+
+    /**
+     * Refuses a directrix trimmed by StartParam or EndParam: they are read
+     * only where they name the whole curve (absent, or 0 to the polyline's
+     * own end).
+     */
+    private wholeCurve(e: StepEntity, directrix: StepEntity, path: PathPiece3[]): void {
+        const start = num(e.args[3]), end = num(e.args[4]);
+        if (start !== null && Math.abs(start) > 1e-9) throw new IfcUnsupported(e.type, 'a directrix trimmed by StartParam is not read yet');
+        if (end === null) return;
+        // An IfcPolyline's parameter runs 1 along each of its pieces.
+        if (directrix.type === 'IFCPOLYLINE' && Math.abs(end - (listOf(directrix.args[0]).length - 1)) <= 1e-9 * Math.max(1, end)) return;
+        if (e.type !== 'IFCSWEPTDISKSOLIDPOLYGONAL' && path.length === 1 && !path[0].arc && Math.abs(end * this.g.scale - dist(path[0].from, path[0].to)) <= this.eps) return;
+        throw new IfcUnsupported(e.type, 'a directrix trimmed by EndParam is not read yet');
+    }
+
+    /** Pieces shorter than the precision dropped; refused where one piece does not start where the last ended. */
+    private joined(path: PathPiece3[], what: string): PathPiece3[] {
+        const out = path.filter((p) => p.arc ? p.arc.sweep > 1e-9 && dist(p.from, p.arc.center) > this.eps : dist(p.from, p.to) > this.eps);
+        if (!out.length) throw new IfcUnsupported(what, 'a directrix of no length');
+        for (let k = 1; k < out.length; k++) {
+            if (dist(out[k - 1].to, out[k].from) > this.eps) throw new IfcUnsupported(what, 'a directrix whose pieces do not meet');
+            out[k] = { ...out[k], from: out[k - 1].to };
+        }
+        return out;
+    }
+
+    /** The corners of a directrix made of straight pieces only (a polyline, or an indexed curve of lines). */
+    private straightPoints(e: StepEntity): V3[] {
+        if (e.type === 'IFCPOLYLINE') return listOf(e.args[0]).map((p) => this.g.point(p));
+        if (e.type === 'IFCINDEXEDPOLYCURVE') {
+            const pieces = this.indexed(e);
+            if (pieces.some((p) => p.arc)) throw new IfcUnsupported(e.type, 'arcs in the directrix of a polygonal swept disk');
+            return pieces.length ? [pieces[0].from, ...pieces.map((p) => p.to)] : [];
+        }
+        throw new IfcUnsupported(e.type, 'a polygonal directrix of this kind');
+    }
+
+    /** A curve as its pieces, end to end. */
+    private curve(e: StepEntity, depth: number): PathPiece3[] {
+        if (depth > 8) throw new IfcUnsupported(e.type, 'curves nested more than 8 deep');
+        switch (e.type) {
+            case 'IFCPOLYLINE': {
+                const pts = listOf(e.args[0]).map((p) => this.g.point(p));
+                return pts.slice(1).map((p, k) => ({ from: pts[k], to: p }));
+            }
+            case 'IFCINDEXEDPOLYCURVE':
+                return this.indexed(e);
+            case 'IFCCOMPOSITECURVE':
+            case 'IFCCOMPOSITECURVEONSURFACE':
+            case 'IFC2DCOMPOSITECURVE': {
+                // (Segments, SelfIntersect); a segment is (Transition, SameSense, ParentCurve)
+                const out: PathPiece3[] = [];
+                for (const sv of listOf(e.args[0])) {
+                    const s = this.g.entity(sv, e.type);
+                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
+                    const piece = this.curve(this.g.entity(s.args[2], s.type), depth + 1);
+                    out.push(...(isFalse(s.args[1]) ? reversed(piece) : piece));
+                }
+                return out;
+            }
+            case 'IFCTRIMMEDCURVE':
+                return [this.trimmed(e)];
+            default:
+                throw new IfcUnsupported(e.type, 'this directrix kind is not read yet');
+        }
+    }
+
+    /** `IfcTrimmedCurve(BasisCurve, Trim1, Trim2, SenseAgreement, MasterRepresentation)` of a line or a circle. */
+    private trimmed(e: StepEntity): PathPiece3 {
+        const basis = this.g.entity(e.args[0], e.type);
+        const sense = !isFalse(e.args[3]);
+        const preferPoint = e.args[4]?.k === 'enum' ? e.args[4].v !== 'PARAMETER' : true;
+        const trims = (v: StepValue | undefined) => {
+            const items = listOf(v);
+            const pt = items.find((x) => x.k === 'ref');
+            const par = items.find((x) => x.k === 'typed' && x.type === 'IFCPARAMETERVALUE');
+            return { pt, par: par ? num(par) : null };
+        };
+        const t1 = trims(e.args[1]), t2 = trims(e.args[2]);
+        if (basis.type === 'IFCLINE') {
+            // (Pnt, Dir: IfcVector(Orientation, Magnitude))
+            const at = (t: { pt?: StepValue; par: number | null }): V3 => {
+                if (t.pt && (preferPoint || t.par === null)) return this.g.point(t.pt);
+                if (t.par === null) throw new IfcUnsupported(e.type, 'a trim with neither a point nor a parameter');
+                const o = this.g.point(basis.args[0]);
+                const vec = this.g.entity(basis.args[1], basis.type);
+                const d = unit(this.g.direction(vec.args[0]));
+                const mag = (num(vec.args[1]) ?? NaN) * this.g.scale;
+                return add(o, scaled(d, t.par * mag));
+            };
+            const a = at(t1), b = at(t2);
+            return sense ? { from: a, to: b } : { from: b, to: a };
+        }
+        if (basis.type === 'IFCCIRCLE') {
+            // (Position, Radius)
+            const m = this.g.axis2(basis.args[0]);
+            const r = (num(basis.args[1]) ?? NaN) * this.g.scale;
+            if (!(r > 0)) throw new IfcUnsupported(basis.type, 'a radius that is not positive');
+            const c: V3 = [m[12], m[13], m[14]];
+            const x: V3 = [m[0], m[1], m[2]], y: V3 = [m[4], m[5], m[6]], z: V3 = [m[8], m[9], m[10]];
+            const angle = (t: { pt?: StepValue; par: number | null }): number => {
+                if (t.pt && (preferPoint || t.par === null)) { const v = sub(this.g.point(t.pt), c); return Math.atan2(dot(v, y), dot(v, x)); }
+                if (t.par === null) throw new IfcUnsupported(e.type, 'a trim with neither a point nor a parameter');
+                return t.par * this.g.radians;
+            };
+            const a0 = angle(t1), a1 = angle(t2);
+            let sweep = sense ? a1 - a0 : a0 - a1;
+            sweep = ((sweep % TWO_PI) + TWO_PI) % TWO_PI;
+            if (sweep < 1e-12) sweep = TWO_PI;
+            const from = onCircle(c, r, x, y, a0), to = onCircle(c, r, x, y, sense ? a0 + sweep : a0 - sweep);
+            return { from, to, arc: { center: c, normal: sense ? z : scaled(z, -1), sweep } };
+        }
+        throw new IfcUnsupported(basis.type, 'a trimmed curve on this basis is not read yet');
+    }
+
+    /** `IfcIndexedPolyCurve(Points, Segments, SelfIntersect)` over a 2D or 3D point list. */
+    private indexed(e: StepEntity): PathPiece3[] {
+        const list = this.g.entity(e.args[0], e.type);
+        if (list.type !== 'IFCCARTESIANPOINTLIST3D' && list.type !== 'IFCCARTESIANPOINTLIST2D') throw new IfcUnsupported(list.type, 'a point list of this kind');
+        const pts: V3[] = listOf(list.args[0]).map((v) => { const c = this.g.nums(v, list.type); return [(c[0] ?? 0) * this.g.scale, (c[1] ?? 0) * this.g.scale, (c[2] ?? 0) * this.g.scale]; });
+        const at = (i: StepValue): V3 => {
+            const k = num(i);
+            const p = k !== null ? pts[k - 1] : undefined;
+            if (!p) throw new IfcUnsupported(e.type, 'an index past the point list');
+            return p;
+        };
+        const segs = listOf(e.args[1]);
+        if (!segs.length) return pts.slice(1).map((p, k) => ({ from: pts[k], to: p }));
+        const out: PathPiece3[] = [];
+        for (const s of segs) {
+            if (s.k !== 'typed') throw new IfcUnsupported(e.type, 'a segment that is not a line or an arc index');
+            const idx = listOf(s.args[0]);
+            if (s.type === 'IFCLINEINDEX') {
+                for (let k = 0; k + 1 < idx.length; k++) out.push({ from: at(idx[k]), to: at(idx[k + 1]) });
+            } else if (s.type === 'IFCARCINDEX') {
+                const [a, b, c] = [at(idx[0]), at(idx[1]), at(idx[2])];
+                const arc = arcThrough3(a, b, c);
+                if (!arc) this.g.rules.note('GEM113');
+                out.push(arc ? { from: a, to: c, arc } : { from: a, to: c });
+            } else {
+                throw new IfcUnsupported(s.type, 'a segment kind not read yet');
+            }
+        }
+        return out;
+    }
+}
+
+/** A directrix run the other way. */
+function reversed(path: PathPiece3[]): PathPiece3[] {
+    return path.slice().reverse().map((p) => ({ from: p.to, to: p.from, ...(p.arc ? { arc: { ...p.arc, normal: scaled(p.arc.normal, -1) } } : {}) }));
+}
+
+/**
+ * A polyline with each corner rounded by an arc of radius `fillet`
+ * (`IfcSweptDiskSolidPolygonal`): the arc meets both pieces along them,
+ * `fillet·tan(θ/2)` from the corner where they turn by θ. Refused when two
+ * roundings would overlap on one piece.
+ * @internal
+ */
+export function filleted(points: V3[], fillet: number, what: string, eps: number): PathPiece3[] {
+    const pts = points.filter((p, k) => k === 0 || dist(p, points[k - 1]) > eps);
+    if (pts.length < 2) throw new IfcUnsupported(what, 'a directrix of no length');
+    if (!(fillet > 0)) return pts.slice(1).map((p, k) => ({ from: pts[k], to: p }));
+    // Each corner's rounding: where it leaves the piece before and joins the piece after.
+    const corners: ({ start: V3; end: V3; arc: NonNullable<PathPiece3['arc']>; t: number } | null)[] = [null];
+    for (let k = 1; k + 1 < pts.length; k++) {
+        const d1 = unit(sub(pts[k], pts[k - 1])), d2 = unit(sub(pts[k + 1], pts[k]));
+        const n = cross(d1, d2);
+        const turn = Math.atan2(len(n), dot(d1, d2));
+        if (turn < 1e-9) { corners.push(null); continue; }
+        if (Math.PI - turn < 1e-9) throw new IfcUnsupported(what, 'a directrix that doubles back on itself');
+        const t = fillet * Math.tan(turn / 2);
+        const normal = unit(n);
+        const start = sub(pts[k], scaled(d1, t));
+        corners.push({ start, end: add(pts[k], scaled(d2, t)), arc: { center: add(start, scaled(cross(normal, d1), fillet)), normal, sweep: turn }, t });
+    }
+    corners.push(null);
+    const out: PathPiece3[] = [];
+    let from = pts[0];
+    for (let k = 1; k < pts.length; k++) {
+        const c = corners[k], before = corners[k - 1];
+        const room = dist(pts[k - 1], pts[k]) - (before?.t ?? 0) - (c?.t ?? 0);
+        if (room < -eps) throw new IfcUnsupported(what, 'a fillet radius too large for the directrix');
+        const to = c ? c.start : pts[k];
+        if (room > eps) out.push({ from, to });
+        if (c) { out.push({ from: to, to: c.end, arc: c.arc }); from = c.end; }
+    }
+    return out;
+}
+
+/**
+ * A directrix's length, its arcs measured along the circle.
+ * @internal
+ */
+export const directrixLength = (path: readonly PathPiece3[]): number => path.reduce((sum, p) => sum + (p.arc ? p.arc.sweep * dist(p.from, p.arc.center) : dist(p.from, p.to)), 0);
