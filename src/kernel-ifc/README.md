@@ -107,4 +107,30 @@ for (const element of read.elements) {
   the bodies alone, and `readIfcDocument(bytes)` reads the document alone,
   building no geometry.
 
+## Choosing what to build, and where the model stands
+
+```ts
+const read = await readIfc(bytes, {
+    select: { classes: ['IfcWall', 'IfcSlab'], within: ['Level 2'] },
+});
+```
+
+- `select` builds only the elements it chooses: by class (`IfcWall` also
+  takes `IfcWallStandardCase`), by GlobalId, by the story, space, building
+  or site an element stands in (name or GlobalId), by a box in model
+  meters, or by a test of your own. Each criterion given must hold. An
+  element left out is never built, and is counted in `stats.unselected`.
+  The box test reads each element's box from the file before the build;
+  that box is never smaller than the body, so no element the box reaches
+  is left out. A body swept along a path is always kept. An opening in a
+  chosen element is cut whether or not openings are chosen.
+- Each body is in its element's own frame, in meters; its `matrix`
+  (double precision) places it, survey offsets and all. Nothing is moved
+  to a shared origin. `doc.georeference()` gives what the file states
+  about where the model stands on the earth: the map conversion
+  (eastings, northings, height, rotation, scale), its coordinate system
+  (often an EPSG code), the site's latitude, longitude and elevation, true
+  north, and the context's world coordinate system. None of it is applied
+  to the bodies.
+
 `@commonplace-technologies/kernel` is a peer dependency.
