@@ -57,6 +57,7 @@ of amendments.
 | [ADR-006](006-faces-with-holes.md) | A face has an outer loop, inner loops, and a surface the loops trim |
 | [ADR-080](080-planar-faces-from-arrangements.md) | Flat faces are derived from a planar arrangement, so drawing order does not matter |
 | [ADR-043](043-edits-that-keep-a-face-kind.md) | An edit is analyzed against the face's kind before it is applied |
+| [ADR-053](053-face-loops-decide-the-fan-order.md) | The face loops decide the order of edges around a vertex, not an angular sort |
 
 ## Curves and surfaces
 
@@ -67,6 +68,8 @@ of amendments.
 | [ADR-031](031-tangent-developable-surfaces.md) | Tangent developable surfaces, developable by construction |
 | [ADR-107](107-ellipse-edges.md) | A stretched circle is an ellipse, and the ellipse is an edge |
 | [ADR-302](302-paper-certificate.md) | Whether a face is paper is a certificate read in closed form, never a measurement |
+| [ADR-035](035-a-nurbs-surface-is-one-face.md) | A NURBS surface is one face, with its patches as a cache, and comes from import only |
+| [ADR-127](127-nurbs-surfaces-of-any-degree.md) | Imported NURBS surfaces are held exactly at their own degree, up to 11 |
 
 ## Operations
 
@@ -78,6 +81,7 @@ of amendments.
 | [ADR-028](028-revolve.md) | Revolve is exact, on the face kinds the kernel already has |
 | [ADR-029](029-sweep.md) | Sweep is exact where its pieces are, and says which frame carries the profile |
 | [ADR-027](027-loft.md) | Loft rules each side between paired profile edges, or refuses |
+| [ADR-117](117-patch-fills-four-edges.md) | Patch fills a frame of four edges with the exact Coons patch, on those edges, and keeps it filled |
 
 ## Sheet, fold and thickness
 
@@ -86,6 +90,13 @@ of amendments.
 | [ADR-123](123-rigid-folding.md) | Rigid folding: a flat sheet folds exactly about its creases |
 | [ADR-135](135-sheet-thickness.md) | Thickness is read from the folded sheet, never stored |
 | [ADR-303](303-materials-are-data.md) | The kernel holds a material schema, not materials |
+
+## Memory and agents
+
+| Record | Decision |
+|---|---|
+| [ADR-122](122-kernel-memory.md) | Memory is cut where it is measured: a flat spatial index, a byte budget for caches, short counted ids |
+| [ADR-307](307-an-agent-drives-the-kernel-through-its-verbs.md) | An AI agent drives the kernel through its verbs over MCP, and cannot leave an invalid model |
 
 ## How it is tested
 
