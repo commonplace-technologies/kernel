@@ -250,14 +250,6 @@ export class IfcProfiles {
         return x;
     }
 
-    /** Refuses a sloped flange or leg, which is not read yet. */
-    private noSlope(v: StepValue | undefined, what: string): void {
-        const x = num(v);
-        // The standard does not fix where a sloped flange's thickness is measured on these sections (its text is
-        // silent and its figures show no slope, or disagree with readers); a guess would be a wrong solid, not a refusal.
-        if (x !== null && Math.abs(x) > UNIT_ZERO) throw new IfcUnsupported(what, 'a sloped flange (where its thickness is measured is not fixed by the standard)');
-    }
-
     /** A flange slope in radians (0 when absent); refused at a right angle or more. */
     private slope(v: StepValue | undefined, what: string): number {
         const x = (num(v) ?? 0) * this.g.radians;
@@ -347,11 +339,14 @@ export class IfcProfiles {
                 // (ProfileType, ProfileName, Position, OverallWidth, OverallDepth, WebThickness, FlangeThickness, FilletRadius, FlangeEdgeRadius, FlangeSlope); IFC2X3 stops at FilletRadius
                 const b = this.length(a[3], e.type) / 2, h = this.length(a[4], e.type) / 2, w = this.length(a[5], e.type) / 2, tf = this.length(a[6], e.type);
                 const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type);
-                this.noSlope(a[9], e.type);
-                if (!(w > 0 && w < b && tf > 0 && 2 * tf < 2 * h)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                // A sloped flange is FlangeThickness thick at its tips and thickens toward the web, as IfcOpenShell
+                // reads it (the standard does not say where the thickness is measured).
+                const k = Math.tan(this.slope(a[9], e.type));
+                const tw = tf + (b - w) * k;
+                if (!(w > 0 && w < b && tf > 0 && 2 * tw < 2 * h)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
                 return { outer: placeLoop(rounded([
-                    [-b, -h, 0], [b, -h, 0], [b, -h + tf, re], [w, -h + tf, r], [w, h - tf, r], [b, h - tf, re],
-                    [b, h, 0], [-b, h, 0], [-b, h - tf, re], [-w, h - tf, r], [-w, -h + tf, r], [-b, -h + tf, re],
+                    [-b, -h, 0], [b, -h, 0], [b, -h + tf, re], [w, -h + tw, r], [w, h - tw, r], [b, h - tf, re],
+                    [b, h, 0], [-b, h, 0], [-b, h - tf, re], [-w, h - tw, r], [-w, -h + tw, r], [-b, -h + tf, re],
                 ], e.type), this.g.axis2(a[2])), holes: [] };
             }
             case 'IFCLSHAPEPROFILEDEF': {
@@ -359,22 +354,32 @@ export class IfcProfiles {
                 const d = this.length(a[3], e.type);
                 const wd = num(a[4]) !== null ? this.length(a[4], e.type) : d;
                 const t = this.length(a[5], e.type), r = this.optLength(a[6], e.type), re = this.optLength(a[7], e.type);
-                this.noSlope(a[8], e.type);
-                if (!(t > 0 && t < d && t < wd)) throw new IfcUnsupported(e.type, 'a leg as thick as the section');
+                // A sloped leg is Thickness thick on the profile's axis (the leg along x at x = 0, the leg along y at
+                // y = 0), thinning toward its tip, as IfcOpenShell reads it (the standard does not say).
+                const k = Math.tan(this.slope(a[8], e.type));
                 const x = wd / 2, y = d / 2;
+                // The inner faces y = -y + t - k·u and u = -x + t - k·v meet at the inner corner (u, v).
+                const u = (-x + t - k * (-y + t)) / (1 - k * k), v = -y + t - k * u;
+                if (!(t > 0 && t < d && t < wd && t - k * x > 0 && t - k * y > 0 && u < x && v < y)) throw new IfcUnsupported(e.type, 'a leg as thick as the section');
                 return { outer: placeLoop(rounded([
-                    [-x, -y, 0], [x, -y, 0], [x, -y + t, re], [-x + t, -y + t, r], [-x + t, y, re], [-x, y, 0],
+                    [-x, -y, 0], [x, -y, 0], [x, -y + t - k * x, re], [u, v, r], [-x + t - k * y, y, re], [-x, y, 0],
                 ], e.type), this.g.axis2(a[2])), holes: [] };
             }
             case 'IFCTSHAPEPROFILEDEF': {
                 // (ProfileType, ProfileName, Position, Depth, FlangeWidth, WebThickness, FlangeThickness, FilletRadius, FlangeEdgeRadius, WebEdgeRadius, WebSlope, FlangeSlope)
                 const y = this.length(a[3], e.type) / 2, b = this.length(a[4], e.type) / 2, w = this.length(a[5], e.type) / 2, tf = this.length(a[6], e.type);
                 const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type), rw = this.optLength(a[9], e.type);
-                this.noSlope(a[10], e.type);
-                this.noSlope(a[11], e.type);
-                if (!(w > 0 && w < b && tf > 0 && tf < 2 * y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                // As IfcOpenShell reads a sloped web and flange (the standard does not say where they are measured):
+                // the web is WebThickness thick on the profile's x axis (y = 0), thickening toward the flange; the
+                // flange is FlangeThickness thick halfway out along each side, thickening toward the web.
+                const kw = Math.tan(this.slope(a[10], e.type)), kf = Math.tan(this.slope(a[11], e.type));
+                const half = (v: number) => w + v * kw;
+                const under = (u: number) => y - tf - (b / 2 - u) * kf;
+                // The web's face u = w + v·kw meets the flange's underside v = y - tf - (b/2 - u)·kf at (cu, cv).
+                const cv = (y - tf - (b / 2 - w) * kf) / (1 - kw * kf), cu = half(cv);
+                if (!(w > 0 && half(-y) > 0 && cu < b && tf > 0 && under(b) < y && cv > -y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
                 return { outer: placeLoop(rounded([
-                    [-w, -y, rw], [w, -y, rw], [w, y - tf, r], [b, y - tf, re], [b, y, 0], [-b, y, 0], [-b, y - tf, re], [-w, y - tf, r],
+                    [-half(-y), -y, rw], [half(-y), -y, rw], [cu, cv, r], [b, under(b), re], [b, y, 0], [-b, y, 0], [-b, under(b), re], [-cu, cv, r],
                 ], e.type), this.g.axis2(a[2])), holes: [] };
             }
             case 'IFCUSHAPEPROFILEDEF': {

@@ -88,7 +88,7 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcOpenShell` | 2x3, 4, 4.3 | 10 |  |  |
 | `IfcCompositeCurve` | 2x3, 4, 4.3 | 9 | ● |  |
 | `IfcBSplineCurveWithKnots` | 4, 4.3 | 8 |  | In an advanced B-rep; refused in a profile. |
-| `IfcIShapeProfileDef` | 2x3, 4, 4.3 | 8 |  | With its fillets; sloped flanges are refused, as the standard does not fix where their thickness is measured. |
+| `IfcIShapeProfileDef` | 2x3, 4, 4.3 | 8 |  | With its fillets and sloped flanges. The standard does not fix where a sloped flange's thickness is measured; it is read as IfcOpenShell reads it, at the flange tips. |
 | `IfcRationalBSplineCurveWithKnots` | 4, 4.3 | 8 |  | In an advanced B-rep; refused in a profile. |
 | `IfcRationalBSplineSurfaceWithKnots` | 4, 4.3 | 8 |  | In an advanced B-rep. |
 | `IfcSurfaceCurve` | 4, 4.3 | 8 |  | Its 3D curve, in an advanced B-rep, whichever representation is its master. |
@@ -110,13 +110,13 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcRectangleHollowProfileDef` | 2x3, 4, 4.3 | 2 |  |  |
 | `IfcVector` | 2x3, 4, 4.3 | 2 | ● |  |
 | `IfcRoundedRectangleProfileDef` | 2x3, 4, 4.3 | 1 |  |  |
-| `IfcTShapeProfileDef` | 2x3, 4, 4.3 | 1 |  | With its fillets; a sloped flange or web is refused, as the standard does not fix where its thickness is measured. |
+| `IfcTShapeProfileDef` | 2x3, 4, 4.3 | 1 |  | With its fillets, sloped flange and sloped web. The standard does not fix where a sloped thickness is measured; the flange is read halfway out along each side and the web at mid-depth, the places IfcOpenShell measures them. |
 | `Ifc2DCompositeCurve` | 2x3 |  |  |  |
 | `IfcCompositeCurveOnSurface` | 4, 4.3 |  |  |  |
 | `IfcCompositeProfileDef` | 2x3, 4, 4.3 |  | ● | Each profile a solid of its own; profiles that overlap are refused. |
 | `IfcCShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets. |
 | `IfcFaceSurface` | 2x3, 4, 4.3 |  |  | In an advanced B-rep. |
-| `IfcLShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets; a sloped leg is refused, as the standard does not fix where its thickness is measured. |
+| `IfcLShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets and sloped legs. The standard does not fix where a sloped leg's thickness is measured; it is read as IfcOpenShell reads it, on the profile's axes. |
 | `IfcMirroredProfileDef` | 4, 4.3 |  |  |  |
 | `IfcSeamCurve` | 4, 4.3 |  |  | As IfcSurfaceCurve. |
 | `IfcSphericalSurface` | 4, 4.3 |  |  | In an advanced B-rep. |
