@@ -234,6 +234,18 @@ function boxDiagonal(boxes: readonly Box3[]): number {
     return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
+/** The diagonal of the box of a shell's faces (unresolved faces left out). */
+function shellDiagonal(mesh: HalfEdgeMesh): number {
+    const boxes: Box3[] = [];
+    for (const f of mesh.faces.values()) {
+        try {
+            const m = cachedFaceModel(f, { faces: mesh.faces }, faceModel);
+            if (typeof m !== 'string') boxes.push(m.bounds);
+        } catch { /* unread: the classifier refuses it */ }
+    }
+    return boxes.length > 0 ? boxDiagonal(boxes) : Infinity;
+}
+
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
 /**
@@ -960,9 +972,13 @@ export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: '
     // Each operand stands still while the pieces are classified: its faces
     // are read once, for every point asked of it.
     const held = new Map<HalfEdgeMesh, (p: Vector3) => SolidClassification>();
+    // Both read 'on' within the band of the smaller operand (ADR-083 D2, a
+    // ceiling): a 1 mm pin's wall 0.5 mm under a 10 km slab's top is in it,
+    // not on it, as it is beside a 1 m slab.
+    const scaleCap = Math.min(shellDiagonal(r.a), shellDiagonal(r.b));
     const classify: Classify = (mesh, p) => {
         let c = held.get(mesh);
-        if (!c) { c = shellClassifier(mesh, {}, true); held.set(mesh, c); }
+        if (!c) { c = shellClassifier(mesh, { scaleCap }, true); held.set(mesh, c); }
         return c(p);
     };
     const ca = classifySide(r.a, r.b, isSeam, classify);

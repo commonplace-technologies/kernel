@@ -159,6 +159,12 @@ export interface ClassifyPointOptions {
     faces?: readonly Face[];
     /** The on band in world units. Defaults to `TOLERANCES.solidClassifyRel` × the shell's diagonal. */
     tol?: number;
+    /**
+     * A size the default band's scale may not pass (ADR-083 D2, a ceiling):
+     * a Boolean passes its smaller operand's, so a 1 mm feature is not
+     * read `on` a 10 km slab 0.5 mm away.
+     */
+    scaleCap?: number;
     /** Directions to try, in order. Defaults to {@link CLASSIFY_DIRECTIONS}. */
     directions?: readonly Vector3[];
 }
@@ -524,7 +530,7 @@ export function shellClassifier(
     if (typeof read === 'string') return () => ({ kind: 'refused', reason: 'face-unresolved', message: read });
     const box = emptyBox();
     for (const rf of read) growBox(box, rf.bounds);
-    const tol = opts.tol ?? TOLERANCES.solidClassifyRel * Math.max(boxDiag(box), TINY);
+    const tol = opts.tol ?? TOLERANCES.solidClassifyRel * Math.max(Math.min(boxDiag(box), opts.scaleCap ?? Infinity), TINY);
     const dirs = opts.directions ?? CLASSIFY_DIRECTIONS;
 
     return (point) => {
