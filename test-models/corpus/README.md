@@ -20,6 +20,7 @@ file against its pinned hash.
 | `mfcad` | Blocks with machining features (STEP) | 100 | Cao et al., IDETC-CIE 2020; MIT license |
 | `abc`, `abc-0007` | Single-part STEP models from chunks 0006 and 0007 of the ABC dataset | 200, 100 | Koch et al., CVPR 2019; each model's copyright stays with its creator |
 | `deepcad` | Sketch-and-extrude sequences, rebuilt with the kernel's drawing and editing verbs | 200 | Wu, Xiao and Zheng, ICCV 2021 |
+| `ifc` | buildingSMART's community sample files (IFC2X3, IFC4, IFC4X3): buildings from authoring tools, the IFC specification's own examples, NURBS samples, infrastructure; read with `kernel-ifc` | 103 | buildingSMART International community sample test files, CC-BY 4.0 (the manifest's `credit` names each set) |
 
 Each manifest's `credit` gives the full citation.
 
@@ -36,6 +37,9 @@ the model.
 | `import` | Read the file with `readStep` (or, for `deepcad`, draw each profile with lines, arcs and circles, erase the inner loops' faces, push the profile to the extrude's depth, and combine the bodies with `unite`, `subtract` or `intersect`) | Every solid passes the validator, and the model's area, volume, volume centroid and closed shells agree with OpenCASCADE's to 1e-6 of each measure |
 | `subtract-box#i` | Subtract a box 0.4 of the solid's extent on each axis, a little off its center, from each of the first three solids | The result passes the validator and holds less volume, or the box missed the material |
 | `push#i.j±` | Push two faces of each of the first three bodies (curved and flat in turn) out and in by 5% of the body's box diagonal | The result adds no validator problem, does not rebuild curved faces as flat facets, and a solid's volume moves the way it was pushed |
+| `reference` | `ifc` only: each element's volume (openings cut) against IfcOpenShell's measure of the same element | Every element both readings have agrees to 0.1% (IfcOpenShell's curved faces are chords), and every element IfcOpenShell has a body for is read; fewer elements agreeing than recorded is a regression |
+| `quantities` | `ifc` only: each element's volume against the net volume the file's own quantity sets give | Every element with one agrees to 1%, apart from those where IfcOpenShell's volume agrees with the kernel's: there the file's own figure departs from its geometry, and the step counts them apart |
+| `placement` | `ifc` only: each element's box where it stands against IfcOpenShell's box of the same element | Each side within 1 mm plus 0.1% of the box's diagonal: a wrong axis, a lost parent placement or a unit read wrong misses by far more |
 | `boolean` | `occt-boolean` only: the Boolean OpenCASCADE's test runs, with the object first and the tool second | The result passes the validator, and its measures agree with OpenCASCADE's result of the same Boolean to 1e-6 |
 
 A step comes out `ok`; `near` (the measures miss the reference by more
@@ -64,7 +68,19 @@ needs the `7z` tool, or the Python package `py7zr` (name its Python in
 `CORPUS_ONLY=<id>,<id>` runs those cases, `CORPUS_JOBS` sets how many run
 at once, `CORPUS_SHARD=<i>/<n>` runs one share of each suite, and
 `CORPUS_WRITE=1` writes the run's outcomes into the record. Commit the
-record with the change that moved it.
+record with the change that moved it. `CORPUS_MAX_BYTES=<n>` runs only the
+cases whose model is no larger: every pull request runs the `ifc` files up
+to 3 MB this way (ifc.yml), and the nightly run takes them all.
+
+The `ifc` suite's reference measures are made offline with IfcOpenShell
+(LGPL-3.0, never a dependency) by `scripts/corpus/ifc-reference.py`, and
+only the numbers are committed, in `test-models/corpus/ifc/reference/`.
+Its manifest is written from a clone of the sample repository by
+`scripts/corpus/ifc-manifest.py`: the files are in Git LFS, and the clone's
+pointer files give each one's hash and size. Where IfcOpenShell is the one
+that misreads an element, checked by hand, the element is listed with why in
+`reference-set-aside.json` (volumes) or `placement-set-aside.json` (boxes),
+and the step counts it apart.
 
 ## Metamorphic checks
 

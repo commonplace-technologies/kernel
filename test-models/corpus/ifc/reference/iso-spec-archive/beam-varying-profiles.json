@@ -1,0 +1,12 @@
+{
+ "id": "iso-spec-archive/beam-varying-profiles",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.3,
+ "elements": {
+  "1jfH$sd7T6QP28910X4fYG": {"class": "IfcBeamStandardCase", "area": 1.345467925, "min": [0.39045, 0.0, -0.10955], "max": [0.60955, 1.0, 0.10955], "volume": 0.00421153095},
+  "3jBl1CX_54IhgRT3DV2Tbh": {"class": "IfcBeamStandardCase", "area": 0.773894134, "min": [-0.05, 0.0, -0.1], "max": [0.05, 1.0, 0.1], "volume": 0.002848433625}
+ }
+}

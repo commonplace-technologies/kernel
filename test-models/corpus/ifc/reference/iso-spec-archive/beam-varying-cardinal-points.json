@@ -1,0 +1,14 @@
+{
+ "id": "iso-spec-archive/beam-varying-cardinal-points",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "06uVDzM0j8rugiazVexGkx": {"class": "IfcBeamStandardCase", "area": 0.773894134, "min": [-0.05, 0.0, -0.2], "max": [0.05, 1.0, 0.0], "volume": 0.002848433625},
+  "3Cyaczln1DyfCVyfoF1Fyl": {"class": "IfcBeamStandardCase", "area": 0.773894134, "min": [-0.05, 0.0, 0.0], "max": [0.05, 1.0, 0.2], "volume": 0.002848433625},
+  "3QKYtgM_1EtekuZgGn_XdM": {"class": "IfcBeamStandardCase", "area": 0.773894134, "min": [0.4, 0.0, -0.2], "max": [0.5, 1.0, 0.0], "volume": 0.002848433625},
+  "3_uWum$4vBjQ8_adQlTox1": {"class": "IfcBeamStandardCase", "area": 0.773894134, "min": [0.5, 0.0, 0.0], "max": [0.6, 1.0, 0.2], "volume": 0.002848433625}
+ }
+}

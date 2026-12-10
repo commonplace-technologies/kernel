@@ -1,0 +1,19 @@
+{
+ "$comment": "Elements whose IfcOpenShell box is set aside, each with why: the `placement` step counts them apart and does not compare them. Each entry says what was checked by hand.",
+ "iso-spec-archive/wall-elemented-case": {
+  "3E4igxyD1F5w4vj3LTAREz": "Tracks mapped with IfcCartesianTransformationOperator3DnonUniform (Scale 0.25 to 0.375 along the 96 in extrusion, Scale2 and Scale3 1). Read by the standard, the twelve pieces span 0 to 144 in along the wall's axis, which is 144 in long; the kernel's box is that span. IfcOpenShell's box runs to 180.5 in, past the wall's end.",
+  "0y81T5OQ921PKefugNkz2z": "Studs mapped with IfcCartesianTransformationOperator3DnonUniform, like the tracks. The kernel's box stays within the wall's 120 in height; IfcOpenShell's runs to 149.7 in, above the wall.",
+  "1dhqqYR5v9EPzs7Ts1dOEX": "Panel in the same wall. The kernel's box is the wall's extent (48 to 192 in along it, 0 to 120 in up); IfcOpenShell's starts 29 in before the wall and ends 29 in past it. Its volume is set aside in reference-set-aside.json.",
+  "3dca$PAJT1XA6b06dQW26g": "The panel on the other face, the same as the one above."
+ },
+ "esplanades/1807-ep-ar-v18": {
+  "3pqoXYrnDndXDZAw6b2v8q": "The eight walls whose volumes are set aside in reference-set-aside.json: IfcOpenShell leaves the IfcFacetedBrep's part uncut, so its box is the whole extrusion's. The kernel's box lies inside it, short by up to 0.3 m on the sides the brep cuts away; the heights agree.",
+  "2HGB9kHBWHWd_Pc63rFcHj": "The eight walls whose volumes are set aside in reference-set-aside.json: IfcOpenShell leaves the IfcFacetedBrep's part uncut, so its box is the whole extrusion's. The kernel's box lies inside it, short by up to 0.3 m on the sides the brep cuts away; the heights agree.",
+  "0GY6W0fIAt6OGhoWazZRJH": "The eight walls whose volumes are set aside in reference-set-aside.json: IfcOpenShell leaves the IfcFacetedBrep's part uncut, so its box is the whole extrusion's. The kernel's box lies inside it, short by up to 0.3 m on the sides the brep cuts away; the heights agree.",
+  "01$yaPi3_qPPIvokW5Mea3": "The eight walls whose volumes are set aside in reference-set-aside.json: IfcOpenShell leaves the IfcFacetedBrep's part uncut, so its box is the whole extrusion's. The kernel's box lies inside it, short by up to 0.3 m on the sides the brep cuts away; the heights agree.",
+  "0xrYtYnQsVr4BzOX$eOxFU": "The eight walls whose volumes are set aside in reference-set-aside.json: IfcOpenShell leaves the IfcFacetedBrep's part uncut, so its box is the whole extrusion's. The kernel's box lies inside it, short by up to 0.3 m on the sides the brep cuts away; the heights agree.",
+  "33PjOHhjTvfifVd$V4DPQT": "The eight walls whose volumes are set aside in reference-set-aside.json: IfcOpenShell leaves the IfcFacetedBrep's part uncut, so its box is the whole extrusion's. The kernel's box lies inside it, short by up to 0.3 m on the sides the brep cuts away; the heights agree.",
+  "3Bb6fqQDqutxUGhNl97cS5": "The eight walls whose volumes are set aside in reference-set-aside.json: IfcOpenShell leaves the IfcFacetedBrep's part uncut, so its box is the whole extrusion's. The kernel's box lies inside it, short by up to 0.3 m on the sides the brep cuts away; the heights agree.",
+  "38hZLMsKP2cgGipPxKaJX3": "The eight walls whose volumes are set aside in reference-set-aside.json: IfcOpenShell leaves the IfcFacetedBrep's part uncut, so its box is the whole extrusion's. The kernel's box lies inside it, short by up to 0.3 m on the sides the brep cuts away; the heights agree."
+ }
+}

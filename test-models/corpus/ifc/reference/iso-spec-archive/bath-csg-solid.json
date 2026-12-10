@@ -1,0 +1,11 @@
+{
+ "id": "iso-spec-archive/bath-csg-solid",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "0R_AIYbPX8Uv51WTQ8fVir": {"class": "IfcSanitaryTerminal", "area": 10.799634778, "min": [0.0, 0.0, 0.0], "max": [2.0, 0.8, 0.8], "volume": 0.548039871556}
+ }
+}

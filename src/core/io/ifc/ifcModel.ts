@@ -10,6 +10,7 @@
 import { partArgs, type StepEntity, type StepFile, type StepValue } from '../StepFile';
 import { RESOLUTION_REL, TINY } from '../../math/tolerances/basis';
 import { hypot3 } from '../../math/hypot';
+import { CONVERSION_UNITS, IfcRuleLog } from './ifcRules';
 
 /**
  * Column-major 4×4.
@@ -124,10 +125,16 @@ export class IfcModel {
     readonly file: StepFile;
     readonly scale: number;
     readonly radians: number;
-    constructor(file: StepFile, scale: number, radians: number) {
+    /** Breaks of buildingSMART's rules met while reading (`ifcRules.ts`). */
+    readonly rules: IfcRuleLog;
+    /** Points closer than this, in the IR's units, are one point (the file's precision, or a floor). */
+    readonly eps: number;
+    constructor(file: StepFile, scale: number, radians: number, eps = 0, rules = new IfcRuleLog()) {
         this.file = file;
         this.scale = scale;
         this.radians = radians;
+        this.eps = eps;
+        this.rules = rules;
     }
 
     /** The entity a value refers to; `IfcUnsupported` when it is not a reference to one. */
@@ -240,7 +247,7 @@ const PREFIX: Record<string, number> = Object.fromEntries(Object.entries({
 }).map(([name, power]) => [name, 10 ** power]));
 
 /** What one named unit is worth in SI (meters, radians), or null. */
-function unitValue(file: StepFile, e: StepEntity | undefined, kind: 'LENGTHUNIT' | 'PLANEANGLEUNIT', depth = 0): number | null {
+function unitValue(file: StepFile, e: StepEntity | undefined, kind: 'LENGTHUNIT' | 'PLANEANGLEUNIT', rules?: IfcRuleLog, depth = 0): number | null {
     if (!e || depth > 4) return null;
     if (e.type === 'IFCSIUNIT') {
         // IfcSIUnit(Dimensions, UnitType, Prefix, Name)
@@ -258,8 +265,13 @@ function unitValue(file: StepFile, e: StepEntity | undefined, kind: 'LENGTHUNIT'
         // IfcMeasureWithUnit(ValueComponent, UnitComponent)
         const v = num(m.args[0]);
         const bid = refId(m.args[1]);
-        const per = bid !== null ? unitValue(file, file.get(bid), kind, depth + 1) : null;
-        return v !== null && per !== null ? v * per : null;
+        const per = bid !== null ? unitValue(file, file.get(bid), kind, rules, depth + 1) : null;
+        const si = v !== null && per !== null ? v * per : null;
+        // PJS001: the name is one of the table's, its factor the table's, on the right SI unit.
+        // As the rule checks it: the name in any case, the factor to one part per million.
+        const known = CONVERSION_UNITS[str(e.args[2]).toLowerCase()];
+        if (si !== null && (!known || known.kind !== kind || Math.abs(si - known.si) > 1e-6 * known.si)) rules?.note('PJS001');
+        return si;
     }
     return null;
 }
@@ -269,16 +281,16 @@ function unitValue(file: StepFile, e: StepEntity | undefined, kind: 'LENGTHUNIT'
  * model context states (file units, 0 when it states none).
  * @internal
  */
-export function ifcUnits(file: StepFile): { meters: number; radians: number; precision: number; basis: string } {
+export function ifcUnits(file: StepFile, rules?: IfcRuleLog): { meters: number; radians: number; precision: number; basis: string } {
     let meters: number | null = null, radians: number | null = null;
     let basis = 'the file states no length unit; taken as meters, IFC\'s default';
     for (const ua of file.ofType('IFCUNITASSIGNMENT')) {
         for (const u of listOf(ua.args[0])) {
             const id = refId(u);
             const e = id !== null ? file.get(id) : undefined;
-            const m = unitValue(file, e, 'LENGTHUNIT');
+            const m = unitValue(file, e, 'LENGTHUNIT', rules);
             if (m !== null && meters === null) { meters = m; basis = `the project's length unit (${m} m)`; }
-            const r = unitValue(file, e, 'PLANEANGLEUNIT');
+            const r = unitValue(file, e, 'PLANEANGLEUNIT', rules);
             if (r !== null && radians === null) radians = r;
         }
         if (meters !== null) break;

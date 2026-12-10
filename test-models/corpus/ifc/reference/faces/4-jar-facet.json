@@ -1,0 +1,11 @@
+{
+ "id": "faces/4-jar-facet",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "1tA$FB6IgKmuErQnyukDAc": {"class": "IfcBuildingElementProxy", "area": 258.463672832, "min": [94.222481, -105.777519, 0.0], "max": [105.777519, -94.222481, 5.867583]}
+ }
+}

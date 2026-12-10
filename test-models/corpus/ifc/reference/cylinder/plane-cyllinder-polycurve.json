@@ -1,0 +1,11 @@
+{
+ "id": "cylinder/plane-cyllinder-polycurve",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.2,
+ "elements": {
+  "0xrrmmA8wZn5vY5L8ojY_G": {"class": "IfcBuildingElementProxy", "area": 926.043248423, "min": [114.225325, -139.370124, 56.412051], "max": [143.845998, -115.434207, 79.34931]}
+ }
+}

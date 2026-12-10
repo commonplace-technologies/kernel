@@ -11,6 +11,8 @@ import type { StepEntity, StepValue } from '../StepFile';
 import { apply, applyDir, cross, det3, dot, IfcModel, IfcUnsupported, isFalse, len, listOf, num, unit, type Mat4, type V3 } from './ifcModel';
 import { segEnd, type Loop2, type Profile2 } from './ifcProfile';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
+import { hypot3 } from '../../math/hypot';
+import { triangulateRings } from '../generated-import/ringTriangulation';
 
 /** Most points one item may hold: a guard against a file that names one point a billion times. */
 const MAX_ITEM_POINTS = 2_000_000;
@@ -164,13 +166,27 @@ export class IfcFacets {
                 if (loop.type !== 'IFCPOLYLOOP') throw new IfcUnsupported(loop.type, 'a faceted face needs polygon loops');
                 const refs = listOf(loop.args[0]);
                 this.count(refs.length, f.type);
-                let pts = refs.map((p) => apply(m, this.g.point(p)));
+                // GEM111: no point within the precision of the one before it (the first after the last included).
+                const raw = refs.map((p) => this.g.point(p));
+                const kept = raw.filter((p, i) => {
+                    const q = raw[(i + raw.length - 1) % raw.length];
+                    const near = raw.length > 1 && hypot3(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= this.g.eps;
+                    if (near) this.g.rules.note('GEM111');
+                    return !near;
+                });
+                let pts = kept.map((p) => apply(m, p));
                 if (isFalse(bound.args[1]) !== mirror) pts = pts.reverse();
                 return { outer: bound.type === 'IFCFACEOUTERBOUND', pts };
             });
             if (!loops.length) continue;
             const k = Math.max(0, loops.findIndex((l) => l.outer));
-            out.push({ outer: loops[k].pts, ...(loops.length > 1 ? { holes: loops.filter((_, j) => j !== k).map((l) => l.pts) } : {}) });
+            const face: ImportFace = { outer: loops[k].pts, ...(loops.length > 1 ? { holes: loops.filter((_, j) => j !== k).map((l) => l.pts) } : {}) };
+            // BRP003: a face not flat within the precision is not one plane; its own points, as triangles, are.
+            const normal = bentNormal(face, this.g.eps * scaleOf(m));
+            if (normal) {
+                this.g.rules.note('BRP003');
+                out.push(...asTriangles(face, normal));
+            } else out.push(face);
         }
         return out;
     }
@@ -343,4 +359,204 @@ export function outward(faces: ImportFace[]): ImportFace[] {
         for (let i = 1; i + 1 < p.length; i++) v += dot(p[0], cross(p[i], p[i + 1]));
     }
     return v >= 0 ? faces : faces.map((f) => ({ ...f, outer: [...f.outer].reverse(), ...(f.holes ? { holes: f.holes.map((h) => [...h].reverse()) } : {}) }));
+}
+
+/**
+ * A revolved profile as one exact shell (`IfcRevolvedAreaSolid`): the
+ * profile in the xy plane of the frame `m` maps from, turned right-handed
+ * through `angle` (radians, up to a whole turn) about the line through
+ * `origin` along `axis` (unit, in that plane). Each straight piece sweeps
+ * the kernel's ruled face between the circles its ends sweep (a
+ * cylinder, a cone), or a flat ring where it is square to the axis; a
+ * part turn has flat caps at both ends. The profile must lie on one side
+ * of the axis, clear of it, and its pieces be straight: an arc would
+ * sweep a torus, which is not read yet. `fallback` holds the same faces
+ * as polygons.
+ * @internal
+ */
+export function revolutionShell(profile: Profile2, origin: V3, axis: V3, angle: number, m: Mat4): ImportShell {
+    const what = 'IFCREVOLVEDAREASOLID';
+    const loops = [profile.outer, ...profile.holes];
+    if (loops.some((l) => l.some((s) => s.arc))) throw new IfcUnsupported(what, 'a revolved arc (a torus) is not read yet');
+    if (!(angle > 0) || angle > 2 * Math.PI * (1 + RESOLUTION_REL)) throw new IfcUnsupported(what, 'an angle that is not a part of one turn');
+    const whole = Math.abs(angle - 2 * Math.PI) <= 2 * Math.PI * RESOLUTION_REL;
+    const s = similarityScale(m);
+    if (s === null) throw new IfcUnsupported(what, 'a revolution under an uneven scale is not read yet');
+    if (Math.abs(axis[2]) > UNIT_ZERO) throw new IfcUnsupported(what, "an axis out of the profile's plane");
+    const d = unit([axis[0], axis[1], 0]);
+    // The side of the axis each point lies on: + to its left in the profile's plane (where the turn sweeps toward +z).
+    const side = (p: readonly number[]) => d[0] * (p[1] - origin[1]) - d[1] * (p[0] - origin[0]);
+    const sides = loops.flat().map((seg) => side(seg.p));
+    const reach = Math.max(...sides.map(Math.abs));
+    if (!(reach > 0) || sides.some((x) => Math.abs(x) <= RESOLUTION_REL * reach) || (sides.some((x) => x > 0) && sides.some((x) => x < 0))) {
+        throw new IfcUnsupported(what, 'a profile that reaches the axis is not read yet');
+    }
+    const left = sides[0] > 0;
+    const mirror = det3(m) < 0;
+    // Faces wound as an extrusion toward +z would be, turned over where the turn sweeps toward -z.
+    const flip = !left !== mirror;
+    const along = (p: readonly number[]) => (p[0] - origin[0]) * d[0] + (p[1] - origin[1]) * d[1];
+    const nW = unit(applyDir(m, d));
+    const normal: V3 = mirror ? [-nW[0], -nW[1], -nW[2]] : nW;
+    /** A profile point turned by `phi` about the axis, in the frame `m` maps to. */
+    const turned = (p: readonly number[], phi: number): V3 => {
+        const t = along(p);
+        const c = [origin[0] + t * d[0], origin[1] + t * d[1], 0];
+        const r = [p[0] - c[0], p[1] - c[1], 0];
+        const q = cross(d, r);
+        return apply(m, [c[0] + Math.cos(phi) * r[0] + Math.sin(phi) * q[0], c[1] + Math.cos(phi) * r[1] + Math.sin(phi) * q[1], Math.sin(phi) * q[2]]);
+    };
+    /** The circle a profile point sweeps, turning positively about `normal`, or about its opposite (`against`). */
+    const circleOf = (p: readonly number[], against: boolean): ImportShellArc => {
+        const t = along(p);
+        const c: V3 = [origin[0] + t * d[0], origin[1] + t * d[1], 0];
+        const r: V3 = [p[0] - c[0], p[1] - c[1], 0];
+        const n: V3 = against ? [-normal[0], -normal[1], -normal[2]] : normal;
+        return { center: apply(m, c), normal: n, refAxis: unit(applyDir(m, r)), radius: len(r) * s, startAngle: 0, sweepAngle: angle };
+    };
+    const vertices: Vec3[] = [];
+    const edges: ImportShell['edges'] = [];
+    const faces: ImportShell['faces'] = [];
+    const fallback: ImportFace[] = [];
+    const use = (e: number, forward: boolean) => (forward ? e : -(e + 1));
+    const turn = (loop: number[]): number[] => (flip ? [...loop].reverse().map((u) => -(u + 1)) : loop);
+    const turnPts = (pts: Vec3[]): Vec3[] => (flip ? [...pts].reverse() : pts);
+    const steps = Math.max(2, Math.ceil(angle / (Math.PI / 12)));
+    const startCap: number[][] = [], endCap: number[][] = [];
+    const startPts: Vec3[][] = [], endPts: Vec3[][] = [];
+    for (const loop of loops) {
+        const n = loop.length;
+        const s0 = vertices.length;
+        for (const seg of loop) vertices.push(turned(seg.p, 0));
+        const e0 = whole ? s0 : vertices.length;
+        if (!whole) for (const seg of loop) vertices.push(turned(seg.p, angle));
+        // A piece square to the axis sweeps a flat ring; in a whole turn it then needs no seam.
+        const square = loop.map((seg, i) => Math.abs(along(seg.p) - along(segEnd(loop, i))) <= RESOLUTION_REL * reach);
+        // A whole ring's inner circle is a hole in it, and the kernel's whole-circle holes turn about their face's
+        // outward normal (as the extrusion's do): such a circle turns about `-normal` where the ring faces that way.
+        const outward = (i: number) => Math.abs(side(segEnd(loop, i))) > Math.abs(side(loop[i].p));
+        const against = loop.map(() => false);
+        loop.forEach((_, i) => {
+            if (!whole || !square[i]) return;
+            const faceSign = (outward(i) ? 1 : -1) * (flip ? -1 : 1);
+            if (faceSign < 0) against[outward(i) ? i : (i + 1) % n] = true;
+        });
+        const ce = edges.length;
+        loop.forEach((seg, i) => edges.push({ from: s0 + i, to: e0 + i, arc: circleOf(seg.p, against[i]) }));
+        /** Circle `i` used turning positively about `normal` (forward) or the other way. */
+        const circ = (i: number, forward: boolean) => use(ce + i, forward !== against[i]);
+        const se: number[] = [], ee: number[] = [];
+        loop.forEach((_, i) => {
+            if (whole && square[i]) { se.push(-1); ee.push(-1); return; }
+            se.push(edges.length);
+            edges.push({ from: s0 + i, to: s0 + ((i + 1) % n) });
+            if (whole) { ee.push(se[i]); return; }
+            ee.push(edges.length);
+            edges.push({ from: e0 + i, to: e0 + ((i + 1) % n) });
+        });
+        if (!whole) {
+            startCap.push(loop.map((_, j) => use(se[n - 1 - j], false)));
+            endCap.push(loop.map((_, i) => use(ee[i], true)));
+            startPts.push(loop.map((seg) => turned(seg.p, 0)).reverse());
+            endPts.push(loop.map((seg) => turned(seg.p, angle)));
+        }
+        loop.forEach((seg, i) => {
+            const j = (i + 1) % n, q = segEnd(loop, i);
+            const k = faces.length;
+            if (whole && square[i]) {
+                // A whole flat ring: the circle farther out its outer loop. Turned about the axis the piece runs out from
+                // the axis (its normal +axis) or in toward it; either way the loop below winds about that normal.
+                const out = outward(i);
+                const loopsOf = [[circ(j, true)], [circ(i, false)]];
+                faces.push({ loops: (out ? loopsOf : [loopsOf[1], loopsOf[0]]).map(turn) });
+            } else {
+                faces.push({ loops: [turn([use(se[i], true), circ(j, true), use(ee[i], false), circ(i, false)])], ...(square[i] ? {} : { ruled: true }) });
+            }
+            for (let t = 0; t < steps; t++) {
+                const a0 = (angle * t) / steps, a1 = (angle * (t + 1)) / steps;
+                fallback.push({ outer: turnPts([turned(seg.p, a0), turned(q, a0), turned(q, a1), turned(seg.p, a1)]), shellFace: k });
+            }
+        });
+    }
+    if (!whole) {
+        const k = faces.length;
+        faces.push({ loops: startCap.map(turn) });
+        fallback.push({ outer: turnPts(startPts[0]), ...(startPts.length > 1 ? { holes: startPts.slice(1).map(turnPts) } : {}), shellFace: k });
+        faces.push({ loops: endCap.map(turn) });
+        fallback.push({ outer: turnPts(endPts[0]), ...(endPts.length > 1 ? { holes: endPts.slice(1).map(turnPts) } : {}), shellFace: k + 1 });
+    }
+    return { vertices, edges, faces, fallback };
+}
+
+/** The largest factor by which `m` stretches a length. */
+function scaleOf(m: Mat4): number {
+    return Math.max(hypot3(m[0], m[1], m[2]), hypot3(m[4], m[5], m[6]), hypot3(m[8], m[9], m[10]));
+}
+
+/**
+ * A face's normal by Newell's method on its outer loop when some point of
+ * its loops lies more than `eps` from the plane through the outer loop's
+ * points (BRP003), or null when it is flat.
+ */
+function bentNormal(face: ImportFace, eps: number): V3 | null {
+    const outer = face.outer;
+    if (outer.length < 4 && !face.holes?.length) return null;
+    let nx = 0, ny = 0, nz = 0, cx = 0, cy = 0, cz = 0;
+    for (let i = 0; i < outer.length; i++) {
+        const p = outer[i], q = outer[(i + 1) % outer.length];
+        nx += (p[1] - q[1]) * (p[2] + q[2]); ny += (p[2] - q[2]) * (p[0] + q[0]); nz += (p[0] - q[0]) * (p[1] + q[1]);
+        cx += p[0]; cy += p[1]; cz += p[2];
+    }
+    const l = hypot3(nx, ny, nz);
+    if (!(l > 0)) return null;
+    const k = outer.length;
+    cx /= k; cy /= k; cz /= k;
+    const flat = [outer, ...(face.holes ?? [])].every((pts) => pts.every((p) => Math.abs(((p[0] - cx) * nx + (p[1] - cy) * ny + (p[2] - cz) * nz) / l) <= eps));
+    return flat ? null : [nx / l, ny / l, nz / l];
+}
+
+/** A face as triangles over its own points (earcut, every point kept), each wound as the face, seen along `n`. */
+function asTriangles(face: ImportFace, n: V3): ImportFace[] {
+    const a: V3 = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const u = unit(cross(a, n)), v = cross(n, u);
+    const pts = [face.outer, ...(face.holes ?? [])];
+    const all = pts.flat();
+    const flat = all.flatMap((p) => [dot(p, u), dot(p, v)]);
+    const holeIdx: number[] = [];
+    let at = face.outer.length;
+    for (const h of face.holes ?? []) { holeIdx.push(at); at += h.length; }
+    const tris = triangulateRings(flat, holeIdx);
+    const out: ImportFace[] = [];
+    for (let i = 0; i + 2 < tris.length; i += 3) {
+        const [p, q, r] = [all[tris[i]], all[tris[i + 1]], all[tris[i + 2]]];
+        // Earcut winds as it pleases: turn each triangle to face along n.
+        const t = dot(cross([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [r[0] - p[0], r[1] - p[1], r[2] - p[2]]), n);
+        out.push({ outer: t >= 0 ? [p, q, r] : [p, r, q] });
+    }
+    return out;
+}
+
+/**
+ * How a shell's faces use its edges and hang together: whether each edge
+ * is used twice, once each way (GEM001), and how many pieces of faces
+ * joined by shared edges it has (BRP002).
+ * @internal
+ */
+export function shellUse(shell: ImportShell): { twiceEachWay: boolean; pieces: number } {
+    const fwd = new Int32Array(shell.edges.length), back = new Int32Array(shell.edges.length);
+    const faceOf: number[][] = shell.edges.map(() => []);
+    shell.faces.forEach((f, fi) => f.loops.forEach((l) => l.forEach((r) => {
+        const e = r >= 0 ? r : -r - 1;
+        if (r >= 0) fwd[e]++; else back[e]++;
+        faceOf[e].push(fi);
+    })));
+    let twiceEachWay = true;
+    for (let e = 0; e < fwd.length; e++) if (fwd[e] !== 1 || back[e] !== 1) { twiceEachWay = false; break; }
+    // Pieces: faces joined through the edges they share (union–find).
+    const up = shell.faces.map((_, i) => i);
+    const root = (i: number): number => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
+    for (const fs of faceOf) for (let k = 1; k < fs.length; k++) up[root(fs[k])] = root(fs[0]);
+    let pieces = 0;
+    up.forEach((_, i) => { if (root(i) === i) pieces++; });
+    return { twiceEachWay, pieces };
 }

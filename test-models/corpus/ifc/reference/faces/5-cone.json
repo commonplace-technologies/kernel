@@ -1,0 +1,11 @@
+{
+ "id": "faces/5-cone",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 68.2,
+ "elements": {
+  "2I0Vc5PdWui6aZ1Sc_tP24": {"class": "IfcBuildingElementProxy", "area": 155.544769919, "min": [74.779965, -80.386618, 0.0], "max": [88.747306, -67.605947, 13.4784]}
+ }
+}

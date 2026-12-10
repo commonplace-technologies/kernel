@@ -1,0 +1,16 @@
+{
+ "id": "iso-spec-archive/construction-scheduling-task",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "0edwXkNgP03AySQjQQlat2": {"class": "IfcWallStandardCase", "area": 32.529268832, "min": [21.8694, 6.0198, 1.3716], "max": [22.0218, 11.049, 4.4196], "volume": 2.26534772736},
+  "20WrgxqpbDtferON_k1P2X": {"class": "IfcSlabStandardCase", "area": 75.06565632, "min": [14.6304, 6.096, 1.2192], "max": [21.9456, 10.9728, 1.3716], "volume": 5.436834545664},
+  "26tmERtwL8G8UQn5BoglEh": {"class": "IfcWallStandardCase", "area": 32.529268832, "min": [14.5542, 6.0198, 1.3716], "max": [14.7066, 11.049, 4.4196], "volume": 2.26534772736},
+  "27D5wuD5z86hr07xvbZLKW": {"class": "IfcWallStandardCase", "area": 48.136979552, "min": [14.5542, 6.0198, 1.3716], "max": [22.0218, 6.1722, 4.4196], "volume": 3.39802159104},
+  "2qqyx9mIf27vQuEGt7ts8$": {"class": "IfcWallStandardCase", "area": 48.136979552, "min": [14.5542, 10.8966, 1.3716], "max": [22.0218, 11.049, 4.4196], "volume": 3.39802159104},
+  "2uTUkDuu1Caw4X2OaltWYD": {"class": "IfcSite", "area": 1664.8224768, "min": [0.0, 0.0, 0.0], "max": [39.0144, 19.5072, 1.2192], "volume": 927.886429126656}
+ }
+}

@@ -6,6 +6,7 @@
 //   node scripts/corpus/run.mjs <suite> [<suite> …]   those suites (default: every suite)
 //   CORPUS_ONLY=<id>[,<id>…]                          those cases
 //   CORPUS_WRITE=1                                    write this run's outcomes as the record
+//   CORPUS_MAX_BYTES=<n>                              only the cases whose model is no larger (the entries that give `bytes`)
 //
 // CORPUS_CACHE is the folder the models were fetched or made into, one
 // folder a suite (default ~/.cache/kernel-corpus; scripts/corpus/fetch.mjs
@@ -43,7 +44,8 @@ async function runSuite(suite) {
     const manifestPath = join(SUITES, suite, 'manifest.json');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     const cache = join(cacheRoot, suite);
-    let entries = manifest.entries.filter((e) => !only || only.has(e.id));
+    const maxBytes = Number(env.CORPUS_MAX_BYTES) || Infinity;
+    let entries = manifest.entries.filter((e) => (!only || only.has(e.id)) && !(e.bytes > maxBytes));
     if (env.CORPUS_SHARD) {
         const [i, n] = env.CORPUS_SHARD.split('/').map(Number);
         entries = entries.filter((_, k) => k % n === i - 1);
@@ -122,6 +124,8 @@ function compare(run, record) {
             else if (w.status === 'ok' && w.engine === 'exact' && o.engine === 'bsp') regressed.push([at, 'was exact, now from the fallback engine']);
             else if (w.status === 'ok' && (o.faceted ?? 0) > (w.faceted ?? 0)) regressed.push([at, `faceted faces ${w.faceted ?? 0} → ${o.faceted}`]);
             else if ((o.lost ?? 0) > (w.lost ?? 0)) regressed.push([at, `faces left out by the reader ${w.lost ?? 0} → ${o.lost}`]);
+            else if (w.agree !== undefined && (o.agree ?? 0) < w.agree) regressed.push([at, `elements agreeing with the reference ${w.agree} → ${o.agree ?? 0}: ${describe(o)}`]);
+            else if (w.agree !== undefined && (o.agree ?? 0) > w.agree && o.status === w.status) improved.push([at, `elements agreeing with the reference ${w.agree} → ${o.agree}`]);
             else if (better(o, w)) improved.push([at, `was ${w.status}, now ${describe(o)}`]);
             else if (o.status !== 'ok') held.push([at, describe(o)]);
         }

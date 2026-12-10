@@ -1,0 +1,11 @@
+{
+ "id": "iso-spec-archive/column-straight-rectangle-tessellation",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "2WUGYBphrFv8aLIFJCmiIk": {"class": "IfcColumn", "area": 2.55999488, "min": [10.8712, 7.2136, 1.2192], "max": [11.0744, 7.4168, 4.2672], "volume": 0.12585265152}
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "id": "iso-spec-archive/basin-faceted-brep",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "3tkl48paX9yw0lahGPGmeU": {"class": "IfcSanitaryTerminal", "area": 0.4928282, "min": [-0.304891, -0.153122, -0.094], "max": [0.303485, 0.268707, 0.0]}
+ }
+}
