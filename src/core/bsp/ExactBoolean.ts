@@ -757,7 +757,11 @@ export function exactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, op
     return exactBooleanWhole(a, b, op, opts);
 }
 
-function exactBooleanWhole(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, opts: PrepareExactOptions): ExactBooleanResult {
+/**
+ * {@link exactBoolean} as one cluster, whatever the operands' clusters.
+ * @internal
+ */
+export function exactBooleanWhole(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, opts: PrepareExactOptions = {}): ExactBooleanResult {
     const p = prepareExactBoolean(a, b, opts);
     if ('kind' in p && p.kind === 'refused') return p;
     return sewExactBoolean(p as PreparedExactBoolean, op);
