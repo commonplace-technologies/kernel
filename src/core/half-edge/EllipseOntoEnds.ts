@@ -32,7 +32,7 @@ import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';
  * move the curve by more than that hair.
  * @internal
  */
-export function ellipseOntoVertices(curve: EllipseCurve, a: Vector3, b: Vector3): EllipseCurve {
+export function ellipseFitOntoVertices(curve: EllipseCurve, a: Vector3, b: Vector3): EllipseCurve {
     const e0 = pointOnEllipse(curve, 0);
     const e1 = pointOnEllipse(curve, 1);
     const forward = e0.distanceToSquared(a) + e1.distanceToSquared(b) <= e0.distanceToSquared(b) + e1.distanceToSquared(a);
