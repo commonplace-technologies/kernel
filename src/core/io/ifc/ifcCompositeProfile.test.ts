@@ -4,6 +4,9 @@ import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { readIfcBodies } from './ifcBodies';
 
+/** A line break between entities in the files written below. */
+const NL = '\n';
+
 /**
  * Composite profiles (`IfcCompositeProfileDef`): several profiles that
  * are one area, extruded or revolved together. The volume must be the
@@ -38,11 +41,11 @@ END-ISO-10303-21;
 
 /** A rectangle profile `w` by `h` centered at (x, y), as entity `#id` (its placement at `#id+1`, `#id+2`). */
 const rect = (id: number, x: number, y: number, w: number, h: number) =>
-    `#${id}=IFCRECTANGLEPROFILEDEF(.AREA.,$,#${id + 1},${w.toFixed(3)},${h.toFixed(3)});\n#${id + 1}=IFCAXIS2PLACEMENT2D(#${id + 2},$);\n#${id + 2}=IFCCARTESIANPOINT((${x.toFixed(3)},${y.toFixed(3)}));`;
+    `#${id}=IFCRECTANGLEPROFILEDEF(.AREA.,$,#${id + 1},${w.toFixed(3)},${h.toFixed(3)});${NL}#${id + 1}=IFCAXIS2PLACEMENT2D(#${id + 2},$);${NL}#${id + 2}=IFCCARTESIANPOINT((${x.toFixed(3)},${y.toFixed(3)}));`;
 
 /** A hollow rectangle `w` by `h`, walls `t` thick, centered at (x, y). */
 const hollow = (id: number, x: number, y: number, w: number, h: number, t: number) =>
-    `#${id}=IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,$,#${id + 1},${w.toFixed(3)},${h.toFixed(3)},${t.toFixed(3)},$,$);\n#${id + 1}=IFCAXIS2PLACEMENT2D(#${id + 2},$);\n#${id + 2}=IFCCARTESIANPOINT((${x.toFixed(3)},${y.toFixed(3)}));`;
+    `#${id}=IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,$,#${id + 1},${w.toFixed(3)},${h.toFixed(3)},${t.toFixed(3)},$,$);${NL}#${id + 1}=IFCAXIS2PLACEMENT2D(#${id + 2},$);${NL}#${id + 2}=IFCCARTESIANPOINT((${x.toFixed(3)},${y.toFixed(3)}));`;
 
 const composite = (ids: number[]) => `#90=IFCCOMPOSITEPROFILEDEF(.AREA.,'pair',(${ids.map((i) => `#${i}`).join(',')}),$);`;
 
@@ -72,12 +75,12 @@ describe('readIfcBodies: composite profiles', () => {
     });
 
     it('a piece inside the hollow of another, and composites nested', async () => {
-        const v = await volume(file(`${hollow(60, 0, 0, 4, 4, 0.5)}\n${rect(70, 0, 0, 1, 1)}\n#80=IFCCOMPOSITEPROFILEDEF(.AREA.,$,(#70),$);\n${composite([60, 80])}`));
+        const v = await volume(file(`${hollow(60, 0, 0, 4, 4, 0.5)}\n${rect(70, 0, 0, 1, 1)}${NL}#80=IFCCOMPOSITEPROFILEDEF(.AREA.,$,(#70),$);\n${composite([60, 80])}`));
         expect(Math.abs(v / ((16 - 9 + 1) * 2) - 1)).toBeLessThan(1e-9);
     });
 
     it('revolved: each piece turned about the axis', async () => {
-        const v = await volume(file(`${rect(60, 2.5, 0, 1, 1)}\n${rect(70, 4.5, 0, 1, 1)}\n${composite([60, 70])}\n#91=IFCAXIS1PLACEMENT(#12,#92);\n#92=IFCDIRECTION((0.,1.,0.));`,
+        const v = await volume(file(`${rect(60, 2.5, 0, 1, 1)}\n${rect(70, 4.5, 0, 1, 1)}\n${composite([60, 70])}${NL}#91=IFCAXIS1PLACEMENT(#12,#92);${NL}#92=IFCDIRECTION((0.,1.,0.));`,
             `IFCREVOLVEDAREASOLID(#90,#11,#91,${(2 * Math.PI).toFixed(15)})`));
         // The theorem of Pappus: each square's area times the circle its center runs round.
         expect(Math.abs(v / (2 * Math.PI * (2.5 + 4.5)) - 1)).toBeLessThan(1e-9);

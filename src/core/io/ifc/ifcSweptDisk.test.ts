@@ -4,6 +4,9 @@ import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { readIfcBodies } from './ifcBodies';
 
+/** A line break between entities in the files written below. */
+const NL = '\n';
+
 /**
  * Swept disks (`IfcSweptDiskSolid`, `IfcSweptDiskSolidPolygonal`): bars
  * and pipes along straight pieces and circular bends. The volume must be
@@ -25,7 +28,7 @@ DATA;
 #20=IFCUNITASSIGNMENT((#21));
 #21=${opts.unit ?? 'IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)'};
 #30=IFCLOCALPLACEMENT($,${opts.placement ? '#31' : '#11'});
-${opts.placement ? `#31=${opts.placement};\n#32=IFCCARTESIANPOINT((10.,-4.,2.));\n#33=IFCDIRECTION((0.,0.6,0.8));\n#34=IFCDIRECTION((1.,0.,0.));` : ''}
+${opts.placement ? `#31=${opts.placement};${NL}#32=IFCCARTESIANPOINT((10.,-4.,2.));${NL}#33=IFCDIRECTION((0.,0.6,0.8));${NL}#34=IFCDIRECTION((1.,0.,0.));` : ''}
 #50=IFCREINFORCINGBAR('1hOSvn6df7F8_7GcBWlRGQ',$,'Bar',$,$,#30,#51,$,$,$,$,$,$,$);
 #51=IFCPRODUCTDEFINITIONSHAPE($,$,(#52));
 #52=IFCSHAPEREPRESENTATION(#10,'Body','AdvancedSweptSolid',(#99));
@@ -56,7 +59,7 @@ const bentLength = 2 + Math.PI / 2 + 2;
 
 describe('readIfcBodies: swept disks, exact', () => {
     it('a straight bar along a polyline', async () => {
-        const items = '#80=IFCCARTESIANPOINT((0.,0.,0.));\n#81=IFCCARTESIANPOINT((0.,0.,4.));\n#82=IFCPOLYLINE((#80,#81));';
+        const items = '#80=IFCCARTESIANPOINT((0.,0.,0.));' + NL + '#81=IFCCARTESIANPOINT((0.,0.,4.));' + NL + '#82=IFCPOLYLINE((#80,#81));';
         const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLID(#82,0.1,$,$,$)'));
         expect(volume / (Math.PI * 0.01 * 4) - 1).toBeLessThan(1e-9);
     });
@@ -94,7 +97,7 @@ describe('readIfcBodies: swept disks, exact', () => {
     });
 
     it('a polygonal swept disk: its corners rounded by the fillet radius', async () => {
-        const items = '#80=IFCCARTESIANPOINT((0.,0.,0.));\n#81=IFCCARTESIANPOINT((0.,0.,3.));\n#82=IFCCARTESIANPOINT((3.,0.,3.));\n#83=IFCCARTESIANPOINT((3.,3.,3.));\n#84=IFCPOLYLINE((#80,#81,#82,#83));';
+        const items = '#80=IFCCARTESIANPOINT((0.,0.,0.));' + NL + '#81=IFCCARTESIANPOINT((0.,0.,3.));' + NL + '#82=IFCCARTESIANPOINT((3.,0.,3.));' + NL + '#83=IFCCARTESIANPOINT((3.,3.,3.));' + NL + '#84=IFCPOLYLINE((#80,#81,#82,#83));';
         const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLIDPOLYGONAL(#84,0.1,$,$,$,0.5)'));
         // Each right-angle corner trades 2·0.5 of straight for a quarter circle of radius 0.5.
         const length = 9 - 2 * 2 * 0.5 + 2 * (Math.PI / 2) * 0.5;
