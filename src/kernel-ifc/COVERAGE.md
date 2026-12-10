@@ -9,8 +9,8 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 |---|---|
 | Read exactly | 23 |
 | Read as the faces the file gives | 7 |
-| Read inside the items above | 77 |
-| Not read yet | 23 |
+| Read inside the items above | 78 |
+| Not read yet | 22 |
 | Not body geometry | 47 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
@@ -133,6 +133,7 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcFaceSurface` | 2x3, 4, 4.3 |  |  | In an advanced B-rep. |
 | `IfcLShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets and sloped legs. The standard does not fix where a sloped leg's thickness is measured; it is read as IfcOpenShell reads it, on the profile's axes. |
 | `IfcMirroredProfileDef` | 4, 4.3 |  |  |  |
+| `IfcOffsetCurve2D` | 2x3, 4, 4.3 |  |  | A basis of lines and circle arcs offset exactly: each line moved, each arc made concentric, to the left where the distance is positive. A basis with a corner is refused (the standard asks for a tangent at every point), as is one that bends tighter than the offset, and a basis curved other than as a circle. |
 | `IfcRationalBezierCurve` | 2x3 |  |  | In a profile, as IfcBSplineCurveWithKnots. |
 | `IfcReparametrisedCompositeCurveSegment` | 4, 4.3 |  |  | As IfcCompositeCurveSegment: its parameter length changes no point of the curve. |
 | `IfcSeamCurve` | 4, 4.3 |  |  | As IfcSurfaceCurve. |
@@ -158,7 +159,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcCraneRailFShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCurveBoundedSurface` | 4, 4.3 |  |  |  |
 | `IfcLoop` | 2x3, 4, 4.3 |  |  |  |
-| `IfcOffsetCurve2D` | 2x3, 4, 4.3 |  |  |  |
 | `IfcOffsetCurve3D` | 2x3, 4, 4.3 |  |  |  |
 | `IfcOuterBoundaryCurve` | 4, 4.3 |  |  |  |
 | `IfcPath` | 2x3, 4, 4.3 |  |  |  |

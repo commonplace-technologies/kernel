@@ -156,3 +156,28 @@ describe('IFC profiles curved other than as circles', () => {
         });
     }
 });
+
+/**
+ * `IfcOffsetCurve2D`: a positive distance moves the curve to its left
+ * (inward on an counterclockwise circle); a convex counterclockwise outline
+ * moved outward by d gains its perimeter times d and a circle of radius d.
+ */
+describe('IFC offset curves as profile outlines', () => {
+    const profile = '#70=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#80)'.slice(4);
+    const circle = (d: number) => `#80=IFCOFFSETCURVE2D(#81,${d.toFixed(1)},.F.);\n #81=IFCCIRCLE(#62,1000.);`;
+    it('moves a circle inward by a positive distance and outward by a negative one', async () => {
+        near(await volumeOf(profile, circle(100)), Math.PI * 0.9 * 0.9);
+        near(await volumeOf(profile, circle(-100)), Math.PI * 1.1 * 1.1);
+    });
+    it('moves a stadium of lines and tangent arcs outward exactly', async () => {
+        const stadium = "#80=IFCOFFSETCURVE2D(#81,-100.,.F.);\n #81=IFCINDEXEDPOLYCURVE(#82,(IFCLINEINDEX((1,2)),IFCARCINDEX((2,3,4)),IFCLINEINDEX((4,5)),IFCARCINDEX((5,6,1))),.F.);\n #82=IFCCARTESIANPOINTLIST2D(((0.,-500.),(2000.,-500.),(2500.,0.),(2000.,500.),(0.,500.),(-500.,0.)));";
+        const area = 2000 * 1000 + Math.PI * 500 * 500, perimeter = 4000 + Math.PI * 1000;
+        near(await volumeOf(profile, stadium), (area + perimeter * 100 + Math.PI * 100 * 100) / 1e6);
+    });
+    it('refuses an offset of a curve with a corner', async () => {
+        const square = "#80=IFCOFFSETCURVE2D(#81,100.,.F.);\n #81=IFCPOLYLINE((#82,#83,#84,#85,#82));\n #82=IFCCARTESIANPOINT((0.,0.));\n #83=IFCCARTESIANPOINT((1000.,0.));\n #84=IFCCARTESIANPOINT((1000.,1000.));\n #85=IFCCARTESIANPOINT((0.,1000.));";
+        const read = await readIfcBodies(extruded(profile, square));
+        if (!read.ok) throw new Error(read.message);
+        expect(Object.keys(read.stats.refused).join()).toMatch(/IFCOFFSETCURVE2D|IfcOffsetCurve2D/);
+    });
+});

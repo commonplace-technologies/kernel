@@ -123,7 +123,7 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcRationalBSplineCurveWithKnots: ['within', 'As IfcBSplineCurveWithKnots.'],
     IfcBezierCurve: ['within', 'In a profile, as IfcBSplineCurveWithKnots.'],
     IfcRationalBezierCurve: ['within', 'In a profile, as IfcBSplineCurveWithKnots.'],
-    IfcOffsetCurve2D: ['refused'],
+    IfcOffsetCurve2D: ['within', 'A basis of lines and circle arcs offset exactly: each line moved, each arc made concentric, to the left where the distance is positive. A basis with a corner is refused (the standard asks for a tangent at every point), as is one that bends tighter than the offset, and a basis curved other than as a circle.'],
     IfcOffsetCurve3D: ['refused'],
     IfcReparametrisedCompositeCurveSegment: ['within', 'As IfcCompositeCurveSegment: its parameter length changes no point of the curve.'],
 
