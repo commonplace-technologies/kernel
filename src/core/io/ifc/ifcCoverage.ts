@@ -37,12 +37,12 @@ export type IfcCoverageEntry = readonly [IfcCoverageStatus, string?];
 export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     // Solids and other body items.
     IfcExtrudedAreaSolid: ['exact', 'Any profile below; slanted extrusions too. Arcs under an uneven scale are refused.'],
-    IfcRevolvedAreaSolid: ['exact', 'Profiles of straight pieces clear of the axis; a revolved arc (a torus) is refused.'],
+    IfcRevolvedAreaSolid: ['exact', 'Straight pieces clear of the axis as cylinders, cones and flat rings; a profile with an arc (a torus), or one reaching its axis, turned by the kernel\'s revolve, its holes cut by the exact Boolean.'],
     IfcBooleanResult: ['exact', 'Difference only; the cut is made by the kernel\'s Boolean after the build.'],
     IfcBooleanClippingResult: ['exact', 'As IfcBooleanResult.'],
     IfcHalfSpaceSolid: ['exact', 'As the second operand of a difference.'],
     IfcPolygonalBoundedHalfSpace: ['exact', 'As the second operand of a difference, bounded by a polyline.'],
-    IfcSweptDiskSolid: ['exact', 'A circle or a ring swept along lines and arcs by the kernel\'s path sweep; bends are exact tori. A directrix that closes on itself, a bend tighter than the disk, or StartParam and EndParam short of the whole curve are refused.'],
+    IfcSweptDiskSolid: ['exact', 'A circle or a ring swept along lines and arcs by the kernel\'s path sweep; bends are exact tori. A sharp corner is mitred (the two bars cut back to the plane that halves it and joined); a closed directrix is swept as two halves joined, a whole circle turned into a torus. A bend tighter than the disk, or StartParam and EndParam short of the whole curve, are refused.'],
     IfcSweptDiskSolidPolygonal: ['exact', 'Its corners rounded by the fillet radius, then as IfcSweptDiskSolid.'],
     IfcExtrudedAreaSolidTapered: ['exact', 'Its end profile the start one scaled about a point: flat sides, and an arc\'s side the ruled face between two parallel arcs.'],
     IfcMappedItem: ['exact', 'Mapped at its transformation, uneven scales included.'],
@@ -67,7 +67,7 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcSectionedSolidHorizontal: ['refused'],
     IfcSectionedSpine: ['refused'],
     IfcSectionedSurface: ['refused'],
-    IfcAdvancedBrep: ['exact', 'By the STEP reader\'s B-rep code: faces on planes, cylinders, spheres, tori and B-spline surfaces. Refused mirrored, under an uneven scale, or where an edge\'s master representation is its pcurve.'],
+    IfcAdvancedBrep: ['exact', 'By the STEP reader\'s B-rep code: faces on planes, cylinders, spheres, tori and B-spline surfaces. An edge whose pcurve is its master is read by its 3D curve, checked on its faces. Refused mirrored or under an uneven scale.'],
     IfcAdvancedBrepWithVoids: ['exact', 'As IfcAdvancedBrep, its voids inner shells.'],
 
     // Profiles.
@@ -163,7 +163,7 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcCurveBoundedSurface: ['refused'],
     IfcRectangularTrimmedSurface: ['refused'],
     IfcBoundedSurface: ['refused'],
-    IfcSurfaceCurve: ['within', 'Its 3D curve, in an advanced B-rep; refused where its pcurve is its master representation.'],
+    IfcSurfaceCurve: ['within', 'Its 3D curve, in an advanced B-rep, whichever representation is its master.'],
     IfcIntersectionCurve: ['within', 'As IfcSurfaceCurve.'],
     IfcSeamCurve: ['within', 'As IfcSurfaceCurve.'],
     IfcPcurve: ['within', 'An edge\'s curve on a face\'s surface, in an advanced B-rep.'],

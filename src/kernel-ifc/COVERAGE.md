@@ -23,7 +23,7 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 |---|---|---:|:---:|---|
 | `IfcExtrudedAreaSolid` | 2x3, 4, 4.3 | 35 |  | Any profile below; slanted extrusions too. Arcs under an uneven scale are refused. |
 | `IfcMappedItem` | 2x3, 4, 4.3 | 28 | ● | Mapped at its transformation, uneven scales included. |
-| `IfcAdvancedBrep` | 4, 4.3 | 8 |  | By the STEP reader's B-rep code: faces on planes, cylinders, spheres, tori and B-spline surfaces. Refused mirrored, under an uneven scale, or where an edge's master representation is its pcurve. |
+| `IfcAdvancedBrep` | 4, 4.3 | 8 |  | By the STEP reader's B-rep code: faces on planes, cylinders, spheres, tori and B-spline surfaces. An edge whose pcurve is its master is read by its 3D curve, checked on its faces. Refused mirrored or under an uneven scale. |
 | `IfcBooleanClippingResult` | 2x3, 4, 4.3 | 3 |  | As IfcBooleanResult. |
 | `IfcBooleanResult` | 2x3, 4, 4.3 | 3 |  | Difference only; the cut is made by the kernel's Boolean after the build. |
 | `IfcCsgSolid` | 2x3, 4, 4.3 | 3 |  | Its tree: one primitive, or a Boolean difference of them. |
@@ -31,8 +31,8 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 | `IfcBlock` | 2x3, 4, 4.3 | 2 |  | Flat faces, from the corner at its position. |
 | `IfcExtrudedAreaSolidTapered` | 4, 4.3 | 2 |  | Its end profile the start one scaled about a point: flat sides, and an arc's side the ruled face between two parallel arcs. |
 | `IfcHalfSpaceSolid` | 2x3, 4, 4.3 | 2 |  | As the second operand of a difference. |
-| `IfcRevolvedAreaSolid` | 2x3, 4, 4.3 | 2 |  | Profiles of straight pieces clear of the axis; a revolved arc (a torus) is refused. |
-| `IfcSweptDiskSolid` | 2x3, 4, 4.3 | 2 | ● | A circle or a ring swept along lines and arcs by the kernel's path sweep; bends are exact tori. A directrix that closes on itself, a bend tighter than the disk, or StartParam and EndParam short of the whole curve are refused. |
+| `IfcRevolvedAreaSolid` | 2x3, 4, 4.3 | 2 |  | Straight pieces clear of the axis as cylinders, cones and flat rings; a profile with an arc (a torus), or one reaching its axis, turned by the kernel's revolve, its holes cut by the exact Boolean. |
+| `IfcSweptDiskSolid` | 2x3, 4, 4.3 | 2 | ● | A circle or a ring swept along lines and arcs by the kernel's path sweep; bends are exact tori. A sharp corner is mitred (the two bars cut back to the plane that halves it and joined); a closed directrix is swept as two halves joined, a whole circle turned into a torus. A bend tighter than the disk, or StartParam and EndParam short of the whole curve, are refused. |
 | `IfcRightCircularCone` | 2x3, 4, 4.3 | 1 |  | Its meridian turned by the kernel's revolve: an exact cone. Refused under an uneven scale. |
 | `IfcRightCircularCylinder` | 2x3, 4, 4.3 | 1 |  | A circle extruded: an exact cylinder. |
 | `IfcAdvancedBrepWithVoids` | 4, 4.3 |  |  | As IfcAdvancedBrep, its voids inner shells. |
@@ -91,7 +91,7 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcIShapeProfileDef` | 2x3, 4, 4.3 | 8 |  | With its fillets; sloped flanges are refused, as the standard does not fix where their thickness is measured. |
 | `IfcRationalBSplineCurveWithKnots` | 4, 4.3 | 8 |  | In an advanced B-rep; refused in a profile. |
 | `IfcRationalBSplineSurfaceWithKnots` | 4, 4.3 | 8 |  | In an advanced B-rep. |
-| `IfcSurfaceCurve` | 4, 4.3 | 8 |  | Its 3D curve, in an advanced B-rep; refused where its pcurve is its master representation. |
+| `IfcSurfaceCurve` | 4, 4.3 | 8 |  | Its 3D curve, in an advanced B-rep, whichever representation is its master. |
 | `IfcArbitraryProfileDefWithVoids` | 2x3, 4, 4.3 | 7 | ● |  |
 | `IfcBSplineSurfaceWithKnots` | 4, 4.3 | 7 |  | In an advanced B-rep. |
 | `IfcCompositeCurveSegment` | 2x3, 4, 4.3 | 7 |  |  |

@@ -104,6 +104,47 @@ describe('readIfcBodies: swept disks, exact', () => {
         expect(Math.abs(volume / (Math.PI * 0.01 * length) - 1)).toBeLessThan(1e-9);
     });
 
+    // A closed stirrup: a 3 × 3 square whose four corners are rounded by 0.5, ending where it starts.
+    const stirrup = '#80=IFCCARTESIANPOINT((0.,0.,0.));' + NL + '#81=IFCCARTESIANPOINT((3.,0.,0.));' + NL + '#82=IFCCARTESIANPOINT((3.,3.,0.));' + NL
+        + '#83=IFCCARTESIANPOINT((0.,3.,0.));' + NL + '#84=IFCPOLYLINE((#80,#81,#82,#83,#80));';
+    const stirrupLength = 12 - 4 * 2 * 0.5 + 4 * (Math.PI / 2) * 0.5;
+
+    it('a closed stirrup: a ring, swept as two halves joined', async () => {
+        const { volume, mesh } = await solid(file(stirrup, 'IFCSWEPTDISKSOLIDPOLYGONAL(#84,0.1,$,$,$,0.5)'));
+        expect(Math.abs(volume / (Math.PI * 0.01 * stirrupLength) - 1)).toBeLessThan(1e-9);
+        // A ring has no ends: no flat face is left where the halves met.
+        expect([...mesh.faces.values()].filter((f) => f.surface.kind === 'planar')).toHaveLength(0);
+    });
+
+    it('a closed hollow ring: each ring joined, then the hollow cut', async () => {
+        const { volume } = await solid(file(stirrup, 'IFCSWEPTDISKSOLIDPOLYGONAL(#84,0.1,0.06,$,$,0.5)'));
+        expect(Math.abs(volume / (Math.PI * (0.01 - 0.0036) * stirrupLength) - 1)).toBeLessThan(1e-9);
+    }, 60_000);
+
+    it('a whole circle for a directrix: a torus', async () => {
+        const items = '#80=IFCAXIS2PLACEMENT3D(#12,$,$);' + NL + '#81=IFCCIRCLE(#80,2.);';
+        const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLID(#81,0.25,$,$,$)'));
+        expect(Math.abs(volume / (2 * Math.PI * Math.PI * 2 * 0.25 * 0.25) - 1)).toBeLessThan(1e-9);
+    });
+
+    it('a sharp corner: the two bars mitred where they meet', async () => {
+        // An L of legs 2 and 3; mitred, each bar runs to the plane that halves the corner, so the volume is the
+        // disk's area times the length (each leg's oblique end gives what the other's takes).
+        const items = '#80=IFCCARTESIANPOINT((0.,0.,0.));' + NL + '#81=IFCCARTESIANPOINT((0.,0.,2.));' + NL + '#82=IFCCARTESIANPOINT((3.,0.,2.));' + NL + '#84=IFCPOLYLINE((#80,#81,#82));';
+        const { volume, mesh } = await solid(file(items, 'IFCSWEPTDISKSOLID(#84,0.1,$,$,$)'));
+        expect(Math.abs(volume / (Math.PI * 0.01 * 5) - 1)).toBeLessThan(1e-9);
+        // The two ends are flat, and so is nothing else: the joint is where two round faces meet.
+        expect([...mesh.faces.values()].filter((f) => f.surface.kind === 'planar')).toHaveLength(2);
+    }, 60_000);
+
+    it('a bar with a sharp corner beside a bend (a hook)', async () => {
+        // The stirrup leg, then a sharp turn of 45° along -z... back down: 2 more along (1, 0, -1)/√2.
+        const items = `#80=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(0.,0.,2.),(0.29289321881345,0.,2.70710678118655),(1.,0.,3.),(3.,0.,3.),(${3 + Math.SQRT2},0.,${3 - Math.SQRT2})));
+#81=IFCINDEXEDPOLYCURVE(#80,(IFCLINEINDEX((1,2)),IFCARCINDEX((2,3,4)),IFCLINEINDEX((4,5)),IFCLINEINDEX((5,6))),$);`;
+        const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLID(#81,0.1,$,$,$)'));
+        expect(Math.abs(volume / (Math.PI * 0.01 * (bentLength + 2)) - 1)).toBeLessThan(1e-9);
+    }, 60_000);
+
     it('refuses a directrix trimmed by its parameters, by name', async () => {
         const read = await readIfcBodies(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,$,0.5,$)'));
         if (!read.ok) throw new Error(read.message);

@@ -21,7 +21,7 @@ import { IfcProfiles } from './ifcProfile';
 import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
 import { IfcDirectrix, type SweptDisk } from './ifcSweptDisk';
-import { CSG_PRIMITIVES, readCsgPrimitive, type IfcTurned } from './ifcCsg';
+import { CSG_PRIMITIVES, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
 import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
@@ -230,7 +230,12 @@ export function readIfcFile(file: StepFile): IfcRead {
                 const origin = g.point(ax.args[0]);
                 const dir = g.maybe(ax.args[1]) ? g.direction(ax.args[1]) : [0, 0, 1] as V3;
                 const angle = (num(a[3]) ?? NaN) * g.radians;
-                for (const profile of pieces) part.shells.push(revolutionShell(profile, origin, dir, angle, at));
+                for (const profile of pieces) {
+                    // A profile with an arc (a torus), or one reaching its axis, is turned by the kernel's revolve after the build.
+                    const loops = [profile.outer, ...profile.holes];
+                    if (loops.some((l) => l.some((seg) => seg.arc)) || reachesAxis(loops, origin, dir)) part.sweeps.push(revolvedTurn(profile, origin, dir, angle, at));
+                    else part.shells.push(revolutionShell(profile, origin, dir, angle, at));
+                }
                 stats.revolutions++;
                 return;
             }

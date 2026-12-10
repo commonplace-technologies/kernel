@@ -26,7 +26,7 @@ const POLYCURVES = [
     '#45=IFCCARTESIANPOINTLIST3D(((1.,0.,2.),(0.,1.,2.),(-1.,0.,2.),(0.,-1.,2.)));',
 ].join(NL);
 
-function cylinder(rims: string, operator?: string): Uint8Array {
+function cylinder(rims: string, operator?: string, seam = '#66'): Uint8Array {
     const body = operator
         ? '#72=IFCREPRESENTATIONMAP(#11,#73);' + NL + "#73=IFCSHAPEREPRESENTATION(#10,'Body','AdvancedBrep',(#99));" + NL
             + `#74=${operator};` + NL + '#75=IFCMAPPEDITEM(#72,#74);' + NL + "#52=IFCSHAPEREPRESENTATION(#10,'Body','MappedRepresentation',(#75));"
@@ -58,7 +58,7 @@ ${rims}
 #66=IFCLINE(#60,#65);
 #67=IFCEDGECURVE(#62,#62,#40,.T.);
 #68=IFCEDGECURVE(#63,#63,#41,.T.);
-#69=IFCEDGECURVE(#62,#63,#66,.T.);
+#69=IFCEDGECURVE(#62,#63,${seam},.T.);
 #81=IFCORIENTEDEDGE(*,*,#67,.F.);
 #82=IFCEDGELOOP((#81));
 #83=IFCFACEOUTERBOUND(#82,.T.);
@@ -119,6 +119,13 @@ describe('readIfcBodies: advanced B-reps, exact', () => {
         closeTo(r.volume, 16 * Math.PI);
         // The seam's top end, (1, 0, 2), turned to (0, 1, 2), doubled and moved.
         expect(holds(r.points, [3, 6, 9])).toBe(true);
+    });
+
+    it('an edge whose pcurve is its master, read by its 3D curve and checked on its faces', async () => {
+        // The seam named as a surface curve whose pcurve is master, its pcurve written in other units (as files do).
+        const seam = ['#46=IFCSURFACECURVE(#66,(#47),.PCURVE_S1.);', '#47=IFCPCURVE(#97,#48);', '#48=IFCPOLYLINE((#49,#58));',
+            '#49=IFCCARTESIANPOINT((0.,0.));', '#58=IFCCARTESIANPOINT((0.,0.0002));'].join(NL);
+        closeTo((await readOne(cylinder(`${CIRCLES}${NL}${seam}`, undefined, '#46'))).volume, 2 * Math.PI);
     });
 
     it('refuses a mirrored one by name', async () => {

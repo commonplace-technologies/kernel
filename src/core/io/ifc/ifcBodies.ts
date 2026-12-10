@@ -155,7 +155,8 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
     const sweptRefused = new Map<string, string[]>();
     const sweptPlaced = new Map<string, number[]>();
     if (sweeps.length) {
-        if (sweeps.some((s) => s.disks.some((d) => 'inner' in d && d.inner > 0))) await loadExactBooleanEngine();
+        // A hollow disk is cut, and a ring's two halves joined, by the exact Boolean.
+        await loadExactBooleanEngine();
         const { buildSweptDisks } = await import('./ifcSweptDiskBuild');
         for (const s of sweeps) {
             const made = await buildSweptDisks(s.disks);
