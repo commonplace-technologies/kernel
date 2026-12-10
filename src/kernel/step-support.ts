@@ -78,3 +78,4 @@ export { drawCircle } from '../core/verbs/circleVerb';
 export { curvedSheetPattern, foldedCreaseAmong } from '../core/verbs/curvedFoldVerb';
 export { drawPolyline } from '../core/verbs/lineVerb';
 export { pathSweep } from '../core/verbs/pathSweepVerb';
+export { revolveVerb } from '../core/verbs/revolveVerb';

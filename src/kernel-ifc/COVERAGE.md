@@ -7,10 +7,10 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 
 | | Entities |
 |---|---|
-| Read exactly | 9 |
+| Read exactly | 15 |
 | Read as the faces the file gives | 6 |
 | Read inside the items above | 47 |
-| Not read yet | 64 |
+| Not read yet | 58 |
 | Not body geometry | 51 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
@@ -25,10 +25,16 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 | `IfcMappedItem` | 2x3, 4, 4.3 | 28 | ● | Mapped at its transformation, uneven scales included. |
 | `IfcBooleanClippingResult` | 2x3, 4, 4.3 | 3 |  | As IfcBooleanResult. |
 | `IfcBooleanResult` | 2x3, 4, 4.3 | 3 |  | Difference only; the cut is made by the kernel's Boolean after the build. |
+| `IfcCsgSolid` | 2x3, 4, 4.3 | 3 |  | Its tree: one primitive, or a Boolean difference of them. |
 | `IfcPolygonalBoundedHalfSpace` | 2x3, 4, 4.3 | 3 |  | As the second operand of a difference, bounded by a polyline. |
+| `IfcBlock` | 2x3, 4, 4.3 | 2 |  | Flat faces, from the corner at its position. |
 | `IfcHalfSpaceSolid` | 2x3, 4, 4.3 | 2 |  | As the second operand of a difference. |
 | `IfcRevolvedAreaSolid` | 2x3, 4, 4.3 | 2 |  | Profiles of straight pieces clear of the axis; a revolved arc (a torus) is refused. |
 | `IfcSweptDiskSolid` | 2x3, 4, 4.3 | 2 | ● | A circle or a ring swept along lines and arcs by the kernel's path sweep; bends are exact tori. A directrix that closes on itself, a bend tighter than the disk, or StartParam and EndParam short of the whole curve are refused. |
+| `IfcRightCircularCone` | 2x3, 4, 4.3 | 1 |  | Its meridian turned by the kernel's revolve: an exact cone. Refused under an uneven scale. |
+| `IfcRightCircularCylinder` | 2x3, 4, 4.3 | 1 |  | A circle extruded: an exact cylinder. |
+| `IfcRectangularPyramid` | 2x3, 4, 4.3 |  |  | Flat faces, the apex above the middle of the base. |
+| `IfcSphere` | 2x3, 4, 4.3 |  |  | Its meridian turned by the kernel's revolve: an exact sphere. Refused under an uneven scale. |
 | `IfcSweptDiskSolidPolygonal` | 4, 4.3 |  |  | Its corners rounded by the fillet radius, then as IfcSweptDiskSolid. |
 
 ## Read as the faces the file gives
@@ -119,15 +125,11 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcSurfaceOfLinearExtrusion` | 2x3, 4, 4.3 | 7 |  |  |
 | `IfcPcurve` | 4, 4.3 | 6 |  |  |
 | `IfcCurveBoundedPlane` | 2x3, 4, 4.3 | 4 |  |  |
-| `IfcCsgSolid` | 2x3, 4, 4.3 | 3 |  |  |
 | `IfcAxis2PlacementLinear` | 4.3 | 2 |  | An element placed along an alignment is refused with its placement. |
-| `IfcBlock` | 2x3, 4, 4.3 | 2 |  |  |
 | `IfcCylindricalSurface` | 4, 4.3 | 2 |  |  |
 | `IfcEllipse` | 2x3, 4, 4.3 | 2 |  |  |
 | `IfcExtrudedAreaSolidTapered` | 4, 4.3 | 2 |  |  |
 | `IfcEdge` | 2x3, 4, 4.3 | 1 |  |  |
-| `IfcRightCircularCone` | 2x3, 4, 4.3 | 1 |  |  |
-| `IfcRightCircularCylinder` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcSurfaceCurveSweptAreaSolid` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcAdvancedBrepWithVoids` | 4, 4.3 |  |  |  |
 | `IfcAsymmetricIShapeProfileDef` | 2x3, 4, 4.3 |  |  |  |
@@ -153,7 +155,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcPointOnCurve` | 2x3, 4, 4.3 |  |  |  |
 | `IfcPointOnSurface` | 2x3, 4, 4.3 |  |  |  |
 | `IfcRationalBezierCurve` | 2x3 |  |  |  |
-| `IfcRectangularPyramid` | 2x3, 4, 4.3 |  |  |  |
 | `IfcRectangularTrimmedSurface` | 2x3, 4, 4.3 |  |  |  |
 | `IfcReparametrisedCompositeCurveSegment` | 4, 4.3 |  |  |  |
 | `IfcRevolvedAreaSolidTapered` | 4, 4.3 |  |  |  |
@@ -161,7 +162,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcSectionedSolidHorizontal` | 4.3 |  |  |  |
 | `IfcSectionedSpine` | 2x3, 4, 4.3 |  |  |  |
 | `IfcSectionedSurface` | 4.3 |  |  |  |
-| `IfcSphere` | 2x3, 4, 4.3 |  |  |  |
 | `IfcSphericalSurface` | 4, 4.3 |  |  |  |
 | `IfcSubedge` | 2x3, 4, 4.3 |  |  |  |
 | `IfcSurfaceOfRevolution` | 2x3, 4, 4.3 |  |  |  |

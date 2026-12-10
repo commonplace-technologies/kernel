@@ -38,8 +38,9 @@ for (const element of read.elements) {
   steel section (I, L, T, U, C, Z, with their fillets), trapezium,
   polyline, arc and composite curve profiles (with voids), and profiles
   made of several of these; swept disks (bars and pipes, their bends
-  exact); faceted B-reps, surface models, triangulated and polygonal
-  face sets, mapped items,
+  exact); CSG primitives (block, pyramid, cylinder, cone and sphere, the
+  curved ones exact) and Boolean differences of them; faceted B-reps,
+  surface models, triangulated and polygonal face sets, mapped items,
   openings (`IfcRelVoidsElement`) and half-space clippings.
   [COVERAGE.md](COVERAGE.md) lists every IFC geometry entity and what the
   reader does with it.
