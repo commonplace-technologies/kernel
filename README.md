@@ -9,6 +9,8 @@ developable faces that can be cut from sheet and laid flat exactly. It is
 written in TypeScript and runs in a browser or in Node, with no native code,
 no WebAssembly and no server.
 
+<p align="center"><img width="480" height="480" alt="A square sheet with its fold lines drawn, crumpled by the kernel one rigid fold at a time and then unfolded back to the same flat square" src="https://github.com/user-attachments/assets/e267208e-0d45-49f9-94b4-070c17080833" /></p>
+
 It is two packages, and a server that lets an AI agent use them:
 
 - `@commonplace-technologies/kernel` ([`src/kernel/`](src/kernel/README.md)):

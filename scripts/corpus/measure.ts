@@ -43,6 +43,8 @@ export interface Entry {
     /** OpenCASCADE's measures of the model as read or built. */
     reference?: Reference;
     steps?: Step[];
+    /** Runs alone, after the rest, with a larger heap: the case needs more memory than a shared runner leaves it. */
+    solo?: boolean;
 }
 
 export interface Manifest extends Suite {

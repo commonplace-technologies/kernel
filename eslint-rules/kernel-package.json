@@ -248,5 +248,18 @@
     "packages": [
       "earcut"
     ]
+  },
+  "foldPackage": {
+    "$comment": "The FOLD package: the FOLD (.fold) reader and writer, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry), STEP package members (bundled into it: the import builder and its checks) and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
+    "memberDirs": [
+      "src/core/io/fold",
+      "src/kernel-fold"
+    ],
+    "memberFiles": [
+      "src/core/foldApi.ts"
+    ],
+    "packages": [
+      "earcut"
+    ]
   }
 }

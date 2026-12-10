@@ -2,6 +2,10 @@ name: DCO
 
 on:
   pull_request:
+  # The merge queue waits for every required check, this one included. The
+  # commits were checked on the pull request, so here the job is skipped,
+  # and a skipped job counts as passed.
+  merge_group:
 
 permissions:
   contents: read
@@ -15,7 +19,8 @@ jobs:
     # its pull request is a maintainer's even when the event reports a
     # private organization member as a contributor.
     if: >-
-      !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+      github.event_name == 'pull_request'
+      && !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
       && github.event.pull_request.head.repo.full_name != github.repository
       && github.event.pull_request.user.login != 'dependabot[bot]'
     steps:

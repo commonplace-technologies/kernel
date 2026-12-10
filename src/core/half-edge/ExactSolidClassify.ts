@@ -159,6 +159,12 @@ export interface ClassifyPointOptions {
     faces?: readonly Face[];
     /** The on band in world units. Defaults to `TOLERANCES.solidClassifyRel` × the shell's diagonal. */
     tol?: number;
+    /**
+     * A size the default band's scale may not pass (ADR-083 D2, a ceiling):
+     * a Boolean passes its smaller operand's, so a 1 mm feature is not
+     * read `on` a 10 km slab 0.5 mm away.
+     */
+    scaleCap?: number;
     /** Directions to try, in order. Defaults to {@link CLASSIFY_DIRECTIONS}. */
     directions?: readonly Vector3[];
 }
@@ -524,7 +530,7 @@ export function shellClassifier(
     if (typeof read === 'string') return () => ({ kind: 'refused', reason: 'face-unresolved', message: read });
     const box = emptyBox();
     for (const rf of read) growBox(box, rf.bounds);
-    const tol = opts.tol ?? TOLERANCES.solidClassifyRel * Math.max(boxDiag(box), TINY);
+    const tol = opts.tol ?? TOLERANCES.solidClassifyRel * Math.max(Math.min(boxDiag(box), opts.scaleCap ?? Infinity), TINY);
     const dirs = opts.directions ?? CLASSIFY_DIRECTIONS;
 
     return (point) => {
@@ -559,7 +565,7 @@ export function shellBoundaryTest(
     mesh: HalfEdgeMesh,
     opts: { faces?: readonly Face[]; tol?: number } = {},
     keepUncached = false,
-): { tol: number; on: (p: Vector3) => boolean } | string {
+): { tol: number; on: (p: Vector3, slack?: number) => boolean } | string {
     const faces = facesOf(mesh, opts);
     const read = readShell(faces, { faces: mesh.faces }, keepUncached);
     if (typeof read === 'string') return read;
@@ -571,11 +577,14 @@ export function shellBoundaryTest(
     const near = boxGrid(read.map((rf) => rf.bounds), (i) => tol + read[i].edgeTol);
     return {
         tol,
-        on: (p) => {
-            if (!inBox(box, p, tol)) return false;
+        on: (p, slack = 0) => {
+            const t = tol + slack;
+            if (!inBox(box, p, t)) return false;
             try {
                 const feet: Feet = new Map();
-                return near(p).some((i) => onFace(read[i], p, tol, feet));
+                // The slack (an edge's own tolerance, ADR-126) is lent to
+                // flat faces only: a curved wall's tube is its own.
+                return near(p).some((i) => onFace(read[i], p, read[i].face.surface.kind === 'planar' ? t : tol, feet));
             } catch {
                 return false;
             }

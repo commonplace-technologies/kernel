@@ -160,7 +160,9 @@ export type BooleanResult =
               // An operand's surface passes through or folds onto itself: it bounds no one volume (`OperandRepair.ts`).
               | 'invalid-operand'
               // An operand is a solid turned inside out: its faces face in, so it bounds a negative volume.
-              | 'inverted-operand';
+              | 'inverted-operand'
+              // `exactOnly`: the exact engine refused, and the BSP fallback was not run. The detail names the exact refusal.
+              | 'exact-refused';
           detail: string;
       };
 
@@ -221,7 +223,10 @@ export interface BooleanOptions {
      * With `exactFirst`: when the exact engine refuses, refuse too instead
      * of running the BSP engine (a caller that would reject the BSP's
      * result anyway, as the Offset exact carve does on a solid whose curved
-     * faces the re-fit cannot put back, need not pay for it).
+     * faces the re-fit cannot put back, need not pay for it). The refusal's
+     * reason is `exact-refused`, its detail the exact engine's own refusal.
+     * A verdict on the result (`empty-result`, `non-manifold-result`,
+     * `tolerance-over-cap`) keeps its own reason.
      */
     exactOnly?: boolean;
 }
@@ -797,7 +802,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // the two share need not close (nightly verb soak, 2026-11-29).
         if (exact.engine.exactRefusal === 'select:empty-result') return { ok: false, reason: 'empty-result', detail: emptyDetail(op) };
         if (options.exactOnly) {
-            return { ok: false, reason: 'unsupported-input', detail: `The exact Boolean refused (${exact.engine.exactRefusal ?? 'unknown'}).` };
+            return { ok: false, reason: 'exact-refused', detail: `The exact Boolean refused (${exact.engine.exactRefusal ?? 'unknown'}).` };
         }
         // A refusal that is a verdict on the result (it would touch itself
         // at a point the kernel cannot build, ADR-034 property 4; the cut needs a tolerance over

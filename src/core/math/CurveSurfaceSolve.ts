@@ -1273,24 +1273,24 @@ export function dedupePoints(points: CurveSurfacePoint[], scale: number): CurveS
 }
 
 /**
- * The generic curve × surface solve (ADR-108 D2): subdivision for
- * topology, Newton for points, at two resolutions that must agree on the
- * number of points (at most four refinements). Points within `tol` of
- * each other along a stretch where the curve stays on the surface are
- * returned as an overlap interval, its ends found by bisection on "the
- * curve's point is within `tol` of the surface's domain".
+ * The generic curve × surface solve (ADR-108 D2): recursive subdivision
+ * for topology, Newton's method for points, at two resolutions that must
+ * agree on the count (at most four refinements). Leaves are sized from the
+ * smaller operand, so a short line across a narrow wall is split. Points
+ * within `tol` of each other along a stretch on the surface are an overlap,
+ * its ends bisected on "the curve's point is within `tol` of the surface".
  * @internal
  */
 export function genericCurveSurface(curve: CurveEval, surf: SurfaceEval, tol: number): GenericResult {
-    const scale = Math.max(curve.scale, surf.scale);
+    const scale = Math.max(curve.scale, surf.scale), small = Math.max(Math.min(curve.scale, surf.scale), tol);
     let prev: ReturnType<typeof subdivideOnce> | null = null;
     let certified = false;
     let leafRel = 1 / 16;
-    let cur = subdivideOnce(curve, surf, tol, leafRel * scale, scale);
+    let cur = subdivideOnce(curve, surf, tol, leafRel * small, scale);
     for (let level = 0; level < 4; level++) {
         prev = cur;
         leafRel /= 2;
-        cur = subdivideOnce(curve, surf, tol, leafRel * scale, scale);
+        cur = subdivideOnce(curve, surf, tol, leafRel * small, scale);
         if (cur.complete && prev.complete && samePointSets(prev.points, cur.points, scale)) {
             certified = true;
             break;

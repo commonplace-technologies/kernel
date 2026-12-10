@@ -2,6 +2,7 @@ node_modules/
 dist-kernel/
 dist-kernel-step/
 dist-kernel-ifc/
+dist-kernel-fold/
 dist-kernel-mcp/
 dist-kernel-testbed/
 docs/api/

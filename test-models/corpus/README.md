@@ -67,7 +67,11 @@ needs the `7z` tool, or the Python package `py7zr` (name its Python in
 
 `CORPUS_ONLY=<id>,<id>` runs those cases, `CORPUS_JOBS` sets how many run
 at once, `CORPUS_SHARD=<i>/<n>` runs one share of each suite, and
-`CORPUS_WRITE=1` writes the run's outcomes into the record. Commit the
+`CORPUS_WRITE=1` writes the run's outcomes into the record. A case marked
+`"solo": true` in its manifest needs more memory than it can share: it
+runs alone, after the rest, with an 8 GB heap (`CORPUS_SOLO_HEAP_MB`). A case
+whose process dies under it runs again the same way, and counts as
+`threw` only if it dies there too. Commit the
 record with the change that moved it. `CORPUS_MAX_BYTES=<n>` runs only the
 cases whose model is no larger: every pull request runs the `ifc` files up
 to 3 MB this way (ifc.yml), and the nightly run takes them all.

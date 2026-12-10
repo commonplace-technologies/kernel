@@ -234,6 +234,18 @@ function boxDiagonal(boxes: readonly Box3[]): number {
     return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
+/** The diagonal of the box of a shell's faces (unresolved faces left out). */
+function shellDiagonal(mesh: HalfEdgeMesh): number {
+    const boxes: Box3[] = [];
+    for (const f of mesh.faces.values()) {
+        try {
+            const m = cachedFaceModel(f, { faces: mesh.faces }, faceModel);
+            if (typeof m !== 'string') boxes.push(m.bounds);
+        } catch { /* unread: the classifier refuses it */ }
+    }
+    return boxes.length > 0 ? boxDiagonal(boxes) : Infinity;
+}
+
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
 /**
@@ -257,10 +269,10 @@ function seamEdges(mesh: HalfEdgeMesh, on: OnBoundary, memo?: SeamMemo): HalfEdg
         if (same && was.ok && !was.byEdge) { out.push(h); continue; }
         const pts = sampleHalfEdgeUniform(h, SEAM_SAMPLES + 2, mesh);
         // Unchanged and off at a sample there: off unless that sample is now on.
-        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail]) && !on.edge(pts[was.fail], tube)) continue;
+        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail], tube) && !on.edge(pts[was.fail], tube)) continue;
         let fail = -1, byEdge = false;
         for (let i = 0; i < pts.length; i++) {
-            if (on.face(pts[i])) continue;
+            if (on.face(pts[i], tube)) continue;
             if (on.edge(pts[i], tube)) { byEdge = true; continue; }
             fail = i;
             break;
@@ -288,7 +300,7 @@ type SeamMemo = Map<HalfEdge, {
 }>;
 
 /** {@link onBoundaryOf}'s two tests: on a face, else on an edge. */
-interface OnBoundary { face: (p: Vector3) => boolean; edge: (p: Vector3, tube: number) => boolean }
+interface OnBoundary { face: (p: Vector3, tube: number) => boolean; edge: (p: Vector3, tube: number) => boolean }
 
 /**
  * On the boundary of `mesh`: on one of its faces (`onFace`, its surface
@@ -300,7 +312,7 @@ interface OnBoundary { face: (p: Vector3) => boolean; edge: (p: Vector3, tube: n
  * are read only when a point first needs them. `tube`: the tested point's
  * own edge's tube, which widens the second test (`seamEdges`).
  */
-function onBoundaryOf(mesh: HalfEdgeMesh, onFace: (p: Vector3) => boolean, tol: number): OnBoundary {
+function onBoundaryOf(mesh: HalfEdgeMesh, onFace: (p: Vector3, tube: number) => boolean, tol: number): OnBoundary {
     let boxes: Array<{ h: HalfEdge; lo: Vector3; hi: Vector3 }> | null = null;
     const edge = (p: Vector3, tube: number): boolean => {
         boxes ??= edgesOf(mesh).filter((h) => h.twin).map((h) => {
@@ -960,9 +972,13 @@ export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: '
     // Each operand stands still while the pieces are classified: its faces
     // are read once, for every point asked of it.
     const held = new Map<HalfEdgeMesh, (p: Vector3) => SolidClassification>();
+    // Both read 'on' within the band of the smaller operand (ADR-083 D2, a
+    // ceiling): a 1 mm pin's wall 0.5 mm under a 10 km slab's top is in it,
+    // not on it, as it is beside a 1 m slab.
+    const scaleCap = Math.min(shellDiagonal(r.a), shellDiagonal(r.b));
     const classify: Classify = (mesh, p) => {
         let c = held.get(mesh);
-        if (!c) { c = shellClassifier(mesh, {}, true); held.set(mesh, c); }
+        if (!c) { c = shellClassifier(mesh, { scaleCap }, true); held.set(mesh, c); }
         return c(p);
     };
     const ca = classifySide(r.a, r.b, isSeam, classify);

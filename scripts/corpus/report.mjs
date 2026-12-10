@@ -32,7 +32,13 @@ const bySuite = new Map();
 const LABEL = { wrong: 'wrong', near: 'near the reference', unchecked: 'no usable reference', refused: 'refused', 'read-failed': 'not read', threw: 'threw', timeout: 'timed out' };
 const ORDER = Object.keys(LABEL);
 for (const f of files) {
-    for (const s of JSON.parse(readFileSync(f, 'utf8'))) {
+    const summary = JSON.parse(readFileSync(f, 'utf8'));
+    // Only a run's shard summaries: a re-run's download can also hold an earlier attempt's page files.
+    if (!Array.isArray(summary) || !summary.every((s) => s && typeof s.suite === 'string' && Array.isArray(s.outcomes) && Array.isArray(s.missing))) {
+        console.warn(`${f}: not a corpus summary, left out`);
+        continue;
+    }
+    for (const s of summary) {
         const t = bySuite.get(s.suite) ?? { suite: s.suite, cases: 0, passing: 0, steps: 0, stepsOk: 0, near: 0, wrong: 0, missing: 0, regressed: [], improved: [], notPassing: [] };
         t.cases += s.cases; t.passing += s.passing; t.steps += s.steps; t.stepsOk += s.stepsOk; t.missing += s.missing.length;
         t.regressed.push(...s.regressed.map(([at, why]) => ({ at, why })));

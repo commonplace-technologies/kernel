@@ -12,6 +12,7 @@
  *
  * @module
  */
+import { tubeOf } from './ImprintTubes';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { imprint, loopCurves } from './Imprint';
 import { edgeOnSurfaceOf, loopEdges } from './TangentContact';
@@ -43,7 +44,7 @@ export function imprintSeamsAcrossFaces(
         const k = loopEdges({ mesh: other, face: from }).findIndex((e) => e === h || e === h.twin);
         const ic = k < 0 ? undefined : loopCurves(other, from)?.[k];
         if (!ic) continue;
-        const hosts = [...mesh.faces.values()].filter((f) => !curvedRails(f, faces) && edgeOnSurfaceOf(other, h, { mesh, face: f }, faces, tol));
+        const hosts = [...mesh.faces.values()].filter((f) => !curvedRails(f, faces) && edgeOnSurfaceOf(other, h, { mesh, face: f }, faces, Math.max(tol, tubeOf(h))));
         if (hosts.length === 0) continue;
         if (imprint(mesh, [ic], hosts).faces.some((r) => r.edges.length > 0)) n++;
     }

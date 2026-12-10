@@ -25,7 +25,7 @@
     "build:kernel": "node scripts/build-kernel-package.mjs",
     "test:kernel-package": "node scripts/kernel-package-smoke.mjs && node scripts/kernel-mcp-smoke.mjs",
     "mcp": "tsx --tsconfig tsconfig.app.json src/kernel-mcp/bin.ts",
-    "check:kernel-package": "node eslint-rules/kernel-package.mjs && tsc -p tsconfig.kernel.json --noEmit && tsc -p tsconfig.kernel-step.json --noEmit && tsc -p tsconfig.kernel-ifc.json --noEmit && node scripts/kernel/step-support.mjs && node scripts/kernel/all-parts.mjs",
+    "check:kernel-package": "node eslint-rules/kernel-package.mjs && tsc -p tsconfig.kernel.json --noEmit && tsc -p tsconfig.kernel-step.json --noEmit && tsc -p tsconfig.kernel-ifc.json --noEmit && tsc -p tsconfig.kernel-fold.json --noEmit && node scripts/kernel/step-support.mjs && node scripts/kernel/all-parts.mjs",
     "example:kernel": "tsx --tsconfig tsconfig.app.json examples/kernel/paper-sheet.ts",
     "example:kernel:step": "tsx --tsconfig tsconfig.app.json examples/kernel/step-cut-push.ts",
     "testbed:kernel": "vite -c vite.kernel-testbed.config.ts",
@@ -36,7 +36,8 @@
     "check:api": "node scripts/kernel/check-api.mjs",
     "check:ratchets": "node scripts/kernel/ratchets/file-size.mjs && node scripts/kernel/ratchets/export-tags.mjs && node scripts/kernel/ratchets/health.mjs --check && node scripts/kernel/ratchets/link-writes.mjs --check",
     "check:docs": "node scripts/limitations-index.mjs --check && node scripts/spelling/us-spelling.mjs --check",
-    "bench:draw": "node scripts/perf/draw-scale.mjs"
+    "bench:draw": "node scripts/perf/draw-scale.mjs",
+    "bench:boolean": "node scripts/perf/boolean-scale.mjs"
   },
   "dependencies": {
     "earcut": "3.0.2",

@@ -146,6 +146,39 @@ function onMeridian(rec: RevolutionRecord, ring: readonly Vector3[], tol: number
 }
 
 /**
+ * The record with ring `j`'s station turned to where the ring is now,
+ * when the ring is its old self turned about the axis (every vertex by
+ * one angle) and every ring is then its turned copy; else `null`.
+ * Ring 0 stays the reference (`angles[0] === 0`): a turn of ring 0 turns
+ * every other station back by as much.
+ */
+function slidStation(
+    rec: RevolutionRecord,
+    j: number,
+    before: ReadonlyMap<string, Vector3>,
+    pos: Vector3[][],
+    tol: number,
+): RevolutionRecord | null {
+    const a = rec.axis.direction;
+    const radial = (p: Vector3) => {
+        const d = p.clone().sub(rec.axis.origin);
+        return d.sub(a.clone().multiplyScalar(d.dot(a)));
+    };
+    const i = pos[j].findIndex((p) => distanceToAxis(rec.axis, p) > tol);
+    if (i < 0) return null;
+    const u = radial(before.get(rec.rings[j][i])!);
+    const v = radial(pos[j][i]);
+    const delta = Math.atan2(a.dot(u.clone().cross(v)), u.dot(v));
+    const m = turn(rec.axis, delta);
+    if (rec.rings[j].some((vid, k) => before.get(vid)!.clone().applyMatrix4(m).distanceTo(pos[j][k]) > tol)) return null;
+    const angles = j === 0
+        ? rec.angles.map((t, k) => (k === 0 ? 0 : t - delta))
+        : rec.angles.map((t, k) => (k === j ? t + delta : t));
+    const next = { ...rec, angles };
+    return consistentFrom(next, rec.axis, pos, 0, tol) ? next : null;
+}
+
+/**
  * Reconcile one revolution against what the last command did to it (the
  * record module's four outcomes), or `null` when no ring vertex moved.
  * The dispatcher drops a demoted record.
@@ -196,6 +229,15 @@ function reconcileRevolution(
     const polesOnAxis = [...poles].every((v) => distanceToAxis(rec.axis, mesh.vertices.get(v)!.position) <= tol);
     const j = touched.size === 1 ? [...touched][0] : 0;
     if ((touched.size <= 1 || consistent) && polesOnAxis && onMeridian(rec, pos[j], tol)) {
+        // A ring that only turned about the axis is a station that slid
+        // round it (a face beside it moved: its corners ran along the
+        // turned wall), not a new profile: the station's angle follows,
+        // and no other ring moves.
+        const slid = touched.size === 1 && !patched ? slidStation(rec, j, before, pos, tol) : null;
+        if (slid) {
+            mesh.records.revolutions.set(id, slid);
+            return { id, outcome: 'carried' };
+        }
         const target = new Map<string, Vector3>();
         for (let k = 0; k < rec.rings.length; k++) {
             if (k === j) continue;
