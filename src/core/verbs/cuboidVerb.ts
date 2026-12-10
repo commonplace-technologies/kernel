@@ -130,7 +130,8 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
             throw new VerbOperandError('The base corners enclose no area.', 'degenerate-base');
         }
         n.normalize();
-        const size = Math.max(1, corners[0].distanceTo(corners[2]), corners[1].distanceTo(corners[3]));
+        // Relative to the base's own size at any scale (no floor of one unit).
+        const size = Math.max(corners[0].distanceTo(corners[2]), corners[1].distanceTo(corners[3]));
         for (const c of corners) {
             if (Math.abs(c.clone().sub(corners[0]).dot(n)) > VERB_OPERAND_REL * size) {
                 throw new VerbOperandError('The base corners do not lie on one plane.', 'non-planar-base');
@@ -146,7 +147,7 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
     if (!(radius > TOLERANCES.minExtrudeDistance)) {
         throw new VerbOperandError('The sector has no radius: `rim` is on `center`.', 'degenerate-base');
     }
-    if (Math.abs(sector.rim.clone().sub(sector.center).dot(normal)) > VERB_OPERAND_REL * Math.max(1, radius)) {
+    if (Math.abs(sector.rim.clone().sub(sector.center).dot(normal)) > VERB_OPERAND_REL * radius) {
         throw new VerbOperandError('`rim` is not in the plane through `center` normal to `normal`.', 'rim-off-plane');
     }
     if (!(sector.sweep > FULL_TURN_TOLERANCE) || sector.sweep > 2 * Math.PI + FULL_TURN_TOLERANCE) {
