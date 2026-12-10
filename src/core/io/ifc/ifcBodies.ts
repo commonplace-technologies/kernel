@@ -159,7 +159,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
         await loadExactBooleanEngine();
         const { buildSweptDisks } = await import('./ifcSweptDiskBuild');
         for (const s of sweeps) {
-            const made = await buildSweptDisks(s.disks);
+            const made = await buildSweptDisks(s.disks, METERS_PER_UNIT[unit]);
             if (made.refused.length) {
                 sweptRefused.set(s.id, made.refused);
                 for (const why of made.refused) stats.refused[why] = (stats.refused[why] ?? 0) + 1;

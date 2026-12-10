@@ -92,7 +92,8 @@ describe('readIfcBodies: swept disks, exact', () => {
         const { volume, matrix } = await solid(file(items, 'IFCSWEPTDISKSOLID(#91,100.,$,$,$)', {
             unit: 'IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)', placement: 'IFCAXIS2PLACEMENT3D(#32,#33,#34)',
         }));
-        expect(Math.abs(volume / (Math.PI * 100 * 100 * (2000 + 1000 * Math.PI / 2)) - 1)).toBeLessThan(1e-9);
+        // Built in meters, as the IR's own bodies are: 0.1 m radius, 2 m of line and a quarter of a 1 m circle.
+        expect(Math.abs(volume / (Math.PI * 0.1 * 0.1 * (2 + Math.PI / 2)) - 1)).toBeLessThan(1e-9);
         expect(matrix[12]).toBeCloseTo(0.01, 12);
     });
 

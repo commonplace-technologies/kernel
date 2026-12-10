@@ -316,6 +316,14 @@ async function sweepOpen(radius: number, path: PathPiece3[]): Promise<HalfEdgeMe
     return mesh;
 }
 
+/** A sweep read in the IR's units, with every length times `k`. */
+function inMeters<T extends SweptDisk | IfcTurned>(d: T, k: number): T {
+    const at = (q: V3): V3 => [q[0] * k, q[1] * k, q[2] * k];
+    const run = (path: readonly PathPiece3[]): PathPiece3[] => path.map((p) => ({ from: at(p.from), to: at(p.to), ...(p.arc ? { arc: { ...p.arc, center: at(p.arc.center) } } : {}) }));
+    if ('turn' in d) return { ...d, turn: run(d.turn), axis: { from: at(d.axis.from), to: at(d.axis.to) }, ...(d.face ? { face: { ...d.face, holes: d.face.holes.map(run) } } : {}) };
+    return { ...d, radius: d.radius * k, inner: d.inner * k, path: run(d.path) };
+}
+
 /**
  * Each swept disk as a solid: the circle swept along the directrix, and a
  * hollow one's inner circle swept the same way and cut from it with the
@@ -323,7 +331,9 @@ async function sweepOpen(radius: number, path: PathPiece3[]): Promise<HalfEdgeMe
  * whole turn makes.
  * @internal
  */
-export async function buildSweptDisks(disks: readonly (SweptDisk | IfcTurned)[]): Promise<SweptDisksBuilt> {
+export async function buildSweptDisks(read: readonly (SweptDisk | IfcTurned)[], metersPerUnit = 1): Promise<SweptDisksBuilt> {
+    // Read in the IR's units; built in meters, as the IR's own bodies are.
+    const disks = metersPerUnit === 1 ? read : read.map((d) => inMeters(d, metersPerUnit));
     const built: HalfEdgeMesh[] = [];
     const refused: string[] = [];
     for (const d of disks) {

@@ -14,7 +14,7 @@ import { readIfcBodies } from './ifcBodies';
  */
 function extruded(profile: string, extra = '', direction = '0.,0.,1.', operator?: string): Uint8Array {
     const body = operator
-        ? `#52=IFCSHAPEREPRESENTATION(#10,'Body','MappedRepresentation',(#75));\n#72=IFCREPRESENTATIONMAP(#11,#73);\n#73=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#71));\n#74=${operator};\n#75=IFCMAPPEDITEM(#72,#74);`
+        ? `#52=IFCSHAPEREPRESENTATION(#10,'Body','MappedRepresentation',(#75));\n #72=IFCREPRESENTATIONMAP(#11,#73);\n #73=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#71));\n #74=${operator};\n #75=IFCMAPPEDITEM(#72,#74);`
         : "#52=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#71));";
     return new TextEncoder().encode(`ISO-10303-21;
 HEADER;

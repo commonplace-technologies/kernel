@@ -5,6 +5,9 @@ import { validateMesh } from '../../half-edge/MeshValidator';
 import { readIfcBodies } from './ifcBodies';
 import { apply } from './ifcModel';
 
+/** An entity reference, `#n`. */
+const ref = (n: number): string => `#${n}`;
+
 /**
  * Advanced B-reps (`IfcAdvancedBrep`) read by the STEP reader's B-rep
  * code: a cylinder of radius 1 and height 2 written as a STEP writer
@@ -26,7 +29,7 @@ const POLYCURVES = [
     '#45=IFCCARTESIANPOINTLIST3D(((1.,0.,2.),(0.,1.,2.),(-1.,0.,2.),(0.,-1.,2.)));',
 ].join(NL);
 
-function cylinder(rims: string, operator?: string, seam = '#66'): Uint8Array {
+function cylinder(rims: string, operator?: string, seam = ref(66)): Uint8Array {
     const body = operator
         ? '#72=IFCREPRESENTATIONMAP(#11,#73);' + NL + "#73=IFCSHAPEREPRESENTATION(#10,'Body','AdvancedBrep',(#99));" + NL
             + `#74=${operator};` + NL + '#75=IFCMAPPEDITEM(#72,#74);' + NL + "#52=IFCSHAPEREPRESENTATION(#10,'Body','MappedRepresentation',(#75));"
@@ -125,7 +128,7 @@ describe('readIfcBodies: advanced B-reps, exact', () => {
         // The seam named as a surface curve whose pcurve is master, its pcurve written in other units (as files do).
         const seam = ['#46=IFCSURFACECURVE(#66,(#47),.PCURVE_S1.);', '#47=IFCPCURVE(#97,#48);', '#48=IFCPOLYLINE((#49,#58));',
             '#49=IFCCARTESIANPOINT((0.,0.));', '#58=IFCCARTESIANPOINT((0.,0.0002));'].join(NL);
-        closeTo((await readOne(cylinder(`${CIRCLES}${NL}${seam}`, undefined, '#46'))).volume, 2 * Math.PI);
+        closeTo((await readOne(cylinder(`${CIRCLES}${NL}${seam}`, undefined, ref(46)))).volume, 2 * Math.PI);
     });
 
     it('refuses a mirrored one by name', async () => {
