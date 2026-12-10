@@ -100,8 +100,8 @@ describe('readIfcBodies: CSG primitives, exact', () => {
         expect(holds(r.points, at(0, 0, -1.5))).toBe(true);
     });
 
-    // A mapped item whose operator mirrors (Axis1 -x) and doubles: volumes eight times, still closed and wound outward.
-    const mirrored = 'IFCCARTESIANTRANSFORMATIONOPERATOR3D(#76,$,#12,2.,$);' + NL + '#76=IFCDIRECTION((-1.,0.,0.))';
+    // A mapped item whose operator mirrors (Axis2 against z × Axis1) and doubles: volumes eight times, still closed and wound outward.
+    const mirrored = 'IFCCARTESIANTRANSFORMATIONOPERATOR3D(#76,#77,#12,2.,$);' + NL + '#76=IFCDIRECTION((1.,0.,0.));' + NL + '#77=IFCDIRECTION((0.,-1.,0.))';
     for (const [name, primitive, volume] of [
         ['a cone', 'IFCRIGHTCIRCULARCONE(#63,4.,1.5)', (Math.PI * 1.5 * 1.5 * 4) / 3],
         ['a sphere', 'IFCSPHERE(#63,1.5)', (4 / 3) * Math.PI * 1.5 ** 3],

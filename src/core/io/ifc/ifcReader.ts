@@ -21,6 +21,7 @@ import { IfcProfiles } from './ifcProfile';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
 import { IfcDirectrix, type SweptDisk } from './ifcSweptDisk';
 import { CSG_PRIMITIVES, readCsgPrimitive, type IfcTurned } from './ifcCsg';
+import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
@@ -42,6 +43,8 @@ export interface IfcStats {
     sweptDisks: number;
     /** CSG primitives (block, pyramid, cylinder, cone, sphere); a cone and a sphere are turned by the kernel after the build. */
     csgPrimitives: number;
+    /** Advanced B-reps, read by the STEP reader's B-rep code. */
+    advancedBreps: number;
     facetedBreps: number;
     surfaceModels: number;
     faceSets: number;
@@ -174,7 +177,7 @@ export function readIfcFile(file: StepFile): IfcRead {
     const profiles = new IfcProfiles(g, eps);
     const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, csgPrimitives: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
@@ -244,6 +247,11 @@ export function readIfcFile(file: StepFile): IfcRead {
             case 'IFCFACEBASEDSURFACEMODEL':
             case 'IFCSHELLBASEDSURFACEMODEL': {
                 // (FbsmFaces) / (SbsmBoundary)
+                if (holdsAdvancedFaces(file, item)) {
+                    part.shells.push(...readAdvancedBrep(file, item, m, scale, g.radians, eps));
+                    stats.advancedBreps++;
+                    return;
+                }
                 const facets = new IfcFacets(g);
                 for (const s of listOf(a[0])) {
                     const shell = facets.topoShell(s, m);
@@ -296,6 +304,12 @@ export function readIfcFile(file: StepFile): IfcRead {
             case 'IFCSWEPTDISKSOLIDPOLYGONAL':
                 part.sweeps.push(directrices.sweptDisk(item, m));
                 stats.sweptDisks++;
+                return;
+            case 'IFCADVANCEDBREP':
+            case 'IFCADVANCEDBREPWITHVOIDS':
+                // Read by the STEP reader's B-rep code: its faces exact on their planes, quadrics and B-spline surfaces.
+                part.shells.push(...readAdvancedBrep(file, item, m, scale, g.radians, eps));
+                stats.advancedBreps++;
                 return;
             case 'IFCCSGSOLID':
                 // (TreeRootExpression): a Boolean tree or one primitive.

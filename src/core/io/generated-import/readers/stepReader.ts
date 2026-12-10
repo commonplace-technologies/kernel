@@ -282,6 +282,18 @@ function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, 
 }
 
 /**
+ * A B-rep body (`MANIFOLD_SOLID_BREP`, `BREP_WITH_VOIDS` or
+ * `SHELL_BASED_SURFACE_MODEL`) of `file` as exact shells, read strictly,
+ * its lengths times `scale`: for a reader of a format whose B-reps are
+ * STEP's under other names (IFC's advanced B-reps). Throws
+ * `StepUnsupported` where a face is not read.
+ * @internal
+ */
+export function readBrepShells(file: StepFile, e: StepEntity, scale: number, tol: number, radians: number): ImportShell[] {
+    return readBrep(new StepGeometry(file, scale), e, tol, radians, false).shells;
+}
+
+/**
  * How many of a shell's faces its fallback lays no facet for (a curved face
  * read past the cap whose trims do not fit its surface: ABC 64791, ABC 0007
  * 72680). They are counted lost, so the import says so; a part left

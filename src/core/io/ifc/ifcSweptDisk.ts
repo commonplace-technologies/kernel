@@ -43,8 +43,11 @@ const dist = (a: readonly number[], b: readonly number[]): number => len(sub(a, 
 /** The point at angle `t` on the circle of center `c`, radius `r`, in the plane of the unit axes `x`, `y`. */
 const onCircle = (c: V3, r: number, x: V3, y: V3, t: number): V3 => add(c, add(scaled(x, r * Math.cos(t)), scaled(y, r * Math.sin(t))));
 
-/** The arc from `a` through `b` to `c`, or null when the three lie on a line. */
-function arcThrough3(a: V3, b: V3, c: V3): PathPiece3['arc'] | null {
+/**
+ * The arc from `a` through `b` to `c`, or null when the three lie on a line.
+ * @internal
+ */
+export function arcThrough3(a: V3, b: V3, c: V3): PathPiece3['arc'] | null {
     const ab = sub(b, a), ac = sub(c, a);
     const n = cross(ab, ac);
     const nn = dot(n, n);
