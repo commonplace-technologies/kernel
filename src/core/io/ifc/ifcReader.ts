@@ -21,6 +21,7 @@ import { hasBez, IfcProfiles } from './ifcProfile';
 import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
 import { IfcDirectrix, type AreaSweep, type SweptDisk } from './ifcSweptDisk';
+import { IfcLinearPlacements } from './ifcLinearPlacement';
 import { CSG_PRIMITIVES, loopPieces, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
 import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
@@ -180,6 +181,8 @@ export function readIfcFile(file: StepFile): IfcRead {
     const profiles = new IfcProfiles(g, eps);
     const grids = new IfcGrids(g, profiles, eps);
     g.grids = (e, placement) => grids.placement(e, placement);
+    const linear = new IfcLinearPlacements(g);
+    g.linear = (e, placement) => linear.placement(e, placement);
     const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
         elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,

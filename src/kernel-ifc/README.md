@@ -45,7 +45,9 @@ for (const element of read.elements) {
   by the STEP reader's B-rep code); faceted B-reps,
   surface models, triangulated and polygonal face sets, mapped items,
   openings (`IfcRelVoidsElement`) and half-space clippings. Elements
-  placed on a grid (`IfcGridPlacement`) are placed where its axes cross.
+  placed on a grid (`IfcGridPlacement`) are placed where its axes cross,
+  and elements placed along an alignment (`IfcLinearPlacement`) at their
+  distance along it, turned with it.
   [COVERAGE.md](COVERAGE.md) lists every IFC geometry entity and what the
   reader does with it.
 - `stats` counts what was read by kind, and `stats.refused` the body items

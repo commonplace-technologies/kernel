@@ -172,11 +172,11 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcPointOnCurve: ['refused'],
     IfcPointOnSurface: ['refused'],
 
-    // Alignment geometry (IFC 4.3): curves and placements along a road or rail, not bodies.
-    IfcGradientCurve: ['other'],
-    IfcSegmentedReferenceCurve: ['other'],
-    IfcCurveSegment: ['other'],
-    IfcClothoid: ['other'],
+    // Alignment geometry (IFC 4.3): curves and placements along a road or rail, read for linear placements, not bodies.
+    IfcGradientCurve: ['within', 'Read for a linear placement: its height and grade over its base curve\'s length.'],
+    IfcSegmentedReferenceCurve: ['other', 'A cant: a linear placement on one is refused by name.'],
+    IfcCurveSegment: ['within', 'Read for a linear placement when it cuts a line, a circle or a clothoid by length.'],
+    IfcClothoid: ['within', 'Read for a linear placement: its Fresnel integrals by Gauss–Legendre quadrature, to the precision of a double.'],
     IfcCosineSpiral: ['other'],
     IfcSineSpiral: ['other'],
     IfcSecondOrderPolynomialSpiral: ['other'],
@@ -184,8 +184,8 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcSeventhOrderPolynomialSpiral: ['other'],
     IfcPolynomialCurve: ['other'],
     IfcOffsetCurveByDistances: ['other'],
-    IfcPointByDistanceExpression: ['other'],
-    IfcAxis2PlacementLinear: ['refused', 'An element placed along an alignment is refused with its placement.'],
+    IfcPointByDistanceExpression: ['within', 'Read for a linear placement: a distance along as a length, offsets across, up and along.'],
+    IfcAxis2PlacementLinear: ['exact', 'An element placed along an alignment: x along the curve\'s tangent, z square to it in the upright plane through it, Axis and RefDirection turned in that frame. Refused on a cant, a spiral other than a clothoid, a polynomial curve, a distance given as a parameter value, or the pre-release (IFC 4.3 RC) form.'],
 
     // Not bodies: other representations, presentation and annotation.
     IfcBoundingBox: ['other', 'A Box representation, not a body.'],

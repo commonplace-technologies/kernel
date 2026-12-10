@@ -7,11 +7,11 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 
 | | Entities |
 |---|---|
-| Read exactly | 21 |
+| Read exactly | 22 |
 | Read as the faces the file gives | 6 |
-| Read inside the items above | 70 |
-| Not read yet | 29 |
-| Not body geometry | 51 |
+| Read inside the items above | 74 |
+| Not read yet | 28 |
+| Not body geometry | 47 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
 
@@ -28,6 +28,7 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 | `IfcBooleanResult` | 2x3, 4, 4.3 | 3 |  | Difference only; the cut is made by the kernel's Boolean after the build. |
 | `IfcCsgSolid` | 2x3, 4, 4.3 | 3 |  | Its tree: one primitive, or a Boolean difference of them. |
 | `IfcPolygonalBoundedHalfSpace` | 2x3, 4, 4.3 | 3 |  | As the second operand of a difference, bounded by a polyline. |
+| `IfcAxis2PlacementLinear` | 4.3 | 2 |  | An element placed along an alignment: x along the curve's tangent, z square to it in the upright plane through it, Axis and RefDirection turned in that frame. Refused on a cant, a spiral other than a clothoid, a polynomial curve, a distance given as a parameter value, or the pre-release (IFC 4.3 RC) form. |
 | `IfcBlock` | 2x3, 4, 4.3 | 2 |  | Flat faces, from the corner at its position. |
 | `IfcExtrudedAreaSolidTapered` | 4, 4.3 | 2 |  | Its end profile the start one scaled about a point: flat sides, an arc's side the ruled face between two parallel arcs, and a spline's the ruled NURBS face between its two spans. |
 | `IfcHalfSpaceSolid` | 2x3, 4, 4.3 | 2 |  | As the second operand of a difference. |
@@ -106,10 +107,13 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcIndexedPolygonalFaceWithVoids` | 4, 4.3 | 3 | ● |  |
 | `IfcAxis1Placement` | 2x3, 4, 4.3 | 2 | ● |  |
 | `IfcCartesianTransformationOperator2D` | 2x3, 4, 4.3 | 2 | ● |  |
+| `IfcCurveSegment` | 4.3 | 2 |  | Read for a linear placement when it cuts a line, a circle or a clothoid by length. |
 | `IfcCylindricalSurface` | 4, 4.3 | 2 |  | In an advanced B-rep. |
 | `IfcDerivedProfileDef` | 2x3, 4, 4.3 | 2 |  | Moved, turned and scaled alike in both directions. |
 | `IfcEllipse` | 2x3, 4, 4.3 | 2 |  | In an advanced B-rep, and in a profile (as rational quadratic spans). Refused in a revolved profile and as a grid axis. |
+| `IfcGradientCurve` | 4.3 | 2 | ● | Read for a linear placement: its height and grade over its base curve's length. |
 | `IfcLine` | 2x3, 4, 4.3 | 2 |  | Trimmed by points. |
+| `IfcPointByDistanceExpression` | 4.3 | 2 |  | Read for a linear placement: a distance along as a length, offsets across, up and along. |
 | `IfcRectangleHollowProfileDef` | 2x3, 4, 4.3 | 2 |  |  |
 | `IfcVector` | 2x3, 4, 4.3 | 2 | ● |  |
 | `IfcRoundedRectangleProfileDef` | 2x3, 4, 4.3 | 1 |  |  |
@@ -117,6 +121,7 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `Ifc2DCompositeCurve` | 2x3 |  |  |  |
 | `IfcBezierCurve` | 2x3 |  |  | In a profile, as IfcBSplineCurveWithKnots. |
 | `IfcCartesianTransformationOperator2DnonUniform` | 2x3, 4, 4.3 |  | ● | Its arcs become ellipses' arcs, exactly. |
+| `IfcClothoid` | 4.3 |  |  | Read for a linear placement: its Fresnel integrals by Gauss–Legendre quadrature, to the precision of a double. |
 | `IfcCompositeCurveOnSurface` | 4, 4.3 |  |  |  |
 | `IfcCompositeProfileDef` | 2x3, 4, 4.3 |  | ● | Each profile a solid of its own; profiles that overlap are refused. |
 | `IfcCShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets. |
@@ -141,7 +146,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 |---|---|---:|:---:|---|
 | `IfcSurfaceOfLinearExtrusion` | 2x3, 4, 4.3 | 7 |  |  |
 | `IfcCurveBoundedPlane` | 2x3, 4, 4.3 | 4 |  |  |
-| `IfcAxis2PlacementLinear` | 4.3 | 2 |  | An element placed along an alignment is refused with its placement. |
 | `IfcEdge` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcAsymmetricIShapeProfileDef` | 2x3, 4, 4.3 |  |  |  |
 | `IfcBoundaryCurve` | 4, 4.3 |  |  |  |
@@ -181,9 +185,6 @@ Annotation, presentation, other representations and alignment geometry. The read
 | `IfcGeometricSet` | 2x3, 4, 4.3 | 10 | ● | Points, curves and surfaces for drawings and axes. |
 | `IfcArbitraryOpenProfileDef` | 2x3, 4, 4.3 | 7 |  | An open profile bounds no area: it is swept into a surface, not a solid. |
 | `IfcFillAreaStyleHatching` | 2x3, 4, 4.3 | 4 | ● |  |
-| `IfcCurveSegment` | 4.3 | 2 |  |  |
-| `IfcGradientCurve` | 4.3 | 2 | ● |  |
-| `IfcPointByDistanceExpression` | 4.3 | 2 |  |  |
 | `IfcAngularDimension` | 2x3 |  |  |  |
 | `IfcAnnotationCurveOccurrence` | 2x3 |  |  |  |
 | `IfcAnnotationFillArea` | 2x3, 4, 4.3 |  | ● |  |
@@ -192,7 +193,6 @@ Annotation, presentation, other representations and alignment geometry. The read
 | `IfcAnnotationSurfaceOccurrence` | 2x3 |  |  |  |
 | `IfcAnnotationSymbolOccurrence` | 2x3 |  |  |  |
 | `IfcAnnotationTextOccurrence` | 2x3 |  |  |  |
-| `IfcClothoid` | 4.3 |  |  |  |
 | `IfcCosineSpiral` | 4.3 |  |  |  |
 | `IfcDefinedSymbol` | 2x3 |  |  |  |
 | `IfcDiameterDimension` | 2x3 |  |  |  |
@@ -217,7 +217,7 @@ Annotation, presentation, other representations and alignment geometry. The read
 | `IfcProjectionCurve` | 2x3 |  |  |  |
 | `IfcRadiusDimension` | 2x3 |  |  |  |
 | `IfcSecondOrderPolynomialSpiral` | 4.3 |  |  |  |
-| `IfcSegmentedReferenceCurve` | 4.3 |  |  |  |
+| `IfcSegmentedReferenceCurve` | 4.3 |  |  | A cant: a linear placement on one is refused by name. |
 | `IfcSeventhOrderPolynomialSpiral` | 4.3 |  |  |  |
 | `IfcSineSpiral` | 4.3 |  |  |  |
 | `IfcStructuredDimensionCallout` | 2x3 |  |  |  |
