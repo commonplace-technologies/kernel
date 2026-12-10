@@ -698,9 +698,22 @@ function crossing(t: Float64Array, d: readonly number[], dir: readonly number[])
  * `gap`, and a triangle within `rest` of it, default `gap`, lying in it)
  * and their crossings overlap by more than `gap` (Möller's interval test,
  * touching left out).
+ *
+ * A coarser `snap` reads a corner near the plane as on it, which moves
+ * where a side runs into the plane. For a side lying almost in the other
+ * plane, that moves it far along the side: a panel resting edge-on
+ * against another, its far corner a hair past the plane, then reads as
+ * crossing all along that side, though the side's corners read where
+ * they stand cross only where the other panel ends (fold hunt). Through
+ * is then through either way, the corners snapped and where they stand.
  * @internal
  */
 export function trianglesCross(A: Float64Array, B: Float64Array, gap: number, rest = gap, snap = gap): boolean {
+    return crossesAt(A, B, gap, rest, snap) && (snap <= gap || crossesAt(A, B, gap, rest, gap));
+}
+
+/** {@link trianglesCross} with corners snapped to a plane within `snap` alone. */
+function crossesAt(A: Float64Array, B: Float64Array, gap: number, rest: number, snap: number): boolean {
     const nb = triangleNormal(B), na = triangleNormal(A);
     if (!na || !nb) return false;
     const da = straddle(A, nb, B, snap, rest);
