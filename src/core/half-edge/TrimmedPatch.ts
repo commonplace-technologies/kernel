@@ -1298,7 +1298,7 @@ function analyzeEdit(face: Face, edit: TopologyEdit): EditAnalysis {
 }
 
 /** @internal */
-export const GRID_PATCH_IMPL: GridPatchImpl = {
+export const GRID_PATCH_IMPL: Omit<GridPatchImpl, 'distance'> = {
     validateTrimmedPatchFaces,
     analyzeEdit,
     fill: fillTriangles,

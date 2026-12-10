@@ -59,6 +59,9 @@ would draw breaks the non-manifold policy (ADR-034), for example a line
 run off the face it starts in along a line already drawn into it. Its
 `cause` is the policy's own tag (`unspecified-non-manifold`,
 `manifold-edge`, …), for bug reports like `threw`'s.
+They also return `edge-unplaceable`: the edge lies where no one face can
+take it, for example along the line where the faces of two overlapping
+solids cross, so it would thread one face's loop through another's.
 
 Each verb adds its own, from its operand rules (`unknown-face`,
 `not-a-frame`, `axis-pierces-face`, `offset.curved-push-unsupported`, …)
@@ -116,16 +119,16 @@ holds this table to the code, so it is the list the kernel returns.
 <!-- refusal-codes:begin -->
 | Verb | Its own codes |
 |---|---|
-| `draw.line` | `zero-length-segment`, `unknown-face`, `not-a-ruled-host`, `non-manifold` |
-| `draw.rectangle` | `degenerate-rectangle`, `not-a-rectangle`, `non-manifold` |
+| `draw.line` | `zero-length-segment`, `unknown-face`, `not-a-ruled-host`, `non-manifold`, `edge-unplaceable` |
+| `draw.rectangle` | `degenerate-rectangle`, `not-a-rectangle`, `non-manifold`, `edge-unplaceable` |
 | `draw.points` | (the general codes only) |
-| `draw.circle` | `radius-too-small`, `zero-normal`, `unknown-face`, `degenerate-face`, `normal-off-host`, `center-off-host`, `unsupported-host`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold` |
-| `draw.ellipse` | `radius-too-small`, `ellipse-on-curved-wall`, `zero-normal`, `unknown-face`, `degenerate-face`, `normal-off-host`, `center-off-host`, `non-manifold` |
-| `draw.arc` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold` |
-| `draw.arcTwoPoint` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold` |
-| `draw.arcCenterRadius` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold` |
-| `draw.curve` | `zero-chord`, `non-manifold` |
-| `draw.cuboid` | `degenerate-base`, `degenerate-height`, `invalid-sweep`, `non-planar-base`, `rim-off-plane`, `non-manifold` |
+| `draw.circle` | `radius-too-small`, `zero-normal`, `unknown-face`, `degenerate-face`, `normal-off-host`, `center-off-host`, `unsupported-host`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
+| `draw.ellipse` | `radius-too-small`, `ellipse-on-curved-wall`, `zero-normal`, `unknown-face`, `degenerate-face`, `normal-off-host`, `center-off-host`, `non-manifold`, `edge-unplaceable` |
+| `draw.arc` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
+| `draw.arcTwoPoint` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
+| `draw.arcCenterRadius` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
+| `draw.curve` | `zero-chord`, `non-manifold`, `edge-unplaceable` |
+| `draw.cuboid` | `degenerate-base`, `degenerate-height`, `invalid-sweep`, `non-planar-base`, `rim-off-plane`, `non-manifold`, `edge-unplaceable` |
 | `loft` | `unknown-face`, `unknown-edge`, `unknown-corner`, `same-face`, `empty`, `inner-loops`, `non-line-edge`, `too-few-corners`, `chain-unequal-counts`, `chain-curved`, `rail-not-a-wire`, `rail-misses-profile`, `rail-curve-kind`, `rails-share-corner`, `curved-unpaired`, `degenerate-profile`, `uncorrespondable-profiles`, `kernel-rejected` |
 | `revolve` | `unknown-face`, `unknown-edge`, `profile-not-a-wire`, `profile-not-open-chain`, `face-has-holes`, `face-too-few-corners`, `face-curved-edges`, `degenerate-axis`, `axis-pierces-face`, `axis-crosses-outline-often`, `profile-shares-edges`, `curve-not-revolvable`, `curve-meets-axis`, `corner-touches-axis`, `curve-evaluator-loading` |
 | `skin` | `unknown-edge`, `same-edge`, `skin-rejected` |

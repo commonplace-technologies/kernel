@@ -237,6 +237,13 @@ export function revolveVerb(
         mesh,
         imprint: { kind: 'drawn', selfCrossing: { hint: REVOLVE_SELF_CROSSING_HINT } },
         check: () => {
+            // The angle as `revolveParams` reads it, (0, 360]: a host that
+            // calls the verb without parsing must not commit 0°, a solid of
+            // no volume whose end faces lie on each other.
+            const d = params.degrees;
+            if (d !== undefined && !(d > 0 && d <= 360)) {
+                throw new VerbOperandError(`Revolve turns through more than 0° and at most 360°, not ${d}°.`, 'invalid-operands');
+            }
             const m = mesh ?? activeMesh(ctx);
             const profile = profileOf(m, params.profile);
             const origin = new Vector3(...params.axis.from);

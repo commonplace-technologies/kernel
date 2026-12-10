@@ -32,10 +32,12 @@ import { refusalsCovering } from './VerbCore';
 /**
  * A drawn edge the non-manifold policy refuses (ADR-034: a line run off
  * the face it starts in along a slit, a fan it would make non-manifold,
- * …); the policy's own tag is the error's `cause`. Every draw verb that
- * makes edges can meet it.
+ * …); the policy's own tag is the error's `cause`. And `edge-unplaceable`:
+ * an edge no face can take, which the drawing path's last resort would
+ * have threaded into two faces' loops (`LegacyDrawRejection`). Every draw
+ * verb that makes edges can meet them.
  */
-const NON_MANIFOLD = ['non-manifold'] as const;
+const NON_MANIFOLD = ['non-manifold', 'edge-unplaceable'] as const;
 
 /**
  * `draw.line`.

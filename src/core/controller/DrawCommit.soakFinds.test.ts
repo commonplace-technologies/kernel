@@ -13,8 +13,10 @@
  * - `straight-line-between-wall-points`: a line with no curved host from
  *   a point of a curved wall's seam to a corner of its top split the wall
  *   along the chord under it (validator rule 21), as a rectangle's side
- *   did. It is a line now, not a split, and is refused across the wall's
- *   opening, typed, the model untouched.
+ *   did. It is a line now, not a split. It was refused across the wall's
+ *   opening, typed, until a straight wire at a cut (`trimmed-rail`)
+ *   wall's corner was read against the wall's surface (fuzz hunt bucket
+ *   9b341efffb): now it is drawn, and valid.
  * - `circle-round-wire-joined-island`: a circle drawn round faces that
  *   lines join to other faces inside it. The plane's cell runs out along
  *   each line to the island and back, so the island's outline was labeled
@@ -31,7 +33,7 @@ import { CIRCLE_SOAK_FINDS, LINE_SOAK_FINDS, type LineStroke } from './DrawCommi
 import { commitAndCheck, loadSoakFindChecks } from './soakFindChecks.testutil';
 
 /** Cases whose last stroke is refused, typed, rather than drawn. */
-const REFUSED = new Set(['straight-line-between-wall-points']);
+const REFUSED = new Set<string>([]);
 
 const end = (e: LineStroke['start']): LineEnd => ({ ...e, position: new Vector3(e.position[0], e.position[1], e.position[2]) });
 

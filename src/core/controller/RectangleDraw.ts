@@ -19,7 +19,7 @@ import { markPresence, type PresenceMark } from '../half-edge/PresenceMark';
 import type { Vector3 } from '../math/linear';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
-import { sketchDrawSegment, sketchDrawSegmentReport } from '../arrangement/ArrangementFaceSync';
+import { LegacyDrawRejection, sketchDrawSegment, sketchDrawSegmentReport } from '../arrangement/ArrangementFaceSync';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import {
     drawSheetFromTemplate,
@@ -66,11 +66,19 @@ export function drawRectangleAsSheet(mesh: HalfEdgeMesh, rect: RectangleCorners)
     // through a half-edge of another vertex (tool soak, seed 2).
     const live = (v: Vertex) => (trial.vertices.get(v.id) === v ? v : resolveDrawVertex(trial, v.position));
     let sheet: SheetOnSharedEdge | null = null;
-    for (let i = 0; i < 4; i++) {
-        const a = (corners[i] = live(corners[i]));
-        const b = (corners[(i + 1) % 4] = live(corners[(i + 1) % 4]));
-        if (a === b) continue;
-        sheet = sketchDrawSegmentReport(trial, a, b, { join: false }).sheet ?? sheet;
+    try {
+        for (let i = 0; i < 4; i++) {
+            const a = (corners[i] = live(corners[i]));
+            const b = (corners[(i + 1) % 4] = live(corners[(i + 1) % 4]));
+            if (a === b) continue;
+            sheet = sketchDrawSegmentReport(trial, a, b, { join: false }).sheet ?? sheet;
+        }
+    } catch (e) {
+        // The trial is a probe on a copy: a side the legacy cutter refuses
+        // there means the rectangle is not one sheet on the edge, and it is
+        // drawn as before (fuzz hunt, revolve beside a box).
+        if (e instanceof LegacyDrawRejection) return null;
+        throw e;
     }
     if (!sheet || !trial.faces.has(sheet.face.id) || trial.faces.size !== mesh.faces.size + 1) return null;
     return drawSheetFromTemplate(mesh, sheetTemplateOf(trial, sheet), (p) => resolveDrawVertex(mesh, p));
