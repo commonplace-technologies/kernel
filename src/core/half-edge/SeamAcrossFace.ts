@@ -22,6 +22,7 @@ import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import { type RailPairValue, projectToRailPair } from '../math/RailPairEval';
 import type { Vector3 } from '../math/linear';
+import { ON_ONE_RULING_PARAM } from '../math/tolerances/halfEdge';
 
 const RAIL_KINDS: ReadonlySet<string> = new Set(['ruled', 'developable-bezier', 'host-patch', 'trimmed-rail']);
 
@@ -44,11 +45,8 @@ function alongRuling(s: RailPairValue, p: Vector3, q: Vector3): boolean {
     const a = projectToRailPair(s, p);
     const b = projectToRailPair(s, q, a);
     const du = Math.abs(b.u - a.u);
-    return Math.min(du, Math.abs(1 - du)) <= RULING_PARAM && Math.abs(b.v - a.v) > RULING_PARAM;
+    return Math.min(du, Math.abs(1 - du)) <= ON_ONE_RULING_PARAM && Math.abs(b.v - a.v) > ON_ONE_RULING_PARAM;
 }
-
-/** How near in `u` two points are on one ruling. */
-const RULING_PARAM = 1e-7;
 
 /**
  * Imprint each of `lonely` (edges of `other`) on the face of `mesh` whose
