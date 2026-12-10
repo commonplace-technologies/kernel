@@ -276,6 +276,14 @@ export const IMPORT_WELD_REL = RESOLUTION_REL;
 export const IMPORT_MIN_EXTENT_METERS = 1e-4;
 
 /**
+ * The greatest plausible model diagonal of an IFC import; length in meters (`oracle`'s `extent` check). IFC 4.3
+ * describes roads, railways and terrain, whose models run for tens of kilometers; 1,000 km still catches a file
+ * read in the wrong unit. Not on the basis: a plausibility bound in meters, not a model-unit band.
+ * @internal
+ */
+export const IFC_MAX_EXTENT_METERS = 1e6;
+
+/**
  * The least length a size-relative band, or the size it is taken of, may be, so it stays positive; length in model units (`oracle`, the host's 3DM reader, `step/BrepGeometry`). Basis: `UNIT_ZERO * REFERENCE_SIZE`.
  * @internal
  */

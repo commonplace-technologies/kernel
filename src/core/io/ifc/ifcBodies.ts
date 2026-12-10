@@ -11,6 +11,7 @@ import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
 import { meshUnionOfParts } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import { IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS } from '../../math/tolerances/io';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit } from '../generated-import/ImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
 import { readStepFile } from '../StepFile';
@@ -137,7 +138,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
     if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
     // Swept disks alone leave the IR empty: nothing for the oracle to check or the builder to build.
     const checked = ir.definitions.length
-        ? buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: 'IFC body items', built: release(ir) })
+        ? buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance, [IMPORT_MIN_EXTENT_METERS, IFC_MAX_EXTENT_METERS]), { objects: 'IFC body items', built: release(ir) })
         : { kept: ir, built: [], ledger: [] };
     if (!checked.kept) {
         return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
@@ -154,10 +155,11 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
     const sweptRefused = new Map<string, string[]>();
     const sweptPlaced = new Map<string, number[]>();
     if (sweeps.length) {
-        if (sweeps.some((s) => s.disks.some((d) => 'inner' in d && d.inner > 0))) await loadExactBooleanEngine();
+        // A hollow disk is cut, and a ring's two halves joined, by the exact Boolean.
+        await loadExactBooleanEngine();
         const { buildSweptDisks } = await import('./ifcSweptDiskBuild');
         for (const s of sweeps) {
-            const made = await buildSweptDisks(s.disks);
+            const made = await buildSweptDisks(s.disks, METERS_PER_UNIT[unit]);
             if (made.refused.length) {
                 sweptRefused.set(s.id, made.refused);
                 for (const why of made.refused) stats.refused[why] = (stats.refused[why] ?? 0) + 1;

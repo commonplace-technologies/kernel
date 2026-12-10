@@ -4,13 +4,16 @@ import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { readIfcBodies } from './ifcBodies';
 
+/** An entity reference, `#n`. */
+const ref = (n: number): string => `#${n}`;
+
 /**
  * Revolved profiles (`IfcRevolvedAreaSolid`), whole turns and part turns,
  * either side of the axis: the volume must equal the theorem of Pappus's
  * (the angle times the profile's area times its centroid's distance from
  * the axis), the walls being exact cylinders, cones and flat rings.
  */
-function revolved(points: [number, number][], angle: string, opts: { axis?: string; position?: string; angleUnit?: string } = {}): Uint8Array {
+function revolved(points: [number, number][], angle: string, opts: { axis?: string; position?: string; angleUnit?: string; profile?: string; lengthUnit?: string } = {}): Uint8Array {
     const pts = points.map(([x, y], i) => `#${80 + i}=IFCCARTESIANPOINT((${x.toFixed(3)},${y.toFixed(3)}));`).join('\n');
     const refs = [...points.keys(), 0].map((i) => `#${80 + i}`).join(',');
     return new TextEncoder().encode(`ISO-10303-21;
@@ -25,7 +28,7 @@ DATA;
 #11=IFCAXIS2PLACEMENT3D(#12,$,$);
 #12=IFCCARTESIANPOINT((0.,0.,0.));
 #20=IFCUNITASSIGNMENT((#21${opts.angleUnit ? ',#22' : ''}));
-#21=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#21=${opts.lengthUnit ?? 'IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)'};
 ${opts.angleUnit ?? ''}
 #30=IFCLOCALPLACEMENT($,#11);
 #50=IFCCOLUMN('1hOSvn6df7F8_7GcBWlRGQ',$,'E',$,$,#30,#51,$,$);
@@ -33,7 +36,7 @@ ${opts.angleUnit ?? ''}
 #52=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#71));
 ${pts}
 #78=IFCPOLYLINE((${refs}));
-#70=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#78);
+#70=${opts.profile ?? 'IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#78)'};
 #60=IFCCARTESIANPOINT((0.,0.,0.));
 #61=IFCDIRECTION((0.,1.,0.));
 #62=IFCAXIS1PLACEMENT(#60,#61);
@@ -41,7 +44,7 @@ ${pts}
 #64=IFCCARTESIANPOINT((5.,-2.,1.));
 #65=IFCDIRECTION((0.,0.6,0.8));
 #66=IFCDIRECTION((1.,0.,0.));
-#71=IFCREVOLVEDAREASOLID(#70,#63,${opts.axis ?? '#62'},${angle});
+#71=IFCREVOLVEDAREASOLID(#70,#63,${opts.axis ?? ref(62)},${angle});
 ENDSEC;
 END-ISO-10303-21;
 `);
@@ -106,9 +109,35 @@ describe('readIfcBodies: revolved profiles, exact', () => {
         expect(Math.abs(v - (Math.PI / 2) * area * x) / ((Math.PI / 2) * area * x)).toBeLessThan(1e-9);
     });
 
-    it('refuses a profile that reaches the axis, by name', async () => {
-        const read = await readIfcBodies(revolved([[0, 0], [1, 0], [1, 1], [0, 1]], '6.283185307179586'));
-        if (!read.ok) throw new Error(read.message);
-        expect(read.stats.refused).toEqual({ 'IfcRevolvedAreaSolid: a profile that reaches the axis is not read yet': 1 });
+    it('a profile that reaches the axis: a solid cylinder', async () => {
+        const v = await volumeOf(revolved([[0, 0], [1, 0], [1, 1], [0, 1]], '6.283185307179586'));
+        expect(Math.abs(v / Math.PI - 1)).toBeLessThan(1e-9);
     });
+
+    // A circle of radius 0.5 about (2, 0.5): turned about the y axis, a torus.
+    const disk = "IFCCIRCLEPROFILEDEF(.AREA.,$,#90,0.5);\n #90=IFCAXIS2PLACEMENT2D(#91,$);\n #91=IFCCARTESIANPOINT((2.,0.5))";
+    const torus = (angle: number) => angle * Math.PI * 0.25 * 2;
+
+    it('a circle turned a whole turn: a torus, by the kernel\'s revolve', async () => {
+        const v = await volumeOf(revolved([], (2 * Math.PI).toPrecision(17), { profile: disk }));
+        expect(Math.abs(v / torus(2 * Math.PI) - 1)).toBeLessThan(1e-9);
+    }, 60_000);
+
+    it('a circle turned part of a turn, in a turned and moved position', async () => {
+        const v = await volumeOf(revolved([], '2.', { profile: disk, position: 'IFCAXIS2PLACEMENT3D(#64,#65,#66)' }));
+        expect(Math.abs(v / torus(2) - 1)).toBeLessThan(1e-9);
+    }, 60_000);
+
+    it('a circle turned in a file in millimeters: built in meters, as the rest of the body', async () => {
+        const mm = "IFCCIRCLEPROFILEDEF(.AREA.,$,#90,500.);\n #90=IFCAXIS2PLACEMENT2D(#91,$);\n #91=IFCCARTESIANPOINT((2000.,500.))";
+        const v = await volumeOf(revolved([], '2.', { profile: mm, lengthUnit: 'IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)' }));
+        expect(Math.abs(v / torus(2) - 1)).toBeLessThan(1e-9);
+    }, 60_000);
+
+    it('a ring turned a whole turn: a hollow torus, its hole cut exactly', async () => {
+        const ring = "IFCCIRCLEHOLLOWPROFILEDEF(.AREA.,$,#90,0.5,0.2);\n #90=IFCAXIS2PLACEMENT2D(#91,$);\n #91=IFCCARTESIANPOINT((2.,0.5))";
+        const v = await volumeOf(revolved([], (2 * Math.PI).toPrecision(17), { profile: ring }));
+        const want = 2 * Math.PI * Math.PI * (0.25 - 0.09) * 2;
+        expect(Math.abs(v / want - 1)).toBeLessThan(1e-9);
+    }, 60_000);
 });
