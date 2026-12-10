@@ -14,6 +14,7 @@ import {
 import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 import { computeSignedVolume } from '../../../half-edge/MeshValidator';
+import { BOOLEAN_VOLUME_BOUND_REL } from '../../../math/tolerances/halfEdge';
 
 /**
  * A Boolean's outcome on copies of its operands: `ok` with the result's
@@ -26,6 +27,8 @@ export interface FrameOutcome {
     code: string;
     volume?: number;
     loose?: boolean;
+    /** The result left a curved face faceted (`CombineValue.faceted`). */
+    faceted?: boolean;
     /**
      * The volume a surface moved by the linear tolerance (1e-6 of the pair's box
      * diagonal) sweeps over both operands' area: a difference inside it is the
@@ -63,7 +66,7 @@ async function booleanOnCopies(edited: HalfEdgeMesh, other: HalfEdgeMesh, kind: 
     const r = await FRAME_VERBS[kind](meshVerbContext(x), { other: y });
     if (!r.ok) return { relation, code: r.error?.code ?? 'unknown', band };
     const v = r.value as { engine?: string; faceted?: number } | undefined;
-    return { relation, code: 'ok', volume: x.faces.size ? computeSignedVolume(x) : 0, loose: v?.engine === 'bsp' || (v?.faceted ?? 0) > 0, band };
+    return { relation, code: 'ok', volume: x.faces.size ? computeSignedVolume(x) : 0, loose: v?.engine === 'bsp' || (v?.faceted ?? 0) > 0, faceted: (v?.faceted ?? 0) > 0, band };
 }
 
 /**
@@ -94,17 +97,21 @@ export async function frameChecks(edited: HalfEdgeMesh, other: HalfEdgeMesh, kin
  * Where a Boolean's outcome (`code`, and `volume` when it committed) and
  * its outcomes on moved or swapped copies disagree: a different refusal,
  * a refusal on one side only, or volumes further apart than 1e-6 of the
- * operands' (1e-3 where either result came from the fallback engine or
- * faceted a curved face) and further than the tolerance band.
+ * operands' (1e-3 where either result came from the fallback engine; where
+ * either faceted a curved face, the bound the kernel holds its own facets
+ * to, `BOOLEAN_VOLUME_BOUND_REL`: a cylinder cut into 64 facets loses
+ * 0.16% of its volume, past 1e-3 on its own) and further than the
+ * tolerance band.
  * @internal
  */
-export function frameBreaks(code: string, volume: number | null, loose: boolean, frames: readonly FrameOutcome[], size: number): string[] {
+export function frameBreaks(code: string, volume: number | null, loose: boolean, frames: readonly FrameOutcome[], size: number, faceted = false): string[] {
     const out: string[] = [];
     for (const f of frames) {
         if (f.code.startsWith('move:')) continue;
         if (f.code !== code) { out.push(`${f.relation}: ${code} here, ${f.code} ${f.relation === 'motion' ? 'moved' : 'swapped'}`); continue; }
         if (volume === null || f.volume === undefined) continue;
-        const tol = Math.max((loose || f.loose ? 1e-3 : 1e-6) * size, f.band);
+        const rel = faceted || f.faceted ? BOOLEAN_VOLUME_BOUND_REL : loose || f.loose ? 1e-3 : 1e-6;
+        const tol = Math.max(rel * size, f.band);
         if (Math.abs(volume - f.volume) > tol) out.push(`${f.relation}: volume ${volume} here, ${f.volume} ${f.relation === 'motion' ? 'moved' : 'swapped'}${loose !== !!f.loose ? ' (one result from the fallback engine)' : ''}`);
     }
     return out;

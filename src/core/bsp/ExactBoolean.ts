@@ -70,7 +70,7 @@ import { shellOfVertex, splitPinchBetweenShells } from '../half-edge/SplitPinchB
 import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { computeFaceMoments } from '../half-edge/FaceArea';
-import { thinnerThanWeld, withoutWeldThinShells } from './WeldThinShells';
+import { resultThinnerThanWeld, thinnerThanWeld, withoutWeldThinShells } from './WeldThinShells';
 import { M_AREA, M_VEC } from '../half-edge/SurfaceMoments';
 import { meshStoresRadialRing, radialEdgeOpsOrNull } from '../half-edge/RadialRingCore';
 import { writeRingFromThreading } from '../half-edge/VertexRing';
@@ -720,6 +720,10 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
             return refused({ stage: 'validate', reason: 'euler' }, `V − E + F − H = ${chi} over ${ep.C} shell(s): genus ${ep.G}.`, timings);
         }
         const volume = measured ?? computeSignedVolume(mesh);
+        // All of it thinner than the weld: the same verdict as a sliver among other shells (`resultThinnerThanWeld`).
+        if (resultThinnerThanWeld(mesh, volume)) {
+            return refused({ stage: 'select', reason: 'empty-result' }, `The ${op} keeps only a sliver thinner than the tolerance.`, timings);
+        }
         const bounds = volumeOutOfBounds(op, p.volumeA ?? computeSignedVolume(p.a), p.volumeB ?? computeSignedVolume(p.b), volume);
         const turned = bounds ? null : facesTurnedOver(mesh);
         timings.validate = now() - t;
