@@ -1,11 +1,12 @@
 /**
  * An imprint edge's curve with its ends put on the vertices it joins,
- * where they miss them by a hair: an arc onto its ends, a charted
+ * where they miss them by a hair: an arc or an ellipse onto its ends, a charted
  * intersection solved again between them (moved out of `Imprint.ts`).
  * @internal
  */
 import type { Vector3 } from '../math/linear';
 import { arcOntoVertices } from './ArcOntoEnds';
+import { ellipseOntoVertices } from './EllipseOntoEnds';
 import type { EdgeCurve, PatchIntersectionCurve, SurfaceIntersectionCurve } from './EdgeCurve';
 import type { Vertex } from './HalfEdgeMesh';
 import { patchIntersectionImplOrNull } from './PatchIntersectionCore';
@@ -13,11 +14,12 @@ import { tolerateChartEndMiss } from './SplitVertexOffPatch';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 
 /**
- * `curve` with its ends put on the vertices it joins, where they miss them by a hair (`ArcOntoEnds`, `chartOntoEnds`).
+ * `curve` with its ends put on the vertices it joins, where they miss them by a hair (`ArcOntoEnds`, `EllipseOntoEnds`, `chartOntoEnds`).
  * @internal
  */
 export function arcOntoEnds(curve: EdgeCurve, vA: Vertex, vB: Vertex, reach = 0): EdgeCurve {
     if (curve.type === 'patch-intersection' || curve.type === 'surface-intersection') return tolerateChartEndMiss(chartOntoEnds(curve, vA, vB), vA, vB, reach);
+    if (curve.type === 'ellipse') return ellipseOntoVertices(curve, vA.position, vB.position);
     return curve.type === 'arc' ? arcOntoVertices(curve, vA.position, vB.position, reach) : curve;
 }
 
