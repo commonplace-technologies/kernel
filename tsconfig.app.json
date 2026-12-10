@@ -27,6 +27,9 @@
       ],
       "@commonplace-technologies/kernel-step": [
         "./src/kernel-step/index.ts"
+      ],
+      "@commonplace-technologies/kernel-ifc": [
+        "./src/kernel-ifc/index.ts"
       ]
     },
     "moduleResolution": "bundler",

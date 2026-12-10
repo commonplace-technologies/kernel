@@ -1,10 +1,10 @@
 /**
  * The testbed's preset scripts. Each is the body of an async function;
- * `kernel`, `step`, `show`, `print`, `showFlat` and `download` are in
+ * `kernel`, `step`, `ifc`, `file`, `show`, `print`, `showFlat` and `download` are in
  * scope (see `run.ts`). Paper first: the kernel is for sheets that bend
  * and fold from flat stock. Then the showcase: paper forms, several from
- * before computers, rebuilt through the public verbs. STEP is last, under
- * Interop: it brings parts in and sends them out, nothing more.
+ * before computers, rebuilt through the public verbs. STEP and IFC are last, under
+ * Interop: they bring parts and buildings in and send parts out, nothing more.
  */
 export interface Example {
     id: string;
@@ -590,7 +590,7 @@ show(loaded.mesh, 'loaded sheet');
     {
         id: 'step',
         group: 'Interop',
-        title: 'Write STEP and read it back',
+        title: 'Write STEP and read it back, or read your own',
         source: `const { HalfEdgeMesh, draw, meshVerbContext, subtract } = kernel;
 const { readStep, writeStep } = step;
 
@@ -612,10 +612,138 @@ const written = writeStep([{ mesh: part }], { name: 'notched block', timestamp: 
 print('wrote', written.text.length, 'bytes of STEP:', written.summary.faces);
 download('notched-block.step', written.text);
 
-const read = await readStep(new TextEncoder().encode(written.text));
+// Press Open file above to read a .step or .stp of your own instead.
+const read = await readStep(file ? file.bytes : new TextEncoder().encode(written.text));
 if (read.ok === false) throw new Error(read.code + ': ' + read.message);
-print('read back', read.bodies.length, 'body');
-show(read.bodies[0].mesh, 'read back');
+print(file ? file.name : 'read back', '-', read.bodies.length, read.bodies.length === 1 ? 'body' : 'bodies', 'in', read.unit);
+// Each body where the file places it; a body placed more than once shows once per placement.
+const byId = new Map(read.bodies.map((b) => [b.id, b]));
+const placed = read.placements.length ? read.placements : read.bodies.map((b) => ({ bodyId: b.id, matrix: undefined }));
+for (const p of placed) {
+    const body = byId.get(p.bodyId);
+    if (body) show(body.mesh, body.name || body.id, p.matrix);
+}
+`,
+    },
+    {
+        id: 'ifc',
+        group: 'Interop',
+        title: 'Read an IFC building',
+        source: `const { readIfc } = ifc;
+
+// IFC is for interchange: a building model brought in as context.
+// Press Open file above to read your own (IFC2X3, IFC4 or IFC4X3; pick a
+// longer time limit for a large one), or run as is to read the small
+// building at the end of this script.
+const read = await readIfc(file ? file.bytes : new TextEncoder().encode(sample()));
+if (read.ok === false) throw new Error(read.code + ': ' + read.message);
+
+print(file ? file.name : 'the sample', '-', read.schema, 'in', read.unit + ':', read.elements.length, 'elements');
+print('read', read.stats.extrusions, 'extrusions (' + read.stats.extrusionArcs, 'with arcs),', read.stats.facetedBreps, 'faceted B-reps,', read.stats.surfaceModels, 'surface models,', read.stats.faceSets, 'face sets');
+print('cut', read.cuts.made, 'openings and clippings in', (read.cuts.milliseconds / 1000).toFixed(1), 's');
+for (const [why, n] of Object.entries(read.cuts.refused)) print('not cut:', n, 'x', why);
+for (const [why, n] of Object.entries(read.stats.refused)) print('not read:', n, 'x', why);
+
+// Each body in meters, placed where the file puts it.
+for (const element of read.elements) {
+    for (const body of element.bodies) show(body.mesh, element.ifcClass + ' ' + element.name, body.matrix);
+}
+
+// A wall with a window opening, its window, a round column and a slab with
+// a half-round end and a round hole (IFC4, millimeters).
+function sample() {
+    return \`ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [DesignTransferView]'),'2;1');
+FILE_NAME('wall-opening-column.ifc','2026-12-09T00:00:00',('Commonplace Technologies'),('Commonplace Technologies'),'','hand-written test model','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCPROJECT('0YvctVUKr0kugbFTf53O9L',$,'Test project',$,$,$,$,(#10),#20);
+#10=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#11,$);
+#11=IFCAXIS2PLACEMENT3D(#12,$,$);
+#12=IFCCARTESIANPOINT((0.,0.,0.));
+#13=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,#10,$,.MODEL_VIEW.,$);
+#20=IFCUNITASSIGNMENT((#21,#22));
+#21=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);
+#22=IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);
+#30=IFCBUILDINGSTOREY('2Fm4jaJ2T0r9WHfcJ0VfTV',$,'Ground floor',$,$,#31,$,$,.ELEMENT.,0.);
+#31=IFCLOCALPLACEMENT($,#11);
+#40=IFCDIRECTION((0.,0.,1.));
+#41=IFCDIRECTION((1.,0.,0.));
+#100=IFCWALL('1hOSvn6df7F8_7GcBWlRGQ',$,'Wall with a window',$,$,#101,#110,$,.STANDARD.);
+#101=IFCLOCALPLACEMENT(#31,#102);
+#102=IFCAXIS2PLACEMENT3D(#103,#40,#41);
+#103=IFCCARTESIANPOINT((0.,0.,0.));
+#104=IFCRECTANGLEPROFILEDEF(.AREA.,$,#105,4000.,200.);
+#105=IFCAXIS2PLACEMENT2D(#106,$);
+#106=IFCCARTESIANPOINT((2000.,0.));
+#107=IFCEXTRUDEDAREASOLID(#104,$,#40,3000.);
+#108=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#107));
+#110=IFCPRODUCTDEFINITIONSHAPE($,$,(#108));
+#120=IFCOPENINGELEMENT('3dKnbJHfz0BhR0Bd0wtM2q',$,'Window opening',$,$,#121,#127,$,.OPENING.);
+#121=IFCLOCALPLACEMENT(#101,#122);
+#122=IFCAXIS2PLACEMENT3D(#123,$,$);
+#123=IFCCARTESIANPOINT((1500.,0.,500.));
+#124=IFCRECTANGLEPROFILEDEF(.AREA.,$,#125,1000.,400.);
+#125=IFCAXIS2PLACEMENT2D(#126,$);
+#126=IFCCARTESIANPOINT((500.,0.));
+#128=IFCEXTRUDEDAREASOLID(#124,$,#40,2100.);
+#129=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#128));
+#127=IFCPRODUCTDEFINITIONSHAPE($,$,(#129));
+#130=IFCRELVOIDSELEMENT('0kF7Yc_3n5uRVFwz1rzNqs',$,$,$,#100,#120);
+#140=IFCWINDOW('2XQ$n5SLP5MBLyL442paFx',$,'Window',$,$,#141,#150,$,2100.,1000.,.WINDOW.,.SINGLE_PANEL.,$);
+#141=IFCLOCALPLACEMENT(#101,#142);
+#142=IFCAXIS2PLACEMENT3D(#143,$,$);
+#143=IFCCARTESIANPOINT((1500.,0.,500.));
+#144=IFCRECTANGLEPROFILEDEF(.AREA.,$,#145,1000.,50.);
+#145=IFCAXIS2PLACEMENT2D(#146,$);
+#146=IFCCARTESIANPOINT((500.,0.));
+#147=IFCEXTRUDEDAREASOLID(#144,$,#40,2100.);
+#148=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#147));
+#149=IFCREPRESENTATIONMAP(#11,#148);
+#151=IFCCARTESIANTRANSFORMATIONOPERATOR3D($,$,#12,$,$);
+#152=IFCMAPPEDITEM(#149,#151);
+#153=IFCSHAPEREPRESENTATION(#13,'Body','MappedRepresentation',(#152));
+#150=IFCPRODUCTDEFINITIONSHAPE($,$,(#153));
+#200=IFCCOLUMN('0bJZ0sIxH9SR0bQ_IB4R3y',$,'Round column',$,$,#201,#210,$,.COLUMN.);
+#201=IFCLOCALPLACEMENT(#31,#202);
+#202=IFCAXIS2PLACEMENT3D(#203,$,$);
+#203=IFCCARTESIANPOINT((5000.,0.,0.));
+#204=IFCCIRCLEPROFILEDEF(.AREA.,$,$,150.);
+#205=IFCEXTRUDEDAREASOLID(#204,$,#40,3000.);
+#206=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#205));
+#210=IFCPRODUCTDEFINITIONSHAPE($,$,(#206));
+#300=IFCSLAB('1x0X8a8oX9b9Lsl1V5p4qJ',$,'Slab',$,$,#301,#320,$,.FLOOR.);
+#301=IFCLOCALPLACEMENT(#31,#302);
+#302=IFCAXIS2PLACEMENT3D(#303,$,$);
+#303=IFCCARTESIANPOINT((-500.,-1500.,-200.));
+#304=IFCCARTESIANPOINT((0.,0.));
+#305=IFCCARTESIANPOINT((6000.,0.));
+#306=IFCCARTESIANPOINT((6000.,3000.));
+#307=IFCCARTESIANPOINT((0.,3000.));
+#309=IFCPOLYLINE((#307,#304,#305));
+#310=IFCCIRCLE(#311,1500.);
+#311=IFCAXIS2PLACEMENT2D(#312,$);
+#312=IFCCARTESIANPOINT((6000.,1500.));
+#313=IFCTRIMMEDCURVE(#310,(#305),(#306),.T.,.CARTESIAN.);
+#315=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#309);
+#316=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#313);
+#317=IFCPOLYLINE((#306,#307));
+#318=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#317);
+#319=IFCCOMPOSITECURVE((#315,#316,#318),.F.);
+#321=IFCCIRCLE(#322,300.);
+#322=IFCAXIS2PLACEMENT2D(#323,$);
+#323=IFCCARTESIANPOINT((2000.,1500.));
+#324=IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,#319,(#321));
+#325=IFCEXTRUDEDAREASOLID(#324,$,#40,200.);
+#326=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#325));
+#320=IFCPRODUCTDEFINITIONSHAPE($,$,(#326));
+#400=IFCRELCONTAINEDINSPATIALSTRUCTURE('3Sa3dTJGn0H8TQIGiuGQd5',$,$,$,(#100,#140,#200,#300),#30);
+ENDSEC;
+END-ISO-10303-21;
+\`;
+}
 `,
     },
 ];

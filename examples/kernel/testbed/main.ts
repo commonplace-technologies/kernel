@@ -13,7 +13,7 @@ import { EXAMPLES } from './examples';
 import { Inspector, type EntityKind } from './inspector';
 import type { InspectRequest } from './inspect';
 import type { MeshDrawing } from './protocol';
-import type { Download, FlatDrawing, TraceEntry } from './run';
+import type { Download, FlatDrawing, OpenedFile, TraceEntry } from './run';
 import { Runner, type RunEnd } from './runner';
 import { View, type Entity, type ViewName } from './view';
 
@@ -35,8 +35,22 @@ const showFlatButton = byId<HTMLButtonElement>('show-flat');
 const flatPane = byId<HTMLDivElement>('flat');
 const viewTools = document.querySelector<HTMLDivElement>('.view-tools')!;
 
+const openFileButton = byId<HTMLButtonElement>('open-file');
+const fileInput = byId<HTMLInputElement>('file');
+const fileName = byId<HTMLSpanElement>('file-name');
+
 const runner = new Runner();
 let meshes: readonly MeshDrawing[] = [];
+/** The file the page opened: the script reads it as `file`. Kept for every run until another is opened. */
+let opened: OpenedFile | null = null;
+openFileButton.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async () => {
+    const chosen = fileInput.files?.[0];
+    if (!chosen) return;
+    opened = { name: chosen.name, bytes: new Uint8Array(await chosen.arrayBuffer()) };
+    fileName.textContent = `${chosen.name} (${(chosen.size / 1e6).toFixed(1)} MB)`;
+    fileInput.value = '';
+});
 
 // --- Tabs ----------------------------------------------------------------------
 const tabs = [byId<HTMLButtonElement>('tab-output'), byId<HTMLButtonElement>('tab-inspect')];
@@ -211,7 +225,7 @@ async function run(): Promise<void> {
             started: () => setStatus('Running'),
             print: (text) => line(text),
             trace: (entry) => { if (entry.outcome === 'refused') refusals++; traceLine(entry); },
-        });
+        }, opened);
     } catch (error) {
         end = { status: 'failed', message: error instanceof Error ? error.message : String(error) };
     } finally {
@@ -234,7 +248,10 @@ function report(end: RunEnd): void {
     const flats = end.status === 'done' ? end.flats : [];
     setFlats(flats);
     if (end.status === 'done') {
-        for (const mesh of end.meshes) line(`${end.meshes.length > 1 ? `${mesh.label}: ` : ''}${mesh.summary}`, 'mesh');
+        // A model of many bodies (an IFC building) lists its first ones and counts the rest.
+        const LISTED = 40;
+        for (const mesh of end.meshes.slice(0, LISTED)) line(`${end.meshes.length > 1 ? `${mesh.label}: ` : ''}${mesh.summary}`, 'mesh');
+        if (end.meshes.length > LISTED) line(`… and ${end.meshes.length - LISTED} more meshes.`, 'mesh');
         if (flats.length > 0) line(`${flats.length === 1 ? 'One flat pattern' : `${flats.length} flat patterns`}: press Flat (L) above the view.`, 'mesh');
         for (const file of end.downloads) downloadLine(file);
         if (end.error !== undefined) {
