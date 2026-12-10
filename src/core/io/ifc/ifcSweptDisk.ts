@@ -157,7 +157,9 @@ export class IfcDirectrix {
      */
     areaSweep(e: StepEntity, profile: Profile2, m: Mat4, pieces: (loop: Loop2, frame: Mat4) => PathPiece3[]): AreaSweep {
         const a = e.args;
-        const what = e.type === 'IFCSURFACECURVESWEPTAREASOLID' ? 'IfcSurfaceCurveSweptAreaSolid' : 'IfcFixedReferenceSweptAreaSolid';
+        const what = e.type === 'IFCSURFACECURVESWEPTAREASOLID' ? 'IfcSurfaceCurveSweptAreaSolid' : e.type === 'IFCDIRECTRIXDERIVEDREFERENCESWEPTAREASOLID' ? 'IfcDirectrixDerivedReferenceSweptAreaSolid' : 'IfcFixedReferenceSweptAreaSolid';
+        // A directrix-derived reference differs from a fixed one only along a curve that carries a
+        // tangent plane (an IfcSegmentReferenceCurve), which `curve` does not read: here it is the same.
         const placed = this.g.maybe(a[1]) ? mulM(m, this.g.axis2(a[1])) : m;
         const directrix = this.g.entity(a[2], e.type);
         let path = this.curve(directrix, 0);

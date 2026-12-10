@@ -7,10 +7,10 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 
 | | Entities |
 |---|---|
-| Read exactly | 20 |
+| Read exactly | 21 |
 | Read as the faces the file gives | 6 |
 | Read inside the items above | 70 |
-| Not read yet | 30 |
+| Not read yet | 29 |
 | Not body geometry | 51 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
@@ -37,6 +37,7 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 | `IfcRightCircularCylinder` | 2x3, 4, 4.3 | 1 |  | A circle extruded: an exact cylinder. |
 | `IfcSurfaceCurveSweptAreaSolid` | 2x3, 4, 4.3 | 1 |  | The profile swept where it stands by the kernel's path sweep along lines and arcs, its x the plane's normal (as IfcOpenShell reads it); a closed directrix as two halves joined, holes swept and cut out. Refused on a reference surface other than a plane, a directrix off it, a profile curved other than as a circle's arc, or StartParam and EndParam short of the whole curve. |
 | `IfcAdvancedBrepWithVoids` | 4, 4.3 |  |  | As IfcAdvancedBrep, its voids inner shells. |
+| `IfcDirectrixDerivedReferenceSweptAreaSolid` | 4.3 |  |  | As IfcFixedReferenceSweptAreaSolid: along lines and arcs the directrix carries no tangent plane, so nothing is added to the fixed reference. |
 | `IfcFixedReferenceSweptAreaSolid` | 4, 4.3 |  |  | The profile swept where it stands by the kernel's path sweep along lines and arcs, its x the fixed reference made square to the directrix; a closed directrix as two halves joined, holes swept and cut out. Refused where carrying the profile without rolling would turn it away from the fixed reference, on a profile curved other than as a circle's arc, or StartParam and EndParam short of the whole curve. |
 | `IfcRectangularPyramid` | 2x3, 4, 4.3 |  |  | Flat faces, the apex above the middle of the base. |
 | `IfcSphere` | 2x3, 4, 4.3 |  |  | Its meridian turned by the kernel's revolve: an exact sphere. Refused under an uneven scale. |
@@ -150,7 +151,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcCraneRailAShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCraneRailFShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCurveBoundedSurface` | 4, 4.3 |  |  |  |
-| `IfcDirectrixDerivedReferenceSweptAreaSolid` | 4.3 |  |  |  |
 | `IfcFacetedBrepWithVoids` | 2x3, 4, 4.3 |  |  | Voids are not carried yet. |
 | `IfcLoop` | 2x3, 4, 4.3 |  |  |  |
 | `IfcOffsetCurve2D` | 2x3, 4, 4.3 |  |  |  |

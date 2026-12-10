@@ -63,7 +63,7 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcRevolvedAreaSolidTapered: ['refused'],
     IfcSurfaceCurveSweptAreaSolid: ['exact', 'The profile swept where it stands by the kernel\'s path sweep along lines and arcs, its x the plane\'s normal (as IfcOpenShell reads it); a closed directrix as two halves joined, holes swept and cut out. Refused on a reference surface other than a plane, a directrix off it, a profile curved other than as a circle\'s arc, or StartParam and EndParam short of the whole curve.'],
     IfcFixedReferenceSweptAreaSolid: ['exact', 'The profile swept where it stands by the kernel\'s path sweep along lines and arcs, its x the fixed reference made square to the directrix; a closed directrix as two halves joined, holes swept and cut out. Refused where carrying the profile without rolling would turn it away from the fixed reference, on a profile curved other than as a circle\'s arc, or StartParam and EndParam short of the whole curve.'],
-    IfcDirectrixDerivedReferenceSweptAreaSolid: ['refused'],
+    IfcDirectrixDerivedReferenceSweptAreaSolid: ['exact', 'As IfcFixedReferenceSweptAreaSolid: along lines and arcs the directrix carries no tangent plane, so nothing is added to the fixed reference.'],
     IfcSectionedSolidHorizontal: ['refused'],
     IfcSectionedSpine: ['refused'],
     IfcSectionedSurface: ['refused'],

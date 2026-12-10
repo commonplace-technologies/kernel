@@ -316,6 +316,7 @@ export function readIfcFile(file: StepFile): IfcRead {
                 stats.sweptDisks++;
                 return;
             case 'IFCFIXEDREFERENCESWEPTAREASOLID':
+            case 'IFCDIRECTRIXDERIVEDREFERENCESWEPTAREASOLID':
             case 'IFCSURFACECURVESWEPTAREASOLID': {
                 // (SweptArea, Position, Directrix, StartParam, EndParam, FixedReference | ReferenceSurface)
                 for (const profile of profiles.pieces(g.entity(a[0], item.type))) {

@@ -73,6 +73,10 @@ describe('readIfcBodies: areas swept along a directrix', () => {
         near(await volumeOf(file(quarter, 'IFCFIXEDREFERENCESWEPTAREASOLID(#62,$,#81,$,$,#13)')), area * (Math.PI / 2) * 2.3);
     });
 
+    it('a directrix-derived reference along an arc: as a fixed one, the directrix carrying no tangent plane', async () => {
+        near(await volumeOf(file(quarter, 'IFCDIRECTRIXDERIVEDREFERENCESWEPTAREASOLID(#62,$,#81,$,$,#13)')), area * (Math.PI / 2) * 2.3);
+    });
+
     it('around a whole circle: swept as two halves joined', async () => {
         const items = `#80=IFCAXIS2PLACEMENT3D(#12,$,$);${NL}#81=IFCCIRCLE(#80,2.);`;
         near(await volumeOf(file(items, 'IFCFIXEDREFERENCESWEPTAREASOLID(#62,$,#81,$,$,#13)')), area * 2 * Math.PI * 2.3);
