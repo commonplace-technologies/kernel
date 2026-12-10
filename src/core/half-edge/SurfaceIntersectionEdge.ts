@@ -135,6 +135,9 @@ function spanOf(spans: number, t: number): { k: number; lambda: number } {
     return { k, lambda: x - k };
 }
 
+/** `u` moved by whole turns to the copy nearest `near` (a closed band's `u` has period 1). */
+const unwrapNear = (u: number, near: number): number => u + Math.round(near - u);
+
 /** A caller's end point within this fraction of the scale of the solved node is that node. */
 const ON_SURFACE_REL_END = TOLERANCES.imprintEndSnapRel;
 
@@ -183,7 +186,12 @@ function slice(
             // vertex there.
             const p0 = projectToRailPair(curve.surfaces[0], at, { u: n.u, v: n.v });
             const p1 = projectToRailPair(curve.surfaces[1], at, { u: n.s, v: n.t });
-            const node: [number, number, number, number] = [clamp(p0.u), clamp(p0.v), clamp(p1.u), clamp(p1.v)];
+            // On a closed band the seam is u = 0 and u = 1: a point a hair
+            // past it projects to the far copy, which would make the span
+            // to it run back round the whole band. Keep the node's copy.
+            const u0 = pair.closed1 ? unwrapNear(p0.u, n.u) : p0.u;
+            const u1 = pair.closed2 ? unwrapNear(p1.u, n.s) : p1.u;
+            const node: [number, number, number, number] = [clamp(u0), clamp(p0.v), clamp(u1), clamp(p1.v)];
             const gap = railPairPoint(curve.surfaces[0], node[0], node[1])
                 .distanceTo(railPairPoint(curve.surfaces[1], node[2], node[3]));
             if (gap <= ON_SURFACE_REL * pair.scale) return { node, k };

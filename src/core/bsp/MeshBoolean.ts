@@ -90,6 +90,7 @@ import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShe
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
+import { resultThinnerThanWeld } from './WeldThinShells';
 import {
     tessellateMeshForBsp,
     BooleanTessellationRejection,
@@ -527,7 +528,7 @@ function assembleBoolean(
                 && validateMesh(refit, '+1', { expectClosed: true }).length === 0
                 && Math.abs(computeSignedVolume(refit) - volSoup) <= BOOLEAN_VOLUME_BOUND_REL * (Math.abs(volA) + Math.abs(volB))) {
                 if (options.refitReport) Object.assign(options.refitReport, report);
-                return refit.faces.size === 0
+                return refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit))
                     ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) }
                     : { ok: true, mesh: refit };
             }
@@ -599,7 +600,10 @@ function assembleBoolean(
     // A successfully-assembled mesh with no faces is, again, an empty
     // result — surface it as such rather than handing back a degenerate
     // mesh.
-    if (mesh.faces.size === 0) {
+    // So is one thinner than the weld everywhere (flat shells of coincident
+    // faces where the solids only share a stretch of wall), as on the exact
+    // engine: the same answer in every frame (fuzz hunt fb9ff3ce53).
+    if (mesh.faces.size === 0 || resultThinnerThanWeld(mesh, computeSignedVolume(mesh))) {
         return { ok: false, reason: 'empty-result', detail: emptyDetail(op) };
     }
 
