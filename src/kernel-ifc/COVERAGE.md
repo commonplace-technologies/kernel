@@ -9,8 +9,8 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 |---|---|
 | Read exactly | 23 |
 | Read as the faces the file gives | 7 |
-| Read inside the items above | 75 |
-| Not read yet | 25 |
+| Read inside the items above | 77 |
+| Not read yet | 23 |
 | Not body geometry | 47 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
@@ -124,6 +124,7 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcAsymmetricIShapeProfileDef` | 2x3, 4, 4.3 |  |  | Its two flanges, fillets and toes as arcs; a sloped flange read as an I section's. |
 | `IfcBezierCurve` | 2x3 |  |  | In a profile, as IfcBSplineCurveWithKnots. |
 | `IfcCartesianTransformationOperator2DnonUniform` | 2x3, 4, 4.3 |  | ● | Its arcs become ellipses' arcs, exactly. |
+| `IfcCenterLineProfileDef` | 2x3, 4, 4.3 |  |  | Its center line of lines and arcs offset half the thickness to each side, exactly, its ends square; a closed one a ring. The standard does not say how a corner joins: two straight pieces are mitered, and a corner beside an arc is refused. IfcOpenShell reads the center line as a closed outline and ignores the thickness. |
 | `IfcClothoid` | 4.3 |  |  | Read for a linear placement: its Fresnel integrals by Gauss–Legendre quadrature, to the precision of a double. |
 | `IfcCompositeCurveOnSurface` | 4, 4.3 |  |  |  |
 | `IfcCompositeProfileDef` | 2x3, 4, 4.3 |  | ● | Each profile a solid of its own; profiles that overlap are refused. |
@@ -133,6 +134,7 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcLShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets and sloped legs. The standard does not fix where a sloped leg's thickness is measured; it is read as IfcOpenShell reads it, on the profile's axes. |
 | `IfcMirroredProfileDef` | 4, 4.3 |  |  |  |
 | `IfcRationalBezierCurve` | 2x3 |  |  | In a profile, as IfcBSplineCurveWithKnots. |
+| `IfcReparametrisedCompositeCurveSegment` | 4, 4.3 |  |  | As IfcCompositeCurveSegment: its parameter length changes no point of the curve. |
 | `IfcSeamCurve` | 4, 4.3 |  |  | As IfcSurfaceCurve. |
 | `IfcSphericalSurface` | 4, 4.3 |  |  | In an advanced B-rep. |
 | `IfcToroidalSurface` | 4, 4.3 |  |  | In an advanced B-rep. |
@@ -152,7 +154,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcEdge` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcBoundaryCurve` | 4, 4.3 |  |  |  |
 | `IfcBoundedSurface` | 2x3 |  |  |  |
-| `IfcCenterLineProfileDef` | 2x3, 4, 4.3 |  |  |  |
 | `IfcCraneRailAShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCraneRailFShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCurveBoundedSurface` | 4, 4.3 |  |  |  |
@@ -164,7 +165,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcPointOnCurve` | 2x3, 4, 4.3 |  |  |  |
 | `IfcPointOnSurface` | 2x3, 4, 4.3 |  |  |  |
 | `IfcRectangularTrimmedSurface` | 2x3, 4, 4.3 |  |  |  |
-| `IfcReparametrisedCompositeCurveSegment` | 4, 4.3 |  |  |  |
 | `IfcRevolvedAreaSolidTapered` | 4, 4.3 |  |  |  |
 | `IfcSectionedSolidHorizontal` | 4.3 |  |  |  |
 | `IfcSectionedSpine` | 2x3, 4, 4.3 |  |  |  |

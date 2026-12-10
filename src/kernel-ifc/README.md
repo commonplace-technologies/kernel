@@ -36,7 +36,7 @@ for (const element of read.elements) {
 - `readIfc` reads IFC2X3, IFC4 and IFC4X3 files in the ISO 10303-21
   encoding. It reads extrusions (tapered ones too) and revolutions of
   rectangle, circle, ellipse, steel section (I, asymmetric I, L, T, U, C, Z, with their
-  fillets and sloped flanges), trapezium, polyline, arc, B-spline, Bézier
+  fillets and sloped flanges), trapezium, center line, polyline, arc, B-spline, Bézier
   and composite curve profiles (with voids), and profiles made of several
   of these; swept disks (bars and pipes, their bends
   exact); CSG primitives (block, pyramid, cylinder, cone and sphere, the

@@ -88,6 +88,19 @@ describe('IFC profiles curved other than as circles', () => {
         near(await volumeOf('IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#80)', extra), Math.PI * 0.4 * 0.15 / 2);
     });
 
+    it('a composite curve segment given its own parameter length: the same piece of curve', async () => {
+        const extra = `#80=IFCCOMPOSITECURVE((#81,#82),.F.);
+#81=IFCREPARAMETRISEDCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#83,7.5);
+#82=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#84);
+#83=IFCTRIMMEDCURVE(#85,(IFCPARAMETERVALUE(0.)),(IFCPARAMETERVALUE(${Math.PI})),.T.,.PARAMETER.);
+#84=IFCPOLYLINE((#86,#87));
+#85=IFCELLIPSE(#88,400.,150.);
+#86=IFCCARTESIANPOINT((-400.,0.));
+#87=IFCCARTESIANPOINT((400.,0.));
+#88=IFCAXIS2PLACEMENT2D(#12,$);`;
+        near(await volumeOf('IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#80)', extra), Math.PI * 0.4 * 0.15 / 2);
+    });
+
     it('a circle under an uneven profile operator is an ellipse', async () => {
         const extra = `#80=IFCCIRCLEPROFILEDEF(.AREA.,$,$,100.);
 #81=IFCCARTESIANTRANSFORMATIONOPERATOR2DNONUNIFORM($,$,#12,3.,0.5);`;

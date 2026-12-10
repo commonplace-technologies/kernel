@@ -115,6 +115,81 @@ export function reverseLoop(loop: Loop2): Loop2 {
     return out;
 }
 
+/**
+ * The area within `t / 2` of an open run of lines and arcs (its last
+ * entry its end point), as the standard reads `IfcCenterLineProfileDef`:
+ * each piece offset to both sides exactly (an arc to concentric arcs), its
+ * ends square. The standard does not say how two straight pieces join at a
+ * corner: they are mitered (their offset lines meet). A run that closes
+ * gives a ring: the outer offset and the inner one as its hole. Refused at
+ * a corner beside an arc, and where an arc bends tighter than `t / 2`.
+ * @internal
+ */
+export function centerLine(run: Loop2, t: number, what: string): Profile2 {
+    const d = t / 2;
+    const n = run.length - 1;
+    if (!(t > 0) || n < 1) throw new IfcUnsupported(what, 'a center line with no length or no thickness');
+    const closed = hypot2(run[n].p[0] - run[0].p[0], run[n].p[1] - run[0].p[1]) <= RESOLUTION_REL * Math.max(1, hypot2(run[0].p[0], run[0].p[1]));
+    if (run.some((s) => s.bez)) throw new IfcUnsupported(what, 'a center line curved other than as a circle\'s arc');
+    const end = (i: number): P2 => run[i + 1].p;
+    /** Unit tangents where piece i starts and ends. */
+    const tan = (i: number, atEnd: boolean): P2 => {
+        const s = run[i];
+        if (!s.arc) { const q = end(i); const l = hypot2(q[0] - s.p[0], q[1] - s.p[1]); return [(q[0] - s.p[0]) / l, (q[1] - s.p[1]) / l]; }
+        const ang = s.arc.a0 + (atEnd ? s.arc.sweep : 0), k = Math.sign(s.arc.sweep);
+        return [-Math.sin(ang) * k, Math.cos(ang) * k];
+    };
+    /** Piece i offset by `side` (+1 left, −1 right): its start, end and arc. */
+    const offset = (i: number, side: number): { a: P2; b: P2; arc?: Seg2['arc'] } => {
+        const s = run[i];
+        if (!s.arc) {
+            const u = tan(i, false), nl: P2 = [-u[1] * d * side, u[0] * d * side];
+            return { a: [s.p[0] + nl[0], s.p[1] + nl[1]], b: [end(i)[0] + nl[0], end(i)[1] + nl[1]] };
+        }
+        // The left of a counter-clockwise arc is toward its center.
+        const r = s.arc.r - side * Math.sign(s.arc.sweep) * d;
+        if (!(r > RESOLUTION_REL * s.arc.r)) throw new IfcUnsupported(what, 'an arc that bends tighter than half the thickness');
+        const at = (ang: number): P2 => [s.arc!.c[0] + r * Math.cos(ang), s.arc!.c[1] + r * Math.sin(ang)];
+        return { a: at(s.arc.a0), b: at(s.arc.a0 + s.arc.sweep), arc: { ...s.arc, r } };
+    };
+    /** One side's loop pieces, the corners between them mitered (or joined where tangent). */
+    const side = (sd: number): Seg2[] => {
+        const parts = Array.from({ length: n }, (_, i) => offset(i, sd));
+        const corners = closed ? n : n - 1;
+        for (let k = 0; k < corners; k++) {
+            const i = k, j = (k + 1) % n;
+            const u = tan(i, true), v = tan(j, false);
+            const cross = u[0] * v[1] - u[1] * v[0];
+            if (Math.abs(cross) <= RESOLUTION_REL && u[0] * v[0] + u[1] * v[1] > 0) { parts[j].a = parts[i].b; continue; }
+            if (run[i].arc || run[j].arc) throw new IfcUnsupported(what, 'a corner beside an arc in a center line');
+            if (u[0] * v[0] + u[1] * v[1] < -1 + RESOLUTION_REL) throw new IfcUnsupported(what, 'a center line that turns straight back');
+            // The two offset lines meet: a + s·u = b + w·v.
+            const a = parts[i].a, b = parts[j].a;
+            const sAlong = ((b[0] - a[0]) * v[1] - (b[1] - a[1]) * v[0]) / cross;
+            const m: P2 = [a[0] + sAlong * u[0], a[1] + sAlong * u[1]];
+            parts[i].b = m;
+            parts[j].a = m;
+        }
+        return parts.map((q) => (q.arc ? { p: q.a, arc: q.arc } : { p: q.a }));
+    };
+    const left = side(1), right = side(-1);
+    const ccw = (l: Loop2) => (loopArea(l) < 0 ? reverseLoop(l) : l);
+    if (closed) {
+        const outer = ccw(left), inner = ccw(right);
+        const [o, h] = Math.abs(loopArea(outer)) >= Math.abs(loopArea(inner)) ? [outer, inner] : [inner, outer];
+        return { outer: o, holes: [reverseLoop(h)] };
+    }
+    // Left forward, across the end, right back (each piece run the other way), across the start.
+    const rightEnd = offset(n - 1, -1).b;
+    const back: Seg2[] = [];
+    for (let k = n - 1; k >= 0; k--) {
+        const from = k === n - 1 ? rightEnd : right[k + 1].p, arc = right[k].arc;
+        back.push(arc ? { p: from, arc: { ...arc, a0: arc.a0 + arc.sweep, sweep: -arc.sweep } } : { p: from });
+    }
+    back.push({ p: right[0].p });
+    return { outer: ccw([...left, { p: offset(n - 1, 1).b }, ...back]), holes: [] };
+}
+
 /** A loop moved by a 2D rigid placement (a 4×4 whose z is untouched). */
 function placeLoop(loop: Loop2, m: Mat4): Loop2 {
     const at = (p: P2): P2 => [m[0] * p[0] + m[4] * p[1] + m[12], m[1] * p[0] + m[5] * p[1] + m[13]];
@@ -341,6 +416,11 @@ export class IfcProfiles {
             case 'IFCARBITRARYCLOSEDPROFILEDEF':
                 // (ProfileType, ProfileName, OuterCurve)
                 return { outer: this.closedCurve(this.g.entity(a[2], e.type)), holes: [] };
+            case 'IFCCENTERLINEPROFILEDEF': {
+                // (ProfileType, ProfileName, Curve, Thickness)
+                const open = this.openCurve(this.g.entity(a[2], e.type), 0);
+                return centerLine(open, this.length(a[3], e.type), e.type);
+            }
             case 'IFCARBITRARYPROFILEDEFWITHVOIDS':
                 // (ProfileType, ProfileName, OuterCurve, InnerCurves)
                 return { outer: this.closedCurve(this.g.entity(a[2], e.type)), holes: listOf(a[3]).map((c) => this.closedCurve(this.g.entity(c, e.type))) };
@@ -570,7 +650,8 @@ export class IfcProfiles {
                 const out: Loop2 = [];
                 for (const sv of listOf(e.args[0])) {
                     const s = this.g.entity(sv, e.type);
-                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
+                    // A segment given its own parameter length is the same piece of curve.
+                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
                     let piece = this.openCurve(this.g.entity(s.args[2], s.type), depth + 1);
                     if (isFalse(s.args[1])) piece = reverseOpen(piece);
                     out.push(...piece.slice(0, -1));

@@ -265,7 +265,8 @@ export class IfcDirectrix {
                 const out: PathPiece3[] = [];
                 for (const sv of listOf(e.args[0])) {
                     const s = this.g.entity(sv, e.type);
-                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
+                    // A segment given its own parameter length is the same piece of curve.
+                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
                     const piece = this.curve(this.g.entity(s.args[2], s.type), depth + 1);
                     out.push(...(isFalse(s.args[1]) ? reversed(piece) : piece));
                 }

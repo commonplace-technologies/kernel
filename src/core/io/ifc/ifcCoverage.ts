@@ -93,7 +93,7 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcCraneRailAShapeProfileDef: ['refused'],
     IfcCraneRailFShapeProfileDef: ['refused'],
     IfcArbitraryOpenProfileDef: ['other', 'An open profile bounds no area: it is swept into a surface, not a solid.'],
-    IfcCenterLineProfileDef: ['refused'],
+    IfcCenterLineProfileDef: ['within', 'Its center line of lines and arcs offset half the thickness to each side, exactly, its ends square; a closed one a ring. The standard does not say how a corner joins: two straight pieces are mitered, and a corner beside an arc is refused. IfcOpenShell reads the center line as a closed outline and ignores the thickness.'],
     IfcOpenCrossProfileDef: ['other', 'An open profile for alignment-based surfaces.'],
 
     // Curves, points and placements, read inside profiles and placements.
@@ -125,7 +125,7 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcRationalBezierCurve: ['within', 'In a profile, as IfcBSplineCurveWithKnots.'],
     IfcOffsetCurve2D: ['refused'],
     IfcOffsetCurve3D: ['refused'],
-    IfcReparametrisedCompositeCurveSegment: ['refused'],
+    IfcReparametrisedCompositeCurveSegment: ['within', 'As IfcCompositeCurveSegment: its parameter length changes no point of the curve.'],
 
     // Topology of faceted solids and surface models.
     IfcClosedShell: ['within'],
