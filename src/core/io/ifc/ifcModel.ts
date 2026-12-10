@@ -11,6 +11,7 @@ import { partArgs, type StepEntity, type StepFile, type StepValue } from '../Ste
 import { RESOLUTION_REL, TINY } from '../../math/tolerances/basis';
 import { hypot3 } from '../../math/hypot';
 import { CONVERSION_UNITS, IfcRuleLog } from './ifcRules';
+import { IFC_UNIT_FACTOR_REL } from '../../math/tolerances/io';
 
 /**
  * Column-major 4×4.
@@ -270,7 +271,7 @@ function unitValue(file: StepFile, e: StepEntity | undefined, kind: 'LENGTHUNIT'
         // PJS001: the name is one of the table's, its factor the table's, on the right SI unit.
         // As the rule checks it: the name in any case, the factor to one part per million.
         const known = CONVERSION_UNITS[str(e.args[2]).toLowerCase()];
-        if (si !== null && (!known || known.kind !== kind || Math.abs(si - known.si) > 1e-6 * known.si)) rules?.note('PJS001');
+        if (si !== null && (!known || known.kind !== kind || Math.abs(si - known.si) > IFC_UNIT_FACTOR_REL * known.si)) rules?.note('PJS001');
         return si;
     }
     return null;
