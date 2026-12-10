@@ -11,6 +11,7 @@ import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
 import { meshUnionOfParts } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import { IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS } from '../../math/tolerances/io';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit } from '../generated-import/ImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
 import { readStepFile } from '../StepFile';
@@ -137,7 +138,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
     if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
     // Swept disks alone leave the IR empty: nothing for the oracle to check or the builder to build.
     const checked = ir.definitions.length
-        ? buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: 'IFC body items', built: release(ir) })
+        ? buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance, [IMPORT_MIN_EXTENT_METERS, IFC_MAX_EXTENT_METERS]), { objects: 'IFC body items', built: release(ir) })
         : { kept: ir, built: [], ledger: [] };
     if (!checked.kept) {
         return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };

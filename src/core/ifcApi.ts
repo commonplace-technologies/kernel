@@ -12,6 +12,7 @@ import {
     type IfcElement as IfcElementImpl,
 } from './io/ifc/ifcBodies';
 import type { IfcStats as IfcStatsImpl } from './io/ifc/ifcReader';
+import { loadKernel } from './kernelLoad';
 import {
     readIfcDocument as readIfcDocumentImpl,
     type IfcDocument as IfcDocumentImpl, type IfcDocumentResult as IfcDocumentResultImpl, type IfcEntity as IfcEntityImpl,
@@ -243,11 +244,15 @@ export type IfcClassificationInfo = IfcClassificationInfoImpl;
  * (property sets, materials, types, spatial structure …), joined to the
  * elements by GlobalId. `{ document: false }` reads the bodies alone.
  *
+ * It loads the kernel's lazily loaded parts first (`loadKernel`), so a
+ * read never finds an operation still loading.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readIfc(bytes: Uint8Array, options: { document?: boolean } = {}): Promise<IfcReadResult> {
+export async function readIfc(bytes: Uint8Array, options: { document?: boolean } = {}): Promise<IfcReadResult> {
+    await loadKernel();
     return readIfcBodies(bytes, options);
 }
 
