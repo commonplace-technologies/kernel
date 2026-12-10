@@ -80,7 +80,7 @@ import { activeWeldTolerance } from './Cutter';
 import { snapCoincidentCylinders } from './CoincidentCylinderSnap';
 import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
 import { preparedContainment } from './FaceContainment';
-import { onSense, type Classify } from './SolidImprintSense';
+import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
@@ -849,6 +849,11 @@ function classifyPiece(
     const loose = c.side === 'on' ? 0 : onWithinTolerance(own, other, face, s.point, classify);
     if (c.side !== 'on' && !loose) return { face, side: c.side, point: s.point };
     const sense = onSense(own, other, face, s.point, s.at, Math.max(s.clearance, 4 * loose), classify);
+    if (!sense) {
+        // The sample only touches the other solid (on an edge of it): the piece is on the side the other keeps there.
+        const touch = c.side === 'on' ? touchSide(own, other, face, s.point, s.at, s.clearance, classify) : null;
+        if (touch) return { face, side: touch, point: s.point };
+    }
     if (!sense) return { kind: 'refused', reason: 'on-sense-unresolved', message: 'The piece lies on the other solid, and which way the two face could not be read.', face };
     return { face, side: 'on', sense, point: s.point };
 }
