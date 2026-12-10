@@ -6,6 +6,7 @@
  * the kernel's own path sweep, so a bar's bends stay exact.
  * @internal
  */
+import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import type { StepEntity, StepValue } from '../StepFile';
 import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 
@@ -48,7 +49,7 @@ function arcThrough3(a: V3, b: V3, c: V3): PathPiece3['arc'] | null {
     const n = cross(ab, ac);
     const nn = dot(n, n);
     const size = Math.max(len(ab), len(ac));
-    if (!(Math.sqrt(nn) > 1e-9 * size * size)) return null;
+    if (!(Math.sqrt(nn) > RESOLUTION_REL * size * size)) return null;
     // The circumcenter: a + (|ac|²·(n × ab) + |ab|²·(ac × n)) / 2|n|², n = ab × ac.
     const center = add(a, scaled(add(scaled(cross(n, ab), dot(ac, ac)), scaled(cross(ac, n), dot(ab, ab))), 1 / (2 * nn)));
     const normal = unit(n);
@@ -100,7 +101,7 @@ export class IfcDirectrix {
         // Moved into the part's frame: a uniform scale scales the radii; a mirror turns each arc the other way about its moved normal.
         const s = len(applyDir(m, [1, 0, 0]));
         const sy = len(applyDir(m, [0, 1, 0])), sz = len(applyDir(m, [0, 0, 1]));
-        if (Math.abs(sy - s) > 1e-9 * s || Math.abs(sz - s) > 1e-9 * s || Math.abs(Math.abs(det3(m)) - s * s * s) > 1e-9 * s * s * s) {
+        if (Math.abs(sy - s) > RESOLUTION_REL * s || Math.abs(sz - s) > RESOLUTION_REL * s || Math.abs(Math.abs(det3(m)) - s * s * s) > RESOLUTION_REL * s * s * s) {
             throw new IfcUnsupported(e.type, 'a swept disk under a nonuniform map');
         }
         const flip = det3(m) < 0 ? -1 : 1;
@@ -118,17 +119,17 @@ export class IfcDirectrix {
      */
     private wholeCurve(e: StepEntity, directrix: StepEntity, path: PathPiece3[]): void {
         const start = num(e.args[3]), end = num(e.args[4]);
-        if (start !== null && Math.abs(start) > 1e-9) throw new IfcUnsupported(e.type, 'a directrix trimmed by StartParam is not read yet');
+        if (start !== null && Math.abs(start) > PARAM_RESOLUTION) throw new IfcUnsupported(e.type, 'a directrix trimmed by StartParam is not read yet');
         if (end === null) return;
         // An IfcPolyline's parameter runs 1 along each of its pieces.
-        if (directrix.type === 'IFCPOLYLINE' && Math.abs(end - (listOf(directrix.args[0]).length - 1)) <= 1e-9 * Math.max(1, end)) return;
+        if (directrix.type === 'IFCPOLYLINE' && Math.abs(end - (listOf(directrix.args[0]).length - 1)) <= PARAM_RESOLUTION * Math.max(1, end)) return;
         if (e.type !== 'IFCSWEPTDISKSOLIDPOLYGONAL' && path.length === 1 && !path[0].arc && Math.abs(end * this.g.scale - dist(path[0].from, path[0].to)) <= this.eps) return;
         throw new IfcUnsupported(e.type, 'a directrix trimmed by EndParam is not read yet');
     }
 
     /** Pieces shorter than the precision dropped; refused where one piece does not start where the last ended. */
     private joined(path: PathPiece3[], what: string): PathPiece3[] {
-        const out = path.filter((p) => p.arc ? p.arc.sweep > 1e-9 && dist(p.from, p.arc.center) > this.eps : dist(p.from, p.to) > this.eps);
+        const out = path.filter((p) => p.arc ? p.arc.sweep > ANGULAR_RESOLUTION && dist(p.from, p.arc.center) > this.eps : dist(p.from, p.to) > this.eps);
         if (!out.length) throw new IfcUnsupported(what, 'a directrix of no length');
         for (let k = 1; k < out.length; k++) {
             if (dist(out[k - 1].to, out[k].from) > this.eps) throw new IfcUnsupported(what, 'a directrix whose pieces do not meet');
@@ -219,7 +220,7 @@ export class IfcDirectrix {
             const a0 = angle(t1), a1 = angle(t2);
             let sweep = sense ? a1 - a0 : a0 - a1;
             sweep = ((sweep % TWO_PI) + TWO_PI) % TWO_PI;
-            if (sweep < 1e-12) sweep = TWO_PI;
+            if (sweep < UNIT_ZERO) sweep = TWO_PI;
             const from = onCircle(c, r, x, y, a0), to = onCircle(c, r, x, y, sense ? a0 + sweep : a0 - sweep);
             return { from, to, arc: { center: c, normal: sense ? z : scaled(z, -1), sweep } };
         }
@@ -280,8 +281,8 @@ export function filleted(points: V3[], fillet: number, what: string, eps: number
         const d1 = unit(sub(pts[k], pts[k - 1])), d2 = unit(sub(pts[k + 1], pts[k]));
         const n = cross(d1, d2);
         const turn = Math.atan2(len(n), dot(d1, d2));
-        if (turn < 1e-9) { corners.push(null); continue; }
-        if (Math.PI - turn < 1e-9) throw new IfcUnsupported(what, 'a directrix that doubles back on itself');
+        if (turn < ANGULAR_RESOLUTION) { corners.push(null); continue; }
+        if (Math.PI - turn < ANGULAR_RESOLUTION) throw new IfcUnsupported(what, 'a directrix that doubles back on itself');
         const t = fillet * Math.tan(turn / 2);
         const normal = unit(n);
         const start = sub(pts[k], scaled(d1, t));
