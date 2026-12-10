@@ -203,6 +203,19 @@ export function readIfcFile(file: StepFile): IfcRead {
                 if (pieces.some((profile) => [profile.outer, ...profile.holes].some((l) => l.some((s) => s.arc)))) stats.extrusionArcs++;
                 return;
             }
+            case 'IFCEXTRUDEDAREASOLIDTAPERED': {
+                // (SweptArea, Position, ExtrudedDirection, Depth, EndSweptArea): the sides run from the start profile to the end one.
+                const pieces = profiles.pieces(g.entity(a[0], item.type));
+                const ends = profiles.pieces(g.entity(a[4], item.type));
+                if (ends.length !== pieces.length) throw new IfcUnsupported(item.type, 'an end profile that is not the start profile scaled');
+                const at = mul(m, g.axis2(a[1]));
+                const d = unit(g.direction(a[2]), item.type);
+                const depthLen = (num(a[3]) ?? NaN) * scale;
+                if (!(depthLen > 0)) throw new IfcUnsupported(item.type, 'a depth that is not positive');
+                pieces.forEach((profile, i) => part.shells.push(extrusionShell(profile, [d[0] * depthLen, d[1] * depthLen, d[2] * depthLen], at, ends[i])));
+                stats.extrusions++;
+                return;
+            }
             case 'IFCREVOLVEDAREASOLID': {
                 // (SweptArea, Position, Axis: IfcAxis1Placement(Location, Axis), Angle)
                 const pieces = profiles.pieces(g.entity(a[0], item.type));

@@ -10,8 +10,8 @@ import type { ImportFace, ImportShell, ImportShellArc, Vec3 } from '../generated
 import type { StepEntity, StepValue } from '../StepFile';
 import { apply, applyDir, cross, det3, dot, IfcModel, IfcUnsupported, isFalse, len, listOf, num, unit, type Mat4, type V3 } from './ifcModel';
 import { segEnd, type Loop2, type Profile2 } from './ifcProfile';
-import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
-import { hypot3 } from '../../math/hypot';
+import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
+import { hypot2, hypot3 } from '../../math/hypot';
 import { triangulateRings } from '../generated-import/ringTriangulation';
 
 /** Most points one item may hold: a guard against a file that names one point a billion times. */
@@ -42,6 +42,35 @@ function samplePiece(loop: Loop2, i: number): [number, number][] {
 }
 
 /**
+ * A tapered extrusion's end loops, checked to match its start loops piece
+ * for piece: as many loops and pieces, each arc above an arc of the same
+ * angles, each straight piece above one parallel to it, so every side is
+ * flat or the ruled face between two parallel arcs (part of a cone).
+ */
+function taperedEnds(loops: Loop2[], ends: Loop2[], what: string): Loop2[] {
+    const differ = () => new IfcUnsupported(what, 'an end profile that is not the start profile scaled');
+    if (ends.length !== loops.length) throw differ();
+    return loops.map((loop, k) => {
+        const top = ends[k];
+        if (top.length !== loop.length) throw differ();
+        loop.forEach((a, i) => {
+            const b = top[i];
+            if (!a.arc !== !b.arc) throw differ();
+            if (a.arc && b.arc) {
+                if (Math.abs(a.arc.a0 - b.arc.a0) > ANGULAR_RESOLUTION || Math.abs(a.arc.sweep - b.arc.sweep) > ANGULAR_RESOLUTION) throw differ();
+                return;
+            }
+            const ea = segEnd(loop, i), eb = segEnd(top, i);
+            const da = [ea[0] - a.p[0], ea[1] - a.p[1]], db = [eb[0] - b.p[0], eb[1] - b.p[1]];
+            const la = hypot2(da[0], da[1]), lb = hypot2(db[0], db[1]);
+            // Parallel and the same way: a side between them is a flat trapezoid.
+            if (!(lb > 0) || Math.abs(da[0] * db[1] - da[1] * db[0]) > ANGULAR_RESOLUTION * la * lb || da[0] * db[0] + da[1] * db[1] <= 0) throw differ();
+        });
+        return top;
+    });
+}
+
+/**
  * An extruded profile as one exact shell: the profile in the xy plane of
  * the frame `m` maps from, swept along `v` (that frame's coordinates).
  * Faces wind counter-clockwise about their outward normals; arcs become
@@ -50,12 +79,15 @@ function samplePiece(loop: Loop2, i: number): [number, number][] {
  * arcs sampled, for when the shell is not built.
  * @internal
  */
-export function extrusionShell(profile: Profile2, v: V3, m: Mat4): ImportShell {
+export function extrusionShell(profile: Profile2, v: V3, m: Mat4, end?: Profile2): ImportShell {
+    const what = end ? 'IFCEXTRUDEDAREASOLIDTAPERED' : 'IFCEXTRUDEDAREASOLID';
     const loops = [profile.outer, ...profile.holes];
     const hasArc = loops.some((l) => l.some((s) => s.arc));
     const s = similarityScale(m);
-    if (hasArc && s === null) throw new IfcUnsupported('IFCEXTRUDEDAREASOLID', 'arcs under an uneven scale (ellipses) are not read yet');
-    if (!(Math.abs(v[2]) > 0)) throw new IfcUnsupported('IFCEXTRUDEDAREASOLID', 'an extrusion lying in its profile\'s plane');
+    if (hasArc && s === null) throw new IfcUnsupported(what, 'arcs under an uneven scale (ellipses) are not read yet');
+    if (!(Math.abs(v[2]) > 0)) throw new IfcUnsupported(what, 'an extrusion lying in its profile\'s plane');
+    // The top ring: the profile moved by `v`, or the end profile moved by `v` (a taper), piece for piece.
+    const ends = end ? taperedEnds(loops, [end.outer, ...end.holes], what) : loops;
     const mirror = det3(m) < 0;
     // Faces wound for an extrusion toward +z in a right-handed frame; turned over otherwise.
     const flip = (v[2] < 0) !== mirror;
@@ -64,6 +96,8 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4): ImportShell {
     const faces: ImportShell['faces'] = [];
     const fallback: ImportFace[] = [];
     const lift = (p: readonly number[], up: boolean): V3 => apply(m, up ? [p[0] + v[0], p[1] + v[1], v[2]] : [p[0], p[1], 0]);
+    /** Piece `i` of loop `k` on ring `up`: the start profile's below, the end profile's above. */
+    const pieceOf = (k: number, i: number, up: boolean) => (up ? ends : loops)[k][i];
     const nrm = unit(applyDir(m, [0, 0, 1]));
     const ref = unit(applyDir(m, [1, 0, 0]));
     // An arc's edge turns positively about its normal. Its normal is the profile plane's (turned over with a
@@ -90,16 +124,17 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4): ImportShell {
     const sideFaces: { loop: number[]; ruled: boolean; poly: Vec3[][] }[] = [];
     for (const loop of loops) {
         const n = loop.length;
+        const k = loops.indexOf(loop);
+        const top = ends[k];
         const b0 = vertices.length;
         for (const seg of loop) vertices.push(lift(seg.p, false));
         const t0 = vertices.length;
-        for (const seg of loop) vertices.push(lift(seg.p, true));
+        for (const seg of top) vertices.push(lift(seg.p, true));
         // Each piece's edge runs as the loop does, unless its arc turns back (then from its end to its start).
-        const k = loops.indexOf(loop);
         const backOf: boolean[][] = [[], []];
         const piece = (base: number, i: number, up: boolean) => {
             const [a, b] = [base + i, base + ((i + 1) % n)];
-            const seg = loop[i];
+            const seg = pieceOf(k, i, up);
             const made = seg.arc ? arc3(k, seg.arc, up) : null;
             const back = made?.back ?? false;
             backOf[up ? 1 : 0][i] = back;
@@ -115,13 +150,13 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4): ImportShell {
         const along = (e: number, i: number, up: boolean, forward: boolean) => use(e, forward !== backOf[up ? 1 : 0][i]);
         capBottom.push(loop.map((_, j) => along(be + (n - 1 - j), n - 1 - j, false, false)));
         capTop.push(loop.map((_, i) => along(te + i, i, true, true)));
-        const ring = loop.flatMap((_, i) => samplePiece(loop, i));
-        sampledBottom.push(ring.map((p) => lift(p, false)).reverse());
-        sampledTop.push(ring.map((p) => lift(p, true)));
+        sampledBottom.push(loop.flatMap((_, i) => samplePiece(loop, i)).map((p) => lift(p, false)).reverse());
+        sampledTop.push(top.flatMap((_, i) => samplePiece(top, i)).map((p) => lift(p, true)));
         loop.forEach((seg, i) => {
             const pts = [...samplePiece(loop, i), segEnd(loop, i)];
+            const tops = [...samplePiece(top, i), segEnd(top, i)];
             const poly: Vec3[][] = [];
-            for (let j = 0; j + 1 < pts.length; j++) poly.push([lift(pts[j], false), lift(pts[j + 1], false), lift(pts[j + 1], true), lift(pts[j], true)]);
+            for (let j = 0; j + 1 < pts.length; j++) poly.push([lift(pts[j], false), lift(pts[j + 1], false), lift(tops[j + 1], true), lift(tops[j], true)]);
             sideFaces.push({ loop: [along(be + i, i, false, true), use(ve + ((i + 1) % n), true), along(te + i, i, true, false), use(ve + i, false)], ruled: !!seg.arc, poly });
         });
     }

@@ -7,10 +7,10 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 
 | | Entities |
 |---|---|
-| Read exactly | 15 |
+| Read exactly | 16 |
 | Read as the faces the file gives | 6 |
 | Read inside the items above | 47 |
-| Not read yet | 58 |
+| Not read yet | 57 |
 | Not body geometry | 51 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
@@ -28,6 +28,7 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 | `IfcCsgSolid` | 2x3, 4, 4.3 | 3 |  | Its tree: one primitive, or a Boolean difference of them. |
 | `IfcPolygonalBoundedHalfSpace` | 2x3, 4, 4.3 | 3 |  | As the second operand of a difference, bounded by a polyline. |
 | `IfcBlock` | 2x3, 4, 4.3 | 2 |  | Flat faces, from the corner at its position. |
+| `IfcExtrudedAreaSolidTapered` | 4, 4.3 | 2 |  | Its end profile the start one scaled about a point: flat sides, and an arc's side the ruled face between two parallel arcs. |
 | `IfcHalfSpaceSolid` | 2x3, 4, 4.3 | 2 |  | As the second operand of a difference. |
 | `IfcRevolvedAreaSolid` | 2x3, 4, 4.3 | 2 |  | Profiles of straight pieces clear of the axis; a revolved arc (a torus) is refused. |
 | `IfcSweptDiskSolid` | 2x3, 4, 4.3 | 2 | ● | A circle or a ring swept along lines and arcs by the kernel's path sweep; bends are exact tori. A directrix that closes on itself, a bend tighter than the disk, or StartParam and EndParam short of the whole curve are refused. |
@@ -87,8 +88,8 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcCircleHollowProfileDef` | 2x3, 4, 4.3 | 3 |  |  |
 | `IfcIndexedPolygonalFaceWithVoids` | 4, 4.3 | 3 | ● |  |
 | `IfcAxis1Placement` | 2x3, 4, 4.3 | 2 | ● |  |
-| `IfcCartesianTransformationOperator2D` | 2x3, 4, 4.3 | 2 | ● | Without a scale. |
-| `IfcDerivedProfileDef` | 2x3, 4, 4.3 | 2 |  | Moved and turned; a scaled operator is refused. |
+| `IfcCartesianTransformationOperator2D` | 2x3, 4, 4.3 | 2 | ● | With a uniform scale. |
+| `IfcDerivedProfileDef` | 2x3, 4, 4.3 | 2 |  | Moved, turned and scaled alike in both directions. |
 | `IfcLine` | 2x3, 4, 4.3 | 2 |  | Trimmed by points. |
 | `IfcRectangleHollowProfileDef` | 2x3, 4, 4.3 | 2 |  |  |
 | `IfcVector` | 2x3, 4, 4.3 | 2 | ● |  |
@@ -128,7 +129,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcAxis2PlacementLinear` | 4.3 | 2 |  | An element placed along an alignment is refused with its placement. |
 | `IfcCylindricalSurface` | 4, 4.3 | 2 |  |  |
 | `IfcEllipse` | 2x3, 4, 4.3 | 2 |  |  |
-| `IfcExtrudedAreaSolidTapered` | 4, 4.3 | 2 |  |  |
 | `IfcEdge` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcSurfaceCurveSweptAreaSolid` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcAdvancedBrepWithVoids` | 4, 4.3 |  |  |  |

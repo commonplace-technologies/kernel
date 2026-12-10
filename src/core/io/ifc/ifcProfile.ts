@@ -86,8 +86,10 @@ function placeLoop(loop: Loop2, m: Mat4): Loop2 {
     const at = (p: P2): P2 => [m[0] * p[0] + m[4] * p[1] + m[12], m[1] * p[0] + m[5] * p[1] + m[13]];
     const turn = Math.atan2(m[1], m[0]);
     const mirrored = m[0] * m[5] - m[4] * m[1] < 0;
+    // A uniform scale (a scaled profile operator) scales the radii too.
+    const k = hypot2(m[0], m[1]);
     return loop.map((s) => s.arc
-        ? { p: at(s.p), arc: { c: at(s.arc.c), r: s.arc.r, a0: mirrored ? turn - s.arc.a0 : s.arc.a0 + turn, sweep: mirrored ? -s.arc.sweep : s.arc.sweep } }
+        ? { p: at(s.p), arc: { c: at(s.arc.c), r: s.arc.r * k, a0: mirrored ? turn - s.arc.a0 : s.arc.a0 + turn, sweep: mirrored ? -s.arc.sweep : s.arc.sweep } }
         : { p: at(s.p) });
 }
 
@@ -426,10 +428,10 @@ export class IfcProfiles {
     /** An `IfcCartesianTransformationOperator2D` with no scale, as a 2D rigid placement. */
     private operator2d(v: StepValue | undefined): Mat4 {
         const e = this.g.entity(v, 'IFCCARTESIANTRANSFORMATIONOPERATOR2D');
-        if (e.type !== 'IFCCARTESIANTRANSFORMATIONOPERATOR2D') throw new IfcUnsupported(e.type, 'a scaled or nonuniform profile operator');
-        // (Axis1, Axis2, LocalOrigin, Scale)
+        if (e.type !== 'IFCCARTESIANTRANSFORMATIONOPERATOR2D') throw new IfcUnsupported(e.type, 'a nonuniform profile operator');
+        // (Axis1, Axis2, LocalOrigin, Scale): a uniform scale, as a tapered extrusion's end profile has.
         const s = num(e.args[3]) ?? 1;
-        if (Math.abs(s - 1) > UNIT_ZERO) throw new IfcUnsupported(e.type, 'a scaled profile');
+        if (!(s > 0)) throw new IfcUnsupported(e.type, 'a scale that is not positive');
         const x0 = this.g.maybe(e.args[0]) ? this.g.direction(e.args[0]) : [1, 0, 0];
         const l = hypot2(x0[0], x0[1]);
         if (!(l > 0)) throw new IfcUnsupported(e.type, 'an axis of no length');
@@ -440,7 +442,7 @@ export class IfcProfiles {
             if (y0[0] * y[0] + y0[1] * y[1] < 0) y = [x[1], -x[0]];
         }
         const o = this.g.point(e.args[2]);
-        return [x[0], x[1], 0, 0, y[0], y[1], 0, 0, 0, 0, 1, 0, o[0], o[1], 0, 1];
+        return [s * x[0], s * x[1], 0, 0, s * y[0], s * y[1], 0, 0, 0, 0, 1, 0, o[0], o[1], 0, 1];
     }
 
     /** A closed bounded curve as a loop. */
