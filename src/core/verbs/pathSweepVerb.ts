@@ -17,6 +17,7 @@ import {
     sweepPathStep,
 } from './pathSweep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
+import type { SweepPlacement } from '../half-edge/SweepExact';
 import { SWEEP_CODES } from './verbCodes';
 import { loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
 
@@ -61,6 +62,20 @@ export type PathSweepParams = z.infer<typeof pathSweepParams>;
  * @internal
  */
 export function pathSweep(ctx: MeshVerbContext, params: PathSweepParams, run?: VerbRunOptions): VerbOutcome<undefined, typeof SWEEP_CODES> {
+    return sweepAlong(ctx, params, undefined, run);
+}
+
+/**
+ * {@link pathSweep} with the profile swept where it stands
+ * (`SweepOptions.placed`), not moved onto the path: what an importer whose
+ * format fixes the profile's place asks for. Exact or refused.
+ * @internal
+ */
+export function pathSweepPlaced(ctx: MeshVerbContext, params: PathSweepParams, placed: SweepPlacement, run?: VerbRunOptions): VerbOutcome<undefined, typeof SWEEP_CODES> {
+    return sweepAlong(ctx, params, placed, run);
+}
+
+function sweepAlong(ctx: MeshVerbContext, params: PathSweepParams, placed: SweepPlacement | undefined, run?: VerbRunOptions): VerbOutcome<undefined, typeof SWEEP_CODES> {
     let target: HalfEdgeMesh | undefined;
     try { target = activeMesh(ctx); } catch { target = undefined; }
     return runVerb(ctx, {
@@ -98,6 +113,7 @@ export function pathSweep(ctx: MeshVerbContext, params: PathSweepParams, run?: V
             const before = new Set(m.faces.keys());
             const step = sweepPathStep(m, { profileFace, ...path }, ctx.commandManager, {
                 frameMode: params.orientation === 'keep' ? 'translation' : undefined,
+                placed,
             });
             if (!step.committed) return { committed: false };
             // Every wall is flat, ruled or mitered exactly where the path

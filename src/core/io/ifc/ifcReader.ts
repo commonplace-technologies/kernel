@@ -17,11 +17,11 @@ import type { AdapterLedgerEntry } from '../generated-import/ledger';
 import { readStepFile, type StepEntity, type StepFile } from '../StepFile';
 import { ifcClassName } from './ifcClasses';
 import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFalse, listOf, mul, num, refId, str, unit, type Mat4, type V3 } from './ifcModel';
-import { IfcProfiles } from './ifcProfile';
+import { hasBez, IfcProfiles } from './ifcProfile';
 import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
-import { IfcDirectrix, type SweptDisk } from './ifcSweptDisk';
-import { CSG_PRIMITIVES, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
+import { IfcDirectrix, type AreaSweep, type SweptDisk } from './ifcSweptDisk';
+import { CSG_PRIMITIVES, loopPieces, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
 import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
@@ -42,6 +42,8 @@ export interface IfcStats {
     revolutions: number;
     /** Swept disks (bars, pipes): read here, swept by the kernel after the build. */
     sweptDisks: number;
+    /** Areas swept along a directrix (`IfcFixedReferenceSweptAreaSolid`, `IfcSurfaceCurveSweptAreaSolid`). */
+    areaSweeps: number;
     /** CSG primitives (block, pyramid, cylinder, cone, sphere); a cone and a sphere are turned by the kernel after the build. */
     csgPrimitives: number;
     /** Advanced B-reps, read by the STEP reader's B-rep code. */
@@ -99,7 +101,7 @@ export interface IfcCut {
 export interface IfcSweeps {
     id: string;
     transform: Mat4;
-    disks: (SweptDisk | IfcTurned)[];
+    disks: (SweptDisk | IfcTurned | AreaSweep)[];
 }
 
 /**
@@ -140,7 +142,7 @@ const MAX_ELEMENTS = 500_000;
 const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
 
 /** A part of an element's body in the IR. */
-interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: (SweptDisk | IfcTurned)[] }
+interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: (SweptDisk | IfcTurned | AreaSweep)[] }
 
 /** A part with nothing in it. */
 const emptyPart = (): Part => ({ shells: [], faces: [], sweeps: [] });
@@ -180,7 +182,7 @@ export function readIfcFile(file: StepFile): IfcRead {
     g.grids = (e, placement) => grids.placement(e, placement);
     const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
@@ -313,6 +315,16 @@ export function readIfcFile(file: StepFile): IfcRead {
                 part.sweeps.push(directrices.sweptDisk(item, m));
                 stats.sweptDisks++;
                 return;
+            case 'IFCFIXEDREFERENCESWEPTAREASOLID':
+            case 'IFCSURFACECURVESWEPTAREASOLID': {
+                // (SweptArea, Position, Directrix, StartParam, EndParam, FixedReference | ReferenceSurface)
+                for (const profile of profiles.pieces(g.entity(a[0], item.type))) {
+                    if (hasBez([profile.outer, ...profile.holes])) throw new IfcUnsupported(item.type, 'a profile curved other than as a circle\'s arc, swept');
+                    part.sweeps.push(directrices.areaSweep(item, profile, m, loopPieces));
+                }
+                stats.areaSweeps++;
+                return;
+            }
             case 'IFCADVANCEDBREP':
             case 'IFCADVANCEDBREPWITHVOIDS':
                 // Read by the STEP reader's B-rep code: its faces exact on their planes, quadrics and B-spline surfaces.

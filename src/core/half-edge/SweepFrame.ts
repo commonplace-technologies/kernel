@@ -27,14 +27,14 @@ const WORLD_X = new Vector3(1, 0, 0);
  * world-X (the standard degenerate-up handling for a fixed-up frame).
  * @internal
  */
-export function fixedUpFrame(origin: Vector3, tangent: Vector3): Frame {
+export function fixedUpFrame(origin: Vector3, tangent: Vector3, reference: Vector3 = WORLD_Z): Frame {
     const forward = tangent.clone().normalize();
-    // Choose the up reference: world-Z, unless the tangent is (near-)parallel
-    // to it, in which case world-X.
+    // Choose the up reference: world-Z (or the caller's), unless the tangent
+    // is (near-)parallel to it, in which case world-X.
     const upRef =
-        Math.abs(forward.dot(WORLD_Z)) > 1 - TOLERANCES.tangentParallelism
+        Math.abs(forward.dot(reference)) > (1 - TOLERANCES.tangentParallelism) * reference.length()
             ? WORLD_X.clone()
-            : WORLD_Z.clone();
+            : reference.clone();
     const right = new Vector3().crossVectors(upRef, forward);
     if (right.lengthSq() < TOLERANCES.minWeight) {
         // Defensive: upRef still parallel to forward (should not happen given

@@ -7,10 +7,10 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 
 | | Entities |
 |---|---|
-| Read exactly | 18 |
+| Read exactly | 20 |
 | Read as the faces the file gives | 6 |
 | Read inside the items above | 70 |
-| Not read yet | 32 |
+| Not read yet | 30 |
 | Not body geometry | 51 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
@@ -35,7 +35,9 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 | `IfcSweptDiskSolid` | 2x3, 4, 4.3 | 2 | ● | A circle or a ring swept along lines and arcs by the kernel's path sweep; bends are exact tori. A sharp corner is mitered (the two bars cut back to the plane that halves it and joined); a closed directrix is swept as two halves joined, a whole circle turned into a torus. A bend tighter than the disk, or StartParam and EndParam short of the whole curve, are refused. |
 | `IfcRightCircularCone` | 2x3, 4, 4.3 | 1 |  | Its meridian turned by the kernel's revolve: an exact cone. Refused under an uneven scale. |
 | `IfcRightCircularCylinder` | 2x3, 4, 4.3 | 1 |  | A circle extruded: an exact cylinder. |
+| `IfcSurfaceCurveSweptAreaSolid` | 2x3, 4, 4.3 | 1 |  | The profile swept where it stands by the kernel's path sweep along lines and arcs, its x the plane's normal (as IfcOpenShell reads it); a closed directrix as two halves joined, holes swept and cut out. Refused on a reference surface other than a plane, a directrix off it, a profile curved other than as a circle's arc, or StartParam and EndParam short of the whole curve. |
 | `IfcAdvancedBrepWithVoids` | 4, 4.3 |  |  | As IfcAdvancedBrep, its voids inner shells. |
+| `IfcFixedReferenceSweptAreaSolid` | 4, 4.3 |  |  | The profile swept where it stands by the kernel's path sweep along lines and arcs, its x the fixed reference made square to the directrix; a closed directrix as two halves joined, holes swept and cut out. Refused where carrying the profile without rolling would turn it away from the fixed reference, on a profile curved other than as a circle's arc, or StartParam and EndParam short of the whole curve. |
 | `IfcRectangularPyramid` | 2x3, 4, 4.3 |  |  | Flat faces, the apex above the middle of the base. |
 | `IfcSphere` | 2x3, 4, 4.3 |  |  | Its meridian turned by the kernel's revolve: an exact sphere. Refused under an uneven scale. |
 | `IfcSweptDiskSolidPolygonal` | 4, 4.3 |  |  | Its corners rounded by the fillet radius, then as IfcSweptDiskSolid. |
@@ -140,7 +142,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcCurveBoundedPlane` | 2x3, 4, 4.3 | 4 |  |  |
 | `IfcAxis2PlacementLinear` | 4.3 | 2 |  | An element placed along an alignment is refused with its placement. |
 | `IfcEdge` | 2x3, 4, 4.3 | 1 |  |  |
-| `IfcSurfaceCurveSweptAreaSolid` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcAsymmetricIShapeProfileDef` | 2x3, 4, 4.3 |  |  |  |
 | `IfcBoundaryCurve` | 4, 4.3 |  |  |  |
 | `IfcBoundedSurface` | 2x3 |  |  |  |
@@ -151,7 +152,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcCurveBoundedSurface` | 4, 4.3 |  |  |  |
 | `IfcDirectrixDerivedReferenceSweptAreaSolid` | 4.3 |  |  |  |
 | `IfcFacetedBrepWithVoids` | 2x3, 4, 4.3 |  |  | Voids are not carried yet. |
-| `IfcFixedReferenceSweptAreaSolid` | 4, 4.3 |  |  |  |
 | `IfcLoop` | 2x3, 4, 4.3 |  |  |  |
 | `IfcOffsetCurve2D` | 2x3, 4, 4.3 |  |  |  |
 | `IfcOffsetCurve3D` | 2x3, 4, 4.3 |  |  |  |
