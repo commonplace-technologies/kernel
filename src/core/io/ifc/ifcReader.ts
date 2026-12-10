@@ -22,6 +22,7 @@ import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
 import { IfcDirectrix, type AreaSweep, type SweptDisk } from './ifcSweptDisk';
 import { IfcLinearPlacements } from './ifcLinearPlacement';
+import { IfcSelection, type IfcSelect } from './ifcSelect';
 import { CSG_PRIMITIVES, loopPieces, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
 import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
@@ -60,6 +61,8 @@ export interface IfcStats {
     clippings: number;
     /** Elements left out by class (spaces, openings themselves, annotations…). */
     skipped: Record<string, number>;
+    /** Elements left out because the caller's selection did not choose them. */
+    unselected: number;
     /**
      * Breaks of buildingSMART's normative rules met while reading, by rule
      * code (`GEM111`…), each read as `IFC_RULES[code].taken` says.
@@ -167,7 +170,7 @@ export function readIfc(bytes: Uint8Array): IfcRead {
  * {@link readIfc} on a file already indexed.
  * @internal
  */
-export function readIfcFile(file: StepFile): IfcRead {
+export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const schema = file.schemas.find((s) => s.startsWith('IFC')) ?? '';
     const rules = new IfcRuleLog();
     if (!OFFICIAL_SCHEMAS.has(schema.toUpperCase())) rules.note('IFC101');
@@ -180,6 +183,9 @@ export function readIfcFile(file: StepFile): IfcRead {
     // Points closer than this are one point, and shorter pieces are dropped: the file's own precision, or a micron.
     const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? named[1] : 1));
     const g = new IfcModel(file, scale, radians, eps, rules);
+    const selection = select ? new IfcSelection(file, select) : null;
+    /** Meters in one unit of the IR. */
+    const irMeters = named ? named[1] : 1;
     const profiles = new IfcProfiles(g, eps);
     const grids = new IfcGrids(g, profiles, eps);
     g.grids = (e, placement) => grids.placement(e, placement);
@@ -188,7 +194,7 @@ export function readIfcFile(file: StepFile): IfcRead {
     const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
         elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
-        refused: {}, openings: 0, clippings: 0, skipped: {}, rules: rules.counts,
+        refused: {}, openings: 0, clippings: 0, skipped: {}, unselected: 0, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
         const why = e instanceof IfcUnsupported ? `${ifcClassName(e.entity)}: ${e.why}` : `${fallback}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`;
@@ -450,6 +456,7 @@ export function readIfcFile(file: StepFile): IfcRead {
             const name = str(el.args[2]);
             // Every element with a shape is in `elements`, with the reasons where its body was not read.
             const info: IfcElementInfo = { step: el.id, globalId: guid, ifcClass: ifcClassName(type), name, definitions: [], refused: [] };
+            if (selection && !selection.chooses(el.id, guid, info.ifcClass, name)) { stats.unselected++; continue; }
             const without = (why: string | null) => { if (why) info.refused.push(why); elements.push(info); stats.elementsWithoutBody++; };
             const items = bodyItems(el);
             if (!items.length) { without(NO_BODY); continue; }
@@ -466,6 +473,10 @@ export function readIfcFile(file: StepFile): IfcRead {
             }
             const parts = [...(holds(plain) ? [{ part: plain, cutters: [] as Part[] }] : []), ...clipped];
             if (!parts.length) { without(info.refused.length ? null : 'its body items hold no geometry'); continue; }
+            if (selection?.boxed) {
+                const box = worldBox(parts.map((p) => p.part), world, irMeters);
+                if (!selection.meets(box?.lo ?? null, box?.hi ?? null)) { stats.unselected++; continue; }
+            }
             // Openings, in this element's frame (its own and those of any element it is a part of): each opening's body subtracted from every part.
             const openingParts: Part[] = [];
             mappedRefused = [];
@@ -532,6 +543,50 @@ export function readIfcFile(file: StepFile): IfcRead {
         schema,
         stats,
     };
+}
+
+/**
+ * The box in model meters of what parts hold, placed by `world`: null
+ * where a part holds a sweep, whose box is not known before the build.
+ */
+function worldBox(parts: Part[], world: Mat4, meters: number): { lo: V3; hi: V3 } | null {
+    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+    for (const part of parts) {
+        if (part.sweeps.length) return null;
+        const e = boundOf(part);
+        if (!e) continue;
+        for (let k = 0; k < 8; k++) {
+            const p = apply(world, [k & 1 ? e.hi[0] : e.lo[0], k & 2 ? e.hi[1] : e.lo[1], k & 4 ? e.hi[2] : e.lo[2]]);
+            for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i] * meters); hi[i] = Math.max(hi[i], p[i] * meters); }
+        }
+    }
+    return lo[0] <= hi[0] ? { lo, hi } : null;
+}
+
+/**
+ * A box in a part's frame that holds all of it: its points, the control
+ * points of its curves and surfaces (a rational curve or surface with
+ * positive weights lies in their hull), and the box of each circle or
+ * ellipse its arcs lie on.
+ */
+function boundOf(part: Part): { lo: V3; hi: V3 } | null {
+    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+    const add = (p: readonly number[], r: readonly number[] = [0, 0, 0]) => { for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i] - r[i]); hi[i] = Math.max(hi[i], p[i] + r[i]); } };
+    for (const f of part.faces) { f.outer.forEach((p) => add(p)); f.holes?.forEach((h) => h.forEach((p) => add(p))); }
+    for (const h of part.shells) {
+        h.vertices.forEach((p) => add(p));
+        for (const e of h.edges) {
+            e.bezier?.controls.forEach((p) => add(p));
+            if (e.arc) {
+                // The whole ellipse's reach along each axis: √(a²u_i² + b²v_i²), u its major axis and v = n × u.
+                const n = unit(e.arc.normal), u = unit(e.arc.refAxis), a = e.arc.radius, b = e.arc.minor ?? a;
+                const v = unit([n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]);
+                add(e.arc.center, [0, 1, 2].map((i) => hypot2(a * u[i], b * v[i])));
+            }
+        }
+        for (const f of h.faces) f.surface?.nurbs.controls.forEach((p) => add(p));
+    }
+    return lo[0] <= hi[0] ? { lo, hi } : null;
 }
 
 /** The corners of what a part holds, in its frame. */

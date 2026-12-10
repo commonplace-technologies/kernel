@@ -18,6 +18,7 @@
  * @internal
  */
 import { readStepFile, type StepFile, type StepValue } from '../StepFile';
+import { georeferenceOf, type IfcGeoreference } from './ifcGeoreference';
 import {
     IfcLookups, type IfcClassificationInfo, type IfcMaterialInfo, type IfcPlace, type IfcPropertySetInfo, type IfcQuantitySetInfo, type IfcRootInfo,
 } from './ifcLookups';
@@ -269,6 +270,11 @@ export class IfcDocument {
     /** The element's classification references, its own then its type's. */
     classifications(globalId: string): IfcClassificationInfo[] {
         return this.lookup.classifications(globalId);
+    }
+
+    /** Where the model stands on the earth, as the file states it (`ifcGeoreference.ts`). Nothing is applied to the bodies. */
+    georeference(): IfcGeoreference {
+        return georeferenceOf(this);
     }
 
     /**
