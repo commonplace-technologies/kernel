@@ -20,6 +20,7 @@ import type { ArcCurve, EllipseCurve } from './EdgeCurve';
 import { ellipseMajorRadius, pointOnEllipse, pointOnEllipseAtAngle, pointToEllipseAngle } from '../math/EllipseMath';
 import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';
+import { curveEndTolerance } from './CurveEndChecks';
 
 /**
  * `curve` through `a` and `b` (in either order), or `curve` itself when an
@@ -80,13 +81,17 @@ export function arcOntoVertices(curve: ArcCurve, a: Vector3, b: Vector3, reach =
 /**
  * The ellipse analog of {@link arcOntoVertices}, ends only: `curve` with
  * each end turned along its own ellipse onto the vertex it joins, where
- * that vertex lies on the ellipse (within a hair of its size, read along
- * the affine ray through it) and the turn is at most a hair (an angle of
- * `ARC_END_ANGLE_HAIR`) or `reach` along the curve. Else `curve` itself.
- * A plane section of a cylinder that ends where it touches the other
- * face's edge (a box corner on the cylinder, its vertical edge tangent to
- * the wall) is clipped only to the square root of rounding: its end was
- * 1.8e-8 rad short of the corner, which lies on the ellipse.
+ * the turned end lands on the vertex (within validator rule 26's band),
+ * moves no farther than twice the gap it closes or `reach`, and turns by
+ * at most a hair (an angle of `ARC_END_ANGLE_HAIR`) or `reach` along the
+ * curve; the sweep keeps its sense. Else `curve` itself. A plane section
+ * of a cylinder that ends where it touches the other face's edge (a box
+ * corner on the cylinder, its vertical edge tangent to the wall) is
+ * clipped only to the square root of rounding: its end was 1.8e-8 rad
+ * short of the corner, which lies on the ellipse. The bounds are lengths,
+ * not the angle alone: a nearly flat ellipse (ABC 00060088: 5e5 across,
+ * a sweep of 1.2e-9 rad, standing in for a short straight seam) reads a
+ * vertex 9e-11 off its end as 5.6e-8 rad away, a turn that reverses it.
  * @internal
  */
 export function ellipseOntoVertices(curve: EllipseCurve, a: Vector3, b: Vector3, reach = 0): EllipseCurve {
@@ -94,16 +99,22 @@ export function ellipseOntoVertices(curve: EllipseCurve, a: Vector3, b: Vector3,
     const [p0, p1] = forward ? [a, b] : [b, a];
     const size = ellipseMajorRadius(curve);
     if (!(size > 0)) return curve;
+    const band = curveEndTolerance([a, b, curve.center.clone().addScalar(size), curve.center.clone().subScalar(size)]);
     const turn = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
     const turnMax = Math.max(ARC_END_ANGLE_HAIR, reach / size);
     const delta = (p: Vector3, at: number): number | null => {
         const th = pointToEllipseAngle(curve, p);
-        if (pointOnEllipseAtAngle(curve, th).distanceTo(p) > ARC_END_ANGLE_HAIR * size) return null;
         const d = turn(th - at);
-        return Math.abs(d) <= turnMax ? d : null;
+        if (d === 0) return 0;
+        if (Math.abs(d) > turnMax) return null;
+        const was = pointOnEllipseAtAngle(curve, at), now = pointOnEllipseAtAngle(curve, at + d);
+        if (now.distanceTo(p) > band || now.distanceTo(was) > Math.max(reach, 2 * was.distanceTo(p))) return null;
+        return d;
     };
     const d0 = delta(p0, curve.startAngle);
     const d1 = delta(p1, curve.startAngle + curve.sweepAngle);
     if (d0 === null || d1 === null || (d0 === 0 && d1 === 0)) return curve;
-    return { ...curve, startAngle: curve.startAngle + d0, sweepAngle: curve.sweepAngle + d1 - d0 };
+    const sweep = curve.sweepAngle + d1 - d0;
+    if (Math.sign(sweep) !== Math.sign(curve.sweepAngle)) return curve;
+    return { ...curve, startAngle: curve.startAngle + d0, sweepAngle: sweep };
 }
