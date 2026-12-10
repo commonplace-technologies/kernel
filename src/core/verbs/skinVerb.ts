@@ -196,7 +196,8 @@ export type SkinParams = z.infer<typeof skinParams>;
  * Refusals: `unknown-edge`, `same-edge` (both ids name one edge), and
  * `skin-rejected` (the kernel refused the pair: they already share a
  * face or a corner, a ruling meets an edge already there, the skin would
- * lie over a face, or a rail has no side to build on).
+ * lie over a face or pass through the solid's surface, the two edges lie
+ * on one line, or a rail has no side to build on).
  * @internal
  */
 export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOptions): VerbOutcome<{ faceId: string }, typeof SKIN_CODES> {

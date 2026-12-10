@@ -9,7 +9,8 @@ import { faceHoldingWire } from './FaceRegion';
 import { attachWire } from './VertexRing';
 import { newEntityId } from './EntityId';
 import { newFace } from './KernelJournal';
-import { edgeOf, edgeStoresRadialRing, radialEdgeOpsOrNull } from './RadialRingCore';
+import { edgeOf, edgeStoresRadialRing, radialEdgeOpsOrNull, type RadialEdgeOpsImpl } from './RadialRingCore';
+import { straightLoopHasNoArea } from './DegeneracyRules';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 
 /**
@@ -67,6 +68,14 @@ import { linkEdgePairAtVertex } from './VertexFanSort';
  * quad laid over that face) also returns `null`, after the mesh has
  * changed: the caller's command rolls back.
  *
+ * **No face where none can be** (fuzz hunt, third cause of the Skin
+ * postcondition bucket): two straight rails on one line span no area
+ * (rule 34) and build nothing. Where the rails take new uses, the new
+ * face must lie in one cell of the complex along all its edges; when the
+ * rings, each read at its own edge, have it join two cells (`b₂` falls),
+ * it returns `null` after the mesh has changed, and the caller's command
+ * rolls back.
+ *
  * @param mesh - The mesh whose topology is read and mutated.
  * @param railAEdge - First rail half-edge (boundary, or a half of an edge with no free side).
  * @param railBEdge - Second rail half-edge (the same).
@@ -90,6 +99,13 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
         !!a.twin && !!b.twin && (a.vertex === b.twin.vertex || b.vertex === a.twin.vertex
             || a.vertex === b.vertex || a.twin.vertex === b.twin.vertex);
     if (railsShareEnd(railAEdge, railBEdge)) return null;
+    // Two straight rails on one line (the halves of an edge a notch
+    // divided) span no area: rule 34 refuses the face, so none is built.
+    if (railAEdge.curve.type === 'line' && railBEdge.curve.type === 'line' && railAEdge.twin && railBEdge.twin
+        && straightLoopHasNoArea([railAEdge.twin.vertex.position, railAEdge.vertex.position,
+            railBEdge.twin.vertex.position, railBEdge.vertex.position])) {
+        return null;
+    }
     // ADR-110 phase 4 — a rail on an edge with no free side, or on an
     // edge that already has more than one use, takes a new use.
     const needsUse = (h: HalfEdge): boolean =>
@@ -104,6 +120,8 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
         const along0 = existingRuling(mesh, railBEdge, railAEdge);
         const ops = radialEdgeOpsOrNull();
         if (!ops) return null;
+        // ADR-110 D5: the cells of the complex before the new uses (below).
+        const cellsBefore = cellCount(ops, mesh);
         const copyA = needsUse(railAEdge) ? ops.freeCopyOfEdge(mesh, railAEdge) : railAEdge;
         const copyB = needsUse(railBEdge) ? ops.freeCopyOfEdge(mesh, railBEdge) : railBEdge;
         const drop = () => {
@@ -117,6 +135,16 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
         if (copyB !== railBEdge) ops.addEdgeUse(mesh, railBEdge, copyB);
         if (along1 && copyA.next) ops.addEdgeUse(mesh, along1, copyA.next);
         if (along0 && copyB.next) ops.addEdgeUse(mesh, along0, copyB.next);
+        // Each use went into its ring by the angle read at its own edge.
+        // A face divides a cell or lies in one; it never joins two. Where
+        // the rings say it does, the face is inside the solid at one edge
+        // and outside at another, so it passes through the solid's
+        // surface somewhere no edge records: a skin within tolerance of a
+        // face but not tied with it, one whose ruling pinches to a point
+        // (the angles at a short edge are noise), one across a solid that
+        // crosses itself (its faces' sides disagree with where they lie).
+        // No face; the caller's command rolls back.
+        if (cellCount(ops, mesh) < cellsBefore) return null;
         return face;
     }
     // Both must be boundary edges (no face on the side we'll fill).
@@ -245,6 +273,18 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     mesh.indexFace(loftFace);
 
     return loftFace;
+}
+
+/**
+ * The bounded cells of the complex (`radialCounts`' `b₂`), or `-1` when
+ * they cannot be read (no check is then made).
+ */
+function cellCount(ops: RadialEdgeOpsImpl, mesh: HalfEdgeMesh): number {
+    try {
+        return ops.radialCounts(mesh).b2;
+    } catch {
+        return -1;
+    }
 }
 
 /**

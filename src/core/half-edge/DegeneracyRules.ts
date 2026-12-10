@@ -109,13 +109,23 @@ export function checkZeroAreaFaces(mesh: HalfEdgeMesh): string[] {
     for (const [faceId, face] of mesh.faces) {
         const outer = straightOuterLoop(mesh, face);
         if (!outer) continue;
-        const corners = outer.map((e) => e.vertex.position);
-        const extent = scaleFor(corners);
-        if (newellNormal(corners).length() <= ZERO_AREA_REL * extent * extent && !crossesItself(corners, extent)) {
+        if (straightLoopHasNoArea(outer.map((e) => e.vertex.position))) {
             errors.push(`Face ${faceId}: zero-area face (its straight outer loop encloses no area)`);
         }
     }
     return errors;
+}
+
+/**
+ * Rule 34's reading of one loop of straight sides, by its corners in walk
+ * order: no Newell area to rounding, and not a loop whose area cancels
+ * because it crosses itself. A builder asks it before it makes a face
+ * (`loftBetweenEdges`: two straight rails on one line).
+ * @internal
+ */
+export function straightLoopHasNoArea(corners: Parameters<typeof newellNormal>[0]): boolean {
+    const extent = scaleFor(corners);
+    return newellNormal(corners).length() <= ZERO_AREA_REL * extent * extent && !crossesItself(corners, extent);
 }
 
 /**
