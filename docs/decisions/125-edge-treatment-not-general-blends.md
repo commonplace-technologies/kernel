@@ -61,8 +61,19 @@ moldings straight into each other and let the stone show where they met.
 Where rounds meet, each round's surface runs on until it meets its
 neighbors', each pair meets along their exact intersection curve, and
 there is no corner patch. At a square box corner with three equal radii
-this is the corner of the Steinmetz tricylinder. Where this is not yet
-built, rounding refuses with `vertex-blend`.
+this is the corner of the Steinmetz tricylinder. A round meeting a
+curved end face stops at a crease where the two surfaces cross.
+
+Built 2026-12-09 for a straight convex edge between two flat faces
+(`src/core/verbs/filletCrease.ts`): the verb subtracts, by the exact
+Boolean, the region between the edge's two tangent planes and its
+cylinder, run on past both ends until it clears the faces there. Equal
+and unequal radii, two or three rounds at a corner, and corners of any
+angle come out exact. Still refused with `vertex-blend`, each with its
+reason: an inside (concave) edge meeting another round; a round whose cut
+would go on into the solid past its corner; and a cut the exact Boolean
+cannot make, which names that another order may work (a large round
+after two small ones at the same corner).
 
 ## Consequences
 
@@ -74,4 +85,5 @@ built, rounding refuses with `vertex-blend`.
 
 `src/core/half-edge/SolidEdgeFillet.ts`,
 `src/core/verbs/filletSolidEdgeVerb.ts`,
+`src/core/verbs/filletCrease.ts`,
 `src/core/verbs/filletCornerVerb.ts`.
