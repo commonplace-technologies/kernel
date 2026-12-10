@@ -4,7 +4,7 @@
  * @module
  */
 import type { HalfEdge } from './HalfEdgeMesh';
-import { writeRingFromThreading } from './VertexRing';
+import { closeChain, linkNext } from './LinkSplice';
 
 /**
  * Thread `incoming` (a boundary half arriving at a corner) straight to
@@ -29,13 +29,10 @@ export function joinBoundaryAt(incoming: HalfEdge, outgoing: HalfEdge, bound: nu
         }
         // Closed at the corner: it ends arriving where it started.
         if (last && last.vertex === incoming.vertex) {
-            last.next = first;
-            first.prev = last;
             // The other face's fan is now a cycle of its own at the
             // corner (two fans meeting at a point): its ring entry follows.
-            if (last.twin) writeRingFromThreading([last.twin]);
+            closeChain(last, first);
         }
     }
-    incoming.next = outgoing;
-    outgoing.prev = incoming;
+    linkNext(incoming, outgoing);
 }
