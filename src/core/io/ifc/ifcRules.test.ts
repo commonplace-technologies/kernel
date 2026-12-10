@@ -11,6 +11,14 @@ import { readIfcBodies } from './ifcBodies';
 import { readIfc } from './ifcReader';
 import { IFC_RULES, type IfcRuleCode } from './ifcRules';
 
+/** Every element is kept, with no body and the reasons none was read. */
+function expectNoBodies(elements: readonly ({ bodies: unknown[]; refused: string[] } | { definitions: unknown[]; refused: string[] })[]): void {
+    for (const e of elements) {
+        expect('bodies' in e ? e.bodies : e.definitions).toEqual([]);
+        expect(e.refused.length).toBeGreaterThan(0);
+    }
+}
+
 const CONTEXT = `#10=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#11,$);
 #13=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,#10,$,.MODEL_VIEW.,$);
 `;
@@ -203,7 +211,7 @@ describe('buildingSMART rules', () => {
         const read = readIfc(b);
         expect(read.stats.rules).toEqual({ SWE001: 1 });
         expect(Object.keys(read.stats.refused).join()).toContain('SWE001');
-        expect(read.elements).toEqual([]);
+        expectNoBodies(read.elements);
     });
 
     it('SWE001: a boundary that only touches itself is not a crossing', () => {

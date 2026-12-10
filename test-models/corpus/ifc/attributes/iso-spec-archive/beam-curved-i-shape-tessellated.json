@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/beam-curved-i-shape-tessellated",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["3uvY$5FxrCov51rMJmsbC8"],
+ "products": {
+  "0JQJhMxlz6TgURbBQnX7Da": ["","","7b4ee90f","","9b265c60",""]
+ }
+}

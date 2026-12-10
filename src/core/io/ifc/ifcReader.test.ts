@@ -7,6 +7,14 @@ import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { readIfcBodies, type IfcElement } from './ifcBodies';
 
+/** Every element is kept, with no body and the reasons none was read. */
+function expectNoBodies(elements: readonly ({ bodies: unknown[]; refused: string[] } | { definitions: unknown[]; refused: string[] })[]): void {
+    for (const e of elements) {
+        expect('bodies' in e ? e.bodies : e.definitions).toEqual([]);
+        expect(e.refused.length).toBeGreaterThan(0);
+    }
+}
+
 const FIXTURE = join(__dirname, '../../../../test-models/import/ifc/wall-opening-column.ifc');
 
 /** An IFC4 file in millimeters around `data` (entity lines numbered from 100; entity 13 is the body context, 31 the building story's placement, 40 the +z direction). */
@@ -207,7 +215,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
 #112=IFCCARTESIANPOINT((0.,0.,0.));
 #113=IFCCARTESIANPOINT((0.,0.,1000.));`));
         if (!read.ok) throw new Error(read.message);
-        expect(read.elements).toEqual([]);
+        expectNoBodies(read.elements);
         expect(read.stats.refused).toEqual({ 'IfcSweptDiskSolid: this body kind is not read yet': 1 });
     });
 

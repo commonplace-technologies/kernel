@@ -1,0 +1,12 @@
+{
+ "id": "iso-spec-archive/beam-varying-cardinal-points",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0x9l_UUnnDiwi3RBxSvXhq"],
+ "products": {
+  "06uVDzM0j8rugiazVexGkx": ["","","7b4ee90f","87b5b78d","cbb21ef5",""],
+  "3Cyaczln1DyfCVyfoF1Fyl": ["","","7b4ee90f","87b5b78d","cbb21ef5",""],
+  "3QKYtgM_1EtekuZgGn_XdM": ["","","7b4ee90f","87b5b78d","cbb21ef5",""],
+  "3_uWum$4vBjQ8_adQlTox1": ["","","7b4ee90f","87b5b78d","cbb21ef5",""]
+ }
+}

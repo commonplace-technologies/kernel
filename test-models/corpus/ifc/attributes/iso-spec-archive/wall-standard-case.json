@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/wall-standard-case",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0Cd2Mw3cP09wW6qWHK8v2f"],
+ "products": {
+  "0czCsOQ5z4dg8QGBRFInu2": ["","","d28b54e0","9bf43943","26bbbd33",""]
+ }
+}

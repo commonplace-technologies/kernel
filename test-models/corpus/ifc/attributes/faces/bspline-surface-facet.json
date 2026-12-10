@@ -1,0 +1,21 @@
+{
+ "id": "faces/bspline-surface-facet",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": [],
+ "products": {
+  "006_i1V1D0tAKEh_$vljQt": ["f66e6bf5","","","","",""],
+  "0Aq8869pigt7uFQjBvubFh": ["","","","","c77dd75d",""],
+  "0Nhc0TstR8GhZh5RveMuCl": ["","","","","c77dd75d",""],
+  "0jN7$mxA0Mb1eStqg04F5j": ["","","","","c77dd75d",""],
+  "0rm7DUqMJhOUcs5v8t1F$L": ["5bf4cf47","","","","",""],
+  "1SkVtlXVM5QZmO_SLYA8R9": ["","","","","c77dd75d",""],
+  "1tA$FB6IgKmuErQnyukDAc": ["","","","","c77dd75d",""],
+  "1vdpKn9biZ$o4qW2SHbk1Q": ["","","","","c77dd75d",""],
+  "2I0Vc5PdWui6aZ1Sc_tP24": ["","","","","c77dd75d",""],
+  "3Js5Z1cBieWAPNA4TNWLaA": ["","","","","c77dd75d",""],
+  "3_IkJInE13hR6Xwo4VKOgh": ["74e0e4fa","","","","",""],
+  "3aSi40O_0G89We9uslOUWT": ["","","","","c77dd75d",""],
+  "3wca1no693WBlKP7jj9bSB": ["8aea7606","54f5df08","","4380ff98","c77dd75d",""]
+ }
+}

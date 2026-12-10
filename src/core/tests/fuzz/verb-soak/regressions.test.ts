@@ -232,9 +232,12 @@ describe('a Boolean cut keeps its paper certificate', () => {
         expect(describeFailure(failure)).toBeNull();
         expect(outcomes.get('combine/ok')).toBe(2);
     }, 120_000);
+    // The cutter covers the lower box's upper half (it once covered all of
+    // it, which left only slivers thinner than the weld: an empty result
+    // now, on either engine).
     it('a box side moved by the weld, BSP subtract', async () => {
         expect(await notPaperAfter([
-            { op: 'box', root: false, at: [0, 0, -1], size: [1, 1, 1], turn: 0, jitter: 0 },
+            { op: 'box', root: false, at: [0, 0, -2], size: [1, 1, 2], turn: 0, jitter: 0 },
             { op: 'box', root: false, at: [0, 0, -1], size: [1, 1, 2], turn: 0, jitter: 3 },
             { op: 'combine', kind: 'subtract', a: 0, b: 0 },
         ])).toEqual([]);

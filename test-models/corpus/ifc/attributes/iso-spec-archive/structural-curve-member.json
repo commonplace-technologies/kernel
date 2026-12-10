@@ -1,0 +1,11 @@
+{
+ "id": "iso-spec-archive/structural-curve-member",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0Ci9_J7iLDhuBtYHGEpcTw", "0IHrRf6abAZwDys7n7fbS2", "0SH7YcIWrB8Q4VcWjfXpnn", "1L3TtLyyPEzgk1VyvDrWiH", "1VIuS9lz50U9$sbX2t8CSb", "1b1zM4uHz8exw0fvIGvpGQ", "1dqi3aUQP3yeww5muaF15h", "2WSwGyLsrFNA9TLOq_ifyd", "2Xxob9ZATFeQmLnunjg4E$", "2YqhTmxQv6_AQPAcaE66Xu", "2mc6ibF258HPIpTmqg6DSl", "2ssucs0rX8KgBecASOwgSd", "33628eH254VAe0O7d63nzI", "3539fAVu96i8mFr0cgUqeI"],
+ "products": {
+  "25vEW7EzrBTvz5cbNWzhP$": ["","","5045e67f","","",""],
+  "3eXlZ8csrAvfIIXVwC_gVP": ["","","5045e67f","","",""],
+  "3jULd7ui93JOXl5trkpgTT": ["","","5045e67f","","",""]
+ }
+}

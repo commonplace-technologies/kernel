@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/basin-advanced-brep",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["2DaUviXGv3IgGDZ0SQr$Ko"],
+ "products": {
+  "1li7KIQzH9cPSAQD2J80Oc": ["","","9a3ba649","90d9b8ac","bc932c20",""]
+ }
+}

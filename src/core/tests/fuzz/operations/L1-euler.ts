@@ -23,6 +23,7 @@ import { consistentArcs, reconcileArcs } from '../../../commands/CurveReconciler
 import { facesAroundVertex } from '../../../half-edge/PlaneResolve';
 import { selfCrossingOuterLoops } from '../../../half-edge/SelfCrossingLoop';
 import { COINCIDENT_VERTEX_TOL_SQ, wouldCreateCoincidentVertex } from './coincidentVertex';
+import { holedLoopCrossings } from './holedLoopCrossings';
 
 
 /**
@@ -379,15 +380,19 @@ export const moveVertexOp: FuzzOp<{ vertexIdx: number; pos: [number, number, num
         // A box's walls are flat `ruled` quads, which rule 8g leaves alone
         // (a ruled face may cross itself), but a later step that rebuilds
         // such a wall as `planar` (a fillet's end face) is then judged by it.
-        const crossingBefore = selfCrossingOuterLoops(mesh, { flatRuled: true }).length;
+        // A face with holes is rule 8e's, which rule 8g leaves alone: a
+        // corner of a notch that a line across it made an inner loop
+        // (`HoleBridge.ts`), dragged across the face's far side (hunt bucket da0b2ed498).
+        const crossings = (): number => selfCrossingOuterLoops(mesh, { flatRuled: true }).length + holedLoopCrossings(mesh);
+        const crossingBefore = crossings();
         const from = v.position.clone();
         // The re-fit below can swing an arc through a straight side of its
         // face, which the app's validation (after its reconcile) refuses too.
         const before = arcs.size > 0 ? mesh.toJSON() : null;
         v.position.copy(target);
-        if (selfCrossingOuterLoops(mesh, { flatRuled: true }).length > crossingBefore) { v.position.copy(from); return; }
+        if (crossings() > crossingBefore) { v.position.copy(from); return; }
         reconcileArcs(mesh, arcs, { notify: false });
-        if (before && selfCrossingOuterLoops(mesh, { flatRuled: true }).length > crossingBefore) mesh.fromJSON(before);
+        if (before && crossings() > crossingBefore) mesh.fromJSON(before);
     },
 };
 

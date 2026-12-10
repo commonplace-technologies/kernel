@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/cube-advanced-brep",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["3qzoyCPy1CtfV237Rle9$t"],
+ "products": {
+  "1hMBdOkWj7WhC2kvgZp44F": ["","","","","15a8108c",""]
+ }
+}

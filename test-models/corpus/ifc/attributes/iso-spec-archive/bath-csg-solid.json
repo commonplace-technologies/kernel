@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/bath-csg-solid",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["3Wp1ibyzH8seZGY8I0Q4qQ"],
+ "products": {
+  "0R_AIYbPX8Uv51WTQ8fVir": ["","","9a3ba649","232c5aae","e0062b6f",""]
+ }
+}

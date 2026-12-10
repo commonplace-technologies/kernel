@@ -1,0 +1,21 @@
+{
+ "id": "iso-spec-archive/wall-elemented-case",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0$2MxjB$PAzwRPEqmXLEy9", "01DJiSemH67OQX$HRpbAps", "04TbpZcR19gve3AHcfQNmN"],
+ "products": {
+  "0EbognDS18svu9I3VRH00k": ["","","8529afa4","e401a33a","",""],
+  "0F5ybxF0HADQhVNDyXC1ic": ["","","deef6ac4","16962a5e","",""],
+  "0Pechpapf3Igz9XLIvG5k1": ["","","deef6ac4","16962a5e","",""],
+  "0a_4mEHnHCmQlwrbwchCWn": ["","","8529afa4","50833283","",""],
+  "0tQt_zoibF6gdoecLxBvHT": ["","","","a99efca8","f3ec6cd9",""],
+  "0y81T5OQ921PKefugNkz2z": ["","","8529afa4","e401a33a","f3ec6cd9",""],
+  "154dNyacTC9ODBiATxKNJ5": ["","","","a99efca8","",""],
+  "1dhqqYR5v9EPzs7Ts1dOEX": ["","","deef6ac4","16962a5e","f3ec6cd9",""],
+  "2Gwic0O6f3MQF17H5mnvsI": ["","","8529afa4","e401a33a","",""],
+  "2ucZRLBGP4uxZW$9i1VAZ8": ["","","b4199f87","8282e995","f3ec6cd9",""],
+  "30lp6UJyv4KwjZ$VV5ySkA": ["","","8529afa4","50833283","",""],
+  "3E4igxyD1F5w4vj3LTAREz": ["","","8529afa4","50833283","f3ec6cd9",""],
+  "3dca$PAJT1XA6b06dQW26g": ["","","deef6ac4","16962a5e","f3ec6cd9",""]
+ }
+}

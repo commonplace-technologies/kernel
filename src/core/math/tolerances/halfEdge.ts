@@ -702,6 +702,15 @@ export const COPLANAR_DIRECTION_CELL = decades(ANGULAR_RESOLUTION, 3); // 1e-3
 export const ISO_SPREAD_REL = decades(PARAM_RESOLUTION, 2); // 1e-7
 
 /**
+ * Gap in a rail pair's `u` under which the two ends of a straight edge
+ * lie on one ruling (`SeamAcrossFace`: a seam along a ruling of a curved
+ * rail face is imprinted like a seam across a flat face). Dimensionless,
+ * a share of the rail parameter. Basis: `decades(PARAM_RESOLUTION, 2)`.
+ * @internal
+ */
+export const ON_ONE_RULING_PARAM = decades(PARAM_RESOLUTION, 2); // 1e-7
+
+/**
  * Angle (rad, as the sine between a direction and a plane) under which a
  * freeform face's shift direction is taken to lie in the plane of a flat
  * neighbor (`FreeformShift.shiftDirection`): the facing direction is read

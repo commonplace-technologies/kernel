@@ -69,6 +69,7 @@ import {
 } from './DevelopedArcHost';
 import { HOST_PATCH_IMPL } from './HostPatch';
 import { GRID_PATCH_IMPL } from './TrimmedPatch';
+import { distanceToGrid } from './TrimmedPatchProjection';
 import { PATCH_INTERSECTION_IMPL } from './PatchIntersectionEdge';
 import { TRIMMED_RAIL_IMPL } from './TrimmedRail';
 import { TRIMMED_RAIL_OFFSET_IMPL } from './TrimmedRailOffset';
@@ -121,7 +122,7 @@ export const DEVELOPED_ARC_IMPL: DevelopedArcImpl = {
     liesOnTrimmedRail: liesOnRail,
     revolutionPatchRefit: refitPatchedRevolution,
     loftRailRefit: refitLoftRail,
-    gridPatch: GRID_PATCH_IMPL,
+    gridPatch: { ...GRID_PATCH_IMPL, distance: distanceToGrid },
     patchIntersection: PATCH_INTERSECTION_IMPL,
     surfaceIntersection: SURFACE_INTERSECTION_IMPL,
     curvedEdge: CURVED_EDGE_OPS,

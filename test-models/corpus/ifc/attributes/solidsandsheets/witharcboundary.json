@@ -1,0 +1,12 @@
+{
+ "id": "solidsandsheets/witharcboundary",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": [],
+ "products": {
+  "006_i1V1D0tAKEh_$vljQt": ["f66e6bf5","","","","",""],
+  "0rm7DUqMJhOUcs5v8t1F$L": ["5bf4cf47","","","","",""],
+  "3_IkJInE13hR6Xwo4VKOgh": ["74e0e4fa","","","","",""],
+  "3wca1no693WBlKP7jj9bSB": ["8aea7606","54f5df08","","4380ff98","c77dd75d",""]
+ }
+}

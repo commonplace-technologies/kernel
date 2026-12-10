@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/basin-tessellation",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0MRYiPpfn0RRBz4hjR$d0R"],
+ "products": {
+  "0Zk2_ch2P32wrl1QuECi58": ["","","9a3ba649","3bab1a4d","c665e2ac",""]
+ }
+}

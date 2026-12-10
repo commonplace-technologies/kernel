@@ -1,0 +1,12 @@
+{
+ "id": "faces/4-jar-facet",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": [],
+ "products": {
+  "006_i1V1D0tAKEh_$vljQt": ["f66e6bf5","","","","",""],
+  "0rm7DUqMJhOUcs5v8t1F$L": ["5bf4cf47","","","","",""],
+  "1tA$FB6IgKmuErQnyukDAc": ["","","","","c77dd75d",""],
+  "3_IkJInE13hR6Xwo4VKOgh": ["74e0e4fa","","","","",""]
+ }
+}

@@ -13,12 +13,10 @@
  * - `straight-line-between-wall-points`: a line with no curved host from
  *   a point of a curved wall's seam to a corner of its top split the wall
  *   along the chord under it (validator rule 21), as a rectangle's side
- *   did. It is a line now, not a split. It was then refused as a line
- *   across the wall's opening along its surface: the wall, kept by value
- *   (`trimmed-rail`) once its outline was cut, could not be read, so the
- *   line seemed to lie on it. Read, it is a line through space between
- *   two points of the wall (a detached wire), as the same line across
- *   the uncut wall is.
+ *   did. It is a line now, not a split. It was refused across the wall's
+ *   opening, typed, until a straight wire at a cut (`trimmed-rail`)
+ *   wall's corner was read against the wall's surface (fuzz hunt bucket
+ *   9b341efffb): now it is drawn, and valid.
  * - `circle-round-wire-joined-island`: a circle drawn round faces that
  *   lines join to other faces inside it. The plane's cell runs out along
  *   each line to the island and back, so the island's outline was labeled

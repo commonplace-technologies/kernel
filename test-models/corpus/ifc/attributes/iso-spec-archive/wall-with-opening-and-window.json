@@ -1,0 +1,10 @@
+{
+ "id": "iso-spec-archive/wall-with-opening-and-window",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0AqAhXVxvCy9m0OX1nxY1A", "1cwlDi_hLEvPsClAelBNnz", "2GNgSHJ5j9BRUjqT$7tE8w", "2bJiss68D6hvLKV8O1xmqJ"],
+ "products": {
+  "0tA4DSHd50le6Ov9Yu0I9X": ["b7ff2390","","7ba92d3b","c06f2853","b53a1c1d",""],
+  "3ZYW59sxj8lei475l7EhLU": ["b8f0ff4b","","be58eef3","","b53a1c1d",""]
+ }
+}

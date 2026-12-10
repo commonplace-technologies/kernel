@@ -1,0 +1,10 @@
+{
+ "id": "iso-spec-archive/beam-varying-profiles",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["3Sbzd4ubr6MvQtuA5xSQKS"],
+ "products": {
+  "1jfH$sd7T6QP28910X4fYG": ["","","7b4ee90f","134a19ef","c9694781",""],
+  "3jBl1CX_54IhgRT3DV2Tbh": ["","","7b4ee90f","4502b40a","c9694781",""]
+ }
+}

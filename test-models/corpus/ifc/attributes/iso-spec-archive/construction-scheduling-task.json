@@ -1,0 +1,13 @@
+{
+ "id": "iso-spec-archive/construction-scheduling-task",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["2uTUkDuu1Caw4X2OaltWYD", "39A9p5Pi1EIRKAduawfVgP", "3nYYuCp$XC4vhvJ2cMbpd2"],
+ "products": {
+  "0edwXkNgP03AySQjQQlat2": ["","","a9515aac","","af2b8599",""],
+  "20WrgxqpbDtferON_k1P2X": ["","","fb17830f","","af2b8599",""],
+  "26tmERtwL8G8UQn5BoglEh": ["","","a9515aac","","af2b8599",""],
+  "27D5wuD5z86hr07xvbZLKW": ["","","a9515aac","","af2b8599",""],
+  "2qqyx9mIf27vQuEGt7ts8$": ["","","a9515aac","","af2b8599",""]
+ }
+}

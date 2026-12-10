@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/reinforcing-stirrup",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0WoLgLOcf80OfpMfE5JDJy"],
+ "products": {
+  "381QpY9RP89gKaSFbzIfbP": ["","","9831635f","6acb2d55","b5dac899",""]
+ }
+}

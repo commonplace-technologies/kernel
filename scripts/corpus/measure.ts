@@ -22,6 +22,8 @@ export type Step =
     | { op: 'reference' }
     | { op: 'quantities' }
     | { op: 'placement' }
+    | { op: 'document' }
+    | { op: 'attributes' }
     | { op: 'subtract-box'; size?: number }
     | { op: 'push-faces'; faces?: number; distance?: number }
     | { op: 'boolean'; kind: 'fuse' | 'cut' | 'tuc' | 'common'; reference?: Reference; expectEmpty?: boolean };
