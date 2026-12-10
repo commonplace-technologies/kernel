@@ -1,0 +1,15 @@
+// The FOLD package type-checked on its own. Its members are `foldPackage` in
+// eslint-rules/kernel-package.json; keep `include` in step with it
+// (src/core/kernelPackage.guard.test.ts checks). The STEP and kernel files
+// they import are checked with them.
+{
+  "extends": "./tsconfig.kernel.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-fold.tsbuildinfo"
+  },
+  "include": [
+    "src/core/io/fold/**/*.ts",
+    "src/core/foldApi.ts",
+    "src/kernel-fold/index.ts"
+  ]
+}

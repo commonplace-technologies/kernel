@@ -41,6 +41,9 @@ const stepManifest = JSON.parse(readFileSync(join(STEP_DIST, 'package.json'), 'u
 const IFC_DIST = join(ROOT, 'dist-kernel-ifc');
 const ifcManifest = JSON.parse(readFileSync(join(IFC_DIST, 'package.json'), 'utf8'));
 const IFC_FIXTURE = join(ROOT, 'test-models/import/ifc/wall-opening-column.ifc');
+// The FOLD package, built the same way.
+const FOLD_DIST = join(ROOT, 'dist-kernel-fold');
+const foldManifest = JSON.parse(readFileSync(join(FOLD_DIST, 'package.json'), 'utf8'));
 const project = mkdtempSync(join(tmpdir(), 'kernel-package-'));
 const modules = join(project, 'node_modules');
 
@@ -64,7 +67,8 @@ try {
     // its real path, where the kernel package is not installed.
     cpSync(STEP_DIST, join(modules, stepManifest.name), { recursive: true });
     cpSync(IFC_DIST, join(modules, ifcManifest.name), { recursive: true });
-    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies)]) {
+    cpSync(FOLD_DIST, join(modules, foldManifest.name), { recursive: true });
+    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
     // The entry, its lane-free twin and the STEP package's, and no declaration
@@ -86,6 +90,7 @@ import {
 } from '${manifest.name}';
 import { readStep, writeStep } from '${stepManifest.name}';
 import { readIfc } from '${ifcManifest.name}';
+import { readFold, writeFold } from '${foldManifest.name}';
 
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -214,6 +219,24 @@ check(ifcRead.elements.length === 4 && ifcRead.cuts.made >= 1, 'readIfc read ' +
 const wall = ifcRead.elements.find((e) => e.ifcClass === 'IfcWall');
 check(wall && Math.abs(wall.bodies.reduce((v, b) => v + (computeMassProperties(b.mesh).volume ?? NaN), 0) - 1.98) < 1e-6, 'the wall opening was not cut');
 console.log('kernel-package-smoke: an IFC building read and cut through', '${ifcManifest.name}');
+
+// FOLD: a square creased along one diagonal (valley, 90°), read, written and read again.
+const square = JSON.stringify({
+    file_spec: 1.1, frame_unit: 'mm',
+    vertices_coords: [[0, 0], [100, 0], [100, 100], [0, 100]],
+    edges_vertices: [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2]],
+    edges_assignment: ['B', 'B', 'B', 'B', 'V'],
+    edges_foldAngle: [0, 0, 0, 0, 90],
+    faces_vertices: [[0, 1, 2], [0, 2, 3]],
+});
+const foldRead = readFold(square);
+check(foldRead.ok && kernelQuery(foldRead.mesh).faceIds().length === 2, 'readFold did not read the square as two faces');
+const foldWritten = writeFold(foldRead.mesh, { units: 'mm' });
+check(foldWritten.ok, 'writeFold refused the square: ' + (foldWritten.ok ? '' : foldWritten.message));
+const foldBack = JSON.parse(foldWritten.text);
+check(foldBack.edges_assignment.filter((/** @type {string} */ a) => a === 'V').length === 1 && foldBack.edges_foldAngle.includes(90), 'the valley crease did not come back');
+check(readFold(foldWritten.text).ok, 'readFold refused what writeFold wrote');
+console.log('kernel-package-smoke: a FOLD read and write ran through', '${foldManifest.name}');
 `;
     writeFileSync(join(project, 'consumer.mjs'), consumer);
     execFileSync(process.execPath, ['consumer.mjs'], { cwd: project, stdio: 'inherit' });
@@ -221,12 +244,13 @@ console.log('kernel-package-smoke: an IFC building read and cut through', '${ifc
     // Bundled, under the manifests' `"sideEffects"`: the kernel's lists only
     // the files the build kept for what they register (plan 132 W5), the
     // STEP package's is `false`.
+    if (foldManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${foldManifest.name} declares sideEffects ${JSON.stringify(foldManifest.sideEffects)}, not false`);
     if (ifcManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${ifcManifest.name} declares sideEffects ${JSON.stringify(ifcManifest.sideEffects)}, not false`);
     if (stepManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${stepManifest.name} declares sideEffects ${JSON.stringify(stepManifest.sideEffects)}, not false`);
     if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
-    const external = [...new Set([manifest, stepManifest, ifcManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
         .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part

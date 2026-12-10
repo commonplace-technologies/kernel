@@ -9,6 +9,8 @@
 //   dist-kernel/package.json                         the manifest, written here
 //   dist-kernel-ifc/                                 the IFC package: its library (vite.kernel-ifc.config.ts),
 //                                                    declarations and manifest
+//   dist-kernel-fold/                                the FOLD package: its library (vite.kernel-fold.config.ts),
+//                                                    declarations and manifest
 //   dist-kernel-step/                                the STEP package (plan 132 step 6b): its library
 //                                                    (vite.kernel-step.config.ts), declarations and manifest
 //
@@ -35,7 +37,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isIfcMember, isMember, isStepMember } from '../eslint-rules/kernel-package.mjs';
+import { isFoldMember, isIfcMember, isMember, isStepMember } from '../eslint-rules/kernel-package.mjs';
 import { effectModules } from './kernel/effect-modules.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,7 +110,7 @@ const effectFiles = new Set([...effectModules(ROOT)]
 assertNoEffectOnlyImports(OUT, effectFiles);
 
 const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const { packages, stepPackage, ifcPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
+const { packages, stepPackage, ifcPackage, foldPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
 const range = (name) => {
     const r = root.dependencies?.[name] ?? root.devDependencies?.[name];
     if (!r) throw new Error(`build-kernel-package: ${name} is in kernel-package.json but not in package.json`);
@@ -296,6 +298,56 @@ writeFileSync(join(IFC_OUT, 'package.json'), `${JSON.stringify(ifcManifest, null
 copyFileSync(join(ROOT, 'src/kernel-ifc/README.md'), join(IFC_OUT, 'README.md'));
 copyNotices(IFC_OUT);
 console.log(`build-kernel-package: ${IFC_PACKAGE_NAME}@${ifcManifest.version} in dist-kernel-ifc/`);
+
+// --- The FOLD package ----------------------------------------------------------
+// Built as the IFC package is: an import of a kernel member goes to the
+// kernel's `./step-support` entry, and the STEP members it uses (the import
+// builder and its checks) are bundled into it with their declarations.
+const FOLD_OUT = join(ROOT, 'dist-kernel-fold');
+/** The working name, beside the STEP and IFC packages'. */
+export const FOLD_PACKAGE_NAME = '@commonplace-technologies/kernel-fold';
+
+run(bin('vite'), ['build', '-c', 'vite.kernel-fold.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'tsconfig.kernel-fold.build.json']);
+
+assertNoEffectOnlyImports(FOLD_OUT);
+const FOLD_TYPES = join(FOLD_OUT, 'types');
+for (const abs of walk(FOLD_TYPES)) {
+    const rel = relative(FOLD_TYPES, abs).split(sep).join('/');
+    if (!rel.endsWith('.d.ts')) continue;
+    const own = (source) => isFoldMember(source) || isStepMember(source);
+    // tsc emits the kernel files the members import too: those ship in the kernel package.
+    if (!own(sourceOf(rel))) { rmSync(abs); continue; }
+    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
+        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
+        const source = sourceOf(`${target}.d.ts`);
+        if (!isMember(source) || own(source)) return whole;
+        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
+    });
+    writeFileSync(abs, text);
+}
+
+const foldManifest = {
+    name: FOLD_PACKAGE_NAME,
+    version: root.version,
+    description: 'FOLD (.fold) import and export for @commonplace-technologies/kernel: crease patterns and fold sequences in and out.',
+    keywords: ['origami', 'FOLD', 'crease pattern', 'paper surfaces'],
+    private: true,
+    license: KERNEL_LICENSE,
+    ...PUBLISHING,
+    type: 'module',
+    sideEffects: false,
+    exports: { '.': { types: './types/kernel-fold/index.d.ts', import: './index.js' } },
+    types: './types/kernel-fold/index.d.ts',
+    // The exact kernel version, not a range: the FOLD package imports the kernel's `./step-support` names,
+    // which are internal and may change in any release.
+    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(foldPackage.packages.filter((p) => PEERS.includes(p))) },
+    dependencies: pick(foldPackage.packages.filter((p) => !PEERS.includes(p))),
+};
+writeFileSync(join(FOLD_OUT, 'package.json'), `${JSON.stringify(foldManifest, null, 2)}\n`);
+copyFileSync(join(ROOT, 'src/kernel-fold/README.md'), join(FOLD_OUT, 'README.md'));
+copyNotices(FOLD_OUT);
+console.log(`build-kernel-package: ${FOLD_PACKAGE_NAME}@${foldManifest.version} in dist-kernel-fold/`);
 
 // --- The MCP server package ----------------------------------------------------
 // A command an MCP host starts (Claude Code, Claude Desktop, …) so an agent

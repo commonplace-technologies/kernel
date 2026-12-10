@@ -10,8 +10,8 @@
 //    @experimental export also carries @since and @stability.
 // 2. The entries re-export by name, each name from the file that declares
 //    it, and only names with the entry's tag: `src/api/kernel.ts` the
-//    @public names, `src/kernel/experimental.ts`, `src/kernel-step/index.ts` and
-//    `src/kernel-ifc/index.ts` @experimental ones.
+//    @public names, `src/kernel/experimental.ts`, `src/kernel-step/index.ts`,
+//    `src/kernel-ifc/index.ts` and `src/kernel-fold/index.ts` @experimental ones.
 // 3. The surface is frozen: the names the entries export, with their tier
 //    and the file that declares each, equal `scripts/kernel/api-surface.json`.
 //    A change to the public API changes that file in the same pull request
@@ -30,6 +30,7 @@ const ENTRIES = [
     { file: 'src/kernel/experimental.ts', tier: 'experimental' },
     { file: 'src/kernel-step/index.ts', tier: 'experimental' },
     { file: 'src/kernel-ifc/index.ts', tier: 'experimental' },
+    { file: 'src/kernel-fold/index.ts', tier: 'experimental' },
     { file: 'src/kernel/three.ts', tier: 'experimental' },
 ];
 const posix = (p) => p.split(sep).join('/');
@@ -59,7 +60,7 @@ const namesOf = (node) => (ts.isVariableStatement(node)
 /** `file#name` → { tiers, since, stability, line } for every top-level export declaration of the members. */
 function scanMembers() {
     const out = new Map();
-    const files = [...new Set([...memberFiles(ROOT), ...memberFiles(ROOT, config.stepPackage), ...memberFiles(ROOT, config.ifcPackage)])].filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'));
+    const files = [...new Set([...memberFiles(ROOT), ...memberFiles(ROOT, config.stepPackage), ...memberFiles(ROOT, config.ifcPackage), ...memberFiles(ROOT, config.foldPackage)])].filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'));
     for (const file of files) {
         const text = readFileSync(join(ROOT, file), 'utf8');
         const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
