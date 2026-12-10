@@ -1,3 +1,4 @@
+<img width="480" height="480" alt="crumple-seed-17-lines" src="https://github.com/user-attachments/assets/4a35734f-8105-472b-8aa2-5cf2fa82c99d" />
 # Commonplace kernel
 
 [![CI](https://github.com/commonplace-technologies/kernel/actions/workflows/ci.yml/badge.svg)](https://github.com/commonplace-technologies/kernel/actions/workflows/ci.yml)
