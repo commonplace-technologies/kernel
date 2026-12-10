@@ -18,6 +18,7 @@ import { readStepFile, type StepEntity, type StepFile } from '../StepFile';
 import { ifcClassName } from './ifcClasses';
 import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFalse, listOf, mul, num, refId, str, unit, type Mat4, type V3 } from './ifcModel';
 import { IfcProfiles } from './ifcProfile';
+import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
 import { IfcDirectrix, type SweptDisk } from './ifcSweptDisk';
 import { CSG_PRIMITIVES, readCsgPrimitive, type IfcTurned } from './ifcCsg';
@@ -175,6 +176,8 @@ export function readIfcFile(file: StepFile): IfcRead {
     const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? named[1] : 1));
     const g = new IfcModel(file, scale, radians, eps, rules);
     const profiles = new IfcProfiles(g, eps);
+    const grids = new IfcGrids(g, profiles, eps);
+    g.grids = (e, placement) => grids.placement(e, placement);
     const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
         elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,

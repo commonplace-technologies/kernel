@@ -517,7 +517,7 @@ export class IfcProfiles {
      * An open curve as its pieces and a closing point: the last element
      * holds the curve's end point and nothing else.
      */
-    private openCurve(e: StepEntity, depth: number): Loop2 {
+    openCurve(e: StepEntity, depth: number): Loop2 {
         if (e.type === 'IFCPOLYLINE') return listOf(e.args[0]).map((p) => ({ p: this.p2(p) }));
         if (e.type === 'IFCTRIMMEDCURVE') return this.trimmed(e);
         if (e.type === 'IFCINDEXEDPOLYCURVE') {
