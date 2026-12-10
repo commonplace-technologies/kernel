@@ -8,6 +8,7 @@
  */
 import { loadExactBooleanEngine, meshDifference } from '../../bsp/MeshBoolean';
 import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
+import { meshUnionOfParts } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
 import { METERS_PER_UNIT, type ImportLengthUnit } from '../generated-import/ImportIR';
@@ -109,24 +110,48 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
         const message = e instanceof Error ? e.message.split('\n')[0] : String(e);
         return { ok: false, code: 'unreadable', message, ledger: [] };
     }
-    const { ir, absoluteTolerance, stats, elements, cuts } = read;
+    const { ir, absoluteTolerance, stats, elements, cuts, sweeps } = read;
     const unit = ir.units.unit;
-    if (!ir.definitions.length) {
+    if (!ir.definitions.length && !sweeps.length) {
         // Nothing to build: the counts say why (no element with a body, or none the reader reads).
         const ledger: LedgerEntry[] = [...(ir.ledger ?? []).map((e) => ({ ...e, stage: 'adapter' as const })), ...ir.notLoaded.map((n) => ({ stage: 'adapter' as const, effect: 'lost' as const, subject: n.what, count: n.count, reversible: 'from-source' as const, detail: 'Present in the file, not read.' }))];
         const bare = elements.map((el): IfcElement => ({ globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies: [], cuts: { made: 0, refused: 0 }, refused: el.refused }));
         return { ok: true, schema: read.schema, elements: bare, unit, precision: absoluteTolerance, stats, cuts: { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 }, ledger, ...(document ? { document } : {}) };
     }
     if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
-    const checked = buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: 'IFC body items' });
+    // Swept disks alone leave the IR empty: nothing for the oracle to check or the builder to build.
+    const checked = ir.definitions.length
+        ? buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: 'IFC body items' })
+        : { kept: ir, built: [], ledger: [] };
     if (!checked.kept) {
         return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
     }
+    const kept = checked.kept;
     const meshes = new Map<string, { mesh: HalfEdgeMesh; open: boolean }>();
     const notBuilt = new Map<string, string>();
-    for (const b of checked.built) {
+    for (const b of checked.built ?? []) {
         if (b.status === 'built' && b.mesh) meshes.set(b.id, { mesh: b.mesh, open: b.open === true });
         else notBuilt.set(b.id, `not built (${b.reason ?? 'refused'}${b.detail ? `: ${b.detail}` : ''})`);
+    }
+
+    // Swept disks, swept by the kernel and joined to what the IR built for the same definition.
+    const sweptRefused = new Map<string, string[]>();
+    const sweptPlaced = new Map<string, number[]>();
+    if (sweeps.length) {
+        if (sweeps.some((s) => s.disks.some((d) => d.inner > 0))) await loadExactBooleanEngine();
+        const { buildSweptDisks } = await import('./ifcSweptDiskBuild');
+        for (const s of sweeps) {
+            const made = await buildSweptDisks(s.disks);
+            if (made.refused.length) {
+                sweptRefused.set(s.id, made.refused);
+                for (const why of made.refused) stats.refused[why] = (stats.refused[why] ?? 0) + 1;
+            }
+            if (!made.mesh) continue;
+            const had = meshes.get(s.id);
+            meshes.set(s.id, { mesh: had ? meshUnionOfParts(had.mesh, [made.mesh]) : made.mesh, open: had?.open ?? false });
+            notBuilt.delete(s.id);
+            if (!had) sweptPlaced.set(s.id, s.transform);
+        }
     }
 
     // Cuts, host by host, in the order the file gives them.
@@ -164,9 +189,14 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
     cutStats.milliseconds = Date.now() - t0;
     for (const c of cuts) meshes.delete(c.cutter);
 
-    const scale = METERS_PER_UNIT[checked.kept.units.unit];
+    const scale = METERS_PER_UNIT[kept.units.unit];
     const placed = new Map<string, number[]>();
-    for (const inst of checked.kept.instances) {
+    for (const [id, t] of sweptPlaced) {
+        const m = [...t];
+        m[12] *= scale; m[13] *= scale; m[14] *= scale;
+        placed.set(id, m);
+    }
+    for (const inst of kept.instances) {
         const m = [...inst.transform];
         m[12] *= scale; m[13] *= scale; m[14] *= scale;
         placed.set(inst.definition, m);
@@ -181,7 +211,8 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
             const t = perHost.get(id);
             if (t) { tally.made += t.made; tally.refused += t.refused; }
             if (b) bodies.push({ id, mesh: b.mesh, open: b.open, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
-            else refused.push(notBuilt.get(id) ?? 'not built');
+            else if (!sweptRefused.has(id)) refused.push(notBuilt.get(id) ?? 'not built');
+            refused.push(...(sweptRefused.get(id) ?? []));
         }
         out.push({ globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies, cuts: tally, refused });
     }
@@ -195,5 +226,5 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
         ledger.push({ stage: 'build', effect: 'lost', subject: 'openings and clippings', count: n, reversible: 'from-source',
             detail: `Openings and clippings not cut, their elements kept whole there: ${n} (${refusedCuts.map(([why, k]) => `${k} ${why}`).join('; ')}).` });
     }
-    return { ok: true, schema: read.schema, elements: out, unit: checked.kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger, ...(document ? { document } : {}) };
+    return { ok: true, schema: read.schema, elements: out, unit: kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger, ...(document ? { document } : {}) };
 }

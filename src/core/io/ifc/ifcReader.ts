@@ -19,6 +19,7 @@ import { ifcClassName } from './ifcClasses';
 import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFalse, listOf, mul, num, refId, str, unit, type Mat4, type V3 } from './ifcModel';
 import { IfcProfiles } from './ifcProfile';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
+import { IfcDirectrix, type SweptDisk } from './ifcSweptDisk';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
@@ -36,6 +37,8 @@ export interface IfcStats {
     extrusions: number;
     extrusionArcs: number;
     revolutions: number;
+    /** Swept disks (bars, pipes): read here, swept by the kernel after the build. */
+    sweptDisks: number;
     facetedBreps: number;
     surfaceModels: number;
     faceSets: number;
@@ -81,6 +84,18 @@ export interface IfcCut {
 }
 
 /**
+ * The swept disks of one definition (`id`), built after the rest with the
+ * kernel's path sweep and joined to what the IR builds for it, if
+ * anything; `transform` places them where the IR holds no instance.
+ * @internal
+ */
+export interface IfcSweeps {
+    id: string;
+    transform: Mat4;
+    disks: SweptDisk[];
+}
+
+/**
  * What {@link readIfc} read.
  * @internal
  */
@@ -88,6 +103,7 @@ export interface IfcRead {
     ir: ImportIR;
     elements: IfcElementInfo[];
     cuts: IfcCut[];
+    sweeps: IfcSweeps[];
     /** The file's precision in the IR's units (0 when it states none). */
     absoluteTolerance: number;
     schema: string;
@@ -117,7 +133,13 @@ const MAX_ELEMENTS = 500_000;
 const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
 
 /** A part of an element's body in the IR. */
-interface Part { shells: ImportShell[]; faces: ImportFace[] }
+interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: SweptDisk[] }
+
+/** A part with nothing in it. */
+const emptyPart = (): Part => ({ shells: [], faces: [], sweeps: [] });
+
+/** Whether a part holds any body. */
+const holds = (p: Part): boolean => p.shells.length > 0 || p.faces.length > 0 || p.sweeps.length > 0;
 
 /**
  * Read an IFC file into the import IR (see the module comment). Throws a
@@ -147,8 +169,9 @@ export function readIfcFile(file: StepFile): IfcRead {
     const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? named[1] : 1));
     const g = new IfcModel(file, scale, radians, eps, rules);
     const profiles = new IfcProfiles(g, eps);
+    const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
@@ -158,31 +181,34 @@ export function readIfcFile(file: StepFile): IfcRead {
     };
 
     /** A body item (and, through a mapped item, the items it maps) into `part`, its points through `m`. */
+    /** Where an item a mapped item holds is reported when refused: the element being read (an opening's, nowhere). */
+    let mappedRefused: string[] = [];
     const readItem = (item: StepEntity, m: Mat4, part: Part, clipped: { part: Part; cutters: Part[] }[], depth = 0): void => {
         if (depth > 16) throw new IfcUnsupported(item.type, 'items nested more than 16 deep');
         const a = item.args;
         switch (item.type) {
             case 'IFCEXTRUDEDAREASOLID': {
                 // (SweptArea, Position, ExtrudedDirection, Depth)
-                const profile = profiles.profile(g.entity(a[0], item.type));
+                // A composite profile: each of its pieces extruded, a solid each (they touch at most).
+                const pieces = profiles.pieces(g.entity(a[0], item.type));
                 const at = mul(m, g.axis2(a[1]));
                 const d = unit(g.direction(a[2]), item.type);
                 const depthLen = (num(a[3]) ?? NaN) * scale;
                 if (!(depthLen > 0)) throw new IfcUnsupported(item.type, 'a depth that is not positive');
-                part.shells.push(extrusionShell(profile, [d[0] * depthLen, d[1] * depthLen, d[2] * depthLen], at));
+                for (const profile of pieces) part.shells.push(extrusionShell(profile, [d[0] * depthLen, d[1] * depthLen, d[2] * depthLen], at));
                 stats.extrusions++;
-                if ([profile.outer, ...profile.holes].some((l) => l.some((s) => s.arc))) stats.extrusionArcs++;
+                if (pieces.some((profile) => [profile.outer, ...profile.holes].some((l) => l.some((s) => s.arc)))) stats.extrusionArcs++;
                 return;
             }
             case 'IFCREVOLVEDAREASOLID': {
                 // (SweptArea, Position, Axis: IfcAxis1Placement(Location, Axis), Angle)
-                const profile = profiles.profile(g.entity(a[0], item.type));
+                const pieces = profiles.pieces(g.entity(a[0], item.type));
                 const at = mul(m, g.axis2(a[1]));
                 const ax = g.entity(a[2], item.type);
                 const origin = g.point(ax.args[0]);
                 const dir = g.maybe(ax.args[1]) ? g.direction(ax.args[1]) : [0, 0, 1] as V3;
                 const angle = (num(a[3]) ?? NaN) * g.radians;
-                part.shells.push(revolutionShell(profile, origin, dir, angle, at));
+                for (const profile of pieces) part.shells.push(revolutionShell(profile, origin, dir, angle, at));
                 stats.revolutions++;
                 return;
             }
@@ -229,7 +255,7 @@ export function readIfcFile(file: StepFile): IfcRead {
                 const inner = mul(m, mul(target, invertAffine(origin)));
                 stats.mappedItems++;
                 for (const it of listOf(rep.args[3])) {
-                    try { readItem(g.entity(it, rep.type), inner, part, clipped, depth + 1); } catch (e) { refuse(e, 'IfcMappedItem'); }
+                    try { readItem(g.entity(it, rep.type), inner, part, clipped, depth + 1); } catch (e) { mappedRefused.push(refuse(e, 'IfcMappedItem')); }
                 }
                 return;
             }
@@ -238,11 +264,11 @@ export function readIfcFile(file: StepFile): IfcRead {
                 // (Operator, FirstOperand, SecondOperand)
                 const op = a[0]?.k === 'enum' ? a[0].v : '';
                 if (op !== 'DIFFERENCE') throw new IfcUnsupported(item.type, `a ${op.toLowerCase() || 'missing'} operator (only difference is read yet)`);
-                const first: Part = { shells: [], faces: [] };
+                const first = emptyPart();
                 const inner: { part: Part; cutters: Part[] }[] = [];
                 readItem(g.entity(a[1], item.type), m, first, inner, depth + 1);
                 // A difference of a difference: the cuts are made one after the other, on the innermost body.
-                const empty = !first.shells.length && !first.faces.length;
+                const empty = !holds(first);
                 if (inner.length > 1 || (inner.length && !empty)) throw new IfcUnsupported(item.type, 'a Boolean whose first operand holds several bodies');
                 const base = inner.length ? inner[0] : { part: first, cutters: [] as Part[] };
                 const cutter = readCutter(g.entity(a[2], item.type), m, base.part);
@@ -250,6 +276,11 @@ export function readIfcFile(file: StepFile): IfcRead {
                 stats.clippings++;
                 return;
             }
+            case 'IFCSWEPTDISKSOLID':
+            case 'IFCSWEPTDISKSOLIDPOLYGONAL':
+                part.sweeps.push(directrices.sweptDisk(item, m));
+                stats.sweptDisks++;
+                return;
             default:
                 throw new IfcUnsupported(item.type, 'this body kind is not read yet');
         }
@@ -260,7 +291,7 @@ export function readIfcFile(file: StepFile): IfcRead {
         if (e.type === 'IFCHALFSPACESOLID' || e.type === 'IFCBOXEDHALFSPACE' || e.type === 'IFCPOLYGONALBOUNDEDHALFSPACE') {
             return halfSpaceCutter(g, e, m, cut);
         }
-        const out: Part = { shells: [], faces: [] };
+        const out = emptyPart();
         readItem(e, m, out, []);
         return out;
     };
@@ -330,6 +361,7 @@ export function readIfcFile(file: StepFile): IfcRead {
     const instances: ImportInstance[] = [];
     const elements: IfcElementInfo[] = [];
     const cuts: IfcCut[] = [];
+    const sweeps: IfcSweeps[] = [];
     // A product with a shape; its placement is read below (none is the project origin, LOP000).
     const isProduct = (e: StepEntity) => e.args.length >= 7 && (e.args[5]?.k === 'null' || g.maybe(e.args[5])?.type.endsWith('PLACEMENT') === true)
         && g.maybe(e.args[6])?.type === 'IFCPRODUCTDEFINITIONSHAPE';
@@ -355,38 +387,47 @@ export function readIfcFile(file: StepFile): IfcRead {
             try { world = g.placement(el.args[5]); } catch (e) { without(refuse(e, 'IfcLocalPlacement')); continue; }
             if (!isGlobalId(guid) || guids.has(guid)) rules.note('PJS003');
             guids.add(guid);
-            const plain: Part = { shells: [], faces: [] };
+            const plain = emptyPart();
             const clipped: { part: Part; cutters: Part[] }[] = [];
             for (const it of items) {
+                mappedRefused = info.refused;
                 try { readItem(it, IDENTITY, plain, clipped); } catch (e) { info.refused.push(refuse(e, ifcClassName(it.type))); }
             }
-            const parts = [...(plain.shells.length || plain.faces.length ? [{ part: plain, cutters: [] as Part[] }] : []), ...clipped];
+            const parts = [...(holds(plain) ? [{ part: plain, cutters: [] as Part[] }] : []), ...clipped];
             if (!parts.length) { without(info.refused.length ? null : 'its body items hold no geometry'); continue; }
             // Openings, in this element's frame (its own and those of any element it is a part of): each opening's body subtracted from every part.
             const openingParts: Part[] = [];
+            mappedRefused = [];
             for (const oid of openingsFor(el.id)) {
                 const op = file.get(oid);
                 if (!op || !isProduct(op)) continue;
                 try {
                     const rel = mul(invertAffine(world), g.placement(op.args[5]));
-                    const part: Part = { shells: [], faces: [] };
+                    const part = emptyPart();
                     for (const it of bodyItems(op)) readItem(it, rel, part, []);
-                    if (part.shells.length || part.faces.length) { openingParts.push(part); stats.openings++; }
+                    if (holds(part)) { openingParts.push(part); stats.openings++; }
                 } catch (e) { refuse(e, 'IfcOpeningElement'); }
             }
+            /** A part as a definition: its faces and shells in the IR (when it has any), its swept disks beside it. */
+            const define = (id: string, part: Part, extra: Partial<ImportDefinition>, transform?: Mat4): void => {
+                if (part.shells.length || part.faces.length) {
+                    definitions.push({ id, ...extra, faces: part.faces, ...(part.shells.length ? { shells: part.shells } : {}) });
+                    if (transform) instances.push({ definition: id, transform, ...(name ? { name } : {}) });
+                }
+                if (part.sweeps.length) sweeps.push({ id, transform: transform ?? IDENTITY, disks: part.sweeps });
+            };
             parts.forEach(({ part, cutters }, k) => {
                 const id = `e${el.id}${k ? `.${k}` : ''}`;
-                definitions.push({ id, name: name || info.ifcClass, guid: info.globalId || undefined, faces: part.faces, ...(part.shells.length ? { shells: part.shells } : {}) });
-                instances.push({ definition: id, transform: world, ...(name ? { name } : {}) });
+                define(id, part, { name: name || info.ifcClass, guid: info.globalId || undefined }, world);
                 info.definitions.push(id);
                 cutters.forEach((c, j) => {
                     const cid = `${id}~c${j}`;
-                    definitions.push({ id: cid, faces: c.faces, ...(c.shells.length ? { shells: c.shells } : {}) });
+                    define(cid, c, {});
                     cuts.push({ host: id, cutter: cid, kind: 'clipping' });
                 });
                 openingParts.forEach((c, j) => {
                     const cid = `${id}~o${j}`;
-                    definitions.push({ id: cid, faces: c.faces, ...(c.shells.length ? { shells: c.shells } : {}) });
+                    define(cid, c, {});
                     cuts.push({ host: id, cutter: cid, kind: 'opening' });
                 });
             });
@@ -414,6 +455,7 @@ export function readIfcFile(file: StepFile): IfcRead {
         },
         elements,
         cuts,
+        sweeps,
         absoluteTolerance: tol,
         schema,
         stats,
@@ -477,7 +519,7 @@ function halfSpaceCutter(g: IfcModel, e: StepEntity, m: Mat4, cut: Part): Part {
             const j = (i + 1) % ring.length;
             faces.push({ outer: [onPlane[i], onPlane[j], far[j], far[i]] });
         }
-        return { shells: [], faces: outward(faces) };
+        return { shells: [], faces: outward(faces), sweeps: [] };
     }
     if (e.type !== 'IFCHALFSPACESOLID') throw new IfcUnsupported(e.type, 'this half-space kind is not read yet');
     // A cube `big` on a side: one face on the plane, centered on the foot of the part's middle, reaching into the material.
@@ -485,6 +527,6 @@ function halfSpaceCutter(g: IfcModel, e: StepEntity, m: Mat4, cut: Part): Part {
     const a = unit(Math.abs(n[0]) < 0.9 ? [0, -n[2], n[1]] : [-n[2], 0, n[0]]);
     const b: V3 = [n[1] * a[2] - n[2] * a[1], n[2] * a[0] - n[0] * a[2], n[0] * a[1] - n[1] * a[0]];
     const corner: V3 = [foot[0] - (a[0] + b[0]) * big / 2, foot[1] - (a[1] + b[1]) * big / 2, foot[2] - (a[2] + b[2]) * big / 2];
-    return { shells: [], faces: boxFaces(corner, a.map((x) => x * big) as V3, b.map((x) => x * big) as V3, n.map((x) => x * big) as V3) };
+    return { shells: [], faces: boxFaces(corner, a.map((x) => x * big) as V3, b.map((x) => x * big) as V3, n.map((x) => x * big) as V3), sweeps: [] };
 }
 

@@ -210,13 +210,12 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
 
     it('leaves out a body it does not read, with the entity and the reason', async () => {
         const read = await readIfcBodies(ifc(`${element('IFCMEMBER', ref(110), ',$')}
-#110=IFCSWEPTDISKSOLID(#111,10.,$,$,$);
-#111=IFCPOLYLINE((#112,#113));
-#112=IFCCARTESIANPOINT((0.,0.,0.));
-#113=IFCCARTESIANPOINT((0.,0.,1000.));`));
+#110=IFCBLOCK(#111,1000.,1000.,1000.);
+#111=IFCAXIS2PLACEMENT3D(#112,$,$);
+#112=IFCCARTESIANPOINT((0.,0.,0.));`));
         if (!read.ok) throw new Error(read.message);
         expectNoBodies(read.elements);
-        expect(read.stats.refused).toEqual({ 'IfcSweptDiskSolid: this body kind is not read yet': 1 });
+        expect(read.stats.refused).toEqual({ 'IfcBlock: this body kind is not read yet': 1 });
     });
 
     it('cuts an opening in an element through the parts it aggregates, as in an elemented wall', async () => {

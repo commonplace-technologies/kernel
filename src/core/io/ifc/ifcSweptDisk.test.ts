@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import '../../kernel';
+import { computeMassProperties } from '../../half-edge/MassProperties';
+import { validateMesh } from '../../half-edge/MeshValidator';
+import { readIfcBodies } from './ifcBodies';
+
+/** A line break between entities in the files written below. */
+const NL = '\n';
+
+/**
+ * Swept disks (`IfcSweptDiskSolid`, `IfcSweptDiskSolidPolygonal`): bars
+ * and pipes along straight pieces and circular bends. The volume must be
+ * the disk's (or the ring's) area times the directrix's length (the
+ * theorem of Pappus, piece by piece), the bends being exact tori.
+ */
+function file(items: string, body: string, opts: { unit?: string; placement?: string } = {}): Uint8Array {
+    return new TextEncoder().encode(`ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION((''),'2;1');
+FILE_NAME('t.ifc','2026-12-10T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCPROJECT('0YvctVUKr0kugbFTf53O9L',$,'P',$,$,$,$,(#10),#20);
+#10=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#11,$);
+#11=IFCAXIS2PLACEMENT3D(#12,$,$);
+#12=IFCCARTESIANPOINT((0.,0.,0.));
+#20=IFCUNITASSIGNMENT((#21));
+#21=${opts.unit ?? 'IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)'};
+#30=IFCLOCALPLACEMENT($,${opts.placement ? '#31' : '#11'});
+${opts.placement ? `#31=${opts.placement};${NL}#32=IFCCARTESIANPOINT((10.,-4.,2.));${NL}#33=IFCDIRECTION((0.,0.6,0.8));${NL}#34=IFCDIRECTION((1.,0.,0.));` : ''}
+#50=IFCREINFORCINGBAR('1hOSvn6df7F8_7GcBWlRGQ',$,'Bar',$,$,#30,#51,$,$,$,$,$,$,$);
+#51=IFCPRODUCTDEFINITIONSHAPE($,$,(#52));
+#52=IFCSHAPEREPRESENTATION(#10,'Body','AdvancedSweptSolid',(#99));
+${items}
+#99=${body};
+ENDSEC;
+END-ISO-10303-21;
+`);
+}
+
+async function solid(bytes: Uint8Array) {
+    const read = await readIfcBodies(bytes);
+    if (!read.ok) throw new Error(read.message);
+    expect(read.stats.refused).toEqual({});
+    expect(read.stats.sweptDisks).toBe(1);
+    const [el] = read.elements;
+    expect(el.refused).toEqual([]);
+    expect(el.bodies).toHaveLength(1);
+    const [b] = el.bodies;
+    expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+    return { volume: computeMassProperties(b.mesh).volume!, mesh: b.mesh, matrix: b.matrix };
+}
+
+/** A stirrup leg: up 2, a quarter bend of radius 1 about +y, along 2 (the bend's center at (1, 0, 2)). */
+const bent = `#80=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(0.,0.,2.),(0.29289321881345,0.,2.70710678118655),(1.,0.,3.),(3.,0.,3.)));
+#81=IFCINDEXEDPOLYCURVE(#80,(IFCLINEINDEX((1,2)),IFCARCINDEX((2,3,4)),IFCLINEINDEX((4,5))),$);`;
+const bentLength = 2 + Math.PI / 2 + 2;
+
+describe('readIfcBodies: swept disks, exact', () => {
+    it('a straight bar along a polyline', async () => {
+        const items = '#80=IFCCARTESIANPOINT((0.,0.,0.));' + NL + '#81=IFCCARTESIANPOINT((0.,0.,4.));' + NL + '#82=IFCPOLYLINE((#80,#81));';
+        const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLID(#82,0.1,$,$,$)'));
+        expect(volume / (Math.PI * 0.01 * 4) - 1).toBeLessThan(1e-9);
+    });
+
+    it('a bar bent through a quarter turn (an indexed curve with an arc)', async () => {
+        const { volume, mesh } = await solid(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,$,$,$)'));
+        expect(Math.abs(volume / (Math.PI * 0.01 * bentLength) - 1)).toBeLessThan(1e-9);
+        // Curved faces, not facets: the only flat ones are the two ends.
+        expect([...mesh.faces.values()].filter((f) => f.surface.kind === 'planar')).toHaveLength(2);
+    });
+
+    it('a pipe: the ring swept, its hollow cut exactly', async () => {
+        const { volume } = await solid(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,0.06,$,$)'));
+        expect(Math.abs(volume / (Math.PI * (0.01 - 0.0036) * bentLength) - 1)).toBeLessThan(1e-9);
+    });
+
+    it('a composite curve of a line and a trimmed circle, in millimeters, placed off the origin', async () => {
+        const items = `#80=IFCCARTESIANPOINT((0.,0.,0.));
+#81=IFCCARTESIANPOINT((0.,0.,2000.));
+#82=IFCPOLYLINE((#80,#81));
+#83=IFCCARTESIANPOINT((1000.,0.,2000.));
+#84=IFCDIRECTION((0.,1.,0.));
+#85=IFCDIRECTION((-1.,0.,0.));
+#86=IFCAXIS2PLACEMENT3D(#83,#84,#85);
+#87=IFCCIRCLE(#86,1000.);
+#88=IFCTRIMMEDCURVE(#87,(IFCPARAMETERVALUE(0.)),(IFCPARAMETERVALUE(${(Math.PI / 2).toFixed(14)})),.T.,.PARAMETER.);
+#89=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#82);
+#90=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#88);
+#91=IFCCOMPOSITECURVE((#89,#90),.F.);`;
+        const { volume, matrix } = await solid(file(items, 'IFCSWEPTDISKSOLID(#91,100.,$,$,$)', {
+            unit: 'IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)', placement: 'IFCAXIS2PLACEMENT3D(#32,#33,#34)',
+        }));
+        expect(Math.abs(volume / (Math.PI * 100 * 100 * (2000 + 1000 * Math.PI / 2)) - 1)).toBeLessThan(1e-9);
+        expect(matrix[12]).toBeCloseTo(0.01, 12);
+    });
+
+    it('a polygonal swept disk: its corners rounded by the fillet radius', async () => {
+        const items = '#80=IFCCARTESIANPOINT((0.,0.,0.));' + NL + '#81=IFCCARTESIANPOINT((0.,0.,3.));' + NL + '#82=IFCCARTESIANPOINT((3.,0.,3.));' + NL + '#83=IFCCARTESIANPOINT((3.,3.,3.));' + NL + '#84=IFCPOLYLINE((#80,#81,#82,#83));';
+        const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLIDPOLYGONAL(#84,0.1,$,$,$,0.5)'));
+        // Each right-angle corner trades 2·0.5 of straight for a quarter circle of radius 0.5.
+        const length = 9 - 2 * 2 * 0.5 + 2 * (Math.PI / 2) * 0.5;
+        expect(Math.abs(volume / (Math.PI * 0.01 * length) - 1)).toBeLessThan(1e-9);
+    });
+
+    it('refuses a directrix trimmed by its parameters, by name', async () => {
+        const read = await readIfcBodies(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,$,0.5,$)'));
+        if (!read.ok) throw new Error(read.message);
+        expect(read.stats.refused).toEqual({ 'IfcSweptDiskSolid: a directrix trimmed by StartParam is not read yet': 1 });
+        expect(read.elements[0].bodies).toEqual([]);
+    });
+
+    it('refuses a bend tighter than the bar, by name', async () => {
+        const read = await readIfcBodies(file(bent, 'IFCSWEPTDISKSOLID(#81,1.5,$,$,$)'));
+        if (!read.ok) throw new Error(read.message);
+        expect(read.elements[0].bodies).toEqual([]);
+        expect(read.elements[0].refused).toEqual(['IfcSweptDiskSolid: a bend tighter than the disk']);
+    });
+});

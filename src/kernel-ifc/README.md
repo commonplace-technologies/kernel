@@ -36,8 +36,10 @@ for (const element of read.elements) {
 - `readIfc` reads IFC2X3, IFC4 and IFC4X3 files in the ISO 10303-21
   encoding. It reads extrusions and revolutions of rectangle, circle,
   steel section (I, L, T, U, C, Z, with their fillets), trapezium,
-  polyline, arc and composite profiles (with voids), faceted B-reps,
-  surface models, triangulated and polygonal face sets, mapped items,
+  polyline, arc and composite curve profiles (with voids), and profiles
+  made of several of these; swept disks (bars and pipes, their bends
+  exact); faceted B-reps, surface models, triangulated and polygonal
+  face sets, mapped items,
   openings (`IfcRelVoidsElement`) and half-space clippings.
   [COVERAGE.md](COVERAGE.md) lists every IFC geometry entity and what the
   reader does with it.
