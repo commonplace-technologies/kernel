@@ -36,10 +36,13 @@ END-ISO-10303-21;
 `);
 }
 
-/** An element numbered `id`, its body the items listed, placed by entity `place` (or `$`). */
-const element = (id: number, items: number[], { place = '#30', guid = '1hOSvn6df7F8_7GcBWlRGQ', rep = 'Body', cls = 'IFCBUILDINGELEMENTPROXY' } = {}) => `#${id}=${cls}('${guid}',$,'E${id}',$,$,${place},#${id + 1},$,$);
+/** A reference to entity `n`, or `$` for none. */
+const ref = (n: number | null) => (n === null ? '$' : `#${n}`);
+
+/** An element numbered `id`, its body the items listed, placed by entity `place` (null: none), in context `context`. */
+const element = (id: number, items: number[], { place = 30 as number | null, context = 13 as number | null, guid = '1hOSvn6df7F8_7GcBWlRGQ', rep = 'Body', cls = 'IFCBUILDINGELEMENTPROXY' } = {}) => `#${id}=${cls}('${guid}',$,'E${id}',$,$,${ref(place)},#${id + 1},$,$);
 #${id + 1}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${id + 2}));
-#${id + 2}=IFCSHAPEREPRESENTATION(#13,'${rep}','SweptSolid',(${items.map((i) => `#${i}`).join(',')}));
+#${id + 2}=IFCSHAPEREPRESENTATION(${ref(context)},'${rep}','SweptSolid',(${items.map((i) => `#${i}`).join(',')}));
 `;
 const PLACE = `#30=IFCLOCALPLACEMENT($,#11);
 `;
@@ -120,7 +123,7 @@ describe('buildingSMART rules', () => {
     });
 
     it('GEM051: with no geometric context the element is still read', async () => {
-        const data = PLACE + element(50, [60]).replace('#13', '$') + extrude(60, 70) + polygon(70, SQUARE);
+        const data = PLACE + element(50, [60], { context: null }) + extrude(60, 70) + polygon(70, SQUARE);
         const b = new TextDecoder().decode(file(data, { context: '' })).replace('(#10)', '()');
         const bytes = new TextEncoder().encode(b);
         breaks(bytes, 'GEM051');
@@ -209,19 +212,20 @@ describe('buildingSMART rules', () => {
         expect(rulesOf(b)).toEqual({});
     });
 
-    const derived = (axis1: string) => `#70=IFCDERIVEDPROFILEDEF(.AREA.,$,#80,#71,$);
-#71=IFCCARTESIANTRANSFORMATIONOPERATOR2D(#72,$,#73,$);
+    /** A derived profile of the triangle at 80, its operator's first axis `axis1`, and its second `axis2` where given. */
+    const derived = (axis1: string, axis2?: string) => `#70=IFCDERIVEDPROFILEDEF(.AREA.,$,#80,#71,$);
+#71=IFCCARTESIANTRANSFORMATIONOPERATOR2D(#72,${axis2 ? '#74' : '$'},#73,$);
 #72=IFCDIRECTION((${axis1}));
 #73=IFCCARTESIANPOINT((0.,0.));
-`;
+${axis2 ? `#74=IFCDIRECTION((${axis2}));
+` : ''}`;
     const TRIANGLE = polygon(80, [[0, 0], [3, 0], [0, 1]]);
 
     it('SWE002: a mirror in a derived profile is read, wound the right way', async () => {
         expect(rulesOf(file(PLACE + element(50, [60]) + extrude(60, 70) + derived('0.,1.') + TRIANGLE))).toEqual({});
-        const b = file(PLACE + element(50, [60]) + extrude(60, 70) + derived('-1.,0.') + TRIANGLE);
-        // Axis1 (-1, 0) with Axis2 taken from it turns the profile half round, no mirror; a mirror needs Axis2 against it.
-        const mirrored = new TextDecoder().decode(b).replace('#71=IFCCARTESIANTRANSFORMATIONOPERATOR2D(#72,$,#73,$);', '#71=IFCCARTESIANTRANSFORMATIONOPERATOR2D(#72,#74,#73,$);\n#74=IFCDIRECTION((0.,1.));');
-        const bytes = new TextEncoder().encode(mirrored);
+        // Axis1 (-1, 0) alone turns the profile half round, no mirror; Axis2 (0, 1) against that turn makes it a mirror.
+        expect(rulesOf(file(PLACE + element(50, [60]) + extrude(60, 70) + derived('-1.,0.') + TRIANGLE))).toEqual({});
+        const bytes = file(PLACE + element(50, [60]) + extrude(60, 70) + derived('-1.,0.', '0.,1.') + TRIANGLE);
         breaks(bytes, 'SWE002');
         expect((await volume(bytes)).v).toBeCloseTo(1.5, 9);
     });
@@ -269,21 +273,21 @@ describe('buildingSMART rules', () => {
         expect(v).toBeLessThan(1.01);
     });
 
-    const aggregate = (relTo: string, schema = 'IFC4') => file(`#30=IFCLOCALPLACEMENT($,#11);
-#31=IFCLOCALPLACEMENT(${relTo},#11);
+    const aggregate = (relTo: number | null, schema = 'IFC4') => file(`#30=IFCLOCALPLACEMENT($,#11);
+#31=IFCLOCALPLACEMENT(${ref(relTo)},#11);
 #90=IFCELEMENTASSEMBLY('2hOSvn6df7F8_7GcBWlRGQ',$,'A',$,$,#30,$,$,$,$);
 #91=IFCRELAGGREGATES('3hOSvn6df7F8_7GcBWlRGQ',$,$,$,#90,(#50));
-` + element(50, [60], { place: '#31' }) + extrude(60, 70) + polygon(70, SQUARE), { schema });
+` + element(50, [60], { place: 31 }) + extrude(60, 70) + polygon(70, SQUARE), { schema });
 
     it('OJP001: a part of an element placed other than relative to the element', async () => {
-        expect(rulesOf(aggregate('#30'))).toEqual({});
-        breaks(aggregate('$'), 'OJP001');
-        expect(rulesOf(aggregate('$', 'IFC4X3_ADD2'))).toEqual({});
-        expect((await volume(aggregate('$'))).v).toBeCloseTo(4, 9);
+        expect(rulesOf(aggregate(30))).toEqual({});
+        breaks(aggregate(null), 'OJP001');
+        expect(rulesOf(aggregate(null, 'IFC4X3_ADD2'))).toEqual({});
+        expect((await volume(aggregate(null))).v).toBeCloseTo(4, 9);
     });
 
     it('LOP000: an element with no placement is placed at the origin', async () => {
-        const b = file(element(50, [60], { place: '$' }) + extrude(60, 70) + polygon(70, SQUARE));
+        const b = file(element(50, [60], { place: null }) + extrude(60, 70) + polygon(70, SQUARE));
         breaks(b, 'LOP000');
         const read = readIfc(b);
         expect(read.elements.length).toBe(1);

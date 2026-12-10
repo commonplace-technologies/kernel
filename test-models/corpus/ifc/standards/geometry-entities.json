@@ -1,5 +1,5 @@
 {
- "about": "Every concrete IFC entity under IfcRepresentationItem and IfcProfileDef in IFC2X3, IFC4 and IFC4X3_ADD2 (from IfcOpenShell 0.9.0's schemas, offline); how many corpus files use each; and the entities buildingSMART's rule IFC430 (ifc-gherkin-rules, MIT) lists as outside the IFC 4.3 Reference View. Regenerate with scripts/corpus/ifc-standards.py.",
+ "about": "Every concrete IFC entity under IfcRepresentationItem and IfcProfileDef in IFC2X3, IFC4 and IFC4X3_ADD2 (from IfcOpenShell 0.9.0.post1's schemas, offline); how many corpus files use each; and the entities buildingSMART's rule IFC430 (ifc-gherkin-rules, MIT) lists as outside the IFC 4.3 Reference View. Regenerate with scripts/corpus/ifc-standards.py.",
  "entities": {
   "Ifc2DCompositeCurve": {
    "schemas": [
@@ -1596,25 +1596,25 @@
  "corpus": {
   "files": 103,
   "schemas": {
-   "IFC2X3": 12,
-   "IFC4": 69,
-   "IFC4X1": 1,
-   "IFC4X3_ADD2": 1,
    "IFC4X3_RC1": 12,
-   "IFC4X3_RC2": 8
+   "IFC4": 69,
+   "IFC4X3_RC2": 8,
+   "IFC2X3": 12,
+   "IFC4X3_ADD2": 1,
+   "IFC4X1": 1
   },
   "views": {
    "": 15,
-   "(none)": 8,
+   "DesignTransferView": 15,
+   "ReferenceView_V1.2": 13,
+   "Ifc4X3NotAssigned": 5,
    "CoordinationView": 11,
    "CoordinationView_V2.0": 2,
-   "DesignTransferView": 15,
-   "DesignTransferView_V1.0": 2,
-   "Ifc4X3NotAssigned": 5,
    "ReferenceView": 1,
+   "(none)": 8,
+   "notYetAssigned": 27,
    "ReferenceView_V1.0": 4,
-   "ReferenceView_V1.2": 13,
-   "notYetAssigned": 27
+   "DesignTransferView_V1.0": 2
   }
  }
 }
