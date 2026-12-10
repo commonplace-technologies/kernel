@@ -1,4 +1,5 @@
-# The kernel repository's checks, on every pull request and on main: a
+# The kernel repository's checks, on every pull request, in the merge queue
+# and on main: a
 # clean install, the public surface, docs and lint checks, the ratchets, the package
 # boundary and type checks, the build, the built
 # packages used as a consumer uses them, and the tests. The public-text
@@ -11,6 +12,8 @@ name: CI
 
 on:
   pull_request:
+  # The merge queue: the same checks on the commit main would become.
+  merge_group:
   push:
     branches: [main]
   # A maintainer can start a run by hand from the Actions tab.

@@ -12,6 +12,10 @@ name: Public text
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  # The merge queue checks the files of the commit main would become, as a
+  # push to main does; the title, description and commits were checked on
+  # the pull request.
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
