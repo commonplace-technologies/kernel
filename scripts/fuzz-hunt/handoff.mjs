@@ -50,8 +50,11 @@ function main() {
     const args = parseArgs(process.argv.slice(2));
     if (args.mark.length) {
         for (const n of args.mark) {
-            ghJSON(`repos/${args.repo}/issues/${n}/labels/needs-thread`, 'DELETE');
-            ghJSON(`repos/${args.repo}/issues/${n}/labels`, 'POST', { labels: ['thread-started'] });
+            // A bucket that came back while still open carries `thread-started`
+            // without `needs-thread`: add the one, drop the other only if it is there.
+            const labels = ghJSON(`repos/${args.repo}/issues/${n}/labels`).map((l) => l.name);
+            if (labels.includes('needs-thread')) ghJSON(`repos/${args.repo}/issues/${n}/labels/needs-thread`, 'DELETE');
+            if (!labels.includes('thread-started')) ghJSON(`repos/${args.repo}/issues/${n}/labels`, 'POST', { labels: ['thread-started'] });
         }
         return;
     }
