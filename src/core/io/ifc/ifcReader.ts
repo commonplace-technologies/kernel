@@ -147,7 +147,7 @@ const holds = (p: Part): boolean => p.shells.length > 0 || p.faces.length > 0 ||
  * @internal
  */
 export function readIfc(bytes: Uint8Array): IfcRead {
-    const file = readStepFile(new TextDecoder().decode(bytes));
+    const file = readStepFile(new TextDecoder().decode(bytes), { keep: false });
     return readIfcFile(file);
 }
 
@@ -442,6 +442,7 @@ export function readIfcFile(file: StepFile): IfcRead {
         ledger.push({ effect: 'lost', subject: 'elements', count: skipped.reduce((n, [, k]) => n + k, 0), reversible: 'from-source',
             detail: `Left out as not building elements: ${skipped.map(([c, k]) => `${k} ${c}`).join(', ')}.` });
     }
+    g.release();
     const refusedCount = Object.values(stats.refused).reduce((n, k) => n + k, 0);
     return {
         ir: {

@@ -523,10 +523,10 @@ export interface RefusedPiece {
  */
 export function buildDefinitions(
     ir: ImportIR,
-    opts: { sourceTolerance?: number; allowOpen?: boolean; keepSourceFaces?: boolean } = {},
+    opts: { sourceTolerance?: number; allowOpen?: boolean; keepSourceFaces?: boolean; built?: (input: ImportDefinition) => void } = {},
 ): BuiltDefinition[] {
     const scale = METERS_PER_UNIT[ir.units.unit];
-    const built = ir.definitions.map((input): BuiltDefinition => {
+    const built = ir.definitions.map((input): BuiltDefinition => { try { // `built` may let the faces go: a large file's are not all held beside all its meshes
         const surfaces = input.surfaces ?? [];
         // Each shell tried on its own first; one that does not build joins the polygons as its fallback.
         const shells: TriedShell[] = [];
@@ -566,7 +566,7 @@ export function buildDefinitions(
             : fallback.length ? (triFace) => Uint32Array.from(triFace, (f) => (f >= from ? f + 1 : 0)) : null;
         if (!opts.allowOpen) return { ...soft(buildClosed(base, soup, weldTol, groups)), ...weld, ...(facetedShells ? { facetedShells } : {}) };
         return { ...finish(soft(buildPieces(base, soup, weldTol, groups))), ...weld };
-    }).map((b) => { if (b.mesh) b.mesh.fitSpatialIndex(); return b; }); // built edit by edit, its index has its first cells
+    } finally { opts.built?.(input); } }).map((b) => { if (b.mesh) b.mesh.fitSpatialIndex(); return b; }); // built edit by edit, its index has its first cells
     return withoutHollow(built);
 }
 

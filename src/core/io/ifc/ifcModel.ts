@@ -123,6 +123,10 @@ export function unit(a: readonly number[], what = 'IFCDIRECTION'): V3 {
  */
 export class IfcModel {
     private readonly placements = new Map<number, Mat4>();
+    /** Points read, by number, in the IR's units. */
+    private readonly points = new Map<number, V3>();
+    /** Faces read, by number (`faceLoops`). */
+    private readonly faces = new Map<number, unknown>();
     readonly file: StepFile;
     readonly scale: number;
     readonly radians: number;
@@ -161,10 +165,37 @@ export class IfcModel {
 
     /** An `IfcCartesianPoint`, 2D or 3D, in the IR's units (z 0 for a 2D one). */
     point(v: StepValue | undefined): V3 {
+        // Kept by number: a faceted body names each corner from several faces, and the file does not keep what it parses.
+        const id = refId(v);
+        const known = id !== null ? this.points.get(id) : undefined;
+        if (known) return [known[0], known[1], known[2]];
         const e = this.entity(v, 'IFCCARTESIANPOINT');
         if (e.type !== 'IFCCARTESIANPOINT') throw new IfcUnsupported(e.type, 'expected a point');
         const c = this.nums(e.args[0], e.type);
-        return [(c[0] ?? 0) * this.scale, (c[1] ?? 0) * this.scale, (c[2] ?? 0) * this.scale];
+        const p: V3 = [(c[0] ?? 0) * this.scale, (c[1] ?? 0) * this.scale, (c[2] ?? 0) * this.scale];
+        this.points.set(e.id, p);
+        return [p[0], p[1], p[2]];
+    }
+
+    /** Lets go of what was kept by number, once the reading is done. */
+    release(): void {
+        this.points.clear();
+        this.faces.clear();
+        this.placements.clear();
+    }
+
+    /**
+     * An `IfcFace`'s loops as `read` reads them, kept by the face's
+     * number: a body a mapped item maps is read once for each element
+     * that maps it, and the file does not keep what it parses.
+     */
+    faceLoops<T>(v: StepValue | undefined, read: (face: StepEntity) => T): T {
+        const id = refId(v);
+        const known = id !== null ? this.faces.get(id) : undefined;
+        if (known !== undefined) return known as T;
+        const out = read(this.entity(v, 'IFCFACE'));
+        if (id !== null) this.faces.set(id, out);
+        return out;
     }
 
     /** An `IfcDirection` as it is written (not made unit), 2D or 3D. */
