@@ -20,6 +20,8 @@ import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFa
 import { IfcProfiles } from './ifcProfile';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
 import { IfcDirectrix, type SweptDisk } from './ifcSweptDisk';
+import { CSG_PRIMITIVES, readCsgPrimitive, type IfcTurned } from './ifcCsg';
+import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
@@ -39,6 +41,10 @@ export interface IfcStats {
     revolutions: number;
     /** Swept disks (bars, pipes): read here, swept by the kernel after the build. */
     sweptDisks: number;
+    /** CSG primitives (block, pyramid, cylinder, cone, sphere); a cone and a sphere are turned by the kernel after the build. */
+    csgPrimitives: number;
+    /** Advanced B-reps, read by the STEP reader's B-rep code. */
+    advancedBreps: number;
     facetedBreps: number;
     surfaceModels: number;
     faceSets: number;
@@ -92,7 +98,7 @@ export interface IfcCut {
 export interface IfcSweeps {
     id: string;
     transform: Mat4;
-    disks: SweptDisk[];
+    disks: (SweptDisk | IfcTurned)[];
 }
 
 /**
@@ -133,7 +139,7 @@ const MAX_ELEMENTS = 500_000;
 const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
 
 /** A part of an element's body in the IR. */
-interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: SweptDisk[] }
+interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: (SweptDisk | IfcTurned)[] }
 
 /** A part with nothing in it. */
 const emptyPart = (): Part => ({ shells: [], faces: [], sweeps: [] });
@@ -171,7 +177,7 @@ export function readIfcFile(file: StepFile): IfcRead {
     const profiles = new IfcProfiles(g, eps);
     const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
@@ -198,6 +204,19 @@ export function readIfcFile(file: StepFile): IfcRead {
                 for (const profile of pieces) part.shells.push(extrusionShell(profile, [d[0] * depthLen, d[1] * depthLen, d[2] * depthLen], at));
                 stats.extrusions++;
                 if (pieces.some((profile) => [profile.outer, ...profile.holes].some((l) => l.some((s) => s.arc)))) stats.extrusionArcs++;
+                return;
+            }
+            case 'IFCEXTRUDEDAREASOLIDTAPERED': {
+                // (SweptArea, Position, ExtrudedDirection, Depth, EndSweptArea): the sides run from the start profile to the end one.
+                const pieces = profiles.pieces(g.entity(a[0], item.type));
+                const ends = profiles.pieces(g.entity(a[4], item.type));
+                if (ends.length !== pieces.length) throw new IfcUnsupported(item.type, 'an end profile that is not the start profile scaled');
+                const at = mul(m, g.axis2(a[1]));
+                const d = unit(g.direction(a[2]), item.type);
+                const depthLen = (num(a[3]) ?? NaN) * scale;
+                if (!(depthLen > 0)) throw new IfcUnsupported(item.type, 'a depth that is not positive');
+                pieces.forEach((profile, i) => part.shells.push(extrusionShell(profile, [d[0] * depthLen, d[1] * depthLen, d[2] * depthLen], at, ends[i])));
+                stats.extrusions++;
                 return;
             }
             case 'IFCREVOLVEDAREASOLID': {
@@ -228,6 +247,11 @@ export function readIfcFile(file: StepFile): IfcRead {
             case 'IFCFACEBASEDSURFACEMODEL':
             case 'IFCSHELLBASEDSURFACEMODEL': {
                 // (FbsmFaces) / (SbsmBoundary)
+                if (holdsAdvancedFaces(file, item)) {
+                    part.shells.push(...readAdvancedBrep(file, item, m, scale, g.radians, eps));
+                    stats.advancedBreps++;
+                    return;
+                }
                 const facets = new IfcFacets(g);
                 for (const s of listOf(a[0])) {
                     const shell = facets.topoShell(s, m);
@@ -281,7 +305,22 @@ export function readIfcFile(file: StepFile): IfcRead {
                 part.sweeps.push(directrices.sweptDisk(item, m));
                 stats.sweptDisks++;
                 return;
+            case 'IFCADVANCEDBREP':
+            case 'IFCADVANCEDBREPWITHVOIDS':
+                // Read by the STEP reader's B-rep code: its faces exact on their planes, quadrics and B-spline surfaces.
+                part.shells.push(...readAdvancedBrep(file, item, m, scale, g.radians, eps));
+                stats.advancedBreps++;
+                return;
+            case 'IFCCSGSOLID':
+                // (TreeRootExpression): a Boolean tree or one primitive.
+                readItem(g.entity(a[0], item.type), m, part, clipped, depth + 1);
+                return;
             default:
+                if (CSG_PRIMITIVES.has(item.type)) {
+                    readCsgPrimitive(g, item, m, part, (t) => part.sweeps.push(t));
+                    stats.csgPrimitives++;
+                    return;
+                }
                 throw new IfcUnsupported(item.type, 'this body kind is not read yet');
         }
     };
