@@ -74,6 +74,10 @@ export interface StepFile {
     ofType(type: string): StepEntity[];
     /** Every type name the file has an instance of (upper case), a complex instance's partial types each. */
     types(): string[];
+    /** Every instance's id, in file order (an id written twice counts once, as its last instance). */
+    ids(): number[];
+    /** The header's entries (`FILE_DESCRIPTION`, `FILE_NAME`, `FILE_SCHEMA`, …) and their parameters, in file order. */
+    header(): { type: string; args: StepValue[] }[];
 }
 
 /**
@@ -375,9 +379,29 @@ export function readStepFile(text: string): StepFile {
         cache.set(id, entity);
         return entity;
     };
+    let headerEntries: { type: string; args: StepValue[] }[] | null = null;
+    const readHeader = () => {
+        const out: { type: string; args: StepValue[] }[] = [];
+        const start = header.search(/\bHEADER\s*;/);
+        if (start < 0) return out;
+        const p = new ParamParser(header);
+        p.pos = header.indexOf(';', start) + 1;
+        for (;;) {
+            const kw = /^\s*(?:\/\*[\s\S]*?\*\/\s*)*([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(header.slice(p.pos, p.pos + 4096));
+            if (!kw || kw[1].toUpperCase() === 'ENDSEC') break;
+            p.pos += kw[0].length;
+            out.push({ type: kw[1].toUpperCase(), args: p.list() });
+            const semi = /^\s*;/.exec(header.slice(p.pos, p.pos + 64));
+            if (!semi) break;
+            p.pos += semi[0].length;
+        }
+        return out;
+    };
     return {
         schemas,
         get,
+        ids: () => [...spans.keys()],
+        header: () => (headerEntries ??= readHeader()),
         ofType: (type) => [...new Set(byType.get(type.toUpperCase()) ?? [])].map((id) => get(id)!),
         types: () => [...byType.keys()],
     };

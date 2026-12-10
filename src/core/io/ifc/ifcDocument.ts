@@ -1,0 +1,370 @@
+/**
+ * An IFC file's source document: every entity in the file and its header,
+ * as parsed, read-only. The kernel's bodies hold geometry alone; this is
+ * the rest of the file (property sets, quantities, materials, types,
+ * spatial structure, classifications, and every other entity), kept so
+ * that an import loses nothing. An application joins the two by each
+ * element's GlobalId.
+ *
+ * The document does not keep the file's text: it holds the parsed values
+ * only, and writes them back out entity for entity (`toPart21`). What a
+ * write-back does not keep is whitespace, comments, the order of entities
+ * in the file, and each number's exact spelling (`1.E-05` comes back as
+ * `0.00001`), so a written-back file is equivalent to the source, not the
+ * same bytes.
+ *
+ * The lookup functions (`ifcLookups.ts`) follow the relationship entities
+ * that point at an element, and return what they find as plain values.
+ * @internal
+ */
+import { readStepFile, type StepFile, type StepValue } from '../StepFile';
+import {
+    IfcLookups, type IfcClassificationInfo, type IfcMaterialInfo, type IfcPlace, type IfcPropertySetInfo, type IfcQuantitySetInfo, type IfcRootInfo,
+} from './ifcLookups';
+
+/**
+ * A value in an entity, as the file states it: `null` (`$`), `derived`
+ * (`*`), a reference to another entity by its number, a string (decoded),
+ * a number (`int` when written without a point or exponent), an
+ * enumeration (`.T.`, `.ELEMENT.`, upper case), a binary (hex digits), a
+ * typed value (`IFCLABEL('x')`) or a list.
+ * @internal
+ */
+export type IfcValue = StepValue;
+
+/**
+ * One entity: its number in the file (the `n` of `#n=`), its type as the file writes
+ * it (upper case: `IFCWALL`), and its attributes by position. A complex
+ * instance (`#7=(A() B())`) also has `parts`, each partial type and its
+ * attributes; its `type` and `args` are the first part's.
+ * @internal
+ */
+export interface IfcEntity {
+    readonly id: number;
+    readonly type: string;
+    readonly args: readonly IfcValue[];
+    readonly parts?: readonly { readonly type: string; readonly args: readonly IfcValue[] }[];
+}
+
+/**
+ * The file's header: `FILE_DESCRIPTION`, `FILE_NAME` and `FILE_SCHEMA` as
+ * plain strings where the standard gives them, and every header entry as
+ * parsed (`entries`), these three included.
+ * @internal
+ */
+export interface IfcHeader {
+    description: string[];
+    implementationLevel: string;
+    name: string;
+    timeStamp: string;
+    author: string[];
+    organization: string[];
+    preprocessorVersion: string;
+    originatingSystem: string;
+    authorization: string;
+    schemas: string[];
+    entries: { type: string; args: IfcValue[] }[];
+}
+
+const strOf = (v: IfcValue | undefined): string => (v?.k === 'str' ? v.v : '');
+const strsOf = (v: IfcValue | undefined): string[] => (v?.k === 'list' ? v.items.map(strOf) : v?.k === 'str' ? [v.v] : []);
+
+/**
+ * A copy of a name the document holds on its own: a name parsed from the
+ * file can be a slice of the file's text, and one slice kept would keep
+ * all of the text. (A string value is decoded into a new string already.)
+ */
+function own(s: string): string {
+    return s.split('').join('');
+}
+
+/**
+ * The document's values, each held once: names (types, enumerations) on
+ * their own (see {@link own}), and every null, derived value, number,
+ * enumeration and reference shared by all the places that hold the same
+ * one. Values are read-only, so sharing them is safe, and a building's
+ * files repeat the same few numbers and references many times over.
+ */
+class Values {
+    private readonly names = new Map<string, string>();
+    private readonly reals = new Map<number, StepValue>();
+    private readonly ints = new Map<number, StepValue>();
+    private readonly enums = new Map<string, StepValue>();
+    private readonly refs = new Map<number, StepValue>();
+    private readonly nil: StepValue = { k: 'null' };
+    private readonly star: StepValue = { k: 'derived' };
+
+    name(s: string): string {
+        let n = this.names.get(s);
+        if (n === undefined) { n = own(s); this.names.set(n, n); }
+        return n;
+    }
+
+    value(v: StepValue): StepValue {
+        switch (v.k) {
+            case 'null': return this.nil;
+            case 'derived': return this.star;
+            case 'num': {
+                // Map keys do not tell -0 from 0: a negative zero is held as it is.
+                if (Object.is(v.v, -0)) return v;
+                const map = v.int ? this.ints : this.reals;
+                let n = map.get(v.v);
+                if (!n) { n = v; map.set(v.v, n); }
+                return n;
+            }
+            case 'ref': {
+                let r = this.refs.get(v.id);
+                if (!r) { r = v; this.refs.set(v.id, r); }
+                return r;
+            }
+            case 'enum': {
+                let e = this.enums.get(v.v);
+                if (!e) { e = { k: 'enum', v: this.name(v.v) }; this.enums.set(e.k === 'enum' ? e.v : '', e); }
+                return e;
+            }
+            case 'bin': return { k: 'bin', v: own(v.v) };
+            case 'str': return v;
+            case 'typed': return { k: 'typed', type: this.name(v.type), args: v.args.map((a) => this.value(a)) };
+            case 'list': return { k: 'list', items: v.items.map((a) => this.value(a)) };
+        }
+    }
+}
+
+/**
+ * The source document of one IFC file (see the module comment).
+ * @internal
+ */
+export class IfcDocument {
+    /** The schema the file names (`IFC4`), upper case. */
+    readonly schema: string;
+    readonly header: IfcHeader;
+    private readonly entities: Map<number, IfcEntity>;
+    private readonly classes: Map<string, number[]>;
+    private readonly guids: Map<string, number>;
+    private inverse: Map<number, number[]> | null = null;
+    private lookups: IfcLookups | null = null;
+
+    /** The document of a parsed file: every instance's values are read now, and the file's text is not kept. */
+    constructor(file: StepFile) {
+        const values = new Values();
+        const name = (s: string) => values.name(s);
+        this.entities = new Map();
+        this.classes = new Map();
+        for (const id of file.ids()) {
+            const e = file.get(id)!;
+            const entity: IfcEntity = e.parts
+                ? { id, type: name(e.type), args: e.args.map((a) => values.value(a)), parts: e.parts.map((p) => ({ type: name(p.type), args: p.args.map((a) => values.value(a)) })) }
+                : { id, type: name(e.type), args: e.args.map((a) => values.value(a)) };
+            this.entities.set(id, entity);
+            for (const t of entity.parts ? entity.parts.map((p) => p.type) : [entity.type]) {
+                const list = this.classes.get(t);
+                if (list) list.push(id);
+                else this.classes.set(t, [id]);
+            }
+        }
+        // GlobalIds: the first attribute of every rooted entity (an IfcRoot's GlobalId is a 22-character string).
+        this.guids = new Map();
+        for (const e of this.entities.values()) {
+            const g = e.args[0];
+            if (g?.k === 'str' && g.v.length === 22 && !this.guids.has(g.v)) this.guids.set(g.v, e.id);
+        }
+        const entries = file.header().map((h) => ({ type: name(h.type), args: h.args.map((a) => values.value(a)) }));
+        const of = (type: string) => entries.find((h) => h.type === type)?.args ?? [];
+        const [description, level] = of('FILE_DESCRIPTION');
+        const [fname, stamp, author, org, pre, origin, auth] = of('FILE_NAME');
+        this.header = {
+            description: strsOf(description), implementationLevel: strOf(level),
+            name: strOf(fname), timeStamp: strOf(stamp), author: strsOf(author), organization: strsOf(org),
+            preprocessorVersion: strOf(pre), originatingSystem: strOf(origin), authorization: strOf(auth),
+            schemas: strsOf(of('FILE_SCHEMA')[0]), entries,
+        };
+        this.schema = this.header.schemas.find((s) => s.toUpperCase().startsWith('IFC'))?.toUpperCase() ?? '';
+    }
+
+    /** How many entities the file has. */
+    get size(): number {
+        return this.entities.size;
+    }
+
+    /** The entity numbered `id` (`#id` in the file), or undefined. */
+    entity(id: number): IfcEntity | undefined {
+        return this.entities.get(id);
+    }
+
+    /** Every entity number, in ascending order. */
+    ids(): number[] {
+        return [...this.entities.keys()].sort((a, b) => a - b);
+    }
+
+    /** Every type the file has an entity of (upper case; a complex instance's partial types each). */
+    types(): string[] {
+        return [...this.classes.keys()];
+    }
+
+    /** The entities of one type (`IFCWALL` or `IfcWall`), exactly that type (not its subtypes), in ascending number. */
+    ofType(type: string): IfcEntity[] {
+        return (this.classes.get(type.toUpperCase()) ?? []).map((id) => this.entities.get(id)!).sort((a, b) => a.id - b.id);
+    }
+
+    /** The entity whose GlobalId is `globalId` (the first, where a file repeats one), or undefined. */
+    byGlobalId(globalId: string): IfcEntity | undefined {
+        const id = this.guids.get(globalId);
+        return id === undefined ? undefined : this.entities.get(id);
+    }
+
+    /**
+     * The entities that refer to entity `id` in any attribute, in ascending
+     * number: this is how IFC attaches data to an element (every
+     * relationship that names it). Made on first use.
+     */
+    referencedBy(id: number): number[] {
+        if (!this.inverse) {
+            const inv = new Map<number, number[]>();
+            const visit = (from: number, v: IfcValue) => {
+                if (v.k === 'ref') {
+                    const list = inv.get(v.id);
+                    if (!list) inv.set(v.id, [from]);
+                    else if (list[list.length - 1] !== from) list.push(from);
+                } else if (v.k === 'list') for (const x of v.items) visit(from, x);
+                else if (v.k === 'typed') for (const x of v.args) visit(from, x);
+            };
+            for (const id of this.ids()) {
+                const e = this.entities.get(id)!;
+                for (const part of e.parts ?? [e]) for (const a of part.args) visit(id, a);
+            }
+            this.inverse = inv;
+        }
+        return this.inverse.get(id) ?? [];
+    }
+
+    private get lookup(): IfcLookups {
+        return (this.lookups ??= new IfcLookups(this));
+    }
+
+    /** The element's property sets, its own then its type's (`ifcLookups.ts`). */
+    propertySets(globalId: string): IfcPropertySetInfo[] {
+        return this.lookup.propertySets(globalId);
+    }
+
+    /** The element's quantity sets, its own then its type's. */
+    quantities(globalId: string): IfcQuantitySetInfo[] {
+        return this.lookup.quantities(globalId);
+    }
+
+    /** The element's material associations, its own then its type's. */
+    materials(globalId: string): IfcMaterialInfo[] {
+        return this.lookup.materials(globalId);
+    }
+
+    /** The element's type object, or null. */
+    typeOf(globalId: string): IfcRootInfo | null {
+        return this.lookup.typeOf(globalId);
+    }
+
+    /** Where the element stands, nearest first, up to the project. */
+    containedIn(globalId: string): IfcPlace[] {
+        return this.lookup.containedIn(globalId);
+    }
+
+    /** The element's classification references, its own then its type's. */
+    classifications(globalId: string): IfcClassificationInfo[] {
+        return this.lookup.classifications(globalId);
+    }
+
+    /**
+     * The document as an ISO 10303-21 file: the header, then every entity
+     * in ascending number. Reading it gives the same entities, numbers and
+     * values (see the module comment for what it does not keep).
+     */
+    toPart21(): string {
+        const out: string[] = ['ISO-10303-21;', 'HEADER;'];
+        for (const h of this.header.entries) out.push(`${h.type}(${h.args.map(writeValue).join(',')});`);
+        out.push('ENDSEC;', 'DATA;');
+        for (const id of this.ids()) {
+            const e = this.entities.get(id)!;
+            out.push(e.parts
+                ? `#${id}=(${e.parts.map((p) => `${p.type}(${p.args.map(writeValue).join(',')})`).join('')});`
+                : `#${id}=${e.type}(${e.args.map(writeValue).join(',')});`);
+        }
+        out.push('ENDSEC;', 'END-ISO-10303-21;', '');
+        return out.join('\n');
+    }
+}
+
+/**
+ * A real number as ISO 10303-21 writes one: always with a point, and the
+ * shortest digits that read back as the same double.
+ * @internal
+ */
+export function writeReal(v: number): string {
+    if (Object.is(v, -0)) return '-0.';
+    const s = String(v);
+    const e = s.indexOf('e');
+    const mantissa = e < 0 ? s : s.slice(0, e);
+    const exp = e < 0 ? '' : `E${s.slice(e + 1).replace('+', '')}`;
+    return `${mantissa.includes('.') ? mantissa : `${mantissa}.`}${exp}`;
+}
+
+/**
+ * A string as ISO 10303-21 writes one: `'` doubled, `\` doubled, and
+ * every character past ASCII's printable range in `\X2\` (or `\X4\` for
+ * a character past U+FFFF), so the file is plain ASCII.
+ * @internal
+ */
+export function writeString(s: string): string {
+    let out = "'";
+    let wide = '';
+    let wider = '';
+    const flush = () => {
+        if (wide) { out += `\\X2\\${wide}\\X0\\`; wide = ''; }
+        if (wider) { out += `\\X4\\${wider}\\X0\\`; wider = ''; }
+    };
+    for (const ch of s) {
+        const cp = ch.codePointAt(0)!;
+        if (cp >= 0x20 && cp <= 0x7e) {
+            flush();
+            out += ch === "'" ? "''" : ch === '\\' ? '\\\\' : ch;
+        } else if (cp > 0xffff) {
+            if (wide) flush();
+            wider += cp.toString(16).toUpperCase().padStart(8, '0');
+        } else {
+            if (wider) flush();
+            wide += cp.toString(16).toUpperCase().padStart(4, '0');
+        }
+    }
+    flush();
+    return `${out}'`;
+}
+
+function writeValue(v: IfcValue): string {
+    switch (v.k) {
+        case 'null': return '$';
+        case 'derived': return '*';
+        case 'ref': return `#${v.id}`;
+        case 'str': return writeString(v.v);
+        case 'num': return v.int && Number.isInteger(v.v) ? BigInt(v.v).toString() : writeReal(v.v);
+        case 'enum': return `.${v.v}.`;
+        case 'bin': return `"${v.v}"`;
+        case 'typed': return `${v.type}(${v.args.map(writeValue).join(',')})`;
+        case 'list': return `(${v.items.map(writeValue).join(',')})`;
+    }
+}
+
+/**
+ * What {@link readIfcDocument} read: the document, or why the bytes are
+ * not an ISO 10303-21 file.
+ * @internal
+ */
+export type IfcDocumentResult = { ok: true; document: IfcDocument } | { ok: false; code: 'unreadable'; message: string };
+
+/**
+ * An IFC file's source document alone, without building any geometry.
+ * @internal
+ */
+export function readIfcDocument(bytes: Uint8Array): IfcDocumentResult {
+    try {
+        return { ok: true, document: new IfcDocument(readStepFile(new TextDecoder().decode(bytes))) };
+    } catch (e) {
+        return { ok: false, code: 'unreadable', message: e instanceof Error ? e.message.split('\n')[0] : String(e) };
+    }
+}

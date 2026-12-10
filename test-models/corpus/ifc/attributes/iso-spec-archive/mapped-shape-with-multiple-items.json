@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/mapped-shape-with-multiple-items",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["2FCZDorxHDT8NI01kdXi8P"],
+ "products": {
+  "1kTvXnbbzCWw8lcMd1dR4o": ["","","","19034f8a","e06b8d36",""]
+ }
+}

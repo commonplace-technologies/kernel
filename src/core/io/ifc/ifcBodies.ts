@@ -12,7 +12,9 @@ import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
 import { METERS_PER_UNIT, type ImportLengthUnit } from '../generated-import/ImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
-import { readIfc, type IfcStats } from './ifcReader';
+import { readStepFile } from '../StepFile';
+import { IfcDocument } from './ifcDocument';
+import { readIfcFile, type IfcStats } from './ifcReader';
 
 /**
  * One body of an element: a mesh in meters, and where it stands (a
@@ -28,17 +30,22 @@ export interface IfcBody {
 }
 
 /**
- * One building element read: its IFC identity and class, its name, and
- * its bodies. `cuts` counts the openings and clippings made in it, and
- * those the Boolean refused (the body is then uncut there).
+ * One building element read: its IFC identity and class, its name, its
+ * number in the file (`entity`), and its bodies. `cuts` counts the
+ * openings and clippings made in it, and those the Boolean refused (the
+ * body is then uncut there). `refused` says why parts of its body were
+ * not read or not built; an element none of whose body was read is here
+ * with no bodies and its reasons.
  * @internal
  */
 export interface IfcElement {
     globalId: string;
     ifcClass: string;
     name: string;
+    entity: number;
     bodies: IfcBody[];
     cuts: { made: number; refused: number };
+    refused: string[];
 }
 
 /**
@@ -72,17 +79,32 @@ export type IfcBodiesResult =
         stats: IfcStats;
         cuts: IfcCutStats;
         ledger: LedgerEntry[];
+        /** Every entity of the file and its header, read-only (absent when the read was asked not to keep it). */
+        document?: IfcDocument;
     }
     | { ok: false; code: 'unreadable' | 'rejected'; message: string; ledger: LedgerEntry[] };
+
+/**
+ * The file read into the import IR, and its document. Not in the async
+ * function itself: a local there lives across each await, and the parsed
+ * file (its text and every entity parsed for the document) would stay in
+ * memory through the whole build.
+ */
+function parse(bytes: Uint8Array, withDocument: boolean): { read: ReturnType<typeof readIfcFile>; document?: IfcDocument } {
+    const file = readStepFile(new TextDecoder().decode(bytes));
+    const read = readIfcFile(file);
+    return withDocument ? { read, document: new IfcDocument(file) } : { read };
+}
 
 /**
  * Read an IFC file into kernel bodies (see the module comment).
  * @internal
  */
-export async function readIfcBodies(bytes: Uint8Array): Promise<IfcBodiesResult> {
+export async function readIfcBodies(bytes: Uint8Array, options: { document?: boolean } = {}): Promise<IfcBodiesResult> {
     let read;
+    let document: IfcDocument | undefined;
     try {
-        read = readIfc(bytes);
+        ({ read, document } = parse(bytes, options.document !== false));
     } catch (e) {
         const message = e instanceof Error ? e.message.split('\n')[0] : String(e);
         return { ok: false, code: 'unreadable', message, ledger: [] };
@@ -92,7 +114,8 @@ export async function readIfcBodies(bytes: Uint8Array): Promise<IfcBodiesResult>
     if (!ir.definitions.length) {
         // Nothing to build: the counts say why (no element with a body, or none the reader reads).
         const ledger: LedgerEntry[] = [...(ir.ledger ?? []).map((e) => ({ ...e, stage: 'adapter' as const })), ...ir.notLoaded.map((n) => ({ stage: 'adapter' as const, effect: 'lost' as const, subject: n.what, count: n.count, reversible: 'from-source' as const, detail: 'Present in the file, not read.' }))];
-        return { ok: true, schema: read.schema, elements: [], unit, precision: absoluteTolerance, stats, cuts: { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 }, ledger };
+        const bare = elements.map((el): IfcElement => ({ globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies: [], cuts: { made: 0, refused: 0 }, refused: el.refused }));
+        return { ok: true, schema: read.schema, elements: bare, unit, precision: absoluteTolerance, stats, cuts: { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 }, ledger, ...(document ? { document } : {}) };
     }
     if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
     const checked = buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: 'IFC body items' });
@@ -100,7 +123,11 @@ export async function readIfcBodies(bytes: Uint8Array): Promise<IfcBodiesResult>
         return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
     }
     const meshes = new Map<string, { mesh: HalfEdgeMesh; open: boolean }>();
-    for (const b of checked.built) if (b.status === 'built' && b.mesh) meshes.set(b.id, { mesh: b.mesh, open: b.open === true });
+    const notBuilt = new Map<string, string>();
+    for (const b of checked.built) {
+        if (b.status === 'built' && b.mesh) meshes.set(b.id, { mesh: b.mesh, open: b.open === true });
+        else notBuilt.set(b.id, `not built (${b.reason ?? 'refused'}${b.detail ? `: ${b.detail}` : ''})`);
+    }
 
     // Cuts, host by host, in the order the file gives them.
     const cutStats: IfcCutStats = { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 };
@@ -148,13 +175,15 @@ export async function readIfcBodies(bytes: Uint8Array): Promise<IfcBodiesResult>
     for (const el of elements) {
         const bodies: IfcBody[] = [];
         const tally = { made: 0, refused: 0 };
+        const refused = [...el.refused];
         for (const id of el.definitions) {
             const b = meshes.get(id);
             const t = perHost.get(id);
             if (t) { tally.made += t.made; tally.refused += t.refused; }
             if (b) bodies.push({ id, mesh: b.mesh, open: b.open, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
+            else refused.push(notBuilt.get(id) ?? 'not built');
         }
-        if (bodies.length) out.push({ globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, bodies, cuts: tally });
+        out.push({ globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies, cuts: tally, refused });
     }
 
     const ledger = [...checked.ledger];
@@ -166,5 +195,5 @@ export async function readIfcBodies(bytes: Uint8Array): Promise<IfcBodiesResult>
         ledger.push({ stage: 'build', effect: 'lost', subject: 'openings and clippings', count: n, reversible: 'from-source',
             detail: `Openings and clippings not cut, their elements kept whole there: ${n} (${refusedCuts.map(([why, k]) => `${k} ${why}`).join('; ')}).` });
     }
-    return { ok: true, schema: read.schema, elements: out, unit: checked.kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger };
+    return { ok: true, schema: read.schema, elements: out, unit: checked.kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger, ...(document ? { document } : {}) };
 }

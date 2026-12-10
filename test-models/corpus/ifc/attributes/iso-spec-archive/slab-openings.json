@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/slab-openings",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0VCRxBtkXADAyUqmmi8wgL", "1WQ6dDOJ5AMB88HOUHiWD1", "29xhFZFR94UAIjYUaRULkc"],
+ "products": {
+  "21hyH1VvT7FO4OaH6TIJak": ["","","58365ff6","b00266fa","078df24c",""]
+ }
+}

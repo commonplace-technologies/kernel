@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/column-extruded-solid",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["0y81Ev6rvAUxlnuftcyvNq"],
+ "products": {
+  "2RBigpQc1BvfKj13SBZAbb": ["","","7b4ee90f","e68852ec","aa5539fb",""]
+ }
+}

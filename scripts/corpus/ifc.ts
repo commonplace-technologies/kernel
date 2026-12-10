@@ -47,7 +47,8 @@ function addBox(box: Box | null, body: Extract<IfcReadResult, { ok: true }>['ele
 
 export function ifcElementsOf(read: Extract<IfcReadResult, { ok: true }>): IfcRead {
     const elements = new Map<string, { ifcClass: string; volume: number | null; box: Box | null }>();
-    for (const e of read.elements) {
+    // An element with no body (its reasons are in `refused`) has nothing to measure: the `document` step accounts for it.
+    for (const e of read.elements.filter((x) => x.bodies.length)) {
         let volume: number | null = 0;
         let box: Box | null = null;
         for (const b of e.bodies) {
@@ -61,7 +62,7 @@ export function ifcElementsOf(read: Extract<IfcReadResult, { ok: true }>): IfcRe
     const cutsRefused = Object.values(read.cuts.refused).reduce((a, b) => a + b, 0);
     // Breaks of buildingSMART's rules the reader met (src/core/io/ifc/ifcRules.ts), by code.
     const rules = Object.entries(read.stats.rules).map(([code, n]) => `${code}×${n}`).join(' ');
-    const summary = `${read.schema}, ${read.elements.length} elements, ${refused} body items not read, ${read.cuts.made} cuts made, ${cutsRefused} refused, ${read.cuts.bsp} by the BSP engine${rules ? `; rules broken: ${rules}` : ''}`;
+    const summary = `${read.schema}, ${read.elements.filter((x) => x.bodies.length).length} elements, ${refused} body items not read, ${read.cuts.made} cuts made, ${cutsRefused} refused, ${read.cuts.bsp} by the BSP engine${rules ? `; rules broken: ${rules}` : ''}`;
     return { elements, skipped: new Set(Object.keys(read.stats.skipped)), summary };
 }
 

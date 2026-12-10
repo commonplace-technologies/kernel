@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/slab-tessellated-unique-vertices",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["3uvY$5FxrCov51rMJmsbC8"],
+ "products": {
+  "35DHdKriP6OQIQhodN2chQ": ["","","","","9b265c60",""]
+ }
+}

@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/basin-faceted-brep",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["2UrSelLcv7p8sV8DUl$XR_"],
+ "products": {
+  "3tkl48paX9yw0lahGPGmeU": ["","","9a3ba649","16fee4dd","f1cd17a9",""]
+ }
+}

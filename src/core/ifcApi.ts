@@ -12,6 +12,17 @@ import {
     type IfcElement as IfcElementImpl,
 } from './io/ifc/ifcBodies';
 import type { IfcStats as IfcStatsImpl } from './io/ifc/ifcReader';
+import {
+    readIfcDocument as readIfcDocumentImpl,
+    type IfcDocument as IfcDocumentImpl, type IfcDocumentResult as IfcDocumentResultImpl, type IfcEntity as IfcEntityImpl,
+    type IfcHeader as IfcHeaderImpl, type IfcValue as IfcValueImpl,
+} from './io/ifc/ifcDocument';
+import type {
+    IfcClassificationInfo as IfcClassificationInfoImpl, IfcMaterialInfo as IfcMaterialInfoImpl, IfcMaterialItem as IfcMaterialItemImpl,
+    IfcPlace as IfcPlaceImpl, IfcPlainValue as IfcPlainValueImpl, IfcProperty as IfcPropertyImpl,
+    IfcPropertySetInfo as IfcPropertySetInfoImpl, IfcQuantity as IfcQuantityImpl, IfcQuantitySetInfo as IfcQuantitySetInfoImpl,
+    IfcRootInfo as IfcRootInfoImpl,
+} from './io/ifc/ifcLookups';
 
 /**
  * One body of a building element: its mesh in meters, whether it is a
@@ -68,17 +79,197 @@ export type IfcCutStats = IfcCutStatsImpl;
 export type IfcReadResult = IfcBodiesResultImpl;
 
 /**
- * Read an IFC file (IFC2X3, IFC4, IFC4X3; the ISO 10303-21 encoding) into
- * kernel bodies, one or more per building element. Extruded profiles come
- * in as exact solids (a circle extruded is a cylinder), faceted B-reps and
- * surface models as their flat faces, and each opening and clipping is
- * cut with the kernel's Boolean. What the reader does not read is left
- * out and counted with a reason; it is never approximated.
+ * The source document of an IFC file: every entity in the file and its
+ * header, read-only, so an import loses nothing the kernel's bodies do
+ * not hold. `entity(n)`, `byGlobalId(g)`, `ofType(t)` and
+ * `referencedBy(n)` reach the raw graph; `propertySets(g)`,
+ * `quantities(g)`, `materials(g)`, `typeOf(g)`, `containedIn(g)` and
+ * `classifications(g)` follow IFC's relationships for one element and
+ * return plain values. `toPart21()` writes the entities back out, the
+ * same entities, numbers and values. The document does not keep the
+ * file's bytes: whitespace, comments, entity order and each number's
+ * exact spelling are not kept, and an application that needs the bytes
+ * keeps the ones it read.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readIfc(bytes: Uint8Array): Promise<IfcReadResult> {
-    return readIfcBodies(bytes);
+export type IfcDocument = IfcDocumentImpl;
+
+/**
+ * One entity of the file: its number (the `n` of `#n=`), its type as the file
+ * writes it (`IFCWALL`), and its attributes by position; a complex
+ * instance also has its partial types in `parts`.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcEntity = IfcEntityImpl;
+
+/**
+ * A value in an entity as the file states it: null (`$`), derived (`*`),
+ * a reference by entity number, a string, a number (`int` when written
+ * as an integer), an enumeration, a binary, a typed value or a list,
+ * each tagged by `k`.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcValue = IfcValueImpl;
+
+/**
+ * The file's header: description, name, time stamp, author,
+ * organization, preprocessor, originating system, authorization and
+ * schemas as plain strings, and every header entry as parsed.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcHeader = IfcHeaderImpl;
+
+/**
+ * A value as plain JSON, as the lookup functions return it: a number, a
+ * string, a boolean, null, a list, or `{ entity }` for a reference.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcPlainValue = IfcPlainValueImpl;
+
+/**
+ * One property of a property set: its name, kind and value, the measure
+ * a single value is written in, and the entity it came from.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcProperty = IfcPropertyImpl;
+
+/**
+ * One property set of an element or of its type (`source`), with its
+ * properties.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcPropertySetInfo = IfcPropertySetInfoImpl;
+
+/**
+ * One quantity of a quantity set: its name, kind (length, area,
+ * volume, …) and value, in the file's units.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcQuantity = IfcQuantityImpl;
+
+/**
+ * One quantity set (`IfcElementQuantity`) of an element or of its type.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcQuantitySetInfo = IfcQuantitySetInfoImpl;
+
+/**
+ * One material in a material association, with the layer thickness,
+ * constituent fraction or profile the association gives it.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcMaterialItem = IfcMaterialItemImpl;
+
+/**
+ * One material association of an element or of its type: a material,
+ * a list, a layer set, a profile set or a constituent set.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcMaterialInfo = IfcMaterialInfoImpl;
+
+/**
+ * An entity with a GlobalId: its GlobalId, class, name and number.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcRootInfo = IfcRootInfoImpl;
+
+/**
+ * One step from an element toward the project: what it is contained in
+ * or part of, and how (`via`).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcPlace = IfcPlaceImpl;
+
+/**
+ * One classification reference of an element or of its type: its code,
+ * name, location and system.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcClassificationInfo = IfcClassificationInfoImpl;
+
+/**
+ * Read an IFC file (IFC2X3, IFC4, IFC4X3; the ISO 10303-21 encoding) into
+ * kernel bodies, one or more per building element. Extruded profiles come
+ * in as exact solids (a circle extruded is a cylinder), faceted B-reps and
+ * surface models as their flat faces, and each opening and clipping is
+ * cut with the kernel's Boolean. What the reader does not read is left
+ * out and counted with a reason; it is never approximated. Every element
+ * with a shape is in `elements`, with no bodies and its reasons where
+ * none was read.
+ *
+ * The result's `document` holds every other entity of the file
+ * (property sets, materials, types, spatial structure …), joined to the
+ * elements by GlobalId. `{ document: false }` reads the bodies alone.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function readIfc(bytes: Uint8Array, options: { document?: boolean } = {}): Promise<IfcReadResult> {
+    return readIfcBodies(bytes, options);
+}
+
+/**
+ * What `readIfcDocument` read: `ok` with the document, or `unreadable`
+ * with why the bytes are not an ISO 10303-21 file.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcDocumentResult = IfcDocumentResultImpl;
+
+/**
+ * Read an IFC file's source document alone (every entity and the header;
+ * see `IfcDocument`), building no geometry: for an application that
+ * wants the file's data, or reads the bodies another way.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function readIfcDocument(bytes: Uint8Array): IfcDocumentResult {
+    return readIfcDocumentImpl(bytes);
 }
