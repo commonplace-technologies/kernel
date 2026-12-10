@@ -34,7 +34,7 @@ const env = process.env;
 const cacheRoot = resolve(env.CORPUS_CACHE ?? join(homedir(), '.cache', 'kernel-corpus'));
 const jobs = Math.max(1, Number(env.CORPUS_JOBS) || availableParallelism());
 const caseMs = 1000 * (Number(env.CORPUS_CASE_SECONDS) || 1800);
-// A case the manifest marks `solo` runs alone, after the rest, in its own process with this much heap.
+// A case the manifest marks `solo`, or whose process died under it, runs alone, after the rest, in its own process with this much heap.
 const soloHeapMb = Number(env.CORPUS_SOLO_HEAP_MB) || 8192;
 const only = env.CORPUS_ONLY ? new Set(env.CORPUS_ONLY.split(',').map((s) => s.trim())) : null;
 const named = process.argv.slice(2);
@@ -64,6 +64,7 @@ async function runSuite(suite) {
     const queue = todo.filter((e) => !e.solo).map((e) => e.id);
     const solo = todo.filter((e) => e.solo).map((e) => e.id);
     const started = Date.now();
+    let alone = false;
     const worker = (nodeArgs = []) => new Promise((done) => {
         let current = null;
         let timer = null;
@@ -95,13 +96,18 @@ async function runSuite(suite) {
         });
         child.on('exit', (code, signal) => {
             clearTimeout(timer);
-            // A process that died under a case: the case counts as `threw`; the rest go on in a new process.
-            if (current !== null) outcomes.set(current, { id: current, steps: { run: { status: 'threw', detail: `process ended (${signal ?? code})` } }, ms: 0 });
+            // A process that died under a case (most often out of heap, after earlier cases in the same process):
+            // the case runs again alone, and counts as `threw` only if it dies there too. The rest go on in a new process.
+            if (current !== null) {
+                if (alone) outcomes.set(current, { id: current, steps: { run: { status: 'threw', detail: `process ended (${signal ?? code})` } }, ms: 0 });
+                else { process.stderr.write(`${suite}: ${current} ended its process (${signal ?? code}); it runs again alone\n`); solo.push(current); }
+            }
             done(queue.length > 0 ? worker(nodeArgs) : undefined);
         });
     });
     if (queue.length) await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, () => worker()));
     // Each solo case alone: no other case shares the machine's memory with it.
+    alone = true;
     for (const id of solo) {
         queue.push(id);
         await worker([`--max-old-space-size=${soloHeapMb}`]);
