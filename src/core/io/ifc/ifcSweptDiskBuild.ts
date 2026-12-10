@@ -148,7 +148,10 @@ function kinksOf(path: readonly PathPiece3[]): number[] {
     const out: number[] = [];
     const ring = closes(path);
     for (let k = ring ? 0 : 1; k < path.length; k++) {
-        const before = tangents(path[(k - 1 + path.length) % path.length])[1], after = tangents(path[k])[0];
+        const prev = path[(k - 1 + path.length) % path.length];
+        // The path sweep mitres a corner between two straight pieces itself.
+        if (!prev.arc && !path[k].arc) continue;
+        const before = tangents(prev)[1], after = tangents(path[k])[0];
         if (Math.acos(Math.min(1, Math.max(-1, dot(before, after)))) > ANGULAR_RESOLUTION) out.push(k);
     }
     return out;

@@ -145,6 +145,16 @@ describe('readIfcBodies: swept disks, exact', () => {
         expect(Math.abs(volume / (Math.PI * 0.01 * (bentLength + 2)) - 1)).toBeLessThan(1e-9);
     }, 60_000);
 
+    it('a sharp corner right after a bend: mitred by the exact Boolean, the solid closed and valid', async () => {
+        // Up 2, a quarter bend of radius 1, then at once 2 along (1, 0, -1)/√2: a 45° corner where the bend ends.
+        const items = `#80=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(0.,0.,2.),(0.29289321881345,0.,2.70710678118655),(1.,0.,3.),(${1 + Math.SQRT2},0.,${3 - Math.SQRT2})));
+#81=IFCINDEXEDPOLYCURVE(#80,(IFCLINEINDEX((1,2)),IFCARCINDEX((2,3,4)),IFCLINEINDEX((4,5))),$);`;
+        const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLID(#81,0.1,$,$,$)'));
+        // A mitre beside a bend trades a sliver of the bend's inside for one of the straight bar's: within r³ of the
+        // disk's area times the length.
+        expect(Math.abs(volume - Math.PI * 0.01 * (2 + Math.PI / 2 + 2))).toBeLessThan(0.1 ** 3);
+    }, 120_000);
+
     it('refuses a directrix trimmed by its parameters, by name', async () => {
         const read = await readIfcBodies(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,$,0.5,$)'));
         if (!read.ok) throw new Error(read.message);
