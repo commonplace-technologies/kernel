@@ -206,12 +206,25 @@ describe('NURBS core (plan N1)', () => {
         const h = hom(big), out = new Float64Array(3);
         const pts = Array.from({ length: 2000 }, (_, i) => [s.knotsU[0] + ((s.knotsU[s.knotsU.length - 1] - s.knotsU[0]) * ((i * 0.618) % 1)), (i * 0.377) % 1]);
         const time = (f: () => void) => { const t0 = performance.now(); for (let k = 0; k < 10; k++) f(); return performance.now() - t0; };
-        // Warm both, then take the better of three rounds each.
-        time(() => { for (const [u, v] of pts) surfacePointInto(h, u, v, out); });
-        time(() => { for (const [u, v] of pts) nurbsSurfacePoint(s, u, v); });
-        const core = Math.min(...[0, 1, 2].map(() => time(() => { for (const [u, v] of pts) surfacePointInto(h, u, v, out); })));
-        const ref = Math.min(...[0, 1, 2].map(() => time(() => { for (const [u, v] of pts) nurbsSurfacePoint(s, u, v); })));
-        console.log(`surface point: core ${core.toFixed(1)} ms, importNurbs ${ref.toFixed(1)} ms (20,000 points, degree ${s.degreeU}×${s.degreeV})`);
-        expect(core).toBeLessThan(ref * 1.5);
+        const runCore = () => { for (const [u, v] of pts) surfacePointInto(h, u, v, out); };
+        const runRef = () => { for (const [u, v] of pts) nurbsSurfacePoint(s, u, v); };
+        // Warm both, then time the two back to back in each round, swapping
+        // which goes first, and compare the median of the rounds' ratios: a
+        // stall from another worker on a shared runner lands on one round,
+        // not on one side.
+        time(runCore);
+        time(runRef);
+        const ratios: number[] = [];
+        let core = Infinity, ref = Infinity;
+        for (let round = 0; round < 9; round++) {
+            let c: number, r: number;
+            if (round % 2 === 0) { c = time(runCore); r = time(runRef); } else { r = time(runRef); c = time(runCore); }
+            ratios.push(c / r);
+            core = Math.min(core, c);
+            ref = Math.min(ref, r);
+        }
+        const median = ratios.sort((x, y) => x - y)[Math.floor(ratios.length / 2)];
+        console.log(`surface point: core ${core.toFixed(1)} ms, importNurbs ${ref.toFixed(1)} ms (best rounds; median ratio ${median.toFixed(2)}; 20,000 points, degree ${s.degreeU}×${s.degreeV})`);
+        expect(median).toBeLessThan(1.5);
     });
 });
