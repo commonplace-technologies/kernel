@@ -37,9 +37,13 @@ export function resolveDrawVertex(mesh: HalfEdgeMesh, p: Vector3): Vertex {
     // A curved edge is split on its curve, not where the cursor was: an
     // arc split at a point within the weld tolerance of it but off it left
     // the sub-arcs' ends off their vertex (a polygon drawn
-    // just inside a disc's rim). A straight edge keeps the point given.
+    // just inside a disc's rim). A straight edge keeps the point given,
+    // unless it bounds a curved face: a wall's end ruling split off its
+    // line left the vertex off the wall's surface (fuzz hunt bucket
+    // 9b341efffb: a corner 1e-6 beside a jittered cylinder's edge).
     if (edge) {
-        const on = edge.curve.type === 'line' ? null : mesh.nearestPointOnEdge(edge, p);
+        const curvedSide = [edge.face, edge.twin?.face].some((f) => !!f && f.surface.kind !== 'planar');
+        const on = edge.curve.type === 'line' && !curvedSide ? null : mesh.nearestPointOnEdge(edge, p);
         return mesh.splitEdge(edge, on ?? p.clone());
     }
     return mesh.addVertex(p.clone());

@@ -61,6 +61,9 @@ export interface GridPatchImpl {
     loopArea(g: GridSurfaceValue, loop: readonly HalfEdge[]): number | null;
     /** Does the loop `loop` (half-edges in walk order) hold `point` in the unit domain of `g`? `null`: cannot say. */
     loopHolds(g: GridSurfaceValue, loop: readonly HalfEdge[], point: Vector3): boolean | null;
+    /** How far `p` lies from the surface `g` (its nearest point, searched
+     * near a pole too, to within `tol`). */
+    distance(g: GridSurfaceValue, p: Vector3, tol: number): number;
     /** ADR-041(b) amended 2026-11-13: trims recording the deviation a grid-kind face's boundary had, once it is a `trimmed-patch` (`GridBoundaryTrim.ts`). */
     recordBoundaryTrims(mesh: HalfEdgeMesh, face: Face, g: GridSurfaceValue): number;
 }

@@ -231,13 +231,21 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
  * holding a half-edge of another face (validator rule 3). The draw is
  * refused and its command rolls the mesh back: what the production
  * postcondition gate already does to it, said where it happens (ADR-080
- * W23, decision "Teach, then refuse", 2026-10-21).
+ * W23, decision "Teach, then refuse", 2026-10-21). A draw verb returns it
+ * as its typed refusal `edge-unplaceable` (`reason`), not as a throw: a
+ * segment from one solid to another lying in a face of each, along the
+ * line where the faces of two overlapping solids cross, is one.
  * @internal
  */
 export class LegacyDrawRejection extends Error {
+    /** The draw verbs' refusal code (`verbCodes.ts`). */
+    readonly reason = 'edge-unplaceable';
+    /** What the cutter left: the face whose loop holds another face's half-edge. */
+    readonly detail: string;
     constructor(detail: string) {
-        super(`legacy draw refused: ${detail}`);
+        super('The line lies where no one face can take it (along where faces of two overlapping solids cross, for example), so nothing was drawn.');
         this.name = 'LegacyDrawRejection';
+        this.detail = `legacy draw refused: ${detail}`;
     }
 }
 

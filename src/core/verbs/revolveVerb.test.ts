@@ -154,6 +154,14 @@ describe('revolve verb', () => {
             profile: { kind: 'face', faceId: 'no-such-face' }, axis: Z_AXIS, degrees: 90,
         }), 'unknown-face'));
 
+        // Fuzz hunt bucket 75c2779e17's shrunk case: the verb called without the
+        // schema turned through 0° and committed a solid of no volume.
+        for (const degrees of [0, -90, 400]) {
+            it(`invalid-operands: ${degrees}° is outside (0, 360]`, () => refuses((mesh) => ({
+                profile: { kind: 'face', faceId: face(mesh, TRAPEZOID) }, axis: Z_AXIS, degrees,
+            }), 'invalid-operands'));
+        }
+
         it('degenerate-axis: the two axis points coincide', () => refuses((mesh) => ({
             profile: { kind: 'face', faceId: face(mesh, TRAPEZOID) }, axis: { from: [0, 0, 0], to: [0, 0, 0] }, degrees: 90,
         }), 'degenerate-axis'));

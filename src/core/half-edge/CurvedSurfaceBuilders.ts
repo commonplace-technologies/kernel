@@ -39,6 +39,7 @@ import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { poleFaceSurface } from './RevolvePoleFaces';
 import { registerCurvedSurfaceBuilders } from './CurvedSurfaceBuildersCore';
 import { attachWire, removeFromRing, writeRingAroundFaces, writeRingFromThreading } from './VertexRing';
+import { joinBoundaryAt } from './BoundaryJoin';
 import { OUTSET_BLOCKED, outsetFrameSide } from './FrameOutset';
 import { linkNext, rerootLoops, setHalfEdgeFace, setOutgoing, threadLoops } from './LinkSplice';
 import { developedArcImplOrNull } from './DevelopedArcCore';
@@ -828,10 +829,8 @@ export function extrudeFace(
             const v = vertices[i];
             const incomingBoundary = baseEdges[(i + 1) % n].twin;
             const outgoingBoundary = baseEdges[i].twin;
-            if (incomingBoundary && outgoingBoundary
-                && !incomingBoundary.face && !outgoingBoundary.face) {
-                incomingBoundary.next = outgoingBoundary;
-                outgoingBoundary.prev = incomingBoundary;
+            if (incomingBoundary && outgoingBoundary && !incomingBoundary.face && !outgoingBoundary.face) {
+                joinBoundaryAt(incomingBoundary, outgoingBoundary, mesh.loopWalkBound());
             }
             v.halfEdge = pillars[i];
         }
