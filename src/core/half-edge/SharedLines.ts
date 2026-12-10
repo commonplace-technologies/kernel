@@ -23,7 +23,7 @@ import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { faceHoldingWire, faceRegionWires, flatFaceNormal } from './FaceRegion';
-import { collectVertexRing, isDetachedWire } from './VertexRing';
+import { collectVertexRing, isDetachedWire, writeFanOrder } from './VertexRing';
 import { linkEdgePairAtVertex, resortVertexRingByScan } from './VertexFanSort';
 import { activeWeldTolerance } from './Cutter';
 import { retargetEnd, setOutgoing } from './LinkSplice';
@@ -59,6 +59,29 @@ function facesAt(mesh: HalfEdgeMesh, v: Vertex): Set<Face> {
 function tipOf(mesh: HalfEdgeMesh, v: Vertex, w: HalfEdge): boolean {
     const ring = ringAt(mesh, v);
     return ring.length === 1 && (ring[0] === w || ring[0] === w.twin);
+}
+
+/**
+ * `rep` takes `old`'s place in the ring at `old`'s origin, and `old` is left
+ * a ring of one: for a detached wire swapped for another along the same
+ * line, which changes no face loop. Only that ring (one fan of the vertex)
+ * is written: a vertex sort there would sort every fan of the vertex as
+ * one, and a vertex on an edge of more than one use has several (ADR-110
+ * D4). `false`, changing nothing, when the ring does not close.
+ */
+function takeRingPlace(old: HalfEdge, rep: HalfEdge, bound: number): boolean {
+    const ring: HalfEdge[] = [];
+    let m: HalfEdge | null = old;
+    do {
+        ring.push(m === old ? rep : m);
+        m = m.rotationNext;
+    } while (m && m !== old && ring.length <= bound);
+    if (m !== old) return false;
+    // `writeFanOrder` takes the fan against the ring's own order.
+    const order = ring.reverse();
+    writeFanOrder(order, new Set(order.filter(isDetachedWire)));
+    writeFanOrder([old], new Set([old]));
+    return true;
 }
 
 /**
@@ -99,15 +122,26 @@ export function weldWireCopies(mesh: HalfEdgeMesh, a: HalfEdge, b: HalfEdge): bo
     const tipA0 = tipOf(mesh, a0, a), tipB0 = tipOf(mesh, b0, b);
     const tipA1 = tipOf(mesh, a1, a), tipB1 = tipOf(mesh, b1, b);
     if (tipA0 === tipB0 || tipA1 === tipB1) return false;
-    // `b` goes with its tips; `a`'s tip (if any) takes `b`'s other end.
-    mesh.deleteEntities(new Set([...(tipB0 ? [b0.id] : []), ...(tipB1 ? [b1.id] : [])]));
+    // `b` goes with its tips; `a`'s tip (if any) takes `b`'s other end,
+    // and `a` takes `b`'s place in the ring there: the same line leaving
+    // the same vertex (`takeRingPlace`).
+    const bound = mesh.loopWalkBound();
+    const moved: [Vertex, Vertex, HalfEdge, boolean][] = [];
     for (const [aEnd, aTip, bEnd] of [[a0, tipA0, b0], [a1, tipA1, b1]] as const) {
         if (!aTip) continue;
+        const bOut = b.twin.vertex === bEnd ? b : b.twin;
+        const aOut = a.twin.vertex === aEnd ? a : a.twin;
+        const placed = takeRingPlace(bOut, aOut, bound);
+        if (placed && bEnd.halfEdge === bOut) setOutgoing(bEnd, aOut);
+        moved.push([aEnd, bEnd, aOut, placed]);
+    }
+    for (const [aEnd, bEnd, , placed] of moved) {
         for (const h of mesh.halfEdges.values()) if (h.vertex === aEnd) retargetEnd(h, bEnd);
         mesh.spatialIndex.remove(aEnd.id);
         mesh.vertices.delete(aEnd.id);
-        resortVertexRingByScan(mesh, bEnd);
+        if (!placed) resortVertexRingByScan(mesh, bEnd);
     }
+    mesh.deleteEntities(new Set([...(tipB0 ? [b0.id] : []), ...(tipB1 ? [b1.id] : [])]));
     return true;
 }
 
@@ -135,16 +169,21 @@ export function splitSharedLine(mesh: HalfEdgeMesh, w: HalfEdge): SharedLinePair
     const u0 = t.vertex, u1 = w.vertex;
     // `w` leaves `u1`: its end there is a tip of its own.
     const tip1 = mesh.addVertex(u1.position.clone());
-    retargetEnd(w, tip1);
-    setOutgoing(tip1, t);
-    if (u1.halfEdge === t) setOutgoing(u1, null);
-    resortVertexRingByScan(mesh, tip1);
-    resortVertexRingByScan(mesh, u1);
     // The other sheet's copy, from a tip at `u0` to `u1`.
     const tip0 = mesh.addVertex(u0.position.clone());
     const { h1, h2 } = mesh.createHalfEdgePair(tip0, u1, edgeCurveFromJSON(edgeCurveToJSON(w.curve)));
+    // At `u1` the copy takes `t`'s place in the ring: the same line
+    // leaving the same vertex (`takeRingPlace`).
+    const placed = takeRingPlace(t, h2, mesh.loopWalkBound());
+    if (u1.halfEdge === t) setOutgoing(u1, placed ? h2 : null);
+    retargetEnd(w, tip1);
+    setOutgoing(tip1, t);
+    if (!placed) {
+        // A ring that does not close: both ends sorted again from a scan.
+        resortVertexRingByScan(mesh, tip1);
+        resortVertexRingByScan(mesh, u1);
+    }
     linkEdgePairAtVertex(mesh, tip0, h1, h2, true);
-    linkEdgePairAtVertex(mesh, u1, h2, h1, true);
     return { kept: w, copy: h1 };
 }
 

@@ -1,0 +1,14 @@
+{
+ "id": "iso-spec-archive/air-terminal-element",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["1jCJfz2$TF29H$W5cKDgim"],
+ "products": {
+  "0VHUOBnvj48fTxWgsnjpHY": ["","","","","abbeb46d",""],
+  "0lCGSOGtb4mu56WSeYuzNg": ["5817303b","","","","",""],
+  "1RvoZEC65EtPHnpFD43nne": ["","","","","abbeb46d",""],
+  "1mF0_JbLzBtAZ0GUOlCFEx": ["bba6759e","","","9676d45b","abbeb46d",""],
+  "3FBPFfN1f33wI59qKEjYrA": ["","","","","abbeb46d",""],
+  "3T2CbFzwP0jP3Q12nB1pFu": ["","","6f5873e1","","abbeb46d",""]
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "id": "cylinder/facet",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": [],
+ "products": {
+  "006_i1V1D0tAKEh_$vljQt": ["f66e6bf5","","","","",""],
+  "0xrrmmA8wZn5vY5L8ojY_G": ["","","","","98247d77",""],
+  "1$$A7dvwDpoFingbCLxAzi": ["f0ccd819","","","","",""],
+  "3_IkJInE13hR6Xwo4VKOgh": ["74e0e4fa","","","","",""]
+ }
+}

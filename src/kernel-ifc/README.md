@@ -6,7 +6,7 @@ Experimental in 0.1.
 
 - **Import** brings a building model in as context: the walls, slabs,
   columns, doors and windows an architect works beside, modeled in other
-  tools.
+  tools, and with them everything else the file holds about them.
 
 Extruded profiles come in as exact solids: a wall is flat faces, a round
 column is the kernel's own cylinder wall, and each can be edited with the
@@ -45,12 +45,57 @@ for (const element of read.elements) {
   that were not, by entity and reason. `cuts` counts the openings and
   clippings cut and those the Boolean refused; an element whose opening is
   refused is kept whole there, and said so in `ledger`.
+- Every element with a shape is in `elements`, each with its number in
+  the file (`entity`). One whose body was not read, or not built, is
+  there with no bodies, and `refused` says why.
 - Spaces, opening elements themselves and annotations are not building
-  elements and are left out (counted in `stats.skipped`).
+  elements and have no bodies (counted in `stats.skipped`); they are in
+  the document, like everything else in the file.
 - The reader follows buildingSMART's normative rules for geometry, the
   implementer agreements and propositions its Validation Service checks.
   A file that breaks one is still read, in a stated way (a repeated point
   dropped, a bent face read as triangles), and `stats.rules` counts each
   break by the rule's code (`GEM111`, `BRP003`, …).
+
+## The source document
+
+The bodies hold geometry alone. Everything else in the file (property
+sets, quantities, materials, types, the site, building and story an
+element stands in, classifications, and every other entity) is in
+`read.document`, read-only and as the file states it. The two are joined by
+each element's `globalId`, which an application keeps with the bodies in
+its own model.
+
+```ts
+const doc = read.document!;
+for (const element of read.elements) {
+    doc.propertySets(element.globalId); // [{ name: 'Pset_WallCommon', properties: [{ name: 'IsExternal', value: true, … }], … }]
+    doc.quantities(element.globalId); // its quantity sets
+    doc.materials(element.globalId); // a material, a layer set with thicknesses, …
+    doc.typeOf(element.globalId); // its type, or null
+    doc.containedIn(element.globalId); // story, building, site, project
+    doc.classifications(element.globalId);
+}
+```
+
+- The lookup functions above follow IFC's relationship entities for one
+  element and return plain values, each with the number of the entity it
+  came from. An element's type's property sets, materials and
+  classifications come after its own, marked `source: 'type'`. Values are
+  in the file's units and names as the file spells them.
+- `doc.entity(n)`, `doc.ofType('IfcWall')`, `doc.byGlobalId(g)` and
+  `doc.referencedBy(n)` reach every entity and attribute of the file, by
+  position, so nothing the lookup functions leave out is out of reach.
+- `doc.toPart21()` writes the document back out as an IFC file: the same
+  entities, with the same numbers and values. It is equivalent to the file
+  read, not the same bytes. The document does not keep the file's bytes,
+  so whitespace, comments, the order of entities and each number's exact
+  spelling (`1.E-05` is written `0.00001`) are not kept. An application
+  that needs the original bytes, to save the file unchanged or to hash it,
+  keeps the bytes it passed to `readIfc`.
+- The document costs memory: about seven times the file's size (a 13 MB
+  file reads to about 90 MB). `readIfc(bytes, { document: false })` reads
+  the bodies alone, and `readIfcDocument(bytes)` reads the document alone,
+  building no geometry.
 
 `@commonplace-technologies/kernel` is a peer dependency.

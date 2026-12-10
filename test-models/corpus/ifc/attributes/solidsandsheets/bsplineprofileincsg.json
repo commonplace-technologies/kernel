@@ -1,0 +1,11 @@
+{
+ "id": "solidsandsheets/bsplineprofileincsg",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["006_i1V1D0tAKEh_$vljQt"],
+ "products": {
+  "3YtTs0aKjDDOLhMsqY5oCy": ["d5441f58","95467393","10dd2220","a022b4ca","b20329f8",""],
+  "3_IkJInE13hR6Xwo4VKOgh": ["70ac3eec","","","","",""],
+  "3fi9MXNlvG0hg7NJeORvOA": ["0f8effe8","","","","",""]
+ }
+}

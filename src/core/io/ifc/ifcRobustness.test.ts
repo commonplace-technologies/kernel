@@ -8,6 +8,14 @@ import '../../kernel';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { readIfcBodies } from './ifcBodies';
 
+/** Every element is kept, with no body and the reasons none was read. */
+function expectNoBodies(elements: readonly ({ bodies: unknown[]; refused: string[] } | { definitions: unknown[]; refused: string[] })[]): void {
+    for (const e of elements) {
+        expect('bodies' in e ? e.bodies : e.definitions).toEqual([]);
+        expect(e.refused.length).toBeGreaterThan(0);
+    }
+}
+
 const HEAD = `ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION((''),'2;1');
@@ -57,25 +65,26 @@ describe('readIfcBodies on broken and odd files', () => {
     it('refuses a file cut off part way', async () => {
         const whole = bytes(element(71) + box(70));
         const r = await read(whole.slice(0, Math.floor(whole.length * 0.6)));
-        if (r.ok) expect(r.elements).toEqual([]);
+        if (r.ok) expectNoBodies(r.elements);
     });
 
     it('reads a file with no elements as empty', async () => {
         const r = await read(bytes(''));
-        expect(r.ok && r.elements).toEqual([]);
+        expect(r.ok).toBe(true);
+        if (r.ok) expectNoBodies(r.elements);
     });
 
     it('leaves out a body whose item is a missing reference, and says why', async () => {
         const r = await read(bytes(element(99)));
         if (!r.ok) throw new Error(r.message);
-        expect(r.elements).toEqual([]);
+        expectNoBodies(r.elements);
         expect(Object.keys(r.stats.refused).length + r.stats.elementsWithoutBody).toBeGreaterThan(0);
     });
 
     it('leaves out an element whose placement is its own parent', async () => {
         const r = await read(bytes(element(71, 31) + box(70) + '#31=IFCLOCALPLACEMENT(#31,#11);\n'));
         if (!r.ok) throw new Error(r.message);
-        expect(r.elements).toEqual([]);
+        expectNoBodies(r.elements);
     });
 
     it('leaves out a mapped item whose representation maps itself', async () => {
@@ -85,27 +94,27 @@ describe('readIfcBodies on broken and odd files', () => {
 #83=IFCCARTESIANTRANSFORMATIONOPERATOR3D($,$,#12,$,$);
 `));
         if (!r.ok) throw new Error(r.message);
-        expect(r.elements).toEqual([]);
+        expectNoBodies(r.elements);
     });
 
     it('leaves out a Boolean whose operand is itself', async () => {
         const r = await read(bytes(element(80) + box(70) + '#80=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#80,#71);\n'));
         if (!r.ok) throw new Error(r.message);
-        expect(r.elements).toEqual([]);
+        expectNoBodies(r.elements);
     });
 
     it('leaves out an extrusion of no depth, of negative depth, or of a profile with no area', async () => {
         for (const items of [box(70, '0.'), box(70, '-1.'), '#70=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,0.,1.);\n' + '#71=IFCEXTRUDEDAREASOLID(#70,$,#40,1.);\n']) {
             const r = await read(bytes(element(71) + items));
             if (!r.ok) throw new Error(r.message);
-            expect(r.elements).toEqual([]);
+            expectNoBodies(r.elements);
         }
     });
 
     it('leaves out an extrusion along its own profile plane', async () => {
         const r = await read(bytes(element(71) + '#70=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1.,1.);\n' + '#71=IFCEXTRUDEDAREASOLID(#70,$,#41,1.);\n' + '#41=IFCDIRECTION((1.,0.,0.));\n'));
         if (!r.ok) throw new Error(r.message);
-        expect(r.elements).toEqual([]);
+        expectNoBodies(r.elements);
     });
 
     it('leaves out a polyline profile that crosses itself', async () => {
@@ -118,7 +127,7 @@ describe('readIfcBodies on broken and odd files', () => {
 #71=IFCEXTRUDEDAREASOLID(#70,$,#40,1.);
 `));
         if (!r.ok) throw new Error(r.message);
-        expect(r.elements).toEqual([]);
+        expectNoBodies(r.elements);
     });
 
     it('reads a schema it does not know by its entities, or refuses it', async () => {

@@ -1,0 +1,10 @@
+{
+ "id": "iso-spec-archive/beam-varying-extrusion-paths",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": ["2fr36l6aD6rf9i5KQVhFP$"],
+ "products": {
+  "00CM__ZyPDwgWTGJSh5i9o": ["","","7b4ee90f","76958449","88ea1d65",""],
+  "3HvTzTCuD1eO$PIsKnJzHR": ["","","7b4ee90f","76958449","88ea1d65",""]
+ }
+}

@@ -26,17 +26,20 @@ export function curveEndTolerance(points: readonly Vector3[]): number {
 
 /**
  * Rule 26 — ADR-107 ellipse edges. Twins share one curve object, so each
- * is checked once.
+ * edge is checked once.
  * @internal
  */
 export function checkEllipseEdges(mesh: HalfEdgeMesh): string[] {
     const errors: string[] = [];
+    // Each edge once (its twin shares its curve object). Not each curve
+    // object once: two edges can share one curve between different
+    // vertices (fuzz hunt bucket b23d14feb3), and a save gives each its own.
     const seen = new Set<unknown>();
     const TWO_PI = 2 * Math.PI;
     for (const [id, h] of mesh.halfEdges) {
         const c = h.curve;
-        if (c.type !== 'ellipse' || seen.has(c)) continue;
-        seen.add(c);
+        if (c.type !== 'ellipse' || seen.has(h)) continue;
+        if (h.twin) seen.add(h.twin);
         const nums = [
             c.center.x, c.center.y, c.center.z, c.axisU.x, c.axisU.y, c.axisU.z,
             c.axisV.x, c.axisV.y, c.axisV.z, c.startAngle, c.sweepAngle,

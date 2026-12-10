@@ -1,0 +1,9 @@
+{
+ "id": "iso-spec-archive/air-terminal-library-object",
+ "ifcopenshell": "0.9.0.post1",
+ "facets": ["psets", "qtos", "materials", "type", "container", "classes"],
+ "empty": [],
+ "products": {
+  "0lCGSOGtb4mu56WSeYuzNg": ["5817303b","","","","",""]
+ }
+}

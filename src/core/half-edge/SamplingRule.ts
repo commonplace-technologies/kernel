@@ -26,6 +26,7 @@ import type { RailPairValue } from '../math/RailPairEval';
 import { gridCellCounts, gridScale, type GridSurfaceValue } from '../math/GridSurface';
 import { gridLinesFor, gridSurfaceOfFace, renderGridLines, type GridExtraLines } from './TrimmedPatch';
 import { uvBentPolyline } from './TrimmedPatchUvChords';
+import { uLinesFromWall } from './FixedSideCover';
 import {
     GRID_BOOLEAN_DEVIATION_REL,
     MAX_GRID_BOOLEAN_CELLS,
@@ -102,7 +103,7 @@ export function booleanRule(chord: number, density = 1): SamplingRule {
             // samples between two lines stay points of the rim, inside
             // the cell they fall in, and every line still meets the rim at
             // a sample.
-            if (g.kind === 'rational-bezier-bicubic-patch' && extra.u.length > 0) {
+            if (uLinesFromWall(g, extra)) {
                 lines.uGrid = linesNearestEven(lines.uGrid, gridCellCounts(g, deviation, MIN_GRID_BOOLEAN_CELLS, maxCells)[0]);
             }
             return lines;

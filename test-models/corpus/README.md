@@ -69,7 +69,7 @@ needs the `7z` tool, or the Python package `py7zr` (name its Python in
 at once, `CORPUS_SHARD=<i>/<n>` runs one share of each suite, and
 `CORPUS_WRITE=1` writes the run's outcomes into the record. A case marked
 `"solo": true` in its manifest needs more memory than it can share: it
-runs alone, after the rest, with an 8 GB heap (`CORPUS_SOLO_HEAP_MB`). A case
+runs alone, after the rest, with a 12 GB heap (`CORPUS_SOLO_HEAP_MB`). A case
 whose process dies under it runs again the same way, and counts as
 `threw` only if it dies there too. Commit the
 record with the change that moved it. `CORPUS_MAX_BYTES=<n>` runs only the
@@ -85,6 +85,19 @@ pointer files give each one's hash and size. Where IfcOpenShell is the one
 that misreads an element, checked by hand, the element is listed with why in
 `reference-set-aside.json` (volumes) or `placement-set-aside.json` (boxes),
 and the step counts it apart.
+
+The `ifc` suite also checks that a read loses nothing. Its `document` step
+counts the entities the file's text numbers, writes the source document
+back out and reads it again, and accounts for every element with a shape.
+Its `attributes` step compares each product's property sets, quantity
+sets, materials, type, spatial container and classification codes, as the
+document's lookup functions give them, with IfcOpenShell's reading of the
+same file: `scripts/corpus/ifc-attributes.py` writes digests of
+IfcOpenShell's reading to `test-models/corpus/ifc/attributes/`, and
+`--show <id> <GlobalId>` prints one product's in full. IfcOpenShell does not
+read the draft IFC 4.3 schemas some sample files name, so those files have
+no attribute references. A disagreement where IfcOpenShell is wrong goes in
+`attributes-set-aside.json`, as for volumes.
 
 ## Metamorphic checks
 

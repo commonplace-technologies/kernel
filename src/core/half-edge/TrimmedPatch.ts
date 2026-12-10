@@ -63,6 +63,7 @@ import {
 import { openGridPole } from './TrimmedPatchPole';
 import { onRim, resetRimParams, rimAtFraction, rimCrossing } from './TrimmedPatchRimCrossing';
 import { GRID_UV_SNAP, neighborLineReach, onNeighborLine, mergedSample, straightenIsoEdges } from './IsoEdgeStraighten';
+import { uLinesFromWall } from './FixedSideCover';
 import { sameTrimValue, trimDeviation, trimEndTolerance, trimUVsOf, usableTrim, usableTrims } from './ParametricTrimEval';
 import { recordBoundaryTrims } from './GridBoundaryTrim';
 import { gridPoles, projectNearPole, vertexDistanceToGrid } from './TrimmedPatchProjection';
@@ -149,12 +150,11 @@ export function gridLinesFor(
     shape: { cells?: boolean; aspect?: number } = {},
 ): { uGrid: number[]; vGrid: number[] } {
     const [nu, nv] = gridCellCounts(g, deviation, lo, hi, shape);
-    // ADR-028 R4 slice 3 — a revolved patch beside a wall that fixed its
-    // rim samples takes its `u` cells from those samples alone: an even
-    // line between two of them would cut the rim where the wall has no
-    // point. The walls of one revolve sample their circles at one count
-    // (`shareGridCounts`), so the samples on both rims agree.
-    if (g.kind === 'rational-bezier-bicubic-patch' && extra.u.length > 0) {
+    // ADR-028 R4 slice 3 — a revolved patch beside a wall that fixed its rim samples takes
+    // its `u` cells from those samples alone: an even line between two of them would cut the
+    // rim where the wall has no point. The walls of one revolve sample their circles at one
+    // count (`shareGridCounts`), so the samples on both rims agree (`uLinesFromWall`).
+    if (uLinesFromWall(g, extra)) {
         return { uGrid: mergeGridLines([0, 1], extra.u), vGrid: mergeGridLines(evenGrid(nv), extra.v) };
     }
     return {
