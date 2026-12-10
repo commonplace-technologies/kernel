@@ -1,0 +1,20 @@
+{
+ "id": "faces/bspline-surface-facet",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.8,
+ "elements": {
+  "0Aq8869pigt7uFQjBvubFh": {"class": "IfcBuildingElementProxy", "area": 225.0, "min": [-7.5, -8.333333, -0.0], "max": [7.5, 6.666667, 0.0]},
+  "0Nhc0TstR8GhZh5RveMuCl": {"class": "IfcBuildingElementProxy", "area": 382.530883747, "min": [37.932346, -11.913926, 46.858044], "max": [46.190313, -3.059037, 64.206965]},
+  "0jN7$mxA0Mb1eStqg04F5j": {"class": "IfcBuildingElementProxy", "area": 324.284667309, "min": [114.142136, -89.607864, 50.0], "max": [129.142136, -82.107864, 57.5]},
+  "1SkVtlXVM5QZmO_SLYA8R9": {"class": "IfcBuildingElementProxy", "area": 231.510594993, "min": [89.142136, -68.328689, 48.355572], "max": [104.142136, -53.318269, 51.474706]},
+  "1tA$FB6IgKmuErQnyukDAc": {"class": "IfcBuildingElementProxy", "area": 258.463672832, "min": [94.222481, -105.777519, 0.0], "max": [105.777519, -94.222481, 5.867583]},
+  "1vdpKn9biZ$o4qW2SHbk1Q": {"class": "IfcBuildingElementProxy", "area": 372.199683669, "min": [14.142136, 14.142136, 48.556981], "max": [26.142136, 26.169223, 60.444025]},
+  "2I0Vc5PdWui6aZ1Sc_tP24": {"class": "IfcBuildingElementProxy", "area": 198.638596782, "min": [75.024612, -79.394622, 0.0], "max": [83.960988, -70.5072, 13.4784]},
+  "3Js5Z1cBieWAPNA4TNWLaA": {"class": "IfcBuildingElementProxy", "area": 165.191487782, "min": [64.142136, -43.357864, 50.0], "max": [79.142136, -28.357864, 50.0]},
+  "3aSi40O_0G89We9uslOUWT": {"class": "IfcBuildingElementProxy", "area": 165.020903214, "min": [16.589722, -32.665041, -0.0], "max": [32.52918, -18.861066, 0.0]},
+  "3wca1no693WBlKP7jj9bSB": {"class": "IfcWall", "area": 1056.435659646, "min": [43.807892, -67.239436, -5.826303], "max": [50.357084, -44.173694, 17.224497], "volume": 1502.466257174849}
+ }
+}

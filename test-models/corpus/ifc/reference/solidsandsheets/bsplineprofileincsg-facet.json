@@ -1,0 +1,11 @@
+{
+ "id": "solidsandsheets/bsplineprofileincsg-facet",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "3YtTs0aKjDDOLhMsqY5oCy": {"class": "IfcColumn", "area": 16.523180025, "min": [5.481356, 1.571586, 0.0], "max": [6.368342, 2.941509, 3.6576], "volume": 4.013177327}
+ }
+}

@@ -54,6 +54,8 @@ jobs:
           - { suite: abc, shard: 4/4 }
           - { suite: abc-0007, shard: 1/2 }
           - { suite: abc-0007, shard: 2/2 }
+          - { suite: ifc, shard: 1/2 }
+          - { suite: ifc, shard: 2/2 }
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

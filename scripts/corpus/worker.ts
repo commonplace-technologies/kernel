@@ -9,8 +9,8 @@
  * drawing and editing verbs, then run the suite's steps on it with the
  * postcondition gate on, each on a fresh copy of the model.
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Matrix4 } from 'three';
 import {
@@ -30,8 +30,10 @@ import {
     validate,
 } from '@commonplace-technologies/kernel';
 import { readStep } from '@commonplace-technologies/kernel-step';
+import { readIfc } from '@commonplace-technologies/kernel-ifc';
 import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference, unusableReference } from './measure';
 import { replayDeepcad } from './deepcad';
+import { type IfcRead, compareElements, comparePlacement, ifcElementsOf } from './ifc';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;
@@ -46,6 +48,8 @@ interface Model {
     sheets: HalfEdgeMesh[];
     /** Faces the reader left out. */
     lost: number;
+    /** An IFC model's elements, as read. */
+    ifc?: IfcRead;
 }
 
 async function readModel(entry: Entry): Promise<Model | StepOutcome> {
@@ -53,6 +57,14 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         const r = await replayDeepcad(JSON.parse(readFileSync(join(cache, entry.file), 'utf8')), entry.scale ?? 1);
         if (r.failures.length || r.solids.length === 0) return { status: 'refused', detail: `extrude ${r.built + 1} of ${r.extrudes}: ${r.failures[0] ?? 'nothing built'}` };
         return { solids: r.solids, sheets: [], lost: 0 };
+    }
+    if (entry.kind === 'ifc') {
+        // Bodies stay in their element's frame: the steps measure volumes and cut boxes, which a placement does not change.
+        const read = await readIfc(new Uint8Array(readFileSync(join(cache, entry.file))));
+        if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
+        const model: Model = { solids: [], sheets: [], lost: Object.values(read.stats.refused).reduce((a, b) => a + b, 0), ifc: ifcElementsOf(read) };
+        for (const e of read.elements) for (const b of e.bodies) (b.open ? model.sheets : model.solids).push(b.mesh);
+        return model;
     }
     const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
     if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
@@ -93,6 +105,12 @@ const problemsOf = (mesh: HalfEdgeMesh, closed: boolean) => new Set(validate(mes
 /** The import step: the read model's measures against OpenCASCADE's measures of the same file. */
 function importStep(entry: Entry, model: Model): StepOutcome {
     const all = [...model.solids, ...model.sheets];
+    if (model.ifc) {
+        // A file can hold no body the reader reads (a georeferencing or spatial-structure example): that is not a failure.
+        const problems = model.solids.flatMap((m) => [...problemsOf(m, true)]);
+        if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0]}`, lost: model.lost };
+        return { status: 'ok', detail: model.ifc.summary, lost: model.lost };
+    }
     if (all.length === 0) return { status: 'read-failed', detail: 'no body read' };
     const problems = model.solids.flatMap((m) => [...problemsOf(m, true)]);
     if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0]}`, lost: model.lost };
@@ -224,6 +242,23 @@ async function booleanStep(model: Model, step: Extract<Suite['steps'][number], {
     return misses.length ? { status, detail: misses.join(', '), engine, faceted } : { status, engine, faceted };
 }
 
+/**
+ * An IFC model's element volumes against IfcOpenShell's measures of the same
+ * file (`reference`), or against the net volumes the file's own quantity
+ * sets give (`quantities`), and their boxes against IfcOpenShell's
+ * (`placement`): test-models/corpus/ifc/reference/<id>.json.
+ */
+function ifcVolumeStep(entry: Entry, model: Model, op: 'reference' | 'quantities' | 'placement'): StepOutcome {
+    if (!model.ifc) return { status: 'unchecked', detail: 'not an IFC model' };
+    const path = join(dirname(process.env.CORPUS_MANIFEST!), 'reference', `${entry.id}.json`);
+    if (!existsSync(path)) return { status: 'unchecked', detail: 'no reference measures' };
+    const asidePath = join(dirname(process.env.CORPUS_MANIFEST!), op === 'placement' ? 'placement-set-aside.json' : 'reference-set-aside.json');
+    const aside = existsSync(asidePath) ? (JSON.parse(readFileSync(asidePath, 'utf8')) as Record<string, Record<string, string>>)[entry.id] : undefined;
+    const reference = JSON.parse(readFileSync(path, 'utf8'));
+    if (op === 'placement') return comparePlacement(model.ifc, reference, aside);
+    return compareElements(model.ifc, reference, op === 'reference' ? 'volume' : 'netVolume', aside);
+}
+
 async function runCase(entry: Entry): Promise<CaseOutcome> {
     const start = performance.now();
     const steps: Record<string, StepOutcome> = {};
@@ -234,6 +269,7 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
         try {
             if (step.op === 'boolean') steps.boolean = await booleanStep(model, step);
             else if (step.op === 'import') steps.import = importStep(entry, model);
+            else if (step.op === 'reference' || step.op === 'quantities' || step.op === 'placement') steps[step.op] = ifcVolumeStep(entry, model, step.op);
             else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));
             else if (step.op === 'push-faces') Object.assign(steps, await pushFacesStep(model, step.faces ?? 2, step.distance ?? 0.05));
         } catch (error) {

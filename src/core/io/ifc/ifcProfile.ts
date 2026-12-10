@@ -8,7 +8,7 @@
  * @internal
  */
 import type { StepEntity, StepValue } from '../StepFile';
-import { IfcModel, IfcUnsupported, isFalse, listOf, num, type Mat4 } from './ifcModel';
+import { IfcModel, IfcUnsupported, isFalse, listOf, num, refId, type Mat4 } from './ifcModel';
 import { UNIT_ZERO } from '../../math/tolerances/basis';
 import { hypot2 } from '../../math/hypot';
 
@@ -122,6 +122,43 @@ function arcThrough(a: P2, b: P2, c: P2): Seg2['arc'] | null {
     return { c: center, r, a0, sweep };
 }
 
+/** More straight pieces than this in one loop and the self-crossing check is skipped (it is quadratic). */
+const MAX_CROSSING_PIECES = 4096;
+
+/**
+ * Whether a loop crosses itself (SWE001): two of its pieces, not next to
+ * each other, pass through each other, each one's ends clear of the other's
+ * line by more than `eps`. Arcs are followed by chords within `eps` of them.
+ * Touching without crossing is not counted.
+ * @internal
+ */
+export function crossesItself(loop: Loop2, eps: number): boolean {
+    const pts: P2[] = [];
+    for (let i = 0; i < loop.length; i++) {
+        const s = loop[i];
+        pts.push(s.p);
+        if (!s.arc) continue;
+        const { c, r, a0, sweep } = s.arc;
+        const step = r > eps ? 2 * Math.acos(1 - eps / r) : Math.PI / 2;
+        const n = Math.min(256, Math.max(2, Math.ceil(Math.abs(sweep) / step)));
+        for (let k = 1; k < n; k++) { const t = a0 + sweep * k / n; pts.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]); }
+    }
+    const n = pts.length;
+    if (n < 4 || n > MAX_CROSSING_PIECES) return false;
+    // The side of c from the line a→b, as a signed distance.
+    const side = (a: P2, b: P2, c: P2) => ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / (hypot2(b[0] - a[0], b[1] - a[1]) || 1);
+    const apart = (x: number, y: number) => (x > eps && y < -eps) || (x < -eps && y > eps);
+    for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        for (let j = i + 2; j < n; j++) {
+            if (i === 0 && j === n - 1) continue;
+            const c = pts[j], d = pts[(j + 1) % n];
+            if (apart(side(a, b, c), side(a, b, d)) && apart(side(c, d, a), side(c, d, b))) return true;
+        }
+    }
+    return false;
+}
+
 /**
  * Reads profiles and their curves from one IFC file into 2D loops, in the
  * IR's units.
@@ -147,10 +184,28 @@ export class IfcProfiles {
         return x * this.g.scale;
     }
 
+    /** An optional length attribute in the IR's units (0 when not given). */
+    private optLength(v: StepValue | undefined, what: string): number {
+        if (num(v) === null) return 0;
+        const x = this.length(v, what);
+        if (x < 0) throw new IfcUnsupported(what, 'a negative radius');
+        return x;
+    }
+
+    /** Refuses a sloped flange or leg, which is not read yet. */
+    private noSlope(v: StepValue | undefined, what: string): void {
+        const x = num(v);
+        if (x !== null && Math.abs(x) > UNIT_ZERO) throw new IfcUnsupported(what, 'a sloped flange is not read yet');
+    }
+
     /** An `IfcProfileDef` as its loops, outer counter-clockwise and holes clockwise. */
     profile(e: StepEntity, depth = 0): Profile2 {
         if (depth > 8) throw new IfcUnsupported(e.type, 'profiles nested more than 8 deep');
         const raw = this.rawProfile(e, depth);
+        if ((e.type === 'IFCARBITRARYCLOSEDPROFILEDEF' || e.type === 'IFCARBITRARYPROFILEDEFWITHVOIDS') && [raw.outer, ...raw.holes].some((l) => crossesItself(l, this.eps))) {
+            this.g.rules.note('SWE001');
+            throw new IfcUnsupported(e.type, 'a boundary that crosses itself (SWE001)');
+        }
         const outer = tidy(raw.outer, this.eps);
         if (!outer.length) throw new IfcUnsupported(e.type, 'a profile of no area');
         const area = loopArea(outer);
@@ -201,10 +256,90 @@ export class IfcProfiles {
                 const m = this.g.axis2(a[2]);
                 return { outer: placeLoop(circle([0, 0], r), m), holes: [placeLoop(circle([0, 0], r - t), m)] };
             }
+            case 'IFCISHAPEPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, OverallWidth, OverallDepth, WebThickness, FlangeThickness, FilletRadius, FlangeEdgeRadius, FlangeSlope); IFC2X3 stops at FilletRadius
+                const b = this.length(a[3], e.type) / 2, h = this.length(a[4], e.type) / 2, w = this.length(a[5], e.type) / 2, tf = this.length(a[6], e.type);
+                const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type);
+                this.noSlope(a[9], e.type);
+                if (!(w > 0 && w < b && tf > 0 && 2 * tf < 2 * h)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                return { outer: placeLoop(rounded([
+                    [-b, -h, 0], [b, -h, 0], [b, -h + tf, re], [w, -h + tf, r], [w, h - tf, r], [b, h - tf, re],
+                    [b, h, 0], [-b, h, 0], [-b, h - tf, re], [-w, h - tf, r], [-w, -h + tf, r], [-b, -h + tf, re],
+                ], e.type), this.g.axis2(a[2])), holes: [] };
+            }
+            case 'IFCLSHAPEPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, Depth, Width, Thickness, FilletRadius, EdgeRadius, LegSlope); IFC2X3 adds the centroid
+                const d = this.length(a[3], e.type);
+                const wd = num(a[4]) !== null ? this.length(a[4], e.type) : d;
+                const t = this.length(a[5], e.type), r = this.optLength(a[6], e.type), re = this.optLength(a[7], e.type);
+                this.noSlope(a[8], e.type);
+                if (!(t > 0 && t < d && t < wd)) throw new IfcUnsupported(e.type, 'a leg as thick as the section');
+                const x = wd / 2, y = d / 2;
+                return { outer: placeLoop(rounded([
+                    [-x, -y, 0], [x, -y, 0], [x, -y + t, re], [-x + t, -y + t, r], [-x + t, y, re], [-x, y, 0],
+                ], e.type), this.g.axis2(a[2])), holes: [] };
+            }
+            case 'IFCTSHAPEPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, Depth, FlangeWidth, WebThickness, FlangeThickness, FilletRadius, FlangeEdgeRadius, WebEdgeRadius, WebSlope, FlangeSlope)
+                const y = this.length(a[3], e.type) / 2, b = this.length(a[4], e.type) / 2, w = this.length(a[5], e.type) / 2, tf = this.length(a[6], e.type);
+                const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type), rw = this.optLength(a[9], e.type);
+                this.noSlope(a[10], e.type);
+                this.noSlope(a[11], e.type);
+                if (!(w > 0 && w < b && tf > 0 && tf < 2 * y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                return { outer: placeLoop(rounded([
+                    [-w, -y, rw], [w, -y, rw], [w, y - tf, r], [b, y - tf, re], [b, y, 0], [-b, y, 0], [-b, y - tf, re], [-w, y - tf, r],
+                ], e.type), this.g.axis2(a[2])), holes: [] };
+            }
+            case 'IFCUSHAPEPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, Depth, FlangeWidth, WebThickness, FlangeThickness, FilletRadius, EdgeRadius, FlangeSlope); IFC2X3 adds the centroid
+                const y = this.length(a[3], e.type) / 2, x = this.length(a[4], e.type) / 2, tw = this.length(a[5], e.type), tf = this.length(a[6], e.type);
+                const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type);
+                this.noSlope(a[9], e.type);
+                if (!(tw > 0 && tw < 2 * x && tf > 0 && tf < y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                return { outer: placeLoop(rounded([
+                    [-x, -y, 0], [x, -y, 0], [x, -y + tf, re], [-x + tw, -y + tf, r], [-x + tw, y - tf, r], [x, y - tf, re], [x, y, 0], [-x, y, 0],
+                ], e.type), this.g.axis2(a[2])), holes: [] };
+            }
+            case 'IFCCSHAPEPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, Depth, Width, WallThickness, Girth, InternalFilletRadius); IFC2X3 adds the centroid
+                const y = this.length(a[3], e.type) / 2, x = this.length(a[4], e.type) / 2, t = this.length(a[5], e.type), g = this.length(a[6], e.type);
+                const ri = this.optLength(a[7], e.type), ro = ri > 0 ? ri + t : 0;
+                if (!(t > 0 && t < x && t < y)) throw new IfcUnsupported(e.type, 'a wall as thick as the section');
+                if (!(g > t && g < y)) throw new IfcUnsupported(e.type, 'a lip that does not fit the section');
+                return { outer: placeLoop(rounded([
+                    [-x, -y, ro], [x, -y, ro], [x, -y + g, 0], [x - t, -y + g, 0], [x - t, -y + t, ri], [-x + t, -y + t, ri],
+                    [-x + t, y - t, ri], [x - t, y - t, ri], [x - t, y - g, 0], [x, y - g, 0], [x, y, ro], [-x, y, ro],
+                ], e.type), this.g.axis2(a[2])), holes: [] };
+            }
+            case 'IFCZSHAPEPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, Depth, FlangeWidth, WebThickness, FlangeThickness, FilletRadius, EdgeRadius)
+                const y = this.length(a[3], e.type) / 2, bf = this.length(a[4], e.type), w = this.length(a[5], e.type) / 2, tf = this.length(a[6], e.type);
+                const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type);
+                if (!(w > 0 && 2 * w < bf && tf > 0 && tf < y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                const x = bf;
+                return { outer: placeLoop(rounded([
+                    [-w, -y, 0], [x, -y, 0], [x, -y + tf, re], [w, -y + tf, r], [w, y, 0], [-x, y, 0], [-x, y - tf, re], [-w, y - tf, r],
+                ], e.type), this.g.axis2(a[2])), holes: [] };
+            }
+            case 'IFCTRAPEZIUMPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, BottomXDim, TopXDim, YDim, TopXOffset)
+                const bx = this.length(a[3], e.type), tx = this.length(a[4], e.type), y = this.length(a[5], e.type) / 2, off = this.length(a[6], e.type);
+                if (!(bx > 0 && tx > 0 && y > 0)) throw new IfcUnsupported(e.type, 'a size of no length');
+                const x0 = -bx / 2;
+                return { outer: placeLoop([{ p: [x0, -y] }, { p: [x0 + bx, -y] }, { p: [x0 + off + tx, y] }, { p: [x0 + off, y] }], this.g.axis2(a[2])), holes: [] };
+            }
             case 'IFCDERIVEDPROFILEDEF': {
                 // (ProfileType, ProfileName, ParentProfile, Operator, Label)
                 const parent = this.profile(this.g.entity(a[2], e.type), depth + 1);
                 const m = this.operator2d(a[3]);
+                // SWE002: a mirror belongs in IfcMirroredProfileDef; read either way (`profile` winds the loops again).
+                if (m[0] * m[5] - m[4] * m[1] < 0) this.g.rules.note('SWE002');
+                return { outer: placeLoop(parent.outer, m), holes: parent.holes.map((h) => placeLoop(h, m)) };
+            }
+            case 'IFCMIRROREDPROFILEDEF': {
+                // (ProfileType, ProfileName, ParentProfile, Operator (derived: the mirror in the y axis), Label)
+                const parent = this.profile(this.g.entity(a[2], e.type), depth + 1);
+                const m: Mat4 = [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
                 return { outer: placeLoop(parent.outer, m), holes: parent.holes.map((h) => placeLoop(h, m)) };
             }
             default:
@@ -248,12 +383,23 @@ export class IfcProfiles {
     private curve(e: StepEntity, depth: number): Loop2 {
         if (depth > 8) throw new IfcUnsupported(e.type, 'curves nested more than 8 deep');
         switch (e.type) {
-            case 'IFCPOLYLINE':
-                return listOf(e.args[0]).map((p) => ({ p: this.p2(p) }));
+            case 'IFCPOLYLINE': {
+                const refs = listOf(e.args[0]);
+                const pts = refs.map((p) => this.p2(p));
+                // GEM111: no two points within the precision; a closing point is the first by reference.
+                for (let k = 1; k < pts.length; k++) {
+                    const near = hypot2(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]) <= this.eps;
+                    if (near) this.g.rules.note('GEM111');
+                }
+                const last = pts.length - 1;
+                if (last > 1 && refId(refs[0]) !== refId(refs[last]) && hypot2(pts[0][0] - pts[last][0], pts[0][1] - pts[last][1]) <= this.eps) this.g.rules.note('GEM111');
+                return pts.map((p) => ({ p }));
+            }
             case 'IFCINDEXEDPOLYCURVE':
                 return this.indexedPolyCurve(e);
             case 'IFCCOMPOSITECURVE':
-            case 'IFCCOMPOSITECURVEONSURFACE': {
+            case 'IFCCOMPOSITECURVEONSURFACE':
+            case 'IFC2DCOMPOSITECURVE': {
                 // (Segments, SelfIntersect); a segment is (Transition, SameSense, ParentCurve)
                 const out: Loop2 = [];
                 for (const sv of listOf(e.args[0])) {
@@ -352,11 +498,17 @@ export class IfcProfiles {
             if (s.k !== 'typed') throw new IfcUnsupported(e.type, 'a segment that is not a line or an arc index');
             const idx = listOf(s.args[0]);
             if (s.type === 'IFCLINEINDEX') {
-                for (let k = 0; k + 1 < idx.length; k++) out.push({ p: at(idx[k]) });
+                for (let k = 0; k + 1 < idx.length; k++) {
+                    const p = at(idx[k]), q = at(idx[k + 1]);
+                    if (hypot2(q[0] - p[0], q[1] - p[1]) <= this.eps) this.g.rules.note('GEM112');
+                    out.push({ p });
+                }
                 last = at(idx[idx.length - 1]);
             } else if (s.type === 'IFCARCINDEX') {
                 const [a, b, c] = [at(idx[0]), at(idx[1]), at(idx[2])];
+                if (hypot2(b[0] - a[0], b[1] - a[1]) <= this.eps || hypot2(c[0] - b[0], c[1] - b[1]) <= this.eps) this.g.rules.note('GEM112');
                 const arc = arcThrough(a, b, c);
+                if (!arc) this.g.rules.note('GEM113');
                 out.push(arc ? { p: a, arc } : { p: a });
                 last = c;
             } else {
@@ -401,3 +553,47 @@ function roundedRect(x: number, y: number, r: number, what: string): Loop2 {
     ];
 }
 
+
+/**
+ * A counter-clockwise polygon whose corners `[x, y, r]` are each rounded
+ * by a circular arc of radius `r` tangent to both sides (0: kept sharp),
+ * convex or concave alike: the fillet of the parameterized steel
+ * sections. Refused where two roundings on one side overlap.
+ */
+function rounded(corners: [number, number, number][], what: string): Loop2 {
+    const n = corners.length;
+    const cut: number[] = [];
+    const out: Loop2 = [];
+    const pieces: { t1: P2; t2: P2; arc?: Seg2['arc'] }[] = [];
+    for (let i = 0; i < n; i++) {
+        const [vx, vy, r] = corners[i];
+        const [px, py] = corners[(i + n - 1) % n], [nx, ny] = corners[(i + 1) % n];
+        const lu = hypot2(px - vx, py - vy), lw = hypot2(nx - vx, ny - vy);
+        if (!(lu > 0 && lw > 0)) throw new IfcUnsupported(what, 'a side of no length');
+        if (!(r > 0)) { cut.push(0); pieces.push({ t1: [vx, vy], t2: [vx, vy] }); continue; }
+        const u: P2 = [(px - vx) / lu, (py - vy) / lu], w: P2 = [(nx - vx) / lw, (ny - vy) / lw];
+        const theta = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1])));
+        if (!(theta > UNIT_ZERO && Math.PI - theta > UNIT_ZERO)) throw new IfcUnsupported(what, 'a rounded corner that is not a corner');
+        const d = r / Math.tan(theta / 2);
+        const bl = hypot2(u[0] + w[0], u[1] + w[1]);
+        const h = r / Math.sin(theta / 2);
+        const c: P2 = [vx + (u[0] + w[0]) / bl * h, vy + (u[1] + w[1]) / bl * h];
+        const t1: P2 = [vx + u[0] * d, vy + u[1] * d], t2: P2 = [vx + w[0] * d, vy + w[1] * d];
+        // The turn at the corner: left (convex, counter-clockwise arc) or right (concave).
+        const turn = Math.sign((vx - px) * (ny - vy) - (vy - py) * (nx - vx));
+        cut.push(d);
+        pieces.push({ t1, t2, arc: { c, r, a0: angleAt(c, t1), sweep: turn * (Math.PI - theta) } });
+    }
+    for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const side = hypot2(corners[j][0] - corners[i][0], corners[j][1] - corners[i][1]);
+        if (cut[i] + cut[j] > side * (1 + UNIT_ZERO)) throw new IfcUnsupported(what, 'roundings larger than the side between them');
+    }
+    for (const pc of pieces) {
+        if (pc.arc) {
+            out.push({ p: pc.t1, arc: pc.arc });
+            out.push({ p: pc.t2 });
+        } else out.push({ p: pc.t1 });
+    }
+    return out;
+}

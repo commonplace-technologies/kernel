@@ -1,0 +1,11 @@
+{
+ "id": "iso-spec-archive/cube-advanced-brep",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.4,
+ "elements": {
+  "1hMBdOkWj7WhC2kvgZp44F": {"class": "IfcBuildingElementProxy", "area": 5.82082562, "min": [-0.683013, -0.683013, 0.0], "max": [0.683013, 0.683013, 1.0], "volume": 0.833328911128}
+ }
+}

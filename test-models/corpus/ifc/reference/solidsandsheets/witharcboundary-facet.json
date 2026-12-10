@@ -1,0 +1,11 @@
+{
+ "id": "solidsandsheets/witharcboundary-facet",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.3,
+ "elements": {
+  "3wca1no693WBlKP7jj9bSB": {"class": "IfcWall", "area": 1056.435659646, "min": [43.807892, -67.239436, -5.826303], "max": [50.357084, -44.173694, 17.224497], "volume": 1502.466257174849}
+ }
+}

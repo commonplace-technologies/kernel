@@ -1,0 +1,11 @@
+{
+ "id": "solidsandsheets/bsplineprofileincsg",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "3YtTs0aKjDDOLhMsqY5oCy": {"class": "IfcColumn", "area": 30.402852908, "min": [5.162849, 1.494548, 0.0], "max": [6.686849, 3.018548, 3.6576], "volume": 6.302472097034, "netVolume": 4.017811464097}
+ }
+}

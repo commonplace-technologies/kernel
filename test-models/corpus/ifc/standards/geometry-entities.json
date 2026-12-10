@@ -1,0 +1,1620 @@
+{
+ "about": "Every concrete IFC entity under IfcRepresentationItem and IfcProfileDef in IFC2X3, IFC4 and IFC4X3_ADD2 (from IfcOpenShell 0.9.0.post1's schemas, offline); how many corpus files use each; and the entities buildingSMART's rule IFC430 (ifc-gherkin-rules, MIT) lists as outside the IFC 4.3 Reference View. Regenerate with scripts/corpus/ifc-standards.py.",
+ "entities": {
+  "Ifc2DCompositeCurve": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcCompositeCurve",
+   "corpusFiles": 0
+  },
+  "IfcAdvancedBrep": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcManifoldSolidBrep",
+   "corpusFiles": 8
+  },
+  "IfcAdvancedBrepWithVoids": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcAdvancedBrep",
+   "corpusFiles": 0
+  },
+  "IfcAdvancedFace": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcFaceSurface",
+   "corpusFiles": 15
+  },
+  "IfcAngularDimension": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcDimensionCurveDirectedCallout",
+   "corpusFiles": 0
+  },
+  "IfcAnnotationCurveOccurrence": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcAnnotationOccurrence",
+   "corpusFiles": 0
+  },
+  "IfcAnnotationFillArea": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcAnnotationFillAreaOccurrence": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcAnnotationOccurrence",
+   "corpusFiles": 0
+  },
+  "IfcAnnotationSurface": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcAnnotationSurfaceOccurrence": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcAnnotationOccurrence",
+   "corpusFiles": 0
+  },
+  "IfcAnnotationSymbolOccurrence": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcAnnotationOccurrence",
+   "corpusFiles": 0
+  },
+  "IfcAnnotationTextOccurrence": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcAnnotationOccurrence",
+   "corpusFiles": 0
+  },
+  "IfcArbitraryClosedProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcProfileDef",
+   "corpusFiles": 19
+  },
+  "IfcArbitraryOpenProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcProfileDef",
+   "corpusFiles": 7
+  },
+  "IfcArbitraryProfileDefWithVoids": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcArbitraryClosedProfileDef",
+   "corpusFiles": 7
+  },
+  "IfcAsymmetricIShapeProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcIShapeProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcAxis1Placement": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcPlacement",
+   "corpusFiles": 2
+  },
+  "IfcAxis2Placement2D": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcPlacement",
+   "corpusFiles": 24
+  },
+  "IfcAxis2Placement3D": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcPlacement",
+   "corpusFiles": 103
+  },
+  "IfcAxis2PlacementLinear": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcPlacement",
+   "corpusFiles": 2
+  },
+  "IfcBSplineCurveWithKnots": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBSplineCurve",
+   "corpusFiles": 8
+  },
+  "IfcBSplineSurfaceWithKnots": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBSplineSurface",
+   "corpusFiles": 7
+  },
+  "IfcBezierCurve": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcBSplineCurve",
+   "corpusFiles": 0
+  },
+  "IfcBlock": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCsgPrimitive3D",
+   "corpusFiles": 2
+  },
+  "IfcBooleanClippingResult": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBooleanResult",
+   "corpusFiles": 3
+  },
+  "IfcBooleanResult": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 3
+  },
+  "IfcBoundaryCurve": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCompositeCurveOnSurface",
+   "corpusFiles": 0
+  },
+  "IfcBoundedSurface": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcSurface",
+   "corpusFiles": 0
+  },
+  "IfcBoundingBox": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 29
+  },
+  "IfcBoxedHalfSpace": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcHalfSpaceSolid",
+   "corpusFiles": 0
+  },
+  "IfcCShapeProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcCartesianPoint": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcPoint",
+   "corpusFiles": 103
+  },
+  "IfcCartesianPointList2D": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCartesianPointList",
+   "corpusFiles": 5
+  },
+  "IfcCartesianPointList3D": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCartesianPointList",
+   "corpusFiles": 42
+  },
+  "IfcCartesianTransformationOperator2D": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCartesianTransformationOperator",
+   "corpusFiles": 2
+  },
+  "IfcCartesianTransformationOperator2DnonUniform": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCartesianTransformationOperator2D",
+   "corpusFiles": 0
+  },
+  "IfcCartesianTransformationOperator3D": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCartesianTransformationOperator",
+   "corpusFiles": 26
+  },
+  "IfcCartesianTransformationOperator3DnonUniform": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCartesianTransformationOperator3D",
+   "corpusFiles": 3
+  },
+  "IfcCenterLineProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcArbitraryOpenProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcCircle": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcConic",
+   "corpusFiles": 13
+  },
+  "IfcCircleHollowProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCircleProfileDef",
+   "corpusFiles": 3
+  },
+  "IfcCircleProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 10
+  },
+  "IfcClosedShell": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcConnectedFaceSet",
+   "corpusFiles": 21
+  },
+  "IfcClothoid": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSpiral",
+   "corpusFiles": 0
+  },
+  "IfcCompositeCurve": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBoundedCurve",
+   "corpusFiles": 9
+  },
+  "IfcCompositeCurveOnSurface": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCompositeCurve",
+   "corpusFiles": 0
+  },
+  "IfcCompositeCurveSegment": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 7
+  },
+  "IfcCompositeProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcConnectedFaceSet": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTopologicalRepresentationItem",
+   "corpusFiles": 11
+  },
+  "IfcCosineSpiral": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSpiral",
+   "corpusFiles": 0
+  },
+  "IfcCraneRailAShapeProfileDef": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcCraneRailFShapeProfileDef": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcCsgSolid": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSolidModel",
+   "corpusFiles": 3
+  },
+  "IfcCurveBoundedPlane": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBoundedSurface",
+   "corpusFiles": 4
+  },
+  "IfcCurveBoundedSurface": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBoundedSurface",
+   "corpusFiles": 0
+  },
+  "IfcCurveSegment": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSegment",
+   "corpusFiles": 2
+  },
+  "IfcCylindricalSurface": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcElementarySurface",
+   "corpusFiles": 2
+  },
+  "IfcDefinedSymbol": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcDerivedProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcProfileDef",
+   "corpusFiles": 2
+  },
+  "IfcDiameterDimension": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcDimensionCurveDirectedCallout",
+   "corpusFiles": 0
+  },
+  "IfcDimensionCurve": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcAnnotationCurveOccurrence",
+   "corpusFiles": 0
+  },
+  "IfcDimensionCurveDirectedCallout": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcDraughtingCallout",
+   "corpusFiles": 0
+  },
+  "IfcDimensionCurveTerminator": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcTerminatorSymbol",
+   "corpusFiles": 0
+  },
+  "IfcDirection": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 101
+  },
+  "IfcDirectrixDerivedReferenceSweptAreaSolid": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcFixedReferenceSweptAreaSolid",
+   "corpusFiles": 0
+  },
+  "IfcDraughtingCallout": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcEdge": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTopologicalRepresentationItem",
+   "corpusFiles": 1
+  },
+  "IfcEdgeCurve": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcEdge",
+   "corpusFiles": 15
+  },
+  "IfcEdgeLoop": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcLoop",
+   "corpusFiles": 15
+  },
+  "IfcEllipse": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcConic",
+   "corpusFiles": 2
+  },
+  "IfcEllipseProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcExtrudedAreaSolid": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSweptAreaSolid",
+   "corpusFiles": 35
+  },
+  "IfcExtrudedAreaSolidTapered": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcExtrudedAreaSolid",
+   "corpusFiles": 2
+  },
+  "IfcFace": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTopologicalRepresentationItem",
+   "corpusFiles": 17
+  },
+  "IfcFaceBasedSurfaceModel": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 11
+  },
+  "IfcFaceBound": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTopologicalRepresentationItem",
+   "corpusFiles": 19
+  },
+  "IfcFaceOuterBound": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcFaceBound",
+   "corpusFiles": 32
+  },
+  "IfcFaceSurface": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcFace",
+   "corpusFiles": 0
+  },
+  "IfcFacetedBrep": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcManifoldSolidBrep",
+   "corpusFiles": 13
+  },
+  "IfcFacetedBrepWithVoids": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcManifoldSolidBrep",
+   "corpusFiles": 0
+  },
+  "IfcFillAreaStyleHatching": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 4
+  },
+  "IfcFillAreaStyleTileSymbolWithStyle": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcFillAreaStyleTiles": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcFixedReferenceSweptAreaSolid": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSweptAreaSolid",
+   "corpusFiles": 0
+  },
+  "IfcGeometricCurveSet": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricSet",
+   "corpusFiles": 10
+  },
+  "IfcGeometricSet": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 10
+  },
+  "IfcGradientCurve": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCompositeCurve",
+   "corpusFiles": 2
+  },
+  "IfcHalfSpaceSolid": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 2
+  },
+  "IfcIShapeProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 8
+  },
+  "IfcIndexedPolyCurve": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBoundedCurve",
+   "corpusFiles": 13
+  },
+  "IfcIndexedPolygonalFace": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTessellatedItem",
+   "corpusFiles": 13
+  },
+  "IfcIndexedPolygonalFaceWithVoids": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcIndexedPolygonalFace",
+   "corpusFiles": 3
+  },
+  "IfcIntersectionCurve": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSurfaceCurve",
+   "corpusFiles": 7
+  },
+  "IfcLShapeProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcLightSourceAmbient": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcLightSource",
+   "corpusFiles": 0
+  },
+  "IfcLightSourceDirectional": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcLightSource",
+   "corpusFiles": 0
+  },
+  "IfcLightSourceGoniometric": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcLightSource",
+   "corpusFiles": 0
+  },
+  "IfcLightSourcePositional": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcLightSource",
+   "corpusFiles": 0
+  },
+  "IfcLightSourceSpot": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcLightSourcePositional",
+   "corpusFiles": 0
+  },
+  "IfcLine": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCurve",
+   "corpusFiles": 2
+  },
+  "IfcLinearDimension": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcDimensionCurveDirectedCallout",
+   "corpusFiles": 0
+  },
+  "IfcLoop": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTopologicalRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcMappedItem": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcRepresentationItem",
+   "corpusFiles": 28
+  },
+  "IfcMirroredProfileDef": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcDerivedProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcOffsetCurve2D": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCurve",
+   "corpusFiles": 0
+  },
+  "IfcOffsetCurve3D": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCurve",
+   "corpusFiles": 0
+  },
+  "IfcOffsetCurveByDistances": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcOffsetCurve",
+   "corpusFiles": 0
+  },
+  "IfcOneDirectionRepeatFactor": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcOpenCrossProfileDef": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcOpenShell": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcConnectedFaceSet",
+   "corpusFiles": 10
+  },
+  "IfcOrientedEdge": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcEdge",
+   "corpusFiles": 15
+  },
+  "IfcOuterBoundaryCurve": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBoundaryCurve",
+   "corpusFiles": 0
+  },
+  "IfcPath": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTopologicalRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcPcurve": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCurve",
+   "corpusFiles": 6
+  },
+  "IfcPlanarBox": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcPlanarExtent",
+   "corpusFiles": 0
+  },
+  "IfcPlanarExtent": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcPlane": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcElementarySurface",
+   "corpusFiles": 12
+  },
+  "IfcPointByDistanceExpression": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcPoint",
+   "corpusFiles": 2
+  },
+  "IfcPointOnCurve": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcPoint",
+   "corpusFiles": 0
+  },
+  "IfcPointOnSurface": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcPoint",
+   "corpusFiles": 0
+  },
+  "IfcPolyLoop": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcLoop",
+   "corpusFiles": 17
+  },
+  "IfcPolygonalBoundedHalfSpace": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcHalfSpaceSolid",
+   "corpusFiles": 3
+  },
+  "IfcPolygonalFaceSet": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTessellatedFaceSet",
+   "corpusFiles": 13
+  },
+  "IfcPolyline": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBoundedCurve",
+   "corpusFiles": 39
+  },
+  "IfcPolynomialCurve": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCurve",
+   "corpusFiles": 0
+  },
+  "IfcProjectionCurve": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcAnnotationCurveOccurrence",
+   "corpusFiles": 0
+  },
+  "IfcRadiusDimension": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcDimensionCurveDirectedCallout",
+   "corpusFiles": 0
+  },
+  "IfcRationalBSplineCurveWithKnots": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBSplineCurveWithKnots",
+   "corpusFiles": 8
+  },
+  "IfcRationalBSplineSurfaceWithKnots": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBSplineSurfaceWithKnots",
+   "corpusFiles": 8
+  },
+  "IfcRationalBezierCurve": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcBezierCurve",
+   "corpusFiles": 0
+  },
+  "IfcRectangleHollowProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcRectangleProfileDef",
+   "corpusFiles": 2
+  },
+  "IfcRectangleProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 22
+  },
+  "IfcRectangularPyramid": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCsgPrimitive3D",
+   "corpusFiles": 0
+  },
+  "IfcRectangularTrimmedSurface": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBoundedSurface",
+   "corpusFiles": 0
+  },
+  "IfcReparametrisedCompositeCurveSegment": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCompositeCurveSegment",
+   "corpusFiles": 0
+  },
+  "IfcRevolvedAreaSolid": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSweptAreaSolid",
+   "corpusFiles": 2
+  },
+  "IfcRevolvedAreaSolidTapered": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcRevolvedAreaSolid",
+   "corpusFiles": 0
+  },
+  "IfcRightCircularCone": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCsgPrimitive3D",
+   "corpusFiles": 1
+  },
+  "IfcRightCircularCylinder": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCsgPrimitive3D",
+   "corpusFiles": 1
+  },
+  "IfcRoundedRectangleProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcRectangleProfileDef",
+   "corpusFiles": 1
+  },
+  "IfcSeamCurve": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSurfaceCurve",
+   "corpusFiles": 0
+  },
+  "IfcSecondOrderPolynomialSpiral": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSpiral",
+   "corpusFiles": 0
+  },
+  "IfcSectionedSolidHorizontal": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSectionedSolid",
+   "corpusFiles": 0
+  },
+  "IfcSectionedSpine": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcSectionedSurface": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSurface",
+   "corpusFiles": 0
+  },
+  "IfcSegmentedReferenceCurve": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCompositeCurve",
+   "corpusFiles": 0
+  },
+  "IfcSeventhOrderPolynomialSpiral": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSpiral",
+   "corpusFiles": 0
+  },
+  "IfcShellBasedSurfaceModel": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 10
+  },
+  "IfcSineSpiral": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSpiral",
+   "corpusFiles": 0
+  },
+  "IfcSphere": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCsgPrimitive3D",
+   "corpusFiles": 0
+  },
+  "IfcSphericalSurface": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcElementarySurface",
+   "corpusFiles": 0
+  },
+  "IfcStructuredDimensionCallout": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcDraughtingCallout",
+   "corpusFiles": 0
+  },
+  "IfcStyledItem": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcRepresentationItem",
+   "corpusFiles": 36
+  },
+  "IfcSubedge": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcEdge",
+   "corpusFiles": 0
+  },
+  "IfcSurfaceCurve": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcCurve",
+   "corpusFiles": 8
+  },
+  "IfcSurfaceCurveSweptAreaSolid": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSweptAreaSolid",
+   "corpusFiles": 1
+  },
+  "IfcSurfaceOfLinearExtrusion": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSweptSurface",
+   "corpusFiles": 7
+  },
+  "IfcSurfaceOfRevolution": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSweptSurface",
+   "corpusFiles": 0
+  },
+  "IfcSweptDiskSolid": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSolidModel",
+   "corpusFiles": 2
+  },
+  "IfcSweptDiskSolidPolygonal": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSweptDiskSolid",
+   "corpusFiles": 0
+  },
+  "IfcTShapeProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 1
+  },
+  "IfcTerminatorSymbol": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcAnnotationSymbolOccurrence",
+   "corpusFiles": 0
+  },
+  "IfcTextLiteral": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcTextLiteralWithExtent": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTextLiteral",
+   "corpusFiles": 0
+  },
+  "IfcThirdOrderPolynomialSpiral": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcSpiral",
+   "corpusFiles": 0
+  },
+  "IfcToroidalSurface": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcElementarySurface",
+   "corpusFiles": 0
+  },
+  "IfcTrapeziumProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcTriangulatedFaceSet": {
+   "schemas": [
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTessellatedFaceSet",
+   "corpusFiles": 13
+  },
+  "IfcTriangulatedIrregularNetwork": {
+   "schemas": [
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTriangulatedFaceSet",
+   "corpusFiles": 9
+  },
+  "IfcTrimmedCurve": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcBoundedCurve",
+   "corpusFiles": 12
+  },
+  "IfcTwoDirectionRepeatFactor": {
+   "schemas": [
+    "IFC2X3"
+   ],
+   "supertype": "IfcOneDirectionRepeatFactor",
+   "corpusFiles": 0
+  },
+  "IfcUShapeProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 0
+  },
+  "IfcVector": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcGeometricRepresentationItem",
+   "corpusFiles": 2
+  },
+  "IfcVertex": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcTopologicalRepresentationItem",
+   "corpusFiles": 0
+  },
+  "IfcVertexLoop": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcLoop",
+   "corpusFiles": 0
+  },
+  "IfcVertexPoint": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcVertex",
+   "corpusFiles": 16
+  },
+  "IfcZShapeProfileDef": {
+   "schemas": [
+    "IFC2X3",
+    "IFC4",
+    "IFC4X3_ADD2"
+   ],
+   "supertype": "IfcParameterizedProfileDef",
+   "corpusFiles": 0
+  }
+ },
+ "referenceView43OutOfScope": [
+  "IfcAdvancedBrep",
+  "IfcAdvancedBrepWithVoids",
+  "IfcAdvancedFace",
+  "IfcArbitraryOpenProfileDef",
+  "IfcAsymmetricIShapeProfileDef",
+  "IfcAxis2PlacementLinear",
+  "IfcBSplineCurveWithKnots",
+  "IfcBSplineSurfaceWithKnots",
+  "IfcBlock",
+  "IfcBooleanClippingResult",
+  "IfcBooleanResult",
+  "IfcBoundaryCurve",
+  "IfcBoundedSurface",
+  "IfcBoxedHalfSpace",
+  "IfcCShapeProfileDef",
+  "IfcCenterLineProfileDef",
+  "IfcCircle",
+  "IfcCircleHollowProfileDef",
+  "IfcCircleProfileDef",
+  "IfcClothoid",
+  "IfcCompositeCurveOnSurface",
+  "IfcCompositeCurveSegment",
+  "IfcConnectedFaceSet",
+  "IfcCosineSpiral",
+  "IfcCsgSolid",
+  "IfcCurveBoundedPlane",
+  "IfcCurveBoundedSurface",
+  "IfcCurveSegment",
+  "IfcCylindricalSurface",
+  "IfcDerivedProfileDef",
+  "IfcDirectrixDerivedReferenceSweptAreaSolid",
+  "IfcEdge",
+  "IfcEdgeCurve",
+  "IfcEdgeLoop",
+  "IfcEllipse",
+  "IfcEllipseProfileDef",
+  "IfcExtrudedAreaSolid",
+  "IfcExtrudedAreaSolidTapered",
+  "IfcFace",
+  "IfcFaceBasedSurfaceModel",
+  "IfcFaceBound",
+  "IfcFaceOuterBound",
+  "IfcFaceSurface",
+  "IfcFacetedBrepWithVoids",
+  "IfcFillAreaStyleTiles",
+  "IfcFixedReferenceSweptAreaSolid",
+  "IfcHalfSpaceSolid",
+  "IfcIShapeProfileDef",
+  "IfcIntersectionCurve",
+  "IfcLShapeProfileDef",
+  "IfcLightSourceAmbient",
+  "IfcLightSourceDirectional",
+  "IfcLightSourceGoniometric",
+  "IfcLightSourcePositional",
+  "IfcLightSourceSpot",
+  "IfcLine",
+  "IfcLoop",
+  "IfcMirroredProfileDef",
+  "IfcOffsetCurve2D",
+  "IfcOffsetCurve3D",
+  "IfcOffsetCurveByDistances",
+  "IfcOpenCrossProfileDef",
+  "IfcOpenShell",
+  "IfcOrientedEdge",
+  "IfcOuterBoundaryCurve",
+  "IfcPath",
+  "IfcPcurve",
+  "IfcPlanarBox",
+  "IfcPlanarExtent",
+  "IfcPlane",
+  "IfcPointByDistanceExpression",
+  "IfcPointOnCurve",
+  "IfcPointOnSurface",
+  "IfcPolyLoop",
+  "IfcPolygonalBoundedHalfSpace",
+  "IfcPolynomialCurve",
+  "IfcRationalBSplineCurveWithKnots",
+  "IfcRationalBSplineSurfaceWithKnots",
+  "IfcRectangleHollowProfileDef",
+  "IfcRectangleProfileDef",
+  "IfcRectangularPyramid",
+  "IfcRectangularTrimmedSurface",
+  "IfcReparametrisedCompositeCurveSegment",
+  "IfcRevolvedAreaSolid",
+  "IfcRevolvedAreaSolidTapered",
+  "IfcRightCircularCone",
+  "IfcRightCircularCylinder",
+  "IfcRoundedRectangleProfileDef",
+  "IfcSeamCurve",
+  "IfcSecondOrderPolynomialSpiral",
+  "IfcSectionedSolidHorizontal",
+  "IfcSectionedSpine",
+  "IfcSectionedSurface",
+  "IfcSegmentedReferenceCurve",
+  "IfcSeventhOrderPolynomialSpiral",
+  "IfcShellBasedSurfaceModel",
+  "IfcSineSpiral",
+  "IfcSphere",
+  "IfcSphericalSurface",
+  "IfcSubedge",
+  "IfcSurfaceCurve",
+  "IfcSurfaceCurveSweptAreaSolid",
+  "IfcSurfaceOfLinearExtrusion",
+  "IfcSurfaceOfRevolution",
+  "IfcSweptDiskSolidPolygonal",
+  "IfcTShapeProfileDef",
+  "IfcTextLiteralWithExtent",
+  "IfcThirdOrderPolynomialSpiral",
+  "IfcToroidalSurface",
+  "IfcTrapeziumProfileDef",
+  "IfcTriangulatedIrregularNetwork",
+  "IfcTrimmedCurve",
+  "IfcUShapeProfileDef",
+  "IfcVertex",
+  "IfcVertexLoop",
+  "IfcVertexPoint",
+  "IfcZShapeProfileDef"
+ ],
+ "corpus": {
+  "files": 103,
+  "schemas": {
+   "IFC4X3_RC1": 12,
+   "IFC4": 69,
+   "IFC4X3_RC2": 8,
+   "IFC2X3": 12,
+   "IFC4X3_ADD2": 1,
+   "IFC4X1": 1
+  },
+  "views": {
+   "": 15,
+   "DesignTransferView": 15,
+   "ReferenceView_V1.2": 13,
+   "Ifc4X3NotAssigned": 5,
+   "CoordinationView": 11,
+   "CoordinationView_V2.0": 2,
+   "ReferenceView": 1,
+   "(none)": 8,
+   "notYetAssigned": 27,
+   "ReferenceView_V1.0": 4,
+   "DesignTransferView_V1.0": 2
+  }
+ }
+}

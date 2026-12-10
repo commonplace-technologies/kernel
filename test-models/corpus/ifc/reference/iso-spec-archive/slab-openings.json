@@ -1,0 +1,13 @@
+{
+ "id": "iso-spec-archive/slab-openings",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.4,
+ "elements": {
+  "1WQ6dDOJ5AMB88HOUHiWD1": {"class": "IfcOpeningStandardCase", "area": 0.078538221, "min": [0.05, 0.25, -0.2], "max": [0.15, 0.35, 0.0], "volume": 0.001570716579},
+  "21hyH1VvT7FO4OaH6TIJak": {"class": "IfcSlabStandardCase", "area": 14.539521514, "min": [-0.399951, 0.0, -0.2], "max": [1.399951, 4.0, 0.0], "volume": 1.203436455276},
+  "29xhFZFR94UAIjYUaRULkc": {"class": "IfcOpeningStandardCase", "area": 1.15, "min": [0.0, 0.75, -0.05], "max": [1.0, 1.25, 0.0], "volume": 0.025}
+ }
+}

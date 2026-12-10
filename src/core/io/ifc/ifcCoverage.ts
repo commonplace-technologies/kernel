@@ -1,0 +1,228 @@
+/**
+ * What the reader does with each IFC geometry entity: every concrete
+ * entity under `IfcRepresentationItem` and `IfcProfileDef` in IFC2X3,
+ * IFC4 and IFC4X3_ADD2 (the list in
+ * `test-models/corpus/ifc/standards/geometry-entities.json`). The table
+ * is checked against that list and against the reader's own code
+ * (`ifcCoverage.test.ts`), and written out as `src/kernel-ifc/COVERAGE.md`.
+ * @internal
+ */
+
+/**
+ * How the reader takes an entity.
+ * @internal
+ */
+export type IfcCoverageStatus =
+    /** A body item read exactly: flat faces flat, arcs as arcs. */
+    | 'exact'
+    /** A body item read as the flat faces the file gives. */
+    | 'faces'
+    /** Read where it appears inside an item the reader reads (a profile's curve, a shell's face, a placement). */
+    | 'within'
+    /** Geometry for a body that is not read yet: refused by name and counted, never approximated. */
+    | 'refused'
+    /** Not geometry for a body: annotation, presentation, a bounding box, alignment curves, or a part of an item that is refused. */
+    | 'other';
+
+/**
+ * One entity: its status, and a note where the status needs one.
+ * @internal
+ */
+export type IfcCoverageEntry = readonly [IfcCoverageStatus, string?];
+
+/**
+ * The table, by entity name.
+ * @internal
+ */
+export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
+    // Solids and other body items.
+    IfcExtrudedAreaSolid: ['exact', 'Any profile below; slanted extrusions too. Arcs under an uneven scale are refused.'],
+    IfcRevolvedAreaSolid: ['exact', 'Profiles of straight pieces clear of the axis; a revolved arc (a torus) is refused.'],
+    IfcBooleanResult: ['exact', 'Difference only; the cut is made by the kernel\'s Boolean after the build.'],
+    IfcBooleanClippingResult: ['exact', 'As IfcBooleanResult.'],
+    IfcHalfSpaceSolid: ['exact', 'As the second operand of a difference.'],
+    IfcPolygonalBoundedHalfSpace: ['exact', 'As the second operand of a difference, bounded by a polyline.'],
+    IfcMappedItem: ['exact', 'Mapped at its transformation, uneven scales included.'],
+    IfcFacetedBrep: ['faces'],
+    IfcFaceBasedSurfaceModel: ['faces'],
+    IfcShellBasedSurfaceModel: ['faces'],
+    IfcTriangulatedFaceSet: ['faces'],
+    IfcTriangulatedIrregularNetwork: ['faces'],
+    IfcPolygonalFaceSet: ['faces'],
+    IfcFacetedBrepWithVoids: ['refused', 'Voids are not carried yet.'],
+    IfcBoxedHalfSpace: ['refused'],
+    IfcExtrudedAreaSolidTapered: ['refused'],
+    IfcRevolvedAreaSolidTapered: ['refused'],
+    IfcSweptDiskSolid: ['refused'],
+    IfcSweptDiskSolidPolygonal: ['refused'],
+    IfcSurfaceCurveSweptAreaSolid: ['refused'],
+    IfcFixedReferenceSweptAreaSolid: ['refused'],
+    IfcDirectrixDerivedReferenceSweptAreaSolid: ['refused'],
+    IfcSectionedSolidHorizontal: ['refused'],
+    IfcSectionedSpine: ['refused'],
+    IfcSectionedSurface: ['refused'],
+    IfcAdvancedBrep: ['refused'],
+    IfcAdvancedBrepWithVoids: ['refused'],
+    IfcCsgSolid: ['refused'],
+    IfcBlock: ['refused'],
+    IfcRectangularPyramid: ['refused'],
+    IfcRightCircularCone: ['refused'],
+    IfcRightCircularCylinder: ['refused'],
+    IfcSphere: ['refused'],
+
+    // Profiles.
+    IfcRectangleProfileDef: ['within'],
+    IfcRoundedRectangleProfileDef: ['within'],
+    IfcRectangleHollowProfileDef: ['within'],
+    IfcCircleProfileDef: ['within'],
+    IfcCircleHollowProfileDef: ['within'],
+    IfcIShapeProfileDef: ['within', 'With its fillets; sloped flanges are refused.'],
+    IfcLShapeProfileDef: ['within', 'With its fillets; a sloped leg is refused.'],
+    IfcTShapeProfileDef: ['within', 'With its fillets; sloped flanges or web are refused.'],
+    IfcUShapeProfileDef: ['within', 'With its fillets; a sloped flange is refused.'],
+    IfcCShapeProfileDef: ['within', 'With its fillets.'],
+    IfcZShapeProfileDef: ['within', 'With its fillets.'],
+    IfcTrapeziumProfileDef: ['within'],
+    IfcArbitraryClosedProfileDef: ['within'],
+    IfcArbitraryProfileDefWithVoids: ['within'],
+    IfcDerivedProfileDef: ['within', 'Moved and turned; a scaled operator is refused.'],
+    IfcMirroredProfileDef: ['within'],
+    IfcAsymmetricIShapeProfileDef: ['refused'],
+    IfcEllipseProfileDef: ['refused'],
+    IfcCompositeProfileDef: ['refused'],
+    IfcCraneRailAShapeProfileDef: ['refused'],
+    IfcCraneRailFShapeProfileDef: ['refused'],
+    IfcArbitraryOpenProfileDef: ['other', 'An open profile bounds no area: it is swept into a surface, not a solid.'],
+    IfcCenterLineProfileDef: ['refused'],
+    IfcOpenCrossProfileDef: ['other', 'An open profile for alignment-based surfaces.'],
+
+    // Curves, points and placements, read inside profiles and placements.
+    IfcPolyline: ['within'],
+    IfcIndexedPolyCurve: ['within', 'Lines and three-point arcs, exactly.'],
+    IfcCompositeCurve: ['within'],
+    Ifc2DCompositeCurve: ['within'],
+    IfcCompositeCurveOnSurface: ['within'],
+    IfcCompositeCurveSegment: ['within'],
+    IfcTrimmedCurve: ['within', 'Of a circle or a line.'],
+    IfcCircle: ['within'],
+    IfcLine: ['within', 'Trimmed by points.'],
+    IfcVector: ['within'],
+    IfcCartesianPoint: ['within'],
+    IfcCartesianPointList2D: ['within'],
+    IfcCartesianPointList3D: ['within'],
+    IfcDirection: ['within'],
+    IfcAxis1Placement: ['within'],
+    IfcAxis2Placement2D: ['within'],
+    IfcAxis2Placement3D: ['within'],
+    IfcCartesianTransformationOperator2D: ['within', 'Without a scale.'],
+    IfcCartesianTransformationOperator3D: ['within'],
+    IfcCartesianTransformationOperator3DnonUniform: ['within'],
+    IfcCartesianTransformationOperator2DnonUniform: ['refused'],
+    IfcEllipse: ['refused'],
+    IfcBSplineCurveWithKnots: ['refused'],
+    IfcRationalBSplineCurveWithKnots: ['refused'],
+    IfcBezierCurve: ['refused'],
+    IfcRationalBezierCurve: ['refused'],
+    IfcOffsetCurve2D: ['refused'],
+    IfcOffsetCurve3D: ['refused'],
+    IfcReparametrisedCompositeCurveSegment: ['refused'],
+
+    // Topology of faceted solids and surface models.
+    IfcClosedShell: ['within'],
+    IfcOpenShell: ['within'],
+    IfcConnectedFaceSet: ['within'],
+    IfcFace: ['within'],
+    IfcFaceBound: ['within'],
+    IfcFaceOuterBound: ['within'],
+    IfcPolyLoop: ['within'],
+    IfcIndexedPolygonalFace: ['within'],
+    IfcIndexedPolygonalFaceWithVoids: ['within'],
+
+    // Parts of advanced B-reps and surfaces, refused with them.
+    IfcAdvancedFace: ['refused'],
+    IfcFaceSurface: ['refused'],
+    IfcEdgeLoop: ['refused'],
+    IfcOrientedEdge: ['refused'],
+    IfcEdgeCurve: ['refused'],
+    IfcEdge: ['refused'],
+    IfcSubedge: ['refused'],
+    IfcVertexPoint: ['refused'],
+    IfcVertex: ['refused'],
+    IfcVertexLoop: ['refused'],
+    IfcLoop: ['refused'],
+    IfcPath: ['refused'],
+    IfcPlane: ['within', 'Bounding a half-space; as a face surface it is refused with its B-rep.'],
+    IfcCylindricalSurface: ['refused'],
+    IfcSphericalSurface: ['refused'],
+    IfcToroidalSurface: ['refused'],
+    IfcBSplineSurfaceWithKnots: ['refused'],
+    IfcRationalBSplineSurfaceWithKnots: ['refused'],
+    IfcSurfaceOfLinearExtrusion: ['refused'],
+    IfcSurfaceOfRevolution: ['refused'],
+    IfcCurveBoundedPlane: ['refused'],
+    IfcCurveBoundedSurface: ['refused'],
+    IfcRectangularTrimmedSurface: ['refused'],
+    IfcBoundedSurface: ['refused'],
+    IfcSurfaceCurve: ['refused'],
+    IfcIntersectionCurve: ['refused'],
+    IfcSeamCurve: ['refused'],
+    IfcPcurve: ['refused'],
+    IfcBoundaryCurve: ['refused'],
+    IfcOuterBoundaryCurve: ['refused'],
+    IfcPointOnCurve: ['refused'],
+    IfcPointOnSurface: ['refused'],
+
+    // Alignment geometry (IFC 4.3): curves and placements along a road or rail, not bodies.
+    IfcGradientCurve: ['other'],
+    IfcSegmentedReferenceCurve: ['other'],
+    IfcCurveSegment: ['other'],
+    IfcClothoid: ['other'],
+    IfcCosineSpiral: ['other'],
+    IfcSineSpiral: ['other'],
+    IfcSecondOrderPolynomialSpiral: ['other'],
+    IfcThirdOrderPolynomialSpiral: ['other'],
+    IfcSeventhOrderPolynomialSpiral: ['other'],
+    IfcPolynomialCurve: ['other'],
+    IfcOffsetCurveByDistances: ['other'],
+    IfcPointByDistanceExpression: ['other'],
+    IfcAxis2PlacementLinear: ['refused', 'An element placed along an alignment is refused with its placement.'],
+
+    // Not bodies: other representations, presentation and annotation.
+    IfcBoundingBox: ['other', 'A Box representation, not a body.'],
+    IfcGeometricSet: ['other', 'Points, curves and surfaces for drawings and axes.'],
+    IfcGeometricCurveSet: ['other', 'Curves for drawings and axes.'],
+    IfcStyledItem: ['other', 'Colors and styles: for the application, from the source document.'],
+    IfcTextLiteral: ['other'],
+    IfcTextLiteralWithExtent: ['other'],
+    IfcAnnotationFillArea: ['other'],
+    IfcAnnotationSurface: ['other'],
+    IfcFillAreaStyleHatching: ['other'],
+    IfcFillAreaStyleTiles: ['other'],
+    IfcFillAreaStyleTileSymbolWithStyle: ['other'],
+    IfcOneDirectionRepeatFactor: ['other'],
+    IfcTwoDirectionRepeatFactor: ['other'],
+    IfcPlanarExtent: ['other'],
+    IfcPlanarBox: ['other'],
+    IfcDefinedSymbol: ['other'],
+    IfcLightSourceAmbient: ['other'],
+    IfcLightSourceDirectional: ['other'],
+    IfcLightSourceGoniometric: ['other'],
+    IfcLightSourcePositional: ['other'],
+    IfcLightSourceSpot: ['other'],
+    IfcAnnotationCurveOccurrence: ['other'],
+    IfcAnnotationFillAreaOccurrence: ['other'],
+    IfcAnnotationSurfaceOccurrence: ['other'],
+    IfcAnnotationSymbolOccurrence: ['other'],
+    IfcAnnotationTextOccurrence: ['other'],
+    IfcDimensionCurve: ['other'],
+    IfcProjectionCurve: ['other'],
+    IfcTerminatorSymbol: ['other'],
+    IfcDimensionCurveTerminator: ['other'],
+    IfcDraughtingCallout: ['other'],
+    IfcDimensionCurveDirectedCallout: ['other'],
+    IfcStructuredDimensionCallout: ['other'],
+    IfcAngularDimension: ['other'],
+    IfcDiameterDimension: ['other'],
+    IfcLinearDimension: ['other'],
+    IfcRadiusDimension: ['other'],
+};

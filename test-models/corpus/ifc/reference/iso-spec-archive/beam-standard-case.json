@@ -1,0 +1,28 @@
+{
+ "id": "iso-spec-archive/beam-standard-case",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.4,
+ "elements": {
+  "0juf4qyggSI8rxA20Qwn3s": {"class": "IfcBeamStandardCase", "area": 1.701868681, "min": [0.0, 8.89, -0.22], "max": [2.0, 9.0, 0.0], "volume": 0.00667414725},
+  "0juf4qyggSI8rxA20Qwnab": {"class": "IfcBeamStandardCase", "area": 1.701868681, "min": [0.0, 5.945, -0.11], "max": [2.0, 6.055, 0.11], "volume": 0.00667414725},
+  "0juf4qyggSI8rxA20Qwng1": {"class": "IfcBeamStandardCase", "area": 1.701868681, "min": [0.0, 7.5, -0.11], "max": [2.0, 7.61, 0.11], "volume": 0.00667414725},
+  "0juf4qyggSI8rxA20Qwnlq": {"class": "IfcBeamStandardCase", "area": 1.701868681, "min": [0.0, 10.445, -0.22], "max": [2.0, 10.555, 0.0], "volume": 0.00667414725},
+  "0juf4qyggSI8rxA20Qwnsj": {"class": "IfcBeamStandardCase", "area": 1.701868681, "min": [0.0, -0.11, 0.0], "max": [2.0, 0.0, 0.22], "volume": 0.00667414725},
+  "0juf4qyggSI8rxA20sznsj": {"class": "IfcBeamStandardCase", "area": 1.701868681, "min": [0.0, 1.445, 0.0], "max": [2.0, 1.555, 0.22], "volume": 0.00667414725},
+  "0juf4qyggSI8s4A20sznrt": {"class": "IfcBeamStandardCase", "area": 1.701868681, "min": [0.0, 12.0, -0.22], "max": [2.0, 12.11, 0.0], "volume": 0.00667414725},
+  "0juf4qyggSI8s4A20sznsj": {"class": "IfcBeamStandardCase", "area": 1.701868681, "min": [0.0, 3.0, 0.0], "max": [2.0, 3.11, 0.22], "volume": 0.00667414725},
+  "0juf4qyggSI8s4A20sznw6": {"class": "IfcBeamStandardCase", "area": 1.701868681, "min": [0.0, 4.39, -0.11], "max": [2.0, 4.5, 0.11], "volume": 0.00667414725},
+  "3Qb5gsYoB7Hvx$4VHzijYi": {"class": "IfcBeamStandardCase", "area": 1.766751113, "min": [-0.029888, 1.486907, 1.498558], "max": [2.939875, 1.871225, 2.210763], "volume": 0.008071856309},
+  "3QbcAsYoB7Hvx$4VHzijYi": {"class": "IfcBeamStandardCase", "area": 1.766751113, "min": [-0.02988, -0.081629, 1.52902], "max": [2.939883, 0.30269, 2.241225], "volume": 0.008071856309},
+  "3QbcAsYsg7Hvx$4VHzij3V": {"class": "IfcBeamStandardCase", "area": 1.766751113, "min": [-0.014955, 7.525592, 1.400934], "max": [2.954808, 7.90991, 2.113139], "volume": 0.008071856309},
+  "3QbcAsYsg7Hvx$4VHzij71": {"class": "IfcBeamStandardCase", "area": 1.766751113, "min": [0.0, 8.858671, 1.394696], "max": [2.969763, 9.24299, 2.106901], "volume": 0.008071856309},
+  "3QbcAsYsg7Hvx$4VHzijGT": {"class": "IfcBeamStandardCase", "area": 1.766751113, "min": [-0.01494, 4.388521, 1.461858], "max": [2.954823, 4.77284, 2.174063], "volume": 0.008071856309},
+  "3QbcAsYsg7Hvx$4VHzijYi": {"class": "IfcBeamStandardCase", "area": 1.766751113, "min": [-0.029895, 3.055442, 1.468096], "max": [2.939868, 3.43976, 2.180301], "volume": 0.008071856309},
+  "3QbcAsYsg7Hvx$4VHzijdF": {"class": "IfcBeamStandardCase", "area": 1.766751113, "min": [-0.014948, 5.957056, 1.431396], "max": [2.954816, 6.341375, 2.143601], "volume": 0.008071856309},
+  "3QbcAsYsg7Hvx$4VHzijp1": {"class": "IfcBeamStandardCase", "area": 1.766751113, "min": [-1.5e-05, 11.995741, 1.333772], "max": [2.969748, 12.38006, 2.045977], "volume": 0.008071856309},
+  "3QbcAsYsg7Hvx$4VHzijvb": {"class": "IfcBeamStandardCase", "area": 1.766751113, "min": [-7e-06, 10.427206, 1.364234], "max": [2.969756, 10.811525, 2.076439], "volume": 0.008071856309}
+ }
+}

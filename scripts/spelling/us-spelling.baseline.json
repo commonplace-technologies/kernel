@@ -6,6 +6,7 @@
     "FILL_AREA_STYLE_COLOUR": "A STEP (ISO 10303) entity name, spelled as the standard spells it.",
     "IfcBuildingStorey": "An IFC (ISO 16739) entity name, spelled as the standard spells it.",
     "IfcKerb": "An IFC 4.3 (ISO 16739) entity name, spelled as the standard spells it.",
+    "IfcReparametrisedCompositeCurveSegment": "An IFC (ISO 16739) entity name, spelled as the standard spells it.",
     "METRE": "The STEP (ISO 10303) SI unit enumeration value, '.METRE.'.",
     "cancelled": "The Model Context Protocol's 'notifications/cancelled' method name.",
     "colouredBodies": "Deprecated alias of StepStats.coloredBodies, published in 0.1; remove in 0.2.",

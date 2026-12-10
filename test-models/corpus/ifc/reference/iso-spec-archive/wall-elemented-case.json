@@ -1,0 +1,16 @@
+{
+ "id": "iso-spec-archive/wall-elemented-case",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.4,
+ "elements": {
+  "01DJiSemH67OQX$HRpbAps": {"class": "IfcOpeningElement", "area": 2.39225328, "min": [3.3528, 1.2192, 0.8128], "max": [4.2672, 1.2573, 2.032], "volume": 0.042475269888},
+  "04TbpZcR19gve3AHcfQNmN": {"class": "IfcOpeningElement", "area": 3.51999296, "min": [1.8288, 1.16205, 0.0], "max": [2.6416, 1.20015, 2.032], "volume": 0.06292632576},
+  "0y81T5OQ921PKefugNkz2z": {"class": "IfcMember", "area": 9.687733268, "min": [1.217648, 1.228279, 0.0381], "max": [4.878352, 1.324421, 3.801226]},
+  "1dhqqYR5v9EPzs7Ts1dOEX": {"class": "IfcBuildingElementPart", "area": 18.382966339, "min": [0.481599, 1.220469, 0.022376], "max": [5.614401, 1.2319, 2.953677], "volume": 0.089247754821},
+  "3E4igxyD1F5w4vj3LTAREz": {"class": "IfcMember", "area": 3.449081188, "min": [1.2192, 1.244296, 0.005313], "max": [5.803296, 1.308404, 3.042687]},
+  "3dca$PAJT1XA6b06dQW26g": {"class": "IfcBuildingElementPart", "area": 21.468862152, "min": [0.481599, 1.322069, 0.022376], "max": [5.614401, 1.3335, 2.953677], "volume": 0.106450367744}
+ }
+}

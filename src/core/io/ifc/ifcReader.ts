@@ -18,7 +18,8 @@ import { readStepFile, type StepEntity, type StepFile } from '../StepFile';
 import { ifcClassName } from './ifcClasses';
 import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFalse, listOf, mul, num, refId, str, unit, type Mat4, type V3 } from './ifcModel';
 import { IfcProfiles } from './ifcProfile';
-import { boxFaces, extrusionShell, IfcFacets, outward } from './ifcSolids';
+import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
+import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
 import { hypot2, hypot3 } from '../../math/hypot';
@@ -34,6 +35,7 @@ export interface IfcStats {
     /** Body items read, by how. */
     extrusions: number;
     extrusionArcs: number;
+    revolutions: number;
     facetedBreps: number;
     surfaceModels: number;
     faceSets: number;
@@ -45,6 +47,11 @@ export interface IfcStats {
     clippings: number;
     /** Elements left out by class (spaces, openings themselves, annotations…). */
     skipped: Record<string, number>;
+    /**
+     * Breaks of buildingSMART's normative rules met while reading, by rule
+     * code (`GEM111`…), each read as `IFC_RULES[code].taken` says.
+     */
+    rules: Partial<Record<IfcRuleCode, number>>;
 }
 
 /**
@@ -92,6 +99,9 @@ const SKIPPED = new Set([
     'IFCALIGNMENT', 'IFCSPATIALZONE', 'IFCEXTERNALSPATIALELEMENT',
 ]);
 
+/** Spatial structure and context classes: what an element is in, not an element. */
+const SPATIAL = /^IFC(PROJECT|PROJECTLIBRARY|SITE|BUILDING|BUILDINGSTOREY|SPACE|FACILITY\w*|BRIDGE\w*|ROAD\w*|RAILWAY\w*|MARINEFACILITY|TUNNEL\w*|SPATIALZONE|EXTERNALSPATIALELEMENT|ZONE)$/;
+
 /** Representation types the reader looks in for a body. */
 const BODY_IDS = new Set(['BODY', 'FACETATION']);
 
@@ -120,18 +130,21 @@ export function readIfc(bytes: Uint8Array): IfcRead {
  */
 export function readIfcFile(file: StepFile): IfcRead {
     const schema = file.schemas.find((s) => s.startsWith('IFC')) ?? '';
-    const { meters, radians, precision, basis } = ifcUnits(file);
+    const rules = new IfcRuleLog();
+    if (!OFFICIAL_SCHEMAS.has(schema.toUpperCase())) rules.note('IFC101');
+    if (!file.ofType('IFCGEOMETRICREPRESENTATIONCONTEXT').length) rules.note('GEM051');
+    const { meters, radians, precision, basis } = ifcUnits(file, rules);
     const named = UNIT_METERS.find(([, m]) => Math.abs(m - meters) <= UNIT_ZERO * m);
     const unitName: ImportLengthUnit = named ? named[0] : 'm';
     const scale = named ? 1 : meters;
-    const g = new IfcModel(file, scale, radians);
     const tol = precision * scale;
-    // Pieces shorter than this in a profile are dropped: the file's own precision, or a micron.
+    // Points closer than this are one point, and shorter pieces are dropped: the file's own precision, or a micron.
     const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? named[1] : 1));
+    const g = new IfcModel(file, scale, radians, eps, rules);
     const profiles = new IfcProfiles(g, eps);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
-        refused: {}, openings: 0, clippings: 0, skipped: {},
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
+        refused: {}, openings: 0, clippings: 0, skipped: {}, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string) => {
         const why = e instanceof IfcUnsupported ? `${ifcClassName(e.entity)}: ${e.why}` : `${fallback}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`;
@@ -155,12 +168,28 @@ export function readIfcFile(file: StepFile): IfcRead {
                 if ([profile.outer, ...profile.holes].some((l) => l.some((s) => s.arc))) stats.extrusionArcs++;
                 return;
             }
+            case 'IFCREVOLVEDAREASOLID': {
+                // (SweptArea, Position, Axis: IfcAxis1Placement(Location, Axis), Angle)
+                const profile = profiles.profile(g.entity(a[0], item.type));
+                const at = mul(m, g.axis2(a[1]));
+                const ax = g.entity(a[2], item.type);
+                const origin = g.point(ax.args[0]);
+                const dir = g.maybe(ax.args[1]) ? g.direction(ax.args[1]) : [0, 0, 1] as V3;
+                const angle = (num(a[3]) ?? NaN) * g.radians;
+                part.shells.push(revolutionShell(profile, origin, dir, angle, at));
+                stats.revolutions++;
+                return;
+            }
             case 'IFCFACETEDBREP':
             case 'IFCFACETEDBREPWITHVOIDS': {
                 // (Outer) / (Outer, Voids)
                 // A void would be read as a solid of its own: refused until voids are carried.
                 if (item.type === 'IFCFACETEDBREPWITHVOIDS' && listOf(a[1]).length) throw new IfcUnsupported(item.type, 'a B-rep with voids is not read yet');
-                part.shells.push(new IfcFacets(g).topoShell(a[0], m));
+                const shell = new IfcFacets(g).topoShell(a[0], m);
+                const use = shellUse(shell);
+                if (!use.twiceEachWay) rules.note('GEM001');
+                if (use.pieces > 1) rules.note('BRP002');
+                part.shells.push(shell);
                 stats.facetedBreps++;
                 return;
             }
@@ -168,7 +197,11 @@ export function readIfcFile(file: StepFile): IfcRead {
             case 'IFCSHELLBASEDSURFACEMODEL': {
                 // (FbsmFaces) / (SbsmBoundary)
                 const facets = new IfcFacets(g);
-                for (const s of listOf(a[0])) part.shells.push(facets.topoShell(s, m));
+                for (const s of listOf(a[0])) {
+                    const shell = facets.topoShell(s, m);
+                    if (shellUse(shell).pieces > 1) rules.note('BRP002');
+                    part.shells.push(shell);
+                }
                 stats.surfaceModels++;
                 return;
             }
@@ -242,7 +275,14 @@ export function readIfcFile(file: StepFile): IfcRead {
         if (whole === null) continue;
         for (const r of listOf(rel.args[5])) {
             const part = refId(r);
-            if (part !== null && !parentOf.has(part)) parentOf.set(part, whole);
+            if (part !== null && !parentOf.has(part)) {
+                parentOf.set(part, whole);
+                // OJP001 (IFC2X3, IFC4): a part of an element is placed relative to the element.
+                const w = file.get(whole), p = file.get(part);
+                const wp = w && g.maybe(w.args[5]), pp = p && g.maybe(p.args[5]);
+                if (!schema.startsWith('IFC4X3') && w && p && !SPATIAL.test(w.type) && !SPATIAL.test(p.type)
+                    && wp?.type === 'IFCLOCALPLACEMENT' && pp?.type === 'IFCLOCALPLACEMENT' && refId(pp.args[0]) !== wp.id) rules.note('OJP001');
+            }
         }
     }
     /** The openings in an element and in every element it is a part of. */
@@ -261,15 +301,33 @@ export function readIfcFile(file: StepFile): IfcRead {
         if (!pds || pds.type !== 'IFCPRODUCTDEFINITIONSHAPE') return [];
         const reps = listOf(pds.args[2]).map((r) => g.maybe(r)).filter((r): r is StepEntity => r?.type === 'IFCSHAPEREPRESENTATION');
         const body = reps.filter((r) => BODY_IDS.has(str(r.args[1]).toUpperCase()));
+        const ids = body.map((r) => str(r.args[1]).toUpperCase());
+        if (new Set(ids).size < ids.length) rules.note('GEM003');
         const chosen = body.length ? [body.find((r) => str(r.args[1]).toUpperCase() === 'BODY') ?? body[0]] : [];
-        return chosen.flatMap((r) => listOf(r.args[3]).map((it) => g.maybe(it)).filter((x): x is StepEntity => !!x));
+        const items = chosen.flatMap((r) => listOf(r.args[3]).map((it) => g.maybe(it)).filter((x): x is StepEntity => !!x));
+        // MPD001: what a mapped item maps has the identifier of the representation that holds it, and one type for all.
+        for (const r of chosen) {
+            const types = new Set<string>();
+            for (const it of items) {
+                if (it.type !== 'IFCMAPPEDITEM') continue;
+                const mapped = g.maybe(g.maybe(it.args[0])?.args[1]);
+                if (!mapped) continue;
+                if (str(mapped.args[1]).toUpperCase() !== str(r.args[1]).toUpperCase()) rules.note('MPD001');
+                types.add(str(mapped.args[2]));
+            }
+            if (types.size > 1) rules.note('MPD001');
+        }
+        return items;
     };
 
     const definitions: ImportDefinition[] = [];
     const instances: ImportInstance[] = [];
     const elements: IfcElementInfo[] = [];
     const cuts: IfcCut[] = [];
-    const isProduct = (e: StepEntity) => e.args.length >= 7 && g.maybe(e.args[5])?.type === 'IFCLOCALPLACEMENT' && g.maybe(e.args[6])?.type === 'IFCPRODUCTDEFINITIONSHAPE';
+    // A product with a shape; its placement is read below (none is the project origin, LOP000).
+    const isProduct = (e: StepEntity) => e.args.length >= 7 && (e.args[5]?.k === 'null' || g.maybe(e.args[5])?.type.endsWith('PLACEMENT') === true)
+        && g.maybe(e.args[6])?.type === 'IFCPRODUCTDEFINITIONSHAPE';
+    const guids = new Set<string>();
     const candidates = file.types().filter((t) => t.startsWith('IFC') && !t.startsWith('IFCREL'));
     for (const type of candidates) {
         const all = file.ofType(type);
@@ -282,7 +340,11 @@ export function readIfcFile(file: StepFile): IfcRead {
             const items = bodyItems(el);
             if (!items.length) { stats.elementsWithoutBody++; continue; }
             let world: Mat4;
+            if (!g.maybe(el.args[5])) rules.note('LOP000');
             try { world = g.placement(el.args[5]); } catch (e) { refuse(e, 'IfcLocalPlacement'); continue; }
+            const guid = str(el.args[0]);
+            if (!isGlobalId(guid) || guids.has(guid)) rules.note('PJS003');
+            guids.add(guid);
             const plain: Part = { shells: [], faces: [] };
             const clipped: { part: Part; cutters: Part[] }[] = [];
             for (const it of items) {

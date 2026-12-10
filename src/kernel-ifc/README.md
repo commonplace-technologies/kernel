@@ -34,15 +34,23 @@ for (const element of read.elements) {
 ```
 
 - `readIfc` reads IFC2X3, IFC4 and IFC4X3 files in the ISO 10303-21
-  encoding. It reads extrusions of rectangle, circle, polyline, arc and
-  composite profiles (with voids), faceted B-reps, surface models,
-  triangulated and polygonal face sets, mapped items, openings
-  (`IfcRelVoidsElement`) and half-space clippings.
+  encoding. It reads extrusions and revolutions of rectangle, circle,
+  steel section (I, L, T, U, C, Z, with their fillets), trapezium,
+  polyline, arc and composite profiles (with voids), faceted B-reps,
+  surface models, triangulated and polygonal face sets, mapped items,
+  openings (`IfcRelVoidsElement`) and half-space clippings.
+  [COVERAGE.md](COVERAGE.md) lists every IFC geometry entity and what the
+  reader does with it.
 - `stats` counts what was read by kind, and `stats.refused` the body items
   that were not, by entity and reason. `cuts` counts the openings and
   clippings cut and those the Boolean refused; an element whose opening is
   refused is kept whole there, and said so in `ledger`.
 - Spaces, opening elements themselves and annotations are not building
   elements and are left out (counted in `stats.skipped`).
+- The reader follows buildingSMART's normative rules for geometry, the
+  implementer agreements and propositions its Validation Service checks.
+  A file that breaks one is still read, in a stated way (a repeated point
+  dropped, a bent face read as triangles), and `stats.rules` counts each
+  break by the rule's code (`GEM111`, `BRP003`, …).
 
 `@commonplace-technologies/kernel` is a peer dependency.

@@ -30,6 +30,12 @@ import { RENDER_DEVIATION_REL } from './halfEdge';
 export const IFC_LENGTH_FLOOR = APPROXIMATION_REL;
 
 /**
+ * How far a conversion unit's factor may stand from buildingSMART's table before the file counts as breaking rule PJS001 (`ifcRules`), as a share of the factor: one part per million, as the rule's own check takes it. Format precision.
+ * @internal
+ */
+export const IFC_UNIT_FACTOR_REL = APPROXIMATION_REL;
+
+/**
  * The least distance a STEP vertex may lie off its edge's curve and still be read as its end, in the IR's length unit (`stepReader`), when the file's own uncertainty is smaller. Format precision: STEP writers state their uncertainty; this floor covers a file that states none.
  * @internal
  */

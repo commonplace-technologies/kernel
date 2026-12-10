@@ -1,0 +1,11 @@
+{
+ "id": "solidsandsheets/withplanesurface-facet",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "0jN7$mxA0Mb1eStqg04F5j": {"class": "IfcBuildingElementProxy", "area": 324.284667309, "min": [114.142136, -89.607864, 50.0], "max": [129.142136, -82.107864, 57.5]}
+ }
+}

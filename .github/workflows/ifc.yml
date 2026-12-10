@@ -1,0 +1,50 @@
+# The IFC sample files up to 3 MB, on every pull request
+# (test-models/corpus/README.md, suite `ifc`): each file read with
+# kernel-ifc, each element's volume held to IfcOpenShell's measure of the
+# same element, and every step held to the suite's record. The nightly
+# corpus run (corpus.yml) takes every file.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: IFC check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ifc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ifc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Restore the models
+        id: models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/kernel-corpus/ifc
+          key: corpus-models-ifc-${{ hashFiles('test-models/corpus/ifc/manifest.json') }}
+
+      - name: Fetch the models
+        if: steps.models.outputs.cache-hit != 'true'
+        run: node scripts/corpus/fetch.mjs ifc
+
+      - name: Run the files up to 3 MB
+        env:
+          CORPUS_MAX_BYTES: '3000000'
+          CORPUS_SUMMARY: ifc-summary.json
+        run: node scripts/corpus/run.mjs ifc

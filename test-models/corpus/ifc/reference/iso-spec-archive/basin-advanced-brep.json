@@ -1,0 +1,11 @@
+{
+ "id": "iso-spec-archive/basin-advanced-brep",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.8,
+ "elements": {
+  "1li7KIQzH9cPSAQD2J80Oc": {"class": "IfcSanitaryTerminal", "area": 0.493305052, "min": [-0.305123, -0.153499, -0.094], "max": [0.305123, 0.268843, 0.0]}
+ }
+}

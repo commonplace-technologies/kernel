@@ -1,0 +1,13 @@
+{
+ "id": "iso-spec-archive/wall-with-opening-and-window",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "0tA4DSHd50le6Ov9Yu0I9X": {"class": "IfcWindow", "area": 2.8, "min": [1.0, 0.05, 0.5], "max": [2.0, 0.25, 1.5], "volume": 0.2},
+  "2bJiss68D6hvLKV8O1xmqJ": {"class": "IfcOpeningElement", "area": 3.2, "min": [1.0, 0.0, 0.5], "max": [2.0, 0.3, 1.5], "volume": 0.3},
+  "3ZYW59sxj8lei475l7EhLU": {"class": "IfcWallStandardCase", "area": 14.2, "min": [0.0, 0.0, 0.0], "max": [3.0, 0.3, 2.0], "volume": 1.5}
+ }
+}

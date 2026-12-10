@@ -1,0 +1,11 @@
+{
+ "id": "iso-spec-archive/beam-revolved-solid",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 15.9,
+ "elements": {
+  "3v1174zor6w9secwnbuYk1": {"class": "IfcBeamStandardCase", "area": 22.262318322, "min": [-0.079655, -0.075862, -0.3], "max": [2.10995, 10.075862, 0.3], "volume": 0.172276265235}
+ }
+}

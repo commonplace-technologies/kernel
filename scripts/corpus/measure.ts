@@ -19,6 +19,9 @@ export interface Reference {
 /** A step a suite runs on each model. */
 export type Step =
     | { op: 'import' }
+    | { op: 'reference' }
+    | { op: 'quantities' }
+    | { op: 'placement' }
     | { op: 'subtract-box'; size?: number }
     | { op: 'push-faces'; faces?: number; distance?: number }
     | { op: 'boolean'; kind: 'fuse' | 'cut' | 'tuc' | 'common'; reference?: Reference; expectEmpty?: boolean };
@@ -34,7 +37,7 @@ export interface Entry {
     id: string;
     file: string;
     sha256: string;
-    kind?: 'step' | 'deepcad';
+    kind?: 'step' | 'deepcad' | 'ifc';
     /** A DeepCAD sequence's scale. */
     scale?: number;
     /** OpenCASCADE's measures of the model as read or built. */
@@ -65,8 +68,10 @@ export interface StepOutcome {
     engine?: 'exact' | 'bsp';
     /** Curved faces a Boolean left as flat facets. */
     faceted?: number;
-    /** Faces the reader left out. */
+    /** Faces the reader left out (for an IFC model, body items it does not read). */
     lost?: number;
+    /** IFC elements whose volume agrees with the reference: fewer than recorded is a regression. */
+    agree?: number;
 }
 
 /** A case's steps, by key (`import`, `subtract-box#0`, `push#0.1+`, `boolean`, …). */
