@@ -233,7 +233,7 @@ export function readIfcFile(file: StepFile): IfcRead {
                 for (const profile of pieces) {
                     // A profile with an arc (a torus), or one reaching its axis, is turned by the kernel's revolve after the build.
                     const loops = [profile.outer, ...profile.holes];
-                    if (loops.some((l) => l.some((seg) => seg.arc)) || reachesAxis(loops, origin, dir)) part.sweeps.push(revolvedTurn(profile, origin, dir, angle, at));
+                    if (loops.some((l) => l.some((seg) => seg.arc || seg.bez)) || reachesAxis(loops, origin, dir)) part.sweeps.push(revolvedTurn(profile, origin, dir, angle, at));
                     else part.shells.push(revolutionShell(profile, origin, dir, angle, at));
                 }
                 stats.revolutions++;

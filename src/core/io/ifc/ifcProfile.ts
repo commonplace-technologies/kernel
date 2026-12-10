@@ -9,8 +9,9 @@
  */
 import type { StepEntity, StepValue } from '../StepFile';
 import { IfcModel, IfcUnsupported, isFalse, listOf, num, refId, type Mat4 } from './ifcModel';
-import { UNIT_ZERO } from '../../math/tolerances/basis';
+import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { hypot2 } from '../../math/hypot';
+import { bezMapped, bezReversed, bezSamples, bezSweptArea, bsplineNearest, bsplineSpans, conicSpans, type Bez2 } from './ifcSpline';
 
 /** @internal */
 export type P2 = [number, number];
@@ -18,12 +19,43 @@ export type P2 = [number, number];
 /**
  * One piece of a loop, from `p` to the next piece's `p`: straight, or
  * along a circle of center `c` and radius `r`, starting at angle `a0`
- * and turning by `sweep` (signed: positive counter-clockwise).
+ * and turning by `sweep` (signed: positive counter-clockwise), or along
+ * a rational Bézier span `bez` (an ellipse's arc, a B-spline's span;
+ * its first control is `p` and its last the next piece's `p`).
  * @internal
  */
 export interface Seg2 {
     p: P2;
     arc?: { c: P2; r: number; a0: number; sweep: number };
+    bez?: Bez2;
+}
+
+/**
+ * Whether any piece of `loops` is a rational Bézier span (not a line or a circle's arc).
+ * @internal
+ */
+export function hasBez(loops: readonly Loop2[]): boolean {
+    return loops.some((l) => l.some((s) => s.bez));
+}
+
+/** The pieces of one rational Bézier span list, each starting at its first control. */
+function bezPieces(spans: Bez2[]): Loop2 {
+    // A span of degree 1 is straight.
+    return spans.map((b) => (b.controls.length > 2 ? { p: b.controls[0], bez: b } : { p: b.controls[0] }));
+}
+
+/**
+ * `loop` with each circle's arc as rational quadratic spans: for a map that scales unevenly, under which an arc is an ellipse's.
+ * @internal
+ */
+export function arcsAsSpans(loop: Loop2): Loop2 {
+    return loop.flatMap((s) => (s.arc ? bezPieces(conicSpans(s.arc.c, s.arc.r, s.arc.r, 0, s.arc.a0, s.arc.sweep)) : [s]));
+}
+
+/** A run of pieces with its end point as a last element alone. */
+function withEnd(spans: Bez2[]): Loop2 {
+    const last = spans[spans.length - 1];
+    return [...bezPieces(spans), { p: last.controls[last.controls.length - 1] }];
 }
 
 /**
@@ -60,8 +92,10 @@ export function loopArea(loop: Loop2): number {
     for (let i = 0; i < loop.length; i++) {
         const p = loop[i].p, q = segEnd(loop, i);
         a += (p[0] * q[1] - q[0] * p[1]) / 2;
-        const arc = loop[i].arc;
+        const arc = loop[i].arc, bez = loop[i].bez;
         if (arc) a += (arc.r * arc.r / 2) * (arc.sweep - Math.sin(arc.sweep));
+        // A span's area from the origin, less its chord's (counted above).
+        if (bez) a += bezSweptArea(bez) - (p[0] * q[1] - q[0] * p[1]) / 2;
     }
     return a;
 }
@@ -76,7 +110,7 @@ export function reverseLoop(loop: Loop2): Loop2 {
     for (let k = n - 1; k >= 0; k--) {
         const s = loop[k];
         const p = segEnd(loop, k);
-        out.push(s.arc ? { p, arc: { ...s.arc, a0: s.arc.a0 + s.arc.sweep, sweep: -s.arc.sweep } } : { p });
+        out.push(s.arc ? { p, arc: { ...s.arc, a0: s.arc.a0 + s.arc.sweep, sweep: -s.arc.sweep } } : s.bez ? { p, bez: bezReversed(s.bez) } : { p });
     }
     return out;
 }
@@ -86,11 +120,15 @@ function placeLoop(loop: Loop2, m: Mat4): Loop2 {
     const at = (p: P2): P2 => [m[0] * p[0] + m[4] * p[1] + m[12], m[1] * p[0] + m[5] * p[1] + m[13]];
     const turn = Math.atan2(m[1], m[0]);
     const mirrored = m[0] * m[5] - m[4] * m[1] < 0;
-    // A uniform scale (a scaled profile operator) scales the radii too.
+    // A uniform scale (a scaled profile operator) scales the radii too; an uneven one makes each arc an ellipse's.
     const k = hypot2(m[0], m[1]);
-    return loop.map((s) => s.arc
-        ? { p: at(s.p), arc: { c: at(s.arc.c), r: s.arc.r * k, a0: mirrored ? turn - s.arc.a0 : s.arc.a0 + turn, sweep: mirrored ? -s.arc.sweep : s.arc.sweep } }
-        : { p: at(s.p) });
+    const even = Math.abs(hypot2(m[4], m[5]) - k) <= RESOLUTION_REL * k && Math.abs(m[0] * m[4] + m[1] * m[5]) <= RESOLUTION_REL * k * k;
+    return loop.flatMap((s): Loop2 => {
+        if (s.bez) return [{ p: at(s.p), bez: bezMapped(s.bez, at) }];
+        if (!s.arc) return [{ p: at(s.p) }];
+        if (!even) return bezPieces(conicSpans(s.arc.c, s.arc.r, s.arc.r, 0, s.arc.a0, s.arc.sweep).map((b) => bezMapped(b, at)));
+        return [{ p: at(s.p), arc: { c: at(s.arc.c), r: s.arc.r * k, a0: mirrored ? turn - s.arc.a0 : s.arc.a0 + turn, sweep: mirrored ? -s.arc.sweep : s.arc.sweep } }];
+    });
 }
 
 /** Pieces shorter than `eps` dropped, and a last point repeating the first. */
@@ -163,6 +201,7 @@ function chordPoints(loop: Loop2, eps: number): P2[] {
     for (let i = 0; i < loop.length; i++) {
         const s = loop[i];
         pts.push(s.p);
+        if (s.bez) { pts.push(...bezSamples(s.bez, 32).slice(1)); continue; }
         if (!s.arc) continue;
         const { c, r, a0, sweep } = s.arc;
         const step = r > eps ? 2 * Math.acos(1 - eps / r) : Math.PI / 2;
@@ -328,6 +367,12 @@ export class IfcProfiles {
                 const r = this.length(a[3], e.type);
                 return { outer: placeLoop(circle([0, 0], r), this.g.axis2(a[2])), holes: [] };
             }
+            case 'IFCELLIPSEPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, SemiAxis1, SemiAxis2)
+                const ea = this.length(a[3], e.type), eb = this.length(a[4], e.type);
+                if (!(ea > 0 && eb > 0)) throw new IfcUnsupported(e.type, 'a semi-axis of no length');
+                return { outer: placeLoop(bezPieces(conicSpans([0, 0], ea, eb, 0, 0, TWO_PI)), this.g.axis2(a[2])), holes: [] };
+            }
             case 'IFCCIRCLEHOLLOWPROFILEDEF': {
                 // (ProfileType, ProfileName, Position, Radius, WallThickness)
                 const r = this.length(a[3], e.type), t = this.length(a[4], e.type);
@@ -442,13 +487,20 @@ export class IfcProfiles {
         }
     }
 
-    /** An `IfcCartesianTransformationOperator2D` with no scale, as a 2D rigid placement. */
+    /**
+     * An `IfcCartesianTransformationOperator2D` as a 2D placement scaled
+     * by `Scale` (a tapered extrusion's end profile is), or a
+     * `…2DnonUniform` scaled by `Scale` along its x and `Scale2` along its
+     * y (its arcs then read as ellipses' arcs, exactly).
+     */
     private operator2d(v: StepValue | undefined): Mat4 {
         const e = this.g.entity(v, 'IFCCARTESIANTRANSFORMATIONOPERATOR2D');
-        if (e.type !== 'IFCCARTESIANTRANSFORMATIONOPERATOR2D') throw new IfcUnsupported(e.type, 'a nonuniform profile operator');
-        // (Axis1, Axis2, LocalOrigin, Scale): a uniform scale, as a tapered extrusion's end profile has.
+        const uneven = e.type === 'IFCCARTESIANTRANSFORMATIONOPERATOR2DNONUNIFORM';
+        if (e.type !== 'IFCCARTESIANTRANSFORMATIONOPERATOR2D' && !uneven) throw new IfcUnsupported(e.type, 'this profile operator kind is not read yet');
+        // (Axis1, Axis2, LocalOrigin, Scale[, Scale2])
         const s = num(e.args[3]) ?? 1;
-        if (!(s > 0)) throw new IfcUnsupported(e.type, 'a scale that is not positive');
+        const s2 = uneven ? num(e.args[4]) ?? s : s;
+        if (!(s > 0) || !(s2 > 0)) throw new IfcUnsupported(e.type, 'a scale that is not positive');
         const x0 = this.g.maybe(e.args[0]) ? this.g.direction(e.args[0]) : [1, 0, 0];
         const l = hypot2(x0[0], x0[1]);
         if (!(l > 0)) throw new IfcUnsupported(e.type, 'an axis of no length');
@@ -459,7 +511,7 @@ export class IfcProfiles {
             if (y0[0] * y[0] + y0[1] * y[1] < 0) y = [x[1], -x[0]];
         }
         const o = this.g.point(e.args[2]);
-        return [s * x[0], s * x[1], 0, 0, s * y[0], s * y[1], 0, 0, 0, 0, 1, 0, o[0], o[1], 0, 1];
+        return [s * x[0], s * x[1], 0, 0, s2 * y[0], s2 * y[1], 0, 0, 0, 0, 1, 0, o[0], o[1], 0, 1];
     }
 
     /** A closed bounded curve as a loop. */
@@ -513,6 +565,16 @@ export class IfcProfiles {
                 const m = this.g.axis2(e.args[0]);
                 return placeLoop(circle([0, 0], this.length(e.args[1], e.type)), m);
             }
+            case 'IFCELLIPSE': {
+                // (Position, SemiAxis1, SemiAxis2)
+                const [ea, eb] = this.semiAxes(e);
+                return placeLoop(bezPieces(conicSpans([0, 0], ea, eb, 0, 0, TWO_PI)), this.g.axis2(e.args[0]));
+            }
+            case 'IFCBSPLINECURVEWITHKNOTS':
+            case 'IFCRATIONALBSPLINECURVEWITHKNOTS':
+            case 'IFCBEZIERCURVE':
+            case 'IFCRATIONALBEZIERCURVE':
+                return withEnd(this.spline(e).spans());
             default:
                 throw new IfcUnsupported(e.type, 'this curve kind is not read yet');
         }
@@ -529,10 +591,11 @@ export class IfcProfiles {
             const pieces = this.indexedPolyCurve(e);
             return pieces;
         }
-        if (e.type === 'IFCCOMPOSITECURVE') {
+        if (e.type === 'IFCCOMPOSITECURVE' || e.type === 'IFC2DCOMPOSITECURVE') {
             const all = this.curve(e, depth);
             return all;
         }
+        if (SPLINES.has(e.type)) return this.curve(e, depth);
         throw new IfcUnsupported(e.type, 'this curve kind is not read yet in a composite curve');
     }
 
@@ -571,7 +634,90 @@ export class IfcProfiles {
             const a = this.p2(items1), b = this.p2(items2);
             return sense ? [{ p: a }, { p: b }] : [{ p: b }, { p: a }];
         }
+        const trimItems = (trim: StepValue | undefined) => {
+            const items = listOf(trim);
+            const pt = items.find((x) => x.k === 'ref');
+            const par = items.find((x) => x.k === 'typed' && x.type === 'IFCPARAMETERVALUE');
+            if (!pt && !par) throw new IfcUnsupported(e.type, 'a trim with neither a point nor a parameter');
+            return { pt, par: par ? num(par) : null, usePoint: !!pt && (preferPoint || !par) };
+        };
+        if (basis.type === 'IFCELLIPSE') {
+            // Built in the ellipse's own frame (where its parameter is the angle of (x / a, y / b)) and placed.
+            const m = this.g.axis2(basis.args[0]);
+            const [ea, eb] = this.semiAxes(basis);
+            const local = (q: P2): P2 => {
+                const d = [q[0] - m[12], q[1] - m[13]];
+                // The inverse of the frame's rotation (or reflection): its transpose.
+                return [m[0] * d[0] + m[1] * d[1], m[4] * d[0] + m[5] * d[1]];
+            };
+            const param = (trim: StepValue | undefined) => {
+                const t = trimItems(trim);
+                if (t.usePoint) { const q = local(this.p2(t.pt)); return Math.atan2(q[1] / eb, q[0] / ea); }
+                return t.par! * this.g.radians;
+            };
+            const t0 = param(e.args[1]), t1 = param(e.args[2]);
+            let sweep = sense ? ((t1 - t0) % TWO_PI + TWO_PI) % TWO_PI : -((((t0 - t1) % TWO_PI) + TWO_PI) % TWO_PI);
+            if (Math.abs(sweep) < UNIT_ZERO) sweep = sense ? TWO_PI : -TWO_PI;
+            return placeLoop(withEnd(conicSpans([0, 0], ea, eb, 0, t0, sweep)), m);
+        }
+        if (SPLINES.has(basis.type)) {
+            const sp = this.spline(basis);
+            const param = (trim: StepValue | undefined) => {
+                const t = trimItems(trim);
+                return t.usePoint ? sp.nearest(this.p2(t.pt)) : t.par!;
+            };
+            const u0 = param(e.args[1]), u1 = param(e.args[2]);
+            // Against the curve's sense the trim runs from the larger parameter down; past the curve's end it would wrap.
+            if (sense ? !(u1 > u0) : !(u0 > u1)) throw new IfcUnsupported(e.type, 'a trim that runs past the end of its curve');
+            const spans = sp.spans(u0, u1);
+            if (!spans.length) throw new IfcUnsupported(e.type, 'a trim of no length');
+            return withEnd(spans);
+        }
         throw new IfcUnsupported(basis.type, 'a trimmed curve on this basis is not read yet');
+    }
+
+    /** An `IfcEllipse(Position, SemiAxis1, SemiAxis2)`'s semi-axes. */
+    private semiAxes(e: StepEntity): [number, number] {
+        const ea = this.length(e.args[1], e.type), eb = this.length(e.args[2], e.type);
+        if (!(ea > 0 && eb > 0)) throw new IfcUnsupported(e.type, 'a semi-axis of no length');
+        return [ea, eb];
+    }
+
+    /**
+     * A B-spline or Bézier curve in the profile's plane: its spans between
+     * two of its parameters, and the parameter nearest a point.
+     * `IfcBSplineCurveWithKnots(Degree, ControlPointsList, CurveForm,
+     * ClosedCurve, SelfIntersect, KnotMultiplicities, Knots, KnotSpec)`,
+     * its rational subtype adding `WeightsData`; `IfcBezierCurve` (IFC2X3)
+     * with the first five, its knots those of `STEP`'s Bézier curve (a
+     * break every `Degree` controls), its rational subtype adding
+     * `WeightsData`.
+     */
+    private spline(e: StepEntity): { spans: (from?: number, to?: number) => Bez2[]; nearest: (q: P2) => number } {
+        const a = e.args;
+        const p = num(a[0]);
+        const pts = listOf(a[1]).map((v) => this.p2(v));
+        if (p === null || !(p >= 1) || pts.length < p + 1) throw new IfcUnsupported(e.type, 'a degree that does not fit its controls');
+        let knots: number[];
+        let weights: number[] | null = null;
+        if (e.type === 'IFCBEZIERCURVE' || e.type === 'IFCRATIONALBEZIERCURVE') {
+            const segs = (pts.length - 1) / p;
+            if (!Number.isInteger(segs)) throw new IfcUnsupported(e.type, 'controls that are not whole spans');
+            knots = [...Array(p + 1).fill(0)];
+            for (let k = 1; k < segs; k++) knots.push(...Array(p).fill(k));
+            knots.push(...Array(p + 1).fill(segs));
+            if (e.type === 'IFCRATIONALBEZIERCURVE') weights = listOf(a[5]).map((w) => num(w) ?? NaN);
+        } else {
+            const mult = listOf(a[5]).map((x) => num(x) ?? NaN), vals = listOf(a[6]).map((x) => num(x) ?? NaN);
+            knots = vals.flatMap((v, i) => Array(mult[i]).fill(v));
+            if (e.type === 'IFCRATIONALBSPLINECURVEWITHKNOTS') weights = listOf(a[8]).map((w) => num(w) ?? NaN);
+        }
+        if (knots.length !== pts.length + p + 1 || knots.some((k, i) => !Number.isFinite(k) || (i > 0 && k < knots[i - 1]))) throw new IfcUnsupported(e.type, 'knots that do not fit its controls');
+        if (weights && (weights.length !== pts.length || weights.some((w) => !(w > 0)))) throw new IfcUnsupported(e.type, 'weights that are not all positive');
+        return {
+            spans: (from, to) => bsplineSpans(p, pts, weights, knots, from, to),
+            nearest: (q) => bsplineNearest(p, pts, weights, knots, q),
+        };
     }
 
     /** `IfcIndexedPolyCurve(Points, Segments, SelfIntersect)`: lines and three-point arcs over a point list. */
@@ -615,13 +761,16 @@ export class IfcProfiles {
     }
 }
 
+/** The curve kinds read as B-splines. */
+const SPLINES = new Set(['IFCBSPLINECURVEWITHKNOTS', 'IFCRATIONALBSPLINECURVEWITHKNOTS', 'IFCBEZIERCURVE', 'IFCRATIONALBEZIERCURVE']);
+
 /** An open piece list run the other way (its last element is its end point alone). */
 function reverseOpen(piece: Loop2): Loop2 {
     const out: Loop2 = [];
     for (let k = piece.length - 2; k >= 0; k--) {
         const s = piece[k];
         const p = piece[k + 1].p;
-        out.push(s.arc ? { p, arc: { ...s.arc, a0: s.arc.a0 + s.arc.sweep, sweep: -s.arc.sweep } } : { p });
+        out.push(s.arc ? { p, arc: { ...s.arc, a0: s.arc.a0 + s.arc.sweep, sweep: -s.arc.sweep } } : s.bez ? { p, bez: bezReversed(s.bez) } : { p });
     }
     out.push({ p: piece[0].p });
     return out;

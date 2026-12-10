@@ -9,8 +9,8 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 |---|---|
 | Read exactly | 18 |
 | Read as the faces the file gives | 6 |
-| Read inside the items above | 66 |
-| Not read yet | 36 |
+| Read inside the items above | 70 |
+| Not read yet | 32 |
 | Not body geometry | 51 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
@@ -21,7 +21,7 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 
 | Entity | Schemas | Corpus files | RV 4.3 | Note |
 |---|---|---:|:---:|---|
-| `IfcExtrudedAreaSolid` | 2x3, 4, 4.3 | 35 |  | Any profile below; slanted extrusions too. Arcs under an uneven scale are refused. |
+| `IfcExtrudedAreaSolid` | 2x3, 4, 4.3 | 35 |  | Any profile below; slanted extrusions too. A side on an ellipse, a B-spline or a Bézier curve is the ruled NURBS face over its rational Bézier spans; arcs under an uneven scale are ellipses' arcs, held so. |
 | `IfcMappedItem` | 2x3, 4, 4.3 | 28 | ● | Mapped at its transformation, uneven scales included. |
 | `IfcAdvancedBrep` | 4, 4.3 | 8 |  | By the STEP reader's B-rep code: faces on planes, cylinders, spheres, tori and B-spline surfaces. An edge whose pcurve is its master is read by its 3D curve, checked on its faces. Refused mirrored or under an uneven scale. |
 | `IfcBooleanClippingResult` | 2x3, 4, 4.3 | 3 |  | As IfcBooleanResult. |
@@ -29,10 +29,10 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 | `IfcCsgSolid` | 2x3, 4, 4.3 | 3 |  | Its tree: one primitive, or a Boolean difference of them. |
 | `IfcPolygonalBoundedHalfSpace` | 2x3, 4, 4.3 | 3 |  | As the second operand of a difference, bounded by a polyline. |
 | `IfcBlock` | 2x3, 4, 4.3 | 2 |  | Flat faces, from the corner at its position. |
-| `IfcExtrudedAreaSolidTapered` | 4, 4.3 | 2 |  | Its end profile the start one scaled about a point: flat sides, and an arc's side the ruled face between two parallel arcs. |
+| `IfcExtrudedAreaSolidTapered` | 4, 4.3 | 2 |  | Its end profile the start one scaled about a point: flat sides, an arc's side the ruled face between two parallel arcs, and a spline's the ruled NURBS face between its two spans. |
 | `IfcHalfSpaceSolid` | 2x3, 4, 4.3 | 2 |  | As the second operand of a difference. |
 | `IfcRevolvedAreaSolid` | 2x3, 4, 4.3 | 2 |  | Straight pieces clear of the axis as cylinders, cones and flat rings; a profile with an arc (a torus), or one reaching its axis, turned by the kernel's revolve, its holes cut by the exact Boolean. |
-| `IfcSweptDiskSolid` | 2x3, 4, 4.3 | 2 | ● | A circle or a ring swept along lines and arcs by the kernel's path sweep; bends are exact tori. A sharp corner is mitred (the two bars cut back to the plane that halves it and joined); a closed directrix is swept as two halves joined, a whole circle turned into a torus. A bend tighter than the disk, or StartParam and EndParam short of the whole curve, are refused. |
+| `IfcSweptDiskSolid` | 2x3, 4, 4.3 | 2 | ● | A circle or a ring swept along lines and arcs by the kernel's path sweep; bends are exact tori. A sharp corner is mitered (the two bars cut back to the plane that halves it and joined); a closed directrix is swept as two halves joined, a whole circle turned into a torus. A bend tighter than the disk, or StartParam and EndParam short of the whole curve, are refused. |
 | `IfcRightCircularCone` | 2x3, 4, 4.3 | 1 |  | Its meridian turned by the kernel's revolve: an exact cone. Refused under an uneven scale. |
 | `IfcRightCircularCylinder` | 2x3, 4, 4.3 | 1 |  | A circle extruded: an exact cylinder. |
 | `IfcAdvancedBrepWithVoids` | 4, 4.3 |  |  | As IfcAdvancedBrep, its voids inner shells. |
@@ -82,14 +82,14 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcIndexedPolyCurve` | 4, 4.3 | 13 | ● | Lines and three-point arcs, exactly. |
 | `IfcIndexedPolygonalFace` | 4, 4.3 | 13 | ● |  |
 | `IfcPlane` | 2x3, 4, 4.3 | 12 |  | Bounding a half-space; as a face surface it is refused with its B-rep. |
-| `IfcTrimmedCurve` | 2x3, 4, 4.3 | 12 |  | Of a circle or a line. |
+| `IfcTrimmedCurve` | 2x3, 4, 4.3 | 12 |  | Of a circle, a line, an ellipse or a B-spline or Bézier curve; a trim that runs past the end of an open curve is refused. |
 | `IfcConnectedFaceSet` | 2x3, 4, 4.3 | 11 |  |  |
 | `IfcCircleProfileDef` | 2x3, 4, 4.3 | 10 |  |  |
 | `IfcOpenShell` | 2x3, 4, 4.3 | 10 |  |  |
 | `IfcCompositeCurve` | 2x3, 4, 4.3 | 9 | ● |  |
-| `IfcBSplineCurveWithKnots` | 4, 4.3 | 8 |  | In an advanced B-rep; refused in a profile. |
+| `IfcBSplineCurveWithKnots` | 4, 4.3 | 8 |  | In an advanced B-rep, and in a profile, any degree, clamped or not (each span its Bézier, by de Boor's algorithm run as a blossom). Refused in a revolved profile and as a grid axis. |
 | `IfcIShapeProfileDef` | 2x3, 4, 4.3 | 8 |  | With its fillets and sloped flanges. The standard does not fix where a sloped flange's thickness is measured; it is read as IfcOpenShell reads it, at the flange tips. |
-| `IfcRationalBSplineCurveWithKnots` | 4, 4.3 | 8 |  | In an advanced B-rep; refused in a profile. |
+| `IfcRationalBSplineCurveWithKnots` | 4, 4.3 | 8 |  | As IfcBSplineCurveWithKnots. |
 | `IfcRationalBSplineSurfaceWithKnots` | 4, 4.3 | 8 |  | In an advanced B-rep. |
 | `IfcSurfaceCurve` | 4, 4.3 | 8 |  | Its 3D curve, in an advanced B-rep, whichever representation is its master. |
 | `IfcArbitraryProfileDefWithVoids` | 2x3, 4, 4.3 | 7 | ● |  |
@@ -102,22 +102,26 @@ Profiles, curves, points, placements and the topology of faceted bodies, read wh
 | `IfcCircleHollowProfileDef` | 2x3, 4, 4.3 | 3 |  |  |
 | `IfcIndexedPolygonalFaceWithVoids` | 4, 4.3 | 3 | ● |  |
 | `IfcAxis1Placement` | 2x3, 4, 4.3 | 2 | ● |  |
-| `IfcCartesianTransformationOperator2D` | 2x3, 4, 4.3 | 2 | ● | With a uniform scale. |
+| `IfcCartesianTransformationOperator2D` | 2x3, 4, 4.3 | 2 | ● |  |
 | `IfcCylindricalSurface` | 4, 4.3 | 2 |  | In an advanced B-rep. |
 | `IfcDerivedProfileDef` | 2x3, 4, 4.3 | 2 |  | Moved, turned and scaled alike in both directions. |
-| `IfcEllipse` | 2x3, 4, 4.3 | 2 |  | In an advanced B-rep; refused in a profile. |
+| `IfcEllipse` | 2x3, 4, 4.3 | 2 |  | In an advanced B-rep, and in a profile (as rational quadratic spans). Refused in a revolved profile and as a grid axis. |
 | `IfcLine` | 2x3, 4, 4.3 | 2 |  | Trimmed by points. |
 | `IfcRectangleHollowProfileDef` | 2x3, 4, 4.3 | 2 |  |  |
 | `IfcVector` | 2x3, 4, 4.3 | 2 | ● |  |
 | `IfcRoundedRectangleProfileDef` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcTShapeProfileDef` | 2x3, 4, 4.3 | 1 |  | With its fillets, sloped flange and sloped web. The standard does not fix where a sloped thickness is measured; the flange is read halfway out along each side and the web at mid-depth, the places IfcOpenShell measures them. |
 | `Ifc2DCompositeCurve` | 2x3 |  |  |  |
+| `IfcBezierCurve` | 2x3 |  |  | In a profile, as IfcBSplineCurveWithKnots. |
+| `IfcCartesianTransformationOperator2DnonUniform` | 2x3, 4, 4.3 |  | ● | Its arcs become ellipses' arcs, exactly. |
 | `IfcCompositeCurveOnSurface` | 4, 4.3 |  |  |  |
 | `IfcCompositeProfileDef` | 2x3, 4, 4.3 |  | ● | Each profile a solid of its own; profiles that overlap are refused. |
 | `IfcCShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets. |
+| `IfcEllipseProfileDef` | 2x3, 4, 4.3 |  |  | As rational quadratic spans, exactly. |
 | `IfcFaceSurface` | 2x3, 4, 4.3 |  |  | In an advanced B-rep. |
 | `IfcLShapeProfileDef` | 2x3, 4, 4.3 |  |  | With its fillets and sloped legs. The standard does not fix where a sloped leg's thickness is measured; it is read as IfcOpenShell reads it, on the profile's axes. |
 | `IfcMirroredProfileDef` | 4, 4.3 |  |  |  |
+| `IfcRationalBezierCurve` | 2x3 |  |  | In a profile, as IfcBSplineCurveWithKnots. |
 | `IfcSeamCurve` | 4, 4.3 |  |  | As IfcSurfaceCurve. |
 | `IfcSphericalSurface` | 4, 4.3 |  |  | In an advanced B-rep. |
 | `IfcToroidalSurface` | 4, 4.3 |  |  | In an advanced B-rep. |
@@ -138,17 +142,14 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcEdge` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcSurfaceCurveSweptAreaSolid` | 2x3, 4, 4.3 | 1 |  |  |
 | `IfcAsymmetricIShapeProfileDef` | 2x3, 4, 4.3 |  |  |  |
-| `IfcBezierCurve` | 2x3 |  |  |  |
 | `IfcBoundaryCurve` | 4, 4.3 |  |  |  |
 | `IfcBoundedSurface` | 2x3 |  |  |  |
 | `IfcBoxedHalfSpace` | 2x3, 4, 4.3 |  |  |  |
-| `IfcCartesianTransformationOperator2DnonUniform` | 2x3, 4, 4.3 |  | ● |  |
 | `IfcCenterLineProfileDef` | 2x3, 4, 4.3 |  |  |  |
 | `IfcCraneRailAShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCraneRailFShapeProfileDef` | 2x3 |  |  |  |
 | `IfcCurveBoundedSurface` | 4, 4.3 |  |  |  |
 | `IfcDirectrixDerivedReferenceSweptAreaSolid` | 4.3 |  |  |  |
-| `IfcEllipseProfileDef` | 2x3, 4, 4.3 |  |  |  |
 | `IfcFacetedBrepWithVoids` | 2x3, 4, 4.3 |  |  | Voids are not carried yet. |
 | `IfcFixedReferenceSweptAreaSolid` | 4, 4.3 |  |  |  |
 | `IfcLoop` | 2x3, 4, 4.3 |  |  |  |
@@ -158,7 +159,6 @@ Refused by name with a reason and counted in the result, never approximated. An 
 | `IfcPath` | 2x3, 4, 4.3 |  |  |  |
 | `IfcPointOnCurve` | 2x3, 4, 4.3 |  |  |  |
 | `IfcPointOnSurface` | 2x3, 4, 4.3 |  |  |  |
-| `IfcRationalBezierCurve` | 2x3 |  |  |  |
 | `IfcRectangularTrimmedSurface` | 2x3, 4, 4.3 |  |  |  |
 | `IfcReparametrisedCompositeCurveSegment` | 4, 4.3 |  |  |  |
 | `IfcRevolvedAreaSolidTapered` | 4, 4.3 |  |  |  |

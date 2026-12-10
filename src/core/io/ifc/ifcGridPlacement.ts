@@ -25,6 +25,7 @@ type AxisPiece = { a: P2; b: P2; arc?: { c: P2; r: number; a0: number; sweep: nu
 /** The pieces of an open curve (`IfcProfiles.openCurve`'s form: its last element the end point alone). */
 function piecesOf(loop: Loop2): AxisPiece[] {
     const out: AxisPiece[] = [];
+    if (loop.some((s) => s.bez)) throw new IfcUnsupported('IFCGRIDAXIS', 'an axis curved other than as a circle\'s arc');
     for (let k = 0; k + 1 < loop.length; k++) out.push({ a: loop[k].p, b: loop[k + 1].p, ...(loop[k].arc ? { arc: loop[k].arc } : {}) });
     return out;
 }

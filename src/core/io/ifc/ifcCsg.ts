@@ -43,6 +43,7 @@ export interface IfcTurned {
  * @internal
  */
 export function loopPieces(loop: Loop2, m: Mat4): PathPiece3[] {
+    if (loop.some((s) => s.bez)) throw new IfcUnsupported('IFCREVOLVEDAREASOLID', 'a profile curved other than as a circle\'s arc, turned');
     const flip = det3(m) < 0 ? -1 : 1;
     const z = unit(applyDir(m, [0, 0, 1]));
     return loop.map((seg, i) => {
