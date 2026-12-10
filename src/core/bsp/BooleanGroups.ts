@@ -28,6 +28,8 @@ import { booleanChord, withBooleanScale, withOperandWeld } from './BooleanScale'
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
 import { meshUnionOfParts } from '../half-edge/DisjointShells';
+import { overlappingBoxPairs } from '../math/BoxPairs';
+import type { Box3 as PairBox } from '../math/CurveSurfaceSolve';
 import type { SolidImprintStats } from '../half-edge/SolidImprint';
 import type { ExactBooleanResult, ExactBooleanStats, ExactBooleanTimings } from './ExactBoolean';
 import type { BooleanOp } from './Recombine';
@@ -94,9 +96,43 @@ function shellBox(mesh: HalfEdgeMesh, faces: ReadonlySet<string>): Box3 | null {
  * cluster (the usual case), or either operand holds anything but closed
  * shells (a wire, a point, an open face): then the Boolean runs whole,
  * as it always has.
+ *
+ * One cluster may still hold shells of A that no shell of B reaches (a
+ * façade of panels a few centimeters apart, joined by the band, and a
+ * pocket cut into one of them): see {@link reachGroups}.
  * @internal
  */
 export function separateGroups(a: HalfEdgeMesh, b: HalfEdgeMesh): BooleanGroup[] | null {
+    const shells = shellBoxes(a, b);
+    if (!shells) return null;
+    const { sa, sb, grown } = shells;
+    // Union-find over the shells, joined where their grown boxes meet.
+    const parent = grown.map((_, i) => i);
+    const find = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    for (let i = 0; i < grown.length; i++) {
+        for (let j = i + 1; j < grown.length; j++) {
+            if (grown[i].intersectsBox(grown[j])) parent[find(i)] = find(j);
+        }
+    }
+    const clusters = new Map<number, number[]>();
+    grown.forEach((_, i) => {
+        const r = find(i);
+        const c = clusters.get(r);
+        if (c) c.push(i); else clusters.set(r, [i]);
+    });
+    if (clusters.size < 2) return reachGroups(a, b, shells);
+    return groupsOf(a, b, sa, sb, [...clusters.values()]);
+}
+
+/** Each closed shell of `a` then of `b`, and its box grown by the whole Boolean's reach. */
+interface ShellBoxes {
+    sa: ReturnType<typeof findSolidShells>;
+    sb: ReturnType<typeof findSolidShells>;
+    boxes: Box3[];
+    grown: Box3[];
+}
+
+function shellBoxes(a: HalfEdgeMesh, b: HalfEdgeMesh): ShellBoxes | null {
     const sa = findSolidShells(a), sb = findSolidShells(b);
     if (sa.hasSketch || sb.hasSketch || sa.solids.length + sb.solids.length < 3) return null;
     if (a.vertices.size === 0 || b.vertices.size === 0) return null;
@@ -110,28 +146,66 @@ export function separateGroups(a: HalfEdgeMesh, b: HalfEdgeMesh): BooleanGroup[]
     for (const box of boxes) joint.union(box);
     const reach = reachOf([a, b], joint.min.distanceTo(joint.max));
     if (!(reach >= 0) || !Number.isFinite(reach)) return null;
-    const grown = boxes.map((box) => box.clone().expandByScalar(reach));
-    // Union-find over the shells, joined where their grown boxes meet.
-    const parent = boxes.map((_, i) => i);
-    const find = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
-    for (let i = 0; i < grown.length; i++) {
-        for (let j = i + 1; j < grown.length; j++) {
-            if (grown[i].intersectsBox(grown[j])) parent[find(i)] = find(j);
-        }
-    }
-    const clusters = new Map<number, number[]>();
-    boxes.forEach((_, i) => {
-        const r = find(i);
-        const c = clusters.get(r);
-        if (c) c.push(i); else clusters.set(r, [i]);
+    return { sa, sb, boxes, grown: boxes.map((box) => box.clone().expandByScalar(reach)) };
+}
+
+/**
+ * One cluster split by reach: the shells of A whose grown box meets the
+ * grown box of no shell of B are a group of their own (kept by a
+ * difference or a union, dropped by an intersection, without a cut), and
+ * so is each shell of B that reaches no shell of A. The rest is cut as
+ * one. No band of the Boolean reaches from a shell set apart to a shell
+ * of the other operand, so the cut has nothing to imprint on it and it
+ * would be classified outside the other operand whole; the shells of one
+ * operand are never cut against each other. What changes is the scale:
+ * the cut runs at the size of the shells it cuts, as any cluster does.
+ * A shell of A whose own box meets that of a shell the cut reaches is cut
+ * with it (a void stays with the shell it hollows).
+ * A cut into one panel of a façade of thousands no longer copies,
+ * imprints and validates every panel. `null` when every shell of A
+ * reaches B (nothing to set apart) or none does (the operands are
+ * disjoint: the whole Boolean says so).
+ */
+function reachGroups(a: HalfEdgeMesh, b: HalfEdgeMesh, { sa, sb, boxes, grown }: ShellBoxes): BooleanGroup[] | null {
+    const nA = sa.solids.length;
+    const toBox3 = (box: Box3): PairBox => ({ lo: [box.min.x, box.min.y, box.min.z], hi: [box.max.x, box.max.y, box.max.z] });
+    const near = overlappingBoxPairs(grown.slice(0, nA).map(toBox3), grown.slice(nA).map(toBox3), 0);
+    const aNear: number[] = [], aFar: number[] = [];
+    const bReached = new Set<number>();
+    near.forEach((js, i) => {
+        (js.length > 0 ? aNear : aFar).push(i);
+        for (const j of js) bReached.add(j);
     });
-    if (clusters.size < 2) return null;
+    if (aFar.length === 0 || aNear.length === 0) return null;
+    // A shell whose own box meets a reached one's goes with it: a void lies
+    // inside the shell it hollows, and is no solid on its own.
+    const inside = overlappingBoxPairs(aFar.map((i) => toBox3(boxes[i])), aNear.map((i) => toBox3(boxes[i])), 0);
+    for (let k = aFar.length - 1; k >= 0; k--) if (inside[k].length > 0) aNear.push(...aFar.splice(k, 1));
+    aNear.sort((p, q) => p - q);
+    if (aFar.length === 0) return null;
+    const bNear = sb.solids.filter((_, j) => bReached.has(j));
+    const bFar = sb.solids.filter((_, j) => !bReached.has(j));
+    // Two copies of A (the shells the cut reaches, and the rest), split in
+    // one pass rather than shell by shell. The cut first, then what it does
+    // not reach: A's together, then each of B's.
+    const union = (ids: readonly number[]) => new Set(ids.flatMap((i) => [...sa.solids[i]]));
+    const [aCut, aKept] = solidShellsKeepingIds(a, [union(aNear), union(aFar)]);
+    const bParts = solidShellsKeepingIds(b, [new Set(bNear.flatMap((s) => [...s])), ...bFar]);
+    return [{ a: aCut, b: bParts[0] }, { a: aKept, b: null }, ...bParts.slice(1).map((m) => ({ a: null, b: m }))];
+}
+
+/** Each cluster (shell indices: A's, then B's from `sa.solids.length`) as a group of meshes, ids kept. */
+function groupsOf(
+    a: HalfEdgeMesh, b: HalfEdgeMesh,
+    sa: ShellBoxes['sa'], sb: ShellBoxes['sb'],
+    clusters: readonly (readonly number[])[],
+): BooleanGroup[] {
     const shellsA = solidShellsKeepingIds(a, sa.solids);
     const shellsB = solidShellsKeepingIds(b, sb.solids);
     const nA = sa.solids.length;
     const groups: BooleanGroup[] = [];
     // In the order of each cluster's first shell: A's before B's, each in its mesh's order.
-    for (const members of clusters.values()) {
+    for (const members of clusters) {
         const inA = members.filter((i) => i < nA).map((i) => sa.solids[i]);
         const inB = members.filter((i) => i >= nA).map((i) => sb.solids[i - nA]);
         groups.push({ a: joinShells(a, sa.solids, shellsA, inA), b: joinShells(b, sb.solids, shellsB, inB) });
