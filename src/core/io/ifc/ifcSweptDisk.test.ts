@@ -127,8 +127,8 @@ describe('readIfcBodies: swept disks, exact', () => {
         expect(Math.abs(volume / (2 * Math.PI * Math.PI * 2 * 0.25 * 0.25) - 1)).toBeLessThan(1e-9);
     });
 
-    it('a sharp corner: the two bars mitred where they meet', async () => {
-        // An L of legs 2 and 3; mitred, each bar runs to the plane that halves the corner, so the volume is the
+    it('a sharp corner: the two bars mitered where they meet', async () => {
+        // An L of legs 2 and 3; mitered, each bar runs to the plane that halves the corner, so the volume is the
         // disk's area times the length (each leg's oblique end gives what the other's takes).
         const items = '#80=IFCCARTESIANPOINT((0.,0.,0.));' + NL + '#81=IFCCARTESIANPOINT((0.,0.,2.));' + NL + '#82=IFCCARTESIANPOINT((3.,0.,2.));' + NL + '#84=IFCPOLYLINE((#80,#81,#82));';
         const { volume, mesh } = await solid(file(items, 'IFCSWEPTDISKSOLID(#84,0.1,$,$,$)'));
@@ -145,14 +145,23 @@ describe('readIfcBodies: swept disks, exact', () => {
         expect(Math.abs(volume / (Math.PI * 0.01 * (bentLength + 2)) - 1)).toBeLessThan(1e-9);
     }, 60_000);
 
-    it('a sharp corner right after a bend: mitred by the exact Boolean, the solid closed and valid', async () => {
+    it('a sharp corner right after a bend: mitered by the exact Boolean, the solid closed and valid', async () => {
         // Up 2, a quarter bend of radius 1, then at once 2 along (1, 0, -1)/√2: a 45° corner where the bend ends.
         const items = `#80=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(0.,0.,2.),(0.29289321881345,0.,2.70710678118655),(1.,0.,3.),(${1 + Math.SQRT2},0.,${3 - Math.SQRT2})));
 #81=IFCINDEXEDPOLYCURVE(#80,(IFCLINEINDEX((1,2)),IFCARCINDEX((2,3,4)),IFCLINEINDEX((4,5))),$);`;
         const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLID(#81,0.1,$,$,$)'));
-        // A mitre beside a bend trades a sliver of the bend's inside for one of the straight bar's: within r³ of the
+        // A miter beside a bend trades a sliver of the bend's inside for one of the straight bar's: within r³ of the
         // disk's area times the length.
         expect(Math.abs(volume - Math.PI * 0.01 * (2 + Math.PI / 2 + 2))).toBeLessThan(0.1 ** 3);
+    }, 120_000);
+
+    it('a ring with one sharp corner, beside its bend: cut in two where it runs smoothly, then mitered', async () => {
+        // Three quarters of a unit circle from (0, 1) round to (1, 0), then straight to (1.5, 1) and back to (0, 1),
+        // where the line meets the circle tangentially: the only corner beside the bend is at (1, 0).
+        const items = `#80=IFCCARTESIANPOINTLIST3D(((1.,0.,0.),(1.5,1.,0.),(0.,1.,0.),(${-Math.SQRT1_2},${-Math.SQRT1_2},0.)));
+#81=IFCINDEXEDPOLYCURVE(#80,(IFCLINEINDEX((1,2,3)),IFCARCINDEX((3,4,1))),$);`;
+        const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLID(#81,0.1,$,$,$)'));
+        expect(Math.abs(volume - Math.PI * 0.01 * (Math.hypot(0.5, 1) + 1.5 + 1.5 * Math.PI))).toBeLessThan(0.1 ** 3);
     }, 120_000);
 
     it('refuses a directrix trimmed by its parameters, by name', async () => {

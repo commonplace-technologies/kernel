@@ -149,7 +149,7 @@ function kinksOf(path: readonly PathPiece3[]): number[] {
     const ring = closes(path);
     for (let k = ring ? 0 : 1; k < path.length; k++) {
         const prev = path[(k - 1 + path.length) % path.length];
-        // The path sweep mitres a corner between two straight pieces itself.
+        // The path sweep miters a corner between two straight pieces itself.
         if (!prev.arc && !path[k].arc) continue;
         const before = tangents(prev)[1], after = tangents(path[k])[0];
         if (Math.acos(Math.min(1, Math.max(-1, dot(before, after)))) > ANGULAR_RESOLUTION) out.push(k);
@@ -158,7 +158,7 @@ function kinksOf(path: readonly PathPiece3[]): number[] {
 }
 
 /**
- * A disk swept along a directrix with corners, mitred: the directrix is cut
+ * A disk swept along a directrix with corners, mitered: the directrix is cut
  * into its smooth runs at each corner, each run is swept with its ends
  * carried straight on past the corner, cut back to the plane that halves
  * the corner (square to the sum of the two directions there), and the runs
@@ -166,7 +166,7 @@ function kinksOf(path: readonly PathPiece3[]): number[] {
  * where the two round bars meet in that plane: the solid a disk swept
  * through the corner without turning makes.
  */
-async function sweepMitred(radius: number, path: readonly PathPiece3[], kinks: number[]): Promise<HalfEdgeMesh | string> {
+async function sweepMitered(radius: number, path: readonly PathPiece3[], kinks: number[]): Promise<HalfEdgeMesh | string> {
     // A closed directrix is run from its first corner round to it, so every run is open.
     const ring = closes(path);
     const start = ring ? kinks[0] : 0;
@@ -175,9 +175,18 @@ async function sweepMitred(radius: number, path: readonly PathPiece3[], kinks: n
     const bounds = [0, ...cuts, pieces.length];
     const runs: PathPiece3[][] = [];
     for (let i = 0; i + 1 < bounds.length; i++) runs.push(pieces.slice(bounds[i], bounds[i + 1]));
+    // A ring with one corner is one run from that corner round to it: cut in two at its middle, where it runs
+    // smoothly, so neither half meets itself; the halves meet there on one disk and need no miter.
+    let smooth = -1;
+    if (ring && runs.length === 1) {
+        const run = runs[0], j = Math.floor(run.length / 2);
+        const [c, d] = halves(run[j]);
+        runs.splice(0, 1, [...run.slice(0, j), c], [d, ...run.slice(j + 1)]);
+        smooth = 0;
+    }
     // The joints between runs: after run i (the last joining back to the first when closed).
-    const joints = runs.map((_, i) => i).filter((i) => ring || i + 1 < runs.length);
-    const mitre = joints.map((i) => {
+    const joints = runs.map((_, i) => i).filter((i) => (ring || i + 1 < runs.length) && i !== smooth);
+    const miter = joints.map((i) => {
         const a = runs[i], b = runs[(i + 1) % runs.length];
         const ta = tangents(a[a.length - 1])[1], tb = tangents(b[0])[0];
         const turn = Math.acos(Math.min(1, Math.max(-1, dot(ta, tb))));
@@ -187,12 +196,12 @@ async function sweepMitred(radius: number, path: readonly PathPiece3[], kinks: n
         const reach = radius * Math.tan(turn / 2) * 1.5 + radius * 0.5;
         return { at: a[a.length - 1].to, ta, tb, n, reach, after: i };
     });
-    if (mitre.some((m) => m === null)) return 'the directrix turns straight back on itself at a corner';
+    if (miter.some((m) => m === null)) return 'the directrix turns straight back on itself at a corner';
     const built: HalfEdgeMesh[] = [];
     for (let i = 0; i < runs.length; i++) {
         let run = runs[i];
-        const into = mitre.find((m) => m!.after === (i - 1 + runs.length) % runs.length && (ring || i > 0));
-        const out = mitre.find((m) => m!.after === i);
+        const into = miter.find((m) => m!.after === (i - 1 + runs.length) % runs.length && (ring || i > 0));
+        const out = miter.find((m) => m!.after === i);
         if (into) { const { at, tb, reach } = into; run = [{ from: [at[0] - tb[0] * reach, at[1] - tb[1] * reach, at[2] - tb[2] * reach], to: run[0].from }, ...run]; }
         if (out) { const { at, ta, reach } = out; run = [...run, { from: run[run.length - 1].to, to: [at[0] + ta[0] * reach, at[1] + ta[1] * reach, at[2] + ta[2] * reach] }]; }
         let mesh = await sweepOpen(radius, run);
@@ -203,7 +212,7 @@ async function sweepMitred(radius: number, path: readonly PathPiece3[], kinks: n
             const box = await halfSpaceBox(m.at, [m.n[0] * side, m.n[1] * side, m.n[2] * side], 2 * (radius + m.reach));
             if (typeof box === 'string') return box;
             const cut = meshDifference(mesh, box, { exactFirst: true, refitCurvedFaces: true });
-            if (!cut.ok) return `a corner was not mitred (${cut.reason})`;
+            if (!cut.ok) return `a corner was not mitered (${cut.reason})`;
             mesh = cut.mesh;
         }
         built.push(mesh);
@@ -278,7 +287,7 @@ function closes(path: readonly PathPiece3[]): boolean {
  */
 async function sweepCircle(radius: number, path: PathPiece3[]): Promise<HalfEdgeMesh | string> {
     const kinks = kinksOf(path);
-    if (kinks.length) return sweepMitred(radius, path, kinks);
+    if (kinks.length) return sweepMitered(radius, path, kinks);
     if (!closes(path)) return sweepOpen(radius, path);
     if (path.length === 1 && path[0].arc) return turnDisk(radius, path[0]);
     const [first, second] = splitClosed(path);
