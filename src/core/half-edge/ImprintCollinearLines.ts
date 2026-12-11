@@ -36,6 +36,9 @@ function along(p: Vector3, a: Vector3, b: Vector3): { t: number; off: number } {
  * `null`.
  */
 function joined(x: ImprintCurve, y: ImprintCurve, tol: number): ImprintCurve | null {
+    // A piece in a tolerant edge's tube is left as it is: joined, its tube
+    // would stretch over the other's stretch, where nothing set it.
+    if (x.tube || y.tube) return null;
     const len = x.start.distanceTo(x.end);
     if (!(len > tol) || !(y.start.distanceTo(y.end) > tol)) return null;
     const s = along(y.start, x.start, x.end), e = along(y.end, x.start, x.end);
@@ -44,11 +47,14 @@ function joined(x: ImprintCurve, y: ImprintCurve, tol: number): ImprintCurve | n
     if (along(x.start, y.start, y.end).off > tol || along(x.end, y.start, y.end).off > tol) return null;
     const lo = Math.min(s.t, e.t), hi = Math.max(s.t, e.t);
     if ((Math.min(1, hi) - Math.max(0, lo)) * len <= tol) return null;
-    const ends = [
-        { t: 0, p: x.start }, { t: 1, p: x.end }, { t: s.t, p: y.start }, { t: e.t, p: y.end },
-    ].sort((p, q) => p.t - q.t);
-    const tube = Math.max(x.tube ?? 0, y.tube ?? 0);
-    return { curve: x.curve, start: ends[0].p.clone(), end: ends[3].p.clone(), ...(tube > 0 ? { tube } : {}) };
+    // Each end is x's own unless y runs past it by more than `tol`: a y
+    // ending at x's end to within the band would otherwise move x's end
+    // by up to the band, off the face's plane (ABC 00064728: 9.2e-11 off
+    // a flat face holding its edges to 8.1e-11).
+    const reach = tol / len;
+    const start = lo < -reach ? (s.t < e.t ? y.start : y.end) : x.start;
+    const end = hi > 1 + reach ? (s.t > e.t ? y.start : y.end) : x.end;
+    return { curve: x.curve, start: start.clone(), end: end.clone() };
 }
 
 /**
