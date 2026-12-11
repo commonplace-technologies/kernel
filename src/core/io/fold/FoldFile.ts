@@ -32,6 +32,8 @@ import { RigidFoldSolver } from '../../folding/RigidFoldSolver';
 import { placeStep, type FoldStep } from '../../folding/FoldSequence';
 import { FOLD_FLAT_ANGLE } from '../../math/tolerances/folding';
 import { hypot2, hypot3 } from '../../math/hypot';
+import { FOLD_FILE_PLACE_REL } from '../../math/tolerances/folding';
+import { anglesFromCoords, developFaces, isFoldedFrame, keepsFaceShapes, resolveFrame, sameMesh, splitCrossings } from './foldStates';
 import type { AdapterLedgerEntry } from '../generated-import/ledger';
 import type { ImportCrease, ImportFace, ImportFoldStep, ImportIR, ImportLengthUnit, Vec3 } from '../generated-import/ImportIR';
 
@@ -119,6 +121,17 @@ const isIndexList = (l: unknown, count: number, min: number): l is number[] =>
  * @internal
  */
 export function foldToImportIR(text: string, name = 'FOLD sheet'): ImportIR {
+    return readFoldFile(text, name).ir;
+}
+
+/**
+ * {@link foldToImportIR}, with where each of the file's vertices lies in the
+ * IR's units (`points[i]`, the file's vertex `i` on the sheet as it is
+ * built, laid flat when the file's key frame is folded), and which frame
+ * each step of the fold sequence came from (`stepFrames`, 0 the key frame).
+ * @internal
+ */
+export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR; points: Vec3[]; stepFrames: number[] } {
     let doc: FoldDocument;
     try {
         doc = JSON.parse(text) as FoldDocument;
@@ -126,17 +139,53 @@ export function foldToImportIR(text: string, name = 'FOLD sheet'): ImportIR {
         throw new FoldReadError('The file is not JSON, so it is not a FOLD file.');
     }
     if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new FoldReadError('The file is not a FOLD object.');
-    const coords = doc.vertices_coords;
-    if (!Array.isArray(coords) || coords.length === 0) throw new FoldReadError('The file has no vertices_coords, so there is nothing to build.');
-    if (!coords.every(isPoint)) throw new FoldReadError('Some vertices_coords are not 2D or 3D points.');
-    const n = coords.length;
-    const edges = doc.edges_vertices ?? [];
-    if (!Array.isArray(edges) || !edges.every((e) => isIndexList(e, n, 2) && e.length === 2 && e[0] !== e[1])) {
+    const keyCoords = doc.vertices_coords;
+    if (!Array.isArray(keyCoords) || keyCoords.length === 0) throw new FoldReadError('The file has no vertices_coords, so there is nothing to build.');
+    if (!keyCoords.every(isPoint)) throw new FoldReadError('Some vertices_coords are not 2D or 3D points.');
+    const n = keyCoords.length;
+    const fileEdges = doc.edges_vertices ?? [];
+    if (!Array.isArray(fileEdges) || !fileEdges.every((e) => isIndexList(e, n, 2) && e.length === 2 && e[0] !== e[1])) {
         throw new FoldReadError('Some edges_vertices do not name two different vertices of the file.');
     }
-    const assignment = Array.isArray(doc.edges_assignment) ? doc.edges_assignment : [];
-    const foldAngle = Array.isArray(doc.edges_foldAngle) ? doc.edges_foldAngle : [];
+    const fileAssignment = Array.isArray(doc.edges_assignment) ? doc.edges_assignment : [];
+    const fileFoldAngle = Array.isArray(doc.edges_foldAngle) ? doc.edges_foldAngle : [];
+    const fileFaces = doc.faces_vertices;
+    if (fileFaces !== undefined && (!Array.isArray(fileFaces) || !fileFaces.every((f) => isIndexList(f, n, 3)))) {
+        throw new FoldReadError('Some faces_vertices do not list three or more vertices of the file.');
+    }
+    const frameCount = Array.isArray(doc.file_frames) ? doc.file_frames.length : 0;
     const ledger: AdapterLedgerEntry[] = [];
+
+    // The sheet's coordinates: the key frame's, or, when the key frame is a
+    // folded state, the crease pattern a frame gives or the key frame's
+    // faces developed into the plane. The folded key frame is then a step.
+    let coords: readonly number[][] = keyCoords;
+    let keyFolded = false;
+    if (fileFaces && isFoldedFrame(doc, fileFaces)) {
+        let source = '';
+        let pattern: number[][] | null = null;
+        for (let k = 1; k <= frameCount && !pattern; k++) {
+            const { frame, own } = resolveFrame(doc, k);
+            const c = frame.vertices_coords;
+            if (!own.has('vertices_coords') || !Array.isArray(frame.frame_classes) || !frame.frame_classes.includes('creasePattern')) continue;
+            if (!sameMesh(frame, fileEdges, fileFaces) || !Array.isArray(c) || c.length !== n || !c.every(isPoint) || c.some((p) => (p[2] ?? 0) !== 0)) continue;
+            pattern = c;
+            source = `the crease pattern its frame ${k} gives`;
+        }
+        if (!pattern) {
+            pattern = developFaces(keyCoords, fileFaces);
+            source = 'its faces developed into the plane';
+        }
+        if (pattern) {
+            coords = pattern;
+            keyFolded = true;
+            ledger.push({ effect: 'changed', subject: 'folded state', reversible: 'exact',
+                detail: `The file's key frame is a folded state: the sheet comes in laid flat, from ${source}, and the folded state is the first step of its fold sequence.` });
+        } else {
+            ledger.push({ effect: 'assumed', subject: 'folded state', reversible: 'from-source',
+                detail: 'The file\'s key frame is a folded state whose faces do not develop into one flat sheet (they are cut apart, or lie in more than one piece), so it comes in as it is folded.' });
+        }
+    }
 
     // Units: stated, or the sheet given a paper's size and the assumption said.
     const stated = typeof doc.frame_unit === 'string' ? UNIT[doc.frame_unit] : undefined;
@@ -158,18 +207,25 @@ export function foldToImportIR(text: string, name = 'FOLD sheet'): ImportIR {
             detail: `The file gives no length unit${doc.frame_unit === 'unit' ? ' ("unit")' : ''}, so the sheet was scaled to ${FOLD_UNITLESS_SIDE_MM} mm across its longer side.`,
         });
     }
-    const point = (i: number): Vec3 => [coords[i][0] * factor, coords[i][1] * factor, (coords[i][2] ?? 0) * factor];
-
-    // Faces: as the file lists them, or traced from a flat file's edges.
+    // Faces: as the file lists them, or traced from a flat file's edges,
+    // split first where they cross.
+    let edges: readonly (readonly [number, number])[] = fileEdges;
+    let fromEdge: (i: number) => number = (i) => i;
     let faces: number[][];
-    if (doc.faces_vertices !== undefined) {
-        if (!Array.isArray(doc.faces_vertices) || !doc.faces_vertices.every((f) => isIndexList(f, n, 3))) {
-            throw new FoldReadError('Some faces_vertices do not list three or more vertices of the file.');
-        }
-        faces = doc.faces_vertices;
+    if (fileFaces !== undefined) {
+        faces = fileFaces;
     } else {
         if (coords.some((p) => p.length === 3 && p[2] !== 0)) {
             throw new FoldReadError('The file has no faces_vertices, and its points are not flat, so its faces cannot be traced from its edges.');
+        }
+        const size = Math.max(...coords.map((p) => Math.abs(p[0])), ...coords.map((p) => Math.abs(p[1])), Number.MIN_VALUE);
+        const split = splitCrossings(coords, fileEdges, FOLD_FILE_PLACE_REL * size);
+        if (split.edges.length !== fileEdges.length) {
+            ledger.push({ effect: 'changed', subject: 'edges', count: fileEdges.length, reversible: 'exact',
+                detail: `Crossed one another or ended on one another; they were split where they meet, into ${split.edges.length} edges.` });
+            coords = split.coords;
+            edges = split.edges;
+            fromEdge = (i) => split.from[i];
         }
         const traced = traceFaces(coords, edges);
         faces = traced.faces;
@@ -181,6 +237,8 @@ export function foldToImportIR(text: string, name = 'FOLD sheet'): ImportIR {
         ledger.push({ effect: 'gained', subject: 'faces', count: faces.length, reversible: 'exact',
             detail: 'The file lists edges only; its faces were traced from them.' });
     }
+    const point = (i: number): Vec3 => [coords[i][0] * factor, coords[i][1] * factor, (coords[i][2] ?? 0) * factor];
+    const tagOf = (i: number) => (typeof fileAssignment[fromEdge(i)] === 'string' ? (fileAssignment[fromEdge(i)] as string).toUpperCase() : 'U');
     // A face with a hole comes as one loop bridged out to the hole and back
     // (`keyhole`); split it into its outline and holes.
     const importFaces: ImportFace[] = faces.map((f) => {
@@ -192,9 +250,9 @@ export function foldToImportIR(text: string, name = 'FOLD sheet'): ImportIR {
     const creases: ImportCrease[] = [];
     let cuts = 0;
     edges.forEach(([a, b], i) => {
-        const tag = typeof assignment[i] === 'string' ? assignment[i].toUpperCase() : 'U';
+        const tag = tagOf(i);
         if (tag === 'C') { cuts++; return; }
-        const raw = foldAngle[i];
+        const raw = fileFoldAngle[fromEdge(i)];
         const angle = typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
         let kind: ImportCrease['kind'] | null = tag === 'M' ? 'mountain' : tag === 'V' ? 'valley' : null;
         if (!kind && (tag === 'U' || tag === 'F') && angle !== null && Math.abs(angle) > 0) kind = angle > 0 ? 'valley' : 'mountain';
@@ -208,25 +266,81 @@ export function foldToImportIR(text: string, name = 'FOLD sheet'): ImportIR {
         ledger.push({ effect: 'changed', subject: 'cuts', count: cuts, reversible: 'from-source',
             detail: 'The file cuts the sheet along these edges; they were joined, and come in as unmarked creases.' });
     }
-    // Each further frame that states its fold angles,
-    // off the top-level frame, is a step of the sheet's fold sequence.
-    const frames = Array.isArray(doc.file_frames) ? doc.file_frames : [];
+
+    // The fold sequence: the key frame when it is folded, then each further
+    // frame with the sheet's mesh (inherited or the same) that gives its
+    // fold angles, or its folded coordinates to read them off. A frame of
+    // the crease pattern is not a step.
     const foldSteps: ImportFoldStep[] = [];
-    for (const f of frames) {
-        const angles = f && typeof f === 'object' ? f.edges_foldAngle : undefined;
-        if ((f.frame_parent ?? 0) !== 0 || !Array.isArray(angles) || angles.length !== edges.length) continue;
+    const stepFrames: number[] = [];
+    let unsigned = 0;
+    const stepOf = (frameIndex: number, title: unknown, { angles, fromCoords }: FrameAngles) => {
+        // A frame whose coordinates lie flat restates the crease pattern: no step.
+        if (fromCoords && angles.every((a) => a === null || a === 0)) return false;
         const step: ImportFoldStep = { creases: [] };
-        if (typeof f.frame_title === 'string' && f.frame_title.trim()) step.title = f.frame_title.trim();
+        if (typeof title === 'string' && title.trim()) step.title = title.trim();
         edges.forEach(([a, b], i) => {
-            const tag = typeof assignment[i] === 'string' ? assignment[i].toUpperCase() : 'U';
-            const raw = angles[i];
+            const tag = tagOf(i);
+            const raw = angles[fromEdge(i)];
             if (tag === 'B' || tag === 'C' || typeof raw !== 'number' || !Number.isFinite(raw)) return;
             step.creases.push({ ends: [point(a), point(b)], degrees: -MOUNTAIN_SIGN * Math.max(-180, Math.min(180, raw)) });
         });
-        if (step.creases.length) foldSteps.push(step);
+        if (!step.creases.length) return false;
+        foldSteps.push(step);
+        stepFrames.push(frameIndex);
+        return true;
+    };
+    /**
+     * A frame's angles: read off its own coordinates when it gives them
+     * (they are the state; a frame's angles may be a target, as Origami
+     * Simulator writes), else its own angles. Not after a split, whose
+     * vertices are not the file's. `undefined` when a crease folded shut
+     * has no sign, `'stretched'` when the coordinates change a face's
+     * shape (not a folded state of the sheet).
+     */
+    type FrameAngles = { angles: readonly unknown[]; fromCoords: boolean };
+    const anglesOf = (frame: FoldFrame, own: Set<string>): FrameAngles | null | undefined | 'stretched' => {
+        const c = frame.vertices_coords;
+        if (own.has('vertices_coords') && Array.isArray(c) && c.length === n && c.every(isPoint) && edges === fileEdges) {
+            if (!keepsFaceShapes(coords, c, faces)) return 'stretched';
+            const read = anglesFromCoords(c, faces, fileEdges, fileAssignment);
+            return read && { angles: read, fromCoords: true };
+        }
+        if (own.has('edges_foldAngle') && Array.isArray(frame.edges_foldAngle) && frame.edges_foldAngle.length === fileEdges.length) return { angles: frame.edges_foldAngle, fromCoords: false };
+        return null;
+    };
+    let stretched = 0;
+    if (keyFolded) {
+        const angles = anglesOf(doc, new Set(Object.keys(doc)));
+        if (angles === undefined) unsigned++;
+        else if (angles === 'stretched') stretched++;
+        else if (angles && !stepOf(0, doc.frame_title ?? 'Folded', angles)) {
+            // Marked folded, but its faces lie flat: it is the crease pattern.
+            const said = ledger.find((l) => l.subject === 'folded state');
+            if (said) said.detail = 'The file\'s key frame is marked as a folded form, but its faces lie flat: it is read as the crease pattern, laid in the plane.';
+        }
+    }
+    let read = 0;
+    for (let k = 1; k <= frameCount; k++) {
+        const { frame, own } = resolveFrame(doc, k);
+        if (!frame || typeof frame !== 'object' || (Array.isArray(frame.frame_classes) && frame.frame_classes.includes('creasePattern'))) continue;
+        if (!sameMesh(frame, fileEdges, fileFaces)) continue;
+        const angles = anglesOf(frame, own);
+        if (angles === undefined) { unsigned++; continue; }
+        if (angles === 'stretched') { stretched++; continue; }
+        if (!angles) continue;
+        if (stepOf(k, frame.frame_title, angles)) read++;
+    }
+    if (unsigned) {
+        ledger.push({ effect: 'lost', subject: 'fold steps', count: unsigned, reversible: 'from-source',
+            detail: 'Fold a crease shut that the file marks neither mountain nor valley, so which way it folds is not known.' });
+    }
+    if (stretched) {
+        ledger.push({ effect: 'lost', subject: 'fold steps', count: stretched, reversible: 'from-source',
+            detail: 'Change the shape of the sheet\'s faces (a frame drawn between two states, or another sheet), so they are not folded states of it.' });
     }
     const notLoaded: ImportIR['notLoaded'] = [];
-    if (frames.length > foldSteps.length) notLoaded.push({ what: 'further frames (folded states and steps)', count: frames.length - foldSteps.length });
+    if (frameCount > read) notLoaded.push({ what: 'further frames (folded states and steps)', count: frameCount - read });
     if (foldSteps.length) {
         ledger.push({ effect: 'kept', subject: 'fold steps', count: foldSteps.length, reversible: 'exact',
             detail: 'The file folds the sheet through these states; each is a step Fold can take the sheet to.' });
@@ -237,7 +351,7 @@ export function foldToImportIR(text: string, name = 'FOLD sheet'): ImportIR {
     const title = typeof doc.frame_title === 'string' && doc.frame_title.trim()
         ? doc.frame_title.trim()
         : typeof doc.file_title === 'string' && doc.file_title.trim() ? doc.file_title.trim() : name;
-    return {
+    const ir: ImportIR = {
         irVersion: 1,
         units: { unit, basis },
         format: `FOLD ${typeof doc.file_spec === 'number' ? doc.file_spec : ''}`.trim(),
@@ -246,6 +360,7 @@ export function foldToImportIR(text: string, name = 'FOLD sheet'): ImportIR {
         notLoaded,
         ledger,
     };
+    return { ir, points: keyCoords.map((_, i) => point(i)), stepFrames };
 }
 
 /**

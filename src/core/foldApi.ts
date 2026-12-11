@@ -29,22 +29,30 @@ export type FoldUnits = FoldUnitsImpl;
  * file's title, and how many fold steps it holds. Or why nothing was
  * built (`code`, `message`). `ledger` says in sentences what was kept,
  * changed, assumed (a file with no length unit is scaled to 200 mm across)
- * and left out.
+ * and left out. `vertexIds[i]` is the mesh vertex the file's vertex `i`
+ * became (null for a vertex no face or crease uses), and `stepFrames[k]`
+ * the file frame step `k + 1` of the fold sequence came from (0 the key
+ * frame, when the file's key frame is a folded state: the sheet then comes
+ * in laid flat, and that state is its first step).
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export type FoldReadResult =
-    | { ok: true; mesh: HalfEdgeMesh; title: string; foldSteps: number; ledger: LedgerEntry[] }
+    | { ok: true; mesh: HalfEdgeMesh; title: string; foldSteps: number; vertexIds: (string | null)[]; stepFrames: number[]; ledger: LedgerEntry[] }
     | { ok: false; code: 'unreadable' | 'rejected'; message: string; ledger: LedgerEntry[] };
 
 /**
  * Read a FOLD file (spec 1.1 and earlier) into a kernel sheet. The file's
- * top-level frame is the sheet; each further frame that states its fold
- * angles is a step of its fold sequence. A file of edges alone has its
- * faces traced from them. Cut edges are joined; layer orders and other
- * frames are counted, not read.
+ * key frame is the sheet, laid flat: a key frame that is a folded state
+ * comes in as the crease pattern a frame gives, or as its faces developed
+ * into the plane, and the folded state is the first step of its fold
+ * sequence. Each further frame of the sheet's mesh that states its fold
+ * angles, or its folded coordinates to read them from, is a step. A file
+ * of edges alone has its faces traced from them, split where they cross.
+ * Cut edges are joined; layer orders and other frames are counted, not
+ * read.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -57,7 +65,7 @@ export function readFold(file: string | Uint8Array, options: { name?: string } =
     const built = r.built.find((b) => b.status === 'built' && b.mesh);
     const definition = r.ir.definitions[0];
     if (!built?.mesh) return { ok: false, code: 'rejected', message: 'nothing could be built', ledger: r.ledger };
-    return { ok: true, mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldSteps: definition.foldSteps?.length ?? 0, ledger: r.ledger };
+    return { ok: true, mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldSteps: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
 }
 
 /**

@@ -1,0 +1,51 @@
+# The FOLD files on every pull request (test-models/corpus/README.md,
+# suite `fold`): the FOLD specification's examples, Origami Simulator's
+# patterns and Rabbit Ear's test files read with kernel-fold, each folded
+# state a file records placed and folded to with the kernel's Fold, and
+# each sheet written back, held to the FOLD specification and read again.
+# Every step is held to the suite's record. The whole suite takes about a
+# minute; the nightly corpus run (corpus.yml) runs it too.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: FOLD check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fold-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Restore the files
+        id: models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/kernel-corpus/fold
+          key: corpus-models-fold-${{ hashFiles('test-models/corpus/fold/manifest.json') }}
+
+      - name: Fetch the files
+        if: steps.models.outputs.cache-hit != 'true'
+        run: node scripts/corpus/fetch.mjs fold
+
+      - name: Run the suite
+        env:
+          CORPUS_SUMMARY: fold-summary.json
+        run: node scripts/corpus/run.mjs fold
