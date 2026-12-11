@@ -366,6 +366,13 @@ export function collectCluster(
     }
 
     if (edges.length === 0) return null;
+    // A constraint has one side in the cluster. An edge carrying a third
+    // face (a wall standing on it, held above) between two cluster faces
+    // that the cluster joins by another edge has both: the sync cannot
+    // keep it fixed on one side, so the draw takes another route.
+    for (const rec of edges) {
+        if (rec.kind === 'constraint' && rec.he.twin?.face && faceIds.has(rec.he.twin.face.id)) return null;
+    }
     return { frame, planeTol, faceIds, edges, loopDartIds, foreignHalfIds };
 }
 
