@@ -129,7 +129,7 @@ function vertexIdsAt(mesh: HalfEdgeMesh, points: readonly Vec3[], inside: readon
         }
         if (!found.length) return null;
         const least = Math.min(...found.map((f) => f.d));
-        found = found.filter((f) => f.d <= least + band * 1e-6);
+        found = found.filter((f) => f.d === least);
         const at = inside[n];
         if (found.length === 1 || !at) return found[0].id;
         const [ix, iy, iz] = [at[0] * scale, at[1] * scale, at[2] * scale];
