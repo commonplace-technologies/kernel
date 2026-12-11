@@ -274,7 +274,9 @@ export const RENDER_DEVIATION_REL = decades(APPROXIMATION_REL, 3); // 1e-3
  * an intersection at most the smaller; a difference at most the first and
  * at least the first less the second), as a fraction of the operands'
  * total volume; relative
- * to a size; `ExactBoolean` (validate). Basis:
+ * to a size; `ExactBoolean` (validate). The BSP fallback's curved re-fit
+ * is held to it as a fraction of the result's own volume (`MeshBoolean`).
+ * Basis:
  * 10 × {@link RENDER_DEVIATION_REL}: each volume is measured on the
  * composer's triangles, whose chords sag by `RENDER_DEVIATION_REL` of each
  * curve's size, so their volumes differ by about that fraction of the
