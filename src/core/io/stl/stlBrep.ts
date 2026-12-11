@@ -394,6 +394,7 @@ function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boo
         };
         if (center && radius <= reach && holds(true)) {
             let found: V3 = center;
+            let parallel = false;
             // A parallel of a surface of revolution it lies on is that parallel exactly (its axis the surface's,
             // through its end): a rim a hair askew of a fillet's tangent circle crosses the torus's own seam there.
             for (const sf of [...surfs].sort((x, y) => Number(y.type === 'torus') - Number(x.type === 'torus'))) {
@@ -403,13 +404,17 @@ function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boo
                 axis = sf.axis;
                 center = found = add(o, scale(axis, dot(sub(a, o), axis)));
                 radius = dist(a, found);
-                if (radius > 0 && dist(b, onCircle(b)) <= tol && holds(true)) break;
+                if (radius > 0 && dist(b, onCircle(b)) <= tol && holds(true)) { parallel = true; break; }
                 ({ center: found, axis, radius } = was);
                 center = found;
             }
-            // Turn the normal so the points run counterclockwise about it.
-            const n = turning(pts, found, axis) >= 0 ? axis : scale(axis, -1);
-            return { type: 'circle', center: found, normal: n, x: unit(sub(a, found)), radius };
+            // Through three points any circle passes: a free circle wants a fourth to be told from another curve (a
+            // plane's cut through a torus, which is no circle), a parallel's axis is its surface's.
+            if (parallel || pts.length >= 4) {
+                // Turn the normal so the points run counterclockwise about it.
+                const n = turning(pts, found, axis) >= 0 ? axis : scale(axis, -1);
+                return { type: 'circle', center: found, normal: n, x: unit(sub(a, found)), radius };
+            }
         }
         const ellipse = fitEllipse2(xs, ys);
         if (ellipse && ellipse.a <= reach && xs.every((x, i) => ellipseDistance(ellipse, x, ys[i]) <= tol)) {

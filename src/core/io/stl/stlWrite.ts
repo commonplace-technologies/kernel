@@ -1,0 +1,91 @@
+/**
+ * Kernel bodies written as STL: every face's triangles, curved faces
+ * within a chord tolerance of their surfaces, in the unit asked for.
+ */
+import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import { kernelQuery } from '../../half-edge/KernelQuery';
+import { METERS_PER_UNIT, type ImportLengthUnit } from '../generated-import/ImportIR';
+import { hypot3 } from '../../math/hypot';
+
+/** @internal */
+export interface StlWriteOptions {
+    /** The unit the file's numbers are in; STL states none. Millimeters when left out. */
+    unit?: ImportLengthUnit;
+    /** ASCII STL in place of binary. */
+    ascii?: boolean;
+    /** How far a triangle may lie from a curved face, in `unit`. By default each face's own size sets it, as the kernel draws it. */
+    maxDeviation?: number;
+    /** The name in the file's header (ASCII: after `solid`). */
+    name?: string;
+}
+
+/** @internal */
+export interface StlWriteBody {
+    mesh: HalfEdgeMesh;
+    /** Where the body stands: a column-major 4×4 matrix (the origin when left out). */
+    matrix?: ArrayLike<number>;
+}
+
+/** @internal */
+export interface StlWriteResult {
+    bytes: Uint8Array;
+    /** Triangles written. */
+    triangles: number;
+    /** Faces that gave no triangles (a face that does not tessellate). */
+    skippedFaces: number;
+}
+
+/** @internal */
+export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
+    const toFile = 1 / METERS_PER_UNIT[options.unit ?? 'mm'];
+    const deviation = options.maxDeviation !== undefined ? options.maxDeviation / toFile : undefined;
+    const corners: number[] = [];
+    let skippedFaces = 0;
+    for (const b of bodies) {
+        const q = kernelQuery(b.mesh);
+        if (!q) continue;
+        const m = b.matrix;
+        for (const id of q.faceIds()) {
+            const p = q.faceTriangles(id, deviation);
+            if (!p || p.length === 0) { skippedFaces++; continue; }
+            for (let i = 0; i < p.length; i += 3) {
+                const x = p[i], y = p[i + 1], z = p[i + 2];
+                if (m) corners.push((m[0] * x + m[4] * y + m[8] * z + m[12]) * toFile, (m[1] * x + m[5] * y + m[9] * z + m[13]) * toFile, (m[2] * x + m[6] * y + m[10] * z + m[14]) * toFile);
+                else corners.push(x * toFile, y * toFile, z * toFile);
+            }
+        }
+    }
+    const count = corners.length / 9;
+    const normal = (t: number): [number, number, number] => {
+        const o = 9 * t;
+        const ux = corners[o + 3] - corners[o], uy = corners[o + 4] - corners[o + 1], uz = corners[o + 5] - corners[o + 2];
+        const vx = corners[o + 6] - corners[o], vy = corners[o + 7] - corners[o + 1], vz = corners[o + 8] - corners[o + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const l = hypot3(nx, ny, nz) || 1;
+        return [nx / l, ny / l, nz / l];
+    };
+    const name = (options.name ?? 'Commonplace kernel').replace(/[\r\n]/g, ' ');
+    if (options.ascii) {
+        const lines = [`solid ${name}`];
+        for (let t = 0; t < count; t++) {
+            lines.push(`  facet normal ${normal(t).join(' ')}`, '    outer loop');
+            for (let k = 0; k < 3; k++) lines.push(`      vertex ${corners[9 * t + 3 * k]} ${corners[9 * t + 3 * k + 1]} ${corners[9 * t + 3 * k + 2]}`);
+            lines.push('    endloop', '  endfacet');
+        }
+        lines.push(`endsolid ${name}`, '');
+        return { bytes: new TextEncoder().encode(lines.join('\n')), triangles: count, skippedFaces };
+    }
+    const bytes = new Uint8Array(84 + 50 * count);
+    const view = new DataView(bytes.buffer);
+    // A binary header must not begin with `solid`, or a reader may take the file for ASCII.
+    const header = new TextEncoder().encode((/^\s*solid/i.test(name) ? `STL ${name}` : name)).slice(0, 80);
+    bytes.set(header, 0);
+    view.setUint32(80, count, true);
+    for (let t = 0; t < count; t++) {
+        const base = 84 + 50 * t;
+        const n = normal(t);
+        for (let k = 0; k < 3; k++) view.setFloat32(base + 4 * k, n[k], true);
+        for (let k = 0; k < 9; k++) view.setFloat32(base + 12 + 4 * k, corners[9 * t + k], true);
+    }
+    return { bytes, triangles: count, skippedFaces };
+}

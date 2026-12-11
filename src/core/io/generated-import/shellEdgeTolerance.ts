@@ -106,12 +106,26 @@ export function shellEdgeTolerances(shell: ImportShell): (number | undefined)[] 
     return Array.from(tol, (t, e) => (used[e] && eligible[e] && t > 0 && t <= cap ? t : undefined));
 }
 
+/** Each shell's tolerant edges as {@link withEdgeTolerances} last gave them, by scale and side. */
+const KEPT = new WeakMap<ImportShell, Map<string, unknown[]>>();
+
 /**
  * A shell's kernel spec with each edge's measured tolerance on it, in
- * meters (`scale` takes the IR's units to meters).
+ * meters (`scale` takes the IR's units to meters). A tolerant edge is the
+ * same object every time the same shell is specified at the same scale on
+ * the same `side` (turned over or not): the shell builder solves a
+ * tightened edge's chart once per edge object (`tightenEdges`), and an
+ * import builds a shell several times (its rails tried, then the faces
+ * off them as patches, then the one kept). A tolerant edge lies between
+ * two patches on every try, so its chart holds on each.
  * @internal
  */
-export function withEdgeTolerances<E extends { tol?: number }, S extends { edges: readonly E[] }>(spec: S, shell: ImportShell, scale: number): S {
+export function withEdgeTolerances<E extends { tol?: number }, S extends { edges: readonly E[] }>(spec: S, shell: ImportShell, scale: number, side = false): S {
     const tols = shellEdgeTolerances(shell);
-    return { ...spec, edges: spec.edges.map((e, i): E => (tols[i] === undefined ? e : { ...e, tol: tols[i]! * scale })) };
+    const byKey = KEPT.get(shell) ?? new Map<string, unknown[]>();
+    KEPT.set(shell, byKey);
+    const key = `${scale}:${side}`;
+    const kept = (byKey.get(key) ?? []) as (E | undefined)[];
+    byKey.set(key, kept);
+    return { ...spec, edges: spec.edges.map((e, i): E => (tols[i] === undefined ? e : (kept[i] ??= { ...e, tol: tols[i]! * scale }))) };
 }

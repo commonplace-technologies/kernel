@@ -26,6 +26,7 @@ export type Step =
     | { op: 'attributes' }
     | { op: 'fold-states' }
     | { op: 'write' }
+    | { op: 'stl-fit' }
     | { op: 'subtract-box'; size?: number }
     | { op: 'push-faces'; faces?: number; distance?: number }
     | { op: 'boolean'; kind: 'fuse' | 'cut' | 'tuc' | 'common'; reference?: Reference; expectEmpty?: boolean };
@@ -41,7 +42,7 @@ export interface Entry {
     id: string;
     file: string;
     sha256: string;
-    kind?: 'step' | 'deepcad' | 'ifc' | 'fold';
+    kind?: 'step' | 'deepcad' | 'ifc' | 'fold' | 'stl';
     /** A DeepCAD sequence's scale. */
     scale?: number;
     /** OpenCASCADE's measures of the model as read or built. */

@@ -433,3 +433,15 @@ export const WALL_SPAN_TOUCH_REL = APPROXIMATION_REL;
  * @internal
  */
 export const CROSS_SECTION_PROBE_FRACTION = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
+ * The most a solid may stand out of another and still be read as within
+ * it when both Boolean engines have failed on the pair
+ * (`bsp/ContainedOperand.ts`), as a fraction of the outer solid's box
+ * diagonal: the cap on the BSP engine's own chord sag of the outer
+ * solid's curved walls, beyond which a pair that only nearly nests is
+ * left refused. Dimensionless. Basis: three decades over the
+ * approximation quantum, a chord a few degrees of a wall's turn.
+ * @internal
+ */
+export const CONTAINED_OPERAND_BAND_REL = decades(APPROXIMATION_REL, 3); // 1e-3

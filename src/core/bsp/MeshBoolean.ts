@@ -91,6 +91,7 @@ import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import { resultThinnerThanWeld } from './WeldThinShells';
+import { foldedBackLoop } from './FoldedBackLoop';
 import {
     tessellateMeshForBsp,
     BooleanTessellationRejection,
@@ -103,6 +104,7 @@ import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefi
 import { carrySheetsOntoResult, type CarriedSheets } from './SheetImprint';
 import { kernelPart } from '../kernelPart';
 import type * as ExactBooleanModule from './ExactBoolean';
+import { containedOperandAnswer } from './ContainedOperand';
 import { booleanBandFor, booleanChord, bspWeld, withBooleanBand, withOperandWeld, type BooleanBand } from './BooleanScale';
 import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
 import { polygonsVolume, volumeOutOfBounds } from './VolumeBounds';
@@ -529,14 +531,19 @@ function assembleBoolean(
             // that is more (a result that is all sliver): a fraction of the
             // operands' volume let a re-fit 4% off pass on a result small
             // beside them (fuzz hunt, a cone frustum less a box).
+            // A fourth, on a result with volume: no flat face's loop runs
+            // back along itself, as one does where the re-fit closes a strip
+            // a chord's sag wide (`FoldedBackLoop.ts`). A shell thinner than
+            // the weld is empty whatever its loops.
             const chordLoss = (): number => Math.abs(computeSignedVolume(a) - volA) + Math.abs(computeSignedVolume(b) - volB);
             if (refit && report.refitted.length > 0 && sameTopology(plainCounts(), refit)
                 && validateMesh(refit, '+1', { expectClosed: true }).length === 0
                 && Math.abs(computeSignedVolume(refit) - volSoup) <= Math.max(BOOLEAN_VOLUME_BOUND_REL * Math.abs(volSoup), chordLoss())) {
-                if (options.refitReport) Object.assign(options.refitReport, report);
-                return refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit))
-                    ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) }
-                    : { ok: true, mesh: refit };
+                const empty = refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit));
+                if (empty || foldedBackLoop(refit, weldEpsilon) === null) {
+                    if (options.refitReport) Object.assign(options.refitReport, report);
+                    return empty ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) } : { ok: true, mesh: refit };
+                }
             }
             // Not certified: the merged (faceted) assembly is what goes
             // back, so every facet of a curved source in IT is left
@@ -803,7 +810,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // A numerical failure on operands that are not one clean solid each is retried or explained (`OperandRepair.ts`).
         const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => (
             asked || !options?.refitCurvedFaces ? meshBoolean(p, q, o, asked ? options : {}, band, reversed) : repairUnionRefitted(p, q, o, band, reversed)));
-        if (!options?.exactFirst) return bsp(a, b);
+        if (!options?.exactFirst) return orContained(bsp(a, b), a, b, op);
         const exact = tryExact(a, b, op, options);
         if (exact.mesh) return { ok: true, mesh: exact.mesh, engine: exact.engine };
         // Nothing kept is an answer, not a refusal (a push past a part's far
@@ -820,7 +827,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // soup could close a solid the verdict forbids.
         const policy = exactPolicyRefusal(exact.engine.exactRefusal);
         if (policy) return policy;
-        const r = bsp(a, b);
+        const r = orContained(bsp(a, b), a, b, op);
         // The policy is the result's, whichever engine made it: pieces of a
         // fallback result touching at one point they share become separate
         // solids, each with its own vertex there, as on the exact engine
@@ -832,6 +839,18 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         if (r.ok && pinchedVertices(r.mesh).length > 0) splitPinchBetweenShells(r.mesh);
         return r.ok ? { ...r, engine: exact.engine } : exactFallbackRefusal(exact.engine.exactRefusal, r);
     });
+}
+
+/**
+ * Both engines failed to close a result: when one operand lies within the
+ * other up to the BSP engine's own sag of the other's walls, the answer is
+ * one of them whole (`ContainedOperand.ts`); otherwise the failure stands.
+ */
+function orContained(r: BooleanResult, a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp): BooleanResult {
+    if (r.ok || r.reason !== 'numerical-failure') return r;
+    const answer = containedOperandAnswer(a, b, op);
+    if (answer === null) return r;
+    return answer === 'empty' ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) } : { ok: true, mesh: answer };
 }
 
 /**

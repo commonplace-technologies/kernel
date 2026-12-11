@@ -125,14 +125,14 @@ export const ROUTED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
 export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 A4: ArrangementFaceSync.ts's 204, split by job.
     'src/core/arrangement/ArrangementFaceSync.ts': 17, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation)
-    'src/core/arrangement/LoopFill.ts': 21,
+    'src/core/arrangement/LoopFill.ts': 22,
     'src/core/arrangement/ArrangementErase.ts': 11,
     'src/core/arrangement/ArrangementSync.ts': 13,
-    'src/core/arrangement/ClusterAdoption.ts': 45,
+    'src/core/arrangement/ClusterAdoption.ts': 46,
     'src/core/arrangement/SketchPlaneDraw.ts': 19,
     'src/core/arrangement/EntangledSyncPlan.ts': 49,
     'src/core/arrangement/ClusterSync.ts': 25,
-    'src/core/arrangement/PlanarClusters.ts': 29,
+    'src/core/arrangement/PlanarClusters.ts': 30,
     'src/core/arrangement/Arrangement2D.ts': 15,
     // `intersectLines`' parallel decline, moved out of Arrangement2D.ts.
     'src/core/arrangement/SegmentMeasure.ts': 1,
@@ -288,6 +288,8 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'src/core/arrangement/ClusterAdoption.ts', fn: 'adoptFaceCluster', code: 'C15', predicate: 'if (arr.failure !== null) return null; // K1 refused a pair (ADR-108 K6)', occurrence: 0 },
     { file: 'src/core/arrangement/ClusterAdoption.ts', fn: 'adoptFaceCluster', code: 'C16', predicate: 'if (!curvedStructureOk(arr, beforeStructure)) return null;', occurrence: 0 },
     { file: 'src/core/arrangement/ClusterAdoption.ts', fn: 'adoptFaceCluster', code: 'C13', predicate: 'return null;', occurrence: 0 },
+    // A wire's corner off the cluster's loops that a face off the cluster passes through.
+    { file: 'src/core/arrangement/ClusterAdoption.ts', fn: 'adoptFaceCluster', code: 'C10', predicate: 'if (!oursHalfIds.has(h.id) && (h.face || h.twin?.face)) return null;', occurrence: 0 },
     { file: 'src/core/arrangement/ClusterSync.ts', fn: 'computeAfterVoids', code: 'E2', predicate: 'if (!container) return null; // outside the original cluster region', occurrence: 0 },
     { file: 'src/core/arrangement/ClusterSync.ts', fn: 'validateClusterSync', code: 'E3a', predicate: 'if (!split) return null; // vanished but not a sanctioned split → legacy', occurrence: 0 },
     { file: 'src/core/arrangement/ClusterSync.ts', fn: 'validateClusterSync', code: 'E2', predicate: 'if (!voidAfter) return null; // the draw left the cluster region (E2)', occurrence: 0 },
@@ -311,5 +313,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B6', predicate: 'if (!h || steps >= maxSteps) return null; // broken loop', occurrence: 0 },
     { file: 'src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B3', predicate: "if (w.curve.type !== 'line' && w.curve.type !== 'arc' && !isPlanarBezierKind(w.curve.type)) return null;", occurrence: 0 },
     { file: 'src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B6', predicate: 'if (edges.length === 0) return null;', occurrence: 0 },
+    // A constraint edge with both sides in the cluster and a third face (a wall) standing on it.
+    { file: 'src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'C10', predicate: "if (rec.kind === 'constraint' && rec.he.twin?.face && faceIds.has(rec.he.twin.face.id)) return null;", occurrence: 0 },
     { file: 'src/core/arrangement/PlanarClusters.ts', fn: 'findSeedFace', code: 'B1', predicate: 'return null;', occurrence: 0 },
 ];

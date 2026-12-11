@@ -260,12 +260,42 @@ export function crossesItself(loop: Loop2, eps: number): boolean {
     const pts = chordPoints(loop, eps);
     const n = pts.length;
     if (n < 4 || n > MAX_CROSSING_PIECES) return false;
-    for (let i = 0; i < n; i++) {
-        const a = pts[i], b = pts[(i + 1) % n];
-        for (let j = i + 2; j < n; j++) {
-            if (i === 0 && j === n - 1) continue;
-            if (piecesCross(a, b, pts[j], pts[(j + 1) % n], eps)) return true;
+    return anyPiecesCross(pts, null, eps);
+}
+
+/**
+ * Whether a piece of loop `a` passes through a piece of loop `b` (each
+ * loop's pieces between its points in turn, closed), or, with `b` null,
+ * through another piece of `a` that does not follow or precede it. The
+ * pairs whose boxes, grown by `eps`, overlap are found by sweep and prune
+ * (the boxes sorted along x, each tried against those still open): the
+ * same answer as trying every pair, at a cost near the number of pieces
+ * for a profile's loops.
+ */
+function anyPiecesCross(a: P2[], b: P2[] | null, eps: number): boolean {
+    type Piece = { lo: number; hi: number; ylo: number; yhi: number; i: number; of: 0 | 1 };
+    const pieces: Piece[] = [];
+    const add = (pts: P2[], of: 0 | 1) => {
+        for (let i = 0; i < pts.length; i++) {
+            const p = pts[i], q = pts[(i + 1) % pts.length];
+            pieces.push({ lo: Math.min(p[0], q[0]) - eps, hi: Math.max(p[0], q[0]) + eps, ylo: Math.min(p[1], q[1]) - eps, yhi: Math.max(p[1], q[1]) + eps, i, of });
         }
+    };
+    add(a, 0);
+    if (b) add(b, 1);
+    pieces.sort((x, y) => x.lo - y.lo);
+    const n = a.length;
+    const ends = (x: Piece): [P2, P2] => { const l = x.of === 0 ? a : b!; return [l[x.i], l[(x.i + 1) % l.length]]; };
+    let active: Piece[] = [];
+    for (const x of pieces) {
+        active = active.filter((y) => y.hi >= x.lo);
+        for (const y of active) {
+            if (y.ylo > x.yhi || x.ylo > y.yhi) continue;
+            if (b ? x.of === y.of : Math.abs(x.i - y.i) <= 1 || Math.abs(x.i - y.i) === n - 1) continue;
+            const [p, q] = ends(x), [r, t] = ends(y);
+            if (piecesCross(p, q, r, t, eps)) return true;
+        }
+        active.push(x);
     }
     return false;
 }
@@ -318,15 +348,7 @@ function placeIn(pts: P2[], p: P2): { distance: number; inside: boolean } {
 export function profilesOverlap(a: Profile2, b: Profile2, eps: number): boolean {
     const loops = (p: Profile2) => [p.outer, ...p.holes].map((l) => chordPoints(l, eps));
     const la = loops(a), lb = loops(b);
-    for (const x of la) {
-        for (const y of lb) {
-            for (let i = 0; i < x.length; i++) {
-                for (let j = 0; j < y.length; j++) {
-                    if (piecesCross(x[i], x[(i + 1) % x.length], y[j], y[(j + 1) % y.length], eps)) return true;
-                }
-            }
-        }
-    }
+    for (const x of la) for (const y of lb) if (anyPiecesCross(x, y, eps)) return true;
     // Inside the outer loop and outside every hole, clear of them all by more than `eps`.
     const inArea = (p: P2, l: P2[][]) => l.every((loop, k) => { const at = placeIn(loop, p); return at.distance > eps && at.inside === (k === 0); });
     // Points of each inside the other: its corners, and a point just inside its outer loop's first piece (two equal profiles share every corner).

@@ -52,7 +52,7 @@ import { RESIDUAL_REL, scaleFor } from '../math/ScaleRelativeTolerance';
 import type { TrimmedRailImpl } from './TrimmedRailCore';
 import type { RegionMeasure } from './TrimmedPatchCore';
 import { addMomentVectors, newMoments, richardsonMoments, type SurfaceMoments } from './SurfaceMoments';
-import { TRI_QUAD, cutCurveAreaSamples } from './TrimmedRailAreaSamples';
+import { TRI_QUAD, cutCurveAreaSamples, rulingMeetsLine } from './TrimmedRailAreaSamples';
 import { circularRegion } from './CircularRegionMeasure';
 import { railViewOf, isRailViewFace } from './RailHostViewBuild';
 import { edgeOf } from './RadialRingCore';
@@ -828,7 +828,7 @@ export function splitLoopRim<T>(
             if (k < n && p === edgeUV[k]) samples.push(s[k++]);
             else if (plane && rowHits.has(p)) {
                 samples.push(mintAt(rowMeetsPlane(frame, p, plane, dense[i - 1][0], dense[i + 1][0]), p[1]));
-            } else samples.push(mintAt(p[0], plane ? rulingMeetsPlane(frame, p, plane) : p[1]));
+            } else samples.push(mintAt(p[0], plane ? rulingMeetsPlane(frame, p, plane) : rowHits.has(p) ? p[1] : rulingMeetsLine(frame, p, he)));
         }
         out.set(he, samples);
     });

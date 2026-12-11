@@ -583,7 +583,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
                 // most of the trim's or a sliver (ABC 00069149: the seam crossed a hair past a hole's vertex).
                 if (uses.length && startOf(uses[0]) === endOf(uses[uses.length - 1]) && (part.from === null) !== (part.to === null)
                     && sc.at[(part.from ?? part.to)!] === startOf(uses[0]) && 2 * chainRun(part.chain) < chainRun(f.trimChains![part.loop][part.trim])) return 'none';
-                return i0 < 0 || i1 < i0 ? null : uses.slice(i0, i1 + 1);
+                return i0 >= 0 && i1 === i0 - 1 ? 'none' : i0 < 0 || i1 < i0 ? null : uses.slice(i0, i1 + 1); // crossed twice at one vertex: none of it
             };
             for (const sf of sc.faces) {
                 const tl: { chain: TrimChain; uses: Use[] }[][] = [];
@@ -705,7 +705,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
         };
         const z = nurbsCurvePieces(c.nurbs, map(e.rhino.t0), map(e.rhino.t1));
         if (!z || dist(z[0].controls[0], V[e.from]) > fitTol || dist(z[z.length - 1].controls.at(-1)!, V[e.to]) > fitTol) return null;
-        e.beziers = withoutSlivers(z, V[e.from], V[e.to], tol, fitTol); // a split a hair from a knot the map missed: no sliver either
+        e.beziers = z; // every piece: leaving out an end sliver here broke ABC 0007 00072680 and 00075507
     }
     for (const e of G) {
         if (e.beziers || e.arc || !e.rhino) continue;

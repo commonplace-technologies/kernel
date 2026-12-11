@@ -32,7 +32,6 @@ import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
 import { deviationOf, edgeDeviation, sizeDeviation, type ChordDeviation } from './RenderDeviation';
 import {
     type GridSurfaceValue,
-    gridCellCounts,
     gridScale,
     gridSurfaceEval,
     gridPieceLines,
@@ -64,6 +63,7 @@ import { openGridPole } from './TrimmedPatchPole';
 import { onRim, resetRimParams, rimAtFraction, rimCrossing } from './TrimmedPatchRimCrossing';
 import { GRID_UV_SNAP, neighborLineReach, onNeighborLine, mergedSample, straightenIsoEdges } from './IsoEdgeStraighten';
 import { uLinesFromWall } from './FixedSideCover';
+import { evenGridWithin, gridCountsWithin, uvBoxOf, type UvBox } from './GridLinesWithin';
 import { sameTrimValue, trimDeviation, trimEndTolerance, trimUVsOf, usableTrim, usableTrims } from './ParametricTrimEval';
 import { recordBoundaryTrims } from './GridBoundaryTrim';
 import { gridPoles, projectNearPole, vertexDistanceToGrid } from './TrimmedPatchProjection';
@@ -138,7 +138,7 @@ function outsideFixedSpans(grid: readonly number[], spans: GridExtraLines['uFixe
  * direction (one cell in `v` where the surface is linear in `v`), plus any
  * `extra` lines (where a fixed neighbor's samples must be grid points),
  * with no even line inside a fixed run's span.
- * `shape`: `gridCellCounts`' options.
+ * `shape`: `gridCellCounts`' options; `within`, the face's box, to count the cap over it.
  * @internal
  */
 export function gridLinesFor(
@@ -147,19 +147,19 @@ export function gridLinesFor(
     lo: number,
     hi: number,
     extra: GridExtraLines = { u: [], v: [] },
-    shape: { cells?: boolean; aspect?: number } = {},
+    shape: { cells?: boolean; aspect?: number } = {}, within: UvBox | null = null,
 ): { uGrid: number[]; vGrid: number[] } {
-    const [nu, nv] = gridCellCounts(g, deviation, lo, hi, shape);
+    const [nu, nv] = gridCountsWithin(g, deviation, lo, hi, shape, within);
     // ADR-028 R4 slice 3 — a revolved patch beside a wall that fixed its rim samples takes
     // its `u` cells from those samples alone: an even line between two of them would cut the
     // rim where the wall has no point. The walls of one revolve sample their circles at one
     // count (`shareGridCounts`), so the samples on both rims agree (`uLinesFromWall`).
     if (uLinesFromWall(g, extra)) {
-        return { uGrid: mergeGridLines([0, 1], extra.u), vGrid: mergeGridLines(evenGrid(nv), extra.v) };
+        return { uGrid: mergeGridLines([0, 1], extra.u), vGrid: mergeGridLines(evenGridWithin(nv, within?.v), extra.v) };
     }
     return {
-        uGrid: mergeGridLines(outsideFixedSpans(evenGrid(nu), extra.uFixed), extra.u),
-        vGrid: mergeGridLines(outsideFixedSpans(evenGrid(linearInV(g) ? 1 : nv), extra.vFixed), extra.v),
+        uGrid: mergeGridLines(outsideFixedSpans(evenGridWithin(nu, within?.u), extra.uFixed), extra.u),
+        vGrid: mergeGridLines(outsideFixedSpans(linearInV(g) ? evenGrid(1) : evenGridWithin(nv, within?.v), extra.vFixed), extra.v),
     };
 }
 
@@ -569,7 +569,8 @@ export function renderGridLines(
     mesh: HalfEdgeMesh, face: Face, g: GridSurfaceValue, deviation: ChordDeviation,
     extra: GridExtraLines,
 ): { uGrid: number[]; vGrid: number[] } {
-    return gridLinesFor(g, trimmedPatchCellDeviation(mesh, face, deviation), MIN_RENDER_CELLS, MAX_RENDER_CELLS, extra, RENDER_CELL_SHAPE);
+    const within = uvBoxOf(faceRings(face, g)); // The cap is on the face's own cells (`GridLinesWithin.ts`).
+    return gridLinesFor(g, trimmedPatchCellDeviation(mesh, face, deviation), MIN_RENDER_CELLS, MAX_RENDER_CELLS, extra, RENDER_CELL_SHAPE, within);
 }
 
 /**
@@ -592,8 +593,6 @@ export function trimmedPatchCellDeviation(mesh: HalfEdgeMesh, face: Face, deviat
     for (const loop of loopsOf(mesh, face)) for (const he of loop) pts.push(...sampleHalfEdgeUniform(he, EXTENT_SAMPLES, mesh));
     return sizeDeviation(deviation, scaleFor(pts));
 }
-
-
 
 // ─── Standalone fill and area ────────────────────────────────────────
 

@@ -21,6 +21,7 @@
  */
 import { Matrix3, Vector3, type Matrix4 } from '../math/linear';
 import { UNIT_ZERO } from '../math/tolerances/basis';
+import { ROUNDING_ZERO } from '../math/tolerances/math';
 import { hypot3 } from '../math/hypot';
 
 /**
@@ -153,5 +154,16 @@ export function parseRecognized(raw: unknown): RecognizedSurface | undefined {
     if (typeof semiAngle !== 'number' || !(semiAngle >= 0 && semiAngle < Math.PI / 2)) return undefined;
     if (o.type === 'cylinder' ? semiAngle !== 0 : !(semiAngle > 0)) return undefined;
     if (!(axis.lengthSq() > 0) || !(x.lengthSq() > 0)) return undefined;
-    return { type: o.type, origin, axis: axis.normalize(), x: x.normalize(), radius, semiAngle };
+    return { type: o.type, origin, axis: unitAsSaved(axis), x: unitAsSaved(x), radius, semiAngle };
+}
+
+/**
+ * `v` made unit, kept as saved when its squared length is 1 to rounding
+ * ({@link ROUNDING_ZERO}):
+ * normalizing a vector that is unit only to rounding can move its last
+ * digit, and then a load would not read back what was saved (a state
+ * written in place must read as its load, `LoadEquivalence.ts`).
+ */
+function unitAsSaved(v: Vector3): Vector3 {
+    return Math.abs(v.lengthSq() - 1) <= ROUNDING_ZERO ? v : v.normalize();
 }

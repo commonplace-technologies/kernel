@@ -61,6 +61,25 @@ describe('RecognizedSurface', () => {
         expect(parseRecognized('cylinder')).toBeUndefined();
     });
 
+    it('loads exactly what was saved when the axis is unit only to rounding', () => {
+        // A rotated axis is unit to the last bits but not always a fixed point of
+        // normalizing: re-normalizing on load moved its last digit, and a state
+        // written in place then did not read as its load (Offset on NIST CTC 01).
+        let moved = 0;
+        for (let k = 0; k < 200; k++) {
+            const q = new Quaternion().setFromAxisAngle(new Vector3(Math.sin(k), Math.cos(3 * k), 0.5).normalize(), 0.1 + k * 0.37);
+            const r = transformRecognized(cyl, new Matrix4().makeRotationFromQuaternion(q))!;
+            if (!r.axis.clone().normalize().equals(r.axis) || !r.x.clone().normalize().equals(r.x)) moved++;
+            const back = parseRecognized(JSON.parse(JSON.stringify(recognizedToJSON(r))))!;
+            expect(back.axis.toArray()).toEqual(r.axis.toArray());
+            expect(back.x.toArray()).toEqual(r.x.toArray());
+        }
+        expect(moved).toBeGreaterThan(0);
+        // An axis saved off unit is still made unit.
+        const long = parseRecognized({ ...recognizedToJSON(cyl), axis: [0, 0, 2] })!;
+        expect(long.axis.toArray()).toEqual([0, 0, 1]);
+    });
+
     it('is kept by a save and load and by a clone of the mesh', () => {
         const mesh = new HalfEdgeMesh();
         addCuboidShell(mesh, { min: new Vector3(), max: new Vector3(1, 1, 1) });

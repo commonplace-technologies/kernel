@@ -21,6 +21,7 @@ file against its pinned hash.
 | `abc`, `abc-0007` | Single-part STEP models from chunks 0006 and 0007 of the ABC dataset | 200, 100 | Koch et al., CVPR 2019; each model's copyright stays with its creator |
 | `deepcad` | Sketch-and-extrude sequences, rebuilt with the kernel's drawing and editing verbs | 200 | Wu, Xiao and Zheng, ICCV 2021 |
 | `fold` | FOLD files (`.fold`) from the FOLD specification's examples, Origami Simulator's patterns and Rabbit Ear's test files; read with `kernel-fold` | 105 | FOLD specification examples (Demaine, Ku and Lang, MIT); Origami Simulator (Amanda Ghassaei, MIT); Rabbit Ear (Amber Kraft, GPL-3.0, fetched, never copied here) |
+| `thingi10k` | Parts for 3D printing from Thingiverse, as the Thingi10K dataset keeps them (STL): 80 meshes the dataset finds closed and clean and 20 it does not, from its tools, gadgets, household, hobby, learning and 3D-printing categories, licensed CC BY, CC BY-SA, public domain or BSD, at most 40,000 triangles; read with `kernel-stl` | 100 | Zhou and Jacobson, Thingi10K, 2016; each model's license is its author's on Thingiverse (the manifest names the thing, author and license), fetched, never copied here |
 | `ifc` | buildingSMART's community sample files (IFC2X3, IFC4, IFC4X3): buildings from authoring tools, the IFC specification's own examples, NURBS samples, infrastructure; read with `kernel-ifc` | 103 | buildingSMART International community sample test files, CC-BY 4.0 (the manifest's `credit` names each set) |
 
 Each manifest's `credit` gives the full citation.
@@ -45,6 +46,8 @@ the model.
 | `state#k` | `fold` only: where the kernel places step k of the fold sequence it read (its crease angles, posed from the ground panel, as `writeFold` writes a step), against the coordinates the file records for that state, after the best rigid fit (Horn's quaternion method) | Every vertex within 1e-4 of the sheet's size, plus twice what the file's own faces stretch |
 | `fold#k` | `fold` only: the kernel's Fold taking the flat sheet to step k | Fold gets there, and puts the sheet where `state#k` does; where it stops short (panels meet, or the creases lock: a crane is not rigidly foldable from flat), the step is `refused` with the reason |
 | `write` | `fold` only: write the sheet with `writeFold` | The file meets the FOLD specification (every index, array length, assignment, fold-angle sign and face winding the specification states), and reads back to the same faces and fold steps |
+| `import` (`thingi10k`) | Read the mesh with `readStl`, fitting exact planes, cylinders, cones, spheres and tori to it | Something is read |
+| `stl-fit` | `thingi10k` only: the fitted read against the same file read as it states (`fit: false`) | Every piece was fitted, and the fitted closed solids hold the triangles' volume to 5% (a curved face's facets cut inside or bulge outside the surface fitted to them by their sag); a piece left as triangles is `refused` with the reason, a larger volume miss is `wrong` |
 | `boolean` | `occt-boolean` only: the Boolean OpenCASCADE's test runs, with the object first and the tool second | The result passes the validator, and its measures agree with OpenCASCADE's result of the same Boolean to 1e-6 |
 
 A step comes out `ok`; `near` (the measures miss the reference by more
