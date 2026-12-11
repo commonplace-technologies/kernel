@@ -104,6 +104,7 @@ import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefi
 import { carrySheetsOntoResult, type CarriedSheets } from './SheetImprint';
 import { kernelPart } from '../kernelPart';
 import type * as ExactBooleanModule from './ExactBoolean';
+import { containedOperandAnswer } from './ContainedOperand';
 import { booleanBandFor, booleanChord, bspWeld, withBooleanBand, withOperandWeld, type BooleanBand } from './BooleanScale';
 import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
 import { polygonsVolume, volumeOutOfBounds } from './VolumeBounds';
@@ -809,7 +810,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // A numerical failure on operands that are not one clean solid each is retried or explained (`OperandRepair.ts`).
         const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => (
             asked || !options?.refitCurvedFaces ? meshBoolean(p, q, o, asked ? options : {}, band, reversed) : repairUnionRefitted(p, q, o, band, reversed)));
-        if (!options?.exactFirst) return bsp(a, b);
+        if (!options?.exactFirst) return orContained(bsp(a, b), a, b, op);
         const exact = tryExact(a, b, op, options);
         if (exact.mesh) return { ok: true, mesh: exact.mesh, engine: exact.engine };
         // Nothing kept is an answer, not a refusal (a push past a part's far
@@ -826,7 +827,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // soup could close a solid the verdict forbids.
         const policy = exactPolicyRefusal(exact.engine.exactRefusal);
         if (policy) return policy;
-        const r = bsp(a, b);
+        const r = orContained(bsp(a, b), a, b, op);
         // The policy is the result's, whichever engine made it: pieces of a
         // fallback result touching at one point they share become separate
         // solids, each with its own vertex there, as on the exact engine
@@ -838,6 +839,18 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         if (r.ok && pinchedVertices(r.mesh).length > 0) splitPinchBetweenShells(r.mesh);
         return r.ok ? { ...r, engine: exact.engine } : exactFallbackRefusal(exact.engine.exactRefusal, r);
     });
+}
+
+/**
+ * Both engines failed to close a result: when one operand lies within the
+ * other up to the BSP engine's own sag of the other's walls, the answer is
+ * one of them whole (`ContainedOperand.ts`); otherwise the failure stands.
+ */
+function orContained(r: BooleanResult, a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp): BooleanResult {
+    if (r.ok || r.reason !== 'numerical-failure') return r;
+    const answer = containedOperandAnswer(a, b, op);
+    if (answer === null) return r;
+    return answer === 'empty' ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) } : { ok: true, mesh: answer };
 }
 
 /**
