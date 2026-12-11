@@ -9,7 +9,7 @@
  */
 export { checkManifoldInput } from './NonManifoldSanitizer';
 export { chordEndOffRailSurface, chordFoldsFlatFace, chordLeavesFlatFace, chordLeavesTwistedRailFace } from './FlatFaceChord';
-export { chordLeavesTrimmedRailSurface } from './TrimmedRailChord';
+export { chordLeavesCurvedRailFace, chordLeavesTrimmedRailSurface } from './TrimmedRailChord';
 export { duplicateEntitiesMapped } from './DuplicateEntities';
 export { reorientSheetsToClose, orientSheetsAlongSkewLoop } from './SheetReorientation';
 export { imprintMonogon } from './ImprintMonogon';
