@@ -1,7 +1,7 @@
 /**
- * Progress, cancel and bodies-as-built for the file readers (kernel
- * issue 310): what an app hands a reader to watch a long read, stop it,
- * and show each body as soon as it is final.
+ * Progress, cancel and bodies-as-built for the file readers: what an
+ * app hands a reader to watch a long read, stop it, and show each body as
+ * soon as it is final.
  * @internal
  */
 import { buildDefinition, type BuildDefinitionsOptions, type BuiltDefinition } from './buildFromImportIR';

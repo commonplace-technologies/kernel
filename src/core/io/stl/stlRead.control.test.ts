@@ -3,7 +3,7 @@ import '../../kernel';
 import { readStlBodies } from './stlRead';
 import { binaryStl, box, cylinder } from './stlShapes.testutil';
 
-describe('readStlBodies with a read control (kernel issue 310)', () => {
+describe('readStlBodies with a read control', () => {
     const twoParts = (): Uint8Array => binaryStl([...cylinder(10, 50), ...box([40, 0, 0], [45, 5, 5])]);
 
     it('reads the same bodies, reports each stage, and hands over every body', async () => {

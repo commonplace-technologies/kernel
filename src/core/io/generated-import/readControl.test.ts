@@ -25,7 +25,7 @@ function threeBoxes(): Uint8Array {
     return new TextEncoder().encode(text);
 }
 
-describe('readStepBodies with a read control (kernel issue 310)', () => {
+describe('readStepBodies with a read control', () => {
     it('reads the same bodies with progress and bodies-as-built as without', async () => {
         const bytes = threeBoxes();
         const plain = await readStepBodies(bytes);
