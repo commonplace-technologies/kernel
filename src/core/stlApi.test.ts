@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { kernelQuery, loadMassProperties } from './half-edge/KernelQuery';
 import { validateMesh } from './half-edge/MeshValidator';
-import { readStl } from './stlApi';
+import { readStl, writeStl } from './stlApi';
 import { binaryStl, box, cylinder, sphere, torus } from './io/stl/stlShapes.testutil';
 
 type Tri = Parameters<typeof binaryStl>[0][number];
@@ -75,5 +75,37 @@ describe('readStl', () => {
             expect(r.code).toBe('unreadable');
             expect(r.message.length).toBeGreaterThan(10);
         }
+    });
+});
+
+describe('writeStl', () => {
+    it('writes a fitted cylinder that reads back as the same cylinder, binary and ASCII', async () => {
+        const first = await volumeOf(binaryStl(cylinder(10, 50)));
+        for (const ascii of [false, true]) {
+            const w = writeStl(first.r.ok ? first.r.bodies : [], { ascii });
+            expect(w.skippedFaces).toBe(0);
+            expect(w.triangles).toBeGreaterThan(32);
+            if (ascii) expect(new TextDecoder().decode(w.bytes.slice(0, 6))).toBe('solid ');
+            const again = await volumeOf(w.bytes);
+            expect(again.r.report.faces).toMatchObject({ plane: 2, cylinder: 1, facet: 0 });
+            expect(again.volume / first.volume - 1).toBeCloseTo(0, 6);
+        }
+    });
+
+    it('writes in the unit asked for, where each body stands, and keeps a tighter chord', async () => {
+        const first = await volumeOf(binaryStl(box([0, 0, 0], [1, 2, 3])));
+        const bodies = first.r.ok ? first.r.bodies : [];
+        // Moved 1 m along x, written in meters.
+        const moved = writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1] })), { unit: 'm' });
+        const view = new DataView(moved.bytes.buffer);
+        expect(moved.triangles).toBe(12);
+        for (let t = 0; t < 12; t++) for (let k = 0; k < 3; k++) expect(view.getFloat32(84 + 50 * t + 12 + 12 * k, true)).toBeGreaterThanOrEqual(1 - 1e-6);
+        const back = await volumeOf(moved.bytes, { unit: 'm' });
+        // Float32 at 1 m holds a millimeter part to about 6e-8 m: a few parts in 1e5 of its volume.
+        expect(back.volume / 6e-9 - 1).toBeCloseTo(0, 3);
+        const cyl = await volumeOf(binaryStl(cylinder(10, 50)));
+        const coarse = writeStl(cyl.r.ok ? cyl.r.bodies : []).triangles;
+        const fine = writeStl(cyl.r.ok ? cyl.r.bodies : [], { maxDeviation: 0.001 }).triangles;
+        expect(fine).toBeGreaterThan(coarse);
     });
 });

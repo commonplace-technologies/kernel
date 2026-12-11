@@ -95,7 +95,7 @@ import {
 import { readStep, writeStep } from '${stepManifest.name}';
 import { readIfc } from '${ifcManifest.name}';
 import { readFold, writeFold } from '${foldManifest.name}';
-import { readStl } from '${stlManifest.name}';
+import { readStl, writeStl } from '${stlManifest.name}';
 
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -257,9 +257,11 @@ view.setUint32(80, facets.length, true);
 facets.forEach((t, i) => t.forEach((p, k) => p.forEach((x, a) => view.setFloat32(84 + 50 * i + 12 + 12 * k + 4 * a, x, true))));
 const stlRead = await readStl(stlBytes);
 check(stlRead.ok && stlRead.report.faces.cylinder === 1 && stlRead.bodies.length === 1, 'readStl did not fit the cylinder');
+const stlWritten = writeStl(stlRead.bodies);
+check(stlWritten.triangles > 32 && stlWritten.skippedFaces === 0 && stlWritten.bytes.length === 84 + 50 * stlWritten.triangles, 'writeStl did not write the cylinder');
 const stlVolume = computeMassProperties(stlRead.bodies[0].mesh).volume ?? NaN;
 check(Math.abs(stlVolume / (Math.PI * 0.01 * 0.01 * 0.05) - 1) < 1e-6, 'the fitted cylinder has the volume ' + stlVolume);
-console.log('kernel-package-smoke: an STL mesh read into an exact cylinder through', '${stlManifest.name}');
+console.log('kernel-package-smoke: an STL mesh read into an exact cylinder and written back through', '${stlManifest.name}');
 `;
     writeFileSync(join(project, 'consumer.mjs'), consumer);
     execFileSync(process.execPath, ['consumer.mjs'], { cwd: project, stdio: 'inherit' });

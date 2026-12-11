@@ -383,7 +383,7 @@ for (const abs of walk(STL_TYPES)) {
 const stlManifest = {
     name: STL_PACKAGE_NAME,
     version: root.version,
-    description: 'STL import for @commonplace-technologies/kernel: meshes read into solids with exact planes, cylinders, cones, spheres and tori fitted to their triangles.',
+    description: 'STL import and export for @commonplace-technologies/kernel: meshes read into solids with exact planes, cylinders, cones, spheres and tori fitted to their triangles, and bodies written as triangles.',
     keywords: ['STL', 'mesh', 'surface fitting', 'paper surfaces'],
     private: true,
     license: KERNEL_LICENSE,
