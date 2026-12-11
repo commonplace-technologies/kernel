@@ -9,6 +9,7 @@
 // name is @internal).
 import '../core/half-edge/CurvedSurfaceBuilders';
 export { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from '../core/bsp/MeshBoolean';
+export type { BooleanResult } from '../core/bsp/MeshBoolean';
 export { emptyRefitReport } from '../core/bsp/TrimmedRailRefit';
 export { meshVerbContext } from '../core/commands/MeshHistory';
 export { checkFoldSheet } from '../core/folding/FoldChecks';
@@ -24,7 +25,7 @@ export { parametricCurveOf } from '../core/half-edge/CurvedEdgeOps';
 export { loadDevelopedArcEvaluator } from '../core/half-edge/DevelopedArcCore';
 export { arcHalfEdgeWalksForward } from '../core/half-edge/DevelopedArcHost';
 export { DEVELOPED_ARC_IMPL } from '../core/half-edge/DevelopedArcTrim';
-export { meshUnionOfParts } from '../core/half-edge/DisjointShells';
+export { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../core/half-edge/DisjointShells';
 export { normalizeArcBasis } from '../core/half-edge/EdgeCurve';
 export type { ArcCurve, BezierCurve, EdgeCurve, RationalBezierCubic, SurfaceTrim } from '../core/half-edge/EdgeCurve';
 export { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform, selfLoopArcForward, tessellateFaceBoundaryAllLoops, tessellateHalfEdge } from '../core/half-edge/EdgeTessellation';
