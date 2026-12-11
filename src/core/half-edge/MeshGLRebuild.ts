@@ -314,9 +314,19 @@ function buildFromSoup(
             for (let t = 0; t < numTris; t++) group.set(facesInOrder[t], mergeWithin[t]);
             const flat = new Set<Face>();
             for (let t = 0; t < numTris; t++) if (zeroAreaTriangle(soup.vertProperties, 3, soup.triVerts, t)) flat.add(facesInOrder[t]);
+            // A zero-area triangle may join a face of another group only
+            // when no edge of it borders a face of its own with area: one
+            // with such a neighbor joins its own group alone, so it never
+            // bridges two groups (a FOLD face with three corners in line,
+            // 2026-12-11, joined its neighbor across a crease).
+            const ownNeighbor = new Set<Face>();
+            for (const he of mesh.halfEdges.values()) {
+                if (he.face && he.twin?.face && flat.has(he.face) && !flat.has(he.twin.face) && group.get(he.face) === group.get(he.twin.face)) ownNeighbor.add(he.face);
+            }
+            const free = (f: Face) => flat.has(f) && !ownNeighbor.has(f);
             for (const he of mesh.halfEdges.values()) {
                 if (!he.face || !he.twin?.face) { allEdgeIds.delete(he.id); continue; }
-                if (flat.has(he.face) || flat.has(he.twin.face)) continue;
+                if (free(he.face) || free(he.twin.face)) continue;
                 if (group.get(he.face) !== group.get(he.twin.face)) allEdgeIds.delete(he.id);
             }
         }

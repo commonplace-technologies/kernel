@@ -44,8 +44,8 @@ if (written.ok) save(written.text); // written.note says what could not go in as
   changes the faces' shape is not a step. A file of edges alone has its
   faces traced from them, split where they cross, and a face with a hole
   comes in as a face with a hole. A file with no length unit is scaled to
-  200 mm across its longer side, and `ledger` says so. Cut edges are
-  joined. Layer orders are counted, not read. `vertexIds` gives the mesh
+  200 mm across its longer side, and `ledger` says so. A cut, marked `C`
+  or made by doubling vertices, stays cut. Layer orders are counted, not read. `vertexIds` gives the mesh
   vertex each of the file's vertices became, and `stepFrames` the frame
   each step came from.
 - `writeFold` writes the faces you name, or every face of the mesh. Lengths

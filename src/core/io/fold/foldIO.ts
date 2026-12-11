@@ -42,9 +42,10 @@ export const FOLD_MAX_BAD_FACE_FRACTION = 0.01;
 export function buildFold(text: string, label: string) {
     let ir: ImportIR;
     let points: Vec3[];
+    let inside: (Vec3 | null)[];
     let stepFrames: number[];
     try {
-        ({ ir, points, stepFrames } = readFoldFile(text, label));
+        ({ ir, points, inside, stepFrames } = readFoldFile(text, label));
     } catch (err) {
         if (err instanceof FoldReadError) return { ok: false as const, code: 'unreadable' as const, why: err.message, ledger: [] as LedgerEntry[] };
         throw err;
@@ -78,7 +79,7 @@ export function buildFold(text: string, label: string) {
             frames = stepFrames.filter((_, k) => !settled.dropped.includes(k));
         }
     }
-    const vertexIds = mesh ? vertexIdsAt(mesh, points, METERS_PER_UNIT[ir.units.unit]) : points.map(() => null);
+    const vertexIds = mesh ? vertexIdsAt(mesh, points, inside, METERS_PER_UNIT[ir.units.unit]) : points.map(() => null);
     return { ok: true as const, ir: kept, built, ledger, vertexIds, stepFrames: frames };
 }
 
@@ -86,9 +87,11 @@ export function buildFold(text: string, label: string) {
  * The mesh vertex at each point (IR units, `scale` meters each), or null
  * where none lies within {@link FOLD_FILE_PLACE_REL} of the mesh's size: a
  * spatial hash of the vertices, each point looked up in its cell and the
- * cells beside it.
+ * cells beside it. Where several vertices lie at the point (the two
+ * sides of a cut), the one with a face nearest `inside[i]`, a point inside
+ * a face of the file's vertex `i`.
  */
-function vertexIdsAt(mesh: HalfEdgeMesh, points: readonly Vec3[], scale: number): (string | null)[] {
+function vertexIdsAt(mesh: HalfEdgeMesh, points: readonly Vec3[], inside: readonly (Vec3 | null)[], scale: number): (string | null)[] {
     const box = mesh.getBoundingBox();
     const size = box ? hypot3(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) : 0;
     const band = Math.max(FOLD_FILE_PLACE_REL * size, Number.MIN_VALUE);
@@ -101,16 +104,37 @@ function vertexIdsAt(mesh: HalfEdgeMesh, points: readonly Vec3[], scale: number)
         list.push({ id: v.id, x, y, z });
         grid.set(key, list);
     }
-    return points.map(([px, py, pz]) => {
+    // The middle of each face round a vertex, for the vertices at one point.
+    let faceMids: Map<string, Vec3[]> | null = null;
+    const midsOf = (id: string): Vec3[] => {
+        if (!faceMids) {
+            faceMids = new Map();
+            for (const f of mesh.faces.values()) {
+                const vs = mesh.getFaceVertices(f);
+                const mid: Vec3 = [0, 0, 0];
+                for (const v of vs) { mid[0] += v.position.x / vs.length; mid[1] += v.position.y / vs.length; mid[2] += v.position.z / vs.length; }
+                for (const v of vs) { const l = faceMids.get(v.id) ?? []; l.push(mid); faceMids.set(v.id, l); }
+            }
+        }
+        return faceMids.get(id) ?? [];
+    };
+    return points.map(([px, py, pz], n) => {
         const [x, y, z] = [px * scale, py * scale, pz * scale];
-        let best: string | null = null, bestD = band;
+        let found: { id: string; d: number }[] = [];
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
             for (const v of grid.get(`${cell(x) + i},${cell(y) + j},${cell(z) + k}`) ?? []) {
                 const d = hypot3(v.x - x, v.y - y, v.z - z);
-                if (d <= bestD) { best = v.id; bestD = d; }
+                if (d <= band) found.push({ id: v.id, d });
             }
         }
-        return best;
+        if (!found.length) return null;
+        const least = Math.min(...found.map((f) => f.d));
+        found = found.filter((f) => f.d === least);
+        const at = inside[n];
+        if (found.length === 1 || !at) return found[0].id;
+        const [ix, iy, iz] = [at[0] * scale, at[1] * scale, at[2] * scale];
+        const far = (id: string) => Math.min(...midsOf(id).map((m) => hypot3(m[0] - ix, m[1] - iy, m[2] - iz)));
+        return found.reduce((a, b) => (far(b.id) < far(a.id) ? b : a)).id;
     });
 }
 
@@ -158,6 +182,15 @@ export function foldTextFor(
     const doc = sheetToFold(sheet, {
         ground: largestPanel(q, sheet), units: options.units, title: options.title, creator: options.creator, ...(steps ? { steps } : {}),
     });
+    // Laid flat, each face winds counter-clockwise. A sheet that closes on
+    // itself (a band, a tube) unfolds with faces turned over: it has no
+    // crease pattern without a cut.
+    const xy = doc.vertices_coords ?? [];
+    const over = (doc.faces_vertices ?? []).filter((f) => f.reduce((a, v, k) => {
+        const p = xy[v], q = xy[f[(k + 1) % f.length]];
+        return a + p[0] * q[1] - p[1] * q[0];
+    }, 0) <= 0).length;
+    if (over) return { ok: false, message: turnedOverMessage(over) };
     const text = `${JSON.stringify(doc, null, 1)}\n`;
     return read.ok ? { ok: true, text } : { ok: true, text, note: read.message };
 }
@@ -240,6 +273,15 @@ export function curvedCreaseNote(pieces: number): string {
  */
 export function notFlatMessage(corners: number, degrees: number): string {
     return `A FOLD file's crease pattern is the sheet laid flat, and this sheet does not lie flat: the faces round ${corners === 1 ? 'one corner' : `${corners} corners`} add to other than 360° (by up to ${Number(degrees.toPrecision(3))}°).`;
+}
+
+/**
+ * Why a sheet that does not unfold flat is not written: laid flat,
+ * `faces` of its faces come out turned over.
+ * @internal
+ */
+export function turnedOverMessage(faces: number): string {
+    return `A FOLD file's crease pattern is the sheet laid flat, and this sheet closes on itself: laid flat, ${faces === 1 ? 'one face comes' : `${faces} faces come`} out turned over. Cut it open first.`;
 }
 
 /**

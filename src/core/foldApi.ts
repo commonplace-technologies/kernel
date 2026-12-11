@@ -51,8 +51,8 @@ export type FoldReadResult =
  * sequence. Each further frame of the sheet's mesh that states its fold
  * angles, or its folded coordinates to read them from, is a step. A file
  * of edges alone has its faces traced from them, split where they cross.
- * Cut edges are joined; layer orders and other frames are counted, not
- * read.
+ * A cut (marked `C`, or made by doubling vertices) stays cut; layer
+ * orders and other frames are counted, not read.
  *
  * @since 2026-Q4
  * @stability experimental
