@@ -705,7 +705,10 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
         };
         const z = nurbsCurvePieces(c.nurbs, map(e.rhino.t0), map(e.rhino.t1));
         if (!z || dist(z[0].controls[0], V[e.from]) > fitTol || dist(z[z.length - 1].controls.at(-1)!, V[e.to]) > fitTol) return null;
-        e.beziers = withoutSlivers(z, V[e.from], V[e.to], tol, fitTol); // a split a hair from a knot the map missed: no sliver either
+        // Rhino's own curve, every piece. Leaving out an end piece here as a sliver (as an arc's run does)
+        // lost faces on ABC 0007 00072680 and left a bad face on 00075507, even with the next piece run on
+        // to the vertex.
+        e.beziers = z;
     }
     for (const e of G) {
         if (e.beziers || e.arc || !e.rhino) continue;
