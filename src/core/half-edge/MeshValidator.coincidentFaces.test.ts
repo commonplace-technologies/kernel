@@ -24,7 +24,8 @@
  * each other by design: folded in half, as an accordion, or with panels
  * of different sizes, it passes 36b and 36c. A strip rolled round until
  * its last panel lies on its first, with no fold shut between them, is
- * still reported.
+ * still reported, unless Fold rolled it (its creases carry fold steps):
+ * then it is paper rolled onto itself.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Matrix4, Quaternion, Vector3 } from '../math/linear';
@@ -270,6 +271,13 @@ describe('validateMesh rule 36 — a sheet folded shut', () => {
                 const errors = rule36All(mesh);
                 expect(errors).toHaveLength(1);
                 expect(errors[0]).toMatch(/^Faces \S+ and \S+: \[rule36\] coincident in one shell/);
+            });
+
+            it('passes the same strip when Fold rolled it: its creases carry fold steps', () => {
+                const roll: Record<number, [number, number]> = { 0: [0, 0], 1: [1, 0], 2: [1, 1], 3: [0, 1], 4: [0, 0], 5: [1, 0] };
+                const mesh = foldedStrip(f, [0, 1, 2, 3, 4, 5], (x, y) => [roll[x][0], y, roll[x][1]]);
+                for (const h of mesh.halfEdges.values()) if (h.face && h.twin?.face) h.foldSteps = [90];
+                expect(rule36All(mesh)).toEqual([]);
             });
 
             it('reports a rolled strip whose panels are crossed by flat creases: a flat crease alone stacks nothing', () => {

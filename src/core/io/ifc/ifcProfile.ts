@@ -115,6 +115,90 @@ export function reverseLoop(loop: Loop2): Loop2 {
     return out;
 }
 
+/** Whether an open run of pieces (its last entry its end point) ends where it starts. */
+function runCloses(run: Loop2): boolean {
+    const n = run.length - 1;
+    return hypot2(run[n].p[0] - run[0].p[0], run[n].p[1] - run[0].p[1]) <= RESOLUTION_REL * Math.max(1, hypot2(run[0].p[0], run[0].p[1]));
+}
+
+/**
+ * An open run of lines and arcs (its last entry its end point) offset by
+ * `dist` to its left (to its right where negative): each line moved, each
+ * arc made concentric, exactly. Where two pieces meet at a corner, two
+ * straight pieces are mitered when `miter` is set (their offset lines
+ * meet); otherwise a corner is refused, as is a corner beside an arc and
+ * an arc the offset would turn inside out. The result is open in the same
+ * form, its last entry its end point (the start again where it closes).
+ * @internal
+ */
+export function offsetRun(run: Loop2, dist: number, what: string, miter: boolean): Loop2 {
+    const n = run.length - 1;
+    if (n < 1) throw new IfcUnsupported(what, 'a curve of no length');
+    if (run.some((s) => s.bez)) throw new IfcUnsupported(what, 'a curve offset that is curved other than as a circle\'s arc');
+    const closed = runCloses(run);
+    const end = (i: number): P2 => run[i + 1].p;
+    /** Unit tangents where piece i starts and ends. */
+    const tan = (i: number, atEnd: boolean): P2 => {
+        const s = run[i];
+        if (!s.arc) { const q = end(i); const l = hypot2(q[0] - s.p[0], q[1] - s.p[1]); return [(q[0] - s.p[0]) / l, (q[1] - s.p[1]) / l]; }
+        const ang = s.arc.a0 + (atEnd ? s.arc.sweep : 0), k = Math.sign(s.arc.sweep);
+        return [-Math.sin(ang) * k, Math.cos(ang) * k];
+    };
+    const parts = run.slice(0, n).map((s, i): { a: P2; b: P2; arc?: Seg2['arc'] } => {
+        if (!s.arc) {
+            const u = tan(i, false), nl: P2 = [-u[1] * dist, u[0] * dist];
+            return { a: [s.p[0] + nl[0], s.p[1] + nl[1]], b: [end(i)[0] + nl[0], end(i)[1] + nl[1]] };
+        }
+        // The left of a counter-clockwise arc is toward its center.
+        const r = s.arc.r - Math.sign(s.arc.sweep) * dist;
+        if (!(r > RESOLUTION_REL * s.arc.r)) throw new IfcUnsupported(what, 'an arc that bends tighter than the offset');
+        const at = (ang: number): P2 => [s.arc!.c[0] + r * Math.cos(ang), s.arc!.c[1] + r * Math.sin(ang)];
+        return { a: at(s.arc.a0), b: at(s.arc.a0 + s.arc.sweep), arc: { ...s.arc, r } };
+    });
+    for (let k = 0; k < (closed ? n : n - 1); k++) {
+        const i = k, j = (k + 1) % n;
+        const u = tan(i, true), v = tan(j, false);
+        const cross = u[0] * v[1] - u[1] * v[0];
+        if (Math.abs(cross) <= RESOLUTION_REL && u[0] * v[0] + u[1] * v[1] > 0) { parts[j].a = parts[i].b; continue; }
+        if (!miter) throw new IfcUnsupported(what, 'an offset of a curve with a corner (the standard asks for a tangent at every point)');
+        if (run[i].arc || run[j].arc) throw new IfcUnsupported(what, 'a corner beside an arc');
+        if (u[0] * v[0] + u[1] * v[1] < -1 + RESOLUTION_REL) throw new IfcUnsupported(what, 'a curve that turns straight back');
+        // The two offset lines meet: a + s·u = b + w·v.
+        const a = parts[i].a, b = parts[j].a;
+        const along = ((b[0] - a[0]) * v[1] - (b[1] - a[1]) * v[0]) / cross;
+        const m: P2 = [a[0] + along * u[0], a[1] + along * u[1]];
+        parts[i].b = m;
+        parts[j].a = m;
+    }
+    return [...parts.map((q) => (q.arc ? { p: q.a, arc: q.arc } : { p: q.a })), { p: closed ? parts[0].a : parts[n - 1].b }];
+}
+
+/**
+ * The area within `t / 2` of an open run of lines and arcs, as the
+ * standard reads `IfcCenterLineProfileDef`: the run offset to both sides
+ * ({@link offsetRun}, corners mitered: the standard does not say how a
+ * corner joins), its ends square. A run that closes gives a ring.
+ * @internal
+ */
+export function centerLine(run: Loop2, t: number, what: string): Profile2 {
+    if (!(t > 0)) throw new IfcUnsupported(what, 'a center line with no thickness');
+    const left = offsetRun(run, t / 2, what, true), right = offsetRun(run, -t / 2, what, true);
+    const ccw = (l: Loop2) => (loopArea(l) < 0 ? reverseLoop(l) : l);
+    if (runCloses(run)) {
+        const outer = ccw(left.slice(0, -1)), inner = ccw(right.slice(0, -1));
+        const [o, h] = Math.abs(loopArea(outer)) >= Math.abs(loopArea(inner)) ? [outer, inner] : [inner, outer];
+        return { outer: o, holes: [reverseLoop(h)] };
+    }
+    // Left forward, across the end, right back (its pieces run the other way), across the start.
+    const n = run.length - 1, back: Seg2[] = [];
+    for (let k = n - 1; k >= 0; k--) {
+        const arc = right[k].arc;
+        back.push(arc ? { p: right[k + 1].p, arc: { ...arc, a0: arc.a0 + arc.sweep, sweep: -arc.sweep } } : { p: right[k + 1].p });
+    }
+    back.push({ p: right[0].p });
+    return { outer: ccw([...left, ...back]), holes: [] };
+}
+
 /** A loop moved by a 2D rigid placement (a 4×4 whose z is untouched). */
 function placeLoop(loop: Loop2, m: Mat4): Loop2 {
     const at = (p: P2): P2 => [m[0] * p[0] + m[4] * p[1] + m[12], m[1] * p[0] + m[5] * p[1] + m[13]];
@@ -341,6 +425,11 @@ export class IfcProfiles {
             case 'IFCARBITRARYCLOSEDPROFILEDEF':
                 // (ProfileType, ProfileName, OuterCurve)
                 return { outer: this.closedCurve(this.g.entity(a[2], e.type)), holes: [] };
+            case 'IFCCENTERLINEPROFILEDEF': {
+                // (ProfileType, ProfileName, Curve, Thickness)
+                const open = this.openCurve(this.g.entity(a[2], e.type), 0);
+                return centerLine(open, this.length(a[3], e.type), e.type);
+            }
             case 'IFCARBITRARYPROFILEDEFWITHVOIDS':
                 // (ProfileType, ProfileName, OuterCurve, InnerCurves)
                 return { outer: this.closedCurve(this.g.entity(a[2], e.type)), holes: listOf(a[3]).map((c) => this.closedCurve(this.g.entity(c, e.type))) };
@@ -392,6 +481,25 @@ export class IfcProfiles {
                 return { outer: placeLoop(rounded([
                     [-b, -h, 0], [b, -h, 0], [b, -h + tf, re], [w, -h + tw, r], [w, h - tw, r], [b, h - tf, re],
                     [b, h, 0], [-b, h, 0], [-b, h - tf, re], [-w, h - tw, r], [-w, -h + tw, r], [-b, -h + tf, re],
+                ], e.type), this.g.axis2(a[2])), holes: [] };
+            }
+            case 'IFCASYMMETRICISHAPEPROFILEDEF': {
+                // (ProfileType, ProfileName, Position, BottomFlangeWidth, OverallDepth, WebThickness, BottomFlangeThickness,
+                // BottomFlangeFilletRadius, TopFlangeWidth, TopFlangeThickness, TopFlangeFilletRadius, BottomFlangeEdgeRadius,
+                // BottomFlangeSlope, TopFlangeEdgeRadius, TopFlangeSlope); IFC2X3 stops at TopFlangeFilletRadius and the centroid.
+                const ifc4 = a.length >= 15;
+                const bb = this.length(a[3], e.type) / 2, h = this.length(a[4], e.type) / 2, w = this.length(a[5], e.type) / 2, tfb = this.length(a[6], e.type);
+                const rb = this.optLength(a[7], e.type);
+                const bt = num(a[8]) !== null ? this.length(a[8], e.type) / 2 : bb, tft = num(a[9]) !== null ? this.length(a[9], e.type) : tfb;
+                const rt = num(a[10]) !== null ? this.optLength(a[10], e.type) : rb;
+                const reb = ifc4 ? this.optLength(a[11], e.type) : 0, ret = ifc4 ? this.optLength(a[13], e.type) : 0;
+                // Each sloped flange read as an I section's is (FlangeThickness at its tips, thickening toward the web).
+                const kb = ifc4 ? Math.tan(this.slope(a[12], e.type)) : 0, kt = ifc4 ? Math.tan(this.slope(a[14], e.type)) : 0;
+                const twb = tfb + (bb - w) * kb, twt = tft + (bt - w) * kt;
+                if (!(w > 0 && w < bb && w < bt && tfb > 0 && tft > 0 && twb + twt < 2 * h)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                return { outer: placeLoop(rounded([
+                    [-bb, -h, 0], [bb, -h, 0], [bb, -h + tfb, reb], [w, -h + twb, rb], [w, h - twt, rt], [bt, h - tft, ret],
+                    [bt, h, 0], [-bt, h, 0], [-bt, h - tft, ret], [-w, h - twt, rt], [-w, -h + twb, rb], [-bb, -h + tfb, reb],
                 ], e.type), this.g.axis2(a[2])), holes: [] };
             }
             case 'IFCLSHAPEPROFILEDEF': {
@@ -551,7 +659,8 @@ export class IfcProfiles {
                 const out: Loop2 = [];
                 for (const sv of listOf(e.args[0])) {
                     const s = this.g.entity(sv, e.type);
-                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
+                    // A segment given its own parameter length is the same piece of curve.
+                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
                     let piece = this.openCurve(this.g.entity(s.args[2], s.type), depth + 1);
                     if (isFalse(s.args[1])) piece = reverseOpen(piece);
                     out.push(...piece.slice(0, -1));
@@ -575,6 +684,8 @@ export class IfcProfiles {
             case 'IFCBEZIERCURVE':
             case 'IFCRATIONALBEZIERCURVE':
                 return withEnd(this.spline(e).spans());
+            case 'IFCOFFSETCURVE2D':
+                return this.offsetCurve(e, depth);
             default:
                 throw new IfcUnsupported(e.type, 'this curve kind is not read yet');
         }
@@ -596,7 +707,26 @@ export class IfcProfiles {
             return all;
         }
         if (SPLINES.has(e.type)) return this.curve(e, depth);
+        if (e.type === 'IFCOFFSETCURVE2D') return this.offsetCurve(e, depth);
         throw new IfcUnsupported(e.type, 'this curve kind is not read yet in a composite curve');
+    }
+
+    /**
+     * `IfcOffsetCurve2D(BasisCurve, Distance, SelfIntersect)`: the basis
+     * moved square to itself by Distance, to its left where positive (the
+     * standard's orthogonal complement, a quarter turn counterclockwise). The
+     * basis must have a tangent at every point; a closed basis gives a
+     * closed curve, written with its last point repeating its first.
+     */
+    private offsetCurve(e: StepEntity, depth: number): Loop2 {
+        if (depth > 8) throw new IfcUnsupported(e.type, 'curves nested more than 8 deep');
+        const basis = this.g.entity(e.args[0], e.type);
+        const whole = basis.type === 'IFCCIRCLE' || basis.type === 'IFCELLIPSE';
+        const run = whole ? this.curve(basis, depth + 1).slice() : this.openCurve(basis, depth + 1);
+        if (!run.length) throw new IfcUnsupported(e.type, 'an empty basis curve');
+        // A whole circle is read without its closing point: close it.
+        if (whole) run.push({ p: run[0].p });
+        return offsetRun(run, this.length(e.args[1], e.type), e.type, false);
     }
 
     /** `IfcTrimmedCurve(BasisCurve, Trim1, Trim2, SenseAgreement, MasterRepresentation)` of a circle or a line, as an open piece list. */

@@ -20,7 +20,7 @@
     "src/core/half-edge/RadialEdgeOps.ts": 2280,
     "src/core/half-edge/RuledSurface.ts": 1684,
     "src/core/half-edge/SubRegionExtrude.ts": 1055,
-    "src/core/half-edge/Sweep.ts": 1277,
+    "src/core/half-edge/Sweep.ts": 1248,
     "src/core/half-edge/TrimmedPatch.ts": 1314,
     "src/core/half-edge/TrimmedRail.ts": 1320,
     "src/core/half-edge/TrimmedRailOffset.ts": 1772,

@@ -8,6 +8,9 @@
  * @internal
  */
 
+import { hypot3 } from '../../math/hypot';
+import type { ImportDefinition, Vec3 } from './ImportIR';
+
 /**
  * For each of the points in `coords` (three numbers each), the index of
  * the point that stands for it. Points within `band` of each other are
@@ -60,4 +63,47 @@ export function weldPoints(coords: ArrayLike<number>, band: number): { rep: Int3
         if (distinct[i] && rep[i] !== i) moved++;
     }
     return { rep, moved };
+}
+
+/**
+ * Each point's id, in the order `toSoup` lists the points, when every face
+ * that has a normal gives its corners' ids (`ImportFace.ids`); else null,
+ * and the points are joined by position.
+ */
+function pointIds(def: ImportDefinition, normals: readonly Vec3[]): Int32Array | null {
+    const out: number[] = [];
+    for (let fi = 0; fi < def.faces.length; fi++) {
+        const n = normals[fi];
+        if (hypot3(n[0], n[1], n[2]) === 0) continue;
+        const f = def.faces[fi];
+        const count = f.outer.length + (f.holes ?? []).reduce((k, h) => k + h.length, 0);
+        if (!f.ids || f.ids.length !== count) return null;
+        out.push(...f.ids);
+    }
+    return Int32Array.from(out);
+}
+
+/** Each point's first point with its id: {@link weldPoints}'s result, joined by id. */
+function joinByIds(ids: Int32Array): { rep: Int32Array; moved: number } {
+    const first = new Map<number, number>();
+    const rep = new Int32Array(ids.length);
+    for (let i = 0; i < ids.length; i++) {
+        const f = first.get(ids[i]);
+        if (f === undefined) first.set(ids[i], i);
+        rep[i] = f ?? i;
+    }
+    return { rep, moved: 0 };
+}
+
+/**
+ * The builder's join of a definition's points (`coords`, three numbers
+ * each, in the order `toSoup` lists them; `normals` each face's): by the
+ * ids its faces give (`ImportFace.ids`) when every face with a normal
+ * gives them, so two corners at one point with different ids stay apart;
+ * else by position, within `band` ({@link weldPoints}).
+ * @internal
+ */
+export function joinSourcePoints(def: ImportDefinition, normals: readonly Vec3[], coords: ArrayLike<number>, band: number): { rep: Int32Array; moved: number } {
+    const ids = pointIds(def, normals);
+    return ids ? joinByIds(ids) : weldPoints(coords, band);
 }

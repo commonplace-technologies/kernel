@@ -255,3 +255,35 @@ export const SHEET_ISOMETRY_REL = APPROXIMATION_REL; // 1e-6
  * @internal
  */
 export const SHEET_ISOMETRY_ANGLE = ANGULAR_RESOLUTION; // 1e-6
+
+/**
+ * Two placements of one vertex of a FOLD file, relative to the sheet's
+ * size, are one place: a folded state developed into the plane, or crossing
+ * lines of a drawing split where they meet. A file writes its coordinates to
+ * about six decimals, and a folded state carries that rounding from face to
+ * face across the sheet, so the band is a hundred times the part in a
+ * million a sheet is otherwise held to. Basis: `decades(APPROXIMATION_REL, 2)`.
+ * @internal
+ */
+export const FOLD_FILE_PLACE_REL = decades(APPROXIMATION_REL, 2); // 1e-4
+
+/**
+ * How far, degrees, a FOLD file's fold step may be moved to the nearest
+ * state its sheet can take: a folded state read off coordinates a
+ * simulation stretched a little, or rounded, misses closing by a few
+ * tenths of a degree at most; a state further off is not the file's state
+ * and is left out. Basis: `decades(ANGULAR_RESOLUTION, 6)`, read in degrees.
+ * @internal
+ */
+export const FOLD_FILE_SETTLE_DEGREES = decades(ANGULAR_RESOLUTION, 6); // 1
+
+/**
+ * A FOLD file's frame is a folded state of its sheet only when its faces
+ * keep their shape: no distance between two corners of a face changes by
+ * more than this part of the sheet's size from the crease pattern. Paper
+ * does not stretch; a simulation's faces stretch a little, rounding less;
+ * a frame drawn between two states (corners moved in straight lines)
+ * stretches its faces by percents. Basis: `decades(APPROXIMATION_REL, 3)`.
+ * @internal
+ */
+export const FOLD_FILE_STATE_REL = decades(APPROXIMATION_REL, 3); // 1e-3

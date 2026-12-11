@@ -18,7 +18,7 @@
  */
 
 import { TOLERANCES } from '../KernelTolerances';
-import { APPROXIMATION_REL, FLOAT64_EPSILON, PARAM_RESOLUTION, REFERENCE_SIZE, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ, decades } from './basis';
+import { APPROXIMATION_REL, FLOAT32_UNIT_ROUNDOFF, FLOAT64_EPSILON, PARAM_RESOLUTION, REFERENCE_SIZE, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ, decades } from './basis';
 import { RENDER_DEVIATION_REL } from './halfEdge';
 
 // ── format precision ────────────────────────────────────────────────────
@@ -510,3 +510,95 @@ export const SHELL_SLIVER_PIECE_REL = decades(APPROXIMATION_REL, 4); // 1e-2
  * @internal
  */
 export const IMPORT_THIN_REL = APPROXIMATION_REL;
+
+// ── STL fitting (`io/stl/`) ─────────────────────────────────────────────
+
+/**
+ * How far an STL vertex may lie from the surface fitted to its region, as a fraction of the mesh's diagonal, when the caller gives no tolerance (`stlRead`). A CAD exporter places every vertex on the face it tessellates and rounds it to single precision, so a vertex of a real cylinder lies on it to a few units of float32 rounding; a scan's or a sculpt's does not, and fits nothing. Basis: `APPROXIMATION_REL`, the kernel's linear tolerance.
+ * @internal
+ */
+export const STL_FIT_REL = APPROXIMATION_REL;
+
+/**
+ * The least fit tolerance, in units of float32 rounding of the largest coordinate (`stlRead`): an STL stores single precision, so a vertex is off its true point by up to half a unit in each coordinate, a little under one unit in all three. Format precision: four units, so the rounding never refuses a fit.
+ * @internal
+ */
+export const STL_FLOAT32_ROUNDINGS = 4;
+
+/**
+ * The fit tolerance's floor for a mesh whose largest coordinate is `m`: {@link STL_FLOAT32_ROUNDINGS} units of float32 rounding there. Format precision.
+ * @internal
+ */
+export const stlFloat32Floor = (m: number): number => STL_FLOAT32_ROUNDINGS * FLOAT32_UNIT_ROUNDOFF * 2 * m;
+
+/**
+ * The most vertices a Levenberg–Marquardt fit reads (`stlFit`); a larger region is read at evenly spread vertices, and every vertex is then measured against the result. Not a tolerance: a cost bound.
+ * @internal
+ */
+export const STL_FIT_SAMPLE_POINTS = 400;
+
+/**
+ * The most Levenberg–Marquardt steps one fit takes (`stlFit`). Not a tolerance: a cost bound; a fit from the closed-form estimate converges in a handful.
+ * @internal
+ */
+export const STL_FIT_ITERATIONS = 60;
+
+/**
+ * The least cosine between a triangle's normal and the fitted surface's normal under it (`stlSegment`): a chord of a curved face leans from the surface by half the angle it spans, far less than 60°; a triangle across a crease leans more. Basis: a facet spans at most a sixth of a turn.
+ * @internal
+ */
+export const STL_NORMAL_AGREEMENT = 0.5;
+
+/**
+ * The least cosine between the normals of two flat groups of an STL mesh for the edge between them to be read as a tessellated curve, not a corner (`stlSegment`): an exporter's coarse setting turns about 20° a facet, so 30° is gentle; a chamfer's 45° is a corner, and an octagonal prism stays eight planes. Basis: the coarsest tessellation a CAD exporter writes.
+ * @internal
+ */
+export const STL_SMOOTH_COS = Math.cos(Math.PI / 6);
+
+/**
+ * How many fit tolerances off its region's surface a neighboring group of an STL mesh may stand and still be tried with the surface fitted again (`stlSegment`): a fit from a few groups drifts by a few tolerances across the region; a group on another surface stands off by far more. Not a tolerance on geometry: a bound on when refitting is worth its cost.
+ * @internal
+ */
+export const STL_REFIT_REACH = 100;
+
+/**
+ * The share of its cost a Levenberg–Marquardt step of an STL surface fit must take off to go on (`stlFit`). Basis: the cost is squared, so a millionth of it is a thousandth of the residual's size, well past the digits a fit tolerance reads.
+ * @internal
+ */
+export const STL_FIT_PROGRESS = APPROXIMATION_REL;
+
+/**
+ * How many times closer to its surface one reading of an STL seed's corners must lie (root mean square) to win over a reading with more triangles (`stlSegment`). Basis: a true surface fits a CAD tessellation to the file's float rounding, a wrong one only to the fit tolerance, two or more decades apart.
+ * @internal
+ */
+export const STL_RESIDUAL_RATIO = 10;
+
+/**
+ * The share of the fit tolerance below which two readings' residuals are not told apart (`stlSegment`): both lie on their surfaces to the file's rounding. Basis: the float32 floor of the default tolerance is four roundings, and a hundredth of that is below one.
+ * @internal
+ */
+export const STL_RESIDUAL_FLOOR = 0.01;
+
+/**
+ * How many times its long side's sag off a surface (plus the fit tolerance) an STL triangle must be wide for its normal to be held against that surface's (`stlSegment`); a narrower one is a sliver, held by its corners alone. Basis: the plane through three corners nearly in a line tilts by about the sag over the width, and at a quarter of that it is within the normal agreement's bound.
+ * @internal
+ */
+export const STL_SLIVER_WIDTH = 4;
+
+/**
+ * How many times the fit tolerance an STL edge's points must stand off their chord for the edge to be read as a circle or an ellipse (`stlBrep`); nearer a line, a conic through them is ill-conditioned (an ellipse a hair wide and kilometers long) and the edge is a spline on its surfaces instead. Basis: the same margin as {@link STL_SLIVER_WIDTH}, past which the bend is the shape's and not the facets' noise.
+ * @internal
+ */
+export const STL_CONIC_SAG = 4;
+
+/**
+ * How many times the reach of its own points a circle's radius or an ellipse's major axis may be for an STL edge to be read as it (`stlBrep`). Basis: past it the edge turns through under a hundredth of a radian, too little to tell a conic from any other gentle curve, and the spline on its surfaces is as exact.
+ * @internal
+ */
+export const STL_CONIC_REACH = 100;
+
+/**
+ * How far off a seed's points, as a share of the seed's size, a closed-form estimate of a surface may stand and still be refined (`stlSegment`): the estimate reads the triangles' normals, which lean from the surface by up to half a facet's turn, so the right kind lands within a few percent; the wrong kind stands off by a fair share of the seed. Not a tolerance on geometry: a bound on when refining is worth its cost.
+ * @internal
+ */
+export const STL_ESTIMATE_REACH = 0.05;

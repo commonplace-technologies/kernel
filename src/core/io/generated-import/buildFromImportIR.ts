@@ -48,7 +48,7 @@ import { TOLERANCES } from '../../math/KernelTolerances';
 import { railPairScale } from '../../math/RailPairScale';
 import { projectToRailPair } from '../../math/RailPairEval';
 import { sampleHalfEdgeUniform } from '../../half-edge/EdgeTessellation';
-import { weldPoints } from './weld';
+import { joinSourcePoints } from './weld';
 import { shellEdgeTolerances, withEdgeTolerances } from './shellEdgeTolerance';
 import { twiceStatedFaces } from './twiceStatedFaces';
 import { mendFoldedEdges, unfoldFlatPatches } from './foldedTriangles';
@@ -146,7 +146,7 @@ function toSoup(def: ImportDefinition, scale: number, weldTol: number): Soup & {
         if (hypot3(n[0], n[1], n[2]) === 0) return;
         for (const l of [f.outer, ...(f.holes ?? [])]) for (const p of l) raw.push(p[0] * scale, p[1] * scale, p[2] * scale);
     });
-    const { rep, moved } = weldPoints(raw, weldTol);
+    const { rep, moved } = joinSourcePoints(def, normals, raw, weldTol);
     // Each source point's welded point, both keyed by exact position, for the soft edges.
     const weldedAt = new Map<string, string>();
     if (def.softEdges?.length || def.creases?.length) {

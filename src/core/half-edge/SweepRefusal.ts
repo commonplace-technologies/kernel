@@ -4,6 +4,7 @@
  */
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
+import type { Vector3 } from '../math/linear';
 import { checkCoplanarFold } from './CoplanarFold';
 
 /**
@@ -104,4 +105,49 @@ export function assertSweptWallsDoNotFoldFlat(mesh: HalfEdgeMesh, made: Iterable
         'A stretch of the sweep path is exactly as long as the profile reaches round the corner before it, '
         + 'so two of the swept walls would lie flat against each other. Make that stretch a little longer or shorter.',
     );
+}
+
+/**
+ * Reject a path with a **zero-length segment** (coincident consecutive
+ * vertices) BEFORE any strip is emitted.
+ *
+ * Each path segment advances the swept profile to the next station; a
+ * zero-advance segment places two stations at the same point, so the strip
+ * ring joining them is a degenerate **zero-area** band (coincident top + bottom
+ * rings). `validateMesh` is purely topological and would not flag the collapsed
+ * geometry, so — exactly like `assertPathNotTooTightForProfile` (`Sweep.ts`) — the
+ * safe failure is to detect-and-reject up front rather than emit tangled output.
+ *
+ * Walks the ordered path polyline (origin of edge 0, then each edge's
+ * destination) and throws if any consecutive pair is closer than the
+ * kernel's squared zero-length floor.
+ *
+ * @param pathHalfEdges - Ordered path chain (head-to-tail).
+ * @throws If any consecutive path-vertex pair is coincident (zero-length
+ *         segment).
+ * @internal
+ */
+export function assertPathHasNoZeroLengthSegments(
+    pathHalfEdges: HalfEdge[],
+): void {
+    // Ordered vertex polyline of the path: origin of edge 0, then the
+    // destination of each edge (same walk as assertPathNotTooTightForProfile).
+    const pts: Vector3[] = [];
+    const first = pathHalfEdges[0];
+    pts.push((first.twin ? first.twin.vertex.position : first.vertex.position).clone());
+    for (const he of pathHalfEdges) pts.push(he.vertex.position.clone());
+
+    for (let i = 1; i < pts.length; i++) {
+        if (
+            pts[i].distanceToSquared(pts[i - 1]) <
+            TOLERANCES.coincidentPathVertexLengthSq
+        ) {
+            throw new Error(
+                `sweepProfileAlongPath: path segment ${i - 1} has zero length ` +
+                `(coincident consecutive vertices). A zero-advance station ` +
+                `would emit a degenerate zero-area strip; remove the duplicate ` +
+                `path point before sweeping.`,
+            );
+        }
+    }
 }

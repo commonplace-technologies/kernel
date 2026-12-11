@@ -116,6 +116,61 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
         expect(volumeOf(read.elements[0])).toBeCloseTo(0.8 * 1 * 0.6, 9);
     });
 
+    it('reads a faceted B-rep with a void: the void\'s solid cut from the outer one', async () => {
+        // A 1000 cube with a 200 cube hollow in its middle; the void's faces turned in, as the standard has them.
+        const cube = (n: number, lo: number, hi: number, inward: boolean) => {
+            const p = (k: number, x: number, y: number, z: number) => `${ref(n + k)}=IFCCARTESIANPOINT((${x}.,${y}.,${z}.));`;
+            const pts = [[lo, lo, lo], [hi, lo, lo], [hi, hi, lo], [lo, hi, lo], [lo, lo, hi], [hi, lo, hi], [hi, hi, hi], [lo, hi, hi]].map((c, k) => p(k, c[0], c[1], c[2]));
+            const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].map((q) => (inward ? [...q].reverse() : q));
+            const faces = quads.map((q, k) => `${ref(n + 10 + k)}=IFCFACE((${ref(n + 20 + k)}));\n${ref(n + 20 + k)}=IFCFACEOUTERBOUND(${ref(n + 30 + k)},.T.);\n${ref(n + 30 + k)}=IFCPOLYLOOP((${q.map((i) => ref(n + i)).join(',')}));`);
+            return [...pts, ...faces, `${ref(n + 40)}=IFCCLOSEDSHELL((${quads.map((_, k) => ref(n + 10 + k)).join(',')}));`].join('\n');
+        };
+        const read = await readOk(ifc(`${element('IFCWALL', ref(110), ',.STANDARD.')}
+#110=IFCFACETEDBREPWITHVOIDS(#240,(#340));
+${cube(200, 0, 1000, false)}
+${cube(300, 400, 600, true)}`));
+        expect(read.cuts.made).toBe(1);
+        expect(volumeOf(read.elements[0])).toBeCloseTo(1 - 0.008, 9);
+    });
+
+    it('reads a Boolean union and intersection by the exact Boolean', async () => {
+        // Two 1000 cubes, the second moved 500 along x: their union 1.5, their intersection 0.5.
+        const two = (op: string) => ifc(`${element('IFCWALL', ref(120), ',.STANDARD.')}
+#110=IFCRECTANGLEPROFILEDEF(.AREA.,$,#111,1000.,1000.);
+#111=IFCAXIS2PLACEMENT2D(#112,$);
+#112=IFCCARTESIANPOINT((500.,500.));
+#113=IFCEXTRUDEDAREASOLID(#110,$,#40,1000.);
+#114=IFCRECTANGLEPROFILEDEF(.AREA.,$,#115,1000.,1000.);
+#115=IFCAXIS2PLACEMENT2D(#116,$);
+#116=IFCCARTESIANPOINT((1000.,500.));
+#117=IFCEXTRUDEDAREASOLID(#114,$,#40,1000.);
+#120=IFCBOOLEANRESULT(.${op}.,#113,#117);`);
+        const union = await readOk(two('UNION'));
+        expect(union.cuts.made).toBe(1);
+        expect(volumeOf(union.elements[0])).toBeCloseTo(1.5, 9);
+        const both = await readOk(two('INTERSECTION'));
+        expect(both.cuts.made).toBe(1);
+        expect(volumeOf(both.elements[0])).toBeCloseTo(0.5, 9);
+    });
+
+    it('reads a boxed half-space as its half-space: the enclosure only bounds where it is evaluated', async () => {
+        // The cube above z = 600 cut away; the enclosure (a small box off to one side) changes nothing.
+        const read = await readOk(ifc(`${element('IFCWALL', ref(120), ',.STANDARD.')}
+#110=IFCRECTANGLEPROFILEDEF(.AREA.,$,#111,1000.,1000.);
+#111=IFCAXIS2PLACEMENT2D(#112,$);
+#112=IFCCARTESIANPOINT((500.,500.));
+#113=IFCEXTRUDEDAREASOLID(#110,$,#40,1000.);
+#114=IFCPLANE(#115);
+#115=IFCAXIS2PLACEMENT3D(#116,#40,$);
+#116=IFCCARTESIANPOINT((0.,0.,600.));
+#117=IFCBOXEDHALFSPACE(#114,.F.,#118);
+#118=IFCBOUNDINGBOX(#119,10.,10.,10.);
+#119=IFCCARTESIANPOINT((5000.,5000.,0.));
+#120=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#113,#117);`));
+        expect(read.cuts.made).toBe(1);
+        expect(volumeOf(read.elements[0])).toBeCloseTo(0.6, 9);
+    });
+
     it('reads a polygonal bounded half-space as the prism of its boundary on the material side', async () => {
         // The cube's corner x > 500, y > 500 cut away above z = 700.
         const read = await readOk(ifc(`${element('IFCWALL', ref(120), ',.STANDARD.')}

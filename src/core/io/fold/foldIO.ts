@@ -11,13 +11,20 @@ import { kernelQuery } from '../../half-edge/KernelQuery';
 import { storedFoldSteps } from '../../folding/FoldSequence';
 import type { FoldSheet } from '../../folding/FoldSheet';
 import { FOLD_REFUSALS, largestPanel } from '../../folding/planFold';
+import { checkFoldSheet } from '../../folding/FoldChecks';
+import { settleFoldSteps } from './settleFoldSteps';
 import { curvedSheetPattern, foldedCreaseAmong } from '../../verbs/curvedFoldVerb';
 import { buildDefinitions } from '../generated-import/buildFromImportIR';
 import { buildLedger } from '../generated-import/buildLedger';
 import type { ImportIR } from '../generated-import/ImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
 import { runOracle } from '../generated-import/oracle';
-import { FoldReadError, foldToImportIR, sheetToFold, type FoldUnits } from './FoldFile';
+import { FoldReadError, readFoldFile, sheetToFold, type FoldDocument, type FoldFrame, type FoldUnits } from './FoldFile';
+import type { KernelQuery } from '../../half-edge/KernelQuery';
+import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import { METERS_PER_UNIT, type Vec3 } from '../generated-import/ImportIR';
+import { FOLD_FILE_PLACE_REL } from '../../math/tolerances/folding';
+import { hypot3 } from '../../math/hypot';
 
 /**
  * Faces that may fail a per-face check (bent, crossed) before the file is
@@ -34,8 +41,11 @@ export const FOLD_MAX_BAD_FACE_FRACTION = 0.01;
  */
 export function buildFold(text: string, label: string) {
     let ir: ImportIR;
+    let points: Vec3[];
+    let inside: (Vec3 | null)[];
+    let stepFrames: number[];
     try {
-        ir = foldToImportIR(text, label);
+        ({ ir, points, inside, stepFrames } = readFoldFile(text, label));
     } catch (err) {
         if (err instanceof FoldReadError) return { ok: false as const, code: 'unreadable' as const, why: err.message, ledger: [] as LedgerEntry[] };
         throw err;
@@ -57,7 +67,75 @@ export function buildFold(text: string, label: string) {
         const refused = built[0];
         return { ok: false as const, code: 'rejected' as const, why: refused?.detail ?? refused?.reason ?? 'nothing could be built', ledger };
     }
-    return { ok: true as const, ir: kept, built, ledger };
+    const mesh = built.find((b) => b.status === 'built' && b.mesh)?.mesh;
+    let frames = stepFrames;
+    if (mesh) {
+        const settled = settleFoldSteps(mesh);
+        if (settled.moved) ledger.push({ stage: 'build', effect: 'changed', subject: 'fold steps', count: settled.moved, reversible: 'from-source',
+            detail: `Were moved by up to ${Number(settled.worst.toPrecision(2))}° to the nearest state the sheet can take: the file's folded faces are not quite rigid.` });
+        if (settled.dropped.length) {
+            ledger.push({ stage: 'build', effect: 'lost', subject: 'fold steps', count: settled.dropped.length, reversible: 'from-source',
+                detail: 'Are not states the sheet can take: their faces would have to stretch or tear.' });
+            frames = stepFrames.filter((_, k) => !settled.dropped.includes(k));
+        }
+    }
+    const vertexIds = mesh ? vertexIdsAt(mesh, points, inside, METERS_PER_UNIT[ir.units.unit]) : points.map(() => null);
+    return { ok: true as const, ir: kept, built, ledger, vertexIds, stepFrames: frames };
+}
+
+/**
+ * The mesh vertex at each point (IR units, `scale` meters each), or null
+ * where none lies within {@link FOLD_FILE_PLACE_REL} of the mesh's size: a
+ * spatial hash of the vertices, each point looked up in its cell and the
+ * cells beside it. Where several vertices lie at the point (the two
+ * sides of a cut), the one with a face nearest `inside[i]`, a point inside
+ * a face of the file's vertex `i`.
+ */
+function vertexIdsAt(mesh: HalfEdgeMesh, points: readonly Vec3[], inside: readonly (Vec3 | null)[], scale: number): (string | null)[] {
+    const box = mesh.getBoundingBox();
+    const size = box ? hypot3(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) : 0;
+    const band = Math.max(FOLD_FILE_PLACE_REL * size, Number.MIN_VALUE);
+    const cell = (x: number) => Math.floor(x / band);
+    const grid = new Map<string, { id: string; x: number; y: number; z: number }[]>();
+    for (const v of mesh.vertices.values()) {
+        const { x, y, z } = v.position;
+        const key = `${cell(x)},${cell(y)},${cell(z)}`;
+        const list = grid.get(key) ?? [];
+        list.push({ id: v.id, x, y, z });
+        grid.set(key, list);
+    }
+    // The middle of each face round a vertex, for the vertices at one point.
+    let faceMids: Map<string, Vec3[]> | null = null;
+    const midsOf = (id: string): Vec3[] => {
+        if (!faceMids) {
+            faceMids = new Map();
+            for (const f of mesh.faces.values()) {
+                const vs = mesh.getFaceVertices(f);
+                const mid: Vec3 = [0, 0, 0];
+                for (const v of vs) { mid[0] += v.position.x / vs.length; mid[1] += v.position.y / vs.length; mid[2] += v.position.z / vs.length; }
+                for (const v of vs) { const l = faceMids.get(v.id) ?? []; l.push(mid); faceMids.set(v.id, l); }
+            }
+        }
+        return faceMids.get(id) ?? [];
+    };
+    return points.map(([px, py, pz], n) => {
+        const [x, y, z] = [px * scale, py * scale, pz * scale];
+        let found: { id: string; d: number }[] = [];
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+            for (const v of grid.get(`${cell(x) + i},${cell(y) + j},${cell(z) + k}`) ?? []) {
+                const d = hypot3(v.x - x, v.y - y, v.z - z);
+                if (d <= band) found.push({ id: v.id, d });
+            }
+        }
+        if (!found.length) return null;
+        const least = Math.min(...found.map((f) => f.d));
+        found = found.filter((f) => f.d === least);
+        const at = inside[n];
+        if (found.length === 1 || !at) return found[0].id;
+        const [ix, iy, iz] = [at[0] * scale, at[1] * scale, at[2] * scale];
+        const far = (id: string) => Math.min(...midsOf(id).map((m) => hypot3(m[0] - ix, m[1] - iy, m[2] - iz)));
+        return found.reduce((a, b) => (far(b.id) < far(a.id) ? b : a)).id;
+    });
 }
 
 /**
@@ -76,6 +154,10 @@ export function foldTextFor(
     if (!q) return { ok: false, message: FOLD_REFUSALS.empty };
     const selected = [...selection].filter((id) => q.kindOf(id) === 'face');
     const faceIds = selected.length ? selected : q.faceIds();
+    // Faces in more than one piece: each piece written as its own sheet,
+    // the pieces side by side in one file.
+    const pieces = facePieces(q, faceIds);
+    if (pieces.length > 1) return piecesText(pieces.map((p) => foldTextFor(geometry, new Set(p), options)), options);
     const read = storedFoldSteps(q, faceIds);
     // ADR-123 D10 (slice C4): a sheet of two faces joined by a curved
     // crease is written with straight edges, and the note says how; a
@@ -92,12 +174,88 @@ export function foldTextFor(
     // FOLD's edges are straight: a curved side has no
     // way into the file.
     if (sheet.panelCurvedEdges.some((e) => e.length > 0)) return { ok: false, message: FOLD_CURVED_SIDE };
+    // A crease pattern is the sheet laid flat: a sheet whose faces round a
+    // corner do not add to 360° has none (it is not developable).
+    const off = checkFoldSheet(sheet).filter((p) => p.check === 'developable');
+    if (off.length) return { ok: false, message: notFlatMessage(off.length, Math.max(...off.map((p) => Math.abs(p.by)))) };
     const steps = read.ok && read.steps.length ? read.steps : undefined;
     const doc = sheetToFold(sheet, {
         ground: largestPanel(q, sheet), units: options.units, title: options.title, creator: options.creator, ...(steps ? { steps } : {}),
     });
+    // Laid flat, each face winds counter-clockwise. A sheet that closes on
+    // itself (a band, a tube) unfolds with faces turned over: it has no
+    // crease pattern without a cut.
+    const xy = doc.vertices_coords ?? [];
+    const over = (doc.faces_vertices ?? []).filter((f) => f.reduce((a, v, k) => {
+        const p = xy[v], q = xy[f[(k + 1) % f.length]];
+        return a + p[0] * q[1] - p[1] * q[0];
+    }, 0) <= 0).length;
+    if (over) return { ok: false, message: turnedOverMessage(over) };
     const text = `${JSON.stringify(doc, null, 1)}\n`;
     return read.ok ? { ok: true, text } : { ok: true, text, note: read.message };
+}
+
+/** The faces `faceIds` in their pieces: faces joined across an edge, breadth-first. */
+function facePieces(q: KernelQuery, faceIds: readonly string[]): string[][] {
+    const inSet = new Set(faceIds);
+    const seen = new Set<string>();
+    const pieces: string[][] = [];
+    for (const start of faceIds) {
+        if (seen.has(start)) continue;
+        const piece = [start];
+        seen.add(start);
+        for (let i = 0; i < piece.length; i++) {
+            for (const n of q.neighborsOfFace(piece[i]) ?? []) {
+                if (inSet.has(n) && !seen.has(n)) { seen.add(n); piece.push(n); }
+            }
+        }
+        pieces.push(piece);
+    }
+    return pieces;
+}
+
+/**
+ * The pieces' FOLD texts as one file: each piece's crease pattern laid
+ * beside the one before along x (a tenth of the widest piece apart), its
+ * vertices, edges and faces numbered after theirs. Their fold sequences go
+ * in as frames when every piece has as many; otherwise the pattern alone
+ * is written, and the note says so. Refused when a piece is.
+ */
+function piecesText(
+    written: ReturnType<typeof foldTextFor>[],
+    options: { title?: string; creator?: string },
+): ReturnType<typeof foldTextFor> {
+    const refused = written.find((w) => !w.ok);
+    if (refused) return refused;
+    const docs = written.map((w) => JSON.parse((w as { text: string }).text) as FoldDocument);
+    const width = (d: FoldDocument) => Math.max(0, ...(d.vertices_coords ?? []).map((p) => p[0]));
+    const gap = Math.max(...docs.map(width)) / 10;
+    const frameCounts = new Set(docs.map((d) => d.file_frames?.length ?? 0));
+    const frames = frameCounts.size === 1 ? [...frameCounts][0] : 0;
+    const out: FoldDocument = { ...docs[0], vertices_coords: [], edges_vertices: [], edges_assignment: [], edges_foldAngle: [], faces_vertices: [] };
+    delete out.file_frames;
+    if (options.title) out.file_title = options.title;
+    const outFrames: FoldFrame[] = Array.from({ length: frames }, (_, k) => ({ ...docs[0].file_frames![k], vertices_coords: [], edges_foldAngle: [] }));
+    let x = 0;
+    for (const d of docs) {
+        const v0 = out.vertices_coords!.length;
+        out.vertices_coords!.push(...(d.vertices_coords ?? []).map(([px, py]) => [px + x, py]));
+        out.edges_vertices!.push(...(d.edges_vertices ?? []).map(([a, b]) => [a + v0, b + v0] as [number, number]));
+        out.edges_assignment!.push(...(d.edges_assignment ?? []));
+        out.edges_foldAngle!.push(...(d.edges_foldAngle ?? []));
+        out.faces_vertices!.push(...(d.faces_vertices ?? []).map((f) => f.map((v) => v + v0)));
+        outFrames.forEach((f, k) => {
+            const g = d.file_frames![k];
+            f.vertices_coords!.push(...(g.vertices_coords ?? []).map(([px, py, pz]) => [px + x, py, pz ?? 0]));
+            f.edges_foldAngle!.push(...(g.edges_foldAngle ?? []));
+        });
+        x += width(d) + gap;
+    }
+    if (frames) out.file_frames = outFrames;
+    const notes = written.map((w) => (w as { note?: string }).note).filter((n): n is string => !!n);
+    if (!frames && docs.some((d) => d.file_frames?.length)) notes.push('The pieces fold through different numbers of steps, so only their crease patterns are written.');
+    const text = `${JSON.stringify(out, null, 1)}\n`;
+    return notes.length ? { ok: true, text, note: [...new Set(notes)].join(' ') } : { ok: true, text };
 }
 
 /**
@@ -106,6 +264,24 @@ export function foldTextFor(
  */
 export function curvedCreaseNote(pieces: number): string {
     return `A FOLD file has straight edges only: the curved crease is written as ${pieces} straight pieces, with a flat crease along each ruling between them.`;
+}
+
+/**
+ * Why a sheet that does not lie flat is not written: `corners` of its
+ * corners have faces that add to other than 360°, by up to `degrees`.
+ * @internal
+ */
+export function notFlatMessage(corners: number, degrees: number): string {
+    return `A FOLD file's crease pattern is the sheet laid flat, and this sheet does not lie flat: the faces round ${corners === 1 ? 'one corner' : `${corners} corners`} add to other than 360° (by up to ${Number(degrees.toPrecision(3))}°).`;
+}
+
+/**
+ * Why a sheet that does not unfold flat is not written: laid flat,
+ * `faces` of its faces come out turned over.
+ * @internal
+ */
+export function turnedOverMessage(faces: number): string {
+    return `A FOLD file's crease pattern is the sheet laid flat, and this sheet closes on itself: laid flat, ${faces === 1 ? 'one face comes' : `${faces} faces come`} out turned over. Cut it open first.`;
 }
 
 /**

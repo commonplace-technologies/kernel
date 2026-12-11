@@ -1,0 +1,16 @@
+// Declarations for the STL package's library build
+// (scripts/build-kernel-package.mjs). The members are tsconfig.kernel-stl.json's.
+// The build keeps the STL members' declarations and those of the STEP
+// members bundled with them, and points their imports of kernel files at
+// the kernel package.
+{
+  "extends": "./tsconfig.kernel-stl.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-stl.build.tsbuildinfo",
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "./src",
+    "outDir": "./dist-kernel-stl/types"
+  }
+}

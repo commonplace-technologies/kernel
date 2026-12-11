@@ -37,7 +37,8 @@
 import { creaseTargetDegrees, type CreaseMark } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldRingEntry, type FoldSheet } from './FoldSheet';
 import { SparseNormalSolver } from './NormalSolve';
-import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
+import { CreepWatch, StepSize } from './DriveSteps';
+import { FOLD_CLOSURE, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { hypot3 } from '../math/hypot';
 
@@ -84,13 +85,14 @@ export interface FoldSolverOptions {
      * state, as close as its least step takes it (`contact`).
      */
     blocked?: (solver: RigidFoldSolver) => boolean;
+    /** Where `blocked` now measures from: the function returned goes back there (`PanelContact.mark`). */
+    blockedMark?: () => () => void;
 }
 
 const DEFAULT_MAX_STEP = (2 * Math.PI) / 180;
 const DEFAULT_TOLERANCE = FOLD_CLOSURE;
 const NEWTON_ITERATIONS = 12;
 const EPSILON = UNIT_ZERO;
-const MIN_STEP = FOLD_MIN_STEP;
 /**
  * How far past ±180° a crease may read and still be shut, not folded
  * through itself: a crease shut by an earlier fold sits at π give or take
@@ -99,16 +101,6 @@ const MIN_STEP = FOLD_MIN_STEP;
  * folded in quarters).
  */
 const SHUT_SLACK = UNIT_ZERO;
-/**
- * A drive whose last this many steps together turned no crease further
- * than {@link FOLD_LOCKED_DRIFT} is creeping against a lock: each step
- * closes only at the least step, so it would take the whole step budget
- * (minutes) to report what it reports now.
- */
-const CREEP_WINDOW = 256;
-/** {@link StepSize}: steps taken after a contact before its ceiling lifts by a doubling. */
-const CONTACT_CEILING_LIFT = 4;
-
 /**
  * Rigid folding of one sheet.
  * @internal
@@ -121,6 +113,7 @@ export class RigidFoldSolver {
     private readonly maxStep: number;
     private readonly tolerance: number;
     private readonly blocked?: (solver: RigidFoldSolver) => boolean;
+    private readonly blockedMark?: () => () => void;
     /** Rest crease directions, start to end, 3 per crease. */
     private readonly axis: Float64Array;
     /** Panels in tree order from the ground, the crease each was reached by, and its sign. */
@@ -149,6 +142,11 @@ export class RigidFoldSolver {
     /** The factor of `C Cᵀ + εI`, on the Jacobian's fixed pattern. */
     private readonly normal: SparseNormalSolver;
 
+    /** Steps tried by every drive so far, taken or refused: what the drives have cost. */
+    tries = 0;
+    /** Past this many {@link tries}, a drive stops where it is (`locked`): a search's bound on its cost. */
+    tryLimit = Infinity;
+
     constructor(sheet: FoldSheet, options: FoldSolverOptions = {}) {
         this.sheet = sheet;
         this.ground = options.ground ?? 0;
@@ -162,6 +160,7 @@ export class RigidFoldSolver {
             throw new RangeError(`RigidFoldSolver: ground ${this.ground} is not a panel of the sheet.`);
         }
         this.blocked = options.blocked;
+        this.blockedMark = options.blockedMark;
         const n = sheet.creases.length;
         this.delta = new Float64Array(n);
         this.axis = new Float64Array(n * 3);
@@ -277,6 +276,7 @@ export class RigidFoldSolver {
             return { outcome, steps, residual: this.residualNorm() };
         };
         for (let guard = 0; guard < 100000; guard++) {
+            if (++this.tries > this.tryLimit) return { outcome: 'locked', steps, residual: this.residualNorm() };
             remaining = 0;
             for (const [c, target] of targets) remaining = Math.max(remaining, Math.abs(target - this.angle(c)));
             if (remaining <= this.tolerance) {
@@ -536,6 +536,21 @@ export class RigidFoldSolver {
         this.sheet.creases.forEach((c, i) => { this.delta[i] = angles[i] - c.angle0; });
         this.update();
         return this.residualNorm();
+    }
+
+    /**
+     * Where the sheet now stands, angles and contact both: the function
+     * returned puts it back there (a search that tried one path and takes
+     * another).
+     */
+    mark(): () => void {
+        const delta = Float64Array.from(this.delta);
+        const contact = this.blockedMark?.();
+        return () => {
+            this.delta.set(delta);
+            this.update();
+            contact?.();
+        };
     }
 
     /**
@@ -821,83 +836,6 @@ export class RigidFoldSolver {
     /** Solve `(C_free C_freeᵀ + εI) y = b` directly ({@link SparseNormalSolver}). */
     private solveNormal(b: Float64Array, held: Uint8Array): Float64Array {
         return this.normal.solve(this.jacobian, held, EPSILON, b);
-    }
-}
-
-/**
- * Watches a drive's accepted steps for creeping: every
- * {@link CREEP_WINDOW} of them, whether any crease has turned further than
- * {@link FOLD_LOCKED_DRIFT} since the window began. With a small `maxStep`
- * a drive advancing steadily could turn less than that in a window, so the
- * bar is also at most a quarter of what the window turns at full steps.
- */
-/**
- * The size of a drive's next step: halved when a step is refused, doubled
- * (up to the largest) when one is taken, down to {@link MIN_STEP}.
- *
- * A step refused at contact also sets a ceiling: the next steps stay
- * below the size that met it, so the drive closes in on the contact by
- * halving instead of growing back into it at every taken step and being
- * refused again (about half of a crumple's step attempts were such
- * refusals). The ceiling lifts by a doubling every
- * {@link CONTACT_CEILING_LIFT} steps taken, for a drive that slides past
- * what it met.
- */
-class StepSize {
-    step: number;
-    private readonly largest: number;
-    private ceiling = Infinity;
-    private taken = 0;
-
-    constructor(largest: number) {
-        this.largest = largest;
-        this.step = largest;
-    }
-
-    /** A step was refused (`contact`: at contact). Whether there is a smaller step to try. */
-    rejected(contact: boolean): boolean {
-        if (contact) {
-            this.ceiling = this.step;
-            this.taken = 0;
-        }
-        if (this.step <= MIN_STEP) return false;
-        this.step /= 2;
-        return true;
-    }
-
-    /** Start again from the largest step allowed (under the contact ceiling): the drive's constraints changed. */
-    restart(): void {
-        this.step = Math.min(this.largest, this.ceiling / 2);
-    }
-
-    /** A step was taken. */
-    accepted(): void {
-        if (++this.taken >= CONTACT_CEILING_LIFT) {
-            this.ceiling *= 2;
-            this.taken = 0;
-        }
-        this.step = Math.min(this.largest, this.step * 2, this.ceiling / 2);
-    }
-}
-
-class CreepWatch {
-    private readonly start: Float64Array;
-    private readonly bar: number;
-    private count = 0;
-
-    constructor(delta: Float64Array, maxStep: number) {
-        this.start = Float64Array.from(delta);
-        this.bar = Math.min(FOLD_LOCKED_DRIFT, (CREEP_WINDOW * maxStep) / 4);
-    }
-
-    /** Count one accepted step; true when the window just closed having turned no crease further than the bar. */
-    stalled(delta: Float64Array): boolean {
-        if (++this.count < CREEP_WINDOW) return false;
-        let moved = 0;
-        for (let c = 0; c < delta.length; c++) moved = Math.max(moved, Math.abs(delta[c] - this.start[c]));
-        this.start.set(delta);
-        this.count = 0;
-        return moved < this.bar;
     }
 }
 

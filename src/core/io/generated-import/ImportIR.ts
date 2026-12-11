@@ -47,6 +47,16 @@ export interface ImportFace {
      * fallback is built (a fallback that names none is not counted).
      */
     shellFace?: number;
+    /**
+     * Which of the source's points each corner is: one number per point
+     * of `outer`, then of each hole in turn. When every face of a
+     * definition gives them, its points are joined by these alone, not by
+     * position: two corners at one point with different numbers stay
+     * apart (a cut in a sheet, two layers of a folded one), and corners
+     * with one number are one point. A format whose faces index a shared
+     * vertex list (FOLD) gives them.
+     */
+    ids?: number[];
 }
 
 /**
