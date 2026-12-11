@@ -102,10 +102,107 @@ export function placeStep(sheet: FoldSheet, ground: number, step: FoldStep): Flo
  * does; so one crease is driven at a time, the one furthest from its
  * angle, each reached one held there while the next is driven, and the
  * free creases leaning towards their angles so the sheet takes the branch
- * the state lies on. Stops at the first drive that stops short.
+ * the state lies on. Where that stops short (panels meet: a strip folded
+ * into a stack; or the creases lock: a map folded the wrong way first),
+ * the creases are folded in an order found by search ({@link foldInTurn});
+ * found none, the sheet is left where the first drive stopped.
  * @internal
  */
 export function driveToState(solver: RigidFoldSolver, targets: ReadonlyMap<number, number>): FoldDriveResult {
+    const start = solver.mark();
+    const first = driveGreedy(solver, targets);
+    if (first.outcome === 'reached') return first;
+    const end = solver.mark();
+    start();
+    const found = foldInTurn(solver, targets);
+    if (found) return found;
+    end();
+    return first;
+}
+
+/** Drives a search for a path may try, in all. */
+const SEARCH_DRIVES = 400;
+/**
+ * Steps a search may try (taken or refused), times the sheet's creases:
+ * its cost, bounded the same on any machine. The orders found in the
+ * FOLD corpus cost under 3e4; a sheet that cannot fold so gives up in
+ * seconds.
+ */
+const SEARCH_WORK = 1e5;
+
+/**
+ * Fold to a whole state one crease at a time, in an order found by a
+ * depth-first search: a crease driven to its angle with the creases
+ * already at theirs held, the rest either leaning towards their angles or
+ * left to move least; reached, the search goes on from there, else it
+ * goes back and tries the next. The order a strip folded into a stack, or
+ * a map folded first one way then the other, must be folded in.
+ */
+function foldInTurn(solver: RigidFoldSolver, targets: ReadonlyMap<number, number>): FoldDriveResult | null {
+    let budget = SEARCH_DRIVES;
+    const tried0 = solver.tries;
+    let steps = 0;
+    const n = solver.creaseCount;
+    const failed = new Set<string>();
+    const atTarget = () => {
+        const done: number[] = [];
+        for (const [c, t] of targets) if (Math.abs(t - solver.angle(c)) <= FOLD_STEP_ANGLE) done.push(c);
+        return done;
+    };
+    // A crease folded shut on the other side from its angle has its layers
+    // the other way round: no later drive that holds it opens it again.
+    const shutWrongWay = () => {
+        for (const [c, t] of targets) {
+            const a = solver.angle(c);
+            if (Math.PI - Math.abs(a) <= FOLD_STEP_ANGLE && Math.abs(t) > FOLD_STEP_ANGLE && Math.sign(a) !== Math.sign(t)) return true;
+        }
+        return false;
+    };
+    const search = (): boolean => {
+        const done = atTarget();
+        if (done.length === targets.size) return true;
+        const key = done.join(',');
+        if (failed.has(key)) return false;
+        const isDone = new Set(done);
+        const open = [...targets.keys()].filter((c) => !isDone.has(c));
+        // A crease another drive from here already brought to its angle gives that drive's state again.
+        const covered = new Set<number>();
+        for (const c of open) {
+            if (covered.has(c)) continue;
+            for (const lean of [false, true]) {
+                if (budget-- <= 0 || (solver.tries - tried0) * n > SEARCH_WORK) return false;
+                const back = solver.mark();
+                const held = new Map<number, number>();
+                for (const d of done) held.set(d, targets.get(d)!);
+                held.set(c, targets.get(c)!);
+                const prefer = new Float64Array(n);
+                if (lean) {
+                    const gap = Math.abs(targets.get(c)! - solver.angle(c)) || 1;
+                    for (const o of open) if (o !== c) prefer[o] = (targets.get(o)! - solver.angle(o)) / gap;
+                }
+                const r = solver.drive(held, prefer);
+                steps += r.steps;
+                if (r.outcome === 'reached' && !shutWrongWay()) {
+                    const now = atTarget();
+                    for (const d of now) covered.add(d);
+                    if (search()) return true;
+                    back();
+                    break;
+                }
+                back();
+            }
+        }
+        failed.add(key);
+        return false;
+    };
+    const limit = solver.tryLimit;
+    solver.tryLimit = Math.min(limit, tried0 + SEARCH_WORK / Math.max(1, n));
+    const ok = search();
+    solver.tryLimit = limit;
+    return ok ? { outcome: 'reached', steps, residual: solver.residualNorm() } : null;
+}
+
+function driveGreedy(solver: RigidFoldSolver, targets: ReadonlyMap<number, number>): FoldDriveResult {
     const held = new Map<number, number>();
     let result: FoldDriveResult = { outcome: 'reached', steps: 0, residual: solver.residualNorm() };
     let steps = 0;
