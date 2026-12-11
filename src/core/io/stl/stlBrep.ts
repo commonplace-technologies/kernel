@@ -24,6 +24,7 @@ import { demoteRegion, type StlSegmentation } from './stlSegment';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, perpendicular, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, surfaceNormal, type FitSurface } from './stlSurface';
 import { UNIT_ZERO } from '../../math/tolerances/basis';
+import { STL_CONIC_REACH, STL_CONIC_SAG, STL_SMOOTH_COS } from '../../math/tolerances/io';
 import { hypot2 } from '../../math/hypot';
 
 /** @internal */
@@ -66,11 +67,8 @@ export interface StlBrep {
 }
 
 /**
-
  * Why a component's shell could not be made, and the regions at the fault.
-
  * @internal
-
  */
 export class BrepRefusal extends Error {
     readonly regions: readonly number[];
@@ -157,9 +155,13 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         return [...out];
     };
     const surfacesAt = (h: number): FitSurface[] => regionsAt(h).map((r) => regions[r].surface);
+    // Two corners joined by an edge no longer than the tolerance (a sliver of a third face ending a hair from
+    // the corner) are one: the later stands for the earlier.
+    const alias = new Map<number, number>();
+    const same = (id: number): number => { while (alias.has(id)) id = alias.get(id)!; return id; };
     const brepVertex = (v: number, h: number): number => {
         let id = vertexId.get(v);
-        if (id !== undefined) return id;
+        if (id !== undefined) return same(id);
         const p0 = vertexAt(m, v);
         const p = ontoAll(surfacesAt(h), p0, tol);
         if (!p) {
@@ -183,7 +185,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
     const shellComponent: number[] = [];
     for (const [comp, regs] of [...comps].sort((a, b) => a[0] - b[0])) {
         for (let round = 0; ; round++) {
-            const mark = { v: vertices.length, e: edges.length, ids: new Map(vertexId), halves: new Map(edgeOfHalf), moved };
+            const mark = { v: vertices.length, e: edges.length, ids: new Map(vertexId), halves: new Map(edgeOfHalf), alias: new Map(alias), moved };
             const faces: BrepFace[] = [];
             const faults: BrepRefusal[] = [];
             for (const r of regs) {
@@ -202,6 +204,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
             vertices.length = mark.v; edges.length = mark.e;
             vertexId.clear(); for (const [k, v] of mark.ids) vertexId.set(k, v);
             edgeOfHalf.clear(); for (const [k, v] of mark.halves) edgeOfHalf.set(k, v);
+            alias.clear(); for (const [k, v] of mark.alias) alias.set(k, v);
             moved = mark.moved;
             // At each fault the smallest curved region goes back to its facets, and the component is tried again.
             const worst = new Set<number>();
@@ -214,6 +217,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
             markCorners();
         }
     }
+    for (const e of edges) { e.from = same(e.from); e.to = same(e.to); }
     return { vertices, edges, shells, moved, refused, shellComponent };
 
     /** Region `r` as a face: its boundary cycles, each split into edges at its corners. */
@@ -229,7 +233,8 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
                 if (guard > 3 * m.nT) throw new BrepRefusal('a region\'s boundary does not close', [r]);
                 seen.add(h); cycle.push(h);
             }
-            loops.push(loopEdges(cycle, r));
+            const loop = loopEdges(cycle, r);
+            if (loop.length) loops.push(loop);
         }
         return { region: r, surface: region.surface, sense: region.sense, loops };
     }
@@ -251,20 +256,14 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         const flush = () => {
             if (!run.length) return;
             const known = edgeOfHalf.get(run[0]);
-            if (known) out.push(known);
+            if (known) { if (known.edge >= 0) out.push(known); }
             else {
                 const tw = m.twin[run[0]];
                 const other = tw >= 0 ? edgeOfHalf.get(tw) : undefined;
-                if (other) {
-                    const use = { edge: other.edge, forward: !other.forward };
-                    for (const h of run) edgeOfHalf.set(h, use);
-                    out.push(use);
-                } else {
-                    const e = makeEdge(run, r);
-                    const use = { edge: e, forward: true };
-                    for (const h of run) edgeOfHalf.set(h, use);
-                    out.push(use);
-                }
+                // An edge between two corners made one is no edge (`edge` −1 on both sides).
+                const use = other ? { edge: other.edge, forward: !other.forward } : { edge: makeEdge(run, r), forward: true };
+                for (const h of run) edgeOfHalf.set(h, use);
+                if (use.edge >= 0) out.push(use);
             }
             run = [];
         };
@@ -299,7 +298,17 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
             }
         }
         pts.push(vertices[to]);
-        const curve = recognizeCurve(pts, surfs, tol, from === to);
+        if (vs[0] !== vs[vs.length - 1] && pts.every((p) => dist(p, vertices[from]) <= tol)) {
+            if (to !== from) alias.set(to, from);
+            return -1;
+        }
+        // Points nearer each other than the tolerance say nothing apart: a spline span between them would be a
+        // hair long, too short for a trim to be cut at (a mesh vertex beside a corner).
+        const spaced = [pts[0]];
+        for (let i = 1; i < pts.length - 1; i++) if (dist(pts[i], spaced[spaced.length - 1]) > STL_CONIC_SAG * tol) spaced.push(pts[i]);
+        while (spaced.length > 1 && dist(spaced[spaced.length - 1], pts[pts.length - 1]) <= STL_CONIC_SAG * tol) spaced.pop();
+        spaced.push(pts[pts.length - 1]);
+        const curve = recognizeCurve(spaced.length >= 2 ? spaced : pts, surfs, tol, from === to);
         edges.push({ from, to, curve });
         return edges.length - 1;
     }
@@ -343,10 +352,15 @@ export function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number): V3 | 
 function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boolean): BrepCurve {
     const a = pts[0], b = pts[pts.length - 1];
     // Line: every point within tol of the chord.
+    let sag = Infinity;
     if (!closed) {
         const d = unit(sub(b, a));
-        if (pts.every((p) => len(cross(sub(p, a), d)) <= tol)) return { type: 'line' };
+        sag = Math.max(...pts.map((p) => len(cross(sub(p, a), d))));
+        if (sag <= tol) return { type: 'line' };
     }
+    // A conic only where the points bend clearly off their chord and it is no wider than their reach allows.
+    const reach = STL_CONIC_REACH * Math.max(...pts.map((p) => dist(p, a)));
+    const conic = sag >= STL_CONIC_SAG * tol;
     // In one plane?
     let c: V3 = [0, 0, 0];
     for (const p of pts) c = add(c, p);
@@ -354,18 +368,51 @@ function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boo
     const cov = new Float64Array(9);
     for (const p of pts) { const d = sub(p, c); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) cov[i * 3 + j] += d[i] * d[j]; }
     const normal = eigenVector3(cov, 'min').vector;
-    if (pts.length >= 3 && pts.every((p) => Math.abs(dot(sub(p, c), normal)) <= tol)) {
+    if (conic && pts.length >= 3 && pts.every((p) => Math.abs(dot(sub(p, c), normal)) <= tol)) {
         const e1 = perpendicular(normal), e2 = cross(normal, e1);
         const xs = pts.map((p) => dot(sub(p, c), e1)), ys = pts.map((p) => dot(sub(p, c), e2));
         const circle = fitCircle2(xs, ys);
-        if (circle && xs.every((x, i) => Math.abs(hypot2(x - circle.cx, ys[i] - circle.cy) - circle.r) <= tol)) {
-            const center = add(c, add(scale(e1, circle.cx), scale(e2, circle.cy)));
+        // On the circle to the tolerance; or, where the surfaces meet tangent (a fillet into a floor) and so fix
+        // the points poorly across the edge, near it and the circle itself on every surface.
+        // The circle through its edge's ends exactly (in their plane, its center moved onto their bisector), so
+        // a reader does not join an end a hair off it with a sliver of an edge.
+        let center = circle && add(c, add(scale(e1, circle.cx), scale(e2, circle.cy)));
+        let radius = circle ? circle.r : 0;
+        if (center) {
+            center = add(center, scale(normal, dot(sub(a, center), normal)));
+            if (!closed) {
+                const m = scale(add(a, b), 0.5), chord = sub(b, a), l2 = dot(chord, chord);
+                if (l2 > 0) center = sub(center, scale(chord, dot(sub(center, m), chord) / l2));
+            }
+            radius = dist(a, center);
+        }
+        let axis = normal;
+        const onCircle = (p: V3): V3 => { const d = sub(p, center!); const q = sub(d, scale(axis, dot(d, axis))); return add(center!, scale(unit(q), radius)); };
+        const holds = (loose: boolean) => {
+            const radial = pts.map((p) => dist(p, onCircle(p)));
+            return radial.every((d) => d <= tol) || (loose && radial.every((d) => d <= STL_CONIC_SAG * tol) && pts.every((p) => surfs.every((sf) => Math.abs(signedDistance(sf, onCircle(p))) <= tol)));
+        };
+        if (center && radius <= reach && holds(true)) {
+            let found: V3 = center;
+            // A parallel of a surface of revolution it lies on is that parallel exactly (its axis the surface's,
+            // through its end): a rim a hair askew of a fillet's tangent circle crosses the torus's own seam there.
+            for (const sf of [...surfs].sort((x, y) => Number(y.type === 'torus') - Number(x.type === 'torus'))) {
+                if (sf.type !== 'torus' && sf.type !== 'cylinder' && sf.type !== 'cone') continue;
+                const o = sf.type === 'torus' ? sf.center : sf.type === 'cylinder' ? sf.origin : sf.apex;
+                const was: { center: V3; axis: V3; radius: number } = { center: found, axis, radius };
+                axis = sf.axis;
+                center = found = add(o, scale(axis, dot(sub(a, o), axis)));
+                radius = dist(a, found);
+                if (radius > 0 && dist(b, onCircle(b)) <= tol && holds(true)) break;
+                ({ center: found, axis, radius } = was);
+                center = found;
+            }
             // Turn the normal so the points run counterclockwise about it.
-            const n = turning(pts, center, normal) >= 0 ? normal : scale(normal, -1);
-            return { type: 'circle', center, normal: n, x: unit(sub(a, center)), radius: circle.r };
+            const n = turning(pts, found, axis) >= 0 ? axis : scale(axis, -1);
+            return { type: 'circle', center: found, normal: n, x: unit(sub(a, found)), radius };
         }
         const ellipse = fitEllipse2(xs, ys);
-        if (ellipse && xs.every((x, i) => ellipseDistance(ellipse, x, ys[i]) <= tol)) {
+        if (ellipse && ellipse.a <= reach && xs.every((x, i) => ellipseDistance(ellipse, x, ys[i]) <= tol)) {
             const center = add(c, add(scale(e1, ellipse.cx), scale(e2, ellipse.cy)));
             const xDir = unit(add(scale(e1, Math.cos(ellipse.angle)), scale(e2, Math.sin(ellipse.angle))));
             const n = turning(pts, center, normal) >= 0 ? normal : scale(normal, -1);
@@ -436,9 +483,11 @@ const MAX_SPAN_SPLITS = 6;
  */
 function hermiteSpline(pts: V3[], surfs: FitSurface[], tol: number): BrepCurve {
     const tangentAt = (p: V3, toward: V3): V3 => {
+        // The surfaces' crossing direction, where it agrees with the chord: where they meet tangent (a fillet
+        // running into a wall) their normals' cross product is a small vector pointing anywhere.
         if (surfs.length >= 2) {
             const t = cross(surfaceNormal(surfs[0], p), surfaceNormal(surfs[1], p));
-            if (len(t) > UNIT_ZERO ** 0.25) return dot(t, toward) >= 0 ? unit(t) : scale(unit(t), -1);
+            if (len(t) > UNIT_ZERO ** 0.25 && Math.abs(dot(unit(t), unit(toward))) >= STL_SMOOTH_COS) return dot(t, toward) >= 0 ? unit(t) : scale(unit(t), -1);
         }
         const n = surfaceNormal(surfs[0], p);
         const d = sub(toward, scale(n, dot(toward, n)));

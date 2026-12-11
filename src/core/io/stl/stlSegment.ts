@@ -300,12 +300,66 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
     const kept = regions.filter((r) => r.tris.length);
     const regionOf = new Int32Array(m.nT).fill(-1);
     kept.forEach((r, i) => { for (const t of r.tris) regionOf[t] = i; });
+    // A flat group left over that straddles curved faces (two thin triangles either side of a fillet's tangent edge,
+    // nearly in one plane) is shared out triangle by triangle, each to a curved neighbor whose surface holds its
+    // corners and that it faces with; only when every triangle finds one, so a real flat face keeps its triangles.
+    const holds = (r: number, t: number) => {
+        const R = kept[r];
+        return [0, 1, 2].every((k) => Math.abs(signedDistance(R.surface, vertexAt(m, m.tri[3 * t + k]))) <= tol)
+            && R.sense * dot(triNormal(m, t), surfaceNormal(R.surface, triCentroid(m, t))) > 0;
+    };
+    for (let g = 0; g < nG; g++) {
+        const tris = groups.list[g];
+        if (regionOf[tris[0]] >= 0 || ![...smooth[g]].some((n) => regionOf[groups.list[n][0]] >= 0)) continue;
+        const to = new Map<number, number>();
+        for (let grew = true; grew;) {
+            grew = false;
+            for (const t of tris) {
+                if (to.has(t)) continue;
+                for (let k = 0; k < 3 && !to.has(t); k++) {
+                    const o = m.twin[3 * t + k];
+                    if (o < 0) continue;
+                    const n = Math.floor(o / 3), r = regionOf[n] >= 0 ? regionOf[n] : to.get(n);
+                    if (r !== undefined && r >= 0 && holds(r, t)) { to.set(t, r); grew = true; }
+                }
+            }
+        }
+        if (to.size !== tris.length) continue;
+        for (const [t, r] of to) { kept[r].tris.push(t); regionOf[t] = r; }
+    }
     for (let g = 0; g < nG; g++) {
         if (regionOf[groups.list[g][0]] >= 0) continue;
         const facet = groups.list[g].length <= 2 && [...smooth[g]].some((n) => regionOf[groups.list[n][0]] < 0);
         const i = kept.length;
         kept.push({ tris: groups.list[g], surface: groups.plane[g], sense: 1, facet });
         for (const t of groups.list[g]) regionOf[t] = i;
+    }
+    // A region of needles alone (triangles no wider than the tolerance, their corners all but in a line: a
+    // T-junction filled in) is no face: each goes to the region across its long side, whose edge it then is.
+    const side = (t: number, k: number) => dist(vertexAt(m, m.tri[3 * t + k]), vertexAt(m, m.tri[3 * t + (k + 1) % 3]));
+    const needles = kept.map((r) => r.surface.type === 'plane' && r.tris.every((t) => width[t] <= tol));
+    let gone = false;
+    for (let moved = true; moved;) moved = kept.some((r, i) => {
+        if (!needles[i] || !r.tris.length) return false;
+        const to = r.tris.map((t) => {
+            const sides = [0, 1, 2].sort((p, q) => side(t, q) - side(t, p));
+            // Across its long side; where that is a needle too (two in a line, back to back), across a short one.
+            for (const k of sides) {
+                const o = m.twin[3 * t + k], x = o < 0 ? -1 : regionOf[Math.floor(o / 3)];
+                if (x >= 0 && x !== i && !needles[x]) return x;
+            }
+            return -1;
+        });
+        if (to.some((x) => x < 0)) return false;
+        r.tris.forEach((t, k) => { kept[to[k]].tris.push(t); regionOf[t] = to[k]; });
+        r.tris = [];
+        gone = true;
+        return true;
+    });
+    if (gone) {
+        const left = kept.filter((r) => r.tris.length);
+        left.forEach((r, i) => { for (const t of r.tris) regionOf[t] = i; });
+        return { regions: left, regionOf, flat: { of: groups.of, plane: groups.plane } };
     }
     return { regions: kept, regionOf, flat: { of: groups.of, plane: groups.plane } };
 }

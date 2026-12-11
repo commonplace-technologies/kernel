@@ -586,6 +586,18 @@ export const STL_RESIDUAL_FLOOR = 0.01;
 export const STL_SLIVER_WIDTH = 4;
 
 /**
+ * How many times the fit tolerance an STL edge's points must stand off their chord for the edge to be read as a circle or an ellipse (`stlBrep`); nearer a line, a conic through them is ill-conditioned (an ellipse a hair wide and kilometers long) and the edge is a spline on its surfaces instead. Basis: the same margin as {@link STL_SLIVER_WIDTH}, past which the bend is the shape's and not the facets' noise.
+ * @internal
+ */
+export const STL_CONIC_SAG = 4;
+
+/**
+ * How many times the reach of its own points a circle's radius or an ellipse's major axis may be for an STL edge to be read as it (`stlBrep`). Basis: past it the edge turns through under a hundredth of a radian, too little to tell a conic from any other gentle curve, and the spline on its surfaces is as exact.
+ * @internal
+ */
+export const STL_CONIC_REACH = 100;
+
+/**
  * How far off a seed's points, as a share of the seed's size, a closed-form estimate of a surface may stand and still be refined (`stlSegment`): the estimate reads the triangles' normals, which lean from the surface by up to half a facet's turn, so the right kind lands within a few percent; the wrong kind stands off by a fair share of the seed. Not a tolerance on geometry: a bound on when refining is worth its cost.
  * @internal
  */
