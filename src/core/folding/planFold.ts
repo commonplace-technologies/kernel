@@ -270,7 +270,23 @@ function flatLayers(q: KernelQuery, sheet: FoldSheet, ground: number): ContactLa
     }
     if (!shut) return undefined;
     const angles = flatFoldAngles(q, sheet);
-    if (!angles) return undefined;
+    return angles ? layersAt(q, sheet, ground, angles) : undefined;
+}
+
+/**
+ * The layer order of `sheet` posed at `angles` (one per crease, each flat
+ * or shut, the shut ones signed), as {@link flatLayers} reads it;
+ * undefined when the angles are not such a state, it has no order, or it
+ * has more panels than {@link LAYER_CHECK_MAX_PANELS}.
+ */
+function layersAt(q: KernelQuery, sheet: FoldSheet, ground: number, angles: Float64Array): ContactLayers | undefined {
+    if (sheet.panelIds.length > LAYER_CHECK_MAX_PANELS) return undefined;
+    let shut = false;
+    for (const a of angles) {
+        if (Math.PI - Math.abs(a) <= FOLD_STEP_ANGLE) shut = true;
+        else if (Math.abs(a) > FOLD_STEP_ANGLE) return undefined;
+    }
+    if (!shut) return undefined;
     const solver = new RigidFoldSolver(sheet, { ground });
     if (solver.pose(angles) > FOLD_STEP_ANGLE) return undefined;
     const positions = solver.positions();
@@ -293,6 +309,33 @@ function flatLayers(q: KernelQuery, sheet: FoldSheet, ground: number): ContactLa
 }
 
 /**
+ * Whether the sheet can fold rigidly between its state as read and the
+ * whole state `target` (one angle per crease): found by unfolding from
+ * `target` back to the angles it was read at
+ * ({@link driveToState}), with the same contact check. A path is a path
+ * either way: a sheet that folds out of a state folds into it by the same
+ * motion run backwards. Folding forwards leaves flat at a fork (each
+ * crease may go either way) and can take the wrong branch, or meet itself
+ * on the way, where unfolding has one way to go.
+ */
+function unfoldsFrom(q: KernelQuery, sheet: FoldSheet, ground: number, target: Float64Array, contactOf: (() => PanelContact) | null): boolean {
+    let contact: PanelContact | null = null;
+    const posed = new RigidFoldSolver(sheet, { ground });
+    if (posed.pose(target) > FOLD_STEP_ANGLE) return false;
+    if (contactOf) {
+        contact = contactOf();
+        if (contact.trivial) contact = null;
+        else contact.begin(posed.positions(), undefined, layersAt(q, sheet, ground, target));
+    }
+    const c = contact;
+    const solver = new RigidFoldSolver(sheet, c ? { ground, blocked: (s) => c.step(s.positions(), s), blockedMark: () => c.mark() } : { ground });
+    solver.pose(target);
+    const back = new Map<number, number>();
+    sheet.creases.forEach((crease, i) => back.set(i, crease.angle0));
+    return driveToState(solver, back).outcome === 'reached';
+}
+
+/**
  * Plan `request` against the model `q` reads, or say why not. A plan
  * whose solver did not move is refused (`nothing-to-fold` when it is
  * already there, `locked` when it could not move).
@@ -303,6 +346,7 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
     if (!read.ok) return read;
     const { sheet, request, ground, plates } = read;
     let blocked: ((s: RigidFoldSolver) => boolean) | undefined;
+    let blockedMark: (() => () => void) | undefined;
     if (request.contact !== 'pass') {
         // Against the sheet itself and the model it can
         // reach, step by step; a pair already through each other is left out.
@@ -310,9 +354,10 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
         if (!contact.trivial) {
             contact.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
             blocked = (s) => contact.step(s.positions(), s);
+            blockedMark = () => contact.mark();
         }
     }
-    const solver = new RigidFoldSolver(sheet, { ground, blocked });
+    const solver = new RigidFoldSolver(sheet, { ground, blocked, blockedMark });
     let outcome: FoldDriveOutcome;
     if (request.angles) {
         const targets = new Map<number, number>();
@@ -320,6 +365,15 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
         for (const { edgeId, degrees } of request.angles) targets.set(sheet.creaseByEdge.get(q.edgeIdOf(edgeId)!)!, (degrees * Math.PI) / 180);
         if (request.whole) {
             outcome = driveToState(solver, targets).outcome;
+            if (outcome !== 'reached' && targets.size === sheet.creases.length) {
+                const target = new Float64Array(sheet.creases.length);
+                for (const [c, t] of targets) target[c] = t;
+                const contactOf = request.contact === 'pass' ? null : () => new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
+                if (unfoldsFrom(q, sheet, ground, target, contactOf)) {
+                    solver.pose(target);
+                    outcome = 'reached';
+                }
+            }
         } else {
             const prefer = request.followMarks === false ? null : preferenceFromMarks(sheet);
             outcome = solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined).outcome;

@@ -61,8 +61,9 @@
  *
  * Not read by 36b or 36c: the layers of a sheet folded shut. An open,
  * flat, straight-edged component (what Fold turns, ADR-123) whose faces
- * are joined across creases at ±180° lies on itself by design, as paper
- * folded flat does (`foldedStacks`).
+ * are joined across creases at ±180°, or across creases Fold folded,
+ * lies on itself by design, as paper folded flat or rolled onto itself
+ * does (`foldedStacks`).
  *
  * What it does not see: two curved faces of one shell that overlap
  * without the same boundary. That needs a surface intersection, not a
@@ -297,7 +298,9 @@ export function checkCoincidentFaces(mesh: HalfEdgeMesh, opts?: { flatOverlap?: 
  * open (an edge of the component has a face on one side only), paper-like
  * (every face flat, `isFlat`, every edge straight) component, joined across each
  * edge at which the sheet is folded shut (its two faces' normals opposite
- * to within {@link FOLD_FLAT_ANGLE}: a crease at ±180°, ADR-123). Faces
+ * to within {@link FOLD_FLAT_ANGLE}: a crease at ±180°, ADR-123) or that
+ * Fold folded (a crease with fold steps, `HalfEdge.foldSteps`, at any
+ * angle: a strip rolled round until it lies on itself). Faces
  * of one stack lie on each other by design: the layers of a sheet folded
  * flat, which has no inside, so not a shell that is no surface. (A
  * sheet's panels crossing each other, Fold's `contact: 'pass'`, is not
@@ -340,7 +343,10 @@ function foldedStacks(mesh: HalfEdgeMesh, index: Map<Vertex, number>, find: (i: 
         if (!f || !g || f === g || !f.outerLoop || !g.outerLoop || !open.has(rootOf(h.vertex))) continue;
         if (!parent.has(f)) parent.set(f, f);
         if (!parent.has(g)) parent.set(g, g);
-        if (normalOf(f).dot(normalOf(g)) < shut) {
+        // Shut, or folded by Fold (its steps recorded): a strip rolled
+        // round onto itself, a tube closed by a flap laid over its first
+        // panel, lies on itself through creases folded short of shut.
+        if (h.foldSteps?.length || normalOf(f).dot(normalOf(g)) < shut) {
             const rf = top(f), rg = top(g);
             if (rf !== rg) parent.set(rf, rg);
         }
