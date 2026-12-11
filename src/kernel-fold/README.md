@@ -37,7 +37,8 @@ if (written.ok) save(written.text); // written.note says what could not go in as
   sequence (the steps' angles are kept, their titles are not). A file of
   edges alone has its faces traced from them, and a face with a hole comes
   in as a face with a hole. A file with no length unit is scaled to 200 mm
-  across its longer side, and `ledger` says so. Cut edges are joined. Layer
+  across its longer side, and `ledger` says so. A cut, marked `C` or made by
+  doubling vertices, stays cut. Layer
   orders and other frames are counted, not read.
 - `writeFold` writes the faces you name, or every face of the mesh. Lengths
   are in meters unless you pick another unit. FOLD has straight edges only:

@@ -43,7 +43,8 @@ export type FoldReadResult =
  * Read a FOLD file (spec 1.1 and earlier) into a kernel sheet. The file's
  * top-level frame is the sheet; each further frame that states its fold
  * angles is a step of its fold sequence. A file of edges alone has its
- * faces traced from them. Cut edges are joined; layer orders and other
+ * faces traced from them. A cut (marked `C`, or made by doubling
+ * vertices) stays cut; layer orders and other
  * frames are counted, not read.
  *
  * @since 2026-Q4
