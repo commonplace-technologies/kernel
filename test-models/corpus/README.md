@@ -20,6 +20,7 @@ file against its pinned hash.
 | `mfcad` | Blocks with machining features (STEP) | 100 | Cao et al., IDETC-CIE 2020; MIT license |
 | `abc`, `abc-0007` | Single-part STEP models from chunks 0006 and 0007 of the ABC dataset | 200, 100 | Koch et al., CVPR 2019; each model's copyright stays with its creator |
 | `deepcad` | Sketch-and-extrude sequences, rebuilt with the kernel's drawing and editing verbs | 200 | Wu, Xiao and Zheng, ICCV 2021 |
+| `fold` | FOLD files (`.fold`) from the FOLD specification's examples, Origami Simulator's patterns and Rabbit Ear's test files; read with `kernel-fold` | 105 | FOLD specification examples (Demaine, Ku and Lang, MIT); Origami Simulator (Amanda Ghassaei, MIT); Rabbit Ear (Amber Kraft, GPL-3.0, fetched, never copied here) |
 | `ifc` | buildingSMART's community sample files (IFC2X3, IFC4, IFC4X3): buildings from authoring tools, the IFC specification's own examples, NURBS samples, infrastructure; read with `kernel-ifc` | 103 | buildingSMART International community sample test files, CC-BY 4.0 (the manifest's `credit` names each set) |
 
 Each manifest's `credit` gives the full citation.
@@ -40,6 +41,10 @@ the model.
 | `reference` | `ifc` only: each element's volume (openings cut) against IfcOpenShell's measure of the same element | Every element both readings have agrees to 0.1% (IfcOpenShell's curved faces are chords), and every element IfcOpenShell has a body for is read; fewer elements agreeing than recorded is a regression |
 | `quantities` | `ifc` only: each element's volume against the net volume the file's own quantity sets give | Every element with one agrees to 1%, apart from those where IfcOpenShell's volume agrees with the kernel's: there the file's own figure departs from its geometry, and the step counts them apart |
 | `placement` | `ifc` only: each element's box where it stands against IfcOpenShell's box of the same element | Each side within 1 mm plus 0.1% of the box's diagonal: a wrong axis, a lost parent placement or a unit read wrong misses by far more |
+| `import` (`fold`) | Read the file with `readFold` | The sheet passes the validator, and every face the file lists is a face of the sheet |
+| `state#k` | `fold` only: where the kernel places step k of the fold sequence it read (its crease angles, posed from the ground panel, as `writeFold` writes a step), against the coordinates the file records for that state, after the best rigid fit (Horn's quaternion method) | Every vertex within 1e-4 of the sheet's size, plus twice what the file's own faces stretch |
+| `fold#k` | `fold` only: the kernel's Fold taking the flat sheet to step k | Fold gets there, and puts the sheet where `state#k` does; where it stops short (panels meet, or the creases lock: a crane is not rigidly foldable from flat), the step is `refused` with the reason |
+| `write` | `fold` only: write the sheet with `writeFold` | The file meets the FOLD specification (every index, array length, assignment, fold-angle sign and face winding the specification states), and reads back to the same faces and fold steps |
 | `boolean` | `occt-boolean` only: the Boolean OpenCASCADE's test runs, with the object first and the tool second | The result passes the validator, and its measures agree with OpenCASCADE's result of the same Boolean to 1e-6 |
 
 A step comes out `ok`; `near` (the measures miss the reference by more
@@ -64,6 +69,15 @@ The ABC archives are 7-Zip files of about 1.2 GB each: extracting them
 needs the `7z` tool, or the Python package `py7zr` (name its Python in
 `CORPUS_PYTHON`). `occt-boolean` is made, not fetched: see
 `scripts/corpus/occt-build.py`.
+
+`fold`'s manifest is written from clones of its three sources by
+`scripts/corpus/fold-manifest.mjs`. Whether another tool takes what
+`writeFold` writes is checked apart, by `scripts/corpus/fold-rabbit-ear.ts`:
+each file of the suite read and written back, and the written file given to
+Rabbit Ear, which must find nothing wrong with it and, folding each frame's
+angles itself, put the vertices where the frame does. Rabbit Ear is
+GPL-3.0 and no dependency of this repository; the script's header says how
+to install it beside it.
 
 `CORPUS_ONLY=<id>,<id>` runs those cases, `CORPUS_JOBS` sets how many run
 at once, `CORPUS_SHARD=<i>/<n>` runs one share of each suite, and

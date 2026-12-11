@@ -32,16 +32,32 @@ const written = writeFold(read.mesh, { units: 'mm', title: 'Miura-ori' });
 if (written.ok) save(written.text); // written.note says what could not go in as it was
 ```
 
-- `readFold` reads FOLD 1.1 and earlier. The top-level frame is the sheet.
-  Each further frame that gives its fold angles is a step of the fold
-  sequence (the steps' angles are kept, their titles are not). A file of
-  edges alone has its faces traced from them, and a face with a hole comes
-  in as a face with a hole. A file with no length unit is scaled to 200 mm
-  across its longer side, and `ledger` says so. Cut edges are joined. Layer
-  orders and other frames are counted, not read.
+- `readFold` reads FOLD 1.1 and earlier. The key frame is the sheet, laid
+  flat. Each further frame that gives its fold angles, or its folded
+  vertex coordinates (as Rabbit Ear and Origami Simulator write a folded
+  form), is a step of the fold sequence; the steps' angles are kept, their
+  titles are not. A key frame that is itself a folded state comes in laid
+  flat, from the crease pattern a frame gives or with its faces developed
+  into the plane, and the folded state is the first step. Angles read off
+  coordinates whose faces are not quite rigid are moved to the nearest
+  state the sheet can take, and `ledger` says by how much; a frame that
+  changes the faces' shape is not a step. A file of edges alone has its
+  faces traced from them, split where they cross, and a face with a hole
+  comes in as a face with a hole. A file with no length unit is scaled to
+  200 mm across its longer side, and `ledger` says so. Cut edges are
+  joined. Layer orders are counted, not read. `vertexIds` gives the mesh
+  vertex each of the file's vertices became, and `stepFrames` the frame
+  each step came from.
 - `writeFold` writes the faces you name, or every face of the mesh. Lengths
   are in meters unless you pick another unit. FOLD has straight edges only:
   a curved crease is written as straight pieces and the note says so, and a
-  sheet with a curved side is refused, with a sentence saying why.
+  sheet with a curved side is refused, with a sentence saying why. So is a
+  sheet that does not lie flat (the faces round a corner adding to other
+  than 360°), which has no crease pattern. Faces in more than one piece are
+  written as one file, the pieces side by side.
+- Tested against FOLD files from outside: the FOLD specification's
+  examples, Origami Simulator's patterns and Rabbit Ear's test files
+  ([the `fold` corpus suite](https://github.com/commonplace-technologies/kernel/blob/main/test-models/corpus/README.md)), and
+  Rabbit Ear validates and folds the files `writeFold` writes.
 
 `@commonplace-technologies/kernel` is a peer dependency.

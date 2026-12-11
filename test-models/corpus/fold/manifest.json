@@ -1,0 +1,883 @@
+{
+  "suite": "fold",
+  "title": "FOLD files from the FOLD specification, Origami Simulator and Rabbit Ear",
+  "homepage": "https://github.com/edemaine/fold",
+  "credit": "FOLD specification examples, Erik Demaine, Jason Ku and Robert Lang, MIT license. Origami Simulator example patterns, Amanda Ghassaei, MIT license (box-pleat patterns by Goran Konjevod). Rabbit Ear test files, Amber Kraft, GPL-3.0 (fetched to test against, never copied here)",
+  "sample": "Every .fold file in each source's folder at the pinned commit.",
+  "sources": [
+    {
+      "id": "fold-spec",
+      "repo": "https://github.com/edemaine/fold",
+      "commit": "824f9fa6f944248787b0b2077ef622761489201e",
+      "folder": "examples",
+      "license": "MIT"
+    },
+    {
+      "id": "origami-simulator",
+      "repo": "https://github.com/amandaghassaei/OrigamiSimulator",
+      "commit": "903ef27afcec7113390659935ae884798ed27188",
+      "folder": "assets",
+      "license": "MIT"
+    },
+    {
+      "id": "rabbit-ear",
+      "repo": "https://github.com/robbykraft/Origami",
+      "commit": "ee899aedc32242156d878b33b2c78871cfc8697e",
+      "folder": "tests/files/fold",
+      "license": "GPL-3.0"
+    }
+  ],
+  "steps": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "fold-states"
+    },
+    {
+      "op": "write"
+    }
+  ],
+  "entries": [
+    {
+      "id": "fold-spec/box",
+      "file": "fold-spec/box.fold",
+      "url": "https://raw.githubusercontent.com/edemaine/fold/824f9fa6f944248787b0b2077ef622761489201e/examples/box.fold",
+      "sha256": "37c582af1342d13013c2331252e04af6ce242b63f816d8abdabc3ceaef761c74",
+      "bytes": 4322,
+      "kind": "fold"
+    },
+    {
+      "id": "fold-spec/diagonal-cp",
+      "file": "fold-spec/diagonal-cp.fold",
+      "url": "https://raw.githubusercontent.com/edemaine/fold/824f9fa6f944248787b0b2077ef622761489201e/examples/diagonal-cp.fold",
+      "sha256": "415ec153c98f54b86239325e64be6784772f13d72f74b408cfc3b48a40a714f9",
+      "bytes": 703,
+      "kind": "fold"
+    },
+    {
+      "id": "fold-spec/diagonal-folded",
+      "file": "fold-spec/diagonal-folded.fold",
+      "url": "https://raw.githubusercontent.com/edemaine/fold/824f9fa6f944248787b0b2077ef622761489201e/examples/diagonal-folded.fold",
+      "sha256": "3b85e267b49dfef4053eee0c7c72649b0a9330b51207c3855a7b11979a1e93bb",
+      "bytes": 1009,
+      "kind": "fold"
+    },
+    {
+      "id": "fold-spec/simple",
+      "file": "fold-spec/simple.fold",
+      "url": "https://raw.githubusercontent.com/edemaine/fold/824f9fa6f944248787b0b2077ef622761489201e/examples/simple.fold",
+      "sha256": "40b993eb5592d5dff50455f00b0b56df8d72aa4514b1d88e8300c5ac7c5bd323",
+      "bytes": 697,
+      "kind": "fold"
+    },
+    {
+      "id": "fold-spec/squaretwist",
+      "file": "fold-spec/squaretwist.fold",
+      "url": "https://raw.githubusercontent.com/edemaine/fold/824f9fa6f944248787b0b2077ef622761489201e/examples/squaretwist.fold",
+      "sha256": "7dfc8f911c359328e0003d3d1bc0a7259d3281bcf6944a624f6cdfea7533058c",
+      "bytes": 3863,
+      "kind": "fold"
+    },
+    {
+      "id": "origami-simulator/pleating/boxpleatinoutwave",
+      "file": "origami-simulator/pleating/boxpleatinoutwave.fold",
+      "url": "https://raw.githubusercontent.com/amandaghassaei/OrigamiSimulator/903ef27afcec7113390659935ae884798ed27188/assets/Pleating/BoxPleatInOutWave.fold",
+      "sha256": "78d6c74f1a8aebe7e669c24ccd5ebbd31ef1e97750874f3dfefd5d0ee7353665",
+      "bytes": 899054,
+      "kind": "fold"
+    },
+    {
+      "id": "origami-simulator/pleating/boxpleatpyramid",
+      "file": "origami-simulator/pleating/boxpleatpyramid.fold",
+      "url": "https://raw.githubusercontent.com/amandaghassaei/OrigamiSimulator/903ef27afcec7113390659935ae884798ed27188/assets/Pleating/BoxPleatPyramid.fold",
+      "sha256": "fc255c53dfabdc33e03177a6ab0bf840d660bacbcc2346a74717ab55a792279a",
+      "bytes": 937587,
+      "kind": "fold"
+    },
+    {
+      "id": "origami-simulator/pleating/boxpleatskiponewave",
+      "file": "origami-simulator/pleating/boxpleatskiponewave.fold",
+      "url": "https://raw.githubusercontent.com/amandaghassaei/OrigamiSimulator/903ef27afcec7113390659935ae884798ed27188/assets/Pleating/BoxPleatSkipOneWave.fold",
+      "sha256": "61936178b16e3ca590cb93c211bc06c71219725d8090923b1d0d4707c9cab69e",
+      "bytes": 937593,
+      "kind": "fold"
+    },
+    {
+      "id": "origami-simulator/pleating/boxpleatspiralpyramid",
+      "file": "origami-simulator/pleating/boxpleatspiralpyramid.fold",
+      "url": "https://raw.githubusercontent.com/amandaghassaei/OrigamiSimulator/903ef27afcec7113390659935ae884798ed27188/assets/Pleating/BoxPleatSpiralPyramid.fold",
+      "sha256": "16c2448574c1fe698b581c584dadd080d5769ba1a33e76463f020dcc67ed45b3",
+      "bytes": 1198769,
+      "kind": "fold"
+    },
+    {
+      "id": "origami-simulator/pleating/boxpleattessellation",
+      "file": "origami-simulator/pleating/boxpleattessellation.fold",
+      "url": "https://raw.githubusercontent.com/amandaghassaei/OrigamiSimulator/903ef27afcec7113390659935ae884798ed27188/assets/Pleating/BoxPleatTessellation.fold",
+      "sha256": "876edd717908d62b861274588b7146f1b08c7db900387151cb0291723cc105a5",
+      "bytes": 2145351,
+      "kind": "fold"
+    },
+    {
+      "id": "origami-simulator/pleating/boxpleattessellationlarge",
+      "file": "origami-simulator/pleating/boxpleattessellationlarge.fold",
+      "url": "https://raw.githubusercontent.com/amandaghassaei/OrigamiSimulator/903ef27afcec7113390659935ae884798ed27188/assets/Pleating/BoxPleatTessellationLarge.fold",
+      "sha256": "eb6d3b4072e90ef22440fdf4e5d42784c5b462339e0f3fc1fbe55f150dd0f770",
+      "bytes": 7305912,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/abstract-graph",
+      "file": "rabbit-ear/abstract-graph.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/abstract-graph.fold",
+      "sha256": "2f23c6ebaa445a3c98b9abade1696425b686063ad17cdf71b7ad634108ef78ab",
+      "bytes": 433,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/bad-edges",
+      "file": "rabbit-ear/bad-edges.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/bad-edges.fold",
+      "sha256": "339c9142b96147d4976b01ded821d0e5ce03b96e371505cce2770e8ae5449adc",
+      "bytes": 451,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/bird-base-3d-cp",
+      "file": "rabbit-ear/bird-base-3d-cp.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/bird-base-3d-cp.fold",
+      "sha256": "ac00cd405095d562e3fc1e46fd3788e98cab6c0dbc851a8fc15d0a93876fc8f9",
+      "bytes": 2360,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/bird-base-3d",
+      "file": "rabbit-ear/bird-base-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/bird-base-3d.fold",
+      "sha256": "6124bf8bd8142fa5cb67c85293195333dd83d7f9e1947073d4cc6a24fabad5a1",
+      "bytes": 2379,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/bird-disjoint-edges",
+      "file": "rabbit-ear/bird-disjoint-edges.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/bird-disjoint-edges.fold",
+      "sha256": "c5bbb90f839112e5b4c779d3dc9f2002a2c7f43c36712213888600811572c035",
+      "bytes": 2316,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/blintz-frames",
+      "file": "rabbit-ear/blintz-frames.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/blintz-frames.fold",
+      "sha256": "3fcefea5a2dee2333b4a5965b334f2a4a3e79e19a4bc2893b5a5123847ff4695",
+      "bytes": 13618,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/bowtie",
+      "file": "rabbit-ear/bowtie.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/bowtie.fold",
+      "sha256": "7715c37a9612e4a5e7aacb4d917eac18c77f86d7d9eaa974501044ccb1a2425d",
+      "bytes": 354,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/command-strip-with-back",
+      "file": "rabbit-ear/command-strip-with-back.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/command-strip-with-back.fold",
+      "sha256": "d5649e62129daa62898ea990064b9bc956e3ae0bb9ff92c85325c7950c28e727",
+      "bytes": 7970,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/command-strip",
+      "file": "rabbit-ear/command-strip.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/command-strip.fold",
+      "sha256": "185b4b9e4aaeb88b3993649f23863356dd4c1276b63645ea98f41a9a6f3bc1a2",
+      "bytes": 2128,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/crane-3d",
+      "file": "rabbit-ear/crane-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/crane-3d.fold",
+      "sha256": "89c5ec71c60eb35233af61a39df533f51bf47bb6d78efa40962fd4e546f2bf13",
+      "bytes": 19573,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/crane-cp-bmvfcj-simple",
+      "file": "rabbit-ear/crane-cp-bmvfcj-simple.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/crane-cp-bmvfcj-simple.fold",
+      "sha256": "81ba036242d439cf99c82c158c404b51b341fd214f88ba155886c68377171a8f",
+      "bytes": 5561,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/crane-cp-bmvfcj",
+      "file": "rabbit-ear/crane-cp-bmvfcj.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/crane-cp-bmvfcj.fold",
+      "sha256": "6e912e48fddaffe27630b1a27d7fc0d6a059f5f2ca8c23ec538ef1e59f6c730d",
+      "bytes": 6215,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/crane-cp",
+      "file": "rabbit-ear/crane-cp.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/crane-cp.fold",
+      "sha256": "09d1a20b342a4c2cc4186657a56b15e2cda1ac74546125b937a8206d939973ac",
+      "bytes": 3656,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/crane-sequence",
+      "file": "rabbit-ear/crane-sequence.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/crane-sequence.fold",
+      "sha256": "808c8850b853a76c09f47ef2a29eb1a5384a1f4a8998672d64970f3be396e8e0",
+      "bytes": 74242,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/crane-step",
+      "file": "rabbit-ear/crane-step.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/crane-step.fold",
+      "sha256": "cf76063c3380c6551ebc42804cf71e416f14954d32bb7cf76738a878b3728214",
+      "bytes": 2798,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/crane",
+      "file": "rabbit-ear/crane.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/crane.fold",
+      "sha256": "8bfcd7769076dc07c491f6891f57c47e2fdadc4765ed2b5406541af54a6a356c",
+      "bytes": 14613,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/cube-octagon",
+      "file": "rabbit-ear/cube-octagon.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/cube-octagon.fold",
+      "sha256": "d60d42d73038d695d3bd8f142e2fd9c711c1c9f90d3a7ad35d3cb7d34fba5ed0",
+      "bytes": 6918,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/cycles-3d",
+      "file": "rabbit-ear/cycles-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/cycles-3d.fold",
+      "sha256": "0526fb63fe2c76cc7425d166759626f3e1a714d8175231831f7519ae9ae39863",
+      "bytes": 1578,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/disjoint-cps",
+      "file": "rabbit-ear/disjoint-cps.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/disjoint-cps.fold",
+      "sha256": "204727b023cb80604fe32c08133f81ebc7f8d3ca282f43c56432d2e94381bcc3",
+      "bytes": 492,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/disjoint-triangles-3d",
+      "file": "rabbit-ear/disjoint-triangles-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/disjoint-triangles-3d.fold",
+      "sha256": "e3675e82647a9e0af2354947581eefb6592d3293b9cda19cbd36b85cab79bc21",
+      "bytes": 1778,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/fan-cp",
+      "file": "rabbit-ear/fan-cp.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/fan-cp.fold",
+      "sha256": "d5eb1b6629d27012e977cfd75a31132604b3efb45ecb1492acfef8daa9e319bf",
+      "bytes": 1342,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/fan-flat-cp",
+      "file": "rabbit-ear/fan-flat-cp.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/fan-flat-cp.fold",
+      "sha256": "36545e52f696773a66e6cab209a518be874019c8519441ed3e6d7234b74228a9",
+      "bytes": 1316,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/fan-folded-through-cp",
+      "file": "rabbit-ear/fan-folded-through-cp.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/fan-folded-through-cp.fold",
+      "sha256": "6ca1fe63be4826300a1da67260dcca9b7347250466c4338460839d4546a6ab3d",
+      "bytes": 2906,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/fish-cp-3d",
+      "file": "rabbit-ear/fish-cp-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/fish-cp-3d.fold",
+      "sha256": "3bd7ed2ccbef411383ed076e539d5bb187ba7c440c330043aabf026b83227236",
+      "bytes": 1690,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/flat-pleat-fish",
+      "file": "rabbit-ear/flat-pleat-fish.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/flat-pleat-fish.fold",
+      "sha256": "82bf4418e8c120bb493c85f0bd70e14d0b2dc266ea71e4c1e2a9e49c63494827",
+      "bytes": 688,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/frame",
+      "file": "rabbit-ear/frame.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/frame.fold",
+      "sha256": "fee7f74c05c37540fa443faae146cb7339560be678e034eb29cd6f844ce58bdb",
+      "bytes": 8195,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/invalid-box-pleat-3d",
+      "file": "rabbit-ear/invalid-box-pleat-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/invalid-box-pleat-3d.fold",
+      "sha256": "e9bf0888e68da1995c69cb05857f2a2b4ec07475be05060a186b2fc37f24cf11",
+      "bytes": 1534,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/invalid-key-names",
+      "file": "rabbit-ear/invalid-key-names.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/invalid-key-names.fold",
+      "sha256": "a7fe379e9b39294f7b7d976f37a8d6907f01f844fa6cce0eabc96bcb7f70f5f2",
+      "bytes": 350,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/invalid-mismatch-length",
+      "file": "rabbit-ear/invalid-mismatch-length.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/invalid-mismatch-length.fold",
+      "sha256": "6d0606ebf223c986b764d63f19a23b4833a312808553b5e3b72703b60172673b",
+      "bytes": 364,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/invalid-mismatch-references",
+      "file": "rabbit-ear/invalid-mismatch-references.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/invalid-mismatch-references.fold",
+      "sha256": "008d62cc7642937088224b733025800d897e76050077d83750febbb84aec2ce8",
+      "bytes": 407,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/invalid-self-intersect",
+      "file": "rabbit-ear/invalid-self-intersect.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/invalid-self-intersect.fold",
+      "sha256": "06ce92cc72481f0d40432bc24bc8125e5c9a2dda0cc7b6487b93980a2a3c11e0",
+      "bytes": 764,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/invalid-single-vertex-2d",
+      "file": "rabbit-ear/invalid-single-vertex-2d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/invalid-single-vertex-2d.fold",
+      "sha256": "4ee603b49d93e5d56cdeb1053e7924d4877c0183a3a20cd22857e2a88fe742ed",
+      "bytes": 4989,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/invalid-single-vertex-3d",
+      "file": "rabbit-ear/invalid-single-vertex-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/invalid-single-vertex-3d.fold",
+      "sha256": "6d936e4f1267198972e84d7fb0b77b56e44b067751c3fcd3a0d8f5bb3eda72e9",
+      "bytes": 434,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/isolated-line-in-face",
+      "file": "rabbit-ear/isolated-line-in-face.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/isolated-line-in-face.fold",
+      "sha256": "e9ec39686a0fae1d360fe74d5264008a05ee5e0676b1bd1e401674569dfa5f7d",
+      "bytes": 689,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/kabuto",
+      "file": "rabbit-ear/kabuto.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/kabuto.fold",
+      "sha256": "233f968614965cded75cff4a1202c0ffd7ee226e499c719a96d3c9c94fa44e9e",
+      "bytes": 12078,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/kissing-squares",
+      "file": "rabbit-ear/kissing-squares.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/kissing-squares.fold",
+      "sha256": "88b811444b577ac0af94d452ae1b894cedf881fbc7d7f17f763f38fd5a0a4e03",
+      "bytes": 797,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/kraft-bird-base",
+      "file": "rabbit-ear/kraft-bird-base.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/kraft-bird-base.fold",
+      "sha256": "83fe3944f2a6221b652ed613a0186cbf594612e706c5285643892664e75c9c11",
+      "bytes": 22710,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/layer-4-flaps",
+      "file": "rabbit-ear/layer-4-flaps.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/layer-4-flaps.fold",
+      "sha256": "0b1ccf258f3fd8a36323374de122ce418d4f43cc2332db82b33d606d9c9724ee",
+      "bytes": 864,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/layer-solver-conflict",
+      "file": "rabbit-ear/layer-solver-conflict.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/layer-solver-conflict.fold",
+      "sha256": "6d0228688efe288b98c7333d56fda6ee8b8eb8131861a9d55b4254b7505b1847",
+      "bytes": 1217,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/layers-3d-edge-edge",
+      "file": "rabbit-ear/layers-3d-edge-edge.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/layers-3d-edge-edge.fold",
+      "sha256": "a4958cefeb9f25446d94775545cace537e6f82df34a4dc2e3fe3e74742026de8",
+      "bytes": 15795,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/layers-3d-edge-face",
+      "file": "rabbit-ear/layers-3d-edge-face.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/layers-3d-edge-face.fold",
+      "sha256": "1343add8d90820e60c8c37a03d456836a8fda6c672ef2cb1cd8602fd8d5ad411",
+      "bytes": 5956,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/layers-cycle-nonconvex",
+      "file": "rabbit-ear/layers-cycle-nonconvex.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/layers-cycle-nonconvex.fold",
+      "sha256": "6f55673018ff3051a869f772feaa3fad285081e97a26c9eae8e65336204dce6a",
+      "bytes": 996,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/layers-flat-grid",
+      "file": "rabbit-ear/layers-flat-grid.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/layers-flat-grid.fold",
+      "sha256": "85ba3c501d1a6e1dd85d90d0c7becc3f6acea37b1873cbb085ed820fc709a244",
+      "bytes": 3349,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/layers-zipper",
+      "file": "rabbit-ear/layers-zipper.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/layers-zipper.fold",
+      "sha256": "de469d015a26fcd9286eee9a6eb747ff1664c7320a78142ed58d10d99f88f696",
+      "bytes": 4926,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/maze-8x8",
+      "file": "rabbit-ear/maze-8x8.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/maze-8x8.fold",
+      "sha256": "ff9b0467429edc96a2c44e81462f114179aa8dc3960282d638ff01754d74e496",
+      "bytes": 121241,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/maze-s",
+      "file": "rabbit-ear/maze-s.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/maze-s.fold",
+      "sha256": "41ae4e7c44ffa9f50f4370b73d5431420b30d07b9b3f47169cdc30ed2f06d4d9",
+      "bytes": 10980,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/maze-u",
+      "file": "rabbit-ear/maze-u.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/maze-u.fold",
+      "sha256": "441e1cef11becc378f1303f0599ec5da70ff2164e9faa254c80f807b2001e811",
+      "bytes": 12172,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/moosers-train-carriage-fourth",
+      "file": "rabbit-ear/moosers-train-carriage-fourth.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/moosers-train-carriage-fourth.fold",
+      "sha256": "be21a59ac317b59b64c4311c13adac7c15ba627ad30ef8a8c567830a496e7304",
+      "bytes": 2451,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/moosers-train-carriage",
+      "file": "rabbit-ear/moosers-train-carriage.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/moosers-train-carriage.fold",
+      "sha256": "5a09d2cbdfd75d2fef634493db0500a379dc2c21118221b34bf3e817b1d9a1bb",
+      "bytes": 8349,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/moosers-train-engine",
+      "file": "rabbit-ear/moosers-train-engine.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/moosers-train-engine.fold",
+      "sha256": "d79eb43411eb8a831f687ff768596d9e03b5c3e1d9fbe6f78eccb7cca69d684e",
+      "bytes": 26861,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/moosers-train",
+      "file": "rabbit-ear/moosers-train.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/moosers-train.fold",
+      "sha256": "95012f4ebe1ecb527156178e5519acc3cffe963cff95b11965e44467602f2c3d",
+      "bytes": 33934,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/nested-frames",
+      "file": "rabbit-ear/nested-frames.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/nested-frames.fold",
+      "sha256": "4328c8e0461d8748925fe01749e7016aabb8ecdde29e2ed1f1dfd1737054d35e",
+      "bytes": 1390,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/no-faces",
+      "file": "rabbit-ear/no-faces.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/no-faces.fold",
+      "sha256": "1854c365a534a55066a2972f0ab567307870307377aa4b470a44d43922e737b3",
+      "bytes": 263,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-flat-paper",
+      "file": "rabbit-ear/non-flat-paper.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-flat-paper.fold",
+      "sha256": "9cdda704594542aaf542d40766b54c8043714f942a7babb8f93fcf49c5962d8b",
+      "bytes": 788,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-100-chaotic",
+      "file": "rabbit-ear/non-planar-100-chaotic.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-100-chaotic.fold",
+      "sha256": "2b20edfef33b72e0aec53b4bd45eef1cdf1fbdeaf9c7b943d8289930b3a913ab",
+      "bytes": 9536,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-100-lines",
+      "file": "rabbit-ear/non-planar-100-lines.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-100-lines.fold",
+      "sha256": "9d4f4447ac7af91fa7f12ff078d22fe51197dfa6245f133ef7e8f004bef8a3e0",
+      "bytes": 5433,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-25-lines",
+      "file": "rabbit-ear/non-planar-25-lines.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-25-lines.fold",
+      "sha256": "f3311b2e442e4494543dcf64f775cdc692bf46de80ef99404917d70d969f1716",
+      "bytes": 1297,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-50-chaotic",
+      "file": "rabbit-ear/non-planar-50-chaotic.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-50-chaotic.fold",
+      "sha256": "89368579565249ffca978043eb600b551f259d4dcb095a5aabe17aabd1523ff6",
+      "bytes": 4783,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-50-lines",
+      "file": "rabbit-ear/non-planar-50-lines.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-50-lines.fold",
+      "sha256": "e31fc42ad023767fd0ed96dd03acfba62a6a972e1e91cc930ee9b92de613bcc5",
+      "bytes": 2692,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-500-chaotic",
+      "file": "rabbit-ear/non-planar-500-chaotic.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-500-chaotic.fold",
+      "sha256": "a55b6df28891dd77d1b2921b3ed5025c123480f4f1727b967654f4a9bab31185",
+      "bytes": 26797,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-75-lines",
+      "file": "rabbit-ear/non-planar-75-lines.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-75-lines.fold",
+      "sha256": "bfa5cecac478ea59638c81bb1c85e84d1e0770fc95b292ecea1ad9d4d59f31af",
+      "bytes": 4422,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-bird-base",
+      "file": "rabbit-ear/non-planar-bird-base.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-bird-base.fold",
+      "sha256": "c32238dd9bee0285738f2aafaaf26d321897ad0389588aca9ebbc0a7e5f11d9b",
+      "bytes": 1522,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-nonconvex",
+      "file": "rabbit-ear/non-planar-nonconvex.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-nonconvex.fold",
+      "sha256": "ef5e84be1dc56b486372588ef7d17662ccae3b5f2fb99169675270a840de58f8",
+      "bytes": 1948,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-polygons",
+      "file": "rabbit-ear/non-planar-polygons.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-polygons.fold",
+      "sha256": "90eb12bfa9789ed234fb60b9645982fa314248321600c581011884a8b741530c",
+      "bytes": 1370,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/non-planar-square-fish",
+      "file": "rabbit-ear/non-planar-square-fish.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/non-planar-square-fish.fold",
+      "sha256": "7f73fb3b230cb7f5008467c24856aadb6c5181aa51c7620cbfa034ed2b2d9db8",
+      "bytes": 1535,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/overlapping-assignments",
+      "file": "rabbit-ear/overlapping-assignments.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/overlapping-assignments.fold",
+      "sha256": "8f85b0672f01a114c3ababeb06208bcb929cf77caa81fed5f69c628fd54997f2",
+      "bytes": 701,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/panels-3x3-invalid",
+      "file": "rabbit-ear/panels-3x3-invalid.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/panels-3x3-invalid.fold",
+      "sha256": "aaa936ca6f36ff40626eb0641b707fbea9bb816a84102117e825849a9584e869",
+      "bytes": 925,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/panels-3x3",
+      "file": "rabbit-ear/panels-3x3.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/panels-3x3.fold",
+      "sha256": "071378412a700ea1f704c1729472954d49672e70004a80066d59a7e7f18aabe3",
+      "bytes": 925,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/panels-4x2",
+      "file": "rabbit-ear/panels-4x2.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/panels-4x2.fold",
+      "sha256": "1005cf1858949e5ed291854373a573d4c08368717a7f1a15ebde33fcfa3fb919",
+      "bytes": 936,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/panels-5",
+      "file": "rabbit-ear/panels-5.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/panels-5.fold",
+      "sha256": "8f682887eb5695e76a86ce87a556ffc38bb9122b110b331adf9708cdb91f04e7",
+      "bytes": 718,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/panels-6x2-90deg",
+      "file": "rabbit-ear/panels-6x2-90deg.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/panels-6x2-90deg.fold",
+      "sha256": "d48b9b121a1df403dd9aec4b1dd4a8711e33cee8bdbc92b5cc81862b06ea6de5",
+      "bytes": 1274,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/panels-simple",
+      "file": "rabbit-ear/panels-simple.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/panels-simple.fold",
+      "sha256": "7a4e7780997640057f77ad146166b499328c47dda6bd6a23ec75e1be4f62704c",
+      "bytes": 4624,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/panels-zig-zag",
+      "file": "rabbit-ear/panels-zig-zag.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/panels-zig-zag.fold",
+      "sha256": "b25d9e4ddfa3320ea9bb098363c8536c33262d0f1509ac461593fbb741696d96",
+      "bytes": 774,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/pleats-angle-3d",
+      "file": "rabbit-ear/pleats-angle-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/pleats-angle-3d.fold",
+      "sha256": "5e1aaf9b775b872d1970e8c1251b776333bb7f27d9bc3f318cfefd0fe7b90f0c",
+      "bytes": 7340,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/preliminary-offset-cp",
+      "file": "rabbit-ear/preliminary-offset-cp.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/preliminary-offset-cp.fold",
+      "sha256": "55b2d27ff9e39aee1263e954e8dfaf2cb9a250f7692601385a67f3536812ab73",
+      "bytes": 678,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/randlett-flapping-bird",
+      "file": "rabbit-ear/randlett-flapping-bird.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/randlett-flapping-bird.fold",
+      "sha256": "c132d5d23437afc76956f0ae76f013b03c55275fce1db8e8a15f10b7500efd04",
+      "bytes": 3805,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/random-triangles-3d",
+      "file": "rabbit-ear/random-triangles-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/random-triangles-3d.fold",
+      "sha256": "0deda2f3b7015f870c051796eb6ef5e549c210427b0f417ab506113d3a3ab879",
+      "bytes": 2489,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/resch-tess",
+      "file": "rabbit-ear/resch-tess.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/resch-tess.fold",
+      "sha256": "a5b6cb796b8c84b738917011a1215aad71cd70575d8e460db1d6eab49b8bde1f",
+      "bytes": 8489,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/separated-parallel-edges",
+      "file": "rabbit-ear/separated-parallel-edges.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/separated-parallel-edges.fold",
+      "sha256": "38976362737a5003d58b480ae7706ccd6481a7d3cf2b5487a11fdbfe0967ecef",
+      "bytes": 903,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/square-fish-3d",
+      "file": "rabbit-ear/square-fish-3d.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/square-fish-3d.fold",
+      "sha256": "f9a2f3f67dac0961c63908bca156911ad2bc68323ee4432df1e0ebf86efda24d",
+      "bytes": 1048,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/square-tube-with-overlap",
+      "file": "rabbit-ear/square-tube-with-overlap.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/square-tube-with-overlap.fold",
+      "sha256": "fc546c4b9496e56c1ac2df7ebc3b655f81add4b69ddfb768d435acc42654a26e",
+      "bytes": 1226,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/square-twist",
+      "file": "rabbit-ear/square-twist.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/square-twist.fold",
+      "sha256": "d07a0ebaa6f685f4940eccf8e1b18cf523887b3f0e6ae2705e664dbfd4349117",
+      "bytes": 1148,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/square-with-hole",
+      "file": "rabbit-ear/square-with-hole.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/square-with-hole.fold",
+      "sha256": "423d5b7e35780cbf3dcf327db5a62ebff2da838a05b9fb9728ebe93deed2a221",
+      "bytes": 605,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/strip-weave-concave",
+      "file": "rabbit-ear/strip-weave-concave.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/strip-weave-concave.fold",
+      "sha256": "7bb3deead71f4ab68b50409b771ce6466c2baa92ae4097cbe9fd2d775d4422e7",
+      "bytes": 917,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/strip-weave",
+      "file": "rabbit-ear/strip-weave.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/strip-weave.fold",
+      "sha256": "d717d6f4736a378a3da99df7a8daa467330985a9d6821a51e2903cfb5b8846c1",
+      "bytes": 861,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/strip-with-angle",
+      "file": "rabbit-ear/strip-with-angle.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/strip-with-angle.fold",
+      "sha256": "b46303fb838c10b8cb0e0e54544e8f78545ce76d6f72587f5fedf318a7aa1df4",
+      "bytes": 1571,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/surrounded-square",
+      "file": "rabbit-ear/surrounded-square.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/surrounded-square.fold",
+      "sha256": "1f1fa0ec07c4f56d3140be32e8f2321969f1fe9bb210422944faaeb2bea274f5",
+      "bytes": 1245,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/triangle-strip-2",
+      "file": "rabbit-ear/triangle-strip-2.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/triangle-strip-2.fold",
+      "sha256": "427568c46591416d20daa175bfddcf54fe95da24778c8a0acc2c097ff577eda3",
+      "bytes": 2240,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/triangle-strip",
+      "file": "rabbit-ear/triangle-strip.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/triangle-strip.fold",
+      "sha256": "32a9864185368e05f3c848f3b7961910f9b91d55007439a98b2a8f432dcf7788",
+      "bytes": 1604,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/two-bird-cp",
+      "file": "rabbit-ear/two-bird-cp.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/two-bird-cp.fold",
+      "sha256": "e0908d63add14ba2d4c84aa1ad9561b5af829cc2345b00e3a07cb7acd9efd983",
+      "bytes": 3022,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/wavy-miura-no-faces",
+      "file": "rabbit-ear/wavy-miura-no-faces.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/wavy-miura-no-faces.fold",
+      "sha256": "f04cffe72739e97320e7d95afdc3de9867fac7e7d7944e8e21dc6d5044a05d47",
+      "bytes": 3661,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/windmill-no-edges",
+      "file": "rabbit-ear/windmill-no-edges.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/windmill-no-edges.fold",
+      "sha256": "237968cfd15962941c774f87dd5a125aee63e7245cdfc1534ff5c5d6d0233f97",
+      "bytes": 634,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/windmill-variations",
+      "file": "rabbit-ear/windmill-variations.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/windmill-variations.fold",
+      "sha256": "783e37a38628373cfb88c15353e1570945facacae8a7cdf73bf42a8fbc8efd02",
+      "bytes": 1475,
+      "kind": "fold"
+    },
+    {
+      "id": "rabbit-ear/windmill",
+      "file": "rabbit-ear/windmill.fold",
+      "url": "https://raw.githubusercontent.com/robbykraft/Origami/ee899aedc32242156d878b33b2c78871cfc8697e/tests/files/fold/windmill.fold",
+      "sha256": "e4e075a5a52629fc9c73e0f34c765a2170df00ad0cb7be5de21c2d3c2ff3b9d4",
+      "bytes": 1175,
+      "kind": "fold"
+    }
+  ]
+}
