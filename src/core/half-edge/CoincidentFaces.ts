@@ -61,8 +61,9 @@
  *
  * Not read by 36b or 36c: the layers of a sheet folded shut. An open,
  * flat, straight-edged component (what Fold turns, ADR-123) whose faces
- * are joined across creases at ±180°, or across creases Fold folded,
- * lies on itself by design, as paper folded flat or rolled onto itself
+ * are joined across creases at ±180°, or across creases Fold folded
+ * (and across creases left flat, in a stack with a fold), lies on itself
+ * by design, as paper folded flat or rolled onto itself
  * does (`foldedStacks`).
  *
  * What it does not see: two curved faces of one shell that overlap
@@ -298,11 +299,16 @@ export function checkCoincidentFaces(mesh: HalfEdgeMesh, opts?: { flatOverlap?: 
  * open (an edge of the component has a face on one side only), paper-like
  * (every face flat, `isFlat`, every edge straight) component, joined across each
  * edge at which the sheet is folded shut (its two faces' normals opposite
- * to within {@link FOLD_FLAT_ANGLE}: a crease at ±180°, ADR-123) or that
+ * to within {@link FOLD_FLAT_ANGLE}: a crease at ±180°, ADR-123), that
  * Fold folded (a crease with fold steps, `HalfEdge.foldSteps`, at any
- * angle: a strip rolled round until it lies on itself). Faces
- * of one stack lie on each other by design: the layers of a sheet folded
- * flat, which has no inside, so not a shell that is no surface. (A
+ * angle: a strip rolled round until it lies on itself), or left flat
+ * (normals the same to within it: a crease at 0°, a FOLD file's `F` edge,
+ * or an edge splitting a panel), in a stack that holds at least one fold
+ * (shut or Fold's). Faces of one stack lie on each other by design: the
+ * layers of a sheet folded flat, which has no inside, so not a shell that
+ * is no surface. (A layer split by a flat edge, as a FOLD file
+ * triangulates its panels, is one layer: Rabbit Ear's triangle-strip-2,
+ * 2026-12-11.) (A
  * sheet's panels crossing each other, Fold's `contact: 'pass'`, is not
  * checked either.) A closed shell (a sheet closed on itself), an open one
  * with a curved face or edge (the band walls rule 36 was written for), and
@@ -337,7 +343,8 @@ function foldedStacks(mesh: HalfEdgeMesh, index: Map<Vertex, number>, find: (i: 
         while (parent.get(r) !== r) r = parent.get(r)!;
         return r;
     };
-    const shut = -Math.cos(FOLD_FLAT_ANGLE);
+    const flat = Math.cos(FOLD_FLAT_ANGLE);
+    const foldAt: Face[] = [];
     for (const h of mesh.halfEdges.values()) {
         const f = h.face, g = h.twin?.face;
         if (!f || !g || f === g || !f.outerLoop || !g.outerLoop || !open.has(rootOf(h.vertex))) continue;
@@ -346,12 +353,22 @@ function foldedStacks(mesh: HalfEdgeMesh, index: Map<Vertex, number>, find: (i: 
         // Shut, or folded by Fold (its steps recorded): a strip rolled
         // round onto itself, a tube closed by a flap laid over its first
         // panel, lies on itself through creases folded short of shut.
-        if (h.foldSteps?.length || normalOf(f).dot(normalOf(g)) < shut) {
+        // Flat creases join a stack's layers only where it holds a fold.
+        const cos = normalOf(f).dot(normalOf(g));
+        const folded = cos < -flat || (h.foldSteps?.length ?? 0) > 0;
+        if (folded) foldAt.push(f);
+        if (folded || cos > flat) {
             const rf = top(f), rg = top(g);
             if (rf !== rg) parent.set(rf, rg);
         }
     }
-    for (const f of parent.keys()) stacks.set(f, top(f));
+    // A stack holds a fold: faces joined across flat creases only are one
+    // plane's region with no fold, and lie on each other by no design.
+    const foldedRoots = new Set(foldAt.map(top));
+    for (const f of parent.keys()) {
+        const r = top(f);
+        if (foldedRoots.has(r)) stacks.set(f, r);
+    }
     return stacks;
 }
 
