@@ -705,7 +705,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
         };
         const z = nurbsCurvePieces(c.nurbs, map(e.rhino.t0), map(e.rhino.t1));
         if (!z || dist(z[0].controls[0], V[e.from]) > fitTol || dist(z[z.length - 1].controls.at(-1)!, V[e.to]) > fitTol) return null;
-        e.beziers = withoutSlivers(z, V[e.from], V[e.to], tol, fitTol); // a split a hair from a knot the map missed: no sliver either
+        e.beziers = z; // every piece: leaving out an end sliver here broke ABC 0007 00072680 and 00075507
     }
     for (const e of G) {
         if (e.beziers || e.arc || !e.rhino) continue;
