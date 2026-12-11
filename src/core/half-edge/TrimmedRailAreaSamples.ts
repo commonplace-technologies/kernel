@@ -3,7 +3,9 @@
  * triangle rule it integrates each `(u, v)` triangle with, and the
  * boundary samples of its two passes.
  */
-import type { Vector3 } from '../math/linear';
+import { Vector3 } from '../math/linear';
+import { TOLERANCES } from '../math/KernelTolerances';
+import type { UvPoint } from '../math/RuledStripTrim';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { conicWalksForward, tessellateHalfEdge } from './EdgeTessellation';
 import type { ArcCurve, EllipseCurve } from './EdgeCurve';
@@ -203,4 +205,33 @@ function equidistant(
         }
     }
     return p;
+}
+
+/**
+ * `v` where the ruling at `p`'s `u` (a column of `frame`) meets the
+ * straight edge `he`; `p`'s own `v` when `he` is not a line, runs along
+ * the ruling, or meets it outside the patch. Unless the rails are
+ * parallel, a line across the rulings is a curve in `(u, v)`, so a column
+ * crossing read off its `(u, v)` chord (`splitAtCells`) stands off the
+ * line, and the face across, which reads the same samples, is bent: a
+ * flat side of a box united with a loft enclosed 0.0097 less than the
+ * kernel's volume (fuzz hunt bucket d51db0e2ea). The row-crossing
+ * counterpart is left to the chord.
+ * @internal
+ */
+export function rulingMeetsLine(frame: { at(u: number, v: number): Vector3 }, p: UvPoint, he: HalfEdge): number {
+    if (he.curve.type !== 'line' || !he.twin) return p[1];
+    const a = he.twin.vertex.position;
+    const e = new Vector3().subVectors(he.vertex.position, a);
+    const A = frame.at(p[0], 0);
+    const d = new Vector3().subVectors(frame.at(p[0], 1), A);
+    // The nearest points of `A + v·d` and `a + s·e`.
+    const w = new Vector3().subVectors(A, a);
+    const dd = d.dot(d), de = d.dot(e), ee = e.dot(e);
+    const den = dd * ee - de * de;
+    const sin = TOLERANCES.ruledIntersectionNearTangentSin;
+    if (!(den > sin * sin * dd * ee)) return p[1];
+    const v = (de * e.dot(w) - ee * d.dot(w)) / den;
+    const eps = TOLERANCES.railSurfaceParam;
+    return v >= -eps && v <= 1 + eps ? Math.min(1, Math.max(0, v)) : p[1];
 }

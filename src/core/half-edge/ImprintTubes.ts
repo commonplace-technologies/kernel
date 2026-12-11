@@ -14,6 +14,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { onImprintEdgeInterior, sliceImprintCurve, type ImprintCurve } from './Imprint';
 import { imprintCurvePoint, imprintCurveSamples } from './ImprintCurvePoint';
+import { joinCollinearLines } from './ImprintCollinearLines';
 import { nearestPointOnArc } from '../math/ArcMath';
 import { nearestPointOnEllipse } from '../math/EllipseMath';
 import { pointOnFreeformEdgeInterior } from './CurvedEdgeOps';
@@ -445,7 +446,7 @@ const COVERING_SAMPLES = 257;
  * covering one cuts the face once. Only a charted piece (a crossing
  * solved on two surfaces) shorter than its cover: collinear straight
  * pieces overlapping are a different case, left as they are; a charted
- * cover only when it is one of `edges`, the other operand's own edge laid
+ * cover only when it is one of `overlapEdges`, the other operand's own edge laid
  * on the face by an overlap (ABC 0007 00078866: two patches' sections of
  * a wall lying on a third patch's edges, their charts stopping 1.2e-5
  * short of the corner the edges meet at, kept beside those edges as wires).
@@ -453,13 +454,18 @@ const COVERING_SAMPLES = 257;
  * a box side's section of a cylinder wall from a corner of the box to the
  * point where its edge touches the wall, under the arc of the box ∩
  * cylinder's wall the overlap laid there whole).
+ * Straight pieces on a face lying along one line and overlapping are
+ * joined first (`ImprintCollinearLines.ts`).
  * Read after pieces along a face's own edges are dropped. Returns how
  * many were dropped.
  * @internal
  */
 export function dropCoveredPieces(
-    lists: ReadonlyArray<Map<Face, ImprintCurve[]>>, meshes: readonly HalfEdgeMesh[], tol: number, edges: ReadonlySet<ImprintCurve> = new Set(),
+    lists: ReadonlyArray<Map<Face, ImprintCurve[]>>, meshes: readonly HalfEdgeMesh[], tol: number, overlapEdges: ReadonlySet<ImprintCurve> = new Set(),
 ): number {
+    // Straight pieces along one line that overlap: one cut (`ImprintCollinearLines.ts`).
+    const edges = new Set(overlapEdges);
+    joinCollinearLines(lists, tol, edges);
     // A piece goes only where every face that holds it has its cover: on
     // the other operand it may be that face's only cut there.
     const holds = new Map<ImprintCurve, number>(), covered = new Map<ImprintCurve, number>();
