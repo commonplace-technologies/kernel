@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 const CONFIG_URL = new URL('./kernel-package.json', import.meta.url);
 
-/** @type {{ memberDirs: string[], memberFiles: string[], excludedFiles?: string[], packages: string[], stepPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, threeAdapter: { memberFiles: string[] }, ifcPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, foldPackage: { memberDirs: string[], memberFiles: string[], packages: string[] } }} */
+/** @type {{ memberDirs: string[], memberFiles: string[], excludedFiles?: string[], packages: string[], stepPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, threeAdapter: { memberFiles: string[] }, ifcPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, foldPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, stlPackage: { memberDirs: string[], memberFiles: string[], packages: string[] } }} */
 export const config = JSON.parse(readFileSync(CONFIG_URL, 'utf-8'));
 
 /** Test code is outside the package. */
@@ -79,6 +79,17 @@ export function isIfcMember(file) {
 export function isFoldMember(file) {
     const fold = config.foldPackage;
     return fold.memberFiles.includes(file) || fold.memberDirs.some((d) => file.startsWith(`${d}/`));
+}
+
+/**
+ * Is `file` a member of the STL package? Its members may import each
+ * other, the STEP package's members (bundled into it) and the kernel
+ * package's members.
+ * @param {string} file repo-relative posix path
+ */
+export function isStlMember(file) {
+    const stl = config.stlPackage;
+    return stl.memberFiles.includes(file) || stl.memberDirs.some((d) => file.startsWith(`${d}/`));
 }
 
 /** The npm package a bare specifier names (`three/examples/x` → `three`, `@a/b/c` → `@a/b`). */
@@ -193,6 +204,18 @@ export function scanIfcPackage(repoRoot) {
 export function scanFoldPackage(repoRoot) {
     const world = { packages: config.foldPackage.packages, isMember: (f) => isFoldMember(f) || isStepMember(f) || isMember(f) };
     return memberFiles(repoRoot, config.foldPackage)
+        .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
+        .sort();
+}
+
+/**
+ * Every leak of the STL package, sorted: an import of a file that is in
+ * none of the three packages, or of an npm package it does not list.
+ * @param {string} repoRoot
+ */
+export function scanStlPackage(repoRoot) {
+    const world = { packages: config.stlPackage.packages, isMember: (f) => isStlMember(f) || isStepMember(f) || isMember(f) };
+    return memberFiles(repoRoot, config.stlPackage)
         .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
         .sort();
 }

@@ -1,0 +1,522 @@
+/**
+ * The B-rep of a segmented STL mesh: each region a face on its fitted
+ * surface, each run of mesh edges between the same two regions an edge,
+ * each mesh vertex where three or more regions (or an open boundary) meet
+ * a vertex.
+ *
+ * - **Vertices** are moved onto every surface they lie on by the
+ *   Gauss–Newton method (the minimum-norm step, damped, for two surfaces
+ *   or three that meet at a tangent); a vertex that does not reach them all
+ *   within the tolerance stops the shell.
+ * - **Edges** are the curves the two surfaces meet in. The chain's points
+ *   are moved onto both surfaces the same way, with the midpoint of each
+ *   mesh edge, and the curve is recognized from them: a line when they are
+ *   collinear, a circle or an ellipse when they lie in one plane and on
+ *   one (Kåsa's circle fit; for the ellipse the conic through them, the
+ *   least eigenvector of the conic's design matrix), and otherwise a cubic
+ *   B-spline through them, each span a Hermite cubic whose tangents are
+ *   the curve's own (the cross product of the two normals), split until
+ *   every span's middle lies within the tolerance of the curve.
+ * @internal
+ */
+import { heNext, vertexAt, type StlMesh } from './stlMesh';
+import { demoteRegion, type StlSegmentation } from './stlSegment';
+import { add, cross, dist, dot, eigenVector3, fitCircle2, len, perpendicular, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
+import { signedDistance, surfaceNormal, type FitSurface } from './stlSurface';
+import { UNIT_ZERO } from '../../math/tolerances/basis';
+import { STL_CONIC_REACH, STL_CONIC_SAG, STL_SMOOTH_COS } from '../../math/tolerances/io';
+import { hypot2 } from '../../math/hypot';
+
+/** @internal */
+export type BrepCurve =
+    | { type: 'line' }
+    | { type: 'circle'; center: V3; normal: V3; x: V3; radius: number }
+    | { type: 'ellipse'; center: V3; normal: V3; x: V3; major: number; minor: number }
+    /** A cubic B-spline in Bézier form: `3k + 1` control points, a knot at every third. */
+    | { type: 'bspline'; controls: V3[]; knots: number[] };
+
+/** @internal */
+export interface BrepEdge {
+    from: number;
+    to: number;
+    curve: BrepCurve;
+}
+
+/** @internal */
+export interface BrepFace {
+    region: number;
+    surface: FitSurface;
+    sense: 1 | -1;
+    /** Each loop: edges and whether it runs them from `from` to `to`. */
+    loops: { edge: number; forward: boolean }[][];
+}
+
+/** @internal */
+export interface BrepShell {
+    closed: boolean;
+    faces: BrepFace[];
+}
+
+/** @internal */
+export interface StlBrep {
+    vertices: V3[];
+    edges: BrepEdge[];
+    shells: BrepShell[];
+    /** The farthest a mesh vertex was moved onto its surfaces. */
+    moved: number;
+}
+
+/**
+ * Why a component's shell could not be made, and the regions at the fault.
+ * @internal
+ */
+export class BrepRefusal extends Error {
+    readonly regions: readonly number[];
+    constructor(message: string, regions: readonly number[] = []) { super(message); this.regions = regions; }
+}
+
+/**
+ * The most rounds of putting curved regions back as facets before a
+ * component's shell is refused: each round finds every fault, each fault
+ * names its regions, and the smallest curved one of them goes back to its
+ * flat groups.
+ */
+const MAX_DEMOTION_ROUNDS = 8;
+
+/**
+ * Build the B-rep of the mesh's components. A component whose vertices or
+ * edges cannot be put on its surfaces is left out of `shells` and named in
+ * `refused`.
+ * @internal
+ */
+export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): StlBrep & { refused: Map<number, string>; shellComponent: number[] } {
+    const { regions, regionOf } = seg;
+    const regionAcross = (h: number): number => (m.twin[h] < 0 ? -1 : regionOf[Math.floor(m.twin[h] / 3)]);
+    const isBoundary = (h: number) => regionAcross(h) !== regionOf[Math.floor(h / 3)];
+    // The loop successor of boundary half-edge h in its region.
+    const succ = (h: number): number => {
+        const r = regionOf[Math.floor(h / 3)];
+        let g = heNext(h);
+        for (let guard = 0; guard < 3 * m.nT; guard++) {
+            if (isBoundary(g)) return g;
+            const tw = m.twin[g];
+            g = heNext(tw);
+            if (regionOf[Math.floor(g / 3)] !== r) throw new BrepRefusal('a region\'s boundary does not close', [r]);
+        }
+        throw new BrepRefusal('a region\'s boundary does not close', [r]);
+    };
+    // Corners: three regions (an open side counting as one) meet, or a region passes twice.
+    const isCorner = new Uint8Array(m.nV);
+    const markCorners = () => {
+        isCorner.fill(0);
+        const around = new Map<number, Set<number>>();
+        const outCount = new Map<string, number>();
+        for (let h = 0; h < 3 * m.nT; h++) {
+            if (!isBoundary(h)) continue;
+            const v = m.tri[h], r = regionOf[Math.floor(h / 3)];
+            let s = around.get(v);
+            if (!s) around.set(v, (s = new Set()));
+            s.add(r); s.add(regionAcross(h));
+            const key = `${v},${r}`;
+            outCount.set(key, (outCount.get(key) ?? 0) + 1);
+        }
+        for (const [v, s] of around) if (s.size >= 3) isCorner[v] = 1;
+        for (const [key, n] of outCount) if (n > 1) isCorner[Number(key.split(',')[0])] = 1;
+    };
+    markCorners();
+
+    const vertexId = new Map<number, number>();
+    const vertices: V3[] = [];
+    const edges: BrepEdge[] = [];
+    const edgeOfHalf = new Map<number, { edge: number; forward: boolean }>();
+    const refused = new Map<number, string>();
+    let moved = 0;
+
+    const regionsAt = (h: number): number[] => {
+        // The surfaces of every region round the vertex boundary half-edge h leaves.
+        const out = new Set<number>();
+        let g = h;
+        for (let guard = 0; guard < 3 * m.nT; guard++) {
+            out.add(regionOf[Math.floor(g / 3)]);
+            const prev = heNext(heNext(g)); // the half-edge into v in g's triangle
+            const tw = m.twin[prev];
+            if (tw < 0) break;
+            g = tw;
+            if (g === h) break;
+        }
+        g = h;
+        for (let guard = 0; guard < 3 * m.nT; guard++) {
+            const tw = m.twin[g];
+            if (tw < 0) break;
+            g = heNext(tw);
+            if (g === h) break;
+            out.add(regionOf[Math.floor(g / 3)]);
+        }
+        return [...out];
+    };
+    const surfacesAt = (h: number): FitSurface[] => regionsAt(h).map((r) => regions[r].surface);
+    // Two corners joined by an edge no longer than the tolerance (a sliver of a third face ending a hair from
+    // the corner) are one: the later stands for the earlier.
+    const alias = new Map<number, number>();
+    const same = (id: number): number => { while (alias.has(id)) id = alias.get(id)!; return id; };
+    const brepVertex = (v: number, h: number): number => {
+        let id = vertexId.get(v);
+        if (id !== undefined) return same(id);
+        const p0 = vertexAt(m, v);
+        const p = ontoAll(surfacesAt(h), p0, tol);
+        if (!p) {
+            const surfs = surfacesAt(h);
+            throw new BrepRefusal(`a corner where a ${surfs.map((x) => x.type).join(', a ')} meet does not lie on all of them (${surfs.map((x) => signedDistance(x, p0).toExponential(1)).join(', ')} off at (${p0.map((x) => x.toPrecision(6)).join(', ')}))`, regionsAt(h));
+        }
+        moved = Math.max(moved, dist(p, p0));
+        id = vertices.length;
+        vertices.push(p);
+        vertexId.set(v, id);
+        return id;
+    };
+
+    const comps = new Map<number, number[]>();
+    regions.forEach((r, i) => {
+        const c = m.component[r.tris[0]];
+        const list = comps.get(c);
+        if (list) list.push(i); else comps.set(c, [i]);
+    });
+    const shells: BrepShell[] = [];
+    const shellComponent: number[] = [];
+    for (const [comp, regs] of [...comps].sort((a, b) => a[0] - b[0])) {
+        for (let round = 0; ; round++) {
+            const mark = { v: vertices.length, e: edges.length, ids: new Map(vertexId), halves: new Map(edgeOfHalf), alias: new Map(alias), moved };
+            const faces: BrepFace[] = [];
+            const faults: BrepRefusal[] = [];
+            for (const r of regs) {
+                try {
+                    faces.push(faceOf(r));
+                } catch (e) {
+                    if (!(e instanceof BrepRefusal)) throw e;
+                    faults.push(e);
+                }
+            }
+            if (!faults.length) {
+                shells.push({ closed: m.closed[comp], faces });
+                shellComponent.push(comp);
+                break;
+            }
+            vertices.length = mark.v; edges.length = mark.e;
+            vertexId.clear(); for (const [k, v] of mark.ids) vertexId.set(k, v);
+            edgeOfHalf.clear(); for (const [k, v] of mark.halves) edgeOfHalf.set(k, v);
+            alias.clear(); for (const [k, v] of mark.alias) alias.set(k, v);
+            moved = mark.moved;
+            // At each fault the smallest curved region goes back to its facets, and the component is tried again.
+            const worst = new Set<number>();
+            for (const f of faults) {
+                const curved = f.regions.filter((r) => r >= 0 && regions[r].surface.type !== 'plane');
+                if (curved.length) worst.add(curved.reduce((x, y) => (regions[y].tris.length < regions[x].tris.length ? y : x)));
+            }
+            if (!worst.size || round >= MAX_DEMOTION_ROUNDS) { refused.set(comp, faults[0].message); break; }
+            for (const w of worst) for (const f of demoteRegion(seg, w)) if (f !== w) regs.push(f);
+            markCorners();
+        }
+    }
+    for (const e of edges) { e.from = same(e.from); e.to = same(e.to); }
+    return { vertices, edges, shells, moved, refused, shellComponent };
+
+    /** Region `r` as a face: its boundary cycles, each split into edges at its corners. */
+    function faceOf(r: number): BrepFace {
+        const region = regions[r];
+        const seen = new Set<number>();
+        const loops: BrepFace['loops'] = [];
+        for (const t of region.tris) for (let k = 0; k < 3; k++) {
+            const h0 = 3 * t + k;
+            if (!isBoundary(h0) || seen.has(h0)) continue;
+            const cycle: number[] = [];
+            for (let h = h0, guard = 0; !seen.has(h); h = succ(h), guard++) {
+                if (guard > 3 * m.nT) throw new BrepRefusal('a region\'s boundary does not close', [r]);
+                seen.add(h); cycle.push(h);
+            }
+            const loop = loopEdges(cycle, r);
+            if (loop.length) loops.push(loop);
+        }
+        return { region: r, surface: region.surface, sense: region.sense, loops };
+    }
+
+    /** Split a boundary cycle into edges at its corners. */
+    function loopEdges(cycle: number[], r: number): { edge: number; forward: boolean }[] {
+        let start = cycle.findIndex((h) => isCorner[m.tri[h]]);
+        let closedEdge = false;
+        if (start < 0) {
+            // No corner: one closed edge, starting at the least vertex (as its other side does).
+            closedEdge = true;
+            let best = 0;
+            cycle.forEach((h, i) => { if (m.tri[h] < m.tri[cycle[best]]) best = i; });
+            start = best;
+        }
+        const order = [...cycle.slice(start), ...cycle.slice(0, start)];
+        const out: { edge: number; forward: boolean }[] = [];
+        let run: number[] = [];
+        const flush = () => {
+            if (!run.length) return;
+            const known = edgeOfHalf.get(run[0]);
+            if (known) { if (known.edge >= 0) out.push(known); }
+            else {
+                const tw = m.twin[run[0]];
+                const other = tw >= 0 ? edgeOfHalf.get(tw) : undefined;
+                // An edge between two corners made one is no edge (`edge` −1 on both sides).
+                const use = other ? { edge: other.edge, forward: !other.forward } : { edge: makeEdge(run, r), forward: true };
+                for (const h of run) edgeOfHalf.set(h, use);
+                if (use.edge >= 0) out.push(use);
+            }
+            run = [];
+        };
+        for (const h of order) {
+            if (run.length && isCorner[m.tri[h]] && !closedEdge) flush();
+            run.push(h);
+        }
+        flush();
+        return out;
+    }
+
+    function makeEdge(run: number[], r: number): number {
+        const vs = [m.tri[run[0]], ...run.map((h) => m.tri[heNext(h)])];
+        const from = brepVertex(vs[0], run[0]);
+        const lastH = run[run.length - 1];
+        const to = vs[vs.length - 1] === vs[0] ? from : brepVertex(vs[vs.length - 1], succ(lastH));
+        const across = regionAcross(run[0]);
+        const sA = regions[r].surface, sB = across >= 0 ? regions[across].surface : null;
+        const surfs = sB ? [sA, sB] : [sA];
+        // Points along the chain, on both surfaces: vertices and mesh-edge midpoints.
+        const pts: V3[] = [vertices[from]];
+        for (let i = 0; i + 1 < vs.length; i++) {
+            const a = vertexAt(m, vs[i]), b = vertexAt(m, vs[i + 1]);
+            const mid = ontoAll(surfs, scale(add(a, b), 0.5), tol);
+            if (!mid) throw new BrepRefusal(`an edge between a ${surfs.map((x) => x.type).join(' and a ')} does not lie on both (${surfs.map((x) => signedDistance(x, a).toExponential(1)).join(', ')} off at a vertex)`, [r, across]);
+            pts.push(mid);
+            if (i + 1 < vs.length - 1) {
+                const p = ontoAll(surfs, b, tol);
+                if (!p) throw new BrepRefusal('an edge does not lie on both its surfaces', [r, across]);
+                moved = Math.max(moved, dist(p, b));
+                pts.push(p);
+            }
+        }
+        pts.push(vertices[to]);
+        if (vs[0] !== vs[vs.length - 1] && pts.every((p) => dist(p, vertices[from]) <= tol)) {
+            if (to !== from) alias.set(to, from);
+            return -1;
+        }
+        // Points nearer each other than the tolerance say nothing apart: a spline span between them would be a
+        // hair long, too short for a trim to be cut at (a mesh vertex beside a corner).
+        const spaced = [pts[0]];
+        for (let i = 1; i < pts.length - 1; i++) if (dist(pts[i], spaced[spaced.length - 1]) > STL_CONIC_SAG * tol) spaced.push(pts[i]);
+        while (spaced.length > 1 && dist(spaced[spaced.length - 1], pts[pts.length - 1]) <= STL_CONIC_SAG * tol) spaced.pop();
+        spaced.push(pts[pts.length - 1]);
+        const curve = recognizeCurve(spaced.length >= 2 ? spaced : pts, surfs, tol, from === to);
+        edges.push({ from, to, curve });
+        return edges.length - 1;
+    }
+}
+
+/**
+ * Move `p` onto every surface in `surfs` by damped minimum-norm Gauss–Newton
+ * steps, or null when it does not get within `tol` of them all.
+ * @internal
+ */
+export function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number): V3 | null {
+    let x = p;
+    const k = surfs.length;
+    // The point met nearest all the surfaces: where two meet at a tangent (a fillet running into a plane) the
+    // steps are ill-conditioned and may wander from a start already within the tolerance of both.
+    let best = p, bestOff = Infinity;
+    for (let it = 0; it < 50; it++) {
+        const f = surfs.map((s) => signedDistance(s, x));
+        const off = Math.max(...f.map(Math.abs));
+        if (off < bestOff) { best = x; bestOff = off; }
+        if (f.every((d) => Math.abs(d) <= tol * UNIT_ZERO ** 0.25)) return x;
+        const J = surfs.map((s) => surfaceNormal(s, x));
+        const A = new Float64Array(k * k);
+        let trace = 0;
+        for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) { A[a * k + b] = dot(J[a], J[b]); if (a === b) trace += A[a * k + b]; }
+        const mu = trace * UNIT_ZERO ** 0.5;
+        for (let a = 0; a < k; a++) A[a * k + a] += mu;
+        const y = solveDense(A, f, k);
+        if (!y) break;
+        let step: V3 = [0, 0, 0];
+        for (let a = 0; a < k; a++) step = add(step, scale(J[a], y[a]));
+        const next = sub(x, step);
+        if (dist(next, x) === 0) break;
+        x = next;
+    }
+    const off = Math.max(...surfs.map((s) => Math.abs(signedDistance(s, x))));
+    if (off < bestOff) { best = x; bestOff = off; }
+    return bestOff <= tol ? best : null;
+}
+
+function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boolean): BrepCurve {
+    const a = pts[0], b = pts[pts.length - 1];
+    // Line: every point within tol of the chord.
+    let sag = Infinity;
+    if (!closed) {
+        const d = unit(sub(b, a));
+        sag = Math.max(...pts.map((p) => len(cross(sub(p, a), d))));
+        if (sag <= tol) return { type: 'line' };
+    }
+    // A conic only where the points bend clearly off their chord and it is no wider than their reach allows.
+    const reach = STL_CONIC_REACH * Math.max(...pts.map((p) => dist(p, a)));
+    const conic = sag >= STL_CONIC_SAG * tol;
+    // In one plane?
+    let c: V3 = [0, 0, 0];
+    for (const p of pts) c = add(c, p);
+    c = scale(c, 1 / pts.length);
+    const cov = new Float64Array(9);
+    for (const p of pts) { const d = sub(p, c); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) cov[i * 3 + j] += d[i] * d[j]; }
+    const normal = eigenVector3(cov, 'min').vector;
+    if (conic && pts.length >= 3 && pts.every((p) => Math.abs(dot(sub(p, c), normal)) <= tol)) {
+        const e1 = perpendicular(normal), e2 = cross(normal, e1);
+        const xs = pts.map((p) => dot(sub(p, c), e1)), ys = pts.map((p) => dot(sub(p, c), e2));
+        const circle = fitCircle2(xs, ys);
+        // On the circle to the tolerance; or, where the surfaces meet tangent (a fillet into a floor) and so fix
+        // the points poorly across the edge, near it and the circle itself on every surface.
+        // The circle through its edge's ends exactly (in their plane, its center moved onto their bisector), so
+        // a reader does not join an end a hair off it with a sliver of an edge.
+        let center = circle && add(c, add(scale(e1, circle.cx), scale(e2, circle.cy)));
+        let radius = circle ? circle.r : 0;
+        if (center) {
+            center = add(center, scale(normal, dot(sub(a, center), normal)));
+            if (!closed) {
+                const m = scale(add(a, b), 0.5), chord = sub(b, a), l2 = dot(chord, chord);
+                if (l2 > 0) center = sub(center, scale(chord, dot(sub(center, m), chord) / l2));
+            }
+            radius = dist(a, center);
+        }
+        let axis = normal;
+        const onCircle = (p: V3): V3 => { const d = sub(p, center!); const q = sub(d, scale(axis, dot(d, axis))); return add(center!, scale(unit(q), radius)); };
+        const holds = (loose: boolean) => {
+            const radial = pts.map((p) => dist(p, onCircle(p)));
+            return radial.every((d) => d <= tol) || (loose && radial.every((d) => d <= STL_CONIC_SAG * tol) && pts.every((p) => surfs.every((sf) => Math.abs(signedDistance(sf, onCircle(p))) <= tol)));
+        };
+        if (center && radius <= reach && holds(true)) {
+            let found: V3 = center;
+            // A parallel of a surface of revolution it lies on is that parallel exactly (its axis the surface's,
+            // through its end): a rim a hair askew of a fillet's tangent circle crosses the torus's own seam there.
+            for (const sf of [...surfs].sort((x, y) => Number(y.type === 'torus') - Number(x.type === 'torus'))) {
+                if (sf.type !== 'torus' && sf.type !== 'cylinder' && sf.type !== 'cone') continue;
+                const o = sf.type === 'torus' ? sf.center : sf.type === 'cylinder' ? sf.origin : sf.apex;
+                const was: { center: V3; axis: V3; radius: number } = { center: found, axis, radius };
+                axis = sf.axis;
+                center = found = add(o, scale(axis, dot(sub(a, o), axis)));
+                radius = dist(a, found);
+                if (radius > 0 && dist(b, onCircle(b)) <= tol && holds(true)) break;
+                ({ center: found, axis, radius } = was);
+                center = found;
+            }
+            // Turn the normal so the points run counterclockwise about it.
+            const n = turning(pts, found, axis) >= 0 ? axis : scale(axis, -1);
+            return { type: 'circle', center: found, normal: n, x: unit(sub(a, found)), radius };
+        }
+        const ellipse = fitEllipse2(xs, ys);
+        if (ellipse && ellipse.a <= reach && xs.every((x, i) => ellipseDistance(ellipse, x, ys[i]) <= tol)) {
+            const center = add(c, add(scale(e1, ellipse.cx), scale(e2, ellipse.cy)));
+            const xDir = unit(add(scale(e1, Math.cos(ellipse.angle)), scale(e2, Math.sin(ellipse.angle))));
+            const n = turning(pts, center, normal) >= 0 ? normal : scale(normal, -1);
+            return { type: 'ellipse', center, normal: n, x: xDir, major: ellipse.a, minor: ellipse.b };
+        }
+    }
+    return hermiteSpline(pts, surfs, tol);
+}
+
+/** The sign of the points' turning about `center` seen down `normal`. */
+function turning(pts: V3[], center: V3, normal: V3): number {
+    let s = 0;
+    for (let i = 0; i + 1 < pts.length; i++) s += dot(cross(sub(pts[i], center), sub(pts[i + 1], center)), normal);
+    return s;
+}
+
+interface Ellipse2 { cx: number; cy: number; a: number; b: number; angle: number }
+
+/** The ellipse through 2D points: the conic `A x² + B xy + C y² + D x + E y + F = 0` of least algebraic residual. */
+function fitEllipse2(xs: number[], ys: number[]): Ellipse2 | null {
+    if (xs.length < 5) return null;
+    const M = new Float64Array(36);
+    const sx = Math.max(...xs.map(Math.abs), ...ys.map(Math.abs)) || 1;
+    for (let i = 0; i < xs.length; i++) {
+        const x = xs[i] / sx, y = ys[i] / sx, row = [x * x, x * y, y * y, x, y, 1];
+        for (let r = 0; r < 6; r++) for (let k = 0; k < 6; k++) M[r * 6 + k] += row[r] * row[k];
+    }
+    const [A, B, C, D, E, F] = symmetricEigen(M, 6).vectors[0];
+    const disc = B * B - 4 * A * C;
+    if (!(disc < 0)) return null;
+    const cx = (2 * C * D - B * E) / disc, cy = (2 * A * E - B * D) / disc;
+    const F0 = A * cx * cx + B * cx * cy + C * cy * cy + D * cx + E * cy + F;
+    const angle = 0.5 * Math.atan2(B, A - C);
+    const cs = Math.cos(angle), sn = Math.sin(angle);
+    const Ap = A * cs * cs + B * cs * sn + C * sn * sn, Cp = A * sn * sn - B * cs * sn + C * cs * cs;
+    const a2 = -F0 / Ap, b2 = -F0 / Cp;
+    if (!(a2 > 0 && b2 > 0)) return null;
+    let a = Math.sqrt(a2) * sx, b = Math.sqrt(b2) * sx, ang = angle;
+    if (b > a) { [a, b] = [b, a]; ang += Math.PI / 2; }
+    return { cx: cx * sx, cy: cy * sx, a, b, angle: ang };
+}
+
+/** Distance of a 2D point from an ellipse, by Newton's method on the ellipse's angle parameter. */
+function ellipseDistance(e: Ellipse2, x: number, y: number): number {
+    const cs = Math.cos(e.angle), sn = Math.sin(e.angle);
+    const u = (x - e.cx) * cs + (y - e.cy) * sn, v = -(x - e.cx) * sn + (y - e.cy) * cs;
+    let t = Math.atan2(e.a * v, e.b * u);
+    for (let i = 0; i < 20; i++) {
+        const px = e.a * Math.cos(t), py = e.b * Math.sin(t);
+        const dx = -e.a * Math.sin(t), dy = e.b * Math.cos(t);
+        const g = (px - u) * dx + (py - v) * dy;
+        const h = dx * dx + dy * dy + (px - u) * -px + (py - v) * -py;
+        if (h === 0) break;
+        t -= g / h;
+    }
+    return hypot2(e.a * Math.cos(t) - u, e.b * Math.sin(t) - v);
+}
+
+/** The most times a span of an edge's B-spline is halved to bring its middle onto both surfaces. */
+const MAX_SPAN_SPLITS = 6;
+
+/**
+ * A C¹ cubic B-spline through the points (which lie on both surfaces):
+ * each span the Hermite cubic with the curve's own unit tangent at each end
+ * (the cross product of the normals; the chord's direction where they are
+ * parallel), scaled to the chord. A span whose middle strays past half of
+ * `tol` from either surface is split at the curve's own midpoint.
+ */
+function hermiteSpline(pts: V3[], surfs: FitSurface[], tol: number): BrepCurve {
+    const tangentAt = (p: V3, toward: V3): V3 => {
+        // The surfaces' crossing direction, where it agrees with the chord: where they meet tangent (a fillet
+        // running into a wall) their normals' cross product is a small vector pointing anywhere.
+        if (surfs.length >= 2) {
+            const t = cross(surfaceNormal(surfs[0], p), surfaceNormal(surfs[1], p));
+            if (len(t) > UNIT_ZERO ** 0.25 && Math.abs(dot(unit(t), unit(toward))) >= STL_SMOOTH_COS) return dot(t, toward) >= 0 ? unit(t) : scale(unit(t), -1);
+        }
+        const n = surfaceNormal(surfs[0], p);
+        const d = sub(toward, scale(n, dot(toward, n)));
+        return unit(len(d) > 0 ? d : toward);
+    };
+    const controls: V3[] = [pts[0]];
+    const knots: number[] = [0];
+    const span = (p: V3, q: V3, depth: number) => {
+        const chord = dist(p, q);
+        const dir = sub(q, p);
+        const tp = tangentAt(p, dir), tq = tangentAt(q, dir);
+        const c1 = add(p, scale(tp, chord / 3)), c2 = sub(q, scale(tq, chord / 3));
+        const mid = scale(add(add(p, q), scale(add(c1, c2), 3)), 1 / 8);
+        // The span is kept when its middle lies on both surfaces to half the tolerance: where they cross at a
+        // shallow angle the curve's own midpoint is ill-conditioned, and only the surfaces say where the edge is.
+        if (surfs.every((sf) => Math.abs(signedDistance(sf, mid)) <= tol / 2) || depth >= MAX_SPAN_SPLITS || chord <= tol) {
+            controls.push(c1, c2, q);
+            knots.push(knots[knots.length - 1] + chord);
+            return;
+        }
+        const onCurve = ontoAll(surfs, mid, tol);
+        if (onCurve) {
+            span(p, onCurve, depth + 1);
+            span(onCurve, q, depth + 1);
+            return;
+        }
+        controls.push(c1, c2, q);
+        knots.push(knots[knots.length - 1] + chord);
+    };
+    for (let i = 0; i + 1 < pts.length; i++) span(pts[i], pts[i + 1], 0);
+    return { type: 'bspline', controls, knots };
+}

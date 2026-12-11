@@ -1,0 +1,59 @@
+# @commonplace-technologies/kernel-stl
+
+An interop add-on for `@commonplace-technologies/kernel`, the modeling kernel
+for architecture based on paper surfaces: STL import with fitted geometry.
+Experimental in 0.1.
+
+STL (`.stl`) is the triangle-mesh format nearly every CAD program, 3D printer
+and model repository reads and writes. It stores triangles and nothing else:
+no faces, no curves, no unit. Most importers bring those triangles in as they
+are, so a hole is a ring of flat strips and a fillet is a staircase of facets.
+
+This reader recovers the faces the triangles came from. It splits the mesh
+into regions and fits each one with an exact plane, cylinder, cone, sphere or
+torus, then builds a solid whose faces lie on those surfaces and whose edges
+are exact lines, circles, ellipses, or B-spline curves where two surfaces meet
+in no conic. The kernel checks that solid as it checks a solid read from a
+STEP file. A part, or a patch of a part, that no surface fits comes in as the
+file's own triangles, so nothing is lost.
+
+```ts
+import { loadKernel } from '@commonplace-technologies/kernel';
+import { readStl } from '@commonplace-technologies/kernel-stl';
+
+await loadKernel(); // once, before the first read
+
+const read = await readStl(bytes, { unit: 'mm' }); // the file as a Uint8Array
+if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
+for (const body of read.bodies) {
+  // body.mesh is the kernel's HalfEdgeMesh, in meters.
+}
+// read.report.faces counts the faces by surface: { plane, cylinder, cone, sphere, torus, facet }.
+// read.report.step is the fitted model as a STEP file.
+```
+
+- `readStl` reads binary and ASCII STL. STL has no unit: the numbers are read
+  as millimeters unless you pass `unit` (`mm`, `cm`, `m`, `in` or `ft`).
+- No corner moves farther than the tolerance. By default that is a millionth
+  of the mesh's size, and never less than the rounding of the file's own
+  32-bit numbers, which is how closely a CAD program's STL export holds its
+  surfaces. A scanned or smoothed mesh needs a wider `tolerance`, in the
+  file's unit. `report.moved` says how far the farthest corner moved.
+- `fit: false` brings the triangles in as they are, with flat neighbors
+  joined into one face.
+- What the fitter does not recover: a freeform (NURBS) face comes in as
+  triangles, as does a region too small to tell its surface from its
+  neighbors'. `report.unfitted` names each piece brought in whole as
+  triangles, and why.
+
+How it works, with the names of the methods: flat groups by region growing
+with a principal component analysis plane at each step; curved regions seeded
+from neighboring flat groups and fitted from the triangles' normals (the axis
+of a cylinder or cone as the least eigenvector of the normals' scatter, a
+sphere's center as the point nearest the normal lines, a torus from its core
+circle), each fit refined by the Levenberg–Marquardt method on the corners'
+distances; corners placed on all their surfaces by Gauss–Newton steps; edges
+recognized as lines, circles (Kåsa fit), ellipses (a conic fit), or else
+cubic Hermite B-spline curves subdivided until they lie on both surfaces.
+
+`@commonplace-technologies/kernel` is a peer dependency.

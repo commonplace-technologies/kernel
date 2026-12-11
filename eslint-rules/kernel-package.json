@@ -261,5 +261,18 @@
     "packages": [
       "earcut"
     ]
+  },
+  "stlPackage": {
+    "$comment": "The STL package: the STL (.stl) reader that fits exact surfaces to a mesh, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry), STEP package members (bundled into it: the STEP reader, the import builder and its checks) and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
+    "memberDirs": [
+      "src/core/io/stl",
+      "src/kernel-stl"
+    ],
+    "memberFiles": [
+      "src/core/stlApi.ts"
+    ],
+    "packages": [
+      "earcut"
+    ]
   }
 }
