@@ -12,6 +12,7 @@ import { newFace } from './KernelJournal';
 import { edgeOf, edgeStoresRadialRing, radialEdgeOpsOrNull, type RadialEdgeOpsImpl } from './RadialRingCore';
 import { straightLoopHasNoArea } from './DegeneracyRules';
 import { linkEdgePairAtVertex } from './VertexFanSort';
+import { checkCoplanarFold } from './CoplanarFold';
 
 /**
  * Creates a general ruled surface face between two existing boundary
@@ -75,6 +76,14 @@ import { linkEdgePairAtVertex } from './VertexFanSort';
  * rings, each read at its own edge, have it join two cells (`b₂` falls),
  * it returns `null` after the mesh has changed, and the caller's command
  * rolls back.
+ *
+ * **No face folded flat onto its neighbor** (fuzz hunt, fourth cause of
+ * the Skin postcondition bucket): rails on two free edges of a flat
+ * sheet, with the sheet's other edges as rulings (four free edges in a
+ * row round one face), make a quad that lies on the sheet's back, wound
+ * the other way. A quad that meets a face across any of its four edges
+ * folded flat onto it (validator rule 20, `checkCoplanarFold`) returns
+ * `null` after the mesh has changed, and the caller's command rolls back.
  *
  * @param mesh - The mesh whose topology is read and mutated.
  * @param railAEdge - First rail half-edge (boundary, or a half of an edge with no free side).
@@ -263,6 +272,11 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     // caller runs inside a command that rolls back on the `null`.
     if (railAEdge.next !== ruling1 || ruling1.next !== railBEdge
         || railBEdge.next !== ruling0 || ruling0.next !== railAEdge) {
+        return null;
+    }
+    // The quad folded flat onto a face beside it lies on that face: a
+    // skin across a flat sheet's own outline (validator rule 20).
+    if (checkCoplanarFold(mesh, new Set(), [railAEdge, ruling1, railBEdge, ruling0]).errors.length > 0) {
         return null;
     }
 

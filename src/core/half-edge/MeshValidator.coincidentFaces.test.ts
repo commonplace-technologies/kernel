@@ -258,6 +258,13 @@ describe('validateMesh rule 36 — a sheet folded shut', () => {
                 expect(validateMesh(mesh, undefined, { checkFlatOverlap: true })).toEqual([]);
             });
 
+            it('passes a sheet folded in half whose panels are crossed by flat creases (a FOLD file\'s F edges)', () => {
+                // Rabbit Ear's triangle-strip-2: the layers of the stack are
+                // joined through creases left flat as well as the ones shut.
+                const mesh = foldedStrip(f, [-1, -0.5, 0, 0.5, 1], (x, y) => [Math.abs(x), y, 0]);
+                expect(validateMesh(mesh, undefined, { checkCoplanarFold: true, checkFlatOverlap: true })).toEqual([]);
+            });
+
             it('reports a strip rolled round onto itself: its last panel on its first, with no fold shut between', () => {
                 const roll: Record<number, [number, number]> = { 0: [0, 0], 1: [1, 0], 2: [1, 1], 3: [0, 1], 4: [0, 0], 5: [1, 0] };
                 const mesh = foldedStrip(f, [0, 1, 2, 3, 4, 5], (x, y) => [roll[x][0], y, roll[x][1]]);
@@ -271,6 +278,15 @@ describe('validateMesh rule 36 — a sheet folded shut', () => {
                 const mesh = foldedStrip(f, [0, 1, 2, 3, 4, 5], (x, y) => [roll[x][0], y, roll[x][1]]);
                 for (const h of mesh.halfEdges.values()) if (h.face && h.twin?.face) h.foldSteps = [90];
                 expect(rule36All(mesh)).toEqual([]);
+            });
+
+            it('reports a rolled strip whose panels are crossed by flat creases: a flat crease alone stacks nothing', () => {
+                const roll = (x: number): [number, number] =>
+                    x <= 1 ? [x, 0] : x <= 2 ? [1, x - 1] : x <= 3 ? [3 - x, 1] : x <= 4 ? [0, 4 - x] : [x - 4, 0];
+                const mesh = foldedStrip(f, [0, 0.5, 1, 2, 3, 4, 4.5, 5], (x, y) => [roll(x)[0], y, roll(x)[1]]);
+                const errors = rule36All(mesh);
+                expect(errors.length).toBeGreaterThan(0);
+                expect(errors.every((e) => e.includes('[rule36]'))).toBe(true);
             });
         });
     }

@@ -71,6 +71,7 @@ import { leavesEveryFaceAt } from './NonManifoldSanitizer';
 import { deviationOf } from './RenderDeviation';
 import { planarityBand } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
+import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 
 /**
@@ -301,8 +302,8 @@ export function arcLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2
  * chord of the face: part of it runs outside (a rail of a flat patch
  * bulging across it, a hole it passes over), and `splitFace` would wind
  * the piece between the segment and the loop backward (found by a fuzz run). A crossing is a run of the loop (curved edges densified) that
- * goes from more than the planarity band on one side of the segment's
- * line to more than it on the other, at a point inside the segment by
+ * goes from more than the outline band (rule 8g's) on one side of the
+ * segment's line to more than it on the other, at a point inside the segment by
  * more than the band from either end; a loop that touches the segment or
  * runs along it without changing side does not cross. The face is any kind
  * whose outline lies within the kernel's planarity band of one plane (a
@@ -318,15 +319,23 @@ export function segmentCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
     const extent = extentOf(pts);
     if (!(n.length() > 0) || !(extent > 0)) return false;
     const plane = { normal: n.normalize(), origin: pts.reduce((acc, p) => acc.add(p), new Vector3()).multiplyScalar(1 / pts.length) };
-    const band = planarityBand(extent, getPlanarityRel());
-    for (const p of pts) if (Math.abs(p.clone().sub(plane.origin).dot(plane.normal)) > band) return false;
+    const flat = planarityBand(extent, getPlanarityRel());
+    for (const p of pts) if (Math.abs(p.clone().sub(plane.origin).dot(plane.normal)) > flat) return false;
+    for (const v of [v1, v2]) {
+        if (Math.abs(v.position.clone().sub(plane.origin).dot(plane.normal)) > flat) return false;
+    }
+    // In the plane, the loop's side of the line is read with the band
+    // rule 8g reads the face's outline with, not the planarity band (1% of
+    // the face): a corner 0.7% of the face off the line, between the
+    // segment's own end and the far side of the line, was read as on it,
+    // run into that end, and the crossing beside it taken for the loop
+    // passing its own vertex; the split left a figure eight (fuzz hunt
+    // bucket 2f372b6604).
+    const band = LOOP_BOX_PAD_REL * extent;
     const a = v1.position;
     const dir = v2.position.clone().sub(a);
     const len = dir.length();
     if (!(len > 2 * band)) return false;
-    for (const v of [v1, v2]) {
-        if (Math.abs(v.position.clone().sub(plane.origin).dot(plane.normal)) > band) return false;
-    }
     dir.multiplyScalar(1 / len);
     const across = plane.normal.clone().cross(dir);
     const side = (q: Vector3): number => q.clone().sub(a).dot(across);

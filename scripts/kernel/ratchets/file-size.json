@@ -3,7 +3,7 @@
   "files": {
     "src/core/arrangement/Arrangement2D.ts": 1644,
     "src/core/bsp/CoplanarResolve.ts": 1033,
-    "src/core/bsp/TrimmedRailRefit.ts": 1754,
+    "src/core/bsp/TrimmedRailRefit.ts": 1745,
     "src/core/half-edge/BendResolve.ts": 1035,
     "src/core/half-edge/CommitImprint.ts": 1082,
     "src/core/half-edge/CurvedSurfaceBuilders.ts": 4018,

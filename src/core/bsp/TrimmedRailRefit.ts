@@ -55,6 +55,7 @@
  * @internal
  */
 import { ringNext, writeRingFromThreading } from '../half-edge/VertexRing';
+import { seamOffRegion } from './RefitSeamOffRegion';
 import { type RulingStep, seamThroughOpenings } from './RefitSeamThroughOpenings';
 import { Vector3 } from '../math/linear';
 import { newEntityId } from '../half-edge/EntityId';
@@ -1028,8 +1029,6 @@ function refitRegion(
             return Math.round(sum);
         });
         const wrapping = loops.filter((_, i) => winding[i] !== 0);
-        const us: number[] = [];
-        for (let i = 0; i < loops.length; i++) for (const h of loops[i]) us.push(rawU(h.vertex));
         if (wrapping.length === 2) {
             // A ruling the facets left, from one wrapping loop to the
             // other, as far as possible from every cut.
@@ -1145,24 +1144,16 @@ function refitRegion(
             rails = shifted!;
             for (const h of best!.path) { boundary.add(h); boundary.add(h.twin!); }
         } else if (wrapping.length === 0) {
-            // A region that does not run round: put `u = 0` in the widest
-            // stretch of rulings it does not touch, if it crosses `u = 0`.
-            const sorted = [...us].sort((a, b) => a - b);
-            let gap = sorted[0] + 1 - sorted[sorted.length - 1];
-            let mid = (sorted[sorted.length - 1] + sorted[0] + 1) / 2;
-            const straddles = gap < TOLERANCES.refitSeamClearance || loops.some((loop) => {
+            // A region that does not run round: put `u = 0` on a ruling
+            // no loop crosses (`RefitSeamOffRegion.ts`), if it crosses `u = 0`.
+            const straddles = loops.some((loop) => {
                 let prev = rawU(loop[loop.length - 1].vertex);
                 return loop.some((h) => { const u = rawU(h.vertex); const j = Math.abs(u - prev) > 0.5; prev = u; return j; });
             });
             if (straddles) {
-                for (let i = 0; i + 1 < sorted.length; i++) {
-                    if (sorted[i + 1] - sorted[i] > gap) {
-                        gap = sorted[i + 1] - sorted[i];
-                        mid = (sorted[i + 1] + sorted[i]) / 2;
-                    }
-                }
-                if (gap < TOLERANCES.refitSeamClearance) bail('region-covers-every-ruling');
-                const shifted = shiftClosedRails(rails, mid - Math.floor(mid));
+                const seam = seamOffRegion(loops.map((loop) => loop.map((h) => h.vertex)), rawU);
+                if (seam === null) bail('region-covers-every-ruling');
+                const shifted = shiftClosedRails(rails, seam!);
                 if (!shifted) bail('closed-rails-cannot-be-re-origined');
                 rails = shifted!;
             }

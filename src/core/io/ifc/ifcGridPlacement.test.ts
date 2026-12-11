@@ -18,7 +18,7 @@ const ref = (n: number): string => `#${n}`;
  * the curve's entity lines given in `curves`), and one column placed by
  * the grid placement `placement` (entity 300).
  */
-function gridFile(curves: string, u: string[], v: string[], placement: string, gridAt = '0.,0.,0.', gridX = '1.,0.,0.'): Uint8Array {
+function gridFile(curves: string, u: [string, string][], v: [string, string][], placement: string, gridAt = '0.,0.,0.', gridX = '1.,0.,0.'): Uint8Array {
     return new TextEncoder().encode(`ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION((''),'2;1');
@@ -86,8 +86,8 @@ function near(got: number[], want: number[]): void {
 
 // U axes run along x at y = 0 and y = 4 m; V axes along y at x = 0 and x = 6 m.
 const STRAIGHT = [line(60, '0.,0.', '10000.,0.'), line(63, '0.,4000.', '10000.,4000.'), line(66, '0.,-1000.', '0.,9000.'), line(56, '6000.,-1000.', '6000.,9000.')].join('\n');
-const U = [[ref(60), '.T.'], [ref(63), '.T.']];
-const V = [[ref(66), '.T.'], [ref(56), '.T.']];
+const U: [string, string][] = [[ref(60), '.T.'], [ref(63), '.T.']];
+const V: [string, string][] = [[ref(66), '.T.'], [ref(56), '.T.']];
 
 describe('IfcGridPlacement', () => {
     it('places an element where two axes cross, the grid\'s own placement moving it', async () => {

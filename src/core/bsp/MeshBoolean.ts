@@ -524,14 +524,20 @@ function assembleBoolean(
             // A third check: the re-fit bounds the soup's volume, less its
             // chords. A valid re-fit with the soup's topology can still put
             // a region on the wrong side of a wall where two walls touch
-            // along a ruling (a cylinder inside another, touching it).
+            // along a ruling (a cylinder inside another, touching it), or a
+            // face on another part of its surface. The bound is a fraction
+            // of the RESULT's volume, or the operands' own chord loss where
+            // that is more (a result that is all sliver): a fraction of the
+            // operands' volume let a re-fit 4% off pass on a result small
+            // beside them (fuzz hunt, a cone frustum less a box).
             // A fourth, on a result with volume: no flat face's loop runs
             // back along itself, as one does where the re-fit closes a strip
             // a chord's sag wide (`FoldedBackLoop.ts`). A shell thinner than
             // the weld is empty whatever its loops.
+            const chordLoss = (): number => Math.abs(computeSignedVolume(a) - volA) + Math.abs(computeSignedVolume(b) - volB);
             if (refit && report.refitted.length > 0 && sameTopology(plainCounts(), refit)
                 && validateMesh(refit, '+1', { expectClosed: true }).length === 0
-                && Math.abs(computeSignedVolume(refit) - volSoup) <= BOOLEAN_VOLUME_BOUND_REL * (Math.abs(volA) + Math.abs(volB))) {
+                && Math.abs(computeSignedVolume(refit) - volSoup) <= Math.max(BOOLEAN_VOLUME_BOUND_REL * Math.abs(volSoup), chordLoss())) {
                 const empty = refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit));
                 if (empty || foldedBackLoop(refit, weldEpsilon) === null) {
                     if (options.refitReport) Object.assign(options.refitReport, report);

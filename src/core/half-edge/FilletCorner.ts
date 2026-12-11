@@ -36,8 +36,11 @@ import { collectVertexFans, edgeOf, facesAroundEdge, isRingCorruption } from './
 import { readSolidFilletEdge, type SolidEdgeReading, type SolidFilletRefusal } from './SolidEdgeFillet';
 import { APPROXIMATION_REL, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ } from '../math/tolerances/basis';
 import { toleranceContext } from '../ToleranceContext';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { loopSelfCrossing } from './SelfCrossingLoop';
+import { pointOnArc } from '../math/ArcMath';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { FILLET_LINES_MEET_REL, FILLET_MIN_ANGLE, FILLET_MIN_RADIUS_LINEAR, FILLET_SETBACK_SLACK_REL, FILLET_VERTEX_MATCH_REL, LINE_PARALLEL_DENOM } from '../math/tolerances/halfEdge';
+import { LOOP_BOX_PAD_REL, FILLET_LINES_MEET_REL, FILLET_MIN_ANGLE, FILLET_MIN_RADIUS_LINEAR, FILLET_SETBACK_SLACK_REL, FILLET_VERTEX_MATCH_REL, LINE_PARALLEL_DENOM } from '../math/tolerances/halfEdge';
 import { drawFilledFromArrangement } from './FaceDetection';
 import { assertFilletEdgePair, relinkVertexRotation } from './VertexFanSort';
 import { rerootLoops, setHalfEdgeFace } from './LinkSplice';
@@ -62,8 +65,8 @@ export interface FilletCornerGeometry {
  * Why a corner fillet was refused; nothing was changed.
  * `not-a-line`: an operand is not a straight edge. `same-edge`: both
  * operands are one edge. `invalid-geometry`: the lines are parallel or
- * do not meet, the radius is not positive, or it does not fit on the
- * legs. `manifold-edge`: the ADR-034 preflight (the sketch trim on a
+ * do not meet, the radius is not positive, it does not fit on the legs,
+ * or the face's outline would be left crossing itself. `manifold-edge`: the ADR-034 preflight (the sketch trim on a
  * closed shell's face). `curved-face`: the face the corner bounds is not
  * flat (a twisted `ruled` / `ruled-chain` face): the arc lies in the
  * plane of the two edges, off that face, as the solid fillet refuses a
@@ -368,6 +371,31 @@ export function filletCornerRefusal(mesh: HalfEdgeMesh, edgeA: HalfEdge, edgeB: 
 }
 
 /**
+ * Whether rounding the corner of `edgeA` and `edgeB` with `geometry`
+ * leaves the outline of the flat face they bound crossing itself, as
+ * validator rule 8g will read it. The rule reads a loop with a band
+ * relative to the loop's extent (`SelfCrossingLoop.ts`), so a corner
+ * lying past a side by a hair under the band is a touch; the fillet
+ * takes a corner off the loop, the extent and the band shrink with it,
+ * and the same corner, unmoved, becomes a figure eight (fuzz hunt bucket
+ * ae8f02fc17: a spike's tip 8.9e-5 past the far side of a face 89 across).
+ * So the loop is read now with the band of the loop the fillet leaves:
+ * its corners but this one, the tangent points and the arc's middle.
+ */
+function filletCrossesOutline(mesh: HalfEdgeMesh, edgeA: HalfEdge, edgeB: HalfEdge, geometry: FilletCornerGeometry): boolean {
+    const bFaces = [edgeB.face, edgeB.twin?.face];
+    const face = [edgeA.face, edgeA.twin?.face].find((f) => f && bFaces.includes(f));
+    // Rule 8g reads a `planar` face without holes (rule 8e reads the rest).
+    if (!face || face.surface.kind !== 'planar' || face.innerLoops.length > 0 || !face.outerLoop) return false;
+    const aEnds = [edgeA.twin?.vertex, edgeA.vertex], bEnds = [edgeB.twin?.vertex, edgeB.vertex];
+    const corner = aEnds.find((v) => v && bEnds.includes(v));
+    const loop = mesh.getFaceHalfEdges(face, 'outer');
+    const pts = loop.map((h) => h.vertex).filter((v) => v !== corner).map((v) => v.position);
+    pts.push(geometry.firstTangent, geometry.secondTangent, pointOnArc(geometry.arc, 0.5));
+    return loopSelfCrossing(mesh, loop, false, LOOP_BOX_PAD_REL * scaleFor(pts)) !== null;
+}
+
+/**
  * The end of `edge` a tangent point at `position` lands on: an end within
  * `tol` of it, or, with `pastEnds` (a refit tangent point,
  * {@link applyFilletCorner}, which may pass the end by up to the match
@@ -562,6 +590,9 @@ export function planFilletCorner(
     if (!geometry) return { ok: false, reason: 'invalid-geometry', message: 'Fillet geometry is invalid at this radius.' };
     const refusal = filletCornerRefusal(mesh, edgeA, edgeB);
     if (refusal) return refusal;
+    if (filletCrossesOutline(mesh, edgeA, edgeB, geometry)) {
+        return { ok: false, reason: 'invalid-geometry', message: 'Fillet: rounding this corner would leave the face\'s outline crossing itself.' };
+    }
     return { ok: true, geometry };
 }
 
