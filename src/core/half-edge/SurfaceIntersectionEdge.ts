@@ -115,7 +115,7 @@ function polyline(curve: SurfaceIntersectionCurve, maxDeviation: number): Vector
     return out;
 }
 
-function pointsAt(curve: SurfaceIntersectionCurve, ts: readonly number[]): Vector3[] {
+function pointsAt(curve: SurfaceIntersectionCurve, ts: readonly number[], onMiss?: () => void): Vector3[] {
     const { pair, branch } = bind(curve);
     const spans = branch.nodes.length - 1;
     if (spans < 1) return ts.map(() => (branch.nodes[0]?.point ?? new Vector3()).clone());
@@ -124,7 +124,9 @@ function pointsAt(curve: SurfaceIntersectionCurve, ts: readonly number[]): Vecto
         const k = Math.min(spans - 1, Math.floor(x));
         const node = evaluateRuledIntersectionSpan(pair, branch, k, x - k);
         // A span that will not solve is reported by rule 37; here it reads as its chord.
-        return node ? node.point : branch.nodes[k].point.clone().lerp(branch.nodes[k + 1].point, x - k);
+        if (node) return node.point;
+        onMiss?.();
+        return branch.nodes[k].point.clone().lerp(branch.nodes[k + 1].point, x - k);
     });
 }
 
