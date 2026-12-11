@@ -92,8 +92,72 @@ function conicMeetsLine(eA: HalfEdge, pa: readonly Vector3[], eB: HalfEdge, pb: 
 }
 
 /**
+ * Where the closed loop `loop` (a face's outer loop, or a loop about to
+ * become one) crosses itself, as rule 8g reads it: the first pair of edges
+ * found, and the point. `null` when it does not, or when the loop is not
+ * read (under four edges, an edge without a twin). With `ruled`, the loop
+ * is a `ruled` face's: read only when every edge is straight and its
+ * corners lie in one plane. `band`: the band to read it with, in place of
+ * the loop's own (`LOOP_BOX_PAD_REL` of its extent): an edit that will
+ * shrink the loop asks what the smaller loop's band will read.
+ * @internal
+ */
+export function loopSelfCrossing(
+    mesh: HalfEdgeMesh, loop: readonly HalfEdge[], ruled = false, band?: number,
+): { first: HalfEdge; second: HalfEdge; at: Vector3 } | null {
+    if (loop.length < 4) return null; // a triangle cannot cross itself
+    if (loop.some((e) => !e.twin)) return null;
+    const straight = loop.map((e) => !e.curve || e.curve.type === 'line');
+    const ends = loop.map((e) => [e.twin!.vertex.position, e.vertex.position] as const);
+    const pad = band ?? LOOP_BOX_PAD_REL * scaleFor(ends.map(([a]) => a));
+    if (ruled && (!straight.every(Boolean) || !inOnePlane(ends.map(([a]) => a), pad))) return null;
+    const lo = ends.map(([a, b]) => [Math.min(a.x, b.x) - pad, Math.min(a.y, b.y) - pad, Math.min(a.z, b.z) - pad]);
+    const hi = ends.map(([a, b]) => [Math.max(a.x, b.x) + pad, Math.max(a.y, b.y) + pad, Math.max(a.z, b.z) + pad]);
+    const apart = (i: number, j: number): boolean =>
+        lo[i][0] > hi[j][0] || lo[j][0] > hi[i][0] ||
+        lo[i][1] > hi[j][1] || lo[j][1] > hi[i][1] ||
+        lo[i][2] > hi[j][2] || lo[j][2] > hi[i][2];
+    const conic = loop.map((e, i) => !straight[i] && (e.curve.type === 'arc' || e.curve.type === 'ellipse'));
+    // A conic edge's dense polyline and its box (its chord's box need not hold it).
+    const dense = loop.map((e, i) => (conic[i] ? densified(mesh, e) : null));
+    for (let i = 0; i < loop.length; i++) {
+        const d = dense[i];
+        if (!d) continue;
+        for (const q of d) {
+            lo[i][0] = Math.min(lo[i][0], q.x - pad); lo[i][1] = Math.min(lo[i][1], q.y - pad); lo[i][2] = Math.min(lo[i][2], q.z - pad);
+            hi[i][0] = Math.max(hi[i][0], q.x + pad); hi[i][1] = Math.max(hi[i][1], q.y + pad); hi[i][2] = Math.max(hi[i][2], q.z + pad);
+        }
+    }
+    for (let i = 0; i < loop.length; i++) {
+        if (!straight[i] && !dense[i]) continue;
+        const a0 = loop[i].twin!.vertex, a1 = loop[i].vertex;
+        for (let j = i + 1; j < loop.length; j++) {
+            if (!straight[j] && !dense[j]) continue;
+            if (!straight[i] && !straight[j]) continue; // two curved edges: not tested
+            const b0 = loop[j].twin!.vertex, b1 = loop[j].vertex;
+            if (a0 === b0 || a0 === b1 || a1 === b0 || a1 === b1) continue;
+            if (apart(i, j)) continue;
+            const at = straight[i] && straight[j]
+                ? getSegmentIntersection(a0.position, a1.position, b0.position, b1.position)
+                : conicMeetsLine(loop[i], dense[i] ?? [a0.position, a1.position], loop[j], dense[j] ?? [b0.position, b1.position]);
+            if (!at) continue;
+            // Through the inside of both edges: a corner on a corner, or a
+            // sliver thinner than the band, is a degenerate face (rule 34).
+            if ([a0, a1, b0, b1].some((v) => v.position.distanceTo(at) <= pad)) continue;
+            // Edges lying along each other (a spike folded back on
+            // itself, a sliver thinner than the band): a near-parallel
+            // pair can still yield a point, so test it directly.
+            if (straight[i] && straight[j] && (alongLine(b0.position, b1.position, a0.position, a1.position, pad)
+                || alongLine(a0.position, a1.position, b0.position, b1.position, pad))) continue;
+            return { first: loop[i], second: loop[j], at };
+        }
+    }
+    return null;
+}
+
+/**
  * One error per face whose single loop crosses itself, naming
- * the first pair of edges found.
+ * the first pair of edges found ({@link loopSelfCrossing}).
  * @param options.flatRuled - Also test `ruled` faces with straight edges
  *   whose corners lie in one plane (default `false`, as rule 8g reads).
  * @internal
@@ -105,58 +169,13 @@ export function selfCrossingOuterLoops(mesh: HalfEdgeMesh, options: { flatRuled?
         const kind = face.surface.kind;
         // A curved face's straight edges are rulings and seams, not its outline in a plane.
         if (kind !== 'planar' && !(kind === 'ruled' && options.flatRuled)) continue;
-        const loop = mesh.getFaceHalfEdges(face, 'outer');
-        if (loop.length < 4) continue; // a triangle cannot cross itself
-        if (loop.some((e) => !e.twin)) continue;
-        const straight = loop.map((e) => !e.curve || e.curve.type === 'line');
-        const ends = loop.map((e) => [e.twin!.vertex.position, e.vertex.position] as const);
-        const pad = LOOP_BOX_PAD_REL * scaleFor(ends.map(([a]) => a));
-        if (kind === 'ruled' && (!straight.every(Boolean) || !inOnePlane(ends.map(([a]) => a), pad))) continue;
-        const lo = ends.map(([a, b]) => [Math.min(a.x, b.x) - pad, Math.min(a.y, b.y) - pad, Math.min(a.z, b.z) - pad]);
-        const hi = ends.map(([a, b]) => [Math.max(a.x, b.x) + pad, Math.max(a.y, b.y) + pad, Math.max(a.z, b.z) + pad]);
-        const apart = (i: number, j: number): boolean =>
-            lo[i][0] > hi[j][0] || lo[j][0] > hi[i][0] ||
-            lo[i][1] > hi[j][1] || lo[j][1] > hi[i][1] ||
-            lo[i][2] > hi[j][2] || lo[j][2] > hi[i][2];
-        const conic = loop.map((e, i) => !straight[i] && (e.curve.type === 'arc' || e.curve.type === 'ellipse'));
-        // A conic edge's dense polyline and its box (its chord's box need not hold it).
-        const dense = loop.map((e, i) => (conic[i] ? densified(mesh, e) : null));
-        for (let i = 0; i < loop.length; i++) {
-            const d = dense[i];
-            if (!d) continue;
-            for (const q of d) {
-                lo[i][0] = Math.min(lo[i][0], q.x - pad); lo[i][1] = Math.min(lo[i][1], q.y - pad); lo[i][2] = Math.min(lo[i][2], q.z - pad);
-                hi[i][0] = Math.max(hi[i][0], q.x + pad); hi[i][1] = Math.max(hi[i][1], q.y + pad); hi[i][2] = Math.max(hi[i][2], q.z + pad);
-            }
-        }
-        search: for (let i = 0; i < loop.length; i++) {
-            if (!straight[i] && !dense[i]) continue;
-            const a0 = loop[i].twin!.vertex, a1 = loop[i].vertex;
-            for (let j = i + 1; j < loop.length; j++) {
-                if (!straight[j] && !dense[j]) continue;
-                if (!straight[i] && !straight[j]) continue; // two curved edges: not tested
-                const b0 = loop[j].twin!.vertex, b1 = loop[j].vertex;
-                if (a0 === b0 || a0 === b1 || a1 === b0 || a1 === b1) continue;
-                if (apart(i, j)) continue;
-                const at = straight[i] && straight[j]
-                    ? getSegmentIntersection(a0.position, a1.position, b0.position, b1.position)
-                    : conicMeetsLine(loop[i], dense[i] ?? [a0.position, a1.position], loop[j], dense[j] ?? [b0.position, b1.position]);
-                if (!at) continue;
-                // Through the inside of both edges: a corner on a corner, or a
-                // sliver thinner than the band, is a degenerate face (rule 34).
-                if ([a0, a1, b0, b1].some((v) => v.position.distanceTo(at) <= pad)) continue;
-                // Edges lying along each other (a spike folded back on
-                // itself, a sliver thinner than the band): a near-parallel
-                // pair can still yield a point, so test it directly.
-                if (straight[i] && straight[j] && (alongLine(b0.position, b1.position, a0.position, a1.position, pad)
-                    || alongLine(a0.position, a1.position, b0.position, b1.position, pad))) continue;
-                errors.push(
-                    `Face ${faceId}: outer edge ${loop[i].id} crosses outer edge ${loop[j].id} ` +
-                    `at (${at.x.toFixed(3)}, ${at.y.toFixed(3)}, ${at.z.toFixed(3)})`,
-                );
-                break search;
-            }
-        }
+        const crossing = loopSelfCrossing(mesh, mesh.getFaceHalfEdges(face, 'outer'), kind === 'ruled');
+        if (!crossing) continue;
+        const { first, second, at } = crossing;
+        errors.push(
+            `Face ${faceId}: outer edge ${first.id} crosses outer edge ${second.id} ` +
+            `at (${at.x.toFixed(3)}, ${at.y.toFixed(3)}, ${at.z.toFixed(3)})`,
+        );
     }
     return errors;
 }
