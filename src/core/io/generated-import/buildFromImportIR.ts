@@ -32,7 +32,7 @@ import { Vector3 } from '../../math/linear';
 import { meshGLToHalfEdge, OpenBoundaryRejection, orientSoupPositive } from '../../half-edge/MeshGLConverter';
 import { HalfEdgeMesh, type Face, type Vertex } from '../../half-edge/HalfEdgeMesh';
 import { storeFoldSteps } from './storeFoldSteps';
-import { computeSignedVolume, validateMesh } from '../../half-edge/MeshValidator';
+import { validateMesh } from '../../half-edge/MeshValidator';
 import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpec } from '../../half-edge/BrepShellBuilder';
 import { normalizeArcBasis, type ArcCurve } from '../../half-edge/EdgeCurve';
 import { reverseParamTrim, transposeParamTrim, type ParametricTrimCurve } from '../../half-edge/ParametricTrim';
@@ -43,7 +43,7 @@ import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell
 import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
 import { newellNormal, projectionAxes } from './oracle';
 import { IMPORT_THIN_REL, IMPORT_WELD_REL, IO_LENGTH_FLOOR, RAIL_EDGE_ON_SURFACE } from '../../math/tolerances/io';
-import { momentVolumeAndArea } from '../../half-edge/ShellVolume';
+import { importShellMeasure, validateImportShells } from './importShellMeasure';
 import { TOLERANCES } from '../../math/KernelTolerances';
 import { railPairScale } from '../../math/RailPairScale';
 import { projectToRailPair } from '../../math/RailPairEval';
@@ -581,7 +581,7 @@ export function withoutHollow(built: BuiltDefinition[]): BuiltDefinition[] {
     const size = Math.max(0, ...built.map((b) => (b.mesh && b.mesh.vertices.size ? boxDiagonal(b.mesh) : 0)));
     return built.map((b) => {
         if (b.status !== 'built' || !b.mesh || b.open || b.mesh.faces.size === 0) return b;
-        const { volume, area } = momentVolumeAndArea(b.mesh);
+        const { volume, area } = importShellMeasure(b.mesh, 2 * IMPORT_THIN_REL * size);
         const thick = area > 0 ? (2 * Math.abs(volume)) / area : 0;
         if (thick > IMPORT_THIN_REL * size) return b;
         const { mesh: _, ...rest } = b;
@@ -734,13 +734,13 @@ function trialShell(h: ImportShell, scale: number): { spec: BrepShellSpec; nurbs
         const useRails = tries[t];
         const nurbs = h.faces.filter((f) => f.surface && !(f.rails && useRails(f))).length;
         for (const flip of [false, true]) {
-            const spec = withEdgeTolerances(shellSpec(h, scale, flip, useRails), h, scale); // ADR-126 H0/H3
+            const spec = withEdgeTolerances(shellSpec(h, scale, flip, useRails), h, scale, flip); // ADR-126 H0/H3
             const alone = new HalfEdgeMesh();
             const r = buildBrepShell(alone, spec);
             if (isBrepShellRefusal(r)) break;
-            if (r.closed && computeSignedVolume(alone) < 0) continue;
+            if (r.closed && importShellMeasure(alone).volume < 0) continue;
             // Rule 24 on: a face left `planar` off flat (a cone tip whose surface could not be read, NIST STC 07 e3) is refused, so the shell falls back to its facets.
-            if (validateMesh(alone, '+1', { expectClosed: r.closed, checkPlanarFlatness: true }).length) break;
+            if (validateMesh(alone, undefined, { expectClosed: r.closed, checkPlanarFlatness: true }).length) break; // rule 10: the sign just above
             const off = h.faces.filter((f, i) => f.rails && useRails(f) && !edgesOnRails(alone, r.faces[i]));
             if (off.length) { for (const f of off) loose.add(f); tries.splice(t + 1, 0, useRails); break; }
             return { spec, nurbs };
@@ -790,7 +790,7 @@ function withShells(b: BuiltDefinition, shells: TriedShell[], facetedShells: num
         ...b, ...note, shells: shells.length, shellNurbsFaces, ...(revolvedShells ? { revolvedShells } : {}), nurbsFaces: (b.nurbsFaces ?? 0) + shellNurbsFaces,
         builtFaces: b.mesh.faces.size, open,
     };
-    const errors = validateMesh(b.mesh, '+1', { expectClosed: !open });
+    const errors = validateImportShells(b.mesh, !open);
     if (errors.length) {
         return { ...out, status: 'refused', reason: 'validator', detail: errors[0], validatorErrors: errors.slice(0, 20), mesh: undefined };
     }
