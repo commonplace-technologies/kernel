@@ -6,6 +6,7 @@ dist-kernel-fold/
 dist-kernel-stl/
 dist-kernel-mcp/
 dist-kernel-testbed/
+dist-kernel-chat/
 docs/api/
 *.out.step
 examples/kernel/testbed/generated/

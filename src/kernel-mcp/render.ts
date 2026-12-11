@@ -4,7 +4,6 @@
  * from the viewer) with the edges on top, written as a PNG. No GPU and no
  * dependency beyond Node's zlib, so it runs wherever the server does.
  */
-import { deflateSync } from 'node:zlib';
 import { kernelTessellation, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
 
 export type Vec3 = [number, number, number];
@@ -56,8 +55,15 @@ export function cameraBasis(direction: Vec3): { right: Vec3; up: Vec3; forward: 
     return { right, up, forward };
 }
 
-/** Render the bodies to a PNG. Returns the bytes, or null when there is nothing to draw. */
-export function renderPng(bodies: readonly RenderBody[], options: RenderOptions): Uint8Array | null {
+/** An 8-bit RGB raster, row after row from the top. */
+export interface Raster {
+    rgb: Uint8Array;
+    width: number;
+    height: number;
+}
+
+/** Render the bodies to an RGB raster, or null when there is nothing to draw. */
+export function renderImage(bodies: readonly RenderBody[], options: RenderOptions): Raster | null {
     const { right, up, forward } = cameraBasis(options.direction);
     const W = options.size;
     const H = options.size;
@@ -171,7 +177,7 @@ export function renderPng(bodies: readonly RenderBody[], options: RenderOptions)
             }
         }
     }
-    return encodePng(rgb, W, H);
+    return { rgb, width: W, height: H };
 }
 
 const CRC_TABLE = (() => {
@@ -200,8 +206,11 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
     return out;
 }
 
-/** An 8-bit RGB PNG. */
-export function encodePng(rgb: Uint8Array, width: number, height: number): Uint8Array {
+/**
+ * An 8-bit RGB PNG. `deflate` compresses to the zlib format (RFC 1950), as
+ * the PNG data chunk holds it: Node's `deflateSync`, say.
+ */
+export function encodePng({ rgb, width, height }: Raster, deflate: (raw: Uint8Array) => Uint8Array): Uint8Array {
     const raw = new Uint8Array(height * (1 + width * 3));
     for (let y = 0; y < height; y++) {
         raw[y * (1 + width * 3)] = 0; // filter: none
@@ -216,7 +225,7 @@ export function encodePng(rgb: Uint8Array, width: number, height: number): Uint8
     const parts = [
         new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
         chunk('IHDR', header),
-        chunk('IDAT', new Uint8Array(deflateSync(raw))),
+        chunk('IDAT', deflate(raw)),
         chunk('IEND', new Uint8Array(0)),
     ];
     const total = parts.reduce((s, p) => s + p.length, 0);

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en" class="theme-auto">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' https://api.anthropic.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kernel chat</title>
+</head>
+<body>
+<header class="house-app-header bar">
+  <div class="house-app-header-start">
+    <h1 class="label-chrome house-app-wordmark">Kernel chat</h1>
+    <a class="house-app-address" href="../">Commonplace kernel API</a>
+    <a class="house-app-address" href="../testbed/">Testbed</a>
+    <a class="house-app-address" href="https://github.com/commonplace-technologies/kernel">GitHub</a>
+  </div>
+  <div class="house-app-header-end">
+    <label class="field"><span class="house-cell-label">Model</span> <span class="house-select house-select--compact"><select id="model" class="house-input house-input--compact"></select></span></label>
+    <button id="open" type="button" class="house-button house-button--compact" title="Open a model file saved from this page">Open</button>
+    <input id="open-file" type="file" accept=".json,application/json" hidden>
+    <button id="new" type="button" class="house-button house-button--compact" title="Start again: an empty model and a new conversation">New</button>
+    <button id="key-button" type="button" class="house-button house-button--compact" title="Change or forget your API key">API key</button>
+  </div>
+</header>
+<main>
+  <section class="pane">
+    <div class="stage">
+      <div id="view" class="view" tabindex="0" role="img" aria-label="Model" aria-describedby="view-help">
+        <span class="visually-hidden" id="view-help">The model Claude is building. Drag with the left or middle button to orbit, Shift and middle or the right button to pan, and use the wheel to zoom about the cursor. With the model focused: arrow keys orbit, Shift and arrows pan, plus and minus zoom.</span>
+      </div>
+      <div class="float float-end house-editor-float view-tools" role="toolbar" aria-label="View">
+        <button type="button" class="house-status-toggle" data-view="fit" title="Fit (F)">Fit</button>
+        <button type="button" class="house-status-toggle" data-view="top" title="Top (1)">Top</button>
+        <button type="button" class="house-status-toggle" data-view="front" title="Front (2)">Front</button>
+        <button type="button" class="house-status-toggle" data-view="iso" title="Iso (3)">Iso</button>
+      </div>
+    </div>
+    <footer class="house-status-bar">
+      <div class="house-status-bar-toggles" role="group" aria-label="Display">
+        <button type="button" class="house-status-toggle" id="projection" aria-pressed="false" title="Parallel projection (P)">Parallel</button>
+        <button type="button" class="house-status-toggle" id="soft" aria-pressed="false" title="Show soft edges (S)">Soft edges</button>
+      </div>
+      <div class="house-status-bar-main"><span id="status" class="status" role="status" aria-live="polite">Loading the kernel…</span></div>
+      <div class="house-status-bar-readouts"><span class="house-status-field"><span class="house-cell-label">Spent</span><span class="house-status-field-value" id="spent">$0.00</span></span></div>
+    </footer>
+  </section>
+  <section class="pane chat-pane" aria-label="Chat">
+    <form id="key-panel" class="key-panel" hidden>
+      <h2 class="house-panel-title">Your Anthropic API key</h2>
+      <p>This page talks to Claude with your own key. Get one from the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a>; use of it is billed to your account.</p>
+      <label class="house-field"><span class="house-cell-label">API key</span>
+        <input id="key" class="house-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" required>
+      </label>
+      <label class="house-checkbox house-checkbox--compact"><input id="remember" type="checkbox" checked><span class="house-checkbox-box"></span><span>Remember it in this browser</span></label>
+      <div class="house-notice key-notice">
+        <span class="house-notice-glyph" aria-hidden="true">i</span>
+        <div class="house-notice-body">
+          <span class="house-notice-title">Your key stays in your browser.</span>
+          It is kept on this device only (in this browser's local storage, or for this tab alone if you untick the box) and sent only to api.anthropic.com, straight from this page. No Commonplace server sees your key or your conversation. The model is built on your computer, in this page.
+        </div>
+      </div>
+      <div class="key-actions">
+        <button type="submit" class="house-button house-button--prominent house-button--compact">Use this key</button>
+        <button type="button" id="forget" class="house-button house-button--compact" hidden>Forget my key</button>
+        <button type="button" id="key-cancel" class="house-button house-button--compact" hidden>Cancel</button>
+      </div>
+    </form>
+    <div id="transcript" class="transcript" role="log" aria-live="polite" tabindex="0">
+      <div class="welcome">
+        <p class="welcome-title">Build a model by asking for it.</p>
+        <p>Claude works with the Commonplace kernel's tools: it makes and pushes faces, bends sheets, cuts openings, and looks at what it built. The model appears on the left as it goes.</p>
+        <ul class="suggestions" aria-label="Try one">
+          <li><button type="button" class="suggestion">A 6 by 4 meter pavilion with a curved roof that bends from flat sheet</button></li>
+          <li><button type="button" class="suggestion">A 3 by 2 by 2.5 meter room with a door and two windows cut in its walls</button></li>
+          <li><button type="button" class="suggestion">A folded paper canopy, then a paper pattern to cut it from</button></li>
+        </ul>
+      </div>
+    </div>
+    <form id="composer" class="composer">
+      <textarea id="prompt" rows="3" placeholder="Describe what to build or change…" aria-label="Message"></textarea>
+      <div class="composer-actions">
+        <span class="house-field-hint">Enter sends, Shift+Enter a new line.</span>
+        <button type="button" id="stop" class="house-button house-button--compact" hidden>Stop</button>
+        <button type="submit" id="send" class="house-button house-button--prominent house-button--compact">Send</button>
+      </div>
+    </form>
+  </section>
+</main>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>
