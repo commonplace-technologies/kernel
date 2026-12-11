@@ -44,8 +44,10 @@ export interface FoldPlanRequest {
      * The angles are a whole state of the sheet (a step
      * of a fold sequence), every crease listed to reach its angle; they
      * are driven one at a time (`FoldSequence.driveToState`), and marks
-     * are not followed. Default false: the angles listed are driven
-     * together and the rest move as the mechanism makes them.
+     * are not followed. A state Fold finds no rigid path to is refused
+     * (`no-rigid-path`), not left partway. Default false: the angles
+     * listed are driven together and the rest move as the mechanism
+     * makes them.
      */
     readonly whole?: boolean;
     /**
@@ -98,7 +100,7 @@ export function flexes(allowedStrain: number | FlexStrainLimits | undefined): bo
  * Why a fold cannot be planned: the sheet's reason, or one of the operands'.
  * @internal
  */
-export type FoldPlanRefusal = FoldSheetRefusal | 'unknown-crease' | 'nothing-to-fold' | 'locked' | 'contact' | 'steps-lost' | 'no-such-step' | 'plate' | 'not-flexible';
+export type FoldPlanRefusal = FoldSheetRefusal | 'unknown-crease' | 'nothing-to-fold' | 'locked' | 'contact' | 'no-rigid-path' | 'steps-lost' | 'no-such-step' | 'plate' | 'not-flexible';
 
 /**
  * A planned fold, or why there is none.
@@ -131,6 +133,7 @@ export const FOLD_REFUSALS: Readonly<Record<FoldPlanRefusal, string>> = {
     'nothing-to-fold': 'Fold needs crease angles or a progress to fold to.',
     'locked': 'The sheet cannot fold that way: its creases lock.',
     'contact': 'The sheet cannot fold that way without passing through itself or the model.',
+    'no-rigid-path': 'Fold found no way to this state with stiff panels. Folding it by hand bends or slides the paper on the way, and Fold keeps every panel flat.',
     'steps-lost': FOLD_STEPS_LOST,
     'no-such-step': 'The sheet has no fold step of that number.',
     'plate': 'The sheet\'s material cannot be made into a plate here.',
@@ -338,7 +341,8 @@ function unfoldsFrom(q: KernelQuery, sheet: FoldSheet, ground: number, target: F
 /**
  * Plan `request` against the model `q` reads, or say why not. A plan
  * whose solver did not move is refused (`nothing-to-fold` when it is
- * already there, `locked` when it could not move).
+ * already there, `locked` when it could not move), and so is a whole
+ * state neither search reaches (`no-rigid-path`).
  * @internal
  */
 export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
@@ -374,6 +378,10 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
                     outcome = 'reached';
                 }
             }
+            // A whole state is reached or refused, never left partway: the
+            // states found by neither search need panels to bend or layers
+            // to slide on the way, which rigid Fold does not model.
+            if (outcome !== 'reached') return refuse('no-rigid-path');
         } else {
             const prefer = request.followMarks === false ? null : preferenceFromMarks(sheet);
             outcome = solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined).outcome;

@@ -145,11 +145,11 @@ holds this table to the code, so it is the list the kernel returns.
 | `develop` | `degenerate-rail`, `degenerate-ruling`, `degenerate-directrix` |
 | `regrain` | `nothing-to-flip`, `unknown-face`, `no-ruled-quads` |
 | `markCrease` | `not-a-crease`, `nothing-to-mark` |
-| `fold` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `has-holes`, `curved-sides`, `fixed-vertex`, `odd-vertex`, `not-closed` |
+| `fold` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `no-rigid-path`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `has-holes`, `curved-sides`, `fixed-vertex`, `odd-vertex`, `not-closed` |
 | `foldCurvedCrease` | `unknown-crease`, `crease-not-curved`, `not-two-panels`, `not-flat`, `panel-shape`, `sheet-edited`, `fold-out-of-range`, `degenerate`, `crease-not-graph`, `crease-corner`, `too-steep`, `arc-wraps`, `no-fit` |
 | `foldLayers` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `has-holes`, `curved-sides`, `not-folded-flat`, `layers-unknown`, `degenerate-line`, `nothing-to-fold`, `line-crosses-twice`, `layers-joined`, `not-a-reverse`, `not-flat-foldable` |
 | `layOutNet` | `not-one-net`, `not-flat`, `has-hole`, `curved-edge`, `refused-face`, `hem-mold-line`, `curved-fold`, `corner-relief`, `failed` |
-| `foldUpNet` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `seam-gap`, `not-closed` |
+| `foldUpNet` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `no-rigid-path`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `seam-gap`, `not-closed` |
 | `fillet` | `unknown-edge`, `not-a-line`, `same-edge`, `invalid-geometry`, `manifold-edge`, `not-a-solid-edge`, `curved-face`, `flat-edge`, `vertex-blend`, `end-face-not-square`, `radius-too-large`, `invalid-radius`, `shared-edge` |
 | `patch` | `unknown-edge`, `not-a-frame`, `unsupported-side`, `arc-too-wide`, `corners-do-not-meet`, `weight-not-positive`, `not-divisible`, `no-nudge`, `degenerate-patch`, `patch-rejected` |
 <!-- refusal-codes:end -->

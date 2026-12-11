@@ -76,7 +76,7 @@ describe('lendSeamTubes', () => {
         // edge the seam ends on.
         const hz = along(a, z, o);
         hz.tol = hz.twin!.tol = 6e-6;
-        const lent = lendSeamTubes(a, b, [{ a: ha, b: hb, curve: ha.curve }]);
+        const lent = lendSeamTubes(a, b, [{ a: ha, b: hb }]);
         expect(lent.b.get(hb.vertex)).toBe(3e-6);
         expect(lent.b.get(hb.twin!.vertex)).toBeUndefined();
     });
@@ -86,7 +86,7 @@ describe('lendSeamTubes', () => {
         const o = new Vector3(0, 0, 0), x = new Vector3(1, 0, 0);
         const ha = along(a, o, x), hb = along(b, x, o);
         ha.paramTrim = trimOf(4e-6);
-        const lent = lendSeamTubes(a, b, [{ a: ha, b: hb, curve: ha.curve }]);
+        const lent = lendSeamTubes(a, b, [{ a: ha, b: hb }]);
         expect([...lent.b.values()]).toEqual([4e-6, 4e-6]);
         expect(new Set(lent.b.keys())).toEqual(new Set([hb.vertex, hb.twin!.vertex]));
         expect(lent.a.size).toBe(0);

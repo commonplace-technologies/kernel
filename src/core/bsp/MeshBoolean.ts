@@ -523,10 +523,16 @@ function assembleBoolean(
             // A third check: the re-fit bounds the soup's volume, less its
             // chords. A valid re-fit with the soup's topology can still put
             // a region on the wrong side of a wall where two walls touch
-            // along a ruling (a cylinder inside another, touching it).
+            // along a ruling (a cylinder inside another, touching it), or a
+            // face on another part of its surface. The bound is a fraction
+            // of the RESULT's volume, or the operands' own chord loss where
+            // that is more (a result that is all sliver): a fraction of the
+            // operands' volume let a re-fit 4% off pass on a result small
+            // beside them (fuzz hunt, a cone frustum less a box).
+            const chordLoss = (): number => Math.abs(computeSignedVolume(a) - volA) + Math.abs(computeSignedVolume(b) - volB);
             if (refit && report.refitted.length > 0 && sameTopology(plainCounts(), refit)
                 && validateMesh(refit, '+1', { expectClosed: true }).length === 0
-                && Math.abs(computeSignedVolume(refit) - volSoup) <= BOOLEAN_VOLUME_BOUND_REL * (Math.abs(volA) + Math.abs(volB))) {
+                && Math.abs(computeSignedVolume(refit) - volSoup) <= Math.max(BOOLEAN_VOLUME_BOUND_REL * Math.abs(volSoup), chordLoss())) {
                 if (options.refitReport) Object.assign(options.refitReport, report);
                 return refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit))
                     ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) }

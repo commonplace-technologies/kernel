@@ -19,7 +19,7 @@ import { pointOnArc } from '../math/ArcMath';
 import type { ArcCurve } from './EdgeCurve';
 
 /** A 6 × 6 square with a hole: a 135° arc of radius 1 below, closed by a notch whose middle edge crosses the arc's chord. */
-function squareWithNotchedArcHole(notchTip: Vector3): HalfEdgeMesh {
+function squareWithNotchedArcHole(notchTip: Vector3, movedTo?: Vector3): HalfEdgeMesh {
     const mesh = new HalfEdgeMesh();
     const sq = [[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([x, y]) => new Vector3(x, y, 0));
     const corners = [mesh.addVertex(sq[0])];
@@ -37,6 +37,9 @@ function squareWithNotchedArcHole(notchTip: Vector3): HalfEdgeMesh {
     const u = mesh.makeEdgeVertex(t, notchTip).vertex;
     const q = mesh.makeEdgeVertex(u, Q).vertex;
     mesh.makeArcEdge(q, p, { ...arc, startAngle: 0, sweepAngle: -3 * Math.PI / 4 });
+    // (A loop that crosses itself is not filled, so the crossing hole is
+    // made by moving the notch's tip after the hole is cut.)
+    if (movedTo) u.position.copy(movedTo);
     return mesh;
 }
 
@@ -49,7 +52,8 @@ describe('validator rule 8e — a curved hole in a flat face with a straight out
     });
 
     it('a notch out past the arc still crosses it', () => {
-        const mesh = squareWithNotchedArcHole(new Vector3(0.3, -1.2, 0));
+        const mesh = squareWithNotchedArcHole(new Vector3(0.3, -0.6, 0), new Vector3(0.3, -1.2, 0));
+        expect([...mesh.faces.values()].some((f) => f.innerLoops.length === 1)).toBe(true);
         expect(validateMesh(mesh).some((e) => /innerLoops\[0\] edge .* crosses innerLoops\[0\] edge/.test(e))).toBe(true);
     });
 });

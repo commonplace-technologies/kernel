@@ -9,7 +9,7 @@
 // speaks MCP to it over stdio (initialize, list the tools, build a box with a
 // hole, look at it, export STEP, save) and checks each answer and file.
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -86,6 +86,47 @@ try {
     child.stdin.end();
     await new Promise((done) => child.on('exit', done));
     console.log(`kernel-mcp-smoke: ${mcp.name}@${mcp.version} served ${tools.length} tools; built, viewed, exported and saved a model.`);
+
+    // The library entry: a host that carries the messages itself, keeping
+    // files in memory as a browser page does.
+    writeFileSync(join(project, 'library.mjs'), `
+import { deflateSync } from 'node:zlib';
+import { loadKernel } from '@commonplace-technologies/kernel';
+import { createServer, encodePng, Model } from '${mcp.name}';
+await loadKernel();
+const files = new Map();
+const model = new Model();
+const server = createServer({
+    model, path: 'model.json', editable: true,
+    save: async () => { files.set('model.json', JSON.stringify(model.toFile())); },
+    writeExport: async (asked, suffix, data) => { const name = asked ?? 'model.' + suffix; files.set(name, data); return name; },
+    encodePng: async (raster) => encodePng(raster, (raw) => new Uint8Array(deflateSync(raw))),
+});
+let id = 0;
+const call = async (name, args = {}) => {
+    const m = await server.handle({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } });
+    if (m.error || m.result.isError) throw new Error(name + ': ' + JSON.stringify(m.error ?? m.result.content));
+    return m.result;
+};
+await server.handle({ jsonrpc: '2.0', id: ++id, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'smoke', version: '0' } } });
+const listed = await server.handle({ jsonrpc: '2.0', id: ++id, method: 'tools/list', params: {} });
+await call('make_box', { corner: [0, 0, 0], size: [2, 2, 1] });
+const view = await call('view', { size: 128 });
+if (view.content[0].mimeType !== 'image/png') throw new Error('view sent no PNG');
+await call('export_model', { format: 'step' });
+await call('save');
+if (!String(files.get('model.step')).startsWith('ISO-10303-21;')) throw new Error('no STEP export: ' + [...files.keys()]);
+if (!files.has('model.json')) throw new Error('nothing saved');
+process.stdout.write(String(listed.result.tools.length));
+`);
+    const served = await new Promise((done, reject) => {
+        const lib = spawn(process.execPath, [join(project, 'library.mjs')], { cwd: project, stdio: ['ignore', 'pipe', 'inherit'] });
+        let out = '';
+        lib.stdout.on('data', (d) => { out += d; });
+        lib.on('exit', (code) => (code === 0 ? done(out) : reject(new Error(`kernel-mcp-smoke: the library entry failed (exit ${code})`))));
+    });
+    if (Number(served) !== tools.length) fail(`the library entry served ${served} tools, the command ${tools.length}`);
+    console.log(`kernel-mcp-smoke: the library entry served the same ${served} tools from a host that keeps files in memory.`);
 } finally {
     rmSync(project, { recursive: true, force: true });
 }

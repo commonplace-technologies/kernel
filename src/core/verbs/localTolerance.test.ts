@@ -33,7 +33,8 @@ async function site(size: number): Promise<{ mesh: HalfEdgeMesh; ctx: ReturnType
     return { mesh, ctx, top };
 }
 
-const rect = (x: number, y: number, z: number, w: number, l: number): [number, number, number][] =>
+type Pt = [number, number, number];
+const rect = (x: number, y: number, z: number, w: number, l: number): [Pt, Pt, Pt, Pt] =>
     [[x, y, z], [x + w, y, z], [x + w, y + l, z], [x, y + l, z]];
 
 describe('local tolerance: a small feature on a large model', () => {

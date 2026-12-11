@@ -38,7 +38,7 @@ describe('ADR-108 D2 — a short line across a narrow wall: leaves from the smal
     for (const k of [1, 1e-3, 40]) {
         it(`finds both crossings (scale ${k})`, () => {
             const at = (p: number[]) => new Vector3(p[0] * k, p[1] * k, p[2] * k);
-            const rail = (pts: number[][]) => ({ type: 'rational-bezier-cubic' as const, controls: pts.map(at), weights: [1, W, W, 1] });
+            const rail = (pts: number[][]) => ({ type: 'rational-bezier-cubic' as const, controls: pts.map(at) as [Vector3, Vector3, Vector3, Vector3], weights: [1, W, W, 1] as [number, number, number, number] });
             const surf = railPairSurface({ railA: rail(RAIL_A), railB: rail(RAIL_B) }, false);
             const o = at(ORIGIN);
             const curve = bernsteinCurve([o, o.clone().addScaledVector(new Vector3(DIRECTION[0], DIRECTION[1], DIRECTION[2]).normalize(), LENGTH * k)]);

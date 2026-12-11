@@ -35,6 +35,7 @@ import { adoptSketchPlane } from './ClusterAdoption';
 import { cellCutsThroughSolid } from './CrossSection';
 import { clearThreading, setHalfEdgeFace, setInnerLoops } from '../half-edge/LinkSplice';
 import { edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
+import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 
 /**
  * Each loop a legacy draw closed, filled from the arrangement of a plane
@@ -86,7 +87,7 @@ export function fillDrawnLoops(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], c
  * arrangement is not built (a fixture authoring a thousand quads would
  * build it a thousand times). The face goes on `side`'s loop, as the
  * arrangement puts it; a loop inside a face is that face's hole. The
- * face, `null` if refused (a sliver), `undefined` if not the quick case.
+ * face, `null` if refused (a sliver, a loop crossing itself), `undefined` if not the quick case.
  * A pane that must wind the other way goes on the loop's twins, as
  * detection puts it. `alone`: the loop is filled whatever lies near it
  * (when the plane's arrangement has declined it: a loop lying on another
@@ -107,6 +108,11 @@ function fillFreeLoop(mesh: HalfEdgeMesh, side: HalfEdge, alone = false): Face |
     if (!candidateLoopIsPlanar(mesh, loop)) return undefined;
     if (!alone && !nothingNear(mesh, loop, ids)) return undefined;
     if (loopIsDegenerate(mesh, loop)) return null;
+    // A loop that crosses itself (a corner drawn past the side it came
+    // from, back across it) bounds no one region: the quick case would
+    // make a figure-eight face (validator rule 8g, fuzz hunt bucket
+    // 2f372b6604). It stays lines, as a loop of no area does.
+    if (loopSelfCrossing(mesh, loop)) return null;
     // (A loop inside a face is its hole; the pane winds with the face, on
     // whichever side of the loop that is, as detection puts it.)
     const nest = holeRoutingHostOf(mesh, loop);

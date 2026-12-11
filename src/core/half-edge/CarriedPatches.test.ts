@@ -79,7 +79,7 @@ describe.each(FILES)('a carried patch: %s', (name) => {
         loaded.fromJSON(JSON.parse(JSON.stringify(m.toJSON())));
         expect(carriedFaces(loaded)).toHaveLength(n0);
         expect(Math.abs(volume(loaded) - 2 * v0) / v0).toBeLessThan(1e-9);
-        const w = writeStep([{ mesh: m }], { projectName: 'carried' });
+        const w = writeStep([{ mesh: m }], { name: 'carried' });
         expect(w.summary.faces).toMatchObject({ fitted: 0, skipped: 0 });
         const back = await readStep(new TextEncoder().encode(w.text));
         expect(back.ok).toBe(true);
@@ -124,7 +124,7 @@ describe.each(FILES)('a carried patch: %s', (name) => {
             const n0 = carriedFaces(copy).length;
             const r = await offset(ctx(copy), { mode: 'push', faceIds: [f.id], distance });
             if (r.ok) expect(carriedFaces(copy)).toHaveLength(n0); // a rigid shift: the patch keeps its shape
-            else expect(['offset.patch-push-refused', 'offset.carve-not-exact']).toContain(r.error.code);
+            else expect(['offset.patch-push-refused', 'offset.carve-not-exact']).toContain(r.error?.code);
         }
         const edge = m.getFaceHalfEdges(f)[0];
         const r = await fillet(ctx(m.clone()), { edgeId: edge.id, radius: 0.02 * size });

@@ -9,16 +9,40 @@
  * first save. Messages are newline-delimited JSON-RPC on stdin and stdout,
  * as the MCP stdio transport says; anything else goes to stderr.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { deflateSync } from 'node:zlib';
 import { loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
 import { Model } from './model';
+import { encodePng } from './render';
 import { createServer } from './server';
 import type { Session } from './tools';
 
 const USAGE = 'usage: commonplace-kernel-mcp <model.json> [--read-only]';
+
+/** A path for an export: inside the model's folder, never outside it. */
+function outputPath(modelPath: string, asked: string | undefined, suffix: string): string {
+    const folder = dirname(modelPath);
+    const base = modelPath.replace(/\.json$/i, '');
+    const path = asked ? resolve(folder, asked) : `${base}.${suffix}`;
+    const inside = (root: string, p: string) => {
+        const rel = relative(root, p);
+        return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+    };
+    if (!inside(folder, path)) throw new Error(`Exports go in the model's folder (${folder}); ${path} is outside it.`);
+    if (path === modelPath || path === `${modelPath}.saving`) throw new Error('An export cannot replace the model file itself.');
+    // Follow links: the folder an export lands in, once resolved on disk, must still be inside the model's folder.
+    const realFolder = realpathSync(folder);
+    let existing = dirname(path);
+    while (!existsSync(existing)) existing = dirname(existing);
+    const realParent = realpathSync(existing);
+    if (realParent !== realFolder && !inside(realFolder, realParent)) throw new Error(`${path} leads outside the model's folder through a link.`);
+    if (existsSync(path) && lstatSync(path).isSymbolicLink()) throw new Error(`${path} is a link; exports do not write through links.`);
+    mkdirSync(dirname(path), { recursive: true });
+    return path;
+}
 
 export async function openSession(file: string, editable: boolean): Promise<Session> {
     const path = resolve(file);
@@ -34,6 +58,12 @@ export async function openSession(file: string, editable: boolean): Promise<Sess
             await rename(temporary, path);
             model.dirty = false;
         },
+        writeExport: async (asked, suffix, data) => {
+            const file = outputPath(path, asked, suffix);
+            await writeFile(file, data);
+            return file;
+        },
+        encodePng: async (raster) => encodePng(raster, (raw) => new Uint8Array(deflateSync(raw))),
     };
 }
 

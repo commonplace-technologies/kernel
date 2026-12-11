@@ -187,7 +187,8 @@ export function makeFaceEdge(
         // wall (`withLinesOnSurface`) is divided along and made the wall's
         // surface trim by its caller.
         const splitHost = host && (editLane().chordLeavesTwistedRailFace(mesh, host, v1, v2)
-            || (!drawingLinesOnSurface() && editLane().chordLeavesTrimmedRailSurface(host, v1, v2))) ? null : host;
+            || (!drawingLinesOnSurface() && (editLane().chordLeavesTrimmedRailSurface(host, v1, v2)
+                || editLane().chordLeavesCurvedRailFace(mesh, host, v1, v2)))) ? null : host;
         // A flat face can be shared through a wire threaded into it (a
         // slit) with its tip off the face; a chord from that tip back to
         // the face is not a chord of the face, and splitting along it
