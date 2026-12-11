@@ -26,7 +26,7 @@ import { heFrom, heTo, triCentroid, triNormal, vertexAt, type StlMesh } from './
 import { add, dist, dot, eigenVector3, scale, sub, type V3 } from './stlMath';
 import { fitSurface, maxDeviation, type FitSample } from './stlFit';
 import { sameSurface, signedDistance, surfaceNormal, type FitSurface, type FitSurfaceType } from './stlSurface';
-import { STL_ESTIMATE_REACH, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS } from '../../math/tolerances/io';
+import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS } from '../../math/tolerances/io';
 
 /**
 
@@ -129,7 +129,7 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
     const fits = (surf: FitSurface | null, gs: number[]): surf is FitSurface => {
         if (!surf) return false;
         for (const g of gs) for (const v of groupVertices[g]) if (Math.abs(signedDistance(surf, vertexAt(m, v))) > tol) return false;
-        return facing(surf, gs) !== 0;
+        return facing(surf, gs) !== 0 && !turnsTooFar(surf, gs);
     };
 
     for (let seed = 0; seed < nG; seed++) {
@@ -138,6 +138,11 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
         const free = [...smooth[seed]].filter((g) => claimed[g] < 0);
         if (!free.length) continue;
         for (const kind of CURVED_KINDS) {
+            // The torus, the dearest kind to fit, comes last, and is not tried once another kind reads the seed's
+            // whole neighborhood to the file's rounding: on a torus's tessellation one kind reads one ring at most,
+            // and a neighborhood holds more than one ring.
+            const settled = best;
+            if (kind === 'torus' && settled && settled.rms <= STL_RESIDUAL_FLOOR * tol && free.every((g) => settled.groups.includes(g))) break;
             // Runs through the seed for the kinds a fillet at a miter takes; wider rings for a torus, whose
             // estimate wants more of its turn.
             const seeds = [[seed, ...free], ring(seed, 2), ...(kind === 'torus' ? [ring(seed, 3)] : []), ...(kind === 'cylinder' || kind === 'cone' ? chains(seed, free) : [])];
@@ -146,6 +151,7 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
                 const surf = fitSurface(kind, sample, size, undefined, Math.max(STL_REFIT_REACH * tol, STL_ESTIMATE_REACH * extent(sample.points)));
                 if (!fits(surf, gs)) continue;
                 const grown = grow(gs, surf);
+                if (turnsTooFar(grown.surface, grown.groups)) continue;
                 const tris = grown.groups.reduce((n, g) => n + groups.list[g].length, 0);
                 const sag = sagOf(grown.surface, grown.groups);
                 const rms = Math.max(residual(grown.surface, grown.groups), STL_RESIDUAL_FLOOR * tol);
@@ -243,6 +249,20 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
             for (const q of probes) sag += m.area[t] * Math.abs(signedDistance(surf, q));
         }
         return sag;
+    }
+
+    /**
+     * Whether a side of a triangle would cut across more of the surface than
+     * a tessellation draws in one step: through its two ends a sphere or a
+     * torus lies on many a band of straight quads, bulging far out between
+     * its rims where the quads' own surface does not.
+     */
+    function turnsTooFar(surf: FitSurface, gs: number[]): boolean {
+        for (const g of gs) for (const t of groups.list[g]) for (let k = 0; k < 3; k++) {
+            const a = vertexAt(m, m.tri[3 * t + k]), b = vertexAt(m, m.tri[3 * t + (k + 1) % 3]);
+            if (Math.abs(signedDistance(surf, scale(add(a, b), 0.5))) > STL_CHORD_SAG_MAX * dist(a, b) + tol) return true;
+        }
+        return false;
     }
 
     function nearSurface(surf: FitSurface, g: number): boolean {

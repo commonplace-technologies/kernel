@@ -604,6 +604,12 @@ export const STL_CONIC_SAG = 4;
 export const STL_CONIC_REACH = 100;
 
 /**
+ * The most a triangle's side may stand off a fitted STL surface at its midpoint, as a share of its length (`stlSegment`): a reading that needs more has the side cut across more of the surface than a tessellation draws in one step. Basis: a chord spanning a quarter turn of a circle sags 0.207 of its length (`(1 − cos 45°) / (2 sin 45°)`); exporters' angle limits are well under a quarter turn.
+ * @internal
+ */
+export const STL_CHORD_SAG_MAX = 0.2;
+
+/**
  * How far off a seed's points, as a share of the seed's size, a closed-form estimate of a surface may stand and still be refined (`stlSegment`): the estimate reads the triangles' normals, which lean from the surface by up to half a facet's turn, so the right kind lands within a few percent; the wrong kind stands off by a fair share of the seed. Not a tolerance on geometry: a bound on when refining is worth its cost.
  * @internal
  */

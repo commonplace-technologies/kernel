@@ -1,7 +1,7 @@
 /**
  * The STL package's 0.1 surface: the names the package exports, declared
- * here under the names it gives them. It reads an STL file (binary or
- * ASCII) into kernel bodies whose faces lie on exact planes, cylinders,
+ * here under the names it gives them. It writes kernel bodies as STL, and
+ * reads an STL file (binary or ASCII) into kernel bodies whose faces lie on exact planes, cylinders,
  * cones, spheres and tori fitted to the file's triangles; a part no
  * surface fits comes in as its triangles. The bodies are the kernel
  * package's `HalfEdgeMesh`. The host's own import does not load this file.
@@ -12,6 +12,12 @@ import {
     type StlReadOptions as StlReadOptionsImpl,
     type StlReadResult as StlReadResultImpl,
 } from './io/stl/stlRead';
+import {
+    writeStlBodies,
+    type StlWriteBody as StlWriteBodyImpl,
+    type StlWriteOptions as StlWriteOptionsImpl,
+    type StlWriteResult as StlWriteResultImpl,
+} from './io/stl/stlWrite';
 
 /**
  * How `readStl` reads: the unit the file's numbers are in (STL states
@@ -66,4 +72,50 @@ export type StlReadResult = StlReadResultImpl;
  */
 export function readStl(bytes: Uint8Array, options: StlReadOptions = {}): Promise<StlReadResult> {
     return readStlBodies(bytes, options);
+}
+
+/**
+ * How `writeStl` writes: the unit the file's numbers are in (millimeters
+ * when left out), ASCII in place of binary, how far a triangle may lie
+ * from a curved face (in that unit; by default each face's own size sets
+ * it, as the kernel draws it), and the name in the file's header.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type StlWriteOptions = StlWriteOptionsImpl;
+
+/**
+ * A body to write: its mesh, in meters, and optionally where it stands
+ * (a column-major 4×4 matrix; the origin when left out).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type StlWriteBody = StlWriteBodyImpl;
+
+/**
+ * The file `writeStl` wrote (`bytes`), its triangle count, and how many
+ * faces gave no triangles.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type StlWriteResult = StlWriteResultImpl;
+
+/**
+ * Write kernel bodies as an STL file: every face's triangles, a curved
+ * face's within the chord tolerance of its surface. STL keeps triangles
+ * only, so the exact surfaces, the edges and the faces' names are not in
+ * the file.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function writeStl(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
+    return writeStlBodies(bodies, options);
 }

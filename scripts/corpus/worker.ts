@@ -36,6 +36,7 @@ import { replayDeepcad } from './deepcad';
 import { type IfcRead, compareElements, comparePlacement, ifcElementsOf } from './ifc';
 import { type AttributeReference, attributesStep, documentStep } from './ifc-document';
 import { type FoldCase, foldImportStep, foldStatesSteps, foldWriteStep, readFoldCase } from './fold';
+import { type StlCase, readStlCase, stlFitStep } from './stl';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;
@@ -56,6 +57,8 @@ interface Model {
     ifcRead?: { read: Extract<IfcReadResult, { ok: true }>; bytes: Uint8Array };
     /** A FOLD file's document and its read. */
     fold?: FoldCase;
+    /** An STL file's bytes and its fitted read. */
+    stl?: StlCase;
 }
 
 async function readModel(entry: Entry): Promise<Model | StepOutcome> {
@@ -68,6 +71,13 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         const c = readFoldCase(readFileSync(join(cache, entry.file), 'utf8'));
         if (!('read' in c)) return c;
         return { solids: [], sheets: [c.read.mesh], lost: c.read.ledger.filter((l) => l.effect === 'lost').length, fold: c };
+    }
+    if (entry.kind === 'stl') {
+        const c = await readStlCase(new Uint8Array(readFileSync(join(cache, entry.file))));
+        if (!('read' in c)) return c;
+        const model: Model = { solids: [], sheets: [], lost: 0, stl: c };
+        for (const b of c.read.bodies) (b.open ? model.sheets : model.solids).push(b.mesh);
+        return model;
     }
     if (entry.kind === 'ifc') {
         // Bodies stay in their element's frame: the steps measure volumes and cut boxes, which a placement does not change.
@@ -298,6 +308,7 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
             else if (step.op === 'reference' || step.op === 'quantities' || step.op === 'placement') steps[step.op] = ifcVolumeStep(entry, model, step.op);
             else if (step.op === 'document' || step.op === 'attributes') steps[step.op] = ifcDocumentStep(entry, model, step.op);
             else if (step.op === 'fold-states') Object.assign(steps, model.fold ? await foldStatesSteps(model.fold) : {});
+            else if (step.op === 'stl-fit') steps['stl-fit'] = model.stl ? await stlFitStep(model.stl) : { status: 'unchecked', detail: 'not an STL file' };
             else if (step.op === 'write') steps.write = model.fold ? foldWriteStep(model.fold) : { status: 'unchecked', detail: 'not a FOLD file' };
             else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));
             else if (step.op === 'push-faces') Object.assign(steps, await pushFacesStep(model, step.faces ?? 2, step.distance ?? 0.05));
