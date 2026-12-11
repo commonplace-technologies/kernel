@@ -12,7 +12,9 @@ import {
     type StepBodiesResult as StepBodiesResultImpl,
     type StepBody as StepBodyImpl,
     type StepBodyPlacement as StepBodyPlacementImpl,
+    type StepReadControl,
 } from './io/generated-import/stepBodies';
+import type { ReadProgress as ReadProgressImpl } from './io/generated-import/readControl';
 import { exportPlacements, type StepExportSummary, type StepSchema, type StepUnits } from './io/step/StepExporter';
 
 /**
@@ -55,9 +57,34 @@ export type StepReadResult = StepBodiesResultImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readStep(bytes: Uint8Array): Promise<StepReadResult> {
-    return readStepBodies(bytes);
+export function readStep(bytes: Uint8Array, options?: StepReadOptions): Promise<StepReadResult> {
+    return readStepBodies(bytes, options);
 }
+
+/**
+ * Where a read stands: `stage` is `'parse'`, `'build'` or `'check'`, and
+ * `done` of `total` counts its steps (definitions, for `'build'`).
+ * `done === total` closes a stage.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadProgress = ReadProgressImpl;
+
+/**
+ * How `readStep` reads a long file: `signal` stops it between steps (the
+ * promise rejects with the signal's reason); `onProgress` hears where it
+ * stands, at most about every 100 ms and whenever a stage ends; `onBody`
+ * gets each body, with where it stands, as soon as it is final, before
+ * the read ends. Given any of them, the read gives the event loop a turn
+ * about every 16 ms. The result is the same with or without them.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type StepReadOptions = StepReadControl;
 
 /**
  * How `writeStep` writes: the product's name, the schema (AP242 by

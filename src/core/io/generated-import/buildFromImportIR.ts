@@ -42,8 +42,8 @@ import type { NurbsSurface, NurbsSurfaceBicubic } from '../../math/NurbsSurfaceM
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellTrim, type ImportSurfaceFace, type Vec3 } from './ImportIR';
 import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
 import { newellNormal, projectionAxes } from './oracle';
-import { IMPORT_THIN_REL, IMPORT_WELD_REL, IO_LENGTH_FLOOR, RAIL_EDGE_ON_SURFACE } from '../../math/tolerances/io';
-import { importShellMeasure, validateImportShells } from './importShellMeasure';
+import { IMPORT_WELD_REL, IO_LENGTH_FLOOR, RAIL_EDGE_ON_SURFACE } from '../../math/tolerances/io';
+import { importShellMeasure, validateImportShells, withoutHollow } from './importShellMeasure';
 import { TOLERANCES } from '../../math/KernelTolerances';
 import { railPairScale } from '../../math/RailPairScale';
 import { projectToRailPair } from '../../math/RailPairEval';
@@ -521,12 +521,22 @@ export interface RefusedPiece {
  * definition's diagonal where that is larger (`weldBand`).
  * @internal
  */
-export function buildDefinitions(
-    ir: ImportIR,
-    opts: { sourceTolerance?: number; allowOpen?: boolean; keepSourceFaces?: boolean; built?: (input: ImportDefinition) => void } = {},
-): BuiltDefinition[] {
-    const scale = METERS_PER_UNIT[ir.units.unit];
-    const built = ir.definitions.map((input): BuiltDefinition => { try { // `built` may let the faces go: a large file's are not all held beside all its meshes
+export function buildDefinitions(ir: ImportIR, opts: BuildDefinitionsOptions = {}): BuiltDefinition[] {
+    return withoutHollow(ir.definitions.map((input) => buildDefinition(input, opts, METERS_PER_UNIT[ir.units.unit])));
+}
+
+/**
+ * How {@link buildDefinitions} builds.
+ * @internal
+ */
+export type BuildDefinitionsOptions = { sourceTolerance?: number; allowOpen?: boolean; keepSourceFaces?: boolean; built?: (input: ImportDefinition) => void };
+
+/**
+ * One definition of {@link buildDefinitions}, before the thin-part check; `scale` takes the IR's units to meters.
+ * @internal
+ */
+export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsOptions, scale: number): BuiltDefinition {
+    const b = ((): BuiltDefinition => { try { // `built` may let the faces go: a large file's are not all held beside all its meshes
         const surfaces = input.surfaces ?? [];
         // Each shell tried on its own first; one that does not build joins the polygons as its fallback.
         const shells: TriedShell[] = [];
@@ -566,36 +576,9 @@ export function buildDefinitions(
             : fallback.length ? (triFace) => Uint32Array.from(triFace, (f) => (f >= from ? f + 1 : 0)) : null;
         if (!opts.allowOpen) return { ...soft(buildClosed(base, soup, weldTol, groups)), ...weld, ...(facetedShells ? { facetedShells } : {}) };
         return { ...finish(soft(buildPieces(base, soup, weldTol, groups))), ...weld };
-    } finally { opts.built?.(input); } }).map((b) => { if (b.mesh) b.mesh.fitSpatialIndex(); return b; }); // built edit by edit, its index has its first cells
-    return withoutHollow(built);
-}
-
-/**
- * Parts built closed whose mean thickness (twice the volume over the area)
- * is under {@link IMPORT_THIN_REL} of the largest part's diagonal enclose
- * nothing at the kernel's linear tolerance: refused, not brought in as a
- * solid of no volume that a Boolean then fails on.
- * @internal
- */
-export function withoutHollow(built: BuiltDefinition[]): BuiltDefinition[] {
-    const size = Math.max(0, ...built.map((b) => (b.mesh && b.mesh.vertices.size ? boxDiagonal(b.mesh) : 0)));
-    return built.map((b) => {
-        if (b.status !== 'built' || !b.mesh || b.open || b.mesh.faces.size === 0) return b;
-        const { volume, area } = importShellMeasure(b.mesh, 2 * IMPORT_THIN_REL * size);
-        const thick = area > 0 ? (2 * Math.abs(volume)) / area : 0;
-        if (thick > IMPORT_THIN_REL * size) return b;
-        const { mesh: _, ...rest } = b;
-        return { ...rest, status: 'refused', reason: 'validator', detail: `its faces enclose no volume: ${thick.toExponential(2)} m thick on average, under the linear tolerance of a ${size.toExponential(2)} m model` };
-    });
-}
-
-function boxDiagonal(mesh: HalfEdgeMesh): number {
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const v of mesh.vertices.values()) {
-        const p = [v.position.x, v.position.y, v.position.z];
-        for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
-    }
-    return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    } finally { opts.built?.(input); } })();
+    if (b.mesh) b.mesh.fitSpatialIndex(); // built edit by edit, its index has its first cells
+    return b;
 }
 
 /**
