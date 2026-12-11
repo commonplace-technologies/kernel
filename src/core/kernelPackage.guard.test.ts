@@ -109,7 +109,7 @@ describe('kernel package', () => {
         const own = memberFiles(repoRoot, ifc);
         expect(own.filter((f) => memberFiles(repoRoot).includes(f) || memberFiles(repoRoot, config.stepPackage).includes(f))).toEqual([]);
         // It takes nothing from three but the math value types.
-        const allowed = new Set(kernelBoundary.threeValueTypes);
+        const allowed = new Set(kernelBoundary.valueTypes);
         const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
         expect(ifc.packages).not.toContain('manifold-3d');

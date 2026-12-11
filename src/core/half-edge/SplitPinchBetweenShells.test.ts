@@ -29,7 +29,7 @@ beforeAll(async () => {
 
 async function cube(mesh: HalfEdgeMesh, x: number, y: number, z: number): Promise<void> {
     const r = await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners: [[x, y, z], [x + 1, y, z], [x + 1, y + 1, z], [x, y + 1, z]] }, height: 1 });
-    if (!r.ok) throw new Error(r.error.message);
+    if (!r.ok) throw new Error(r.error?.message);
 }
 
 const at = (mesh: HalfEdgeMesh, p: Vector3) => [...mesh.vertices.values()].filter((v) => v.position.distanceTo(p) < 1e-6);
@@ -80,7 +80,7 @@ describe('splitPinchBetweenShells', () => {
     it('the Subtract verb: rod less post comes back as two solids touching at the point', async () => {
         const a = rod();
         const r = await subtract(meshVerbContext(a), { other: post() });
-        if (!r.ok) throw new Error(r.error.message);
+        if (!r.ok) throw new Error(r.error?.message);
         expect(validateMesh(a, '+1', { expectClosed: true })).toEqual([]);
         expect(pinchedVertices(a)).toEqual([]);
         expect(computeEulerPoincareCounts(a).C).toBe(2);
