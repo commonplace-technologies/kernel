@@ -27,6 +27,8 @@ import { separateGroups } from './BooleanGroups';
 import { withOperandWeld } from './BooleanScale';
 import { loadExactBooleanEngine, meshUnion } from './MeshBoolean';
 import type { BooleanOp } from './Recombine';
+import { pinchedVertices } from '../half-edge/PinchedVertices';
+import { meshStoresRadialRing } from '../half-edge/RadialRingCore';
 
 beforeAll(async () => {
     await Promise.all([
@@ -116,5 +118,23 @@ describe('Boolean clusters: a shell turned inside out on its own', () => {
         const a = meshUnionOfParts(box([0, 0, 0], [30, 30, 30]), [hollow]);
         const r = meshUnion(a, box([25, 25, 25], [35, 35, 35]), { exactFirst: true });
         expect(r.ok ? 'ok' : r.reason).not.toBe('inverted-operand');
+    }, 120_000);
+});
+
+describe('Boolean clusters: solids that touch along an edge', () => {
+    // Fuzz hunt bucket 8365c9b4ee: two boxes of one operand touching along
+    // an edge, united with a box far off. The uncut cluster came back with
+    // the edge as two twin pairs and no ring, the two solids pinched at its
+    // ends: a push of one then dragged the other's corner.
+    it('a cluster kept uncut keeps the edge as two uses of one edge', () => {
+        const touching = meshUnion(box([1, 0.5, 0], [1.5, 1, 0.5]), box([1, -0.5, 0.5], [1.5, 0.5, 1]), { exactFirst: true });
+        if (!touching.ok) throw new Error(touching.reason);
+        expect(meshStoresRadialRing(touching.mesh)).toBe(true);
+        const r = meshUnion(touching.mesh, box([-20, 0, 0], [-19.5, 0.5, 0.5]), { exactFirst: true });
+        if (!r.ok) throw new Error(r.reason);
+        expect(r.engine?.used).toBe('exact');
+        expect(pinchedVertices(r.mesh)).toEqual([]);
+        expect(meshStoresRadialRing(r.mesh)).toBe(true);
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
     }, 120_000);
 });
