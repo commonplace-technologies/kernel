@@ -104,6 +104,10 @@ Each package's own license file is in `node_modules/<package>/` after
   [Open CASCADE Technology](https://dev.opencascade.org/)
   (LGPL-2.1 with an exception). They are output files and contain no Open
   CASCADE code.
+- `test-models/import/fold/`: the five example files of the FOLD
+  specification ([edemaine/fold](https://github.com/edemaine/fold),
+  `examples/`, commit 824f9fa), Erik Demaine, Jason Ku and Robert Lang,
+  under the MIT License (its text beside them, in `LICENSE`).
 - `test-models/cases/` and
   `test-models/kernel/`: made by the kernel's authors.
 - `src/core/math/oracle/*.wolfram.json`: reference numbers (values and
@@ -115,6 +119,7 @@ Each package's own license file is in `node_modules/<package>/` after
   repository and are fetched separately): DeepCAD (Rundi Wu, Chang Xiao and
   Changxi Zheng, ICCV 2021), ABC (Sebastian Koch et al., CVPR 2019),
   Thingi10K (Qingnan Zhou and Alec Jacobson, 2016), MFCAD, the NIST MBE PMI
-  test models (U.S. Government work), the CAx-IF test models and Open
-  CASCADE's test data. Each is used under its own terms; none is
-  redistributed here.
+  test models (U.S. Government work), the CAx-IF test models, Open
+  CASCADE's test data, and the FOLD files of Origami Simulator (Amanda
+  Ghassaei, MIT) and Rabbit Ear (Amber Kraft, GPL-3.0). Each is used under
+  its own terms; none is redistributed here.

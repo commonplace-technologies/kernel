@@ -15,6 +15,7 @@
 import type { HalfEdge, HalfEdgeMesh, Face, Vertex } from '../half-edge/HalfEdgeMesh';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
+import type { SweepPlacement } from '../half-edge/SweepExact';
 import { kernelPart } from '../kernelPart';
 import { edgeOf } from '../half-edge/RadialRingCore';
 import { loadCommitImprint } from '../half-edge/CommitImprintCore';
@@ -335,7 +336,7 @@ export function sweepPathStep(
     mesh: HalfEdgeMesh,
     operands: PathSweepOperands,
     commandManager: CommandExecutor,
-    options?: { frameMode?: 'translation' },
+    options?: { frameMode?: 'translation'; placed?: SweepPlacement },
 ): PathSweepStepResult {
     const { profileFace, pathHalfEdges, pathEdgeIds, pathVertexIds } = operands;
     const kernel = sweepKernel;
@@ -354,7 +355,7 @@ export function sweepPathStep(
                 // refused: the result is checked exactly for crossing itself
                 // after the commit, and the footer says where it does.
                 const before = new Set(mesh.faces.keys());
-                kernel.sweepProfileAlongPath(mesh, profileFace, pathHalfEdges, { tightPath: 'keep', frameMode: options?.frameMode });
+                kernel.sweepProfileAlongPath(mesh, profileFace, pathHalfEdges, { tightPath: 'keep', frameMode: options?.frameMode, placed: options?.placed });
                 // A path exactly as tight as the profile folds a wall flat:
                 // refused here, typed, rather than by the commit's check.
                 kernel.assertSweptWallsDoNotFoldFlat(mesh, [...mesh.faces.values()].filter((f) => !before.has(f.id)));

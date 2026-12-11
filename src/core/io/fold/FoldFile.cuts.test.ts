@@ -12,7 +12,8 @@ import { describe, expect, it } from 'vitest';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { cutApart, stripSpikes, type FoldDocument } from './FoldFile';
-import { buildFold } from './foldIO';
+import { buildFold, foldTextFor } from './foldIO';
+import { readFold } from '../../foldApi';
 
 const built = (doc: FoldDocument) => {
     const r = buildFold(JSON.stringify(doc), 'sheet');
@@ -65,6 +66,15 @@ describe('FOLD cuts', () => {
         expect(mesh.vertices.size).toBe(10);
         // The cut's two lips: each an edge with one face, from the center to the bottom's middle.
         expect(borderEdgesAlong(mesh, [0.1, 0.1], [0.1, 0])).toBe(2);
+    });
+
+    it('names a different mesh vertex for each of the cut\'s two vertices at one point', () => {
+        const r = readFold(JSON.stringify(slitSquare(true)));
+        if (!r.ok) throw new Error(r.message);
+        expect(r.vertexIds[5]).not.toBeNull();
+        expect(r.vertexIds[9]).not.toBeNull();
+        expect(r.vertexIds[5]).not.toBe(r.vertexIds[9]);
+        expect(new Set(r.vertexIds).size).toBe(10);
     });
 
     it('cuts the sheet along an edge the file marks cut (C), and leaves the cut\'s inner end one vertex', () => {
@@ -148,5 +158,25 @@ describe('FOLD faces with corners in line', () => {
                 expect(mesh.faces.size, `${deg}° × ${scale}`).toBe(2);
             }
         }
+    });
+});
+
+describe('FOLD sheets that close on themselves', () => {
+    it('reads a square tube as one band and does not write it as a crease pattern', () => {
+        // Four faces round a square tube, 100 mm on a side and 100 mm long.
+        const ring = [[0, 0], [100, 0], [100, 100], [0, 100]];
+        const doc: FoldDocument = {
+            file_spec: 1.1, frame_classes: ['foldedForm'], frame_unit: 'mm',
+            vertices_coords: [...ring.map(([x, y]) => [x, y, 0]), ...ring.map(([x, y]) => [x, y, 100])],
+            faces_vertices: [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]],
+        };
+        const r = buildFold(JSON.stringify(doc), 'tube');
+        if (!r.ok) throw new Error(r.why);
+        const mesh = r.built[0].mesh as HalfEdgeMesh;
+        expect(mesh.faces.size).toBe(4);
+        expect(mesh.vertices.size).toBe(8);
+        const written = foldTextFor(mesh, new Set(), {});
+        expect(written.ok).toBe(false);
+        if (!written.ok) expect(written.message).toMatch(/closes on itself/);
     });
 });

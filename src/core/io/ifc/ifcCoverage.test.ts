@@ -14,7 +14,7 @@ const LIST = JSON.parse(readFileSync(join(ROOT, 'test-models/corpus/ifc/standard
     referenceView43OutOfScope: string[];
     corpus: { files: number };
 };
-const SOURCES = ['ifcReader.ts', 'ifcProfile.ts', 'ifcSolids.ts', 'ifcModel.ts', 'ifcCsg.ts', 'ifcAdvancedBrep.ts'].map((f) => readFileSync(join(__dirname, f), 'utf8')).join('\n');
+const SOURCES = ['ifcReader.ts', 'ifcProfile.ts', 'ifcSolids.ts', 'ifcModel.ts', 'ifcCsg.ts', 'ifcAdvancedBrep.ts', 'ifcLinearPlacement.ts'].map((f) => readFileSync(join(__dirname, f), 'utf8')).join('\n');
 const DOC = join(ROOT, 'src/kernel-ifc/COVERAGE.md');
 
 /** Whether the reader's code names the entity in a `case`. */
@@ -69,8 +69,8 @@ describe('IFC coverage table', () => {
     });
 
     it('a body item read is named in the reader\'s code, and an item refused is no case of it', () => {
-        // A case that refuses with its own reason: a B-rep's voids (a set of one or more) are not carried yet.
-        const refusedInCase = new Set(['IfcFacetedBrepWithVoids']);
+        // A case that refuses with its own reason (none now).
+        const refusedInCase = new Set<string>();
         for (const [name, [status]] of Object.entries(IFC_COVERAGE)) {
             if (status === 'exact' || status === 'faces') expect(named(name), name).toBe(true);
             if ((status === 'refused' || status === 'other') && !refusedInCase.has(name)) expect(hasCase(name), name).toBe(false);

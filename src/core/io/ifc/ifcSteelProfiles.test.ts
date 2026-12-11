@@ -34,6 +34,20 @@ DATA;
 #60=IFCCARTESIANPOINT((15.,-7.));
 #61=IFCDIRECTION((0.6,0.8));
 #62=IFCAXIS2PLACEMENT2D(#60,#61);
+#63=IFCPOLYLINE((#64,#65,#72));
+#64=IFCCARTESIANPOINT((0.,0.));
+#65=IFCCARTESIANPOINT((1000.,0.));
+#72=IFCCARTESIANPOINT((1000.,1000.));
+#66=IFCCOMPOSITECURVE((#67,#68),.F.);
+#67=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#73);
+#68=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#74);
+#73=IFCPOLYLINE((#64,#65));
+#74=IFCTRIMMEDCURVE(#75,(IFCPARAMETERVALUE(${(1.5 * Math.PI).toPrecision(17)})),(IFCPARAMETERVALUE(${(2 * Math.PI).toPrecision(17)})),.T.,.PARAMETER.);
+#75=IFCCIRCLE(#76,500.);
+#76=IFCAXIS2PLACEMENT2D(#77,$);
+#77=IFCCARTESIANPOINT((1000.,500.));
+#78=IFCPOLYLINE((#64,#65,#72,#79,#64));
+#79=IFCCARTESIANPOINT((0.,1000.));
 #70=${profile};
 #71=IFCEXTRUDEDAREASOLID(#70,$,#40,1000.);
 ENDSEC;
@@ -48,6 +62,14 @@ const cases: [string, string, number][] = [
     ['I, plain', 'IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,16.,$,$,$)', 2 * 200 * 16 + 368 * 10],
     ['I, root fillets', 'IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,16.,21.,$,$)', 2 * 200 * 16 + 368 * 10 + 4 * k(21)],
     ['I, root fillets and flange toes', 'IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,16.,21.,4.,$)', 2 * 200 * 16 + 368 * 10 + 4 * k(21) - 4 * k(4)],
+    ['asymmetric I, plain', 'IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,$,#62,300.,500.,12.,20.,$,200.,15.,$,$,$,$,$)', 300 * 20 + 200 * 15 + 465 * 12],
+    ['asymmetric I, root fillets and toes', 'IFCASYMMETRICISHAPEPROFILEDEF(.AREA.,$,#62,300.,500.,12.,20.,18.,200.,15.,10.,5.,$,3.,$)', 300 * 20 + 200 * 15 + 465 * 12 + 2 * k(18) + 2 * k(10) - 2 * k(5) - 2 * k(3)],
+    // A center line of 2000 mm in two legs at a right angle, 100 thick, its corner mitered: exactly its length times its thickness.
+    ['center line, two legs mitered', 'IFCCENTERLINEPROFILEDEF(.AREA.,$,#63,100.)', 2000 * 100],
+    // A straight leg and a quarter arc of radius 500 tangent to it: (1000 + 250π) mm of center line, 100 thick.
+    ['center line, a leg and an arc', 'IFCCENTERLINEPROFILEDEF(.AREA.,$,#66,100.)', (1000 + 250 * Math.PI) * 100],
+    // A closed square center line of side 1000, 100 thick: a ring, 1100² less 900² (its length times its thickness).
+    ['center line, closed: a ring', 'IFCCENTERLINEPROFILEDEF(.AREA.,$,#78,100.)', 1100 * 1100 - 900 * 900],
     ['L, unequal legs', 'IFCLSHAPEPROFILEDEF(.AREA.,$,#62,150.,100.,12.,13.,6.5,$)', 150 * 12 + 88 * 12 + k(13) - 2 * k(6.5)],
     ['L, equal legs (width not given)', 'IFCLSHAPEPROFILEDEF(.AREA.,$,#62,100.,$,10.,12.,$,$)', 100 * 10 + 90 * 10 + k(12)],
     ['T', 'IFCTSHAPEPROFILEDEF(.AREA.,$,#62,120.,120.,13.,13.,10.,5.,5.,$,$)', 120 * 13 + 107 * 13 + 2 * k(10) - 2 * k(5) - 2 * k(5)],

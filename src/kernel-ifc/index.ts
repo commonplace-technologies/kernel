@@ -5,6 +5,7 @@
 // host code, which `npm run check:api` keeps equal to the tags.
 export { readIfc, readIfcDocument } from '../core/ifcApi';
 export type {
-    IfcBody, IfcClassificationInfo, IfcCutStats, IfcDocument, IfcDocumentResult, IfcElement, IfcEntity, IfcHeader, IfcMaterialInfo, IfcMaterialItem,
-    IfcPlace, IfcPlainValue, IfcProperty, IfcPropertySetInfo, IfcQuantity, IfcQuantitySetInfo, IfcReadResult, IfcRootInfo, IfcStats, IfcValue,
+    IfcBody, IfcClassificationInfo, IfcCrsInfo, IfcCutStats, IfcDocument, IfcDocumentResult, IfcElement, IfcEntity, IfcGeoreference, IfcHeader, IfcMapConversionInfo, IfcMaterialInfo, IfcMaterialItem,
+    IfcPlace, IfcPlainValue, IfcProperty, IfcPropertySetInfo, IfcQuantity, IfcQuantitySetInfo, IfcReadResult, IfcRootInfo, IfcSelect, IfcSelectCandidate, IfcSelectPlace, IfcStats,
+    IfcValue,
 } from '../core/ifcApi';

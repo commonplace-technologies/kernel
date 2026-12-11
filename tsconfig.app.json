@@ -30,6 +30,9 @@
       ],
       "@commonplace-technologies/kernel-ifc": [
         "./src/kernel-ifc/index.ts"
+      ],
+      "@commonplace-technologies/kernel-fold": [
+        "./src/kernel-fold/index.ts"
       ]
     },
     "moduleResolution": "bundler",
