@@ -29,6 +29,7 @@ import { facePlanarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { Vector3 } from '../math/linear';
+import { APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
 
 /**
  * A face that is paper: how it is known, and whether it is flat.
@@ -92,8 +93,9 @@ export function paperReading(mesh: HalfEdgeMesh, face: Face): PaperReading | nul
     // one apex (an oblique cone): a general cylinder or cone.
     if (pair && (railPairIsCylinder(pair.rails) || railPairIsCone(pair.rails))) return { certificate: 'recognized', flat: false };
     // Two rows of one general cylinder, each lifted along its normal (a
-    // turning-frame sweep's wall along a flat curve, `SweepPlanarCurve.ts`).
-    if (s.kind === 'trimmed-rail' && offsetRowsOfOneCylinder(s.rails)) return { certificate: 'recognized', flat: false };
+    // turning-frame sweep's wall along a flat curve, `SweepPlanarCurve.ts`),
+    // or of any developable lifted by one offset (a cone's wall pushed in).
+    if (s.kind === 'trimmed-rail' && offsetRowsOfOneDevelopable(s.rails)) return { certificate: 'recognized', flat: false };
     // Any other developable with no singular point on the face: a band of
     // a tangent developable clear of its edge of regression (Skin between
     // two curves on it), a cylinder or cone over a curve not read above.
@@ -102,14 +104,23 @@ export function paperReading(mesh: HalfEdgeMesh, face: Face): PaperReading | nul
 }
 
 /**
- * Are both rails rows `v = const` of one general cylinder `S` (over the
- * same `u` span), each lifted along `S`'s normal by its own offset? Then
- * the surface ruled between them is developable: `S`'s normal is constant
- * along each of its rulings and turns only with `u`, so the wall's
- * tangent plane along the ruling at `u` is spanned by vectors that depend
- * on `u` alone.
+ * Are both rails rows `v = const` of one developable host `S` (over the
+ * same `u` span), each lifted along `S`'s normal? `S`'s normal is
+ * constant along each of its rulings and turns only with `u`, so:
+ *  - on a general cylinder, each row may take its own offset: the wall's
+ *    tangent plane along the ruling at `u` is spanned by vectors that
+ *    depend on `u` alone;
+ *  - on any other developable (a plane, a cone, a torsal band), both
+ *    rows must take ONE offset: the wall is then the band of `S`'s offset
+ *    surface between them, and the offset of a developable surface is
+ *    developable (its Gauss map is `S`'s). Its rulings are `S`'s, moved
+ *    along the normal, so it is regular where the move stops short of a
+ *    focal point of `S` (a cone's wall pushed past its axis folds over):
+ *    {@link wallTurnsOneWay} reads the wall's normal at both ends of each
+ *    ruling the same way round, as {@link railPairIsTorsal} does.
+ * @internal
  */
-function offsetRowsOfOneCylinder(rails: RailPairValue): boolean {
+export function offsetRowsOfOneDevelopable(rails: RailPairValue): boolean {
     const a = rails.railA, b = rails.railB;
     if (a.type !== 'trim-rim' || b.type !== 'trim-rim') return false;
     if (a.uvCurve.type !== 'uv-line' || b.uvCurve.type !== 'uv-line') return false;
@@ -117,7 +128,52 @@ function offsetRowsOfOneCylinder(rails: RailPairValue): boolean {
     if (ua.start[1] !== ua.end[1] || ub.start[1] !== ub.end[1]) return false;
     if (ua.start[0] !== ub.start[0] || ua.end[0] !== ub.end[0]) return false;
     if (a.host !== b.host && railPairSignature(a.host) !== railPairSignature(b.host)) return false;
-    return railPairIsCylinder(a.host);
+    if (railPairIsCylinder(a.host)) return true;
+    if (a.offset !== b.offset) return false;
+    const host = a.host;
+    const developable = railPairIsPlane(host) || railPairIsCone(host) || coaxialArcsWithinBand(host) || railPairIsTorsal(host);
+    return developable && wallTurnsOneWay(rails);
+}
+
+/** Rail parameters {@link wallTurnsOneWay} reads. */
+const OFFSET_WALL_SAMPLES = 33;
+
+/**
+ * Does the wall ruled between `rails` have a tangent plane at both ends of
+ * each ruling, the same way round (the second half of
+ * {@link railPairIsTorsal}'s test, on rails whose tangent has no closed
+ * form: a rail's tangent by central difference)? A rail that cannot be
+ * evaluated (its lazy chunk not loaded) reads `false`.
+ */
+function wallTurnsOneWay(rails: RailPairValue): boolean {
+    // A step in the rail's parameter (0..1): the tangent's error is O(h²).
+    const h = APPROXIMATION_REL;
+    const tangent = (c: RailPairValue['railA'], t: number): Vector3 => {
+        const lo = Math.max(0, t - h), hi = Math.min(1, t + h);
+        return railPoint(c, hi).sub(railPoint(c, lo)).divideScalar(hi - lo);
+    };
+    try {
+        let size = 0;
+        const a0 = railPoint(rails.railA, 0);
+        for (let i = 0; i < OFFSET_WALL_SAMPLES; i++) {
+            const t = i / (OFFSET_WALL_SAMPLES - 1);
+            size = Math.max(size, railPoint(rails.railA, t).distanceTo(a0), railPoint(rails.railB, t).distanceTo(a0));
+        }
+        if (!(size > 0)) return false;
+        for (let i = 0; i < OFFSET_WALL_SAMPLES; i++) {
+            const t = i / (OFFSET_WALL_SAMPLES - 1);
+            const w = railPoint(rails.railB, t).sub(railPoint(rails.railA, t));
+            const lw = w.length();
+            if (!(lw > RESOLUTION_REL * size)) return false;
+            const a1 = tangent(rails.railA, t), b1 = tangent(rails.railB, t);
+            const n0 = new Vector3().crossVectors(a1, w), n1 = new Vector3().crossVectors(b1, w);
+            if (!(n0.length() > RESOLUTION_REL * a1.length() * lw) || !(n1.length() > RESOLUTION_REL * b1.length() * lw)) return false;
+            if (!(n0.dot(n1) > 0)) return false;
+        }
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /**
