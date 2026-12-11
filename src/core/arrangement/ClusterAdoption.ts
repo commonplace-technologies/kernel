@@ -11,7 +11,7 @@
  * @internal
  */
 import { CHECK_LOCAL_READS, halfEdgesAt, inMeshOrder } from '../half-edge/LocalReach';
-import { isDetachedWire } from '../half-edge/VertexRing';
+import { collectVertexRing, isDetachedWire } from '../half-edge/VertexRing';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -560,6 +560,25 @@ export function adoptFaceCluster(mesh: HalfEdgeMesh, cluster: FaceCluster): Adop
         throw new Error(`adoptFaceCluster: the ring read found ${tangled ? '' : 'no '}entanglement, the whole mesh ${tangled ? 'none' : 'some'}`);
     }
     if (tangled) return refuse('C11');
+    // A wire's corner off the cluster's face loops that a face off the
+    // cluster also passes through (a torus lying tangent on a floor, its
+    // seam under a line drawn across the floor): the sync writes that
+    // corner's ring from the plane's edges alone and would drop the
+    // face's. The draw takes another route.
+    const loopVertices = new Set<Vertex>();
+    const wireVertices = new Set<Vertex>();
+    for (const { he } of ingest) {
+        const into = he.face || he.twin!.face ? loopVertices : wireVertices;
+        into.add(he.vertex);
+        into.add(he.twin!.vertex);
+    }
+    const bound = mesh.loopWalkBound();
+    for (const v of wireVertices) {
+        if (loopVertices.has(v)) continue;
+        for (const h of collectVertexRing(v, bound, 'adoptFaceCluster')) {
+            if (!oursHalfIds.has(h.id) && (h.face || h.twin?.face)) return null;
+        }
+    }
 
     // Cell ↔ face matching. Every cluster face must match exactly one
     // cell; leftover cells go through the void-admission check below.
