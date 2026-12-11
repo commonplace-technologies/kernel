@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Adds the visit counter to every page of the published site: the API
-// reference, the testbed and the corpus results page, but not Kernel chat
-// (/chat/), which holds the visitor's API key. It runs on the
+// reference, the testbed and the corpus results page. It runs on the
 // assembled site in site.yml, so local builds and pull request builds
 // carry no counter.
 //
@@ -58,9 +57,6 @@ function* pages(dir) {
 
 let count = 0;
 for (const file of pages(root)) {
-    // Kernel chat keeps the visitor's own API key in the page's storage and
-    // promises that only api.anthropic.com is reached: no outside script there.
-    if (path.relative(root, file).split(path.sep)[0] === 'chat') continue;
     const html = readFileSync(file, 'utf8');
     if (html.includes(BEACON_SRC) || !html.includes('</head>')) continue;
     writeFileSync(file, allowBeacon(html).replace('</head>', `${tag}\n</head>`));

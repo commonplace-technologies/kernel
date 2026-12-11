@@ -2,7 +2,6 @@
 # reference for both packages (`npm run docs:api:kernel`) at the root,
 # checked for private terms and for links outside this repository before
 # it goes up, the testbed (`npm run build:kernel-testbed`) at /testbed/,
-# Kernel chat (`npm run build:kernel-chat`) at /chat/,
 # and the model corpus's results page at /corpus/, as the last nightly
 # corpus run on main wrote it (corpus.yml). A pull request builds and
 # checks the first two; only main publishes, and a finished nightly corpus
@@ -61,9 +60,6 @@ jobs:
       - run: npm run build:kernel-testbed
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-      - run: npm run build:kernel-chat
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
       - name: Fetch the corpus results page
         if: github.event_name != 'pull_request'
         env:
@@ -79,7 +75,6 @@ jobs:
           mkdir _site
           cp -R docs/api/kernel-reference/. _site/
           cp -R dist-kernel-testbed _site/testbed
-          cp -R dist-kernel-chat _site/chat
           if [ -f corpus-site/index.html ]; then cp -R corpus-site _site/corpus && rm -f _site/corpus/summary.md; fi
       # The visit counter goes only into what main publishes.
       - if: github.event_name != 'pull_request'

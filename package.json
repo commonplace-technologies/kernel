@@ -13,7 +13,7 @@
     "fuzz": "vitest run src/core/tests/fuzz/fuzz.test.ts src/core/tests/fuzz/corpus.test.ts",
     "corpus": "node scripts/corpus/run.mjs",
     "corpus:fetch": "node scripts/corpus/fetch.mjs",
-    "corpus:metamorphic": "TSX_TSCONFIG_PATH=tsconfig.app.json node --import tsx scripts/corpus/metamorphic.ts",
+        "corpus:metamorphic": "TSX_TSCONFIG_PATH=tsconfig.app.json node --import tsx scripts/corpus/metamorphic.ts",
     "fuzz:soak": "FUZZ_NUM_RUNS=2000 FUZZ_PRINT_TELEMETRY=1 vitest run src/core/tests/fuzz/fuzz.test.ts",
     "fuzz:verbs": "FUZZ_VERB_SOAK=${FUZZ_VERB_SOAK:-500} FUZZ_PRINT_TELEMETRY=1 vitest run --silent=false --reporter=verbose src/core/tests/fuzz/verb-soak/verbSoak.test.ts",
     "fuzz:fold": "FUZZ_FOLD_SOAK=${FUZZ_FOLD_SOAK:-500} FUZZ_PRINT_TELEMETRY=1 vitest run --silent=false --reporter=verbose src/core/tests/fuzz/fold-soak/foldSoak.test.ts",
@@ -30,8 +30,6 @@
     "example:kernel:step": "tsx --tsconfig tsconfig.app.json examples/kernel/step-cut-push.ts",
     "testbed:kernel": "vite -c vite.kernel-testbed.config.ts",
     "build:kernel-testbed": "vite build -c vite.kernel-testbed.config.ts",
-    "chat:kernel": "vite -c vite.kernel-chat.config.ts",
-    "build:kernel-chat": "vite build -c vite.kernel-chat.config.ts",
     "docs:api:kernel": "typedoc --options typedoc.kernel.json && node scripts/api-site-assets.mjs docs/api/kernel-reference",
     "limitations": "node scripts/limitations-index.mjs",
     "lint": "eslint .",
@@ -47,7 +45,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
     "@eslint/js": "^9.39.1",
     "@types/earcut": "^3.0.0",
     "@types/node": "^24.10.1",
