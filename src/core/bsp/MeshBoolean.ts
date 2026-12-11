@@ -523,10 +523,15 @@ function assembleBoolean(
             // A third check: the re-fit bounds the soup's volume, less its
             // chords. A valid re-fit with the soup's topology can still put
             // a region on the wrong side of a wall where two walls touch
-            // along a ruling (a cylinder inside another, touching it).
+            // along a ruling (a cylinder inside another, touching it), or a
+            // face on another part of its surface. The chords sag by a
+            // fraction of the RESULT's size, so the bound is a fraction of
+            // the result's volume: of the operands', a re-fit 4% off passed
+            // on a result small beside them (fuzz hunt, a cone frustum less
+            // a box). A result too thin for it keeps its facets.
             if (refit && report.refitted.length > 0 && sameTopology(plainCounts(), refit)
                 && validateMesh(refit, '+1', { expectClosed: true }).length === 0
-                && Math.abs(computeSignedVolume(refit) - volSoup) <= BOOLEAN_VOLUME_BOUND_REL * (Math.abs(volA) + Math.abs(volB))) {
+                && Math.abs(computeSignedVolume(refit) - volSoup) <= BOOLEAN_VOLUME_BOUND_REL * Math.abs(volSoup)) {
                 if (options.refitReport) Object.assign(options.refitReport, report);
                 return refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit))
                     ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) }
