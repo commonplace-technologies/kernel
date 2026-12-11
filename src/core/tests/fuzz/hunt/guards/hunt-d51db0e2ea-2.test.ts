@@ -1,4 +1,4 @@
-// Guard for fuzz hunt bucket d51db0e2ea, second cause (issue 125, run of 2026-12-09).
+// Guard for fuzz hunt bucket d51db0e2ea, second cause (the run of 2026-12-09).
 // A box's top lies in the plane of a cylinder's flat side, and the cylinder's
 // wall touches the box's side along the top edge. The exact engine laid two
 // overlapping straight cuts along one stretch of the top and refused

@@ -6,7 +6,7 @@
  * edges lying along each other to the degenerate-face rules, and rule 34
  * reads only faces of no area), but which is not a face: a triangulation
  * of its loop fills the bridge's whole length (fuzz hunt bucket
- * d51db0e2ea, issue 125).
+ * d51db0e2ea).
  *
  * The BSP engine's curved re-fit makes one where a facet of a curved
  * operand cut a strip of a flat face a chord's sag wide (a box top under a

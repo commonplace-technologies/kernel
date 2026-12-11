@@ -1,7 +1,7 @@
 /**
  * The BSP engine's curved re-fit is not accepted where it closes a strip
  * of a flat face a chord's sag wide to no width (`FoldedBackLoop.ts`;
- * fuzz hunt bucket d51db0e2ea, issue 125): the faceted assembly, valid,
+ * fuzz hunt bucket d51db0e2ea): the faceted assembly, valid,
  * is returned instead.
  */
 import { describe, expect, it } from 'vitest';

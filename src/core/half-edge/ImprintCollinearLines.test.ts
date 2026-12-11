@@ -1,7 +1,7 @@
 /**
  * `joinCollinearLines`: straight pieces on one face lying along one line
  * and overlapping become one piece from the first end to the last
- * (fuzz hunt bucket d51db0e2ea, issue 125: a cylinder's flat side lying in
+ * (fuzz hunt bucket d51db0e2ea: a cylinder's flat side lying in
  * a box's top laid one cut there, its cap crossing the top laid another
  * along part of it, and the imprint refused `imprint:unpartnered`).
  */

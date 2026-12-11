@@ -1,7 +1,7 @@
 /**
  * `foldedBackLoop`: a flat face whose loop runs back along itself (two
  * pieces joined by a bridge of no width) is found; a face with a narrow
- * neck, and a plain box, are not. Fuzz hunt bucket d51db0e2ea (issue 125):
+ * neck, and a plain box, are not. Fuzz hunt bucket d51db0e2ea:
  * the BSP re-fit closed a strip of a box top a chord's sag wide to that.
  */
 import { describe, expect, it } from 'vitest';

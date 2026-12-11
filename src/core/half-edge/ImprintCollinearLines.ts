@@ -12,7 +12,7 @@
  * face along both: two wires along one stretch, ending on two vertices at
  * one point, so the other solid's one edge there had two seams to pair
  * with and the cut refused (`imprint:unpartnered`, fuzz hunt bucket
- * d51db0e2ea, issue 125). The two lines are one cut, from the first end to
+ * d51db0e2ea). The two lines are one cut, from the first end to
  * the last.
  * @internal
  */
