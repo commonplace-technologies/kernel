@@ -70,6 +70,7 @@
       <div class="welcome">
         <p class="welcome-title">Build a model by asking for it.</p>
         <p>Claude works with the Commonplace kernel's tools: it makes and pushes faces, bends sheets, cuts openings, and looks at what it built. The model appears on the left as it goes.</p>
+        <p>You can also attach a hand sketch, a photo or rendering, or a set of drawings (images or a PDF), and ask Claude to model it.</p>
         <ul class="suggestions" aria-label="Try one">
           <li><button type="button" class="suggestion">A 6 by 4 meter pavilion with a curved roof that bends from flat sheet</button></li>
           <li><button type="button" class="suggestion">A 3 by 2 by 2.5 meter room with a door and two windows cut in its walls</button></li>
@@ -78,9 +79,12 @@
       </div>
     </div>
     <form id="composer" class="composer">
-      <textarea id="prompt" rows="3" placeholder="Describe what to build or change…" aria-label="Message"></textarea>
+      <ul id="tray" class="tray" aria-label="Attached" hidden></ul>
+      <textarea id="prompt" rows="3" placeholder="Describe what to build or change, or attach a sketch, photo, rendering or drawings…" aria-label="Message"></textarea>
       <div class="composer-actions">
-        <span class="house-field-hint">Enter sends, Shift+Enter a new line.</span>
+        <button type="button" id="attach" class="house-button house-button--compact" title="Attach images or a PDF drawing set (or paste or drop them here)">Attach</button>
+        <input id="attach-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" multiple hidden>
+        <span class="house-field-hint">Enter sends, Shift+Enter a new line. Drop or paste images here.</span>
         <button type="button" id="stop" class="house-button house-button--compact" hidden>Stop</button>
         <button type="submit" id="send" class="house-button house-button--prominent house-button--compact">Send</button>
       </div>

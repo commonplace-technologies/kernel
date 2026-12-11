@@ -67,7 +67,18 @@ const BROWSER_NOTE = [
     'You are working in a web page. The person sees the model in a 3D view beside this chat; it redraws after every edit,',
     'so you need not describe the shape at length. There is one model; save and the exports offer the file to the person',
     'as a download in the chat. Keep replies short and plain: say what you built, with its main sizes, and what to try next.',
+    'The person may attach a hand sketch, a photo or rendering, or technical drawings (plans, sections, elevations, as images',
+    'or a PDF set). Read the form and the sizes from them: use written dimensions and scale bars first, then known sizes',
+    '(a door about 2.1 m high, a step about 0.18 m); say which sizes you assumed. Read a set of drawings together, matching',
+    'plan to elevation. Build the main masses first, check with view against the drawing, then add openings and detail.',
 ].join(' ');
+
+/** An image or PDF the person attached, as base64. */
+export interface Attachment {
+    name: string;
+    mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | 'application/pdf';
+    data: string;
+}
 
 export class Agent {
     private messages: Anthropic.Beta.BetaMessageParam[] = [];
@@ -93,9 +104,13 @@ export class Agent {
      * the SDK's errors (a refused key, a rate limit); a stop through
      * `signal` drops the reply in progress and keeps the rest.
      */
-    async send(text: string, apiKey: string, choice: ModelChoice, events: AgentEvents, signal: AbortSignal): Promise<string | null> {
+    async send(text: string, attachments: readonly Attachment[], apiKey: string, choice: ModelChoice, events: AgentEvents, signal: AbortSignal): Promise<string | null> {
         const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
-        this.messages.push({ role: 'user', content: text });
+        const content: Anthropic.Beta.BetaContentBlockParam[] = attachments.map((a) => (a.mediaType === 'application/pdf'
+            ? { type: 'document' as const, title: a.name, source: { type: 'base64' as const, media_type: a.mediaType, data: a.data } }
+            : { type: 'image' as const, source: { type: 'base64' as const, media_type: a.mediaType, data: a.data } }));
+        content.push({ type: 'text', text: text || 'Model what this shows.' });
+        this.messages.push({ role: 'user', content });
         const tools: Anthropic.Beta.BetaToolUnion[] = this.tools.map((t) => ({
             name: t.name,
             description: t.description,

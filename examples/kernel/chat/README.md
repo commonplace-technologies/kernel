@@ -6,6 +6,13 @@ chat beside it. Claude works through the kernel's
 pushes and pulls faces, bends sheets, cuts openings, looks at what it built and
 exports it. The view redraws after every edit.
 
+You can also give Claude something to work from: a hand sketch, a photo or
+rendering, or a set of drawings. Attach images (PNG, JPEG, WebP) or a PDF with
+"Attach", or drop or paste them into the chat. Claude reads sizes from written
+dimensions and scale bars first, then from things of known size, and says which
+sizes it assumed. Images are scaled to 1568 pixels on their long side before
+they are sent; send a drawing set with small lettering as a PDF.
+
 Hosted at <https://commonplace-technologies.github.io/kernel/chat/>.
 
 ## Your key stays with you

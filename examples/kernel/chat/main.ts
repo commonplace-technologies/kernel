@@ -9,7 +9,7 @@ import './chat.css';
 import Anthropic from '@anthropic-ai/sdk';
 import type { MeshDrawing } from '../testbed/protocol';
 import { View, type ViewName } from '../testbed/view';
-import { Agent, MODELS, type McpTool, type ToolResult } from './agent';
+import { Agent, MODELS, type Attachment, type McpTool, type ToolResult } from './agent';
 import type { OutputFile, PageMessage, WorkerMessage } from './protocol';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -226,6 +226,103 @@ function brief(input: unknown): string {
     return text.length > 90 ? `${text.slice(0, 87)}…` : text;
 }
 
+// ---- Attachments: sketches, photos, renderings, drawing sets ----------------
+
+/** The long edge an image is sent at: larger ones are scaled down here, as the API would, to save the upload. */
+const IMAGE_EDGE = 1568;
+const MAX_ATTACHMENTS = 20;
+const MAX_PDF_BYTES = 32 * 1024 * 1024;
+
+interface Attached extends Attachment {
+    /** What the tray and the sent turn show: an object URL of the image, or null for a PDF. */
+    preview: string | null;
+}
+
+const tray = $<HTMLUListElement>('tray');
+const attached: Attached[] = [];
+
+function base64(bytes: Uint8Array): string {
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(text);
+}
+
+async function readAttachment(file: File): Promise<Attached> {
+    if (file.type === 'application/pdf') {
+        if (file.size > MAX_PDF_BYTES) throw new Error(`${file.name} is larger than 32 MB.`);
+        return { name: file.name, mediaType: 'application/pdf', data: base64(new Uint8Array(await file.arrayBuffer())), preview: null };
+    }
+    if (!file.type.startsWith('image/')) throw new Error(`${file.name || 'That file'} is not an image or a PDF.`);
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, IMAGE_EDGE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    // Line work stays PNG (sharp lines); photos go as JPEG (smaller).
+    const mediaType = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The image could not be read.'))), mediaType, 0.9));
+    return { name: file.name || 'pasted image', mediaType, data: base64(new Uint8Array(await blob.arrayBuffer())), preview: URL.createObjectURL(blob) };
+}
+
+function thumb(item: Attached): HTMLLIElement {
+    const li = el('li');
+    if (item.preview) {
+        const img = el('img');
+        img.src = item.preview;
+        img.alt = item.name;
+        img.title = item.name;
+        li.append(img);
+    } else li.append(el('span', 'doc', `PDF: ${item.name}`));
+    return li;
+}
+
+function drawTray(): void {
+    tray.replaceChildren(...attached.map((item, i) => {
+        const li = thumb(item);
+        const remove = el('button', undefined, '×');
+        remove.type = 'button';
+        remove.title = `Remove ${item.name}`;
+        remove.setAttribute('aria-label', `Remove ${item.name}`);
+        remove.addEventListener('click', () => { attached.splice(i, 1); drawTray(); });
+        li.append(remove);
+        return li;
+    }));
+    tray.hidden = attached.length === 0;
+}
+
+async function attach(files: Iterable<File>): Promise<void> {
+    for (const file of files) {
+        if (attached.length >= MAX_ATTACHMENTS) { addError(`At most ${MAX_ATTACHMENTS} attachments a message.`); break; }
+        try { attached.push(await readAttachment(file)); } catch (e) { addError(e instanceof Error ? e.message : String(e)); }
+    }
+    drawTray();
+}
+
+const attachInput = $<HTMLInputElement>('attach-file');
+$('attach').addEventListener('click', () => attachInput.click());
+attachInput.addEventListener('change', () => { void attach([...(attachInput.files ?? [])]); attachInput.value = ''; });
+const chatPane = document.querySelector<HTMLElement>('.chat-pane')!;
+chatPane.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    chatPane.classList.add('dropping');
+});
+chatPane.addEventListener('dragleave', (event) => { if (!chatPane.contains(event.relatedTarget as Node)) chatPane.classList.remove('dropping'); });
+chatPane.addEventListener('drop', (event) => {
+    chatPane.classList.remove('dropping');
+    if (!event.dataTransfer?.files.length) return;
+    event.preventDefault();
+    void attach([...event.dataTransfer.files]);
+});
+document.addEventListener('paste', (event) => {
+    const files = [...(event.clipboardData?.files ?? [])];
+    if (files.length === 0) return;
+    event.preventDefault();
+    void attach(files);
+});
+
 // ---- Sending ----------------------------------------------------------------
 
 const form = $<HTMLFormElement>('composer');
@@ -240,8 +337,15 @@ async function submit(text: string): Promise<void> {
     if (!key) { showKeyPanel(true); return; }
     const agent = await agentReady;
     const choice = MODELS.find((m) => m.id === modelSelect.value) ?? MODELS[0];
+    const files = attached.splice(0);
+    drawTray();
     const user = turn('You', 'turn-user');
-    user.append(el('div', 'turn-body', text));
+    if (text) user.append(el('div', 'turn-body', text));
+    if (files.length > 0) {
+        const list = el('ul', 'sent-files');
+        list.append(...files.map(thumb));
+        user.append(list);
+    }
     follow(true);
 
     running = new AbortController();
@@ -271,7 +375,7 @@ async function submit(text: string): Promise<void> {
         follow(stick);
     };
     try {
-        const notice = await agent.send(text, key, choice, {
+        const notice = await agent.send(text, files, key, choice, {
             reply: () => { body = null; reply = ''; note = null; },
             text: (delta) => {
                 const stick = atBottom();
@@ -355,7 +459,7 @@ onFile = onFileOutside;
 form.addEventListener('submit', (event) => {
     event.preventDefault();
     const text = prompt.value.trim();
-    if (text && !running) void submit(text);
+    if ((text || attached.length > 0) && !running) void submit(text);
 });
 prompt.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
