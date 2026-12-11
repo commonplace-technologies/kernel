@@ -165,7 +165,7 @@ export const foldParams = z.object({
     whole: z
         .boolean()
         .optional()
-        .describe('With angles: they are a whole state of the sheet, a step of a fold sequence; every crease listed reaches its angle (default false: the rest move as the mechanism makes them). Marks are not followed.'),
+        .describe('With angles: they are a whole state of the sheet, a step of a fold sequence; every crease listed reaches its angle (default false: the rest move as the mechanism makes them). Marks are not followed. A state Fold finds no way to with stiff panels is refused (no-rigid-path), not left partway.'),
     step: z
         .number()
         .int()

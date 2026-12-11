@@ -29,8 +29,12 @@ import { editLane } from './EditLane';
 export interface SurfaceIntersectionImpl {
     /** The edge from its `t = 0` end to its `t = 1` end, within `maxDeviation` of the true curve. */
     polyline(curve: SurfaceIntersectionCurve, maxDeviation: number): Vector3[];
-    /** Points at curve parameters `ts ∈ [0, 1]` (uniform across the chart's spans). */
-    pointsAt(curve: SurfaceIntersectionCurve, ts: readonly number[]): Vector3[];
+    /**
+     * Points at curve parameters `ts ∈ [0, 1]` (uniform across the chart's
+     * spans). A span that will not solve at a parameter reads as its chord
+     * there, and `onMiss` is called.
+     */
+    pointsAt(curve: SurfaceIntersectionCurve, ts: readonly number[], onMiss?: () => void): Vector3[];
     /** Validator rule 37. */
     validate(mesh: HalfEdgeMesh): string[];
     /**

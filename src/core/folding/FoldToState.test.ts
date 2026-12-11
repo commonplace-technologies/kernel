@@ -2,8 +2,8 @@
  * Fold to a whole state (a step of a fold sequence, as a FOLD file
  * records one): states the one-crease-at-a-time drive stops short of,
  * reached by folding the creases in an order found by search, or by
- * unfolding from the state; and a sheet that cannot be folded flat as
- * asked still refused.
+ * unfolding from the state; and a state neither reaches refused
+ * (`no-rigid-path`), the sheet left as it was.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
@@ -88,12 +88,16 @@ describe('Fold to a whole state', () => {
         expect(miss(mesh, angles, r.value!.angles)).toBeLessThan(0.1);
     });
 
-    it('still stops short of a map fold no layer order allows', async () => {
+    it('refuses a map fold no layer order allows, and leaves the sheet flat', async () => {
         const { ctx, mesh } = gridDoc(3, 3);
         // Every line one side all along: the second way cannot fold through the stack.
         const angles = creaseAngles(mesh, (_x, _y, vertical) => (vertical ? -180 : 180));
         const r = await fold(ctx, { faceIds: kernelQuery(activeMesh(ctx))!.faceIds(), angles, whole: true });
-        expect(!r.ok || r.value!.outcome !== 'reached').toBe(true);
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error?.code).toBe('no-rigid-path');
+        const q = kernelQuery(activeMesh(ctx))!;
+        for (const id of q.vertexIds()) expect(Math.abs(q.position(id)![2])).toBeLessThan(1e-12);
     });
 
     it('rolls a strip into a square tube whose last panel lies on its first: valid paper', async () => {

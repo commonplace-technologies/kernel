@@ -75,7 +75,7 @@ async function read(text: string): Promise<Body[]> {
     return bodiesOf(r);
 }
 
-const write = (bodies: readonly Body[], units: Units = 'm') => writeStep(bodies, { projectName: 'round-trip', units });
+const write = (bodies: readonly Body[], units: Units = 'm') => writeStep(bodies, { name: 'round-trip', units });
 
 /**
  * Read, write, read and write again: what each pass wrote, and the

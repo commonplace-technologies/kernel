@@ -163,13 +163,14 @@ describe('the FOLD specification\'s examples', () => {
         }
     });
 
-    it('folds the square twist to its state with Fold, from flat', async () => {
+    it('refuses to fold the square twist to its state with Fold, from flat', async () => {
         const read = readFold(spec('squaretwist'));
         if (!read.ok) throw new Error(read.message);
         const r = await fold(meshVerbContext(read.mesh), { faceIds: kernelQuery(read.mesh).faceIds(), step: 1 });
-        if (!r.ok) throw new Error(r.error?.message);
-        // A square twist is not rigidly foldable from flat: Fold stops where its creases lock.
-        expect(r.value!.outcome).toBe('locked');
+        // A square twist is not rigidly foldable from flat (its panels bend
+        // on the way): Fold refuses it rather than stop partway.
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.error?.code).toBe('no-rigid-path');
     });
 
     it('writes each back as a file that reads back the same', () => {

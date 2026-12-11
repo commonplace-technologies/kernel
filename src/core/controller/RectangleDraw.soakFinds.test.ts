@@ -46,9 +46,10 @@
  *   plane on the free side of that face's edge, an edge a fin standing on
  *   it also uses. The new face took the free half without joining the
  *   edge's radial ring, so the next side's walk round the edge never
- *   returned to its start. The ring now takes the half; the rectangle
- *   itself is refused, typed (its last side's cell would take a dart of
- *   the fin's), the model untouched.
+ *   returned to its start. The ring now takes the half. The rectangle
+ *   was then refused, typed (its last side's cell would take a dart of
+ *   the fin's, arrangement-E6); since the face-cluster sync declines a
+ *   cluster that edge sits inside (fuzz hunt 457936880c), it is drawn.
  */
 import { beforeAll, describe, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -58,8 +59,8 @@ import { RECTANGLE_SOAK_FINDS } from './RectangleDraw.soakFinds.testutil';
 import { commitAndCheck, loadSoakFindChecks } from './soakFindChecks.testutil';
 
 const CASES = RECTANGLE_SOAK_FINDS;
-/** Cases whose rectangle is refused, typed, rather than drawn. */
-const REFUSED = new Set(['loop-beside-fin-on-shared-edge']);
+/** Cases whose rectangle is refused, typed, rather than drawn (none now). */
+const REFUSED = new Set<string>([]);
 
 beforeAll(loadSoakFindChecks, 60_000);
 

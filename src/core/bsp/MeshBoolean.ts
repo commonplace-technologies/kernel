@@ -91,6 +91,7 @@ import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import { resultThinnerThanWeld } from './WeldThinShells';
+import { foldedBackLoop } from './FoldedBackLoop';
 import {
     tessellateMeshForBsp,
     BooleanTessellationRejection,
@@ -529,14 +530,19 @@ function assembleBoolean(
             // that is more (a result that is all sliver): a fraction of the
             // operands' volume let a re-fit 4% off pass on a result small
             // beside them (fuzz hunt, a cone frustum less a box).
+            // A fourth, on a result with volume: no flat face's loop runs
+            // back along itself, as one does where the re-fit closes a strip
+            // a chord's sag wide (`FoldedBackLoop.ts`). A shell thinner than
+            // the weld is empty whatever its loops.
             const chordLoss = (): number => Math.abs(computeSignedVolume(a) - volA) + Math.abs(computeSignedVolume(b) - volB);
             if (refit && report.refitted.length > 0 && sameTopology(plainCounts(), refit)
                 && validateMesh(refit, '+1', { expectClosed: true }).length === 0
                 && Math.abs(computeSignedVolume(refit) - volSoup) <= Math.max(BOOLEAN_VOLUME_BOUND_REL * Math.abs(volSoup), chordLoss())) {
-                if (options.refitReport) Object.assign(options.refitReport, report);
-                return refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit))
-                    ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) }
-                    : { ok: true, mesh: refit };
+                const empty = refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit));
+                if (empty || foldedBackLoop(refit, weldEpsilon) === null) {
+                    if (options.refitReport) Object.assign(options.refitReport, report);
+                    return empty ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) } : { ok: true, mesh: refit };
+                }
             }
             // Not certified: the merged (faceted) assembly is what goes
             // back, so every facet of a curved source in IT is left

@@ -36,7 +36,7 @@
 // imports another one bare and the manifest does not list it. `npm run
 // test:kernel-package` runs a consumer bundled that way.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isFoldMember, isIfcMember, isMember, isStepMember, isStlMember } from '../eslint-rules/kernel-package.mjs';
@@ -424,6 +424,33 @@ run(bin('esbuild'), [
     `--external:${STEP_PACKAGE_NAME}`,
     '--external:zod',
 ]);
+// The library entry (src/kernel-mcp/index.ts): the same server for a host
+// that carries the messages itself, a browser worker among them. It
+// imports no Node module, so it is built for any platform.
+run(bin('esbuild'), [
+    'src/kernel-mcp/index.ts',
+    '--bundle',
+    '--platform=neutral',
+    '--format=esm',
+    '--target=es2022',
+    `--outfile=${join(MCP_OUT, 'index.js')}`,
+    '--log-level=warning',
+    `--external:${KERNEL_PACKAGE_NAME}`,
+    `--external:${STEP_PACKAGE_NAME}`,
+    '--external:zod',
+]);
+run(bin('tsc'), ['-p', 'tsconfig.kernel-mcp.build.json']);
+{
+    // tsc emits the kernel files the server imports too: those ship in the kernel package, which it imports by name.
+    const types = join(MCP_OUT, 'types');
+    const own = join(types, 'src', 'kernel-mcp');
+    for (const abs of walk(types)) if (!abs.startsWith(own + sep)) rmSync(abs);
+    renameSync(own, join(MCP_OUT, 'types-mcp'));
+    rmSync(types, { recursive: true, force: true });
+    renameSync(join(MCP_OUT, 'types-mcp'), types);
+    const leaked = walk(types).filter((f) => /from ['"]\.\.\//.test(readFileSync(f, 'utf8')));
+    if (leaked.length > 0) throw new Error(`build-kernel-package: kernel-mcp declarations reach outside the package: ${leaked.join(', ')}`);
+}
 const mcpManifest = {
     name: MCP_PACKAGE_NAME,
     version: root.version,
@@ -432,9 +459,12 @@ const mcpManifest = {
     private: true,
     license: KERNEL_LICENSE,
     ...PUBLISHING,
-    files: ['bin.js', 'README.md', ...SHIPPED_NOTICES],
+    files: ['bin.js', 'index.js', 'types', 'README.md', ...SHIPPED_NOTICES],
     type: 'module',
+    sideEffects: false,
     bin: { [MCP_COMMAND]: './bin.js' },
+    exports: { '.': { types: './types/index.d.ts', import: './index.js' } },
+    types: './types/index.d.ts',
     dependencies: {
         [KERNEL_PACKAGE_NAME]: root.version,
         [STEP_PACKAGE_NAME]: root.version,

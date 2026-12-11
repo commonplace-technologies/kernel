@@ -49,7 +49,8 @@
  * nothing changed) when a wire runs inside a face lying in the loop's
  * plane (that face hosts the loop, and the face split is the drawing
  * path's job), when the loop encloses a face lying in its plane next
- * to a shared edge (the loop goes round that face, not beside it), and
+ * to a shared edge or a free side (the loop goes round that face, not
+ * beside it), and
  * when it closes an OPENING of such a face: the loop lies inside the
  * face's outline (in a hole), or is made only of the face's own points
  * (across a notch). ADR-108 K9 row 2 divides an opening with a line and
@@ -345,9 +346,11 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
             if (loop.every((e) => on.has(origin(e)))) return false;
         }
     }
+    // (A free side counts as its face's side: a loop running round a
+    // sheet in its own plane would lay a second face over it.)
     for (const h of loop) {
-        if (!isShared(h)) continue;
-        for (const side of [h, h.twin!]) {
+        if (!isShared(h) && !isFreeSide(h)) continue;
+        for (const side of isShared(h) ? [h, h.twin!] : [h.twin!]) {
             const f = side.face!;
             const n = coplanar(f);
             if (!n) continue;

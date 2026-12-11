@@ -12,7 +12,7 @@ Each entry below is something the kernel is known not to do, or to do only in pa
 - [An imported sheet that cannot be oriented](live/an-imported-surface-that-cannot-be-oriented-is-left-out.md), such as a Möbius band, is left out and listed as not carried over.
 - [The faceted Boolean on curved faces with holes](live/bsp-boolean-inner-loops-on-curved-faces-ruled-strips-trim-h.md), the fallback behind the exact one, refuses a few holed curved walls it cannot trim.
 - [Offsetting a curved wall left by a cut through a rim](live/offset-of-a-trimmed-rail-wall-refuses-what-it-cannot-carry.md) refuses some walls by what they carry, such as a circle drawn on a circle.
-- [Pushing a curved wall far beside another curved face](live/offset-sweep-beside-a-curved-neighbor-refuses-what-it-cannot-close.md) is refused in three narrow cases.
+- [Pushing a curved wall far beside another curved face](live/offset-sweep-beside-a-curved-neighbor-refuses-what-it-cannot-close.md) is refused in two narrow cases.
 - [The exact arithmetic](live/the-exact-predicates-hold-only-within-a-range-of-magnitudes.md) holds for coordinate differences from about 1e-50 to 1e50; nothing checks that range yet.
 - [Two solids touching only at a corner](live/two-solids-touching-only-at-a-vertex-stay-apart.md) stay two solids, by design.
 

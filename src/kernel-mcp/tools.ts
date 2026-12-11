@@ -8,8 +8,6 @@
  * a sentence) and leaves the model as it was. Each edit answers with the
  * ids it made and removed, so the agent can name what it just made.
  */
-import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import {
     computeMassProperties,
@@ -44,17 +42,40 @@ import { bezierThrough, placement, type Mat4 } from './geometry';
 import { bodySummary, boundsOf, facesOf, facesOfRaw, round, roundFace, roundV, type FaceInfo } from './read';
 import { BODY_NAME, UNITS, type Model, type Units } from './model';
 import { defineTool, errorResult, okResult, type ToolDefinition, type ToolResult } from './protocol';
-import { VIEWS, renderPng, type Vec3, type ViewName } from './render';
+import { VIEWS, renderImage, type Raster, type Vec3, type ViewName } from './render';
 
-/** What the tools work on: the open model, where it is saved, and whether it may change. */
+/**
+ * What the tools work on: the open model, where it is saved, and whether it
+ * may change, with the few things that differ by host (a file system under
+ * Node, downloads in a browser), so the tools themselves touch neither.
+ */
 export interface Session {
     model: Model;
-    /** The model file. Exports go beside it unless given a path inside its folder. */
+    /** The model file, as answers name it. Exports go beside it. */
     path: string;
     editable: boolean;
     /** Write the model to `path`. */
     save: () => Promise<void>;
+    /**
+     * Write an export and answer where it went. `asked`: the file name or
+     * path the agent gave, if any; else the host names it from the model's
+     * file and `suffix` ("step", "main.pattern.pdf"). Throws a sentence the
+     * agent can read when the place is not allowed.
+     */
+    writeExport: (asked: string | undefined, suffix: string, data: string | Uint8Array) => Promise<string>;
+    /** A rendered picture as PNG bytes. */
+    encodePng: (raster: Raster) => Promise<Uint8Array>;
 }
+
+/** Bytes as base64, in any host (`btoa` is in browsers and in Node 16 and later). */
+function base64(bytes: Uint8Array): string {
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(text);
+}
+
+/** A string whose characters are bytes (the PDF writer's output) as those bytes. */
+const latin1 = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff);
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 const point = (what: string) => vec3.describe(`${what}, as [x, y, z] in model units (Z is up).`);
@@ -158,30 +179,6 @@ const rotateParam = z.object({
     axis: vec3.refine((a) => Math.hypot(...a) > 0, 'The rotation axis has no length.').describe('The axis direction, [x, y, z]. [0, 0, 1] turns about the vertical.'),
     degrees: z.number().describe('The angle in degrees, right-handed about the axis.'),
 }).describe('A rotation about `about` (default the origin).');
-
-// --- files -------------------------------------------------------------------
-
-/** A path for an export: inside the model's folder, never outside it. */
-function outputPath(session: Session, asked: string | undefined, extension: string): string {
-    const folder = dirname(session.path);
-    const base = session.path.replace(/\.json$/i, '');
-    const path = asked ? resolve(folder, asked) : `${base}.${extension}`;
-    const inside = (root: string, p: string) => {
-        const rel = relative(root, p);
-        return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
-    };
-    if (!inside(folder, path)) throw new Error(`Exports go in the model's folder (${folder}); ${path} is outside it.`);
-    if (path === session.path || path === `${session.path}.saving`) throw new Error('An export cannot replace the model file itself.');
-    // Follow links: the folder an export lands in, once resolved on disk, must still be inside the model's folder.
-    const realFolder = realpathSync(folder);
-    let existing = dirname(path);
-    while (!existsSync(existing)) existing = dirname(existing);
-    const realParent = realpathSync(existing);
-    if (realParent !== realFolder && !inside(realFolder, realParent)) throw new Error(`${path} leads outside the model's folder through a link.`);
-    if (existsSync(path) && lstatSync(path).isSymbolicLink()) throw new Error(`${path} is a link; exports do not write through links.`);
-    mkdirSync(dirname(path), { recursive: true });
-    return path;
-}
 
 // --- the tools ---------------------------------------------------------------
 
@@ -358,13 +355,14 @@ export function buildTools(session: Session): ToolDefinition[] {
             readOnly: true,
             run: async ({ view, direction, bodies, size }) => {
                 const chosen = model.list().filter((b) => !bodies || bodies.includes(b.name));
-                const png = renderPng(chosen, { direction: direction ?? [...VIEWS[view]] as Vec3, size });
-                if (!png) return okResult('There is nothing to draw yet.');
+                const raster = renderImage(chosen, { direction: direction ?? [...VIEWS[view]] as Vec3, size });
+                if (!raster) return okResult('There is nothing to draw yet.');
+                const png = await session.encodePng(raster);
                 const colors = ['tan', 'blue', 'red', 'green', 'violet', 'yellow'];
                 const legend = chosen.map((b, i) => `${b.name}: ${colors[i % colors.length]}`).join(', ');
                 return {
                     content: [
-                        { type: 'image', data: Buffer.from(png).toString('base64'), mimeType: 'image/png' },
+                        { type: 'image', data: base64(png), mimeType: 'image/png' },
                         { type: 'text', text: `View ${direction ? JSON.stringify(direction) : view}. ${legend}.` },
                     ],
                 };
@@ -800,15 +798,13 @@ function buildExportTools(session: Session): ToolDefinition[] {
             run: async ({ format, bodies, path }) => {
                 const chosen = model.list().filter((b) => !bodies || bodies.includes(b.name)).filter((b) => b.mesh.faces.size > 0);
                 if (chosen.length === 0) return errorResult('There are no faces to export.', { code: 'empty' });
-                const file = outputPath(session, path, format === 'step' ? 'step' : format);
                 if (format === 'step') {
                     const name = session.path.replace(/^.*[\\/]/, '').replace(/\.json$/i, '');
                     const out = exportStep(chosen, model.units, name);
-                    writeFileSync(file, out.text, 'utf-8');
+                    const file = await session.writeExport(path, 'step', out.text);
                     return okResult(`Wrote ${file}.`, { file, summary: out.summary as Record<string, unknown> });
                 }
-                if (format === 'stl') writeFileSync(file, exportStl(chosen));
-                else writeFileSync(file, exportObj(chosen), 'utf-8');
+                const file = await session.writeExport(path, format, format === 'stl' ? exportStl(chosen) : exportObj(chosen));
                 return okResult(`Wrote ${file}.`, { file });
             },
         }),
@@ -834,14 +830,12 @@ function buildExportTools(session: Session): ToolDefinition[] {
                 const out = await exportPaper(model.get(body)!, model.units, { faceIds, format, paper, ratio });
                 const files: string[] = [];
                 if (out.pdf !== undefined) {
-                    const file = outputPath(session, path, `${body.replace(/\s+/g, '-')}.pattern.pdf`);
-                    writeFileSync(file, Buffer.from(out.pdf, 'latin1'));
-                    files.push(file);
+                    files.push(await session.writeExport(path, `${body.replace(/\s+/g, '-')}.pattern.pdf`, latin1(out.pdf)));
                 } else {
                     for (const [i, svg] of (out.svgPages ?? []).entries()) {
-                        const file = outputPath(session, path ? path.replace(/(\.svg)?$/i, `-${i + 1}.svg`) : undefined, `${body.replace(/\s+/g, '-')}.pattern-${i + 1}.svg`);
-                        writeFileSync(file, svg, 'utf-8');
-                        files.push(file);
+                        files.push(await session.writeExport(
+                            path ? path.replace(/(\.svg)?$/i, `-${i + 1}.svg`) : undefined, `${body.replace(/\s+/g, '-')}.pattern-${i + 1}.svg`, svg,
+                        ));
                     }
                 }
                 return okResult(`Wrote ${files.length} file(s): ${out.parts} part(s) on ${out.pages} page(s) at 1:${round(1 / out.ratio)}.`, {

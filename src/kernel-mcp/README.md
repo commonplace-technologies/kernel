@@ -77,6 +77,34 @@ npm ci
 claude mcp add kernel -- npm --prefix "$PWD" run -s mcp -- "$HOME/model.json"
 ```
 
+## In your own host
+
+The package also exports the server itself, for a host that carries the
+messages its own way, such as a web page that runs the server in a worker and
+sends the model's replies to an LLM API. The host says where saves and exports
+go and how a picture becomes PNG bytes:
+
+```js
+import { deflateSync } from 'node:zlib';
+import { loadKernel } from '@commonplace-technologies/kernel';
+import { createServer, encodePng, Model } from '@commonplace-technologies/kernel-mcp';
+
+await loadKernel();
+const model = new Model();
+const server = createServer({
+    model,
+    path: 'model.json',
+    editable: true,
+    save: async () => { /* store JSON.stringify(model.toFile()) */ },
+    writeExport: async (asked, suffix, data) => { /* store data */ return asked ?? `model.${suffix}`; },
+    encodePng: async (raster) => encodePng(raster, (raw) => new Uint8Array(deflateSync(raw))),
+});
+const reply = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+```
+
+The entry imports no Node module. In a browser, `encodePng` can draw the
+raster on an `OffscreenCanvas` instead.
+
 ## Notes
 
 - Nothing reaches the model file until the agent calls `save`.

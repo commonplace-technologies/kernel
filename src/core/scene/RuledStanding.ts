@@ -7,6 +7,8 @@ import { developabilityCertificate, isPaperCertificate } from '../analysis/Devel
 import { type Face, type HalfEdge, type HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from '../half-edge/RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { projectToRailPair } from '../math/RailPairEval';
+import { railPairOfFace } from '../half-edge/RailPairOfFace';
 import { toleranceContext } from '../ToleranceContext';
 
 /**
@@ -31,13 +33,21 @@ export function facesAround(vertices: readonly Vertex[]): Set<Face> {
     return faces;
 }
 
+/** The corners of every hole of `f`. */
+function holeCorners(mesh: HalfEdgeMesh, f: Face): Vertex[] {
+    return f.innerLoops.flatMap((_, i) => mesh.getFaceVertices(f, i));
+}
+
 /**
  * What an in-place move of a face's corners must not change in the ruled
  * faces around them, which the validator does not hold to a plane: a
  * paper one (a faceted sweep's strip, a loft's side) is paper only for
  * where its corners stand, so the move may twist it off paper; and a
  * curved one with holes keeps them where they were while its surface
- * moves out from under them. A curved edge at a moved corner must not
+ * moves out from under them, and one whose hole moves must keep the hole
+ * on its own patch: a hole slid along the surface past the face's rail
+ * leaves a loop off the face, which the validator, reading a curved face
+ * against its whole surface, passes. A curved edge at a moved corner must not
  * turn round: a corner slid past the far end of a curved wall's edge
  * folds the faces on that edge over themselves (the validator reads a
  * loop of arcs that crosses itself as one that does not). Taken before
@@ -58,6 +68,12 @@ export function ruledStandingAround(mesh: HalfEdgeMesh, vertices: readonly Verte
         }
     }
     const moved = new Set(vertices.map((v) => v.id));
+    // A curved ruled face whose hole moves: the hole's corners must stay on the face's patch.
+    const slidHoles: string[] = [];
+    for (const f of facesAround(vertices)) {
+        if (f.surface.kind !== 'ruled' || f.innerLoops.length === 0 || mesh.isFaceOuterLoopPlanar(f, TOLERANCES.facePlanarity)) continue;
+        if (holeCorners(mesh, f).some((v) => moved.has(v.id))) slidHoles.push(f.id);
+    }
     const curved = new Map<string, Vector3>();
     for (const f of facesAround(vertices)) {
         for (const h of mesh.getFaceHalfEdges(f)) {
@@ -69,7 +85,13 @@ export function ruledStandingAround(mesh: HalfEdgeMesh, vertices: readonly Verte
             if (chord.length() > toleranceContext.linear) curved.set(h.id, chord);
         }
     }
-    if (paper.length === 0 && holed.length === 0 && curved.size === 0) return null;
+    if (paper.length === 0 && holed.length === 0 && curved.size === 0 && slidHoles.length === 0) return null;
+    const holeOffPatch = (id: string): boolean => {
+        const f = mesh.faces.get(id);
+        const pair = f && railPairOfFace(f);
+        if (!f || !pair) return false;
+        return holeCorners(mesh, f).some((v) => projectToRailPair(pair.rails, v.position).dist > toleranceContext.linear);
+    };
     const offPaper = (): boolean => paper.some((id) => {
         const f = mesh.faces.get(id);
         return !!f && !isPaperCertificate(developabilityCertificate(mesh, f));
@@ -80,7 +102,7 @@ export function ruledStandingAround(mesh: HalfEdgeMesh, vertices: readonly Verte
             const h = mesh.halfEdges.get(id);
             const start = h?.twin?.vertex;
             return !!h && !!start && h.vertex.position.clone().sub(start.position).dot(chord) <= 0;
-        }) || offPaper() || holed.some(({ id, corners }) => {
+        }) || offPaper() || slidHoles.some(holeOffPatch) || holed.some(({ id, corners }) => {
             const f = mesh.faces.get(id);
             if (!f) return false;
             const now = mesh.getFaceVertices(f, 'outer');

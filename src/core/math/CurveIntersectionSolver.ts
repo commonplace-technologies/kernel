@@ -608,6 +608,14 @@ const MAX_LEVELS = 6;
 const MAX_PAIRS = 200_000;
 /** A piece narrower than this in parameter is not split further. */
 const MIN_PIECE_DT = UNIT_ZERO;
+/**
+ * Points a curve may read off a chord (`Evaluable.misses`) before the pair
+ * is `unresolved-topology`. Where a span solves at some parameters and not
+ * at others, the curve jumps between the true curve and the chord, and the
+ * subdivision would split across each jump down to `MIN_PIECE_DT`, every
+ * point a failed solve.
+ */
+const MAX_MISSES = 256;
 
 
 /** Finite-difference step for the Newton Jacobian, in parameter. */
@@ -641,6 +649,8 @@ interface Evaluable {
      * host surface), to reject a far-away pair before sampling anything.
      */
     coarse?: () => Box | null;
+    /** How many points so far the evaluator could not solve and read off a chord instead. */
+    misses?: () => number;
 }
 
 interface Ctx {
@@ -951,8 +961,14 @@ function surfaceIntersectionEvaluable(curve: SurfaceIntersectionCurve): Evaluabl
     // evaluator puts every point on both surfaces.
     const impl = surfaceIntersectionImplOrNull();
     if (!impl) return 'evaluator-not-loaded';
-    return sampledEvaluable((t) => impl.pointsAt(curve, [t])[0], curve);
+    // Counted per curve: the pieces a curve starts from are shared between solves (`curvePieces`), and split through the first evaluator.
+    const miss = () => { missesOf.set(curve, (missesOf.get(curve) ?? 0) + 1); };
+    const before = missesOf.get(curve) ?? 0;
+    return { ...sampledEvaluable((t) => impl.pointsAt(curve, [t], miss)[0], curve), misses: () => (missesOf.get(curve) ?? 0) - before };
 }
+
+/** Points of each surface-intersection curve read off a chord so far ({@link Evaluable.misses}). */
+const missesOf = new WeakMap<SurfaceIntersectionCurve, number>();
 
 /** ADR-108 K4 — the curve a grid surface shares with another, through its lazy evaluator. */
 function patchIntersectionEvaluable(curve: PatchIntersectionCurve): EvaluableOrRefusal {
@@ -1281,7 +1297,7 @@ function solveAtResolution(
     overlaps: readonly CurveOverlap[],
     extraSeeds: ReadonlyArray<{ s: number; t: number }>,
     maxPairs = MAX_PAIRS,
-): CurveCrossing[] | null {
+): CurveCrossing[] | null | 'misses' {
     const stack: Array<[Piece, Piece]> = [];
     for (const p of A.pieces()) for (const q of B.pieces()) stack.push([p, q]);
     const seeds: Array<[number, number]> = extraSeeds.map((c) => [c.s, c.t]);
@@ -1294,6 +1310,7 @@ function solveAtResolution(
     let examined = 0;
     while (stack.length > 0) {
         if (++examined > maxPairs) return null;
+        if ((A.misses?.() ?? 0) > MAX_MISSES || (B.misses?.() ?? 0) > MAX_MISSES) return 'misses';
         const [p, q] = stack.pop() as [Piece, Piece];
         if (!boxesMeet(p, q, tol)) continue;
         if (overlaps.length > 0 && insideOverlap(p, q)) continue;
@@ -1361,6 +1378,8 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
         let previous: CurveCrossing[] | null = null;
         for (let level = 0; level < MAX_LEVELS; level++) {
             const roots = solveAtResolution(A, B, eps, tol, overlaps, contacts, maxPairs);
+            // A curve read off its chords that often has no crossings to settle at a finer resolution.
+            if (roots === 'misses') return unsupported('unresolved-topology');
             if (!roots) break;
             if (previous && sameCrossings(previous, roots, tol)) {
                 return { kind: 'ok', method: 'subdivision', crossings: roots, overlaps };

@@ -6,9 +6,9 @@
  * is reported, with the Boolean's reason; nothing is approximated.
  * @internal
  */
-import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from '../../bsp/MeshBoolean';
+import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '../../bsp/MeshBoolean';
 import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
-import { meshUnionOfParts } from '../../half-edge/DisjointShells';
+import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
 import { IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS } from '../../math/tolerances/io';
@@ -126,6 +126,32 @@ function release(ir: ImportIR): (input: ImportDefinition) => void {
 }
 
 /**
+ * `host` less a cutter of several overlapping shells, cut by each shell in
+ * turn with the exact Boolean: the result, as one Boolean's would be
+ * (`disjoint` when every shell misses), or null when the cutter is one
+ * shell, its shells do not overlap, or any cut is refused or comes out
+ * of the BSP fallback (the caller then cuts by the whole cutter).
+ */
+function cutEachShell(host: HalfEdgeMesh, cutter: HalfEdgeMesh, refitReport: ReturnType<typeof emptyRefitReport>): BooleanResult | null {
+    if (!shellsHaveAnyOverlap(cutter)) return null;
+    const pieces = splitDisjointShells(cutter);
+    if (pieces.length < 2) return null;
+    let mesh = host, made = false;
+    for (const piece of pieces) {
+        const r = meshDifference(mesh, piece, { exactFirst: true, refitCurvedFaces: true, refitReport });
+        if (!r.ok) {
+            if (r.reason === 'disjoint') continue;
+            return null;
+        }
+        if (r.engine?.used === 'bsp') return null;
+        mesh = r.mesh;
+        made = true;
+    }
+    if (!made) return meshDifference(host, pieces[0], { exactFirst: true, refitCurvedFaces: true, refitReport });
+    return { ok: true, mesh };
+}
+
+/**
  * Read an IFC file into kernel bodies (see the module comment).
  * @internal
  */
@@ -201,7 +227,10 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         let result;
         try {
             const boolean = c.op === 'union' ? meshUnion : c.op === 'intersection' ? meshIntersection : meshDifference;
-            result = boolean(host.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
+            // An opening of several overlapping solids (a through box and its reveals): the exact Boolean
+            // takes no operand whose shells overlap, so cut by each solid in turn, the opening counted once.
+            result = (c.op ? null : cutEachShell(host.mesh, cutter.mesh, refitReport))
+                ?? boolean(host.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
         } catch (e) {
             refuse(`the Boolean failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`);
             continue;
