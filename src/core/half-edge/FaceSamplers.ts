@@ -31,6 +31,7 @@ import { chooseDominantAxisProjector } from './PlanarProjection';
 import { gridTrianglesWithoutRimChords } from './RimChordFlip';
 import { booleanChord, planarLoopNormal } from './BooleanScale';
 import { BooleanTessellationRejection } from './TessellationRejection';
+import { railParams, zipRails } from './StripRailZip';
 import { OWN_PLANES, SampledFaceBuilder, type SampledFace, type SampledPlanes } from './SampledFace';
 import type { RimSampler } from './RimSampler';
 import { addUnlessSliver, pointOnRuling, resolveRuledStripOrientation, routesToStrip, type Orientation } from './RimSamplerFrames';
@@ -520,7 +521,7 @@ export function sampleFilledStripFace(
     if (N < 2) return null;
     const aSamples = sampler.polylineOf(railA);
     const bSamples = sampler.polylineOf(railB).slice().reverse();
-    if (aSamples.length !== N || bSamples.length !== N) return null;
+    if (aSamples.length !== N || bSamples.length !== N) return sampleSplitRailStrip(face, sampler, N);
 
     // The strip's parametric winding, the face loop's (see
     // {@link resolveRuledStripOrientation}). Every emitted triangle then
@@ -545,6 +546,29 @@ export function sampleFilledStripFace(
         out.triangle(a(i), a(i + 1), b(i + 1), orientation);
         out.triangle(a(i), b(i + 1), b(i), orientation);
     }
+    return out.build(OWN_PLANES);
+}
+
+/**
+ * An unholed strip whose rail the face across has split between its
+ * samples ({@link ./StripRailZip.ts}): zipped along its rails by `u`.
+ * `null` as before when the rails' own samples do not hold `N` points or
+ * the strip collapses.
+ */
+function sampleSplitRailStrip(face: Face, sampler: RimSampler, N: number): SampledFace | null {
+    if (!isRuledSurface(face.surface) && !isDevelopableBezier(face.surface)) return null;
+    const { railA, railB } = face.surface;
+    const aRaw = sampler.polylineOfRaw(railA);
+    const bRaw = sampler.polylineOfRaw(railB).slice().reverse();
+    if (aRaw.length !== N || bRaw.length !== N) return null;
+    const orientation = resolveRuledStripOrientation(aRaw, bRaw, N);
+    if (orientation === null) return null;
+    const a = sampler.polylineOf(railA);
+    const b = sampler.polylineOf(railB).slice().reverse();
+    const ua = railParams(a, aRaw), ub = railParams(b, bRaw);
+    if (!ua || !ub) return null;
+    const out = new SampledFaceBuilder();
+    zipRails(out, a, ua, b, ub, orientation);
     return out.build(OWN_PLANES);
 }
 
