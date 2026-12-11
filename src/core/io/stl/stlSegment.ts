@@ -138,6 +138,11 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
         const free = [...smooth[seed]].filter((g) => claimed[g] < 0);
         if (!free.length) continue;
         for (const kind of CURVED_KINDS) {
+            // The torus, the dearest kind to fit, comes last, and is not tried once another kind reads the seed's
+            // whole neighborhood to the file's rounding: on a torus's tessellation one kind reads one ring at most,
+            // and a neighborhood holds more than one ring.
+            const settled = best;
+            if (kind === 'torus' && settled && settled.rms <= STL_RESIDUAL_FLOOR * tol && free.every((g) => settled.groups.includes(g))) break;
             // Runs through the seed for the kinds a fillet at a miter takes; wider rings for a torus, whose
             // estimate wants more of its turn.
             const seeds = [[seed, ...free], ring(seed, 2), ...(kind === 'torus' ? [ring(seed, 3)] : []), ...(kind === 'cylinder' || kind === 'cone' ? chains(seed, free) : [])];
