@@ -21,6 +21,7 @@ import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
 import { checkCoplanarFold } from './CoplanarFold';
 import { freeformSweep } from './FreeformShift';
 import { flatFaceNormal } from './FaceRegion';
+import { grownWallOnCurvedFace } from './GrownWallOnCurvedFace';
 import { densifiedLoop } from './FaceRegionLoop';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { extrudedWallPrism, flatFacePrism, innerLoopShaft, type CarverOrLoading, type ExactCarver } from './ExactCarve';
@@ -33,7 +34,8 @@ import { extrudedWallPrism, flatFacePrism, innerLoopShaft, type CarverOrLoading,
  * ruled chain, straight rails), the overlaps the push refused before it
  * read curved rails and rule 20: where joining the solids exactly declines
  * on one of the others, the push keeps its result for the validator to
- * judge, as it did then (rule 20 is opt-in).
+ * judge, as it did then (rule 20 is opt-in). A wall laid on a curved face
+ * beside it (`grownWallOnCurvedFace`) is read either way: no rule reads it.
  * @internal
  */
 export function grownFaceLaidOnFace(mesh: HalfEdgeMesh, before: ReadonlySet<string>, plainOnly = false): string | null {
@@ -44,6 +46,9 @@ export function grownFaceLaidOnFace(mesh: HalfEdgeMesh, before: ReadonlySet<stri
         if (plainOnly && [m[1], m[2]].some((id) => curvedRails(mesh.faces.get(id)))) continue;
         return e;
     }
+    // A wall laid back to back on a curved face beside it: no rule reads it, so it is never kept for the validator to judge.
+    const onCurved = grownWallOnCurvedFace(mesh, before);
+    if (onCurved) return onCurved;
     if (plainOnly) return null;
     // Rule 20: a wall the extrude made folded back on the face across its
     // edge, the two within the planarity band read as an angle: a wall of

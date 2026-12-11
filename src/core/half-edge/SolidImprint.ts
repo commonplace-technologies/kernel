@@ -120,6 +120,7 @@ import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { bridgesOnto } from './ImprintEndBridge';
 import { hypot3 } from '../math/hypot';
+import { missedOverlap } from './ImprintMissedOverlap';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -508,7 +509,11 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                         const w = faceFaceCurves(fa, fb, { faces: merged, tol: band, overlap: 'exists' });
                         if (!tangentOnly || (w.kind === 'intersection' && w.overlap)) r = w;
                     }
-                    else if (curved !== null) { const w = faceFaceCurves(fa, fb, { faces: merged, tol: curved, overlap: 'exists' }); if (w.kind === 'intersection' && w.overlap) r = w; }
+                    else if (curved !== null) {
+                        const w = faceFaceCurves(fa, fb, { faces: merged, tol: curved, overlap: 'exists' }), missed = missedOverlap(fa, fb, w);
+                        if (missed) return refuse('imprint-refused', missed);
+                        if (w.kind === 'intersection' && w.overlap) r = w;
+                    }
                     else if (fanInPlane(fa, fb)) inBand = true; // a flat face and a rail pair in its plane: an overlap, not tangent rulings
                 }
                 if (r.kind === 'not-loaded') return refuse('not-loaded', 'The face × face solver has not loaded.');

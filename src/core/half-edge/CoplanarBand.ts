@@ -18,6 +18,8 @@ import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { distanceToRailSurface } from './RailSurfaceDistance';
+import { railPairOfFace } from './RailPairOfFace';
+import { projectToRailPair, railPairPoint } from '../math/RailPairEval';
 import { gridSurfaceEval } from '../math/GridSurface';
 import { projectToSurface } from '../math/SurfaceProjection';
 import { faceModel, type PlaneModel } from '../math/CurveSurfaceIntersection';
@@ -73,16 +75,33 @@ const COSURFACE_EDGE_SAMPLES = 3;
 
 /**
  * The distance from a point to a curved face's surface: its rails' surface
- * for a rail pair, its patch for a grid surface; `null` for any other.
+ * for a rail pair, its patch for a grid surface; `null` for any other. A
+ * rail pair's surface runs on along its rulings past its rails: two walls
+ * on one cylinder that overlap in a strip only (a box pushed past a
+ * cylinder's rim through a hole in its wall, the two 3e-4 apart) lie on
+ * one surface, though neither lies on the other's patch.
  */
 function surfaceDistanceOf(m: HalfEdgeMesh, f: Face): ((p: Vector3) => number | null) | null {
     const s = f.surface;
+    const pair = s.kind === 'host-patch' ? null : railPairOfFace(f);
+    if (pair) return (p) => offRuling(pair.rails, p);
     if (s.kind === 'ruled' || s.kind === 'developable-bezier' || s.kind === 'host-patch' || s.kind === 'trimmed-rail') return (p) => distanceToRailSurface(m, f, p);
     const g = s.kind === 'trimmed-patch' ? s.patch
         : s.kind === 'nurbs-surface-bicubic' || s.kind === 'rational-bezier-bicubic-patch' || s.kind === 'tangent-developable' ? s : null;
     if (!g) return null;
     const ev = gridSurfaceEval(g);
     return (p) => projectToSurface(ev, p).dist;
+}
+
+/** The distance from `p` to the line of the ruling nearest it on the rail pair `rails`. */
+function offRuling(rails: Parameters<typeof projectToRailPair>[0], p: Vector3): number {
+    const { u } = projectToRailPair(rails, p);
+    const a = railPairPoint(rails, u, 0), b = railPairPoint(rails, u, 1);
+    const along = b.clone().sub(a);
+    const len = along.length();
+    if (len === 0) return p.distanceTo(a);
+    const ap = p.clone().sub(a);
+    return ap.sub(along.multiplyScalar(ap.dot(along) / (len * len))).length();
 }
 
 /**
