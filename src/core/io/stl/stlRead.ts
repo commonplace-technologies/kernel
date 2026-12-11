@@ -22,6 +22,8 @@ import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../genera
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '../generated-import/ImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
 import { readStep, STEP_OBJECTS } from '../generated-import/readers/stepReader';
+import { collapseShortSides } from '../generated-import/readers/shellFacets';
+import { badLoop, oracleTolerance } from '../generated-import/oracle';
 import { triangleSoupDefinition } from './triangleSoup';
 import type { StepBody, StepBodyPlacement } from '../generated-import/stepBodies';
 import { indexStl, readStlCorners, vertexAt, type StlMesh } from './stlMesh';
@@ -119,11 +121,9 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         faces: { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0 }, unfitted: [], moved: 0, built: { flat: 0, curved: 0 },
     };
     const name = mesh.name ?? options.name ?? 'STL';
-    const ir: ImportIR = {
-        irVersion: 1, units: { unit: stepUnit, basis: `STL carries no unit; taken as ${unit}` }, format: 'stl',
-        definitions: [], instances: [], notLoaded: [],
-    };
     const leftOver: number[] = [];
+    /** The fitted definitions, one shell each, with the component behind each. */
+    const fitted: { def: ImportDefinition; instances: ImportIR['instances']; component: number }[] = [];
     if (options.fit === false) {
         for (let c = 0; c < mesh.components; c++) { leftOver.push(c); report.unfitted.push({ component: c, reason: 'fitting was turned off' }); }
     } else {
@@ -139,32 +139,63 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
             const text = writeStlBrepStep(brep, stepUnit, tol, name);
             report.step = text;
             const read = readStep(new TextEncoder().encode(text));
-            // The shells in the order written: each falls back to its component's own triangles.
+            // The shells in the order written: each falls back to its component's own triangles, and each is a
+            // definition of its own, so that one the checker refuses goes back to its triangles alone.
             const shells = read.ir.definitions.flatMap((d) => d.shells ?? []);
             if (shells.length === brep.shells.length) {
-                shells.forEach((s: ImportShell, i) => { s.fallback = componentTriangles(mesh, brep.shellComponent[i]); });
-                ir.definitions.push(...read.ir.definitions);
-                ir.instances.push(...read.ir.instances);
+                let k = 0;
+                for (const d of read.ir.definitions) {
+                    const instances = read.ir.instances.filter((i) => i.definition === d.id);
+                    (d.shells ?? []).forEach((sh: ImportShell, j) => {
+                        const component = brep.shellComponent[k++];
+                        const id = `${d.id}.${j}`;
+                        fitted.push({
+                            def: { ...d, id, faces: j === 0 ? d.faces : [], shells: [{ ...sh, fallback: componentTriangles(mesh, component) }] },
+                            instances: instances.map((i) => ({ ...i, definition: id })), component,
+                        });
+                    });
+                }
             } else {
                 for (const c of brep.shellComponent) { leftOver.push(c); report.unfitted.push({ component: c, reason: 'the STEP reader did not read the fitted shell back' }); }
             }
         }
     }
-    if (leftOver.length) {
-        const set = new Set(leftOver);
+    const compose = (dropped: ReadonlySet<number>): ImportIR => {
+        const ir: ImportIR = {
+            irVersion: 1, units: { unit: stepUnit, basis: `STL carries no unit; taken as ${unit}` }, format: 'stl',
+            definitions: [], instances: [], notLoaded: [],
+        };
+        for (const f of fitted) if (!dropped.has(f.component)) { ir.definitions.push(f.def); ir.instances.push(...f.instances); }
+        const set = new Set([...leftOver, ...dropped]);
+        if (!set.size) return ir;
         const idx: number[] = [];
         for (let t = 0; t < mesh.nT; t++) if (set.has(mesh.component[t])) idx.push(mesh.tri[3 * t], mesh.tri[3 * t + 1], mesh.tri[3 * t + 2]);
-        const def = triangleSoupDefinition('stl-triangles', name, idx, (i) => vertexAt(mesh, i));
-        if (def) {
-            ir.definitions.push(def);
-            ir.instances.push({ definition: def.id, transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
-        }
+        const soup = triangleSoupDefinition('stl-triangles', name, idx, (i) => vertexAt(mesh, i));
+        if (!soup) return ir;
+        ir.definitions.push(soup);
+        ir.instances.push({ definition: soup.id, transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
+        // Sides shorter than the checker's grid cell drawn to a point, as a shell's fallback's are: the checker
+        // judges by the model's size and takes such a side for a repeated point. A triangle that still repeats
+        // one is left out.
+        const cell = oracleTolerance(ir, { absoluteTolerance: tol });
+        soup.faces = collapseShortSides(soup.faces, hypot3(cell, cell, cell), 0).filter((f) => !badLoop(f.outer, cell));
+        return ir;
+    };
+    if (fitted.length) await loadShellEvaluator();
+    const owner = new Map(fitted.map((f) => [f.def.id, f.component]));
+    let checked = buildCheckedThreeDm(checkThreeDm(compose(new Set()), tol), { objects: STEP_OBJECTS });
+    // A fitted body the model checker refuses comes in as its triangles, and the rest are built again beside them.
+    const refusedFits = new Set((checked.built ?? []).filter((b) => b.status !== 'built' && owner.has(b.id)).map((b) => owner.get(b.id)!));
+    if (refusedFits.size) {
+        for (const c of refusedFits) report.unfitted.push({ component: c, reason: 'the model checker refused the fitted body' });
+        checked = buildCheckedThreeDm(checkThreeDm(compose(refusedFits), tol), { objects: STEP_OBJECTS });
     }
-    if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
-    const checked = buildCheckedThreeDm(checkThreeDm(ir, tol), { objects: STEP_OBJECTS });
     if (!checked.kept) return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
     const bodies: StepBody[] = [];
     for (const b of checked.built) {
+        const c = owner.get(b.id);
+        // Built from the file's triangles after all: the shell builder refused the fitted shell.
+        if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: 'the shell builder refused the fitted shell' });
         if (b.status !== 'built' || !b.mesh) continue;
         bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
         for (const f of b.mesh.faces.values()) {
@@ -183,12 +214,13 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     return { ok: true, bodies, placements, unit, tolerance: tol * toFile, report, ledger: checked.ledger };
 }
 
-/** A component's triangles as flat faces (the shell's fallback). */
+/**
+ * A component's triangles as flat faces (the shell's fallback), read as
+ * `fit: false` reads them: repeated and degenerate triangles left out, so
+ * a closed component stays closed.
+ */
 function componentTriangles(mesh: StlMesh, comp: number): ImportDefinition['faces'] {
-    const out: ImportDefinition['faces'] = [];
-    for (let t = 0; t < mesh.nT; t++) {
-        if (mesh.component[t] !== comp) continue;
-        out.push({ outer: [0, 1, 2].map((k) => vertexAt(mesh, mesh.tri[3 * t + k])) });
-    }
-    return out;
+    const idx: number[] = [];
+    for (let t = 0; t < mesh.nT; t++) if (mesh.component[t] === comp) idx.push(mesh.tri[3 * t], mesh.tri[3 * t + 1], mesh.tri[3 * t + 2]);
+    return triangleSoupDefinition('stl-fallback', undefined, idx, (i) => vertexAt(mesh, i))?.faces ?? [];
 }

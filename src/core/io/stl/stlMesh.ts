@@ -1,9 +1,10 @@
 /**
  * An STL file as an indexed triangle mesh with its half-edge twins.
  *
- * STL stores every triangle's three corners by value. Corners whose three
- * coordinates are equal to the bit are one vertex; nothing is moved or
- * welded by distance. A triangle with two equal corners is left out and
+ * STL stores every triangle's three corners by value. Corners the file's
+ * own precision cannot tell apart (within a few 32-bit float roundings of
+ * the model's largest coordinate, `stlFloat32Floor`) are one vertex, at
+ * the first one's position; nothing farther apart is welded. A triangle with two equal corners is left out and
  * counted. Half-edge `h = 3t + k` runs from corner `k` of triangle `t` to
  * corner `k + 1`; its twin is the half-edge of the other triangle on the
  * same edge, run the other way. An edge with more than two triangles, or
@@ -12,6 +13,7 @@
  * @internal
  */
 import { cross, len, scale, sub, type V3 } from './stlMath';
+import { stlFloat32Floor } from '../../math/tolerances/io';
 
 /** @internal */
 export interface StlMesh {
@@ -86,14 +88,26 @@ export function readStlCorners(bytes: Uint8Array): { corners: Float64Array; name
 }
 
 /**
- * Index the corners (equal to the bit is one vertex) and find the twins
+ * Index the corners (one vertex where the format's precision cannot tell them apart) and find the twins
  * and components.
  * @internal
  */
 export function indexStl(corners: Float64Array, name?: string): StlMesh {
     const nCorner = corners.length / 3;
+    let big = 0;
+    for (const c of corners) if (Math.abs(c) > big) big = Math.abs(c);
+    // A grid of cells as wide as the weld: a corner looks for an earlier one in its cell and the 26 round it.
+    const weld = stlFloat32Floor(big);
     const index = new Map<string, number>();
     const pos: number[] = [];
+    const vertexNear = (x: number, y: number, z: number): number | undefined => {
+        const i = Math.floor(x / weld), j = Math.floor(y / weld), k = Math.floor(z / weld);
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+            const id = index.get(`${i + a},${j + b},${k + c}`);
+            if (id !== undefined && Math.abs(pos[3 * id] - x) <= weld && Math.abs(pos[3 * id + 1] - y) <= weld && Math.abs(pos[3 * id + 2] - z) <= weld) return id;
+        }
+        return undefined;
+    };
     const tri: number[] = [];
     let degenerate = 0;
     for (let t = 0; t < nCorner / 3; t++) {
@@ -103,9 +117,14 @@ export function indexStl(corners: Float64Array, name?: string): StlMesh {
             if (!Number.isFinite(corners[o]) || !Number.isFinite(corners[o + 1]) || !Number.isFinite(corners[o + 2])) {
                 throw new Error(`Triangle ${t + 1} of the STL file has a corner that is not a finite number.`);
             }
-            const key = `${corners[o]},${corners[o + 1]},${corners[o + 2]}`;
-            let id = index.get(key);
-            if (id === undefined) { id = pos.length / 3; index.set(key, id); pos.push(corners[o], corners[o + 1], corners[o + 2]); }
+            const [x, y, z] = [corners[o], corners[o + 1], corners[o + 2]];
+            const key = weld > 0 ? `${Math.floor(x / weld)},${Math.floor(y / weld)},${Math.floor(z / weld)}` : `${x},${y},${z}`;
+            let id = weld > 0 ? vertexNear(x, y, z) : index.get(key);
+            if (id === undefined) {
+                id = pos.length / 3;
+                if (!index.has(key)) index.set(key, id);
+                pos.push(x, y, z);
+            }
             ids.push(id);
         }
         if (ids[0] === ids[1] || ids[1] === ids[2] || ids[2] === ids[0]) { degenerate++; continue; }

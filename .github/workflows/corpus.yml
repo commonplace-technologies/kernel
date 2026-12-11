@@ -57,6 +57,7 @@ jobs:
           - { suite: ifc, shard: 1/2 }
           - { suite: ifc, shard: 2/2 }
           - { suite: fold, shard: 1/1 }
+          - { suite: thingi10k, shard: 1/1 }
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

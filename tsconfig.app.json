@@ -33,6 +33,9 @@
       ],
       "@commonplace-technologies/kernel-fold": [
         "./src/kernel-fold/index.ts"
+      ],
+      "@commonplace-technologies/kernel-stl": [
+        "./src/kernel-stl/index.ts"
       ]
     },
     "moduleResolution": "bundler",
