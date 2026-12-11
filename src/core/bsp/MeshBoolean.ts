@@ -525,17 +525,18 @@ function assembleBoolean(
             // chords. A valid re-fit with the soup's topology can still put
             // a region on the wrong side of a wall where two walls touch
             // along a ruling (a cylinder inside another, touching it).
-            // A fourth: no flat face's loop runs back along itself, as one
-            // does where the re-fit closes a strip a chord's sag wide
-            // (`FoldedBackLoop.ts`).
+            // A fourth, on a result with volume: no flat face's loop runs
+            // back along itself, as one does where the re-fit closes a strip
+            // a chord's sag wide (`FoldedBackLoop.ts`). A shell thinner than
+            // the weld is empty whatever its loops.
             if (refit && report.refitted.length > 0 && sameTopology(plainCounts(), refit)
                 && validateMesh(refit, '+1', { expectClosed: true }).length === 0
-                && Math.abs(computeSignedVolume(refit) - volSoup) <= BOOLEAN_VOLUME_BOUND_REL * (Math.abs(volA) + Math.abs(volB))
-                && foldedBackLoop(refit, weldEpsilon) === null) {
-                if (options.refitReport) Object.assign(options.refitReport, report);
-                return refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit))
-                    ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) }
-                    : { ok: true, mesh: refit };
+                && Math.abs(computeSignedVolume(refit) - volSoup) <= BOOLEAN_VOLUME_BOUND_REL * (Math.abs(volA) + Math.abs(volB))) {
+                const empty = refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit));
+                if (empty || foldedBackLoop(refit, weldEpsilon) === null) {
+                    if (options.refitReport) Object.assign(options.refitReport, report);
+                    return empty ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) } : { ok: true, mesh: refit };
+                }
             }
             // Not certified: the merged (faceted) assembly is what goes
             // back, so every facet of a curved source in IT is left
