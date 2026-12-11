@@ -28,6 +28,7 @@ const CONTACT_CEILING_LIFT = 4;
  * refusals). The ceiling lifts by a doubling every
  * {@link CONTACT_CEILING_LIFT} steps taken, for a drive that slides past
  * what it met.
+ * @internal
  */
 export class StepSize {
     step: number;
@@ -72,6 +73,7 @@ export class StepSize {
  * {@link FOLD_LOCKED_DRIFT} since the window began. With a small `maxStep`
  * a drive advancing steadily could turn less than that in a window, so the
  * bar is also at most a quarter of what the window turns at full steps.
+ * @internal
  */
 export class CreepWatch {
     private readonly start: Float64Array;
