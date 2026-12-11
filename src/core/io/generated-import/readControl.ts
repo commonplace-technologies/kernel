@@ -101,7 +101,7 @@ export class ReadTicker {
 /**
  * The definitions of `ir` built one at a time, as `buildDefinitions`
  * builds them, giving the event loop a turn between them and stopping
- * there when the read is cancelled. A body is handed to `emit` as soon as
+ * there when the read is canceled. A body is handed to `emit` as soon as
  * it is final: at once when it is thick enough against an upper bound on
  * the largest part ({@link importSizeBound}), else after the last
  * definition, when the largest part is known. The result is the same as
