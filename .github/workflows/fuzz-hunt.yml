@@ -29,6 +29,9 @@ on:
       targets:
         description: Comma-separated target names (empty = all)
         default: ''
+      seed:
+        description: Base seed (empty = this run's number); a past run's number reruns its batches
+        default: ''
       file_issues:
         description: Open and update fuzz-hunt issues
         type: boolean
@@ -87,7 +90,7 @@ jobs:
         continue-on-error: true
         env:
           FUZZ_HUNT_OUT: hunt-out/shard-${{ matrix.shard }}.json
-          FUZZ_HUNT_SEED: ${{ github.run_number }}
+          FUZZ_HUNT_SEED: ${{ inputs.seed || github.run_number }}
           FUZZ_HUNT_SHARD: ${{ matrix.shard }}
           FUZZ_HUNT_SHARDS: ${{ env.SHARDS }}
           FUZZ_HUNT_MINUTES: ${{ env.MINUTES }}
@@ -134,6 +137,9 @@ jobs:
           [ "$FILE_ISSUES" = "true" ] && flags="--issues"
           node scripts/fuzz-hunt/triage.mjs --in shards --out triage --run-url "$RUN_URL" $flags
           cat triage/summary.md >> "$GITHUB_STEP_SUMMARY"
+          # Each bucket's case in the log, one line each: a session that cannot
+          # fetch artifacts can still replay a find from the job log.
+          node -e 'for (const b of require("./triage/buckets.json").buckets) console.log("hunt-case", b.id, JSON.stringify({ target: (b.shrunk ?? b.smallest).target, case: (b.shrunk ?? b.smallest).case }))'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
