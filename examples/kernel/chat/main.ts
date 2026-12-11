@@ -252,13 +252,18 @@ async function submit(text: string): Promise<void> {
     let body: HTMLElement | null = null;
     let reply = '';
     let note: HTMLElement | null = null;
-    let files: HTMLElement | null = null;
+    let lastTool: HTMLElement | null = null;
     let current: HTMLElement | null = null;
     const tools = new Map<string, HTMLDetailsElement>();
     const claude = (): HTMLElement => (current ??= turn('Claude', 'turn-claude'));
     onFile = (file) => {
         const stick = atBottom();
-        files ??= claude().appendChild(el('div', 'files'));
+        // Under the tool call that made it.
+        let files = lastTool?.nextElementSibling?.classList.contains('files') ? lastTool.nextElementSibling as HTMLElement : null;
+        if (!files) {
+            files = el('div', 'files');
+            if (lastTool) lastTool.after(files); else claude().append(files);
+        }
         const link = el('a', undefined, file.name);
         link.href = URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: file.mimeType }));
         link.download = file.name;
@@ -290,6 +295,7 @@ async function submit(text: string): Promise<void> {
                 summary.title = brief(input);
                 claude().append(details);
                 tools.set(id, details);
+                lastTool = details;
                 body = null; reply = ''; note = null;
                 follow(stick);
             },
