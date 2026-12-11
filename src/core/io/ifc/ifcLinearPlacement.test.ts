@@ -1,0 +1,165 @@
+/**
+ * Linear placements (`ifcLinearPlacement.ts`): an element placed along an
+ * alignment's curve, each point and frame worked out by hand (a clothoid's
+ * by the power series of its Fresnel integrals). A 0.4 × 0.2 m box 1 m
+ * tall stands at each placement; its body's matrix is the placement.
+ */
+import { describe, expect, it } from 'vitest';
+import '../../kernel';
+import { readIfcBodies } from './ifcBodies';
+
+/** An entity reference, `#n`. */
+const ref = (n: number): string => `#${n}`;
+
+/**
+ * An IFC 4.3 file in meters: the alignment curve's entities `curve`, and
+ * one box placed by `placement` (entity 300).
+ */
+function file(curve: string, placement: string): Uint8Array {
+    return new TextEncoder().encode(`ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION((''),'2;1');
+FILE_NAME('t.ifc','2026-12-10T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('IFC4X3_ADD2'));
+ENDSEC;
+DATA;
+#1=IFCPROJECT('0YvctVUKr0kugbFTf53O9L',$,'P',$,$,$,$,(#10),#20);
+#10=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#11,$);
+#11=IFCAXIS2PLACEMENT3D(#12,$,$);
+#12=IFCCARTESIANPOINT((0.,0.,0.));
+#20=IFCUNITASSIGNMENT((#21));
+#21=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#40=IFCDIRECTION((0.,0.,1.));
+#100=IFCBUILTELEMENT('1hOSvn6df7F8_7GcBWlRGQ',$,'B',$,$,#300,#101,$,$);
+#101=IFCPRODUCTDEFINITIONSHAPE($,$,(#102));
+#102=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#110));
+#110=IFCEXTRUDEDAREASOLID(#111,$,#40,1.);
+#111=IFCRECTANGLEPROFILEDEF(.AREA.,$,#112,0.4,0.2);
+#112=IFCAXIS2PLACEMENT2D(#12,$);
+#200=IFCCARTESIANPOINT((0.,0.));
+#201=IFCDIRECTION((1.,0.));
+#202=IFCVECTOR(#201,1.);
+#203=IFCLINE(#200,#202);
+#204=IFCAXIS2PLACEMENT2D(#200,$);
+${curve}
+${placement}
+ENDSEC;
+END-ISO-10303-21;
+`);
+}
+
+/** A curve segment `#n` placed at `at` heading `dir`, cutting `length` from `parent` from `start`. */
+const segment = (n: number, at: string, dir: string, start: number, length: number, parent: number) =>
+    `${ref(n)}=IFCCURVESEGMENT(.CONTINUOUS.,${ref(n + 1)},IFCLENGTHMEASURE(${start.toPrecision(17)}),IFCLENGTHMEASURE(${length.toPrecision(17)}),${ref(parent)});
+${ref(n + 1)}=IFCAXIS2PLACEMENT2D(${ref(n + 2)},${ref(n + 3)});
+${ref(n + 2)}=IFCCARTESIANPOINT((${at}));
+${ref(n + 3)}=IFCDIRECTION((${dir}));`;
+
+/** The placement (entity 300) at `along` on the curve `curve`, offset across, up and along; Axis and RefDirection as given. */
+const placedAt = (curve: number, along: number, offsets = '0.,0.,0.', axes = '$,$') =>
+    `#300=IFCLINEARPLACEMENT($,#301,$);
+#301=IFCAXIS2PLACEMENTLINEAR(#302,${axes});
+#302=IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(${along.toPrecision(17)}),${offsets},${ref(curve)});`;
+
+async function matrixOf(bytes: Uint8Array): Promise<number[]> {
+    const read = await readIfcBodies(bytes);
+    if (!read.ok) throw new Error(read.message);
+    expect(read.stats.refused).toEqual({});
+    const [el] = read.elements;
+    expect(el.refused).toEqual([]);
+    return el.bodies[0].matrix;
+}
+
+async function refusalOf(bytes: Uint8Array): Promise<string> {
+    const read = await readIfcBodies(bytes);
+    if (!read.ok) throw new Error(read.message);
+    return Object.keys(read.stats.refused).join('; ');
+}
+
+const close = (got: readonly number[], want: readonly number[], tol = 1e-9) => want.forEach((w, i) => expect(Math.abs(got[i] - w)).toBeLessThan(tol));
+
+/** A line 100 m north from (10, 5), then a quarter turn left of radius 50: the horizontal alignment. */
+const lineThenArc = `#210=IFCCIRCLE(#204,50.);
+${segment(220, '10.,5.', '0.,1.', 0, 100, 203)}
+${segment(230, '10.,105.', '0.,1.', 0, 25 * Math.PI, 210)}
+#240=IFCCOMPOSITECURVE((#220,#230),.F.);`;
+
+describe('readIfcBodies: linear placements', () => {
+    it('on a line: the distance along it, offsets left, up and along', async () => {
+        const m = await matrixOf(file(lineThenArc, placedAt(240, 40, '2.,3.,1.')));
+        // North at (10, 45): left is west, so x 10 − 2; along adds 1 north.
+        close(m.slice(12, 15), [8, 46, 3]);
+        close(m.slice(0, 3), [0, 1, 0]);
+        close(m.slice(8, 11), [0, 0, 1]);
+    });
+
+    it('on a circle\'s arc, its tangent turned with it', async () => {
+        // A quarter turn into the arc about (−40, 105): at (−40, 155) heading west, left is south.
+        const m = await matrixOf(file(lineThenArc, placedAt(240, 100 + 25 * Math.PI, '2.,0.,0.')));
+        close(m.slice(12, 15), [-40, 153, 0]);
+        close(m.slice(0, 3), [-1, 0, 0]);
+        close(m.slice(4, 7), [0, -1, 0]);
+    });
+
+    it('where two segments meet: the tangent of the one before governs', async () => {
+        const m = await matrixOf(file(lineThenArc, placedAt(240, 100)));
+        close(m.slice(12, 15), [10, 105, 0]);
+        close(m.slice(0, 3), [0, 1, 0]);
+    });
+
+    it('on a clothoid: its Fresnel integrals, against their power series', async () => {
+        // A = 20 (the clothoid's constant), 30 m from where it is straight: the tangent has turned 30² / (2 · 20²).
+        const a = 20, s = 30, c = 2 * a * a;
+        let x = 0, y = 0, fact = 1;
+        for (let n = 0; n < 40; n++) {
+            // fact is (2n)! here, then (2n + 1)!.
+            x += ((-1) ** n * s ** (4 * n + 1)) / ((4 * n + 1) * fact * c ** (2 * n));
+            fact *= 2 * n + 1;
+            y += ((-1) ** n * s ** (4 * n + 3)) / ((4 * n + 3) * fact * c ** (2 * n + 1));
+            fact *= 2 * n + 2;
+        }
+        const curve = `#210=IFCCLOTHOID(#211,20.);
+#211=IFCAXIS2PLACEMENT2D(#200,$);
+${segment(220, '0.,0.', '1.,0.', 0, 40, 210)}
+#240=IFCCOMPOSITECURVE((#220),.F.);`;
+        const m = await matrixOf(file(curve, placedAt(240, s)));
+        close(m.slice(12, 15), [x, y, 0]);
+        const turn = (s * s) / c;
+        close(m.slice(0, 3), [Math.cos(turn), Math.sin(turn), 0]);
+    });
+
+    it('on a gradient curve: its height, its tangent tilted with the grade, up square to it', async () => {
+        // Level at 10 m for 400 m, then rising 3 in 100 to 700 m.
+        const g = 0.03, n = Math.sqrt(1 + g * g);
+        const curve = `${segment(220, '0.,0.', '1.,0.', 0, 1000, 203)}
+#240=IFCCOMPOSITECURVE((#220),.F.);
+${segment(250, '0.,10.', '1.,0.', 0, 400, 203)}
+${segment(260, '400.,10.', `1.,${g}`, 0, 300 * n, 203)}
+#270=IFCGRADIENTCURVE((#250,#260),.F.,#240,$);`;
+        const m = await matrixOf(file(curve, placedAt(270, 500, '0.,1.,0.')));
+        close(m.slice(12, 15), [500 - g / n, 0, 13 + 1 / n]);
+        close(m.slice(0, 3), [1 / n, 0, g / n]);
+        close(m.slice(8, 11), [-g / n, 0, 1 / n]);
+    });
+
+    it('with an Axis and a RefDirection: turned in the curve\'s own frame', async () => {
+        const curve = `${segment(220, '0.,0.', '1.,0.', 0, 100, 203)}
+#240=IFCCOMPOSITECURVE((#220),.F.);
+#250=IFCDIRECTION((0.,1.,0.));`;
+        const m = await matrixOf(file(curve, placedAt(240, 10, '0.,0.,0.', `${ref(40)},${ref(250)}`)));
+        close(m.slice(12, 15), [10, 0, 0]);
+        close(m.slice(0, 3), [0, 1, 0]);
+        close(m.slice(4, 7), [-1, 0, 0]);
+    });
+
+    it('refuses by name what it does not read', async () => {
+        const straight = `${segment(220, '0.,0.', '1.,0.', 0, 100, 203)}
+#240=IFCCOMPOSITECURVE((#220),.F.);`;
+        expect(await refusalOf(file(straight, placedAt(240, 1).replace('IFCLENGTHMEASURE(1.0000000000000000)', 'IFCPARAMETERVALUE(0.5)')))).toMatch(/parameter value/);
+        expect(await refusalOf(file(straight, placedAt(240, 1).replace('IFCLINEARPLACEMENT($,#301,$)', 'IFCLINEARPLACEMENT($,$,$,#301,$)')))).toMatch(/pre-release/);
+        expect(await refusalOf(file(straight, placedAt(240, 200)))).toMatch(/past the end/);
+        const cant = `${straight}
+#250=IFCSEGMENTEDREFERENCECURVE((#220),.F.,#240,$);`;
+        expect(await refusalOf(file(cant, placedAt(250, 1)))).toMatch(/cant/);
+    });
+});

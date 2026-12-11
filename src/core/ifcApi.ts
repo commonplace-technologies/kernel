@@ -12,6 +12,8 @@ import {
     type IfcElement as IfcElementImpl,
 } from './io/ifc/ifcBodies';
 import type { IfcStats as IfcStatsImpl } from './io/ifc/ifcReader';
+import type { IfcCrsInfo as IfcCrsInfoImpl, IfcGeoreference as IfcGeoreferenceImpl, IfcMapConversionInfo as IfcMapConversionInfoImpl } from './io/ifc/ifcGeoreference';
+import type { IfcSelect as IfcSelectImpl, IfcSelectCandidate as IfcSelectCandidateImpl, IfcSelectPlace as IfcSelectPlaceImpl } from './io/ifc/ifcSelect';
 import { loadKernel } from './kernelLoad';
 import {
     readIfcDocument as readIfcDocumentImpl,
@@ -57,6 +59,78 @@ export type IfcElement = IfcElementImpl;
  * @experimental — stable-by target: 2027-Q2
  */
 export type IfcStats = IfcStatsImpl;
+
+/**
+ * Which elements `readIfc` builds, chosen before any is built: by class
+ * (`IfcWall` also takes `IfcWallStandardCase`), by GlobalId, by the
+ * story, space, building, site or whole element it stands in (GlobalId
+ * or name), by a box in model meters, and by a test of the caller's own.
+ * Each criterion given must hold. The box test reads an element's body
+ * box from the file before the build; it never leaves out an element the
+ * box reaches, and a body swept along a path is always kept. An opening
+ * in a chosen element is cut whether or not openings are chosen.
+ * Elements not chosen are counted in `stats.unselected` and are not in
+ * `elements`.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcSelect = IfcSelectImpl;
+
+/**
+ * What a `where` test in `IfcSelect` is shown of an element: its
+ * GlobalId, class and name, and where it stands, nearest first.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcSelectCandidate = IfcSelectCandidateImpl;
+
+/**
+ * A place an element stands in, as an `IfcSelectCandidate` shows it.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcSelectPlace = IfcSelectPlaceImpl;
+
+/**
+ * Where the model stands on the earth, as the file states it
+ * (`document.georeference()`): its map conversion to a projected
+ * coordinate system, that system, the site's latitude, longitude and
+ * elevation, and the model context's world coordinate system and true
+ * north. None of it is applied to the bodies, which stay in the model's
+ * own coordinates.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcGeoreference = IfcGeoreferenceImpl;
+
+/**
+ * An `IfcMapConversion` as `IfcGeoreference` gives it: the eastings,
+ * northings and height of the model's origin, the map direction of its
+ * x axis, and its scale.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcMapConversionInfo = IfcMapConversionInfoImpl;
+
+/**
+ * The projected coordinate system a map conversion targets: its name
+ * (often an EPSG code), datums, projection, zone and map unit.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcCrsInfo = IfcCrsInfoImpl;
 
 /**
  * What the openings and clippings came to: cut, missed (the cutting solid
@@ -243,6 +317,8 @@ export type IfcClassificationInfo = IfcClassificationInfoImpl;
  * The result's `document` holds every other entity of the file
  * (property sets, materials, types, spatial structure …), joined to the
  * elements by GlobalId. `{ document: false }` reads the bodies alone.
+ * `{ select }` builds only the elements it chooses (see `IfcSelect`);
+ * the document is still the whole file.
  *
  * It loads the kernel's lazily loaded parts first (`loadKernel`), so a
  * read never finds an operation still loading.
@@ -251,7 +327,7 @@ export type IfcClassificationInfo = IfcClassificationInfoImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export async function readIfc(bytes: Uint8Array, options: { document?: boolean } = {}): Promise<IfcReadResult> {
+export async function readIfc(bytes: Uint8Array, options: { document?: boolean; select?: IfcSelect } = {}): Promise<IfcReadResult> {
     await loadKernel();
     return readIfcBodies(bytes, options);
 }

@@ -35,17 +35,19 @@ for (const element of read.elements) {
 
 - `readIfc` reads IFC2X3, IFC4 and IFC4X3 files in the ISO 10303-21
   encoding. It reads extrusions (tapered ones too) and revolutions of
-  rectangle, circle, ellipse, steel section (I, L, T, U, C, Z, with their
-  fillets and sloped flanges), trapezium, polyline, arc, B-spline, Bézier
+  rectangle, circle, ellipse, steel section (I, asymmetric I, L, T, U, C, Z, with their
+  fillets and sloped flanges), trapezium, center line, polyline, arc, B-spline, Bézier
   and composite curve profiles (with voids), and profiles made of several
   of these; swept disks (bars and pipes, their bends
   exact); CSG primitives (block, pyramid, cylinder, cone and sphere, the
-  curved ones exact) and Boolean differences of them; advanced B-reps
+  curved ones exact) and Boolean differences, unions and intersections; advanced B-reps
   (faces on planes, cylinders, spheres, tori and B-spline surfaces, read
-  by the STEP reader's B-rep code); faceted B-reps,
+  by the STEP reader's B-rep code); faceted B-reps (with voids),
   surface models, triangulated and polygonal face sets, mapped items,
   openings (`IfcRelVoidsElement`) and half-space clippings. Elements
-  placed on a grid (`IfcGridPlacement`) are placed where its axes cross.
+  placed on a grid (`IfcGridPlacement`) are placed where its axes cross,
+  and elements placed along an alignment (`IfcLinearPlacement`) at their
+  distance along it, turned with it.
   [COVERAGE.md](COVERAGE.md) lists every IFC geometry entity and what the
   reader does with it.
 - `stats` counts what was read by kind, and `stats.refused` the body items
@@ -104,5 +106,31 @@ for (const element of read.elements) {
   file reads to about 90 MB). `readIfc(bytes, { document: false })` reads
   the bodies alone, and `readIfcDocument(bytes)` reads the document alone,
   building no geometry.
+
+## Choosing what to build, and where the model stands
+
+```ts
+const read = await readIfc(bytes, {
+    select: { classes: ['IfcWall', 'IfcSlab'], within: ['Level 2'] },
+});
+```
+
+- `select` builds only the elements it chooses: by class (`IfcWall` also
+  takes `IfcWallStandardCase`), by GlobalId, by the story, space, building
+  or site an element stands in (name or GlobalId), by a box in model
+  meters, or by a test of your own. Each criterion given must hold. An
+  element left out is never built, and is counted in `stats.unselected`.
+  The box test reads each element's box from the file before the build;
+  that box is never smaller than the body, so no element the box reaches
+  is left out. A body swept along a path is always kept. An opening in a
+  chosen element is cut whether or not openings are chosen.
+- Each body is in its element's own frame, in meters; its `matrix`
+  (double precision) places it, survey offsets and all. Nothing is moved
+  to a shared origin. `doc.georeference()` gives what the file states
+  about where the model stands on the earth: the map conversion
+  (eastings, northings, height, rotation, scale), its coordinate system
+  (often an EPSG code), the site's latitude, longitude and elevation, true
+  north, and the context's world coordinate system. None of it is applied
+  to the bodies.
 
 `@commonplace-technologies/kernel` is a peer dependency.

@@ -6,7 +6,7 @@
  * is reported, with the Boolean's reason; nothing is approximated.
  * @internal
  */
-import { loadExactBooleanEngine, meshDifference } from '../../bsp/MeshBoolean';
+import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from '../../bsp/MeshBoolean';
 import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
 import { meshUnionOfParts } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
@@ -17,6 +17,17 @@ import type { LedgerEntry } from '../generated-import/ledger';
 import { readStepFile } from '../StepFile';
 import { IfcDocument } from './ifcDocument';
 import { readIfcFile, type IfcStats } from './ifcReader';
+import type { IfcSelect } from './ifcSelect';
+
+/**
+ * How to read: `document: false` reads the bodies alone; `select` builds
+ * only the elements it chooses (see `IfcSelect`).
+ * @internal
+ */
+export interface IfcReadOptions {
+    document?: boolean;
+    select?: IfcSelect;
+}
 
 /**
  * One body of an element: a mesh in meters, and where it stands (a
@@ -92,9 +103,9 @@ export type IfcBodiesResult =
  * file (its text and every entity parsed for the document) would stay in
  * memory through the whole build.
  */
-function parse(bytes: Uint8Array, withDocument: boolean): { read: ReturnType<typeof readIfcFile>; document?: IfcDocument } {
+function parse(bytes: Uint8Array, withDocument: boolean, select?: IfcSelect): { read: ReturnType<typeof readIfcFile>; document?: IfcDocument } {
     const file = readStepFile(new TextDecoder().decode(bytes), { keep: false });
-    const read = readIfcFile(file);
+    const read = readIfcFile(file, select);
     return withDocument ? { read, document: new IfcDocument(file) } : { read };
 }
 
@@ -118,11 +129,11 @@ function release(ir: ImportIR): (input: ImportDefinition) => void {
  * Read an IFC file into kernel bodies (see the module comment).
  * @internal
  */
-export async function readIfcBodies(bytes: Uint8Array, options: { document?: boolean } = {}): Promise<IfcBodiesResult> {
+export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions = {}): Promise<IfcBodiesResult> {
     let read;
     let document: IfcDocument | undefined;
     try {
-        ({ read, document } = parse(bytes, options.document !== false));
+        ({ read, document } = parse(bytes, options.document !== false, options.select));
     } catch (e) {
         const message = e instanceof Error ? e.message.split('\n')[0] : String(e);
         return { ok: false, code: 'unreadable', message, ledger: [] };
@@ -189,7 +200,8 @@ export async function readIfcBodies(bytes: Uint8Array, options: { document?: boo
         const refitReport = emptyRefitReport();
         let result;
         try {
-            result = meshDifference(host.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
+            const boolean = c.op === 'union' ? meshUnion : c.op === 'intersection' ? meshIntersection : meshDifference;
+            result = boolean(host.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
         } catch (e) {
             refuse(`the Boolean failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`);
             continue;

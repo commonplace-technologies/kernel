@@ -7,7 +7,7 @@
 // kernel's files. Not a supported surface: for those packages only (every
 // name is @internal).
 import '../core/half-edge/CurvedSurfaceBuilders';
-export { loadExactBooleanEngine, meshDifference, meshUnion } from '../core/bsp/MeshBoolean';
+export { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from '../core/bsp/MeshBoolean';
 export { emptyRefitReport } from '../core/bsp/TrimmedRailRefit';
 export { meshVerbContext } from '../core/commands/MeshHistory';
 export { checkFoldSheet } from '../core/folding/FoldChecks';
@@ -81,5 +81,5 @@ export { drawCircle } from '../core/verbs/circleVerb';
 export { cuboid } from '../core/verbs/cuboidVerb';
 export { curvedSheetPattern, foldedCreaseAmong } from '../core/verbs/curvedFoldVerb';
 export { drawPolyline } from '../core/verbs/lineVerb';
-export { pathSweep } from '../core/verbs/pathSweepVerb';
+export { pathSweep, pathSweepPlaced } from '../core/verbs/pathSweepVerb';
 export { revolveVerb } from '../core/verbs/revolveVerb';

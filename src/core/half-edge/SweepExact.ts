@@ -112,6 +112,17 @@ interface PathPiece {
 const MAX_STEP = Math.PI / 2;
 
 /**
+ * A profile swept where it stands (`SweepOptions.placed`): its own basis
+ * (the point of it on the path's start and two unit axes square to the
+ * path there) and the reference its first station's `up` is set by.
+ * @internal
+ */
+export interface SweepPlacement {
+    basis: ProfileBasis;
+    up: Vector3;
+}
+
+/**
  * The plan of an exact sweep of `profileFace` along `path`, or `null` when
  * the sweep is not one of the module's cases (it is then the faceted
  * sweep's). Reads the mesh only.
@@ -122,7 +133,7 @@ export function planExactSweep(
     profileFace: Face,
     path: readonly HalfEdge[],
     frameMode: FrameMode,
-    opts: { polygonOnPolyline?: boolean } = {},
+    opts: { polygonOnPolyline?: boolean; placed?: SweepPlacement } = {},
 ): ExactSweepPlan | null {
     if (path.length === 0 || profileFace.innerLoops.length > 0) return null;
     const profileEdges = mesh.getFaceHalfEdges(profileFace, 'outer');
@@ -136,9 +147,12 @@ export function planExactSweep(
     // A curved profile edge has no exact sweep along a turning curve: such
     // a path is followed along its chords.
     const curvedProfile = profileEdges.some((h) => h.curve.type !== 'line');
-    const stations = (curvedProfile ? null : planPathStations(path, frameMode, { exactCurves: true })) ?? planPathStations(path, frameMode);
+    // Placed where it stands: never along chords.
+    if (opts.placed && curvedProfile && path.some((h) => h.curve.type !== 'line' && h.curve.type !== 'arc')) return null;
+    const up = opts.placed?.up;
+    const stations = (curvedProfile ? null : planPathStations(path, frameMode, { exactCurves: true, up })) ?? (opts.placed ? null : planPathStations(path, frameMode));
     if (!stations) return null;
-    const basis = profileBasisOf(mesh, profileFace);
+    const basis = opts.placed?.basis ?? profileBasisOf(mesh, profileFace);
     if (!basis) return null;
     const basisMatrix = new Matrix4().makeBasis(basis.u, basis.v, basis.u.clone().cross(basis.v)).setPosition(basis.centroid);
     const toProfile = invertMatrix4(basisMatrix.clone());
@@ -154,7 +168,7 @@ export function planExactSweep(
         const authored = mesh.getFaceVertices(profileFace).map((v) => v.position);
         const ok = stations.runs.every((r, s) => r.kind !== 'offset' || planarCurveRims(r, authored.map((p) => p.clone().applyMatrix4(placements[s]))) !== null);
         if (!ok) {
-            const chords = planPathStations(path, frameMode);
+            const chords = opts.placed ? null : planPathStations(path, frameMode);
             if (!chords) return null;
             return { placements: chords.frames.map((m) => m.clone().multiply(toProfile)), runs: chords.runs, closed: chords.closed, basis };
         }
@@ -202,7 +216,7 @@ function rulingsAdvance(corners: readonly Vector3[], placements: readonly Matrix
 export function planPathStations(
     path: readonly HalfEdge[],
     frameMode: FrameMode,
-    opts: { exactCurves?: boolean } = {},
+    opts: { exactCurves?: boolean; up?: Vector3 } = {},
 ): { frames: Matrix4[]; start: Matrix4; runs: Run[]; closed: boolean } | null {
     if (path.length === 0) return null;
     const pieces: PathPiece[] = [];
@@ -238,7 +252,7 @@ export function planPathStations(
 
     // The frame carried along the path: constant on a line, turned with an
     // arc, turned by the least turn at a corner.
-    let frame = fixedUpFrame(pieces[0].from, tangentOut(pieces[0]));
+    let frame = fixedUpFrame(pieces[0].from, tangentOut(pieces[0]), opts.up);
     const start = frame;
     const frames: Matrix4[] = [];
     const runs: Run[] = [];

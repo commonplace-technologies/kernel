@@ -118,10 +118,10 @@ import { ellipseMinRadiusOfCurvature, ellipseParameterAtLength } from '../math/E
 import { toleranceContext } from '../ToleranceContext';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
-import { planExactSweep, profileBasisOf, sweepExact } from './SweepExact';
+import { planExactSweep, profileBasisOf, sweepExact, type SweepPlacement } from './SweepExact';
 import { planTranslationSweep } from './SweepTranslation';
-import { SweepRefusal, assertPathDoesNotFoldBack, curvedProfileRefusal, profileHasCurve } from './SweepRefusal';
-export { assertSweptWallsDoNotFoldFlat } from './SweepRefusal';
+import { SweepRefusal, assertPathDoesNotFoldBack, assertPathHasNoZeroLengthSegments, curvedProfileRefusal, profileHasCurve } from './SweepRefusal';
+export { assertSweptWallsDoNotFoldFlat, assertPathHasNoZeroLengthSegments } from './SweepRefusal';
 import { recordSweep } from './RecordSweep';
 import { computeProfileBasis, fixedUpFrame, type ProfileBasis } from './SweepFrame';
 import { PATH_DIFF_STEP_FLOOR, PATH_DIFF_STEP_REL, PATH_STATION_COINCIDENT_REL } from '../math/tolerances/halfEdge';
@@ -219,6 +219,15 @@ export interface SweepOptions {
      * (`SelfCrossing.ts`) and says where it crosses. Default `'refuse'`.
      */
     tightPath?: 'refuse' | 'keep';
+    /**
+     * The profile swept where it stands, not moved to the path: its point
+     * `basis.centroid` on the path's start, its axes `basis.u`, `basis.v`
+     * (square to the path there, `u × v` along it) the first station's
+     * `right` and `up`, `up` set by `placed.up`, then carried by the least
+     * turn. Exact or refused (`sweep.curved-profile-path`), never faceted.
+     * An importer whose format fixes where the profile is uses it.
+     */
+    placed?: SweepPlacement;
 }
 
 /**
@@ -818,51 +827,6 @@ function ellipseEndTangent(he: HalfEdge, atEnd: boolean): Vector3 {
 }
 
 /**
- * Reject a path with a **zero-length segment** (coincident consecutive
- * vertices) BEFORE any strip is emitted.
- *
- * Each path segment advances the swept profile to the next station; a
- * zero-advance segment places two stations at the same point, so the strip
- * ring joining them is a degenerate **zero-area** band (coincident top + bottom
- * rings). `validateMesh` is purely topological and would not flag the collapsed
- * geometry, so — exactly like {@link assertPathNotTooTightForProfile} — the
- * safe failure is to detect-and-reject up front rather than emit tangled output.
- *
- * Walks the ordered path polyline (origin of edge 0, then each edge's
- * destination) and throws if any consecutive pair is closer than the
- * kernel's squared zero-length floor.
- *
- * @param pathHalfEdges - Ordered path chain (head-to-tail).
- * @throws If any consecutive path-vertex pair is coincident (zero-length
- *         segment).
- * @internal
- */
-export function assertPathHasNoZeroLengthSegments(
-    pathHalfEdges: HalfEdge[],
-): void {
-    // Ordered vertex polyline of the path: origin of edge 0, then the
-    // destination of each edge (same walk as assertPathNotTooTightForProfile).
-    const pts: Vector3[] = [];
-    const first = pathHalfEdges[0];
-    pts.push((first.twin ? first.twin.vertex.position : first.vertex.position).clone());
-    for (const he of pathHalfEdges) pts.push(he.vertex.position.clone());
-
-    for (let i = 1; i < pts.length; i++) {
-        if (
-            pts[i].distanceToSquared(pts[i - 1]) <
-            TOLERANCES.coincidentPathVertexLengthSq
-        ) {
-            throw new Error(
-                `sweepProfileAlongPath: path segment ${i - 1} has zero length ` +
-                `(coincident consecutive vertices). A zero-advance station ` +
-                `would emit a degenerate zero-area strip; remove the duplicate ` +
-                `path point before sweeping.`,
-            );
-        }
-    }
-}
-
-/**
  * The profile's intrinsic **cross-section radius** — the max in-plane distance
  * from the profile centroid to any outer vertex, measured in the profile's own
  * `(u, v)` plane. This is INDEPENDENT of the path tangent: because the sweep
@@ -969,6 +933,13 @@ export function sweepProfileAlongPath(
     // validator does not flag: refused before any mutation, as a fold back is.
     assertPathHasNoZeroLengthSegments(pathHalfEdges);
     assertPathDoesNotFoldBack(pathHalfEdges);
+    const placed = typeof options === 'object' ? options.placed : undefined;
+    if (placed && typeof options === 'object') {
+        const plan = planExactSweep(mesh, profileFace, pathHalfEdges, 'rotation-minimizing', { polygonOnPolyline: true, placed });
+        if (!plan) throw new SweepRefusal('sweep.curved-profile-path', 'A profile swept where it stands needs a path the exact sweep carries: lines and arcs, a sharp corner only between lines.');
+        if (options.tightPath !== 'keep') assertPathNotTooTightForProfile(pathHalfEdges, profilePerpendicularExtent(mesh.getFaceVertices(profileFace), plan.basis));
+        return sweepExact(mesh, profileFace, plan);
+    }
     // ADR-108 Layer 4 — past an arc turn tighter than the profile: in pieces, each tight turn a revolve.
     const pieces = typeof options === 'object' && options.tightPath === 'keep' && segments === undefined && frameMode !== 'translation' ? sweepPastTightTurns(mesh, profileFace, pathHalfEdges) : null;
     if (pieces) return pieces;
