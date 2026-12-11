@@ -511,6 +511,12 @@ export const SHELL_SLIVER_PIECE_REL = decades(APPROXIMATION_REL, 4); // 1e-2
  */
 export const IMPORT_THIN_REL = APPROXIMATION_REL;
 
+/**
+ * How large an imported shell's volume summed on its viewport fill must be, as a share of the sum of its triangles' unsigned volumes about the same point, for the fill's sign to stand for the exact sign (`importShellMeasure`): the fill lies within its chord deviation of the faces, so its volume misses the exact one by a share of the unsigned sum far below this (NIST CTC 02, CTC 05, FTC 07, FTC 10: under 5e-4). A thin or nearly hollow shell, whose signed sum is a small share of the unsigned one, is measured exactly. Basis: `decades(APPROXIMATION_REL, 4)`.
+ * @internal
+ */
+export const IMPORT_FILL_SIGN_SHARE = decades(APPROXIMATION_REL, 4); // 1e-2
+
 // ── STL fitting (`io/stl/`) ─────────────────────────────────────────────
 
 /**
