@@ -1,0 +1,58 @@
+# Releasing
+
+All six packages share one version and are released together, once a
+week, on Friday, with everything merged on `main` that week:
+
+- `@commonplace-technologies/kernel`
+- `@commonplace-technologies/kernel-step`
+- `@commonplace-technologies/kernel-ifc`
+- `@commonplace-technologies/kernel-fold`
+- `@commonplace-technologies/kernel-stl`
+- `@commonplace-technologies/kernel-mcp`
+
+The workflow [`.github/workflows/publish.yml`](../.github/workflows/publish.yml)
+builds, checks and publishes them from a release tag. Nothing reaches npm
+until a maintainer approves the run in the `npm` environment, and a version,
+once published, can never be reused.
+
+## Each Friday
+
+1. **Notes.** `git fetch --tags && node scripts/release-changes.mjs` lists
+   the pull requests merged since the last release. Write the notes from it
+   in the style of earlier releases: a headline, the install line, then
+   "Changes since" grouped by area, in words a user of the kernel reads.
+2. **Version.** A pull request sets `version` in `package.json` and
+   `package-lock.json` to the next version (0.1.x while experimental), and
+   updates any README sentence the release makes untrue. Merge it last, so
+   the tag holds the whole week.
+3. **Release.** On GitHub, Releases, Draft a new release: tag `v<version>`
+   on `main`, title `v<version>`, the notes as its body. Publishing the
+   release starts the Publish workflow.
+4. **Approve.** In the Publish run, review the `npm` deployment and approve
+   it.
+5. **Check.** `npm view @commonplace-technologies/<name> version` shows the
+   new version for each package (tarballs can take a few minutes more to
+   download), and a clean install of each runs its README example.
+
+If the build job fails, fix `main`, delete the release and its tag, and
+start again from step 2. If only the publish job failed, for example on
+authentication, fix the cause and use "Re-run failed jobs": the run uses
+the workflow file at the tag.
+
+## Authentication
+
+Every package publishes with npm trusted publishing: on each package's
+settings page on npmjs.com, a trusted publisher for GitHub Actions names
+this repository, `publish.yml` and the environment `npm`. No token is
+stored.
+
+A trusted publisher can only be added to a package that already exists. The
+first version of a new package is published with a short-lived granular
+token, held as the `npm` environment's `NPM_TOKEN` secret; npm tries trusted
+publishing first and falls back to the token. After that first publish:
+delete the secret, revoke the token, and add the package's trusted
+publisher before the next release.
+
+A new package also needs its name added to the three lists in
+`publish.yml` (the already-on-npm check, the pack step and the publish
+step) and to the list above.

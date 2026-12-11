@@ -68,9 +68,15 @@ It is two packages, and a server that lets an AI agent use them:
 Released as 0.1, and experimental: names and signatures can change
 between releases. On npm as
 [`@commonplace-technologies/kernel`](https://www.npmjs.com/package/@commonplace-technologies/kernel),
-[`@commonplace-technologies/kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step)
-and
-[`@commonplace-technologies/kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp).
+with interop add-ons for STEP
+([`kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step)),
+IFC ([`kernel-ifc`](https://www.npmjs.com/package/@commonplace-technologies/kernel-ifc)),
+FOLD ([`kernel-fold`](https://www.npmjs.com/package/@commonplace-technologies/kernel-fold))
+and STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl)),
+and an MCP server for AI agents
+([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
+A new version of all six is released each Friday: see
+[`docs/RELEASING.md`](docs/RELEASING.md).
 
 Licensed under the Apache License, Version 2.0: see [`LICENSE`](LICENSE).
 
@@ -80,14 +86,14 @@ Node 20 or later.
 
 ```sh
 npm ci
-npm run check:kernel-package   # the package boundary and both type checks
-npm run build:kernel           # dist-kernel/, dist-kernel-step/ and dist-kernel-mcp/
+npm run check:kernel-package   # the package boundary and every package's type check
+npm run build:kernel           # dist-kernel/ and one dist-kernel-<name>/ per add-on
 npm run test:kernel-package    # the built packages, used as a consumer uses them
 npm test                       # the kernel's tests
 ```
 
 `manifold-3d` in `devDependencies` is a test oracle only: some tests check
-a solid's volume against it. Neither package depends on it, and neither
+a solid's volume against it. No package depends on it, and none
 ships WebAssembly.
 
 `npm run example:kernel`, `npm run example:kernel:step` and
