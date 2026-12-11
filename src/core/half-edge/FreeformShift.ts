@@ -22,7 +22,7 @@ import { faceSurfaceFromJSON, faceSurfaceToJSON, makeQuadRuledSurface, type Face
 import { setEdgeCurve } from './RadialRingCore';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { gridControlPoints } from './TrimmedPatchCore';
-import { carriedPositions, clonePatchIntersection } from './PatchIntersectionCarry';
+import { carriedPositions, clonePatchIntersection, isCarriedCurve } from './PatchIntersectionCarry';
 import { computeSignedVolume } from './MeshValidator';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { reverseParamTrim, vertexTubes } from './ParametricTrim';
@@ -283,7 +283,7 @@ export function beginFreeformShift(
         top.surface = ruled ? makeQuadRuledSurface(mesh.getFaceHalfEdges(top, 'outer')) : translatedSurface(source, by)!;
         for (const wall of walls) {
             const hes: HalfEdge[] = mesh.getFaceHalfEdges(wall, 'outer');
-            wall.surface = hes.every((x) => x.curve.type === 'line') ? { kind: 'planar' } : makeQuadRuledSurface(hes);
+            wall.surface = hes.every((x) => x.curve.type === 'line') ? { kind: 'planar' } : carriedWall(hes) ?? makeQuadRuledSurface(hes);
         }
     };
     set(seed);
@@ -293,6 +293,21 @@ export function beginFreeformShift(
         if (vertexTolerableOnFlatFaces(mesh, h.vertex, keep)) setVertexTolerance(h.vertex, keep);
     }
     return { face: top, walls, corners: tops, set };
+}
+
+/**
+ * The wall between a curve carried on surfaces (a `patch-intersection`, …)
+ * and its copy: the ruled face between them, as `extrudeFace` builds it.
+ * `makeQuadRuledSurface` keeps such a quad flat (the seam of a cut), which
+ * a wall swept out of the curve's plane is not: read as a plane, its
+ * volume and its mesh disagree (fuzz hunt bucket d288001ffe, sixth cause).
+ */
+function carriedWall(hes: readonly HalfEdge[]): FaceSurface | null {
+    if (hes.length !== 4) return null;
+    for (const k of [0, 1]) {
+        if (isCarriedCurve(hes[k].curve) && isCarriedCurve(hes[k + 2].curve)) return { kind: 'ruled', railA: hes[k], railB: hes[k + 2] };
+    }
+    return null;
 }
 
 /**
