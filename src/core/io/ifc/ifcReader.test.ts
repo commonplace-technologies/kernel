@@ -249,6 +249,15 @@ ${element('IFCBUILDINGELEMENTPART', ref(113), ',$')}
         expect(volumeOf(read.elements[0])).toBeCloseTo(1 / 6, 9);
     });
 
+    it('reads a terrain tens of kilometers across (an IFC 4.3 site runs that far)', async () => {
+        // A tetrahedron 30 km on a side, in meters: past the 10 km the other importers take as a unit mistake.
+        const read = await readOk(ifc(`${element('IFCBUILDINGELEMENTPROXY', ref(110), ',$')}
+#110=IFCTRIANGULATEDFACESET(#111,$,.T.,((1,3,2),(1,2,4),(2,3,4),(3,1,4)),$);
+#111=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(30000.,0.,0.),(0.,30000.,0.),(0.,0.,30000.)));`, '#21=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);'));
+        expect(read.stats.refused).toEqual({});
+        expect(volumeOf(read.elements[0]) / (30000 ** 3 / 6)).toBeCloseTo(1, 9);
+    });
+
     it('finds an element whose class comes first in the file as a part with no placement of its own', async () => {
         // Entity 90 is a member with no placement or shape (a part a type aggregates); entity 100 is placed.
         const read = await readOk(ifc(`#90=IFCMEMBER('0a_4mEHnHCmQlwrbwchCWn',$,'Part',$,$,$,$,$,.PLATE.);

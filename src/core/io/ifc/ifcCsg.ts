@@ -9,6 +9,8 @@
  * @internal
  */
 import type { ImportFace, ImportShell, Vec3 } from '../generated-import/ImportIR';
+import { RESOLUTION_REL } from '../../math/tolerances/basis';
+import { segEnd, type Loop2, type Profile2 } from './ifcProfile';
 import type { StepEntity } from '../StepFile';
 import { apply, applyDir, det3, IfcUnsupported, mul, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import { boxFaces, extrusionShell, outward, similarityScale } from './ifcSolids';
@@ -25,6 +27,64 @@ export interface IfcTurned {
     what: string;
     turn: PathPiece3[];
     axis: { from: V3; to: V3 };
+    /**
+     * A revolved profile (`IfcRevolvedAreaSolid`): `turn` is then its
+     * outer loop, closed, filled as a face and turned right-handed about
+     * the axis by `degrees`; each hole is turned the same way and cut
+     * from it.
+     */
+    face?: { holes: PathPiece3[][]; degrees: number };
+}
+
+/**
+ * A profile's loop as 3D pieces through `m` (rigid, or scaled alike in
+ * every direction; a mirror turns each arc the other way about its moved
+ * normal).
+ * @internal
+ */
+export function loopPieces(loop: Loop2, m: Mat4): PathPiece3[] {
+    if (loop.some((s) => s.bez)) throw new IfcUnsupported('IFCREVOLVEDAREASOLID', 'a profile curved other than as a circle\'s arc, turned');
+    const flip = det3(m) < 0 ? -1 : 1;
+    const z = unit(applyDir(m, [0, 0, 1]));
+    return loop.map((seg, i) => {
+        const q = segEnd(loop, i);
+        const from = apply(m, [seg.p[0], seg.p[1], 0]), to = apply(m, [q[0], q[1], 0]);
+        if (!seg.arc) return { from, to };
+        const s = (seg.arc.sweep > 0 ? 1 : -1) * flip;
+        return { from, to, arc: { center: apply(m, [seg.arc.c[0], seg.arc.c[1], 0]), normal: [z[0] * s, z[1] * s, z[2] * s] as V3, sweep: Math.abs(seg.arc.sweep) } };
+    });
+}
+
+/**
+ * Whether a profile's loops touch the line through `origin` along `axis`
+ * (in their plane): a revolved solid whose meridian meets its axis.
+ * @internal
+ */
+export function reachesAxis(loops: readonly Loop2[], origin: V3, axis: V3): boolean {
+    const d = unit([axis[0], axis[1], 0]);
+    const sides = loops.flat().map((seg) => d[0] * (seg.p[1] - origin[1]) - d[1] * (seg.p[0] - origin[0]));
+    const reach = Math.max(...sides.map(Math.abs));
+    return sides.some((x) => Math.abs(x) <= RESOLUTION_REL * reach);
+}
+
+/**
+ * A revolved profile the kernel's revolve turns after the build
+ * (`IfcRevolvedAreaSolid` with an arc, which sweeps a torus, or reaching
+ * its axis): the profile in the xy plane of the frame `m` maps from,
+ * turned right-handed through `angle` radians about the line through
+ * `origin` along `axis` in that plane.
+ * @internal
+ */
+export function revolvedTurn(profile: Profile2, origin: V3, axis: V3, angle: number, m: Mat4): IfcTurned {
+    const what = 'IfcRevolvedAreaSolid';
+    if (similarityScale(m) === null) throw new IfcUnsupported(what, 'a revolution under an uneven scale is not read yet');
+    if (!(angle > 0) || angle > 2 * Math.PI * (1 + RESOLUTION_REL)) throw new IfcUnsupported(what, 'an angle that is not a part of one turn');
+    const from = apply(m, [origin[0], origin[1], 0]);
+    const to = apply(m, [origin[0] + axis[0], origin[1] + axis[1], 0]);
+    // A mirror turns a right-handed turn into a left-handed one about the moved axis: the same turn about its opposite.
+    const axisOf = det3(m) < 0 ? { from: to, to: from } : { from, to };
+    const degrees = Math.min(360, (angle * 180) / Math.PI);
+    return { what, turn: loopPieces(profile.outer, m), axis: axisOf, face: { holes: profile.holes.map((h) => loopPieces(h, m)), degrees } };
 }
 
 /** Where a CSG primitive goes: flat faces and shells into the IR, turned meridians beside it. */

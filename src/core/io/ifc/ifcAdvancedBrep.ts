@@ -135,10 +135,14 @@ class IfcAsStep implements StepFile {
             return { id: e.id, type: 'PCURVE', args: [NAME, a[0], this.made('DEFINITIONAL_REPRESENTATION', [NAME, { k: 'list', items: [a[1]] }, { k: 'null' }])] };
         }
         if (e.type === 'IFCINDEXEDPOLYCURVE') return this.polycurve(e);
-        // An edge whose pcurve is its master: its 3D curve may be a sketch of it (a chord), and the edge is the pcurve
-        // mapped onto its surface, which no curve the kernel holds is in general.
+        // An edge whose pcurve is its master is read by its 3D curve alone, the STEP code fitting each face's trim to
+        // it as it does for an edge with no pcurve: it checks the curve on the face's surface and every vertex on the
+        // curve, so a 3D curve that is only a sketch of the pcurve (a chord) is refused there, not read. (Files that
+        // name the pcurve master often write it in other units than the surface's parameters.)
         if ((e.type === 'IFCSURFACECURVE' || e.type === 'IFCSEAMCURVE' || e.type === 'IFCINTERSECTIONCURVE') && a[2]?.k === 'enum' && a[2].v.startsWith('PCURVE')) {
-            throw new IfcUnsupported(e.type, 'an edge whose master representation is its pcurve is not read yet');
+            const curve = a[0]?.k === 'ref' ? this.get(a[0].id) : undefined;
+            if (!curve) throw new IfcUnsupported(e.type, 'a surface curve with no 3D curve');
+            return { ...curve, id: e.id };
         }
         if (e.type === 'IFCRATIONALBSPLINECURVEWITHKNOTS') {
             // (Degree, ControlPointsList, CurveForm, ClosedCurve, SelfIntersect, KnotMultiplicities, Knots, KnotSpec, WeightsData)

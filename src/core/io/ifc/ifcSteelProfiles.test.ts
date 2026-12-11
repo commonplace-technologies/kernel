@@ -74,10 +74,35 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
         });
     }
 
-    it('refuses a sloped flange by name', async () => {
-        const read = await readIfcBodies(extruded('IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,16.,21.,4.,0.14)'));
+    // Sloped I, L and T sections as IfcOpenShell reads them (the standard does not say where the thickness is measured).
+    const t = Math.tan(0.1);
+    const sloped: [string, string, number][] = [
+        // I: FlangeThickness at the tips, thickening toward the web; the inner faces meet the web 95 in from the tips.
+        ['I, sloped flanges', 'IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,20.,$,$,0.1)',
+            2 * 200 * 20 + 4 * (95 * 95 * t) / 2 + 2 * 10 * 95 * t + 10 * (400 - 2 * (20 + 95 * t))],
+        // L: Thickness on the profile's axes; the area as IfcOpenShell measured it (4,737.855 mm²).
+        ['L, sloped legs', 'IFCLSHAPEPROFILEDEF(.AREA.,$,#62,200.,150.,15.,$,$,0.1)', 4737.855353327719],
+        // T: the flange FlangeThickness halfway out along each side, thickening toward the web.
+        ['T, sloped flange', 'IFCTSHAPEPROFILEDEF(.AREA.,$,#62,300.,200.,12.,20.,$,$,$,$,0.1)',
+            4 * 6 * 150 + 2 * (20 * 94 + t * (50 * 94 - (100 * 100 - 6 * 6) / 2))],
+    ];
+    for (const [name, profile, areaMm2] of sloped) {
+        it(name, async () => {
+            const read = await readIfcBodies(extruded(profile));
+            if (!read.ok) throw new Error(read.message);
+            expect(read.stats.refused).toEqual({});
+            const [b] = read.elements[0].bodies;
+            expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+            expect(Math.abs(computeMassProperties(b.mesh).volume! - areaMm2 * 1e-6) / (areaMm2 * 1e-6)).toBeLessThan(1e-9);
+        });
+    }
+
+    it('a T section with a sloped web too: the web WebThickness thick at mid-depth, thickening toward the flange', async () => {
+        const read = await readIfcBodies(extruded('IFCTSHAPEPROFILEDEF(.AREA.,$,#62,300.,200.,12.,20.,$,$,$,0.02,0.1)'));
         if (!read.ok) throw new Error(read.message);
-        expect(read.stats.refused).toEqual({ 'IfcIShapeProfileDef: a sloped flange (where its thickness is measured is not fixed by the standard)': 1 });
+        expect(read.stats.refused).toEqual({});
+        const [b] = read.elements[0].bodies;
+        expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
     });
 
     it('a U section with sloped flanges and its roundings: closed, and between the sharp section and the sharp one less its toes', async () => {

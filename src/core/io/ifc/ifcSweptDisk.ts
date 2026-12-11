@@ -97,8 +97,8 @@ export class IfcDirectrix {
         }
         this.wholeCurve(e, directrix, path);
         path = this.joined(path, directrix.type);
-        // A closed directrix would be a ring, its two ends one: the path sweep takes an open one.
-        if (path.length > 1 && dist(path[0].from, path[path.length - 1].to) <= this.eps) throw new IfcUnsupported(e.type, 'a directrix that closes on itself is not read yet');
+        // A closed directrix makes a ring: built as two open halves joined (`ifcSweptDiskBuild.ts`).
+        if (dist(path[0].from, path[path.length - 1].to) <= this.eps) path[path.length - 1] = { ...path[path.length - 1], to: path[0].from };
         // A bend tighter than the disk would sweep it through itself (the informal proposition of IfcSweptDiskSolid).
         if (path.some((p) => p.arc && dist(p.from, p.arc.center) <= radius + this.eps)) throw new IfcUnsupported(e.type, 'a bend tighter than the disk');
         // Moved into the part's frame: a uniform scale scales the radii; a mirror turns each arc the other way about its moved normal.
@@ -177,6 +177,15 @@ export class IfcDirectrix {
             }
             case 'IFCTRIMMEDCURVE':
                 return [this.trimmed(e)];
+            case 'IFCCIRCLE': {
+                // (Position, Radius): the whole circle, from its x axis round, a ring's directrix.
+                const m = this.g.axis2(e.args[0]);
+                const r = (num(e.args[1]) ?? NaN) * this.g.scale;
+                if (!(r > 0)) throw new IfcUnsupported(e.type, 'a radius that is not positive');
+                const c: V3 = [m[12], m[13], m[14]];
+                const from = onCircle(c, r, [m[0], m[1], m[2]], [m[4], m[5], m[6]], 0);
+                return [{ from, to: from, arc: { center: c, normal: [m[8], m[9], m[10]], sweep: TWO_PI } }];
+            }
             default:
                 throw new IfcUnsupported(e.type, 'this directrix kind is not read yet');
         }
@@ -275,8 +284,14 @@ function reversed(path: PathPiece3[]): PathPiece3[] {
  * @internal
  */
 export function filleted(points: V3[], fillet: number, what: string, eps: number): PathPiece3[] {
-    const pts = points.filter((p, k) => k === 0 || dist(p, points[k - 1]) > eps);
+    let pts = points.filter((p, k) => k === 0 || dist(p, points[k - 1]) > eps);
     if (pts.length < 2) throw new IfcUnsupported(what, 'a directrix of no length');
+    // A closed one has a corner where it closes too: it is run from the middle of its first side round to there, so
+    // that corner is rounded as the others are.
+    if (pts.length > 3 && dist(pts[0], pts[pts.length - 1]) <= eps) {
+        const mid = scaled(add(pts[0], pts[1]), 0.5);
+        pts = [mid, ...pts.slice(1, -1), pts[0], mid];
+    }
     if (!(fillet > 0)) return pts.slice(1).map((p, k) => ({ from: pts[k], to: p }));
     // Each corner's rounding: where it leaves the piece before and joins the piece after.
     const corners: ({ start: V3; end: V3; arc: NonNullable<PathPiece3['arc']>; t: number } | null)[] = [null];

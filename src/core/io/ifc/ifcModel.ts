@@ -231,15 +231,20 @@ export class IfcModel {
         return [...xu, 0, ...y, 0, ...z, 0, ...o, 1];
     }
 
-    /** An `IfcLocalPlacement` chain as one matrix, in the IR's units (memoized). */
+    /** Reads an `IfcGridPlacement` (`ifcGridPlacement.ts`), once the reader has set it. */
+    grids: ((e: StepEntity, placement: (v: StepValue | undefined) => Mat4) => Mat4) | null = null;
+
+    /** An `IfcLocalPlacement` or `IfcGridPlacement` chain as one matrix, in the IR's units (memoized). */
     placement(v: StepValue | undefined, depth = 0): Mat4 {
         const e = this.maybe(v);
         if (!e) return [...IDENTITY];
         const known = this.placements.get(e.id);
         if (known) return known;
         if (depth > 64) throw new IfcUnsupported(e.type, 'placements nested more than 64 deep');
-        if (e.type !== 'IFCLOCALPLACEMENT') throw new IfcUnsupported(e.type, 'only local placements are read');
-        const m = mul(this.placement(e.args[0], depth + 1), this.axis2(e.args[1]));
+        let m: Mat4;
+        if (e.type === 'IFCLOCALPLACEMENT') m = mul(this.placement(e.args[0], depth + 1), this.axis2(e.args[1]));
+        else if (e.type === 'IFCGRIDPLACEMENT' && this.grids) m = this.grids(e, (p) => this.placement(p, depth + 1));
+        else throw new IfcUnsupported(e.type, 'this placement kind is not read yet');
         this.placements.set(e.id, m);
         return m;
     }

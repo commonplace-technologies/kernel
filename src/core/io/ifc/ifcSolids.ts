@@ -6,10 +6,11 @@
  * caller's matrix names.
  * @internal
  */
-import type { ImportFace, ImportShell, ImportShellArc, Vec3 } from '../generated-import/ImportIR';
+import type { ImportFace, ImportShell, ImportShellArc, ImportShellTrim, ImportSurfaceFace, Vec3 } from '../generated-import/ImportIR';
 import type { StepEntity, StepValue } from '../StepFile';
 import { apply, applyDir, cross, det3, dot, IfcModel, IfcUnsupported, isFalse, len, listOf, num, unit, type Mat4, type V3 } from './ifcModel';
-import { segEnd, type Loop2, type Profile2 } from './ifcProfile';
+import { arcsAsSpans, segEnd, type Loop2, type Profile2 } from './ifcProfile';
+import { bezElevated, bezSamples } from './ifcSpline';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { hypot2, hypot3 } from '../../math/hypot';
 import { triangulateRings } from '../generated-import/ringTriangulation';
@@ -33,6 +34,7 @@ export function similarityScale(m: Mat4): number | null {
 /** Points along a loop piece, its start included and its end left out. */
 function samplePiece(loop: Loop2, i: number): [number, number][] {
     const s = loop[i];
+    if (s.bez) return bezSamples(s.bez, 8);
     if (!s.arc) return [s.p];
     const { c, r, a0, sweep } = s.arc;
     const k = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 12)));
@@ -55,6 +57,12 @@ function taperedEnds(loops: Loop2[], ends: Loop2[], what: string): Loop2[] {
         if (top.length !== loop.length) throw differ();
         loop.forEach((a, i) => {
             const b = top[i];
+            if (!a.bez !== !b.bez) throw differ();
+            if (a.bez && b.bez) {
+                // A ruled NURBS face between two spans of one degree and weights.
+                if (a.bez.weights.length !== b.bez.weights.length || a.bez.weights.some((w, j) => Math.abs(w - b.bez!.weights[j]) > RESOLUTION_REL * w)) throw differ();
+                return;
+            }
             if (!a.arc !== !b.arc) throw differ();
             if (a.arc && b.arc) {
                 if (Math.abs(a.arc.a0 - b.arc.a0) > ANGULAR_RESOLUTION || Math.abs(a.arc.sweep - b.arc.sweep) > ANGULAR_RESOLUTION) throw differ();
@@ -81,13 +89,13 @@ function taperedEnds(loops: Loop2[], ends: Loop2[], what: string): Loop2[] {
  */
 export function extrusionShell(profile: Profile2, v: V3, m: Mat4, end?: Profile2): ImportShell {
     const what = end ? 'IFCEXTRUDEDAREASOLIDTAPERED' : 'IFCEXTRUDEDAREASOLID';
-    const loops = [profile.outer, ...profile.holes];
-    const hasArc = loops.some((l) => l.some((s) => s.arc));
     const s = similarityScale(m);
-    if (hasArc && s === null) throw new IfcUnsupported(what, 'arcs under an uneven scale (ellipses) are not read yet');
+    // Under an uneven scale a circle's arc is an ellipse's: its rational quadratic spans, mapped, are exactly that.
+    const even = (l: Loop2) => (s === null ? arcsAsSpans(l) : l);
+    const loops = [profile.outer, ...profile.holes].map(even);
     if (!(Math.abs(v[2]) > 0)) throw new IfcUnsupported(what, 'an extrusion lying in its profile\'s plane');
     // The top ring: the profile moved by `v`, or the end profile moved by `v` (a taper), piece for piece.
-    const ends = end ? taperedEnds(loops, [end.outer, ...end.holes], what) : loops;
+    const ends = end ? taperedEnds(loops, [end.outer, ...end.holes].map(even), what) : loops;
     const mirror = det3(m) < 0;
     // Faces wound for an extrusion toward +z in a right-handed frame; turned over otherwise.
     const flip = (v[2] < 0) !== mirror;
@@ -121,7 +129,15 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4, end?: Profile2
     const turnPts = (pts: Vec3[]): Vec3[] => (flip ? [...pts].reverse() : pts);
     const capBottom: number[][] = [], capTop: number[][] = [];
     const sampledBottom: Vec3[][] = [], sampledTop: Vec3[][] = [];
-    const sideFaces: { loop: number[]; ruled: boolean; poly: Vec3[][] }[] = [];
+    const sideFaces: { loop: number[]; ruled: boolean; poly: Vec3[][]; surface?: ImportSurfaceFace }[] = [];
+    /** A span lifted to ring `up` as an edge's rational Bézier (cubic at least), its ends the edge's vertices. */
+    const liftBez = (b: NonNullable<Loop2[number]['bez']>, from: Vec3, to: Vec3, up: boolean) => {
+        const e = bezElevated(b, 3);
+        const controls = e.controls.map((c) => lift(c, up));
+        controls[0] = from;
+        controls[controls.length - 1] = to;
+        return { controls, weights: e.weights };
+    };
     for (const loop of loops) {
         const n = loop.length;
         const k = loops.indexOf(loop);
@@ -135,6 +151,7 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4, end?: Profile2
         const piece = (base: number, i: number, up: boolean) => {
             const [a, b] = [base + i, base + ((i + 1) % n)];
             const seg = pieceOf(k, i, up);
+            if (seg.bez) { backOf[up ? 1 : 0][i] = false; return { from: a, to: b, bezier: liftBez(seg.bez, vertices[a], vertices[b], up) }; }
             const made = seg.arc ? arc3(k, seg.arc, up) : null;
             const back = made?.back ?? false;
             backOf[up ? 1 : 0][i] = back;
@@ -157,7 +174,8 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4, end?: Profile2
             const tops = [...samplePiece(top, i), segEnd(top, i)];
             const poly: Vec3[][] = [];
             for (let j = 0; j + 1 < pts.length; j++) poly.push([lift(pts[j], false), lift(pts[j + 1], false), lift(tops[j + 1], true), lift(tops[j], true)]);
-            sideFaces.push({ loop: [along(be + i, i, false, true), use(ve + ((i + 1) % n), true), along(te + i, i, true, false), use(ve + i, false)], ruled: !!seg.arc, poly });
+            const sideLoop = [along(be + i, i, false, true), use(ve + ((i + 1) % n), true), along(te + i, i, true, false), use(ve + i, false)];
+            sideFaces.push({ loop: sideLoop, ruled: !!seg.arc, poly, ...(seg.bez ? { surface: sideSurface(edges[be + i].bezier!, edges[te + i].bezier!, flip) } : {}) });
         });
     }
     faces.push({ loops: capBottom.map(turn) });
@@ -166,10 +184,62 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4, end?: Profile2
     fallback.push({ outer: turnPts(sampledTop[0]), ...(sampledTop.length > 1 ? { holes: sampledTop.slice(1).map(turnPts) } : {}), shellFace: 1 });
     for (const sf of sideFaces) {
         const k = faces.length;
-        faces.push({ loops: [turn(sf.loop)], ...(sf.ruled ? { ruled: true } : {}) });
+        faces.push({ loops: [turn(sf.loop)], ...(sf.ruled ? { ruled: true } : {}), ...(sf.surface ? { surface: sf.surface } : {}), ...(sf.surface && sf.surface.nurbs.degreeU > 3 ? { trims: [rectangleTrims(flip)] } : {}) });
         for (const q of sf.poly) fallback.push({ outer: turnPts(q), shellFace: k });
     }
     return { vertices, edges, faces, fallback };
+}
+
+/**
+ * The ruled NURBS face between the span edges `bottom` and `top` (one
+ * degree, one set of weights): straight across (as a cubic), `u` along the spans as
+ * the loop runs (turned when `flip`, so `S_u × S_v` stays the outward
+ * normal), `v` from bottom to top. With equal weights in both rows the
+ * surface at `(u, v)` is `(1 − v)·B(u) + v·T(u)`, which gives its samples.
+ */
+function sideSurface(bottom: { controls: Vec3[]; weights: number[] }, top: { controls: Vec3[]; weights: number[] }, flip: boolean): ImportSurfaceFace {
+    const order = (x: Vec3[]) => (flip ? [...x].reverse() : x);
+    const b = order(bottom.controls), t = order(top.controls), w = flip ? [...bottom.weights].reverse() : bottom.weights;
+    const d = b.length - 1;
+    // Cubic across as well (the straight ruling raised to degree 3, its controls at thirds): the kernel holds an untrimmed patch bicubic.
+    const controls: Vec3[] = [];
+    const weights: number[] = [];
+    for (let i = 0; i <= d; i++) {
+        for (let j = 0; j <= 3; j++) {
+            const f = j / 3;
+            controls.push([b[i][0] + f * (t[i][0] - b[i][0]), b[i][1] + f * (t[i][1] - b[i][1]), b[i][2] + f * (t[i][2] - b[i][2])]);
+            weights.push(w[i]);
+        }
+    }
+    const nurbs = { degreeU: d, degreeV: 3, countU: d + 1, countV: 4, controls, weights, knotsU: [...Array(d + 1).fill(0), ...Array(d + 1).fill(1)], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
+    // The rational Bézier rows at u, by de Casteljau's algorithm on the homogeneous controls.
+    const row = (pts: Vec3[], u: number): Vec3 => {
+        let q = pts.map((p, i) => [p[0] * w[i], p[1] * w[i], p[2] * w[i], w[i]]);
+        while (q.length > 1) q = q.slice(1).map((x, i) => x.map((c, e) => (1 - u) * q[i][e] + u * c));
+        return [q[0][0] / q[0][3], q[0][1] / q[0][3], q[0][2] / q[0][3]];
+    };
+    const samples: ImportSurfaceFace['samples'] = [];
+    for (const u of [0.25, 0.5, 0.75]) {
+        const lo = row(b, u), hi = row(t, u);
+        for (const v of [0.25, 0.75]) samples.push({ uv: [u, v], p: [lo[0] + v * (hi[0] - lo[0]), lo[1] + v * (hi[1] - lo[1]), lo[2] + v * (hi[2] - lo[2])] });
+    }
+    return { nurbs, samples };
+}
+
+/**
+ * The trims of a side face that is its whole surface (the kernel holds a
+ * patch above degree 3 only with its trims): the four sides of the unit
+ * square in `(u, v)`, each a straight cubic, in the order the face's loop
+ * uses its edges (bottom, far end, top, near end; from the far bottom
+ * corner when the loop was turned).
+ */
+function rectangleTrims(flip: boolean): ImportShellTrim[] {
+    const corners: [number, number][] = flip ? [[1, 0], [1, 1], [0, 1], [0, 0]] : [[0, 0], [1, 0], [1, 1], [0, 1]];
+    return corners.map((a, i) => {
+        const b = corners[(i + 1) % 4];
+        const at = (f: number): [number, number] => [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])];
+        return { pieces: [{ controls: [at(0), at(1 / 3), at(2 / 3), at(1)], weights: [1, 1, 1, 1] }], tolerance: 0 };
+    });
 }
 
 /**

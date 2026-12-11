@@ -68,7 +68,7 @@ export type OracleCheckedThreeDm =
  * faceting a shell that fails its checks and leaving out bad faces.
  * @internal
  */
-export function checkThreeDm(read: ImportIR, absoluteTolerance: number): OracleCheckedThreeDm {
+export function checkThreeDm(read: ImportIR, absoluteTolerance: number, extentMeters?: [number, number]): OracleCheckedThreeDm {
     // A shell that is not one comes in as the faces it would have been without it, and those are checked as any face is.
     const faceted = shellsToFacet(read, { absoluteTolerance });
     // A fallback's sides shorter than the oracle's grid cell are drawn to a point: the reader facets a shell at its
@@ -93,7 +93,7 @@ export function checkThreeDm(read: ImportIR, absoluteTolerance: number): OracleC
             return { ...d, faces: [...d.faces, ...out.flatMap((h) => h.fallback)], ...(lost ? { fallbackLostFaces: lost } : {}), oracleFacetedShells, ...(keep.length ? { shells: keep } : { shells: undefined }) };
         }) }
         : read;
-    const oracle = runOracle(ir, { maxBadFaceFraction: THREEDM_MAX_BAD_FACE_FRACTION, absoluteTolerance });
+    const oracle = runOracle(ir, { maxBadFaceFraction: THREEDM_MAX_BAD_FACE_FRACTION, absoluteTolerance, ...(extentMeters ? { extentMeters } : {}) });
     if (!oracle.pass) {
         const why = oracle.checks.filter((c) => c.status === 'fail').map((c) => c.id).join(', ');
         return { oracle, faceted: faceted.size, ledger: [{ stage: 'oracle', effect: 'lost', subject: 'the model', reversible: 'from-source',

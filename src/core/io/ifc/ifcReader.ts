@@ -18,9 +18,10 @@ import { readStepFile, type StepEntity, type StepFile } from '../StepFile';
 import { ifcClassName } from './ifcClasses';
 import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFalse, listOf, mul, num, refId, str, unit, type Mat4, type V3 } from './ifcModel';
 import { IfcProfiles } from './ifcProfile';
+import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
 import { IfcDirectrix, type SweptDisk } from './ifcSweptDisk';
-import { CSG_PRIMITIVES, readCsgPrimitive, type IfcTurned } from './ifcCsg';
+import { CSG_PRIMITIVES, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
 import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
@@ -175,6 +176,8 @@ export function readIfcFile(file: StepFile): IfcRead {
     const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? named[1] : 1));
     const g = new IfcModel(file, scale, radians, eps, rules);
     const profiles = new IfcProfiles(g, eps);
+    const grids = new IfcGrids(g, profiles, eps);
+    g.grids = (e, placement) => grids.placement(e, placement);
     const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
         elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
@@ -227,7 +230,12 @@ export function readIfcFile(file: StepFile): IfcRead {
                 const origin = g.point(ax.args[0]);
                 const dir = g.maybe(ax.args[1]) ? g.direction(ax.args[1]) : [0, 0, 1] as V3;
                 const angle = (num(a[3]) ?? NaN) * g.radians;
-                for (const profile of pieces) part.shells.push(revolutionShell(profile, origin, dir, angle, at));
+                for (const profile of pieces) {
+                    // A profile with an arc (a torus), or one reaching its axis, is turned by the kernel's revolve after the build.
+                    const loops = [profile.outer, ...profile.holes];
+                    if (loops.some((l) => l.some((seg) => seg.arc || seg.bez)) || reachesAxis(loops, origin, dir)) part.sweeps.push(revolvedTurn(profile, origin, dir, angle, at));
+                    else part.shells.push(revolutionShell(profile, origin, dir, angle, at));
+                }
                 stats.revolutions++;
                 return;
             }
