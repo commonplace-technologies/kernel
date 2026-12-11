@@ -21,6 +21,7 @@
  */
 import { Matrix3, Vector3, type Matrix4 } from '../math/linear';
 import { UNIT_ZERO } from '../math/tolerances/basis';
+import { ROUNDING_ZERO } from '../math/tolerances/math';
 import { hypot3 } from '../math/hypot';
 
 /**
@@ -55,9 +56,6 @@ export interface RecognizedSurfaceJSON {
 
 /** How far a uniform map's three column lengths, and their pairwise dot products, may differ, relative to the scale. */
 const SIMILARITY_REL = UNIT_ZERO;
-
-/** How far from 1 a unit vector's squared length can be from rounding alone (a few units in the last place). */
-const UNIT_LENGTH_SQ_ROUNDING = 8 * Number.EPSILON;
 
 /**
  * The distance from `p` to the surface: to the cylinder, or to the
@@ -160,11 +158,12 @@ export function parseRecognized(raw: unknown): RecognizedSurface | undefined {
 }
 
 /**
- * `v` made unit, kept as saved when it already is to the last bits:
+ * `v` made unit, kept as saved when its squared length is 1 to rounding
+ * ({@link ROUNDING_ZERO}):
  * normalizing a vector that is unit only to rounding can move its last
  * digit, and then a load would not read back what was saved (a state
  * written in place must read as its load, `LoadEquivalence.ts`).
  */
 function unitAsSaved(v: Vector3): Vector3 {
-    return Math.abs(v.lengthSq() - 1) <= UNIT_LENGTH_SQ_ROUNDING ? v : v.normalize();
+    return Math.abs(v.lengthSq() - 1) <= ROUNDING_ZERO ? v : v.normalize();
 }
