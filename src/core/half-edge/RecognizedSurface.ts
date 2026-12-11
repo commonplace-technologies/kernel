@@ -56,6 +56,9 @@ export interface RecognizedSurfaceJSON {
 /** How far a uniform map's three column lengths, and their pairwise dot products, may differ, relative to the scale. */
 const SIMILARITY_REL = UNIT_ZERO;
 
+/** How far from 1 a unit vector's squared length can be from rounding alone (a few units in the last place). */
+const UNIT_LENGTH_SQ_ROUNDING = 8 * Number.EPSILON;
+
 /**
  * The distance from `p` to the surface: to the cylinder, or to the
  * nappe of the cone that holds `origin`'s circle (in the half-plane
@@ -153,5 +156,15 @@ export function parseRecognized(raw: unknown): RecognizedSurface | undefined {
     if (typeof semiAngle !== 'number' || !(semiAngle >= 0 && semiAngle < Math.PI / 2)) return undefined;
     if (o.type === 'cylinder' ? semiAngle !== 0 : !(semiAngle > 0)) return undefined;
     if (!(axis.lengthSq() > 0) || !(x.lengthSq() > 0)) return undefined;
-    return { type: o.type, origin, axis: axis.normalize(), x: x.normalize(), radius, semiAngle };
+    return { type: o.type, origin, axis: unitAsSaved(axis), x: unitAsSaved(x), radius, semiAngle };
+}
+
+/**
+ * `v` made unit, kept as saved when it already is to the last bits:
+ * normalizing a vector that is unit only to rounding can move its last
+ * digit, and then a load would not read back what was saved (a state
+ * written in place must read as its load, `LoadEquivalence.ts`).
+ */
+function unitAsSaved(v: Vector3): Vector3 {
+    return Math.abs(v.lengthSq() - 1) <= UNIT_LENGTH_SQ_ROUNDING ? v : v.normalize();
 }
