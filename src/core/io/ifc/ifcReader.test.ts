@@ -295,6 +295,31 @@ ${element('IFCBUILDINGELEMENTPART', ref(113), ',$')}
         expect(volumeOf(read.elements[0])).toBeCloseTo(0.2 - 0.5 * 0.5 * 0.2, 9);
     });
 
+    it('cuts an opening of overlapping solids (a through box and two reveals) with the exact Boolean, one solid at a time', async () => {
+        // A wall 1720 x 120 x 3350 (y from -120 to 0); its opening is a box 900 wide through it and two thin
+        // reveal slabs, wider than the box, that only touch the wall's faces: three overlapping solids, one opening.
+        const rect = (n: number, cx: number, cy: number, w: number, d: number) => `${ref(n)}=IFCEXTRUDEDAREASOLID(${ref(n + 1)},$,#40,2100.);
+${ref(n + 1)}=IFCRECTANGLEPROFILEDEF(.AREA.,$,${ref(n + 2)},${w}.,${d}.);
+${ref(n + 2)}=IFCAXIS2PLACEMENT2D(${ref(n + 3)},$);
+${ref(n + 3)}=IFCCARTESIANPOINT((${cx}.,${cy}.));`;
+        const read = await readOk(ifc(`${element('IFCWALL', ref(110), ',$')}
+#110=IFCEXTRUDEDAREASOLID(#111,$,#40,3350.);
+#111=IFCRECTANGLEPROFILEDEF(.AREA.,$,#112,1720.,120.);
+#112=IFCAXIS2PLACEMENT2D(#113,$);
+#113=IFCCARTESIANPOINT((860.,-60.));
+#120=IFCOPENINGELEMENT('04TbpZcR19gve3AHcfQNmN',$,$,$,$,#31,#122,$,.OPENING.);
+#122=IFCPRODUCTDEFINITIONSHAPE($,$,(#125));
+#125=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#140,#150,#160));
+${rect(140, 570, -60, 900, 360)}
+${rect(150, 570, 60, 974, 120)}
+${rect(160, 570, -180, 974, 120)}
+#130=IFCRELVOIDSELEMENT('0PPCo0_gPA7wruqoSJRqNB',$,$,$,#100,#120);`));
+        expect(read.cuts).toMatchObject({ made: 1, missed: 0, refused: {}, bsp: 0 });
+        expect(read.elements[0].cuts).toEqual({ made: 1, refused: 0 });
+        expect(read.elements[0].bodies[0].mesh.faces.size).toBe(10);
+        expect(volumeOf(read.elements[0])).toBeCloseTo(1.72 * 0.12 * 3.35 - 0.9 * 0.12 * 2.1, 7);
+    });
+
     it('reads a triangulated face set written before IFC4 Addendum 1, whose fifth attribute is NormalIndex', async () => {
         // A unit tetrahedron in meters; the fifth attribute holds index triples, not PnIndex.
         const read = await readOk(ifc(`${element('IFCBUILDINGELEMENTPROXY', ref(110), ',$')}
