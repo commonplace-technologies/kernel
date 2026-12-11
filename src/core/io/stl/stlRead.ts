@@ -194,8 +194,9 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     const bodies: StepBody[] = [];
     for (const b of checked.built) {
         const c = owner.get(b.id);
-        // Built from the file's triangles after all: the shell builder refused the fitted shell.
-        if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: 'the shell builder refused the fitted shell' });
+        // Built from the file's triangles after all: the shell's checks or the shell builder refused the fitted shell.
+        if (c !== undefined && b.oracleFacetedShells) report.unfitted.push({ component: c, reason: 'the fitted shell did not pass its checks' });
+        else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: 'the shell builder refused the fitted shell' });
         if (b.status !== 'built' || !b.mesh) continue;
         bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
         for (const f of b.mesh.faces.values()) {
