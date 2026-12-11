@@ -14,12 +14,14 @@ import { drawCenterRadiusArc, drawCenterRadiusArcParams } from '../../verbs/arcV
 import { drawCircle } from '../../verbs/circleVerb';
 import { drawPolyline } from '../../verbs/lineVerb';
 import { cuboid } from '../../verbs/cuboidVerb';
-import { pathSweep } from '../../verbs/pathSweepVerb';
+import { pathSweep, pathSweepPlaced } from '../../verbs/pathSweepVerb';
+import { Vector3 } from '../../math/linear';
+import { hypot3 } from '../../math/hypot';
 import { revolveVerb } from '../../verbs/revolveVerb';
 import type { IfcTurned } from './ifcCsg';
 import { ANGULAR_RESOLUTION } from '../../math/tolerances/basis';
 import { cross, dot, unit, type V3 } from './ifcModel';
-import type { PathPiece3, SweptDisk } from './ifcSweptDisk';
+import type { AreaSweep, PathPiece3, SweptDisk } from './ifcSweptDisk';
 
 /**
  * What {@link buildSweptDisks} made: one mesh holding every disk built,
@@ -317,11 +319,112 @@ async function sweepOpen(radius: number, path: PathPiece3[]): Promise<HalfEdgeMe
 }
 
 /** A sweep read in the IR's units, with every length times `k`. */
-function inMeters<T extends SweptDisk | IfcTurned>(d: T, k: number): T {
+function inMeters<T extends SweptDisk | IfcTurned | AreaSweep>(d: T, k: number): T {
     const at = (q: V3): V3 => [q[0] * k, q[1] * k, q[2] * k];
     const run = (path: readonly PathPiece3[]): PathPiece3[] => path.map((p) => ({ from: at(p.from), to: at(p.to), ...(p.arc ? { arc: { ...p.arc, center: at(p.arc.center) } } : {}) }));
+    if ('area' in d) return { ...d, area: { outer: run(d.area.outer), holes: d.area.holes.map(run) }, path: run(d.path) };
     if ('turn' in d) return { ...d, turn: run(d.turn), axis: { from: at(d.axis.from), to: at(d.axis.to) }, ...(d.face ? { face: { ...d.face, holes: d.face.holes.map(run) } } : {}) };
     return { ...d, radius: d.radius * k, inner: d.inner * k, path: run(d.path) };
+}
+
+/**
+ * A closed loop filled as one face and swept along an open `path` by the
+ * kernel's path sweep (the profile turns with the path and does not roll),
+ * in a mesh of its own; or the reason it was not made.
+ */
+async function sweepLoop(loop: readonly PathPiece3[], path: readonly PathPiece3[]): Promise<HalfEdgeMesh | string> {
+    let pieces = loop.flatMap((p) => (p.arc && p.arc.sweep > Math.PI ? halves(p) : [p]));
+    while (pieces.length < 3 && pieces.some((p) => p.arc)) pieces = pieces.flatMap((p) => (p.arc ? halves(p) : [p]));
+    const mesh = new HalfEdgeMesh();
+    const ctx = meshVerbContext(mesh);
+    const drawn = await drawPath(ctx, pieces);
+    if (drawn) return `the profile was not drawn (${drawn})`;
+    const faces = [...mesh.faces.keys()];
+    if (faces.length !== 1) return 'the profile was not drawn as one face';
+    const along = await drawPath(ctx, path);
+    if (along) return `the directrix was not drawn (${along})`;
+    // Swept where it stands: the station frame at the start is the identity
+    // whatever its up (square to the tangent), and is then carried by the
+    // least turn, as the entity carries the profile.
+    const t = startTangent(path[0]);
+    const v = new Vector3(...t);
+    const near = Math.abs(t[0]) < Math.abs(t[1]) ? (Math.abs(t[0]) < Math.abs(t[2]) ? [1, 0, 0] : [0, 0, 1]) : (Math.abs(t[1]) < Math.abs(t[2]) ? [0, 1, 0] : [0, 0, 1]);
+    const up = new Vector3(...(near as V3)).sub(v.clone().multiplyScalar(dot(near as V3, t))).normalize();
+    const right = up.clone().cross(v);
+    const placed = { basis: { centroid: new Vector3(...path[0].from), u: right, v: up.clone() }, up };
+    const swept = await pathSweepPlaced(ctx, { profileFaceId: faces[0], pathEdgeIds: wireEdges(mesh) }, placed);
+    if (!swept.ok) return `the sweep refused it (${swept.error?.code ?? 'refused'})`;
+    return mesh;
+}
+
+/** A loop swept along `path`; a closed path as its two halves (the profile carried to each half's start) joined. */
+async function sweepLoopAlong(loop: readonly PathPiece3[], path: PathPiece3[]): Promise<HalfEdgeMesh | string> {
+    if (!closes(path)) return sweepLoop(loop, path);
+    const [first, second] = splitClosed(path);
+    const a = await sweepLoop(carried(loop, path, first[0]), first);
+    if (typeof a === 'string') return a;
+    const b = await sweepLoop(carried(loop, path, second[0]), second);
+    if (typeof b === 'string') return b;
+    const joined = meshUnion(a, b, { exactFirst: true, refitCurvedFaces: true });
+    if (!joined.ok) return `the two halves were not joined (${joined.reason})`;
+    return joined.mesh;
+}
+
+/** The angle, in [0, 2π), that turns `from` to `to` about the axis through `center` along the unit `normal`. */
+function turnTo(center: V3, normal: V3, from: V3, to: V3): number {
+    const r0: V3 = [from[0] - center[0], from[1] - center[1], from[2] - center[2]];
+    const r1: V3 = [to[0] - center[0], to[1] - center[1], to[2] - center[2]];
+    const a = Math.atan2(dot(cross(r0, r1), normal), dot(r0, r1));
+    return a < 0 ? a + 2 * Math.PI : a;
+}
+
+/**
+ * The profile `loop`, set where `path` starts, carried along it without
+ * rolling to where the piece `at` (half of one of its pieces, or one of
+ * them) starts: along a line moved, along an arc turned about its axis,
+ * at a corner turned by the least turn.
+ */
+function carried(loop: readonly PathPiece3[], path: readonly PathPiece3[], at: PathPiece3): PathPiece3[] {
+    let pts = loop;
+    const move = (f: (q: V3) => V3, g: (n: V3) => V3) => { pts = pts.map((p) => ({ from: f(p.from), to: f(p.to), ...(p.arc ? { arc: { ...p.arc, center: f(p.arc.center), normal: g(p.arc.normal) } } : {}) })); };
+    const about = (o: V3, axis: V3, angle: number) => (q: V3): V3 => { const r = turned([q[0] - o[0], q[1] - o[1], q[2] - o[2]], axis, angle); return [o[0] + r[0], o[1] + r[1], o[2] + r[2]]; };
+    let prev = tangents(path[0])[0];
+    for (const p of path) {
+        const [ts, te] = tangents(p);
+        const ax = cross(prev, ts), sin = hypot3(ax[0], ax[1], ax[2]);
+        if (sin > ANGULAR_RESOLUTION) { const k = unit(ax), ang = Math.atan2(sin, dot(prev, ts)); move(about(p.from, k, ang), (n) => turned(n, k, ang)); }
+        const same = (a: V3, b: V3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+        if (same(p.from, at.from)) return [...pts];
+        // Within this piece: the half that starts inside it.
+        const reach = p.arc && at.arc && same(at.arc.center, p.arc.center) ? turnTo(p.arc.center, p.arc.normal, p.from, at.from) : null;
+        if (p.arc && reach !== null && reach > 0 && reach < p.arc.sweep) {
+            move(about(p.arc.center, p.arc.normal, reach), (n) => turned(n, p.arc!.normal, reach));
+            return [...pts];
+        }
+        if (!p.arc && !at.arc && Math.abs(dot(unit([at.from[0] - p.from[0], at.from[1] - p.from[1], at.from[2] - p.from[2]]), ts) - 1) < ANGULAR_RESOLUTION) {
+            const d: V3 = [at.from[0] - p.from[0], at.from[1] - p.from[1], at.from[2] - p.from[2]];
+            if (hypot3(d[0], d[1], d[2]) < hypot3(p.to[0] - p.from[0], p.to[1] - p.from[1], p.to[2] - p.from[2])) { move((q) => [q[0] + d[0], q[1] + d[1], q[2] + d[2]], (n) => n); return [...pts]; }
+        }
+        const d: V3 = [p.to[0] - p.from[0], p.to[1] - p.from[1], p.to[2] - p.from[2]];
+        if (p.arc) move(about(p.arc.center, p.arc.normal, p.arc.sweep), (n) => turned(n, p.arc!.normal, p.arc!.sweep));
+        else move((q) => [q[0] + d[0], q[1] + d[1], q[2] + d[2]], (n) => n);
+        prev = te;
+    }
+    return [...pts];
+}
+
+/** An area swept along its directrix, its holes swept and cut out; or the reason it was not made. */
+async function sweepArea(d: AreaSweep): Promise<HalfEdgeMesh | string> {
+    let mesh = await sweepLoopAlong(d.area.outer, d.path);
+    if (typeof mesh === 'string') return mesh;
+    for (const h of d.area.holes) {
+        const hole = await sweepLoopAlong(h, d.path);
+        if (typeof hole === 'string') return `the hole: ${hole}`;
+        const cut = meshDifference(mesh, hole, { exactFirst: true, refitCurvedFaces: true });
+        if (!cut.ok) return `a hole was not cut (${cut.reason})`;
+        mesh = cut.mesh;
+    }
+    return mesh;
 }
 
 /**
@@ -331,12 +434,22 @@ function inMeters<T extends SweptDisk | IfcTurned>(d: T, k: number): T {
  * whole turn makes.
  * @internal
  */
-export async function buildSweptDisks(read: readonly (SweptDisk | IfcTurned)[], metersPerUnit = 1): Promise<SweptDisksBuilt> {
+export async function buildSweptDisks(read: readonly (SweptDisk | IfcTurned | AreaSweep)[], metersPerUnit = 1): Promise<SweptDisksBuilt> {
     // Read in the IR's units; built in meters, as the IR's own bodies are.
     const disks = metersPerUnit === 1 ? read : read.map((d) => inMeters(d, metersPerUnit));
     const built: HalfEdgeMesh[] = [];
     const refused: string[] = [];
     for (const d of disks) {
+        if ('area' in d) {
+            try {
+                const made = await sweepArea(d);
+                if (typeof made === 'string') refused.push(`${d.what}: ${made}`);
+                else built.push(made);
+            } catch (e) {
+                refused.push(`${d.what}: the sweep failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`);
+            }
+            continue;
+        }
         if ('turn' in d) {
             try {
                 const made = await turnMeridian(d);

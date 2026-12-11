@@ -17,11 +17,13 @@ import type { AdapterLedgerEntry } from '../generated-import/ledger';
 import { readStepFile, type StepEntity, type StepFile } from '../StepFile';
 import { ifcClassName } from './ifcClasses';
 import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFalse, listOf, mul, num, refId, str, unit, type Mat4, type V3 } from './ifcModel';
-import { IfcProfiles } from './ifcProfile';
+import { hasBez, IfcProfiles } from './ifcProfile';
 import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
-import { IfcDirectrix, type SweptDisk } from './ifcSweptDisk';
-import { CSG_PRIMITIVES, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
+import { IfcDirectrix, type AreaSweep, type SweptDisk } from './ifcSweptDisk';
+import { IfcLinearPlacements } from './ifcLinearPlacement';
+import { IfcSelection, type IfcSelect } from './ifcSelect';
+import { CSG_PRIMITIVES, loopPieces, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
 import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
@@ -42,6 +44,8 @@ export interface IfcStats {
     revolutions: number;
     /** Swept disks (bars, pipes): read here, swept by the kernel after the build. */
     sweptDisks: number;
+    /** Areas swept along a directrix (`IfcFixedReferenceSweptAreaSolid`, `IfcSurfaceCurveSweptAreaSolid`). */
+    areaSweeps: number;
     /** CSG primitives (block, pyramid, cylinder, cone, sphere); a cone and a sphere are turned by the kernel after the build. */
     csgPrimitives: number;
     /** Advanced B-reps, read by the STEP reader's B-rep code. */
@@ -57,6 +61,8 @@ export interface IfcStats {
     clippings: number;
     /** Elements left out by class (spaces, openings themselves, annotations…). */
     skipped: Record<string, number>;
+    /** Elements left out because the caller's selection did not choose them. */
+    unselected: number;
     /**
      * Breaks of buildingSMART's normative rules met while reading, by rule
      * code (`GEM111`…), each read as `IFC_RULES[code].taken` says.
@@ -88,6 +94,8 @@ export interface IfcCut {
     host: string;
     cutter: string;
     kind: 'opening' | 'clipping';
+    /** The Boolean a clipping makes with its host: a difference unless it says otherwise. */
+    op?: 'union' | 'intersection';
 }
 
 /**
@@ -99,7 +107,7 @@ export interface IfcCut {
 export interface IfcSweeps {
     id: string;
     transform: Mat4;
-    disks: (SweptDisk | IfcTurned)[];
+    disks: (SweptDisk | IfcTurned | AreaSweep)[];
 }
 
 /**
@@ -140,7 +148,7 @@ const MAX_ELEMENTS = 500_000;
 const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
 
 /** A part of an element's body in the IR. */
-interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: (SweptDisk | IfcTurned)[] }
+interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: (SweptDisk | IfcTurned | AreaSweep)[]; op?: 'union' | 'intersection' }
 
 /** A part with nothing in it. */
 const emptyPart = (): Part => ({ shells: [], faces: [], sweeps: [] });
@@ -162,7 +170,7 @@ export function readIfc(bytes: Uint8Array): IfcRead {
  * {@link readIfc} on a file already indexed.
  * @internal
  */
-export function readIfcFile(file: StepFile): IfcRead {
+export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const schema = file.schemas.find((s) => s.startsWith('IFC')) ?? '';
     const rules = new IfcRuleLog();
     if (!OFFICIAL_SCHEMAS.has(schema.toUpperCase())) rules.note('IFC101');
@@ -175,13 +183,18 @@ export function readIfcFile(file: StepFile): IfcRead {
     // Points closer than this are one point, and shorter pieces are dropped: the file's own precision, or a micron.
     const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? named[1] : 1));
     const g = new IfcModel(file, scale, radians, eps, rules);
+    const selection = select ? new IfcSelection(file, select) : null;
+    /** Meters in one unit of the IR. */
+    const irMeters = named ? named[1] : 1;
     const profiles = new IfcProfiles(g, eps);
     const grids = new IfcGrids(g, profiles, eps);
     g.grids = (e, placement) => grids.placement(e, placement);
+    const linear = new IfcLinearPlacements(g);
+    g.linear = (e, placement) => linear.placement(e, placement);
     const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
-        refused: {}, openings: 0, clippings: 0, skipped: {}, rules: rules.counts,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
+        refused: {}, openings: 0, clippings: 0, skipped: {}, unselected: 0, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
         const why = e instanceof IfcUnsupported ? `${ifcClassName(e.entity)}: ${e.why}` : `${fallback}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`;
@@ -242,14 +255,17 @@ export function readIfcFile(file: StepFile): IfcRead {
             case 'IFCFACETEDBREP':
             case 'IFCFACETEDBREPWITHVOIDS': {
                 // (Outer) / (Outer, Voids)
-                // A void would be read as a solid of its own: refused until voids are carried.
-                if (item.type === 'IFCFACETEDBREPWITHVOIDS' && listOf(a[1]).length) throw new IfcUnsupported(item.type, 'a B-rep with voids is not read yet');
                 const shell = new IfcFacets(g).topoShell(a[0], m);
                 const use = shellUse(shell);
                 if (!use.twiceEachWay) rules.note('GEM001');
                 if (use.pieces > 1) rules.note('BRP002');
-                part.shells.push(shell);
                 stats.facetedBreps++;
+                const voids = item.type === 'IFCFACETEDBREPWITHVOIDS' ? listOf(a[1]) : [];
+                if (!voids.length) { part.shells.push(shell); return; }
+                // Each void a closed shell inside the outer one: the solid it bounds cut from the outer solid by the exact Boolean.
+                const outer = emptyPart();
+                outer.shells.push(shell);
+                clipped.push({ part: outer, cutters: voids.map((v) => ({ ...emptyPart(), shells: [new IfcFacets(g).topoShell(v, m)] })) });
                 return;
             }
             case 'IFCFACEBASEDSURFACEMODEL':
@@ -295,7 +311,8 @@ export function readIfcFile(file: StepFile): IfcRead {
             case 'IFCBOOLEANRESULT': {
                 // (Operator, FirstOperand, SecondOperand)
                 const op = a[0]?.k === 'enum' ? a[0].v : '';
-                if (op !== 'DIFFERENCE') throw new IfcUnsupported(item.type, `a ${op.toLowerCase() || 'missing'} operator (only difference is read yet)`);
+                if (op !== 'DIFFERENCE' && op !== 'UNION' && op !== 'INTERSECTION') throw new IfcUnsupported(item.type, `a ${op.toLowerCase() || 'missing'} operator`);
+                if (op !== 'DIFFERENCE' && item.type === 'IFCBOOLEANCLIPPINGRESULT') throw new IfcUnsupported(item.type, 'a clipping that is not a difference');
                 const first = emptyPart();
                 const inner: { part: Part; cutters: Part[] }[] = [];
                 readItem(g.entity(a[1], item.type), m, first, inner, depth + 1);
@@ -303,7 +320,9 @@ export function readIfcFile(file: StepFile): IfcRead {
                 const empty = !holds(first);
                 if (inner.length > 1 || (inner.length && !empty)) throw new IfcUnsupported(item.type, 'a Boolean whose first operand holds several bodies');
                 const base = inner.length ? inner[0] : { part: first, cutters: [] as Part[] };
-                const cutter = readCutter(g.entity(a[2], item.type), m, base.part);
+                const second = g.entity(a[2], item.type);
+                if (op !== 'DIFFERENCE' && /HALFSPACE/.test(second.type)) throw new IfcUnsupported(second.type, `a half-space in a ${op.toLowerCase()}`);
+                const cutter = op === 'DIFFERENCE' ? readCutter(second, m, base.part) : { ...readCutter(second, m, base.part), op: op === 'UNION' ? 'union' as const : 'intersection' as const };
                 clipped.push({ part: base.part, cutters: [...base.cutters, cutter] });
                 stats.clippings++;
                 return;
@@ -313,6 +332,17 @@ export function readIfcFile(file: StepFile): IfcRead {
                 part.sweeps.push(directrices.sweptDisk(item, m));
                 stats.sweptDisks++;
                 return;
+            case 'IFCFIXEDREFERENCESWEPTAREASOLID':
+            case 'IFCDIRECTRIXDERIVEDREFERENCESWEPTAREASOLID':
+            case 'IFCSURFACECURVESWEPTAREASOLID': {
+                // (SweptArea, Position, Directrix, StartParam, EndParam, FixedReference | ReferenceSurface)
+                for (const profile of profiles.pieces(g.entity(a[0], item.type))) {
+                    if (hasBez([profile.outer, ...profile.holes])) throw new IfcUnsupported(item.type, 'a profile curved other than as a circle\'s arc, swept');
+                    part.sweeps.push(directrices.areaSweep(item, profile, m, loopPieces));
+                }
+                stats.areaSweeps++;
+                return;
+            }
             case 'IFCADVANCEDBREP':
             case 'IFCADVANCEDBREPWITHVOIDS':
                 // Read by the STEP reader's B-rep code: its faces exact on their planes, quadrics and B-spline surfaces.
@@ -426,6 +456,7 @@ export function readIfcFile(file: StepFile): IfcRead {
             const name = str(el.args[2]);
             // Every element with a shape is in `elements`, with the reasons where its body was not read.
             const info: IfcElementInfo = { step: el.id, globalId: guid, ifcClass: ifcClassName(type), name, definitions: [], refused: [] };
+            if (selection && !selection.chooses(el.id, guid, info.ifcClass, name)) { stats.unselected++; continue; }
             const without = (why: string | null) => { if (why) info.refused.push(why); elements.push(info); stats.elementsWithoutBody++; };
             const items = bodyItems(el);
             if (!items.length) { without(NO_BODY); continue; }
@@ -442,6 +473,10 @@ export function readIfcFile(file: StepFile): IfcRead {
             }
             const parts = [...(holds(plain) ? [{ part: plain, cutters: [] as Part[] }] : []), ...clipped];
             if (!parts.length) { without(info.refused.length ? null : 'its body items hold no geometry'); continue; }
+            if (selection?.boxed) {
+                const box = worldBox(parts.map((p) => p.part), world, irMeters);
+                if (!selection.meets(box?.lo ?? null, box?.hi ?? null)) { stats.unselected++; continue; }
+            }
             // Openings, in this element's frame (its own and those of any element it is a part of): each opening's body subtracted from every part.
             const openingParts: Part[] = [];
             mappedRefused = [];
@@ -470,7 +505,7 @@ export function readIfcFile(file: StepFile): IfcRead {
                 cutters.forEach((c, j) => {
                     const cid = `${id}~c${j}`;
                     define(cid, c, {});
-                    cuts.push({ host: id, cutter: cid, kind: 'clipping' });
+                    cuts.push({ host: id, cutter: cid, kind: 'clipping', ...(c.op ? { op: c.op } : {}) });
                 });
                 openingParts.forEach((c, j) => {
                     const cid = `${id}~o${j}`;
@@ -508,6 +543,50 @@ export function readIfcFile(file: StepFile): IfcRead {
         schema,
         stats,
     };
+}
+
+/**
+ * The box in model meters of what parts hold, placed by `world`: null
+ * where a part holds a sweep, whose box is not known before the build.
+ */
+function worldBox(parts: Part[], world: Mat4, meters: number): { lo: V3; hi: V3 } | null {
+    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+    for (const part of parts) {
+        if (part.sweeps.length) return null;
+        const e = boundOf(part);
+        if (!e) continue;
+        for (let k = 0; k < 8; k++) {
+            const p = apply(world, [k & 1 ? e.hi[0] : e.lo[0], k & 2 ? e.hi[1] : e.lo[1], k & 4 ? e.hi[2] : e.lo[2]]);
+            for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i] * meters); hi[i] = Math.max(hi[i], p[i] * meters); }
+        }
+    }
+    return lo[0] <= hi[0] ? { lo, hi } : null;
+}
+
+/**
+ * A box in a part's frame that holds all of it: its points, the control
+ * points of its curves and surfaces (a rational curve or surface with
+ * positive weights lies in their hull), and the box of each circle or
+ * ellipse its arcs lie on.
+ */
+function boundOf(part: Part): { lo: V3; hi: V3 } | null {
+    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+    const add = (p: readonly number[], r: readonly number[] = [0, 0, 0]) => { for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i] - r[i]); hi[i] = Math.max(hi[i], p[i] + r[i]); } };
+    for (const f of part.faces) { f.outer.forEach((p) => add(p)); f.holes?.forEach((h) => h.forEach((p) => add(p))); }
+    for (const h of part.shells) {
+        h.vertices.forEach((p) => add(p));
+        for (const e of h.edges) {
+            e.bezier?.controls.forEach((p) => add(p));
+            if (e.arc) {
+                // The whole ellipse's reach along each axis: √(a²u_i² + b²v_i²), u its major axis and v = n × u.
+                const n = unit(e.arc.normal), u = unit(e.arc.refAxis), a = e.arc.radius, b = e.arc.minor ?? a;
+                const v = unit([n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]);
+                add(e.arc.center, [0, 1, 2].map((i) => hypot2(a * u[i], b * v[i])));
+            }
+        }
+        for (const f of h.faces) f.surface?.nurbs.controls.forEach((p) => add(p));
+    }
+    return lo[0] <= hi[0] ? { lo, hi } : null;
 }
 
 /** The corners of what a part holds, in its frame. */
@@ -569,7 +648,8 @@ function halfSpaceCutter(g: IfcModel, e: StepEntity, m: Mat4, cut: Part): Part {
         }
         return { shells: [], faces: outward(faces), sweeps: [] };
     }
-    if (e.type !== 'IFCHALFSPACESOLID') throw new IfcUnsupported(e.type, 'this half-space kind is not read yet');
+    // A boxed half-space's Enclosure only bounds where it is evaluated (the standard): the solid is the half-space.
+    if (e.type !== 'IFCHALFSPACESOLID' && e.type !== 'IFCBOXEDHALFSPACE') throw new IfcUnsupported(e.type, 'this half-space kind is not read yet');
     // A cube `big` on a side: one face on the plane, centered on the foot of the part's middle, reaching into the material.
     const foot: V3 = (() => { const d = (mid[0] - o[0]) * n[0] + (mid[1] - o[1]) * n[1] + (mid[2] - o[2]) * n[2]; return [mid[0] - d * n[0], mid[1] - d * n[1], mid[2] - d * n[2]]; })();
     const a = unit(Math.abs(n[0]) < 0.9 ? [0, -n[2], n[1]] : [-n[2], 0, n[0]]);

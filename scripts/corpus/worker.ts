@@ -35,6 +35,7 @@ import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Sui
 import { replayDeepcad } from './deepcad';
 import { type IfcRead, compareElements, comparePlacement, ifcElementsOf } from './ifc';
 import { type AttributeReference, attributesStep, documentStep } from './ifc-document';
+import { type FoldCase, foldImportStep, foldStatesSteps, foldWriteStep, readFoldCase } from './fold';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;
@@ -53,6 +54,8 @@ interface Model {
     ifc?: IfcRead;
     /** An IFC model's whole read (its source document included), and the file's bytes. */
     ifcRead?: { read: Extract<IfcReadResult, { ok: true }>; bytes: Uint8Array };
+    /** A FOLD file's document and its read. */
+    fold?: FoldCase;
 }
 
 async function readModel(entry: Entry): Promise<Model | StepOutcome> {
@@ -60,6 +63,11 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         const r = await replayDeepcad(JSON.parse(readFileSync(join(cache, entry.file), 'utf8')), entry.scale ?? 1);
         if (r.failures.length || r.solids.length === 0) return { status: 'refused', detail: `extrude ${r.built + 1} of ${r.extrudes}: ${r.failures[0] ?? 'nothing built'}` };
         return { solids: r.solids, sheets: [], lost: 0 };
+    }
+    if (entry.kind === 'fold') {
+        const c = readFoldCase(readFileSync(join(cache, entry.file), 'utf8'));
+        if (!('read' in c)) return c;
+        return { solids: [], sheets: [c.read.mesh], lost: c.read.ledger.filter((l) => l.effect === 'lost').length, fold: c };
     }
     if (entry.kind === 'ifc') {
         // Bodies stay in their element's frame: the steps measure volumes and cut boxes, which a placement does not change.
@@ -109,6 +117,7 @@ const problemsOf = (mesh: HalfEdgeMesh, closed: boolean) => new Set(validate(mes
 /** The import step: the read model's measures against OpenCASCADE's measures of the same file. */
 function importStep(entry: Entry, model: Model): StepOutcome {
     const all = [...model.solids, ...model.sheets];
+    if (model.fold) return foldImportStep(model.fold);
     if (model.ifc) {
         // A file can hold no body the reader reads (a georeferencing or spatial-structure example): that is not a failure.
         const problems = model.solids.flatMap((m) => [...problemsOf(m, true)]);
@@ -288,6 +297,8 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
             else if (step.op === 'import') steps.import = importStep(entry, model);
             else if (step.op === 'reference' || step.op === 'quantities' || step.op === 'placement') steps[step.op] = ifcVolumeStep(entry, model, step.op);
             else if (step.op === 'document' || step.op === 'attributes') steps[step.op] = ifcDocumentStep(entry, model, step.op);
+            else if (step.op === 'fold-states') Object.assign(steps, model.fold ? await foldStatesSteps(model.fold) : {});
+            else if (step.op === 'write') steps.write = model.fold ? foldWriteStep(model.fold) : { status: 'unchecked', detail: 'not a FOLD file' };
             else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));
             else if (step.op === 'push-faces') Object.assign(steps, await pushFacesStep(model, step.faces ?? 2, step.distance ?? 0.05));
         } catch (error) {

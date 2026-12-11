@@ -8,7 +8,8 @@
  */
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import type { StepEntity, StepValue } from '../StepFile';
-import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
+import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
+import type { Loop2, Profile2 } from './ifcProfile';
 
 const TWO_PI = 2 * Math.PI;
 
@@ -33,6 +34,32 @@ export interface SweptDisk {
     radius: number;
     inner: number;
     path: PathPiece3[];
+}
+
+/**
+ * An area swept along a directrix (`IfcFixedReferenceSweptAreaSolid`,
+ * `IfcSurfaceCurveSweptAreaSolid`): the profile's loops placed where the
+ * directrix starts, square to it, and the directrix, in the frame of the
+ * part. The profile turns with the directrix and does not roll (the
+ * kernel's path sweep), which the reader checks is what the entity asks.
+ * @internal
+ */
+export interface AreaSweep {
+    what: string;
+    area: { outer: PathPiece3[]; holes: PathPiece3[][] };
+    path: PathPiece3[];
+}
+
+/** `v` turned by `angle` about the unit `axis` (Rodrigues' rotation formula). */
+function turnedAbout(v: V3, axis: V3, angle: number): V3 {
+    const c = Math.cos(angle), s = Math.sin(angle), k = cross(axis, v), d = dot(axis, v) * (1 - c);
+    return [v[0] * c + k[0] * s + axis[0] * d, v[1] * c + k[1] * s + axis[1] * d, v[2] * c + k[2] * s + axis[2] * d];
+}
+
+/** The unit tangents where a piece starts and ends. */
+function endTangents(p: PathPiece3): [V3, V3] {
+    if (!p.arc) { const t = unit(sub(p.to, p.from)); return [t, t]; }
+    return [unit(cross(p.arc.normal, sub(p.from, p.arc.center))), unit(cross(p.arc.normal, sub(p.to, p.arc.center)))];
 }
 
 const sub = (a: readonly number[], b: readonly number[]): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -116,6 +143,75 @@ export class IfcDirectrix {
     }
 
     /**
+     * `IfcFixedReferenceSweptAreaSolid(SweptArea, Position, Directrix,
+     * StartParam, EndParam, FixedReference)` and
+     * `IfcSurfaceCurveSweptAreaSolid(…, ReferenceSurface)`: the profile
+     * `loops` (`[outer, ...holes]`, from `profile`, in the profile's plane)
+     * set where the directrix starts with its z along the tangent and its x
+     * the fixed reference made square to it (or the reference plane's
+     * normal), then carried along. The kernel's sweep carries the profile
+     * without rolling it; where the entity's own x would part from that
+     * (a fixed reference the directrix turns about some other axis, a
+     * reference surface that is not a plane holding the directrix) it is
+     * refused, as a directrix of other curves is.
+     */
+    areaSweep(e: StepEntity, profile: Profile2, m: Mat4, pieces: (loop: Loop2, frame: Mat4) => PathPiece3[]): AreaSweep {
+        const a = e.args;
+        const what = e.type === 'IFCSURFACECURVESWEPTAREASOLID' ? 'IfcSurfaceCurveSweptAreaSolid' : e.type === 'IFCDIRECTRIXDERIVEDREFERENCESWEPTAREASOLID' ? 'IfcDirectrixDerivedReferenceSweptAreaSolid' : 'IfcFixedReferenceSweptAreaSolid';
+        // A directrix-derived reference differs from a fixed one only along a curve that carries a
+        // tangent plane (an IfcSegmentReferenceCurve), which `curve` does not read: here it is the same.
+        const placed = this.g.maybe(a[1]) ? mulM(m, this.g.axis2(a[1])) : m;
+        const directrix = this.g.entity(a[2], e.type);
+        let path = this.curve(directrix, 0);
+        this.wholeCurve(e, directrix, path);
+        path = this.joined(path, directrix.type);
+        if (dist(path[0].from, path[path.length - 1].to) <= this.eps) path[path.length - 1] = { ...path[path.length - 1], to: path[0].from };
+        // The x the entity asks for where the directrix has the unit tangent `t`.
+        let xAt: (t: V3) => V3 | null;
+        if (e.type === 'IFCSURFACECURVESWEPTAREASOLID') {
+            const surface = this.g.entity(a[5], e.type);
+            if (surface.type !== 'IFCPLANE') throw new IfcUnsupported(e.type, 'a reference surface that is not a plane');
+            const pm = this.g.axis2(surface.args[0]);
+            const n: V3 = [pm[8], pm[9], pm[10]], o: V3 = [pm[12], pm[13], pm[14]];
+            // Informal proposition: the directrix lies on the reference surface.
+            const off = path.some((p) => [p.from, p.to, ...(p.arc ? [p.arc.center] : [])].some((q) => Math.abs(dot(sub(q, o), n)) > this.eps));
+            if (off) throw new IfcUnsupported(e.type, 'a directrix off its reference surface');
+            xAt = () => n;
+        } else {
+            const f = this.g.direction(a[5]);
+            xAt = (t) => { const x = sub(f, scaled(t, dot(f, t))); return len(x) > ANGULAR_RESOLUTION ? unit(x) : null; };
+        }
+        // Carried without rolling: along an arc turned about its normal, at a corner by the least turn.
+        const t0 = endTangents(path[0])[0];
+        let x = xAt(t0);
+        if (!x) throw new IfcUnsupported(e.type, 'a fixed reference along the directrix');
+        const x0 = x;
+        let prev = t0;
+        const drift = () => new IfcUnsupported(e.type, 'a profile that would roll against the directrix');
+        for (const p of path) {
+            const [ts, te] = endTangents(p);
+            const axis = cross(prev, ts);
+            if (len(axis) > UNIT_ZERO) x = turnedAbout(x, unit(axis), Math.atan2(len(axis), dot(prev, ts)));
+            const want = xAt(ts);
+            if (!want || len(sub(want, x)) > ANGULAR_RESOLUTION) throw drift();
+            if (p.arc) x = turnedAbout(x, p.arc.normal, p.arc.sweep);
+            const wantEnd = xAt(te);
+            if (!wantEnd || len(sub(wantEnd, x)) > ANGULAR_RESOLUTION) throw drift();
+            prev = te;
+        }
+        // The profile's frame where the directrix starts: x, y = z × x, z the tangent.
+        const y = cross(t0, x0), o = path[0].from;
+        const frame = mulM(placed, [...x0, 0, ...y, 0, ...t0, 0, ...o, 1] as Mat4);
+        const moved = (q: PathPiece3[]) => q.map((p): PathPiece3 => ({
+            from: apply(placed, p.from), to: apply(placed, p.to),
+            ...(p.arc ? { arc: { center: apply(placed, p.arc.center), normal: scaled(unit(applyDir(placed, p.arc.normal)), det3(placed) < 0 ? -1 : 1), sweep: p.arc.sweep } } : {}),
+        }));
+        const s = len(applyDir(placed, [1, 0, 0]));
+        if ([[0, 1, 0], [0, 0, 1]].some((d) => Math.abs(len(applyDir(placed, d)) - s) > RESOLUTION_REL * s)) throw new IfcUnsupported(e.type, 'a sweep under a nonuniform map');
+        return { what, area: { outer: pieces(profile.outer, frame), holes: profile.holes.map((h) => pieces(h, frame)) }, path: moved(path) };
+    }
+
+    /**
      * Refuses a directrix trimmed by StartParam or EndParam: they are read
      * only where they name the whole curve (absent, or 0 to the polyline's
      * own end).
@@ -169,7 +265,8 @@ export class IfcDirectrix {
                 const out: PathPiece3[] = [];
                 for (const sv of listOf(e.args[0])) {
                     const s = this.g.entity(sv, e.type);
-                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
+                    // A segment given its own parameter length is the same piece of curve.
+                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
                     const piece = this.curve(this.g.entity(s.args[2], s.type), depth + 1);
                     out.push(...(isFalse(s.args[1]) ? reversed(piece) : piece));
                 }

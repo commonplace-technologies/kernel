@@ -234,7 +234,10 @@ export class IfcModel {
     /** Reads an `IfcGridPlacement` (`ifcGridPlacement.ts`), once the reader has set it. */
     grids: ((e: StepEntity, placement: (v: StepValue | undefined) => Mat4) => Mat4) | null = null;
 
-    /** An `IfcLocalPlacement` or `IfcGridPlacement` chain as one matrix, in the IR's units (memoized). */
+    /** Reads an `IfcLinearPlacement` (`ifcLinearPlacement.ts`), once the reader has set it. */
+    linear: ((e: StepEntity, placement: (v: StepValue | undefined) => Mat4) => Mat4) | null = null;
+
+    /** An `IfcLocalPlacement`, `IfcGridPlacement` or `IfcLinearPlacement` chain as one matrix, in the IR's units (memoized). */
     placement(v: StepValue | undefined, depth = 0): Mat4 {
         const e = this.maybe(v);
         if (!e) return [...IDENTITY];
@@ -244,6 +247,7 @@ export class IfcModel {
         let m: Mat4;
         if (e.type === 'IFCLOCALPLACEMENT') m = mul(this.placement(e.args[0], depth + 1), this.axis2(e.args[1]));
         else if (e.type === 'IFCGRIDPLACEMENT' && this.grids) m = this.grids(e, (p) => this.placement(p, depth + 1));
+        else if (e.type === 'IFCLINEARPLACEMENT' && this.linear) m = this.linear(e, (p) => this.placement(p, depth + 1));
         else throw new IfcUnsupported(e.type, 'this placement kind is not read yet');
         this.placements.set(e.id, m);
         return m;

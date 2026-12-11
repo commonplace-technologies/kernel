@@ -58,12 +58,12 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcTriangulatedFaceSet: ['faces'],
     IfcTriangulatedIrregularNetwork: ['faces'],
     IfcPolygonalFaceSet: ['faces'],
-    IfcFacetedBrepWithVoids: ['refused', 'Voids are not carried yet.'],
-    IfcBoxedHalfSpace: ['refused'],
+    IfcFacetedBrepWithVoids: ['faces', 'Each void\'s solid cut from the outer one by the exact Boolean.'],
+    IfcBoxedHalfSpace: ['exact', 'As the second operand of a difference, as its half-space: the enclosure only bounds where it is evaluated.'],
     IfcRevolvedAreaSolidTapered: ['refused'],
-    IfcSurfaceCurveSweptAreaSolid: ['refused'],
-    IfcFixedReferenceSweptAreaSolid: ['refused'],
-    IfcDirectrixDerivedReferenceSweptAreaSolid: ['refused'],
+    IfcSurfaceCurveSweptAreaSolid: ['exact', 'The profile swept where it stands by the kernel\'s path sweep along lines and arcs, its x the plane\'s normal (as IfcOpenShell reads it); a closed directrix as two halves joined, holes swept and cut out. Refused on a reference surface other than a plane, a directrix off it, a profile curved other than as a circle\'s arc, or StartParam and EndParam short of the whole curve.'],
+    IfcFixedReferenceSweptAreaSolid: ['exact', 'The profile swept where it stands by the kernel\'s path sweep along lines and arcs, its x the fixed reference made square to the directrix; a closed directrix as two halves joined, holes swept and cut out. Refused where carrying the profile without rolling would turn it away from the fixed reference, on a profile curved other than as a circle\'s arc, or StartParam and EndParam short of the whole curve.'],
+    IfcDirectrixDerivedReferenceSweptAreaSolid: ['exact', 'As IfcFixedReferenceSweptAreaSolid: along lines and arcs the directrix carries no tangent plane, so nothing is added to the fixed reference.'],
     IfcSectionedSolidHorizontal: ['refused'],
     IfcSectionedSpine: ['refused'],
     IfcSectionedSurface: ['refused'],
@@ -88,12 +88,12 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcDerivedProfileDef: ['within', 'Moved, turned and scaled alike in both directions.'],
     IfcMirroredProfileDef: ['within'],
     IfcCompositeProfileDef: ['within', 'Each profile a solid of its own; profiles that overlap are refused.'],
-    IfcAsymmetricIShapeProfileDef: ['refused'],
+    IfcAsymmetricIShapeProfileDef: ['within', 'Its two flanges, fillets and toes as arcs; a sloped flange read as an I section\'s.'],
     IfcEllipseProfileDef: ['within', 'As rational quadratic spans, exactly.'],
     IfcCraneRailAShapeProfileDef: ['refused'],
     IfcCraneRailFShapeProfileDef: ['refused'],
     IfcArbitraryOpenProfileDef: ['other', 'An open profile bounds no area: it is swept into a surface, not a solid.'],
-    IfcCenterLineProfileDef: ['refused'],
+    IfcCenterLineProfileDef: ['within', 'Its center line of lines and arcs offset half the thickness to each side, exactly, its ends square; a closed one a ring. The standard does not say how a corner joins: two straight pieces are mitered, and a corner beside an arc is refused. IfcOpenShell reads the center line as a closed outline and ignores the thickness.'],
     IfcOpenCrossProfileDef: ['other', 'An open profile for alignment-based surfaces.'],
 
     // Curves, points and placements, read inside profiles and placements.
@@ -123,9 +123,9 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcRationalBSplineCurveWithKnots: ['within', 'As IfcBSplineCurveWithKnots.'],
     IfcBezierCurve: ['within', 'In a profile, as IfcBSplineCurveWithKnots.'],
     IfcRationalBezierCurve: ['within', 'In a profile, as IfcBSplineCurveWithKnots.'],
-    IfcOffsetCurve2D: ['refused'],
+    IfcOffsetCurve2D: ['within', 'A basis of lines and circle arcs offset exactly: each line moved, each arc made concentric, to the left where the distance is positive. A basis with a corner is refused (the standard asks for a tangent at every point), as is one that bends tighter than the offset, and a basis curved other than as a circle.'],
     IfcOffsetCurve3D: ['refused'],
-    IfcReparametrisedCompositeCurveSegment: ['refused'],
+    IfcReparametrisedCompositeCurveSegment: ['within', 'As IfcCompositeCurveSegment: its parameter length changes no point of the curve.'],
 
     // Topology of faceted solids and surface models.
     IfcClosedShell: ['within'],
@@ -172,11 +172,11 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcPointOnCurve: ['refused'],
     IfcPointOnSurface: ['refused'],
 
-    // Alignment geometry (IFC 4.3): curves and placements along a road or rail, not bodies.
-    IfcGradientCurve: ['other'],
-    IfcSegmentedReferenceCurve: ['other'],
-    IfcCurveSegment: ['other'],
-    IfcClothoid: ['other'],
+    // Alignment geometry (IFC 4.3): curves and placements along a road or rail, read for linear placements, not bodies.
+    IfcGradientCurve: ['within', 'Read for a linear placement: its height and grade over its base curve\'s length.'],
+    IfcSegmentedReferenceCurve: ['other', 'A cant: a linear placement on one is refused by name.'],
+    IfcCurveSegment: ['within', 'Read for a linear placement when it cuts a line, a circle or a clothoid by length.'],
+    IfcClothoid: ['within', 'Read for a linear placement: its Fresnel integrals by Gauss–Legendre quadrature, to the precision of a double.'],
     IfcCosineSpiral: ['other'],
     IfcSineSpiral: ['other'],
     IfcSecondOrderPolynomialSpiral: ['other'],
@@ -184,8 +184,8 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcSeventhOrderPolynomialSpiral: ['other'],
     IfcPolynomialCurve: ['other'],
     IfcOffsetCurveByDistances: ['other'],
-    IfcPointByDistanceExpression: ['other'],
-    IfcAxis2PlacementLinear: ['refused', 'An element placed along an alignment is refused with its placement.'],
+    IfcPointByDistanceExpression: ['within', 'Read for a linear placement: a distance along as a length, offsets across, up and along.'],
+    IfcAxis2PlacementLinear: ['exact', 'An element placed along an alignment: x along the curve\'s tangent, z square to it in the upright plane through it, Axis and RefDirection turned in that frame. Refused on a cant, a spiral other than a clothoid, a polynomial curve, a distance given as a parameter value, or the pre-release (IFC 4.3 RC) form.'],
 
     // Not bodies: other representations, presentation and annotation.
     IfcBoundingBox: ['other', 'A Box representation, not a body.'],
