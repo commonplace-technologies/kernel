@@ -12,8 +12,10 @@ import { draw, meshVerbContext, offset } from '../kernelApi';
 import { unfoldFaces, type Pattern } from './Unfolding';
 import { patternDeviation } from './FlatPattern';
 import { partDeviation } from './PatternBudget';
+import { makeDevelopable, makeDevelopableParams } from '../verbs/developableVerb';
+import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 
-beforeAll(async () => { await loadKernel(); });
+beforeAll(async () => { await loadKernel(); await loadDevelopedArcEvaluator(); });
 
 async function can(): Promise<HalfEdgeMesh> {
     const mesh = new HalfEdgeMesh();
@@ -69,5 +71,22 @@ describe('flat pattern chord budget per part', () => {
         const faces = [...mesh.faces.values()];
         const each = faces.map((f) => partDeviation(mesh, f));
         expect(new Set(each).size).toBe(1);
+    });
+
+    // A part's box grown by its Bézier control polygons
+    // was larger than the model's vertex box, so a model of one part was
+    // drawn with coarser chords than before per-part budgets.
+    it('keeps the model budget for a model of one part with curved rails', async () => {
+        const mesh = new HalfEdgeMesh();
+        const ctx = meshVerbContext(mesh);
+        const made = await makeDevelopable(ctx, makeDevelopableParams.parse({
+            rail: [[-0.175, 0, 0], [-0.175, 0.7, 0.2], [-0.175, -0.5, 0.6], [-0.175, -0.1, 0.85]],
+            family: { kind: 'cylindrical', offset: [0.35, 0, 0] },
+        }));
+        expect(made.ok).toBe(true);
+        const sheet = [...mesh.faces.keys()][0];
+        expect((await offset(ctx, { mode: 'push', faceIds: [sheet], distance: 0.07 })).ok).toBe(true);
+        const whole = patternDeviation(mesh);
+        for (const face of mesh.faces.values()) expect(partDeviation(mesh, face)).toBe(whole);
     });
 });
