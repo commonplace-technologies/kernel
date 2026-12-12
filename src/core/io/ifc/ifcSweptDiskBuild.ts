@@ -248,8 +248,11 @@ function turned(v: V3, n: V3, t: number): V3 {
     return [v[0] * c + x[0] * s + n[0] * d * (1 - c), v[1] * c + x[1] * s + n[1] * d * (1 - c), v[2] * c + x[2] * s + n[2] * d * (1 - c)];
 }
 
-/** A piece cut in two at its middle: a straight piece at its midpoint, an arc at half its turn. */
-function halves(p: PathPiece3): [PathPiece3, PathPiece3] {
+/**
+ * A piece cut in two at its middle: a straight piece at its midpoint, an arc at half its turn.
+ * @internal
+ */
+export function halves(p: PathPiece3): [PathPiece3, PathPiece3] {
     if (!p.arc) {
         const m: V3 = [(p.from[0] + p.to[0]) / 2, (p.from[1] + p.to[1]) / 2, (p.from[2] + p.to[2]) / 2];
         return [{ from: p.from, to: m }, { from: m, to: p.to }];

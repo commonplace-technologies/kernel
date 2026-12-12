@@ -34,7 +34,10 @@ import type {
 /**
  * One body of a building element: its mesh in meters, whether it is a
  * sheet that does not close (`open`), and where it stands (`matrix`, a
- * column-major 4×4, its translation in meters).
+ * column-major 4×4, its translation in meters). A body of curves and
+ * points (terrain contours, survey points) is detached wires and point
+ * marks, open, with `sources` naming the IFC entity each wire edge and
+ * point came from.
  *
  * @since 2026-Q4
  * @stability experimental

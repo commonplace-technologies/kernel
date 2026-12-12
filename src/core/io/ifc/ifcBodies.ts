@@ -10,15 +10,16 @@ import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, ty
 import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
 import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import type { CurveSet } from './ifcSweptDisk';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, loadShellEvaluator } from '../generated-import/checkedImport';
 import type { ReadShare } from '../generated-import/readWorker';
 import { ReadTicker, type ReadControl } from '../generated-import/readControl';
-import { IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS } from '../../math/tolerances/io';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit } from '../generated-import/ImportIR';
 import type { BuiltDefinition } from '../generated-import/buildFromImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
 import { readStepFile } from '../StepFile';
 import { IfcDocument } from './ifcDocument';
+import { checkElements } from './ifcElementChecks';
 import { readIfcFile, type IfcStats } from './ifcReader';
 import type { IfcSelect } from './ifcSelect';
 
@@ -49,6 +50,12 @@ export interface IfcBody {
     mesh: HalfEdgeMesh;
     open: boolean;
     matrix: number[];
+    /**
+     * A body of curves and points (`IfcGeometricSet`, `IfcGeometricCurveSet`):
+     * the number of the IFC entity each wire edge (by one of its half-edge
+     * ids) and each point mark (by vertex id) came from.
+     */
+    sources?: Record<string, number>;
 }
 
 /**
@@ -291,10 +298,10 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     // Swept disks alone leave the IR empty: nothing for the oracle to check or the builder to build.
     // Elements handed over as soon as their bodies are built (no cut, swept disk or cutter among them).
     const early = new Map<number, IfcElement>();
-    const oracle = ir.definitions.length ? checkThreeDm(ir, absoluteTolerance, [IMPORT_MIN_EXTENT_METERS, IFC_MAX_EXTENT_METERS]) : undefined;
+    const { oracle, failedChecks } = ir.definitions.length ? checkElements(ir, absoluteTolerance) : { oracle: undefined, failedChecks: new Map<string, string>() };
     // With a read control, built one definition at a time: the read gives the page turns and stops between them.
     const checked = !oracle
-        ? { kept: ir, built: [], ledger: [] }
+        ? { kept: failedChecks.size ? { ...ir, definitions: [] } : ir, built: [], ledger: [] }
         : control
             ? await buildCheckedThreeDmStreamed(oracle, ticker, handOverBuilt(oracle.kept, elements, cuts, sweeps, early, options.onBody), {
                 objects: 'IFC body items', built: release(ir),
@@ -306,7 +313,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     }
     const kept = checked.kept;
     const meshes = new Map<string, { mesh: HalfEdgeMesh; open: boolean }>();
-    const notBuilt = new Map<string, string>();
+    const notBuilt = new Map<string, string>(failedChecks);
     for (const b of checked.built ?? []) {
         if (b.status === 'built' && b.mesh) meshes.set(b.id, { mesh: b.mesh, open: b.open === true });
         else notBuilt.set(b.id, `not built (${b.reason ?? 'refused'}${b.detail ? `: ${b.detail}` : ''})`);
@@ -315,13 +322,25 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     // Swept disks, swept by the kernel and joined to what the IR built for the same definition.
     const sweptRefused = new Map<string, string[]>();
     const sweptPlaced = new Map<string, number[]>();
+    const wires = new Map<string, { mesh: HalfEdgeMesh; sources: Record<string, number> }>();
     if (sweeps.length) {
         // A hollow disk is cut, and a ring's two halves joined, by the exact Boolean.
         await loadExactBooleanEngine();
         const { buildSweptDisks } = await import('./ifcSweptDiskBuild');
         for (const [i, s] of sweeps.entries()) {
             if (control) await ticker.step('sweep', i, sweeps.length);
-            const made = await buildSweptDisks(s.disks, METERS_PER_UNIT[unit]);
+            // Curves and points come in as a body of wires of their own beside the solids.
+            const sets = s.disks.filter((d): d is CurveSet => 'wires' in d);
+            if (sets.length) {
+                const { buildCurveSets } = await import('./ifcCurveSetBuild');
+                const drawn = await buildCurveSets(sets, METERS_PER_UNIT[unit]);
+                if (drawn.refused.length) sweptRefused.set(s.id, [...(sweptRefused.get(s.id) ?? []), ...drawn.refused]);
+                if (drawn.mesh) { wires.set(s.id, { mesh: drawn.mesh, sources: drawn.sources }); notBuilt.delete(s.id); }
+                if (!meshes.has(s.id)) sweptPlaced.set(s.id, s.transform);
+            }
+            const solids = s.disks.filter((d) => !('wires' in d)) as Exclude<(typeof s.disks)[number], CurveSet>[];
+            if (!solids.length) continue;
+            const made = await buildSweptDisks(solids, METERS_PER_UNIT[unit]);
             if (made.refused.length) {
                 sweptRefused.set(s.id, made.refused);
                 for (const why of made.refused) stats.refused[why] = (stats.refused[why] ?? 0) + 1;
@@ -392,8 +411,11 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             const b = cutters.has(id) ? undefined : meshes.get(id);
             const t = perHost.get(id);
             if (t) { tally.made += t.made; tally.refused += t.refused; }
-            if (b) bodies.push({ id, mesh: b.mesh, open: b.open, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
-            else if (!sweptRefused.has(id)) refused.push(notBuilt.get(id) ?? 'not built');
+            const matrix = placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+            if (b) bodies.push({ id, mesh: b.mesh, open: b.open, matrix });
+            const w = wires.get(id);
+            if (w) bodies.push({ id: `${id}.wires`, mesh: w.mesh, open: true, matrix, sources: w.sources });
+            if (!b && !w && !sweptRefused.has(id)) refused.push(notBuilt.get(id) ?? 'not built');
             refused.push(...(sweptRefused.get(id) ?? []));
         }
         return { globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies, cuts: tally, refused };
@@ -433,7 +455,9 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     for (const c of cuts) meshes.delete(c.cutter);
     ticker.check();
 
-    let ledger = [...checked.ledger];
+    let ledger: LedgerEntry[] = [...checked.ledger];
+    const checksLedger: LedgerEntry[] = failedChecks.size ? [{ stage: 'oracle', effect: 'lost', subject: 'IFC body items', count: failedChecks.size, reversible: 'from-source',
+        detail: 'Left out because their faces did not pass the import checks at the file\'s precision; each element says which check.' }] : [];
     let part: IfcSharePart | undefined;
     if (share) {
         const sweepRefused: Record<string, number> = {};
@@ -463,5 +487,6 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         ledger.push({ stage: 'build', effect: 'lost', subject: 'openings and clippings', count: n, reversible: 'from-source',
             detail: `Openings and clippings not cut, their elements kept whole there: ${n} (${refusedCuts.map(([why, k]) => `${k} ${why}`).join('; ')}).` });
     }
+    ledger.push(...checksLedger);
     return { ok: true, schema: read.schema, elements: out, unit: kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger, ...(document ? { document } : {}), ...(part ? { part } : {}) };
 }

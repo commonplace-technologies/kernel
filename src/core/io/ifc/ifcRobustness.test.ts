@@ -81,6 +81,14 @@ describe('readIfcBodies on broken and odd files', () => {
         expect(Object.keys(r.stats.refused).length + r.stats.elementsWithoutBody).toBeGreaterThan(0);
     });
 
+    it('keeps an element whose placement the file does not hold, with no body and the reason', async () => {
+        const r = await read(bytes(element(71, 39) + box(70)));
+        if (!r.ok) throw new Error(r.message);
+        expect(r.elements.length).toBe(1);
+        expectNoBodies(r.elements);
+        expect(r.elements[0].refused.join()).toContain('a missing reference');
+    });
+
     it('leaves out an element whose placement is its own parent', async () => {
         const r = await read(bytes(element(71, 31) + box(70) + '#31=IFCLOCALPLACEMENT(#31,#11);\n'));
         if (!r.ok) throw new Error(r.message);

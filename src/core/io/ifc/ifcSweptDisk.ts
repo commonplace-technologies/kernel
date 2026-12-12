@@ -8,7 +8,7 @@
  */
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import type { StepEntity, StepValue } from '../StepFile';
-import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
+import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, refId, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { Loop2, Profile2 } from './ifcProfile';
 
 const TWO_PI = 2 * Math.PI;
@@ -92,6 +92,19 @@ export function arcThrough3(a: V3, b: V3, c: V3): PathPiece3['arc'] | null {
 }
 
 /**
+ * A curve set read (`IfcGeometricSet`, `IfcGeometricCurveSet`): its curves
+ * as straight pieces and arcs, and its points, each with the number of the
+ * entity it came from, in the frame of the part it is in. Built as the
+ * kernel's detached wires and point marks, not as a solid.
+ * @internal
+ */
+export interface CurveSet {
+    what: 'curves';
+    wires: { entity: number; path: PathPiece3[] }[];
+    points: { entity: number; at: V3 }[];
+}
+
+/**
  * Reads directrices and swept disks from one IFC file, in the IR's units.
  * @internal
  */
@@ -140,6 +153,27 @@ export class IfcDirectrix {
             ...(p.arc ? { arc: { center: apply(m, p.arc.center), normal: scaled(unit(applyDir(m, p.arc.normal)), flip), sweep: p.arc.sweep } } : {}),
         }));
         return { radius: radius * s, inner: inner * s, path: moved };
+    }
+
+    /**
+     * `IfcGeometricSet(Elements)` and `IfcGeometricCurveSet(Elements)`: each
+     * point and curve, moved by `m`. A member not read (a surface, a curve
+     * of a kind not read yet) is handed to `refused` and the rest kept.
+     */
+    curveSet(e: StepEntity, m: Mat4, refused: (err: unknown, what: string) => void): CurveSet {
+        const out: CurveSet = { what: 'curves', wires: [], points: [] };
+        for (const v of listOf(e.args[0])) {
+            const entity = refId(v) ?? 0;
+            try {
+                const member = this.g.entity(v, e.type);
+                if (member.type === 'IFCCARTESIANPOINT') { out.points.push({ entity, at: apply(m, this.g.point(v)) }); continue; }
+                const path = this.curve(member, 0);
+                if (!path.length) continue;
+                out.wires.push({ entity, path: moved(path, m, member.type) });
+            } catch (err) { refused(err, e.type); }
+        }
+        if (!out.wires.length && !out.points.length) throw new IfcUnsupported(e.type, 'no member read');
+        return out;
     }
 
     /**
@@ -369,6 +403,21 @@ export class IfcDirectrix {
 }
 
 /** A directrix run the other way. */
+/** `path` moved by `m`: straight pieces by any map, arcs only by one that keeps circles circles (rigid, or scaled alike in every direction). */
+function moved(path: readonly PathPiece3[], m: Mat4, what: string): PathPiece3[] {
+    const flip = det3(m) < 0 ? -1 : 1;
+    if (path.some((p) => p.arc)) {
+        const s = len(applyDir(m, [1, 0, 0])), sy = len(applyDir(m, [0, 1, 0])), sz = len(applyDir(m, [0, 0, 1]));
+        if (Math.abs(sy - s) > RESOLUTION_REL * s || Math.abs(sz - s) > RESOLUTION_REL * s || Math.abs(Math.abs(det3(m)) - s * s * s) > RESOLUTION_REL * s * s * s) {
+            throw new IfcUnsupported(what, 'an arc under a nonuniform map');
+        }
+    }
+    return path.map((p): PathPiece3 => ({
+        from: apply(m, p.from), to: apply(m, p.to),
+        ...(p.arc ? { arc: { center: apply(m, p.arc.center), normal: scaled(unit(applyDir(m, p.arc.normal)), flip), sweep: p.arc.sweep } } : {}),
+    }));
+}
+
 function reversed(path: PathPiece3[]): PathPiece3[] {
     return path.slice().reverse().map((p) => ({ from: p.to, to: p.from, ...(p.arc ? { arc: { ...p.arc, normal: scaled(p.arc.normal, -1) } } : {}) }));
 }

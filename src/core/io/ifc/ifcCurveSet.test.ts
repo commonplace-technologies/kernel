@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import '../../kernel';
+import { validateMesh } from '../../half-edge/MeshValidator';
+import { readIfc } from './ifcReader';
+import { readIfcBodies } from './ifcBodies';
+
+/** An element whose Body is the geometric set `#100`, its members given in `data`. */
+const file = (members: string, data: string) => new TextEncoder().encode(`ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION((''),'2;1');
+FILE_NAME('t.ifc','2026-12-12T00:00:00',(''),(''),'','','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCPROJECT('0YvctVUKr0kugbFTf53O9L',$,'P',$,$,$,$,(#10),#20);
+#10=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#11,$);
+#11=IFCAXIS2PLACEMENT3D(#12,$,$);
+#12=IFCCARTESIANPOINT((0.,0.,0.));
+#13=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,#10,$,.MODEL_VIEW.,$);
+#20=IFCUNITASSIGNMENT((#21));
+#21=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#30=IFCLOCALPLACEMENT($,#11);
+#50=IFCBUILDINGELEMENTPROXY('1hOSvn6df7F8_7GcBWlRGQ',$,'Contours',$,$,#30,#51,$,$);
+#51=IFCPRODUCTDEFINITIONSHAPE($,$,(#52));
+#52=IFCSHAPEREPRESENTATION(#13,'Body','GeometricSet',(#100));
+#100=IFCGEOMETRICSET((${members}));
+${data}ENDSEC;
+END-ISO-10303-21;
+`);
+
+// A closed contour at z 2 (a square), a half circle of radius 1 at z 3, and a survey point.
+const square = `#110=IFCPOLYLINE((#111,#112,#113,#114,#111));
+#111=IFCCARTESIANPOINT((0.,0.,2.));
+#112=IFCCARTESIANPOINT((4.,0.,2.));
+#113=IFCCARTESIANPOINT((4.,4.,2.));
+#114=IFCCARTESIANPOINT((0.,4.,2.));
+`;
+const arc = `#120=IFCTRIMMEDCURVE(#121,(IFCPARAMETERVALUE(0.)),(IFCPARAMETERVALUE(180.)),.T.,.PARAMETER.);
+#121=IFCCIRCLE(#122,1.);
+#122=IFCAXIS2PLACEMENT3D(#123,$,$);
+#123=IFCCARTESIANPOINT((10.,0.,3.));
+`;
+const point = `#130=IFCCARTESIANPOINT((7.,7.,1.5));
+`;
+
+describe('IfcGeometricSet', () => {
+    it('reads curves as detached wires, a closed flat one left unfilled, and points as point marks, each tagged with its entity', async () => {
+        const r = await readIfcBodies(file('#110,#120,#130', square + arc + point));
+        if (!r.ok) throw new Error(r.message);
+        const [el] = r.elements;
+        expect(el.refused).toEqual([]);
+        expect(el.bodies).toHaveLength(1);
+        const body = el.bodies[0];
+        expect(body.open).toBe(true);
+        expect(body.mesh.faces.size).toBe(0);
+        expect(validateMesh(body.mesh, '+1', { expectClosed: false })).toEqual([]);
+        const tags = Object.values(body.sources ?? {});
+        // Four sides of the square, both halves each; the arc's halves; the point.
+        expect(tags.filter((t) => t === 110)).toHaveLength(8);
+        expect(tags.filter((t) => t === 120).length).toBeGreaterThan(0);
+        expect(tags.filter((t) => t === 130)).toHaveLength(1);
+        const marks = [...body.mesh.vertices.values()].filter((v) => v.isPoint);
+        expect(marks.map((v) => [v.position.x, v.position.y, v.position.z])).toEqual([[7, 7, 1.5]]);
+        expect(readIfc(file('#110,#120,#130', square + arc + point)).stats.curveSets).toBe(1);
+    });
+
+    it('keeps the members it reads when one is not a curve or point it reads, and says which', async () => {
+        const plane = `#140=IFCPLANE(#122);
+`;
+        const r = await readIfcBodies(file('#110,#140', square + arc + plane));
+        if (!r.ok) throw new Error(r.message);
+        const [el] = r.elements;
+        expect(el.bodies).toHaveLength(1);
+        expect(el.refused.join(' ')).toContain('IfcPlane');
+    });
+});
