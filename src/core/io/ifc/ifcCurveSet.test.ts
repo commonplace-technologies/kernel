@@ -4,7 +4,10 @@ import { validateMesh } from '../../half-edge/MeshValidator';
 import { readIfc } from './ifcReader';
 import { readIfcBodies } from './ifcBodies';
 
-/** An element whose Body is the geometric set `#100`, its members given in `data`. */
+/** Entity references, by number. */
+const refs = (...n: number[]) => n.map((k) => `#${k}`).join(',');
+
+/** An element whose Body is the geometric set numbered 100, its members (`refs`) given in `data`. */
 const file = (members: string, data: string) => new TextEncoder().encode(`ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION((''),'2;1');
@@ -45,7 +48,7 @@ const point = `#130=IFCCARTESIANPOINT((7.,7.,1.5));
 
 describe('IfcGeometricSet', () => {
     it('reads curves as detached wires, a closed flat one left unfilled, and points as point marks, each tagged with its entity', async () => {
-        const r = await readIfcBodies(file('#110,#120,#130', square + arc + point));
+        const r = await readIfcBodies(file(refs(110, 120, 130), square + arc + point));
         if (!r.ok) throw new Error(r.message);
         const [el] = r.elements;
         expect(el.refused).toEqual([]);
@@ -61,13 +64,13 @@ describe('IfcGeometricSet', () => {
         expect(tags.filter((t) => t === 130)).toHaveLength(1);
         const marks = [...body.mesh.vertices.values()].filter((v) => v.isPoint);
         expect(marks.map((v) => [v.position.x, v.position.y, v.position.z])).toEqual([[7, 7, 1.5]]);
-        expect(readIfc(file('#110,#120,#130', square + arc + point)).stats.curveSets).toBe(1);
+        expect(readIfc(file(refs(110, 120, 130), square + arc + point)).stats.curveSets).toBe(1);
     });
 
     it('keeps the members it reads when one is not a curve or point it reads, and says which', async () => {
         const plane = `#140=IFCPLANE(#122);
 `;
-        const r = await readIfcBodies(file('#110,#140', square + arc + plane));
+        const r = await readIfcBodies(file(refs(110, 140), square + arc + plane));
         if (!r.ok) throw new Error(r.message);
         const [el] = r.elements;
         expect(el.bodies).toHaveLength(1);
