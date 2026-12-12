@@ -10,6 +10,7 @@ import * as fc from 'fast-check';
 import { Matrix4, Quaternion, Vector3 } from '../../../math/linear';
 import { MeshHistory, meshVerbContext } from '../../../commands/MeshHistory';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../../../half-edge/CuboidBuilder';
+import '../../../half-edge/CurvedSurfaceBuilders';
 import { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { revolve, revolveSweepOfDegrees } from '../../../half-edge/RevolveCompose';
 import { handFace } from '../../../math/CurveSurfaceIntersection.testutil';
