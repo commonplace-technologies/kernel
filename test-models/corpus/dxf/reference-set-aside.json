@@ -1,0 +1,6 @@
+{
+  "$comment": "Cases where ezdxf's reading (reference.json) is not the one to hold kernel-dxf to, each checked by hand: the import step counts them as unchecked, with the reason.",
+  "ezdxf/integration_tests/data/duplicate_handles": "the file gives some entities the same handle (it is a test of that); ezdxf keeps one entity of each handle, kernel-dxf reads every entity in the ENTITIES section",
+  "ezdxf/integration_tests/data/mtext_text_frame": "AutoCAD 2018 writes an MTEXT's frame as an LWPOLYLINE of its own, named in the MTEXT's ACAD_MTEXT_TEXT_BORDERS data; ezdxf folds it into the MTEXT, kernel-dxf reads it as the polyline it is",
+  "ezdxf/integration_tests/data/mtext_framed_columns": "AutoCAD 2018 writes an MTEXT's frame as an LWPOLYLINE of its own, named in the MTEXT's ACAD_MTEXT_TEXT_BORDERS data; ezdxf folds it into the MTEXT, kernel-dxf reads it as the polyline it is"
+}

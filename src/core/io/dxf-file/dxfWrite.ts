@@ -236,6 +236,18 @@ function writeEntity(g: Groups, e: DxfEntity, h: string, owner: string): void {
             return;
         }
         case 'text':
+            if (/[\r\n]/.test(e.text)) {
+                // Text of more than one line is MTEXT (TEXT holds one), attached by its middle center (71 = 5) at `at`,
+                // its lines `\P` apart, a backslash or brace written as MTEXT's own escape. A value past 250 characters
+                // goes in 3 groups before the last 1 (AutoCAD's limit for one group).
+                const body = e.text.split(/\r\n|\r|\n/).map((l) => text(l.replace(/[\\{}]/g, (c) => `\\${c}`))).join('\\P');
+                start('MTEXT').add(100, 'AcDbMText').point(10, e.at).add(40, e.height).add(71, 5).add(72, 1)
+                    .point(11, [Math.cos(e.angle), Math.sin(e.angle)]);
+                let rest = body;
+                while (rest.length > 250) { g.add(3, rest.slice(0, 250)); rest = rest.slice(250); }
+                g.add(1, rest);
+                return;
+            }
             // Centered on `at` (horizontal 1 center, vertical 2 middle): the alignment point is the one that counts.
             start('TEXT').add(100, 'AcDbText').point(10, e.at).add(40, e.height).add(1, text(e.text)).add(50, degrees(e.angle))
                 .add(72, 1).point(11, e.at).add(100, 'AcDbText').add(73, 2);
