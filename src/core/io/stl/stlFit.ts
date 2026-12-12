@@ -28,7 +28,8 @@
  */
 import { add, cross, dot, eigenVector3, fitCircle2, len, nearestToLines, perpendicular, reject, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, type FitSurface, type FitSurfaceType } from './stlSurface';
-import { CENTRAL_DIFFERENCE_STEP, UNIT_ZERO } from '../../math/tolerances/basis';
+import { UNIT_ZERO } from '../../math/tolerances/basis';
+import { hypot2 } from '../../math/hypot';
 import { STL_FIT_ITERATIONS, STL_FIT_PROGRESS, STL_FIT_SAMPLE_POINTS } from '../../math/tolerances/io';
 
 /**
@@ -251,51 +252,113 @@ function subsample(points: readonly V3[]): V3[] {
 /**
  * The surface as parameters near `s`: lengths first, then any angles. An
  * axis moves by two small turns about the two directions square to it, a
- * point on a cylinder's axis only square to it.
+ * point on a cylinder's axis only square to it. `row` is the distance of a
+ * point from the surface at `x`, and writes its derivatives by each
+ * parameter into `J` from `at` (the slope of the distance by the
+ * surface's center, axis and sizes, carried through the parameters by the
+ * chain rule).
  */
-function parameterize(s: Exclude<FitSurface, { type: 'plane' }>): { x0: number[]; angles: number; make: (x: number[]) => FitSurface | null } {
+function parameterize(s: Exclude<FitSurface, { type: 'plane' }>): {
+    x0: number[];
+    make: (x: number[]) => FitSurface | null;
+    row: (x: number[], f: FitSurface, p: V3, J: Float64Array, at: number) => number;
+} {
     const tilt = (axis: V3) => {
         const e1 = perpendicular(axis), e2 = cross(axis, e1);
-        return { e1, e2, at: (u: number, v: number) => unit(add(axis, add(scale(e1, u), scale(e2, v)))) };
+        const raw = (u: number, v: number) => add(axis, add(scale(e1, u), scale(e2, v)));
+        // The turn of the unit axis as u or v moves: the direction's part square to the axis, over its length.
+        // Read once for each point of a step: kept for the last (u, v).
+        let last: { u: number; v: number; d: [V3, V3] } | null = null;
+        const slope = (u: number, v: number, a: V3): [V3, V3] => {
+            if (last && last.u === u && last.v === v) return last.d;
+            const l = len(raw(u, v));
+            last = { u, v, d: [scale(reject(e1, a), 1 / l), scale(reject(e2, a), 1 / l)] };
+            return last.d;
+        };
+        return { e1, e2, at: (u: number, v: number) => unit(raw(u, v)), slope };
+    };
+    /** The point's height `h` along the axis, its distance `rho` from it, and the unit direction out from it. */
+    const polar = (p: V3, c: V3, a: V3) => {
+        const q = sub(p, c), h = dot(q, a), off = sub(q, scale(a, h)), rho = len(off);
+        return { q, h, rho, out: rho > 0 ? scale(off, 1 / rho) : ([0, 0, 0] as V3) };
     };
     switch (s.type) {
         case 'sphere':
-            return { x0: [...s.center, s.radius], angles: 0, make: (x) => (x[3] > 0 ? { type: 'sphere', center: [x[0], x[1], x[2]], radius: x[3] } : null) };
+            return {
+                x0: [...s.center, s.radius],
+                make: (x) => (x[3] > 0 ? { type: 'sphere', center: [x[0], x[1], x[2]], radius: x[3] } : null),
+                row: (_x, f, p, J, at) => {
+                    const sp = f as Extract<FitSurface, { type: 'sphere' }>;
+                    const q = sub(p, sp.center), l = len(q);
+                    for (let i = 0; i < 3; i++) J[at + i] = l > 0 ? -q[i] / l : 0;
+                    J[at + 3] = -1;
+                    return l - sp.radius;
+                },
+            };
         case 'cylinder': {
             const t = tilt(s.axis);
             return {
-                x0: [0, 0, s.radius, 0, 0], angles: 2,
+                x0: [0, 0, s.radius, 0, 0],
                 make: (x) => (x[2] > 0 ? { type: 'cylinder', origin: add(s.origin, add(scale(t.e1, x[0]), scale(t.e2, x[1]))), axis: t.at(x[3], x[4]), radius: x[2] } : null),
+                row: (x, f, p, J, at) => {
+                    const c = f as Extract<FitSurface, { type: 'cylinder' }>;
+                    const { h, rho, out } = polar(p, c.origin, c.axis);
+                    const [du, dv] = t.slope(x[3], x[4], c.axis);
+                    J[at] = -dot(out, t.e1); J[at + 1] = -dot(out, t.e2); J[at + 2] = -1;
+                    J[at + 3] = -h * dot(out, du); J[at + 4] = -h * dot(out, dv);
+                    return rho - c.radius;
+                },
             };
         }
         case 'cone': {
             const t = tilt(s.axis);
             return {
-                x0: [...s.apex, 0, 0, s.semiAngle], angles: 3,
+                x0: [...s.apex, 0, 0, s.semiAngle],
                 make: (x) => (x[5] > 0 && x[5] < Math.PI / 2 ? { type: 'cone', apex: [x[0], x[1], x[2]], axis: t.at(x[3], x[4]), semiAngle: x[5] } : null),
+                row: (x, f, p, J, at) => {
+                    const c = f as Extract<FitSurface, { type: 'cone' }>;
+                    const { q, h, rho, out } = polar(p, c.apex, c.axis);
+                    const co = Math.cos(c.semiAngle), si = Math.sin(c.semiAngle);
+                    for (let i = 0; i < 3; i++) J[at + i] = -co * out[i] + si * c.axis[i];
+                    const [du, dv] = t.slope(x[3], x[4], c.axis);
+                    J[at + 3] = -co * h * dot(out, du) - si * dot(q, du);
+                    J[at + 4] = -co * h * dot(out, dv) - si * dot(q, dv);
+                    J[at + 5] = -rho * si - h * co;
+                    return rho * co - h * si;
+                },
             };
         }
         case 'torus': {
             const t = tilt(s.axis);
             return {
-                x0: [...s.center, s.major, s.minor, 0, 0], angles: 2,
+                x0: [...s.center, s.major, s.minor, 0, 0],
                 make: (x) => (x[4] > 0 && x[3] > x[4] ? { type: 'torus', center: [x[0], x[1], x[2]], axis: t.at(x[5], x[6]), major: x[3], minor: x[4] } : null),
+                row: (x, f, p, J, at) => {
+                    const tr = f as Extract<FitSurface, { type: 'torus' }>;
+                    const { q, h, rho, out } = polar(p, tr.center, tr.axis);
+                    const d = hypot2(rho - tr.major, h);
+                    const gr = d > 0 ? (rho - tr.major) / d : 0, gh = d > 0 ? h / d : 0;
+                    for (let i = 0; i < 3; i++) J[at + i] = -gr * out[i] - gh * tr.axis[i];
+                    J[at + 3] = -gr; J[at + 4] = -1;
+                    const [du, dv] = t.slope(x[5], x[6], tr.axis);
+                    J[at + 5] = -gr * h * dot(out, du) + gh * dot(q, du);
+                    J[at + 6] = -gr * h * dot(out, dv) + gh * dot(q, dv);
+                    return d - tr.minor;
+                },
             };
         }
     }
 }
 
 /**
- * Levenberg–Marquardt on the points' signed distances, the Jacobian by
- * forward differences (the step's acceptance is held to the true cost, so a
- * rougher slope costs at most an iteration). Returns the best surface met (the start when no
- * step improves on it).
+ * Levenberg–Marquardt on the points' signed distances, with the Jacobian
+ * of the distances in closed form. Returns the best surface met (the start
+ * when no step improves on it).
  */
 function refine(start: FitSurface, points: V3[], size: number): FitSurface | null {
     if (start.type === 'plane') return start;
-    const { x0, angles, make } = parameterize(start);
+    const { x0, make, row } = parameterize(start);
     const k = x0.length, n = points.length;
-    const steps = x0.map((_, i) => (i >= k - angles ? CENTRAL_DIFFERENCE_STEP : CENTRAL_DIFFERENCE_STEP * size));
     const residuals = (x: number[]): Float64Array | null => {
         const s = make(x);
         if (!s) return null;
@@ -311,15 +374,8 @@ function refine(start: FitSurface, points: V3[], size: number): FitSurface | nul
     let lambda = 0.001; // the damping a Levenberg–Marquardt run starts from (Marquardt, 1963), not a tolerance
     const J = new Float64Array(n * k);
     for (let it = 0; it < STL_FIT_ITERATIONS; it++) {
-        let ok = true;
-        for (let j = 0; j < k && ok; j++) {
-            const xp = x.slice();
-            xp[j] += steps[j];
-            const rp = residuals(xp);
-            if (!rp) { ok = false; break; }
-            for (let i = 0; i < n; i++) J[i * k + j] = (rp[i] - r[i]) / steps[j];
-        }
-        if (!ok) break;
+        const f = make(x)!;
+        for (let i = 0; i < n; i++) row(x, f, points[i], J, i * k);
         const JtJ = new Float64Array(k * k), Jtr = new Float64Array(k);
         for (let i = 0; i < n; i++) {
             for (let a = 0; a < k; a++) {

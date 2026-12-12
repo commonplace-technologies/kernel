@@ -24,6 +24,7 @@ import { demoteRegion, type StlSegmentation } from './stlSegment';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, perpendicular, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, surfaceNormal, type FitSurface } from './stlSurface';
 import { UNIT_ZERO } from '../../math/tolerances/basis';
+import { TOLERANCE_CAP_REL } from '../../math/tolerances/halfEdge';
 import { STL_CONIC_REACH, STL_CONIC_SAG, STL_SMOOTH_COS } from '../../math/tolerances/io';
 import { hypot2 } from '../../math/hypot';
 
@@ -175,6 +176,11 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         return id;
     };
 
+    // How far an edge may stand off its surfaces: the cap the STEP reader holds a body's edges to.
+    let lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+    for (let v = 0; v < m.nV; v++) { const p = vertexAt(m, v); lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1]), Math.min(lo[2], p[2])]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1]), Math.max(hi[2], p[2])]; }
+    const edgeCap = Math.max(tol, TOLERANCE_CAP_REL * dist(lo, hi));
+
     const comps = new Map<number, number[]>();
     regions.forEach((r, i) => {
         const c = m.component[r.tris[0]];
@@ -309,6 +315,11 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         while (spaced.length > 1 && dist(spaced[spaced.length - 1], pts[pts.length - 1]) <= STL_CONIC_SAG * tol) spaced.pop();
         spaced.push(pts[pts.length - 1]);
         const curve = recognizeCurve(spaced.length >= 2 ? spaced : pts, surfs, tol, from === to);
+        // A spline that halving its spans did not bring onto both surfaces (where they part between two of the
+        // chain's points, or meet too shallow for a split to find the edge) would be refused by the reader with
+        // the whole shell: the region is refused here, so the smaller one goes back to its facets.
+        const off = curve.type === 'bspline' ? splineOff(curve, surfs) : 0;
+        if (off > edgeCap) throw new BrepRefusal(`an edge between a ${surfs.map((x) => x.type).join(' and a ')} leaves them by ${off.toExponential(1)}`, [r, across]);
         edges.push({ from, to, curve });
         return edges.length - 1;
     }
@@ -427,6 +438,20 @@ function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boo
     return hermiteSpline(pts, surfs, tol);
 }
 
+/** The farthest a cubic B-spline in Bézier form stands off any of the surfaces, at eight points a span. */
+function splineOff(c: Extract<BrepCurve, { type: 'bspline' }>, surfs: readonly FitSurface[]): number {
+    let off = 0;
+    for (let i = 0; i + 3 < c.controls.length; i += 3) {
+        const [a, b, d, e] = c.controls.slice(i, i + 4);
+        for (let k = 1; k < 8; k++) {
+            const t = k / 8, u = 1 - t;
+            const x = add(add(scale(a, u * u * u), scale(b, 3 * u * u * t)), add(scale(d, 3 * u * t * t), scale(e, t * t * t)));
+            for (const s of surfs) off = Math.max(off, Math.abs(signedDistance(s, x)));
+        }
+    }
+    return off;
+}
+
 /** The sign of the points' turning about `center` seen down `normal`. */
 function turning(pts: V3[], center: V3, normal: V3): number {
     let s = 0;
@@ -479,6 +504,9 @@ function ellipseDistance(e: Ellipse2, x: number, y: number): number {
 /** The most times a span of an edge's B-spline is halved to bring its middle onto both surfaces. */
 const MAX_SPAN_SPLITS = 6;
 
+/** Where along a span of an edge's B-spline it is checked against the surfaces. */
+const SPAN_CHECKS = [0.125, 0.25, 0.5, 0.75, 0.875];
+
 /**
  * A C¹ cubic B-spline through the points (which lie on both surfaces):
  * each span the Hermite cubic with the curve's own unit tangent at each end
@@ -505,10 +533,17 @@ function hermiteSpline(pts: V3[], surfs: FitSurface[], tol: number): BrepCurve {
         const dir = sub(q, p);
         const tp = tangentAt(p, dir), tq = tangentAt(q, dir);
         const c1 = add(p, scale(tp, chord / 3)), c2 = sub(q, scale(tq, chord / 3));
-        const mid = scale(add(add(p, q), scale(add(c1, c2), 3)), 1 / 8);
-        // The span is kept when its middle lies on both surfaces to half the tolerance: where they cross at a
-        // shallow angle the curve's own midpoint is ill-conditioned, and only the surfaces say where the edge is.
-        if (surfs.every((sf) => Math.abs(signedDistance(sf, mid)) <= tol / 2) || depth >= MAX_SPAN_SPLITS || chord <= tol) {
+        const at = (t: number): V3 => {
+            const u = 1 - t;
+            return add(add(scale(p, u * u * u), scale(c1, 3 * u * u * t)), add(scale(c2, 3 * u * t * t), scale(q, t * t * t)));
+        };
+        const mid = at(0.5);
+        // The span is kept when its quarter points lie on both surfaces to half the tolerance (a span's middle
+        // alone can lie on them while the curve bulges off near an end, where the surfaces' normals turn fast:
+        // by a cone's apex). Where they cross at a shallow angle the curve's own midpoint is ill-conditioned,
+        // and only the surfaces say where the edge is.
+        const onBoth = SPAN_CHECKS.every((t) => { const x = at(t); return surfs.every((sf) => Math.abs(signedDistance(sf, x)) <= tol / 2); });
+        if (onBoth || depth >= MAX_SPAN_SPLITS || chord <= tol) {
             controls.push(c1, c2, q);
             knots.push(knots[knots.length - 1] + chord);
             return;

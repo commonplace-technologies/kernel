@@ -23,10 +23,10 @@
  * @internal
  */
 import { heFrom, heTo, triCentroid, triNormal, vertexAt, type StlMesh } from './stlMesh';
-import { add, dist, dot, eigenVector3, scale, sub, type V3 } from './stlMath';
+import { add, cross, dist, dot, eigenVector3, fitCircle2, len, reject, scale, sub, type V3 } from './stlMath';
 import { fitSurface, maxDeviation, type FitSample } from './stlFit';
 import { sameSurface, signedDistance, surfaceNormal, type FitSurface, type FitSurfaceType } from './stlSurface';
-import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS } from '../../math/tolerances/io';
+import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_TURNED_AXIS_REL, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS } from '../../math/tolerances/io';
 
 /**
 
@@ -54,6 +54,14 @@ export interface StlSegmentation {
 }
 
 const CURVED_KINDS: Exclude<FitSurfaceType, 'plane'>[] = ['sphere', 'cylinder', 'cone', 'torus'];
+
+/** How tightly a curved surface bends: a sphere's or cylinder's radius, a torus's tube; none for a cone. */
+function radiusOf(s: FitSurface): number {
+    return s.type === 'sphere' || s.type === 'cylinder' ? s.radius : s.type === 'torus' ? s.minor : 0;
+}
+
+/** The parameters of each kind of surface: a center, an axis, a point on it, sizes and an angle. */
+const SURFACE_PARAMETERS: Record<Exclude<FitSurfaceType, 'plane'>, number> = { sphere: 4, cylinder: 5, cone: 6, torus: 7 };
 
 /** The fewest flat groups a curved region is taken with. */
 const MIN_CURVED_GROUPS = 3;
@@ -152,6 +160,12 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
                 if (!fits(surf, gs)) continue;
                 const grown = grow(gs, surf);
                 if (turnsTooFar(grown.surface, grown.groups)) continue;
+                // As many corners as the surface has parameters lie on it whatever they are: a reading is evidence
+                // only past that count.
+                if (sampleOf(grown.groups).points.length <= SURFACE_PARAMETERS[kind]) continue;
+                // A bend wider than the whole model is facets a hair off one plane: where it meets them its edges
+                // cross at a glancing angle and wander along them.
+                if (radiusOf(grown.surface) > size) continue;
                 const tris = grown.groups.reduce((n, g) => n + groups.list[g].length, 0);
                 const sag = sagOf(grown.surface, grown.groups);
                 const rms = Math.max(residual(grown.surface, grown.groups), STL_RESIDUAL_FLOOR * tol);
@@ -265,6 +279,104 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
         return false;
     }
 
+    /**
+     * Touching curved regions turned about one axis (a torus or sphere
+     * drawn in rings is a run of cone bands: the straight quads between two
+     * of its parallels lie on a cone exactly, which a seed's few groups fit
+     * better than the torus) become one torus or sphere where their union
+     * fits it. The estimate is the meridian's circle: about the axis, each
+     * corner's distance from it and height along it lie on the circle the
+     * torus turns.
+     */
+    function mergeTurnedBands(): void {
+        const axisOf = (f: FitSurface): { o: V3; a: V3 } | null =>
+            f.type === 'cylinder' ? { o: f.origin, a: f.axis } : f.type === 'cone' ? { o: f.apex, a: f.axis } : f.type === 'torus' ? { o: f.center, a: f.axis } : null;
+        const sameAxis = (x: { o: V3; a: V3 }, y: { o: V3; a: V3 }) =>
+            len(cross(x.a, y.a)) <= STL_TURNED_AXIS_REL && len(reject(sub(y.o, x.o), x.a)) <= STL_TURNED_AXIS_REL * size;
+        const vertsOf = (tris: number[]) => uniqueVertices(m, tris);
+        const unionFit = (parts: StlRegion[], ax: { o: V3; a: V3 }): { surface: FitSurface; sense: 1 | -1 } | null => {
+            const tris = parts.flatMap((r) => r.tris);
+            const pts = vertsOf(tris).map((v) => vertexAt(m, v));
+            const rho = pts.map((p) => len(reject(sub(p, ax.o), ax.a))), h = pts.map((p) => dot(sub(p, ax.o), ax.a));
+            // The meridian's circle wants more than three of its points (rows of the rings) to be told from another:
+            // through three, one band beside a straight wall's two rims, any circle passes.
+            const rows: [number, number][] = [];
+            for (let i = 0; i < pts.length && rows.length < 4; i++) if (!rows.some(([x, y]) => Math.abs(x - rho[i]) <= STL_REFIT_REACH * tol && Math.abs(y - h[i]) <= STL_REFIT_REACH * tol)) rows.push([rho[i], h[i]]);
+            if (rows.length < 4) return null;
+            const circle = fitCircle2(rho, h);
+            if (!circle) return null;
+            const center = add(ax.o, scale(ax.a, circle.cy));
+            const sample: FitSample = { points: pts, centroids: tris.map((t) => triCentroid(m, t)), normals: tris.map((t) => triNormal(m, t)), areas: tris.map((t) => m.area[t]) };
+            const starts: FitSurface[] = circle.cx > circle.r ? [{ type: 'torus', center, axis: ax.a, major: circle.cx, minor: circle.r }] : [];
+            if (Math.abs(circle.cx) <= tol) starts.push({ type: 'sphere', center, radius: circle.r });
+            for (const start of starts) {
+                const surf = fitSurface(start.type, sample, size, start);
+                if (!surf || pts.some((p) => Math.abs(signedDistance(surf, p)) > tol)) continue;
+                // Still turned about that axis: a refinement free to tip it can bend a long cylinder into a wide torus.
+                // And no wider than the model: a meridian circle wider than that is a straight wall's line.
+                const kept = surf.type === 'torus' ? sameAxis(ax, { o: surf.center, a: surf.axis }) && surf.minor <= size
+                    : surf.type === 'sphere' && len(reject(sub(surf.center, ax.o), ax.a)) <= STL_TURNED_AXIS_REL * size && surf.radius <= size;
+                if (!kept) continue;
+                let sign = 0, bad = false;
+                for (const t of tris) {
+                    if (sliver(surf, t)) continue;
+                    const c = dot(triNormal(m, t), surfaceNormal(surf, triCentroid(m, t)));
+                    const sg = c > 0 ? 1 : -1;
+                    if (Math.abs(c) < STL_NORMAL_AGREEMENT || (sign && sg !== sign)) { bad = true; break; }
+                    sign = sg;
+                }
+                if (bad || !sign) continue;
+                const far = tris.some((t) => [0, 1, 2].some((k) => {
+                    const a = vertexAt(m, m.tri[3 * t + k]), b = vertexAt(m, m.tri[3 * t + (k + 1) % 3]);
+                    return Math.abs(signedDistance(surf, scale(add(a, b), 0.5))) > STL_CHORD_SAG_MAX * dist(a, b) + tol;
+                }));
+                if (!far) return { surface: surf, sense: sign as 1 | -1 };
+            }
+            return null;
+        };
+        const neighbors = (i: number): number[] => {
+            const out = new Set<number>();
+            for (const t of regions[i].tris) for (let k = 0; k < 3; k++) {
+                const o = m.twin[3 * t + k];
+                if (o >= 0 && owner[Math.floor(o / 3)] >= 0 && owner[Math.floor(o / 3)] !== i) out.add(owner[Math.floor(o / 3)]);
+            }
+            return [...out];
+        };
+        // The axis two regions are turned about together, or null. A sphere has no axis of its own: its
+        // neighbor's, through its center.
+        const commonAxis = (A: StlRegion, B: StlRegion): { o: V3; a: V3 } | null => {
+            const xa = axisOf(A.surface), xb = axisOf(B.surface);
+            if (xa && xb) return sameAxis(xa, xb) ? xa : null;
+            if (xa && B.surface.type === 'sphere') return len(reject(sub(B.surface.center, xa.o), xa.a)) <= STL_TURNED_AXIS_REL * size ? xa : null;
+            if (xb && A.surface.type === 'sphere') return len(reject(sub(A.surface.center, xb.o), xb.a)) <= STL_TURNED_AXIS_REL * size ? xb : null;
+            return null;
+        };
+        const curved = (i: number) => regions[i].tris.length > 0 && regions[i].surface.type !== 'plane';
+        for (let merged = true; merged;) {
+            merged = false;
+            for (let a = 0; a < regions.length && !merged; a++) {
+                if (!curved(a)) continue;
+                const A = regions[a];
+                // A neighbor on the same axis, and where the two alone are three rows, a third beside either.
+                const tries: number[][] = [];
+                for (const b of neighbors(a)) {
+                    if (!curved(b) || !commonAxis(A, regions[b])) continue;
+                    tries.push([b]);
+                    for (const c of new Set([...neighbors(a), ...neighbors(b)])) if (c !== a && c !== b && curved(c) && commonAxis(A, regions[c])) tries.push([b, c]);
+                }
+                for (const others of tries) {
+                    const ax = commonAxis(A, regions[others[0]])!;
+                    const fit = unionFit([A, ...others.map((o) => regions[o])], ax);
+                    if (!fit) continue;
+                    for (const o of others) { for (const t of regions[o].tris) owner[t] = a; A.tris.push(...regions[o].tris); regions[o].tris = []; }
+                    A.surface = fit.surface; A.sense = fit.sense;
+                    merged = true;
+                    break;
+                }
+            }
+        }
+    }
+
     function nearSurface(surf: FitSurface, g: number): boolean {
         for (const v of groupVertices[g]) if (Math.abs(signedDistance(surf, vertexAt(m, v))) > STL_REFIT_REACH * tol) return false;
         return true;
@@ -317,6 +429,7 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
             A.tris.push(...B.tris); B.tris = []; merged = true;
         }
     }
+    mergeTurnedBands();
     const kept = regions.filter((r) => r.tris.length);
     const regionOf = new Int32Array(m.nT).fill(-1);
     kept.forEach((r, i) => { for (const t of r.tris) regionOf[t] = i; });

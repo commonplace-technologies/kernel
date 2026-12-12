@@ -15,4 +15,6 @@ describe('segmentStl', () => {
     it('a frustum is a cone and two caps', () => expect(kinds(frustum(2, 1, 3))).toEqual(['cone', 'plane', 'plane']));
     it('a sphere is one sphere', () => expect(kinds(sphere(3))).toEqual(['sphere']));
     it('a torus is one torus', () => expect(kinds(torus(4, 1))).toEqual(['torus']));
+    // Eight rings round the tube: each band of quads between two parallels lies on a cone exactly.
+    it('a torus drawn in few rings is one torus, not its bands as cones', () => expect(kinds(torus(4, 1, 64, 8))).toEqual(['torus']));
 });
