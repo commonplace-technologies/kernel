@@ -142,7 +142,7 @@ export interface IfcRead {
 const SKIPPED = new Set([
     'IFCOPENINGELEMENT', 'IFCOPENINGSTANDARDCASE', 'IFCSPACE', 'IFCANNOTATION', 'IFCGRID', 'IFCVIRTUALELEMENT',
     'IFCSTRUCTURALCURVEMEMBER', 'IFCSTRUCTURALSURFACEMEMBER', 'IFCSTRUCTURALPOINTCONNECTION', 'IFCSTRUCTURALCURVECONNECTION',
-    'IFCALIGNMENT', 'IFCSPATIALZONE', 'IFCEXTERNALSPATIALELEMENT',
+    'IFCSPATIALZONE', 'IFCEXTERNALSPATIALELEMENT',
 ]);
 
 /** Spatial structure and context classes: what an element is in, not an element. */
@@ -490,8 +490,36 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const isProduct = (e: StepEntity) => e.args.length >= 7 && placedOrDangling(e.args[5]) && g.maybe(e.args[6])?.type === 'IFCPRODUCTDEFINITIONSHAPE';
     const guids = new Set<string>();
     const candidates = file.types().filter((t) => t.startsWith('IFC') && !t.startsWith('IFCREL'));
+    // The layouts and segments each alignment nests (IfcRelNests).
+    const nests = new Map<number, number[]>();
+    for (const rel of file.ofType('IFCRELNESTS')) {
+        const whole = refId(rel.args[4]);
+        if (whole !== null) nests.set(whole, [...(nests.get(whole) ?? []), ...listOf(rel.args[5]).map(refId).filter((x): x is number => x !== null)]);
+    }
+    const nested = (id: number): StepEntity[] => (nests.get(id) ?? []).map((n) => file.get(n)).filter((x): x is StepEntity => !!x);
+    /** An alignment: its axis curve (its own, or a layout's it nests) as a detached wire. */
+    const readAlignment = (el: StepEntity): void => {
+        const guid = str(el.args[0]), name = str(el.args[2]);
+        const info: IfcElementInfo = { step: el.id, globalId: guid, ifcClass: ifcClassName(el.type), name, definitions: [], refused: [] };
+        if (selection && !selection.chooses(el.id, guid, info.ifcClass, name)) { stats.unselected++; return; }
+        const without = (why: string) => { info.refused.push(why); elements.push(info); stats.elementsWithoutBody++; };
+        const axis = alignmentAxis(g, el, nested);
+        if (!axis) { without('no Axis curve'); return; }
+        try {
+            const world = g.placement(el.args[5]);
+            const { set, fitted } = alignmentWire(alignmentCurves, axis, eps);
+            const id = `e${el.id}`;
+            sweeps.push({ id, transform: world, disks: [set] });
+            info.definitions.push(id);
+            stats.alignments++;
+            stats.fittedCurvePieces += fitted;
+            elements.push(info);
+            stats.elements++;
+        } catch (e) { without(refuse(e, 'IfcAlignment')); }
+    };
     for (const type of candidates) {
         const all = file.ofType(type);
+        if (type === 'IFCALIGNMENT') { all.forEach(readAlignment); continue; }
         // Any occurrence, not the first: a part with no placement of its own (aggregated by a type) can come first.
         if (!all.some(isProduct)) continue;
         if (SKIPPED.has(type)) { stats.skipped[ifcClassName(type)] = all.length; continue; }
