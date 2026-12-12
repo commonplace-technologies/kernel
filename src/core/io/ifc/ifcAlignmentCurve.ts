@@ -155,7 +155,7 @@ export class IfcAlignmentCurves {
             if (s.type !== 'IFCCURVESEGMENT') throw new IfcUnsupported(s.type, 'expected a curve segment');
             const seg = this.segment(s);
             const a = seg.at(0), b = seg.at(seg.length);
-            if (!(Math.cos(a.heading) > 0 && Math.cos(b.heading) > 0)) throw new IfcUnsupported(e.type, 'a gradient segment that runs backward or straight up');
+            if (!forwardThroughout(seg)) throw new IfcUnsupported(e.type, 'a gradient segment that runs backward or straight up');
             const u0 = a.point[0], span = b.point[0] - u0;
             out.push({
                 from: u0, span,
@@ -403,4 +403,30 @@ export function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentC
             return { p: at, t, left, up: cross(t, left) };
         },
     };
+}
+
+/**
+ * Whether a gradient segment runs forward (its heading within a right
+ * angle of the distance axis) all along it: checked at its ends and
+ * between samples close enough in heading that it cannot turn past
+ * upright unseen, halving where two samples differ by more than π/8.
+ */
+function forwardThroughout(seg: Segment): boolean {
+    let budget = 4096;
+    const ok = (h: number) => Math.cos(h) > 0;
+    const check = (s0: number, h0: number, s1: number, h1: number): boolean => {
+        if (!ok(h0) || !ok(h1)) return false;
+        if (Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0))) <= Math.PI / 8) return true;
+        if (--budget < 0) return false;
+        const m = (s0 + s1) / 2, hm = seg.at(m).heading;
+        return check(s0, h0, m, hm) && check(m, hm, s1, h1);
+    };
+    const n = 16;
+    let prev = seg.at(0).heading;
+    for (let i = 1; i <= n; i++) {
+        const s = (seg.length * i) / n, h = seg.at(s).heading;
+        if (!check((seg.length * (i - 1)) / n, prev, s, h)) return false;
+        prev = h;
+    }
+    return true;
 }

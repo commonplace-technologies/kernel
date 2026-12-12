@@ -29,6 +29,9 @@ const RANK = ['IFCSEGMENTEDREFERENCECURVE', 'IFCGRADIENTCURVE', 'IFCCOMPOSITECUR
 /** Halvings of one span at most: past this the span is kept as it is (a curve this far from smooth is refused upstream). */
 const MAX_DEPTH = 24;
 
+/** Fitted pieces at most in one curve: past this the curve is refused rather than drawn in millions of pieces. */
+const MAX_PIECES = 100_000;
+
 const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const dist = (a: V3, b: V3): number => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -54,6 +57,7 @@ function fit(curve: AlignmentCurve, a: number, b: number, tolerance: number, out
     let worst = 0;
     for (let k = 1; k < 8; k++) worst = Math.max(worst, dist(bezierAt(A.p, c1, c2, B.p, k / 8), curve.frame(a + (h * k) / 8).p));
     if (worst <= tolerance || depth >= MAX_DEPTH) {
+        if (out.length >= MAX_PIECES) throw new IfcUnsupported(curve.what, `a curve that takes more than ${MAX_PIECES} cubic pieces to follow`);
         out.push({ from: A.p, to: B.p, bezier: [c1, c2] });
         return;
     }
