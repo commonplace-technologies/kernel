@@ -64,7 +64,7 @@ import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, p
 import { arcAngle, arcNet, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles } from './stepSurface';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { TOLERANCE_CAP_REL } from '../../../math/tolerances/halfEdge';
-import { tallyCylinderCone } from './stepCylinderCensus'; import { analyticOf, railsOf } from './stepTrimmedRail';
+import { tallyCylinderCone } from './stepCylinderCensus'; import { analyticOf, railsOf } from './stepTrimmedRail'; import { developableRailsOf } from './stepDevelopableRail';
 import {
     STEP_CAP_POLE_REL, STEP_FIT_REL, STEP_OFFSET_AIM_REL, STEP_OFFSET_FIT_REL, STEP_TRIM_AIM_REL, STEP_SEAM_BISECTIONS, STEP_CLOSURE_NET_REL, STEP_TRIM_SAMPLES,
     STEP_UV_GAP_REL, STEP_VERTEX_ON_CURVE_FLOOR, STEP_VERTEX_ON_CURVE_UNCERTAINTIES, STEP_OFF_SURFACE_FIT,
@@ -741,7 +741,8 @@ export class StepBrep {
         this.ruledFaces = ruled.size - this.coneTips;
         for (const { index, face } of this.splines) {
             const f = this.poleOnV(face, fitTol);
-            Object.assign(this.faces[index], { reversed: f.reversed, ...(f !== face ? { swapped: true } : {}) }, this.splineInput(f, fitTol));
+            const rails = developableRailsOf(f.raw, f.reversed, fitTol); // ADR-134: a paper face written to STEP, read back as one
+            Object.assign(this.faces[index], { reversed: f.reversed, ...(f !== face ? { swapped: true } : {}) }, this.splineInput(f, fitTol), rails ? { rails } : {});
         }
         const assembled = assembleShell({
             faces: this.faces, edges: this.edges, edgeEnds: this.edgeEnds, vertices: this.vertices,

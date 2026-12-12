@@ -62,6 +62,7 @@ export { gridPoint, projectToGrid, tangentDevelopableRails, toUnit } from '../co
 export type { GridSurfaceValue } from '../core/math/GridSurface';
 export { hypot2, hypot3 } from '../core/math/hypot';
 export { TOLERANCES } from '../core/math/KernelTolerances';
+export { LANG_ROSCHEL_TOLERANCE } from '../core/math/LangRoschel';
 export { Box3, Matrix3, Matrix4, Vector3 } from '../core/math/linear/index';
 export { basisInto, findSpan, insertKnot } from '../core/math/nurbs/NurbsCore';
 export { decomposeNurbsToRationalBeziers } from '../core/math/NurbsMath';
@@ -76,6 +77,7 @@ export { railPairScale } from '../core/math/RailPairScale';
 export { fitRailToSamples, offsetRailPair } from '../core/math/RailPairSurface';
 export { samePoint } from '../core/math/RuledStripTrim';
 export type { UvPoint, UvTriangle } from '../core/math/RuledStripTrim';
+export { rulingTwistRatio } from '../core/math/RulingTwist';
 export { FACE_PLANARITY_REL, WELD_REL } from '../core/math/ScaleRelativeTolerance';
 export { ANGULAR_RESOLUTION, ANGULAR_RESOLUTION_SQ, APPROXIMATION_REL, CENTRAL_DIFFERENCE_STEP, FLOAT64_EPSILON, PARAM_RESOLUTION, RESOLUTION_REL, TINY, UNIT_ZERO } from '../core/math/tolerances/basis';
 export { FOLD_CHECK_DEGREES, FOLD_FILE_PLACE_REL, FOLD_FILE_SETTLE_DEGREES, FOLD_FILE_STATE_REL, FOLD_FLAT_ANGLE, FOLD_STEP_ANGLE } from '../core/math/tolerances/folding';
