@@ -45,6 +45,7 @@
     "src/core/analysis/FlatTangentDevelopable.ts",
     "src/core/analysis/PatternBudget.ts",
     "src/core/analysis/PageCurves.ts",
+    "src/core/analysis/PageCurveDraw.ts",
     "src/core/analysis/FlatSheetSVG.ts",
     "src/core/analysis/FoldDihedral.ts",
     "src/core/analysis/GaussianCurvature.ts",
