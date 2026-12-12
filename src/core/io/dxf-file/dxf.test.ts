@@ -18,6 +18,7 @@ import { Vector3 } from '../../math/linear';
 import { loadKernel } from '../../kernelLoad';
 import { draw, meshVerbContext, offset, paperModel } from '../../kernelApi';
 import { drawDxf, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from '../../dxfApi';
+import { viewDrawing } from '../../viewApi';
 import { bulgeArc } from './dxfRead';
 import { bezierPieces } from './dxfDraw';
 
@@ -298,5 +299,18 @@ describe('kernel-dxf: drawn into a model', () => {
         });
         expect(r.notDrawn).toEqual({ 'elliptic arc': 1, 'spline (rational or above degree 3)': 1 });
         expect(r.drawn).toBe(0);
+    });
+});
+
+describe('kernel-dxf: a view drawing', () => {
+    it('writes a view as a page: its layers, and a cylinder\'s rim as an ellipse', async () => {
+        const mesh = new HalfEdgeMesh();
+        const made = await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweep: 2 * Math.PI }, height: 2 });
+        expect(made.ok).toBe(true);
+        const dxf = paperPageDxf(viewDrawing(mesh, { direction: [-1, 1, -0.8], hidden: 'dashed', shading: true }));
+        expect(dxf.layers.map((l) => l.name).sort()).toEqual(['hidden', 'silhouette', 'visible']);
+        expect(dxf.entities.some((e) => e.kind === 'ellipse' && e.layer === 'visible')).toBe(true);
+        expect(dxf.entities.filter((e) => e.layer === 'silhouette').every((e) => e.kind === 'line')).toBe(true);
+        expect(writeDxf(dxf)).toContain('hidden');
     });
 });

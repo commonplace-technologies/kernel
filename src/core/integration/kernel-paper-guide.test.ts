@@ -22,6 +22,7 @@ describe('docs/kernel/PAPER.md', () => {
             'Fold along a curve',
             'Nets',
             'Print it',
+            'Draw a view',
             'A cone, unrolled',
         ]);
     });

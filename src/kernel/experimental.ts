@@ -150,6 +150,8 @@ export type {
     VerbError,
     VerbResult,
 } from '../core/kernelApi';
+export { paperPagesPDF, viewDrawing } from '../core/viewApi';
+export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace } from '../core/viewApi';
 export { canRun, refusalCodes } from '../core/kernelCanRun';
 export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode } from '../core/kernelCanRun';
 export type { DryRunResult, DryRunValue, VerbOptions } from '../core/kernelDryRun';

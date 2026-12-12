@@ -30,10 +30,12 @@ import { hypot2 } from '../math/hypot';
 
 /**
  * The layers a page's lines are drawn on: one per action a cutting
- * machine takes (ADR-112 D7).
+ * machine takes (ADR-112 D7), and a view drawing's (`ViewDrawing`): its
+ * visible edges, silhouettes, hidden edges and muted (ghost) lines.
  * @internal
  */
-export type PaperLayer = 'cut' | 'mountain' | 'valley' | 'flat' | 'fold' | 'score' | 'guide' | 'registration';
+export type PaperLayer = 'cut' | 'mountain' | 'valley' | 'flat' | 'fold' | 'score' | 'guide' | 'registration'
+    | 'visible' | 'silhouette' | 'hidden' | 'ghost';
 
 /**
  * A line on a page, millimeters, `y` up.
@@ -100,6 +102,12 @@ export interface PageDrawing {
     texts: PageText[];
     /** Face colors printed under the lines (ADR-112 D8); empty when off or no face has a color. */
     fills: PageFill[];
+    /**
+     * Fills also stroked in their own color this wide, millimeters, so
+     * fills that meet leave no hairline between them where a screen
+     * smooths their edges (a view drawing's shade bands). Unset: no stroke.
+     */
+    fillBleed?: number;
     /**
      * Every piece's outline with its face and part number, for picking on
      * screen (ADR-112 D9's linked selection); never printed.

@@ -21,8 +21,8 @@ snippets run on an empty mesh made like this:
 ```ts
 import {
     HalfEdgeMesh, checkFlatFold, develop, draw, fold, foldCurvedCrease, foldLayers, foldUpNet, kernelQuery, layOutNet, loadKernel,
-    markCrease, meshVerbContext, offset, paperModel, paperPDF, paperPageSVG, regrain, revolve, skin,
-    subtract, unfold,
+    markCrease, meshVerbContext, offset, paperModel, paperPDF, paperPageSVG, paperPagesPDF, regrain, revolve, skin,
+    subtract, unfold, viewDrawing,
 } from '@commonplace-technologies/kernel';
 
 await loadKernel();
@@ -302,6 +302,38 @@ model.scale;                           // 0.04: 1:25
 const svg = paperPageSVG(model.pages[0]); // '<svg … width="210mm" …'
 const pdf = paperPDF(model, 'Block');      // '%PDF-1.4 …'
 ```
+
+## Draw a view
+
+Instructions need a picture of the model too: the assembled form, or the
+step a part is glued on. `viewDrawing` draws a model from a direction
+as a page in the same form as a paper model's, so the same writers print
+it. Hidden surfaces are removed in vectors, not pixels: each face's
+visible region is filled once, with no fill under another, and lines
+break exactly where a face in front covers them. A cylinder's or cone's
+outline is its true straight line. Faces drawn muted (`ghostFaceIds`, or
+`ghost` on a body) still hide what is behind them, which suits the parts
+already built. `faces` says where each face shows, for its label.
+
+```ts
+await draw.cuboid(ctx, {
+    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
+    height: 1,
+});
+const view = viewDrawing(mesh, {
+    direction: [-1, 1, -0.8],               // the way the camera looks, Z up
+    page: { width: 297, height: 210 },      // millimeters
+    hidden: 'dashed',
+    faceColors: () => '#c8968c',
+    shading: true,
+});
+view.faces.length;                          // 3: the faces that show, each with a point for its label
+const svg = paperPageSVG(view);             // layers: color, hidden, visible
+const pdf = paperPagesPDF([view], 'Block');  // '%PDF-1.4 …'
+```
+
+To draw an assembly, pass its bodies, each with the matrix that places
+it, in place of the mesh.
 
 ## A cone, unrolled
 
