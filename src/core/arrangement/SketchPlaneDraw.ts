@@ -17,7 +17,8 @@ import { activeWeldTolerance } from '../half-edge/Cutter';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { curveTo2D, SKETCH_FRAME } from './CurveFrame';
-import { isClosedCurve, projectToCurve, type Curve2D } from './Curve2D';
+import { curveBBox, isClosedCurve, projectToCurve, type Curve2D } from './Curve2D';
+import { Vector3 } from '../math/linear';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { faceMayContainPoint } from '../half-edge/FacePrefilter';
@@ -253,7 +254,12 @@ export function tryArrangementDrawCurve(
     if (Math.abs(v1.position.z) > probeTol || Math.abs(v2.position.z) > probeTol) return null;
     const c2 = drawnCurve2D(curve, v1, v2, SKETCH_FRAME, probeTol);
     if (!c2) return null;
-    const ctx = adoptSketchPlane(mesh, [v1.position, v2.position]);
+    // A local adoption, as a straight draw's: the part of the plane the
+    // curve's box reaches. Adopting the whole plane for every curve made
+    // drawing n curves cost n² and more (https://github.com/commonplace-technologies/kernel/issues/348).
+    const b = curveBBox(c2);
+    const reach = [new Vector3(b.minX, b.minY, 0), new Vector3(b.maxX, b.maxY, 0)];
+    const ctx = adoptSketchPlane(mesh, [v1.position, v2.position], SKETCH_FRAME, false, true, false, reach);
     if (!ctx) return null;
     if (strayEdgePiercesCurve(mesh, ctx, c2)) return null;
     let segId = -1;

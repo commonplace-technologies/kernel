@@ -18,6 +18,7 @@ import { JournalMap, JournalRecord } from './KernelJournal';
 import { collectVertexFans, halfEdgesOfEdge, isRingCorruption } from './RadialRingCore';
 import type { SpatialItem } from '../spatial/SpatialIndex';
 import { hostEnvVar, KERNEL_SELF_CHECKS } from '../hostEnvironment';
+import { curveBoxMissesBox, curveBoxMissesRay } from './EdgeCurveReach';
 
 /**
  * Under vitest, every local read a caller makes is checked against the
@@ -107,8 +108,12 @@ export function sortInMeshOrder<T>(map: ReadonlyMap<string, T>, items: Iterable<
 /**
  * Every half-edge whose edge the index places in a cell the box
  * `[min, max]` meets (every use of it), and every curved half-edge
- * (whose chord, which some tests read, the index does not hold), in the
- * mesh's order. A superset: the caller tests each.
+ * (whose chord, which some tests read, the index does not hold) whose
+ * curve's hull box meets the box, in the mesh's order. A superset: the
+ * caller tests each, and a test of a curved edge reads its chord or its
+ * points, all in its hull box. (Every curved half-edge, read whatever
+ * its box, made a draw cost what the model's curves did:
+ * https://github.com/commonplace-technologies/kernel/issues/348.)
  * @internal
  */
 export function halfEdgesNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): HalfEdge[] | null {
@@ -123,7 +128,7 @@ export function halfEdgesNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3)
         for (const x of halfEdgesOfEdge(h)) found.add(x);
     }
     for (const h of mesh.curvedHalfEdges()) {
-        if (found.has(h) || mesh.halfEdges.get(h.id) !== h) continue;
+        if (found.has(h) || mesh.halfEdges.get(h.id) !== h || (h.twin && curveBoxMissesBox(h, min, max))) continue;
         for (const x of halfEdgesOfEdge(h)) found.add(x);
     }
     return inMeshOrder(found);
@@ -132,7 +137,8 @@ export function halfEdgesNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3)
 /**
  * Every face with an edge the index places within one cell of the ray
  * from `origin` along `dir` (either way along it when `bothWays`), and
- * every face with a curved edge, in the mesh's order. A face whose region
+ * every face with a curved edge whose curve's hull box comes within a
+ * cell of the ray, in the mesh's order. A face whose region
  * holds `origin`, in a plane the ray lies in, has its outer boundary
  * cross the ray: a superset of those faces. `null` when the index cannot
  * serve the read (or the ray crosses too many cells).
@@ -179,7 +185,9 @@ export function facesAlongRay(mesh: HalfEdgeMesh, origin: Vector3, dir: Vector3)
             if (h) take(h);
         }
     }
-    for (const h of mesh.curvedHalfEdges()) if (mesh.halfEdges.get(h.id) === h) take(h);
+    for (const h of mesh.curvedHalfEdges()) {
+        if (mesh.halfEdges.get(h.id) === h && !(h.twin && curveBoxMissesRay(h, origin, d, size))) take(h);
+    }
     return inMeshOrder(found);
 }
 
