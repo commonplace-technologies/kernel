@@ -20,6 +20,7 @@
  */
 import { CivilRefusal, finite } from './refusal';
 import { chord, gaussLegendre, type P2 } from './quadrature';
+import { FLOAT64_EPSILON, UNIT_ZERO } from '../math/tolerances/basis';
 
 /**
  * An `IfcAxis2Placement2D`: where the parent's origin is and the angle of its x axis (radians, counterclockwise).
@@ -202,11 +203,11 @@ function polynomialCurve(spec: Extract<ParentSpec, { kind: 'polynomialCurve' }>)
     // Pieces short enough for the quadrature to be exact for these low degrees: the speed is the root of a polynomial.
     const arc = (u: number) => gaussLegendre(speed, 0, u, Math.max(1, Math.ceil(Math.abs(u) * degree / 50)));
     const paramAt = (s: number): number => {
-        let u = s / Math.max(speed(0), 1e-12);
+        let u = s / Math.max(speed(0), UNIT_ZERO);
         for (let i = 0; i < 60; i++) {
             const step = (arc(u) - s) / speed(u);
             u -= step;
-            if (Math.abs(step) <= 1e-15 * Math.max(1, Math.abs(u))) break;
+            if (Math.abs(step) <= 4 * FLOAT64_EPSILON * Math.max(1, Math.abs(u))) break;
         }
         return u;
     };

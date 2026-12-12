@@ -11,6 +11,7 @@ import type { P2 } from './quadrature';
 import { Locator, type Located } from './locate';
 import { verticalPiece, type ProfilePiece, type ProfilePoint, type VerticalSegment } from './vertical';
 import { cantPiece, type CantInput, type CantPiece, type CantPoint } from './cant';
+import { APPROXIMATION_REL, REFERENCE_SIZE } from '../math/tolerances/basis';
 
 /**
  * A station equation: from `distanceAlong` on, stations count from `station` (`incomingStation` is the station the run before reached there).
@@ -79,7 +80,7 @@ interface Piece { from: number; segment: Segment; source: number }
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const JOIN_TOLERANCE = 1e-6;
+export const JOIN_TOLERANCE = APPROXIMATION_REL * REFERENCE_SIZE;
 
 /**
  * @since 2026-Q4

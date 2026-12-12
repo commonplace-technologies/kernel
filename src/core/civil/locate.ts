@@ -12,6 +12,7 @@
  */
 import type { Segment } from './segment';
 import type { P2 } from './quadrature';
+import { RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
 
 /**
  * @since 2026-Q4
@@ -88,12 +89,12 @@ export class Locator {
                     if (q.g < 0) lo = s; else hi = s;
                     let next = s - q.g / q.dg;
                     if (!(next > lo && next < hi) || !Number.isFinite(next)) next = (lo + hi) / 2;
-                    if (Math.abs(next - s) <= 1e-12 * Math.max(1, L)) { s = next; break; }
+                    if (Math.abs(next - s) <= UNIT_ZERO * Math.max(1, L)) { s = next; break; }
                     s = next;
                 }
                 const q = g(segment, s, x);
                 const d = from + s;
-                if (!out.some((h) => Math.abs(h.distanceAlong - d) <= 1e-9 * Math.max(1, this.total))) out.push({ distanceAlong: d, offset: q.across, foot: q.foot });
+                if (!out.some((h) => Math.abs(h.distanceAlong - d) <= RESOLUTION_REL * Math.max(1, this.total))) out.push({ distanceAlong: d, offset: q.across, foot: q.foot });
             }
             a = b;
             ga = gb;
@@ -111,7 +112,7 @@ export class Locator {
             const gIn = dx * Math.cos(j.inHeading) + dy * Math.sin(j.inHeading);
             const gOut = dx * Math.cos(j.outHeading) + dy * Math.sin(j.outHeading);
             if (!(gIn < 0 && gOut > 0)) continue;
-            if (out.some((h) => Math.abs(h.distanceAlong - j.d) <= 1e-9 * Math.max(1, this.total))) continue;
+            if (out.some((h) => Math.abs(h.distanceAlong - j.d) <= RESOLUTION_REL * Math.max(1, this.total))) continue;
             // Signed across: + left of the heading arriving.
             const across = -(-dx * Math.sin(j.inHeading) + dy * Math.cos(j.inHeading));
             out.push({ distanceAlong: j.d, offset: Math.sign(across) * Math.sqrt(dx * dx + dy * dy), foot: j.p });
