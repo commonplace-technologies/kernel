@@ -28,7 +28,7 @@ function cornerAt(mesh: HalfEdgeMesh, x: number, y: number, z: number): string {
     return v.id;
 }
 
-const twisted = (r: { notices: readonly { code: string }[] }) => r.notices.filter((n) => n.code === 'transform.not-developable');
+const twisted = (r: { notices: readonly { code: string; message: string }[] }) => r.notices.filter((n) => n.code === 'transform.not-developable');
 
 describe('transform.not-developable', () => {
     it('Move of one box corner off its face\'s plane warns once (the issue\'s repro)', async () => {
