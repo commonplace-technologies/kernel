@@ -42,6 +42,22 @@ export function canMoveFaceInPlace(face: Face): boolean {
     return !isIntrinsicDiscFace(face) && face.surface.kind !== 'host-patch';
 }
 
+/**
+ * Does a corner of `face` also bound a face of another shell: a solid or
+ * sheet that touches this one along an edge or at a corner (a stored
+ * radial ring)? Moving the face in place moves its corners, so it would
+ * drag the other shell's corner with them and change a body the push
+ * never touched. The caller grows a segment instead, which leaves every
+ * corner where it is.
+ * @internal
+ */
+export function cornerSharedWithAnotherShell(mesh: HalfEdgeMesh, face: Face): boolean {
+    if (!face.outerLoop) return false;
+    const shell = new Set(collectShellFaces(face.outerLoop));
+    for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) if (!shell.has(f)) return true;
+    return false;
+}
+
 /** The previews {@link curvedSlidePreview} made. */
 const CURVED_SLIDES = new WeakSet<FaceTranslation>();
 
@@ -247,7 +263,7 @@ export function executeOffsetPlan(
             // `offsetSurface` moves the face along its normal (the walls stretch), then the loop takes
             // the shear. A face it cannot move (holes, a sub-region, …) or a neighbor that would bend
             // falls back to the segment below, fused into the solid where it lays a wall on one beside it (rule 36c).
-            const inPlace = canMoveFaceInPlace(face);
+            const inPlace = canMoveFaceInPlace(face) && !cornerSharedWithAnotherShell(mesh, face);
             // A ruled face beside it the move would twist off paper, or move
             // out from under its holes: the segment below instead.
             const standing = inPlace ? ruledStandingAround(mesh, mesh.getFaceVertices(face, 'outer')) : null;
