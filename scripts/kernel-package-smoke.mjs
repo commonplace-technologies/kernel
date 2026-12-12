@@ -50,6 +50,9 @@ const stlManifest = JSON.parse(readFileSync(join(STL_DIST, 'package.json'), 'utf
 // The DXF package, built the same way.
 const DXF_DIST = join(ROOT, 'dist-kernel-dxf');
 const dxfManifest = JSON.parse(readFileSync(join(DXF_DIST, 'package.json'), 'utf8'));
+// The civil package, built the same way.
+const CIVIL_DIST = join(ROOT, 'dist-kernel-civil');
+const civilManifest = JSON.parse(readFileSync(join(CIVIL_DIST, 'package.json'), 'utf8'));
 const project = mkdtempSync(join(tmpdir(), 'kernel-package-'));
 const modules = join(project, 'node_modules');
 
@@ -76,6 +79,7 @@ try {
     cpSync(FOLD_DIST, join(modules, foldManifest.name), { recursive: true });
     cpSync(STL_DIST, join(modules, stlManifest.name), { recursive: true });
     cpSync(DXF_DIST, join(modules, dxfManifest.name), { recursive: true });
+    cpSync(CIVIL_DIST, join(modules, civilManifest.name), { recursive: true });
     for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
@@ -101,6 +105,7 @@ import { readIfc } from '${ifcManifest.name}';
 import { readFold, writeFold } from '${foldManifest.name}';
 import { readStl, writeStl } from '${stlManifest.name}';
 import { drawDxf, readDxf, writeDxf } from '${dxfManifest.name}';
+import { alignmentFromDesign } from '${civilManifest.name}';
 
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -279,6 +284,17 @@ const dxfMesh = new HalfEdgeMesh();
 const dxfDrawn = await drawDxf(meshVerbContext(dxfMesh), dxfRead.drawing);
 check(dxfDrawn.drawn === 2 && dxfMesh.faces.size === 2, 'drawDxf did not draw the square and its hole');
 console.log('kernel-package-smoke: a DXF written, read and drawn through', '${dxfManifest.name}');
+
+// Civil: a straight and a quarter circle of radius 100, its end, a station and a point's offset.
+const road = alignmentFromDesign({ startStation: 1000, horizontal: [
+    { kind: 'LINE', start: [0, 0], startDirection: 0, length: 50 },
+    { kind: 'CIRCULARARC', start: [50, 0], startDirection: 0, startRadius: 100, endRadius: 100, length: 50 * Math.PI },
+] });
+const roadEnd = road.at(road.length).point;
+check(Math.abs(roadEnd[0] - 150) < 1e-9 && Math.abs(roadEnd[1] - 100) < 1e-9 && road.gaps.length === 0, 'the alignment does not end at (150, 100)');
+const foot = road.nearest([20, 3]);
+check(Math.abs(foot.station - 1020) < 1e-9 && Math.abs(foot.offset - 3) < 1e-9, 'the point is not at station 1020, 3 left');
+console.log('kernel-package-smoke: an alignment evaluated and a point located through', '${civilManifest.name}');
 `;
     writeFileSync(join(project, 'consumer.mjs'), consumer);
     execFileSync(process.execPath, ['consumer.mjs'], { cwd: project, stdio: 'inherit' });
@@ -286,6 +302,7 @@ console.log('kernel-package-smoke: a DXF written, read and drawn through', '${dx
     // Bundled, under the manifests' `"sideEffects"`: the kernel's lists only
     // the files the build kept for what they register (plan 132 W5), the
     // STEP package's is `false`.
+    if (civilManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${civilManifest.name} declares sideEffects ${JSON.stringify(civilManifest.sideEffects)}, not false`);
     if (dxfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${dxfManifest.name} declares sideEffects ${JSON.stringify(dxfManifest.sideEffects)}, not false`);
     if (stlManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${stlManifest.name} declares sideEffects ${JSON.stringify(stlManifest.sideEffects)}, not false`);
     if (foldManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${foldManifest.name} declares sideEffects ${JSON.stringify(foldManifest.sideEffects)}, not false`);
@@ -294,7 +311,7 @@ console.log('kernel-package-smoke: a DXF written, read and drawn through', '${dx
     if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
-    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest, civilManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
         .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part

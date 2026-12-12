@@ -15,6 +15,8 @@
 //                                                    declarations and manifest
 //   dist-kernel-dxf/                                 the DXF package: its library (vite.kernel-dxf.config.ts),
 //                                                    declarations and manifest
+//   dist-kernel-civil/                               the civil package: its library (vite.kernel-civil.config.ts),
+//                                                    declarations and manifest
 //   dist-kernel-step/                                the STEP package (plan 132 step 6b): its library
 //                                                    (vite.kernel-step.config.ts), declarations and manifest
 //
@@ -41,7 +43,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isDxfMember, isFoldMember, isIfcMember, isMember, isStepMember, isStlMember } from '../eslint-rules/kernel-package.mjs';
+import { isCivilMember, isDxfMember, isFoldMember, isIfcMember, isMember, isStepMember, isStlMember } from '../eslint-rules/kernel-package.mjs';
 import { effectModules } from './kernel/effect-modules.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -114,7 +116,7 @@ const effectFiles = new Set([...effectModules(ROOT)]
 assertNoEffectOnlyImports(OUT, effectFiles);
 
 const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const { packages, stepPackage, ifcPackage, foldPackage, stlPackage, dxfPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
+const { packages, stepPackage, ifcPackage, foldPackage, stlPackage, dxfPackage, civilPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
 const range = (name) => {
     const r = root.dependencies?.[name] ?? root.devDependencies?.[name];
     if (!r) throw new Error(`build-kernel-package: ${name} is in kernel-package.json but not in package.json`);
@@ -451,6 +453,54 @@ writeFileSync(join(DXF_OUT, 'package.json'), `${JSON.stringify(dxfManifest, null
 copyFileSync(join(ROOT, 'src/kernel-dxf/README.md'), join(DXF_OUT, 'README.md'));
 copyNotices(DXF_OUT);
 console.log(`build-kernel-package: ${DXF_PACKAGE_NAME}@${dxfManifest.version} in dist-kernel-dxf/`);
+
+// --- The civil package -----------------------------------------------------------
+// An import of a kernel member goes to the kernel's `./step-support` entry;
+// its code is kernel members, so it bundles only its entry.
+const CIVIL_OUT = join(ROOT, 'dist-kernel-civil');
+/** The working name, beside the other packages'. */
+export const CIVIL_PACKAGE_NAME = '@commonplace-technologies/kernel-civil';
+
+run(bin('vite'), ['build', '-c', 'vite.kernel-civil.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'tsconfig.kernel-civil.build.json']);
+
+assertNoEffectOnlyImports(CIVIL_OUT);
+const CIVIL_TYPES = join(CIVIL_OUT, 'types');
+for (const abs of walk(CIVIL_TYPES)) {
+    const rel = relative(CIVIL_TYPES, abs).split(sep).join('/');
+    if (!rel.endsWith('.d.ts')) continue;
+    // tsc emits the kernel files the members import too: those ship in the kernel package.
+    if (!isCivilMember(sourceOf(rel))) { rmSync(abs); continue; }
+    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
+        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
+        const source = sourceOf(`${target}.d.ts`);
+        if (!isMember(source) || isCivilMember(source)) return whole;
+        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
+    });
+    writeFileSync(abs, text);
+}
+
+const civilManifest = {
+    name: CIVIL_PACKAGE_NAME,
+    version: root.version,
+    description: 'Civil design geometry for @commonplace-technologies/kernel: IFC 4.3 alignments (every horizontal kind, profile, cant) evaluated exactly, with stationing and the station and offset of a point.',
+    keywords: ['IFC 4.3', 'alignment', 'clothoid', 'stationing', 'civil'],
+    private: true,
+    license: KERNEL_LICENSE,
+    ...PUBLISHING,
+    type: 'module',
+    sideEffects: false,
+    exports: { '.': { types: './types/kernel-civil/index.d.ts', import: './index.js' } },
+    types: './types/kernel-civil/index.d.ts',
+    // The exact kernel version, not a range: the DXF package imports the kernel's `./step-support` names,
+    // which are internal and may change in any release.
+    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(civilPackage.packages.filter((p) => PEERS.includes(p))) },
+    dependencies: pick(civilPackage.packages.filter((p) => !PEERS.includes(p))),
+};
+writeFileSync(join(CIVIL_OUT, 'package.json'), `${JSON.stringify(civilManifest, null, 2)}\n`);
+copyFileSync(join(ROOT, 'src/kernel-civil/README.md'), join(CIVIL_OUT, 'README.md'));
+copyNotices(CIVIL_OUT);
+console.log(`build-kernel-package: ${CIVIL_PACKAGE_NAME}@${civilManifest.version} in dist-kernel-civil/`);
 
 // --- The MCP server package ----------------------------------------------------
 // A command an MCP host starts (Claude Code, Claude Desktop, …) so an agent

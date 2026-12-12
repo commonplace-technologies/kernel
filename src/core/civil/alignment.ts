@@ -1,0 +1,287 @@
+/**
+ * An alignment built from IFC 4.3 design parameters (or, through the IFC
+ * reader, from its curve segments): the horizontal layout evaluated by
+ * distance along, with stationing and the inverse, the station and offset
+ * of a point.
+ */
+import { CivilRefusal, finite } from './refusal';
+import { horizontalSegments, type CantAngles, type HorizontalSegment } from './horizontal';
+import type { PlanePoint, Segment } from './segment';
+import type { P2 } from './quadrature';
+import { Locator, type Located } from './locate';
+import { verticalPiece, type ProfilePiece, type ProfilePoint, type VerticalSegment } from './vertical';
+import { cantPiece, type CantInput, type CantPiece, type CantPoint } from './cant';
+import { APPROXIMATION_REL, REFERENCE_SIZE } from '../math/tolerances/basis';
+
+/**
+ * A station equation: from `distanceAlong` on, stations count from `station` (`incomingStation` is the station the run before reached there).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface StationEquation { distanceAlong: number; incomingStation?: number; station: number }
+
+/**
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface AlignmentInput {
+    horizontal: readonly HorizontalSegment[];
+    /** The station at distance 0 (IFC: the stationing referent at the start). Default 0. */
+    startStation?: number;
+    stationEquations?: readonly StationEquation[];
+    /** The profile: heights over distance along. */
+    vertical?: readonly VerticalSegment[];
+    /** Cant (superelevation): rail or edge heights left and right. */
+    cant?: CantInput;
+    /**
+     * Cant angles for each horizontal Viennese bend (by segment index). By
+     * default they come from `cant` at the bend's two ends, as
+     * (right − left)/railHeadDistance (IfcOpenShell 0.9's reading).
+     */
+    vienneseCant?: (index: number) => CantAngles | undefined;
+}
+
+/**
+ * A frame on the alignment: origin, unit tangent (with the grade), and left and up turned by the cant.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface Frame { origin: [number, number, number]; tangent: [number, number, number]; left: [number, number, number]; up: [number, number, number] }
+
+/**
+ * Where consecutive profile or cant segments disagree at a join (height or grade; left or right cant): reported, never closed.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface ProfileGap { layout: 'vertical' | 'cant'; after: number; distanceAlong: number; jump: number }
+
+/**
+ * Where one segment ends and the next starts more than `tolerance` apart: reported, never closed.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface Gap { after: number; distance: number; turn: number }
+
+interface Piece { from: number; segment: Segment; source: number }
+
+/**
+ * The tolerance (meters, radians) under which consecutive segments are taken to meet.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const JOIN_TOLERANCE = APPROXIMATION_REL * REFERENCE_SIZE;
+
+/**
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export class Alignment {
+    readonly length: number;
+    readonly startStation: number;
+    readonly gaps: readonly Gap[];
+    private readonly pieces: Piece[];
+    private readonly equations: StationEquation[];
+    private locator: Locator | undefined;
+    private readonly profile: ProfilePiece[];
+    private readonly cantPieces: CantPiece[];
+    readonly railHeadDistance: number | undefined;
+    readonly profileGaps: readonly ProfileGap[];
+
+    constructor(input: AlignmentInput) {
+        if (!Array.isArray(input.horizontal) || input.horizontal.length === 0) throw new CivilRefusal('bad-input', 'an alignment with no horizontal segments');
+        this.pieces = [];
+        const pgaps: ProfileGap[] = [];
+        this.profile = (input.vertical ?? []).map((v, i) => verticalPiece(v, i)).sort((a, b) => a.from - b.from);
+        this.cantPieces = (input.cant?.segments ?? []).map((c, i) => cantPiece(c, i)).sort((a, b) => a.from - b.from);
+        this.railHeadDistance = input.cant ? finite(input.cant.railHeadDistance, 'railHeadDistance') : undefined;
+        if (this.railHeadDistance !== undefined && !(this.railHeadDistance > 0)) throw new CivilRefusal('bad-input', 'a rail head distance that is not positive');
+        for (let k = 1; k < this.profile.length; k++) {
+            const a = this.profile[k - 1], b = this.profile[k];
+            const pa = a.at(a.length), pb = b.at(0);
+            const jump = Math.max(Math.abs(a.from + a.length - b.from), Math.abs(pa.height - pb.height), Math.abs(pa.grade - pb.grade));
+            if (jump > JOIN_TOLERANCE) pgaps.push({ layout: 'vertical', after: k - 1, distanceAlong: b.from, jump });
+        }
+        for (let k = 1; k < this.cantPieces.length; k++) {
+            const a = this.cantPieces[k - 1], b = this.cantPieces[k];
+            const pa = a.at(a.length), pb = b.at(0);
+            const jump = Math.max(Math.abs(a.from + a.length - b.from), Math.abs(pa.left - pb.left), Math.abs(pa.right - pb.right));
+            if (jump > JOIN_TOLERANCE) pgaps.push({ layout: 'cant', after: k - 1, distanceAlong: b.from, jump });
+        }
+        this.profileGaps = pgaps;
+        const cantSide = (d: number, before: boolean): number => {
+            const c = Alignment.pick(this.cantPieces, d, before);
+            if (!c || this.railHeadDistance === undefined) return 0;
+            const v = c.at(d - c.from);
+            return (v.right - v.left) / this.railHeadDistance;
+        };
+        let from = 0;
+        input.horizontal.forEach((h, i) => {
+            const cant = h.kind !== 'VIENNESEBEND' ? undefined
+                : input.vienneseCant ? input.vienneseCant(i)
+                : this.cantPieces.length ? { start: cantSide(from, false), end: cantSide(from + h.length, true) } : undefined;
+            for (const segment of horizontalSegments(h, i, cant)) {
+                this.pieces.push({ from, segment, source: i });
+                from += segment.length;
+            }
+        });
+        if (!this.pieces.length) throw new CivilRefusal('bad-input', 'an alignment of zero length');
+        this.length = from;
+        this.startStation = input.startStation === undefined ? 0 : finite(input.startStation, 'startStation');
+        this.equations = [...(input.stationEquations ?? [])].map((e, i) => ({ distanceAlong: finite(e.distanceAlong, `station equation ${i} distanceAlong`), incomingStation: e.incomingStation, station: finite(e.station, `station equation ${i} station`) }));
+        this.equations.sort((a, b) => a.distanceAlong - b.distanceAlong);
+        const gaps: Gap[] = [];
+        for (let k = 1; k < this.pieces.length; k++) {
+            const a = this.pieces[k - 1].segment.at(this.pieces[k - 1].segment.length), b = this.pieces[k].segment.at(0);
+            const ex = a.point[0] - b.point[0], ey = a.point[1] - b.point[1];
+            const distance = Math.sqrt(ex * ex + ey * ey);
+            const turn = Math.abs(Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading)));
+            if (distance > JOIN_TOLERANCE || turn > JOIN_TOLERANCE) gaps.push({ after: this.pieces[k - 1].source, distance, turn });
+        }
+        this.gaps = gaps;
+    }
+
+    /** The piece of a layout holding `d` (at a join, the later one, or the earlier with `before`); undefined outside them all. */
+    private static pick<T extends { from: number; length: number }>(pieces: readonly T[], d: number, before = false): T | undefined {
+        const slack = JOIN_TOLERANCE * Math.max(1, Math.abs(d));
+        const holding = pieces.filter((p) => d >= p.from - slack && d <= p.from + p.length + slack);
+        return before ? holding[0] : holding[holding.length - 1];
+    }
+
+    /** The piece `d` along falls in; where two meet, the later one (so a segment's start is its own). */
+    private find(d: number): { piece: Piece; s: number } {
+        const slack = JOIN_TOLERANCE * Math.max(1, this.length);
+        if (!(d >= -slack && d <= this.length + slack)) throw new CivilRefusal('outside', `distance along ${d} is outside 0..${this.length}`);
+        let lo = 0, hi = this.pieces.length - 1;
+        while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1;
+            if (this.pieces[mid].from <= d) lo = mid; else hi = mid - 1;
+        }
+        const piece = this.pieces[lo];
+        return { piece, s: Math.min(Math.max(0, d - piece.from), piece.segment.length) };
+    }
+
+    /** The point, heading and curvature `d` along the horizontal alignment. */
+    at(d: number): PlanePoint {
+        const { piece, s } = this.find(finite(d, 'distance along'));
+        return piece.segment.at(s);
+    }
+
+    /** The profile's height, grade and curvature `d` along. */
+    heightAt(d: number): ProfilePoint {
+        finite(d, 'distance along');
+        const p = Alignment.pick(this.profile, d);
+        if (!p) throw new CivilRefusal('outside', this.profile.length ? `distance along ${d} is outside the vertical alignment` : 'no vertical alignment');
+        return p.at(Math.min(Math.max(0, d - p.from), p.length));
+    }
+
+    /** The cant `d` along: left and right heights and the angle, asin((right − left)/railHeadDistance), + raising the right. Zero where there is no cant layout or it does not reach. */
+    cantAt(d: number): CantPoint {
+        finite(d, 'distance along');
+        const p = Alignment.pick(this.cantPieces, d);
+        if (!p || this.railHeadDistance === undefined) return { left: 0, right: 0, angle: 0 };
+        const v = p.at(Math.min(Math.max(0, d - p.from), p.length));
+        const r = (v.right - v.left) / this.railHeadDistance;
+        if (Math.abs(r) > 1) throw new CivilRefusal('bad-input', `a cant difference larger than the rail head distance at ${d}`);
+        return { ...v, angle: Math.asin(r) };
+    }
+
+    /**
+     * The frame `d` along: origin on the alignment (height 0 without a
+     * profile), tangent along the 3D curve, and left and up turned about the
+     * tangent by the cant angle (up leans toward the low side).
+     */
+    frameAt(d: number): Frame {
+        const q = this.at(d);
+        const v = this.profile.length ? this.heightAt(d) : { height: 0, grade: 0 };
+        const c = Math.cos(q.heading), s = Math.sin(q.heading);
+        const n = Math.sqrt(1 + v.grade * v.grade);
+        const tangent: [number, number, number] = [c / n, s / n, v.grade / n];
+        const left0: [number, number, number] = [-s, c, 0];
+        // up0 = tangent × left0, square to both, pointing up.
+        const up0: [number, number, number] = [tangent[1] * left0[2] - tangent[2] * left0[1], tangent[2] * left0[0] - tangent[0] * left0[2], tangent[0] * left0[1] - tangent[1] * left0[0]];
+        const phi = this.cantAt(d).angle, cp = Math.cos(phi), sp = Math.sin(phi);
+        // Raising the right side tilts up toward the left: up = up0·cos φ + left0·sin φ.
+        const up: [number, number, number] = [0, 1, 2].map((k) => up0[k] * cp + left0[k] * sp) as [number, number, number];
+        const left: [number, number, number] = [0, 1, 2].map((k) => left0[k] * cp - up0[k] * sp) as [number, number, number];
+        return { origin: [q.point[0], q.point[1], v.height], tangent, left, up };
+    }
+
+    /** Which design segment (by index) `d` along falls in. */
+    segmentIndexAt(d: number): number {
+        return this.find(finite(d, 'distance along')).piece.source;
+    }
+
+    /** The station `d` along, after any station equations at or before it. */
+    stationAt(d: number): number {
+        finite(d, 'distance along');
+        let base = this.startStation, from = 0;
+        for (const e of this.equations) {
+            if (e.distanceAlong > d) break;
+            base = e.station;
+            from = e.distanceAlong;
+        }
+        return base + (d - from);
+    }
+
+    /** Every distance along that carries `station` (more than one where an equation makes stations repeat). */
+    distancesAt(station: number): number[] {
+        finite(station, 'station');
+        const runs: { from: number; to: number; base: number }[] = [];
+        let base = this.startStation, from = 0;
+        for (const e of this.equations) {
+            runs.push({ from, to: e.distanceAlong, base });
+            base = e.station;
+            from = e.distanceAlong;
+        }
+        runs.push({ from, to: this.length, base });
+        const out: number[] = [];
+        for (const r of runs) {
+            const d = r.from + (station - r.base);
+            if (d >= r.from - JOIN_TOLERANCE && d <= r.to + JOIN_TOLERANCE && !out.some((x) => Math.abs(x - d) <= JOIN_TOLERANCE)) out.push(Math.min(Math.max(d, 0), this.length));
+        }
+        return out;
+    }
+
+    private get index(): Locator {
+        return (this.locator ??= new Locator(this.pieces, this.length));
+    }
+
+    /**
+     * The distance along, station and offset (+ left) of `point` on the
+     * horizontal alignment: every foot of a perpendicular within `within`
+     * meters (all of them by default), nearest first. Where there is none
+     * (the point lies past both ends) the nearer end, with `beyond` set.
+     */
+    locate(point: P2, within = Infinity): Located[] {
+        const x: P2 = [finite(point?.[0], 'east'), finite(point?.[1], 'north')];
+        return this.index.all(x, within).map((h) => ({ ...h, station: this.stationAt(h.distanceAlong) }));
+    }
+
+    /** The nearest foot of a perpendicular from `point` (or the nearer end, with `beyond` set): fast for long alignments. */
+    nearest(point: P2): Located {
+        const x: P2 = [finite(point?.[0], 'east'), finite(point?.[1], 'north')];
+        const h = this.index.nearest(x);
+        return { ...h, station: this.stationAt(h.distanceAlong) };
+    }
+}
+
+/**
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function alignmentFromDesign(input: AlignmentInput): Alignment {
+    return new Alignment(input);
+}

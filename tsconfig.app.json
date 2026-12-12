@@ -39,6 +39,9 @@
       ],
       "@commonplace-technologies/kernel-dxf": [
         "./src/kernel-dxf/index.ts"
+      ],
+      "@commonplace-technologies/kernel-civil": [
+        "./src/kernel-civil/index.ts"
       ]
     },
     "moduleResolution": "bundler",
