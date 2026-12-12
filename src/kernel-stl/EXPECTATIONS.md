@@ -23,6 +23,7 @@ Two promises shape everything below:
 
 - **Nothing is lost.** Every part, or patch of a part, that the fitter can't recover comes in as the file's own triangles. The worst case is an ordinary STL import.
 - **Nothing moves further than the tolerance, and it tells you how far it moved.** Fitting moves the file's corners onto exact surfaces. No corner moves further than the tolerance, and `report.moved` says how far the farthest one went.
+- **It says which bodies are a reading of the mesh.** Every fitted body is reported as fitted, with the tolerance its corners lie within (`report.bodies`). Its surfaces are the reader's interpretation of the triangles, not geometry the file contains, and an application should say so wherever it shows or exports the body.
 
 ## How we expect it to be used
 
@@ -44,6 +45,7 @@ And these jobs it is not meant for:
 - **A report** with:
   - `faces`: the faces by kind (planes, cylinders, cones, spheres, tori, and facets);
   - `moved`: how far the farthest corner moved;
+  - `bodies`: for each body, whether it was fitted and the tolerance its corners lie within;
   - `unfitted`: each piece that came in as triangles, and why;
   - `step`: the fitted model as a STEP file.
 
