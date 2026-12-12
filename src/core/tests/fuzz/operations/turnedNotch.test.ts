@@ -5,16 +5,16 @@
 // inner corner. The notch turned the outline's way: it is face again, and
 // the line divides the top.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { HalfEdgeMesh, type Vertex } from './HalfEdgeMesh';
-import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
-import { validateMesh } from './MeshValidator';
-import { divideTurnedNotches } from './TurnedNotch';
-import { _resetMeshPostconditionGate, setMeshPostconditionGate } from '../commands/MeshPostconditionGate';
-import { meshVerbContext } from '../commands/MeshHistory';
-import { transformEntities } from '../verbs/transformEntitiesVerb';
-import { translation } from '../verbs/transformEntitiesVerb.testutil';
-import { runSequence, type FuzzSequenceItem } from '../tests/fuzz/GeometricFuzzer';
-import { PHASE_2_ALPHABET } from '../tests/fuzz/operations';
+import { HalfEdgeMesh, type Vertex } from '../../../half-edge/HalfEdgeMesh';
+import { loadDevelopedArcEvaluator } from '../../../half-edge/DevelopedArcCore';
+import { validateMesh } from '../../../half-edge/MeshValidator';
+import { divideTurnedNotches } from '../../../half-edge/TurnedNotch';
+import { _resetMeshPostconditionGate, setMeshPostconditionGate } from '../../../commands/MeshPostconditionGate';
+import { meshVerbContext } from '../../../commands/MeshHistory';
+import { transformEntities } from '../../../verbs/transformEntitiesVerb';
+import { translation } from '../../../verbs/transformEntitiesVerb.testutil';
+import { runSequence, type FuzzSequenceItem } from '../GeometricFuzzer';
+import { PHASE_2_ALPHABET } from '.';
 
 const NOTCHED: FuzzSequenceItem[] = [
     { opName: 'addPolygonPrismShell', args: { n: 6, radius: 1, height: 1, cx: 0, cy: 0, cz: 0 } },
