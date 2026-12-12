@@ -676,33 +676,11 @@ export function trimFilletWings(
         if (h.face) triangleCandidates.push(h.face);
         if (h.twin?.face) triangleCandidates.push(h.twin.face);
     }
+    const wings = [wing1, wing2].map((w) => (w.twin ? [w.id, w.twin.id] : [w.id]));
     for (const triangleFace of triangleCandidates) {
         if (!triangleFace || idsToDelete.has(triangleFace.id)) continue;
-        // Walk the candidate's outer loop and require it to be CLOSED (cap
-        // at 64 walked half-edges as a guard against runaway loops; a
-        // broken loop is degenerate topology we shouldn't queue).
-        const faceEdgeIds = new Set<string>();
-        let h: HalfEdge | null = triangleFace.outerLoop;
-        let closed = false;
-        for (let safety = 0; h && safety < 64; safety++) {
-            faceEdgeIds.add(h.id);
-            const next: HalfEdge | null = h.next;
-            if (!next) break;
-            if (next === triangleFace.outerLoop) {
-                closed = true;
-                break;
-            }
-            h = next;
-        }
-        if (!closed) continue;
-        const wing1InFace = faceEdgeIds.has(wing1.id)
-            || (wing1.twin ? faceEdgeIds.has(wing1.twin.id) : false);
-        const wing2InFace = faceEdgeIds.has(wing2.id)
-            || (wing2.twin ? faceEdgeIds.has(wing2.twin.id) : false);
-        const arcInFace = [...faceEdgeIds].some((id) => arcIds.has(id));
-        if (wing1InFace && wing2InFace && arcInFace) {
-            idsToDelete.add(triangleFace.id);
-        }
+        const region = cornerRegion(triangleFace, arcIds, wings, false) ?? cornerRegion(triangleFace, arcIds, wings, true);
+        if (region) for (const f of region) idsToDelete.add(f.id);
     }
 
     // If `cornerVertex` has no remaining incident half-edges after the
@@ -756,6 +734,48 @@ export function trimFilletWings(
     relinkVertexRotation(mesh, v1);
     relinkVertexRotation(mesh, v2);
     if (widened) for (const h of widened.arc.slice(1)) relinkVertexRotation(mesh, h.twin!.vertex);
+}
+
+/**
+ * The faces of the corner the fillet cuts off, from `seed`, a face on one
+ * side of the arc: the faces reached from `seed` across edges that are
+ * neither a wing nor an arc piece, when they are closed by the two wings
+ * and the arc alone. A wire or edge drawn from the corner to the arc
+ * (a slit from the corner the arc crosses) divides the corner into
+ * more than one face, none holding both wings (fuzz hunt bucket
+ * 3a1558905d); each would be left with a wing gone from its loop.
+ * `null` when `seed` is not in the corner: its faces reach an edge with no
+ * face of theirs on the other side (the outline beyond the corner, the
+ * part the fillet keeps), or they do not hold both wings and a piece of
+ * the arc (the face the wings bound at a reflex corner). Without `spread`,
+ * the test is of `seed` alone, whatever else bounds it (the corner face
+ * of a plain fillet, or one an edge the arc crosses also bounds).
+ */
+function cornerRegion(seed: Face, arcIds: ReadonlySet<string>, wings: readonly string[][], spread: boolean): Face[] | null {
+    const wingIds = new Set(wings.flat());
+    const region = new Set<Face>([seed]);
+    const queue = [seed];
+    const seen = new Set<string>();
+    let arc = false;
+    for (let face = queue.pop(); face; face = queue.pop()) {
+        for (const start of [face.outerLoop, ...face.innerLoops]) {
+            if (!start) return null;
+            let h: HalfEdge | null = start;
+            for (let safety = 0; h && safety < 64; safety++) {
+                seen.add(h.id);
+                if (arcIds.has(h.id)) arc = true;
+                else if (spread && !wingIds.has(h.id)) {
+                    const other = h.twin?.face ?? null;
+                    if (!other) return null;
+                    if (!region.has(other)) { region.add(other); queue.push(other); }
+                }
+                h = h.next;
+                if (h === start) break;
+                if (safety === 63 || !h) return null;
+            }
+        }
+    }
+    return arc && wings.every((w) => w.some((id) => seen.has(id))) ? [...region] : null;
 }
 
 /**
