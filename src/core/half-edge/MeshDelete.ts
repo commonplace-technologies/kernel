@@ -12,6 +12,7 @@
 import type { HalfEdgeMesh, HalfEdge, Vertex } from './HalfEdgeMesh';
 import { isDetachedWire, threadedSuccessor, VertexRingCorruption, writeRingFromThreading } from './VertexRing';
 import { isSurfaceTrim } from './EdgeCurve';
+import { setOutgoing } from './LinkSplice';
 import { halfEdgesAtVertices, outgoingAnchors, survivingLoopMember, trimDependentFaces, trimHostOf } from './DeleteBookkeeping';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { releaseDeletedFromRings } from './DeleteRingRelease';
@@ -150,6 +151,17 @@ export function deleteEntitiesFrom(mesh: HalfEdgeMesh, ids: Set<string>): void {
     const { ringRebuilt, ringFallback, extraFanStarts } = releaseDeletedFromRings(
         edgesToDelete, (id) => mesh.halfEdges.get(id), (v) => mesh.vertices.has(v.id), isDeletedEdge, ringBound,
     );
+    // A vertex whose anchor cycle lost every member may hold another
+    // cycle no deleted edge is on (a sheet meeting a solid only at that
+    // vertex, the solid deleted): the anchor moves there, else a vertex
+    // its surviving edges name reads as free (nightly tool soak,
+    // 2026-12-12).
+    const stranded = new Set([...ringRebuilt].filter((v) => v.halfEdge === null));
+    if (stranded.size > 0) {
+        const anchors = outgoingAnchors(mesh, stranded);
+        const gone = (h: HalfEdge): boolean => isDeletedEdge(h) || !h.twin || isDeletedEdge(h.twin);
+        for (const v of stranded) setOutgoing(v, anchors.anchor(v, gone));
+    }
 
     // --- 3b. Delete half-edges with proper pointer cleanup ---
     // ADR-109 phase 1: surviving half-edges whose `.next` or `.twin`
