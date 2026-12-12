@@ -1,0 +1,56 @@
+# The STEP export measured by a reader the kernel did not write:
+# brep-bench's `mass` (harness/mass, MIT OR Apache-2.0), built at the commit
+# pinned in scripts/step-measure.mjs, reads every file the export fixtures
+# and a property's random solids are written to, and its volume, area and
+# centroid must agree with the kernel's own to 1e-6. It repairs nothing, so
+# a loop that runs against its face or a shell that does not close fails
+# here even where the kernel's own reader would forgive it.
+#
+# On pull requests that touch the writer or the check, on main, and nightly
+# with ten times the random solids.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: STEP independent measure
+
+on:
+  pull_request:
+    paths:
+      - 'src/core/io/step/**'
+      - 'src/core/io/Step*'
+      - 'src/core/stepApi.ts'
+      - 'src/core/tests/fuzz/step-round-trip/**'
+      - 'scripts/step-measure.mjs'
+      - '.github/workflows/step-measure.yml'
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: step-measure-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Restore the measurer
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/kernel-step-measure
+          key: step-measure-${{ hashFiles('scripts/step-measure.mjs') }}
+      - name: Measure the export
+        env:
+          STEP_MEASURE_NUM_RUNS: ${{ github.event_name == 'schedule' && '400' || '40' }}
+        run: npm run step:measure
