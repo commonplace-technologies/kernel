@@ -1217,37 +1217,37 @@ export interface GenericResult {
 /**
  * Subdivide the curve and the surface together, pruning pairs whose boxes
  * (padded by `tol`) do not meet, down to pairs of boxes no larger than
- * `leaf`; seed Newton at every surviving pair's center; keep converged
- * points within `tol` of both.
+ * `leaf`; seed Newton at each surviving pair's center, and at its mirror
+ * through the point found when that left the leaf (a line in and out of a
+ * narrow fillet, NIST CTC 02); keep converged points within `tol` of both.
  */
-function subdivideOnce(
-    curve: CurveEval, surf: SurfaceEval, tol: number, leaf: number, scale: number,
-): { points: CurveSurfacePoint[]; complete: boolean } {
+function subdivideOnce(curve: CurveEval, surf: SurfaceEval, tol: number, leaf: number, scale: number): { points: CurveSurfacePoint[]; complete: boolean } {
     const stack: Array<[CurveNode, SurfNode]> = [];
     for (const c of curve.nodes()) for (const s of surf.nodes()) stack.push([c, s]);
-    const seeds: Array<[number, number, number]> = [];
+    const leaves: Array<[CurveNode, SurfNode]> = [];
     let budget = PAIR_BUDGET;
     while (stack.length > 0) {
         if (--budget < 0) break;
         const [c, s] = stack.pop()!;
         if (!boxesMeet(c.box, s.box, tol)) continue;
         const cd = boxDiag(c.box), sd = boxDiag(s.box);
-        if (cd <= leaf && sd <= leaf) {
-            seeds.push([(c.t0 + c.t1) / 2, (s.u0 + s.u1) / 2, (s.v0 + s.v1) / 2]);
-            continue;
-        }
+        if (cd <= leaf && sd <= leaf) { leaves.push([c, s]); continue; }
         if (cd >= sd) for (const ch of c.split()) stack.push([ch, s]);
         else for (const ch of s.split()) stack.push([c, ch]);
     }
     const points: CurveSurfacePoint[] = [];
-    for (const [t0, u0, v0] of seeds) {
-        const r = newtonCurveSurface(curve, surf, t0, u0, v0, scale);
-        if (!(r.residual <= tol)) continue;
-        const sin = crossingSin(curve, surf, r.t, r.u, r.v);
-        points.push({
-            t: r.t, u: r.u, v: r.v, point: curve.point(r.t), residual: r.residual,
-            sin, tangent: sin <= CURVE_SURFACE_TANGENT_SIN,
-        });
+    const seed = (t: number, u: number, v: number): ReturnType<typeof newtonCurveSurface> | null => {
+        const r = newtonCurveSurface(curve, surf, t, u, v, scale);
+        if (!(r.residual <= tol)) return null;
+        const sin = crossingSin(curve, surf, r.t, r.u, r.v), tangent = sin <= CURVE_SURFACE_TANGENT_SIN;
+        points.push({ t: r.t, u: r.u, v: r.v, point: curve.point(r.t), residual: r.residual, sin, tangent });
+        return r;
+    };
+    const mirror = (mid: number, at: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, 2 * mid - at));
+    for (const [c, s] of leaves) {
+        const t = (c.t0 + c.t1) / 2, u = (s.u0 + s.u1) / 2, v = (s.v0 + s.v1) / 2, r = seed(t, u, v);
+        if (!r || (r.t >= c.t0 && r.t <= c.t1 && r.u >= s.u0 && r.u <= s.u1 && r.v >= s.v0 && r.v <= s.v1)) continue;
+        seed(mirror(t, r.t, c.t0, c.t1), mirror(u, r.u, s.u0, s.u1), mirror(v, r.v, s.v0, s.v1));
     }
     return { points: dedupePoints(points, scale), complete: budget >= 0 };
 }
