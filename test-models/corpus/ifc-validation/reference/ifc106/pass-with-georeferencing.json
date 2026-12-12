@@ -1,0 +1,11 @@
+{
+ "id": "ifc106/pass-with-georeferencing",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "0rBru4syGxGOZb$M8kVJuS": {"class": "IfcBuildingElementProxy", "area": 13.123105626, "min": [-0.5, -0.5, 0.0], "max": [0.5, 0.5, 4.0], "volume": 2.666666666667}
+ }
+}

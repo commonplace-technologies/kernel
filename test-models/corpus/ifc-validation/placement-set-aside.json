@@ -1,0 +1,39 @@
+{
+ "$comment": "Elements whose IfcOpenShell box is set aside, each with why: the `placement` step counts them apart and does not compare them. Each entry says what was checked by hand.",
+ "brp001/fail-concave-parallel-almost-crossing-faceouterbound": {
+  "2zuhW$PBH6dPxe2UmhpwZg": "A deliberately broken loop (rule BRP001, fail file): a slot 1e-10 m from the opposite side, which the loop does not cross. The kernel reads the area the loop bounds (its shoelace area, checked by hand: 2/3 of the square); IfcOpenShell keeps 1/3."
+ },
+ "brp001/fail-concave-parallel-almost-crossing-faceouterbound-permuted": {
+  "2Vpyv1nar91u43oP1VRzzG": "A deliberately broken loop (rule BRP001, fail file): a slot 1e-10 m from the opposite side, which the loop does not cross. The kernel reads the area the loop bounds (its shoelace area, checked by hand: 2/3 of the square); IfcOpenShell keeps 1/3."
+ },
+ "brp001/fail-rect-colinear-cross-faceouterbound": {
+  "36DD_mjiP2UQs4Hiktqt5K": "A deliberately broken loop (rule BRP001, fail file): a side runs out 1 m past a corner and back along itself, a spike of no area. The kernel reads the area the loop bounds, without the spike (checked by hand); IfcOpenShell's box reaches the spike's tip."
+ },
+ "brp001/fail-rect-colinear-cross-faceouterbound-permuted": {
+  "1k70LPzmz9GeUFY27U_n1z": "A deliberately broken loop (rule BRP001, fail file): a side runs out 1 m past a corner and back along itself, a spike of no area. The kernel reads the area the loop bounds, without the spike (checked by hand); IfcOpenShell's box reaches the spike's tip."
+ },
+ "brp001/fail-single-point-touching-faceouterbound": {
+  "2f0xS90m12dQysDH$6tu11": "A deliberately broken loop (rule BRP001, fail file): a corner resting on another side, so the loop touches itself without crossing. The kernel reads the area the loop bounds (its shoelace area, checked by hand); IfcOpenShell leaves out the part beyond the touching corner."
+ },
+ "brp001/fail-single-point-touching-faceouterbound-permuted": {
+  "04t6jsB0f2lR8n6Xy54QuP": "A deliberately broken loop (rule BRP001, fail file): a corner resting on another side, so the loop touches itself without crossing. The kernel reads the area the loop bounds (its shoelace area, checked by hand); IfcOpenShell leaves out the part beyond the touching corner."
+ },
+ "swe001/fail-ifcarbitraryclosedprofiledef-concave-parallel-almost-crossing-indexed": {
+  "24Ikkrhjj2TBz4qN1HG2w8": "A deliberately broken loop (rule SWE001, fail file): a slot 1e-10 m from the opposite side, which the loop does not cross. The kernel reads the area the loop bounds (its shoelace area, checked by hand: 2/3 of the square); IfcOpenShell keeps 1/3."
+ },
+ "swe001/fail-ifcarbitraryclosedprofiledef-concave-parallel-almost-crossing-poly": {
+  "2sqAmFHKL1gAo8Gat4XDYj": "A deliberately broken loop (rule SWE001, fail file): a slot 1e-10 m from the opposite side, which the loop does not cross. The kernel reads the area the loop bounds (its shoelace area, checked by hand: 2/3 of the square); IfcOpenShell keeps 1/3."
+ },
+ "swe001/fail-ifcarbitraryclosedprofiledef-single-point-touching-indexed": {
+  "0de$nPLZLDLPFdRNBUAEq5": "A deliberately broken loop (rule SWE001, fail file): a corner resting on another side, so the loop touches itself without crossing. The kernel reads the area the loop bounds (its shoelace area, checked by hand); IfcOpenShell leaves out the part beyond the touching corner."
+ },
+ "swe001/fail-ifcarbitraryclosedprofiledef-single-point-touching-poly": {
+  "3ppY3z0P59GRbtb8i25QwR": "A deliberately broken loop (rule SWE001, fail file): a corner resting on another side, so the loop touches itself without crossing. The kernel reads the area the loop bounds (its shoelace area, checked by hand); IfcOpenShell leaves out the part beyond the touching corner."
+ },
+ "tas001/fail-polygonalfaceset-rect-collinear-cross": {
+  "3uK9RxZUz95eWNq3wunCqa": "A deliberately broken loop (rule TAS001, fail file): a side runs out 1 m past a corner and back along itself, a spike of no area. The kernel reads the area the loop bounds, without the spike (checked by hand); IfcOpenShell's box reaches the spike's tip."
+ },
+ "tas001/fail-polygonalfaceset-w-voids-rect-collinear-cross": {
+  "3bfyLiIW93NAMUxZpbxIGL": "A deliberately broken loop (rule TAS001, fail file): a side runs out 1 m past a corner and back along itself, a spike of no area. The kernel reads the area the loop bounds, without the spike (checked by hand); IfcOpenShell's box reaches the spike's tip."
+ }
+}

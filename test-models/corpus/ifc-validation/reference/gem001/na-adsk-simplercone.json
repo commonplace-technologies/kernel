@@ -1,0 +1,11 @@
+{
+ "id": "gem001/na-adsk-simplercone",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.2,
+ "elements": {
+  "1yVTiBdir9OR0yy_aYOCBP": {"class": "IfcWall", "area": 75.204688633, "min": [-3.20779, -2.985659, 0.0], "max": [2.88821, 3.110241, 3.048], "volume": 36.769319478623, "netVolume": 36.768474804109}
+ }
+}

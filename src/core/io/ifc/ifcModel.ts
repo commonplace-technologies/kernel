@@ -134,6 +134,8 @@ export class IfcModel {
     readonly rules: IfcRuleLog;
     /** Points closer than this, in the IR's units, are one point (the file's precision, or a floor). */
     readonly eps: number;
+    /** Merge groups handed out so far (`ImportFace.mergeGroup`): each terrain region gets its own. */
+    mergeGroups = 0;
     constructor(file: StepFile, scale: number, radians: number, eps = 0, rules = new IfcRuleLog()) {
         this.file = file;
         this.scale = scale;

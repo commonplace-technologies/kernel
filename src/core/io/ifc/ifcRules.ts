@@ -83,6 +83,10 @@ export const IFC_RULES = {
         code: 'GEM001', title: 'Closed shell edge usage', kind: 'informal proposition',
         taken: 'The shell is read as written and checked when built: one that does not close comes in as open faces.',
     },
+    BRP001: {
+        code: 'BRP001', title: 'Polyhedral IfcFace boundary no self-intersections', kind: 'informal proposition',
+        taken: 'A face whose boundary crosses itself does not bound one area: the item is refused. One whose boundary only touches itself (a corner on another side, two sides along each other) is read as the area it bounds.',
+    },
     BRP002: {
         code: 'BRP002', title: 'Single component in connected faceset', kind: 'informal proposition',
         taken: 'The shell is read as one body made of its separate pieces.',
@@ -90,6 +94,10 @@ export const IFC_RULES = {
     BRP003: {
         code: 'BRP003', title: 'Planar faces are planar', kind: 'informal proposition',
         taken: 'A face not flat within the precision is read as triangles over its own points: none is moved to fit a plane.',
+    },
+    TAS001: {
+        code: 'TAS001', title: 'Polygonal face boundary no self-intersections', kind: 'informal proposition',
+        taken: 'A face whose boundary crosses itself does not bound one area: the face set is refused. One whose boundary only touches itself is read as the area it bounds.',
     },
     OJP001: {
         code: 'OJP001', title: 'Relative placement for elements aggregated to another element', kind: 'implementer agreement',

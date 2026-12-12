@@ -1,0 +1,15 @@
+{
+ "id": "ctx000/pass-styled-solid-model",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 1.2,
+ "elements": {
+  "1axTiy7n0joOsGOLP4qQuo": {"class": "IfcOpeningElement", "area": 0.106098708, "min": [2055294.919241, 3179562.152562, 57.924373], "max": [2055295.023561, 3179562.255126, 58.215074], "volume": 0.002247385647},
+  "2dvYeHIS3Orjm4rUPZIM2M": {"class": "IfcOpeningElement", "area": 0.090429623, "min": [2055289.113344, 3179558.707805, 58.072231], "max": [2055289.216913, 3179558.809922, 58.31294], "volume": 0.001858565549},
+  "2rRlcDBPL4SB7n82lTHfmI": {"class": "IfcSlab", "area": 396.751515821, "min": [2055263.964774, 3179541.048559, 57.67987], "max": [2055310.430862, 3179570.372613, 58.819056], "volume": 42.608881558172},
+  "31EHr6rTEKgpsNL6$ltv$o": {"class": "IfcOpeningElement", "area": 0.106098708, "min": [2055270.395451, 3179547.601576, 58.422185], "max": [2055270.499771, 3179547.704139, 58.712887], "volume": 0.002247385647},
+  "37EYKcvpD3YQXTJa8F_Zfu": {"class": "IfcOpeningElement", "area": 0.090429623, "min": [2055276.150683, 3179551.016792, 58.33536], "max": [2055276.254252, 3179551.11891, 58.576069], "volume": 0.001858565546}
+ }
+}

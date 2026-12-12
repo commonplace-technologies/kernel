@@ -1,0 +1,11 @@
+{
+ "id": "tas001/fail-polygonalfaceset-w-voids-rect-collinear-cross",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "3bfyLiIW93NAMUxZpbxIGL": {"class": "IfcBuildingElementProxy", "area": 15.96, "min": [0.0, 0.0, 0.0], "max": [2.0, 2.0, 1.0]}
+ }
+}

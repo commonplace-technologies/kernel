@@ -10,6 +10,7 @@ import type { ImportFace, ImportShell, ImportShellArc, ImportShellTrim, ImportSu
 import type { StepEntity, StepValue } from '../StepFile';
 import { apply, applyDir, cross, det3, dot, IfcModel, IfcUnsupported, isFalse, len, listOf, num, unit, type Mat4, type V3 } from './ifcModel';
 import { arcsAsSpans, segEnd, type Loop2, type Profile2 } from './ifcProfile';
+import { crossesItself, touchesItself } from './ifcLoopCrossing';
 import { bezElevated, bezSamples } from './ifcSpline';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { hypot2, hypot3 } from '../../math/hypot';
@@ -290,6 +291,10 @@ export class IfcFacets {
             if (!loops.length) continue;
             const k = Math.max(0, loops.findIndex((l) => l.outer));
             const face: ImportFace = { outer: loops[k].pts, ...(loops.length > 1 ? { holes: loops.filter((_, j) => j !== k).map((l) => l.pts) } : {}) };
+            // BRP001: a face whose boundary crosses itself bounds no one area; one that only touches itself does, and is read.
+            const selfMeet = crossingFace(face, this.g.eps * scaleOf(m));
+            if (selfMeet) this.g.rules.note('BRP001');
+            if (selfMeet === 'crosses') throw new IfcUnsupported(read.type, 'a face boundary that crosses itself (BRP001)');
             // BRP003: a face not flat within the precision is not one plane; its own points, as triangles, are.
             const normal = bentNormal(face, this.g.eps * scaleOf(m));
             if (normal) {
@@ -413,6 +418,34 @@ export class IfcFacets {
         return out;
     }
 
+    /**
+     * `IfcTriangulatedIrregularNetwork(Coordinates, Normals, Closed,
+     * CoordIndex, PnIndex, Flags)`: a terrain. Flags give each triangle
+     * -2 (an invisible void) or -1 (an invisible hole), left out as the
+     * file says, or bits 1, 2 and 4 for a breakline on its first, second
+     * or third edge. A triangle on a breakline (either side) merges with
+     * no other, so the breakline stays an edge even between coplanar
+     * triangles; the rest merge as any faces do.
+     */
+    tin(e: StepEntity, m: Mat4): { faces: ImportFace[]; holes: number; breaklines: number } {
+        const faces = this.triangulated(e, m);
+        const flags = listOf(e.args[5]).map((x) => num(x) ?? 0);
+        if (flags.length !== faces.length) return { faces, holes: 0, breaklines: 0 };
+        const edgeKey = (f: ImportFace, k: number) => {
+            const a = f.outer[k].join(','), b = f.outer[(k + 1) % 3].join(',');
+            return a < b ? `${a}|${b}` : `${b}|${a}`;
+        };
+        const lines = new Set<string>();
+        faces.forEach((f, i) => { for (let k = 0; k < 3; k++) if (flags[i] > 0 && flags[i] & (1 << k)) lines.add(edgeKey(f, k)); });
+        const kept: ImportFace[] = [];
+        faces.forEach((f, i) => {
+            if (flags[i] < 0) return;
+            const onLine = lines.size > 0 && [0, 1, 2].some((k) => lines.has(edgeKey(f, k)));
+            kept.push(onLine ? { ...f, mergeGroup: this.g.mergeGroups++ } : f);
+        });
+        return { faces: kept, holes: faces.length - kept.length, breaklines: lines.size };
+    }
+
     /** `IfcPolygonalFaceSet(Coordinates, Closed, Faces, PnIndex)`. */
     polygonal(e: StepEntity, m: Mat4): ImportFace[] {
         const pts = this.pointList(e.args[0], m);
@@ -433,7 +466,17 @@ export class IfcFacets {
             const outer = orient(listOf(f.args[0]).map(at));
             this.count(outer.length, e.type);
             const holes = f.type === 'IFCINDEXEDPOLYGONALFACEWITHVOIDS' ? listOf(f.args[1]).map((h) => orient(listOf(h).map(at))) : [];
-            out.push({ outer, ...(holes.length ? { holes } : {}) });
+            const face: ImportFace = { outer, ...(holes.length ? { holes } : {}) };
+            // TAS001: a polygon whose boundary crosses itself bounds no one area; one that only touches itself does, and is read.
+            const selfMeet = crossingFace(face, this.g.eps * scaleOf(m));
+            if (selfMeet) this.g.rules.note('TAS001');
+            if (selfMeet === 'crosses') throw new IfcUnsupported(e.type, 'a face boundary that crosses itself (TAS001)');
+            // A polygon not flat within the precision is not one plane; its own points, as triangles, are (as BRP003 for faceted faces).
+            const normal = bentNormal(face, this.g.eps * scaleOf(m));
+            if (normal) {
+                this.g.rules.note('BRP003');
+                out.push(...asTriangles(face, normal));
+            } else out.push(face);
         }
         return out;
     }
@@ -628,6 +671,31 @@ function bentNormal(face: ImportFace, eps: number): V3 | null {
     cx /= k; cy /= k; cz /= k;
     const flat = [outer, ...(face.holes ?? [])].every((pts) => pts.every((p) => Math.abs(((p[0] - cx) * nx + (p[1] - cy) * ny + (p[2] - cz) * nz) / l) <= eps));
     return flat ? null : [nx / l, ny / l, nz / l];
+}
+
+/** Whether a loop of `face`, seen along its outer loop's Newell normal, crosses itself (`crossesItself`, as SWE001 for profiles) or only touches itself (`touchesItself`). */
+function crossingFace(face: ImportFace, eps: number): 'crosses' | 'touches' | null {
+    const outer = face.outer;
+    if (outer.length < 4 && !face.holes?.length) return null;
+    let nx = 0, ny = 0, nz = 0;
+    for (let i = 0; i < outer.length; i++) {
+        const p = outer[i], q = outer[(i + 1) % outer.length];
+        nx += (p[1] - q[1]) * (p[2] + q[2]); ny += (p[2] - q[2]) * (p[0] + q[0]); nz += (p[0] - q[0]) * (p[1] + q[1]);
+    }
+    // A bow tie's Newell normal is nothing: then the largest turn of two pieces in a row gives the plane.
+    const newell = hypot3(nx, ny, nz) > 0;
+    for (let i = 0; !newell && i < outer.length; i++) {
+        const [a, b, c] = [outer[i], outer[(i + 1) % outer.length], outer[(i + 2) % outer.length]];
+        const t = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - b[0], c[1] - b[1], c[2] - b[2]]);
+        if (hypot3(t[0], t[1], t[2]) > hypot3(nx, ny, nz)) [nx, ny, nz] = t;
+    }
+    const l = hypot3(nx, ny, nz);
+    if (!(l > 0)) return null;
+    const n: V3 = [nx / l, ny / l, nz / l];
+    const u = unit(cross(Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], n)), v = cross(n, u);
+    const loops = [outer, ...(face.holes ?? [])].map((pts) => pts.map((p) => ({ p: [dot(p, u), dot(p, v)] as [number, number] })));
+    if (loops.some((pts) => crossesItself(pts, eps))) return 'crosses';
+    return loops.some((pts) => touchesItself(pts, eps)) ? 'touches' : null;
 }
 
 /** A face as triangles over its own points (earcut, every point kept), each wound as the face, seen along `n`. */

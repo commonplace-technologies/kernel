@@ -38,8 +38,10 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SUITE = os.path.join(ROOT, "test-models", "corpus", "ifc")
-CACHE = os.path.join(os.environ.get("CORPUS_CACHE", os.path.join(os.path.expanduser("~"), ".cache", "kernel-corpus")), "ifc")
+# CORPUS_IFC_SUITE names another IFC suite (ifc-certification, ifc-validation …); the default is `ifc`.
+SUITE_NAME = os.environ.get("CORPUS_IFC_SUITE", "ifc")
+SUITE = os.path.join(ROOT, "test-models", "corpus", SUITE_NAME)
+CACHE = os.path.join(os.environ.get("CORPUS_CACHE", os.path.join(os.path.expanduser("~"), ".cache", "kernel-corpus")), SUITE_NAME)
 FACETS = ["psets", "qtos", "materials", "type", "container", "classes"]
 
 

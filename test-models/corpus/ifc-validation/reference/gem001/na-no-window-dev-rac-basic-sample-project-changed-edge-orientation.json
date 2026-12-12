@@ -1,0 +1,11 @@
+{
+ "id": "gem001/na-no-window-dev-rac-basic-sample-project-changed-edge-orientation",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "2cgXCjpDT0ZxBvxMSr3pfm": {"class": "IfcRoof", "area": 363.69230685, "min": [-26.757718, -25.383487, 5.726517], "max": [-7.356782, -8.568772, 9.198677]}
+ }
+}

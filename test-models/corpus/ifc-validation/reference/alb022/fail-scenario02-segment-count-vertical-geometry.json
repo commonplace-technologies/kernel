@@ -1,0 +1,11 @@
+{
+ "id": "alb022/fail-scenario02-segment-count-vertical-geometry",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.2,
+ "elements": {
+
+ }
+}

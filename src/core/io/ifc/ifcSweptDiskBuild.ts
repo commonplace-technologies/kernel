@@ -15,11 +15,12 @@ import { drawCircle } from '../../verbs/circleVerb';
 import { drawPolyline } from '../../verbs/lineVerb';
 import { cuboid } from '../../verbs/cuboidVerb';
 import { pathSweep, pathSweepPlaced } from '../../verbs/pathSweepVerb';
-import { Vector3 } from '../../math/linear';
+import { Matrix4, Vector3 } from '../../math/linear';
+import { placeMeshForCompose } from '../../scene/PlaceMesh';
 import { hypot3 } from '../../math/hypot';
 import { revolveVerb } from '../../verbs/revolveVerb';
 import type { IfcTurned } from './ifcCsg';
-import { ANGULAR_RESOLUTION } from '../../math/tolerances/basis';
+import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../../math/tolerances/basis';
 import { cross, dot, unit, type V3 } from './ifcModel';
 import type { AreaSweep, PathPiece3, SweptDisk } from './ifcSweptDisk';
 
@@ -248,8 +249,11 @@ function turned(v: V3, n: V3, t: number): V3 {
     return [v[0] * c + x[0] * s + n[0] * d * (1 - c), v[1] * c + x[1] * s + n[1] * d * (1 - c), v[2] * c + x[2] * s + n[2] * d * (1 - c)];
 }
 
-/** A piece cut in two at its middle: a straight piece at its midpoint, an arc at half its turn. */
-function halves(p: PathPiece3): [PathPiece3, PathPiece3] {
+/**
+ * A piece cut in two at its middle: a straight piece at its midpoint, an arc at half its turn.
+ * @internal
+ */
+export function halves(p: PathPiece3): [PathPiece3, PathPiece3] {
     if (!p.arc) {
         const m: V3 = [(p.from[0] + p.to[0]) / 2, (p.from[1] + p.to[1]) / 2, (p.from[2] + p.to[2]) / 2];
         return [{ from: p.from, to: m }, { from: m, to: p.to }];
@@ -434,7 +438,7 @@ async function sweepArea(d: AreaSweep): Promise<HalfEdgeMesh | string> {
  * whole turn makes.
  * @internal
  */
-export async function buildSweptDisks(read: readonly (SweptDisk | IfcTurned | AreaSweep)[], metersPerUnit = 1): Promise<SweptDisksBuilt> {
+export async function buildSweptDisks(read: readonly (SweptDisk | IfcTurned | AreaSweep)[], metersPerUnit = 1, built0?: SweptDiskMemo): Promise<SweptDisksBuilt> {
     // Read in the IR's units; built in meters, as the IR's own bodies are.
     const disks = metersPerUnit === 1 ? read : read.map((d) => inMeters(d, metersPerUnit));
     const built: HalfEdgeMesh[] = [];
@@ -460,22 +464,69 @@ export async function buildSweptDisks(read: readonly (SweptDisk | IfcTurned | Ar
             }
             continue;
         }
-        try {
-            const outer = await sweepCircle(d.radius, d.path);
-            if (typeof outer === 'string') { refused.push(`IfcSweptDiskSolid: ${outer}`); continue; }
-            if (d.inner > 0) {
-                const inner = await sweepCircle(d.inner, d.path);
-                if (typeof inner === 'string') { refused.push(`IfcSweptDiskSolid: the inner ${inner.replace(/^the /, '')}`); continue; }
-                const cut = meshDifference(outer, inner, { exactFirst: true, refitCurvedFaces: true });
-                if (!cut.ok) { refused.push(`IfcSweptDiskSolid: the hollow was not cut (${cut.reason})`); continue; }
-                built.push(cut.mesh);
-            } else {
-                built.push(outer);
-            }
-        } catch (e) {
-            refused.push(`IfcSweptDiskSolid: the sweep failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`);
-        }
+        // A bar placed again (one shape mapped to every bar of a cage): built once, the copies moved there.
+        const own = built0 ? diskFrame(d) : null;
+        const before = own ? built0!.get(own.key) : undefined;
+        const made = before
+            ? typeof before.made === 'string' ? before.made : placeMeshForCompose(before.made, own!.frame.clone().multiply(before.frame.clone().invert()))
+            : await sweepDisk(d);
+        if (own && !before) built0!.set(own.key, { made, frame: own.frame });
+        if (typeof made === 'string') refused.push(made);
+        else built.push(own && !before ? placeMeshForCompose(made, new Matrix4()) : made); // the kept one stays as built
     }
     const mesh = built.length ? meshUnionOfParts(built[0], built.slice(1)) : null;
     return { mesh, refused };
+}
+
+/**
+ * Swept disks built so far, by their shape in their own frame (see {@link diskFrame}).
+ * @internal
+ */
+export type SweptDiskMemo = Map<string, { made: HalfEdgeMesh | string; frame: Matrix4 }>;
+
+/** A swept disk as a solid, or why not. */
+async function sweepDisk(d: SweptDisk): Promise<HalfEdgeMesh | string> {
+    try {
+        const outer = await sweepCircle(d.radius, d.path);
+        if (typeof outer === 'string') return `IfcSweptDiskSolid: ${outer}`;
+        if (d.inner <= 0) return outer;
+        const inner = await sweepCircle(d.inner, d.path);
+        if (typeof inner === 'string') return `IfcSweptDiskSolid: the inner ${inner.replace(/^the /, '')}`;
+        const cut = meshDifference(outer, inner, { exactFirst: true, refitCurvedFaces: true });
+        return cut.ok ? cut.mesh : `IfcSweptDiskSolid: the hollow was not cut (${cut.reason})`;
+    } catch (e) {
+        return `IfcSweptDiskSolid: the sweep failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`;
+    }
+}
+
+/**
+ * A frame the disk carries with it: at its first point, the first axis
+ * along its first piece, the second toward the first point off that line,
+ * so two disks one rigid motion apart have the same shape in their own
+ * frames. `key` is that shape, rounded far below the linear tolerance;
+ * null for a disk all on one line (or that closes on its first piece).
+ */
+function diskFrame(d: SweptDisk): { key: string; frame: Matrix4 } | null {
+    const o = d.path[0].from;
+    const pts = d.path.flatMap((p) => [p.from, p.to, ...(p.arc ? [p.arc.center] : [])]);
+    const size = Math.max(...pts.map((p) => hypot3(p[0] - o[0], p[1] - o[1], p[2] - o[2])), d.radius);
+    const sub = (p: V3): V3 => [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+    const first = sub(d.path[0].to);
+    if (hypot3(...first) <= size * APPROXIMATION_REL) return null;
+    const e1 = unit(first);
+    let e2: V3 | null = null;
+    for (const p of pts) {
+        const v = sub(p), a = dot(v, e1);
+        const w: V3 = [v[0] - a * e1[0], v[1] - a * e1[1], v[2] - a * e1[2]];
+        if (hypot3(...w) > size * APPROXIMATION_REL) { e2 = unit(w); break; }
+    }
+    if (!e2) return null;
+    const e3 = cross(e1, e2);
+    const q = size * RESOLUTION_REL;
+    const at = (v: V3) => [dot(v, e1), dot(v, e2), dot(v, e3)].map((x) => Math.round(x / q)).join(',');
+    const turn = (v: V3) => [dot(v, e1), dot(v, e2), dot(v, e3)].map((x) => Math.round(x / ANGULAR_RESOLUTION)).join(',');
+    const key = [Math.round(d.radius / q), Math.round(d.inner / q), ...d.path.map((p) =>
+        `${at(sub(p.from))};${at(sub(p.to))}${p.arc ? `;${at(sub(p.arc.center))};${turn(p.arc.normal)};${Math.round(p.arc.sweep / ANGULAR_RESOLUTION)}` : ''}`)].join('|');
+    const frame = new Matrix4().makeBasis(new Vector3(...e1), new Vector3(...e2), new Vector3(...e3)).setPosition(o[0], o[1], o[2]);
+    return { key, frame };
 }

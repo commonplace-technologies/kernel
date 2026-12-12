@@ -1,0 +1,11 @@
+{
+ "id": "gem111/fail-scenario04-first-last-point-not-identical-by-reference",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 1,
+ "seconds": 0.0,
+ "elements": {
+
+ }
+}

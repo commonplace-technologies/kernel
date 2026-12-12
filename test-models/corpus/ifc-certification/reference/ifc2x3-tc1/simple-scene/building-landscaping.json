@@ -1,0 +1,16 @@
+{
+ "id": "ifc2x3-tc1/simple-scene/building-landscaping",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.9,
+ "elements": {
+  "1WmdB5bVH4mA3V1Q4ibvf1": {"class": "IfcBuildingElementProxy", "area": 104.977691522, "min": [-3.954199, 5.289014, -0.563213], "max": [2.178062, 11.030532, 5.608192], "volume": 65.082990494637},
+  "1tnCBP2MXBYgVII_I4SNlD": {"class": "IfcBuildingElementProxy", "area": 711.809107648, "min": [-5.747005, -4.2, -1.79], "max": [17.347005, 15.8, 2.949997], "volume": 75.663709057317},
+  "2F44QMqSH3TOkM$SZoqCBe": {"class": "IfcBuildingElementProxy", "area": 6.0, "min": [0.0, 0.0, 0.0], "max": [1.0, 1.0, 1.0], "volume": 1.0},
+  "2pVtmJZNb8zwPoLLLgilXw": {"class": "IfcBuildingElementProxy", "area": 1223.401927501, "min": [-5.747005, -4.2, -7.5], "max": [17.347005, 15.8, 2.709997], "volume": 2504.178985513197},
+  "3Fit2Fad92zf2f6aWdJtF5": {"class": "IfcBuildingElementProxy", "area": 0.888483607, "min": [-29.642534, -14.985716, -1.3], "max": [-28.016113, -13.302173, -1.2], "volume": 0.005702362812},
+  "3rjfgVlxX47xval0xizSlT": {"class": "IfcBuildingElementProxy", "area": 694.24260056, "min": [-5.747005, -4.2, -1.55], "max": [17.347005, 15.8, 2.999997], "volume": 15.766514928211}
+ }
+}

@@ -71,6 +71,31 @@ describe('readIfcBodies: swept disks, exact', () => {
         expect([...mesh.faces.values()].filter((f) => f.surface.kind === 'planar')).toHaveLength(2);
     });
 
+    it('a bar placed again by a mapped item is built once and moved there, curves and all', async () => {
+        // The bent bar, and the same bar mapped a quarter turn about z and 10 along x.
+        const items = `${bent}
+#98=IFCMAPPEDITEM(#90,#93);
+#90=IFCREPRESENTATIONMAP(#11,#91);
+#91=IFCSHAPEREPRESENTATION(#10,'Body','AdvancedSweptSolid',(#92));
+#92=IFCSWEPTDISKSOLID(#81,0.1,$,$,$);
+#93=IFCCARTESIANTRANSFORMATIONOPERATOR3D(#94,#95,#96,$,#97);
+#94=IFCDIRECTION((0.,1.,0.));
+#95=IFCDIRECTION((-1.,0.,0.));
+#96=IFCCARTESIANPOINT((10.,0.,0.));
+#97=IFCDIRECTION((0.,0.,1.));`;
+        const read = await readIfcBodies(new TextEncoder().encode(new TextDecoder().decode(file(items, 'IFCSWEPTDISKSOLID(#81,0.1,$,$,$)')).replace("(#99));", "(#99,#98));")));
+        if (!read.ok) throw new Error(read.message);
+        expect(read.stats.refused).toEqual({});
+        const [b] = read.elements[0].bodies;
+        expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(Math.abs(computeMassProperties(b.mesh).volume! / (2 * Math.PI * 0.01 * bentLength) - 1)).toBeLessThan(1e-9);
+        expect([...b.mesh.faces.values()].filter((f) => f.surface.kind === 'planar')).toHaveLength(4);
+        // The copy's far end: (3, 0, 3) turned to (0, 3, 3), then moved to (10, 3, 3).
+        const far = [...b.mesh.vertices.values()].map((v) => v.position).filter((p) => Math.abs(p.x - 10) < 0.2 && Math.abs(p.y - 3) < 1e-9);
+        expect(far.length).toBeGreaterThan(0);
+        for (const p of far) expect(Math.hypot(p.x - 10, p.z - 3)).toBeCloseTo(0.1, 9);
+    });
+
     it('a pipe: the ring swept, its hollow cut exactly', async () => {
         const { volume } = await solid(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,0.06,$,$)'));
         expect(Math.abs(volume / (Math.PI * (0.01 - 0.0036) * bentLength) - 1)).toBeLessThan(1e-9);
@@ -165,10 +190,42 @@ describe('readIfcBodies: swept disks, exact', () => {
         expect(Math.abs(volume - Math.PI * 0.01 * (Math.hypot(0.5, 1) + 1.5 + 1.5 * Math.PI))).toBeLessThan(0.1 ** 3);
     }, 120_000);
 
-    it('refuses a directrix trimmed by its parameters, by name', async () => {
-        const read = await readIfcBodies(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,$,0.5,$)'));
+    it('trims the directrix to StartParam and EndParam, in the curve\'s own parameter (1 along each piece of an indexed curve)', async () => {
+        // From halfway up the first leg, round the bend, to halfway along the last.
+        const { volume } = await solid(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,$,0.5,2.5)'));
+        expect(Math.abs(volume - Math.PI * 0.01 * (1 + Math.PI / 2 + 1))).toBeLessThan(0.1 ** 3);
+    }, 120_000);
+
+    it('reads an EndParam at the end of a composite curve\'s parameter (a line by its length, an arc by its angle) as the whole bar', async () => {
+        // A line 2 long, then a quarter bend of radius 1: the parameter runs 2 + pi/2 (radians), not the length.
+        const items = `#80=IFCCOMPOSITECURVE((#81,#84),.F.);
+#81=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#82);
+#82=IFCTRIMMEDCURVE(#83,(IFCPARAMETERVALUE(0.)),(IFCPARAMETERVALUE(2.)),.T.,.PARAMETER.);
+#83=IFCLINE(#12,#90);
+#90=IFCVECTOR(#91,1.);
+#91=IFCDIRECTION((0.,0.,1.));
+#84=IFCCOMPOSITECURVESEGMENT(.CONTINUOUS.,.T.,#85);
+#85=IFCTRIMMEDCURVE(#86,(IFCPARAMETERVALUE(${Math.PI})),(IFCPARAMETERVALUE(${1.5 * Math.PI})),.T.,.PARAMETER.);
+#86=IFCCIRCLE(#87,1.);
+#87=IFCAXIS2PLACEMENT3D(#88,#89,$);
+#88=IFCCARTESIANPOINT((1.,0.,2.));
+#89=IFCDIRECTION((0.,1.,0.));`;
+        const { volume } = await solid(file(items, `IFCSWEPTDISKSOLID(#80,0.1,$,0.,${2 + Math.PI / 2})`));
+        expect(Math.abs(volume - Math.PI * 0.01 * (2 + Math.PI / 2))).toBeLessThan(0.1 ** 3);
+    }, 120_000);
+
+    it('reads an EndParam past the parameter\'s end that is the bar\'s length as the whole bar', async () => {
+        // A polyline's parameter runs 1 along its one piece; some writers give its length, 3.
+        const items = `#80=IFCPOLYLINE((#12,#81));
+#81=IFCCARTESIANPOINT((0.,0.,3.));`;
+        const { volume } = await solid(file(items, 'IFCSWEPTDISKSOLID(#80,0.1,$,0.,3.)'));
+        expect(Math.abs(volume - Math.PI * 0.01 * 3)).toBeLessThan(0.1 ** 3);
+    });
+
+    it('refuses a StartParam not before its EndParam, by name', async () => {
+        const read = await readIfcBodies(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,$,2.,1.)'));
         if (!read.ok) throw new Error(read.message);
-        expect(read.stats.refused).toEqual({ 'IfcSweptDiskSolid: a directrix trimmed by StartParam is not read yet': 1 });
+        expect(read.stats.refused).toEqual({ 'IfcSweptDiskSolid: a StartParam not before its EndParam': 1 });
         expect(read.elements[0].bodies).toEqual([]);
     });
 

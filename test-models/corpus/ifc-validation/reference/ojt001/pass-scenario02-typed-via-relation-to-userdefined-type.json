@@ -1,0 +1,14 @@
+{
+ "id": "ojt001/pass-scenario02-typed-via-relation-to-userdefined-type",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.5,
+ "elements": {
+  "3X2pG56cDD6AyFG5nHXY9a": {"class": "IfcPile", "area": 34.320317712, "min": [-0.2286, 2.5146, -12.192], "max": [0.2286, 2.9718, 0.0], "volume": 0.163316703094},
+  "3X2pG66cDD6AyFG5nHXY9a": {"class": "IfcPile", "area": 34.320317712, "min": [-0.2286, 0.6858, -12.192], "max": [0.2286, 1.143, 0.0], "volume": 0.163316703094},
+  "3X2pG76cDD6AyFG5nHXY9a": {"class": "IfcPile", "area": 34.320317712, "min": [-0.2286, -1.143, -12.192], "max": [0.2286, -0.6858, 0.0], "volume": 0.163316703094},
+  "3X2pG86cDD6AyFG5nHXY9a": {"class": "IfcPile", "area": 34.320317712, "min": [-0.2286, -2.9718, -12.192], "max": [0.2286, -2.5146, 0.0], "volume": 0.163316703094}
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "id": "brp001/fail-concave-parallel-almost-crossing-faceouterbound-permuted",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "2Vpyv1nar91u43oP1VRzzG": {"class": "IfcBuildingElementProxy", "area": 0.3333334, "min": [-0.513877, -1.317524, -0.702028], "max": [-0.147207, -0.451368, 0.241846]}
+ }
+}

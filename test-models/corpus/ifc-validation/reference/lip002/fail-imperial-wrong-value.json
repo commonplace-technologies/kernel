@@ -1,0 +1,11 @@
+{
+ "id": "lip002/fail-imperial-wrong-value",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 94.3,
+ "elements": {
+
+ }
+}

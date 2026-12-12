@@ -1,0 +1,339 @@
+{
+  "suite": "ifc-certification",
+  "title": "buildingSMART's certification datasets (IFC2X3, IFC4, IFC4X3)",
+  "homepage": "https://github.com/buildingSMART/Sample-Test-Files",
+  "credit": "buildingSMART International, Sample-Test-Files (certification datasets), CC BY 4.0.",
+  "sample": "Every IFC file in the repository.",
+  "commit": "5030f652e85d3e679b392fcb38bfa3328d6d9f79",
+  "steps": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "reference"
+    },
+    {
+      "op": "placement"
+    },
+    {
+      "op": "document"
+    }
+  ],
+  "entries": [
+    {
+      "id": "ifc2x3-tc1/simple-scene/building-architecture",
+      "file": "ifc2x3-tc1/simple-scene/building-architecture.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Building-Architecture.ifc",
+      "sha256": "c4db65ba847f6b369a95d6c54fa11f4750cbe6d59f021934e8923d8d578e5885",
+      "bytes": 92542,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Building-Architecture.ifc"
+    },
+    {
+      "id": "ifc2x3-tc1/simple-scene/building-hvac",
+      "file": "ifc2x3-tc1/simple-scene/building-hvac.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Building-Hvac.ifc",
+      "sha256": "f39478ce12ae2029eed8b565551412a3a4b518d10a8b501bc5e9c2a8a6d78bdb",
+      "bytes": 69893,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Building-Hvac.ifc"
+    },
+    {
+      "id": "ifc2x3-tc1/simple-scene/building-landscaping",
+      "file": "ifc2x3-tc1/simple-scene/building-landscaping.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Building-Landscaping.ifc",
+      "sha256": "5ca6782566f4a263fa742154f05ab6a30608835734fd8cbae38472f91ae8dbaf",
+      "bytes": 521142,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Building-Landscaping.ifc"
+    },
+    {
+      "id": "ifc2x3-tc1/simple-scene/building-structural",
+      "file": "ifc2x3-tc1/simple-scene/building-structural.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Building-Structural.ifc",
+      "sha256": "25c09f1ea35dbf51e88b8829c423b9ce13a8264e69c620e932859772937aa25b",
+      "bytes": 109012,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Building-Structural.ifc"
+    },
+    {
+      "id": "ifc2x3-tc1/simple-scene/infra-bridge",
+      "file": "ifc2x3-tc1/simple-scene/infra-bridge.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Infra-Bridge.ifc",
+      "sha256": "50e4aa79c42281b6410ea47da16750c78d24acb3913a90780d582ec3b01e50bd",
+      "bytes": 807671,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Infra-Bridge.ifc"
+    },
+    {
+      "id": "ifc2x3-tc1/simple-scene/infra-electrical",
+      "file": "ifc2x3-tc1/simple-scene/infra-electrical.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Infra-Electrical.ifc",
+      "sha256": "60b55dfa3513076df211e3232b4dee29fd1f361abc7908f7c87f47d3b5412e98",
+      "bytes": 72140,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Infra-Electrical.ifc"
+    },
+    {
+      "id": "ifc2x3-tc1/simple-scene/infra-landscaping",
+      "file": "ifc2x3-tc1/simple-scene/infra-landscaping.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Infra-Landscaping.ifc",
+      "sha256": "4d868f360b99dfdeef3b79057bd5d3cd41071d959d46196b36297f80750396bc",
+      "bytes": 1180719,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Infra-Landscaping.ifc"
+    },
+    {
+      "id": "ifc2x3-tc1/simple-scene/infra-plumbing",
+      "file": "ifc2x3-tc1/simple-scene/infra-plumbing.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Infra-Plumbing.ifc",
+      "sha256": "1724daf0cf0ca43797f44e2cdcd18d273c432afc6b411012cc9c1d382408d149",
+      "bytes": 187456,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Infra-Plumbing.ifc"
+    },
+    {
+      "id": "ifc2x3-tc1/simple-scene/infra-rail",
+      "file": "ifc2x3-tc1/simple-scene/infra-rail.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Infra-Rail.ifc",
+      "sha256": "8dc7c13ba9f5758a764c2322e4e585f29651b10eec69dd0be6701f191ebcf223",
+      "bytes": 108325,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Infra-Rail.ifc"
+    },
+    {
+      "id": "ifc2x3-tc1/simple-scene/infra-road",
+      "file": "ifc2x3-tc1/simple-scene/infra-road.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%202.3.0.1%20%28IFC%202x3%20TC1%29/Simple-Scene/Infra-Road.ifc",
+      "sha256": "45efd6b6d2a26daf17a3f83a331c780234faf0b73069f0410155ffa7ead222f4",
+      "bytes": 175399,
+      "kind": "ifc",
+      "source": "IFC 2.3.0.1 (IFC 2x3 TC1)/Simple-Scene/Infra-Road.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/basin-tessellation",
+      "file": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/basin-tessellation.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/ISO%20Spec%20-%20ReferenceView_V1.2/basin-tessellation.ifc",
+      "sha256": "7278769ec5ef35d388819d2f197519061c7f0f68dd43a733f333ddeb74578121",
+      "bytes": 12131,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/ISO Spec - ReferenceView_V1.2/basin-tessellation.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/column-straight-rectangle-tessellation",
+      "file": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/column-straight-rectangle-tessellation.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/ISO%20Spec%20-%20ReferenceView_V1.2/column-straight-rectangle-tessellation.ifc",
+      "sha256": "58bb9b2cae96edf2c368de95f526650f3f282e4e7fc37c0065c501bdbeed00a1",
+      "bytes": 4594,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/ISO Spec - ReferenceView_V1.2/column-straight-rectangle-tessellation.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/tessellated-item",
+      "file": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/tessellated-item.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/ISO%20Spec%20-%20ReferenceView_V1.2/tessellated-item.ifc",
+      "sha256": "758974f7d558f11b8d8121816954179def32594ed7eafcd1faae70ee0a8e5946",
+      "bytes": 5199,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/ISO Spec - ReferenceView_V1.2/tessellated-item.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/tessellation-with-individual-colors",
+      "file": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/tessellation-with-individual-colors.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/ISO%20Spec%20-%20ReferenceView_V1.2/tessellation-with-individual-colors.ifc",
+      "sha256": "3ab1290207d8538da9d8ebc14826b769eeb79fce7d75aaa85c35ed7a5a8dbd92",
+      "bytes": 2593,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/ISO Spec - ReferenceView_V1.2/tessellation-with-individual-colors.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/wall-with-opening-and-window",
+      "file": "ifc4-add2-tc1/iso-spec-referenceview-v1-2/wall-with-opening-and-window.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/ISO%20Spec%20-%20ReferenceView_V1.2/wall-with-opening-and-window.ifc",
+      "sha256": "73b0e45d931d5dc13bfee5fdc7bd80f796526445458b2de74c4168d209097832",
+      "bytes": 12492,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/ISO Spec - ReferenceView_V1.2/wall-with-opening-and-window.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/building-architecture",
+      "file": "ifc4-add2-tc1/simple-scene/building-architecture.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Building-Architecture.ifc",
+      "sha256": "8790a1e193e82b8e7e7f337ec2633cd40f2120590317a1443503a25b079e2e80",
+      "bytes": 142325,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Building-Architecture.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/building-hvac",
+      "file": "ifc4-add2-tc1/simple-scene/building-hvac.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Building-Hvac.ifc",
+      "sha256": "2c17ecad2b0fbd3335420ee42ba48963b5a395294e86bcdcfc786ee559f9a344",
+      "bytes": 111375,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Building-Hvac.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/building-landscaping",
+      "file": "ifc4-add2-tc1/simple-scene/building-landscaping.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Building-Landscaping.ifc",
+      "sha256": "937dc9c0e013b0dbbf56dc0fa0dc435efe16a2234cd364af820d2cf1deaa3d7f",
+      "bytes": 1074044,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Building-Landscaping.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/building-structural",
+      "file": "ifc4-add2-tc1/simple-scene/building-structural.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Building-Structural.ifc",
+      "sha256": "903b5a005901397aa2b235daf6a60f46c099eae286cb01c815abf0a341707432",
+      "bytes": 185185,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Building-Structural.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/infra-bridge",
+      "file": "ifc4-add2-tc1/simple-scene/infra-bridge.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Infra-Bridge.ifc",
+      "sha256": "6012bb5e0c33d9923d08fd04e561f0c2d897674a8f3066808494addcadae1276",
+      "bytes": 1742591,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Infra-Bridge.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/infra-electrical",
+      "file": "ifc4-add2-tc1/simple-scene/infra-electrical.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Infra-Electrical.ifc",
+      "sha256": "18ec714203238bc33ef767306cfcaa8209fcda186a8fe8ad2db7f204bc6b5a49",
+      "bytes": 120095,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Infra-Electrical.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/infra-landscaping",
+      "file": "ifc4-add2-tc1/simple-scene/infra-landscaping.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Infra-Landscaping.ifc",
+      "sha256": "aefdccddd57d9c73d7395b0caaface371e548b4dad08cca4f415b3e1c291396b",
+      "bytes": 2349038,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Infra-Landscaping.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/infra-plumbing",
+      "file": "ifc4-add2-tc1/simple-scene/infra-plumbing.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Infra-Plumbing.ifc",
+      "sha256": "f44c401de3bbc1b08d7717807b5add12a1c319f98b42a6c633a69fbcf61d83d1",
+      "bytes": 350757,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Infra-Plumbing.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/infra-rail",
+      "file": "ifc4-add2-tc1/simple-scene/infra-rail.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Infra-Rail.ifc",
+      "sha256": "d284d418d19489a4cfecb4134ee1145d1bc3f3ee9148da3919a4e741e3e63ef0",
+      "bytes": 162605,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Infra-Rail.ifc"
+    },
+    {
+      "id": "ifc4-add2-tc1/simple-scene/infra-road",
+      "file": "ifc4-add2-tc1/simple-scene/infra-road.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.0.2.1%20%28IFC%204%20ADD2%20TC1%29/Simple-Scene/Infra-Road.ifc",
+      "sha256": "ebc5c85f6da454de08dc63675af242b6572682692682dff1a064a71b6bcd73e8",
+      "bytes": 277133,
+      "kind": "ifc",
+      "source": "IFC 4.0.2.1 (IFC 4 ADD2 TC1)/Simple-Scene/Infra-Road.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/building-architecture",
+      "file": "ifc4x3-add2/simple-scene/building-architecture.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Building-Architecture.ifc",
+      "sha256": "96e7103812b15b65eb1fd7802d36b9962833485dce5ead4f440bbf529530881d",
+      "bytes": 141965,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Building-Architecture.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/building-hvac",
+      "file": "ifc4x3-add2/simple-scene/building-hvac.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Building-Hvac.ifc",
+      "sha256": "22891586f153793d098811caec8a510cd404f6c2f1979fb329eeeebc3f475642",
+      "bytes": 111304,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Building-Hvac.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/building-landscaping",
+      "file": "ifc4x3-add2/simple-scene/building-landscaping.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Building-Landscaping.ifc",
+      "sha256": "93253acebf6c2d9bfeb1300c3c8d2fdf663ea24746e5cddb8392aaf50f9a0ca8",
+      "bytes": 1073991,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Building-Landscaping.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/building-structural",
+      "file": "ifc4x3-add2/simple-scene/building-structural.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Building-Structural.ifc",
+      "sha256": "db64895488aad4eab082c8292f5632145b0fc864c0642d4fe667404882bacf27",
+      "bytes": 185139,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Building-Structural.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/infra-bridge",
+      "file": "ifc4x3-add2/simple-scene/infra-bridge.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Infra-Bridge.ifc",
+      "sha256": "97e84cb93e07bfbedbc1bdc57aef161f4998e09accd77175dd0561af2ab4ffab",
+      "bytes": 1739554,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Infra-Bridge.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/infra-electrical",
+      "file": "ifc4x3-add2/simple-scene/infra-electrical.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Infra-Electrical.ifc",
+      "sha256": "39eebb4612c303e5db5adbab54cdf31ab5f04e02b1887ee49953257fa903a544",
+      "bytes": 120043,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Infra-Electrical.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/infra-landscaping",
+      "file": "ifc4x3-add2/simple-scene/infra-landscaping.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Infra-Landscaping.ifc",
+      "sha256": "378f25564c4fc969225370e322e8ec0d16ce52239e68dd5572e4681879e33fca",
+      "bytes": 2348837,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Infra-Landscaping.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/infra-plumbing",
+      "file": "ifc4x3-add2/simple-scene/infra-plumbing.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Infra-Plumbing.ifc",
+      "sha256": "a6ac7a0f4c80c91f04a1a66b73899be064f9c3992b2e886c92f0e3145c0ca50f",
+      "bytes": 350835,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Infra-Plumbing.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/infra-rail",
+      "file": "ifc4x3-add2/simple-scene/infra-rail.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Infra-Rail.ifc",
+      "sha256": "c9073051e17796b8b59f96cf268207f4011c08eedeaa791774480c33e9defbb3",
+      "bytes": 161670,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Infra-Rail.ifc"
+    },
+    {
+      "id": "ifc4x3-add2/simple-scene/infra-road",
+      "file": "ifc4x3-add2/simple-scene/infra-road.ifc",
+      "url": "https://raw.githubusercontent.com/buildingSMART/Sample-Test-Files/5030f652e85d3e679b392fcb38bfa3328d6d9f79/IFC%204.3.2.0%20%28IFC%204.3%20ADD2%29/Simple-Scene/Infra-Road.ifc",
+      "sha256": "a3cb29433d7176bd31ff7535a596b5d7cd4eb7f2fb0eb6eee451612063c1f167",
+      "bytes": 263708,
+      "kind": "ifc",
+      "source": "IFC 4.3.2.0 (IFC 4.3 ADD2)/Simple-Scene/Infra-Road.ifc"
+    }
+  ]
+}
