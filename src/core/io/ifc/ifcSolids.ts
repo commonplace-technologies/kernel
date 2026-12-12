@@ -413,6 +413,34 @@ export class IfcFacets {
         return out;
     }
 
+    /**
+     * `IfcTriangulatedIrregularNetwork(Coordinates, Normals, Closed,
+     * CoordIndex, PnIndex, Flags)`: a terrain. Flags give each triangle
+     * -2 (an invisible void) or -1 (an invisible hole), left out as the
+     * file says, or bits 1, 2 and 4 for a breakline on its first, second
+     * or third edge. A triangle on a breakline (either side) merges with
+     * no other, so the breakline stays an edge even between coplanar
+     * triangles; the rest merge as any faces do.
+     */
+    tin(e: StepEntity, m: Mat4): { faces: ImportFace[]; holes: number; breaklines: number } {
+        const faces = this.triangulated(e, m);
+        const flags = listOf(e.args[5]).map((x) => num(x) ?? 0);
+        if (flags.length !== faces.length) return { faces, holes: 0, breaklines: 0 };
+        const edgeKey = (f: ImportFace, k: number) => {
+            const a = f.outer[k].join(','), b = f.outer[(k + 1) % 3].join(',');
+            return a < b ? `${a}|${b}` : `${b}|${a}`;
+        };
+        const lines = new Set<string>();
+        faces.forEach((f, i) => { for (let k = 0; k < 3; k++) if (flags[i] > 0 && flags[i] & (1 << k)) lines.add(edgeKey(f, k)); });
+        const kept: ImportFace[] = [];
+        faces.forEach((f, i) => {
+            if (flags[i] < 0) return;
+            const onLine = lines.size > 0 && [0, 1, 2].some((k) => lines.has(edgeKey(f, k)));
+            kept.push(onLine ? { ...f, mergeGroup: this.g.mergeGroups++ } : f);
+        });
+        return { faces: kept, holes: faces.length - kept.length, breaklines: lines.size };
+    }
+
     /** `IfcPolygonalFaceSet(Coordinates, Closed, Faces, PnIndex)`. */
     polygonal(e: StepEntity, m: Mat4): ImportFace[] {
         const pts = this.pointList(e.args[0], m);
@@ -433,7 +461,13 @@ export class IfcFacets {
             const outer = orient(listOf(f.args[0]).map(at));
             this.count(outer.length, e.type);
             const holes = f.type === 'IFCINDEXEDPOLYGONALFACEWITHVOIDS' ? listOf(f.args[1]).map((h) => orient(listOf(h).map(at))) : [];
-            out.push({ outer, ...(holes.length ? { holes } : {}) });
+            const face: ImportFace = { outer, ...(holes.length ? { holes } : {}) };
+            // A polygon not flat within the precision is not one plane; its own points, as triangles, are (as BRP003 for faceted faces).
+            const normal = bentNormal(face, this.g.eps * scaleOf(m));
+            if (normal) {
+                this.g.rules.note('BRP003');
+                out.push(...asTriangles(face, normal));
+            } else out.push(face);
         }
         return out;
     }

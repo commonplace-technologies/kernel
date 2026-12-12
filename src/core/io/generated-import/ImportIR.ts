@@ -57,6 +57,13 @@ export interface ImportFace {
      * vertex list (FOLD) gives them.
      */
     ids?: number[];
+    /**
+     * Faces with the same number merge only with each other in the
+     * builder's coplanar merge, never with an unnumbered face or another
+     * number: an edge the source marks between two coplanar faces (an IFC
+     * terrain's breakline) stays.
+     */
+    mergeGroup?: number;
 }
 
 /**
