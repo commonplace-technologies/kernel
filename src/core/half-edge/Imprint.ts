@@ -1766,8 +1766,8 @@ function patchSurfaceEval(s: PatchIntersectionSurface): SurfaceEval {
  * square to the span's chord), and halved until it agrees. A closed
  * band's `u` is read on continuously across its seam (past 1, or below 0:
  * its rails are whole loops, so they evaluate there), as the face × face
- * march reports it. A step whose parameter jumps is halved (a ball's `u`
- * sweeps fast by its pole, issue 336). `null` when the evaluator has not
+ * march reports it. A step whose parameter jumps is halved (#336: a ball's
+ * `u` sweeps fast by its pole). `null` when the evaluator has not
  * loaded, the curve leaves a surface, a span will not agree, or a halved
  * step of a surface that is not a closed band still jumps its domain.
  * @internal

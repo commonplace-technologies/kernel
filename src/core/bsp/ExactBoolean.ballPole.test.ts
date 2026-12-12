@@ -1,5 +1,5 @@
 /**
- * Issue 336: a ball less, or met with, a second ball set at an angle to
+ * A ball less, or met with, a second ball set at an angle to
  * the first's axis fell back to facets. Each ball is a half circle
  * revolved a whole turn, its faces read as revolved grid surfaces whose
  * `u` runs around the axis; at the pole every `u` meets at one point. The
@@ -66,7 +66,7 @@ function exactVolume(a: HalfEdgeMesh, b: HalfEdgeMesh, op: 'difference' | 'inter
     return computeMassProperties(res.mesh).volume ?? NaN;
 }
 
-describe('a ball less a small ball set at an angle (issue 336)', () => {
+describe('a ball less a small ball set at an angle (#336)', () => {
     const want = (4 / 3) * Math.PI * 1000 - lensVolume(10, 1.2, 10.6);
     for (const dir of [[-1, 0, 0], [-0.85, 0, -0.53], [-0.85, 0.05, -0.53], [-0.85, 0.2, -0.53]] as const) {
         it(`center 10.6 along (${dir.join(', ')}): exact, to the closed form`, () => {
@@ -76,7 +76,7 @@ describe('a ball less a small ball set at an angle (issue 336)', () => {
     }
 });
 
-describe('the lens of two balls, the second center off every axis (issue 336)', () => {
+describe('the lens of two balls, the second center off every axis (#336)', () => {
     for (const c of [[6, 0, 0], [4.231, 3.467, 2.653]]) {
         it(`second center (${c.join(', ')}): exact, to the closed form`, () => {
             const want = lensVolume(5.511, 3.317, Math.hypot(c[0], c[1], c[2]));
