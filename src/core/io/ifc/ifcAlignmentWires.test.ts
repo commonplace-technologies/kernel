@@ -41,6 +41,9 @@ END-ISO-10303-21;
 `);
 }
 
+/** An entity reference, `#n`. */
+const ref = (n: number): string => `#${n}`;
+
 /** A curve segment `#n` at `at` heading `dir`, `length` of `parent` from `start`. */
 const segment = (n: number, at: string, dir: string, start: number, length: number, parent: number) =>
     `#${n}=IFCCURVESEGMENT(.CONTINUOUS.,#${n + 1},IFCLENGTHMEASURE(${start.toPrecision(17)}),IFCLENGTHMEASURE(${length.toPrecision(17)}),#${parent});
@@ -63,14 +66,14 @@ async function wire(bytes: Uint8Array) {
 describe('readIfc: alignment axes as wires', () => {
     it('a line then a quarter circle: one straight edge and one arc, nothing fitted', async () => {
         // 10 m east, then a left turn of radius 10 through a quarter: it ends at (20, 10) heading north.
-        const r = await wire(file('#70,#80', `${segment(70, '0.,0.', '1.,0.', 0, 10, 203)}\n${segment(80, '10.,0.', '1.,0.', -Math.PI / 2 * 10, 5 * Math.PI, 205)}`));
+        const r = await wire(file(`${ref(70)},${ref(80)}`, `${segment(70, '0.,0.', '1.,0.', 0, 10, 203)}\n${segment(80, '10.,0.', '1.,0.', -Math.PI / 2 * 10, 5 * Math.PI, 205)}`));
         expect(r.edges).toBe(2);
         expect(r.read.stats.fittedCurvePieces).toBe(0);
         expect(r.ends.some((p) => Math.abs(p[0] - 20) < 1e-9 && Math.abs(p[1] - 10) < 1e-9)).toBe(true);
     });
 
     it('a clothoid: fitted cubic pieces, counted and said in the ledger', async () => {
-        const r = await wire(file('#70', segment(70, '0.,0.', '1.,0.', 0, 40, 206)));
+        const r = await wire(file(ref(70), segment(70, '0.,0.', '1.,0.', 0, 40, 206)));
         expect(r.read.stats.fittedCurvePieces).toBeGreaterThan(0);
         expect(r.read.ledger.filter((e) => e.subject === "curve pieces fitted").map((e) => e.count)).toEqual([r.read.stats.fittedCurvePieces]);
     });

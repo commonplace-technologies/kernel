@@ -48,7 +48,7 @@ END-ISO-10303-21;
 
 /** A section placement at `d` along curve `#c`, offset `lat`/`vert`. */
 const at = (id: number, c: number, d: number, lat = '$', vert = '$') =>
-    `#${id}=IFCAXIS2PLACEMENTLINEAR(#${id + 1},$,$);\n#${id + 1}=IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(${d.toFixed(12)}),${lat},${vert},$,#${c});`;
+    `#${id}=IFCAXIS2PLACEMENTLINEAR(#${id + 1},$,$);\n #${id + 1}=IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(${d.toFixed(12)}),${lat},${vert},$,#${c});`;
 
 async function body(bytes: Uint8Array, closed: boolean) {
     const read = await readIfcBodies(bytes);
@@ -103,24 +103,24 @@ describe('readIfcBodies: sectioned solids and surfaces', () => {
 
     it('a surface of an open cross profile: its area the profile\'s length times the directrix\'s', async () => {
         // Two widths of 2 m: one level, one falling 3:4 (its length 2 as given, not level).
-        const items = `${at(80, 70, 0)}\n${at(82, 70, 10)}\n#90=IFCOPENCROSSPROFILEDEF(.CURVE.,$,.F.,(2.,2.),(0.,-0.643501108793284),$,$);`;
+        const items = `${at(80, 70, 0)}\n${at(82, 70, 10)}\n #90=IFCOPENCROSSPROFILEDEF(.CURVE.,$,.F.,(2.,2.),(0.,-0.643501108793284),$,$);`;
         near((await body(file(items, 'IFCSECTIONEDSURFACE(#70,(#80,#82),(#90,#90))'), false)).area, 4 * 10);
     });
 
     it('a surface of horizontal widths: a slope rises by the width times its tangent', async () => {
-        const items = `${at(80, 70, 0)}\n${at(82, 70, 10)}\n#90=IFCOPENCROSSPROFILEDEF(.CURVE.,$,.T.,(3.),(0.927295218001612),$,$);`;
+        const items = `${at(80, 70, 0)}\n${at(82, 70, 10)}\n #90=IFCOPENCROSSPROFILEDEF(.CURVE.,$,.T.,(3.),(0.927295218001612),$,$);`;
         // 3 across at a slope of 4:3 rises 4: the piece is 5 long.
         near((await body(file(items, 'IFCSECTIONEDSURFACE(#70,(#80,#82),(#90,#90))'), false)).area, 5 * 10);
     });
 
     it('a surface of an arbitrary open profile', async () => {
-        const items = `${at(80, 70, 0)}\n${at(82, 70, 10)}\n#90=IFCARBITRARYOPENPROFILEDEF(.CURVE.,$,#91);\n#91=IFCPOLYLINE((#92,#93,#94));\n#92=IFCCARTESIANPOINT((0.,0.));\n#93=IFCCARTESIANPOINT((3.,4.));\n#94=IFCCARTESIANPOINT((6.,4.));`;
+        const items = `${at(80, 70, 0)}\n${at(82, 70, 10)}\n #90=IFCARBITRARYOPENPROFILEDEF(.CURVE.,$,#91);\n #91=IFCPOLYLINE((#92,#93,#94));\n #92=IFCCARTESIANPOINT((0.,0.));\n #93=IFCCARTESIANPOINT((3.,4.));\n #94=IFCCARTESIANPOINT((6.,4.));`;
         near((await body(file(items, 'IFCSECTIONEDSURFACE(#70,(#80,#82),(#90,#90))'), false)).area, 8 * 10);
     });
 
     it('refuses one section, and sections that do not match point for point', async () => {
         expect(await refusal(file(at(80, 70, 0), 'IFCSECTIONEDSOLIDHORIZONTAL(#70,(#63),(#80))'))).toEqual(['IfcSectionedSolidHorizontal: fewer than two sections']);
-        const items = `${at(80, 70, 0)}\n${at(82, 70, 10)}\n#66=IFCCIRCLEPROFILEDEF(.AREA.,$,#61,1.);`;
+        const items = `${at(80, 70, 0)}\n${at(82, 70, 10)}\n #66=IFCCIRCLEPROFILEDEF(.AREA.,$,#61,1.);`;
         expect((await refusal(file(items, 'IFCSECTIONEDSOLIDHORIZONTAL(#70,(#63,#66),(#80,#82))')))[0]).toMatch(/curved section edge|point for point/);
     });
 
