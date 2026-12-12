@@ -18,7 +18,7 @@ import { isOffsetSurgeryFallback, offsetSurface, removeSlabPushedThrough, type F
 import { PatchPushRejection, pushPatch } from '../half-edge/PatchPush';
 import { PlaneResolveRejection, applyPlaneMove, isPlaneResolveRejection, planPlaneMove, planeMoveLimitAt, planeMoveReaches, reindexPlaneMove, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { collectShellFaces } from '../half-edge/ShellParts';
-import { meshUnionOfParts, sketchPartOf, solidPartOf } from '../half-edge/DisjointShells';
+import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from '../half-edge/DisjointShells';
 import { carveDevelopedDiscThroughHost, extrudeFaceSubRegionBump } from '../half-edge/SubRegionExtrude';
 import { trimmedRailImplOrNull } from '../half-edge/TrimmedRailCore';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -44,35 +44,35 @@ export function canMoveFaceInPlace(face: Face): boolean {
 }
 
 /**
- * Does a corner of `face` also bound a face of another shell: a solid or
- * sheet that touches this one along an edge or at a corner (a stored
- * radial ring)? Moving the face in place moves its corners, so it would
- * drag the other shell's corner with them and change a body the push
- * never touched. The caller grows a segment instead, which leaves every
- * corner where it is.
+ * The other closed solids of `mesh` a corner of `face` also bounds: a
+ * solid that touches the face's own along an edge or at a corner (a
+ * stored radial ring). Moving the face in place moves its corners, so it
+ * would drag such a solid's corner with them and change a body the push
+ * never touched. Empty when there is none. A sheet joined to the solid's
+ * edge is not one: it is carried with the move (ADR-110 Q6).
  * @internal
  */
-export function cornerSharedWithAnotherShell(mesh: HalfEdgeMesh, face: Face): boolean {
-    if (!face.outerLoop) return false;
+export function solidsSharingCorners(mesh: HalfEdgeMesh, face: Face): Set<string>[] {
+    if (!face.outerLoop) return [];
     const shell = new Set(collectShellFaces(face.outerLoop));
-    for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) if (!shell.has(f)) return true;
-    return false;
+    const outside = new Set<string>();
+    for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) if (!shell.has(f)) outside.add(f.id);
+    if (outside.size === 0) return [];
+    return findSolidShells(mesh).solids.filter((s) => !s.has(face.id) && [...outside].some((id) => s.has(id)));
 }
 
 /**
- * Gives the shell of `face` corners and edges of its own where it shares
- * them with another shell (or sheet) of `mesh`: the mesh becomes that
- * shell, ids kept, beside everything else, whose shared corners and edges
- * are drawn afresh. Nothing moves. Returns the face as the mesh now
- * holds it (`null` if it is gone).
+ * Gives `face`'s side of `mesh` corners and edges of its own where it
+ * shares them with the closed solids `others`: those solids are drawn
+ * afresh beside everything else (ids kept, but for their shared corners
+ * and edges). Nothing moves. Returns the face as the mesh now holds it
+ * (`null` if it is gone).
  * @internal
  */
-export function separateShellOf(mesh: HalfEdgeMesh, face: Face): Face | null {
-    if (!face.outerLoop) return face;
-    const shell = new Set(collectShellFaces(face.outerLoop).map((f) => f.id));
-    const rest = sketchPartOf(mesh, [shell]);
-    if (!rest) return face;
-    mesh.fromJSON(meshUnionOfParts(solidPartOf(mesh, [shell]), [rest]).toJSON());
+export function separateSolids(mesh: HalfEdgeMesh, face: Face, others: readonly Set<string>[]): Face | null {
+    const own = sketchPartOf(mesh, others);
+    if (!own) return face;
+    mesh.fromJSON(meshUnionOfParts(own, [solidPartOf(mesh, others)]).toJSON());
     return mesh.faces.get(face.id) ?? null;
 }
 
@@ -281,10 +281,11 @@ export function executeOffsetPlan(
             // `offsetSurface` moves the face along its normal (the walls stretch), then the loop takes
             // the shear. A face it cannot move (holes, a sub-region, …) or a neighbor that would bend
             // falls back to the segment below, fused into the solid where it lays a wall on one beside it (rule 36c).
-            // A corner another shell shares: the pushed shell takes corners of its own first, so the move
-            // leaves the other shell where it stands (the push's join merges the two where they then meet).
-            const joined = cornerSharedWithAnotherShell(mesh, face) ? mesh.toJSON() : null;
-            const pushed = joined ? separateShellOf(mesh, face) : face;
+            // A corner another solid shares: that solid takes corners of its own first, so the move leaves
+            // it where it stands (the push's join merges the two where they then meet).
+            const touching = solidsSharingCorners(mesh, face);
+            const joined = touching.length > 0 ? mesh.toJSON() : null;
+            const pushed = joined ? separateSolids(mesh, face, touching) : face;
             if (!pushed) { mesh.fromJSON(joined!); return { committed: false, validated: false }; }
             const inPlace = canMoveFaceInPlace(pushed);
             // A ruled face beside it the move would twist off paper, or move

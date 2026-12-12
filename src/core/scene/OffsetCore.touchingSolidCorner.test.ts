@@ -13,6 +13,7 @@ import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
 import { kernelQuery } from '../half-edge/KernelQuery';
+import { expectCleanReplay } from '../tests/fuzz/hunt/guard';
 
 async function box(mesh: HalfEdgeMesh, history: MeshHistory, lo: [number, number, number], hi: [number, number, number]): Promise<void> {
     const made = await draw.cuboid(meshVerbContext(mesh, history), {
@@ -48,4 +49,16 @@ describe('pull of a face on an edge a touching solid shares', () => {
         // 1.5 × 1 × 1.5 + 0.5 × 1 × 1.5: the small box grown by the pull, joined to the large one.
         expect(computeSignedVolume(solidPartOf(large, shells))).toBeCloseTo(2.25 + 0.75, 9);
     });
+
+    it('still carries a sheet skinned onto the solid with the pull', async () => {
+        // A sheet joined to the solid's edges is not another solid: the pull moves its edge with the face
+        // (ADR-110 Q6), as before. Splitting it off left it inside the grown solid (offset.invalid-result).
+        await expectCleanReplay('verbs/random', '601336d9b9', {
+            steps: [
+                { op: 'loft', size: [1, 1, 1], top: [0, 0, 0], turn: 0, circle: false },
+                { op: 'skin', a: 0, b: 7 },
+                { op: 'push', face: 0, steps: 1, reach: 0 },
+            ],
+        });
+    }, 120_000);
 });
