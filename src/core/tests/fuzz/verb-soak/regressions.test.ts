@@ -242,4 +242,18 @@ describe('a Boolean cut keeps its paper certificate', () => {
             { op: 'combine', kind: 'subtract', a: 0, b: 0 },
         ])).toEqual([]);
     }, 120_000);
+    // A sheet skinned across a loft box joins its edges; pulling a box face
+    // carries the sheet's edge with it (ADR-110 Q6). The push's separation of
+    // touching solids (hunt run 33) must not split such a sheet off: left
+    // behind, it lay inside the grown box (offset.invalid-result).
+    it('a pull carries a sheet skinned onto the solid', async () => {
+        const { failure, outcomes } = await runVerbSequence([
+            { op: 'loft', size: [1, 1, 1], top: [0, 0, 0], turn: 0, circle: false },
+            { op: 'skin', a: 0, b: 7 },
+            { op: 'push', face: 0, steps: 1, reach: 0 },
+        ], OPTS);
+        expect(describeFailure(failure)).toBeNull();
+        expect(outcomes.get('push/ok')).toBe(1);
+    }, 120_000);
 });
+
