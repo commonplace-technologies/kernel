@@ -31,6 +31,7 @@ import {
     scanFoldPackage,
     scanStlPackage,
     scanDxfPackage,
+    scanCivilPackage,
     scanIfcPackage,
     scanStepPackage,
     stepKernelImports,
@@ -180,6 +181,24 @@ describe('kernel package', () => {
             ...dxf.memberDirs.filter((d) => d !== 'src/kernel-dxf').map((d) => `${d}/**/*.ts`),
             ...dxf.memberFiles,
             'src/kernel-dxf/index.ts',
+        ]);
+    });
+
+    it('the civil package imports only itself and the kernel package', () => {
+        const civil = config.civilPackage;
+        expect(scanCivilPackage(repoRoot)).toEqual([]);
+        for (const p of [...civil.memberDirs, ...civil.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
+        // No file is in two packages.
+        const own = memberFiles(repoRoot, civil);
+        const others = [config.stepPackage, config.ifcPackage, config.foldPackage, config.stlPackage, config.dxfPackage];
+        expect(own.filter((f) => memberFiles(repoRoot).includes(f) || others.some((o) => memberFiles(repoRoot, o).includes(f)))).toEqual([]);
+        // Its code lists no npm package: the alignment math needs none.
+        expect(civil.packages).toEqual([]);
+        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-civil.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+            ...civil.memberDirs.filter((d) => d !== 'src/kernel-civil').map((d) => `${d}/**/*.ts`),
+            ...civil.memberFiles,
+            'src/kernel-civil/index.ts',
         ]);
     });
 

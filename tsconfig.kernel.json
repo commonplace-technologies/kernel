@@ -21,6 +21,7 @@
     "src/core/arrangement/**/*.ts",
     "src/core/spatial/**/*.ts",
     "src/core/folding/**/*.ts",
+    "src/core/civil/**/*.ts",
     "src/api/kernel.ts",
     "src/kernel/allParts.ts",
     "src/kernel/core.ts",

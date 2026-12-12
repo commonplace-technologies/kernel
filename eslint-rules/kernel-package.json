@@ -6,7 +6,8 @@
     "src/core/bsp",
     "src/core/arrangement",
     "src/core/spatial",
-    "src/core/folding"
+    "src/core/folding",
+    "src/core/civil"
   ],
   "memberFiles": [
     "src/api/kernel.ts",
@@ -291,6 +292,14 @@
     "memberFiles": [
       "src/core/dxfApi.ts"
     ],
+    "packages": []
+  },
+  "civilPackage": {
+    "$comment": "The civil package: IFC 4.3 alignments (horizontal, vertical, cant) evaluated exactly, stationing, and the station and offset of a point, released beside the kernel. Its code is kernel package members (src/core/civil), which it imports through the kernel's `./step-support` entry; it lists no npm packages. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
+    "memberDirs": [
+      "src/kernel-civil"
+    ],
+    "memberFiles": [],
     "packages": []
   }
 }

@@ -1,0 +1,133 @@
+/**
+ * The inverse of an alignment: the distance along and offset of a point.
+ * A foot of the perpendicular is a zero of g(d) = (P(d) − X)·T(d), the
+ * derivative of half the squared distance, with g′(d) = 1 + κ·(P − X)·N
+ * (N the left normal). Each segment is sampled finely enough that the
+ * heading turns at most 0.05 rad between samples; every sign change of g
+ * from − to + (a nearest point, not a farthest one) is refined by
+ * Newton–Raphson iteration safeguarded by bisection.
+ *
+ * Segments are skipped by a bound: every point of a segment of length L
+ * lies within L/2 of its middle point.
+ */
+import type { Segment } from './segment';
+import type { P2 } from './quadrature';
+
+/**
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface Located {
+    distanceAlong: number;
+    /** Station at that distance (filled by the alignment). */
+    station: number;
+    /** Signed distance across: + left of the direction of travel. */
+    offset: number;
+    /** The foot on the alignment. */
+    foot: P2;
+    /** Set when the point lies past an end: the foot is that end, and `offset` is the distance across at it. */
+    beyond?: 'start' | 'end';
+}
+
+type Foot = Omit<Located, 'station'>;
+
+const SAMPLE_TURN = 0.05;
+
+function g(seg: Segment, s: number, x: P2): { g: number; dg: number; across: number; foot: P2 } {
+    const q = seg.at(s);
+    const c = Math.cos(q.heading), sn = Math.sin(q.heading);
+    const dx = q.point[0] - x[0], dy = q.point[1] - x[1];
+    const along = dx * c + dy * sn;
+    const across = -dx * sn + dy * c; // (P − X)·N
+    return { g: along, dg: 1 + q.curvature * across, across: -across, foot: q.point };
+}
+
+interface Indexed { from: number; segment: Segment; mid: P2; half: number; samples: number }
+
+/**
+ * @internal
+ */
+export class Locator {
+    private readonly runs: Indexed[];
+    private readonly total: number;
+    constructor(runs: readonly { from: number; segment: Segment }[], total: number) {
+        this.total = total;
+        this.runs = runs.filter((r) => r.segment.length > 0).map(({ from, segment }) => {
+            const L = segment.length;
+            let turn = 0, prev = segment.at(0).heading;
+            for (let i = 1; i <= 16; i++) { const h = segment.at((L * i) / 16).heading; turn += Math.abs(h - prev); prev = h; }
+            return { from, segment, mid: segment.at(L / 2).point, half: L / 2, samples: Math.max(8, Math.ceil(turn / SAMPLE_TURN)) };
+        });
+    }
+
+    private bound(r: Indexed, x: P2): number {
+        const dx = r.mid[0] - x[0], dy = r.mid[1] - x[1];
+        return Math.sqrt(dx * dx + dy * dy) - r.half;
+    }
+
+    /** The feet of perpendiculars from `x` on one segment. */
+    private feet(r: Indexed, x: P2, out: Foot[]): void {
+        const { segment, from, samples: n } = r;
+        const L = segment.length;
+        let a = 0, ga = g(segment, 0, x).g;
+        for (let i = 1; i <= n; i++) {
+            const b = (L * i) / n, gb = g(segment, b, x).g;
+            if (ga <= 0 && gb >= 0 && !(ga === 0 && i > 1)) {
+                // Bracketed: Newton–Raphson, falling back to bisection when a step leaves [lo, hi].
+                let lo = a, hi = b, s = ga === gb ? a : a + (b - a) * (-ga / (gb - ga));
+                for (let k = 0; k < 80; k++) {
+                    const q = g(segment, s, x);
+                    if (q.g < 0) lo = s; else hi = s;
+                    let next = s - q.g / q.dg;
+                    if (!(next > lo && next < hi) || !Number.isFinite(next)) next = (lo + hi) / 2;
+                    if (Math.abs(next - s) <= 1e-12 * Math.max(1, L)) { s = next; break; }
+                    s = next;
+                }
+                const q = g(segment, s, x);
+                const d = from + s;
+                if (!out.some((h) => Math.abs(h.distanceAlong - d) <= 1e-9 * Math.max(1, this.total))) out.push({ distanceAlong: d, offset: q.across, foot: q.foot });
+            }
+            a = b;
+            ga = gb;
+        }
+    }
+
+    private ends(x: P2): Foot {
+        const first = this.runs[0], last = this.runs[this.runs.length - 1];
+        const s = g(first.segment, 0, x), e = g(last.segment, last.segment.length, x);
+        const ds = s.g * s.g + s.across * s.across, de = e.g * e.g + e.across * e.across;
+        return ds <= de ? { distanceAlong: 0, offset: s.across, foot: s.foot, beyond: 'start' } : { distanceAlong: this.total, offset: e.across, foot: e.foot, beyond: 'end' };
+    }
+
+    /** Every foot within `within` of `x`, nearest first; the nearer end (marked `beyond`) when there is none at all. */
+    all(x: P2, within = Infinity): Foot[] {
+        const out: Foot[] = [];
+        for (const r of this.runs) if (this.bound(r, x) <= within) this.feet(r, x, out);
+        const kept = out.filter((h) => Math.abs(h.offset) <= within);
+        if (!out.length) { const e = this.ends(x); if (Math.abs(e.offset) <= within || within === Infinity) kept.push(e); }
+        return kept.sort((p, q) => Math.abs(p.offset) - Math.abs(q.offset));
+    }
+
+    /** The nearest foot (best-first over the segments by their bound); the nearer end, marked `beyond`, when the point is past both. */
+    nearest(x: P2): Foot {
+        const order = this.runs.map((r) => ({ r, b: this.bound(r, x) })).sort((p, q) => p.b - q.b);
+        let best: Foot | undefined;
+        const out: Foot[] = [];
+        for (const { r, b } of order) {
+            if (best && b > Math.abs(best.offset)) break;
+            out.length = 0;
+            this.feet(r, x, out);
+            for (const h of out) if (!best || Math.abs(h.offset) < Math.abs(best.offset)) best = h;
+        }
+        // An end wins when the point lies past it and it is nearer than every foot.
+        const first = this.runs[0], last = this.runs[this.runs.length - 1];
+        const s = g(first.segment, 0, x), e = g(last.segment, last.segment.length, x);
+        const ends: Foot[] = [];
+        if (s.g > 0) ends.push({ distanceAlong: 0, offset: s.across, foot: s.foot, beyond: 'start' });
+        if (e.g < 0) ends.push({ distanceAlong: this.total, offset: e.across, foot: e.foot, beyond: 'end' });
+        const far = (h: Foot) => { const dx = h.foot[0] - x[0], dy = h.foot[1] - x[1]; return dx * dx + dy * dy; };
+        for (const h of ends) if (!best || far(h) < far(best)) best = h;
+        return best ?? this.ends(x);
+    }
+}
