@@ -16,14 +16,18 @@
  * the point both passes reach to within `tol`.
  * @internal
  */
-import type { Vector3 } from '../math/linear';
-import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import type { FaceFaceCurve } from '../math/FaceIntersection';
 import type { ImprintCurve } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { UNIT_ZERO } from '../math/tolerances/basis';
+import { projectToRailPair, railPairNormal, railPairPoint, railPairScale } from '../math/RailPairEval';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { Vector3 } from '../math/linear';
+import { hypot2 } from '../math/hypot';
+import { railPairOfFace } from './RailPairOfFace';
 
 /** Samples along the curve searched for two passes through one point. */
 const SAMPLES = 256;
@@ -35,6 +39,10 @@ const CROSS_STEP = 1 / SAMPLES / 64;
 const CROSS_STEP_FAR = 16;
 /** Rounds of refining the two passes' parameters. */
 const REFINE_ROUNDS = 40;
+/** Most Gauss–Newton steps placing two passes' crossing (each step must shorten the gap). */
+const GAUSS_NEWTON_ROUNDS = 24;
+/** Most Newton–Raphson steps placing the point where two surfaces touch ({@link ontoBothFaces}). */
+const TOUCH_NEWTON_ROUNDS = 12;
 
 /** `t` taken round into `[0, 1)`. */
 const wrap = (t: number): number => ((t % 1) + 1) % 1;
@@ -92,6 +100,38 @@ function chordsCrossing([a0, a1]: [Vector3, Vector3], [b0, b1]: [Vector3, Vector
 }
 
 /**
+ * The parameters `[t1, t2]` where two passes of `at` cross, from `s1`,
+ * `s2`, by Gauss–Newton iteration on both parameters: the residual
+ * `at(t1) − at(t2)` is linearized by central differences and the 2 × 2
+ * normal equations solved for the step, each step held within `h` and
+ * each parameter within `h` of its start. `null` where the tangents are
+ * parallel (no transversal crossing to converge on).
+ */
+function crossingByGaussNewton(at: (t: number) => Vector3, s1: number, s2: number, h: number): [number, number] | null {
+    const k = CROSS_STEP;
+    const tangent = (t: number): Vector3 => at(wrap(t + k)).sub(at(wrap(t - k))).divideScalar(2 * k);
+    let t1 = s1, t2 = s2;
+    let gap = at(wrap(t1)).distanceTo(at(wrap(t2)));
+    for (let i = 0; i < GAUSS_NEWTON_ROUNDS; i++) {
+        const r = at(wrap(t1)).sub(at(wrap(t2)));
+        const d1 = tangent(t1), d2 = tangent(t2).negate();
+        const a = d1.dot(d1), b = d1.dot(d2), c = d2.dot(d2);
+        const den = a * c - b * b;
+        if (!(den > UNIT_ZERO * a * c)) return null;
+        const g1 = -d1.dot(r), g2 = -d2.dot(r);
+        let x1 = (c * g1 - b * g2) / den, x2 = (a * g2 - b * g1) / den;
+        const m = Math.max(Math.abs(x1), Math.abs(x2));
+        if (m > h) { x1 *= h / m; x2 *= h / m; }
+        const n1 = t1 + x1, n2 = t2 + x2;
+        if (Math.abs(n1 - s1) > h || Math.abs(n2 - s2) > h) break;
+        const next = at(wrap(n1)).distanceTo(at(wrap(n2)));
+        if (!(next < gap)) break;
+        t1 = n1; t2 = n2; gap = next;
+    }
+    return [wrap(t1), wrap(t2)];
+}
+
+/**
  * The two parameters where `at` passes one point twice (its two passes
  * refined to within `reach`, by default `tol`), and that point.
  */
@@ -114,6 +154,13 @@ function doublePoint(at: (t: number) => Vector3, tol: number, reach = tol): { t1
         const q1 = at(t1);
         t2 = argMin((t) => at(t).distanceTo(q1), Math.max(0, t2 - h), Math.min(1, t2 + h));
     }
+    // Where the passes cross at a shallow angle, each refined to the
+    // other's nearest point drifts along the crossing rather than onto it
+    // (OCCT ZE7 turned and moved: samples 0.012 apart refined to 0.027).
+    // Gauss–Newton iteration on both parameters at once converges onto a
+    // transversal crossing whatever the angle; the nearer pair is kept.
+    const gn = crossingByGaussNewton(at, bi * h, bj * h, h);
+    if (gn && at(gn[0]).distanceTo(at(gn[1])) < at(t1).distanceTo(at(t2))) [t1, t2] = gn;
     const p1 = at(t1), p2 = at(t2);
     if (p1.distanceTo(p2) > reach) return null;
     return { t1, t2, P: p1.clone().add(p2).multiplyScalar(0.5) };
@@ -144,6 +191,67 @@ export function splitSelfTouching(ic: ImprintCurve, mesh: HalfEdgeMesh, tol: num
 }
 
 /**
+ * A point near where faces `a` and `b` touch, put on both surfaces.
+ *
+ * Where two surfaces touch and cross (a saddle contact, as a cylinder
+ * inside another touching it, their axes square), the signed gap `g`
+ * between them, read over `a`'s tangent plane, has a critical point at
+ * the touch: `g = 0` and `∇g = 0` there, its Hessian indefinite but not
+ * singular. So the touch is found by Newton–Raphson iteration on `∇g = 0`
+ * (gradient and Hessian by central differences), which is well posed,
+ * where the curves through it are not: off the touch by `δ`, a point is
+ * off the surfaces by only `|λ|δ²`. The point is kept when it is on `b`'s
+ * surface within the on-surface band (validator rule 37's) and within {@link CROSS_STEP_FAR} `tol` of where it
+ * started; else `null`. `undefined` where either face is not a rail pair
+ * by value.
+ * @internal
+ */
+export function ontoBothFaces(a: Face, b: Face, tol: number): ((p: Vector3) => Vector3 | null) | undefined {
+    const ra = railPairOfFace(a)?.rails, rb = railPairOfFace(b)?.rails;
+    if (!ra || !rb) return undefined;
+    const on = TOLERANCES.railSurfaceIncidenceRel * Math.min(railPairScale(ra), railPairScale(rb));
+    return (p) => {
+        const qa = projectToRailPair(ra, p);
+        const q = railPairPoint(ra, qa.u, qa.v);
+        const n = railPairNormal(ra, qa.u, qa.v);
+        if (!(n.lengthSq() > 0)) return null;
+        const e1 = Math.abs(n.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+        e1.sub(n.clone().multiplyScalar(e1.dot(n))).normalize();
+        const e2 = n.clone().cross(e1);
+        const onA = (x: number, y: number): Vector3 => {
+            const w = q.clone().addScaledVector(e1, x).addScaledVector(e2, y);
+            const r = projectToRailPair(ra, w, qa);
+            return railPairPoint(ra, r.u, r.v);
+        };
+        const gap = (x: number, y: number): number => {
+            const pa = onA(x, y);
+            const r = projectToRailPair(rb, pa);
+            return pa.sub(railPairPoint(rb, r.u, r.v)).dot(n);
+        };
+        // A step of a few `tol`: the gap changes by `|λ|k²` across it, far
+        // above rounding, and the step's own error in `∇g` is `O(k²)`.
+        const k = Math.sqrt(CROSS_STEP_FAR) * tol;
+        let x = 0, y = 0;
+        for (let i = 0; i < TOUCH_NEWTON_ROUNDS; i++) {
+            const g0 = gap(x, y);
+            const gxp = gap(x + k, y), gxm = gap(x - k, y), gyp = gap(x, y + k), gym = gap(x, y - k);
+            const gx = (gxp - gxm) / (2 * k), gy = (gyp - gym) / (2 * k);
+            const hxx = (gxp - 2 * g0 + gxm) / (k * k), hyy = (gyp - 2 * g0 + gym) / (k * k);
+            const hxy = (gap(x + k, y + k) - gap(x + k, y - k) - gap(x - k, y + k) + gap(x - k, y - k)) / (4 * k * k);
+            const det = hxx * hyy - hxy * hxy;
+            if (!(Math.abs(det) > UNIT_ZERO * (hxx * hxx + hyy * hyy + hxy * hxy))) return null;
+            const dx = -(hyy * gx - hxy * gy) / det, dy = -(hxx * gy - hxy * gx) / det;
+            x += dx; y += dy;
+            if (!(hypot2(x, y) <= CROSS_STEP_FAR * tol)) return null;
+            if (hypot2(dx, dy) <= UNIT_ZERO * CROSS_STEP_FAR * tol) break;
+        }
+        const t = onA(x, y);
+        const r = projectToRailPair(rb, t);
+        return r.dist <= on ? t : null;
+    };
+}
+
+/**
  * A closed face × face curve through one point twice (within `tol`), as
  * its two loops, each from that point round to it; else `null`.
  *
@@ -156,7 +264,7 @@ export function splitSelfTouching(ic: ImprintCurve, mesh: HalfEdgeMesh, tol: num
  * and ends at the point, on both seams.
  * @internal
  */
-export function splitFaceCurveAtDoublePoint(fc: FaceFaceCurve, tol: number): FaceFaceCurve[] | null {
+export function splitFaceCurveAtDoublePoint(fc: FaceFaceCurve, tol: number, onBoth?: (p: Vector3) => Vector3 | null): FaceFaceCurve[] | null {
     if (!fc.closed) return null;
     // The nearest passes are only where to look: refined each to the
     // other's nearest point a few rounds, where they cross at a shallow
@@ -173,7 +281,12 @@ export function splitFaceCurveAtDoublePoint(fc: FaceFaceCurve, tol: number): Fac
     const chord = (t: number, k: number): [Vector3, Vector3] => [fc.point(wrap(t - k * CROSS_STEP)), fc.point(wrap(t + k * CROSS_STEP))];
     const near = chordsCrossing(chord(d.t1, 1), chord(d.t2, 1)), far = chordsCrossing(chord(d.t1, 2), chord(d.t2, 2));
     if (!near || !far) return null;
-    const P = near.multiplyScalar(4).sub(far).divideScalar(3);
+    const crossing = near.multiplyScalar(4).sub(far).divideScalar(3);
+    // The solver's points by a touching point are off both surfaces along
+    // their common normal (the tangent point is ill-posed: OCCT ZE7–ZF1
+    // turned and moved, 3e-8 off), so the chords' crossing is too. Along
+    // that normal it is well posed: the point is put back on the surfaces.
+    const P = onBoth?.(crossing) ?? crossing;
     // Where the passes cross at a shallow angle they stay within `tol` of
     // each other along a stretch, and the nearest pair `doublePoint` found
     // may lie anywhere on it, far from the crossing (OCCT ZE7: 1e-4 off,

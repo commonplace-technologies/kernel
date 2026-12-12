@@ -19,6 +19,16 @@
  *   shallow angle that can stop 5e-5 short of the crossing, as the
  *   samples fall, and the split was refused, so the cut went faceted.
  *   The passes are now asked only to reach the crossing the chords give.
+ * - The small cylinder of ZE7 less the large one, turned and moved (ZE7,
+ *   ZE8; seed 1 broke 10 of the 16 cases): the figure of eight's double
+ *   point was refined by alternating golden-section searches, which drift
+ *   along passes that cross at a shallow angle (0.012 apart refined to
+ *   0.027), so the curve was not split; the double point is now found by
+ *   Gauss–Newton iteration on both parameters. The chords' crossing there
+ *   was 3e-8 off the surfaces; it is put on the point where they touch by
+ *   Newton–Raphson iteration on the gap's gradient. And a node where the
+ *   curve crosses a seam at the touching point was 5e-8 off both
+ *   surfaces; the seam ruling's point on the other surface replaces it.
  * - A cylinder and a torus whose tube's center circle is on the wall
  *   (`bopcommon_simple` ZL3): the parallels are cut from the torus in
  *   closed form only when the plane is square to its axis. The sine was
@@ -60,6 +70,9 @@ const MOTION = {
     J1: frame([0.4471055223099123, -0.7052700187186496, 0.550173475020903, 0, 0.40672730771848675, -0.3875140028976749, -0.8272882174395404, 0, 0.7966615021927769, 0.5936557068325181, 0.11359292526003328, 0, 193.5810587170968, 219.99014179128466, 35.81560350679121, 1]),
     ZI5: frame([-0.30219449654545505, -0.7619195447262141, -0.5728499747943065, 0, 0.45996235703866756, 0.40981050020282916, -0.7877118661229754, 0, 0.8349330011234868, -0.5015316154418439, 0.22661183187826295, 0, 61.93623331117457, -78.70151256353608, -60.98629177361388, 1]),
     ZE7: frame([0.5013560444454661, -0.6642926659833721, 0.5543982058220426, 0, -0.15178115003833476, 0.5632859320894102, 0.8122016013301161, 0, -0.8518242771787127, -0.49134937939399953, 0.18157970199913653, 0, 2.2022925099119592, 1.6469914247713713, 1.0824423901796845, 1]),
+    ZE7_TUC: frame([-0.641757729135553, -0.2340289338805188, -0.7303269645860858, 0, -0.7001971992814594, -0.20966752597345817, 0.6824686151542569, 0, -0.3128432502279349, 0.9493524038305885, -0.029310648711768916, 0, 56.71665025879993, 10.471075283465781, -6.592283354265311, 1]),
+    ZE7_COMMON: frame([0.5013560444454661, -0.6642926659833721, 0.5543982058220426, 0, -0.15178115003833476, 0.5632859320894102, 0.8122016013301161, 0, -0.8518242771787127, -0.49134937939399953, 0.18157970199913653, 0, 36.92334902384636, 6.145123021079996, -43.34969740410056, 1]),
+    ZE8_COMMON: frame([0.42200069521942907, -0.9023987868311556, -0.08713118133009057, 0, 0.5010361027504404, 0.31223927974942645, -0.8071365782333307, 0, 0.755564846307032, 0.2969563296298262, 0.5838995644096793, 0, -38.80571104830905, 13.704051210229132, 41.09774560763622, 1]),
     ZL3: frame([0.7282007729552091, -0.6852706474511534, 0.011303716615037415, 0, -0.6471752945107598, -0.6821032172585488, 0.34043992007467133, 0, -0.22558318297769298, -0.2552240990725883, -0.9401983231266895, 0, 88.2126980934455, -93.1931239676508, -91.74105828472872, 1]),
 };
 
@@ -109,6 +122,24 @@ describe('exact Boolean in any frame: a cylinder inside another, their axes squa
         it(`${label}: the difference is exact`, async () => {
             const [a, b] = await operands('ze7', moved ? MOTION.ZE7 : null);
             expect(Math.abs(volumeOf(a, b, 'difference') - want) / want).toBeLessThan(1e-9);
+        }, T);
+    }
+});
+
+describe('exact Boolean in any frame: the small cylinder less the large one, touching it at a point (OCCT bop*_simple ZE7, ZE8)', () => {
+    // The small one less the large: its two ends, each touching the other
+    // at the point. The motions are the metamorphic check's for three of
+    // the cases (seed 1), each of which a different step refused.
+    const want = 1.8709281697064797;
+    const cases = [
+        ['ze7', 'boptuc_simple ZE7: the passes meet at a shallow angle', MOTION.ZE7_TUC],
+        ['ze7', 'bopcommon_simple ZE7: the chords cross off the surfaces', MOTION.ZE7_COMMON],
+        ['ze8', 'bopcommon_simple ZE8: a seam node at the touching point', MOTION.ZE8_COMMON],
+    ] as const;
+    for (const [file, label, m] of cases) {
+        it(`${label}: the difference is exact`, async () => {
+            const [a, b] = await operands(file, m);
+            expect(Math.abs(volumeOf(b, a, 'difference') - want) / want).toBeLessThan(1e-9);
         }, T);
     }
 });

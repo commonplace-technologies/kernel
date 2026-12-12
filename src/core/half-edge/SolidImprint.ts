@@ -111,7 +111,7 @@ import { onWithinTolerance } from './ImprintOnTolerance';
 import { paddedCurveBox } from './FaceBounds';
 import { PieceReach, reachOf } from './ImprintReach';
 import { seatBezierEnds } from './ImprintSeatEnds';
-import { splitFaceCurveAtDoublePoint, splitSelfTouching } from './SelfTouchSplit';
+import { ontoBothFaces, splitFaceCurveAtDoublePoint, splitSelfTouching } from './SelfTouchSplit';
 import { bridgeTubeGaps, dropCoveredPieces, dropPointPieces, edgeHolds, edgesOf, trimTubeRuns, tubeOf, weldEndsInTubes } from './ImprintTubes';
 import { failsOnlyOverCap } from './ImprintOverCap';
 import { adoptCoincidentOn } from './ImprintOnPairs';
@@ -562,7 +562,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                         continue;
                     }
                     // No chart of the whole curve: its two loops, where it passes one point twice.
-                    const split = ic ? null : splitFaceCurveAtDoublePoint(fc, tol)?.map((l) => imprintCurveOfFaceCurve(l, fa, fb, merged));
+                    const split = ic ? null : splitFaceCurveAtDoublePoint(fc, tol, ontoBothFaces(fa, fb, tol))?.map((l) => imprintCurveOfFaceCurve(l, fa, fb, merged));
                     // No exact form, but a tangent contact that meets the inside of
                     // both faces only along boundary both hold: nothing to cut.
                     if (!ic && !split?.every((l) => l) && (fc.tangent || !fc.certified)
