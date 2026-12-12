@@ -37,6 +37,7 @@ import { type IfcRead, compareElements, comparePlacement, ifcElementsOf } from '
 import { type AttributeReference, attributesStep, documentStep } from './ifc-document';
 import { type FoldCase, foldImportStep, foldStatesSteps, foldWriteStep, readFoldCase } from './fold';
 import { type StlCase, readStlCase, stlFitStep } from './stl';
+import { type DxfCase, type DxfReference, dxfDrawStep, dxfImportStep, dxfWriteStep, readDxfCase } from './dxf';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;
@@ -59,6 +60,8 @@ interface Model {
     fold?: FoldCase;
     /** An STL file's bytes and its fitted read. */
     stl?: StlCase;
+    /** A DXF file's read. */
+    dxf?: DxfCase;
 }
 
 async function readModel(entry: Entry): Promise<Model | StepOutcome> {
@@ -78,6 +81,11 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         const model: Model = { solids: [], sheets: [], lost: 0, stl: c };
         for (const b of c.read.bodies) (b.open ? model.sheets : model.solids).push(b.mesh);
         return model;
+    }
+    if (entry.kind === 'dxf') {
+        const c = readDxfCase(new Uint8Array(readFileSync(join(cache, entry.file))));
+        if (!('read' in c)) return c;
+        return { solids: [], sheets: [], lost: 0, dxf: c };
     }
     if (entry.kind === 'ifc') {
         // Bodies stay in their element's frame: the steps measure volumes and cut boxes, which a placement does not change.
@@ -106,6 +114,22 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
     return model;
 }
 
+let dxfReferences: { cases: Record<string, DxfReference>; aside: Record<string, string> } | null = null;
+
+/**
+ * ezdxf's reading of a DXF case (test-models/corpus/dxf/reference.json), if
+ * it read the file, and the reason it is set aside, if it is
+ * (reference-set-aside.json).
+ */
+function dxfReference(entry: Entry): { ref?: DxfReference; aside?: string } {
+    if (!dxfReferences) {
+        const dir = dirname(process.env.CORPUS_MANIFEST!);
+        const read = <T>(name: string, fallback: T): T => (existsSync(join(dir, name)) ? JSON.parse(readFileSync(join(dir, name), 'utf8')) as T : fallback);
+        dxfReferences = { cases: read<{ cases: Record<string, DxfReference> }>('reference.json', { cases: {} }).cases, aside: read<Record<string, string>>('reference-set-aside.json', {}) };
+    }
+    return { ref: dxfReferences.cases[entry.id], aside: dxfReferences.aside[entry.id] };
+}
+
 /** The model's box: its vertices and its faces' triangles, which follow the curved faces (a disc's rim bulges past its vertices). */
 function bounds(mesh: HalfEdgeMesh): { min: Vec; max: Vec } {
     const q = kernelQuery(mesh);
@@ -128,6 +152,10 @@ const problemsOf = (mesh: HalfEdgeMesh, closed: boolean) => new Set(validate(mes
 function importStep(entry: Entry, model: Model): StepOutcome {
     const all = [...model.solids, ...model.sheets];
     if (model.fold) return foldImportStep(model.fold);
+    if (model.dxf) {
+        const { ref, aside } = dxfReference(entry);
+        return dxfImportStep(model.dxf, ref, aside);
+    }
     if (model.ifc) {
         // A file can hold no body the reader reads (a georeferencing or spatial-structure example): that is not a failure.
         const problems = model.solids.flatMap((m) => [...problemsOf(m, true)]);
@@ -309,7 +337,8 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
             else if (step.op === 'document' || step.op === 'attributes') steps[step.op] = ifcDocumentStep(entry, model, step.op);
             else if (step.op === 'fold-states') Object.assign(steps, model.fold ? await foldStatesSteps(model.fold) : {});
             else if (step.op === 'stl-fit') steps['stl-fit'] = model.stl ? await stlFitStep(model.stl) : { status: 'unchecked', detail: 'not an STL file' };
-            else if (step.op === 'write') steps.write = model.fold ? foldWriteStep(model.fold) : { status: 'unchecked', detail: 'not a FOLD file' };
+            else if (step.op === 'dxf-draw') steps['dxf-draw'] = model.dxf ? await dxfDrawStep(model.dxf) : { status: 'unchecked', detail: 'not a DXF file' };
+            else if (step.op === 'write') steps.write = model.fold ? foldWriteStep(model.fold) : model.dxf ? dxfWriteStep(model.dxf) : { status: 'unchecked', detail: 'not a FOLD or DXF file' };
             else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));
             else if (step.op === 'push-faces') Object.assign(steps, await pushFacesStep(model, step.faces ?? 2, step.distance ?? 0.05));
         } catch (error) {

@@ -19,7 +19,7 @@ import { loadKernel } from '../../kernelLoad';
 import { draw, meshVerbContext, offset, paperModel } from '../../kernelApi';
 import { drawDxf, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from '../../dxfApi';
 import { bulgeArc } from './dxfRead';
-import { bezierPieces } from './dxfDraw';
+import { bezierPieces, drawableCubics } from './dxfDraw';
 
 beforeAll(async () => { await loadKernel(); await loadDevelopedArcEvaluator(); });
 
@@ -222,6 +222,45 @@ describe('kernel-dxf', () => {
         expect(byLayer('old')).toEqual([{ kind: 'polyline', layer: 'old', points: [[0, 0], [2, 0]], bulges: [1, 0], closed: true }]);
     });
 
+    // Found by the corpus's dxf suite (test-models/corpus/dxf).
+    it('reads every ENTITIES section, stops at EOF, and leaves out lines of no length', () => {
+        const g = (pairs: (string | number)[]) => pairs.join('\n') + '\n';
+        const file = g([
+            0, 'SECTION', 2, 'ENTITIES', 0, 'LINE', 8, 'a', 10, 0, 20, 0, 11, 1, 21, 0, 0, 'ENDSEC',
+            0, 'SECTION', 2, 'ENTITIES', 0, 'LINE', 8, 'b', 10, 0, 20, 0, 11, 0, 21, 1,
+            0, 'LINE', 8, 'c', 10, 5, 20, 5, 11, 5, 21, 5, 0, 'ENDSEC',
+            0, 'EOF',
+        ]) + 'what a program left after the end\n';
+        const r = readDxf(file);
+        if (!r.ok) throw new Error(r.message);
+        expect(r.drawing.entities.map((e) => e.layer)).toEqual(['a', 'b']);
+        expect(r.skipped).toEqual({ 'LINE (no length)': 1 });
+    });
+
+    it('reads MTEXT as plain text, and writes text of several lines as MTEXT', () => {
+        const g = (pairs: (string | number)[]) => pairs.join('\n') + '\n';
+        const file = g([
+            0, 'SECTION', 2, 'ENTITIES',
+            0, 'MTEXT', 8, '0', 10, 0, 20, 0, 40, 2.5,
+            3, '{\\fTimes New Roman|b0|i0;HEAD}\\P\\pi0;Left \\{braced\\} 1\\S1^2;',
+            1, '\\Pa\\~b \\\\ \\H0.7x;\\Lsmall\\l',
+            0, 'ENDSEC', 0, 'EOF',
+        ]);
+        const r = readDxf(file);
+        if (!r.ok) throw new Error(r.message);
+        const [t] = r.drawing.entities;
+        expect(t.kind === 'text' && t.text).toBe('HEAD\nLeft {braced} 11/2\na b \\ small');
+        const several: DxfDrawing = { units: 'mm', layers: [], entities: [{ kind: 'text', layer: '0', at: [3, 4], height: 2.5, angle: 0.5, text: `two {lines} \\\n90° ${'long '.repeat(80)}` }] };
+        const written = writeDxf(several);
+        expect(written).toMatch(/\r\nMTEXT\r\n/);
+        leave('mtext', written, several);
+        const back = readDxf(written);
+        if (!back.ok) throw new Error(back.message);
+        const [u] = back.drawing.entities;
+        expect(u.kind === 'text' && u.text).toBe(several.entities[0].kind === 'text' && several.entities[0].text);
+        expect(u.kind === 'text' && u.angle).toBeCloseTo(0.5, 12);
+    });
+
     it('refuses what is not a text DXF file, with a sentence', () => {
         const binary = readDxf('AutoCAD Binary DXF\r\n\x1a\0');
         expect(binary.ok).toBe(false);
@@ -285,6 +324,45 @@ describe('kernel-dxf: drawn into a model', () => {
         // In meters: the plate spans 0.1 across.
         const xs = [...mesh.vertices.values()].map((v) => v.position.x);
         expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(0.1, 12);
+    });
+
+    it('draws a spline with repeated control points and a piece that closes on itself', async () => {
+        // Clamped cubic: a control point repeated four times makes a piece that is one point.
+        const same = drawableCubics([[[0, 0], [0, 0], [0, 0], [0, 0]], [[0, 0], [1, 0], [2, 1], [3, 1]], [[3, 1], [5, 3], [1, 3], [3, 1]]]);
+        expect(same.length).toBe(3);
+        expect(same[0]).toEqual([[0, 0], [1, 0], [2, 1], [3, 1]]);
+        expect(same[1][0]).toEqual([3, 1]); expect(same[2][3]).toEqual([3, 1]);
+        expect(same[1][3]).toEqual(same[2][0]);
+        const mesh = new HalfEdgeMesh();
+        const r = await drawDxf(meshVerbContext(mesh), {
+            units: 'mm', layers: [], entities: [
+                { kind: 'spline', layer: '0', degree: 3, knots: [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2], controls: [[0, 0], [0, 0], [0, 0], [0, 0], [10, 0], [20, 10], [30, 10]] },
+            ],
+        });
+        expect(r.refusals).toEqual([]);
+        expect(r.drawn).toBe(1);
+    });
+
+    it('draws polylines a tenth of a millimeter apart in an empty model', async () => {
+        // A part 10 mm across with corners 0.1 mm apart: before, the drawing weld (0.1 mm in an empty model) took them as one.
+        const mesh = new HalfEdgeMesh();
+        const r = await drawDxf(meshVerbContext(mesh), {
+            units: 'mm', layers: [], entities: [
+                { kind: 'polyline', layer: '0', closed: true, points: [[-0.9534, 8.5923], [-1.3986, 8.5923], [-1.4353, 8.6850], [-0.9418, 11.0942], [-0.8671, 11.1869], [-0.8303, 11.0942], [-1.3048, 8.7775], [-0.9155, 8.7775], [-0.8788, 8.6849]] },
+            ],
+        });
+        expect(r.refusals).toEqual([]);
+        expect(mesh.faces.size).toBe(1);
+        expect(mesh.vertices.size).toBe(9);
+    });
+
+    it('draws a closed polyline whose file repeats its first point at the end', async () => {
+        const mesh = new HalfEdgeMesh();
+        const r = await drawDxf(meshVerbContext(mesh), {
+            units: 'mm', layers: [], entities: [{ kind: 'polyline', layer: '0', closed: true, points: [[0, 0], [10, 0], [10, 5], [0, 5], [0, 0], [0, 0]] }],
+        });
+        expect(r.refusals).toEqual([]);
+        expect(mesh.faces.size).toBe(1);
     });
 
     it('counts what it cannot draw exactly', async () => {

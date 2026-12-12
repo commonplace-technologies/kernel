@@ -1,0 +1,1603 @@
+{
+  "suite": "dxf",
+  "title": "DXF drawings from ezdxf, dxf-parser and LibreCAD",
+  "homepage": "https://ezdxf.mozman.at",
+  "credit": "ezdxf example and test files, Manfred Moitzi, MIT license (made with AutoCAD, BricsCAD and other programs). dxf-parser test files, GDS Storefront Estimating, MIT license. LibreCAD part library, the LibreCAD project, GPL-2.0 (fetched to test against, never copied here)",
+  "sample": "Every .dxf file in the ezdxf and dxf-parser folders at the pinned commit, and every 13th of LibreCAD's part library.",
+  "sources": [
+    {
+      "id": "ezdxf",
+      "repo": "https://github.com/mozman/ezdxf",
+      "commit": "0889ff120cc1dabb0a5d9ad2e2eec08d64da8854",
+      "folders": [
+        "examples_dxf",
+        "integration_tests/data"
+      ],
+      "license": "MIT"
+    },
+    {
+      "id": "dxf-parser",
+      "repo": "https://github.com/gdsestimating/dxf-parser",
+      "commit": "0df7a37a4207a1f925b8d0bfffc270ff121446b4",
+      "folders": [
+        "test/data",
+        "samples/data"
+      ],
+      "license": "MIT"
+    },
+    {
+      "id": "librecad",
+      "repo": "https://github.com/LibreCAD/LibreCAD",
+      "commit": "b338396c27416b4a6a185bf3a53d66630c2f3652",
+      "folders": [
+        "librecad/support/library"
+      ],
+      "license": "GPL-2.0"
+    }
+  ],
+  "steps": [
+    {
+      "op": "import"
+    },
+    {
+      "op": "dxf-draw"
+    },
+    {
+      "op": "write"
+    }
+  ],
+  "entries": [
+    {
+      "id": "ezdxf/examples_dxf/3dface",
+      "file": "ezdxf/examples_dxf/3dface.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/3dface.dxf",
+      "sha256": "c9447d342e267052354bede75028a934da35bd2bb1a96c1c084bdf7e5f0abc2a",
+      "bytes": 133398,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/minimal_dxf_ac1006",
+      "file": "ezdxf/examples_dxf/minimal_dxf_ac1006.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/Minimal_DXF_AC1006.dxf",
+      "sha256": "93c8197ca313b3224647c4b7c88ce857ab55e2e8c0258cc0298c40c847882ebc",
+      "bytes": 805,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/minimal_dxf_ac1009",
+      "file": "ezdxf/examples_dxf/minimal_dxf_ac1009.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/Minimal_DXF_AC1009.dxf",
+      "sha256": "7286a35c85164d0165b6e0e2bd8093c25f818cdc31b9abd34a46646924fcccc3",
+      "bytes": 35,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/minimal_dxf_ac1021",
+      "file": "ezdxf/examples_dxf/minimal_dxf_ac1021.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/Minimal_DXF_AC1021.dxf",
+      "sha256": "6866a50766e178f19356607ee3d3fe619f9f46cfcd2d7d5969f1077eb675464d",
+      "bytes": 3041,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/vp4",
+      "file": "ezdxf/examples_dxf/vp4.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/VP4.dxf",
+      "sha256": "aa535057afadab4ed0fc8cadb4b624d272c90603c7e03f44df1e6a6d1a15acc0",
+      "bytes": 76778,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/acad_table_simple",
+      "file": "ezdxf/examples_dxf/acad_table_simple.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/acad_table_simple.dxf",
+      "sha256": "2fc8d0e9517b36dd13db95740b37bc2f534005f16abc222faab036c3407d9e8d",
+      "bytes": 92040,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/acad_table_with_blk_ref",
+      "file": "ezdxf/examples_dxf/acad_table_with_blk_ref.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/acad_table_with_blk_ref.dxf",
+      "sha256": "7c42eac2e0c21b386273294b7937845ddda3da58f85c30fe130db229570f8015",
+      "bytes": 156603,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/caret_encoding",
+      "file": "ezdxf/examples_dxf/caret_encoding.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/caret_encoding.dxf",
+      "sha256": "c1e3ec3d1a46d40aebb325d23a0d1ffefe5df64ed1336609e883e0517391faf0",
+      "bytes": 21825,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/circle_radius_le_0",
+      "file": "ezdxf/examples_dxf/circle_radius_le_0.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/circle_radius_le_0.dxf",
+      "sha256": "e15de0694bd251da052a1ee38eda8d096deab37eed921a44542da8dbe0bff8ac",
+      "bytes": 14979,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/clockwise_arcs_hatch",
+      "file": "ezdxf/examples_dxf/clockwise_arcs_hatch.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/clockwise_arcs_hatch.dxf",
+      "sha256": "70425c817f79364d6084ea390ecff4652d6e17d2e80d7c6eadbdc64268676672",
+      "bytes": 19257,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/colors",
+      "file": "ezdxf/examples_dxf/colors.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/colors.dxf",
+      "sha256": "70c12f1e3fd291c4ab02df7628624956fce315263c0ebcb18734d0b6e5b9974a",
+      "bytes": 151817,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/columns_r2007",
+      "file": "ezdxf/examples_dxf/columns_r2007.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/columns_R2007.dxf",
+      "sha256": "31d4d411982821a3db75854f90108e15f867ecdd619d526fb3c9bd761b92095c",
+      "bytes": 195808,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/columns_r2018",
+      "file": "ezdxf/examples_dxf/columns_r2018.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/columns_R2018.dxf",
+      "sha256": "0110c42731224a851baca4fd93209a40ebcd19b18d98e75201715d3cd3baa649",
+      "bytes": 93392,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/dimension_in_block",
+      "file": "ezdxf/examples_dxf/dimension_in_block.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/dimension_in_block.dxf",
+      "sha256": "923cc1d0d86bf6738139dbec26b66e299fbfa2c16a49ed206ad06cf719c6e6f2",
+      "bytes": 88082,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/dimension_in_nested_blocks",
+      "file": "ezdxf/examples_dxf/dimension_in_nested_blocks.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/dimension_in_nested_blocks.dxf",
+      "sha256": "03b50bf9a29513147d2b66f6ec1a4377494ced38437082c979639dfa42d613ea",
+      "bytes": 91234,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/hatch_issues",
+      "file": "ezdxf/examples_dxf/hatch_issues.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/hatch_issues.dxf",
+      "sha256": "16ff6d4b687124d6ea681529260a4273858b87d9d5dd02eaec5d55d36dff30fb",
+      "bytes": 73197,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/hatch_text_box_in_fill",
+      "file": "ezdxf/examples_dxf/hatch_text_box_in_fill.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/hatch_text_box_in_fill.dxf",
+      "sha256": "aa10576b3ae48f574c728b862575dae13bdd5acd7da0fdcff813a8d2d59b1f03",
+      "bytes": 71517,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/hatch_text_box_in_hole",
+      "file": "ezdxf/examples_dxf/hatch_text_box_in_hole.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/hatch_text_box_in_hole.dxf",
+      "sha256": "aff29a10fa952a198572ed524b1c67528d5279d04f7fd34e58d778d2fd393eb3",
+      "bytes": 71517,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/hatch_text_box_overlapping_fill_and_hole",
+      "file": "ezdxf/examples_dxf/hatch_text_box_overlapping_fill_and_hole.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/hatch_text_box_overlapping_fill_and_hole.dxf",
+      "sha256": "387c0cd9a2a1f7259706b3d28f91e8c91e39f8a5be7284b0fb4472f5aaa484a9",
+      "bytes": 71531,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/hatches_1",
+      "file": "ezdxf/examples_dxf/hatches_1.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/hatches_1.dxf",
+      "sha256": "2dc2930b4f7d5fb16698437e4f6972986e580a81b2b5d36a780b4311f85fb326",
+      "bytes": 130334,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/hatches_2",
+      "file": "ezdxf/examples_dxf/hatches_2.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/hatches_2.dxf",
+      "sha256": "a50f02abbbafb0fedef5140e3f99691012bcffa192ecb298470fe8c5b2b9aad6",
+      "bytes": 208793,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/image/images",
+      "file": "ezdxf/examples_dxf/image/images.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/image/images.dxf",
+      "sha256": "31c8ee077bb16cc3c2b2bcbe5cbe6687038f932acbbbfeeddca2a934ab0db65b",
+      "bytes": 215924,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/image/viewports",
+      "file": "ezdxf/examples_dxf/image/viewports.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/image/viewports.dxf",
+      "sha256": "f890b657108b04b4787e17b1d6e1e9044485be239246bd2af965b720447c5f7d",
+      "bytes": 90501,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/insert_bricscad_level_1",
+      "file": "ezdxf/examples_dxf/insert_bricscad_level_1.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/insert_bricscad_level_1.dxf",
+      "sha256": "c2597f95c007852db2ba82dedd9558f9318981115dda82fccfc0267ca60e5a56",
+      "bytes": 91914,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/mtext_columns_r2000",
+      "file": "ezdxf/examples_dxf/mtext_columns_r2000.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/mtext_columns_R2000.dxf",
+      "sha256": "6981bc669929bd1e626ffb4846f05dc37b7444160abda796d753496630adee5b",
+      "bytes": 20896,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/mtext_columns_r2007",
+      "file": "ezdxf/examples_dxf/mtext_columns_r2007.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/mtext_columns_R2007.dxf",
+      "sha256": "f0a04b0072986e6623eb9caf2562ef3064ef88ba1f9015724f856fd6937ab2e9",
+      "bytes": 22331,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/mtext_columns_r2018",
+      "file": "ezdxf/examples_dxf/mtext_columns_r2018.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/mtext_columns_R2018.dxf",
+      "sha256": "51ab94490167ff11a2c154d94e626ac309b36d64ee994915aac53fd89efde60f",
+      "bytes": 20695,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/mtext_complex_inline_codes",
+      "file": "ezdxf/examples_dxf/mtext_complex_inline_codes.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/mtext_complex_inline_codes.dxf",
+      "sha256": "fb09a7af8882787553149a675c6d15b45bab8ff4a49f58200460832eab3de401",
+      "bytes": 166396,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/multi_insert_with_attribs",
+      "file": "ezdxf/examples_dxf/multi_insert_with_attribs.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/multi_insert_with_attribs.dxf",
+      "sha256": "14951dbef1c750fefc0a452e0bd4fb5b281dc092820d5b6da31b3855dddb4411",
+      "bytes": 17346,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text",
+      "file": "ezdxf/examples_dxf/text.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text.dxf",
+      "sha256": "303f8a23596ad94e084f6bdf2b60350a7ae32795c77c63f67945c83ae6f5d64c",
+      "bytes": 232364,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text_alignments",
+      "file": "ezdxf/examples_dxf/text_alignments.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text_alignments.dxf",
+      "sha256": "cacf3083c17c8d3836c23c6356edcb6f70db2949ed61875c2572911719a61353",
+      "bytes": 21536,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text_fonts",
+      "file": "ezdxf/examples_dxf/text_fonts.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text_fonts.dxf",
+      "sha256": "c69dbb759042ebdb3e23047e61f4053cfcd48d210ca846490d3c3ffc64d56ea1",
+      "bytes": 301744,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text_in_viewports",
+      "file": "ezdxf/examples_dxf/text_in_viewports.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text_in_viewports.dxf",
+      "sha256": "51dc85fbbcc04c4c3c103d92b99524bde9ef7272a9f818ad321a683cd6877d10",
+      "bytes": 78620,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text_mirror_shx_font",
+      "file": "ezdxf/examples_dxf/text_mirror_shx_font.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text_mirror_shx_font.dxf",
+      "sha256": "5bed117ca6271aefb54e23203cee730c8205064ae2e8fae7afe2aed0d0946602",
+      "bytes": 187554,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text_mirror_true_type_font",
+      "file": "ezdxf/examples_dxf/text_mirror_true_type_font.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text_mirror_true_type_font.dxf",
+      "sha256": "8aabce617aa44b71dfc9d6ecdd2af5cfb5168ad2542e154c271b1fc4b347ad00",
+      "bytes": 187545,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text_negative_extrusion",
+      "file": "ezdxf/examples_dxf/text_negative_extrusion.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text_negative_extrusion.dxf",
+      "sha256": "6c183742a7c226e3196ba03b50eb8c32ab6a0dfbf12256d349ce2fc4b078b310",
+      "bytes": 228688,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text_oblique_rotate",
+      "file": "ezdxf/examples_dxf/text_oblique_rotate.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text_oblique_rotate.dxf",
+      "sha256": "abbbb19a0bda300d1d56d9c845ca0dabb59eb737eb19f6dc6995e17e7f213862",
+      "bytes": 127953,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text_stacked_shx_font",
+      "file": "ezdxf/examples_dxf/text_stacked_shx_font.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text_stacked_shx_font.dxf",
+      "sha256": "40fe35296b70b0314825637bb79e73f5b1ab24b7ff1a13e44b6d06f0e6bb5413",
+      "bytes": 151383,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/text_stacked_true_type_font",
+      "file": "ezdxf/examples_dxf/text_stacked_true_type_font.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/text_stacked_true_type_font.dxf",
+      "sha256": "27ac1654952c6c0eeb669e786b1f43c0808df1e3ac103375e7a62362240f0bdb",
+      "bytes": 151448,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/transform_hatch_pattern",
+      "file": "ezdxf/examples_dxf/transform_hatch_pattern.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/transform_hatch_pattern.dxf",
+      "sha256": "e302137e76a4178a9c81276c5c902222207940f0fbece31d9efcb9b331d16e35",
+      "bytes": 78804,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/uncommon",
+      "file": "ezdxf/examples_dxf/uncommon.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/uncommon.dxf",
+      "sha256": "5efdd671e3b6d8c45bd0688b1d6479d523f2290f0b390f1584348bf46e34c965",
+      "bytes": 343110,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/valid_lineweights",
+      "file": "ezdxf/examples_dxf/valid_lineweights.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/valid_lineweights.dxf",
+      "sha256": "d94201194185d1511416abe43c3bc679ba8c7bf99a8dd43cd96c4ce46c38fc61",
+      "bytes": 21383,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/viewport_frozen_layers",
+      "file": "ezdxf/examples_dxf/viewport_frozen_layers.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/viewport_frozen_layers.dxf",
+      "sha256": "c04a78677627e94c0056b2c01f641770439668932bd2288392ae9ec654a5e222",
+      "bytes": 73504,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/visibility",
+      "file": "ezdxf/examples_dxf/visibility.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/visibility.dxf",
+      "sha256": "b67896731e038949e6c11f21a90ea8d345009226f8ec82f24c22d11565be8275",
+      "bytes": 121512,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/wipeout_door",
+      "file": "ezdxf/examples_dxf/wipeout_door.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/wipeout_door.dxf",
+      "sha256": "26794284e4e52db626b889fbbaf847fabb3c6ac85603096af244d7b6d95448bb",
+      "bytes": 180063,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/wipeout_random",
+      "file": "ezdxf/examples_dxf/wipeout_random.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/wipeout_random.dxf",
+      "sha256": "672a9bcdf4d2f7caa5229e3b89f38dd741fb97237616b8027623833e2c9f2f21",
+      "bytes": 20459,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/examples_dxf/xclip",
+      "file": "ezdxf/examples_dxf/xclip.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/examples_dxf/xclip.dxf",
+      "sha256": "cc1e5ffd5c88bd4b11f74324dc397a45f337471267a6458d5b8a2a213e6f7551",
+      "bytes": 94031,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/ac1003_line_example",
+      "file": "ezdxf/integration_tests/data/ac1003_line_example.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/AC1003_LINE_Example.dxf",
+      "sha256": "8a8d6f810d0f6bd1df2e5d89327e8608d6c1758ed97f0cc29de133e71402055d",
+      "bytes": 2566,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/ascii_r12",
+      "file": "ezdxf/integration_tests/data/ascii_r12.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/ASCII_R12.dxf",
+      "sha256": "b476d3e53fe24c1db3c701d20b2bebd774f7bd7966b12d81891505b9b29e4d21",
+      "bytes": 6766,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/leica_disto_s910",
+      "file": "ezdxf/integration_tests/data/leica_disto_s910.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/Leica_Disto_S910.dxf",
+      "sha256": "5ed4ceca489c9541b075805a38b2990bc15946b27a8d14b5f43ff90d5ef82507",
+      "bytes": 7564,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/model",
+      "file": "ezdxf/integration_tests/data/model.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/MODEL.dxf",
+      "sha256": "0ac5a90615e6c88f0c2bbd474ffe3814c1a2f6dc2390769a671f410960328a21",
+      "bytes": 14978,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/poli-all210_12",
+      "file": "ezdxf/integration_tests/data/poli-all210_12.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/POLI-ALL210_12.DXF",
+      "sha256": "1fcdffe8477bc867e16418f3a7fd43f16b94c9226c295bb91fe20c16c39a5fbf",
+      "bytes": 25234,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/r12_with_trash_beyond_eof",
+      "file": "ezdxf/integration_tests/data/r12_with_trash_beyond_eof.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/R12_with_trash_beyond_EOF.dxf",
+      "sha256": "15f5dbecb643a46742e9e6662dcabb2b126f0bdd77672424db96329e13b317f5",
+      "bytes": 122,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/acad_table_with_blk_ref",
+      "file": "ezdxf/integration_tests/data/acad_table_with_blk_ref.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/acad_table_with_blk_ref.dxf",
+      "sha256": "7c42eac2e0c21b386273294b7937845ddda3da58f85c30fe130db229570f8015",
+      "bytes": 156603,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/bin_dxf_r12",
+      "file": "ezdxf/integration_tests/data/bin_dxf_r12.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/bin_dxf_r12.dxf",
+      "sha256": "1e7a904d67bc7036bd3f78a6273cdf28124ba7e8b731604c0593288182f2aa0e",
+      "bytes": 3761,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/bin_dxf_r13",
+      "file": "ezdxf/integration_tests/data/bin_dxf_r13.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/bin_dxf_r13.dxf",
+      "sha256": "c65782683815ff0f1680d26207da1637a486f96b30bc215685e26cf7adee8464",
+      "bytes": 20914,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/bin_dxf_r14",
+      "file": "ezdxf/integration_tests/data/bin_dxf_r14.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/bin_dxf_r14.dxf",
+      "sha256": "177a97e5dc86ca106d0dd6365d139122fc54ff78df87670847eb7174a8bbd5eb",
+      "bytes": 21137,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/bin_dxf_r2000",
+      "file": "ezdxf/integration_tests/data/bin_dxf_r2000.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/bin_dxf_r2000.dxf",
+      "sha256": "bdbe44e042bc6f56fbf5bd4fde0053fa1b82dcf90305f21a521a7b70d2c37320",
+      "bytes": 11564,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/cc_dxflib",
+      "file": "ezdxf/integration_tests/data/cc_dxflib.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/cc_dxflib.dxf",
+      "sha256": "060ba0c25d29c7b84c493bb61a7664c58835741a8b5e738cd658923f35ad0779",
+      "bytes": 5388,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/custom_blocks",
+      "file": "ezdxf/integration_tests/data/custom_blocks.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/custom_blocks.dxf",
+      "sha256": "7c43dac879d6698277d8981b538c7e1727840e6295fb7cf4db179f32a81d3e1a",
+      "bytes": 163907,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/duplicate_handles",
+      "file": "ezdxf/integration_tests/data/duplicate_handles.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/duplicate_handles.dxf",
+      "sha256": "62c3a8c91de338b0ff1646544d86360535b1c1b5e647777be890ca4b4f7527b8",
+      "bytes": 26899,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/dxf_unicode",
+      "file": "ezdxf/integration_tests/data/dxf_unicode.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/dxf_unicode.dxf",
+      "sha256": "41c2b8a11abea166ff3e4aa14a415c3bbbec42efa008992e3addc77c4f57d33a",
+      "bytes": 15478,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/empty_handles",
+      "file": "ezdxf/integration_tests/data/empty_handles.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/empty_handles.dxf",
+      "sha256": "6dd16d1588dec3af6b768b0901853fbf396c7d1dcab7b1857f7a8ff0311534be",
+      "bytes": 1296,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/groups",
+      "file": "ezdxf/integration_tests/data/groups.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/groups.dxf",
+      "sha256": "fc7cc924137ba09069064062d9c36e0f6527b3bedb559d26ea479fbef9f38ef2",
+      "bytes": 84655,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/issue1106",
+      "file": "ezdxf/integration_tests/data/issue1106.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/issue1106.dxf",
+      "sha256": "9995d3715b2aa8c8123445e23148c5fbc1bfbaff771e938312832ca79e2889a9",
+      "bytes": 7617,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/issue_1359_1",
+      "file": "ezdxf/integration_tests/data/issue_1359_1.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/issue_1359_1.dxf",
+      "sha256": "6aa80b3a618a988dbd4333981428be2cf4c81475d0783fd64eef3d516f6954ba",
+      "bytes": 127737,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/issue_1359_2",
+      "file": "ezdxf/integration_tests/data/issue_1359_2.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/issue_1359_2.dxf",
+      "sha256": "d213da56027194c47bf5530e222d20d80e7a33ba752524e99b8b06807a922363",
+      "bytes": 127741,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/layout_broken_links",
+      "file": "ezdxf/integration_tests/data/layout_broken_links.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/layout_broken_links.dxf",
+      "sha256": "053b87539aaeac84c85ee6634dec32a4f1709f53e183bf9c2db6827ad4c3c198",
+      "bytes": 16271,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/layout_broken_links_2",
+      "file": "ezdxf/integration_tests/data/layout_broken_links_2.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/layout_broken_links_2.dxf",
+      "sha256": "ee503adf650f8ef6f2945dacba2d5af78e34ed09d47495a6622f59ae96b20766",
+      "bytes": 16250,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/layout_missing_block_definition",
+      "file": "ezdxf/integration_tests/data/layout_missing_block_definition.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/layout_missing_block_definition.dxf",
+      "sha256": "5bd921cfbd29a9de5e763ec0ba775a7d3356e59ba5b22f2d79b2a93ca93dac59",
+      "bytes": 16067,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/layout_missing_block_record",
+      "file": "ezdxf/integration_tests/data/layout_missing_block_record.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/layout_missing_block_record.dxf",
+      "sha256": "f979b175cd80dda2a1a395dd7b6a41dada187a373544f96c098be9bb1a1afb60",
+      "bytes": 16141,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/mtext_columns_r2007",
+      "file": "ezdxf/integration_tests/data/mtext_columns_r2007.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/mtext_columns_R2007.dxf",
+      "sha256": "5b4925cfa745f916fc3a7d7e05bc4662b05a950c533fbe938bee6efcd7e0ead3",
+      "bytes": 22337,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/mtext_columns_r2018",
+      "file": "ezdxf/integration_tests/data/mtext_columns_r2018.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/mtext_columns_R2018.dxf",
+      "sha256": "0a42e4c9a47355a1f7107233a1415b38bea463b8b9fd4d42e8e4daab8eaca2ab",
+      "bytes": 20701,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/mtext_framed_columns",
+      "file": "ezdxf/integration_tests/data/mtext_framed_columns.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/mtext_framed_columns.dxf",
+      "sha256": "bdcc561aebf79edf51a75e2d545760c4274d56737dad3561ba14187156f958c3",
+      "bytes": 86084,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/mtext_text_frame",
+      "file": "ezdxf/integration_tests/data/mtext_text_frame.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/mtext_text_frame.dxf",
+      "sha256": "380ca558f6960bc58d235d239e8131cef6f0bc4127f97b34296417d89a270dec",
+      "bytes": 93140,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/no_layouts",
+      "file": "ezdxf/integration_tests/data/no_layouts.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/no_layouts.dxf",
+      "sha256": "65d1a55530a617de9e4333ef44b38617971ccd387b15512f6dc3eb16e71eac8a",
+      "bytes": 9991,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/r12_blocks_with_no_names",
+      "file": "ezdxf/integration_tests/data/r12_blocks_with_no_names.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/r12_blocks_with_no_names.dxf",
+      "sha256": "5516994924c40e73822b2844ac01e73f8f7603673a1688f22f3a293b45dd10d0",
+      "bytes": 5059,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/r2000_blocks_with_no_name_and_no_block_record",
+      "file": "ezdxf/integration_tests/data/r2000_blocks_with_no_name_and_no_block_record.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/r2000_blocks_with_no_name_and_no_block_record.dxf",
+      "sha256": "8c9dcc06384aada2b79e898260b82ec11fb7816541adec565db64923e39e8398",
+      "bytes": 14280,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/r2000_blocks_with_no_names",
+      "file": "ezdxf/integration_tests/data/r2000_blocks_with_no_names.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/r2000_blocks_with_no_names.dxf",
+      "sha256": "8becaa0b2fdd05cfbed60c51f00c52e7a6e6c48b05b55fcf6017e29d09a5717c",
+      "bytes": 14473,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/recover01",
+      "file": "ezdxf/integration_tests/data/recover01.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/recover01.dxf",
+      "sha256": "02a47bc1e4263a2f4f9548eba919c5a95c22f6ebaeb10a69ac5ea94a4cfab2de",
+      "bytes": 182935,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/recover02",
+      "file": "ezdxf/integration_tests/data/recover02.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/recover02.dxf",
+      "sha256": "24c948c7d9e8993394ae4d5c2a6956bc0b07f50b68edf4bcd358a6ed49c4b795",
+      "bytes": 99505,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/small_r13",
+      "file": "ezdxf/integration_tests/data/small_r13.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/small_r13.dxf",
+      "sha256": "a1007452f8ada2e71fdef60f79923924045cb371f37eeab896a61f5628573d0b",
+      "bytes": 18174,
+      "kind": "dxf"
+    },
+    {
+      "id": "ezdxf/integration_tests/data/small_r14",
+      "file": "ezdxf/integration_tests/data/small_r14.dxf",
+      "url": "https://raw.githubusercontent.com/mozman/ezdxf/0889ff120cc1dabb0a5d9ad2e2eec08d64da8854/integration_tests/data/small_r14.dxf",
+      "sha256": "92e792f8f9169e4226c9b7dbe848ba9afb96d3e388e6297c55481e1941c65fb0",
+      "bytes": 8749,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/samples/data/api-cw750-details",
+      "file": "dxf-parser/samples/data/api-cw750-details.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/samples/data/api-cw750-details.dxf",
+      "sha256": "02a2d997c617cf9ca74ff06d8f0a6d0262db73027d3afedbe5df9f3d5b6d25be",
+      "bytes": 2738077,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/arc1",
+      "file": "dxf-parser/test/data/arc1.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/arc1.dxf",
+      "sha256": "3f01004fb031538d62c919670a9122ddc26d8443d74501e4ff2949f570fd6fed",
+      "bytes": 302,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/arcs-as-splines",
+      "file": "dxf-parser/test/data/arcs-as-splines.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/arcs-as-splines.dxf",
+      "sha256": "d7ec7186b191ab7c8355a4ed13a73154c51a2c58870a341656b0a5bfd822e776",
+      "bytes": 2471,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/blocks",
+      "file": "dxf-parser/test/data/blocks.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/blocks.dxf",
+      "sha256": "53a5ed8bc6be044c5e97d4ff6a90597e68a9bd73b6de871006a0a9608f53f71a",
+      "bytes": 733713,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/blocks2",
+      "file": "dxf-parser/test/data/blocks2.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/blocks2.dxf",
+      "sha256": "5a2c6d30d2eb23ab3ab41ae436ea0809b1faf95e860708bb5da89e7e12f59aad",
+      "bytes": 235,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/ellipse",
+      "file": "dxf-parser/test/data/ellipse.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/ellipse.dxf",
+      "sha256": "bc056b36d4c7e26cc0687827e50261699092af433dc5f985d4be8fe378ab74a9",
+      "bytes": 392,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/extendeddata",
+      "file": "dxf-parser/test/data/extendeddata.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/extendeddata.dxf",
+      "sha256": "9b39289e3435fb187eb0e671fb8a07b8728cdf69a0275836f67ca005732f781d",
+      "bytes": 102001,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/header",
+      "file": "dxf-parser/test/data/header.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/header.dxf",
+      "sha256": "9fb96c2ddce93f4715bae9cb517a060c793fe8841af941b926cee08b91db798b",
+      "bytes": 6925,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/mleader",
+      "file": "dxf-parser/test/data/mleader.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/mleader.dxf",
+      "sha256": "50dbb709b1b2b7a696316555d148411b7e85923b05485318c3a1b4d0a08ad4bf",
+      "bytes": 7645,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/mtext-test",
+      "file": "dxf-parser/test/data/mtext-test.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/mtext-test.dxf",
+      "sha256": "c5be7c6df1deb4e1527d865532f1935cedef2075f43ef1b74116dd7a02703f0d",
+      "bytes": 115075,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/polylines",
+      "file": "dxf-parser/test/data/polylines.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/polylines.dxf",
+      "sha256": "ba4f2d4d74d6b418b469f510d30cdc486c3c15d37b7da5ff6718b317591c4af9",
+      "bytes": 27471,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/splines",
+      "file": "dxf-parser/test/data/splines.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/splines.dxf",
+      "sha256": "9aad052d8bba7443abdb1cbee1bad4b4630148fb1496893bd8754344801edb67",
+      "bytes": 2649,
+      "kind": "dxf"
+    },
+    {
+      "id": "dxf-parser/test/data/tables",
+      "file": "dxf-parser/test/data/tables.dxf",
+      "url": "https://raw.githubusercontent.com/gdsestimating/dxf-parser/0df7a37a4207a1f925b8d0bfffc270ff121446b4/test/data/tables.dxf",
+      "sha256": "00f182a7d8b14988d3e6a7a76f00642d5c6aed33e558cb67a21bdb716750e299",
+      "bytes": 6856,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/algoritm/alg1",
+      "file": "librecad/librecad/support/library/algoritm/alg1.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/algoritm/alg1.dxf",
+      "sha256": "e14e9693b7b475798387528b5f3f165c9bc2007bf68c200d1623660393370657",
+      "bytes": 9490,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/algoritm/alg21",
+      "file": "librecad/librecad/support/library/algoritm/alg21.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/algoritm/alg21.dxf",
+      "sha256": "f3e150f8fc954f203481cdad8353a351cc3afe44991307d617530b01f4ecdfb0",
+      "bytes": 9677,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/algoritm/alg33",
+      "file": "librecad/librecad/support/library/algoritm/alg33.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/algoritm/alg33.dxf",
+      "sha256": "1572265c7fc7a7795298602bae53a8aa3d54f2977182d53a8469be2f83271da6",
+      "bytes": 9672,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/block/block13",
+      "file": "librecad/librecad/support/library/block/block13.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/block/block13.dxf",
+      "sha256": "e3d15f1b267fbac5ff283563a6ab282f4ebd43f4eacbc5720791ee9182e74805",
+      "bytes": 9462,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/block/block25",
+      "file": "librecad/librecad/support/library/block/block25.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/block/block25.dxf",
+      "sha256": "a956dd04edebe79334e29b0eca1da30870e2ae8698fa3085daaa00f69db381c9",
+      "bytes": 9330,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/antenna-iso/aerial",
+      "file": "librecad/librecad/support/library/elektro/antenna-iso/aerial.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/antenna-iso/Aerial.dxf",
+      "sha256": "d0b779c9c458273061c5e855bb217a341d246ff0526d37b42f3f3b074fa7f1fa",
+      "bytes": 7849,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/antenna/ant3",
+      "file": "librecad/librecad/support/library/elektro/antenna/ant3.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/antenna/ant3.dxf",
+      "sha256": "bdbdd886b67b655d14f6472391cf1df87658b8ff19b0c8941faa2138a3ac7a30",
+      "bytes": 12903,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/audio-iso/record-pickup-coil",
+      "file": "librecad/librecad/support/library/elektro/audio-iso/record-pickup-coil.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/audio-iso/Record-pickup-coil.dxf",
+      "sha256": "35020f3293c83fcaf0ccb3e317e9e7163dcd523201658d6ba089ca7a863eaef1",
+      "bytes": 9282,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/audio/s2",
+      "file": "librecad/librecad/support/library/elektro/audio/s2.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/audio/s2.dxf",
+      "sha256": "f2ab9eb46144c7ae3269c646365853b3a637d4d12f672f3088e91117181b6d2e",
+      "bytes": 12804,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/capacitor-iso/cap-polar",
+      "file": "librecad/librecad/support/library/elektro/capacitor-iso/cap-polar.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/capacitor-iso/Cap-polar.dxf",
+      "sha256": "e380851c37aff38062c4d86d582b39391e8939a97532a39f568530d5de2b7bf8",
+      "bytes": 8566,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/capacitor/cappol1",
+      "file": "librecad/librecad/support/library/elektro/capacitor/cappol1.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/capacitor/cappol1.dxf",
+      "sha256": "385ca6c0c4ccb0e9037b9cc36d7346764bd594ebfc88a78fcb8483271917fc65",
+      "bytes": 12467,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/coil/l11",
+      "file": "librecad/librecad/support/library/elektro/coil/l11.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/coil/L11.dxf",
+      "sha256": "deab0bf3be223c6ac9ded85a95bc37243143e2fac04e7169c3972092422be3eb",
+      "bytes": 8153,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/coil/l91",
+      "file": "librecad/librecad/support/library/elektro/coil/l91.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/coil/L91.dxf",
+      "sha256": "eba2372befefccd9ce4e7034bfb6d758f517febd04af71e610e5b7696cc14ef8",
+      "bytes": 8118,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/connector-iso/junction-down1",
+      "file": "librecad/librecad/support/library/elektro/connector-iso/junction-down1.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/connector-iso/Junction-down1.dxf",
+      "sha256": "c002c65d8a73344e56efb605f156b8f7aed150179ee2035aa5dde1e08c83714b",
+      "bytes": 7958,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/connector/c11",
+      "file": "librecad/librecad/support/library/elektro/connector/c11.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/connector/c11.dxf",
+      "sha256": "78fe1089e1ee3f2aab32681c985a2a5db224f6a343e567829d6401c6c2c1f630",
+      "bytes": 11873,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/connector/c9",
+      "file": "librecad/librecad/support/library/elektro/connector/c9.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/connector/c9.dxf",
+      "sha256": "5e4f62383921f768743bdf0e54e35dc502ddc0202b640dcea20d591eb13fb70e",
+      "bytes": 11985,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/dev/dev20",
+      "file": "librecad/librecad/support/library/elektro/dev/dev20.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/dev/dev20.dxf",
+      "sha256": "dfa2a7df1326016b722e0fae4cef8043b1382e03aff3d77652b5a04ea63429f8",
+      "bytes": 11446,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/dev/dev32",
+      "file": "librecad/librecad/support/library/elektro/dev/dev32.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/dev/dev32.dxf",
+      "sha256": "8f277cb2227766fa705086cb72e1069ababd8c9b2ab9317b8d038b184f7ba5fa",
+      "bytes": 11416,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/dev/dev8",
+      "file": "librecad/librecad/support/library/elektro/dev/dev8.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/dev/dev8.dxf",
+      "sha256": "007d244d8e362d8dfda13fc57922ca0f4fbb1ae4e4a201c863ffe70fdb6ad843",
+      "bytes": 10476,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/diode-iso/diode-shockley",
+      "file": "librecad/librecad/support/library/elektro/diode-iso/diode-shockley.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/diode-iso/Diode-Shockley.dxf",
+      "sha256": "8f197d62ac54df690b4527547a7e206fc7bee78b6a86a16d0f08a184ff2c8f2c",
+      "bytes": 8139,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/diode/vd11",
+      "file": "librecad/librecad/support/library/elektro/diode/vd11.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/diode/vd11.dxf",
+      "sha256": "9c315e8d89d9647bd5df828fde8d9036b56de1b7a154a0e9b9cb2852df204d86",
+      "bytes": 13299,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electric_appliances/elk10",
+      "file": "librecad/librecad/support/library/elektro/electric_appliances/elk10.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electric_appliances/elk10.dxf",
+      "sha256": "6a9733d3b878b0d75ea86bdada03b9ac09e6e805eb1dfdb583db72a64e7599be",
+      "bytes": 9283,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electric_appliances/elk22",
+      "file": "librecad/librecad/support/library/elektro/electric_appliances/elk22.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electric_appliances/elk22.dxf",
+      "sha256": "bebe3361bfe41a54426bee7bc17ea4f9bddf676bbaab6057876fff1f8e0dc4f5",
+      "bytes": 9645,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electric_appliances/elk34",
+      "file": "librecad/librecad/support/library/elektro/electric_appliances/elk34.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electric_appliances/elk34.dxf",
+      "sha256": "7103ce322c7fa1783e80471f416f022393d817a0b0ce642a2f82b748f109ac4a",
+      "bytes": 9715,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electric_appliances/elk46",
+      "file": "librecad/librecad/support/library/elektro/electric_appliances/elk46.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electric_appliances/elk46.dxf",
+      "sha256": "f19e565b571662656fb164fa4f5d084544cdc3283f4cf02b0ae10f877a6ceb73",
+      "bytes": 9624,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electric_appliances/elk58",
+      "file": "librecad/librecad/support/library/elektro/electric_appliances/elk58.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electric_appliances/elk58.dxf",
+      "sha256": "a989b34e1d4e7fdff0542c69737500df12644b0f683321945039823a8094675c",
+      "bytes": 10306,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electric_appliances/elk7",
+      "file": "librecad/librecad/support/library/elektro/electric_appliances/elk7.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electric_appliances/elk7.dxf",
+      "sha256": "9f8c6768095d83ba08f27a522fc2e8133eda7ffe72eb0b564d8a535f39e70e9b",
+      "bytes": 9550,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electro-vacuum-iso/valve-stabiliser",
+      "file": "librecad/librecad/support/library/elektro/electro-vacuum-iso/valve-stabiliser.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electro-vacuum-iso/Valve-Stabiliser.dxf",
+      "sha256": "07570c9ed28d80be9e7575d599e20198ee4b38e6d614c5638d5fc2d2b2ce17e8",
+      "bytes": 8951,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electro-vacuum/evd16",
+      "file": "librecad/librecad/support/library/elektro/electro-vacuum/evd16.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electro-vacuum/evd16.dxf",
+      "sha256": "7fb22acdc6a094c7077ccfe50f900ea0f157da78509717b55aa43a9c5dd68fc9",
+      "bytes": 9640,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electro-vacuum/evd28",
+      "file": "librecad/librecad/support/library/elektro/electro-vacuum/evd28.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electro-vacuum/evd28.dxf",
+      "sha256": "0ae2c94e4c490db942c977de217921ee5a00be0a65dbffb079186d20dde74449",
+      "bytes": 10674,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electro-vacuum/evd6",
+      "file": "librecad/librecad/support/library/elektro/electro-vacuum/evd6.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electro-vacuum/evd6.dxf",
+      "sha256": "75c9e0d8e3361d03ae938fbe5d8721dd568b05dbb17ff51996a3ff2a8eaac566",
+      "bytes": 11618,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electronics-iso/logic-or",
+      "file": "librecad/librecad/support/library/elektro/electronics-iso/logic-or.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electronics-iso/Logic-OR.dxf",
+      "sha256": "5cae4f4117dbe86adbf830f651afcc7a4240ef198e0304be37dbe0bb5650afe3",
+      "bytes": 8269,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/electronics/mk13",
+      "file": "librecad/librecad/support/library/elektro/electronics/mk13.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/electronics/mk13.dxf",
+      "sha256": "8763e01c861cb150c0b6e58189ca93bf0c4b3ba04a8f5799b9c0defddcd88524",
+      "bytes": 11547,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/filter-iso/delay",
+      "file": "librecad/librecad/support/library/elektro/filter-iso/delay.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/filter-iso/Delay.dxf",
+      "sha256": "83b09842e05b7405175b721c50805be0eb5d4074656cbc06eec067ed346a6e7c",
+      "bytes": 8672,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/fuse/fu15",
+      "file": "librecad/librecad/support/library/elektro/fuse/fu15.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/fuse/fu15.dxf",
+      "sha256": "398e35d7f06adcfcb09c580d6f1c1ae85a1578425b975cd8af55ea12ca226c8d",
+      "bytes": 12150,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/fuse/fv12",
+      "file": "librecad/librecad/support/library/elektro/fuse/fv12.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/fuse/fv12.dxf",
+      "sha256": "b88aa3f2aae32e7248176b3b7433894d6cb41ea9e8e3e59941fa228abffa6067",
+      "bytes": 13786,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/grounding-iso/terminal-earth",
+      "file": "librecad/librecad/support/library/elektro/grounding-iso/terminal-earth.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/grounding-iso/Terminal-Earth.dxf",
+      "sha256": "d5fc5a37eff5f39cc90f6230134cd6399164bf4c5e969de38c32b12861d2091b",
+      "bytes": 8595,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/grounding/gnd4",
+      "file": "librecad/librecad/support/library/elektro/grounding/gnd4.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/grounding/gnd4.dxf",
+      "sha256": "72ddc3d0a3dfbe88408bb5fecf3f9b2a78149f73333fb2400e590798775d031c",
+      "bytes": 11773,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/lamp/hl_1",
+      "file": "librecad/librecad/support/library/elektro/lamp/hl_1.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/lamp/hl_1.dxf",
+      "sha256": "ac2d89f9748e15d70023602de507c64181cafc717ac6b3d05986181e6da9a1df",
+      "bytes": 9567,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/lamp/hl_22",
+      "file": "librecad/librecad/support/library/elektro/lamp/hl_22.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/lamp/hl_22.dxf",
+      "sha256": "af6332730c7f69ed10693472c1b2dd90d7cb66c811c4a2dc08478cbd675e4699",
+      "bytes": 12376,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/lamp/hl_8",
+      "file": "librecad/librecad/support/library/elektro/lamp/hl_8.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/lamp/hl_8.dxf",
+      "sha256": "804e5d42acb511fc136046261779d4fc06028a50dd5adb76b40c9bc000d17486",
+      "bytes": 12444,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/motor/gen3",
+      "file": "librecad/librecad/support/library/elektro/motor/gen3.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/motor/gen3.dxf",
+      "sha256": "233d3cd062ea5a739d5a0928bd7f665715108879a901df5d1476cced2b46c128",
+      "bytes": 12465,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/opto/ve16",
+      "file": "librecad/librecad/support/library/elektro/opto/ve16.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/opto/ve16.dxf",
+      "sha256": "291e5d964b18c3e982d23a849a006ed7c7daaf1602f1f5e18a0e84a35dd6b200",
+      "bytes": 10216,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/power-iso/acb-1",
+      "file": "librecad/librecad/support/library/elektro/power-iso/acb-1.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/power-iso/ACB-1.dxf",
+      "sha256": "7ac86a0d6f24fd2a1bb19f994daf60d8b06c0937eda2f920eb076e08c7377d68",
+      "bytes": 8350,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/power-iso/l",
+      "file": "librecad/librecad/support/library/elektro/power-iso/l.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/power-iso/L.dxf",
+      "sha256": "3cb0919e7108012ea058a0cd7a5cd05b9810eca45c4ed42e948ae9e34245eb95",
+      "bytes": 8591,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/power/pe12",
+      "file": "librecad/librecad/support/library/elektro/power/pe12.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/power/pe12.dxf",
+      "sha256": "be4324a59e88ac2bb0cc20812c332303492795bec74fe398a98eb91f319af1bc",
+      "bytes": 9867,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/power/pe24",
+      "file": "librecad/librecad/support/library/elektro/power/pe24.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/power/pe24.dxf",
+      "sha256": "94ae7400c12e29d7a469f03578d78aa6e3dd1ab9b3718b486a8d4047937277e6",
+      "bytes": 14493,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/relay/n12",
+      "file": "librecad/librecad/support/library/elektro/relay/n12.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/relay/n12.dxf",
+      "sha256": "bd741c16b3041b5a0b7737eed55223e4a2cd79cf52d269a03afd7308dd894a3c",
+      "bytes": 9527,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/relay/r13",
+      "file": "librecad/librecad/support/library/elektro/relay/r13.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/relay/r13.dxf",
+      "sha256": "b1da80ca201c5a3605c4058f4a8ee42961c0cc620310c9b7e49383002d3c7eb0",
+      "bytes": 11957,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/relay/tr2",
+      "file": "librecad/librecad/support/library/elektro/relay/tr2.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/relay/tr2.dxf",
+      "sha256": "bd74dc6a83f9f828bdfee1b0ed9c73d33c160e8566abb66186606287021aad06",
+      "bytes": 12938,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/resistor-iso/resistor-variable",
+      "file": "librecad/librecad/support/library/elektro/resistor-iso/resistor-variable.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/resistor-iso/Resistor-variable.dxf",
+      "sha256": "27e84bcf1bcfd42bab39f5d185ee7897ede0866a0811ba794d13306aa2b08f73",
+      "bytes": 9321,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/resistor/r7",
+      "file": "librecad/librecad/support/library/elektro/resistor/r7.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/resistor/r7.dxf",
+      "sha256": "d1571b53bace4fece2be5da65b59baf1077f2e4f774b29b97dd2787755ff8a00",
+      "bytes": 12408,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/switch/qsn3",
+      "file": "librecad/librecad/support/library/elektro/switch/qsn3.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/switch/qsn3.dxf",
+      "sha256": "fcc2fc09c6e1d1f47ad2048ef60381a1ef46e202baeafd15fab857b8e311de7e",
+      "bytes": 11274,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/switch/s20",
+      "file": "librecad/librecad/support/library/elektro/switch/s20.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/switch/s20.dxf",
+      "sha256": "c195ed04f8af0be015941ff00d239ddae8b8225c59c724f7fee195d0134236f9",
+      "bytes": 12445,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/switch/s6",
+      "file": "librecad/librecad/support/library/elektro/switch/s6.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/switch/s6.dxf",
+      "sha256": "88118fa549a6f37f5116a799f5252a632354cb0ffd3b334d95f256628782e372",
+      "bytes": 12195,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/transformer/t13",
+      "file": "librecad/librecad/support/library/elektro/transformer/t13.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/transformer/t13.dxf",
+      "sha256": "bf8fbd3ffb5494bca327bea4411462afeea5276d2428544ebccc87ad175d95ce",
+      "bytes": 9621,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/transistor-iso/transistor-jfet-nc",
+      "file": "librecad/librecad/support/library/elektro/transistor-iso/transistor-jfet-nc.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/transistor-iso/Transistor-JFET-Nc.dxf",
+      "sha256": "1546c3a322b4bafa95cd8341a87d20447acf3019ea0f5ccbfcbab1faabdff6d0",
+      "bytes": 10484,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/transistor/vt11",
+      "file": "librecad/librecad/support/library/elektro/transistor/vt11.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/transistor/vt11.dxf",
+      "sha256": "da5a587fc9d9589e93b8c244f2a23592c55628f5554faafe59f1b5e660a799cf",
+      "bytes": 12250,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/transistor/vt4",
+      "file": "librecad/librecad/support/library/elektro/transistor/vt4.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/transistor/vt4.dxf",
+      "sha256": "98f79035218cdf207f4762478a4dd905f19398ce3f1d7b6bb8026efc4a06fce8",
+      "bytes": 12095,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/elektro/triode/t3",
+      "file": "librecad/librecad/support/library/elektro/triode/t3.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/elektro/triode/t3.dxf",
+      "sha256": "eed0f3d5d0cd7f77bc1361751b168ec559f0049b322b0a54e721b6b238a7fc63",
+      "bytes": 12451,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin104",
+      "file": "librecad/librecad/support/library/kinetics/kin104.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin104.dxf",
+      "sha256": "f2957ffc3de420f7696b4de524b5575604a679fbcac6ac205bb85789cb0c61df",
+      "bytes": 8196,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin116",
+      "file": "librecad/librecad/support/library/kinetics/kin116.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin116.dxf",
+      "sha256": "11b05041fc9b0a42fd8b90bfec8ab50687895982a7286d1c17f1e5dfb06a846f",
+      "bytes": 9670,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin128",
+      "file": "librecad/librecad/support/library/kinetics/kin128.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin128.dxf",
+      "sha256": "808455c79f2019b53577c772e5f43b919b346844c8f02e25a24c0a2cb1c5ae2c",
+      "bytes": 10828,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin14",
+      "file": "librecad/librecad/support/library/kinetics/kin14.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin14.dxf",
+      "sha256": "4703148afeaf32a796d93cbf6b699a7e95397d8bd749ac9147d6e589b328e9ed",
+      "bytes": 8462,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin151",
+      "file": "librecad/librecad/support/library/kinetics/kin151.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin151.dxf",
+      "sha256": "9a978b9fc33e0a33b05cb0041e2125e1ba9852010165a8cd7c0cf289875e9b7e",
+      "bytes": 7997,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin21",
+      "file": "librecad/librecad/support/library/kinetics/kin21.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin21.dxf",
+      "sha256": "0facaec1a735bff4ce7ca4ad37dcf0eab109c6364ba8203cae2464085badd66e",
+      "bytes": 11260,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin33",
+      "file": "librecad/librecad/support/library/kinetics/kin33.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin33.dxf",
+      "sha256": "5f9a1381a4c7c04eba8c896695da6439000b301553f39ffa51df9e024a75c28e",
+      "bytes": 8527,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin45",
+      "file": "librecad/librecad/support/library/kinetics/kin45.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin45.dxf",
+      "sha256": "bbc276baa0d26d928d8633661338d66d366720998867132d081ad97275372922",
+      "bytes": 9305,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin57",
+      "file": "librecad/librecad/support/library/kinetics/kin57.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin57.dxf",
+      "sha256": "4b84324b571d4bb4ef11f5d14e9dc42f46a13d29f7bd0f1334b7155f69128006",
+      "bytes": 8818,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin69",
+      "file": "librecad/librecad/support/library/kinetics/kin69.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin69.dxf",
+      "sha256": "a565366029c43857cc74a5aa1a24e9c00167da6cd0baa30fdfbe23d8cb0effea",
+      "bytes": 8426,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin80",
+      "file": "librecad/librecad/support/library/kinetics/kin80.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin80.dxf",
+      "sha256": "3296ef3e6673396d8f4e20b1caf4954500c84b65d0b076d16698c9eb68fb1833",
+      "bytes": 8057,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/kinetics/kin92",
+      "file": "librecad/librecad/support/library/kinetics/kin92.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/kinetics/kin92.dxf",
+      "sha256": "152b1c53e2503dad3c6ae746a2a4b278898dbf44c99b5568858cf538b5bd9d28",
+      "bytes": 8973,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/air_water/aw11",
+      "file": "librecad/librecad/support/library/plan/air_water/aw11.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/air_water/aw11.dxf",
+      "sha256": "696f3498c6abe68aa7161f49c7a6a0be0ddd7c5acec54170aec75cefed16ed53",
+      "bytes": 10609,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/air_water/aw24",
+      "file": "librecad/librecad/support/library/plan/air_water/aw24.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/air_water/aw24.dxf",
+      "sha256": "50f33fbe96b923308fd76b9c0d72e776063386b6f0c7e98289a426f8aef440cc",
+      "bytes": 9861,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/air_water/aw37",
+      "file": "librecad/librecad/support/library/plan/air_water/aw37.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/air_water/aw37.dxf",
+      "sha256": "51120d91f1a9a1278a0f19cdc93b2da1353e4c3d782a6a2d723610caef32a990",
+      "bytes": 9960,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/air_water/aw5",
+      "file": "librecad/librecad/support/library/plan/air_water/aw5.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/air_water/aw5.dxf",
+      "sha256": "cec15aaf63d0686dba12d6246b1c9a2eb8e7716766a35a64649a8caf0bab11d8",
+      "bytes": 9353,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/air_water/wt1",
+      "file": "librecad/librecad/support/library/plan/air_water/wt1.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/air_water/wt1.dxf",
+      "sha256": "91dc9cf365fb0d00c9657d16d810ab4582308b06d2a547cac9eed712ba604b52",
+      "bytes": 9544,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/air_water/wt21",
+      "file": "librecad/librecad/support/library/plan/air_water/wt21.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/air_water/wt21.dxf",
+      "sha256": "fb197284d6a31c76c8fa3cec58de4ef7ca8ff49d259e65a90127b34900917897",
+      "bytes": 9310,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/air_water/wt9",
+      "file": "librecad/librecad/support/library/plan/air_water/wt9.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/air_water/wt9.dxf",
+      "sha256": "dae281d799dfe9cceea762faf47a481cd4e9ba9fdd961f5a902e76fcb29359e8",
+      "bytes": 9329,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/architect/chair-sofa-e",
+      "file": "librecad/librecad/support/library/plan/architect/chair-sofa-e.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/architect/Chair-sofa-E.dxf",
+      "sha256": "695c6fc56a54d95fa21c5438e34980736ce5984b9b6b562cf2d04363f45771b8",
+      "bytes": 9458,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/architect/table-dining-e",
+      "file": "librecad/librecad/support/library/plan/architect/table-dining-e.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/architect/Table-dining-E.dxf",
+      "sha256": "7534e56cebcb32a35d7ecba9abea211be031f3204b275d6b0cd3d63957ce87fe",
+      "bytes": 8476,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/gasification/ga4",
+      "file": "librecad/librecad/support/library/plan/gasification/ga4.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/gasification/ga4.dxf",
+      "sha256": "9a9361f275f247d1b476676cb1e56bf4aeddec32b1076e007443634ba90f5738",
+      "bytes": 12880,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/power_engineering/pe6",
+      "file": "librecad/librecad/support/library/plan/power_engineering/pe6.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/power_engineering/pe6.dxf",
+      "sha256": "56ca5e1c06a5939cb67682809b13e261769b66de380a063546c52ba9847d0948",
+      "bytes": 9567,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/vegetation/v2",
+      "file": "librecad/librecad/support/library/plan/vegetation/v2.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/vegetation/v2.dxf",
+      "sha256": "070a315ae090cd73e66d341a2835d1c1523daf60b9e9c2ef68b5d6a6fbf1448b",
+      "bytes": 112365,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/plan/vegetation/v32",
+      "file": "librecad/librecad/support/library/plan/vegetation/v32.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/plan/vegetation/v32.dxf",
+      "sha256": "95dd08d32e490ffe69e6ea9f32be18f5db28c4d972e1b8f21d21f26ffda97c6c",
+      "bytes": 23229,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed100",
+      "file": "librecad/librecad/support/library/power_station/ed100.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed100.dxf",
+      "sha256": "99b379012a4d7cef98623d6181534736a2ce0d6806fe24bd9e4dad7ee1b648d2",
+      "bytes": 10130,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed112",
+      "file": "librecad/librecad/support/library/power_station/ed112.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed112.dxf",
+      "sha256": "bcec32241f113ac4110c5fad98eeb39745139b259cc38bf699123d3a41d51379",
+      "bytes": 11096,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed124",
+      "file": "librecad/librecad/support/library/power_station/ed124.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed124.dxf",
+      "sha256": "35b34a289c02505a1a5999a9ebde012b9ddb044a40004021f277cace8d32b99a",
+      "bytes": 12855,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed136",
+      "file": "librecad/librecad/support/library/power_station/ed136.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed136.dxf",
+      "sha256": "74db62a6fabddf80d805f4b19b173b0e44341b62843279310622907fc7ebc1db",
+      "bytes": 9893,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed15",
+      "file": "librecad/librecad/support/library/power_station/ed15.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed15.dxf",
+      "sha256": "d7536a7ecee0b3ffa818b31a2ac69b035a6630fc78714e3ea01ac78e2aff2884",
+      "bytes": 9660,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed27",
+      "file": "librecad/librecad/support/library/power_station/ed27.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed27.dxf",
+      "sha256": "1df5c3492c13de29430f0ebff2d9b81839822151bdd45a84590631ef431d362a",
+      "bytes": 10449,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed39",
+      "file": "librecad/librecad/support/library/power_station/ed39.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed39.dxf",
+      "sha256": "e545af90ce1b8967f4124afd448ecccc3da9a220e6981821607bd6c352353835",
+      "bytes": 11168,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed50",
+      "file": "librecad/librecad/support/library/power_station/ed50.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed50.dxf",
+      "sha256": "1377e052f966bce91b7e75ded65c7235349934a2585a20b6f4240b0318d9bade",
+      "bytes": 10610,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed62",
+      "file": "librecad/librecad/support/library/power_station/ed62.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed62.dxf",
+      "sha256": "dd8166a16e36aca810b169ebcdb6bb8bdc80d9dbc5e9752c6bc69d79a5d33c02",
+      "bytes": 10616,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed74",
+      "file": "librecad/librecad/support/library/power_station/ed74.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed74.dxf",
+      "sha256": "dc373579f506c738f6dff5a87251927ca345e225becf3e0e64ca96cddbc8fcf5",
+      "bytes": 10361,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed86",
+      "file": "librecad/librecad/support/library/power_station/ed86.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed86.dxf",
+      "sha256": "5f2aa20f7205ae5dfc91f73e20d82093cbeb017a55ea10ec87de1eeb0853c2ff",
+      "bytes": 10530,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/power_station/ed98",
+      "file": "librecad/librecad/support/library/power_station/ed98.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/power_station/ed98.dxf",
+      "sha256": "c3bbb5b8c79b23b1b0d94dfcccfbb71efc335bd11c6e74a3dce9a6b45cfda550",
+      "bytes": 10383,
+      "kind": "dxf"
+    },
+    {
+      "id": "librecad/librecad/support/library/sheets/a3v",
+      "file": "librecad/librecad/support/library/sheets/a3v.dxf",
+      "url": "https://raw.githubusercontent.com/LibreCAD/LibreCAD/b338396c27416b4a6a185bf3a53d66630c2f3652/librecad/support/library/sheets/A3V.dxf",
+      "sha256": "c7a3e35e3bf922161b186f0a8fcaad00c4d2042afa9eb5fcb41c9d44172771b6",
+      "bytes": 799825,
+      "kind": "dxf"
+    }
+  ]
+}

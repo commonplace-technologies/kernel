@@ -13,6 +13,7 @@
  */
 import type { PageCurve } from '../../analysis/PageCurves';
 import { curveEntities } from './paperDxf';
+import { RESOLUTION_REL } from '../../math/tolerances/basis';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
 
 /** A group: its code and its value as written. */
@@ -39,6 +40,8 @@ function groupsOf(source: string): Group[] | string {
         const code = Number(lines[i].trim());
         if (!Number.isInteger(code)) return `line ${i + 1} should be a group code, not "${lines[i].slice(0, 40)}"`;
         out.push({ code, value: lines[i + 1] });
+        // The file ends at `EOF`; what a program left after it is not read.
+        if (code === 0 && lines[i + 1].trim() === 'EOF') break;
     }
     return out;
 }
@@ -54,12 +57,38 @@ const numOf = (e: RawEntity, code: number, fallback = 0): number => {
 };
 const all = (e: RawEntity, code: number): number[] => e.groups.filter((g) => g.code === code).map((g) => Number(g.value.trim()));
 
+/** An MTEXT code that takes a value up to `;`: font, height, color, alignment, tracking, width, paragraph… */
+const MTEXT_VALUE_CODES = new Set('ACcFfHQTWpa'.split(''));
+
+/**
+ * MTEXT's text as plain text: `\P` and `\N` (paragraph, column) a new line,
+ * `\~` a space, a stacked fraction `\Sa^b;` as `a/b`, `\\`, `\{` and `\}`
+ * the character, and the formatting codes and grouping braces left out.
+ */
+function plainMtext(t: string): string {
+    let out = '';
+    for (let i = 0; i < t.length; i++) {
+        const ch = t[i];
+        if (ch === '{' || ch === '}') continue;
+        if (ch !== '\\' || i + 1 >= t.length) { out += ch; continue; }
+        const code = t[++i];
+        if (code === 'P' || code === 'N') out += '\n';
+        else if (code === '~') out += ' ';
+        else if (code === '\\' || code === '{' || code === '}') out += code;
+        else if (code === 'S' || MTEXT_VALUE_CODES.has(code)) {
+            const end = t.indexOf(';', i + 1);
+            const value = t.slice(i + 1, end < 0 ? t.length : end);
+            if (code === 'S') out += value.replace(/[\^#]/, '/');
+            i = end < 0 ? t.length : end;
+        } else if (!'LlOoKkX'.includes(code)) out += `\\${code}`;
+    }
+    return out;
+}
+
 /** A string from the file: `\U+XXXX` escapes read, MTEXT formatting left out. */
 function readString(s: string, mtext = false): string {
     let t = s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-    if (mtext) {
-        t = t.replace(/\\P/g, '\n').replace(/\\[ACFHQTW][^;]*;/g, '').replace(/\\[LlOoKk]/g, '').replace(/[{}]/g, '').replace(/\\\\/g, '\\');
-    }
+    if (mtext) t = plainMtext(t);
     return t.replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%[cC]/g, 'Ø').replace(/%%%/g, '%');
 }
 
@@ -161,8 +190,13 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
     const p = (cx: number): DxfPoint => [numOf(e, cx), numOf(e, cx + 10)];
     const ocsPlaced = () => { const o = ocsOf(e); return o ? compose(m, o) : null; };
     switch (e.type) {
-        case 'LINE':
-            return [{ kind: 'line', layer, from: apply(m, p(10)), to: apply(m, p(11)) }];
+        case 'LINE': {
+            const from = p(10), to = p(11);
+            // No length: its ends apart by no more than the rounding of their coordinates.
+            const size = Math.max(1, Math.abs(from[0]), Math.abs(from[1]), Math.abs(to[0]), Math.abs(to[1]));
+            if (Math.abs(from[0] - to[0]) <= RESOLUTION_REL * size && Math.abs(from[1] - to[1]) <= RESOLUTION_REL * size) { skip(ctx, 'LINE (no length)'); return []; }
+            return [{ kind: 'line', layer, from: apply(m, from), to: apply(m, to) }];
+        }
         case 'CIRCLE': case 'ARC': {
             const mo = ocsPlaced();
             if (!mo) { skip(ctx, `${e.type} (not in the drawing's plane)`); return []; }
@@ -318,7 +352,8 @@ export function readDxfText(source: string): DxfReadOutcome {
             const name = groups[i + 1].value.trim();
             let j = i + 2;
             while (j < groups.length && !(groups[j].code === 0 && groups[j].value.trim() === 'ENDSEC')) j++;
-            sections.set(name, groups.slice(i + 2, j));
+            // A file can hold a section more than once (a program that wrote each entity in a section of its own): one after the other.
+            sections.set(name, [...(sections.get(name) ?? []), ...groups.slice(i + 2, j)]);
             i = j;
         }
     }

@@ -16,6 +16,7 @@ import { drawCircle, drawEllipse } from '../../verbs/circleVerb';
 import { drawCenterRadiusArc, drawCenterRadiusArcParams } from '../../verbs/arcVerb';
 import { drawCurve } from '../../verbs/curveVerb';
 import { hypot2 } from '../../math/hypot';
+import { RESOLUTION_REL } from '../../math/tolerances/basis';
 import { bulgeArc } from './dxfRead';
 import type { DxfDrawing, DxfEntity, DxfPoint, DxfUnits } from './dxfTypes';
 
@@ -81,6 +82,30 @@ function cubicOf(b: readonly DxfPoint[]): [DxfPoint, DxfPoint, DxfPoint, DxfPoin
 }
 
 /**
+ * A spline's cubic pieces as they can be drawn: a piece whose points all
+ * stand at one point (a control point repeated past the degree) left out,
+ * and a piece whose ends meet (a closed loop in one piece) split in two
+ * halves by de Casteljau subdivision, which draw as one curve each.
+ * Points within {@link RESOLUTION_REL} of the spline's extent are one.
+ * @internal
+ */
+export function drawableCubics(cubics: readonly (readonly [DxfPoint, DxfPoint, DxfPoint, DxfPoint])[]): [DxfPoint, DxfPoint, DxfPoint, DxfPoint][] {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const c of cubics) for (const p of c) { minX = Math.min(minX, p[0]); minY = Math.min(minY, p[1]); maxX = Math.max(maxX, p[0]); maxY = Math.max(maxY, p[1]); }
+    const same = RESOLUTION_REL * Math.max(hypot2(maxX - minX, maxY - minY), Math.abs(minX), Math.abs(minY), Math.abs(maxX), Math.abs(maxY));
+    const at = (u: DxfPoint, v: DxfPoint) => hypot2(u[0] - v[0], u[1] - v[1]) <= same;
+    const mid = (u: DxfPoint, v: DxfPoint): DxfPoint => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2];
+    const out: [DxfPoint, DxfPoint, DxfPoint, DxfPoint][] = [];
+    for (const [p0, p1, p2, p3] of cubics) {
+        if (at(p0, p1) && at(p0, p2) && at(p0, p3)) continue;
+        if (!at(p0, p3)) { out.push([p0, p1, p2, p3]); continue; }
+        const a = mid(p0, p1), b = mid(p1, p2), c = mid(p2, p3), d = mid(a, b), e = mid(b, c), m = mid(d, e);
+        out.push([p0, a, d, m], [m, e, c, p3]);
+    }
+    return out;
+}
+
+/**
  * Draw a flat drawing into the model of `ctx`, in the plane `z = 0`.
  * `units` says what a unitless drawing is in (millimeters when left out).
  * @internal
@@ -114,11 +139,16 @@ export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, 
             case 'spline': {
                 if ((e.weights && e.weights.some((w) => w !== e.weights![0])) || e.degree < 1 || e.degree > 3) return null;
                 const pieces = bezierPieces(e.degree, e.knots, e.controls);
-                if (e.degree === 1) return [() => drawPolyline(ctx, { points: pieces.map((b) => at(b[0])).concat([at(pieces[pieces.length - 1][1])]) })];
-                return pieces.map((b) => () => drawCurve(ctx, { controls: cubicOf(b).map(at) as [Point3, Point3, Point3, Point3] }));
+                if (e.degree === 1) {
+                    const corners = [...pieces.map((b) => b[0]), pieces[pieces.length - 1][1]].filter((q, i, all) => i === 0 || q[0] !== all[i - 1][0] || q[1] !== all[i - 1][1]);
+                    return corners.length < 2 ? [] : [() => drawPolyline(ctx, { points: corners.map(at) })];
+                }
+                return drawableCubics(pieces.map(cubicOf)).map((b) => () => drawCurve(ctx, { controls: b.map(at) as [Point3, Point3, Point3, Point3] }));
             }
             case 'polyline': {
                 const pts = e.points.filter((q, i) => i === 0 || q[0] !== e.points[i - 1][0] || q[1] !== e.points[i - 1][1]);
+                // A closed polyline whose file repeats its first point at the end closes once.
+                while (e.closed && pts.length > 1 && pts[pts.length - 1][0] === pts[0][0] && pts[pts.length - 1][1] === pts[0][1]) pts.pop();
                 if (pts.length < 2) return [];
                 if (!(e.bulges ?? []).some((b) => b !== 0)) return [() => drawPolyline(ctx, { points: pts.map(at), closed: e.closed && pts.length > 2 })];
                 const n = e.closed ? e.points.length : e.points.length - 1;

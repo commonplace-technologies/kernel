@@ -40,7 +40,8 @@ def close_pt(p, q, what, scale=1.0):
 
 def check_entity(e, want, i):
     where = f"entity {i} ({want['kind']})"
-    if e.dxftype() != TYPE[want["kind"]]:
+    want_type = "MTEXT" if want["kind"] == "text" and "\n" in want["text"] else TYPE[want["kind"]]
+    if e.dxftype() != want_type:
         raise AssertionError(f"{where}: ezdxf read a {e.dxftype()}")
     if e.dxf.layer != want["layer"]:
         raise AssertionError(f"{where}: layer {e.dxf.layer}, not {want['layer']}")
@@ -97,6 +98,19 @@ def check_entity(e, want, i):
             close(b, wb, where + " bulge")
         if bool(e.closed) != want["closed"]:
             raise AssertionError(f"{where}: closed {e.closed}")
+    elif k == "text" and "\n" in want["text"]:
+        # Text of more than one line is MTEXT, attached by its middle center.
+        close_pt(e.dxf.insert, want["at"], where + " at")
+        close(e.dxf.char_height, want["height"], where + " height")
+        if e.dxf.attachment_point != 5:
+            raise AssertionError(f"{where}: attachment {e.dxf.attachment_point}")
+        d = e.dxf.text_direction
+        close(math.atan2(d[1], d[0]), want["angle"], where + " angle")
+        got = decode_dxf_unicode(e.plain_text(split=False, fast=False))
+        for code, ch in (("%%d", "\u00b0"), ("%%p", "\u00b1"), ("%%c", "\u00d8"), ("%%%", "%")):
+            got = got.replace(code, ch)
+        if got != want["text"]:
+            raise AssertionError(f"{where}: text {got!r}")
     elif k == "text":
         close_pt(e.dxf.align_point, want["at"], where + " at")
         close(e.dxf.height, want["height"], where + " height")

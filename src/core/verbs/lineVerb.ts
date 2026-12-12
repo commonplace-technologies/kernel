@@ -30,7 +30,7 @@ import { activeAuthoringCamera, makeTracedLineage } from '../half-edge/TracedTop
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { LINE_CODES } from './verbCodes';
 import { VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
-import { toleranceContext } from '../ToleranceContext';
+import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -138,7 +138,11 @@ export function drawPolyline(ctx: MeshVerbContext, params: DrawPolylineParams, r
             const vertexIds: string[] = [];
             const halfEdgeIds: string[] = [];
             const authoringCamera = activeAuthoringCamera(ctx.sceneGraph);
-            const command = new SnapshotCommand(mesh, () => {
+            // The polyline's points bound it: the operand (operand-first
+            // weld in an empty Context, decision 2026-11-11), so a polyline
+            // a tenth of a millimeter long finds its own vertices apart.
+            const extent = operandExtentOf(points);
+            const command = new SnapshotCommand(mesh, () => toleranceContext.withOperand(extent, () => {
                 // A point at an existing vertex is that vertex (an endpoint
                 // snap); a vertex this polyline already reached is reused
                 // while it is still in the mesh.
@@ -167,7 +171,7 @@ export function drawPolyline(ctx: MeshVerbContext, params: DrawPolylineParams, r
                     from = drawn.vertex;
                     if (!last) vertexIds.push(drawn.vertex.id);
                 }
-            }, name);
+            }), name);
             const committed = ctx.commandManager.execute(command);
             // A later segment may split a piece an earlier one produced:
             // report the half-edges still in the mesh.
