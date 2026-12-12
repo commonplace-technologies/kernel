@@ -240,6 +240,16 @@ export const PAGE_CURVE_FIT_REL = APPROXIMATION_REL;
 export const PAGE_CURVE_DENSE_REL = APPROXIMATION_REL;
 
 /**
+ * Largest gap a cubic Bézier may leave from the circular or elliptic arc
+ * it draws in a page's PDF (PDF has no arcs). Length in millimeters on
+ * the paper. PaperOutput, PageCurveDraw. Basis: 100 × {@link APPROXIMATION_REL}
+ * read in millimeters, a tenth of a micron: under the 0.001 the page's
+ * coordinates are written to, so the drawn arc is the arc.
+ * @internal
+ */
+export const PAGE_ARC_CUBIC_DEVIATION_MM = 100 * APPROXIMATION_REL;
+
+/**
  * Floor of that sampling deviation, for a loop of no extent. Length in
  * model units. PlanarClusters. Basis: `UNIT_ZERO * REFERENCE_SIZE`.
  * @internal

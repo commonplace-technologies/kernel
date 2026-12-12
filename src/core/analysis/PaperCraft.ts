@@ -22,7 +22,9 @@ import {
     MM_PER_METER, fitScale, layoutPages, toPage, type FixedPlacement, type PagePoint, type PaperLayout, type PaperSpec, type PartPlacement,
 } from './PaperLayout';
 import { numberPaperModel, seamKey, type PaperNumbering, type PreviousNumbering } from './PaperSeams';
-import { unfoldFaces, type Pattern, type PatternPiece, type Point2, type UnfoldOptions } from './Unfolding';
+import { unfoldFaces, type Pattern, type PatternEdge, type PatternPiece, type Point2, type UnfoldOptions } from './Unfolding';
+import type { PageCurve } from './PageCurves';
+import { transformPageCurve, type PageSimilarity } from './PageCurveDraw';
 import { PAPER_PROBE_REL } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';
 
@@ -52,6 +54,13 @@ export interface PageLine {
      * the seam side (`PaperSeam.sides` index) the flap is on.
      */
     edge?: { key: string; role: 'fold' | 'seam' | 'flap'; side?: 0 | 1 };
+    /**
+     * The line's true curve on the page (millimeters, `y` up) when it is
+     * not straight: an arc, an elliptic arc or a Bézier spline that
+     * `points` sample (`PatternEdge.curve`). Vector output draws it in
+     * place of the polyline.
+     */
+    curve?: PageCurve;
 }
 
 /**
@@ -309,6 +318,9 @@ function drawPage(
     for (const at of page.parts) {
         const island = pattern.islands[at.part];
         const map = (p: Point2) => toPage(p, at);
+        const onPage: PageSimilarity = { scale: at.mmPerUnit, rotation: at.rotation, offset: at.offset };
+        const curveOf = (e: PatternEdge): { curve: PageCurve } | Record<string, never> =>
+            e.curve && e.curve.shape.kind !== 'line' && e.path.length > 2 ? { curve: transformPageCurve(e.curve.shape, onPage) } : {};
         const drawnFolds = new Set<string>();
         for (const piece of island.pieces) {
             const color = options.colors ?? true ? faceColor(mesh, piece.faceId) : null;
@@ -328,7 +340,7 @@ function drawPage(
                     if (deg !== undefined && Math.abs(deg) < threshold) continue;
                     const style = foldStyle(deg);
                     lines.push({
-                        layer: style.kind === '' ? 'fold' : style.kind, points: path,
+                        layer: style.kind === '' ? 'fold' : style.kind, points: path, ...curveOf(edge),
                         ...(deg !== undefined ? { degrees: deg } : {}), ...(key ? { edge: { key, role: 'fold' as const } } : {}),
                     });
                     if (showAngles && style.label) {
@@ -349,7 +361,7 @@ function drawPage(
                         lines.push({ layer: 'cut', points: [o[1], o[2], o[3], o[0]] });
                     }
                 } else {
-                    lines.push({ layer: 'cut', points: path, ...(seam ? { edge: { key: seam.key, role: 'seam' as const, side: seam.side } } : {}) });
+                    lines.push({ layer: 'cut', points: path, ...curveOf(edge), ...(seam ? { edge: { key: seam.key, role: 'seam' as const, side: seam.side } } : {}) });
                 }
                 const id = seamOf.get(edge.halfEdgeId);
                 if (id !== undefined && (options.edgeIds ?? true)) {

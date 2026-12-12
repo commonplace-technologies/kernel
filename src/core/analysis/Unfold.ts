@@ -665,10 +665,10 @@ function generateSVG(
         `</svg>`;
 }
 
-/** Format a number for SVG attributes (4 decimal places). */
+/** Format a number for SVG attributes: meters to six places, a micron. */
 function fmt(n: number): string {
     // A value that is not finite (a degenerate piece) writes as 0, never `NaN` in a coordinate.
-    return Number.isFinite(n) ? n.toFixed(4) : '0';
+    return Number.isFinite(n) ? n.toFixed(6) : '0';
 }
 
 // ─────────────────────────────────────────────────────────────────────

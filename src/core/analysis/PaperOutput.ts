@@ -10,6 +10,7 @@
  */
 import type { PageDrawing, PageFill, PageLine, PageText, PaperLayer } from './PaperCraft';
 import { PAPER_LAYOUT_SLACK } from '../math/tolerances/folding';
+import { pageCurveCubics, svgPathData } from './PageCurveDraw';
 
 /** SVG/PDF dash pattern and weight per layer (millimeters). */
 const STYLE: Record<PaperLayer, { width: number; dash: readonly number[]; gray: number }> = {
@@ -128,6 +129,9 @@ const HIT_MM = 3;
 
 function lineSVG(l: PageLine, Y: (y: number) => string): string {
     const data = `${l.degrees !== undefined ? ` data-fold-degrees="${f(l.degrees)}"` : ''}${l.flap ? ' data-flap=""' : ''}`;
+    // A curved line as its curve: arcs, elliptic arcs and Béziers, not the polyline that samples it.
+    const d = l.curve ? svgPathData(l.curve, f, Y, f) : null;
+    if (d) return `<path d="${d}"${data}/>`;
     if (l.points.length === 2) {
         const [a, b] = l.points;
         return `<line x1="${f(a[0])}" y1="${Y(a[1])}" x2="${f(b[0])}" y2="${Y(b[1])}"${data}/>`;
@@ -178,6 +182,20 @@ function pdfString(s: string): string {
     return out + ')';
 }
 
+/**
+ * A line's path operators in points: a curved line as cubic Béziers
+ * (`c`; PDF has no arcs, so an arc is split into cubics within
+ * `PAGE_ARC_CUBIC_DEVIATION_MM` of it), else its polyline.
+ */
+function strokePDF(l: PageLine, k: number): string {
+    const cubics = l.curve ? pageCurveCubics(l.curve) : null;
+    if (cubics && cubics.length) {
+        const P = (p: readonly [number, number]) => `${f(p[0] * k)} ${f(p[1] * k)}`;
+        return `${P(cubics[0][0])} m ` + cubics.map((c) => `${P(c[1])} ${P(c[2])} ${P(c[3])} c`).join(' ');
+    }
+    return l.points.map((p, i) => `${f(p[0] * k)} ${f(p[1] * k)} ${i === 0 ? 'm' : 'l'}`).join(' ');
+}
+
 function pageStream(page: PageDrawing): string {
     const k = PT_PER_MM;
     const ops: string[] = [];
@@ -206,9 +224,7 @@ function pageStream(page: PageDrawing): string {
         ops.push('q');
         if (clip) ops.push(`${f(clip.x * k)} ${f(clip.y * k)} ${f(clip.width * k)} ${f(clip.height * k)} re W n`);
         ops.push(`${f(s.gray)} G ${f(s.width * k)} w 1 J 1 j [${s.dash.map((d) => f(d * k)).join(' ')}] 0 d`);
-        for (const l of lines) {
-            ops.push(l.points.map((p, i) => `${f(p[0] * k)} ${f(p[1] * k)} ${i === 0 ? 'm' : 'l'}`).join(' ') + ' S');
-        }
+        for (const l of lines) ops.push(strokePDF(l, k) + ' S');
         ops.push('Q');
     }
     for (const t of page.texts) {

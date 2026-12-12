@@ -26,9 +26,18 @@ function xmlName(s: string): string {
     return s.replace(/[^A-Za-z0-9_-]/g, (c) => `_${c.codePointAt(0)!.toString(16)}_`);
 }
 
-/** Format a number for SVG attributes. */
+/**
+ * Format a number for SVG attributes: meters to six places, a micron, as
+ * the paper pages write millimeters to three (four places was a tenth of
+ * a millimeter, coarser than the pattern it draws).
+ */
 function fmt(n: number): string {
     // A value that is not finite (a degenerate piece) writes as 0, never `NaN` in a coordinate.
+    return Number.isFinite(n) ? n.toFixed(6) : '0';
+}
+
+/** A fold angle for its attribute, degrees to four places. */
+function fmtDegrees(n: number): string {
     return Number.isFinite(n) ? n.toFixed(4) : '0';
 }
 
@@ -64,7 +73,7 @@ export function sheetSVG(islands: readonly FlatIsland[], width: number, height: 
     const foldLine = (run: readonly Vector2[], degrees: number | null | undefined): string => {
         const style = foldStyle(degrees);
         const title = `<title>${style.title}</title>`;
-        const attrs = `data-fold="${style.kind}"${style.degrees !== null ? ` data-fold-degrees="${fmt(style.degrees)}"` : ''} ${style.attrs}`;
+        const attrs = `data-fold="${style.kind}"${style.degrees !== null ? ` data-fold-degrees="${fmtDegrees(style.degrees)}"` : ''} ${style.attrs}`;
         const drawn = run.length === 2
             ? line(run[0], run[1], attrs).replace('/>', `>${title}</line>`)
             : `<polyline points="${run.map(pt).join(' ')}" ${attrs} fill="none" vector-effect="non-scaling-stroke">${title}</polyline>`;
