@@ -138,7 +138,13 @@ export interface FoldSheet {
     readonly rings: readonly (readonly FoldRingEntry[])[];
     /** The loops round the sheet's holes (holes inside one panel need none). */
     readonly holeLoops: readonly FoldHoleLoop[];
-    /** Size of the sheet: the length used to scale tolerances. */
+    /**
+     * Size of the sheet: the length used to scale tolerances. The
+     * diagonal of a square of the panels' area, which folding keeps: a
+     * folded sheet's tolerances are those it had flat. (Its box shrinks
+     * as it folds; read from that, a fold stopped where a contact
+     * check's band ended read through it once the sheet was read back.)
+     */
     readonly scale: number;
 }
 
@@ -298,6 +304,7 @@ export function readFoldSheet(q: KernelQuery, faceIds: readonly string[]): FoldS
     const holeLoops = loopsRoundHoles(cycles, creases, positions);
     if (!holeLoops) return refuse('not-a-disk', 'a hole\'s panels do not join round it');
 
+    const panelFill = panelCurvedEdges.map((e, p) => (e.length ? q.faceTriangles(panelIds[p]) : null));
     return {
         ok: true,
         sheet: {
@@ -307,14 +314,14 @@ export function readFoldSheet(q: KernelQuery, faceIds: readonly string[]): FoldS
             panelVertices,
             panelHoles,
             panelCurvedEdges,
-            panelFill: panelCurvedEdges.map((e, p) => (e.length ? q.faceTriangles(panelIds[p]) : null)),
+            panelFill,
             panelNormals,
             creases,
             creaseByEdge,
             interior,
             rings,
             holeLoops,
-            scale: sizeOf(positions),
+            scale: sizeOf(positions, panelVertices, panelHoles, panelFill),
         },
     };
 }
@@ -447,14 +454,42 @@ function ruledInPlane(q: KernelQuery, face: FaceRecord): boolean {
 }
 
 /** The diagonal of the positions' bounding box (at least `FOLD_SCALE_FLOOR`). */
-function sizeOf(positions: Float64Array): number {
-    let lx = Infinity, ly = Infinity, lz = Infinity, hx = -Infinity, hy = -Infinity, hz = -Infinity;
-    for (let i = 0; i < positions.length; i += 3) {
-        lx = Math.min(lx, positions[i]); hx = Math.max(hx, positions[i]);
-        ly = Math.min(ly, positions[i + 1]); hy = Math.max(hy, positions[i + 1]);
-        lz = Math.min(lz, positions[i + 2]); hz = Math.max(hz, positions[i + 2]);
+function sizeOf(
+    positions: Float64Array,
+    panelVertices: readonly (readonly number[])[],
+    panelHoles: readonly (readonly (readonly number[])[])[],
+    panelFill: readonly (Float64Array | null)[],
+): number {
+    let area = 0;
+    panelVertices.forEach((loop, k) => {
+        const fill = panelFill[k];
+        if (fill) {
+            for (let i = 0; i + 9 <= fill.length; i += 9) area += triangleArea(fill, i);
+            return;
+        }
+        area += loopArea(positions, loop);
+        for (const hole of panelHoles[k] ?? []) area -= loopArea(positions, hole);
+    });
+    return Math.max(Math.sqrt(2 * Math.max(area, 0)), FOLD_SCALE_FLOOR);
+}
+
+/** The area a flat loop of vertex indices encloses (Newell's method). */
+function loopArea(positions: Float64Array, loop: readonly number[]): number {
+    let x = 0, y = 0, z = 0;
+    for (let i = 0; i < loop.length; i++) {
+        const a = loop[i] * 3, b = loop[(i + 1) % loop.length] * 3;
+        x += (positions[a + 1] - positions[b + 1]) * (positions[a + 2] + positions[b + 2]);
+        y += (positions[a + 2] - positions[b + 2]) * (positions[a] + positions[b]);
+        z += (positions[a] - positions[b]) * (positions[a + 1] + positions[b + 1]);
     }
-    return Math.max(hypot3(hx - lx, hy - ly, hz - lz), FOLD_SCALE_FLOOR);
+    return hypot3(x, y, z) / 2;
+}
+
+/** The area of the triangle at `i` of `t` (9 numbers). */
+function triangleArea(t: Float64Array, i: number): number {
+    const ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2];
+    const vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];
+    return hypot3(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
 }
 
 /** Unit direction from vertex `a` to vertex `b`. */
