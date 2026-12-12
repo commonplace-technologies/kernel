@@ -77,6 +77,24 @@ describe('filletCorner', () => {
         expect(validateMesh(mesh)).toEqual([]);
     });
 
+    it('rounds a corner a slit leaves from: the cut-off pieces go, the slit stays a wire', () => {
+        // A slit from the corner toward the middle crosses the arc, so the
+        // corner the fillet cuts off is two faces, neither holding both
+        // wings (fuzz hunt bucket 3a1558905d left both, with a wing gone
+        // from each loop).
+        const { mesh, a, b } = quad();
+        const corner = near(mesh, new Vector3(0, 0, 0))!;
+        mesh.makeFaceEdge(corner, mesh.addVertex(new Vector3(1, 1, 0)));
+        const r = filletCorner(mesh, a, b, 0.5);
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh)).toEqual([]);
+        expect(mesh.faces.size).toBe(1);
+        const face = [...mesh.faces.values()][0];
+        expect(computeFaceSurfaceArea(mesh, face)).toBeCloseTo(4 - 0.25 * (1 - Math.PI / 4), 6);
+        // The corner stays: the slit's piece outside the face still ends there.
+        expect(near(mesh, new Vector3(0, 0, 0))).toBeDefined();
+    });
+
     it('rounds an inward corner of a free face: the face grows by the corner sliver', () => {
         // An L: the corner at (1, 1) points into the face, so the arc lies
         // outside it and the face takes the arc in place of the two wings.
