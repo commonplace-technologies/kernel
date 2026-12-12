@@ -14,6 +14,7 @@ import {
     type ViewDrawingOptions as ViewDrawingOptionsImpl,
     type ViewFace as ViewFaceImpl,
 } from './analysis/ViewDrawing';
+import { VIEW_STYLES, type ViewStyle as ViewStyleImpl, type ViewStyleName as ViewStyleNameImpl } from './analysis/ViewStyles';
 
 /**
  * One page drawn, in millimeters, `y` up: lines on layers, text, fills
@@ -69,9 +70,10 @@ export type ViewDrawing = ViewDrawingImpl;
 /**
  * A model, or some of its faces, drawn from a view direction as a vector
  * page: hidden surfaces removed, visible edges and the silhouettes of
- * curved faces as lines (hidden edges dashed if asked), and, with
- * `faceColors` or `shading`, each face's visible region filled. Fills
- * never overlap, so they need no painting order. Pass one mesh, or
+ * curved faces as lines (hidden edges dashed if asked), and each face's
+ * visible region filled, in one of the House display styles
+ * ({@link viewStyles}) or a style of your own. Fills never overlap, so
+ * they need no painting order. Pass one mesh, or
  * several bodies for an assembly view. Write the page with
  * {@link paperPageSVG}, {@link paperPagesPDF} or the DXF package's
  * `paperPageDxf`. Reads the meshes; changes nothing.
@@ -83,6 +85,40 @@ export type ViewDrawing = ViewDrawingImpl;
 export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBodyImpl[], options: ViewDrawingOptionsImpl): ViewDrawingImpl {
     return viewDrawingImpl(scene, options);
 }
+
+/**
+ * How a {@link viewDrawing} looks: pens in paper millimeters (or a
+ * hairline), ink, faces (paper, their own color, or none), hidden edges,
+ * and the hand-drawn wobble or widened line ends.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ViewStyle = ViewStyleImpl;
+
+/**
+ * A built-in {@link ViewStyle}'s name: `'technical'`, `'sketching'`,
+ * `'cad'` or `'diagrammatic'`.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ViewStyleName = ViewStyleNameImpl;
+
+/**
+ * The built-in view styles, the Commonplace House Style's display
+ * styles: Technical (black ink at ISO 128 pens, line ends widened, paper
+ * faces), Sketching (the same, drawn by hand), CAD (hairlines, each body
+ * its own color) and Diagrammatic (heavier outlines over each face's own
+ * color, unlit). Frozen: copy one to change it.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const viewStyles: Readonly<Record<ViewStyleNameImpl, ViewStyleImpl>> = VIEW_STYLES;
 
 /**
  * Pages (a {@link paperModel}'s, {@link viewDrawing}s, or both) as one

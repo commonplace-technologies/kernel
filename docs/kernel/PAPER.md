@@ -324,8 +324,8 @@ const view = viewDrawing(mesh, {
     direction: [-1, 1, -0.8],               // the way the camera looks, Z up
     page: { width: 297, height: 210 },      // millimeters
     hidden: 'dashed',
+    style: 'diagrammatic',
     faceColors: () => '#c8968c',
-    shading: true,
 });
 view.faces.length;                          // 3: the faces that show, each with a point for its label
 const svg = paperPageSVG(view);             // layers: color, hidden, visible
@@ -334,6 +334,16 @@ const pdf = paperPagesPDF([view], 'Block');  // '%PDF-1.4 …'
 
 To draw an assembly, pass its bodies, each with the matrix that places
 it, in place of the mesh.
+
+A view takes one of four styles, the display styles of the Commonplace
+House Style. `technical`, the default, draws black ink at ISO 128 pen
+weights (0.35 mm for edges, 0.18 mm for hidden lines, dashed), widens
+each edge a little toward its ends, and fills faces as white paper,
+lit evenly. `sketching` draws the same lines by hand, wobbling and
+running a little past their ends. `cad` draws every line as a hairline
+and colors each body its own way. `diagrammatic` draws heavier outlines
+over each face's own color, unlit. A style is plain data: copy one of
+`viewStyles` and change the pens, ink, faces or effects.
 
 ## A cone, unrolled
 

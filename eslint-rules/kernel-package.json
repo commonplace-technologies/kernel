@@ -61,6 +61,7 @@
     "src/core/analysis/ViewDrawing.ts",
     "src/core/analysis/ViewGeometry.ts",
     "src/core/analysis/ViewSilhouette.ts",
+    "src/core/analysis/ViewStyles.ts",
     "src/core/analysis/PaperSeams.ts",
     "src/core/analysis/RuledSurfaceSampler.ts",
     "src/core/analysis/RulingClassifier.ts",
