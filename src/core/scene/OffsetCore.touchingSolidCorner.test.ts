@@ -3,8 +3,9 @@
  * two boxes that touch along one edge, united into one mesh, keep that
  * edge as one edge with two uses. The face of the small box that holds the
  * edge, pulled out, used to move in place and carry the shared corners
- * with it, leaning the large box's side in (it lost volume). It now grows a
- * segment, which lays a wall on the large box's side and joins them.
+ * with it, leaning the large box's side in (it lost volume). The small box
+ * now takes corners of its own before it moves, and the push's join merges
+ * it with the large box where its grown side meets the large box's side.
  */
 import { describe, expect, it } from 'vitest';
 import { draw, meshVerbContext, MeshHistory, offset, unite } from '../../kernel';

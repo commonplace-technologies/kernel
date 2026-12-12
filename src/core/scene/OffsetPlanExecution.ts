@@ -18,6 +18,7 @@ import { isOffsetSurgeryFallback, offsetSurface, removeSlabPushedThrough, type F
 import { PatchPushRejection, pushPatch } from '../half-edge/PatchPush';
 import { PlaneResolveRejection, applyPlaneMove, isPlaneResolveRejection, planPlaneMove, planeMoveLimitAt, planeMoveReaches, reindexPlaneMove, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { collectShellFaces } from '../half-edge/ShellParts';
+import { meshUnionOfParts, sketchPartOf, solidPartOf } from '../half-edge/DisjointShells';
 import { carveDevelopedDiscThroughHost, extrudeFaceSubRegionBump } from '../half-edge/SubRegionExtrude';
 import { trimmedRailImplOrNull } from '../half-edge/TrimmedRailCore';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -56,6 +57,23 @@ export function cornerSharedWithAnotherShell(mesh: HalfEdgeMesh, face: Face): bo
     const shell = new Set(collectShellFaces(face.outerLoop));
     for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) if (!shell.has(f)) return true;
     return false;
+}
+
+/**
+ * Gives the shell of `face` corners and edges of its own where it shares
+ * them with another shell (or sheet) of `mesh`: the mesh becomes that
+ * shell, ids kept, beside everything else, whose shared corners and edges
+ * are drawn afresh. Nothing moves. Returns the face as the mesh now
+ * holds it (`null` if it is gone).
+ * @internal
+ */
+export function separateShellOf(mesh: HalfEdgeMesh, face: Face): Face | null {
+    if (!face.outerLoop) return face;
+    const shell = new Set(collectShellFaces(face.outerLoop).map((f) => f.id));
+    const rest = sketchPartOf(mesh, [shell]);
+    if (!rest) return face;
+    mesh.fromJSON(meshUnionOfParts(solidPartOf(mesh, [shell]), [rest]).toJSON());
+    return mesh.faces.get(face.id) ?? null;
 }
 
 /** The previews {@link curvedSlidePreview} made. */
@@ -263,10 +281,15 @@ export function executeOffsetPlan(
             // `offsetSurface` moves the face along its normal (the walls stretch), then the loop takes
             // the shear. A face it cannot move (holes, a sub-region, …) or a neighbor that would bend
             // falls back to the segment below, fused into the solid where it lays a wall on one beside it (rule 36c).
-            const inPlace = canMoveFaceInPlace(face) && !cornerSharedWithAnotherShell(mesh, face);
+            // A corner another shell shares: the pushed shell takes corners of its own first, so the move
+            // leaves the other shell where it stands (the push's join merges the two where they then meet).
+            const joined = cornerSharedWithAnotherShell(mesh, face) ? mesh.toJSON() : null;
+            const pushed = joined ? separateShellOf(mesh, face) : face;
+            if (!pushed) { mesh.fromJSON(joined!); return { committed: false, validated: false }; }
+            const inPlace = canMoveFaceInPlace(pushed);
             // A ruled face beside it the move would twist off paper, or move
             // out from under its holes: the segment below instead.
-            const standing = inPlace ? ruledStandingAround(mesh, mesh.getFaceVertices(face, 'outer')) : null;
+            const standing = inPlace ? ruledStandingAround(mesh, mesh.getFaceVertices(pushed, 'outer')) : null;
             const beforeStanding = standing ? mesh.toJSON() : null;
             const stood = (): boolean => {
                 if (!standing!.broken()) return true;
@@ -274,17 +297,19 @@ export function executeOffsetPlan(
                 return false;
             };
             if (inPlace && isStraightPush(shear, plan.distance)) {
-                const slid = slideFace(mesh, face, plan.distance, expectClosed, env);
+                const slid = slideFace(mesh, pushed, plan.distance, expectClosed, env);
+                if (slid === 'refused' && joined) mesh.fromJSON(joined);
                 if (slid === 'refused' || (slid === 'done' && (!standing || stood()))) return { committed: slid === 'done', validated: false };
             }
-            if (inPlace && slantFaceInPlace(mesh, face, plan.distance, shear, expectClosed) && (!standing || stood())) {
+            if (inPlace && slantFaceInPlace(mesh, pushed, plan.distance, shear, expectClosed) && (!standing || stood())) {
                 return { committed: true, validated: false };
             }
             {
-                const target = inPlace ? mesh.faces.get(face.id) : face; // a declined move restored the mesh from JSON
-                if (!target) return { committed: false, validated: false };
+                const target = inPlace ? mesh.faces.get(pushed.id) : pushed; // a declined move restored the mesh from JSON
+                if (!target) { if (joined) mesh.fromJSON(joined); return { committed: false, validated: false }; }
                 // A closed band the slide declined: an extrude doubles its rims (isClosedBandLoop).
                 if (isClosedBandLoop(mesh, target) && !flatFaceNormal(mesh, target)) {
+                    if (joined) mesh.fromJSON(joined);
                     refuse(env, 'offset.curved-push-unsupported', 'This curved wall cannot be pulled out where its ends are not square to it. Try pushing it in.');
                     return { committed: false, validated: false };
                 }
