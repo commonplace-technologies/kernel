@@ -21,6 +21,7 @@ import type { Command } from '../commands/Command';
 import { runCommitImprint } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
+import { edgeDrawPolyline } from '../half-edge/CurvedEdgeGeometry';
 import { edgeChainOffsetDistanceTo } from '../half-edge/EdgeChainOffset';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { offsetFaceNormal } from '../half-edge/OffsetPlan';
@@ -307,8 +308,12 @@ export function offsetStep(ctx: MeshVerbContext, params: OffsetParams, checked: 
 
 /**
  * The extent of what an Offset acts on, for its weld (ADR-083 D2, local
- * tolerance): the diagonal of the box of the named faces' corners, edges'
- * ends and vertices, combined with how far they move. A weld set from the
+ * tolerance): the diagonal of the box of the named faces' boundaries,
+ * edges and vertices, combined with how far they move. A curved edge
+ * counts along its length, not by its ends: a circle has one vertex, so
+ * a cylinder's cap read by its corners alone spans nothing, and a wall
+ * or move far under the cap's weld passed as a real one (a sheet a
+ * millionth of the cap thick, which the render welds shut). A weld set from the
  * whole model's size is then a ceiling, not a floor: pushing a millimeter
  * face on a site plan welds at a millionth of what the push spans.
  */
@@ -316,11 +321,11 @@ function offsetOperandExtent(mesh: HalfEdgeMesh, params: OffsetParams): number {
     const points: Vector3[] = [];
     for (const id of params.faceIds) {
         const f = mesh.faces.get(id);
-        if (f) for (const v of mesh.getFaceVertices(f)) points.push(v.position);
+        if (f) for (const h of mesh.getFaceHalfEdges(f)) points.push(...edgeDrawPolyline(h, mesh));
     }
     for (const id of params.edgeIds) {
         const h = mesh.halfEdges.get(id);
-        if (h) { points.push(h.vertex.position); if (h.twin) points.push(h.twin.vertex.position); }
+        if (h) points.push(...edgeDrawPolyline(h, mesh));
     }
     for (const id of params.vertexIds) {
         const v = mesh.vertices.get(id);
