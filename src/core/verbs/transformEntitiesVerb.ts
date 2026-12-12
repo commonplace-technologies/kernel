@@ -47,6 +47,7 @@ import { toMatrix4, type Mat4Like } from '../math/Vec3Like';
 import { VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
 import { LINEAR_MAP_REL, SCALE_MIN_FACTOR } from '../math/tolerances/scene';
 import { toleranceContext } from '../ToleranceContext';
+import { bentFaces, loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
 import { invariantRefusal, predictVertexTranslate, refusePlacementTwist } from './predictVertexTranslate';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbEntityIds, type VerbError, type VerbResult, type VerbRunOptions } from './VerbCore';
 import {
@@ -539,7 +540,7 @@ export function transformEntities(
         name: mesh ? nameOf(mesh, params) : 'Move',
         mesh,
         codes: TRANSFORM_REFUSAL_CODES,
-        load: [loadDevelopedArcEvaluator],
+        load: [loadDevelopedArcEvaluator, loadPaperCheck],
         ...(params.imprint === false || vertexIds.length === 0 ? {} : { imprint: { subject: { vertexIds } } }),
         check: () => {
             const target = mesh ?? activeMesh(ctx);
@@ -547,7 +548,7 @@ export function transformEntities(
             if (!s) throw new VerbOperandError('Transform: the matrix moves nothing.', 'no-change');
             return s;
         },
-        body: (_notify, run) => {
+        body: (notify, run) => {
             const target = mesh ?? activeMesh(ctx);
             const value: TransformValue = {
                 welds: weldsOf(target, run.topology.welds),
@@ -555,10 +556,32 @@ export function transformEntities(
                 bend: bendOf(run),
                 note: bendEditNote(run.topology),
             };
-            const committed = ctx.commandManager.execute(new SnapshotCommand(target, () => make(target, run, true), nameOf(target, params)));
+            const name = nameOf(target, params);
+            // A `twist` bend leaves a face beside the selection not paper (§6 rule 1: say so).
+            // Faces with a corner moved and one not are read before and after; a face that
+            // was paper and is not any more is the loss.
+            const moved = movedVertexIds(target, run);
+            const was = new Set(notPaper(target, bentFaces(target, moved)).map((f) => f.id));
+            const committed = ctx.commandManager.execute(new SnapshotCommand(target, () => make(target, run, true), name));
+            if (committed) {
+                const twisted = notPaper(target, bentFaces(target, moved)).filter((f) => !was.has(f.id)).length;
+                if (twisted > 0) notify(notPaperNotice('transform.not-developable', name, twisted));
+            }
             return { committed, value };
         },
     }, runOptions);
+}
+
+/** The vertices a commit moves: the selection's and those the bend re-solve places beside it. */
+function movedVertexIds(mesh: HalfEdgeMesh, s: Solve): Set<string> {
+    const out = new Set(s.vertices);
+    if (s.solved) {
+        for (const [id, p] of s.solved) {
+            const v = mesh.vertices.get(id);
+            if (v && !v.position.equals(p)) out.add(id);
+        }
+    }
+    return out;
 }
 
 /** The step's name, by the map: `Move` (it moves every vertex by its translation), `Rotate` or `Scale`. */
