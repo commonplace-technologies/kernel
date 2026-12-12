@@ -1,0 +1,15 @@
+// Declarations for the DXF package's library build
+// (scripts/build-kernel-package.mjs). The members are tsconfig.kernel-dxf.json's.
+// The build keeps the DXF members' declarations and points their imports
+// of kernel files at the kernel package.
+{
+  "extends": "./tsconfig.kernel-dxf.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-dxf.build.tsbuildinfo",
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "./src",
+    "outDir": "./dist-kernel-dxf/types"
+  }
+}

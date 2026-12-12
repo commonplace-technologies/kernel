@@ -1,0 +1,47 @@
+# The DXF files kernel-dxf writes, checked by an independent reader on
+# every pull request: src/core/io/dxf-file/dxf.test.ts writes its files
+# with what each should hold, and scripts/dxf/check.py reads them with
+# ezdxf (https://ezdxf.mozman.at) in its strict reader, audits them, and
+# checks every entity. About a minute.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: DXF check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dxf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dxf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install ezdxf
+        run: python -m pip install ezdxf==1.4.5
+
+      - name: Write the files
+        env:
+          DXF_CHECK_DIR: ${{ runner.temp }}/dxf
+        run: npx vitest run src/core/io/dxf-file/dxf.test.ts
+
+      - name: Read them with ezdxf
+        run: python scripts/dxf/check.py "${{ runner.temp }}/dxf"

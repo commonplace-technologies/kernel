@@ -10,6 +10,7 @@ export declare const config: {
     ifcPackage: { memberDirs: string[]; memberFiles: string[]; packages: string[] };
     foldPackage: { memberDirs: string[]; memberFiles: string[]; packages: string[] };
     stlPackage: { memberDirs: string[]; memberFiles: string[]; packages: string[] };
+    dxfPackage: { memberDirs: string[]; memberFiles: string[]; packages: string[] };
 };
 export declare function stripComments(source: string): string;
 export declare function isSource(file: string): boolean;
@@ -18,6 +19,7 @@ export declare function isStepMember(file: string): boolean;
 export declare function isIfcMember(file: string): boolean;
 export declare function isFoldMember(file: string): boolean;
 export declare function isStlMember(file: string): boolean;
+export declare function isDxfMember(file: string): boolean;
 export declare function packageOf(spec: string): string;
 export declare function resolveImport(repoRoot: string, from: string, spec: string): { file?: string; pkg?: string };
 export declare function leaksOf(
@@ -30,6 +32,7 @@ export declare function scanStepPackage(repoRoot: string): string[];
 export declare function scanIfcPackage(repoRoot: string): string[];
 export declare function scanFoldPackage(repoRoot: string): string[];
 export declare function scanStlPackage(repoRoot: string): string[];
+export declare function scanDxfPackage(repoRoot: string): string[];
 export declare function stepKernelImports(repoRoot: string): string[];
 export declare function internalEntryOf(file: string): string;
 export declare function threeNamesOf(source: string): string[];

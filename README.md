@@ -71,11 +71,12 @@ between releases. On npm as
 with interop add-ons for STEP
 ([`kernel-step`](https://www.npmjs.com/package/@commonplace-technologies/kernel-step)),
 IFC ([`kernel-ifc`](https://www.npmjs.com/package/@commonplace-technologies/kernel-ifc)),
-FOLD ([`kernel-fold`](https://www.npmjs.com/package/@commonplace-technologies/kernel-fold))
-and STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl)),
+FOLD ([`kernel-fold`](https://www.npmjs.com/package/@commonplace-technologies/kernel-fold)),
+STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl))
+and DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf)),
 and an MCP server for AI agents
 ([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
-A new version of all six is released each Friday: see
+A new version of all seven is released each Friday: see
 [`docs/RELEASING.md`](docs/RELEASING.md).
 
 Licensed under the Apache License, Version 2.0: see [`LICENSE`](LICENSE).

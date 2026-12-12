@@ -13,6 +13,8 @@
 //                                                    declarations and manifest
 //   dist-kernel-stl/                                 the STL package: its library (vite.kernel-stl.config.ts),
 //                                                    declarations and manifest
+//   dist-kernel-dxf/                                 the DXF package: its library (vite.kernel-dxf.config.ts),
+//                                                    declarations and manifest
 //   dist-kernel-step/                                the STEP package (plan 132 step 6b): its library
 //                                                    (vite.kernel-step.config.ts), declarations and manifest
 //
@@ -39,7 +41,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isFoldMember, isIfcMember, isMember, isStepMember, isStlMember } from '../eslint-rules/kernel-package.mjs';
+import { isDxfMember, isFoldMember, isIfcMember, isMember, isStepMember, isStlMember } from '../eslint-rules/kernel-package.mjs';
 import { effectModules } from './kernel/effect-modules.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -112,7 +114,7 @@ const effectFiles = new Set([...effectModules(ROOT)]
 assertNoEffectOnlyImports(OUT, effectFiles);
 
 const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const { packages, stepPackage, ifcPackage, foldPackage, stlPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
+const { packages, stepPackage, ifcPackage, foldPackage, stlPackage, dxfPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
 const range = (name) => {
     const r = root.dependencies?.[name] ?? root.devDependencies?.[name];
     if (!r) throw new Error(`build-kernel-package: ${name} is in kernel-package.json but not in package.json`);
@@ -401,6 +403,54 @@ writeFileSync(join(STL_OUT, 'package.json'), `${JSON.stringify(stlManifest, null
 copyFileSync(join(ROOT, 'src/kernel-stl/README.md'), join(STL_OUT, 'README.md'));
 copyNotices(STL_OUT);
 console.log(`build-kernel-package: ${STL_PACKAGE_NAME}@${stlManifest.version} in dist-kernel-stl/`);
+
+// --- The DXF package -----------------------------------------------------------
+// An import of a kernel member goes to the kernel's `./step-support` entry;
+// it bundles no STEP member.
+const DXF_OUT = join(ROOT, 'dist-kernel-dxf');
+/** The working name, beside the other packages'. */
+export const DXF_PACKAGE_NAME = '@commonplace-technologies/kernel-dxf';
+
+run(bin('vite'), ['build', '-c', 'vite.kernel-dxf.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'tsconfig.kernel-dxf.build.json']);
+
+assertNoEffectOnlyImports(DXF_OUT);
+const DXF_TYPES = join(DXF_OUT, 'types');
+for (const abs of walk(DXF_TYPES)) {
+    const rel = relative(DXF_TYPES, abs).split(sep).join('/');
+    if (!rel.endsWith('.d.ts')) continue;
+    // tsc emits the kernel files the members import too: those ship in the kernel package.
+    if (!isDxfMember(sourceOf(rel))) { rmSync(abs); continue; }
+    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
+        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
+        const source = sourceOf(`${target}.d.ts`);
+        if (!isMember(source) || isDxfMember(source)) return whole;
+        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
+    });
+    writeFileSync(abs, text);
+}
+
+const dxfManifest = {
+    name: DXF_PACKAGE_NAME,
+    version: root.version,
+    description: 'DXF import and export for @commonplace-technologies/kernel: flat patterns written with true arcs, ellipses and splines, and drawings read back.',
+    keywords: ['DXF', 'laser cutting', 'flat pattern', 'paper surfaces'],
+    private: true,
+    license: KERNEL_LICENSE,
+    ...PUBLISHING,
+    type: 'module',
+    sideEffects: false,
+    exports: { '.': { types: './types/kernel-dxf/index.d.ts', import: './index.js' } },
+    types: './types/kernel-dxf/index.d.ts',
+    // The exact kernel version, not a range: the DXF package imports the kernel's `./step-support` names,
+    // which are internal and may change in any release.
+    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(dxfPackage.packages.filter((p) => PEERS.includes(p))) },
+    dependencies: pick(dxfPackage.packages.filter((p) => !PEERS.includes(p))),
+};
+writeFileSync(join(DXF_OUT, 'package.json'), `${JSON.stringify(dxfManifest, null, 2)}\n`);
+copyFileSync(join(ROOT, 'src/kernel-dxf/README.md'), join(DXF_OUT, 'README.md'));
+copyNotices(DXF_OUT);
+console.log(`build-kernel-package: ${DXF_PACKAGE_NAME}@${dxfManifest.version} in dist-kernel-dxf/`);
 
 // --- The MCP server package ----------------------------------------------------
 // A command an MCP host starts (Claude Code, Claude Desktop, …) so an agent
