@@ -9,7 +9,7 @@
  * geometry: the volume, area and centroid as integrals over the boundary by
  * the divergence theorem, each face's integral turned into one round its
  * loops by Green's theorem and taken by Gauss–Kronrod quadrature. It reads
- * the loops as ISO 10303-42 directs (anticlockwise about the face's normal,
+ * the loops as ISO 10303-42 directs (counterclockwise about the face's normal,
  * that normal its surface's turned by `same_sense`) and repairs nothing: a
  * loop that runs against its face, a seam loop run the wrong way, a loop
  * that does not close or a face whose loops bound no region is a file that
