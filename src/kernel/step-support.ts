@@ -36,6 +36,7 @@ export { isNurbsGridKind } from '../core/half-edge/GridCarrier';
 export { twinGridSurfaces } from '../core/half-edge/GridSurfaceTwins';
 export { HalfEdgeMesh } from '../core/half-edge/HalfEdgeMesh';
 export type { Face, HalfEdge, Vertex } from '../core/half-edge/HalfEdgeMesh';
+export { meshFromJSON, meshToJSON } from '../core/half-edge/HalfEdgeMeshIO';
 export { kernelQuery, loadMassProperties } from '../core/half-edge/KernelQuery';
 export type { KernelQuery } from '../core/half-edge/KernelQuery';
 export { isMeshClosed } from '../core/half-edge/MeshClosure';

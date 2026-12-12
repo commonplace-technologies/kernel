@@ -6,6 +6,7 @@
  * surface fits comes in as its triangles. The bodies are the kernel
  * package's `HalfEdgeMesh`. The host's own import does not load this file.
  */
+import { readOnWorker, serveReadsOn, type ReadWorkerLike as ReadWorkerLikeImpl, type ReadWorkers as ReadWorkersImpl, type ReadWorkerScope } from './io/generated-import/readWorker';
 import {
     readStlBodies,
     type StlFitReport as StlFitReportImpl,
@@ -27,7 +28,7 @@ import {
  * false` to bring the triangles in as they are, and the body's name when
  * the file gives none. `signal`, `onProgress` and `onBody` watch and stop
  * a long read as `readStep`'s options do (stages `'parse'`, `'fit'`,
- * `'build'`); the bodies come to `onBody` once all are built, since a
+ * `'build'`), and `workers` runs it on a worker; the bodies come to `onBody` once all are built, since a
  * fitted body the model checker refuses is built again from its triangles.
  *
  * @since 2026-Q4
@@ -74,8 +75,49 @@ export type StlReadResult = StlReadResultImpl;
  * @experimental — stable-by target: 2027-Q2
  */
 export function readStl(bytes: Uint8Array, options: StlReadOptions = {}): Promise<StlReadResult> {
+    if (options.workers) return readOnWorker(options.workers, 'stl', bytes, options);
     return readStlBodies(bytes, options);
 }
+
+/**
+ * Serve `readStl` on a worker (see `ReadWorkers`).
+ * Run in a worker script, it answers the reads the `readStl` settings'
+ * `workers` send it: one script, `serveStlReads()` and nothing else, and
+ * `workers: { count, create: () => new Worker(url, { type: 'module' }) }`
+ * on the page, `url` the script's own (your bundler resolves it).
+ * It loads the kernel first.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function serveStlReads(): void {
+    serveReadsOn(globalThis as unknown as ReadWorkerScope, { stl: (bytes, options) => readStlBodies(bytes, options) });
+}
+
+/**
+ * Workers a read may run on (the readers' `workers` setting): `create`
+ * makes a worker whose script calls the package's read server, and
+ * `count` is how many it may make. A read runs on one worker today: the
+ * page stays live through all of it, parse included, and a cancel ends
+ * the worker at once. Every other option must cross to the worker, so a
+ * function among them (an `IfcSelect`'s `where`) is refused there.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkers = ReadWorkersImpl;
+
+/**
+ * What a read needs of a worker: a browser `Worker` is one.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkerLike = ReadWorkerLikeImpl;
+
 
 /**
  * How `writeStl` writes: the unit the file's numbers are in (millimeters

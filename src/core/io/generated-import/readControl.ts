@@ -8,6 +8,7 @@ import { buildDefinition, type BuildDefinitionsOptions, type BuiltDefinition } f
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR } from './ImportIR';
 import { boxDiagonal, keptUnlessHollow } from './importShellMeasure';
 import { hypot3 } from '../../math/hypot';
+import type { ReadWorkers } from './readWorker';
 
 /**
  * Where a read stands: `stage` names the step (`'parse'`; `'fit'`, an
@@ -30,6 +31,8 @@ export interface ReadProgress {
 export interface ReadSignal {
     readonly aborted: boolean;
     readonly reason?: unknown;
+    addEventListener?(type: 'abort', listener: () => void): void;
+    removeEventListener?(type: 'abort', listener: () => void): void;
 }
 
 /**
@@ -41,6 +44,8 @@ export interface ReadControl {
     signal?: ReadSignal;
     /** Called at most about every 100 ms, and always when a stage closes. */
     onProgress?: (progress: ReadProgress) => void;
+    /** Run the read on a worker these make (see `readOnWorker`); none runs it where it is called. */
+    workers?: ReadWorkers;
 }
 
 /** Progress at most this often, in milliseconds. */

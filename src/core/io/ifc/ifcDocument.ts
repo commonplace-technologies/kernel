@@ -132,6 +132,26 @@ class Values {
 }
 
 /**
+ * An {@link IfcDocument} as plain data (see {@link IfcDocument.toParts}).
+ * @internal
+ */
+export interface IfcDocumentParts {
+    schema: string;
+    header: IfcHeader;
+    entities: IfcEntity[];
+}
+
+/** GlobalIds: the first attribute of every rooted entity (an IfcRoot's GlobalId is a 22-character string). */
+function guidsOf(entities: Map<number, IfcEntity>): Map<string, number> {
+    const guids = new Map<string, number>();
+    for (const e of entities.values()) {
+        const g = e.args[0];
+        if (g?.k === 'str' && g.v.length === 22 && !guids.has(g.v)) guids.set(g.v, e.id);
+    }
+    return guids;
+}
+
+/**
  * The source document of one IFC file (see the module comment).
  * @internal
  */
@@ -145,30 +165,38 @@ export class IfcDocument {
     private inverse: Map<number, number[]> | null = null;
     private lookups: IfcLookups | null = null;
 
-    /** The document of a parsed file: every instance's values are read now, and the file's text is not kept. */
-    constructor(file: StepFile) {
-        const values = new Values();
-        const name = (s: string) => values.name(s);
+    /**
+     * The document of a parsed file: every instance's values are read now,
+     * and the file's text is not kept. Or a document again from its
+     * {@link IfcDocument.toParts} (a read on a worker hands it over so).
+     */
+    constructor(file: StepFile | IfcDocumentParts) {
         this.entities = new Map();
         this.classes = new Map();
-        for (const id of file.ids()) {
-            const e = file.get(id)!;
-            const entity: IfcEntity = e.parts
-                ? { id, type: name(e.type), args: e.args.map((a) => values.value(a)), parts: e.parts.map((p) => ({ type: name(p.type), args: p.args.map((a) => values.value(a)) })) }
-                : { id, type: name(e.type), args: e.args.map((a) => values.value(a)) };
-            this.entities.set(id, entity);
+        const add = (entity: IfcEntity) => {
+            this.entities.set(entity.id, entity);
             for (const t of entity.parts ? entity.parts.map((p) => p.type) : [entity.type]) {
                 const list = this.classes.get(t);
-                if (list) list.push(id);
-                else this.classes.set(t, [id]);
+                if (list) list.push(entity.id);
+                else this.classes.set(t, [entity.id]);
             }
+        };
+        if (!('ids' in file)) {
+            for (const e of file.entities) add(e);
+            this.guids = guidsOf(this.entities);
+            this.header = file.header;
+            this.schema = file.schema;
+            return;
         }
-        // GlobalIds: the first attribute of every rooted entity (an IfcRoot's GlobalId is a 22-character string).
-        this.guids = new Map();
-        for (const e of this.entities.values()) {
-            const g = e.args[0];
-            if (g?.k === 'str' && g.v.length === 22 && !this.guids.has(g.v)) this.guids.set(g.v, e.id);
+        const values = new Values();
+        const name = (s: string) => values.name(s);
+        for (const id of file.ids()) {
+            const e = file.get(id)!;
+            add(e.parts
+                ? { id, type: name(e.type), args: e.args.map((a) => values.value(a)), parts: e.parts.map((p) => ({ type: name(p.type), args: p.args.map((a) => values.value(a)) })) }
+                : { id, type: name(e.type), args: e.args.map((a) => values.value(a)) });
         }
+        this.guids = guidsOf(this.entities);
         const entries = file.header().map((h) => ({ type: name(h.type), args: h.args.map((a) => values.value(a)) }));
         const of = (type: string) => entries.find((h) => h.type === type)?.args ?? [];
         const [description, level] = of('FILE_DESCRIPTION');
@@ -180,6 +208,11 @@ export class IfcDocument {
             schemas: strsOf(of('FILE_SCHEMA')[0]), entries,
         };
         this.schema = this.header.schemas.find((s) => s.toUpperCase().startsWith('IFC'))?.toUpperCase() ?? '';
+    }
+
+    /** The document as plain data, for {@link IfcDocument}'s constructor to build again (on the other side of a worker). */
+    toParts(): IfcDocumentParts {
+        return { schema: this.schema, header: this.header, entities: [...this.entities.values()] };
     }
 
     /** How many entities the file has. */
