@@ -35,10 +35,10 @@ beforeAll(async () => { await loadHostPatchImpl(); });
 
 /**
  * The most area a polygon inscribed at the flat pattern's chord sag (its
- * budget for the host's model) can miss from a circle of radius `r`:
+ * budget for the host's part) can miss from a circle of radius `r`:
  * `(4/3)Â·(sag / r)` of it, to first order.
  */
-const inscribedDeficit = (h: Wall, r: number) => (4 / 3) * (patternDeviation(h.mesh) / r);
+const inscribedDeficit = (h: Wall, r: number, face: Face = h.host) => (4 / 3) * (patternDeviation(h.mesh, face) / r);
 
 function piece(host: Wall, face: Face): FlatPiece {
     const p = flatPieceOfFace(host.mesh, face);
@@ -137,7 +137,7 @@ describe.each(HOSTS.map((c) => [c.make().name, c] as const))('FaceDevelopment â€
         expect(d.exact).toBe(true);
         const discErr = (circle - pieceArea(d)) / circle;
         expect(discErr).toBeGreaterThanOrEqual(-1e-9);
-        expect(discErr).toBeLessThan(inscribedDeficit(h, c.r));
+        expect(discErr).toBeLessThan(inscribedDeficit(h, c.r, disc));
         // Round: every rim point the same distance from the centroid.
         const ctr = d.loops[0].reduce((s, q) => s.add(q), new Vector2()).divideScalar(d.loops[0].length);
         for (const q of d.loops[0]) expect(Math.abs(q.distanceTo(ctr) - c.r) / c.r).toBeLessThan(2e-3);
