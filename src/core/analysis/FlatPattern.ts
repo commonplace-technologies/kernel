@@ -69,7 +69,7 @@ import { getPlanarityRel } from '../half-edge/useExactTopology';
 import { contextLinearTolerance, planarityBand, RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { curvedBoundaryLiesFlat, mayLieFlat, planarRouteRel } from './FlatPlanarRoute';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { FLAT_PATTERN_CHORD_REL } from '../math/tolerances/other';
+import { PATTERN_DEVIATION_REL, partDeviation, withPartBudgets } from './PatternBudget';
 import { isDevelopable } from './Developability';
 import { foldDegreesAt } from './FoldDihedral';
 import { flatCurvedSheets } from './FlatCurvedSheet';
@@ -117,24 +117,17 @@ import {
 } from './FlatPageGeometry';
 import { facesAroundEdge } from '../half-edge/RadialRingCore';
 
-/**
- * Chord budget for a curved boundary edge on a flat pattern, as a
- * fraction of the model's size: 0.1 mm per meter of its box's diagonal.
- * It replaced an absolute 1 mm, which drew a 10 mm part with millimeter
- * chords; at the sizes the old value was tuned for (a few meters) it is
- * as tight or tighter. A pattern is cut from, so it is held tighter than
- * the viewport's render budget.
- * @internal
- */
-export const PATTERN_DEVIATION_REL = FLAT_PATTERN_CHORD_REL;
+export { PATTERN_DEVIATION_REL } from './PatternBudget';
 
 /**
- * The flat pattern's chord budget for `mesh`: {@link PATTERN_DEVIATION_REL}
- * of the diagonal of its vertices' box (as at unit size for an empty or
- * single-point mesh).
+ * The flat pattern's chord budget: with `face`, the budget of the part it
+ * is on ({@link partDeviation}), which every pattern uses; without, that
+ * of the whole mesh, {@link PATTERN_DEVIATION_REL} of the diagonal of its
+ * vertices' box (as at unit size for an empty or single-point mesh).
  * @internal
  */
-export function patternDeviation(mesh: HalfEdgeMesh): number {
+export function patternDeviation(mesh: HalfEdgeMesh, face?: Face): number {
+    if (face) return partDeviation(mesh, face);
     const { min, max } = mesh.vertexBounds();
     const diagonal = min.x <= max.x ? min.distanceTo(max) : 0;
     return contextLinearTolerance(diagonal, PATTERN_DEVIATION_REL, PATTERN_DEVIATION_REL);
@@ -224,7 +217,7 @@ export function flatPieceOfFace(
     const planar = (patch ? patchIsFlat(patch) : mayLieFlat(face))
         ? flattenPlanarFace(mesh, face, planarRouteRel(mesh, face))
         : null;
-    if (planar && (patch || curvedBoundaryLiesFlat(mesh, face, patternDeviation(mesh)))) return planar;
+    if (planar && (patch || curvedBoundaryLiesFlat(mesh, face, patternDeviation(mesh, face)))) return planar;
     if (face.surface.kind === 'planar') return 'failed';
     if (patch) {
         // A curved patch: no development, so the two approximate routes.
@@ -236,7 +229,7 @@ export function flatPieceOfFace(
 
     // A right cylinder or cone (or a patch on one): the kernel's own
     // development, every boundary loop through it — exact, holes and all.
-    const developed = developFace(mesh, face, patternDeviation(mesh));
+    const developed = developFace(mesh, face, patternDeviation(mesh, face));
     if (typeof developed !== 'string') {
         return { faceId: face.id, kind: 'unrolled', exact: true, ...developed };
     }
@@ -262,7 +255,7 @@ export function flatPieceOfFace(
     // Untraced, the rail-sample outline is only an approximation.
     const unrolled = unfoldFace(face, UNFOLD_SAMPLES, true);
     if (!unrolled) return 'failed';
-    const traced = developTangentDevelopableFace(mesh, face, patternDeviation(mesh));
+    const traced = developTangentDevelopableFace(mesh, face, patternDeviation(mesh, face));
     if (!traced) return unrolledPiece(face, unrolled, false);
     return {
         faceId: face.id,
@@ -395,7 +388,7 @@ export function flattenPlanarFace(
     face: Face,
     planarityRel: number = getPlanarityRel(),
 ): FlatPiece | null {
-    const deviation = patternDeviation(mesh);
+    const deviation = patternDeviation(mesh, face);
     const outerLoop = collectLoop(face.outerLoop, mesh, deviation);
     if (!outerLoop || outerLoop.ring.length < 3) return null;
     const outer = outerLoop.ring;
@@ -590,6 +583,10 @@ export function unwrapNet(
     connect = true,
     options: NetOptions = {},
 ): FlatNet {
+    return withPartBudgets(mesh, () => unwrapNetIn(mesh, faces, connect, options));
+}
+
+function unwrapNetIn(mesh: HalfEdgeMesh, faces: readonly Face[], connect: boolean, options: NetOptions): FlatNet {
     // A folded curved sheet (ADR-123 O7 C4b) is unwrapped from the flat
     // state it keeps: two exact panels and the drawn crease, not its strips.
     const sheets = connect ? flatCurvedSheets(mesh, faces.map((f) => f.id)) : [];
@@ -634,7 +631,7 @@ export function unwrapNet(
     }
     const eps = Math.max(scale, TOLERANCES.zeroVectorLength) * RESIDUAL_REL;
     const seams = new Set(options.seams ?? []), joins = new Set(options.joins ?? []);
-    const ctx: HingeContext = { mesh, pieces, seams, eps, deviation: patternDeviation(mesh) };
+    const ctx: HingeContext = { mesh, pieces, seams, eps, deviationOf: (f) => patternDeviation(mesh, f) };
 
     const remaining = new Set(pieces.keys());
     const islands: FlatIsland[] = [];
@@ -661,14 +658,15 @@ export function unwrapNet(
             }
             const hinge = frontier.splice(best, 1)[0];
             if (!remaining.has(hinge.to)) continue;
-            const placed = attach(hinge, pieces.get(hinge.to)!, island, eps, ctx.deviation);
+            const toFace0 = faceById.get(hinge.to);
+            const placed = attach(hinge, pieces.get(hinge.to)!, island, eps, toFace0 ? ctx.deviationOf(toFace0) : patternDeviation(mesh));
             if (!placed) continue;
             remaining.delete(hinge.to);
             island.pieces.push(placed.piece);
             if (hinge.kind === 'fold') {
                 const h = mesh.halfEdges.get(hinge.edgeId);
                 const mate = faceById.get(hinge.to);
-                const degrees = h && mate ? foldDegreesAt(mesh, h, mate, ctx.deviation) : null;
+                const degrees = h && mate ? foldDegreesAt(mesh, h, mate, ctx.deviationOf(mate)) : null;
                 if (isStraightRun(hinge.fromPath)) {
                     island.folds.push([hinge.fromPath[0].clone(), hinge.fromPath[hinge.fromPath.length - 1].clone()]);
                     island.foldDegrees!.push(degrees);
@@ -690,8 +688,8 @@ interface HingeContext {
     pieces: ReadonlyMap<string, FlatPiece>;
     seams: ReadonlySet<string>;
     eps: number;
-    /** The net's chord budget ({@link patternDeviation}). */
-    deviation: number;
+    /** A face's chord budget: its part's ({@link patternDeviation}). */
+    deviationOf: (face: Face) => number;
 }
 
 /**
@@ -754,7 +752,7 @@ function hingesFrom(ctx: HingeContext, face: Face, placed: FlatPiece, remaining:
                 const toPath = back.slice().reverse();
                 const length = runLength(fromPath);
                 if (!(length > ctx.eps)) continue;
-                const kind: HingeKind = congruent(fromPath, toPath, (len) => runTolerance(len, ctx.eps, ctx.deviation)) ? 'fold' : 'touch';
+                const kind: HingeKind = congruent(fromPath, toPath, (len) => runTolerance(len, ctx.eps, ctx.deviationOf(face))) ? 'fold' : 'touch';
                 // Two straight runs that disagree in length cannot meet at all.
                 if (kind === 'touch' && (isStraightRun(fromPath) && isStraightRun(toPath))) continue;
                 out.push({ edgeId: h.id, from: placed, to: other.id, fromPath, toPath, kind, length });
@@ -920,7 +918,7 @@ export function modelStrain(
     const refused = new Set<string>();
     const optionsKey = JSON.stringify([options.route ?? 'rigid', options.tolerance ?? DEFAULT_FLAT_TOLERANCE]);
     const seen = new Set<string>();
-    for (const face of mesh.faces.values()) {
+    withPartBudgets(mesh, () => { for (const face of mesh.faces.values()) {
         seen.add(face.id);
         const key = optionsKey + faceGeometryKey(face);
         let entry = cache?.get(face.id);
@@ -932,7 +930,7 @@ export function modelStrain(
         if (typeof piece === 'string') refused.add(face.id);
         else if (piece.exact) exact.add(face.id);
         else if (piece.field) fields.set(face.id, piece.field);
-    }
+    } });
     if (cache) for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);
     return { exact, fields, refused };
 }

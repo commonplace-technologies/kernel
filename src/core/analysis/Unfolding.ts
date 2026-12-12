@@ -24,6 +24,7 @@ import { facesAroundEdge } from '../half-edge/RadialRingCore';
 import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { foldDegreesAt } from './FoldDihedral';
+import { withPartBudgets } from './PatternBudget';
 import { thickenPattern, type FoldDeduction, type PatternMaterial } from './ThickPattern';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -201,6 +202,10 @@ export function unfoldFaces(
     faceIds?: readonly string[],
     options: UnfoldOptions & { connect?: boolean } = {},
 ): Pattern {
+    return withPartBudgets(mesh, () => unfoldFacesIn(mesh, faceIds, options));
+}
+
+function unfoldFacesIn(mesh: HalfEdgeMesh, faceIds: readonly string[] | undefined, options: UnfoldOptions & { connect?: boolean }): Pattern {
     const refused: PatternRefusal[] = [];
     const faces: Face[] = [];
     const seen = new Set<string>();
@@ -339,11 +344,10 @@ function foldClosingEdges(mesh: HalfEdgeMesh, pieces: PatternPiece[]): void {
             if (!other || other.role !== 'cut' || other.path.length !== e.path.length) continue;
             const n = e.path.length;
             if (!e.path.every((q, i) => near(q, other.path[n - 1 - i]))) continue;
-            const deviation = patternDeviation(mesh);
             for (const [edge, half, mate] of [[e, h, mateFace], [other, twin, h.face]] as const) {
                 if (!mate) continue;
                 edge.role = 'fold';
-                const deg = foldDegreesAt(mesh, half, mate, deviation);
+                const deg = foldDegreesAt(mesh, half, mate, patternDeviation(mesh, mate));
                 if (deg !== null) edge.foldDegrees = deg;
             }
         }
@@ -382,7 +386,7 @@ function pieceEdges(
                 const role = hinge && island.has(hinge.to) ? hinge.kind : 'cut';
                 const edge: PatternEdge = { halfEdgeId: h.id, mateFaceIds: mates, role, path };
                 if (role === 'fold') {
-                    const deg = foldDegreesAt(mesh, h, mesh.faces.get(hinge!.to)!, patternDeviation(mesh));
+                    const deg = foldDegreesAt(mesh, h, mesh.faces.get(hinge!.to)!, patternDeviation(mesh, face));
                     if (deg !== null) edge.foldDegrees = deg;
                 }
                 out.push(edge);
@@ -408,7 +412,7 @@ function matesOf(face: Face, h: HalfEdge): string[] {
 /** Length of an edge on the face, at the flattener's own sampling. */
 function edgeLength3(mesh: HalfEdgeMesh, h: HalfEdge): number {
     if (!h.curve || h.curve.type === 'line') return (h.twin?.vertex.position ?? h.vertex.position).distanceTo(h.vertex.position);
-    const s = tessellateHalfEdge(h, patternDeviation(mesh), mesh);
+    const s = tessellateHalfEdge(h, patternDeviation(mesh, h.face ?? undefined), mesh);
     let l = 0;
     for (let i = 1; i < s.length; i++) l += s[i - 1].distanceTo(s[i]);
     return l;
