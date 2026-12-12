@@ -24,6 +24,7 @@ import { facesAroundVertex } from '../../../half-edge/PlaneResolve';
 import { selfCrossingOuterLoops } from '../../../half-edge/SelfCrossingLoop';
 import { COINCIDENT_VERTEX_TOL_SQ, wouldCreateCoincidentVertex } from './coincidentVertex';
 import { holedLoopCrossings } from './holedLoopCrossings';
+import { divideTurnedNotches } from '../../../half-edge/TurnedNotch';
 
 
 /**
@@ -392,7 +393,10 @@ export const moveVertexOp: FuzzOp<{ vertexIdx: number; pos: [number, number, num
         v.position.copy(target);
         if (crossings() > crossingBefore) { v.position.copy(from); return; }
         reconcileArcs(mesh, arcs, { notify: false });
-        if (before && crossings() > crossingBefore) mesh.fromJSON(before);
+        if (before && crossings() > crossingBefore) { mesh.fromJSON(before); return; }
+        // The kernel's Move divides a face whose line-closed notch the drag
+        // swung through the line (`TurnedNotch.ts`, hunt bucket fd76763fb5).
+        divideTurnedNotches(mesh, [v.id]);
     },
 };
 

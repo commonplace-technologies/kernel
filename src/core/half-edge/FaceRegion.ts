@@ -550,7 +550,7 @@ export interface RegionRebuild {
 export function rebuildFaceRegion(
     mesh: HalfEdgeMesh,
     face: Face,
-    opts: { chord?: HalfEdge; wires?: ReadonlySet<HalfEdge> } = {},
+    opts: { chord?: HalfEdge; wires?: ReadonlySet<HalfEdge>; rewind?: boolean } = {},
 ): RegionRebuild {
     const chord = opts.chord ?? null;
     const bound = mesh.loopWalkBound();
@@ -726,8 +726,8 @@ export function rebuildFaceRegion(
         loops.push(loop);
     }
     if (loops.length === 0) return { faces: [face], split: false, chordInRegion };
-    // Nothing changed: every loop already rooted, one root per loop.
-    if (toWire.length === 0 && toBoundary.length === 0) {
+    // Nothing changed: every loop already rooted, one root per loop (`rewind`: re-read the windings even so).
+    if (toWire.length === 0 && toBoundary.length === 0 && !opts.rewind) {
         const roots = [face.outerLoop, ...face.innerLoops];
         const rooted = new Set<number>();
         let same = roots.length === loops.length;
