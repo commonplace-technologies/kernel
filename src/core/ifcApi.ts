@@ -16,9 +16,11 @@ import type { IfcStats as IfcStatsImpl } from './io/ifc/ifcReader';
 import type { IfcCrsInfo as IfcCrsInfoImpl, IfcGeoreference as IfcGeoreferenceImpl, IfcMapConversionInfo as IfcMapConversionInfoImpl } from './io/ifc/ifcGeoreference';
 import type { IfcSelect as IfcSelectImpl, IfcSelectCandidate as IfcSelectCandidateImpl, IfcSelectPlace as IfcSelectPlaceImpl } from './io/ifc/ifcSelect';
 import { loadKernel } from './kernelLoad';
+import { readOnWorker, serveReadsOn, type ReadWorkerLike as ReadWorkerLikeImpl, type ReadWorkers as ReadWorkersImpl, type ReadWorkerScope } from './io/generated-import/readWorker';
 import {
+    IfcDocument as IfcDocumentClass,
     readIfcDocument as readIfcDocumentImpl,
-    type IfcDocument as IfcDocumentImpl, type IfcDocumentResult as IfcDocumentResultImpl, type IfcEntity as IfcEntityImpl,
+    type IfcDocument as IfcDocumentImpl, type IfcDocumentParts, type IfcDocumentResult as IfcDocumentResultImpl, type IfcEntity as IfcEntityImpl,
     type IfcHeader as IfcHeaderImpl, type IfcValue as IfcValueImpl,
 } from './io/ifc/ifcDocument';
 import type {
@@ -314,7 +316,8 @@ export type IfcClassificationInfo = IfcClassificationInfoImpl;
  * a stage ends; `onBody` gets each body with its element as soon as the
  * element is final (built and its openings cut), before the read ends.
  * Given any of these three, the read gives the event loop a turn about
- * every 16 ms. The result is the same with or without them.
+ * every 16 ms. `workers` runs the read on a worker (see `ReadWorkers`).
+ * The result is the same with or without them.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -347,8 +350,57 @@ export type IfcReadOptions = IfcReadOptionsImpl;
  */
 export async function readIfc(bytes: Uint8Array, options: IfcReadOptions = {}): Promise<IfcReadResult> {
     await loadKernel();
+    if (options.workers) return readOnWorker(options.workers, 'ifc', bytes, options, [IFC_DOCUMENT_CODEC]);
     return readIfcBodies(bytes, options);
 }
+
+/** An IFC document crosses from a worker as its parts. */
+const IFC_DOCUMENT_CODEC = {
+    tag: 'IfcDocument',
+    is: (v: unknown) => v instanceof IfcDocumentClass,
+    toParts: (v: unknown) => (v as IfcDocumentClass).toParts(),
+    fromParts: (parts: unknown) => new IfcDocumentClass(parts as IfcDocumentParts),
+};
+
+/**
+ * Serve `readIfc` on a worker (see `ReadWorkers`).
+ * Run in a worker script, it answers the reads the `readIfc` settings'
+ * `workers` send it: one script, `serveIfcReads()` and nothing else, and
+ * `workers: { count, create: () => new Worker(url, { type: 'module' }) }`
+ * on the page, `url` the script's own (your bundler resolves it).
+ * It loads the kernel first.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function serveIfcReads(): void {
+    serveReadsOn(globalThis as unknown as ReadWorkerScope, { ifc: (bytes, options) => readIfcBodies(bytes, options) }, [IFC_DOCUMENT_CODEC]);
+}
+
+/**
+ * Workers a read may run on (the readers' `workers` setting): `create`
+ * makes a worker whose script calls the package's read server, and
+ * `count` is how many it may make. A read runs on one worker today: the
+ * page stays live through all of it, parse included, and a cancel ends
+ * the worker at once. Every other option must cross to the worker, so a
+ * function among them (an `IfcSelect`'s `where`) is refused there.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkers = ReadWorkersImpl;
+
+/**
+ * What a read needs of a worker: a browser `Worker` is one.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkerLike = ReadWorkerLikeImpl;
+
 
 /**
  * What `readIfcDocument` read: `ok` with the document, or `unreadable`

@@ -15,6 +15,7 @@ import {
     type StepReadControl,
 } from './io/generated-import/stepBodies';
 import type { ReadProgress as ReadProgressImpl } from './io/generated-import/readControl';
+import { readOnWorker, serveReadsOn, type ReadWorkerLike as ReadWorkerLikeImpl, type ReadWorkers as ReadWorkersImpl, type ReadWorkerScope } from './io/generated-import/readWorker';
 import { exportPlacements, type StepExportSummary, type StepSchema, type StepUnits } from './io/step/StepExporter';
 
 /**
@@ -58,8 +59,49 @@ export type StepReadResult = StepBodiesResultImpl;
  * @experimental — stable-by target: 2027-Q2
  */
 export function readStep(bytes: Uint8Array, options?: StepReadOptions): Promise<StepReadResult> {
+    if (options?.workers) return readOnWorker(options.workers, 'step', bytes, options);
     return readStepBodies(bytes, options);
 }
+
+/**
+ * Serve `readStep` on a worker (see `ReadWorkers`).
+ * Run in a worker script, it answers the reads the `readStep` settings'
+ * `workers` send it: one script, `serveStepReads()` and nothing else, and
+ * `workers: { count, create: () => new Worker(url, { type: 'module' }) }`
+ * on the page, `url` the script's own (your bundler resolves it).
+ * It loads the kernel first.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function serveStepReads(): void {
+    serveReadsOn(globalThis as unknown as ReadWorkerScope, { step: (bytes, options) => readStepBodies(bytes, options) });
+}
+
+/**
+ * Workers a read may run on (the readers' `workers` setting): `create`
+ * makes a worker whose script calls the package's read server, and
+ * `count` is how many it may make. A read runs on one worker today: the
+ * page stays live through all of it, parse included, and a cancel ends
+ * the worker at once. Every other option must cross to the worker, so a
+ * function among them (an `IfcSelect`'s `where`) is refused there.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkers = ReadWorkersImpl;
+
+/**
+ * What a read needs of a worker: a browser `Worker` is one.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkerLike = ReadWorkerLikeImpl;
+
 
 /**
  * Where a read stands: `stage` is `'parse'`, `'build'` or `'check'`, and
@@ -78,7 +120,8 @@ export type ReadProgress = ReadProgressImpl;
  * stands, at most about every 100 ms and whenever a stage ends; `onBody`
  * gets each body, with where it stands, as soon as it is final, before
  * the read ends. Given any of them, the read gives the event loop a turn
- * about every 16 ms. The result is the same with or without them.
+ * about every 16 ms. `workers` runs the read on a worker (see
+ * `ReadWorkers`). The result is the same with or without them.
  *
  * @since 2026-Q4
  * @stability experimental

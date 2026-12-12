@@ -3,5 +3,5 @@
 // package a consumer has installed (its `internal/` entries), never a
 // second copy. Each name is also in host code, which
 // `npm run check:api` keeps equal to the tags.
-export { readStep, writeStep } from '../core/stepApi';
-export type { ReadProgress, StepBody, StepBodyPlacement, StepReadOptions, StepReadResult, StepWriteOptions, StepWriteResult } from '../core/stepApi';
+export { readStep, serveStepReads, writeStep } from '../core/stepApi';
+export type { ReadProgress, ReadWorkerLike, ReadWorkers, StepBody, StepBodyPlacement, StepReadOptions, StepReadResult, StepWriteOptions, StepWriteResult } from '../core/stepApi';

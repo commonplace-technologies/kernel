@@ -3,9 +3,9 @@
 // document. It uses the kernel package a consumer has installed (its
 // `./step-support` entry), never a second copy. Each name is also in
 // host code, which `npm run check:api` keeps equal to the tags.
-export { readIfc, readIfcDocument } from '../core/ifcApi';
+export { readIfc, readIfcDocument, serveIfcReads } from '../core/ifcApi';
 export type {
     IfcBody, IfcClassificationInfo, IfcCrsInfo, IfcCutStats, IfcDocument, IfcDocumentResult, IfcElement, IfcEntity, IfcGeoreference, IfcHeader, IfcMapConversionInfo, IfcMaterialInfo, IfcMaterialItem,
     IfcPlace, IfcPlainValue, IfcProperty, IfcPropertySetInfo, IfcQuantity, IfcQuantitySetInfo, IfcReadOptions, IfcReadResult, IfcRootInfo, IfcSelect, IfcSelectCandidate, IfcSelectPlace, IfcStats,
-    IfcValue,
+    IfcValue, ReadWorkerLike, ReadWorkers,
 } from '../core/ifcApi';

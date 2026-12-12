@@ -48,6 +48,8 @@ export interface StlReadOptions {
     signal?: ReadControl['signal'];
     /** Where the read stands; see `ReadControl`. */
     onProgress?: ReadControl['onProgress'];
+    /** Run the read on a worker; see `ReadControl`. */
+    workers?: ReadControl['workers'];
     /**
      * Each body, with where it stands, once it is final: for an STL file,
      * when all are built, since a fitted body the model checker refuses is
