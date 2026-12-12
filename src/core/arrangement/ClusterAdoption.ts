@@ -48,7 +48,7 @@ function arcLeavesPlane(curve: EdgeCurve, frame: PlaneFrame): boolean {
  */
 export function adoptSketchPlane(
     mesh: HalfEdgeMesh, extraPts: readonly Vector3[], frame: PlaneFrame = SKETCH_FRAME, entangled = false, local = false,
-    emptyCells = false,
+    emptyCells = false, reach: readonly Vector3[] = [],
 ): Adoption | null {
     const planeTol = planeTolerance(mesh, extraPts);
     const inPlane = (v: Vertex) => Math.abs(planeDistance(frame, v.position)) <= planeTol;
@@ -59,20 +59,22 @@ export function adoptSketchPlane(
     // constraint. It changes no edge, so the uses past the fragment's own
     // pair need no mapping back.
     const halvesRead = (he: HalfEdge): HalfEdge[] => (emptyCells ? halfEdgesOfEdge(he) : [he, he.twin!]);
-    // A local adoption (a straight draw) takes only the part of the plane
-    // the draw can reach ({@link verticesNearDraw}); the rest of the plane
-    // is as if off it.
+    // A local adoption takes only the part of the plane the draw can reach
+    // ({@link verticesNearDraw}): the box of `extraPts` and `reach` (a
+    // curve's box, which its ends alone do not span); the rest of the
+    // plane is as if off it. `reach` does not set the plane's tolerance.
     // Read through the spatial index when it can (`LocalReach.ts`), and
     // then only the edges at the vertices taken: a draw on a large model
     // no longer walks the whole mesh.
-    const nearLocal = local ? verticesNearDrawRemembered(mesh, frame, inPlane, extraPts, planeTol) : null;
+    const nearPts = reach.length > 0 ? [...extraPts, ...reach] : extraPts;
+    const nearLocal = local ? verticesNearDrawRemembered(mesh, frame, inPlane, nearPts, planeTol) : null;
     if (nearLocal && CHECK_LOCAL_READS) {
-        const whole = verticesNearDraw(mesh, frame, inPlane, extraPts, planeTol);
+        const whole = verticesNearDraw(mesh, frame, inPlane, nearPts, planeTol);
         if (whole.size !== nearLocal.ids.size || [...whole].some((id) => !nearLocal.ids.has(id))) {
             throw new Error('verticesNearDraw: the local read and the whole mesh disagree');
         }
     }
-    const near = local ? (nearLocal?.ids ?? verticesNearDraw(mesh, frame, inPlane, extraPts, planeTol)) : null;
+    const near = local ? (nearLocal?.ids ?? verticesNearDraw(mesh, frame, inPlane, nearPts, planeTol)) : null;
     const onPlane = near ? (v: Vertex) => near.has(v.id) : inPlane;
     const anchors = new Set<Vertex>();
     // A half-open edge anywhere in the plane (corrupt input) refuses the
