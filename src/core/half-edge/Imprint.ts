@@ -1766,9 +1766,10 @@ function patchSurfaceEval(s: PatchIntersectionSurface): SurfaceEval {
  * square to the span's chord), and halved until it agrees. A closed
  * band's `u` is read on continuously across its seam (past 1, or below 0:
  * its rails are whole loops, so they evaluate there), as the face × face
- * march reports it. `null` when the evaluator has not loaded, the curve
- * leaves a surface, a span will not agree, or a parameter of a surface
- * that is not a closed band jumps across its domain.
+ * march reports it. A step whose parameter jumps is halved (a ball's `u`
+ * sweeps fast by its pole, issue 336). `null` when the evaluator has not
+ * loaded, the curve leaves a surface, a span will not agree, or a halved
+ * step of a surface that is not a closed band still jumps its domain.
  * @internal
  */
 export function patchIntersectionAlong(
@@ -1781,8 +1782,7 @@ export function patchIntersectionAlong(
     const check = 64 * TOLERANCES.railSurfaceIncidenceRel * scale;
     const follow = TOLERANCES.imprintEndSnapRel * scale;
     const surfaces: [PatchIntersectionSurface, PatchIntersectionSurface] = [s0, s1];
-    type Node = [number, number, number, number];
-    type Sample = { s: number; p: Vector3; x: Node };
+    type Node = [number, number, number, number]; type Sample = { s: number; p: Vector3; x: Node };
     const band = (x: PatchIntersectionSurface): boolean => 'rails' in x && railsAreClosed(x.rails);
     const bandA = band(s0), bandB = band(s1);
     // `u` read on from `prev`: a closed band's by whole turns; any other
@@ -1811,8 +1811,7 @@ export function patchIntersectionAlong(
         const samples = stretchSamples(point, from.s, to.s);
         return qs.every((q) => onStretch(point, from.s, to.s, samples, q, follow));
     };
-    const nodes: Node[] = [];
-    const points: Vector3[] = [];
+    const nodes: Node[] = [], points: Vector3[] = [];
     const addSpan = (from: Sample, to: Sample, depth: number): boolean => {
         if (spanAgrees(from, to)) {
             nodes.push(to.x);
@@ -1821,19 +1820,20 @@ export function patchIntersectionAlong(
         }
         if (depth >= CHART_REFINE_DEPTH) return false;
         const mid = sampleAt(0.5 * (from.s + to.s), from);
-        if (!mid) return false;
-        return addSpan(from, mid, depth + 1) && addSpan(mid, to, depth + 1);
+        return !!mid && addSpan(from, mid, depth + 1) && addSpan(mid, to, depth + 1);
     };
-    let prev = sampleAt(0, null);
+    const advance = (from: Sample, s: number, depth: number): Sample | null => {
+        const next = sampleAt(s, from);
+        if (next) return addSpan(from, next, 0) ? next : null;
+        const mid = depth < CHART_REFINE_DEPTH ? advance(from, 0.5 * (from.s + s), depth + 1) : null;
+        return mid && advance(mid, s, depth + 1);
+    };
+    let prev: Sample | null = sampleAt(0, null);
     if (!prev) return null;
     nodes.push(prev.x);
     points.push(prev.p.clone());
-    for (let i = 1; i <= CHART_SAMPLES; i++) {
-        const next = sampleAt(i / CHART_SAMPLES, prev);
-        if (!next || !addSpan(prev, next, 0)) return null;
-        prev = next;
-    }
-    return { type: 'patch-intersection', surfaces, nodes, points };
+    for (let i = 1; i <= CHART_SAMPLES && prev; i++) prev = advance(prev, i / CHART_SAMPLES, 0);
+    return prev ? { type: 'patch-intersection', surfaces, nodes, points } : null;
 }
 
 /**
