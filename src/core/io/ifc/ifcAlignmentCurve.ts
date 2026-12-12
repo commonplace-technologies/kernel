@@ -333,7 +333,8 @@ function flatCurve(what: string, plan: PlanPiece[]): AlignmentCurve {
  * the frame rolled by the cant.
  */
 function withProfile(what: string, plan: AlignmentCurve, profile: ProfilePiece[], cant: ProfilePiece[] | null): AlignmentCurve {
-    const covers = (pieces: ProfilePiece[]) => [pieces[0].from, pieces[pieces.length - 1].from + pieces[pieces.length - 1].span];
+    // The span the pieces cover (a closing segment of no length may be placed anywhere, as some exporters write it).
+    const covers = (pieces: ProfilePiece[]) => [Math.min(...pieces.map((p) => p.from)), Math.max(...pieces.map((p) => p.from + p.span))];
     const [p0, p1] = covers(profile);
     const [c0, c1] = cant ? covers(cant) : [-Infinity, Infinity];
     const start = Math.max(plan.start, p0, c0), end = Math.min(plan.end, p1, c1);
