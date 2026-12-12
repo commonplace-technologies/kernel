@@ -98,7 +98,7 @@ import {
 } from './TessellationGateway';
 import { lazyBspTree, reachBoxOf } from './LazyBspTree';
 import { recombine, type BooleanOp } from './Recombine';
-import { bspWithOperandRepair } from './OperandRepair';
+import { bspWithOperandRepair, SUB_TOLERANCE_DETAIL, subToleranceEdgeOn } from './OperandRepair';
 import { assembleBrep, weldBooleanSoup } from './AssembleBrep';
 import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
 import { carrySheetsOntoResult, type CarriedSheets } from './SheetImprint';
@@ -827,6 +827,14 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // soup could close a solid the verdict forbids.
         const policy = exactPolicyRefusal(exact.engine.exactRefusal);
         if (policy) return policy;
+        // An operand with an edge shorter than the tolerance, on the other's
+        // surface, that the exact engine could not cut: the BSP engine's
+        // soup closes there or not by where its rounding falls, so the
+        // operands moved or swapped got a result one way and a refusal the
+        // other (fuzz hunt 4293349a53: a step of 7e-7 left by a jittered
+        // cylinder). The refusal the BSP engine gives when it does not close
+        // (`OperandRepair.ts`) is the answer in every frame.
+        if (subToleranceEdgeOn(a, b) || subToleranceEdgeOn(b, a)) return { ok: false, reason: 'unsupported-input', detail: SUB_TOLERANCE_DETAIL };
         const r = orContained(bsp(a, b), a, b, op);
         // The policy is the result's, whichever engine made it: pieces of a
         // fallback result touching at one point they share become separate
