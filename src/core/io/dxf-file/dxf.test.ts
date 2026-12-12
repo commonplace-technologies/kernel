@@ -1,0 +1,302 @@
+/**
+ * kernel-dxf: a drawing written and read back is the drawing; a paper
+ * model's page is written with its true curves; the reader places blocks,
+ * mirrored arcs and bulges. With `DXF_CHECK_DIR` set, the files written
+ * here are left there with what each should hold, for an independent
+ * reader (scripts/dxf/check.py, ezdxf) to check.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { HalfEdgeMesh, type Face } from '../../half-edge/HalfEdgeMesh';
+import type { BezierCurve } from '../../half-edge/EdgeCurve';
+import { makeTangentDevelopableFace } from '../../half-edge/CurvedSurfaceBuilders';
+import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
+import { revolveOpenProfile } from '../../half-edge/Revolve';
+import { exactRevolutionWalls, revolveStations } from '../../half-edge/RevolveExact';
+import { Vector3 } from '../../math/linear';
+import { loadKernel } from '../../kernelLoad';
+import { draw, meshVerbContext, offset, paperModel } from '../../kernelApi';
+import { drawDxf, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from '../../dxfApi';
+import { bulgeArc } from './dxfRead';
+import { bezierPieces } from './dxfDraw';
+
+beforeAll(async () => { await loadKernel(); await loadDevelopedArcEvaluator(); });
+
+const CHECK_DIR = process.env.DXF_CHECK_DIR;
+/** Leave a written file and the drawing it holds for the independent check. */
+function leave(name: string, text: string, drawing: DxfDrawing): void {
+    if (!CHECK_DIR) return;
+    mkdirSync(CHECK_DIR, { recursive: true });
+    writeFileSync(join(CHECK_DIR, `${name}.dxf`), text);
+    writeFileSync(join(CHECK_DIR, `${name}.json`), JSON.stringify(drawing));
+}
+
+const every: DxfDrawing = {
+    units: 'mm',
+    layers: [{ name: 'cut', color: 1 }, { name: 'valley', color: 3, lineType: 'DASHED' }, { name: 'mountain', color: 5, lineType: 'DASHDOT' }],
+    entities: [
+        { kind: 'line', layer: 'cut', from: [0, 0], to: [100.125, 0.1 + 0.2] },
+        { kind: 'circle', layer: 'cut', center: [50, 50], radius: 12.5 },
+        { kind: 'arc', layer: 'valley', center: [-20, 10], radius: 7, startAngle: 5.5, endAngle: 0.75 },
+        { kind: 'ellipse', layer: 'mountain', center: [30, -40], majorAxis: [15 * Math.cos(0.3), 15 * Math.sin(0.3)], ratio: 0.4, startParam: 1, endParam: 5 },
+        { kind: 'spline', layer: 'cut', degree: 3, knots: [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2], controls: [[0, 0], [10, 20], [20, -5], [30, 0], [40, 5], [50, 30], [60, 0]] },
+        { kind: 'spline', layer: 'cut', degree: 2, knots: [0, 0, 0, 1, 1, 1], controls: [[100, 0], [100, 100], [0, 100]], weights: [1, Math.SQRT1_2, 1] },
+        { kind: 'polyline', layer: 'cut', points: [[0, 0], [10, 0], [10, 10], [0, 10]], bulges: [0, 0.5, 0, -1], closed: true },
+        { kind: 'polyline', layer: 'valley', points: [[5, 5], [6, 7], [8, 4]], closed: false },
+        { kind: 'text', layer: 'text', at: [3, 4], height: 2.5, angle: 0.5, text: '12 · 90°' },
+    ],
+};
+
+/** Where an arc, ellipse or spline starts and ends. */
+function endsOf(e: DxfEntity): [readonly number[], readonly number[]] {
+    switch (e.kind) {
+        case 'arc': return [0, 1].map((i) => { const a = i ? e.endAngle : e.startAngle; return [e.center[0] + e.radius * Math.cos(a), e.center[1] + e.radius * Math.sin(a)]; }) as [number[], number[]];
+        case 'ellipse': {
+            const m = e.majorAxis, r = e.ratio;
+            return [e.startParam, e.endParam].map((t) => [e.center[0] + Math.cos(t) * m[0] - Math.sin(t) * m[1] * r, e.center[1] + Math.cos(t) * m[1] + Math.sin(t) * m[0] * r]) as [number[], number[]];
+        }
+        case 'spline': return [e.controls[0], e.controls[e.controls.length - 1]];
+        default: throw new Error(e.kind);
+    }
+}
+
+describe('kernel-dxf', () => {
+    it('writes and reads back every kind of entity exactly', () => {
+        const text = writeDxf(every);
+        leave('every-entity', text, every);
+        const back = readDxf(text);
+        if (!back.ok) throw new Error(back.message);
+        expect(back.version).toBe('AC1015');
+        expect(back.skipped).toEqual({});
+        expect(back.drawing.units).toBe('mm');
+        expect(back.drawing.entities).toEqual(every.entities.map((e) =>
+            // Arcs come back with their angles through degrees; within rounding.
+            e.kind === 'arc' ? { ...e, startAngle: expect.closeTo(e.startAngle, 12), endAngle: expect.closeTo(e.endAngle, 12) } : e));
+        const layers = new Map(back.drawing.layers.map((l) => [l.name, l]));
+        expect(layers.get('valley')).toEqual({ name: 'valley', color: 3, lineType: 'DASHED' });
+        expect(layers.has('text')).toBe(true);
+        // Read as bytes too (an AutoCAD 2000 file is Windows-1252).
+        const bytes = readDxf(new TextEncoder().encode(text));
+        expect(bytes.ok && bytes.drawing.entities.length).toBe(every.entities.length);
+    });
+
+    it('a can on paper: its lids are written as circles', async () => {
+        const mesh = new HalfEdgeMesh();
+        const ctx = meshVerbContext(mesh);
+        await draw.circle(ctx, { center: [0, 0, 0], radius: 0.04, normal: [0, 0, 1] });
+        await offset(ctx, { mode: 'push', faceIds: [[...mesh.faces.keys()][0]], distance: 0.1 });
+        const model = paperModel(mesh, undefined, { scale: 0.5, flaps: false });
+        expect(model.pages).toHaveLength(1);
+        const drawing = paperPageDxf(model.pages[0]);
+        const text = writeDxf(drawing);
+        leave('paper-can', text, drawing);
+        const back = readDxf(text);
+        if (!back.ok) throw new Error(back.message);
+        const circles = back.drawing.entities.filter((e): e is Extract<DxfEntity, { kind: 'circle' }> => e.kind === 'circle');
+        expect(circles).toHaveLength(2);
+        for (const c of circles) { expect(c.layer).toBe('cut'); expect(c.radius).toBeCloseTo(20, 9); }
+        // The wall's outline is straight lines; no polyline samples a curve.
+        expect(back.drawing.entities.filter((e) => e.kind === 'polyline' && e.layer === 'cut')).toEqual([]);
+        expect(back.drawing.layers.find((l) => l.name === 'cut')).toEqual({ name: 'cut', color: 1, lineType: 'Continuous' });
+    });
+
+    it('curved parts on paper: arcs, ellipses and splines, each ending where its edge does', async () => {
+        const ellipse = new HalfEdgeMesh();
+        await draw.ellipse(meshVerbContext(ellipse), { center: [0, 0, 0], axis: [0.05, 0.02, 0], secondRadius: 0.02, normal: [0, 0, 1] });
+        const sheet = new HalfEdgeMesh();
+        const c2 = meshVerbContext(sheet);
+        await draw.line(c2, { points: [[0.1, 0, 0], [0, 0, 0], [0, 0.1, 0]] } as never);
+        await draw.curve(c2, { controls: [[0, 0.1, 0], [0.05, 0.12, 0], [0.12, 0.05, 0], [0.1, 0, 0]] });
+        const cone = new HalfEdgeMesh();
+        const verts = [new Vector3(0, 0, 0.08), new Vector3(0.05, 0, 0)].map((p) => cone.addVertex(p));
+        const axis = { origin: new Vector3(0, 0, 0), direction: new Vector3(0, 0, 1) };
+        const { sideFaces } = revolveOpenProfile(cone, verts, axis, revolveStations(2 * Math.PI), 2 * Math.PI);
+        exactRevolutionWalls(cone, sideFaces, axis, (2 * Math.PI) / revolveStations(2 * Math.PI));
+        const strip = new HalfEdgeMesh();
+        const k = 0.06;
+        const rail: BezierCurve = { type: 'bezier-cubic', controls: [new Vector3(0, 0, 0), new Vector3(k, k, 0), new Vector3(2 * k, k, 0.5 * k), new Vector3(3 * k, 0, k)] };
+        makeTangentDevelopableFace(strip, rail, [0.1, 0.6]) as Face;
+
+        const seen = new Set<string>();
+        for (const [name, mesh] of [['paper-ellipse', ellipse], ['paper-bezier', sheet], ['paper-cone', cone], ['paper-strip', strip]] as const) {
+            const model = paperModel(mesh, undefined, { scale: 1, flaps: false });
+            const page = model.pages[0];
+            const drawing = paperPageDxf(page);
+            const text = writeDxf(drawing);
+            leave(name, text, drawing);
+            const back = readDxf(text);
+            if (!back.ok) throw new Error(back.message);
+            expect(back.drawing.entities.length).toBe(drawing.entities.length);
+            // Each curved line's entity ends where its sampled points do.
+            for (const l of page.lines.filter((x) => x.curve)) {
+                const [e] = paperPageDxf({ ...page, lines: [l], texts: [] }).entities;
+                seen.add(e.kind);
+                if (e.kind === 'circle') continue;
+                const ends = endsOf(e);
+                const a = l.points[0], b = l.points[l.points.length - 1];
+                const d = (p: readonly number[], q: readonly number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+                // An arc or ellipse runs counterclockwise: its ends may be the line's either way round.
+                expect(Math.min(Math.max(d(ends[0], a), d(ends[1], b)), Math.max(d(ends[0], b), d(ends[1], a)))).toBeLessThan(1e-9);
+            }
+        }
+        expect([...seen].sort()).toEqual(['arc', 'ellipse', 'spline']);
+    });
+
+    it('a bulge is the arc of a quarter of its turn', () => {
+        const a = bulgeArc([1, 0], [0, 1], Math.tan(Math.PI / 8));
+        expect(a.center[0]).toBeCloseTo(0, 12); expect(a.center[1]).toBeCloseTo(0, 12);
+        expect(a.radius).toBeCloseTo(1, 12); expect(a.sweep).toBeCloseTo(Math.PI / 2, 12);
+        // Negative: clockwise, the center on the other side.
+        const b = bulgeArc([0, 0], [2, 0], -1);
+        expect(b.center[0]).toBeCloseTo(1, 12); expect(b.center[1]).toBeCloseTo(0, 12); expect(b.sweep).toBeCloseTo(-Math.PI, 12);
+    });
+
+    it('reads blocks placed by INSERT, mirrored arcs, old polylines, and counts what it leaves out', () => {
+        const g = (pairs: (string | number)[]) => pairs.join('\n') + '\n';
+        const file = g([
+            0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 1, 0, 'ENDSEC',
+            0, 'SECTION', 2, 'BLOCKS',
+            0, 'BLOCK', 8, '0', 2, 'RING', 70, 0, 10, 1, 20, 1,
+            0, 'CIRCLE', 8, '0', 10, 1, 20, 1, 40, 2,
+            0, 'LINE', 8, 'own', 10, 1, 20, 1, 11, 3, 21, 1,
+            0, 'ENDBLK',
+            0, 'BLOCK', 8, '0', 2, 'TWO', 70, 0, 10, 0, 20, 0,
+            0, 'INSERT', 8, '0', 2, 'RING', 10, 0, 20, 0,
+            0, 'INSERT', 8, '0', 2, 'RING', 10, 10, 20, 0, 41, -1,
+            0, 'ENDBLK',
+            0, 'ENDSEC',
+            0, 'SECTION', 2, 'ENTITIES',
+            // Scaled unevenly and turned a quarter: the circle is an ellipse 6 by 2.
+            0, 'INSERT', 8, 'parts', 2, 'RING', 10, 100, 20, 0, 41, 3, 42, 1, 50, 90,
+            // Nested, and one mirrored.
+            0, 'INSERT', 8, 'nested', 2, 'TWO', 10, 0, 20, 50,
+            // An arc in a downward object coordinate system: x mirrored.
+            0, 'ARC', 8, 'm', 10, 5, 20, 0, 40, 1, 50, 0, 51, 90, 210, 0, 220, 0, 230, -1,
+            0, 'POLYLINE', 8, 'old', 66, 1, 70, 1,
+            0, 'VERTEX', 8, 'old', 10, 0, 20, 0, 42, 1,
+            0, 'VERTEX', 8, 'old', 10, 2, 20, 0,
+            0, 'SEQEND',
+            0, 'HATCH', 8, 'x',
+            0, '3DFACE', 8, 'x',
+            0, 'ENDSEC', 0, 'EOF',
+        ]);
+        const r = readDxf(file);
+        if (!r.ok) throw new Error(r.message);
+        expect(r.version).toBe('AC1009');
+        expect(r.drawing.units).toBe('in');
+        expect(r.skipped).toEqual({ HATCH: 1, '3DFACE': 1 });
+        const byLayer = (l: string) => r.drawing.entities.filter((e) => e.layer === l);
+
+        const [ellipse, line] = byLayer('parts').concat(byLayer('own').slice(0, 1));
+        expect(ellipse.kind).toBe('ellipse');
+        if (ellipse.kind === 'ellipse') {
+            // Base (1, 1) at (100, 0): the circle's center is the base, so it lands on the insertion point.
+            expect(ellipse.center[0]).toBeCloseTo(100, 12); expect(ellipse.center[1]).toBeCloseTo(0, 12);
+            expect(Math.hypot(...ellipse.majorAxis)).toBeCloseTo(6, 12);
+            // The block's x (scaled 3) turned to +y.
+            expect(Math.abs(ellipse.majorAxis[1])).toBeCloseTo(6, 12);
+            expect(ellipse.ratio).toBeCloseTo(1 / 3, 12);
+            expect(ellipse.endParam - ellipse.startParam).toBeCloseTo(2 * Math.PI, 12);
+        }
+        // An entity on its own layer keeps it; on layer 0 it takes the INSERT's.
+        expect(line.kind).toBe('line');
+        if (line.kind === 'line') {
+            expect(line.from[0]).toBeCloseTo(100, 12); expect(line.to[0]).toBeCloseTo(100, 12); expect(line.to[1]).toBeCloseTo(6, 12);
+        }
+        const nested = byLayer('nested');
+        expect(nested.map((e) => e.kind)).toEqual(['circle', 'circle']);
+        if (nested[0].kind === 'circle' && nested[1].kind === 'circle') {
+            expect(nested[0].center).toEqual([0, 50]);
+            // Mirrored in x about its insertion point (10, 50): the block's (1, 1) base, so the circle sits at the point.
+            expect(nested[1].center).toEqual([10, 50]);
+            expect(nested[1].radius).toBe(2);
+        }
+        const [m] = byLayer('m');
+        expect(m.kind).toBe('arc');
+        if (m.kind === 'arc') {
+            // Center (5, 0) in the downward system is (−5, 0); the quarter from 0° to 90° there runs from 90° to 180° here.
+            expect(m.center).toEqual([-5, 0]);
+            expect(m.startAngle).toBeCloseTo(Math.PI / 2, 12); expect(m.endAngle).toBeCloseTo(Math.PI, 12);
+        }
+        expect(byLayer('old')).toEqual([{ kind: 'polyline', layer: 'old', points: [[0, 0], [2, 0]], bulges: [1, 0], closed: true }]);
+    });
+
+    it('refuses what is not a text DXF file, with a sentence', () => {
+        const binary = readDxf('AutoCAD Binary DXF\r\n\x1a\0');
+        expect(binary.ok).toBe(false);
+        if (!binary.ok) expect(binary.message).toMatch(/binary/);
+        const notDxf = readDxf('hello\nworld\n');
+        expect(notDxf.ok).toBe(false);
+    });
+});
+
+describe('kernel-dxf: drawn into a model', () => {
+    it('splits a cubic spline into its Bézier pieces by knot insertion', () => {
+        // A uniform clamped cubic of 5 controls: two pieces that meet smoothly.
+        const pieces = bezierPieces(3, [0, 0, 0, 0, 1, 2, 2, 2, 2], [[0, 0], [1, 2], [2, 0], [3, 2], [4, 0]]);
+        expect(pieces).toHaveLength(2);
+        expect(pieces[0][0]).toEqual([0, 0]);
+        expect(pieces[1][3]).toEqual([4, 0]);
+        expect(pieces[0][3]).toEqual(pieces[1][0]);
+        // The pieces trace the spline: each against the Cox–de Boor basis at its own knot span.
+        const U = [0, 0, 0, 0, 1, 2, 2, 2, 2], P = [[0, 0], [1, 2], [2, 0], [3, 2], [4, 0]];
+        const N = (i: number, p: number, u: number): number => {
+            if (p === 0) return (U[i] <= u && u < U[i + 1]) || (u === 2 && U[i + 1] === 2 && U[i] < 2) ? 1 : 0;
+            const a = U[i + p] > U[i] ? ((u - U[i]) / (U[i + p] - U[i])) * N(i, p - 1, u) : 0;
+            const b = U[i + p + 1] > U[i + 1] ? ((U[i + p + 1] - u) / (U[i + p + 1] - U[i + 1])) * N(i + 1, p - 1, u) : 0;
+            return a + b;
+        };
+        const bez = (c: readonly (readonly number[])[], t: number) => {
+            const w = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3];
+            return [0, 1].map((j) => w.reduce((s2, wi, i) => s2 + wi * c[i][j], 0));
+        };
+        for (let k2 = 0; k2 <= 20; k2++) {
+            const u = (2 * k2) / 20;
+            const want = [0, 1].map((j) => P.reduce((s2, q, i) => s2 + N(i, 3, u) * q[j], 0));
+            const piece = u < 1 ? 0 : 1, t = u - piece;
+            const got = bez(pieces[piece], t);
+            expect(Math.hypot(got[0] - want[0], got[1] - want[1])).toBeLessThan(1e-12);
+        }
+    });
+
+    it('a laser-cut outline read from DXF becomes a face with a round hole, a slot of arcs and a curved edge', async () => {
+        // A plate 100 × 60 mm whose top edge is a spline, a 10 mm hole, and a slot drawn as a polyline with bulges.
+        const plate: DxfDrawing = {
+            units: 'mm', layers: [{ name: 'cut', color: 1 }],
+            entities: [
+                { kind: 'polyline', layer: 'cut', points: [[0, 60], [0, 0], [100, 0], [100, 60]], closed: false },
+                { kind: 'spline', layer: 'cut', degree: 3, knots: [0, 0, 0, 0, 1, 1, 1, 1], controls: [[100, 60], [70, 80], [30, 40], [0, 60]] },
+                { kind: 'circle', layer: 'cut', center: [25, 25], radius: 5 },
+                { kind: 'polyline', layer: 'cut', points: [[60, 20], [80, 20], [80, 30], [60, 30]], bulges: [0, 1, 0, 1], closed: true },
+            ],
+        };
+        const read = readDxf(writeDxf(plate));
+        if (!read.ok) throw new Error(read.message);
+        const mesh = new HalfEdgeMesh();
+        const r = await drawDxf(meshVerbContext(mesh), read.drawing);
+        expect(r.refusals).toEqual([]);
+        expect(r.notDrawn).toEqual({});
+        expect(r.drawn).toBe(4);
+        // The plate, the hole's disc and the slot's face; the plate has the two as holes.
+        expect(mesh.faces.size).toBe(3);
+        const plateFace = [...mesh.faces.values()].sort((a, b) => b.innerLoops.length - a.innerLoops.length)[0];
+        expect(plateFace.innerLoops.length).toBe(2);
+        // In meters: the plate spans 0.1 across.
+        const xs = [...mesh.vertices.values()].map((v) => v.position.x);
+        expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(0.1, 12);
+    });
+
+    it('counts what it cannot draw exactly', async () => {
+        const mesh = new HalfEdgeMesh();
+        const r = await drawDxf(meshVerbContext(mesh), {
+            units: 'mm', layers: [], entities: [
+                { kind: 'ellipse', layer: '0', center: [0, 0], majorAxis: [10, 0], ratio: 0.5, startParam: 0, endParam: 1 },
+                { kind: 'spline', layer: '0', degree: 2, knots: [0, 0, 0, 1, 1, 1], controls: [[0, 0], [1, 1], [2, 0]], weights: [1, 0.5, 1] },
+                { kind: 'text', layer: '0', at: [0, 0], height: 1, angle: 0, text: 'x' },
+            ],
+        });
+        expect(r.notDrawn).toEqual({ 'elliptic arc': 1, 'spline (rational or above degree 3)': 1 });
+        expect(r.drawn).toBe(0);
+    });
+});

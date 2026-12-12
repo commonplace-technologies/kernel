@@ -47,6 +47,9 @@ const foldManifest = JSON.parse(readFileSync(join(FOLD_DIST, 'package.json'), 'u
 // The STL package, built the same way.
 const STL_DIST = join(ROOT, 'dist-kernel-stl');
 const stlManifest = JSON.parse(readFileSync(join(STL_DIST, 'package.json'), 'utf8'));
+// The DXF package, built the same way.
+const DXF_DIST = join(ROOT, 'dist-kernel-dxf');
+const dxfManifest = JSON.parse(readFileSync(join(DXF_DIST, 'package.json'), 'utf8'));
 const project = mkdtempSync(join(tmpdir(), 'kernel-package-'));
 const modules = join(project, 'node_modules');
 
@@ -72,7 +75,8 @@ try {
     cpSync(IFC_DIST, join(modules, ifcManifest.name), { recursive: true });
     cpSync(FOLD_DIST, join(modules, foldManifest.name), { recursive: true });
     cpSync(STL_DIST, join(modules, stlManifest.name), { recursive: true });
-    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies)]) {
+    cpSync(DXF_DIST, join(modules, dxfManifest.name), { recursive: true });
+    for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
     // The entry, its lane-free twin and the STEP package's, and no declaration
@@ -96,6 +100,7 @@ import { readStep, writeStep } from '${stepManifest.name}';
 import { readIfc } from '${ifcManifest.name}';
 import { readFold, writeFold } from '${foldManifest.name}';
 import { readStl, writeStl } from '${stlManifest.name}';
+import { drawDxf, readDxf, writeDxf } from '${dxfManifest.name}';
 
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -262,6 +267,18 @@ check(stlWritten.triangles > 32 && stlWritten.skippedFaces === 0 && stlWritten.b
 const stlVolume = computeMassProperties(stlRead.bodies[0].mesh).volume ?? NaN;
 check(Math.abs(stlVolume / (Math.PI * 0.01 * 0.01 * 0.05) - 1) < 1e-6, 'the fitted cylinder has the volume ' + stlVolume);
 console.log('kernel-package-smoke: an STL mesh read into an exact cylinder and written back through', '${stlManifest.name}');
+
+// DXF: a 40 mm square with a 10 mm hole written, read back, and drawn into a model as a face with a hole.
+const dxfText = writeDxf({ units: 'mm', layers: [{ name: 'cut', color: 1 }], entities: [
+    { kind: 'polyline', layer: 'cut', points: [[0, 0], [40, 0], [40, 40], [0, 40]], closed: true },
+    { kind: 'circle', layer: 'cut', center: [20, 20], radius: 5 },
+] });
+const dxfRead = readDxf(dxfText);
+check(dxfRead.ok && dxfRead.version === 'AC1015' && dxfRead.drawing.entities.length === 2, 'readDxf did not read what writeDxf wrote');
+const dxfMesh = new HalfEdgeMesh();
+const dxfDrawn = await drawDxf(meshVerbContext(dxfMesh), dxfRead.drawing);
+check(dxfDrawn.drawn === 2 && dxfMesh.faces.size === 2, 'drawDxf did not draw the square and its hole');
+console.log('kernel-package-smoke: a DXF written, read and drawn through', '${dxfManifest.name}');
 `;
     writeFileSync(join(project, 'consumer.mjs'), consumer);
     execFileSync(process.execPath, ['consumer.mjs'], { cwd: project, stdio: 'inherit' });
@@ -269,6 +286,7 @@ console.log('kernel-package-smoke: an STL mesh read into an exact cylinder and w
     // Bundled, under the manifests' `"sideEffects"`: the kernel's lists only
     // the files the build kept for what they register (plan 132 W5), the
     // STEP package's is `false`.
+    if (dxfManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${dxfManifest.name} declares sideEffects ${JSON.stringify(dxfManifest.sideEffects)}, not false`);
     if (stlManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${stlManifest.name} declares sideEffects ${JSON.stringify(stlManifest.sideEffects)}, not false`);
     if (foldManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${foldManifest.name} declares sideEffects ${JSON.stringify(foldManifest.sideEffects)}, not false`);
     if (ifcManifest.sideEffects !== false) throw new Error(`kernel-package-smoke: ${ifcManifest.name} declares sideEffects ${JSON.stringify(ifcManifest.sideEffects)}, not false`);
@@ -276,7 +294,7 @@ console.log('kernel-package-smoke: an STL mesh read into an exact cylinder and w
     if (!Array.isArray(manifest.sideEffects) || manifest.sideEffects.length === 0 || manifest.sideEffects.some((f) => !existsSync(join(DIST, f)))) {
         throw new Error(`kernel-package-smoke: ${manifest.name} declares sideEffects ${JSON.stringify(manifest.sideEffects)}, not a list of its files`);
     }
-    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
+    const external = [...new Set([manifest, stepManifest, ifcManifest, foldManifest, stlManifest, dxfManifest].flatMap((m) => [...Object.keys(m.dependencies), ...Object.keys(m.peerDependencies)]))]
         .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part

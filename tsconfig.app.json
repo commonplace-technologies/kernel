@@ -36,6 +36,9 @@
       ],
       "@commonplace-technologies/kernel-stl": [
         "./src/kernel-stl/index.ts"
+      ],
+      "@commonplace-technologies/kernel-dxf": [
+        "./src/kernel-dxf/index.ts"
       ]
     },
     "moduleResolution": "bundler",

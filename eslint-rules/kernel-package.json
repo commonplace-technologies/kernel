@@ -281,5 +281,16 @@
     "packages": [
       "earcut"
     ]
+  },
+  "dxfPackage": {
+    "$comment": "The DXF package: the DXF (.dxf) writer and reader for flat drawings and paper patterns, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry) and the npm packages listed here (none). Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
+    "memberDirs": [
+      "src/core/io/dxf-file",
+      "src/kernel-dxf"
+    ],
+    "memberFiles": [
+      "src/core/dxfApi.ts"
+    ],
+    "packages": []
   }
 }

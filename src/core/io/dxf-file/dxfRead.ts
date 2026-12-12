@@ -1,0 +1,358 @@
+/**
+ * A DXF file read as a flat drawing (any version from R12 on, ASCII):
+ * the unit (`$INSUNITS`), the layers (name, color, line type) and the
+ * entities of model space: LINE, CIRCLE, ARC, ELLIPSE, SPLINE, LWPOLYLINE
+ * and 2D POLYLINE (with bulges), TEXT and MTEXT, and INSERT, its block's
+ * entities placed (moved, scaled, turned and mirrored, nested, in rows and
+ * columns). An entity in an object coordinate system facing down (`210`
+ * … `230` = 0, 0, −1, as mirrored CAD drawings write arcs) is mirrored
+ * into place. A circle or arc scaled unevenly by an INSERT becomes an
+ * ellipse. What is not read (3D entities, hatches, dimensions, images,
+ * paper space) is counted by type.
+ * @internal
+ */
+import type { PageCurve } from '../../analysis/PageCurves';
+import { curveEntities } from './paperDxf';
+import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
+
+/** A group: its code and its value as written. */
+interface Group { code: number; value: string }
+
+/**
+ * What `readDxfText` read, or why it could not.
+ * @internal
+ */
+export type DxfReadOutcome =
+    | { ok: true; drawing: DxfDrawing; version: string; skipped: Record<string, number> }
+    | { ok: false; message: string };
+
+const UNITS: Record<number, DxfUnits> = { 0: 'unitless', 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm' };
+const TURN = 2 * Math.PI;
+const rad = (deg: number) => (deg * Math.PI) / 180;
+
+/** The file's groups, or a message saying why there are none. */
+function groupsOf(source: string): Group[] | string {
+    if (source.startsWith('AutoCAD Binary DXF')) return 'a binary DXF file: only ASCII DXF is read';
+    const lines = source.split(/\r\n|\r|\n/);
+    const out: Group[] = [];
+    for (let i = 0; i + 1 < lines.length; i += 2) {
+        const code = Number(lines[i].trim());
+        if (!Number.isInteger(code)) return `line ${i + 1} should be a group code, not "${lines[i].slice(0, 40)}"`;
+        out.push({ code, value: lines[i + 1] });
+    }
+    return out;
+}
+
+/** One entity's groups (its type, then every group to the next `0`). */
+interface RawEntity { type: string; groups: Group[] }
+
+const first = (e: RawEntity, code: number): string | undefined => e.groups.find((g) => g.code === code)?.value;
+const numOf = (e: RawEntity, code: number, fallback = 0): number => {
+    const v = first(e, code);
+    const n = v === undefined ? fallback : Number(v.trim());
+    return Number.isFinite(n) ? n : fallback;
+};
+const all = (e: RawEntity, code: number): number[] => e.groups.filter((g) => g.code === code).map((g) => Number(g.value.trim()));
+
+/** A string from the file: `\U+XXXX` escapes read, MTEXT formatting left out. */
+function readString(s: string, mtext = false): string {
+    let t = s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+    if (mtext) {
+        t = t.replace(/\\P/g, '\n').replace(/\\[ACFHQTW][^;]*;/g, '').replace(/\\[LlOoKk]/g, '').replace(/[{}]/g, '').replace(/\\\\/g, '\\');
+    }
+    return t.replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%[cC]/g, 'Ø').replace(/%%%/g, '%');
+}
+
+/**
+ * A 2D affine map, `p ↦ A p + t`, and whether it is a similarity (keeps
+ * circles circles).
+ */
+interface Placement { a: number; b: number; c: number; d: number; tx: number; ty: number; similar: boolean }
+const IDENTITY: Placement = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0, similar: true };
+const apply = (m: Placement, p: DxfPoint): DxfPoint => [m.a * p[0] + m.b * p[1] + m.tx, m.c * p[0] + m.d * p[1] + m.ty];
+const applyVector = (m: Placement, v: DxfPoint): DxfPoint => [m.a * v[0] + m.b * v[1], m.c * v[0] + m.d * v[1]];
+const compose = (outer: Placement, inner: Placement): Placement => ({
+    a: outer.a * inner.a + outer.b * inner.c, b: outer.a * inner.b + outer.b * inner.d,
+    c: outer.c * inner.a + outer.d * inner.c, d: outer.c * inner.b + outer.d * inner.d,
+    tx: outer.a * inner.tx + outer.b * inner.ty + outer.tx, ty: outer.c * inner.tx + outer.d * inner.ty + outer.ty,
+    similar: outer.similar && inner.similar,
+});
+/** The object coordinate system of an extrusion `(0, 0, ±1)`: the identity, or the mirror `x ↦ −x`; null for any other. */
+function ocsOf(e: RawEntity): Placement | null {
+    const nx = numOf(e, 210), ny = numOf(e, 220), nz = numOf(e, 230, 1);
+    if (nx !== 0 || ny !== 0 || Math.abs(nz) !== 1) return null;
+    return nz > 0 ? IDENTITY : { ...IDENTITY, a: -1 };
+}
+const det = (m: Placement) => m.a * m.d - m.b * m.c;
+
+/** A circular arc (or whole circle) placed by `m`, as the entities it is. */
+function placedArc(m: Placement, layer: string, center: DxfPoint, r: number, start: number, sweep: number): DxfEntity[] {
+    if (m.similar) {
+        // A similarity: still a circle, of radius r·s; a mirror turns it the other way.
+        const s = Math.sqrt(Math.abs(det(m)));
+        const turn = Math.atan2(m.c, m.a);
+        const mirror = det(m) < 0;
+        const c = apply(m, center);
+        if (Math.abs(sweep) >= TURN) return [{ kind: 'circle', layer, center: c, radius: r * s }];
+        // A point at angle θ goes to angle turn ± θ.
+        const at = (th: number) => (mirror ? turn - th : turn + th);
+        const a0 = mirror ? at(start + sweep) : at(start);
+        return curveEntities({ kind: 'arc', center: c, radius: r * s, startAngle: a0, sweepAngle: sweep }, layer) ?? [];
+    }
+    const curve: PageCurve = { kind: 'ellipse', center: apply(m, center), axisU: applyVector(m, [r, 0]), axisV: applyVector(m, [0, r]), startAngle: start, sweepAngle: sweep };
+    return curveEntities(curve, layer) ?? [];
+}
+
+/** A polyline's points and bulges placed by `m`: kept as one polyline under a similarity, else broken into lines and elliptic arcs. */
+function placedPolyline(m: Placement, layer: string, points: DxfPoint[], bulges: number[], closed: boolean): DxfEntity[] {
+    if (points.length === 0) return [];
+    const flip = det(m) < 0;
+    if (m.similar || bulges.every((b) => b === 0)) {
+        const anyBulge = bulges.some((b) => b !== 0);
+        return [{
+            kind: 'polyline', layer, points: points.map((p) => apply(m, p)), closed,
+            ...(anyBulge ? { bulges: bulges.map((b) => (flip ? -b : b)) } : {}),
+        }];
+    }
+    const out: DxfEntity[] = [];
+    const n = closed ? points.length : points.length - 1;
+    for (let i = 0; i < n; i++) {
+        const p = points[i], q = points[(i + 1) % points.length], b = bulges[i] ?? 0;
+        if (b === 0) { out.push({ kind: 'line', layer, from: apply(m, p), to: apply(m, q) }); continue; }
+        const arc = bulgeArc(p, q, b);
+        out.push(...placedArc(m, layer, arc.center, arc.radius, arc.start, arc.sweep));
+    }
+    return out;
+}
+
+/**
+ * The arc a bulge draws from `p` to `q`: its turn is `4 · atan(bulge)`,
+ * counterclockwise when positive.
+ * @internal
+ */
+export function bulgeArc(p: DxfPoint, q: DxfPoint, bulge: number): { center: DxfPoint; radius: number; start: number; sweep: number } {
+    const sweep = 4 * Math.atan(bulge);
+    const dx = q[0] - p[0], dy = q[1] - p[1];
+    const chord = Math.sqrt(dx * dx + dy * dy);
+    const radius = chord / (2 * Math.abs(Math.sin(sweep / 2)));
+    // The center is off the chord's midpoint, to the left for a counterclockwise arc of less than a half turn.
+    const h = (chord / 2) / Math.tan(sweep / 2);
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    const center: DxfPoint = [mx - (dy / chord) * h, my + (dx / chord) * h];
+    return { center, radius, start: Math.atan2(p[1] - center[1], p[0] - center[0]), sweep };
+}
+
+interface Context {
+    blocks: Map<string, { base: DxfPoint; entities: RawEntity[] }>;
+    skipped: Record<string, number>;
+    depth: number;
+}
+const skip = (ctx: Context, what: string) => { ctx.skipped[what] = (ctx.skipped[what] ?? 0) + 1; };
+
+/** The longest chain of nested INSERTs followed: deeper is taken for a block that inserts itself. */
+const MAX_BLOCK_DEPTH = 64;
+
+/** One raw entity (with the VERTEX entities after a POLYLINE) placed by `m`, as drawing entities. */
+function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLayer: string, ctx: Context): DxfEntity[] {
+    if (numOf(e, 67) === 1) { skip(ctx, 'paper space'); return []; }
+    const own = readString(first(e, 8) ?? '0');
+    // An entity on layer 0 inside a block takes the layer of the INSERT that places it.
+    const layer = own === '0' && ctx.depth > 0 ? parentLayer : own;
+    const p = (cx: number): DxfPoint => [numOf(e, cx), numOf(e, cx + 10)];
+    const ocsPlaced = () => { const o = ocsOf(e); return o ? compose(m, o) : null; };
+    switch (e.type) {
+        case 'LINE':
+            return [{ kind: 'line', layer, from: apply(m, p(10)), to: apply(m, p(11)) }];
+        case 'CIRCLE': case 'ARC': {
+            const mo = ocsPlaced();
+            if (!mo) { skip(ctx, `${e.type} (not in the drawing's plane)`); return []; }
+            const r = numOf(e, 40);
+            if (!(r > 0)) { skip(ctx, `${e.type} (no radius)`); return []; }
+            if (e.type === 'CIRCLE') return placedArc(mo, layer, p(10), r, 0, TURN);
+            const s = rad(numOf(e, 50)), t = rad(numOf(e, 51));
+            let sweep = ((t - s) % TURN + TURN) % TURN;
+            if (sweep === 0) sweep = TURN;
+            return placedArc(mo, layer, p(10), r, s, sweep);
+        }
+        case 'ELLIPSE': {
+            const nz = numOf(e, 230, 1);
+            if (numOf(e, 210) !== 0 || numOf(e, 220) !== 0 || Math.abs(nz) !== 1) { skip(ctx, 'ELLIPSE (not in the drawing\'s plane)'); return []; }
+            const center = p(10), major = p(11), ratio = numOf(e, 40, 1);
+            let s = numOf(e, 41, 0), t = numOf(e, 42, TURN);
+            const minor: DxfPoint = [-major[1] * ratio, major[0] * ratio];
+            // Facing down, the parameter runs clockwise: the same points are θ = −t in the upward frame.
+            if (nz < 0) [s, t] = [-t, -s];
+            if (m.similar) {
+                // Still an ellipse of the same shape: its major axis moved, its parameter reversed by a mirror.
+                if (det(m) < 0) [s, t] = [-t, -s];
+                return [{ kind: 'ellipse', layer, center: apply(m, center), majorAxis: applyVector(m, major), ratio, startParam: s, endParam: t }];
+            }
+            let sweep = ((t - s) % TURN + TURN) % TURN;
+            if (sweep === 0) sweep = TURN;
+            const curve: PageCurve = { kind: 'ellipse', center: apply(m, center), axisU: applyVector(m, major), axisV: applyVector(m, minor), startAngle: s, sweepAngle: sweep };
+            return curveEntities(curve, layer) ?? [];
+        }
+        case 'SPLINE': {
+            const degree = numOf(e, 71, 3);
+            const knots = all(e, 40);
+            const xs = all(e, 10), ys = all(e, 20);
+            const weights = all(e, 41);
+            if (xs.length === 0) {
+                // A spline given by fit points alone: its interpolation is the reader's choice; not read.
+                skip(ctx, 'SPLINE (fit points only)');
+                return [];
+            }
+            if (xs.length !== ys.length || knots.length !== xs.length + degree + 1) { skip(ctx, 'SPLINE (malformed)'); return []; }
+            const controls = xs.map((x, i) => apply(m, [x, ys[i]]));
+            return [{ kind: 'spline', layer, degree, knots, controls, ...(weights.length === controls.length && weights.some((w) => w !== 1) ? { weights } : {}) }];
+        }
+        case 'LWPOLYLINE': {
+            const mo = ocsPlaced();
+            if (!mo) { skip(ctx, 'LWPOLYLINE (not in the drawing\'s plane)'); return []; }
+            // Each vertex starts at a 10; a 42 after it is its bulge.
+            const points: DxfPoint[] = [], bulges: number[] = [];
+            for (const g of e.groups) {
+                if (g.code === 10) { points.push([Number(g.value), 0]); bulges.push(0); }
+                else if (g.code === 20 && points.length) points[points.length - 1] = [points[points.length - 1][0], Number(g.value)];
+                else if (g.code === 42 && points.length) bulges[bulges.length - 1] = Number(g.value);
+            }
+            return placedPolyline(mo, layer, points, bulges, (numOf(e, 70) & 1) === 1);
+        }
+        case 'POLYLINE': {
+            const flags = numOf(e, 70);
+            // 8 a 3D polyline, 16 a polygon mesh, 64 a polyface mesh.
+            if (flags & (8 | 16 | 64)) { skip(ctx, 'POLYLINE (3D or mesh)'); return []; }
+            const mo = ocsPlaced();
+            if (!mo) { skip(ctx, 'POLYLINE (not in the drawing\'s plane)'); return []; }
+            const pts = vertices.filter((v) => (numOf(v, 70) & 16) === 0);
+            return placedPolyline(mo, layer, pts.map((v) => [numOf(v, 10), numOf(v, 20)]), pts.map((v) => numOf(v, 42)), (flags & 1) === 1);
+        }
+        case 'TEXT': case 'MTEXT': {
+            const mo = e.type === 'TEXT' ? ocsPlaced() : m;
+            if (!mo) { skip(ctx, 'TEXT (not in the drawing\'s plane)'); return []; }
+            let body: string;
+            let angle: number;
+            let at: DxfPoint;
+            if (e.type === 'TEXT') {
+                body = readString(first(e, 1) ?? '');
+                angle = rad(numOf(e, 50));
+                // Aligned text is placed by its second point.
+                at = numOf(e, 72) !== 0 || numOf(e, 73) !== 0 ? p(11) : p(10);
+            } else {
+                body = readString(e.groups.filter((g) => g.code === 3 || g.code === 1).map((g) => g.value).join(''), true);
+                angle = first(e, 50) !== undefined ? rad(numOf(e, 50)) : Math.atan2(numOf(e, 21), numOf(e, 11, 1));
+                at = p(10);
+            }
+            const dir = applyVector(mo, [Math.cos(angle), Math.sin(angle)]);
+            return [{ kind: 'text', layer, at: apply(mo, at), height: numOf(e, 40) * Math.sqrt(Math.abs(det(mo))), angle: Math.atan2(dir[1], dir[0]), text: body }];
+        }
+        case 'INSERT': {
+            const name = first(e, 2) ?? '';
+            const block = ctx.blocks.get(name);
+            if (!block) { skip(ctx, 'INSERT (no such block)'); return []; }
+            if (ctx.depth >= MAX_BLOCK_DEPTH) { skip(ctx, 'INSERT (nested too deep)'); return []; }
+            const mo = ocsPlaced();
+            if (!mo) { skip(ctx, 'INSERT (not in the drawing\'s plane)'); return []; }
+            const sx = numOf(e, 41, 1), sy = numOf(e, 42, 1), rot = rad(numOf(e, 50));
+            const cols = Math.max(1, numOf(e, 70, 1)), rows = Math.max(1, numOf(e, 71, 1));
+            const dc = numOf(e, 44), dr = numOf(e, 45);
+            const cs = Math.cos(rot), sn = Math.sin(rot);
+            const out: DxfEntity[] = [];
+            for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+                // Rows and columns step along the insert's own turned axes.
+                const ox = c * dc, oy = r * dr;
+                const at: DxfPoint = [numOf(e, 10) + cs * ox - sn * oy, numOf(e, 20) + sn * ox + cs * oy];
+                const local: Placement = {
+                    a: cs * sx, b: -sn * sy, c: sn * sx, d: cs * sy,
+                    tx: at[0] - (cs * sx * block.base[0] - sn * sy * block.base[1]),
+                    ty: at[1] - (sn * sx * block.base[0] + cs * sy * block.base[1]),
+                    similar: Math.abs(sx) === Math.abs(sy),
+                };
+                const placed = compose(mo, local);
+                ctx.depth++;
+                out.push(...readEntities(block.entities, placed, layer, ctx));
+                ctx.depth--;
+            }
+            return out;
+        }
+        default:
+            skip(ctx, e.type);
+            return [];
+    }
+}
+
+/** Raw entities read in order, a POLYLINE with the VERTEX entities after it. */
+function readEntities(raw: readonly RawEntity[], m: Placement, parentLayer: string, ctx: Context): DxfEntity[] {
+    const out: DxfEntity[] = [];
+    for (let i = 0; i < raw.length; i++) {
+        const e = raw[i];
+        if (e.type === 'VERTEX' || e.type === 'SEQEND' || e.type === 'ATTRIB') continue;
+        const vertices: RawEntity[] = [];
+        if (e.type === 'POLYLINE') for (let j = i + 1; j < raw.length && raw[j].type === 'VERTEX'; j++) vertices.push(raw[j]);
+        out.push(...readEntity(e, vertices, m, parentLayer, ctx));
+    }
+    return out;
+}
+
+/** Groups split at each `0` into entities. */
+function split(groups: readonly Group[]): RawEntity[] {
+    const out: RawEntity[] = [];
+    for (const g of groups) {
+        if (g.code === 0) out.push({ type: g.value.trim(), groups: [] });
+        else out[out.length - 1]?.groups.push(g);
+    }
+    return out;
+}
+
+/**
+ * Read a DXF file's text as a flat drawing of its model space.
+ * @internal
+ */
+export function readDxfText(source: string): DxfReadOutcome {
+    const groups = groupsOf(source);
+    if (typeof groups === 'string') return { ok: false, message: groups };
+    // Sections by name.
+    const sections = new Map<string, Group[]>();
+    for (let i = 0; i < groups.length; i++) {
+        if (groups[i].code === 0 && groups[i].value.trim() === 'SECTION' && groups[i + 1]?.code === 2) {
+            const name = groups[i + 1].value.trim();
+            let j = i + 2;
+            while (j < groups.length && !(groups[j].code === 0 && groups[j].value.trim() === 'ENDSEC')) j++;
+            sections.set(name, groups.slice(i + 2, j));
+            i = j;
+        }
+    }
+    if (!sections.has('ENTITIES')) return { ok: false, message: 'no ENTITIES section: not a DXF drawing' };
+
+    const header = sections.get('HEADER') ?? [];
+    let version = 'unknown', units: DxfUnits = 'unitless';
+    for (let i = 0; i < header.length; i++) {
+        if (header[i].code !== 9) continue;
+        const name = header[i].value.trim(), value = header[i + 1]?.value.trim();
+        if (name === '$ACADVER' && value) version = value;
+        if (name === '$INSUNITS' && value) units = UNITS[Number(value)] ?? 'unitless';
+    }
+
+    const layers: DxfLayer[] = [];
+    let inLayers = false;
+    for (const t of split(sections.get('TABLES') ?? [])) {
+        if (t.type === 'TABLE') inLayers = first(t, 2)?.trim() === 'LAYER';
+        else if (t.type === 'ENDTAB') inLayers = false;
+        else if (inLayers && t.type === 'LAYER') {
+            const lineType = first(t, 6)?.trim();
+            const known = (['Continuous', 'DASHED', 'DASHDOT', 'DOT'] as const).find((n) => n.toUpperCase() === lineType?.toUpperCase());
+            layers.push({ name: readString(first(t, 2) ?? ''), color: Math.abs(numOf(t, 62, 7)), ...(known ? { lineType: known } : {}) });
+        }
+    }
+
+    const ctx: Context = { blocks: new Map(), skipped: {}, depth: 0 };
+    let current: { name: string; base: DxfPoint; entities: RawEntity[] } | null = null;
+    for (const e of split(sections.get('BLOCKS') ?? [])) {
+        if (e.type === 'BLOCK') current = { name: first(e, 2) ?? '', base: [numOf(e, 10), numOf(e, 20)], entities: [] };
+        else if (e.type === 'ENDBLK') { if (current) ctx.blocks.set(current.name, current); current = null; }
+        else current?.entities.push(e);
+    }
+
+    const entities = readEntities(split(sections.get('ENTITIES')!), IDENTITY, '0', ctx);
+    return { ok: true, drawing: { units, layers, entities }, version, skipped: ctx.skipped };
+}

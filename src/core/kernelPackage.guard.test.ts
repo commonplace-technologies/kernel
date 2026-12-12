@@ -30,6 +30,7 @@ import {
     scanKernelPackage,
     scanFoldPackage,
     scanStlPackage,
+    scanDxfPackage,
     scanIfcPackage,
     scanStepPackage,
     stepKernelImports,
@@ -158,6 +159,27 @@ describe('kernel package', () => {
             ...stl.memberDirs.filter((d) => d !== 'src/kernel-stl').map((d) => `${d}/**/*.ts`),
             ...stl.memberFiles,
             'src/kernel-stl/index.ts',
+        ]);
+    });
+
+    it('the DXF package imports only itself, the kernel package and its listed packages', () => {
+        const dxf = config.dxfPackage;
+        expect(scanDxfPackage(repoRoot)).toEqual([]);
+        for (const p of [...dxf.memberDirs, ...dxf.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
+        // No file is in two packages.
+        const own = memberFiles(repoRoot, dxf);
+        const others = [config.stepPackage, config.ifcPackage, config.foldPackage, config.stlPackage];
+        expect(own.filter((f) => memberFiles(repoRoot).includes(f) || others.some((o) => memberFiles(repoRoot, o).includes(f)))).toEqual([]);
+        // It takes nothing from three but the math value types.
+        const allowed = new Set(kernelBoundary.valueTypes);
+        const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
+        expect(bad).toEqual([]);
+        expect(dxf.packages).not.toContain('manifold-3d');
+        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-dxf.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+            ...dxf.memberDirs.filter((d) => d !== 'src/kernel-dxf').map((d) => `${d}/**/*.ts`),
+            ...dxf.memberFiles,
+            'src/kernel-dxf/index.ts',
         ]);
     });
 
