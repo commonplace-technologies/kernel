@@ -11,7 +11,7 @@
  *
  * A tangent developable `c(t) + s·c′(t)` (the kernel's own Developable verb's face) is written the same way, its
  * rails `c + s_min·c′` and `c + s_max·c′`; when the rails are that (`tangentOf`), the face is built as a
- * tangent developable again, which unfolds even with its edge of regression on its boundary (a cut ruled face's
+ * tangent developable again (when they are that to rounding, as the kernel writes them), which unfolds even with its edge of regression on its boundary (a cut ruled face's
  * development cannot cross where its rulings meet).
  *
  * The NURBS form and its trims stay beside the rails: the builder tries the rails first and falls back to the
@@ -21,6 +21,7 @@
 import { Vector3 } from '../../../math/linear';
 import { rulingTwistRatio } from '../../../math/RulingTwist';
 import { LANG_ROSCHEL_TOLERANCE } from '../../../math/LangRoschel';
+import { RESOLUTION_REL } from '../../../math/tolerances/basis';
 import type { ImportNurbsSurface, ImportShellBezierRail, ImportShellTangent, Vec3 } from '../ImportIR';
 import { toClampedBicubic } from '../importNurbs';
 
@@ -58,7 +59,11 @@ export function developableRailsOf(raw: ImportNurbsSurface, reversed: boolean, t
     const controls = (c: Cubic) => c.map((p) => new Vector3(p[0], p[1], p[2])) as [Vector3, Vector3, Vector3, Vector3];
     if (!(rulingTwistRatio(controls(a), controls(b)) <= LANG_ROSCHEL_TOLERANCE)) return null;
     // A tangent developable's face reads its front off its loops (as the writer did), so either rail may be `s_min`'s.
-    const tangent = tangentOf(a, b, tol) ?? tangentOf(b, a, tol);
+    // The kernel writes one exactly, so its rails meet the condition to rounding: a face from elsewhere that is only
+    // near one (a near-flat strip, within the fitting tolerance) stays a cut ruled face, which is what it is.
+    const size = Math.max(...[...a, ...b].map((p) => gap(p, a[0])));
+    const exact = size * RESOLUTION_REL;
+    const tangent = tangentOf(a, b, exact) ?? tangentOf(b, a, exact);
     return { a: { bezier: a.map((p) => [...p] as Vec3) as Cubic }, b: { bezier: b.map((p) => [...p] as Vec3) as Cubic }, ...(tangent ? { tangent } : {}) };
 }
 

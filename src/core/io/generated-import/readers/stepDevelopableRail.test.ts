@@ -102,5 +102,12 @@ describe('developableRailsOf', () => {
         t?.directrix.forEach((p, k) => p.forEach((x, j) => expect(x).toBeCloseTo(c[k][j], 9)));
         // A cylinder's rails are not a tangent developable's.
         expect(tangentOf(RAIL as never, RAIL.map((p) => [p[0], p[1], p[2] + 2]) as never, 1e-9)).toBeNull();
+        // Read from a file at a fitting tolerance of 1e-3, the exact rails are a tangent developable, and rails
+        // within that tolerance of one but not to rounding (a CAD face, ABC 00062894) stay a cut ruled face.
+        expect(developableRailsOf(patch(at(0.1), at(0.4)), false, 1e-3)?.tangent).toBeDefined();
+        const near = at(0.4).map((p, k) => (k === 1 ? [p[0], p[1], p[2] + 1e-6] : p) as Vec3);
+        const rails = developableRailsOf(patch(at(0.1), near), false, 1e-3);
+        expect(rails).not.toBeNull();
+        expect(rails?.tangent).toBeUndefined();
     });
 });
