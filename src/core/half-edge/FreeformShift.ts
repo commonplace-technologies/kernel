@@ -29,6 +29,8 @@ import { reverseParamTrim, vertexTubes } from './ParametricTrim';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { setEdgeTolerance, setVertexTolerance } from './ToleranceOps';
 import { flatFaceNormal } from './FaceRegion';
+import { newellNormal } from './ShortCurvedLoop';
+import { toleranceContext } from '../ToleranceContext';
 import { collectVertexRing } from './VertexRing';
 import { vertexTolerableOnFlatFaces } from './FlatFaceTolerance';
 import { SHIFT_FOLD_AREA_REL, SHIFT_WALL_PLANE_ANGLE, TOLERANCE_CAP_REL } from '../math/tolerances/halfEdge';
@@ -305,9 +307,22 @@ export function beginFreeformShift(
 function carriedWall(hes: readonly HalfEdge[]): FaceSurface | null {
     if (hes.length !== 4) return null;
     for (const k of [0, 1]) {
-        if (isCarriedCurve(hes[k].curve) && isCarriedCurve(hes[k + 2].curve)) return { kind: 'ruled', railA: hes[k], railB: hes[k + 2] };
+        if (!isCarriedCurve(hes[k].curve) || !isCarriedCurve(hes[k + 2].curve)) continue;
+        // A curve whose plane holds the push's direction sweeps a flat wall: `makeQuadRuledSurface`
+        // keeps it planar, as before, which the exact carve reads (ABC 00062345's inward push).
+        return wallIsFlat([...sampleHalfEdgeUniform(hes[k], 9), ...sampleHalfEdgeUniform(hes[k + 2], 9)]) ? null : { kind: 'ruled', railA: hes[k], railB: hes[k + 2] };
     }
     return null;
+}
+
+/** Whether the closed polyline `pts` lies within the linear tolerance of its (Newell) plane. */
+function wallIsFlat(pts: readonly Vector3[]): boolean {
+    const n = newellNormal(pts);
+    const len = n.length();
+    if (!(len > 0)) return false;
+    n.divideScalar(len);
+    const c = pts[0];
+    return pts.every((p) => Math.abs(n.x * (p.x - c.x) + n.y * (p.y - c.y) + n.z * (p.z - c.z)) <= toleranceContext.linear);
 }
 
 /**
