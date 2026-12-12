@@ -15,15 +15,21 @@ import { revolve, revolveSweepOfDegrees } from '../../../half-edge/RevolveCompos
 import { handFace } from '../../../math/CurveSurfaceIntersection.testutil';
 import { subtract, unite } from '../../../verbs/combineVerb';
 
+/** @internal */
 export type Units = 'm' | 'mm' | 'in';
 
+/** @internal */
 export const arbUnit = fc.tuple(fc.double({ min: -1, max: 1, noNaN: true }), fc.double({ min: -1, max: 1, noNaN: true }), fc.double({ min: -1, max: 1, noNaN: true }))
     .map(([x, y, z]) => new Vector3(x, y, z))
     .filter((v) => v.length() > 0.2)
     .map((v) => v.normalize());
-/** An axis: one of the box's own directions half the time (rims are circles), else any (rims are ellipses). */
+/**
+ * An axis: one of the box's own directions half the time (rims are circles), else any (rims are ellipses).
+ * @internal
+ */
 export const arbAxis = fc.oneof(fc.constantFrom(new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0)), arbUnit);
 
+/** @internal */
 export interface Case {
     tool: 'cylinder' | 'frustum';
     op: 'subtract' | 'unite';
@@ -35,6 +41,7 @@ export interface Case {
     move: { axis: Vector3; angle: number; at: [number, number, number] };
 }
 
+/** @internal */
 export const arbCase: fc.Arbitrary<Case> = fc.record({
     tool: fc.constantFrom('cylinder' as const, 'frustum' as const),
     op: fc.constantFrom('subtract' as const, 'unite' as const),
@@ -53,14 +60,20 @@ export const arbCase: fc.Arbitrary<Case> = fc.record({
     }),
 });
 
-/** Two unit vectors square to `axis` and to each other. */
+/**
+ * Two unit vectors square to `axis` and to each other.
+ * @internal
+ */
 export function across(axis: Vector3): [Vector3, Vector3] {
     const a = Math.abs(axis.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
     const u = a.sub(axis.clone().multiplyScalar(a.dot(axis))).normalize();
     return [u, axis.clone().cross(u)];
 }
 
-/** A cylinder of `radius` along `axis` through `center`, `length` long, centered there. */
+/**
+ * A cylinder of `radius` along `axis` through `center`, `length` long, centered there.
+ * @internal
+ */
 export function cylinder(center: Vector3, axis: Vector3, radius: number, length: number): HalfEdgeMesh {
     const mesh = new HalfEdgeMesh();
     const { face } = mesh.makeCircleEdge(center.clone().addScaledVector(axis, -length / 2), radius, axis);
@@ -70,7 +83,10 @@ export function cylinder(center: Vector3, axis: Vector3, radius: number, length:
     return mesh;
 }
 
-/** A cone frustum turned about `axis` through `center`: radius `r` at one end, `r/2` at the other, `length` long. */
+/**
+ * A cone frustum turned about `axis` through `center`: radius `r` at one end, `r/2` at the other, `length` long.
+ * @internal
+ */
 export function frustum(center: Vector3, axis: Vector3, r: number, length: number): HalfEdgeMesh {
     const mesh = new HalfEdgeMesh();
     const [u] = across(axis);
@@ -83,12 +99,16 @@ export function frustum(center: Vector3, axis: Vector3, r: number, length: numbe
     return mesh;
 }
 
+/** @internal */
 export function similarity(p: Case['place']): Matrix4 {
     const m = new Matrix4().compose(new Vector3(...p.at), new Quaternion().setFromAxisAngle(p.axis, p.angle), new Vector3(p.scale, p.scale, p.scale));
     return p.mirror ? m.multiply(new Matrix4().makeScale(-1, 1, 1)) : m;
 }
 
-/** The case's solid, or `null` when the Boolean refuses it (a case the property then skips). */
+/**
+ * The case's solid, or `null` when the Boolean refuses it (a case the property then skips).
+ * @internal
+ */
 export async function build(c: Case): Promise<HalfEdgeMesh | null> {
     const mesh = new HalfEdgeMesh();
     addCuboidShell(mesh, { min: new Vector3(-0.5, -0.4, -0.3), max: new Vector3(0.5, 0.4, 0.3) });
