@@ -610,6 +610,12 @@ export const STL_CONIC_REACH = 100;
 export const STL_CHORD_SAG_MAX = 0.2;
 
 /**
+ * How near two fitted STL surfaces' axes must lie to be tried as one surface turned about one axis (`stlSegment`): the sine of the angle between them, and their offset as a share of the model's size. A screen only: the union is accepted by its fit to the tolerance. Basis: a cone fitted to one band of a torus drawn in rings tilts its axis by its few rows' rounding, well under a hundredth.
+ * @internal
+ */
+export const STL_TURNED_AXIS_REL = 0.01;
+
+/**
  * How far off a seed's points, as a share of the seed's size, a closed-form estimate of a surface may stand and still be refined (`stlSegment`): the estimate reads the triangles' normals, which lean from the surface by up to half a facet's turn, so the right kind lands within a few percent; the wrong kind stands off by a fair share of the seed. Not a tolerance on geometry: a bound on when refining is worth its cost.
  * @internal
  */
