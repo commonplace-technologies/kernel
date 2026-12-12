@@ -17,7 +17,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { alignmentFromDesign } from '../../civil';
+import { alignmentFromDesign } from '../../civil/alignment';
 import { hypot2, hypot3 } from '../../math/hypot';
 import { readStepFile, type StepEntity, type StepValue } from '../StepFile';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';

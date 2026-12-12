@@ -21,8 +21,10 @@
  * segment's (or the curve's end point's) in step with it.
  * @internal
  */
-import { CivilRefusal, makeSegment, type Measure, type ParentSpec, type Placement2, type Segment } from '../../civil';
-import { RESOLUTION_REL } from '../../math/tolerances/basis';
+import { CivilRefusal } from '../../civil/refusal';
+import { makeSegment, type Measure, type Segment } from '../../civil/segment';
+import type { ParentSpec, Placement2 } from '../../civil/parent';
+import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '../../math/tolerances/basis';
 import { hypot2 } from '../../math/hypot';
 import type { StepEntity, StepValue } from '../StepFile';
 import { cross, IfcUnsupported, len, listOf, num, unit, type IfcModel, type V3 } from './ifcModel';
@@ -207,7 +209,7 @@ export class IfcAlignmentCurves {
                     const c = length * kappa(d);
                     const f = Math.abs(dc) > RESOLUTION_REL ? (c - c0) / dc : length > 0 ? d / length : 0;
                     // The slope of the cant function by a central difference: κ is smooth along a segment.
-                    const h = Math.max(1e-6, length * 1e-6);
+                    const h = Math.max(1, length) * CENTRAL_DIFFERENCE_STEP;
                     const slope = level ? 0 : (length * (kappa(Math.min(length, d + h)) - kappa(Math.max(0, d - h)))) / (Math.min(length, d + h) - Math.max(0, d - h));
                     return { z: level ? p.y : p.y + c - c0, slope, roll: p.roll + (next.roll - p.roll) * f };
                 },
