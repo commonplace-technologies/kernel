@@ -10,7 +10,8 @@ import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, ty
 import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
 import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import type { ReadShare } from '../generated-import/readWorker';
 import { ReadTicker, type ReadControl } from '../generated-import/readControl';
 import { IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS } from '../../math/tolerances/io';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit } from '../generated-import/ImportIR';
@@ -201,11 +202,63 @@ function handOverBuilt(
 }
 
 /**
- * Read an IFC file into kernel bodies (see the module comment).
+ * What one worker's share of a read spread over several came to: its
+ * elements (by their place in the file's list), what it built (meshes
+ * left out), its cuts, and the swept disks it refused. The first share
+ * adds the others' to its ledger, cuts and counts; the asker joins the
+ * elements.
  * @internal
  */
-export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions = {}): Promise<IfcBodiesResult> {
-    const control = options.signal || options.onProgress || options.onBody ? options : undefined;
+export interface IfcSharePart {
+    elements: [number, IfcElement][];
+    built: Omit<BuiltDefinition, 'mesh'>[];
+    cuts: IfcCutStats;
+    sweepRefused: Record<string, number>;
+}
+
+/**
+ * The share each definition and element goes to when a read is spread
+ * over `of` workers: definitions an element joins, or an opening joins
+ * to its host, go together (a host is cut where its openings are built),
+ * each such group to the share with the least work so far, heaviest
+ * first. Every worker parses the same file and so splits it alike.
+ */
+function shareOf(read: ReturnType<typeof readIfcFile>, of: number): { definition: (id: string) => number; element: number[] } {
+    const parent = new Map<string, string>();
+    const find = (a: string): string => {
+        let r = a;
+        while (parent.get(r) !== undefined && parent.get(r) !== r) r = parent.get(r)!;
+        parent.set(a, r);
+        return r;
+    };
+    const join = (a: string, b: string) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra); };
+    for (const d of read.ir.definitions) find(d.id);
+    for (const el of read.elements) for (const id of el.definitions.slice(1)) join(el.definitions[0], id);
+    for (const c of read.cuts) join(c.host, c.cutter);
+    const weight = new Map<string, number>();
+    const add = (id: string, w: number) => { const r = find(id); weight.set(r, (weight.get(r) ?? 0) + w); };
+    for (const d of read.ir.definitions) add(d.id, 1 + d.faces.length + (d.shells ?? []).reduce((n, sh) => n + sh.faces.length, 0));
+    for (const c of read.cuts) add(c.host, 200);
+    for (const sw of read.sweeps) add(sw.id, 100);
+    const load = new Array<number>(of).fill(0);
+    const group = new Map<string, number>();
+    for (const [r, w] of [...weight].sort((a, b) => b[1] - a[1])) {
+        const k = load.indexOf(Math.min(...load));
+        group.set(r, k);
+        load[k] += w;
+    }
+    const definition = (id: string) => group.get(find(id)) ?? 0;
+    return { definition, element: read.elements.map((el) => (el.definitions.length ? definition(el.definitions[0]) : 0)) };
+}
+
+/**
+ * Read an IFC file into kernel bodies (see the module comment). `share`
+ * reads one worker's share of a read spread over several (see
+ * {@link IfcSharePart}).
+ * @internal
+ */
+export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions = {}, share?: ReadShare): Promise<IfcBodiesResult & { part?: IfcSharePart }> {
+    const control = options.signal || options.onProgress || options.onBody || share ? options : undefined;
     const ticker = new ReadTicker(control);
     if (control) await ticker.step('parse', 0, 1);
     let read;
@@ -217,13 +270,22 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         return { ok: false, code: 'unreadable', message, ledger: [] };
     }
     if (control) await ticker.step('parse', 1, 1);
-    const { ir, absoluteTolerance, stats, elements, cuts, sweeps } = read;
+    const split = share ? shareOf(read, share.of) : undefined;
+    const mine = (id: string) => !split || split.definition(id) === share!.index;
+    const { ir, absoluteTolerance, stats } = read;
+    const places = read.elements.map((_, i) => i).filter((i) => !split || split.element[i] === share!.index);
+    const elements = places.map((i) => read.elements[i]);
+    const cuts = read.cuts.filter((c) => mine(c.host));
+    const sweeps = read.sweeps.filter((sw) => mine(sw.id));
+    const sweptBefore = { ...stats.refused };
     const unit = ir.units.unit;
-    if (!ir.definitions.length && !sweeps.length) {
+    if (!ir.definitions.length && !read.sweeps.length) {
         // Nothing to build: the counts say why (no element with a body, or none the reader reads).
         const ledger: LedgerEntry[] = [...(ir.ledger ?? []).map((e) => ({ ...e, stage: 'adapter' as const })), ...ir.notLoaded.map((n) => ({ stage: 'adapter' as const, effect: 'lost' as const, subject: n.what, count: n.count, reversible: 'from-source' as const, detail: 'Present in the file, not read.' }))];
         const bare = elements.map((el): IfcElement => ({ globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies: [], cuts: { made: 0, refused: 0 }, refused: el.refused }));
-        return { ok: true, schema: read.schema, elements: bare, unit, precision: absoluteTolerance, stats, cuts: { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 }, ledger, ...(document ? { document } : {}) };
+        const noCuts = { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 };
+        const part = share ? { part: { elements: bare.map((e, i): [number, IfcElement] => [places[i], e]), built: [], cuts: noCuts, sweepRefused: {} } } : {};
+        return { ok: true, schema: read.schema, elements: bare, unit, precision: absoluteTolerance, stats, cuts: noCuts, ledger, ...(document ? { document } : {}), ...part };
     }
     if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
     // Swept disks alone leave the IR empty: nothing for the oracle to check or the builder to build.
@@ -234,7 +296,10 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     const checked = !oracle
         ? { kept: ir, built: [], ledger: [] }
         : control
-            ? await buildCheckedThreeDmStreamed(oracle, ticker, handOverBuilt(oracle.kept, elements, cuts, sweeps, early, options.onBody), { objects: 'IFC body items', built: release(ir) })
+            ? await buildCheckedThreeDmStreamed(oracle, ticker, handOverBuilt(oracle.kept, elements, cuts, sweeps, early, options.onBody), {
+                objects: 'IFC body items', built: release(ir),
+                share: share && { builds: (d) => mine(d.id), largest: async (m) => (await share.exchange('largest', m)) as number },
+            })
             : buildCheckedThreeDm(oracle, { objects: 'IFC body items', built: release(ir) });
     if (!checked.kept) {
         return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
@@ -368,7 +433,28 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     for (const c of cuts) meshes.delete(c.cutter);
     ticker.check();
 
-    const ledger = [...checked.ledger];
+    let ledger = [...checked.ledger];
+    let part: IfcSharePart | undefined;
+    if (share) {
+        const sweepRefused: Record<string, number> = {};
+        for (const [why, n] of Object.entries(stats.refused)) if (n !== (sweptBefore[why] ?? 0)) sweepRefused[why] = n - (sweptBefore[why] ?? 0);
+        part = { elements: out.map((e, i): [number, IfcElement] => [places[i], e]), built: (checked.built ?? []).map(({ mesh: _, ...b }) => b), cuts: { ...cutStats }, sweepRefused };
+        if (share.index === 0) {
+            // The first share: the others' builds, cuts and refusals join its own, in the file's order, for the ledger.
+            const others = (await share.exchange('parts', null)) as Omit<IfcSharePart, 'elements'>[];
+            if (oracle) {
+                const byId = new Map([part, ...others].flatMap((p) => p.built.map((b) => [b.id, b] as const)));
+                const built = kept.definitions.map((d) => byId.get(d.id)).filter((b): b is BuiltDefinition => b !== undefined);
+                ledger = checkedFromBuilt(oracle, kept, built, { objects: 'IFC body items' }).ledger;
+            }
+            for (const p of others) {
+                cutStats.made += p.cuts.made; cutStats.missed += p.cuts.missed; cutStats.bsp += p.cuts.bsp;
+                cutStats.milliseconds = Math.max(cutStats.milliseconds, p.cuts.milliseconds);
+                for (const [why, n] of Object.entries(p.cuts.refused)) cutStats.refused[why] = (cutStats.refused[why] ?? 0) + n;
+                for (const [why, n] of Object.entries(p.sweepRefused)) stats.refused[why] = (stats.refused[why] ?? 0) + n;
+            }
+        }
+    }
     if (cutStats.made) ledger.push({ stage: 'build', effect: 'kept', subject: 'openings and clippings', count: cutStats.made, reversible: 'exact',
         detail: `Openings and clippings cut with the kernel's Boolean: ${cutStats.made}.` });
     const refusedCuts = Object.entries(cutStats.refused);
@@ -377,5 +463,5 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         ledger.push({ stage: 'build', effect: 'lost', subject: 'openings and clippings', count: n, reversible: 'from-source',
             detail: `Openings and clippings not cut, their elements kept whole there: ${n} (${refusedCuts.map(([why, k]) => `${k} ${why}`).join('; ')}).` });
     }
-    return { ok: true, schema: read.schema, elements: out, unit: kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger, ...(document ? { document } : {}) };
+    return { ok: true, schema: read.schema, elements: out, unit: kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger, ...(document ? { document } : {}), ...(part ? { part } : {}) };
 }

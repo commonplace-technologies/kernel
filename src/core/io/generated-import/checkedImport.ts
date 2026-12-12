@@ -11,7 +11,7 @@ import type { LedgerEntry } from './ledger';
 import { badLoop, oracleTolerance, runOracle, shellsToFacet, type OracleReport } from './oracle';
 import { collapseShortSides } from './readers/shellFacets';
 import { buildLedger } from './buildLedger';
-import { buildDefinitionsStreamed, type ReadTicker } from './readControl';
+import { buildDefinitionsStreamed, type BuildShare, type ReadTicker } from './readControl';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import { loadToleranceOps } from '../../half-edge/EntityTolerance';
 import { hypot3 } from '../../math/hypot';
@@ -138,16 +138,19 @@ export function buildCheckedThreeDm(
  */
 export async function buildCheckedThreeDmStreamed(
     checked: OracleCheckedThreeDm, control: ReadTicker, onBody: (b: BuiltDefinition) => void,
-    { objects = 'Rhino objects', built: onBuilt }: { objects?: string; built?: (input: ImportDefinition) => void } = {},
+    { objects = 'Rhino objects', built: onBuilt, share }: { objects?: string; built?: (input: ImportDefinition) => void; share?: BuildShare } = {},
 ): Promise<CheckedThreeDm> {
     const { oracle, kept } = checked;
     if (!kept) return { oracle, ledger: checked.ledger };
-    const built = await buildDefinitionsStreamed(kept, { allowOpen: true, sourceTolerance: checked.absoluteTolerance, built: onBuilt }, control, onBody);
+    const built = await buildDefinitionsStreamed(kept, { allowOpen: true, sourceTolerance: checked.absoluteTolerance, built: onBuilt }, control, onBody, share);
     return checkedFromBuilt(checked, kept, built, { objects });
 }
 
-/** The ledger and result of a checked import once its definitions are built. */
-function checkedFromBuilt(
+/**
+ * The ledger and result of a checked import once its definitions are built.
+ * @internal
+ */
+export function checkedFromBuilt(
     checked: OracleCheckedThreeDm, kept: ImportIR, built: BuiltDefinition[], { stats, objects = 'Rhino objects' }: { stats?: RhinoFaceCounts; objects?: string },
 ): CheckedThreeDm {
     const { oracle } = checked;

@@ -7,19 +7,17 @@ import { sameThreadWorker } from '../generated-import/readWorker.testutil';
 
 const FIXTURE = join(__dirname, '../../../../test-models/import/ifc/wall-opening-column.ifc');
 
+/** A same-thread worker serving IFC reads. */
+function ifcWorker() {
+    return sameThreadWorker((scope) => serveIfcReads(scope));
+}
+
 describe('readIfc on a worker', () => {
     it('reads the same elements, and the same document, as a read where it is called', async () => {
         const bytes = new Uint8Array(readFileSync(FIXTURE));
         const plain = await readIfc(bytes);
-        const host = globalThis as unknown as { onmessage: unknown; postMessage: unknown };
-        const saved = { onmessage: host.onmessage, postMessage: host.postMessage };
-        const { worker } = sameThreadWorker((scope) => {
-            // serveIfcReads serves on the global scope, as it does in a worker: lend it this scope.
-            host.postMessage = scope.postMessage;
-            serveIfcReads();
-            scope.onmessage = host.onmessage as typeof scope.onmessage;
-        });
-        const read = await readIfc(bytes, { workers: { count: 1, create: () => worker } }).finally(() => Object.assign(host, saved));
+        const { worker } = ifcWorker();
+        const read = await readIfc(bytes, { workers: { count: 1, create: () => worker } });
         if (!plain.ok || !read.ok) throw new Error('not read');
         const summary = (r: typeof plain) => r.elements.map((e) => [e.globalId, e.cuts, e.refused, e.bodies.map((b) => [b.id, b.mesh.faces.size, b.matrix])]);
         expect(summary(read)).toEqual(summary(plain));
@@ -28,5 +26,24 @@ describe('readIfc on a worker', () => {
         expect(read.document?.header).toEqual(plain.document?.header);
         const id = plain.document!.ids()[5];
         expect(read.document?.entity(id)).toEqual(plain.document?.entity(id));
+    });
+
+    it('spread over three workers, reads the same elements, cuts, ledger and counts, each element handed over once', async () => {
+        const bytes = new Uint8Array(readFileSync(FIXTURE));
+        const plain = await readIfc(bytes);
+        const made = [ifcWorker(), ifcWorker(), ifcWorker()];
+        let k = 0;
+        const handed = new Set<unknown>();
+        const read = await readIfc(bytes, { workers: { count: 3, create: () => made[k++].worker }, onBody: (_b, e) => { handed.add(e); } });
+        if (!plain.ok || !read.ok) throw new Error('not read');
+        const summary = (r: typeof plain) => r.elements.map((e) => [e.globalId, e.cuts, e.refused, e.bodies.map((b) => [b.id, b.mesh.faces.size, b.mesh.vertices.size, b.matrix])]);
+        expect(k).toBe(3);
+        expect(summary(read)).toEqual(summary(plain));
+        expect(read.ledger).toEqual(plain.ledger);
+        expect({ ...read.cuts, milliseconds: 0 }).toEqual({ ...plain.cuts, milliseconds: 0 });
+        expect(read.stats).toEqual(plain.stats);
+        expect(read.document?.size).toBe(plain.document?.size);
+        expect(read.elements.filter((e) => e.bodies.length).every((e) => handed.has(e))).toBe(true);
+        expect(made.every((m) => m.terminated())).toBe(true);
     });
 });
