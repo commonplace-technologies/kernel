@@ -37,7 +37,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, meshUnionOfParts, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import type { BspPolygon } from './BspTree';
 import { tessellateMeshForBsp } from './TessellationGateway';
-import { approximationBandFor, booleanChord, type BooleanBand } from './BooleanScale';
+import { approximationBandFor, booleanChord, rigidSpan, type BooleanBand } from './BooleanScale';
 import type { BooleanResult } from './MeshBoolean';
 import type { BooleanOp } from './Recombine';
 import { toleranceContext } from '../ToleranceContext';
@@ -45,7 +45,6 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { overlapsItself, surfaceCrossesItself } from '../half-edge/SurfaceSelfCrossing';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';
-import { hypot3 } from '../math/hypot';
 
 /**
  * One run of the BSP engine: the caller's Boolean (`asked`), or a union of an operand's shells.
@@ -194,7 +193,8 @@ const SUB_TOLERANCE_REACH = 4;
 
 /**
  * Whether `mesh` has an edge between two vertices closer than its linear
- * tolerance (`LINEAR_REL` of its box's diagonal) lying on `other`'s
+ * tolerance (`LINEAR_REL` of its {@link rigidSpan}, the same in every
+ * frame) lying on `other`'s
  * surface: its midpoint within {@link SUB_TOLERANCE_REACH} tolerances of
  * one of `other`'s faces, read off their facets (a curved face's chord
  * can only leave such an edge unread, and the Boolean a numerical
@@ -202,8 +202,7 @@ const SUB_TOLERANCE_REACH = 4;
  * @internal
  */
 export function subToleranceEdgeOn(mesh: HalfEdgeMesh, other: HalfEdgeMesh): boolean {
-    const { min, max } = meshBox(mesh);
-    const tol = contextLinearTolerance(hypot3(max[0] - min[0], max[1] - min[1], max[2] - min[2]), 0);
+    const tol = contextLinearTolerance(rigidSpan([mesh]), 0);
     const mids: Vector3[] = [];
     for (const h of mesh.halfEdges.values()) {
         const from = h.twin?.vertex;
