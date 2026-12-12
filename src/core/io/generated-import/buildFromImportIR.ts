@@ -39,7 +39,7 @@ import { reverseParamTrim, transposeParamTrim, type ParametricTrimCurve } from '
 import type { FaceSurface, NurbsSurfaceBicubicFaceSurface, NurbsSurfaceFaceSurface } from '../../half-edge/FaceSurface';
 import type { RecognizedSurface } from '../../half-edge/RecognizedSurface';
 import type { NurbsSurface, NurbsSurfaceBicubic } from '../../math/NurbsSurfaceMath';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellTrim, type ImportSurfaceFace, type Vec3 } from './ImportIR';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellBezierRail, type ImportShellTrim, type ImportSurfaceFace, type Vec3 } from './ImportIR';
 import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
 import { newellNormal, projectionAxes } from './oracle';
 import { IMPORT_WELD_REL, IO_LENGTH_FLOOR, RAIL_EDGE_ON_SURFACE } from '../../math/tolerances/io';
@@ -641,14 +641,17 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
             }) } : {}),
         })),
         faces: h.faces.map((f) => {
-            // ADR-134 D1: the cut ruled face between its rails, its loops its edges (turned over: the rails exchanged).
+            // ADR-134 D1: the cut ruled face between its rails (a cut paper face between Bézier rails), its loops its edges (turned over: the rails exchanged).
             if (f.rails && useRails(f)) {
-                const [a, b] = flip ? [f.rails.b, f.rails.a] : [f.rails.a, f.rails.b];
+                const [a, b]: (ImportShellArc | ImportShellBezierRail)[] = flip ? [f.rails.b, f.rails.a] : [f.rails.a, f.rails.b];
+                const rail = (r: ImportShellArc | ImportShellBezierRail) => ('bezier' in r ? { type: 'bezier-cubic' as const, controls: r.bezier.map(v) as [Vector3, Vector3, Vector3, Vector3] } : circle(r));
                 const loops = f.loops.map((l) => {
                     const uses = l.map((x): BrepEdgeUse => (x >= 0 ? { edge: x, reversed: false } : { edge: -x - 1, reversed: true }));
                     return flip ? [...uses].reverse().map((u) => ({ edge: u.edge, reversed: !u.reversed })) : uses;
                 });
-                return { surface: { kind: 'trimmed-rail' as const, rails: { railA: circle(a), railB: circle(b) }, sourceKind: 'ruled' as const }, loops, ...recognized(f) };
+                const t = 'tangent' in f.rails ? f.rails.tangent : undefined; // its front read off its loops, either way
+                if (t) return { surface: { kind: 'tangent-developable' as const, directrix: { type: 'bezier-cubic' as const, controls: t.directrix.map(v) as [Vector3, Vector3, Vector3, Vector3] }, sRange: [t.sRange[0], t.sRange[1]] as const }, loops, ...recognized(f) };
+                return { surface: { kind: 'trimmed-rail' as const, rails: { railA: rail(a), railB: rail(b) }, sourceKind: 'bezier' in a ? 'developable-bezier' as const : 'ruled' as const }, loops, ...recognized(f) };
             }
             const n = f.surface ? kernelNurbs(flip ? transposeNurbsSurface(f.surface.nurbs) : f.surface.nurbs, scale) : null;
             // Above 3 × 3 the surface is held at its own degrees, only ever under a trimmed patch (ADR-127).

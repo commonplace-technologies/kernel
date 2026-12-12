@@ -124,6 +124,26 @@ export interface ImportAnalyticSurface {
 }
 
 /**
+ * ADR-134: a rail of a cut paper face read from a B-spline surface: a cubic Bézier.
+ * @internal
+ */
+export interface ImportShellBezierRail {
+    /** A cubic Bézier's four controls, in the file's units. */
+    bezier: [Vec3, Vec3, Vec3, Vec3];
+}
+
+/**
+ * ADR-134: a tangent developable a B-spline face was written from, read back as one.
+ * @internal
+ */
+export interface ImportShellTangent {
+    /** The directrix `c`, a cubic Bézier's four controls, in the file's units. */
+    directrix: [Vec3, Vec3, Vec3, Vec3];
+    /** The ruling parameter's range `[s_min, s_max]` of `c(t) + s·c′(t)`. */
+    sRange: [number, number];
+}
+
+/**
  * A circular edge exactly (ADR-131 D4): the point at `t ∈ [0, 1]` is
  * `center + radius·(cos θ·refAxis + sin θ·(normal × refAxis))`, `θ =
  * startAngle + t·sweepAngle`; `normal` and `refAxis` are unit and
@@ -193,9 +213,11 @@ export interface ImportShell {
          * ADR-134 D1: a cylinder or cone face that is also the region of the ruled surface between these two
          * coaxial circles (the same start and sweep) that its loops bound: built as the kernel's cut ruled face
          * (`trimmed-rail`, front `S_u × S_v` with `S_v` from `a` to `b`), its `surface` and `trims` kept for
-         * when the shell does not build that way.
+         * when the shell does not build that way. Two cubic Bézier rails (`bezier`): a B-spline face that is a
+         * developable ruled patch, built as a cut paper face (`developable-bezier`) the same way, or as the
+         * tangent developable `tangent` when it is one (its front read off its loops).
          */
-        rails?: { a: ImportShellArc; b: ImportShellArc };
+        rails?: { a: ImportShellArc; b: ImportShellArc } | { a: ImportShellBezierRail; b: ImportShellBezierRail; tangent?: ImportShellTangent };
         /**
          * ADR-134 D5: the right circular cylinder or cone the source names as the face's surface, whatever
          * kind the face is built as (ruled, cut ruled or trimmed patch): kept on the built face so a reader

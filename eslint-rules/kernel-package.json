@@ -213,6 +213,7 @@
       "src/core/io/generated-import/readers/stepBandSeam.ts",
       "src/core/io/generated-import/readers/stepCylinderCensus.ts",
       "src/core/io/generated-import/readers/stepTrimmedRail.ts",
+      "src/core/io/generated-import/readers/stepDevelopableRail.ts",
       "src/core/io/generated-import/readers/stepBrep.ts",
       "src/core/io/generated-import/readers/stepConicFit.ts",
       "src/core/io/generated-import/readers/stepEdgeConics.ts",
