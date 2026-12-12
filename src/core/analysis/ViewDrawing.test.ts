@@ -78,7 +78,7 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
         expect(fixed.view.scale).toBe(10);
     });
 
-    it('fills never overlap: the visible regions tile the box\'s outline, and each face is labelled inside its own', async () => {
+    it('fills never overlap: the visible regions tile the box\'s outline, and each face is labeled inside its own', async () => {
         const mesh = await box();
         const d = viewDrawing(mesh, { direction: ISO, faceColors: () => '#336699' });
         // The iso outline of the box is a hexagon: its area is the sum of the three faces' projected areas.
