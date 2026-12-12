@@ -17,7 +17,7 @@ import { hypot3 } from '../../math/hypot';
  * @internal
  */
 export interface ReadProgress {
-    stage: 'parse' | 'fit' | 'build' | 'check';
+    stage: 'parse' | 'fit' | 'build' | 'sweep' | 'cut' | 'check';
     done: number;
     total: number;
 }

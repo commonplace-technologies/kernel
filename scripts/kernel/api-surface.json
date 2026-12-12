@@ -33,6 +33,7 @@
     "src/kernel-ifc/index.ts IfcPropertySetInfo": "experimental src/core/ifcApi.ts",
     "src/kernel-ifc/index.ts IfcQuantity": "experimental src/core/ifcApi.ts",
     "src/kernel-ifc/index.ts IfcQuantitySetInfo": "experimental src/core/ifcApi.ts",
+    "src/kernel-ifc/index.ts IfcReadOptions": "experimental src/core/ifcApi.ts",
     "src/kernel-ifc/index.ts IfcReadResult": "experimental src/core/ifcApi.ts",
     "src/kernel-ifc/index.ts IfcRootInfo": "experimental src/core/ifcApi.ts",
     "src/kernel-ifc/index.ts IfcSelect": "experimental src/core/ifcApi.ts",
