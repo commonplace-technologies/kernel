@@ -1,0 +1,11 @@
+{
+ "id": "ifc105/pass-wellknowntext",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "0bBexNAVX58RA9vG7HNANq": {"class": "IfcBuiltElement", "area": 6433.561254168, "min": [304.80061, 152.400305, 0.0], "max": [361.188722, 178.308357, 21.336043], "volume": 31169.955905131344}
+ }
+}

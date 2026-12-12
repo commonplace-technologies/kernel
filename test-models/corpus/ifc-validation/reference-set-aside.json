@@ -1,0 +1,15 @@
+{
+ "$comment": "Elements whose IfcOpenShell reference volume is set aside, each with why: the `reference` step counts them apart and does not compare them. Each entry says what was checked by hand.",
+ "swe001/fail-ifcarbitraryclosedprofiledef-concave-parallel-almost-crossing-indexed": {
+  "24Ikkrhjj2TBz4qN1HG2w8": "A deliberately broken loop (rule SWE001, fail file): a slot 1e-10 m from the opposite side, which the loop does not cross. The kernel reads the area the loop bounds (its shoelace area, checked by hand: 2/3 of the square); IfcOpenShell keeps 1/3."
+ },
+ "swe001/fail-ifcarbitraryclosedprofiledef-concave-parallel-almost-crossing-poly": {
+  "2sqAmFHKL1gAo8Gat4XDYj": "A deliberately broken loop (rule SWE001, fail file): a slot 1e-10 m from the opposite side, which the loop does not cross. The kernel reads the area the loop bounds (its shoelace area, checked by hand: 2/3 of the square); IfcOpenShell keeps 1/3."
+ },
+ "swe001/fail-ifcarbitraryclosedprofiledef-single-point-touching-indexed": {
+  "0de$nPLZLDLPFdRNBUAEq5": "A deliberately broken loop (rule SWE001, fail file): a corner resting on another side, so the loop touches itself without crossing. The kernel reads the area the loop bounds (its shoelace area, checked by hand); IfcOpenShell leaves out the part beyond the touching corner."
+ },
+ "swe001/fail-ifcarbitraryclosedprofiledef-single-point-touching-poly": {
+  "3ppY3z0P59GRbtb8i25QwR": "A deliberately broken loop (rule SWE001, fail file): a corner resting on another side, so the loop touches itself without crossing. The kernel reads the area the loop bounds (its shoelace area, checked by hand); IfcOpenShell leaves out the part beyond the touching corner."
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "id": "grf005/pass-unit-conversion-factor",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.6,
+ "elements": {
+  "1V8oOProb5gASI20mHu63Q": {"class": "IfcGeographicElement", "area": 59355.740025861, "min": [444.166421, 30.760173, 219.357988], "max": [1486.771349, 432.602896, 256.793599]}
+ }
+}

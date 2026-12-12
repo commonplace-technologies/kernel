@@ -123,6 +123,18 @@ describe('readIfcBodies: CSG primitives, exact', () => {
         closeTo(computeMassProperties(read.elements[0].bodies[0].mesh).volume!, 32 - 2 * Math.PI);
     });
 
+    it('a block less a Boolean (a block less a cylinder): the inner Boolean made first, then cut', async () => {
+        // 4 x 4 x 2 less (a 2 x 2 x 2 block in its middle, less the unit cylinder 2 tall through it): 32 - (8 - 2 pi).
+        const bytes = csg('IFCBOOLEANRESULT(.DIFFERENCE.,#77,#81);' + NL + '#77=IFCBLOCK(#11,4.,4.,2.);' + NL
+            + '#81=IFCBOOLEANRESULT(.DIFFERENCE.,#82,#78);' + NL + '#82=IFCBLOCK(#83,2.,2.,2.);' + NL + '#83=IFCAXIS2PLACEMENT3D(#84,$,$);' + NL + '#84=IFCCARTESIANPOINT((1.,1.,0.));' + NL
+            + '#78=IFCRIGHTCIRCULARCYLINDER(#79,2.,1.);' + NL + '#79=IFCAXIS2PLACEMENT3D(#80,$,$);' + NL + '#80=IFCCARTESIANPOINT((2.,2.,0.))');
+        const read = await readIfcBodies(bytes);
+        if (!read.ok) throw new Error(read.message);
+        expect(read.stats.refused).toEqual({});
+        expect(read.elements[0].bodies).toHaveLength(1);
+        closeTo(computeMassProperties(read.elements[0].bodies[0].mesh).volume!, 32 - (8 - 2 * Math.PI));
+    });
+
     it('refuses a sphere under a nonuniform map, by name', async () => {
         const uneven = 'IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM($,$,#12,1.,$,2.,1.)';
         const read = await readIfcBodies(csg('IFCSPHERE(#63,1.5)', uneven));

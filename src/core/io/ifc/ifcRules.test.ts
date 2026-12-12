@@ -270,6 +270,15 @@ ${axis2 ? `#74=IFCDIRECTION((${axis2}));
         expect(v).toBeCloseTo(2, 9);
     });
 
+    it('BRP001: a faceted body whose face boundary crosses itself is refused', () => {
+        // The top face's corners in bow-tie order: (0,0,1), (1,0,1), (0,1,1), (1,1,1).
+        const b = file(PLACE + element(50, [60]) + cube(60).replace('#73=IFCPOLYLOOP((#66,#67,#68,#69))', '#73=IFCPOLYLOOP((#66,#67,#69,#68))'));
+        const read = readIfc(b);
+        expect(read.stats.rules).toEqual({ BRP001: 1 });
+        expect(Object.keys(read.stats.refused).join()).toContain('BRP001');
+        expectNoBodies(read.elements);
+    });
+
     it('BRP003: a face that is not flat is read as triangles over its points', async () => {
         const b = file(PLACE + element(50, [60]) + cube(60, { lift: 0.01 }));
         expect(rulesOf(b)).toEqual({ BRP003: 1 });

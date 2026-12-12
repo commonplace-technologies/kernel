@@ -1,0 +1,11 @@
+{
+ "id": "tas001/fail-polygonalfaceset-w-voids-concave-parallel-almost-crossing",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "1_qt8rMC10zg6GybTyteUh": {"class": "IfcBuildingElementProxy", "area": 6.670000134, "min": [0.0, 0.0, 0.0], "max": [1.0, 1.0, 1.0]}
+ }
+}

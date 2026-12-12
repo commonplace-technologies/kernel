@@ -23,6 +23,8 @@ file against its pinned hash.
 | `fold` | FOLD files (`.fold`) from the FOLD specification's examples, Origami Simulator's patterns and Rabbit Ear's test files; read with `kernel-fold` | 105 | FOLD specification examples (Demaine, Ku and Lang, MIT); Origami Simulator (Amanda Ghassaei, MIT); Rabbit Ear (Amber Kraft, GPL-3.0, fetched, never copied here) |
 | `thingi10k` | Parts for 3D printing from Thingiverse, as the Thingi10K dataset keeps them (STL): 80 meshes the dataset finds closed and clean and 20 it does not, from its tools, gadgets, household, hobby, learning and 3D-printing categories, licensed CC BY, CC BY-SA, public domain or BSD, at most 40,000 triangles; read with `kernel-stl` | 100 | Zhou and Jacobson, Thingi10K, 2016; each model's license is its author's on Thingiverse (the manifest names the thing, author and license), fetched, never copied here |
 | `ifc` | buildingSMART's community sample files (IFC2X3, IFC4, IFC4X3): buildings from authoring tools, the IFC specification's own examples, NURBS samples, infrastructure; read with `kernel-ifc` | 103 | buildingSMART International community sample test files, CC-BY 4.0 (the manifest's `credit` names each set) |
+| `ifc-certification` | buildingSMART's certification datasets (IFC2X3, IFC4, IFC4X3): the small scenes and specification examples that IFC software is certified against; read with `kernel-ifc` | 35 | buildingSMART International, Sample-Test-Files, CC BY 4.0 |
+| `ifc-validation` | The test files of buildingSMART's validation service: small files built to pass or fail one rule each (`pass-…`, `fail-…`), many of them deliberately broken; read with `kernel-ifc`, whose reading of a failing file is a refusal with the rule's code, or the rule noted where the file can still be read as it says | 853 | buildingSMART International, ifc-gherkin-rules, MIT License |
 
 Each manifest's `credit` gives the full citation.
 
@@ -39,9 +41,9 @@ the model.
 | `import` | Read the file with `readStep` (or, for `deepcad`, draw each profile with lines, arcs and circles, erase the inner loops' faces, push the profile to the extrude's depth, and combine the bodies with `unite`, `subtract` or `intersect`) | Every solid passes the validator, and the model's area, volume, volume centroid and closed shells agree with OpenCASCADE's to 1e-6 of each measure |
 | `subtract-box#i` | Subtract a box 0.4 of the solid's extent on each axis, a little off its center, from each of the first three solids | The result passes the validator and holds less volume, or the box missed the material |
 | `push#i.j±` | Push two faces of each of the first three bodies (curved and flat in turn) out and in by 5% of the body's box diagonal | The result adds no validator problem, does not rebuild curved faces as flat facets, and a solid's volume moves the way it was pushed |
-| `reference` | `ifc` only: each element's volume (openings cut) against IfcOpenShell's measure of the same element | Every element both readings have agrees to 0.1% (IfcOpenShell's curved faces are chords), and every element IfcOpenShell has a body for is read; fewer elements agreeing than recorded is a regression |
+| `reference` | IFC suites only: each element's volume (openings cut) against IfcOpenShell's measure of the same element | Every element both readings have agrees to 0.1% (IfcOpenShell's curved faces are chords), and every element IfcOpenShell has a body for is read; fewer elements agreeing than recorded is a regression |
 | `quantities` | `ifc` only: each element's volume against the net volume the file's own quantity sets give | Every element with one agrees to 1%, apart from those where IfcOpenShell's volume agrees with the kernel's: there the file's own figure departs from its geometry, and the step counts them apart |
-| `placement` | `ifc` only: each element's box where it stands against IfcOpenShell's box of the same element | Each side within 1 mm plus 0.1% of the box's diagonal: a wrong axis, a lost parent placement or a unit read wrong misses by far more |
+| `placement` | IFC suites only: each element's box where it stands against IfcOpenShell's box of the same element | Each side within 1 mm plus 0.1% of the box's diagonal: a wrong axis, a lost parent placement or a unit read wrong misses by far more |
 | `import` (`fold`) | Read the file with `readFold` | The sheet passes the validator, and every face the file lists is a face of the sheet |
 | `state#k` | `fold` only: where the kernel places step k of the fold sequence it read (its crease angles, posed from the ground panel, as `writeFold` writes a step), against the coordinates the file records for that state, after the best rigid fit (Horn's quaternion method) | Every vertex within 1e-4 of the sheet's size, plus twice what the file's own faces stretch |
 | `fold#k` | `fold` only: the kernel's Fold taking the flat sheet to step k | Fold gets there, and puts the sheet where `state#k` does; where it stops short (panels meet, or the creases lock: a crane is not rigidly foldable from flat), the step is `refused` with the reason |
@@ -93,9 +95,10 @@ record with the change that moved it. `CORPUS_MAX_BYTES=<n>` runs only the
 cases whose model is no larger: every pull request runs the `ifc` files up
 to 3 MB this way (ifc.yml), and the nightly run takes them all.
 
-The `ifc` suite's reference measures are made offline with IfcOpenShell
-(LGPL-3.0, never a dependency) by `scripts/corpus/ifc-reference.py`, and
-only the numbers are committed, in `test-models/corpus/ifc/reference/`.
+The IFC suites' reference measures are made offline with IfcOpenShell
+(LGPL-3.0, never a dependency) by `scripts/corpus/ifc-reference.py`
+(`CORPUS_IFC_SUITE` names a suite other than `ifc`), and only the numbers
+are committed, in each suite's `reference/`.
 Its manifest is written from a clone of the sample repository by
 `scripts/corpus/ifc-manifest.py`: the files are in Git LFS, and the clone's
 pointer files give each one's hash and size. Where IfcOpenShell is the one

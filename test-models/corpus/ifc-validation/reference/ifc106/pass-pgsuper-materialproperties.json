@@ -1,0 +1,18 @@
+{
+ "id": "ifc106/pass-pgsuper-materialproperties",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 6.6,
+ "elements": {
+  "0A$pg518r6h95eSukvvQ72": {"class": "IfcBeam", "area": 273.410181797, "min": [-3.554102, 1.781615, 28.46203], "max": [17.032856, 36.195309, 32.087058]},
+  "175Q29X0939esviFnGy5yJ": {"class": "IfcBeam", "area": 273.410181797, "min": [2.781047, -1.875985, 28.46203], "max": [23.368005, 32.537709, 32.087058]},
+  "1TnmjBi1f9URxJ0uvj0oas": {"class": "IfcRailing", "area": 124.01795718, "min": [-3.69947, 2.839511, 30.252404], "max": [15.727807, 35.959963, 33.401299]},
+  "2B91zLvzjFIfvM5p4zDzg6": {"class": "IfcBeam", "area": 273.410181797, "min": [-0.386528, -0.047185, 28.535182], "max": [20.20043, 34.366509, 32.16021]},
+  "2lR2Kt2VfAF9QR3AEKTupa": {"class": "IfcRailing", "area": 124.01795718, "min": [4.088435, -1.687364, 30.252404], "max": [23.472396, 31.483227, 33.401299]},
+  "3BXB2c3Yj4JQX5h3AtRP_G": {"class": "IfcSlab", "area": 729.810452159, "min": [-3.544432, -1.567137, 30.165355], "max": [23.365449, 35.898145, 32.424836]},
+  "3oO5opXTTDkhV7WdmlGFGx": {"class": "IfcBeam", "area": 273.410181797, "min": [1.19726, -0.961585, 28.498606], "max": [21.784217, 33.452109, 32.123634]},
+  "3vwew0JNfC88gEQaIgMTdW": {"class": "IfcBeam", "area": 273.410181797, "min": [-1.970315, 0.867215, 28.498606], "max": [18.616643, 35.280909, 32.123634]}
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "id": "ifc4-add2-tc1/simple-scene/building-structural",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.3,
+ "elements": {
+  "0DyViLJJ175RvWQi1rE7a6": {"class": "IfcWall", "area": 46.844589498, "min": [3.2, 8.8, -0.25], "max": [8.4, 9.0, 5.275736], "netVolume": 4.286515368539},
+  "0Lvk$Qa81D5et3l3a4S9Vk": {"class": "IfcBeam", "area": 2.44, "min": [6.823223, 4.9, 3.198959], "max": [7.035355, 8.9, 3.411091], "volume": 0.08, "netVolume": 0.08},
+  "0fqX614OH1YO1Njdxms2$Q": {"class": "IfcBeam", "area": 1.66, "min": [7.748223, 4.9, 2.273959], "max": [7.960355, 7.6, 2.486091], "volume": 0.054, "netVolume": 0.054},
+  "0kNW_gyKT7mgsI4WnaPU0I": {"class": "IfcDiscreteAccessory", "area": 0.079946506, "min": [7.742567, 7.52, 2.268303], "max": [7.963184, 7.6, 2.48892]},
+  "0pFmhV8oD1dB40_b4pscr8": {"class": "IfcFooting", "area": 39.775, "min": [2.9, 2.9, -0.55], "max": [8.7, 9.1, -0.25]},
+  "0rh7bRO0L9fg1NzgGKU$Ut": {"class": "IfcBeam", "area": 3.52, "min": [5.898223, 3.1, 4.123959], "max": [6.110356, 8.9, 4.336091], "volume": 0.116, "netVolume": 0.116},
+  "2F44QMqSH3TOkM$SZoqCBe": {"class": "IfcBuildingElementProxy", "area": 6.0, "min": [0.0, -0.0, 0.0], "max": [1.0, 1.0, 1.0], "volume": 1.0},
+  "2ddLgAnQf4mBfh5IpUp54U": {"class": "IfcBeam", "area": 3.52, "min": [5.05, 3.1, 5.025736], "max": [5.15, 8.9, 5.225736], "volume": 0.116, "netVolume": 0.116},
+  "2fjJuPht9EIQaZQYZfC1Op": {"class": "IfcBeam", "area": 3.52, "min": [4.089645, 3.1, 4.123959], "max": [4.301777, 8.9, 4.336091], "volume": 0.116, "netVolume": 0.116},
+  "37GxndZsXCwBzM0QrdRDLo": {"class": "IfcWall", "area": 35.030838538, "min": [3.2, 4.8, -0.25], "max": [7.1, 5.0, 5.225736], "volume": 3.044574095024, "netVolume": 3.044574026405},
+  "38dURdIk57HPT_EckeLnt6": {"class": "IfcDiscreteAccessory", "area": 0.079946506, "min": [7.742567, 8.3, 2.268303], "max": [7.963184, 8.38, 2.48892]},
+  "3Fbgsvr8nAYfGs9y5keub0": {"class": "IfcChimney", "area": 17.827866743, "min": [7.7, 7.6, -0.25], "max": [8.4, 8.3, 4.7]},
+  "3Fit2Fad92zf2f6aWdJtF5": {"class": "IfcBuildingElementProxy", "area": 0.888483607, "min": [-29.642534, -14.985716, -1.3], "max": [-28.016113, -13.302173, -1.2], "volume": 0.005702362812},
+  "3SGBcf7Lv0r80vKtUCgOpf": {"class": "IfcWall", "area": 34.156548536, "min": [3.2, 3.0, -0.25], "max": [7.0, 3.2, 5.275736], "volume": 2.93130936601, "netVolume": 2.931309307779},
+  "3oNJ9yHi5FJuFnK8yg68Yt": {"class": "IfcWall", "area": 9.294903708, "min": [7.1, 4.8, -0.25], "max": [8.4, 5.0, 3.275736], "volume": 0.745691363005, "netVolume": 0.745691342135},
+  "3roxUKbVv98xiUcl22_T07": {"class": "IfcBeam", "area": 0.4, "min": [7.748223, 8.3, 2.273959], "max": [7.960355, 8.9, 2.486091], "volume": 0.012, "netVolume": 0.012}
+ }
+}

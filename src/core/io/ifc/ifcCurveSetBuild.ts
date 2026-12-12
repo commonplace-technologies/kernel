@@ -12,6 +12,7 @@ import { meshVerbContext } from '../../commands/MeshHistory';
 import { meshUnionOfParts } from '../../half-edge/DisjointShells';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { drawCenterRadiusArc, drawCenterRadiusArcParams } from '../../verbs/arcVerb';
+import { drawCurve as drawBezier } from '../../verbs/curveVerb';
 import { eraseEntities } from '../../verbs/eraseEntitiesVerb';
 import { drawPolyline } from '../../verbs/lineVerb';
 import { plotPoints } from '../../verbs/pointVerb';
@@ -32,12 +33,12 @@ export interface CurveSetsBuilt {
     refused: string[];
 }
 
-/** The runs of `path` to draw in one call each: straight pieces end to end, or one arc (cut in two past half a turn). */
+/** The runs of `path` to draw in one call each: straight pieces end to end, one arc (cut in two past half a turn), or one cubic Bézier. */
 function runs(path: readonly PathPiece3[]): PathPiece3[][] {
     const out: PathPiece3[][] = [];
     for (const p of path) {
         const last = out[out.length - 1];
-        if (!p.arc && last && !last[0].arc) last.push(p);
+        if (!p.arc && !p.bezier && last && !last[0].arc && !last[0].bezier) last.push(p);
         else if (p.arc && p.arc.sweep > Math.PI) out.push(...halves(p).map((h) => [h]));
         else out.push([p]);
     }
@@ -49,7 +50,10 @@ async function drawCurve(path: readonly PathPiece3[], at: (q: V3) => V3): Promis
     const mesh = new HalfEdgeMesh();
     const ctx = meshVerbContext(mesh);
     for (const run of runs(path)) {
-        const drawn = run[0].arc
+        const b = run[0].bezier;
+        const drawn = b
+            ? await drawBezier(ctx, { controls: [at(run[0].from), at(b[0]), at(b[1]), at(run[0].to)] })
+            : run[0].arc
             ? await drawCenterRadiusArc(ctx, drawCenterRadiusArcParams.parse({ center: at(run[0].arc.center), start: at(run[0].from), normal: run[0].arc.normal, sweep: run[0].arc.sweep }))
             : await drawPolyline(ctx, { points: [at(run[0].from), ...run.map((p) => at(p.to))] });
         if (!drawn.ok) return drawn.error?.code ?? 'refused';

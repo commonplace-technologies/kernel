@@ -1,0 +1,11 @@
+{
+ "id": "ojt001/pass-scenario01-userdefined-w-object-type",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "3V2pG56cDD6AyFG5nHXY9a": {"class": "IfcPile", "area": 34.320317712, "min": [-0.2286, -0.2286, -12.192], "max": [0.2286, 0.2286, 0.0], "volume": 0.163316703094}
+ }
+}

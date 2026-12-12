@@ -1,0 +1,11 @@
+{
+ "id": "als000/pass-alignment-geometry",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.6,
+ "elements": {
+
+ }
+}

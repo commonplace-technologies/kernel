@@ -153,7 +153,14 @@ const MAX_ELEMENTS = 500_000;
 const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
 
 /** A part of an element's body in the IR. */
-interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: (SweptDisk | IfcTurned | AreaSweep | CurveSet)[]; op?: 'union' | 'intersection' }
+/**
+ * How deep body items may nest (Booleans, CSG trees, mapped items): writers chain one difference per opening, 30 deep
+ * in the wild, and a file that refers to itself must still stop.
+ */
+const MAX_ITEM_DEPTH = 1024;
+
+/** A body read: its faces, shells and sweeps; as a Boolean's second operand, how it combines (`op`, else a difference) and, when that operand is itself a Boolean, the operands made with it first (`inner`, in order). */
+interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: (SweptDisk | IfcTurned | AreaSweep | CurveSet)[]; op?: 'union' | 'intersection'; inner?: Part[] }
 
 /** A part with nothing in it. */
 const emptyPart = (): Part => ({ shells: [], faces: [], sweeps: [] });
@@ -211,7 +218,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     /** Where an item a mapped item holds is reported when refused: the element being read (an opening's, nowhere). */
     let mappedRefused: string[] = [];
     const readItem = (item: StepEntity, m: Mat4, part: Part, clipped: { part: Part; cutters: Part[] }[], depth = 0): void => {
-        if (depth > 16) throw new IfcUnsupported(item.type, 'items nested more than 16 deep');
+        if (depth > MAX_ITEM_DEPTH) throw new IfcUnsupported(item.type, `items nested more than ${MAX_ITEM_DEPTH} deep`);
         const a = item.args;
         switch (item.type) {
             case 'IFCEXTRUDEDAREASOLID': {
@@ -334,7 +341,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 const base = inner.length ? inner[0] : { part: first, cutters: [] as Part[] };
                 const second = g.entity(a[2], item.type);
                 if (op !== 'DIFFERENCE' && /HALFSPACE/.test(second.type)) throw new IfcUnsupported(second.type, `a half-space in a ${op.toLowerCase()}`);
-                const cutter = op === 'DIFFERENCE' ? readCutter(second, m, base.part) : { ...readCutter(second, m, base.part), op: op === 'UNION' ? 'union' as const : 'intersection' as const };
+                const cutter = op === 'DIFFERENCE' ? readCutter(second, m, base.part, depth + 1) : { ...readCutter(second, m, base.part, depth + 1), op: op === 'UNION' ? 'union' as const : 'intersection' as const };
                 clipped.push({ part: base.part, cutters: [...base.cutters, cutter] });
                 stats.clippings++;
                 return;
@@ -382,13 +389,17 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     };
 
     /** A Boolean's second operand as a solid to subtract: a solid item, or a half-space bounded to beyond what it cuts. */
-    const readCutter = (e: StepEntity, m: Mat4, cut: Part): Part => {
+    const readCutter = (e: StepEntity, m: Mat4, cut: Part, depth: number): Part => {
         if (e.type === 'IFCHALFSPACESOLID' || e.type === 'IFCBOXEDHALFSPACE' || e.type === 'IFCPOLYGONALBOUNDEDHALFSPACE') {
             return halfSpaceCutter(g, e, m, cut);
         }
         const out = emptyPart();
-        readItem(e, m, out, []);
-        return out;
+        const nested: { part: Part; cutters: Part[] }[] = [];
+        readItem(e, m, out, nested, depth);
+        // An operand that is itself a Boolean: its own result is made first, then used.
+        if (!nested.length) return out;
+        if (nested.length > 1 || holds(out)) throw new IfcUnsupported(e.type, 'a Boolean operand that holds several bodies');
+        return { ...nested[0].part, inner: nested[0].cutters };
     };
 
     // Openings by host, and the opening elements themselves.
@@ -523,11 +534,13 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 const id = `e${el.id}${k ? `.${k}` : ''}`;
                 define(id, part, { name: name || info.ifcClass, guid: info.globalId || undefined }, world);
                 info.definitions.push(id);
-                cutters.forEach((c, j) => {
-                    const cid = `${id}~c${j}`;
+                // Each cutter defined, the Booleans inside it made first, then used on its host.
+                const useCutter = (host: string, c: Part, cid: string): void => {
                     define(cid, c, {});
-                    cuts.push({ host: id, cutter: cid, kind: 'clipping', ...(c.op ? { op: c.op } : {}) });
-                });
+                    (c.inner ?? []).forEach((d, j) => useCutter(cid, d, `${cid}~c${j}`));
+                    cuts.push({ host, cutter: cid, kind: 'clipping', ...(c.op ? { op: c.op } : {}) });
+                };
+                cutters.forEach((c, j) => useCutter(id, c, `${id}~c${j}`));
                 openingParts.forEach((c, j) => {
                     const cid = `${id}~o${j}`;
                     define(cid, c, {});
