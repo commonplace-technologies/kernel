@@ -572,8 +572,13 @@ export type FlatFoldProblem = FoldVertexProblem;
  * page: flat and developable faces exactly, the rest by the approximate
  * routes unless `exactOnly`, adjacent faces hinged along shared edges
  * where they do not overlap, each edge reported as a fold, a touch or a
- * cut with the half-edge it came from. With `connect: false` each face is
- * its own island. Reads the mesh; changes nothing.
+ * cut with the half-edge it came from. On exact pieces each edge also
+ * carries its curve on the page: a line, arc, ellipse or Bézier that is
+ * the edge's own, or a cubic Bézier spline fitted within a micron per
+ * meter of the part, with its stated error (`curves: false` skips them).
+ * Curved edges are also given as chords within 1e-4 of the part's size.
+ * With `connect: false` each face is its own island. Reads the mesh;
+ * changes nothing.
  *
  * @since 2026-Q4
  * @stability experimental

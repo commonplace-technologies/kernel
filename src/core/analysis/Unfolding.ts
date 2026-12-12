@@ -25,6 +25,7 @@ import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { foldDegreesAt } from './FoldDihedral';
 import { withPartBudgets } from './PatternBudget';
+import { readPageCurve, type DenseCache, type PageCurveReading } from './PageCurves';
 import { thickenPattern, type FoldDeduction, type PatternMaterial } from './ThickPattern';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -72,6 +73,14 @@ export interface PatternEdge {
      * seen from the faces' front, negative a valley, 0 flat).
      */
     foldDegrees?: number;
+    /**
+     * The edge's curve on the page (set on the edges of exact pieces):
+     * a line, arc, ellipse or Bézier that is the edge's own curve, or a
+     * cubic Bézier spline fitted to it, with how far it may be from the
+     * edge. `path` is the same edge as chords within the part's chord
+     * budget.
+     */
+    curve?: PageCurveReading;
 }
 
 /**
@@ -140,6 +149,13 @@ export interface UnfoldOptions extends NetOptions {
      * the faces are unfolded as they are.
      */
     material?: PatternMaterial;
+    /**
+     * Read each edge's curve on the page (`PatternEdge.curve`). Default
+     * `true`. A curve with no exact plane form is fitted to a dense run of
+     * the edge, which can cost several times the unfold itself; `false`
+     * leaves every edge its chords only.
+     */
+    curves?: boolean;
 }
 
 /**
@@ -252,7 +268,12 @@ function unfoldFacesIn(mesh: HalfEdgeMesh, faceIds: readonly string[] | undefine
             if (own) hinged.set(own.id, { to: h.from, kind: h.kind });
         }
         const faceIdsInIsland = new Set(island.pieces.map((p) => toCopy(baseFaceId(p.faceId))));
-        const laid = island.pieces.map((p) => patternPiece(m, island.mesh ? { ...p, faceId: toCopy(p.faceId) } : p, hinged, faceIdsInIsland));
+        const curves: CurveContext = {
+            read: options.curves ?? true,
+            flatten: (f) => { const p = flatPieceOfFace(m, f, options); return typeof p === 'string' ? null : p; },
+            cache: new Map(),
+        };
+        const laid = island.pieces.map((p) => patternPiece(m, island.mesh ? { ...p, faceId: toCopy(p.faceId) } : p, hinged, faceIdsInIsland, curves));
         if (!island.mesh) foldClosingEdges(m, laid);
         return {
             pieces: laid.map((q) => {
@@ -292,11 +313,15 @@ const pt = (v: Vector2): Point2 => [v.x, v.y];
 
 interface Hinged { to: string; kind: HingeKind }
 
+/** What reading an edge's page curve needs: the face's piece read again, and the pieces read densely so far. */
+interface CurveContext { read: boolean; flatten: (face: Face) => FlatPiece | null; cache: DenseCache }
+
 function patternPiece(
     mesh: HalfEdgeMesh,
     piece: FlatPiece,
     hinged: ReadonlyMap<string, Hinged>,
     island: ReadonlySet<string>,
+    curves: CurveContext,
 ): PatternPiece {
     const faceId = baseFaceId(piece.faceId);
     const face = mesh.faces.get(faceId);
@@ -314,6 +339,13 @@ function patternPiece(
     if (piece.gore) { out.gore = { ...piece.gore }; return out; }
     if (!face) return out;
     out.edges = pieceEdges(mesh, face, piece, hinged, island);
+    if (piece.exact && curves.read) {
+        for (const e of out.edges) {
+            const h = mesh.halfEdges.get(e.halfEdgeId);
+            const reading = h ? readPageCurve(mesh, face, h, e.path, piece.anchors, piece.kind === 'planar', curves.flatten, curves.cache) : null;
+            if (reading) e.curve = reading;
+        }
+    }
     return out;
 }
 
