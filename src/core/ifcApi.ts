@@ -11,12 +11,13 @@ import {
     type IfcCutStats as IfcCutStatsImpl,
     type IfcElement as IfcElementImpl,
     type IfcReadOptions as IfcReadOptionsImpl,
+    type IfcSharePart,
 } from './io/ifc/ifcBodies';
 import type { IfcStats as IfcStatsImpl } from './io/ifc/ifcReader';
 import type { IfcCrsInfo as IfcCrsInfoImpl, IfcGeoreference as IfcGeoreferenceImpl, IfcMapConversionInfo as IfcMapConversionInfoImpl } from './io/ifc/ifcGeoreference';
 import type { IfcSelect as IfcSelectImpl, IfcSelectCandidate as IfcSelectCandidateImpl, IfcSelectPlace as IfcSelectPlaceImpl } from './io/ifc/ifcSelect';
 import { loadKernel } from './kernelLoad';
-import { readOnWorker, serveReadsOn, type ReadWorkerLike as ReadWorkerLikeImpl, type ReadWorkers as ReadWorkersImpl, type ReadWorkerScope } from './io/generated-import/readWorker';
+import { readOnWorker, serveReadsOn, type ReadSpread, type ReadWorkerLike as ReadWorkerLikeImpl, type ReadWorkers as ReadWorkersImpl, type ReadWorkerScope as ReadWorkerScopeImpl } from './io/generated-import/readWorker';
 import {
     IfcDocument as IfcDocumentClass,
     readIfcDocument as readIfcDocumentImpl,
@@ -350,9 +351,28 @@ export type IfcReadOptions = IfcReadOptionsImpl;
  */
 export async function readIfc(bytes: Uint8Array, options: IfcReadOptions = {}): Promise<IfcReadResult> {
     await loadKernel();
-    if (options.workers) return readOnWorker(options.workers, 'ifc', bytes, options, [IFC_DOCUMENT_CODEC]);
+    if (options.workers) return readOnWorker(options.workers, 'ifc', bytes, options, [IFC_DOCUMENT_CODEC], IFC_SPREAD);
     return readIfcBodies(bytes, options);
 }
+
+/**
+ * An IFC read spread over workers: every share parses the file, the first
+ * alone keeps its document; the shares' elements join in the file's order.
+ */
+const IFC_SPREAD: ReadSpread<IfcReadResult> = {
+    optionsFor: (index, options) => (index === 0 ? options : { ...options, document: false }),
+    partOf: (result) => {
+        const part = (result as { part?: IfcSharePart }).part;
+        return part && { built: part.built, cuts: part.cuts, sweepRefused: part.sweepRefused };
+    },
+    join: (results) => {
+        const [first, ...rest] = results as (IfcReadResult & { part?: IfcSharePart })[];
+        if (!first.ok || !first.part) return first;
+        const elements = [first, ...rest].flatMap((r) => (r.ok && r.part ? r.part.elements : [])).sort((a, b) => a[0] - b[0]).map(([, e]) => e);
+        const { part: _, ...result } = first;
+        return { ...result, elements };
+    },
+};
 
 /** An IFC document crosses from a worker as its parts. */
 const IFC_DOCUMENT_CODEC = {
@@ -368,22 +388,26 @@ const IFC_DOCUMENT_CODEC = {
  * `workers` send it: one script, `serveIfcReads()` and nothing else, and
  * `workers: { count, create: () => new Worker(url, { type: 'module' }) }`
  * on the page, `url` the script's own (your bundler resolves it).
- * It loads the kernel first.
+ * It loads the kernel first. `scope` is where it listens and answers:
+ * the worker's own global scope unless given (a Node `worker_threads`
+ * worker passes one around its `parentPort`).
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function serveIfcReads(): void {
-    serveReadsOn(globalThis as unknown as ReadWorkerScope, { ifc: (bytes, options) => readIfcBodies(bytes, options) }, [IFC_DOCUMENT_CODEC]);
+export function serveIfcReads(scope: ReadWorkerScopeImpl = globalThis as unknown as ReadWorkerScopeImpl): void {
+    serveReadsOn(scope, { ifc: (bytes, options, share) => readIfcBodies(bytes, options, share) }, [IFC_DOCUMENT_CODEC]);
 }
 
 /**
  * Workers a read may run on (the readers' `workers` setting): `create`
  * makes a worker whose script calls the package's read server, and
- * `count` is how many it may make. A read runs on one worker today: the
- * page stays live through all of it, parse included, and a cancel ends
- * the worker at once. Every other option must cross to the worker, so a
+ * `count` is how many it may make. The page stays live through the whole
+ * read, parse included, and a cancel ends the workers at once. An IFC
+ * read is spread over up to `count` workers, each parsing the file and
+ * building and cutting its share of the elements; a STEP or STL read
+ * runs on one. Every other option must cross to the worker, so a
  * function among them (an `IfcSelect`'s `where`) is refused there.
  *
  * @since 2026-Q4
@@ -400,6 +424,16 @@ export type ReadWorkers = ReadWorkersImpl;
  * @experimental — stable-by target: 2027-Q2
  */
 export type ReadWorkerLike = ReadWorkerLikeImpl;
+
+/**
+ * Where a read server listens and answers (`serveStepReads` and its
+ * kin): a worker's global scope is one.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkerScope = ReadWorkerScopeImpl;
 
 
 /**

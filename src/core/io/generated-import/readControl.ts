@@ -114,24 +114,38 @@ export class ReadTicker {
  * @internal
  */
 export async function buildDefinitionsStreamed(
-    ir: ImportIR, opts: BuildDefinitionsOptions, ticker: ReadTicker, emit: (b: BuiltDefinition) => void,
+    ir: ImportIR, opts: BuildDefinitionsOptions, ticker: ReadTicker, emit: (b: BuiltDefinition) => void, share?: BuildShare,
 ): Promise<BuiltDefinition[]> {
     const scale = METERS_PER_UNIT[ir.units.unit];
-    const total = ir.definitions.length;
     const bound = importSizeBound(ir.definitions, scale);
+    const definitions = share ? ir.definitions.filter(share.builds) : ir.definitions;
+    const total = definitions.length;
     const built: BuiltDefinition[] = [];
     const sent = new Set<BuiltDefinition>();
     for (let i = 0; i < total; i++) {
         await ticker.step('build', i, total);
-        const b = buildDefinition(ir.definitions[i], opts, scale);
+        const b = buildDefinition(definitions[i], opts, scale);
         built.push(b);
         if (b.status === 'built' && b.mesh && keptUnlessHollow(b, bound) === b) { sent.add(b); emit(b); }
     }
     ticker.progress('build', total, total);
-    const size = Math.max(0, ...built.map((b) => (b.mesh && b.mesh.vertices.size ? boxDiagonal(b.mesh) : 0)));
+    const largest = Math.max(0, ...built.map((b) => (b.mesh && b.mesh.vertices.size ? boxDiagonal(b.mesh) : 0)));
+    const size = share ? await share.largest(largest) : largest;
     const final = built.map((b) => (sent.has(b) ? b : keptUnlessHollow(b, size)));
     for (const b of final) if (!sent.has(b) && b.status === 'built' && b.mesh) emit(b);
     return final;
+}
+
+/**
+ * One worker's share of a build spread over several: the definitions it
+ * builds, and the largest part over every share (`largest` is given this
+ * share's and answers once every share has given its own), which the
+ * thin-part check measures against.
+ * @internal
+ */
+export interface BuildShare {
+    builds: (definition: ImportDefinition) => boolean;
+    largest: (mine: number) => Promise<number>;
 }
 
 /**

@@ -5,4 +5,4 @@
 // copy. Each name is also in host code, which `npm run check:api` keeps
 // equal to the tags.
 export { readStl, serveStlReads, writeStl } from '../core/stlApi';
-export type { ReadWorkerLike, ReadWorkers, StlFitReport, StlReadOptions, StlReadResult, StlWriteBody, StlWriteOptions, StlWriteResult } from '../core/stlApi';
+export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, StlFitReport, StlReadOptions, StlReadResult, StlWriteBody, StlWriteOptions, StlWriteResult } from '../core/stlApi';
