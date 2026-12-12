@@ -47,6 +47,9 @@ type Cubic = [V3, V3, V3, V3];
 
 const MAX_DEPTH = 24;
 
+/** Rail spans at most in one solid: past this it is refused rather than built of millions of faces. */
+const MAX_SPANS = 20_000;
+
 /**
  * A sectioned solid or surface as one shell, and how many rail spans were fitted.
  * @internal
@@ -124,6 +127,7 @@ export function sectionedShell(g: IfcModel, profiles: IfcProfiles, curves: IfcAl
             return;
         }
         if (miss > tolerance) throw new IfcUnsupported(e.type, 'a rail no cubic span follows within the file\'s precision');
+        if (spans.length >= MAX_SPANS) throw new IfcUnsupported(e.type, `a solid whose edges take more than ${MAX_SPANS} cubic spans to follow`);
         spans.push({ a, b, cubics });
         fitted += rails.length;
     };
