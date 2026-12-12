@@ -4,6 +4,10 @@ An interop add-on for `@commonplace-technologies/kernel`, the modeling kernel
 for architecture based on paper surfaces: FOLD import and export.
 Experimental in 0.1.
 
+[What to expect from kernel-fold](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-fold/EXPECTATIONS.md)
+says, in plain terms, what the package reads and writes, what it changes or
+refuses, and how it is tested.
+
 FOLD (`.fold`) is the JSON format that origami software uses to exchange
 crease patterns and folded states. It was designed by Erik Demaine, Jason Ku
 and Robert Lang ([specification](https://github.com/edemaine/fold)). Origami

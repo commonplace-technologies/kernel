@@ -4,6 +4,10 @@ An interop add-on for `@commonplace-technologies/kernel`, the modeling kernel
 for architecture based on paper surfaces: STEP (ISO 10303-21) reading and
 writing. Experimental in 0.1.
 
+[What to expect from kernel-step](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-step/EXPECTATIONS.md)
+says, in plain terms, what the package reads and writes, what it changes or
+refuses, and how it is tested.
+
 - **Import** places manufactured parts in an architectural model for
   context: the components an architect buys from a catalog rather than
   models, such as plumbing fixtures or furniture, modeled in other tools.
