@@ -4,6 +4,10 @@ An interop add-on for `@commonplace-technologies/kernel`, the modeling kernel
 for architecture based on paper surfaces: STL import with fitted geometry,
 and STL export. Experimental in 0.1.
 
+[What to expect from kernel-stl](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md)
+says, in plain terms, what the package reads and writes, what it changes or
+refuses, and how it is tested.
+
 STL (`.stl`) is the triangle-mesh format nearly every CAD program, 3D printer
 and model repository reads and writes. It stores triangles and nothing else:
 no faces, no curves, no unit. Most importers bring those triangles in as they
