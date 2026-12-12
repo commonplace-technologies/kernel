@@ -23,7 +23,12 @@
  */
 import { Vector2, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { railIsPoint, railPoint, type RailCurveValue } from '../math/RailPairSurface';
+import {
+    railIsPoint, railPairPoint, railPairSignature, railPoint, type RailCurveValue, type RailPairValue,
+} from '../math/RailPairSurface';
+import type { RailTrimRim } from '../math/RailPairEval';
+import { isIntrinsicCircleUV, type EdgeCurve, type UVArc, type UVLine } from '../half-edge/EdgeCurve';
+import { uvCurveAt } from '../half-edge/CurveCarrier';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { DevelopedFace } from './FaceDevelopment';
 
@@ -94,11 +99,116 @@ function rimParamOf(r: RailCurveValue, p: Vector3, lo: number, hi: number): { u:
     return du <= bestD ? { u, dist: du } : { u: best, dist: bestD };
 }
 
+/** A rim edge drawn on the face's own cone: a trim whose host is the
+ * face's rails by value, on the surface (no offset), in plain `(u, v)`. */
+function ownTrim(c: EdgeCurve, rails: RailPairValue): c is RailTrimRim {
+    return c.type === 'trim-rim' && c.offset === 0 && !isIntrinsicCircleUV(c.uvCurve)
+        && railPairSignature(c.host) === railPairSignature(rails);
+}
+
+/**
+ * The rim as runs of the rail: its page samples bisected until each chord
+ * is within `deviation`, split at the runs' corners. `null` when a corner
+ * is off the rail.
+ */
+function railRunPages(
+    runs: readonly HalfEdge[],
+    rim: RailCurveValue,
+    pointB: boolean,
+    page: (u: number) => Vector2,
+    deviation: number,
+): Vector2[][] | null {
+    const params: number[] = [0];
+    const walk = (a: number, b: number, pa: Vector2, pb: Vector2, depth: number) => {
+        const m = 0.5 * (a + b);
+        const pm = page(m);
+        if (depth < RIM_DEPTH && pm.distanceTo(pa.clone().add(pb).multiplyScalar(0.5)) > deviation) {
+            walk(a, m, pa, pm, depth + 1);
+            walk(m, b, pm, pb, depth + 1);
+        } else params.push(b);
+    };
+    for (let i = 0; i < RIM_START; i++) {
+        const a = i / RIM_START, b = (i + 1) / RIM_START;
+        walk(a, b, page(a), page(b), 0);
+    }
+    // The face walks the rim forward when the apex is rail B
+    // (`poleFaceSurface`'s convention), backward when it is rail A. Each
+    // run's ends, as rim parameters in walking order.
+    const u0 = pointB ? 0 : 1, u1 = pointB ? 1 : 0;
+    const breaks = [u0];
+    for (let i = 0; i + 1 < runs.length; i++) {
+        const prev = breaks[breaks.length - 1];
+        const r = rimParamOf(rim, runs[i].vertex.position, Math.min(prev, u1), Math.max(prev, u1));
+        if (r.dist > deviation) return null;
+        breaks.push(r.u);
+    }
+    breaks.push(u1);
+    return runs.map((_, i) => {
+        const [a, b] = [breaks[i], breaks[i + 1]];
+        const inner = params.filter((u) => u > Math.min(a, b) && u < Math.max(a, b));
+        return [a, ...(a < b ? inner : inner.reverse()), b].map(page);
+    });
+}
+
+/**
+ * A rim of trims on the face's own cone (a cone piece cut to an outline
+ * that reaches the apex): each run's page samples from its `(u, v)`,
+ * `D(u, v) = w(v)·D(u)` (`w` the share of the ruling from the apex, `1 − v`
+ * when the apex is rail B, `v` when it is rail A), bisected in the run's
+ * own parameter until each chord is within `deviation`. Also the span of
+ * the rail the runs cover and the nearest they come to the apex, for the
+ * guide rulings. `'failed'` when a run does not meet its corners.
+ */
+function trimRunPages(
+    runs: readonly HalfEdge[],
+    rails: RailPairValue,
+    pointB: boolean,
+    page: (u: number) => Vector2,
+    deviation: number,
+): { pages: Vector2[][]; uLo: number; uHi: number; wMin: number } | 'failed' {
+    let uLo = Infinity, uHi = -Infinity, wMin = Infinity;
+    const pages: Vector2[][] = [];
+    for (const h of runs) {
+        const c = h.curve as RailTrimRim;
+        const uv = c.uvCurve as UVLine | UVArc;
+        const [s0, s1] = [uvCurveAt(uv, 0), uvCurveAt(uv, 1)];
+        const p0 = railPairPoint(rails, s0[0], s0[1]);
+        const from = h.twin!.vertex.position, to = h.vertex.position;
+        const forward = p0.distanceToSquared(from) <= p0.distanceToSquared(to);
+        const [a, b] = forward ? [s0, s1] : [s1, s0];
+        if (railPairPoint(rails, a[0], a[1]).distanceTo(from) > deviation
+            || railPairPoint(rails, b[0], b[1]).distanceTo(to) > deviation) return 'failed';
+        const at = (t: number): Vector2 => {
+            const [u, v] = uvCurveAt(uv, forward ? t : 1 - t);
+            const w = pointB ? 1 - v : v;
+            if (u < uLo) uLo = u;
+            if (u > uHi) uHi = u;
+            if (w < wMin) wMin = w;
+            return page(u).multiplyScalar(w);
+        };
+        const run: Vector2[] = [at(0)];
+        const walk = (t0: number, t1: number, q0: Vector2, q1: Vector2, depth: number) => {
+            const tm = 0.5 * (t0 + t1);
+            const qm = at(tm);
+            if (depth < RIM_DEPTH && qm.distanceTo(q0.clone().add(q1).multiplyScalar(0.5)) > deviation) {
+                walk(t0, tm, q0, qm, depth + 1);
+                walk(tm, t1, qm, q1, depth + 1);
+            } else run.push(q1);
+        };
+        walk(0, 1, run[0], at(1), 0);
+        pages.push(run);
+    }
+    return { pages, uLo, uHi, wMin };
+}
+
 /**
  * The cone tip `face`'s flat pattern, `'failed'` when its rim will not
  * develop, or `null` when the face is not a cone tip. The rim may be
  * split into several edges (a neighbor's corner on it: the cone piece
- * at a Developable Brush chain's end); each is a run of the rail.
+ * at a Developable Brush chain's end); each is a run of the rail. Or
+ * the rim may be an outline of trims on the face's own cone (`trim-rim`
+ * edges whose host is the face's rails): a piece of a cone cut to an
+ * outline that reaches the apex along two rulings.
  * @internal
  */
 export function developConeTip(mesh: HalfEdgeMesh, face: Face, deviation: number): DevelopedFace | 'failed' | null {
@@ -123,46 +233,28 @@ export function developConeTip(mesh: HalfEdgeMesh, face: Face, deviation: number
     // A straight rim: a flat triangle, not a cone.
     if (runs.length === 1 && runs[0].curve.type === 'line') return null;
 
-    // θ(u) from 0, cumulative over the samples asked for in order.
-    const theta = (u: number) => integrate((x) => turnRate(rim, apex, x), 0, u);
+    // θ(u) from 0: a table at the quadrature panels' ends, so each sample
+    // integrates one panel at most.
+    const thetaAt: number[] = [0];
+    for (let k = 0; k < PANELS; k++) thetaAt.push(thetaAt[k] + integrate((x) => turnRate(rim, apex, x), k / PANELS, (k + 1) / PANELS));
+    const theta = (u: number) => {
+        const k = Math.min(PANELS - 1, Math.max(0, Math.floor(u * PANELS)));
+        return thetaAt[k] + integrate((x) => turnRate(rim, apex, x), k / PANELS, u);
+    };
     const page = (u: number): Vector2 => {
         const rho = railPoint(rim, u).distanceTo(apex);
         const t = theta(u);
         return new Vector2(rho * Math.cos(t), rho * Math.sin(t));
     };
-    // The rim's samples, bisected until each chord is within `deviation`.
-    const params: number[] = [0];
-    const walk = (a: number, b: number, pa: Vector2, pb: Vector2, depth: number) => {
-        const m = 0.5 * (a + b);
-        const pm = page(m);
-        if (depth < RIM_DEPTH && pm.distanceTo(pa.clone().add(pb).multiplyScalar(0.5)) > deviation) {
-            walk(a, m, pa, pm, depth + 1);
-            walk(m, b, pm, pb, depth + 1);
-        } else params.push(b);
-    };
-    for (let i = 0; i < RIM_START; i++) {
-        const a = i / RIM_START, b = (i + 1) / RIM_START;
-        walk(a, b, page(a), page(b), 0);
-    }
-
-    // The face walks the rim forward when the apex is rail B
-    // (`poleFaceSurface`'s convention), backward when it is rail A. Each
-    // run's ends, as rim parameters in walking order.
-    const u0 = pointB ? 0 : 1, u1 = pointB ? 1 : 0;
-    const breaks = [u0];
-    for (let i = 0; i + 1 < runs.length; i++) {
-        const prev = breaks[breaks.length - 1];
-        const r = rimParamOf(rim, runs[i].vertex.position, Math.min(prev, u1), Math.max(prev, u1));
-        if (r.dist > deviation) return 'failed';
-        breaks.push(r.u);
-    }
-    breaks.push(u1);
-    const runParams = runs.map((_, i) => {
-        const [a, b] = [breaks[i], breaks[i + 1]];
-        const inner = params.filter((u) => u > Math.min(a, b) && u < Math.max(a, b));
-        return [a, ...(a < b ? inner : inner.reverse()), b];
-    });
-    const runPages = runParams.map((us) => us.map(page));
+    // A rim drawn as trims on the face's own cone (a piece of a cone cut to
+    // an outline): each run develops from its own `(u, v)`. Else the rim is
+    // a run of the rail.
+    const trimmed = runs.every((h) => ownTrim(h.curve, s.rails))
+        ? trimRunPages(runs, s.rails, pointB, page, deviation)
+        : null;
+    if (trimmed === 'failed') return 'failed';
+    const runPages = trimmed ? trimmed.pages : railRunPages(runs, rim, pointB, page, deviation);
+    if (!runPages) return 'failed';
     if (runPages.some((run) => run.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y)))) return 'failed';
 
     const walked = runPages.flatMap((run, i) => (i === 0 ? run : run.slice(1)));
@@ -187,8 +279,14 @@ export function developConeTip(mesh: HalfEdgeMesh, face: Face, deviation: number
         anchors.set(origin(h).id, path[0].clone());
         anchors.set(h.vertex.id, path[path.length - 1].clone());
     }
+    // Guide rulings: across the rail, out to the rim; on a trimmed piece,
+    // across its span of the rail and out to its nearest outline point.
+    const guide = trimmed ?? { uLo: 0, uHi: 1, wMin: 1 };
     const rulings: [Vector2, Vector2][] = [];
-    for (let i = 0; i < GUIDE_RULINGS; i++) rulings.push([new Vector2(0, 0), out(page(i / (GUIDE_RULINGS - 1)))]);
+    for (let i = 0; i < GUIDE_RULINGS; i++) {
+        const u = guide.uLo + ((guide.uHi - guide.uLo) * i) / (GUIDE_RULINGS - 1);
+        rulings.push([new Vector2(0, 0), out(page(u).multiplyScalar(guide.wMin))]);
+    }
     return {
         loops: [outer.map(out)],
         rulings,
