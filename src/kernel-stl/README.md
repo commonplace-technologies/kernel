@@ -58,6 +58,11 @@ for (const body of read.bodies) {
   triangles, as does a region too small to tell its surface from its
   neighbors'. `report.unfitted` names each piece brought in whole as
   triangles, and why.
+- A fitted surface is a reading of the mesh, not the file's own geometry,
+  and an application should say so wherever it shows or exports the body.
+  `report.bodies` lists each body with `fitted` (true when its faces were
+  fitted, false when it is the file's triangles) and the `tolerance` its
+  corners lie within.
 
 How it works, with the names of the methods: flat groups by region growing
 with a principal component analysis plane at each step; curved regions seeded

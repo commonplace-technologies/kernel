@@ -82,6 +82,15 @@ export interface StlFitReport {
     built: { flat: number; curved: number };
     /** The fitted model as a STEP file (lengths in millimeters for inches and feet). */
     step?: string;
+    /**
+     * Where each built body's geometry came from: `fitted`, its faces are
+     * planes, cylinders, cones, spheres and tori fitted to the file's
+     * triangles, every vertex within `tolerance` (in `unit`) of them; else
+     * the file's triangles as they are. An application that keeps or shows a
+     * body should keep this with it: the surfaces are a reading of the mesh,
+     * not the file's own.
+     */
+    bodies: { bodyId: string; fitted: boolean; tolerance: number }[];
 }
 
 /** @internal */
@@ -134,7 +143,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     const report: StlFitReport = {
         triangles: mesh.nT, degenerate: mesh.degenerate, components: mesh.components,
         closedComponents: mesh.closed.filter(Boolean).length,
-        faces: { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0 }, unfitted: [], moved: 0, built: { flat: 0, curved: 0 },
+        faces: { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0 }, unfitted: [], moved: 0, built: { flat: 0, curved: 0 }, bodies: [],
     };
     const name = mesh.name ?? options.name ?? 'STL';
     const leftOver: number[] = [];
@@ -222,6 +231,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: 'the shell builder refused the fitted shell' });
         if (b.status !== 'built' || !b.mesh) continue;
         bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
+        report.bodies.push({ bodyId: b.id, fitted: c !== undefined && !b.oracleFacetedShells && !b.facetedShells, tolerance: tol * toFile });
         for (const f of b.mesh.faces.values()) {
             if (!f.surface || f.surface.kind === 'planar') report.built.flat++; else report.built.curved++;
         }
