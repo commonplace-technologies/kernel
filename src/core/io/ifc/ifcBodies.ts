@@ -11,6 +11,7 @@ import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
 import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import type { CurveSet } from './ifcSweptDisk';
+import type { SweptDiskMemo } from './ifcSweptDiskBuild';
 import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, loadShellEvaluator } from '../generated-import/checkedImport';
 import type { ReadShare } from '../generated-import/readWorker';
 import { ReadTicker, type ReadControl } from '../generated-import/readControl';
@@ -327,6 +328,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         // A hollow disk is cut, and a ring's two halves joined, by the exact Boolean.
         await loadExactBooleanEngine();
         const { buildSweptDisks } = await import('./ifcSweptDiskBuild');
+        const builtDisks: SweptDiskMemo = new Map();
         for (const [i, s] of sweeps.entries()) {
             if (control) await ticker.step('sweep', i, sweeps.length);
             // Curves and points come in as a body of wires of their own beside the solids.
@@ -340,7 +342,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             }
             const solids = s.disks.filter((d) => !('wires' in d)) as Exclude<(typeof s.disks)[number], CurveSet>[];
             if (!solids.length) continue;
-            const made = await buildSweptDisks(solids, METERS_PER_UNIT[unit]);
+            const made = await buildSweptDisks(solids, METERS_PER_UNIT[unit], builtDisks);
             if (made.refused.length) {
                 sweptRefused.set(s.id, made.refused);
                 for (const why of made.refused) stats.refused[why] = (stats.refused[why] ?? 0) + 1;
@@ -359,36 +361,51 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     const perHost = new Map<string, { made: number; refused: number }>();
     if (cuts.length) await loadExactBooleanEngine();
     const t0 = Date.now();
+    // A difference whose result would touch itself only along an edge (two clippings meeting at a corner of
+    // the body, one cut after the other): held, and its cutter joined to the host's next difference, since
+    // A − B − C = A − (B ∪ C) and the later cut takes the pinch away. `later` counts each host's differences to come.
+    const later = new Map<string, number>();
+    for (const c of cuts) if (!c.op) later.set(c.host, (later.get(c.host) ?? 0) + 1);
+    const held = new Map<string, { mesh: HalfEdgeMesh; count: number }>();
     const cutOne = (c: (typeof cuts)[number]): void => {
         const tally = perHost.get(c.host) ?? { made: 0, refused: 0 };
         perHost.set(c.host, tally);
         const host = meshes.get(c.host), cutter = meshes.get(c.cutter);
-        const refuse = (why: string) => { cutStats.refused[why] = (cutStats.refused[why] ?? 0) + 1; tally.refused++; };
+        const refuse = (why: string, n = 1) => { cutStats.refused[why] = (cutStats.refused[why] ?? 0) + n; tally.refused += n; };
+        const pending = c.op ? undefined : held.get(c.host);
+        if (!c.op) { later.set(c.host, later.get(c.host)! - 1); held.delete(c.host); }
+        const dropHeld = () => { if (pending) refuse('non-manifold-result', pending.count); };
         if (!host) return; // the body itself was not built: reported by the build
-        if (!cutter) { refuse(`the ${c.kind}'s solid was not built`); return; }
-        if (host.open) { refuse('the body is not closed'); return; }
-        if (cutter.open) { refuse(`the ${c.kind}'s solid is not closed`); return; }
+        if (!cutter) { dropHeld(); refuse(`the ${c.kind}'s solid was not built`); return; }
+        if (host.open) { dropHeld(); refuse('the body is not closed'); return; }
+        if (cutter.open) { dropHeld(); refuse(`the ${c.kind}'s solid is not closed`); return; }
         const refitReport = emptyRefitReport();
+        let operand = cutter.mesh, count = 1;
+        if (pending) {
+            const joined = meshUnion(pending.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
+            if (joined.ok) { operand = joined.mesh; count += pending.count; } else dropHeld();
+        }
         let result;
         try {
             const boolean = c.op === 'union' ? meshUnion : c.op === 'intersection' ? meshIntersection : meshDifference;
             // An opening of several overlapping solids (a through box and its reveals): the exact Boolean
             // takes no operand whose shells overlap, so cut by each solid in turn, the opening counted once.
-            result = (c.op ? null : cutEachShell(host.mesh, cutter.mesh, refitReport))
-                ?? boolean(host.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
+            result = (c.op ? null : cutEachShell(host.mesh, operand, refitReport))
+                ?? boolean(host.mesh, operand, { exactFirst: true, refitCurvedFaces: true, refitReport });
         } catch (e) {
-            refuse(`the Boolean failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`);
+            refuse(`the Boolean failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`, count);
             return;
         }
         if (!result.ok) {
-            if (result.reason === 'disjoint') { cutStats.missed++; return; }
-            refuse(result.reason);
+            if (result.reason === 'disjoint') { cutStats.missed += count; return; }
+            if (result.reason === 'non-manifold-result' && !c.op && later.get(c.host)! > 0) { held.set(c.host, { mesh: operand, count }); return; }
+            refuse(result.reason, count);
             return;
         }
         if (result.engine?.used === 'bsp') cutStats.bsp++;
         host.mesh = result.mesh;
-        cutStats.made++;
-        tally.made++;
+        cutStats.made += count;
+        tally.made += count;
     };
     const cutters = new Set(cuts.map((c) => c.cutter));
     const scale = METERS_PER_UNIT[kept.units.unit];

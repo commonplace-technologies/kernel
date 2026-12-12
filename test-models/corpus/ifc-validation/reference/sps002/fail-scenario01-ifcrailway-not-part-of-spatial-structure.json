@@ -1,0 +1,12 @@
+{
+ "id": "sps002/fail-scenario01-ifcrailway-not-part-of-spatial-structure",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 5.0,
+ "elements": {
+  "1j5tH1t9rEQvaathDTFojN": {"class": "IfcSignal", "area": 4.057653537, "min": [452600.689551, 4539527.580134, 6.26], "max": [452601.322712, 4539528.147202, 8.744791], "volume": 0.101095469378},
+  "1xg0qni0D3QPPq5Qguamt1": {"class": "IfcSignal", "area": 4.057653537, "min": [453038.633339, 4539753.34376, 3.498691], "max": [453039.220235, 4539753.931238, 5.983321], "volume": 0.101095469407}
+ }
+}

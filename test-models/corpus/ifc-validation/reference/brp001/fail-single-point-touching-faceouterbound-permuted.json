@@ -1,0 +1,11 @@
+{
+ "id": "brp001/fail-single-point-touching-faceouterbound-permuted",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "04t6jsB0f2lR8n6Xy54QuP": {"class": "IfcBuildingElementProxy", "area": 0.416666725, "min": [-0.513877, -1.317524, -0.702028], "max": [-0.073604, -0.225684, 0.241846]}
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "id": "ifc2x3-tc1/simple-scene/infra-electrical",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "0C9Hvxz_j4_Qqb0p8VQwES": {"class": "IfcFooting", "area": 1.712, "min": [-2.179186, 23.002691, -0.62], "max": [-1.600814, 23.54446, -0.02], "volume": 0.0712},
+  "1GaVcIsyX8KQaO4LJdzdkb": {"class": "IfcFlowTerminal", "area": 1.895630058, "min": [-2.069904, 23.111973, 0.0], "max": [-1.710096, 23.435178, 1.5], "volume": 0.090660800198},
+  "2FPWXy1W9F3eDPKqwaypBb": {"class": "IfcBuildingElementProxy", "area": 0.14, "min": [-2.069904, 23.111973, -0.02], "max": [-1.710096, 23.435178, 0.0], "volume": 0.0012},
+  "3Fit2Fad92zf2f6aWdJtF5": {"class": "IfcBuildingElementProxy", "area": 0.888483607, "min": [-0.965763, -0.904192, 0.0], "max": [0.885377, 0.895808, 0.1], "volume": 0.005702362812}
+ }
+}

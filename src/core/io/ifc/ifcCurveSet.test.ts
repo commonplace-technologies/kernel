@@ -74,3 +74,15 @@ describe('IfcGeometricSet', () => {
         expect(el.refused.join(' ')).toContain('IfcPlane');
     });
 });
+
+describe('buildCurveSets', () => {
+    it('draws a cubic Bézier piece as one curved wire, tagged', async () => {
+        const { buildCurveSets } = await import('./ifcCurveSetBuild');
+        const made = await buildCurveSets([{ what: 'curves', points: [], wires: [{ entity: 7, path: [{ from: [0, 0, 0], to: [3, 0, 0], bezier: [[1, 1, 0], [2, 1, 0]] }] }] }]);
+        expect(made.refused).toEqual([]);
+        const halves = [...made.mesh!.halfEdges.values()];
+        expect(halves).toHaveLength(2);
+        expect(halves.every((h) => made.sources[h.id] === 7)).toBe(true);
+        expect(halves.some((h) => h.curve.type !== 'line')).toBe(true);
+    });
+});

@@ -1,0 +1,13 @@
+{
+ "id": "lay000/na-no-layer",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "0qQpKzfkjEPBhVR0ivyCfU": {"class": "IfcWindow", "area": 6.47727937, "min": [-5.255339, 4.645983, 0.0], "max": [-3.853119, 4.801306, 1.5], "volume": 0.064934462445},
+  "338D45yJP6EQHiss4ZzJDE": {"class": "IfcWallStandardCase", "area": 73.6777487, "min": [-9.369635, 4.34927, 0.0], "max": [1.355035, 5.15893, 3.2], "volume": 9.663634107363},
+  "3ZgTSy8sz2uOdIyEjwC_KP": {"class": "IfcOpeningElement", "area": 7.1, "min": [-5.265327, 4.445045, 0.0], "max": [-3.84313, 5.011068, 1.5], "volume": 1.05}
+ }
+}

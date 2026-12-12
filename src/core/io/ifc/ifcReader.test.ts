@@ -192,6 +192,33 @@ ${cube(300, 400, 600, true)}`));
         expect(volumeOf(read.elements[0])).toBeCloseTo(1 - 0.25 * 0.3, 9);
     });
 
+    it('cuts two clippings that meet only at an edge together with the next one', async () => {
+        // Two opposite quarters of the cube cut away above z = 500 leave two posts that touch along
+        // x = y = 500 alone; the third quarter takes one away, so the second cut is held and made with the third.
+        const quarter = (id: number, x: number, y: number) => `#${id}=IFCPOLYGONALBOUNDEDHALFSPACE(#114,.F.,#11,#${id + 1});
+#${id + 1}=IFCPOLYLINE((#${id + 2},#${id + 3},#${id + 4},#${id + 5},#${id + 2}));
+#${id + 2}=IFCCARTESIANPOINT((${x - 500}.,${y - 500}.));
+#${id + 3}=IFCCARTESIANPOINT((${x + 500}.,${y - 500}.));
+#${id + 4}=IFCCARTESIANPOINT((${x + 500}.,${y + 500}.));
+#${id + 5}=IFCCARTESIANPOINT((${x - 500}.,${y + 500}.));`;
+        const read = await readOk(ifc(`${element('IFCWALL', ref(122), ',.STANDARD.')}
+#110=IFCRECTANGLEPROFILEDEF(.AREA.,$,#111,1000.,1000.);
+#111=IFCAXIS2PLACEMENT2D(#112,$);
+#112=IFCCARTESIANPOINT((500.,500.));
+#113=IFCEXTRUDEDAREASOLID(#110,$,#40,1000.);
+#114=IFCPLANE(#115);
+#115=IFCAXIS2PLACEMENT3D(#116,#40,$);
+#116=IFCCARTESIANPOINT((0.,0.,500.));
+${quarter(130, 0, 0)}
+${quarter(140, 1000, 1000)}
+${quarter(150, 1000, 0)}
+#120=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#113,#130);
+#121=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#120,#140);
+#122=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#121,#150);`));
+        expect(read.cuts).toMatchObject({ made: 3, refused: {} });
+        expect(volumeOf(read.elements[0])).toBeCloseTo(0.5 + 0.125, 9);
+    });
+
     it('reads a three-point arc of an indexed poly curve exactly', async () => {
         // A 2000 × 1000 rectangle whose right side bulges out as a half circle of radius 500.
         const read = await readOk(ifc(`${element('IFCSLAB', ref(113), ',.FLOOR.')}

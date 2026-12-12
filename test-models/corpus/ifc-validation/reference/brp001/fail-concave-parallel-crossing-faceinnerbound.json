@@ -1,0 +1,11 @@
+{
+ "id": "brp001/fail-concave-parallel-crossing-faceinnerbound",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "3sdWxOfmjB7eMt$OjSdWDH": {"class": "IfcBuildingElementProxy", "area": 4.6666666, "min": [-0.5, -1.0, 0.0], "max": [1.5, 1.5, 0.0]}
+ }
+}

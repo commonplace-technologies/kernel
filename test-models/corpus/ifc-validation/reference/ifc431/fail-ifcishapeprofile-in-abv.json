@@ -1,0 +1,11 @@
+{
+ "id": "ifc431/fail-ifcishapeprofile-in-abv",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "3qaOwBt7HEl9stoC_FvyK3": {"class": "IfcPile", "area": 16.399521767, "min": [-0.18542, -0.17272, -7.620015], "max": [0.18542, 0.17272, 0.0], "volume": 0.103750156291}
+ }
+}

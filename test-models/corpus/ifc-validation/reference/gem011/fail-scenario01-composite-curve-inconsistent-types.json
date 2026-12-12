@@ -1,0 +1,11 @@
+{
+ "id": "gem011/fail-scenario01-composite-curve-inconsistent-types",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 2.1,
+ "elements": {
+
+ }
+}

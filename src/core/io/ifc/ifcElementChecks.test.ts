@@ -53,9 +53,31 @@ describe('readIfcBodies with faces that fail the import checks', () => {
         expect(body.mesh.faces.size).toBe(7);
     });
 
-    it('leaves out only the element whose face crosses itself, and reads the rest of the file', async () => {
+    it('refuses a face set whose face crosses itself (TAS001), and reads the rest of the file', async () => {
         const r = await readIfcBodies(bytes(element(50, '1hOSvn6df7F8_7GcBWlRGQ', 100) + cube(100, 0, 0)
             + element(60, '2hOSvn6df7F8_7GcBWlRGQ', 200) + cube(200, 3, 0, '(5,6,7,8)')));
+        if (!r.ok) throw new Error(r.message);
+        expect(r.elements.map((e) => e.bodies.length)).toEqual([1, 0]);
+        expect(r.elements[1].refused.join(' ')).toContain('TAS001');
+    });
+
+    it('reads a face whose boundary only touches itself, and notes TAS001', async () => {
+        // A corner (0.3, 0) resting on the bottom side: the loop bounds one area, pinched there.
+        const r = await readIfcBodies(bytes(element(50, '1hOSvn6df7F8_7GcBWlRGQ', 100) + `#100=IFCPOLYGONALFACESET(#101,.F.,(#102),$);
+#101=IFCCARTESIANPOINTLIST3D(((0.,1.,0.),(0.,0.,0.),(1.,0.,0.),(1.,1.,0.),(0.6,1.,0.),(0.6,0.5,0.),(0.3,0.,0.),(0.3,1.,0.)),$);
+#102=IFCINDEXEDPOLYGONALFACE((1,2,3,4,5,6,7,8));
+`));
+        if (!r.ok) throw new Error(r.message);
+        expect(r.elements[0].refused).toEqual([]);
+        expect(r.elements[0].bodies).toHaveLength(1);
+        expect(Object.keys(r.stats.rules)).toContain('TAS001');
+    });
+
+    it('leaves out only the element whose face fails the import checks, and reads the rest of the file', async () => {
+        // The second cube's top has a hole outside it.
+        const r = await readIfcBodies(bytes(element(50, '1hOSvn6df7F8_7GcBWlRGQ', 100) + cube(100, 0, 0)
+            + element(60, '2hOSvn6df7F8_7GcBWlRGQ', 200) + cube(200, 3, 0).replace('#203=IFCINDEXEDPOLYGONALFACE((5,6,8,7));', '#203=IFCINDEXEDPOLYGONALFACEWITHVOIDS((5,6,8,7),((9,11,10)));')
+                .replace(',(4,1.,1)),$);', ',(4,1.,1),(9.,9.,1.),(10.,9.,1.),(9.,10.,1.)),$);')));
         if (!r.ok) throw new Error(r.message);
         expect(r.elements).toHaveLength(2);
         const [good, bad] = r.elements;

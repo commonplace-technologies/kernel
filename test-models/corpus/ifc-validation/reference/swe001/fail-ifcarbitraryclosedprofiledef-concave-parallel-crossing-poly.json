@@ -1,0 +1,11 @@
+{
+ "id": "swe001/fail-ifcarbitraryclosedprofiledef-concave-parallel-crossing-poly",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "0CpenQfib5dgIe3MNUTjJx": {"class": "IfcBuildingElementProxy", "area": 3.3333336, "min": [0.666667, 0.0, 0.0], "max": [1.0, 1.0, 1.0], "volume": 0.3333334}
+ }
+}
