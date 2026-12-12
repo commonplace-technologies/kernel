@@ -19,6 +19,7 @@ import { collectVertexFans } from '../half-edge/RadialRingCore';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { HostedWallOutcome } from '../half-edge/HostedWallCopy';
 import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
+import { divideTurnedNotches } from '../half-edge/TurnedNotch';
 
 /**
  * The rotation by `angle` (radians, right hand) about the line through
@@ -112,6 +113,7 @@ export function displaceVertices(
         options.readArcOffers?.(arcRuleOffers(mesh, arcs));
         reconcileArcs(mesh, arcs, { notify, arcRule: options.arcRule });
         applyHeldCurves(mesh, options.heldCurves);
+        divideTurnedNotches(mesh, solved.keys());
         return new Set(solved.keys());
     }
     for (const vId of vertices) mesh.vertices.get(vId)?.position.add(localDelta);
@@ -127,6 +129,8 @@ export function displaceVertices(
     reconcileArcs(mesh, arcs, { notify, arcRule: options.arcRule });
     const displaced = new Set(vertices);
     for (const id of placed?.removedVertices ?? []) displaced.delete(id);
+    // A notch a line closed off, swung through the line, is face again.
+    divideTurnedNotches(mesh, displaced);
     return displaced;
 }
 
@@ -170,7 +174,9 @@ export function placeVertices(
     reconcileArcs(mesh, arcs, { arcRule });
     // ADR-124 Q1: a held cylinder's rim, written over what the carry made.
     applyHeldCurves(mesh, heldCurves);
-    reindexMovedVertices(mesh, new Set([...vertices, ...positions.keys()]));
+    const moved = new Set([...vertices, ...positions.keys()]);
+    divideTurnedNotches(mesh, moved);
+    reindexMovedVertices(mesh, moved);
 }
 
 /**
