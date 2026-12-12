@@ -2,17 +2,19 @@
  * The flat pattern's chord budget, per part. A curved edge on a pattern
  * is drawn as a run of chords, each within the budget of the true curve;
  * the budget is {@link PATTERN_DEVIATION_REL} of the size of the part the
- * edge is on: the box of the connected shell of faces its face belongs to,
- * curved edges included. It was once the whole model's size, which drew an
- * 80 mm lid as a 2 mm-off decagon in a model that also held a part 20 m
- * away.
+ * edge is on: the box of the vertices of the connected shell of faces its
+ * face belongs to, the measure the whole model's size took. It was once
+ * the whole model's size, which drew an 80 mm lid as a 2 mm-off decagon in
+ * a model that also held a part 20 m away. A model of one part keeps the
+ * budget it had (a box grown by Bézier control polygons
+ * is larger, so its chords were coarser than before).
  *
  * Every face of one shell has one budget, so the two halves of a shared
  * edge are sampled alike and a net hinges them as before.
  * @internal
  */
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { growBoxByEdge, MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
+import { growBox, growBoxByEdge, MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
 import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';
 import { hypot3 } from '../math/hypot';
 import { FLAT_PATTERN_CHORD_REL } from '../math/tolerances/other';
@@ -35,17 +37,33 @@ let chordRel: number = PATTERN_DEVIATION_REL;
 /** A box `[minX, minY, minZ, maxX, maxY, maxZ]`, empty. */
 const emptyBox = () => new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
 
-function growByFace(box: Float64Array, face: Face): void {
+/** Grow `box` by `face`'s boundary: its vertices, or (`curves`) its edges' extents too. */
+function growByFace(box: Float64Array, face: Face, curves: boolean): void {
     for (const start of [face.outerLoop, ...(face.innerLoops ?? [])]) {
         if (!start) continue;
         let h = start;
         let steps = 0;
         do {
-            growBoxByEdge(box, h);
+            if (curves) growBoxByEdge(box, h);
+            else growBox(box, h.vertex.position);
             if (!h.next || ++steps > MAX_BOUNDARY_WALK_STEPS) break;
             h = h.next;
         } while (h !== start);
     }
+}
+
+/**
+ * The diagonal of the vertex box of `shell`; a shell whose vertices span
+ * nothing (a disc with one seam vertex) takes its curves' box instead.
+ */
+function shellSize(shell: readonly Face[]): number {
+    for (const curves of [false, true]) {
+        const box = emptyBox();
+        for (const f of shell) growByFace(box, f, curves);
+        const size = diagonalOf(box);
+        if (size > 0) return size;
+    }
+    return 0;
 }
 
 function diagonalOf(box: Float64Array): number {
@@ -66,16 +84,15 @@ function shellOf(mesh: HalfEdgeMesh, face: Face): Face[] {
 }
 
 /**
- * The size of the part `face` is on: the diagonal of its shell's box,
- * curved edges included (0 for a part of no extent).
+ * The size of the part `face` is on: the diagonal of its shell's vertex
+ * box (its curves' box when the vertices span nothing; 0 for a part of no
+ * extent).
  * @internal
  */
 export function partSize(mesh: HalfEdgeMesh, face: Face): number {
     const known = scopes.get(mesh)?.get(face.id);
     if (known !== undefined) return known;
-    const box = emptyBox();
-    for (const f of shellOf(mesh, face)) growByFace(box, f);
-    return diagonalOf(box);
+    return shellSize(shellOf(mesh, face));
 }
 
 /**
@@ -113,9 +130,7 @@ export function withPartBudgets<T>(mesh: HalfEdgeMesh, fn: () => T): T {
     for (const face of mesh.faces.values()) {
         if (budgets.has(face.id)) continue;
         const shell = shellOf(mesh, face);
-        const box = emptyBox();
-        for (const f of shell) growByFace(box, f);
-        const size = diagonalOf(box);
+        const size = shellSize(shell);
         for (const f of shell) budgets.set(f.id, size);
         budgets.set(face.id, size);
     }
