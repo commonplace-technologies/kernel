@@ -25,7 +25,8 @@ import { CivilRefusal, makeSegment, type Measure, type ParentSpec, type Placemen
 import { RESOLUTION_REL } from '../../math/tolerances/basis';
 import { hypot2 } from '../../math/hypot';
 import type { StepEntity, StepValue } from '../StepFile';
-import { cross, IfcUnsupported, listOf, num, unit, type IfcModel, type V3 } from './ifcModel';
+import { cross, IfcUnsupported, len, listOf, num, unit, type IfcModel, type V3 } from './ifcModel';
+import type { PathPiece3 } from './ifcSweptDisk';
 
 /**
  * A frame on an alignment curve: the point, the unit tangent (with the
@@ -59,6 +60,8 @@ export interface AlignmentCurve {
     readonly start: number;
     readonly end: number;
     readonly breaks: readonly number[];
+    /** A curve read as lines and arcs (not an alignment curve): those pieces, in the frame of the file. */
+    readonly path?: readonly PathPiece3[];
     frame(u: number): AlignmentFrame;
 }
 
@@ -74,8 +77,11 @@ const turn = (a: V3, b: V3, c: number, s: number): V3 => [a[0] * c + b[0] * s, a
 export class IfcAlignmentCurves {
     private readonly g: IfcModel;
     private readonly known = new Map<number, AlignmentCurve>();
-    constructor(g: IfcModel) {
+    private readonly other: ((e: StepEntity) => PathPiece3[]) | null;
+    /** `other` reads any other curve as lines and arcs (`IfcDirectrix.pieces`), evaluated by length along it. */
+    constructor(g: IfcModel, other: ((e: StepEntity) => PathPiece3[]) | null = null) {
         this.g = g;
+        this.other = other;
     }
 
     /** Whether `e` is a curve this reads. */
@@ -102,6 +108,8 @@ export class IfcAlignmentCurves {
         switch (e.type) {
             case 'IFCCURVESEGMENT':
             case 'IFCCOMPOSITECURVE': {
+                // A composite curve of IfcCompositeCurveSegments (IFC4's kind) is a curve of lines and arcs.
+                if (e.type === 'IFCCOMPOSITECURVE' && this.other && listOf(e.args[0]).some((v) => this.g.maybe(v)?.type !== 'IFCCURVESEGMENT')) return pathCurve(e.type, this.other(e));
                 const plan = e.type === 'IFCCURVESEGMENT' ? [{ from: 0, length: 0, segment: this.segment(e) }].map((p) => ({ ...p, length: p.segment.length })) : this.plan(e);
                 return flatCurve(e.type, plan);
             }
@@ -119,6 +127,7 @@ export class IfcAlignmentCurves {
                 return withProfile(e.type, plan, this.gradient(base), this.cant(e));
             }
             default:
+                if (this.other && !(e.type === 'IFCCOMPOSITECURVE')) return pathCurve(e.type, this.other(e));
                 throw new IfcUnsupported(e.type, 'this curve kind is not read yet as an alignment curve');
         }
     }
@@ -343,6 +352,54 @@ function withProfile(what: string, plan: AlignmentCurve, profile: ProfilePiece[]
             const up0 = cross(t, left0);
             const cr = Math.cos(c.roll), sr = Math.sin(c.roll);
             return { p: [f.p[0], f.p[1], v.z + c.z], t, left: turn(left0, up0, cr, sr), up: turn(up0, left0, cr, -sr) };
+        },
+    };
+}
+
+/** The length of a piece of a path of lines and arcs. */
+const pieceLength = (p: PathPiece3): number => (p.arc ? Math.abs(p.arc.sweep) * len([p.from[0] - p.arc.center[0], p.from[1] - p.arc.center[1], p.from[2] - p.arc.center[2]]) : len([p.to[0] - p.from[0], p.to[1] - p.from[1], p.to[2] - p.from[2]]));
+
+/**
+ * A curve of lines and arcs (any curve `IfcDirectrix` reads) as an
+ * alignment curve: evaluated by length along it, its frame left level and
+ * up square to the tangent in the upright plane through it.
+ * @internal
+ */
+export function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentCurve {
+    if (path.some((p) => p.bezier)) throw new IfcUnsupported(what, 'a curve of Bézier pieces as a directrix');
+    const pieces: { from: number; length: number; p: PathPiece3 }[] = [];
+    let from = 0;
+    for (const p of path) {
+        const l = pieceLength(p);
+        if (!(l > 0)) continue;
+        pieces.push({ from, length: l, p });
+        from += l;
+    }
+    if (!pieces.length) throw new IfcUnsupported(what, 'a curve of no length');
+    const graded = path.some((p) => [p.from, p.to, ...(p.arc ? [p.arc.center] : [])].some((q) => q[2] !== path[0].from[2])) || path.some((p) => p.arc && Math.abs(Math.abs(p.arc.normal[2]) - 1) > RESOLUTION_REL);
+    return {
+        what, plan: [], graded, start: 0, end: from, path,
+        breaks: [...pieces.map((p) => p.from), from],
+        frame: (u) => {
+            const { p, from: f0, length } = pieceAt(pieces, (q) => q.length, u);
+            const s = Math.min(Math.max(0, u - f0), length);
+            let at: V3, t: V3;
+            if (p.arc) {
+                const { center: c, normal: n, sweep } = p.arc;
+                const r0: V3 = [p.from[0] - c[0], p.from[1] - c[1], p.from[2] - c[2]];
+                const ang = (s / length) * sweep, cs = Math.cos(ang), sn = Math.sin(ang);
+                const k = cross(n, r0);
+                at = [c[0] + r0[0] * cs + k[0] * sn, c[1] + r0[1] * cs + k[1] * sn, c[2] + r0[2] * cs + k[2] * sn];
+                const w = Math.sign(sweep);
+                t = unit([w * (k[0] * cs - r0[0] * sn), w * (k[1] * cs - r0[1] * sn), w * (k[2] * cs - r0[2] * sn)], what);
+            } else {
+                t = unit([p.to[0] - p.from[0], p.to[1] - p.from[1], p.to[2] - p.from[2]], what);
+                at = [p.from[0] + t[0] * s, p.from[1] + t[1] * s, p.from[2] + t[2] * s];
+            }
+            const h = hypot2(t[0], t[1]);
+            if (!(h > RESOLUTION_REL)) throw new IfcUnsupported(what, 'a curve that runs straight up');
+            const left: V3 = [-t[1] / h, t[0] / h, 0];
+            return { p: at, t, left, up: cross(t, left) };
         },
     };
 }

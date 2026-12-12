@@ -66,9 +66,9 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcSurfaceCurveSweptAreaSolid: ['exact', 'The profile swept where it stands by the kernel\'s path sweep along lines and arcs, its x the plane\'s normal (as IfcOpenShell reads it); a closed directrix as two halves joined, holes swept and cut out. Refused on a reference surface other than a plane, a directrix off it, a profile curved other than as a circle\'s arc, or StartParam and EndParam short of the whole curve.'],
     IfcFixedReferenceSweptAreaSolid: ['exact', 'The profile swept where it stands by the kernel\'s path sweep along lines and arcs, its x the fixed reference made square to the directrix; a closed directrix as two halves joined, holes swept and cut out. Refused where carrying the profile without rolling would turn it away from the fixed reference, on a profile curved other than as a circle\'s arc, or StartParam and EndParam short of the whole curve.'],
     IfcDirectrixDerivedReferenceSweptAreaSolid: ['exact', 'As IfcFixedReferenceSweptAreaSolid: along lines and arcs the directrix carries no tangent plane, so nothing is added to the fixed reference.'],
-    IfcSectionedSolidHorizontal: ['refused'],
+    IfcSectionedSolidHorizontal: ['exact', 'Sections along a directrix (an alignment curve, or lines and arcs), standing upright, interpolated linearly between them as IfcOpenShell builds them. Each section corner runs along an edge fitted as cubic pieces within the file\'s precision (counted, and said in the ledger); between two edges the face is ruled, as the file\'s straight section pieces make it. Sections with curved pieces are refused.'],
     IfcSectionedSpine: ['refused'],
-    IfcSectionedSurface: ['refused'],
+    IfcSectionedSurface: ['exact', 'As IfcSectionedSolidHorizontal, with open sections: an open shell.'],
     IfcAdvancedBrep: ['exact', 'By the STEP reader\'s B-rep code: faces on planes, cylinders, spheres, tori and B-spline surfaces. An edge whose pcurve is its master is read by its 3D curve, checked on its faces. Refused mirrored or under an uneven scale.'],
     IfcAdvancedBrepWithVoids: ['exact', 'As IfcAdvancedBrep, its voids inner shells.'],
 
@@ -94,9 +94,9 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcEllipseProfileDef: ['within', 'As rational quadratic spans, exactly.'],
     IfcCraneRailAShapeProfileDef: ['refused'],
     IfcCraneRailFShapeProfileDef: ['refused'],
-    IfcArbitraryOpenProfileDef: ['other', 'An open profile bounds no area: it is swept into a surface, not a solid.'],
+    IfcArbitraryOpenProfileDef: ['within', 'The section of a sectioned surface; elsewhere an open profile bounds no area and is not read.'],
     IfcCenterLineProfileDef: ['within', 'Its center line of lines and arcs offset half the thickness to each side, exactly, its ends square; a closed one a ring. The standard does not say how a corner joins: two straight pieces are mitered, and a corner beside an arc is refused. IfcOpenShell reads the center line as a closed outline and ignores the thickness.'],
-    IfcOpenCrossProfileDef: ['other', 'An open profile for alignment-based surfaces.'],
+    IfcOpenCrossProfileDef: ['within', 'The section of a sectioned surface: widths and slopes from its offset point.'],
 
     // Curves, points and placements, read inside profiles and placements.
     IfcPolyline: ['within'],
@@ -174,20 +174,20 @@ export const IFC_COVERAGE: Readonly<Record<string, IfcCoverageEntry>> = {
     IfcPointOnCurve: ['refused'],
     IfcPointOnSurface: ['refused'],
 
-    // Alignment geometry (IFC 4.3): curves and placements along a road or rail, read for linear placements, not bodies.
-    IfcGradientCurve: ['within', 'Read for a linear placement: its height and grade over its base curve\'s length.'],
-    IfcSegmentedReferenceCurve: ['other', 'A cant: a linear placement on one is refused by name.'],
-    IfcCurveSegment: ['within', 'Read for a linear placement when it cuts a line, a circle or a clothoid by length.'],
-    IfcClothoid: ['within', 'Read for a linear placement: its Fresnel integrals by Gauss–Legendre quadrature, to the precision of a double.'],
-    IfcCosineSpiral: ['other'],
-    IfcSineSpiral: ['other'],
-    IfcSecondOrderPolynomialSpiral: ['other'],
-    IfcThirdOrderPolynomialSpiral: ['other'],
-    IfcSeventhOrderPolynomialSpiral: ['other'],
-    IfcPolynomialCurve: ['other'],
+    // Alignment geometry (IFC 4.3): curves and placements along a road or rail, read for linear placements, sectioned solids and alignment axes (an alignment's axis is read as a wire).
+    IfcGradientCurve: ['within', 'Read for linear placements, sectioned solids and alignment axes: its height and grade over its base curve\'s length, the profile\'s distance at a length found by Newton–Raphson iteration.'],
+    IfcSegmentedReferenceCurve: ['within', 'A cant over a gradient curve: its elevation and roll, as IfcOpenShell reads them.'],
+    IfcCurveSegment: ['within', 'Read for linear placements, sectioned solids and alignment axes: a piece of any of the parent curves below, by length or by parameter value.'],
+    IfcClothoid: ['within', 'A parent curve of a curve segment: its Fresnel integrals by Gauss–Legendre quadrature, to the precision of a double.'],
+    IfcCosineSpiral: ['within', 'As IfcClothoid.'],
+    IfcSineSpiral: ['within', 'As IfcClothoid.'],
+    IfcSecondOrderPolynomialSpiral: ['within', 'As IfcClothoid.'],
+    IfcThirdOrderPolynomialSpiral: ['within', 'As IfcClothoid.'],
+    IfcSeventhOrderPolynomialSpiral: ['within', 'As IfcClothoid.'],
+    IfcPolynomialCurve: ['within', 'A parent curve of a curve segment: its length by Gauss–Legendre quadrature, a length\'s parameter by Newton–Raphson iteration.'],
     IfcOffsetCurveByDistances: ['other'],
     IfcPointByDistanceExpression: ['within', 'Read for a linear placement: a distance along as a length, offsets across, up and along.'],
-    IfcAxis2PlacementLinear: ['exact', 'An element placed along an alignment: x along the curve\'s tangent, z square to it in the upright plane through it, Axis and RefDirection turned in that frame. Refused on a cant, a spiral other than a clothoid, a polynomial curve, a distance given as a parameter value, or the pre-release (IFC 4.3 RC) form.'],
+    IfcAxis2PlacementLinear: ['exact', 'An element placed along an alignment: x along the curve\'s tangent, z square to it in the upright plane through it, Axis and RefDirection turned in that frame. Refused on a distance given as a parameter value, or the pre-release (IFC 4.3 RC) form.'],
 
     // Not bodies: other representations, presentation and annotation.
     IfcBoundingBox: ['other', 'A Box representation, not a body.'],

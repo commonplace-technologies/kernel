@@ -197,8 +197,9 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4, end?: Profile2
  * the loop runs (turned when `flip`, so `S_u × S_v` stays the outward
  * normal), `v` from bottom to top. With equal weights in both rows the
  * surface at `(u, v)` is `(1 − v)·B(u) + v·T(u)`, which gives its samples.
+ * @internal
  */
-function sideSurface(bottom: { controls: Vec3[]; weights: number[] }, top: { controls: Vec3[]; weights: number[] }, flip: boolean): ImportSurfaceFace {
+export function sideSurface(bottom: { controls: Vec3[]; weights: number[] }, top: { controls: Vec3[]; weights: number[] }, flip: boolean): ImportSurfaceFace {
     const order = (x: Vec3[]) => (flip ? [...x].reverse() : x);
     const b = order(bottom.controls), t = order(top.controls), w = flip ? [...bottom.weights].reverse() : bottom.weights;
     const d = b.length - 1;

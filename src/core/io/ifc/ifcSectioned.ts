@@ -1,0 +1,260 @@
+/**
+ * Sectioned solids and surfaces along a directrix
+ * (`IfcSectionedSolidHorizontal`, `IfcSectionedSurface`): cross sections
+ * placed at distances along a curve (an alignment's, or any curve the
+ * reader reads as lines and arcs), the shape between two of them swept
+ * by linear interpolation of their points, as IfcOpenShell builds it.
+ *
+ * Each profile vertex runs along a rail: the directrix's point at `u`
+ * plus the vertex's offset, interpolated between the sections on either
+ * side, in the directrix's frame. The profiles hold straight pieces, so
+ * between two rails the shape is ruled exactly: the side faces are ruled
+ * surfaces between them. The rails are fitted as cubic Hermite spans
+ * (their ends and end tangents the rail's own) within the file's
+ * precision, halved where they miss, and the spans break at every
+ * section and every joint of the directrix. A solid's ends are its first
+ * and last section, flat.
+ *
+ * The sections of an `IfcSectionedSolidHorizontal` stand upright: their
+ * `y` axis is the world's `z`, their `x` the directrix's level left (the
+ * informal proposition of IFC 4.3), unless a pre-release file sets
+ * `FixedAxisVertical` false, when they turn with the directrix's own
+ * frame. A section's `Axis` and `RefDirection` turn it in that frame
+ * (`x` = tangent, `y` = left, `z` = up): `Axis` is the section's `y`,
+ * `RefDirection` its normal.
+ */
+
+import type { ImportFace, ImportShell, Vec3 } from '../generated-import/ImportIR';
+import type { StepEntity } from '../StepFile';
+import type { AlignmentFrame, IfcAlignmentCurves } from './ifcAlignmentCurve';
+import { apply, cross, dot, IfcUnsupported, isFalse, listOf, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
+import type { IfcProfiles, P2 } from './ifcProfile';
+import { sideSurface } from './ifcSolids';
+import { RESOLUTION_REL } from '../../math/tolerances/basis';
+import { hypot2, hypot3 } from '../../math/hypot';
+
+/** One section: its distance along, its basis in the directrix's frame, its offset, its loops' points. */
+interface Section {
+    u: number;
+    x: V3;
+    y: V3;
+    off: V3;
+    loops: P2[][];
+}
+
+/** A rail's cubic span: four controls. */
+type Cubic = [V3, V3, V3, V3];
+
+const MAX_DEPTH = 24;
+
+/**
+ * A sectioned solid or surface as one shell, and how many rail spans were fitted.
+ * @internal
+ */
+export function sectionedShell(g: IfcModel, profiles: IfcProfiles, curves: IfcAlignmentCurves, e: StepEntity, m: Mat4, tolerance: number): { shell: ImportShell; fitted: number } {
+    const solid = e.type === 'IFCSECTIONEDSOLIDHORIZONTAL';
+    // (Directrix, CrossSections, CrossSectionPositions[, FixedAxisVertical]) / (Directrix, CrossSectionPositions, CrossSections[, FixedAxisVertical])
+    const [pi, si] = solid ? [2, 1] : [1, 2];
+    const curve = curves.curve(g.entity(e.args[0], e.type));
+    const upright = !isFalse(e.args[3]);
+    const positions = listOf(e.args[pi]).map((v) => g.entity(v, e.type));
+    const shapes = listOf(e.args[si]).map((v) => g.entity(v, e.type));
+    if (positions.length !== shapes.length) throw new IfcUnsupported(e.type, 'as many sections as positions');
+    if (positions.length < 2) throw new IfcUnsupported(e.type, 'fewer than two sections');
+    const sections = positions.map((p, i) => section(g, profiles, p, shapes[i], solid, e.type)).sort((a, b) => a.u - b.u);
+    const slack = RESOLUTION_REL * Math.max(1, Math.abs(curve.end));
+    for (let i = 1; i < sections.length; i++) if (!(sections[i].u - sections[i - 1].u > slack)) throw new IfcUnsupported(e.type, 'two sections at one distance along');
+    const first = sections[0], last = sections[sections.length - 1];
+    if (first.u < curve.start - slack || last.u > curve.end + slack) throw new IfcUnsupported(e.type, 'a section past the end of its directrix');
+    const shape = first.loops.map((l) => l.length);
+    if (sections.some((s) => s.loops.length !== shape.length || s.loops.some((l, k) => l.length !== shape[k]))) throw new IfcUnsupported(e.type, 'sections whose profiles do not match point for point');
+
+    const frame = (u: number): AlignmentFrame => {
+        const f = curve.frame(Math.min(Math.max(u, curve.start), curve.end));
+        if (!upright) return f;
+        const h = hypot2(f.t[0], f.t[1]);
+        if (!(h > RESOLUTION_REL)) throw new IfcUnsupported(e.type, 'a directrix that runs straight up');
+        const t: V3 = [f.t[0] / h, f.t[1] / h, 0];
+        return { p: f.p, t, left: [-t[1], t[0], 0], up: [0, 0, 1] };
+    };
+    /** Rail `(k, i)` at `u`, in the frame of the part. */
+    const rail = (k: number, i: number, u: number): V3 => {
+        let j = 0;
+        while (j + 2 < sections.length && u > sections[j + 1].u) j++;
+        const a = sections[j], b = sections[j + 1];
+        const f = Math.min(Math.max((u - a.u) / (b.u - a.u), 0), 1);
+        const local = (s: Section): V3 => {
+            const [px, py] = s.loops[k][i];
+            return [s.x[0] * px + s.y[0] * py + s.off[0], s.x[1] * px + s.y[1] * py + s.off[1], s.x[2] * px + s.y[2] * py + s.off[2]];
+        };
+        const la = local(a), lb = local(b);
+        const v = [0, 1, 2].map((c) => la[c] + f * (lb[c] - la[c]));
+        const fr = frame(u);
+        return apply(m, [0, 1, 2].map((c) => fr.p[c] + v[0] * fr.t[c] + v[1] * fr.left[c] + v[2] * fr.up[c]));
+    };
+    const rails: [number, number][] = shape.flatMap((n, k) => Array.from({ length: n }, (_, i): [number, number] => [k, i]));
+
+    // Stations: the sections and the directrix's joints between them; then halved where a rail's cubic misses.
+    const stops = [...new Set([...sections.map((s) => s.u), ...curve.breaks.filter((b) => b > first.u + slack && b < last.u - slack)])].sort((a, b) => a - b);
+    const spans: { a: number; b: number; cubics: Cubic[] }[] = [];
+    let fitted = 0;
+    const fit = (a: number, b: number, depth: number): void => {
+        const h = (b - a) * 1e-4;
+        // One-sided second-order differences, inside the span (a joint may turn the rail there).
+        const cubics = rails.map(([k, i]): Cubic => {
+            const p0 = rail(k, i, a), p3 = rail(k, i, b);
+            const pa1 = rail(k, i, a + h), pa2 = rail(k, i, a + 2 * h), pb1 = rail(k, i, b - h), pb2 = rail(k, i, b - 2 * h);
+            const d0 = [0, 1, 2].map((c) => (-3 * p0[c] + 4 * pa1[c] - pa2[c]) / (2 * h));
+            const d1 = [0, 1, 2].map((c) => (3 * p3[c] - 4 * pb1[c] + pb2[c]) / (2 * h));
+            const s = (b - a) / 3;
+            return [p0, [p0[0] + d0[0] * s, p0[1] + d0[1] * s, p0[2] + d0[2] * s], [p3[0] - d1[0] * s, p3[1] - d1[1] * s, p3[2] - d1[2] * s], p3];
+        });
+        let miss = 0;
+        for (let q = 1; q <= 7 && miss <= tolerance; q++) {
+            const w = q / 8;
+            rails.forEach(([k, i], r) => {
+                const at = bezierAt(cubics[r], w), want = rail(k, i, a + w * (b - a));
+                miss = Math.max(miss, hypot3(at[0] - want[0], at[1] - want[1], at[2] - want[2]));
+            });
+        }
+        if (miss > tolerance && depth < MAX_DEPTH) {
+            const mid = (a + b) / 2;
+            fit(a, mid, depth + 1);
+            fit(mid, b, depth + 1);
+            return;
+        }
+        if (miss > tolerance) throw new IfcUnsupported(e.type, 'a rail no cubic span follows within the file\'s precision');
+        spans.push({ a, b, cubics });
+        fitted += rails.length;
+    };
+    for (let j = 0; j + 1 < stops.length; j++) fit(stops[j], stops[j + 1], 0);
+
+    return { shell: buildShell(spans, shape, solid, e.type), fitted };
+}
+
+/** A section: its position and its profile's points. */
+function section(g: IfcModel, profiles: IfcProfiles, pos: StepEntity, shape: StepEntity, solid: boolean, what: string): Section {
+    if (pos.type !== 'IFCAXIS2PLACEMENTLINEAR') throw new IfcUnsupported(pos.type, 'a section placed other than along its directrix');
+    // (Location, Axis, RefDirection): Location an IfcPointByDistanceExpression(DistanceAlong, OffsetLateral, OffsetVertical, OffsetLongitudinal, BasisCurve).
+    const loc = g.entity(pos.args[0], pos.type);
+    if (loc.type !== 'IFCPOINTBYDISTANCEEXPRESSION') throw new IfcUnsupported(loc.type, 'a section placed other than by distance along');
+    const along = loc.args[0];
+    if (along?.k === 'typed' && along.type === 'IFCPARAMETERVALUE' && num(along) !== 0) throw new IfcUnsupported(loc.type, 'a distance along given as a parameter value');
+    const u = (num(along) ?? NaN) * g.scale;
+    if (!Number.isFinite(u)) throw new IfcUnsupported(loc.type, 'a distance along that is not a number');
+    const off = (k: number) => (num(loc.args[k]) ?? 0) * g.scale;
+    const axis = g.maybe(pos.args[1]) ? unit(g.direction(pos.args[1]), pos.type) : ([0, 0, 1] as V3);
+    const normal = g.maybe(pos.args[2]) ? unit(g.direction(pos.args[2]), pos.type) : ([1, 0, 0] as V3);
+    const x = cross(axis, normal);
+    if (!(hypot3(x[0], x[1], x[2]) > RESOLUTION_REL)) throw new IfcUnsupported(pos.type, 'an axis along its reference direction');
+    const xu = unit(x, pos.type);
+    const y = cross(normal, xu);
+    // The section's plane must face along the directrix, or its faces would turn inside out.
+    if (!(dot(normal, [1, 0, 0]) > RESOLUTION_REL)) throw new IfcUnsupported(pos.type, 'a section that does not face along its directrix');
+    return { u, x: xu, y, off: [off(3), off(1), off(2)], loops: sectionLoops(g, profiles, shape, solid, what) };
+}
+
+/** A section's loops as points: a solid's closed (outer, then holes), a surface's one open run. */
+function sectionLoops(g: IfcModel, profiles: IfcProfiles, shape: StepEntity, solid: boolean, what: string): P2[][] {
+    if (solid) {
+        const p = profiles.profile(shape);
+        const loops = [p.outer, ...p.holes];
+        if (loops.some((l) => l.some((s) => s.arc || s.bez))) throw new IfcUnsupported(shape.type, 'a curved section edge in a sectioned solid');
+        return loops.map((l) => l.map((s) => s.p));
+    }
+    switch (shape.type) {
+        case 'IFCOPENCROSSPROFILEDEF': {
+            // (ProfileType, ProfileName, HorizontalWidths, Widths, Slopes, Tags, OffsetPoint)
+            const level = shape.args[2]?.k === 'enum' && shape.args[2].v === 'T';
+            const widths = listOf(shape.args[3]).map((v) => (num(v) ?? NaN) * g.scale);
+            const slopes = listOf(shape.args[4]).map((v) => (num(v) ?? NaN) * g.radians);
+            if (widths.length !== slopes.length || !widths.length) throw new IfcUnsupported(shape.type, 'as many widths as slopes');
+            const start = g.maybe(shape.args[6]) ? g.point(shape.args[6]) : [0, 0, 0];
+            const out: P2[] = [[start[0], start[1]]];
+            widths.forEach((w, i) => {
+                const s = slopes[i];
+                if (!Number.isFinite(w) || !Number.isFinite(s) || !(Math.abs(s) < Math.PI / 2 || !level)) throw new IfcUnsupported(shape.type, 'a width or slope that is not a number');
+                const [px, py] = out[out.length - 1];
+                out.push(level ? [px + w, py + w * Math.tan(s)] : [px + w * Math.cos(s), py + w * Math.sin(s)]);
+            });
+            return [out];
+        }
+        case 'IFCARBITRARYOPENPROFILEDEF': {
+            // (ProfileType, ProfileName, Curve)
+            const run = profiles.openCurve(g.entity(shape.args[2], shape.type), 0);
+            if (run.some((s) => s.arc || s.bez)) throw new IfcUnsupported(shape.type, 'a curved section edge in a sectioned surface');
+            return [run.map((s) => s.p)];
+        }
+        default:
+            throw new IfcUnsupported(shape.type, `this profile kind is not read yet as a section of ${what === 'IFCSECTIONEDSURFACE' ? 'a surface' : 'a solid'}`);
+    }
+}
+
+/** A cubic Bézier at `w`, by de Casteljau's algorithm. */
+function bezierAt(c: Cubic, w: number): V3 {
+    let q: number[][] = c;
+    while (q.length > 1) q = q.slice(1).map((p, i) => [0, 1, 2].map((k) => (1 - w) * q[i][k] + w * p[k]));
+    return q[0] as V3;
+}
+
+/**
+ * The shell: a vertex per rail per station, a rail edge per rail per span,
+ * a straight edge per section piece per station, a ruled face per section
+ * piece per span (between the rails of its two ends), and flat ends for a
+ * solid.
+ */
+function buildShell(spans: { a: number; b: number; cubics: Cubic[] }[], shape: number[], closed: boolean, what: string): ImportShell {
+    const nRails = shape.reduce((s, n) => s + n, 0);
+    const railOf = (k: number, i: number) => shape.slice(0, k).reduce((s, n) => s + n, 0) + i;
+    const vertices: Vec3[] = [];
+    const edges: ImportShell['edges'] = [];
+    const faces: ImportShell['faces'] = [];
+    const fallback: ImportFace[] = [];
+    const stations = spans.length + 1;
+    const vertex = (j: number, r: number) => j * nRails + r;
+    for (let j = 0; j < stations; j++) for (let r = 0; r < nRails; r++) vertices.push(j < spans.length ? spans[j].cubics[r][0] : spans[j - 1].cubics[r][3]);
+    // Rail edges: span j, rail r.
+    const railEdge = (j: number, r: number) => j * nRails + r;
+    spans.forEach((s, j) => s.cubics.forEach((c, r) => edges.push({ from: vertex(j, r), to: vertex(j + 1, r), bezier: { controls: [vertices[vertex(j, r)], c[1], c[2], vertices[vertex(j + 1, r)]], weights: [1, 1, 1, 1] } })));
+    // Section edges: station j, loop k, piece i (from point i to the next).
+    const pieces = shape.map((n) => (closed ? n : n - 1));
+    const perStation = pieces.reduce((s, n) => s + n, 0);
+    const sectionBase = edges.length;
+    const sectionEdge = (j: number, k: number, i: number) => sectionBase + j * perStation + pieces.slice(0, k).reduce((s, n) => s + n, 0) + i;
+    for (let j = 0; j < stations; j++) {
+        shape.forEach((n, k) => {
+            for (let i = 0; i < pieces[k]; i++) {
+                const a = vertex(j, railOf(k, i)), b = vertex(j, railOf(k, (i + 1) % n));
+                if (hypot3(vertices[a][0] - vertices[b][0], vertices[a][1] - vertices[b][1], vertices[a][2] - vertices[b][2]) === 0) throw new IfcUnsupported(what, 'a section with two points at one place');
+                edges.push({ from: a, to: b });
+            }
+        });
+    }
+    const back = (e: number) => -(e + 1);
+    // Side faces: outward is the piece's direction × the tangent; the loop runs B forward, across to A, A back, across to B.
+    spans.forEach((_, j) => {
+        shape.forEach((n, k) => {
+            for (let i = 0; i < pieces[k]; i++) {
+                const ra = railOf(k, i), rb = railOf(k, (i + 1) % n);
+                const loop = [railEdge(j, rb), back(sectionEdge(j + 1, k, i)), back(railEdge(j, ra)), sectionEdge(j, k, i)];
+                const surface = sideSurface(edges[railEdge(j, rb)].bezier!, edges[railEdge(j, ra)].bezier!, false);
+                const f = faces.length;
+                faces.push({ loops: [loop], surface });
+                const b0 = vertices[vertex(j, rb)], b1 = vertices[vertex(j + 1, rb)], a1 = vertices[vertex(j + 1, ra)], a0 = vertices[vertex(j, ra)];
+                fallback.push({ outer: [b0, b1, a1], shellFace: f }, { outer: [b0, a1, a0], shellFace: f });
+            }
+        });
+    });
+    if (closed) {
+        // The start faces back along the directrix (its loops turned), the end forward.
+        const last = stations - 1;
+        const start = shape.map((n, k) => Array.from({ length: n }, (_, i) => back(sectionEdge(0, k, n - 1 - i))));
+        const end = shape.map((n, k) => Array.from({ length: n }, (_, i) => sectionEdge(last, k, i)));
+        const pts = (j: number, k: number) => Array.from({ length: shape[k] }, (_, i) => vertices[vertex(j, railOf(k, i))]);
+        faces.push({ loops: start });
+        fallback.push({ outer: pts(0, 0).reverse(), ...(shape.length > 1 ? { holes: shape.slice(1).map((_, k) => pts(0, k + 1).reverse()) } : {}), shellFace: faces.length - 1 });
+        faces.push({ loops: end });
+        fallback.push({ outer: pts(last, 0), ...(shape.length > 1 ? { holes: shape.slice(1).map((_, k) => pts(last, k + 1)) } : {}), shellFace: faces.length - 1 });
+    }
+    return { vertices, edges, faces, fallback };
+}
