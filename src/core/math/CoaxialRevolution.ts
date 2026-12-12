@@ -43,12 +43,76 @@ interface Revolution {
 
 /**
  * A plane of a shared parallel, and whether the surfaces only touch there.
+ * `point` is on the axis, `normal` along it, and `radius` is the
+ * parallel's distance from the axis.
  * @internal
  */
 export interface ParallelPlane {
     point: Vector3;
     normal: Vector3;
     tangent: boolean;
+    radius: number;
+}
+
+/**
+ * Whether a section `P` lies on cuts off the shared parallel: for a
+ * parallel plane, read by its distance from the axis (a sphere or torus
+ * piece's other circle at that height is on one face only); for any other
+ * plane, by `dist` (`P`'s distance from the other face).
+ *
+ * A single point of the other face is not enough for a parallel: the
+ * other face may hold only an arc of it (a revolve turned 30° at a time),
+ * and a point of the section outside that arc reads off the face though
+ * the section crosses it (two coaxial revolves read the parallel on one
+ * of three wall pieces only, and the others were never cut).
+ * @internal
+ */
+export function offSection(pl: { point: Vector3; normal: Vector3; radius?: number }, P: Vector3, dist: (P: Vector3) => number, tol: number): boolean {
+    if (pl.radius === undefined) return !(dist(P) <= tol);
+    const w = P.clone().sub(pl.point);
+    return !(Math.abs(w.addScaledVector(pl.normal, -w.dot(pl.normal)).length() - pl.radius) <= tol);
+}
+
+/**
+ * `tracks` with the one at `index` read outside its face wherever `off`
+ * holds: a section's points off the other face's surface. That face's
+ * coordinates come from a projection onto its surface, clamped to its
+ * domain, so a point of the section past the face's edge reads on that
+ * edge, inside, and the section is never cut where it leaves the face
+ * (a parallel of a torus piece across three 30° pieces of a revolved wall
+ * came back whole on each, and their imprints overlapped).
+ * @internal
+ */
+export function offSurfaceTracks<T extends { q: (s: number) => readonly [number, number] }>(tracks: readonly T[], index: number, off: (s: number) => boolean): T[] {
+    return tracks.map((t, i) => (i === index ? { ...t, q: (s: number): readonly [number, number] => (off(s) ? [NaN, NaN] : t.q(s)) } : t));
+}
+
+/**
+ * The domain coordinates of a point on the surface of a rail pair of two
+ * coaxial arcs (a cylinder or cone piece), in closed form and not clamped
+ * to the face: `u` by the point's angle about the axis along the rails'
+ * sweep, `v` along the ruling there. `null` for any other face.
+ *
+ * A parallel crossing such a face leaves it across an end ruling, where
+ * `u` passes 0 or 1. A projection clamps `u` there, so it cannot see the
+ * crossing; this reads it to rounding.
+ * @internal
+ */
+export function revolutionCoords(m: FaceModel, tol: number): ((P: Vector3) => [number, number]) | null {
+    const s = m.railValue;
+    if (!s || !m.rails || !railRevolution(s, tol)) return null;
+    const A = s.railA as ArcCurve;
+    if (!(Math.abs(A.sweepAngle) > 0)) return null;
+    const bin = new Vector3().crossVectors(A.normal, A.refAxis);
+    return (P) => {
+        const w = P.clone().sub(A.center);
+        // The angle from the rails' start, taken within half a turn of their middle.
+        const d = Math.atan2(w.dot(bin), w.dot(A.refAxis)) - A.startAngle - A.sweepAngle / 2;
+        const u = (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) / A.sweepAngle + 0.5;
+        const a = railPoint(s.railA, u), ab = railPoint(s.railB, u).sub(a);
+        const len2 = ab.lengthSq();
+        return [u, len2 > 0 ? P.clone().sub(a).dot(ab) / len2 : 0];
+    };
 }
 
 /** `(ρ, h)` of `p` about the axis through `O` along unit `a`. */
@@ -153,5 +217,5 @@ export function coaxialParallels(A: FaceModel, B: FaceModel, tol: number): Paral
     }
     const xs = crossings(ra.profile(O, a), rb.profile(O, a), tol);
     if (!xs || xs.some((x) => !(x.x[0] > tol))) return null;
-    return xs.map(({ x, tangent }) => ({ point: O.clone().addScaledVector(a, x[1]), normal: a.clone(), tangent }));
+    return xs.map(({ x, tangent }) => ({ point: O.clone().addScaledVector(a, x[1]), normal: a.clone(), tangent, radius: x[0] }));
 }

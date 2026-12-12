@@ -542,7 +542,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                         ?? contactNearSurfaceEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, contactBand, loopBoxes);
                     if (edges) {
                         for (const { curve, onto } of edges) {
-                            const pieces = clipToFacesOf(onto.mesh, curve, [onto], { inFace: [inFaceOf(onto.mesh, onto.face)] });
+                            const pieces = clipToFacesOf(onto.mesh, curve, [onto], { sharpEnds: true, inFace: [inFaceOf(onto.mesh, onto.face)] }); // cut where it leaves the face, not a band past (a torus rim across a revolve's 30° pieces)
                             stats.curves += pieces.length;
                             push(onto.mesh === a ? onA : onB, onto.face, pieces);
                         }
@@ -555,7 +555,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                     const along = ic ? null : tangentContactAlongEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, loopBoxes);
                     if (along) {
                         for (const { curve, onto } of along) {
-                            const pieces = clipToFacesOf(onto.mesh, curve, [onto], { inFace: [inFaceOf(onto.mesh, onto.face)] });
+                            const pieces = clipToFacesOf(onto.mesh, curve, [onto], { sharpEnds: true, inFace: [inFaceOf(onto.mesh, onto.face)] });
                             stats.curves += pieces.length;
                             push(onto.mesh === a ? onA : onB, onto.face, pieces);
                         }

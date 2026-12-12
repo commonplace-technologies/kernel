@@ -120,7 +120,7 @@ import {
 import { pointLike, segDistance, segDistance2 } from './CurveExtent';
 import { intersectPlaneFaceModel } from './PlaneFaceIntersection';
 import { circleCornerEnds } from './SphereTorusSection';
-import { coaxialParallels } from './CoaxialRevolution';
+import { coaxialParallels, offSection, offSurfaceTracks, revolutionCoords } from './CoaxialRevolution';
 import { equalCylinderPlanes } from './EqualCylinders';
 import { newtonStep, signChanges, solveLinear } from './FaceFaceRoots';
 import { keepsClearOf } from './OverlapCurveReach';
@@ -701,7 +701,7 @@ function parallelRulings(s1: RailPairValue, s2: RailPairValue, A: Side, B: Side,
  * revolution (`CoaxialRevolution.ts`), cut from the face `cutA` names.
  */
 function solveSections(
-    A: Side, B: Side, planes: Array<{ point: Vector3; normal: Vector3; tangent?: boolean }> | null, tol: number, cutA = true,
+    A: Side, B: Side, planes: Array<{ point: Vector3; normal: Vector3; tangent?: boolean; radius?: number }> | null, tol: number, cutA = true,
 ): Answer | null {
     if (!planes) return null;
     const C = cutA ? A : B, O = cutA ? B : A;
@@ -714,18 +714,18 @@ function solveSections(
         certified &&= res.certified;
         for (const rec of res.curves) {
             if (rec.kind !== 'ellipse' && rec.kind !== 'circle') return null;
-            // A torus's other parallel at that height is on `C` only.
-            if (!(O.coords(rec.point(0.5)).dist <= tol)) continue;
+            if (offSection(pl, rec.point(0.5), (P) => O.coords(P).dist, tol)) continue; // a torus's other parallel at that height is on `C` only
             const point = memo((s: number) => rec.point(s));
             let hint: P2 | undefined;
             const qC = (s: number): P2 => { const q = rec.uv(s); return [C.wrapU(q[0]), q[1]]; };
-            const qO = (s: number): P2 => { const q = O.coords(point(s), hint).q; hint = q; return q; };
+            const onO = memo((s: number) => { const c = O.coords(point(s), hint); hint = c.q; return c; }), exact = pl.radius === undefined ? null : revolutionCoords(O.m, tol);
+            const qO = exact ? memo((s: number): P2 => exact(point(s))) : (s: number): P2 => onO(s).q;
             const src: Source = {
                 point, qA: cutA ? qC : qO, qB: cutA ? qO : qC, closed: rec.closed, certified: res.certified,
                 form: (a, b) => ({ kind: 'plane-section', record: rec, s0: a, s1: b }),
                 tangent: pl.tangent ?? false,
             };
-            curves.push(...emit(A, B, src, boundaryTracks(A, B, src, tol), tol));
+            curves.push(...emit(A, B, src, offSurfaceTracks(boundaryTracks(A, B, src, tol), exact ? -1 : cutA ? 1 : 0, (s) => !(onO(s).dist <= tol)), tol));
         }
     }
     return { curves, contacts: [], overlap: null, method: 'plane-section', certified };
