@@ -6,7 +6,9 @@ import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { moveRefusal, wallRefusal } from '../half-edge/OffsetRefusalText';
 import { offsetWall, planOffsetWall, type OffsetWallPlan } from '../half-edge/OffsetWall';
 import { PlaneResolveRejection, offsetFaceSet, planPlaneMove, planeMoveLimitAt, type PlaneMoveLimit, type PlaneMovePlan } from '../half-edge/PlaneResolve';
-import { type OffsetNoticeEnv, type OffsetSaid, type OffsetStepEnv, ladderMinDistance, refuseSaid, stateLoss, FACE_SET_CODE, wrapped, run } from './OffsetStepEnv';
+import { type OffsetNoticeEnv, type OffsetSaid, type OffsetStepEnv, ladderMinDistance, refuse, refuseSaid, stateLoss, FACE_SET_CODE, wrapped, run } from './OffsetStepEnv';
+import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
+import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 
 // ─── A face set: moved in place, or a wall (ADR-101) ──────────────────────
 
@@ -111,17 +113,23 @@ export function faceSetOffsetStep(
     const failure: { error: unknown } = { error: null };
     let thickness: { thinnest: number; thickest: number; refit?: boolean } | undefined;
     let endGap: number | undefined;
+    let joinLoading = false;
     const command = new SnapshotCommand(mesh, wrapped(env, () => {
         try {
-            if (moving) offsetFaceSet(mesh, faces, distance);
-            else ({ thickness, endGap } = offsetWall(mesh, faces, distance));
+            if (moving) {
+                const starts = faces.map((f) => [f.id, pushStartBox(mesh, f.id)] as const);
+                offsetFaceSet(mesh, faces, distance);
+                joinLoading = joinSolidsTheMoveMet(mesh, starts);
+            } else ({ thickness, endGap } = offsetWall(mesh, faces, distance));
         } catch (err) {
             failure.error = err;
             throw err;
         }
+        if (joinLoading) throw new Error('Offset: the Boolean that joins the solids the move met has not loaded.');
     }), moving ? 'Offset faces' : 'Offset wall');
     if (!run(env, command, failure)) {
-        if (failure.error !== null) refuseSaid(env, FACE_SET_CODE, sayWhy(failure.error, env.formatDistance, null));
+        if (joinLoading) refuse(env, 'offset.join-loading', 'That move is still loading. Try the offset again in a moment.', '(the Boolean has not loaded)');
+        else if (failure.error !== null) refuseSaid(env, FACE_SET_CODE, sayWhy(failure.error, env.formatDistance, null));
         return { committed: false };
     }
     if (thickness) stateThicknessLoss(env, distance, thickness);
@@ -130,6 +138,24 @@ export function faceSetOffsetStep(
         detail: `Offset: where the wall ends against a twisted face, its end is a twisted face fitted through four corners on that face, so between them it is up to ${env.formatDistance(endGap)} off it. Every face is exact.`,
     });
     return { committed: true };
+}
+
+/**
+ * Faces moved in place that drive their solid into another solid of the
+ * same Context join it, as a push does (decision 2026-11-25,
+ * `PushJoinsSolids`): each moved face still there, with its box before
+ * the move, unions the closed shells it swept into. Before, the two
+ * shells were left overlapping in one mesh (fuzz hunt ed0be730ed: a
+ * box's top moved up through a box above it; the mesh then bounded the
+ * overlap twice, and a later Subtract read it as lost volume). Returns
+ * whether the join waits on the Boolean's chunk (the move is refused).
+ */
+function joinSolidsTheMoveMet(mesh: HalfEdgeMesh, starts: readonly (readonly [string, ReturnType<typeof pushStartBox>])[]): boolean {
+    const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
+    for (const [id, box] of starts) {
+        if (box && mesh.faces.has(id) && joinSolidsThePushMet(mesh, id, carver, box).refused) return true;
+    }
+    return false;
 }
 
 /**

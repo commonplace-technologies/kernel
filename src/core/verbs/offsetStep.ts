@@ -108,8 +108,9 @@ function distinctFaces(mesh: HalfEdgeMesh, ids: readonly string[]): Face[] {
  * host's live composer, where it has one (`LiveComposer.ts`), for the
  * composer pocket and the through-cut; the
  * curved-wall evaluator for a face on, or drawn on, a curved wall; and,
- * for every push, the Boolean sweep and drill (in a build that ships
- * them), so a push's result never depends on whether an earlier edit
+ * for every push and every move of faces (each joins a solid it runs
+ * into: `PushJoinsSolids`), the Boolean sweep and drill (in a build that
+ * ships them), so the result never depends on whether an earlier edit
  * happened to load them.
  * @internal
  */
@@ -120,7 +121,7 @@ export async function prepareOffset(ctx: MeshVerbContext, params: OffsetParams):
         await loadOffsetCircle().catch(() => undefined);
         return;
     }
-    if (params.mode !== 'push' && params.mode !== 'wall') return;
+    if (params.mode !== 'push' && params.mode !== 'wall' && params.mode !== 'move') return;
     let mesh: HalfEdgeMesh;
     try { mesh = activeMesh(ctx); } catch { return; }
     // A wall on a developable sheet is its exact offset slab, built by the trimmed-rail offset.
