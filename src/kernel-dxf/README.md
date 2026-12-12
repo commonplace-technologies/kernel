@@ -4,6 +4,10 @@ An interop add-on for `@commonplace-technologies/kernel`, the modeling kernel
 for architecture based on paper surfaces: DXF import and export for flat
 drawings. Experimental in 0.1.
 
+[What to expect from kernel-dxf](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md)
+says, in plain terms, what the package reads and writes, what it leaves out
+or cannot draw, and how it is tested.
+
 DXF is the drawing exchange format AutoCAD introduced in 1982. Laser cutters,
 CNC routers, plotters and almost every CAD program read it.
 
