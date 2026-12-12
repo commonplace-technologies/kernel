@@ -51,6 +51,8 @@ interface Indexed { from: number; segment: Segment; mid: P2; half: number; sampl
 export class Locator {
     private readonly runs: Indexed[];
     private readonly total: number;
+    /** Where one segment meets the next: the point, the heading arriving and the heading leaving. */
+    private readonly joins: { d: number; p: P2; inHeading: number; outHeading: number }[];
     constructor(runs: readonly { from: number; segment: Segment }[], total: number) {
         this.total = total;
         this.runs = runs.filter((r) => r.segment.length > 0).map(({ from, segment }) => {
@@ -59,6 +61,11 @@ export class Locator {
             for (let i = 1; i <= 16; i++) { const h = segment.at((L * i) / 16).heading; turn += Math.abs(h - prev); prev = h; }
             return { from, segment, mid: segment.at(L / 2).point, half: L / 2, samples: Math.max(8, Math.ceil(turn / SAMPLE_TURN)) };
         });
+        this.joins = [];
+        for (let k = 1; k < this.runs.length; k++) {
+            const a = this.runs[k - 1].segment.at(this.runs[k - 1].segment.length), b = this.runs[k].segment.at(0);
+            this.joins.push({ d: this.runs[k].from, p: a.point, inHeading: a.heading, outHeading: b.heading });
+        }
     }
 
     private bound(r: Indexed, x: P2): number {
@@ -93,6 +100,24 @@ export class Locator {
         }
     }
 
+    /**
+     * The joins `x` lies past the end of one segment and before the start
+     * of the next (outside a kink, however slight): there the nearest point
+     * is the join itself, a foot neither segment's sampling finds.
+     */
+    private kinks(x: P2, out: Foot[]): void {
+        for (const j of this.joins) {
+            const dx = j.p[0] - x[0], dy = j.p[1] - x[1];
+            const gIn = dx * Math.cos(j.inHeading) + dy * Math.sin(j.inHeading);
+            const gOut = dx * Math.cos(j.outHeading) + dy * Math.sin(j.outHeading);
+            if (!(gIn < 0 && gOut > 0)) continue;
+            if (out.some((h) => Math.abs(h.distanceAlong - j.d) <= 1e-9 * Math.max(1, this.total))) continue;
+            // Signed across: + left of the heading arriving.
+            const across = -(-dx * Math.sin(j.inHeading) + dy * Math.cos(j.inHeading));
+            out.push({ distanceAlong: j.d, offset: Math.sign(across) * Math.sqrt(dx * dx + dy * dy), foot: j.p });
+        }
+    }
+
     private ends(x: P2): Foot {
         const first = this.runs[0], last = this.runs[this.runs.length - 1];
         const s = g(first.segment, 0, x), e = g(last.segment, last.segment.length, x);
@@ -104,6 +129,7 @@ export class Locator {
     all(x: P2, within = Infinity): Foot[] {
         const out: Foot[] = [];
         for (const r of this.runs) if (this.bound(r, x) <= within) this.feet(r, x, out);
+        this.kinks(x, out);
         const kept = out.filter((h) => Math.abs(h.offset) <= within);
         if (!out.length) { const e = this.ends(x); if (Math.abs(e.offset) <= within || within === Infinity) kept.push(e); }
         return kept.sort((p, q) => Math.abs(p.offset) - Math.abs(q.offset));
@@ -120,6 +146,9 @@ export class Locator {
             this.feet(r, x, out);
             for (const h of out) if (!best || Math.abs(h.offset) < Math.abs(best.offset)) best = h;
         }
+        out.length = 0;
+        this.kinks(x, out);
+        for (const h of out) if (!best || Math.abs(h.offset) < Math.abs(best.offset)) best = h;
         // An end wins when the point lies past it and it is nearer than every foot.
         const first = this.runs[0], last = this.runs[this.runs.length - 1];
         const s = g(first.segment, 0, x), e = g(last.segment, last.segment.length, x);

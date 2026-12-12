@@ -147,3 +147,23 @@ describe('nearest', () => {
         expect(a.nearest([152, 160]).beyond).toBe('end');
     });
 });
+
+describe('a point outside a kink', () => {
+    // An arc and the line after it meet with a turn of about 1e-6 rad; a
+    // point 0.008 mm off the join, outside the kink, has its nearest point at
+    // the join itself, past the end of one and before the start of the other.
+    const a = alignmentFromDesign({ horizontal: [
+        { kind: 'CIRCULARARC', start: [0, 0], startDirection: 0.00032061521242177093, startRadius: 30.480181819749962, endRadius: 30.480181819749962, length: 20.685476628386386 },
+        { kind: 'LINE', start: [869983.6029381122 - 869964.4713131826, 387140.4596902368 - 387133.69972059946], startDirection: 0.678974981379169, length: 39.81936811699839 },
+    ] });
+    const p: [number, number] = [869983.6029464058 - 869964.4713131826, 387140.45967995934 - 387133.69972059946];
+    it('nearest and locate find the join', () => {
+        const n = a.nearest(p);
+        expect(n.beyond).toBeUndefined();
+        close(n.distanceAlong, 20.685476628386386, 1e-6);
+        expect(Math.abs(n.offset)).toBeLessThan(2e-5);
+        const l = a.locate(p, 1);
+        expect(l.length).toBeGreaterThan(0);
+        close(l[0].distanceAlong, 20.685476628386386, 1e-6);
+    });
+});
