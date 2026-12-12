@@ -5,6 +5,10 @@
  */
 import type { ReadWorkerLike, ReadWorkerScope } from './readWorker';
 
+/**
+ * A worker and its scope, `serve` installing the read server on the scope.
+ * @internal
+ */
 export function sameThreadWorker(serve: (scope: ReadWorkerScope) => void): { worker: ReadWorkerLike; terminated: () => boolean } {
     let ended = false;
     const later = (f: () => void) => setTimeout(() => { if (!ended) f(); }, 0);
