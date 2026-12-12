@@ -160,6 +160,57 @@ ${segment(260, '400.,10.', `1.,${g}`, 0, 300 * n, 203)}
         expect(await refusalOf(file(straight, placedAt(240, 200)))).toMatch(/past the end/);
         const cant = `${straight}
 #250=IFCSEGMENTEDREFERENCECURVE((#220),.F.,#240,$);`;
-        expect(await refusalOf(file(cant, placedAt(250, 1)))).toMatch(/cant/);
+        expect(await refusalOf(file(cant, placedAt(250, 1)))).toMatch(/not over a gradient curve/);
+    });
+
+    it('segments measured by parameter value: a clothoid by its arc length, a circle by its angle', async () => {
+        // The clothoid of A = 20 from its straight end for 30 m, then a circle of radius 20 on from it by a parameter of π/4.
+        const byLength = `#210=IFCCLOTHOID(#211,20.);
+#211=IFCAXIS2PLACEMENT2D(#200,$);
+${segment(220, '0.,0.', '1.,0.', 0, 30, 210)}
+#240=IFCCOMPOSITECURVE((#220),.F.);`;
+        const byParameter = byLength.replace(/IFCLENGTHMEASURE\(30\.0+\)/, 'IFCPARAMETERVALUE(30.)');
+        expect(byParameter).not.toEqual(byLength);
+        close(await matrixOf(file(byParameter, placedAt(240, 25))), await matrixOf(file(byLength, placedAt(240, 25))));
+        const arc = `#210=IFCCIRCLE(#211,20.);
+#211=IFCAXIS2PLACEMENT2D(#200,$);
+#220=IFCCURVESEGMENT(.CONTINUOUS.,#221,IFCPARAMETERVALUE(0.),IFCPARAMETERVALUE(${(Math.PI / 4).toPrecision(17)}),#210);
+#221=IFCAXIS2PLACEMENT2D(#200,$);
+#240=IFCCOMPOSITECURVE((#220),.F.);`;
+        // The circle's start (20, 0) is put on the origin heading east: its end is 20·π/4 along, turned π/4.
+        const m = await matrixOf(file(arc, placedAt(240, 5 * Math.PI)));
+        close(m.slice(12, 15), [20 * Math.sin(Math.PI / 4), 20 - 20 * Math.cos(Math.PI / 4), 0]);
+        close(m.slice(0, 3), [Math.cos(Math.PI / 4), Math.sin(Math.PI / 4), 0]);
+    });
+
+    it('a third-order polynomial spiral with only its linear term is the clothoid of that constant', async () => {
+        const clothoid = `#210=IFCCLOTHOID(#211,20.);
+#211=IFCAXIS2PLACEMENT2D(#200,$);
+${segment(220, '0.,0.', '1.,0.', 0, 40, 210)}
+#240=IFCCOMPOSITECURVE((#220),.F.);`;
+        const spiral = clothoid.replace('IFCCLOTHOID(#211,20.)', 'IFCTHIRDORDERPOLYNOMIALSPIRAL(#211,$,$,20.,$)');
+        close(await matrixOf(file(spiral, placedAt(240, 33))), await matrixOf(file(clothoid, placedAt(240, 33))));
+    });
+
+    it('on a segmented reference curve: raised by its elevation, rolled by its cross slope', async () => {
+        // Level ground at 0; the cant holds the axis 0.05 up and rolls the frame 0.02 rad, the left side up, all the way.
+        const r = 0.02;
+        const curve = `${segment(220, '0.,0.', '1.,0.', 0, 100, 203)}
+#240=IFCCOMPOSITECURVE((#220),.F.);
+${segment(250, '0.,0.', '1.,0.', 0, 100, 203)}
+#270=IFCGRADIENTCURVE((#250),.F.,#240,$);
+#280=IFCCURVESEGMENT(.CONTINUOUS.,#281,IFCLENGTHMEASURE(0.),IFCLENGTHMEASURE(100.),#203);
+#281=IFCAXIS2PLACEMENT3D(#282,#283,#284);
+#282=IFCCARTESIANPOINT((0.,0.05,0.));
+#283=IFCDIRECTION((0.,${-Math.sin(r)},${Math.cos(r)}));
+#284=IFCDIRECTION((1.,0.,0.));
+#285=IFCAXIS2PLACEMENT3D(#286,#283,#284);
+#286=IFCCARTESIANPOINT((100.,0.05,0.));
+#290=IFCSEGMENTEDREFERENCECURVE((#280),.F.,#270,#285);`;
+        const m = await matrixOf(file(curve, placedAt(290, 40)));
+        close(m.slice(12, 15), [40, 0, 0.05]);
+        close(m.slice(0, 3), [1, 0, 0]);
+        close(m.slice(4, 7), [0, Math.cos(r), Math.sin(r)]);
+        close(m.slice(8, 11), [0, -Math.sin(r), Math.cos(r)]);
     });
 });
