@@ -132,7 +132,8 @@ function lineEntities(l: PageLine): DxfEntity[] {
  * @internal
  */
 export function paperPageDrawing(page: PageDrawing, options: { texts?: boolean } = {}): DxfDrawing {
-    const entities: DxfEntity[] = page.lines.flatMap(lineEntities);
+    // A view line's widened end is a pen effect, not a shape: DXF draws its lines at their layer's weight.
+    const entities: DxfEntity[] = page.lines.filter((l) => !l.fill || l.layer === 'registration').flatMap(lineEntities);
     if (options.texts ?? true) {
         for (const t of page.texts) entities.push({ kind: 'text', layer: 'text', at: t.at, height: t.size * CAP_HEIGHT, angle: t.angle, text: t.text });
     }

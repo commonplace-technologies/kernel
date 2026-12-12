@@ -307,7 +307,7 @@ describe('kernel-dxf: a view drawing', () => {
         const mesh = new HalfEdgeMesh();
         const made = await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweep: 2 * Math.PI }, height: 2 });
         expect(made.ok).toBe(true);
-        const dxf = paperPageDxf(viewDrawing(mesh, { direction: [-1, 1, -0.8], hidden: 'dashed', shading: true }));
+        const dxf = paperPageDxf(viewDrawing(mesh, { direction: [-1, 1, -0.8], hidden: 'dashed' }));
         expect(dxf.layers.map((l) => l.name).sort()).toEqual(['hidden', 'silhouette', 'visible']);
         expect(dxf.entities.some((e) => e.kind === 'ellipse' && e.layer === 'visible')).toBe(true);
         expect(dxf.entities.filter((e) => e.layer === 'silhouette').every((e) => e.kind === 'line')).toBe(true);

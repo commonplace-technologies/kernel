@@ -11,6 +11,7 @@ import { pagesPDF, pageSVG } from './PaperOutput';
 import type { PageLine } from './PaperCraft';
 import type { PagePoint } from './PageCurves';
 import { viewDrawing, type ViewDrawing } from './ViewDrawing';
+import { VIEW_STYLES } from './ViewStyles';
 import { poleOfInaccessibility, viewBasis } from './ViewGeometry';
 
 type V3 = [number, number, number];
@@ -31,7 +32,9 @@ async function cylinder(center: V3 = [0, 0, 0], radius = 1, height = 2, mesh = n
     return mesh;
 }
 
-const layer = (d: ViewDrawing, name: PageLine['layer']) => d.lines.filter((l) => l.layer === name);
+/** A layer's lines, without the solid shapes that widen their ends. */
+const layer = (d: ViewDrawing, name: PageLine['layer']) => d.lines.filter((l) => l.layer === name && !l.fill);
+const strokes = (d: ViewDrawing) => d.lines.filter((l) => !l.fill);
 const toPage = (d: ViewDrawing, p: V3): PagePoint => {
     const { right, up, scale, origin } = d.view;
     return [origin[0] + scale * (p[0] * right[0] + p[1] * right[1] + p[2] * right[2]), origin[1] + scale * (p[0] * up[0] + p[1] * up[1] + p[2] * up[2])];
@@ -50,7 +53,7 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
         const omit = viewDrawing(mesh, { direction: ISO });
         expect(layer(omit, 'visible')).toHaveLength(9);
         expect(layer(omit, 'hidden')).toHaveLength(0);
-        expect(omit.lines.every((l) => l.points.length === 2)).toBe(true);
+        expect(strokes(omit).every((l) => l.points.length === 2)).toBe(true);
         const dashed = viewDrawing(mesh, { direction: ISO, hidden: 'dashed' });
         expect(layer(dashed, 'visible')).toHaveLength(9);
         expect(layer(dashed, 'hidden')).toHaveLength(3);
@@ -60,7 +63,9 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
             expect(l.points.some((p) => Math.hypot(p[0] - far[0], p[1] - far[1]) < 1e-9)).toBe(true);
         }
         expect(dashed.faces).toHaveLength(3);
-        expect(dashed.fills).toEqual([]);
+        // Technical's faces are paper, evenly lit: white to a little gray, never darker than the 0.88 floor.
+        expect(dashed.fills.length).toBeGreaterThan(0);
+        for (const f of dashed.fills) expect(parseInt(f.color.slice(1, 3), 16)).toBeGreaterThanOrEqual(Math.floor(0.88 * 255));
     });
 
     it('fits the page and reports the projection', async () => {
@@ -69,7 +74,7 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
         // Seen from the front, a 2 × 1 rectangle fitted into 80 × 80 millimeters: 80 wide, 40 high, centered.
         expect(d.width).toBe(100);
         expect(d.view.scale).toBeCloseTo(40, 12);
-        const xs = d.lines.flatMap((l) => l.points.map((p) => p[0])), ys = d.lines.flatMap((l) => l.points.map((p) => p[1]));
+        const xs = strokes(d).flatMap((l) => l.points.map((p) => p[0])), ys = strokes(d).flatMap((l) => l.points.map((p) => p[1]));
         expect(Math.min(...xs)).toBeCloseTo(10, 9);
         expect(Math.max(...xs)).toBeCloseTo(90, 9);
         expect(Math.min(...ys)).toBeCloseTo(30, 9);
@@ -80,7 +85,7 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
 
     it('fills never overlap: the visible regions tile the box\'s outline, and each face is labeled inside its own', async () => {
         const mesh = await box();
-        const d = viewDrawing(mesh, { direction: ISO, faceColors: () => '#336699' });
+        const d = viewDrawing(mesh, { direction: ISO, style: 'diagrammatic', faceColors: () => '#336699' });
         // The iso outline of the box is a hexagon: its area is the sum of the three faces' projected areas.
         const { forward } = viewBasis(ISO);
         const s2 = d.view.scale * d.view.scale;
@@ -109,7 +114,7 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
         expect(d.faces.map((f) => f.faceId)).toEqual([bottom.id]);
         // The top drawn muted hides the bottom: seen from above, none of the bottom shows, and its edges are
         // the top's, drawn once, muted.
-        const ghosted = viewDrawing(mesh, { direction: [0, 0, -1], faceIds: [bottom.id], ghostFaceIds: [top.id], hidden: 'dashed', faceColors: () => '#ff0000' });
+        const ghosted = viewDrawing(mesh, { direction: [0, 0, -1], faceIds: [bottom.id], ghostFaceIds: [top.id], hidden: 'dashed', style: 'diagrammatic', faceColors: () => '#ff0000' });
         expect(layer(ghosted, 'ghost')).toHaveLength(4);
         expect(layer(ghosted, 'visible')).toHaveLength(0);
         expect(ghosted.faces.map((f) => [f.faceId, f.ghost])).toEqual([[top.id, true]]);
@@ -203,14 +208,14 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
         }
     });
 
-    it('shading: fills in steps of light, the same for the same input', async () => {
+    it('paper faces: lit in steps of light, the same for the same input', async () => {
         const mesh = await cylinder([0, 0, 0], 1, 2);
-        const d = viewDrawing(mesh, { direction: ISO, shading: 4 });
+        const d = viewDrawing(mesh, { direction: ISO });
         const colors = new Set(d.fills.map((f) => f.color));
         expect(colors.size).toBeGreaterThan(1);
         expect(colors.size).toBeLessThanOrEqual(4);
         expect(d.fills.every((f) => /^#[0-9a-f]{6}$/.test(f.color))).toBe(true);
-        expect(JSON.stringify(viewDrawing(mesh, { direction: ISO, shading: 4 }))).toBe(JSON.stringify(d));
+        expect(JSON.stringify(viewDrawing(mesh, { direction: ISO }))).toBe(JSON.stringify(d));
     });
 
     it('several bodies, each placed by a matrix: one drawing of the assembly', async () => {
@@ -237,7 +242,7 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
 
     it('writes through the paper model\'s writers: SVG layers and a PDF (the DXF package\'s test writes its DXF)', async () => {
         const mesh = await cylinder([0, 0, 0], 1, 2);
-        const d = viewDrawing(mesh, { direction: ISO, hidden: 'dashed', shading: true });
+        const d = viewDrawing(mesh, { direction: ISO, hidden: 'dashed' });
         const svg = pageSVG(d);
         for (const l of ['visible', 'silhouette', 'hidden', 'color']) expect(svg).toContain(`id="layer-${l}"`);
         expect(svg).toContain('stroke-dasharray');
@@ -245,6 +250,90 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
         expect(pdf.startsWith('%PDF-1.4')).toBe(true);
         expect(pdf).toContain('/Count 2');
         expect(pdf).toContain(' B*');
+    });
+});
+
+describe('viewDrawing — the House display styles', () => {
+    const pens = (d: ViewDrawing) => d.pens!;
+
+    it('Technical: black ink at the House pens, hidden edges dashed 12 d / 3 d on the hair pen, each edge widened at its ends', async () => {
+        const mesh = await box();
+        const d = viewDrawing(mesh, { direction: ISO, hidden: 'dashed' });
+        expect(pens(d).visible).toEqual({ width: 0.35, color: '#000000', dash: [] });
+        expect(pens(d).silhouette!.width).toBe(0.35);
+        // Round caps add a pen to each dash: 11 d drawn reads 12 d, 4 d of gap reads 3 d.
+        expect(pens(d).hidden!.width).toBe(0.18);
+        expect(pens(d).hidden!.dash.map((x) => x / 0.18)).toEqual([11, 4].map((x) => expect.closeTo(x, 12)));
+        // Nine visible edges, each widened at both ends: eighteen solid ends, each at an edge's end, 1.35 pens across.
+        const ends = d.lines.filter((l) => l.fill);
+        expect(ends).toHaveLength(18);
+        expect(ends.every((l) => l.layer === 'visible')).toBe(true);
+        for (const e of ends) {
+            const xs = e.points.map((p) => p[0]), ys = e.points.map((p) => p[1]);
+            const across = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+            expect(across).toBeGreaterThanOrEqual(1.35 * 0.35 - 1e-9);
+        }
+        // Hidden edges are never widened, and neither is an end where something in front cuts a line.
+        expect(viewDrawing(mesh, { direction: ISO, style: { ...VIEW_STYLES.technical, vertexEmphasis: false } }).lines.some((l) => l.fill)).toBe(false);
+    });
+
+    it('an edge cut off by a body in front widens only at its true end', async () => {
+        const mesh = await box([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], 1);
+        await box([[0.5, 3, 0.5], [1.5, 3, 0.5], [1.5, 4, 0.5], [0.5, 4, 0.5]], 2, mesh);
+        const d = viewDrawing(mesh, { direction: [0, 1, 0] });
+        // The far box's left edge shows from z = 1 up to its top: one end widened, at the top.
+        const leftX = toPage(d, [0.5, 0, 0])[0], topY = toPage(d, [0, 0, 2.5])[1];
+        const ends = d.lines.filter((l) => l.fill && l.points.every((p) => Math.abs(p[0] - leftX) < 0.5));
+        expect(ends.length).toBeGreaterThan(0);
+        expect(ends.every((l) => l.points.some((p) => Math.abs(p[1] - topY) < 0.5))).toBe(true);
+    });
+
+    it('Sketching: wobbled lines that overshoot, the same every time; no exact curves, no widened ends', async () => {
+        const mesh = await cylinder([0, 0, 0], 1, 2);
+        const exact = viewDrawing(mesh, { direction: ISO });
+        const d = viewDrawing(mesh, { direction: ISO, style: 'sketching' });
+        expect(d.lines.some((l) => l.fill || l.curve)).toBe(false);
+        expect(layer(d, 'visible')).toHaveLength(layer(exact, 'visible').length);
+        // Each line stays within the wobble of its exact path: half the roughness, the bow and the overshoot.
+        const near = (p: PagePoint) => exact.lines.some((l) => l.points.some((q, i) => {
+            const r = l.points[i + 1] ?? q;
+            const dx = r[0] - q[0], dy = r[1] - q[1], l2 = dx * dx + dy * dy;
+            const u = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / l2)) : 0;
+            return Math.hypot(p[0] - q[0] - u * dx, p[1] - q[1] - u * dy) <= 0.5;
+        }));
+        expect(d.lines.every((l) => l.points.every(near))).toBe(true);
+        expect(JSON.stringify(viewDrawing(mesh, { direction: ISO, style: 'sketching' }))).toBe(JSON.stringify(d));
+    });
+
+    it('CAD: every line a hairline, each body in its own categorical color', async () => {
+        const part = await box([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], 1);
+        const shift = (x: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
+        const d = viewDrawing([{ mesh: part }, { mesh: part, matrix: shift(2) }, { mesh: part, matrix: shift(4), color: '#123456' }], { direction: ISO, style: 'cad' });
+        expect(pens(d).visible!.width).toBe(0);
+        const colors = new Set(layer(d, 'visible').map((l) => l.color));
+        expect(colors).toEqual(new Set([VIEW_STYLES.cad.entityColors[0], VIEW_STYLES.cad.entityColors[1], '#123456']));
+        const svg = pageSVG(d);
+        expect(svg).toContain('vector-effect="non-scaling-stroke"');
+        expect(svg).toContain(`stroke="${VIEW_STYLES.cad.entityColors[1]}"`);
+        expect(pagesPDF([d])).toContain(' 0 w ');
+    });
+
+    it('Diagrammatic: the heavier object pen over each face\'s own color, unlit', async () => {
+        const mesh = await cylinder([0, 0, 0], 1, 2);
+        const d = viewDrawing(mesh, { direction: ISO, style: 'diagrammatic', faceColors: () => '#3f90da' });
+        expect(pens(d).visible!.width).toBe(0.5);
+        expect(d.fills.map((f) => f.color)).toEqual(['#3f90da']);
+        // A face with no color of its own is paper.
+        expect(viewDrawing(mesh, { direction: ISO, style: 'diagrammatic' }).fills.map((f) => f.color)).toEqual(['#ffffff']);
+    });
+
+    it('a style of your own: any pens, ink and faces', async () => {
+        const mesh = await box();
+        const style = { ...VIEW_STYLES.technical, name: 'Blueline', ink: '#1d4e89', pen: { hair: 0.1, object: 0.2, frame: 0.4 }, vertexEmphasis: false, faces: 'none' as const };
+        const d = viewDrawing(mesh, { direction: ISO, style });
+        expect(pens(d).visible).toEqual({ width: 0.2, color: '#1d4e89', dash: [] });
+        expect(d.fills).toEqual([]);
+        expect(pageSVG(d)).toContain('stroke="#1d4e89" stroke-width="0.2"');
     });
 });
 

@@ -48,7 +48,7 @@ export interface PageLine {
     degrees?: number;
     /** Set on the fold line at the base of a glue flap. */
     flap?: true;
-    /** A closed shape printed solid (registration marks), not a stroke. */
+    /** A closed shape printed solid in its layer's ink (registration marks, a view line's widened end), not a stroke. */
     fill?: true;
     /**
      * The model edge the line is (its key, `PaperSeams.seamKey`), and what
@@ -63,6 +63,19 @@ export interface PageLine {
      * place of the polyline.
      */
     curve?: PageCurve;
+    /** The line's own ink as `#rrggbb`, in place of its layer's (a view drawing's body color). */
+    color?: string;
+}
+
+/**
+ * How a layer's lines are drawn: width and dashes in millimeters (a width
+ * of 0 is a hairline, the thinnest line the device draws), ink as `#rrggbb`.
+ * @internal
+ */
+export interface PagePen {
+    width: number;
+    color: string;
+    dash: readonly number[];
 }
 
 /**
@@ -108,6 +121,8 @@ export interface PageDrawing {
      * smooths their edges (a view drawing's shade bands). Unset: no stroke.
      */
     fillBleed?: number;
+    /** Pens by layer, in place of the writers' own (a view drawing's style). */
+    pens?: Partial<Record<PaperLayer, PagePen>>;
     /**
      * Every piece's outline with its face and part number, for picking on
      * screen (ADR-112 D9's linked selection); never printed.

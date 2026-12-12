@@ -34,10 +34,11 @@
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelTessellation, type TessellationFrame } from '../half-edge/KernelTessellation';
 import { Arrangement2D, interiorPoint, type Cell } from '../arrangement/Arrangement2D';
-import type { PageDrawing, PageFill, PageLine, PaperLayer } from './PaperCraft';
+import type { PageDrawing, PageFill, PageLine, PagePen, PaperLayer } from './PaperCraft';
 import type { PageCurve, PagePoint } from './PageCurves';
 import { FrontGrid, Placement, poleOfInaccessibility, viewBasis, viewDot, type ViewVec } from './ViewGeometry';
 import { silhouetteRulings } from './ViewSilhouette';
+import { dashedPattern, endFlare, PAPER_FACE_FLOOR, VIEW_STYLES, wobbleLine, type ViewStyle, type ViewStyleName } from './ViewStyles';
 import { hypot2, hypot3 } from '../math/hypot';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
 
@@ -57,6 +58,8 @@ export interface ViewBody {
     ghost?: boolean;
     /** Where the body is placed: a 4 × 4 affine matrix, column-major (a STEP placement's `matrix`). Default: where it is. */
     matrix?: readonly number[];
+    /** The body's color as `#rrggbb`: its lines' ink under a style that inks each body its own color (CAD). */
+    color?: string;
 }
 
 /**
@@ -74,12 +77,12 @@ export interface ViewDrawingOptions {
     page?: { width: number; height: number; margin?: number };
     /** Millimeters on the paper per model unit, in place of fitting; centered on the page. */
     scale?: number;
-    /** Hidden edges: left out (default), or drawn dashed on the `hidden` layer. */
+    /** How it looks: a built-in style's name (default `'technical'`), or a style of your own (`ViewStyles.ts`). */
+    style?: ViewStyleName | ViewStyle;
+    /** Hidden edges left out, or drawn dashed on the `hidden` layer; default the style's. */
     hidden?: 'omit' | 'dashed';
-    /** A face's fill as `#rrggbb`, or `null` for none. With neither this nor `shading`, nothing is filled. */
+    /** A face's own color as `#rrggbb`, or `null` for none (paper): what a style with `faces: 'authored'` fills it with. */
     faceColors?: (faceId: string, body: number) => string | null;
-    /** Shade fills from a fixed light, in this many steps (`true`: 4). Faces with no color shade white. */
-    shading?: boolean | number;
     /** Largest chord deviation of curves and curved faces on the paper, millimeters. Default 0.05. */
     deviation?: number;
 }
@@ -112,7 +115,8 @@ export interface ViewDrawing extends PageDrawing {
 
 const DEFAULT_PAGE = { width: 297, height: 210, margin: 10 };
 const DEFAULT_DEVIATION_MM = 0.05;
-const DEFAULT_SHADES = 4;
+/** Steps a paper face's light is drawn in. */
+const PAPER_SHADES = 4;
 /** Each fill stroked this wide in its own color (`PageDrawing.fillBleed`): under the 0.25 mm lines at a face's edge. */
 const FILL_BLEED_MM = 0.1;
 /** Toward the light, in camera axes (right, up, forward): up and left of the viewer, as the MCP server's pictures. */
@@ -120,9 +124,8 @@ const LIGHT: ViewVec = (() => {
     const l = hypot3(-0.35, 0.5, -1);
     return [-0.35 / l, 0.5 / l, -1 / l];
 })();
-const GHOST_GRAY = 0xdd;
-/** How much of a ghost face's own color shows through its gray. */
-const GHOST_TINT = 0.3;
+/** How far a muted (ghost) face's fill is taken toward the paper. */
+const GHOST_FADE = 0.6;
 
 type Role = 'drawn' | 'ghost';
 
@@ -177,8 +180,12 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
     const placements = bodies.map((b) => new Placement(b.matrix));
     const page = options.page ? { margin: DEFAULT_PAGE.margin, ...options.page } : DEFAULT_PAGE;
     const deviation = options.deviation && options.deviation > 0 ? options.deviation : DEFAULT_DEVIATION_MM;
-    const shades = options.shading === true ? DEFAULT_SHADES : typeof options.shading === 'number' && options.shading >= 1 ? Math.round(options.shading) : 0;
-    const fillsOn = !!options.faceColors || shades > 0;
+    const style: ViewStyle = typeof options.style === 'object' && options.style ? options.style
+        : VIEW_STYLES[(typeof options.style === 'string' && options.style in VIEW_STYLES ? options.style : 'technical') as ViewStyleName];
+    const hiddenShown = (options.hidden ?? style.hidden) === 'dashed';
+    const paperFaces = style.faces === 'paper';
+    const shades = paperFaces ? PAPER_SHADES : 0;
+    const fillsOn = style.faces !== 'none';
 
     // Which faces each body draws, and how.
     const roleOf = bodies.map((b) => {
@@ -268,8 +275,9 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
             const face = mesh.faces.get(f.face.id);
             if (!role || !face) continue;
             const fi = faces.length;
-            const color = options.faceColors ? options.faceColors(f.face.id, body) : shades > 0 ? '#ffffff' : null;
-            faces.push({ body, face, role, color: fillsOn ? (role === 'ghost' ? ghostColor(color) : color) : null });
+            const own = !paperFaces && options.faceColors ? options.faceColors(f.face.id, body) : null;
+            const color = channels(own ?? '') ? own! : channels(style.paper) ? style.paper : '#ffffff';
+            faces.push({ body, face, role, color: fillsOn ? color : null });
             const p = f.positions, nrm = f.normals;
             for (let t = 0; t + 2 < f.triangleVertexCount; t += 3) {
                 const ids = [0, 1, 2].map((k) => vertex(body, p[3 * (t + k)], p[3 * (t + k) + 1], p[3 * (t + k) + 2]));
@@ -413,7 +421,7 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
             let layer: PaperLayer | null;
             if (contour) layer = visible ? (s.role === 'drawn' ? 'silhouette' : 'ghost') : null;
             else if (s.role === 'ghost') layer = visible ? 'ghost' : null;
-            else layer = visible ? 'visible' : options.hidden === 'dashed' ? 'hidden' : null;
+            else layer = visible ? 'visible' : hiddenShown ? 'hidden' : null;
             if (!layer) continue;
             const chain = contour ? `c${s.kind === 'contour' ? s.ref : segFace(s, sideTris, triFace)}` : `e${s.ref}`;
             if (!best || RANK[layer]! > RANK[best.layer]!) best = { frag: fr.id, layer, chain, seg: si };
@@ -432,6 +440,44 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
     };
     const exactLines = lines.map((l) => exactCurve(l, segs, edges, bodies, placements, rulingsOf, { right, up, forward, scale, origin }, deviation));
 
+    // ── The style: each body's ink, a hand-drawn line, a widened end.
+    const bodyInk = bodies.map((b, i) => (style.inkPolicy === 'entity'
+        ? (b.color && channels(b.color) ? b.color : style.entityColors.length ? style.entityColors[i % style.entityColors.length] : style.ink)
+        : style.ink));
+    const pen = (tier: 'hair' | 'object') => (style.pen ? style.pen[tier] : 0);
+    const styledLines: PageLine[] = [];
+    lines.forEach((chained, i) => {
+        const line = exactLines[i];
+        const isEdge = chained.chain.startsWith('e');
+        const ref = Number(chained.chain.slice(1));
+        const body = isEdge ? edges[ref].body : faces[ref].body;
+        const ink = line.layer === 'ghost' ? null : bodyInk[body];
+        const out: PageLine = { ...line, ...(ink && ink !== style.ink ? { color: ink } : {}) };
+        if (style.wobble) {
+            delete out.curve;
+            out.points = wobbleLine(line.points, style.wobble, line.layer === 'silhouette');
+        }
+        styledLines.push(out);
+        // A visible edge widens where it truly ends (an occlusion's break is no end, a closed curve has none).
+        if (style.vertexEmphasis && isEdge && line.layer === 'visible' && !style.wobble) {
+            const vids = edges[ref].vids;
+            const ends: PagePoint[] = vids[0] === vids[vids.length - 1] ? [] : [vids[0], vids[vids.length - 1]].map((v) => [vx[v], vy[v]] as PagePoint);
+            const near = (p: PagePoint) => ends.some((q) => hypot2(p[0] - q[0], p[1] - q[1]) <= deviation / 10);
+            const pts = line.points;
+            for (const run of [pts, [...pts].reverse()]) {
+                if (!near(run[0])) continue;
+                const flare = endFlare(run, pen('object'));
+                if (flare) styledLines.push({ layer: line.layer, points: flare, fill: true, ...(out.color ? { color: out.color } : {}) });
+            }
+        }
+    });
+    const pens: Partial<Record<PaperLayer, PagePen>> = {
+        visible: { width: pen('object'), color: style.ink, dash: [] },
+        silhouette: { width: pen('object'), color: style.ink, dash: [] },
+        hidden: { width: pen('hair'), color: style.ink, dash: dashedPattern(pen('hair')) },
+        ghost: { width: pen('hair'), color: style.muted, dash: [] },
+    };
+
     // ── Regions: the front face (and shade) of each cell, dissolved.
     const lightAt = (hit: { tri: number; w: readonly [number, number, number] }) =>
         hit.w[0] * triLight[3 * hit.tri] + hit.w[1] * triLight[3 * hit.tri + 1] + hit.w[2] * triLight[3 * hit.tri + 2];
@@ -445,7 +491,7 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
         if (!hit || faces[triFace[hit.tri]].color === null) return null;
         // Keyed by color, not face: faces of one color and shade meet with no seam, and the file stays small.
         const step = stepAt(hit);
-        return { key: `${faces[triFace[hit.tri]].color}|${step}`, tri: hit.tri, step };
+        return { key: `${faces[triFace[hit.tri]].color}|${faces[triFace[hit.tri]].role}|${step}`, tri: hit.tri, step };
     };
     const structure = arr.structure();
     const regions = dissolve(arr, fragments, structure, regionKey);
@@ -455,7 +501,8 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
     for (const r of fillCells) {
         const t = r.tri;
         const face = faces[triFace[t]];
-        const color = shadeColor(face.color!, shades > 0 ? (r.step + 0.5) / shades : 1, shades > 0);
+        const lit = shades > 0 ? litColor(face.color!, (r.step + 0.5) / shades) : face.color!;
+        const color = face.role === 'ghost' ? fadeColor(lit, style.paper, GHOST_FADE) : lit;
         const fill = fills.get(color) ?? { faceId: face.face.id, rings: [], color };
         fill.rings.push(...r.rings);
         fills.set(color, fill);
@@ -484,7 +531,8 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
         index: 0,
         width: page.width,
         height: page.height,
-        lines: exactLines,
+        lines: styledLines,
+        pens,
         texts: [],
         fills: [...fills.values()],
         ...(fills.size ? { fillBleed: FILL_BLEED_MM } : {}),
@@ -547,18 +595,18 @@ function channels(c: string): [number, number, number] | null {
 
 const hex = (c: readonly number[]) => `#${c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
 
-/** A ghost face's fill: gray, tinted a little by its own color. */
-function ghostColor(color: string | null): string {
-    const c = color ? channels(color) : null;
-    return hex([0, 1, 2].map((i) => GHOST_GRAY * (1 - GHOST_TINT) + (c ? c[i] : GHOST_GRAY) * GHOST_TINT));
+/** A paper face's color at a shade step's light (`light` in 0..1): a floor, plus the key light's share. */
+function litColor(color: string, light: number): string {
+    const c = channels(color);
+    if (!c) return color;
+    const k = PAPER_FACE_FLOOR + (1 - PAPER_FACE_FLOOR) * light;
+    return hex(c.map((v) => v * k));
 }
 
-/** A fill color at a shade step's brightness (`light` in 0..1). */
-function shadeColor(color: string, light: number, shading: boolean): string {
-    const c = channels(color);
-    if (!c || !shading) return color;
-    const k = 0.55 + 0.45 * light;
-    return hex(c.map((v) => v * k));
+/** `color` taken `t` of the way toward `paper`. */
+function fadeColor(color: string, paper: string, t: number): string {
+    const c = channels(color), p = channels(paper) ?? [255, 255, 255];
+    return c ? hex(c.map((v, i) => v + (p[i] - v) * t)) : color;
 }
 
 /**

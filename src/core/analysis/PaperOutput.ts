@@ -8,7 +8,7 @@
  * valley dashed, a mountain dash-dot, a flat fold light dotted.
  * @internal
  */
-import type { PageDrawing, PageFill, PageLine, PageText, PaperLayer } from './PaperCraft';
+import type { PageDrawing, PageFill, PageLine, PagePen, PageText, PaperLayer } from './PaperCraft';
 import { PAPER_LAYOUT_SLACK } from '../math/tolerances/folding';
 import { pageCurveCubics, svgPathData } from './PageCurveDraw';
 
@@ -91,18 +91,22 @@ export function pageSVG(page: PageDrawing, options: { hit?: boolean } = {}): str
     for (const layer of LAYERS) {
         const lines = page.lines.filter((l) => l.layer === layer);
         if (lines.length === 0) continue;
-        const s = STYLE[layer];
         if (layer === 'registration') {
             // Solid marks, never clipped: they sit in the margin a tile's window leaves out.
             body.push(`<g id="layer-registration" inkscape:groupmode="layer" inkscape:label="${LAYER_LABEL[layer]}" data-layer="registration" fill="#000" stroke="none">` +
                 lines.map((l) => `<polygon points="${l.points.map((p) => `${f(p[0])},${Y(p[1])}`).join(' ')}"/>`).join('') + `</g>`);
             continue;
         }
-        const stroke = s.gray > 0 ? `rgb(${Math.round(s.gray * 255)},${Math.round(s.gray * 255)},${Math.round(s.gray * 255)})` : '#000';
-        const dash = s.dash.length ? ` stroke-dasharray="${s.dash.map(f).join(',')}"` : '';
+        const pen = penOf(page, layer);
+        const stroke = pen.color === '#000000' ? '#000' : pen.color;
+        // A hairline's stroke does not scale, so neither do its dashes: written in CSS pixels, not millimeters.
+        const dashUnit = pen.width === 0 ? 96 / 25.4 : 1;
+        const dash = pen.dash.length ? ` stroke-dasharray="${pen.dash.map((d) => f(d * dashUnit)).join(',')}"` : '';
+        // A hairline: one pixel wide at any zoom on screen.
+        const hair = pen.width === 0 ? ' vector-effect="non-scaling-stroke"' : '';
         body.push(`<g id="layer-${layer}" inkscape:groupmode="layer" inkscape:label="${LAYER_LABEL[layer]}" data-layer="${layer}" ` +
-            `fill="none" stroke="${stroke}" stroke-width="${f(s.width)}" stroke-linecap="round" stroke-linejoin="round"${dash}${clipAttr}>` +
-            lines.map((l) => lineSVG(l, Y)).join('') + `</g>`);
+            `fill="none" stroke="${stroke}" stroke-width="${pen.width === 0 ? 1 : f(pen.width)}" stroke-linecap="round" stroke-linejoin="round"${dash}${clipAttr}>` +
+            lines.map((l) => (l.fill ? solidSVG(l, pen, Y) : lineSVG(l, Y, hair))).join('') + `</g>`);
     }
     if (page.texts.length) {
         body.push(`<g id="layer-text" inkscape:groupmode="layer" inkscape:label="Text" data-layer="text" fill="#000" ` +
@@ -134,6 +138,16 @@ function bleedOf(page: PageDrawing): number {
     return typeof page.fillBleed === 'number' && Number.isFinite(page.fillBleed) && page.fillBleed > 0 ? page.fillBleed : 0;
 }
 
+/** A layer's pen: the page's own (a view drawing's style) when it has a usable one, else the writers'. */
+function penOf(page: PageDrawing, layer: PaperLayer): PagePen {
+    const own = page.pens?.[layer];
+    if (own && Number.isFinite(own.width) && own.width >= 0 && hexColor(own.color) && Array.isArray(own.dash)
+        && own.dash.every((d) => Number.isFinite(d) && d >= 0)) return own;
+    const s = STYLE[layer];
+    const g = Math.round(s.gray * 255).toString(16).padStart(2, '0');
+    return { width: s.width, color: `#${g}${g}${g}`, dash: s.dash };
+}
+
 function fillPath(fl: PageFill, Y: (y: number) => string): string {
     return fl.rings.map((ring) => ring.map((p, i) => `${i === 0 ? 'M' : 'L'}${f(p[0])} ${Y(p[1])}`).join('') + 'Z').join('');
 }
@@ -141,8 +155,14 @@ function fillPath(fl: PageFill, Y: (y: number) => string): string {
 /** Width of a line's click target on screen, millimeters. */
 const HIT_MM = 3;
 
-function lineSVG(l: PageLine, Y: (y: number) => string): string {
-    const data = `${l.degrees !== undefined ? ` data-fold-degrees="${f(l.degrees)}"` : ''}${l.flap ? ' data-flap=""' : ''}`;
+/** A solid shape on a stroked layer (a widened line end), in the line's ink or the layer's. */
+function solidSVG(l: PageLine, pen: PagePen, Y: (y: number) => string): string {
+    return `<polygon points="${l.points.map((p) => `${f(p[0])},${Y(p[1])}`).join(' ')}" fill="${hexColor(l.color) ?? pen.color}" stroke="none"/>`;
+}
+
+function lineSVG(l: PageLine, Y: (y: number) => string, extra = ''): string {
+    const own = hexColor(l.color);
+    const data = `${l.degrees !== undefined ? ` data-fold-degrees="${f(l.degrees)}"` : ''}${l.flap ? ' data-flap=""' : ''}${own ? ` stroke="${own}"` : ''}${extra}`;
     // A curved line as its curve: arcs, elliptic arcs and Béziers, not the polyline that samples it.
     const d = l.curve ? svgPathData(l.curve, f, Y, f) : null;
     if (d) return `<path d="${d}"${data}/>`;
@@ -210,6 +230,12 @@ function strokePDF(l: PageLine, k: number): string {
     return l.points.map((p, i) => `${f(p[0] * k)} ${f(p[1] * k)} ${i === 0 ? 'm' : 'l'}`).join(' ');
 }
 
+/** `#rrggbb` as PDF color operands, 0..1. */
+function pdfRGB(c: string): string {
+    const n = parseInt(c.slice(1), 16);
+    return `${f(((n >> 16) & 255) / 255)} ${f(((n >> 8) & 255) / 255)} ${f((n & 255) / 255)}`;
+}
+
 function pageStream(page: PageDrawing): string {
     const k = PT_PER_MM;
     const ops: string[] = [];
@@ -231,7 +257,6 @@ function pageStream(page: PageDrawing): string {
     for (const layer of LAYERS) {
         const lines = page.lines.filter((l) => l.layer === layer);
         if (lines.length === 0) continue;
-        const s = STYLE[layer];
         if (layer === 'registration') {
             ops.push('q 0 g');
             for (const l of lines) ops.push(l.points.map((p, i) => `${f(p[0] * k)} ${f(p[1] * k)} ${i === 0 ? 'm' : 'l'}`).join(' ') + ' h f');
@@ -240,8 +265,17 @@ function pageStream(page: PageDrawing): string {
         }
         ops.push('q');
         if (clip) ops.push(`${f(clip.x * k)} ${f(clip.y * k)} ${f(clip.width * k)} ${f(clip.height * k)} re W n`);
-        ops.push(`${f(s.gray)} G ${f(s.width * k)} w 1 J 1 j [${s.dash.map((d) => f(d * k)).join(' ')}] 0 d`);
-        for (const l of lines) ops.push(strokePDF(l, k) + ' S');
+        const pen = penOf(page, layer);
+        const ink = pdfRGB(pen.color);
+        ops.push(`${ink} RG ${ink} rg ${f(pen.width * k)} w 1 J 1 j [${pen.dash.map((d) => f(d * k)).join(' ')}] 0 d`);
+        for (const l of lines) {
+            const own = hexColor(l.color);
+            const c = own && own !== pen.color ? pdfRGB(own) : null;
+            const path = l.fill
+                ? l.points.map((p, i) => `${f(p[0] * k)} ${f(p[1] * k)} ${i === 0 ? 'm' : 'l'}`).join(' ') + ' h f'
+                : strokePDF(l, k) + ' S';
+            ops.push(c ? `q ${c} RG ${c} rg ${path} Q` : path);
+        }
         ops.push('Q');
     }
     for (const t of page.texts) {
