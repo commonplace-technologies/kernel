@@ -14,6 +14,7 @@
  * @module
  */
 
+import { shiftPageCurve } from './PageCurves';
 import { bendDeduction, dinKFactor, HEM_DEGREES, insideDepth, type SheetSide } from '../folding/BendAllowance';
 import type { Pattern, PatternEdge, PatternIsland, PatternPiece, Point2 } from './Unfolding';
 import { hypot2 } from '../math/hypot';
@@ -146,7 +147,12 @@ function rebuild(w: Work, shift: Point2): PatternPiece {
         const path: Point2[] = straight(e)
             ? [add(w.ring[i], shift), add(w.ring[j], shift)]
             : e.path.map((q) => add(q, shift));
-        return { ...e, path };
+        if (!e.curve) return { ...e, path };
+        // A straight edge is redrawn between its new corners; a curved one only shifts.
+        const curve = straight(e)
+            ? { shape: { kind: 'line' as const, from: path[0], to: path[1] }, exact: true, error: 0 }
+            : { ...e.curve, shape: shiftPageCurve(e.curve.shape, shift) };
+        return { ...e, path, curve };
     });
     const move = (q: Point2) => add(q, shift);
     return {

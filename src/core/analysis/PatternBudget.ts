@@ -26,8 +26,11 @@ import { FLAT_PATTERN_CHORD_REL } from '../math/tolerances/other';
  */
 export const PATTERN_DEVIATION_REL = FLAT_PATTERN_CHORD_REL;
 
-/** The budgets of every face, while a pattern is being made ({@link withPartBudgets}). */
+/** The part size of every face, while a pattern is being made ({@link withPartBudgets}). */
 const scopes = new WeakMap<HalfEdgeMesh, Map<string, number>>();
+
+/** The fraction of a part's size a chord may stray: {@link PATTERN_DEVIATION_REL} but inside {@link withChordRel}. */
+let chordRel: number = PATTERN_DEVIATION_REL;
 
 /** A box `[minX, minY, minZ, maxX, maxY, maxZ]`, empty. */
 const emptyBox = () => new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
@@ -45,9 +48,8 @@ function growByFace(box: Float64Array, face: Face): void {
     }
 }
 
-function budgetOfBox(box: Float64Array): number {
-    const diagonal = box[0] <= box[3] ? hypot3(box[3] - box[0], box[4] - box[1], box[5] - box[2]) : 0;
-    return contextLinearTolerance(diagonal, PATTERN_DEVIATION_REL, PATTERN_DEVIATION_REL);
+function diagonalOf(box: Float64Array): number {
+    return box[0] <= box[3] ? hypot3(box[3] - box[0], box[4] - box[1], box[5] - box[2]) : 0;
 }
 
 /** The faces of `face`'s shell (the faces reachable across edges). */
@@ -64,15 +66,40 @@ function shellOf(mesh: HalfEdgeMesh, face: Face): Face[] {
 }
 
 /**
- * The chord budget of the part `face` is on.
+ * The size of the part `face` is on: the diagonal of its shell's box,
+ * curved edges included (0 for a part of no extent).
  * @internal
  */
-export function partDeviation(mesh: HalfEdgeMesh, face: Face): number {
+export function partSize(mesh: HalfEdgeMesh, face: Face): number {
     const known = scopes.get(mesh)?.get(face.id);
     if (known !== undefined) return known;
     const box = emptyBox();
     for (const f of shellOf(mesh, face)) growByFace(box, f);
-    return budgetOfBox(box);
+    return diagonalOf(box);
+}
+
+/**
+ * The chord budget of the part `face` is on.
+ * @internal
+ */
+export function partDeviation(mesh: HalfEdgeMesh, face: Face): number {
+    return contextLinearTolerance(partSize(mesh, face), chordRel, chordRel);
+}
+
+/**
+ * Run `fn` with chords held to `rel` of each part's size instead of
+ * {@link PATTERN_DEVIATION_REL}: a dense run to fit or measure a curve
+ * on. `fn` must not await.
+ * @internal
+ */
+export function withChordRel<T>(rel: number, fn: () => T): T {
+    const was = chordRel;
+    chordRel = rel;
+    try {
+        return fn();
+    } finally {
+        chordRel = was;
+    }
 }
 
 /**
@@ -88,9 +115,9 @@ export function withPartBudgets<T>(mesh: HalfEdgeMesh, fn: () => T): T {
         const shell = shellOf(mesh, face);
         const box = emptyBox();
         for (const f of shell) growByFace(box, f);
-        const b = budgetOfBox(box);
-        for (const f of shell) budgets.set(f.id, b);
-        budgets.set(face.id, b);
+        const size = diagonalOf(box);
+        for (const f of shell) budgets.set(f.id, size);
+        budgets.set(face.id, size);
     }
     scopes.set(mesh, budgets);
     try {

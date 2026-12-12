@@ -204,12 +204,40 @@ export const LOOP_SAMPLE_DEVIATION_REL = 100 * APPROXIMATION_REL;
 
 /**
  * Chord sag of a flat pattern's curved edges, as a fraction of the
- * model's box diagonal. Relative to a size. FlatPattern
+ * diagonal of the box of the part (shell) the edge is on. Relative to a size. FlatPattern
  * (`PATTERN_DEVIATION_REL`). Basis: 100 × {@link APPROXIMATION_REL}, a
  * sampling deviation like {@link LOOP_SAMPLE_DEVIATION_REL} (replaced an absolute 1 mm).
  * @internal
  */
 export const FLAT_PATTERN_CHORD_REL = 100 * APPROXIMATION_REL;
+
+/**
+ * A pattern edge's run is read as a line or a circle when every point of
+ * it lies within this fraction of its size of one: the runs of lines and
+ * arcs are their curves' own points, moved rigidly or developed exactly.
+ * Relative to a size. PageCurves. Basis: {@link RESOLUTION_REL}.
+ * @internal
+ */
+export const PAGE_CURVE_RECOGNIZE_REL = RESOLUTION_REL;
+
+/**
+ * Largest gap a fitted page curve (a cubic Bézier spline through a run
+ * with no exact plane form) may leave from the edge, as a fraction of the
+ * part's box diagonal. Relative to a size. PageCurves. Basis:
+ * {@link APPROXIMATION_REL}, a fit: a micron on a meter-sized part.
+ * @internal
+ */
+export const PAGE_CURVE_FIT_REL = APPROXIMATION_REL;
+
+/**
+ * Chord sag of the dense run a page curve is fitted to and measured on,
+ * as a fraction of the part's box diagonal. Relative to a size.
+ * PageCurves. Basis: {@link APPROXIMATION_REL}, the fit's own
+ * tolerance: the fit's stated error adds it, so a fitted curve is within
+ * twice that of the edge.
+ * @internal
+ */
+export const PAGE_CURVE_DENSE_REL = APPROXIMATION_REL;
 
 /**
  * Floor of that sampling deviation, for a loop of no extent. Length in
