@@ -124,6 +124,20 @@ faces, the merge) is in the preview as it will be.
 `preview` is a fresh mesh each time, so its tessellation is a full one: a
 host that previews every frame keeps the selection small or throttles.
 
+## Notices
+
+A committed step that twists a flat face beside the selection out of
+paper (the default `bend: 'twist'`) says so in its result's `notices`, as
+Skin, Loft, Revolve, Sweep and Merge do:
+
+| Code | Level | When |
+|---|---|---|
+| `transform.not-developable` | `warning` | A face with a corner moved and a corner not was developable before the step and is not after it. The message names the step and the count: "Move made a face that is not developable: it will not unfold flat." |
+
+`bend: 'flat'` and `bend: 'fold'` keep every face flat and say nothing; a
+selection moved whole is a rigid image and says nothing. The plan does
+not carry the notice.
+
 ## Refusals
 
 A refusal leaves the mesh untouched. `planTransform` returns it as
