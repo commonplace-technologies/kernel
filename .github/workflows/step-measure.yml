@@ -6,21 +6,20 @@
 # a loop that runs against its face or a shell that does not close fails
 # here even where the kernel's own reader would forgive it.
 #
-# On pull requests that touch the writer or the check, on main, and nightly
-# with ten times the random solids.
+# Then the plain-word cases (`npm run bench`, scripts/bench/run.ts): solids
+# described in words with closed-form answers, built with the kernel,
+# written as STEP and measured by the same reader, against the outcomes in
+# test-models/bench/record.json. A case that passed and no longer does turns
+# the run red.
+#
+# On every pull request, on main, and nightly with ten times the random
+# solids.
 #
 # Runners: GitHub-hosted, as every job of this repository.
 name: STEP independent measure
 
 on:
   pull_request:
-    paths:
-      - 'src/core/io/step/**'
-      - 'src/core/io/Step*'
-      - 'src/core/stepApi.ts'
-      - 'src/core/tests/fuzz/step-round-trip/**'
-      - 'scripts/step-measure.mjs'
-      - '.github/workflows/step-measure.yml'
   push:
     branches: [main]
   schedule:
@@ -37,7 +36,7 @@ concurrency:
 jobs:
   measure:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,3 +53,5 @@ jobs:
         env:
           STEP_MEASURE_NUM_RUNS: ${{ github.event_name == 'schedule' && '400' || '40' }}
         run: npm run step:measure
+      - name: Plain-word cases against the record
+        run: npm run bench
