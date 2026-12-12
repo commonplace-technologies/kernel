@@ -30,7 +30,7 @@ import type { AlignmentFrame, IfcAlignmentCurves } from './ifcAlignmentCurve';
 import { apply, cross, dot, IfcUnsupported, isFalse, listOf, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, P2 } from './ifcProfile';
 import { sideSurface } from './ifcSolids';
-import { RESOLUTION_REL } from '../../math/tolerances/basis';
+import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '../../math/tolerances/basis';
 import { hypot2, hypot3 } from '../../math/hypot';
 
 /** One section: its distance along, its basis in the directrix's frame, its offset, its loops' points. */
@@ -102,7 +102,7 @@ export function sectionedShell(g: IfcModel, profiles: IfcProfiles, curves: IfcAl
     const spans: { a: number; b: number; cubics: Cubic[] }[] = [];
     let fitted = 0;
     const fit = (a: number, b: number, depth: number): void => {
-        const h = (b - a) * 1e-4;
+        const h = (b - a) * CENTRAL_DIFFERENCE_STEP;
         // One-sided second-order differences, inside the span (a joint may turn the rail there).
         const cubics = rails.map(([k, i]): Cubic => {
             const p0 = rail(k, i, a), p3 = rail(k, i, b);
