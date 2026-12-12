@@ -10,9 +10,11 @@ import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, ty
 import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
 import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import { ReadTicker, type ReadControl } from '../generated-import/readControl';
 import { IFC_MAX_EXTENT_METERS, IMPORT_MIN_EXTENT_METERS } from '../../math/tolerances/io';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit } from '../generated-import/ImportIR';
+import type { BuiltDefinition } from '../generated-import/buildFromImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
 import { readStepFile } from '../StepFile';
 import { IfcDocument } from './ifcDocument';
@@ -24,9 +26,15 @@ import type { IfcSelect } from './ifcSelect';
  * only the elements it chooses (see `IfcSelect`).
  * @internal
  */
-export interface IfcReadOptions {
+export interface IfcReadOptions extends ReadControl {
     document?: boolean;
     select?: IfcSelect;
+    /**
+     * Each body, with its element, once the element is final (built, its
+     * swept disks joined, its openings cut), before the read ends. The
+     * element is the one the result lists.
+     */
+    onBody?: (body: IfcBody, element: IfcElement) => void;
 }
 
 /**
@@ -152,10 +160,54 @@ function cutEachShell(host: HalfEdgeMesh, cutter: HalfEdgeMesh, refitReport: Ret
 }
 
 /**
+ * The streamed build's hand-over for `readIfcBodies`: an element none of
+ * whose definitions is cut, cuts, or takes a swept disk is final once each
+ * of its definitions is built, and goes to `onBody` then, recorded in
+ * `early` (by its index) for the result to list as it is.
+ */
+function handOverBuilt(
+    kept: ImportIR | undefined, elements: ReturnType<typeof readIfcFile>['elements'], cuts: ReturnType<typeof readIfcFile>['cuts'],
+    sweeps: ReturnType<typeof readIfcFile>['sweeps'], early: Map<number, IfcElement>, onBody: IfcReadOptions['onBody'],
+): (b: BuiltDefinition) => void {
+    if (!kept || !onBody) return () => {};
+    const busy = new Set([...cuts.flatMap((c) => [c.host, c.cutter]), ...sweeps.map((s) => s.id)]);
+    const scale = METERS_PER_UNIT[kept.units.unit];
+    const placed = new Map<string, number[]>();
+    for (const inst of kept.instances) {
+        const m = [...inst.transform];
+        m[12] *= scale; m[13] *= scale; m[14] *= scale;
+        placed.set(inst.definition, m);
+    }
+    const waiting = new Map<string, number[]>();
+    for (const [i, el] of elements.entries()) {
+        if (!el.definitions.length || el.definitions.some((id) => busy.has(id))) continue;
+        for (const id of el.definitions) waiting.set(id, [...(waiting.get(id) ?? []), i]);
+    }
+    const built = new Map<string, BuiltDefinition>();
+    return (b) => {
+        if (!b.mesh) return;
+        built.set(b.id, b);
+        for (const i of waiting.get(b.id) ?? []) {
+            const el = elements[i];
+            if (early.has(i) || !el.definitions.every((id) => built.has(id))) continue;
+            const bodies = el.definitions.map((id): IfcBody => ({
+                id, mesh: built.get(id)!.mesh!, open: built.get(id)!.open === true, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+            }));
+            const e: IfcElement = { globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies, cuts: { made: 0, refused: 0 }, refused: [...el.refused] };
+            early.set(i, e);
+            for (const body of e.bodies) onBody(body, e);
+        }
+    };
+}
+
+/**
  * Read an IFC file into kernel bodies (see the module comment).
  * @internal
  */
 export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions = {}): Promise<IfcBodiesResult> {
+    const control = options.signal || options.onProgress || options.onBody ? options : undefined;
+    const ticker = new ReadTicker(control);
+    if (control) await ticker.step('parse', 0, 1);
     let read;
     let document: IfcDocument | undefined;
     try {
@@ -164,6 +216,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         const message = e instanceof Error ? e.message.split('\n')[0] : String(e);
         return { ok: false, code: 'unreadable', message, ledger: [] };
     }
+    if (control) await ticker.step('parse', 1, 1);
     const { ir, absoluteTolerance, stats, elements, cuts, sweeps } = read;
     const unit = ir.units.unit;
     if (!ir.definitions.length && !sweeps.length) {
@@ -174,9 +227,15 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     }
     if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
     // Swept disks alone leave the IR empty: nothing for the oracle to check or the builder to build.
-    const checked = ir.definitions.length
-        ? buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance, [IMPORT_MIN_EXTENT_METERS, IFC_MAX_EXTENT_METERS]), { objects: 'IFC body items', built: release(ir) })
-        : { kept: ir, built: [], ledger: [] };
+    // Elements handed over as soon as their bodies are built (no cut, swept disk or cutter among them).
+    const early = new Map<number, IfcElement>();
+    const oracle = ir.definitions.length ? checkThreeDm(ir, absoluteTolerance, [IMPORT_MIN_EXTENT_METERS, IFC_MAX_EXTENT_METERS]) : undefined;
+    // With a read control, built one definition at a time: the read gives the page turns and stops between them.
+    const checked = !oracle
+        ? { kept: ir, built: [], ledger: [] }
+        : control
+            ? await buildCheckedThreeDmStreamed(oracle, ticker, handOverBuilt(oracle.kept, elements, cuts, sweeps, early, options.onBody), { objects: 'IFC body items', built: release(ir) })
+            : buildCheckedThreeDm(oracle, { objects: 'IFC body items', built: release(ir) });
     if (!checked.kept) {
         return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
     }
@@ -195,7 +254,8 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         // A hollow disk is cut, and a ring's two halves joined, by the exact Boolean.
         await loadExactBooleanEngine();
         const { buildSweptDisks } = await import('./ifcSweptDiskBuild');
-        for (const s of sweeps) {
+        for (const [i, s] of sweeps.entries()) {
+            if (control) await ticker.step('sweep', i, sweeps.length);
             const made = await buildSweptDisks(s.disks, METERS_PER_UNIT[unit]);
             if (made.refused.length) {
                 sweptRefused.set(s.id, made.refused);
@@ -207,22 +267,23 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             notBuilt.delete(s.id);
             if (!had) sweptPlaced.set(s.id, s.transform);
         }
+        ticker.progress('sweep', sweeps.length, sweeps.length);
     }
 
-    // Cuts, host by host, in the order the file gives them.
+    // Each opening and clipping, cut by `cutOne` (the order is below).
     const cutStats: IfcCutStats = { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 };
     const perHost = new Map<string, { made: number; refused: number }>();
     if (cuts.length) await loadExactBooleanEngine();
     const t0 = Date.now();
-    for (const c of cuts) {
+    const cutOne = (c: (typeof cuts)[number]): void => {
         const tally = perHost.get(c.host) ?? { made: 0, refused: 0 };
         perHost.set(c.host, tally);
         const host = meshes.get(c.host), cutter = meshes.get(c.cutter);
         const refuse = (why: string) => { cutStats.refused[why] = (cutStats.refused[why] ?? 0) + 1; tally.refused++; };
-        if (!host) continue; // the body itself was not built: reported by the build
-        if (!cutter) { refuse(`the ${c.kind}'s solid was not built`); continue; }
-        if (host.open) { refuse('the body is not closed'); continue; }
-        if (cutter.open) { refuse(`the ${c.kind}'s solid is not closed`); continue; }
+        if (!host) return; // the body itself was not built: reported by the build
+        if (!cutter) { refuse(`the ${c.kind}'s solid was not built`); return; }
+        if (host.open) { refuse('the body is not closed'); return; }
+        if (cutter.open) { refuse(`the ${c.kind}'s solid is not closed`); return; }
         const refitReport = emptyRefitReport();
         let result;
         try {
@@ -233,21 +294,19 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
                 ?? boolean(host.mesh, cutter.mesh, { exactFirst: true, refitCurvedFaces: true, refitReport });
         } catch (e) {
             refuse(`the Boolean failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`);
-            continue;
+            return;
         }
         if (!result.ok) {
-            if (result.reason === 'disjoint') { cutStats.missed++; continue; }
+            if (result.reason === 'disjoint') { cutStats.missed++; return; }
             refuse(result.reason);
-            continue;
+            return;
         }
         if (result.engine?.used === 'bsp') cutStats.bsp++;
         host.mesh = result.mesh;
         cutStats.made++;
         tally.made++;
-    }
-    cutStats.milliseconds = Date.now() - t0;
-    for (const c of cuts) meshes.delete(c.cutter);
-
+    };
+    const cutters = new Set(cuts.map((c) => c.cutter));
     const scale = METERS_PER_UNIT[kept.units.unit];
     const placed = new Map<string, number[]>();
     for (const [id, t] of sweptPlaced) {
@@ -260,21 +319,54 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         m[12] *= scale; m[13] *= scale; m[14] *= scale;
         placed.set(inst.definition, m);
     }
-    const out: IfcElement[] = [];
-    for (const el of elements) {
+    const elementOf = (el: (typeof elements)[number]): IfcElement => {
         const bodies: IfcBody[] = [];
         const tally = { made: 0, refused: 0 };
         const refused = [...el.refused];
         for (const id of el.definitions) {
-            const b = meshes.get(id);
+            const b = cutters.has(id) ? undefined : meshes.get(id);
             const t = perHost.get(id);
             if (t) { tally.made += t.made; tally.refused += t.refused; }
             if (b) bodies.push({ id, mesh: b.mesh, open: b.open, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] });
             else if (!sweptRefused.has(id)) refused.push(notBuilt.get(id) ?? 'not built');
             refused.push(...(sweptRefused.get(id) ?? []));
         }
-        out.push({ globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies, cuts: tally, refused });
+        return { globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies, cuts: tally, refused };
+    };
+
+    // Cuts, host by host, in the order the file gives them. With a read control, the hosts are cut element by
+    // element, and each element handed over once its own cuts are made (a host's cuts stay in file order; cuts on
+    // different hosts do not touch), unless a cutter is itself cut, when every cut is made first.
+    let out: IfcElement[];
+    const hosts = new Set(cuts.map((c) => c.host));
+    if (control && ![...cutters].some((id) => hosts.has(id))) {
+        const byHost = new Map<string, typeof cuts>();
+        for (const c of cuts) byHost.set(c.host, [...(byHost.get(c.host) ?? []), c]);
+        let done = 0;
+        const cutHost = async (id: string) => {
+            for (const c of byHost.get(id) ?? []) { await ticker.step('cut', done++, cuts.length); cutOne(c); }
+            byHost.delete(id);
+        };
+        out = [];
+        for (const [i, el] of elements.entries()) {
+            const handed = early.get(i);
+            if (handed) { out.push(handed); continue; }
+            for (const id of el.definitions) await cutHost(id);
+            const e = elementOf(el);
+            out.push(e);
+            for (const b of e.bodies) options.onBody?.(b, e);
+        }
+        for (const id of [...byHost.keys()]) await cutHost(id);
+        ticker.progress('cut', cuts.length, cuts.length);
+    } else {
+        for (const [i, c] of cuts.entries()) { if (control) await ticker.step('cut', i, cuts.length); cutOne(c); }
+        if (control) ticker.progress('cut', cuts.length, cuts.length);
+        out = elements.map((el, i) => early.get(i) ?? elementOf(el));
+        for (const [i, e] of out.entries()) if (!early.has(i)) for (const b of e.bodies) options.onBody?.(b, e);
     }
+    cutStats.milliseconds = Date.now() - t0;
+    for (const c of cuts) meshes.delete(c.cutter);
+    ticker.check();
 
     const ledger = [...checked.ledger];
     if (cutStats.made) ledger.push({ stage: 'build', effect: 'kept', subject: 'openings and clippings', count: cutStats.made, reversible: 'exact',

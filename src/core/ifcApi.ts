@@ -10,6 +10,7 @@ import {
     type IfcBody as IfcBodyImpl,
     type IfcCutStats as IfcCutStatsImpl,
     type IfcElement as IfcElementImpl,
+    type IfcReadOptions as IfcReadOptionsImpl,
 } from './io/ifc/ifcBodies';
 import type { IfcStats as IfcStatsImpl } from './io/ifc/ifcReader';
 import type { IfcCrsInfo as IfcCrsInfoImpl, IfcGeoreference as IfcGeoreferenceImpl, IfcMapConversionInfo as IfcMapConversionInfoImpl } from './io/ifc/ifcGeoreference';
@@ -305,6 +306,23 @@ export type IfcPlace = IfcPlaceImpl;
 export type IfcClassificationInfo = IfcClassificationInfoImpl;
 
 /**
+ * How `readIfc` reads: `document: false` reads the bodies alone; `select`
+ * builds only the elements it chooses (see `IfcSelect`). For a long read,
+ * `signal` stops it between steps (the promise rejects with the signal's
+ * reason); `onProgress` hears where it stands (stages `'parse'`,
+ * `'build'`, `'sweep'`, `'cut'`), at most about every 100 ms and whenever
+ * a stage ends; `onBody` gets each body with its element as soon as the
+ * element is final (built and its openings cut), before the read ends.
+ * Given any of these three, the read gives the event loop a turn about
+ * every 16 ms. The result is the same with or without them.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type IfcReadOptions = IfcReadOptionsImpl;
+
+/**
  * Read an IFC file (IFC2X3, IFC4, IFC4X3; the ISO 10303-21 encoding) into
  * kernel bodies, one or more per building element. Extruded profiles come
  * in as exact solids (a circle extruded is a cylinder), faceted B-reps and
@@ -327,7 +345,7 @@ export type IfcClassificationInfo = IfcClassificationInfoImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export async function readIfc(bytes: Uint8Array, options: { document?: boolean; select?: IfcSelect } = {}): Promise<IfcReadResult> {
+export async function readIfc(bytes: Uint8Array, options: IfcReadOptions = {}): Promise<IfcReadResult> {
     await loadKernel();
     return readIfcBodies(bytes, options);
 }
