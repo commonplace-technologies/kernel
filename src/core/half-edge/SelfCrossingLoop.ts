@@ -105,9 +105,10 @@ function conicMeetsLine(eA: HalfEdge, pa: readonly Vector3[], eB: HalfEdge, pb: 
 export function loopSelfCrossing(
     mesh: HalfEdgeMesh, loop: readonly HalfEdge[], ruled = false, band?: number,
 ): { first: HalfEdge; second: HalfEdge; at: Vector3 } | null {
-    if (loop.length < 4) return null; // a triangle cannot cross itself
-    if (loop.some((e) => !e.twin)) return null;
+    if (loop.length < 3 || loop.some((e) => !e.twin)) return null;
     const straight = loop.map((e) => !e.curve || e.curve.type === 'line');
+    // A straight triangle cannot cross itself; one with an arc can (the arc swings through a side).
+    if (loop.length < 4 && straight.every(Boolean)) return null;
     const ends = loop.map((e) => [e.twin!.vertex.position, e.vertex.position] as const);
     const pad = band ?? LOOP_BOX_PAD_REL * scaleFor(ends.map(([a]) => a));
     if (ruled && (!straight.every(Boolean) || !inOnePlane(ends.map(([a]) => a), pad))) return null;
@@ -135,11 +136,21 @@ export function loopSelfCrossing(
             if (!straight[j] && !dense[j]) continue;
             if (!straight[i] && !straight[j]) continue; // two curved edges: not tested
             const b0 = loop[j].twin!.vertex, b1 = loop[j].vertex;
-            if (a0 === b0 || a0 === b1 || a1 === b0 || a1 === b1) continue;
+            const shared = a0 === b0 || a0 === b1 ? a0 : a1 === b0 || a1 === b1 ? a1 : null;
+            // Two edges from one corner meet there; a straight edge and a conic from one corner meet the
+            // conic again where the straight edge cuts its circle a second time (a corner slid round an
+            // arc past the far side of its face): the straight edge is read from `pad` past the corner.
+            if (shared && (straight[i] === straight[j] || (a0 === b0 || a0 === b1) === (a1 === b0 || a1 === b1))) continue;
             if (apart(i, j)) continue;
+            const line = (v0: typeof a0, v1: typeof a0): Vector3[] => [v0, v1].map((v, k) => {
+                if (v !== shared) return v.position;
+                const other = (k === 0 ? v1 : v0).position;
+                const len = v.position.distanceTo(other);
+                return len > 2 * pad ? v.position.clone().lerp(other, pad / len) : v.position;
+            });
             const at = straight[i] && straight[j]
                 ? getSegmentIntersection(a0.position, a1.position, b0.position, b1.position)
-                : conicMeetsLine(loop[i], dense[i] ?? [a0.position, a1.position], loop[j], dense[j] ?? [b0.position, b1.position]);
+                : conicMeetsLine(loop[i], dense[i] ?? line(a0, a1), loop[j], dense[j] ?? line(b0, b1));
             if (!at) continue;
             // Through the inside of both edges: a corner on a corner, or a
             // sliver thinner than the band, is a degenerate face (rule 34).

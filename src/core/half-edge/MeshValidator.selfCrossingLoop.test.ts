@@ -19,6 +19,7 @@ import { selfCrossingOuterLoops } from './SelfCrossingLoop';
 import { validateMesh } from './MeshValidator';
 import { applySolidEdgeFillet, planSolidEdgeFilletFor } from './SolidEdgeFillet';
 import { consistentArcs, reconcileArcs } from '../commands/CurveReconciler';
+import { draw, meshVerbContext, MeshHistory } from '../../kernel';
 
 const FIXTURE = join(__dirname, '..', '..', '..', 'test-models', 'kernel', 'verb-fuzz-tab-wall.json');
 
@@ -152,6 +153,34 @@ describe('validateMesh rule 8g: a single-loop face does not cross itself', () =>
         const floor = [...mesh.halfEdges.values()].find((h) => h.vertex === v && h.curve.type === 'arc' && h.face?.surface.kind === 'planar');
         expect(floor).toBeDefined();
         const errors = selfCrossingOuterLoops(mesh);
-        expect(errors.some((e) => e.startsWith(`Face ${floor!.face!.id}:`) && / at \([\d.]+, -?0\.000, 0\.000\)/.test(e))).toBe(true);
+        // The arc crosses the straight side it leaves from, and the floor's far side.
+        expect(errors.some((e) => e.startsWith(`Face ${floor!.face!.id}:`))).toBe(true);
+    });
+
+    it('reports a three-edge cap whose arc swings through the side it shares a corner with', () => {
+        // A quarter cylinder pushed in to a sliver, its flat side then pulled
+        // out round the arc past the sliver's far side (fuzz hunt run 33):
+        // each cap is an arc and two lines, the arc crossing one of the lines
+        // away from their shared corner.
+        const mesh = new HalfEdgeMesh();
+        mesh.fromJSON(JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'test-models', 'kernel', 'push-arc-past-sliver-side.json'), 'utf8')));
+        const caps = [...mesh.faces.values()].filter((f) => f.surface.kind === 'planar' && mesh.getFaceHalfEdges(f, 'outer').length === 3);
+        expect(caps).toHaveLength(2);
+        const errors = selfCrossingOuterLoops(mesh);
+        for (const cap of caps) expect(errors.some((e) => e.startsWith(`Face ${cap.id}:`) && / at \(0\.750, -0\.661, /.test(e))).toBe(true);
+        expect(validateMesh(mesh).length).toBeGreaterThan(0);
+    });
+
+    it('passes pie slices: a straight edge from the end of an arc meets its circle only there', async () => {
+        for (const sweep of [Math.PI / 4, Math.PI / 2, Math.PI, 1.5 * Math.PI]) {
+            const history = new MeshHistory();
+            const mesh = new HalfEdgeMesh();
+            const made = await draw.cuboid(meshVerbContext(mesh, history), {
+                base: { shape: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweep },
+                height: 0.5,
+            });
+            expect(made.ok).toBe(true);
+            expect(selfCrossingOuterLoops(mesh)).toEqual([]);
+        }
     });
 });
