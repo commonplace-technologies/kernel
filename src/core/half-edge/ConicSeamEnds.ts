@@ -74,7 +74,10 @@ export function conicSeamEndsOntoVertices(a: HalfEdgeMesh, b: HalfEdgeMesh, part
     let moved = 0;
     for (const p of partners) {
         const c = p.a.curve;
-        if (c !== p.b.curve) continue;
+        if (c !== p.b.curve) {
+            moved += ownConicEndOntoVertex(a, p.a, band) + ownConicEndOntoVertex(b, p.b, band);
+            continue;
+        }
         const ends = conicEnds(c);
         if (!ends) continue;
         if (originOf(p.a) === p.a.vertex) continue; // a whole circle: no end to move
@@ -88,6 +91,34 @@ export function conicSeamEndsOntoVertices(a: HalfEdgeMesh, b: HalfEdgeMesh, part
             moveVertex(b, vb, e);
             moved++;
         }
+    }
+    return moved;
+}
+
+/**
+ * A seam whose two halves carry curves of their own (a face lying on the
+ * other solid's face within the band, so each side's section is solved on
+ * its own plane): in `mesh`, each end of `h`'s conic whose vertex is off
+ * it within `band`, where every other edge at the vertex follows a move,
+ * moves the vertex onto the end. The two halves' vertices were matched in
+ * the band already; the other side's are its own. The verb fuzzer (fuzz
+ * hunt 2af00a2824): a quarter cylinder 1e-6 inside the end cap of a
+ * larger one, its top edge 3e-7 off the larger wall; the cap's circle cut
+ * on the quarter's side ended on the wall, 3e-7 below the quarter's corner
+ * the imprint matched it to, past validator rule 26's band of 1e-8.
+ * Returns how many ends it moved.
+ */
+function ownConicEndOntoVertex(mesh: HalfEdgeMesh, h: HalfEdge, band: number): number {
+    const ends = conicEnds(h.curve);
+    if (!ends || originOf(h) === h.vertex) return 0;
+    let moved = 0;
+    for (const e of ends) {
+        const v = originOf(h).position.distanceToSquared(e) <= h.vertex.position.distanceToSquared(e) ? originOf(h) : h.vertex;
+        const gap = v.position.distanceTo(e);
+        if (gap <= curveEndTolerance([v.position, e]) || gap > band) continue;
+        if (!othersStraight(mesh, v, h)) continue;
+        moveVertex(mesh, v, e);
+        moved++;
     }
     return moved;
 }

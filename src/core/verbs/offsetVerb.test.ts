@@ -16,6 +16,7 @@ import {
     setMeshPostconditionRefusalHandler,
 } from '../commands/MeshPostconditionGate';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
+import { findSolidShells } from '../half-edge/DisjointShells';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
@@ -194,6 +195,19 @@ describe('offsetVerb — face sets', () => {
         await oneStep(d, 'Offset wall', () => offsetVerb(d.ctx, params({ mode: 'wall', faceIds: [sheet.id], distance: 0.1 })), () => {
             expect(d.mesh.faces.size).toBe(6);
             expect(Math.abs(computeSignedVolume(d.mesh))).toBeCloseTo(0.2, 9);
+        });
+    });
+
+    it('joins a box the moved face runs into, as a push does (fuzz hunt ed0be730ed)', async () => {
+        // Before, the two boxes were left overlapping in one mesh: it then
+        // bounded the overlap twice, and a later Subtract lost volume.
+        const d = doc();
+        addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+        addCuboidShell(d.mesh, { min: new Vector3(0, 0, 2), max: new Vector3(1, 1, 3) });
+        const top = faceAt(d.mesh, 'z', 1);
+        await oneStep(d, 'Offset faces', () => offsetVerb(d.ctx, params({ mode: 'move', faceIds: [top.id], distance: 1.5 })), () => {
+            expect(findSolidShells(d.mesh).solids).toHaveLength(1);
+            expect(computeSignedVolume(d.mesh)).toBeCloseTo(3, 9);
         });
     });
 
