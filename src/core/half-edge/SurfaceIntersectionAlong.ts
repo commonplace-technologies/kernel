@@ -168,7 +168,38 @@ export function surfaceIntersectionAlong(
         const onRuling = onSeamRuling(x, lo, y, which);
         let best = lo;
         for (const c of [onRuling, x]) if (c && nodeGap(c, which) < nodeGap(best, which)) best = c;
+        // Off both surfaces past the band (a seam through the touching
+        // point, OCCT ZE8 turned and moved: 5e-8): the ruling's own point on
+        // the other surface, where it stays on the curve's stretch.
+        const so = seamOnOther(x, y, which);
+        if (so && nodeGap(best, which) > tol && so.p.distanceTo(best.p) <= follow && nodeGap(so, which) < nodeGap(best, which)) best = so;
         return best;
+    };
+    // The point of the seam ruling of surface `which` nearest the other
+    // surface, between `x`'s and `y`'s `v`, by golden-section search on the
+    // distance. Where the curve crosses the seam at a point where the two
+    // surfaces touch, the curve's own points there are off both surfaces
+    // by about the square root of the solver's error; the ruling's point on
+    // the other surface is not, since the gap along the ruling grows only
+    // as the square of the distance from the touch.
+    const seamOnOther = (x: Sample, y: Sample, which: 'a' | 'b'): Sample | null => {
+        const [rails, other] = which === 'a' ? [s0, s1] : [s1, s0];
+        const u = Math.round(x[which].u);
+        const near = which === 'a' ? x.b : x.a;
+        const gap = (v: number) => projectToRailPair(other, railPairPoint(rails, u, v), near).dist;
+        let lo = Math.min(x[which].v, y[which].v), hi = Math.max(x[which].v, y[which].v);
+        if (!(hi > lo)) return null;
+        const phi = (Math.sqrt(5) - 1) / 2;
+        let c = hi - phi * (hi - lo), d = lo + phi * (hi - lo), gc = gap(c), gd = gap(d);
+        for (let k = 0; k < SEAM_BISECTIONS && hi - lo > PARAM_RESOLUTION * PARAM_RESOLUTION; k++) {
+            if (gc <= gd) { hi = d; d = c; gd = gc; c = hi - phi * (hi - lo); gc = gap(c); } else { lo = c; c = d; gc = gd; d = lo + phi * (hi - lo); gd = gap(d); }
+        }
+        const v = gc <= gd ? c : d;
+        const p = railPairPoint(rails, u, v);
+        const o = projectToRailPair(other, p, near);
+        if (!(o.dist <= check)) return null;
+        const mine = { u, v }, theirs = { u: o.u, v: o.v };
+        return { s: x.s, p, a: which === 'a' ? mine : theirs, b: which === 'a' ? theirs : mine };
     };
     // How far apart the two surfaces' points of a seam node are, with
     // `which`'s `u` held at the seam (as `addSpan` writes it).
