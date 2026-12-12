@@ -43,6 +43,8 @@ describe('readStl', () => {
         expect(r.report.built.curved).toBeGreaterThan(0);
         // The exact cylinder, not the 32-sided prism the facets enclose.
         expect(volume / (Math.PI * 0.01 * 0.01 * 0.05) - 1).toBeCloseTo(0, 6);
+        // Said to be fitted, and within what.
+        expect(r.report.bodies).toEqual([{ bodyId: r.bodies[0].id, fitted: true, tolerance: r.tolerance }]);
     });
 
     it('reads ASCII as binary, and spheres and tori as whole solids', async () => {
@@ -63,6 +65,7 @@ describe('readStl', () => {
         const { r, volume } = await volumeOf(binaryStl(cylinder(10, 50)), { fit: false });
         expect(r.report.built.curved).toBe(0);
         expect(r.report.unfitted[0].reason).toBe('fitting was turned off');
+        expect(r.report.bodies.map((b) => b.fitted)).toEqual([false]);
         // The prism the facets enclose.
         const prism = 0.5 * 32 * Math.sin((2 * Math.PI) / 32) * 0.01 * 0.01 * 0.05;
         expect(volume / prism - 1).toBeCloseTo(0, 6);
