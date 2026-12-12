@@ -22,13 +22,20 @@ const STYLE: Record<PaperLayer, { width: number; dash: readonly number[]; gray: 
     score: { width: 0.15, dash: [0.4, 1], gray: 0.35 },
     guide: { width: 0.15, dash: [1, 1], gray: 0.6 },
     registration: { width: 0, dash: [], gray: 0 },
+    // A view drawing's (`ViewDrawing`): outlines heavier than the edges inside them would be
+    // the draftsman's next step; one weight for edges and silhouettes keeps them reading as one shape.
+    visible: { width: 0.25, dash: [], gray: 0 },
+    silhouette: { width: 0.25, dash: [], gray: 0 },
+    hidden: { width: 0.18, dash: [1.5, 1], gray: 0.3 },
+    ghost: { width: 0.15, dash: [], gray: 0.6 },
 };
 
-/** Layer order in the file: guides under, cuts on top. */
-const LAYERS: readonly PaperLayer[] = ['registration', 'guide', 'score', 'flat', 'fold', 'valley', 'mountain', 'cut'];
+/** Layer order in the file: guides under, cuts on top; a view's hidden and muted lines under its visible ones. */
+const LAYERS: readonly PaperLayer[] = ['registration', 'guide', 'score', 'flat', 'fold', 'valley', 'mountain', 'cut', 'hidden', 'ghost', 'silhouette', 'visible'];
 
 const LAYER_LABEL: Record<PaperLayer, string> = {
     cut: 'Cut', mountain: 'Mountain fold', valley: 'Valley fold', flat: 'Flat fold', fold: 'Fold', score: 'Score', guide: 'Guide', registration: 'Registration marks',
+    visible: 'Visible edges', silhouette: 'Silhouettes', hidden: 'Hidden edges', ghost: 'Muted',
 };
 
 /** A number as written: a value that is not finite (a degenerate part) writes as 0, never `NaN` in a coordinate. */
@@ -74,10 +81,12 @@ export function pageSVG(page: PageDrawing, options: { hit?: boolean } = {}): str
         body.push(`<defs><clipPath id="${clipId}"><rect x="${f(clip.x)}" y="${Y(clip.y + clip.height)}" width="${f(clip.width)}" height="${f(clip.height)}"/></clipPath></defs>`);
     }
     const fills = page.fills.filter((fl) => hexColor(fl.color) !== null);
+    const bleed = bleedOf(page);
     if (fills.length) {
         // ADR-112 D8 — colors under every line: printed, never cut.
-        body.push(`<g id="layer-color" inkscape:groupmode="layer" inkscape:label="Color" data-layer="color" stroke="none" fill-rule="evenodd"${clipAttr}>` +
-            fills.map((fl) => `<path d="${fillPath(fl, Y)}" fill="${hexColor(fl.color)}" data-face="${escapeXml(fl.faceId)}"/>`).join('') + `</g>`);
+        body.push(`<g id="layer-color" inkscape:groupmode="layer" inkscape:label="Color" data-layer="color" ` +
+            `${bleed ? `stroke-width="${f(bleed)}" stroke-linejoin="round"` : 'stroke="none"'} fill-rule="evenodd"${clipAttr}>` +
+            fills.map((fl) => `<path d="${fillPath(fl, Y)}" fill="${hexColor(fl.color)}"${bleed ? ` stroke="${hexColor(fl.color)}"` : ''} data-face="${escapeXml(fl.faceId)}"/>`).join('') + `</g>`);
     }
     for (const layer of LAYERS) {
         const lines = page.lines.filter((l) => l.layer === layer);
@@ -118,6 +127,11 @@ export function pageSVG(page: PageDrawing, options: { hit?: boolean } = {}): str
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ` +
         `width="${f(page.width)}mm" height="${f(page.height)}mm" viewBox="0 0 ${f(page.width)} ${f(page.height)}">` +
         body.join('') + `</svg>`;
+}
+
+/** A page's fill bleed, when it has a usable one. */
+function bleedOf(page: PageDrawing): number {
+    return typeof page.fillBleed === 'number' && Number.isFinite(page.fillBleed) && page.fillBleed > 0 ? page.fillBleed : 0;
 }
 
 function fillPath(fl: PageFill, Y: (y: number) => string): string {
@@ -201,13 +215,16 @@ function pageStream(page: PageDrawing): string {
     const ops: string[] = [];
     const clip = page.clip;
     const fills = page.fills.filter((fl) => hexColor(fl.color) !== null);
+    const bleed = bleedOf(page);
     if (fills.length) {
         ops.push('q');
         if (clip) ops.push(`${f(clip.x * k)} ${f(clip.y * k)} ${f(clip.width * k)} ${f(clip.height * k)} re W n`);
+        if (bleed) ops.push(`${f(bleed * k)} w 1 j [] 0 d`);
         for (const fl of fills) {
             const n = parseInt(fl.color.slice(1), 16);
-            ops.push(`${f(((n >> 16) & 255) / 255)} ${f(((n >> 8) & 255) / 255)} ${f((n & 255) / 255)} rg`);
-            ops.push(fl.rings.map((ring) => ring.map((p, i) => `${f(p[0] * k)} ${f(p[1] * k)} ${i === 0 ? 'm' : 'l'}`).join(' ') + ' h').join(' ') + ' f*');
+            const rgb = `${f(((n >> 16) & 255) / 255)} ${f(((n >> 8) & 255) / 255)} ${f((n & 255) / 255)}`;
+            ops.push(bleed ? `${rgb} rg ${rgb} RG` : `${rgb} rg`);
+            ops.push(fl.rings.map((ring) => ring.map((p, i) => `${f(p[0] * k)} ${f(p[1] * k)} ${i === 0 ? 'm' : 'l'}`).join(' ') + ' h').join(' ') + (bleed ? ' B*' : ' f*'));
         }
         ops.push('Q');
     }

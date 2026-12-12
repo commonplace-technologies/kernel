@@ -27,6 +27,10 @@ export const PAPER_DXF_LAYERS: readonly DxfLayer[] = [
     { name: 'score', color: 4, lineType: 'DOT' },
     { name: 'guide', color: 8, lineType: 'DASHED' },
     { name: 'registration', color: 7, lineType: 'Continuous' },
+    { name: 'visible', color: 7, lineType: 'Continuous' },
+    { name: 'silhouette', color: 7, lineType: 'Continuous' },
+    { name: 'hidden', color: 8, lineType: 'DASHED' },
+    { name: 'ghost', color: 9, lineType: 'Continuous' },
     { name: 'text', color: 7, lineType: 'Continuous' },
 ] satisfies readonly (DxfLayer & { name: PaperLayer | 'text' })[];
 
