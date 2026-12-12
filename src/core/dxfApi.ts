@@ -17,6 +17,7 @@ import type {
 } from './io/dxf-file/dxfTypes';
 import { writeDxfText } from './io/dxf-file/dxfWrite';
 import { readDxfText } from './io/dxf-file/dxfRead';
+import { binaryDxfToText, isBinaryDxf } from './io/dxf-file/dxfBinary';
 import { paperPageDrawing } from './io/dxf-file/paperDxf';
 import { drawDxfDrawing, type DxfDrawOutcome } from './io/dxf-file/dxfDraw';
 
@@ -114,7 +115,7 @@ export type DxfReadResult =
     | { ok: false; code: 'unreadable'; message: string };
 
 /**
- * Read a DXF file (ASCII, R12 and later) as a flat drawing of its model
+ * Read a DXF file (ASCII or binary, R12 and later) as a flat drawing of its model
  * space, in the file's unit: lines, circles, arcs, ellipses, splines,
  * polylines with bulges and text, on their layers, each block an INSERT
  * places drawn in place. Entities out of the drawing's plane, hatches,
@@ -125,6 +126,11 @@ export type DxfReadResult =
  * @experimental — stable-by target: 2027-Q2
  */
 export function readDxf(file: string | Uint8Array): DxfReadResult {
+    if (typeof file !== 'string' && isBinaryDxf(file)) {
+        const binary = binaryDxfToText(file);
+        if (!binary.ok) return { ok: false, code: 'unreadable', message: binary.message };
+        file = binary.text;
+    }
     const text = typeof file === 'string' ? file : decode(file);
     const r = readDxfText(text);
     return r.ok ? r : { ok: false, code: 'unreadable', message: r.message };
