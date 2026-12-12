@@ -71,8 +71,16 @@ export function tolerateChartEndMiss(curve: EdgeCurve, vA: Vertex, vB: Vertex, r
     const pairs: Array<[Vertex, number]> = forward
         ? [[vA, first.distanceTo(vA.position)], [vB, last.distanceTo(vB.position)]]
         : [[vB, first.distanceTo(vB.position)], [vA, last.distanceTo(vA.position)]];
+    // The band the end check reads an end in: for a `surface-intersection`
+    // edge, validator rule 37's, of the surfaces' size. Not of the vertex's
+    // distance from the origin, which turns a miss into no miss when the
+    // solids are moved away from it (OCCT `bop*_simple` ZF1 turned and
+    // moved: a 6.2e-9 miss against a band of 6e-9 read as 6e-8).
+    const band = (v: Vertex): number => TOLERANCES.railSurfaceIncidenceRel * (curve.type === 'surface-intersection'
+        ? Math.max(railPairScale(curve.surfaces[0]), railPairScale(curve.surfaces[1]))
+        : v.position.length());
     for (const [v, miss] of pairs) {
-        if (miss > TOLERANCES.railSurfaceIncidenceRel * v.position.length() && miss <= FLATNESS_CAP_WELDS * reach && miss > (v.tol ?? 0)) setVertexTolerance(v, miss);
+        if (miss > band(v) && miss <= FLATNESS_CAP_WELDS * reach && miss > (v.tol ?? 0)) setVertexTolerance(v, miss);
     }
     return curve;
 }
