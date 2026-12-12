@@ -11,6 +11,7 @@ import type { LedgerEntry } from './ledger';
 import { badLoop, oracleTolerance, runOracle, shellsToFacet, type OracleReport } from './oracle';
 import { collapseShortSides } from './readers/shellFacets';
 import { buildLedger } from './buildLedger';
+import { buildDefinitionsStreamed, type ReadTicker } from './readControl';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import { loadToleranceOps } from '../../half-edge/EntityTolerance';
 import { hypot3 } from '../../math/hypot';
@@ -125,7 +126,31 @@ export function buildCheckedThreeDm(
     const { oracle, kept } = checked;
     if (!kept) return { oracle, ledger: checked.ledger };
     // Welded at the band the oracle judged by: the file's tolerance.
-    const built = buildDefinitions(kept, { allowOpen: true, sourceTolerance: checked.absoluteTolerance, built: onBuilt });
+    return checkedFromBuilt(checked, kept, buildDefinitions(kept, { allowOpen: true, sourceTolerance: checked.absoluteTolerance, built: onBuilt }), { stats, objects });
+}
+
+/**
+ * {@link buildCheckedThreeDm}, its definitions built one at a time
+ * ({@link buildDefinitionsStreamed}): each kept body is handed to
+ * `control.onBody` once it is final, the read yields between definitions,
+ * and `control.signal` stops it there.
+ * @internal
+ */
+export async function buildCheckedThreeDmStreamed(
+    checked: OracleCheckedThreeDm, control: ReadTicker, onBody: (b: BuiltDefinition) => void,
+    { objects = 'Rhino objects', built: onBuilt }: { objects?: string; built?: (input: ImportDefinition) => void } = {},
+): Promise<CheckedThreeDm> {
+    const { oracle, kept } = checked;
+    if (!kept) return { oracle, ledger: checked.ledger };
+    const built = await buildDefinitionsStreamed(kept, { allowOpen: true, sourceTolerance: checked.absoluteTolerance, built: onBuilt }, control, onBody);
+    return checkedFromBuilt(checked, kept, built, { objects });
+}
+
+/** The ledger and result of a checked import once its definitions are built. */
+function checkedFromBuilt(
+    checked: OracleCheckedThreeDm, kept: ImportIR, built: BuiltDefinition[], { stats, objects = 'Rhino objects' }: { stats?: RhinoFaceCounts; objects?: string },
+): CheckedThreeDm {
+    const { oracle } = checked;
     const ledger = buildLedger(kept, oracle, built);
     if (stats) {
         // The builder counts IR faces, which for a curved face are its facets: say it in Rhino's terms.

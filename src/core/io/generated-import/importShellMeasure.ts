@@ -14,7 +14,9 @@ import { isMeshClosed } from '../../half-edge/MeshClosure';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { TOLERANCES } from '../../math/KernelTolerances';
 import { cornerBoxCenter, momentVolumeAndArea } from '../../half-edge/ShellVolume';
-import { IMPORT_FILL_SIGN_SHARE } from '../../math/tolerances/io';
+import { IMPORT_FILL_SIGN_SHARE, IMPORT_THIN_REL } from '../../math/tolerances/io';
+import { hypot3 } from '../../math/hypot';
+import type { BuiltDefinition } from './buildFromImportIR';
 
 /**
  * A shell's volume and area, `exact` when measured on its faces' own surfaces.
@@ -87,4 +89,42 @@ export function validateImportShells(mesh: HalfEdgeMesh, expectClosed: boolean):
         errors.push(`Mesh: signed volume is ${volume.toFixed(6)} (expected positive for sign='+1') — likely full-shell inversion`);
     }
     return errors;
+}
+
+/**
+ * Parts built closed whose mean thickness (twice the volume over the area)
+ * is under {@link IMPORT_THIN_REL} of the largest part's diagonal enclose
+ * nothing at the kernel's linear tolerance: refused, not brought in as a
+ * solid of no volume that a Boolean then fails on.
+ * @internal
+ */
+export function withoutHollow(built: BuiltDefinition[]): BuiltDefinition[] {
+    const size = Math.max(0, ...built.map((b) => (b.mesh && b.mesh.vertices.size ? boxDiagonal(b.mesh) : 0)));
+    return built.map((b) => keptUnlessHollow(b, size));
+}
+
+/**
+ * {@link withoutHollow} on one part, `size` the largest part's diagonal in meters.
+ * @internal
+ */
+export function keptUnlessHollow(b: BuiltDefinition, size: number): BuiltDefinition {
+    if (b.status !== 'built' || !b.mesh || b.open || b.mesh.faces.size === 0) return b;
+    const { volume, area } = importShellMeasure(b.mesh, 2 * IMPORT_THIN_REL * size);
+    const thick = area > 0 ? (2 * Math.abs(volume)) / area : 0;
+    if (thick > IMPORT_THIN_REL * size) return b;
+    const { mesh: _, ...rest } = b;
+    return { ...rest, status: 'refused', reason: 'validator', detail: `its faces enclose no volume: ${thick.toExponential(2)} m thick on average, under the linear tolerance of a ${size.toExponential(2)} m model` };
+}
+
+/**
+ * The diagonal of the box around `mesh`'s vertices.
+ * @internal
+ */
+export function boxDiagonal(mesh: HalfEdgeMesh): number {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const v of mesh.vertices.values()) {
+        const p = [v.position.x, v.position.y, v.position.z];
+        for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
+    }
+    return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }

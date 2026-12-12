@@ -10,8 +10,9 @@ import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { kernelQuery, loadMassProperties } from '../../half-edge/KernelQuery';
 import { STEP_VALIDATION_REL } from '../../math/tolerances/io';
 import type { BuiltDefinition } from './buildFromImportIR';
-import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from './checkedImport';
-import { METERS_PER_UNIT, type ImportLengthUnit } from './ImportIR';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from './checkedImport';
+import { ReadTicker, type ReadControl } from './readControl';
+import { METERS_PER_UNIT, type ImportIR, type ImportLengthUnit } from './ImportIR';
 import type { LedgerEntry } from './ledger';
 import { readStep, STEP_OBJECTS, type StepStats, type StepValidation } from './readers/stepReader';
 import { hypot3 } from '../../math/hypot';
@@ -125,12 +126,24 @@ export type StepBodiesResult =
     | { ok: false; code: 'unreadable' | 'rejected'; message: string; ledger: LedgerEntry[] };
 
 /**
+ * {@link ReadControl} for a STEP read: `onBody` gets each body once it is
+ * final, with where it stands, before the read ends (the result holds
+ * them all again).
+ * @internal
+ */
+export interface StepReadControl extends ReadControl {
+    onBody?: (body: StepBody, placements: StepBodyPlacement[]) => void;
+}
+
+/**
  * Read a STEP file (AP203, AP214, AP242) into kernel bodies. A shell that
  * fails its checks comes in as its flat faces; a model that fails them as
  * a whole is `rejected` and nothing is built.
  * @internal
  */
-export async function readStepBodies(bytes: Uint8Array): Promise<StepBodiesResult> {
+export async function readStepBodies(bytes: Uint8Array, control?: StepReadControl): Promise<StepBodiesResult> {
+    const ticker = new ReadTicker(control);
+    if (control) await ticker.step('parse', 0, 1);
     let read;
     try {
         read = readStep(bytes);
@@ -140,7 +153,15 @@ export async function readStepBodies(bytes: Uint8Array): Promise<StepBodiesResul
     }
     const { ir, absoluteTolerance, stats, validation } = read;
     if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
-    const checked = buildCheckedThreeDm(checkThreeDm(ir, absoluteTolerance), { objects: STEP_OBJECTS });
+    if (control) await ticker.step('parse', 1, 1);
+    const oracle = checkThreeDm(ir, absoluteTolerance);
+    const onBody = control?.onBody;
+    const checked = control
+        ? await buildCheckedThreeDmStreamed(oracle, ticker, (b) => {
+            if (!onBody || !b.mesh || !oracle.kept) return;
+            onBody({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true }, placementsOf(oracle.kept, b.id));
+        }, { objects: STEP_OBJECTS })
+        : buildCheckedThreeDm(oracle, { objects: STEP_OBJECTS });
     if (!checked.kept) {
         return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
     }
@@ -148,18 +169,30 @@ export async function readStepBodies(bytes: Uint8Array): Promise<StepBodiesResul
     for (const b of checked.built) {
         if (b.status === 'built' && b.mesh) bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
     }
-    const scale = METERS_PER_UNIT[checked.kept.units.unit];
     const built = new Set(bodies.map((b) => b.id));
-    const placements: StepBodyPlacement[] = [];
-    for (const inst of checked.kept.instances) {
-        if (!built.has(inst.definition)) continue;
-        const matrix = [...inst.transform];
-        matrix[12] *= scale; matrix[13] *= scale; matrix[14] *= scale;
-        placements.push({ bodyId: inst.definition, ...(inst.name ? { name: inst.name } : {}), matrix });
-    }
+    const placements = placementsOf(checked.kept, (id) => built.has(id));
+    if (control) await ticker.step('check', 0, 1);
     const checks = await checkStepValidation(validation, checked.built, checked.kept.units.unit, absoluteTolerance);
+    if (control) await ticker.step('check', 1, 1);
     return {
         ok: true, bodies, placements, unit: checked.kept.units.unit, uncertainty: absoluteTolerance, stats,
         validation: checks, ledger: checked.ledger,
     };
+}
+
+/**
+ * Where the bodies `which` picks (an id, or a test of one) stand, in meters.
+ * @internal
+ */
+export function placementsOf(ir: ImportIR, which: string | ((id: string) => boolean)): StepBodyPlacement[] {
+    const scale = METERS_PER_UNIT[ir.units.unit];
+    const picks = typeof which === 'string' ? (id: string) => id === which : which;
+    const placements: StepBodyPlacement[] = [];
+    for (const inst of ir.instances) {
+        if (!picks(inst.definition)) continue;
+        const matrix = [...inst.transform];
+        matrix[12] *= scale; matrix[13] *= scale; matrix[14] *= scale;
+        placements.push({ bodyId: inst.definition, ...(inst.name ? { name: inst.name } : {}), matrix });
+    }
+    return placements;
 }

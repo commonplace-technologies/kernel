@@ -18,14 +18,15 @@
  * the mesh's size (never less than the file's own float32 rounding).
  * @internal
  */
-import { buildCheckedThreeDm, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
+import { ReadTicker, type ReadControl } from '../generated-import/readControl';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '../generated-import/ImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
 import { readStep, STEP_OBJECTS } from '../generated-import/readers/stepReader';
 import { collapseShortSides } from '../generated-import/readers/shellFacets';
 import { badLoop, oracleTolerance } from '../generated-import/oracle';
 import { triangleSoupDefinition } from './triangleSoup';
-import type { StepBody, StepBodyPlacement } from '../generated-import/stepBodies';
+import { placementsOf, type StepBody, type StepBodyPlacement, type StepReadControl } from '../generated-import/stepBodies';
 import { indexStl, readStlCorners, vertexAt, type StlMesh } from './stlMesh';
 import { segmentStl } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
@@ -43,6 +44,16 @@ export interface StlReadOptions {
     fit?: boolean;
     /** The body's name when the file gives none. */
     name?: string;
+    /** Stops the read between steps; see `ReadControl`. */
+    signal?: ReadControl['signal'];
+    /** Where the read stands; see `ReadControl`. */
+    onProgress?: ReadControl['onProgress'];
+    /**
+     * Each body, with where it stands, once it is final: for an STL file,
+     * when all are built, since a fitted body the model checker refuses is
+     * built again from its triangles beside the rest.
+     */
+    onBody?: StepReadControl['onBody'];
 }
 
 /**
@@ -91,6 +102,9 @@ const STEP_UNIT: Partial<Record<ImportLengthUnit, 'mm' | 'cm' | 'm'>> = { mm: 'm
  * @internal
  */
 export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions = {}): Promise<StlReadResult> {
+    const control = options.signal || options.onProgress || options.onBody ? options : undefined;
+    const ticker = new ReadTicker(control);
+    if (control) await ticker.step('parse', 0, 1);
     const unit = options.unit ?? 'mm';
     let mesh: StlMesh;
     try {
@@ -124,9 +138,11 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     const leftOver: number[] = [];
     /** The fitted definitions, one shell each, with the component behind each. */
     const fitted: { def: ImportDefinition; instances: ImportIR['instances']; component: number }[] = [];
+    if (control) await ticker.step('parse', 1, 1);
     if (options.fit === false) {
         for (let c = 0; c < mesh.components; c++) { leftOver.push(c); report.unfitted.push({ component: c, reason: 'fitting was turned off' }); }
     } else {
+        if (control) await ticker.step('fit', 0, 1);
         const seg = segmentStl(mesh, tol, size || 1);
         const brep = buildStlBrep(mesh, seg, tol);
         report.moved = brep.moved * toFile;
@@ -181,14 +197,19 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         soup.faces = collapseShortSides(soup.faces, hypot3(cell, cell, cell), 0).filter((f) => !badLoop(f.outer, cell));
         return ir;
     };
+    if (control && options.fit !== false) await ticker.step('fit', 1, 1);
     if (fitted.length) await loadShellEvaluator();
     const owner = new Map(fitted.map((f) => [f.def.id, f.component]));
-    let checked = buildCheckedThreeDm(checkThreeDm(compose(new Set()), tol), { objects: STEP_OBJECTS });
+    // With a read control, built one definition at a time: the read gives the page turns and stops between them.
+    const build = (ir: ImportIR) => (control
+        ? buildCheckedThreeDmStreamed(checkThreeDm(ir, tol), ticker, () => {}, { objects: STEP_OBJECTS })
+        : buildCheckedThreeDm(checkThreeDm(ir, tol), { objects: STEP_OBJECTS }));
+    let checked = await build(compose(new Set()));
     // A fitted body the model checker refuses comes in as its triangles, and the rest are built again beside them.
     const refusedFits = new Set((checked.built ?? []).filter((b) => b.status !== 'built' && owner.has(b.id)).map((b) => owner.get(b.id)!));
     if (refusedFits.size) {
         for (const c of refusedFits) report.unfitted.push({ component: c, reason: 'the model checker refused the fitted body' });
-        checked = buildCheckedThreeDm(checkThreeDm(compose(refusedFits), tol), { objects: STEP_OBJECTS });
+        checked = await build(compose(refusedFits));
     }
     if (!checked.kept) return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
     const bodies: StepBody[] = [];
@@ -203,15 +224,9 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
             if (!f.surface || f.surface.kind === 'planar') report.built.flat++; else report.built.curved++;
         }
     }
-    const scale = METERS_PER_UNIT[checked.kept.units.unit];
     const built = new Set(bodies.map((b) => b.id));
-    const placements: StepBodyPlacement[] = [];
-    for (const inst of checked.kept.instances) {
-        if (!built.has(inst.definition)) continue;
-        const matrix = [...inst.transform];
-        matrix[12] *= scale; matrix[13] *= scale; matrix[14] *= scale;
-        placements.push({ bodyId: inst.definition, ...(inst.name ? { name: inst.name } : {}), matrix });
-    }
+    const placements = placementsOf(checked.kept, (id) => built.has(id));
+    for (const b of bodies) control?.onBody?.(b, placements.filter((p) => p.bodyId === b.id));
     return { ok: true, bodies, placements, unit, tolerance: tol * toFile, report, ledger: checked.ledger };
 }
 

@@ -197,6 +197,7 @@
       "src/core/io/generated-import/ledger.ts",
       "src/core/io/generated-import/oracle.ts",
       "src/core/io/generated-import/importShellMeasure.ts",
+      "src/core/io/generated-import/readControl.ts",
       "src/core/io/generated-import/shellEdgeTolerance.ts",
       "src/core/io/generated-import/twiceStatedFaces.ts",
       "src/core/io/generated-import/stepBodies.ts",

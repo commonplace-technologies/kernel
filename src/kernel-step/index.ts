@@ -4,4 +4,4 @@
 // second copy. Each name is also in host code, which
 // `npm run check:api` keeps equal to the tags.
 export { readStep, writeStep } from '../core/stepApi';
-export type { StepBody, StepBodyPlacement, StepReadResult, StepWriteOptions, StepWriteResult } from '../core/stepApi';
+export type { ReadProgress, StepBody, StepBodyPlacement, StepReadOptions, StepReadResult, StepWriteOptions, StepWriteResult } from '../core/stepApi';

@@ -25,7 +25,10 @@ import {
  * surface fitted to it (in that unit; by default a millionth of the
  * mesh's size, never less than the file's own float32 rounding), `fit:
  * false` to bring the triangles in as they are, and the body's name when
- * the file gives none.
+ * the file gives none. `signal`, `onProgress` and `onBody` watch and stop
+ * a long read as `readStep`'s options do (stages `'parse'`, `'fit'`,
+ * `'build'`); the bodies come to `onBody` once all are built, since a
+ * fitted body the model checker refuses is built again from its triangles.
  *
  * @since 2026-Q4
  * @stability experimental
