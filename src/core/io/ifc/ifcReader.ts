@@ -619,9 +619,9 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             detail: 'Left out of the surface, as the file marks them.' });
     }
     if (stats.fittedCurvePieces) {
-        // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids.
+        // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids and sweeps.
         ledger.push({ effect: 'changed', subject: 'curve pieces fitted', count: stats.fittedCurvePieces, reversible: 'from-source',
-            detail: `Spirals, graded runs and the edges of sectioned solids along them, fitted as cubic pieces within ${eps} ${unitName} (the file's precision): the kernel holds no exact form for them.` });
+            detail: `Spirals, graded runs and the edges of sectioned solids and area sweeps along them, fitted as cubic pieces within ${eps} ${unitName} (the file's precision): the kernel holds no exact form for them.` });
     }
     g.release();
     const refusedCount = Object.values(stats.refused).reduce((n, k) => n + k, 0);

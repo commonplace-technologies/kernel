@@ -61,7 +61,7 @@ const plan = `${segment(220, '0.,0.', '1.,0.', 0, 100, 203)}
 #240=IFCCOMPOSITECURVE((#220),.F.);`;
 
 /** A fixed reference sweep of the rectangle along `#directrix` from `start` to `end`. */
-const fixed = (directrix: number, start: number, end: number, reference = '#40') =>
+const fixed = (directrix: number, start: number, end: number, reference = ref(40)) =>
     `IFCFIXEDREFERENCESWEPTAREASOLID(#111,$,${ref(directrix)},IFCNONNEGATIVELENGTHMEASURE(${start}.),IFCNONNEGATIVELENGTHMEASURE(${end}.),${reference})`;
 
 async function read(bytes: Uint8Array) {
@@ -160,7 +160,7 @@ ${segment(250, '0.,0.', '1.,0.', 0, 100, 203)}
             if (!got.ok) throw new Error(got.message);
             return Object.keys(got.stats.refused).join('; ');
         };
-        expect(await refused(fixed(270, 0, 50, '#41'))).toMatch(/fixed reference along the directrix/);
+        expect(await refused(fixed(270, 0, 50, ref(41)))).toMatch(/fixed reference along the directrix/);
         expect(await refused(fixed(270, 0, 150))).toMatch(/past the end/);
     });
 });
