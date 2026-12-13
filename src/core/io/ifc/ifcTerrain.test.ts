@@ -57,4 +57,23 @@ describe('IfcTriangulatedIrregularNetwork flags', () => {
         if (!r.ok) throw new Error(r.message);
         expect(r.elements[0].bodies[0].mesh.faces.size).toBe(1);
     });
+
+    it('leaves out a triangle that names a point the list does not hold, keeps the flags in step, and says so', async () => {
+        // The third triangle names point 9 of 6; the fourth is flagged a hole: one of each is left out.
+        const bad = (flags: string) => new TextEncoder().encode(new TextDecoder().decode(terrain(flags)).replace('(2,3,6),', '(2,3,9),'));
+        const read = readIfc(bad('(0,0,0,-1)'));
+        expect(read.stats.trianglesMissingPoints).toBe(1);
+        expect(read.stats.terrainHoles).toBe(1);
+        expect(read.stats.refused).toEqual({});
+        expect(read.ir.ledger?.some((e) => e.subject === 'triangles naming missing points' && e.count === 1)).toBe(true);
+        const r = await readIfcBodies(bad('(0,0,0,-1)'));
+        if (!r.ok) throw new Error(r.message);
+        // The first square stands whole.
+        expect(r.elements[0].bodies[0].mesh.faces.size).toBe(1);
+    });
+
+    it('still refuses a surface every triangle of which names a missing point', () => {
+        const all = new TextDecoder().decode(terrain('$')).replace('((1,2,5),(1,5,4),(2,3,6),(2,6,5))', '((7,8,9))');
+        expect(Object.keys(readIfc(new TextEncoder().encode(all)).stats.refused).join()).toMatch(/index past the point list/);
+    });
 });
