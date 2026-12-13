@@ -229,7 +229,7 @@ export function insertionSerial(): number {
  * (`attachedToEdgeId`, a sheet closed on a solid edge that is not joined
  * yet) and the fold steps are here too.
  */
-type RareHalfEdgeFields = { hidden?: true; tags?: TagSet; tol?: number; crease?: CreaseMark; paramTrim?: ParametricTrimCurve; lineage?: EntityLineage; attachedToEdgeId?: string; foldSteps?: number[]; foldStrain?: number; curvedFold?: CurvedFoldRecord; curveForward?: boolean };
+type RareHalfEdgeFields = { hidden?: true; tags?: TagSet; tol?: number; crease?: CreaseMark; paramTrim?: ParametricTrimCurve; lineage?: EntityLineage; attachedToEdgeId?: string; foldSteps?: number[]; foldStrain?: number; curvedFold?: CurvedFoldRecord; curveForward?: boolean; glued?: number };
 
 /**
  * A half-edge whose writes are journaled.
@@ -276,6 +276,7 @@ export class JournaledHalfEdge extends JournalRecord implements HalfEdge {
         if (init.foldStrain !== undefined) this.rare().foldStrain = init.foldStrain;
         if (init.curvedFold !== undefined) this.rare().curvedFold = init.curvedFold;
         if (init.curveForward !== undefined) this.rare().curveForward = init.curveForward;
+        if (init.glued !== undefined) this.rare().glued = init.glued;
     }
 
     get vertex(): Vertex { return this._vertex; }
@@ -318,6 +319,8 @@ export class JournaledHalfEdge extends JournalRecord implements HalfEdge {
     set lineage(v: EntityLineage | undefined) { if (v !== undefined || this._rare) this.rare().lineage = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get tol(): number | undefined { return this._rare?.tol; }
     set tol(v: number | undefined) { if (v !== undefined || this._rare) this.rare().tol = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
+    get glued(): number | undefined { return this._rare?.glued; }
+    set glued(v: number | undefined) { if (v !== undefined || this._rare) this.rare().glued = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     private rare(): RareHalfEdgeFields { return this._rare ??= {}; }
 }
 

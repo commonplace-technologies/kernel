@@ -59,6 +59,7 @@
     "src/core/analysis/LinearStock.ts",
     "src/core/analysis/PaperCertificate.ts",
     "src/core/analysis/PaperCraft.ts",
+    "src/core/analysis/GluedRuns.ts",
     "src/core/analysis/PaperFlaps.ts",
     "src/core/analysis/PaperLayout.ts",
     "src/core/analysis/PaperOutput.ts",

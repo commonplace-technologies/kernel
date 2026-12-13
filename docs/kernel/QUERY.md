@@ -99,6 +99,7 @@ by `src/core/half-edge/CarriedPatches.test.ts`.
 | `wire` | No face on either side |
 | `soft` | A seam drawn smooth: its two faces read as one surface |
 | `crease`, `foldSteps`, `foldStrain`, `tags` | A crease mark, its fold angles, its strain from the flat sheet after a fold with `allowedStrain`, its tags, when it has them |
+| `glued` | `{ gap }` on a glued seam: its two sides match within `gap` rather than exactly ([ADR-308](../decisions/308-glued-seams.md)) |
 
 Evaluating an edge, from its start (`t = 0`) to its end (`t = 1`):
 

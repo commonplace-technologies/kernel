@@ -12,6 +12,7 @@ import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { ZERO_AREA_REL } from './DegeneracyRules';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import type { HalfEdge } from './HalfEdgeMesh';
+import { vertexGlueGap } from './GluedSeam';
 
 function readableSamples(h: HalfEdge, mesh: HalfEdgeMesh): Vector3[] | null {
     try {
@@ -25,7 +26,8 @@ function readableSamples(h: HalfEdge, mesh: HalfEdgeMesh): Vector3[] | null {
 /**
  * Each `planar` face whose outer loop, curved edges sampled, leaves the
  * planarity band of its Newell plane, widened by its tolerant edges' and
- * vertices' tolerance (ADR-126 D2) as rule 35 widens it. Faces in `skip`
+ * vertices' tolerance (ADR-126 D2) as rule 35 widens it, and at a corner
+ * by the gap of the glued seams there (ADR-308). Faces in `skip`
  * (rule 2's), and loops with no area (rule 34's), are not read.
  * @internal
  */
@@ -44,11 +46,11 @@ export function checkPlanarFlatness(mesh: HalfEdgeMesh, skip: ReadonlySet<string
                 if (!smp) { pts.length = 0; break; }
                 for (let i = 1; i < smp.length; i++) {
                     pts.push(smp[i]);
-                    tols.push(Math.max(h.tol ?? 0, i === smp.length - 1 ? h.vertex.tol ?? 0 : 0));
+                    tols.push(Math.max(h.tol ?? 0, i === smp.length - 1 ? Math.max(h.vertex.tol ?? 0, vertexGlueGap(h.vertex)) : 0));
                 }
             } else {
                 pts.push(h.vertex.position);
-                tols.push(Math.max(h.tol ?? 0, h.next?.tol ?? 0, h.vertex.tol ?? 0));
+                tols.push(Math.max(h.tol ?? 0, h.next?.tol ?? 0, h.vertex.tol ?? 0, vertexGlueGap(h.vertex)));
             }
         }
         if (pts.length < 3) continue;

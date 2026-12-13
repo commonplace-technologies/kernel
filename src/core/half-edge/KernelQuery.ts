@@ -21,6 +21,7 @@
  * back as `null` or `'unknown'`.
  * @internal
  */
+import { edgeGlueGap } from './GluedSeam';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
@@ -163,6 +164,8 @@ export interface EdgeRecord {
     foldStrain?: number;
     /** Its tag ids (ADR-128 D2), when it has any. */
     tags?: string[];
+    /** A glued seam (ADR-308): the gap within which its two sides match, when it is one. */
+    glued?: { gap: number };
 }
 
 /**
@@ -487,6 +490,7 @@ class HalfEdgeQuery implements KernelQuery {
             ...(h.foldSteps ?? h.twin?.foldSteps ? { foldSteps: [...(h.foldSteps ?? h.twin!.foldSteps!)] } : {}),
             ...((h.foldStrain ?? h.twin?.foldStrain) !== undefined ? { foldStrain: (h.foldStrain ?? h.twin!.foldStrain)! } : {}),
             ...(h.tags ? { tags: [...h.tags] } : {}),
+            ...(edgeGlueGap(h) !== undefined ? { glued: { gap: edgeGlueGap(h)! } } : {}),
         };
     }
 

@@ -247,6 +247,7 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
     if (edgeTrims) [edge.paramTrim, newEdge.paramTrim] = edgeTrims; else edge.paramTrim = undefined;
     if (twinTrims) [twin.paramTrim, newTwin.paramTrim] = twinTrims; else twin.paramTrim = undefined;
     if (edge.tol !== undefined) newEdge.tol = newTwin.tol = edge.tol; // ADR-126 D7: both pieces keep it
+    if (edge.glued !== undefined) newEdge.glued = newTwin.glued = edge.glued; // ADR-308: both pieces stay glued
     // ADR-126 D7 — on a line with a tolerant end, a ruled face beside it may stand off it by that end's tolerance: M takes the larger.
     const endTol = originalCurve.type === 'line' ? Math.max(A.tol ?? 0, B.tol ?? 0) : 0;
     if (endTol > (M.tol ?? 0)) M.tol = endTol;

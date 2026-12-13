@@ -21,7 +21,7 @@ import { placeFlaps, type FlapSide, type PaperFlaps } from './PaperFlaps';
 import {
     MM_PER_METER, fitScale, layoutPages, toPage, type FixedPlacement, type PagePoint, type PaperLayout, type PaperSpec, type PartPlacement,
 } from './PaperLayout';
-import { numberPaperModel, seamKey, type PaperNumbering, type PreviousNumbering } from './PaperSeams';
+import { numberPaperModel, seamKey, type EdgeRef, type PaperNumbering, type PreviousNumbering } from './PaperSeams';
 import { unfoldFaces, type Pattern, type PatternEdge, type PatternPiece, type Point2, type UnfoldOptions } from './Unfolding';
 import type { PageCurve } from './PageCurves';
 import { transformPageCurve, type PageSimilarity } from './PageCurveDraw';
@@ -343,15 +343,20 @@ function drawPage(
     // Seam ids and flaps by the half-edge they are on.
     const seamOf = new Map<string, number>();
     const seamKeyOf = new Map<string, { key: string; side: 0 | 1 }>();
-    for (const s of numbering.seams) s.sides.forEach((side, i) => {
-        const p = pattern.islands[side.island].pieces[side.piece];
-        seamOf.set(p.edges[side.edge].halfEdgeId, s.id);
-        seamKeyOf.set(p.edges[side.edge].halfEdgeId, { key: s.key, side: i as 0 | 1 });
+    const halfAt = (r: EdgeRef) => pattern.islands[r.island].pieces[r.piece].edges[r.edge].halfEdgeId;
+    // A run of glued edges (ADR-308): every edge is the seam's, its number goes on the middle one.
+    for (const s of numbering.seams) (s.run ?? s.sides.map((r) => [r])).forEach((refs, i) => {
+        for (const r of refs) seamKeyOf.set(halfAt(r), { key: s.key, side: i as 0 | 1 });
+        seamOf.set(halfAt(longestOf(pattern, refs)), s.id);
     });
     const flapOn = new Map<string, (typeof flaps.flaps)[number]>();
+    // The run's other edges on a flap's side: drawn by its tabs.
+    const underFlap = new Set<string>();
+    const seamByKey = new Map(numbering.seams.map((s) => [s.key, s]));
     for (const f of flaps.flaps) {
-        const p = pattern.islands[f.side.island].pieces[f.side.piece];
-        flapOn.set(p.edges[f.side.edge].halfEdgeId, f);
+        flapOn.set(halfAt(f.side), f);
+        const run = seamByKey.get(f.seamKey)?.run;
+        if (run) for (const r of run[run[0][0] === f.side ? 0 : 1].slice(1)) underFlap.add(halfAt(r));
     }
 
     const fills: PageFill[] = [];
@@ -392,7 +397,9 @@ function drawPage(
                 }
                 const flap = flapOn.get(edge.halfEdgeId);
                 const seam = seamKeyOf.get(edge.halfEdgeId);
-                if (flap) {
+                if (underFlap.has(edge.halfEdgeId)) {
+                    // Its part of the run is cut by the flap's tabs.
+                } else if (flap) {
                     // The flap folds behind its piece: a mountain seen from the front.
                     // A curved seam's row of tabs: each folds on its chord, the
                     // notches between them cut.
@@ -401,6 +408,7 @@ function drawPage(
                         lines.push({ layer: 'mountain', points: [o[0], o[1]], degrees: 180, flap: true, ...(seam ? { edge: { key: seam.key, role: 'flap' as const, side: seam.side } } : {}) });
                         lines.push({ layer: 'cut', points: [o[1], o[2], o[3], o[0]] });
                     }
+                    for (const cut of flap.cuts ?? []) lines.push({ layer: 'cut', points: cut.map(map), ...(seam ? { edge: { key: seam.key, role: 'seam' as const, side: seam.side } } : {}) });
                 } else {
                     lines.push({ layer: 'cut', points: path, ...curveOf(edge), ...(seam ? { edge: { key: seam.key, role: 'seam' as const, side: seam.side } } : {}) });
                 }
@@ -432,6 +440,16 @@ function drawPage(
         : `Page ${index + 1} of ${layout.pages.length}`;
     texts.push({ kind: 'page', text: caption, at: [page.width / 2, paperMargin / 2], size: Math.min(PAGE_MM, paperMargin * 0.6), angle: 0 });
     return { index, width: page.width, height: page.height, ...(clip ? { clip } : {}), lines, texts, fills, regions };
+}
+
+/** The longest of a run's edges on the pattern (by chord): where its number reads best. */
+function longestOf(pattern: Pattern, refs: readonly EdgeRef[]): EdgeRef {
+    const chord = (r: EdgeRef) => {
+        const path = pattern.islands[r.island].pieces[r.piece].edges[r.edge].path;
+        const [a, b] = [path[0], path[path.length - 1]];
+        return hypot2(b[0] - a[0], b[1] - a[1]);
+    };
+    return refs.reduce((best, r) => (chord(r) > chord(best) ? r : best));
 }
 
 /**

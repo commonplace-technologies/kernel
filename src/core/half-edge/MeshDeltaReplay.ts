@@ -48,6 +48,7 @@ import type { SpatialItem } from '../spatial/SpatialIndex';
 import { adoptLoaded, checkpointFrom } from './JournalCheckpoint';
 import { restoreFromJournal } from './RestoreInPlace';
 import { isByValueSurfaceBorne } from './CurveCarrier';
+import { parseGlued } from './GluedSeam';
 
 /** One record of the mesh's JSON. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the untyped snapshot schema (HalfEdgeMeshIO)
@@ -126,6 +127,8 @@ function readHalfEdge(h: HalfEdge, r: RecordJSON): void {
     else if (h.hidden) h.hidden = undefined;
     const hTol = parseTolerance(r.tol);
     if (h.tol !== hTol) h.tol = hTol;
+    const glued = parseGlued(r.glued);
+    if (h.glued !== glued) h.glued = glued;
     h.paramTrim = r.paramTrim !== undefined ? paramTrimFromJSON(r.paramTrim) ?? undefined : undefined;
 }
 
