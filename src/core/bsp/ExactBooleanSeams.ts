@@ -17,6 +17,7 @@ import { pointOnEllipse } from '../math/EllipseMath';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { hasRails } from '../half-edge/FaceSurface';
+import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
 
 /**
  * The vertex a half-edge leaves from.
@@ -34,6 +35,30 @@ export const isRailOf = (h: HalfEdge): boolean => {
     const s = f.surface;
     return s.railA === h || s.railB === h;
 };
+
+/**
+ * The two solids' edges along a seam they only touch along (both sides of
+ * each kept, ADR-110 ruling 4), put on one curve, as a joined seam's
+ * halves are: the join after the build (`joinCoincidentShells`) reads two
+ * edges of one kind. A box's edge and a half cylinder's rim arc tangent to
+ * it at a corner the two share, the cylinder a jitter of 1e-9 into the box,
+ * cross the box's side at two points 3.7e-5 apart: in some frames the
+ * imprint cut that stretch as a seam, a line on the box and an arc on the
+ * cylinder, 7e-10 apart, and the join refused the pair, so the union was
+ * refused in that frame only (fuzz hunt fb9ff3ce53). The curve kept is the
+ * one a joined seam keeps: the straight one where a ruling meets it
+ * ({@link seamLine}), else a rail's, else A's.
+ * @internal
+ */
+export function touchingSeamOnOneCurve(ha: HalfEdge, hb: HalfEdge): void {
+    if (ha.curve === hb.curve || !ha.twin || !hb.twin) return;
+    const rail = (h: HalfEdge): boolean => isRailOf(h) || isRailOf(h.twin!);
+    const curve = seamLine(ha, hb) ?? seamLine(ha.twin, hb.twin) ?? (rail(hb) && !rail(ha) ? hb.curve : ha.curve);
+    for (const h of [ha, ha.twin, hb, hb.twin]) {
+        keepHalfWalkThroughCurve(h, h.curve, curve);
+        h.curve = curve;
+    }
+}
 
 /** Points along a seam's curve {@link seamLine} reads. */
 const SEAM_LINE_SAMPLES = 9;
