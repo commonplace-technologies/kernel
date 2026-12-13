@@ -17,12 +17,14 @@ const virtual = (uri: string): string => uri.replace(/^file:\/\//, '');
 
 let files: Map<string, string>;
 
+// The hook compiles seven packages' declarations with tsc; beside the full
+// suite on a hosted runner that takes close to three minutes.
 beforeAll(() => {
     execFileSync(process.execPath, [path.join(ROOT, 'scripts/testbed-types.mjs')], { cwd: ROOT, stdio: 'pipe' });
     const types = JSON.parse(readFileSync(path.join(TESTBED, 'generated/kernel-types.json'), 'utf8')) as { files: Record<string, string> };
     files = new Map(Object.entries(types.files).map(([p, text]) => [virtual(`${TYPES_ROOT}${p}`), text]));
     files.set(virtual(GLOBALS_PATH), readFileSync(path.join(TESTBED, 'globals.d.ts.txt'), 'utf8'));
-}, 180_000);
+}, 480_000);
 
 /** The script's own diagnostics, as `line: message`. */
 function check(source: string): string[] {
