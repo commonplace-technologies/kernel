@@ -7,8 +7,9 @@
 #
 # It runs when a GitHub release is published, or by hand from the Actions
 # tab on a tag (Run workflow, "Use workflow from": the tag). The tag must be
-# `v` and the version in package.json, and that version must not be on npm
-# yet.
+# `v` and the version in package.json, and at least one package must not
+# be on npm at that version yet: a run that stopped partway is finished by
+# a new run, which skips the packages already published.
 #
 # The build job runs the package checks and packs the tarballs with no
 # credentials. The publish job only uploads those tarballs, from the `npm`
@@ -67,12 +68,21 @@ jobs:
             echo "::error::Run this on the tag v$version (got $REF_TYPE $REF_NAME)"
             exit 1
           fi
+          # A run that stopped partway leaves some packages published; a new
+          # run publishes the rest, so only a version that is wholly on npm
+          # is refused.
+          missing=0
           for name in @commonplace-technologies/kernel @commonplace-technologies/kernel-step @commonplace-technologies/kernel-ifc @commonplace-technologies/kernel-fold @commonplace-technologies/kernel-stl @commonplace-technologies/kernel-dxf @commonplace-technologies/kernel-civil @commonplace-technologies/kernel-mcp; do
             if npm view "$name@$version" version >/dev/null 2>&1; then
-              echo "::error::$name@$version is already on npm"
-              exit 1
+              echo "::notice::$name@$version is already on npm and will be skipped"
+            else
+              missing=1
             fi
           done
+          if [ "$missing" = 0 ]; then
+            echo "::error::Every package is already on npm at $version"
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: npm ci --no-audit --no-fund
       - run: npm run check:api
@@ -124,5 +134,9 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-civil kernel-mcp; do
+            if npm view "@commonplace-technologies/$name@$VERSION" version >/dev/null 2>&1; then
+              echo "@commonplace-technologies/$name@$VERSION is already on npm: skipped"
+              continue
+            fi
             npm $STAGE publish "./packed/commonplace-technologies-$name-$VERSION.tgz" --access public --provenance
           done

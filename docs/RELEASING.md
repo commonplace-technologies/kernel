@@ -39,7 +39,9 @@ once published, can never be reused.
 If the build job fails, fix `main`, delete the release and its tag, and
 start again from step 2. If only the publish job failed, for example on
 authentication, fix the cause and use "Re-run failed jobs": the run uses
-the workflow file at the tag.
+the workflow file at the tag. A publish job that stopped partway has already
+published some packages; a new run skips any package whose version is on
+npm and publishes the rest.
 
 ## Authentication
 
