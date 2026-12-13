@@ -16,7 +16,8 @@
  * declines), `wrong` (built, but the file fails a condition), `crashed`.
  * Cases with no file are not run. Each run is compared with
  * `test-models/bench/record.json`: a case that passed and no longer does
- * turns the run red. `BENCH_WRITE=1` rewrites the record.
+ * turns the run red. `BENCH_WRITE=1` rewrites the record. Each case runs in
+ * a process of its own with a `BENCH_HEAP_MB` (default 8192) heap.
  *
  *   npm run bench                     (after `npm run step:measure` has fetched the cases)
  *   BENCH_ONLY=primitives/box,boolean/tube npm run bench
@@ -137,10 +138,36 @@ async function runCase(id: string, dir: string): Promise<Result> {
     return g === 'pass' ? { outcome: 'pass', ...base } : { outcome: 'wrong', reason: g, ...base };
 }
 
-async function main(): Promise<void> {
-    if (!existsSync(MASS)) throw new Error(`no measurer at ${relative(ROOT, MASS)}: run \`npm run step:measure\` first`);
+/** The heap each case's own process may use, in MB: the largest cases (62 Booleans on a ball) need several GB. */
+const CASE_HEAP_MB = Number(process.env.BENCH_HEAP_MB ?? 8192);
+
+/**
+ * `id` run in a process of its own, so one case's memory never carries
+ * into the next and a case that runs out of memory is a crash, not the end
+ * of the run.
+ */
+function runCaseApart(id: string, dir: string): Result {
+    const t0 = performance.now();
+    const child = spawnSync(
+        process.execPath,
+        [...process.execArgv, `--max-old-space-size=${CASE_HEAP_MB}`, process.argv[1]],
+        { env: { ...process.env, BENCH_CASE: id, BENCH_DIR: dir }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    );
+    const line = child.stdout?.split('\n').find((l) => l.startsWith('@@case '));
+    if (line) return JSON.parse(line.slice('@@case '.length)) as Result;
+    const why = child.signal ? `killed by ${child.signal}` : `exited ${child.status}`;
+    const tail = (child.stderr ?? '').split('\n').filter((l) => /error/i.test(l)).slice(0, 2).join(' | ');
+    return { outcome: 'crashed', reason: `case process ${why}${tail ? `: ${tail}` : ''}`, seconds: (performance.now() - t0) / 1000 };
+}
+
+async function runOne(id: string, dir: string): Promise<void> {
     await loadKernel();
     setMeshPostconditionGate(true);
+    console.log(`@@case ${JSON.stringify(await runCase(id, dir))}`);
+}
+
+async function main(): Promise<void> {
+    if (!existsSync(MASS)) throw new Error(`no measurer at ${relative(ROOT, MASS)}: run \`npm run step:measure\` first`);
     const only = process.env.BENCH_ONLY?.split(',').filter(Boolean);
     const ids = implementations().filter((id) => !only || only.includes(id));
     const dir = mkdtempSync(join(tmpdir(), 'bench-'));
@@ -148,7 +175,7 @@ async function main(): Promise<void> {
     const results: Record<string, Result> = {};
     const regressed: string[] = [], improved: string[] = [];
     for (const id of ids) {
-        const r = await runCase(id, dir);
+        const r = runCaseApart(id, dir);
         results[id] = r;
         const was = record[id];
         if (was === 'pass' && r.outcome !== 'pass') regressed.push(id);
@@ -170,4 +197,5 @@ async function main(): Promise<void> {
     }
 }
 
-await main();
+if (process.env.BENCH_CASE) await runOne(process.env.BENCH_CASE, process.env.BENCH_DIR ?? mkdtempSync(join(tmpdir(), 'bench-')));
+else await main();
