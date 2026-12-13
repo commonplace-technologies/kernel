@@ -388,6 +388,8 @@ export function duplicateEntitiesMapped(mesh: HalfEdgeMesh, vertexIds: ReadonlyS
         if (twin.curvedFold) h2.curvedFold = cloneCurvedFoldRecord(twin.curvedFold);
         if (he.tol !== undefined) h1.tol = he.tol;
         if (twin.tol !== undefined) h2.tol = twin.tol;
+        if (he.glued !== undefined) h1.glued = he.glued;
+        if (twin.glued !== undefined) h2.glued = twin.glued;
         heCopy.set(he, h1);
         heCopy.set(twin, h2);
         origin.halfEdge ??= h1;

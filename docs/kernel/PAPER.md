@@ -97,6 +97,21 @@ strips with score lines, and the piece says `exact: false` with its
 strain. `connect: false` gives one island per face; by default faces
 that share a straight edge stay hinged in one net.
 
+### Glued seams
+
+A model fitted to a scanned mesh is made of pieces whose surfaces agree
+only within a gap. Write each seam between two such pieces with
+`glued: { gap }` on both of its half-edges, and give each half its own
+curve on its own face; the two halves share their end vertices.
+`validate` then checks that the two sides stay within the gap of each
+other and of the shared corners, instead of asking for one curve on both
+faces ([ADR-308](../decisions/308-glued-seams.md)). `unfold` always cuts
+a glued seam, because its two sides' flat lengths can differ by up to
+about the gap. `paperModel` numbers a run of glued edges between the same
+two faces as one seam, with one row of flap tabs along it, and reports
+both sides' flat lengths (`seam.glued.lengths`) and the run's edges
+(`seam.run`).
+
 ## Thicken and cut
 
 A paper sheet pushed to a thickness stays paper: its far side is the

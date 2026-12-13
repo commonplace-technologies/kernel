@@ -148,6 +148,7 @@ export function cloneMeshInto(src: HalfEdgeMesh, out: HalfEdgeMesh): boolean {
         if (s.tags) { const tags = parseTagSet(tagSetToJSON(s.tags)); if (tags) e.tags = tags; }
         if (s.hidden) { e.hidden = true; markMayHide(out); }
         if (s.tol !== undefined) { const tol = parseTolerance(s.tol); if (tol !== undefined) { e.tol = tol; readTolerance = true; } }
+        if (s.glued !== undefined) e.glued = s.glued;
         if (s.paramTrim) { const trim = paramTrimFromJSON(paramTrimToJSON(s.paramTrim)); if (trim) e.paramTrim = trim; }
         out.halfEdges.set(e.id, e);
         eOf.set(s, e);

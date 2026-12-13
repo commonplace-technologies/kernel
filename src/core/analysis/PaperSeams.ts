@@ -28,6 +28,7 @@ import { halfOfFaceOnEdge } from './FlatPattern';
 import type { Pattern } from './Unfolding';
 import { PAPER_STRAIGHT_REL } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';
+import { joinGluedRuns } from './GluedRuns';
 
 /**
  * Where one side of a seam is on a pattern: island, piece in it, edge of
@@ -59,6 +60,17 @@ export interface PaperSeam {
     sides: [EdgeRef, EdgeRef];
     /** `true` when both sides' runs are straight segments (a flap can go on it). */
     straight: boolean;
+    /**
+     * A glued seam (ADR-308): its gap, and each side's flat length on the
+     * pattern (model units), which differ by up to about the gap.
+     */
+    glued?: { gap: number; lengths: [number, number] };
+    /**
+     * A run of glued edges between the same two faces, numbered as one
+     * seam (ADR-308): each side's edges in its own piece's boundary order,
+     * `sides` their first. Absent on a seam of one edge.
+     */
+    run?: [EdgeRef[], EdgeRef[]];
 }
 
 /**
@@ -142,12 +154,14 @@ export function numberPaperModel(mesh: HalfEdgeMesh, pattern: Pattern, previous:
         }
     })));
 
-    const seamIds = assign(found.map((s) => s.key), previous.seamIds);
+    // ADR-308: a run of glued edges is one seam.
+    const seams = joinGluedRuns(mesh, pattern, found, isStraight);
+    const seamIds = assign(seams.map((s) => s.key), previous.seamIds);
     const partKeys = pattern.islands.map((island, i) => island.pieces[0]?.faceId ?? `island-${i}`);
     // A part new to the numbering takes its number in build order (ADR-112 D9).
-    const partIds = assign(buildOrder(pattern, found).map((i) => partKeys[i]), previous.partIds);
+    const partIds = assign(buildOrder(pattern, seams).map((i) => partKeys[i]), previous.partIds);
     return {
-        seams: found.map((s) => ({ ...s, id: seamIds.get(s.key)! })),
+        seams: seams.map((s) => ({ ...s, id: seamIds.get(s.key)! })),
         parts: partKeys.map((k) => partIds.get(k)!),
         partKeys,
         seamIds,

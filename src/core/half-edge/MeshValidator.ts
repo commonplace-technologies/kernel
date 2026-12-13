@@ -37,6 +37,7 @@ import { checkTrimmedPatchFaces } from './TrimmedPatchCore';
 import { checkPatchIntersectionEdges } from './PatchIntersectionCore';
 import { checkSurfaceIntersectionEdges } from './SurfaceIntersectionCore';
 import { checkRowEdges } from './RowEdge';
+import { checkGluedSeams } from './GluedSeamRule';
 import {
     collectVertexFans, loadRadialRing, meshStoresRadialRing, radialEdgeOpsOrNull, radialRingImplOrNull,
 } from './RadialRingCore';
@@ -2265,8 +2266,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     errors.push(...checkPatchIntersectionEdges(mesh, opts?.lentVertexTubes));
 
     // 38. Row edges (rule 35 until 2026-11-24) — `RowEdge.checkRowEdges`. A by-value trim
-    //     rim on a `uv-line` or `uv-arc`, not a self-loop, its two ends
-    //     the edge's two vertices.
+    //     rim on a `uv-line` or `uv-arc`, not a self-loop, its two ends the edge's two vertices.
     errors.push(...checkRowEdges(mesh));
 
     // 19. Arc frame orthonormality. `ArcCurve` requires
@@ -2312,8 +2312,8 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     //     edges already have this check in rules 15, 37 and 28. At a
     //     tolerant end the band widens by its tolerance (ADR-126 D4).
     errors.push(...checkCurveEnds(mesh));
-    // 41. A whole circle or ellipse stores its walk, its halves opposite (curve-sense plan C5).
-    errors.push(...checkStoredSenses(mesh.halfEdges));
+    // 41. A whole circle or ellipse stores its walk, its halves opposite (curve-sense plan C5). 42. Glued seams (ADR-308, `GluedSeamRule.ts`).
+    errors.push(...checkStoredSenses(mesh.halfEdges), ...checkGluedSeams(mesh));
     // 35. ADR-126 D8: the tolerances a model carries (`ToleranceRule.ts`,
     //     lazy; until it has loaded the rule reports nothing).
     errors.push(...toleranceProblems(mesh));

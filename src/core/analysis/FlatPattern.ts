@@ -58,7 +58,8 @@
  * cap's circle) cannot fold: the second piece is laid TOUCHING the first
  * at the edge's midpoint, tangent there and on the far side (the
  * textbook net), and the edge is a seam to join. Folds are taken before
- * touches. Caller seams (`NetOptions.seams`) are never hinged.
+ * touches. Caller seams (`NetOptions.seams`) and glued seams (ADR-308) are
+ * never hinged.
  */
 import { Vector2, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -116,6 +117,7 @@ import {
     bounds, congruent, congruentPlaced, isStraightRun, pieceArea, pieceContains, piecesOverlap, pointAt, rigidMap, runLength, secantAt, tangentAt, transformPiece,
 } from './FlatPageGeometry';
 import { facesAroundEdge } from '../half-edge/RadialRingCore';
+import { edgeGlueGap } from '../half-edge/GluedSeam';
 
 export { PATTERN_DEVIATION_REL } from './PatternBudget';
 
@@ -740,7 +742,8 @@ function hingesFrom(ctx: HingeContext, face: Face, placed: FlatPiece, remaining:
         let h: HalfEdge = start;
         let steps = 0;
         do {
-            const cut = ctx.seams.has(h.id) || (h.twin !== null && h.twin !== undefined && ctx.seams.has(h.twin.id));
+            // A glued seam (ADR-308) is cut and glued, never hinged: its two sides' flat lengths differ.
+            const cut = ctx.seams.has(h.id) || (h.twin !== null && h.twin !== undefined && ctx.seams.has(h.twin.id)) || edgeGlueGap(h) !== undefined;
             // Every face across the edge (ADR-110 phase 2).
             for (const other of cut ? [] : facesAroundEdge(h)) {
                 if (other === face || !remaining.has(other.id)) continue;

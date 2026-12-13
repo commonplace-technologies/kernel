@@ -674,6 +674,17 @@ export const COMPOSER_WELD_REL = APPROXIMATION_REL; // 1e-6
 export const TOLERANCE_CAP_REL = decades(RESOLUTION_REL, 5); // 1e-4
 
 /**
+ * The largest gap a glued seam may state, as a share of its model's
+ * bounding-box diagonal (ADR-308). Not a coincidence tolerance: a glued
+ * seam's gap is the stated fit of a paper model (4 mm on a 200 mm scan is
+ * 0.02), and the cap only keeps a broken writer from stating a gap the
+ * size of the model. Basis: `decades(APPROXIMATION_REL, 5)`, a tenth of
+ * the model. Relative to a size; `GluedSeamRule.ts`.
+ * @internal
+ */
+export const GLUED_GAP_CAP_REL = decades(APPROXIMATION_REL, 5); // 0.1
+
+/**
  * The sine of the angle between two faces' unit normals below which their
  * cross product is not trusted as the direction of the curve they meet
  * along (a near-tangent crossing); `ToleranceTighten.nodeTrim` reads the

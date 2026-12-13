@@ -32,6 +32,7 @@ import { isLangRoschelDevelopable, LANG_ROSCHEL_TOLERANCE } from '../math/LangRo
 import { rulingTwistRatio } from '../math/RulingTwist';
 import { paramTrimFromJSON, paramTrimToJSON } from './ParametricTrim';
 import { clampLoadedTolerances, hasToleranceOverCap, parseTolerance } from './EntityTolerance';
+import { gluedToJSON, parseGlued } from './GluedSeam';
 import { cloneEntityLineage, parseEntityLineage } from '../lineage';
 import { cloneCreaseMark, parseCreaseMark, parseFoldSteps, parseFoldStrain } from '../folding/CreaseMark';
 import { cloneCurvedFoldRecord, parseCurvedFoldRecord } from './CurvedFoldRecord';
@@ -180,6 +181,8 @@ export function halfEdgeToRecord(e: HalfEdge): Record<string, unknown> {
     if (e.hidden) out.hidden = true;
     // ADR-126 D2 — only on a tolerant edge (assigned after, as above).
     if (e.tol !== undefined) out.tol = e.tol;
+    // ADR-308 — only on a glued edge (assigned after, as above).
+    if (e.glued !== undefined) out.glued = gluedToJSON(e.glued);
     return out;
 }
 
@@ -335,6 +338,8 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
         if (edgeTags) e.tags = edgeTags;
         if (eData.hidden === true) { e.hidden = true; markMayHide(mesh); }
         if (eData.tol !== undefined) { const tol = parseTolerance(eData.tol); if (tol !== undefined) { e.tol = tol; readTolerance = true; } }
+        const glued = parseGlued(eData.glued);
+        if (glued !== undefined) e.glued = glued;
         if (eData.paramTrim !== undefined) {
             const trim = paramTrimFromJSON(eData.paramTrim);
             if (trim) e.paramTrim = trim;
@@ -498,7 +503,8 @@ export function shareEdgeCurves(mesh: HalfEdgeMesh, storesRadialRing: boolean): 
         }
     }
     for (const e of mesh.halfEdges.values()) {
-        if (e.curve.type === 'line' || !e.twin) continue;
+        // ADR-308: a glued seam's two sides keep their own curves.
+        if (e.curve.type === 'line' || !e.twin || e.glued !== undefined) continue;
         if (curveShared.has(e.id) || curveShared.has(e.twin.id)) continue;
         e.twin.curve = e.curve;
         curveShared.add(e.id);

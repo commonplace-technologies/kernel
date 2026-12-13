@@ -190,8 +190,8 @@ export interface HalfEdge {
      * hides an edge whose every face is hidden.
      */
     hidden?: true;
-    /** ADR-126 D2: the edge's tolerance, on both halves; absent means exact. See `EntityTolerance.ts`. */
-    tol?: number;
+    /** ADR-126 D2: the edge's tolerance, on both halves; absent means exact. See `EntityTolerance.ts`. */ tol?: number;
+    /** ADR-308: a glued seam's gap, on both halves; saved omit-when-absent, never a tolerance. See `GluedSeam.ts`. */ glued?: number;
 }
 
 /**

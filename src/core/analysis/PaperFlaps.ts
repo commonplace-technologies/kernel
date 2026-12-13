@@ -31,6 +31,7 @@ import { Vector2 } from '../math/linear';
 import type { FlatPiece } from './FlatPattern';
 import { boundaryDistance, pieceContains, piecesOverlap } from './FlatPageGeometry';
 import type { EdgeRef, PaperSeam } from './PaperSeams';
+import { runPath } from './GluedRuns';
 import type { Pattern, Point2 } from './Unfolding';
 import { PAPER_PROBE_REL, PAPER_STRAIGHT_REL } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';
@@ -79,6 +80,12 @@ export interface PaperFlap {
     tabs: [Point2, Point2, Point2, Point2][];
     /** `true` when it was made shallower than asked to clear the part. */
     shrunk: boolean;
+    /**
+     * On a run of glued edges (ADR-308), the stretches of the seam where a
+     * tab found no room: cut along the seam itself, as on a seam with no
+     * flap.
+     */
+    cuts?: Point2[][];
 }
 
 /**
@@ -177,12 +184,14 @@ function tryFlap(
 ): PaperFlap | null {
     const side = seam.sides[s];
     const piece = pattern.islands[side.island].pieces[side.piece];
-    const path = piece.edges[side.edge].path;
+    // A run of glued edges (ADR-308) carries one row of tabs along all of it.
+    const path = seam.run ? runPath(pattern, seam.run[s]) : piece.edges[side.edge].path;
     if (!(depth > 0) || path.length < 2) return null;
     const own = shapes[side.island][side.piece];
     const runs = seam.straight ? [[path[0], path[path.length - 1]] as [Point2, Point2]] : tabRuns(path, depth);
     if (runs.length === 0) return null;
     const tan = Math.tan((angleDeg * Math.PI) / 180);
+    if (seam.run) return runFlap(seam, side, path, runs, depth, tan, own, shapes[side.island], flapsOf[side.island]);
     for (const f of SHRINK) {
         const tabs: [Point2, Point2, Point2, Point2][] = [];
         const placed: FlatPiece[] = [];
@@ -203,6 +212,66 @@ function tryFlap(
         return { seamKey: seam.key, side, outline: tabs[0], tabs, shrunk: f < 1 };
     }
     return null;
+}
+
+/**
+ * A run of glued edges' flap (ADR-308): a scanned seam bends back and
+ * forth, so a tab that crosses its part or a neighbor is made shallower,
+ * and dropped if it still crosses, rather than failing the whole row. The
+ * flap stands while any tab does.
+ */
+function runFlap(
+    seam: PaperSeam,
+    side: EdgeRef,
+    path: readonly Point2[],
+    runs: readonly [Point2, Point2][],
+    depth: number,
+    tan: number,
+    own: FlatPiece,
+    island: readonly FlatPiece[],
+    flaps: readonly FlatPiece[],
+): PaperFlap | null {
+    const tabs: [Point2, Point2, Point2, Point2][] = [];
+    const placed: FlatPiece[] = [];
+    const cuts: Point2[][] = [];
+    let shrunk = false;
+    let total = 0;
+    for (let i = 1; i < path.length; i++) total += hypot2(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    runs.forEach(([p, q], k) => {
+        const before = tabs.length;
+        const eps = hypot2(q[0] - p[0], q[1] - p[1]) * OVERLAP_REL;
+        for (const f of SHRINK) {
+            const tab = tabOn(p, q, depth * f, tan, own);
+            if (!tab) break;
+            const shape = shapeOf([tab]);
+            if ([...island, ...flaps, ...placed].some((x) => piecesOverlap(shape, x, eps))) continue;
+            tabs.push(tab);
+            placed.push(shape);
+            shrunk ||= f < 1;
+            break;
+        }
+        if (tabs.length === before) cuts.push(subPath(path, (total * k) / runs.length, (total * (k + 1)) / runs.length));
+    });
+    return tabs.length > 0 ? { seamKey: seam.key, side, outline: tabs[0], tabs, shrunk, ...(cuts.length > 0 ? { cuts } : {}) } : null;
+}
+
+/** The part of `path` between arc lengths `s0` and `s1`, its ends interpolated. */
+function subPath(path: readonly Point2[], s0: number, s1: number): Point2[] {
+    const out: Point2[] = [];
+    let at = 0;
+    const lerp = (a: Point2, b: Point2, u: number): Point2 => [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])];
+    for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1], b = path[i];
+        const len = hypot2(b[0] - a[0], b[1] - a[1]);
+        const next = at + len;
+        if (next >= s0 && at <= s1 && len > 0) {
+            if (out.length === 0) out.push(lerp(a, b, Math.max(0, (s0 - at) / len)));
+            out.push(next <= s1 ? b : lerp(a, b, (s1 - at) / len));
+        }
+        at = next;
+        if (at > s1) break;
+    }
+    return out;
 }
 
 /**

@@ -18,6 +18,7 @@
  * the mesh.
  * @internal
  */
+import { edgeGlueGap } from '../half-edge/GluedSeam';
 import { Vector2 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { facesAroundEdge } from '../half-edge/RadialRingCore';
@@ -393,7 +394,7 @@ function foldClosingEdges(mesh: HalfEdgeMesh, pieces: PatternPiece[]): void {
             const h = mesh.halfEdges.get(e.halfEdgeId);
             const mateFace = mesh.faces.get(e.mateFaceIds[0]);
             const twin = h?.twin;
-            if (!h || !mateFace || !twin || twin.face !== mateFace) continue;
+            if (!h || !mateFace || !twin || twin.face !== mateFace || edgeGlueGap(h) !== undefined) continue; // a glued seam stays cut (ADR-308)
             const other = byHalf.get(twin.id);
             if (!other || other.role !== 'cut' || other.path.length !== e.path.length) continue;
             const n = e.path.length;
