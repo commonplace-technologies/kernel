@@ -59,7 +59,7 @@ const rel = (f) => relative(ROOT, f).split(sep).join('/');
 const isTestFile = (f) => /\.(test|testutil|spec)\.tsx?$/.test(f) || f.includes('/tests/') || f.includes('/__tests__/');
 
 function program() {
-    const configPath = join(ROOT, 'tsconfig.app.json');
+    const configPath = join(ROOT, 'config/tsconfig.app.json');
     const parsed = ts.getParsedCommandLineOfConfigFile(configPath, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} });
     return ts.createProgram(parsed.fileNames.filter((f) => !isTestFile(rel(f))), { ...parsed.options, noEmit: true });
 }

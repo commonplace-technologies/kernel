@@ -5,11 +5,11 @@
 {
   "extends": "./tsconfig.kernel.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-dxf.tsbuildinfo"
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-dxf.tsbuildinfo"
   },
   "include": [
-    "src/core/io/dxf-file/**/*.ts",
-    "src/core/dxfApi.ts",
-    "src/kernel-dxf/index.ts"
+    "../src/core/io/dxf-file/**/*.ts",
+    "../src/core/dxfApi.ts",
+    "../src/kernel-dxf/index.ts"
   ]
 }

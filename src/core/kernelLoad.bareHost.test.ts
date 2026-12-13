@@ -31,7 +31,7 @@ interface BareHost {
 function runBareHost(): BareHost {
     const out = execFileSync(
         process.execPath,
-        [join(repoRoot, 'node_modules/tsx/dist/cli.mjs'), '--tsconfig', 'tsconfig.app.json', 'scripts/kernel-bare-host.ts'],
+        [join(repoRoot, 'node_modules/tsx/dist/cli.mjs'), '--tsconfig', 'config/tsconfig.app.json', 'scripts/kernel-bare-host.ts'],
         { cwd: repoRoot, encoding: 'utf-8', env: { ...process.env, VITEST: undefined, NODE_ENV: 'production' } },
     );
     return JSON.parse(out.trim().split('\n').pop() ?? '{}') as BareHost;

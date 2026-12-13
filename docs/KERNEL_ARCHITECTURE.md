@@ -126,7 +126,7 @@ These run in the kernel's own repository:
 
 | Check | What it holds |
 |---|---|
-| `npm run check:kernel-package` | No member imports a non-member; each package type-checks alone (`tsconfig.kernel.json`, `tsconfig.kernel-step.json`) |
+| `npm run check:kernel-package` | No member imports a non-member; each package type-checks alone (`config/tsconfig.kernel.json`, `config/tsconfig.kernel-step.json`) |
 | `npm run build:kernel`, `npm run test:kernel-package` | Both packages build, install into an empty project, run an edit and a STEP round trip there, and type-check against their shipped declarations |
 
 These run in the source tree, before an export, because they read the
