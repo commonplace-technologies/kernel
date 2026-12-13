@@ -1,0 +1,490 @@
+/**
+ * Spike: weld a model's fitted parts into ONE kernel mesh document.
+ *
+ * Every part becomes one face on its own surface (planar, or a trimmed-rail
+ * face on its cylinder or cone), bounded by its unthinned glue loop, so the
+ * two sides of every seam run through the same mesh vertices and pair up
+ * as twin half-edges. Each half-edge carries its own face's curve (a
+ * trim-rim in that face's (u, v)); the twins' curves agree at the shared
+ * corners but, between them, only within the fitting gap. Each corner is
+ * placed as near every surface that meets there as alternating projection
+ * gets it.
+ */
+import { APPROXIMATION_REL } from '../../../math/tolerances/basis';
+import { PAPER_ANGLE_STEP } from '../../../math/tolerances/io';
+import { hypot3 } from '../../../math/hypot';
+import type { Developable } from './paperSurface';
+import type { PaperPiece } from './paperParts';
+import { vtx, type MeshTopology } from './paperMesh';
+import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
+import type { V2 } from './paperMesh';
+
+const FORMAT_VERSION = '2026-05-06';
+/** The most a face's rails turn about its axis (nine tenths of a turn); a wider part goes as strips. */
+const MAX_RAIL_TURN = 1.8 * Math.PI;
+/** The most one side of an outline turns about the axis of a part it bounds, after thinning. */
+const MAX_SIDE_TURN = Math.PI / 4;
+
+/** @internal */
+export interface WeldOptions {
+    /** The glued seams' gap: how far apart two parts' sides may run, in the output's unit. */
+    gap: number;
+    /** Output units per model unit. */
+    scale: number;
+    /** How far a thinned outline may stand from the corners it drops, model units; 0 keeps every corner. */
+    thin: number;
+}
+
+/** @internal */
+export interface WeldResult {
+    /** The sheet as a kernel mesh document. */
+    doc: { format: string; formatVersion: string; mesh: { vertices: object[]; halfEdges: object[]; faces: object[] } };
+    faces: number;
+    /** Parts drawn as their mesh triangles, flat, with the reason each is not one face. */
+    facets: Map<number, string>;
+    /** Sides with no partner: the mesh's open edges. */
+    boundary: number;
+    /** Largest distance from a corner to a surface that meets there, model units. */
+    cornerResidual: number;
+    /** Face id → part index. */
+    partOf: Map<string, number>;
+}
+
+/** A face to write: its part, its loop of corners, and on a curved face each corner's (u, v) and the end of its last side's (a cap's slit ends at u = 1). */
+type Plan = { part: number; loop: number[]; surface: object; uv: V2[] | null; lastEnd?: V2; host: object | null; S: ((uv: V2) => V3) | null };
+type Retry = { facet?: [number, string]; drop?: Set<number> };
+
+const project = (p: V3, s: Developable): V3 => {
+    if (s.kind === 'plane') { const e = dot(p, s.normal) - s.d; return [p[0] - e * s.normal[0], p[1] - e * s.normal[1], p[2] - e * s.normal[2]]; }
+    if (s.kind === 'cylinder') {
+        const q = sub(p, s.center), h = dot(q, s.axis), r: V3 = [q[0] - h * s.axis[0], q[1] - h * s.axis[1], q[2] - h * s.axis[2]];
+        const l = len(r) || 1;
+        return [0, 1, 2].map((i) => s.center[i] + h * s.axis[i] + (s.radius * r[i]) / l) as V3;
+    }
+    // Cone: nearest point on the generator through p's angle.
+    const q = sub(p, s.apex), h = dot(q, s.axis), r: V3 = [q[0] - h * s.axis[0], q[1] - h * s.axis[1], q[2] - h * s.axis[2]];
+    const l = len(r) || 1;
+    const g: V3 = [0, 1, 2].map((i) => Math.cos(s.halfAngle) * s.axis[i] + (Math.sin(s.halfAngle) * r[i]) / l) as V3;
+    const t = Math.max(0, dot(q, g));
+    return [0, 1, 2].map((i) => s.apex[i] + t * g[i]) as V3;
+};
+const dist = (a: V3, b: V3): number => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const area = (l: V2[]): number => { let a = 0; for (let i = 0; i < l.length; i++) { const p = l[i], q = l[(i + 1) % l.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+
+
+interface RailFrame { a: V3; e1: V3; e2: V3; base: V3; cone: boolean; at: (t: number, g: number) => V3 }
+function railFrame(s: Developable & { kind: 'cylinder' | 'cone' }): RailFrame {
+    const a = s.axis, e1 = unit(cross(a, Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), e2 = cross(a, e1);
+    const base = s.kind === 'cylinder' ? s.center : s.apex, cone = s.kind === 'cone';
+    const at = (t: number, g: number): V3 => {
+        const h = cone ? g * Math.cos(s.halfAngle) : g, r = cone ? g * Math.sin(s.halfAngle) : s.radius;
+        return [0, 1, 2].map((i) => base[i] + h * a[i] + r * (Math.cos(t) * e1[i] + Math.sin(t) * e2[i])) as V3;
+    };
+    return { a, e1, e2, base, cone, at };
+}
+/** (angle about the axis, unwrapped along the loop; place along the generator) per point. */
+function unwrap(pts: V3[], f: RailFrame): V2[] {
+    let prev = 0;
+    return pts.map((p, i): V2 => {
+        const q = sub(p, f.base);
+        let t = Math.atan2(dot(q, f.e2), dot(q, f.e1));
+        if (i > 0) { while (t - prev > Math.PI) t -= 2 * Math.PI; while (prev - t > Math.PI) t += 2 * Math.PI; }
+        prev = t;
+        return [t, f.cone ? len(q) : dot(q, f.a)];
+    });
+}
+/** How far the loop turns about the axis on its way round (about 0 for a disc beside the axis). */
+function windingOf(tg: V2[], pts: V3[], f: RailFrame): number {
+    const q = sub(pts[0], f.base), last = tg[tg.length - 1][0];
+    let x = Math.atan2(dot(q, f.e2), dot(q, f.e1));
+    while (x - last > Math.PI) x -= 2 * Math.PI; while (last - x > Math.PI) x += 2 * Math.PI;
+    return x - tg[0][0];
+}
+
+/** A rail face's frame for a loop of points on a cylinder or cone: (u, v) per corner, counterclockwise. */
+function railPlan(pts: V3[], s: Developable & { kind: 'cylinder' | 'cone' }, k: number): { uv: V2[]; surface: object; host: object; S: (uv: V2) => V3 } | string {
+    const a = s.axis, e1 = unit(cross(a, Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), e2 = cross(a, e1);
+    const base = s.kind === 'cylinder' ? s.center : s.apex;
+    const sa = s.kind === 'cone' ? Math.sin(s.halfAngle) : 0, ca = s.kind === 'cone' ? Math.cos(s.halfAngle) : 1;
+    let prev = 0;
+    const tg = pts.map((p, i): V2 => {
+        const q = sub(p, base);
+        let t = Math.atan2(dot(q, e2), dot(q, e1));
+        if (i > 0) { while (t - prev > Math.PI) t -= 2 * Math.PI; while (prev - t > Math.PI) t += 2 * Math.PI; }
+        prev = t;
+        return [t, s.kind === 'cylinder' ? dot(q, a) : len(q)];
+    });
+    // Winding about the axis: a loop that goes round it is a band, not a disc.
+    let w = tg[tg.length - 1][0] - tg[0][0];
+    { const t = Math.atan2(dot(sub(pts[0], base), e2), dot(sub(pts[0], base), e1)); let x = t; while (x - tg[tg.length - 1][0] > Math.PI) x -= 2 * Math.PI; while (tg[tg.length - 1][0] - x > Math.PI) x += 2 * Math.PI; w = x - tg[0][0]; }
+    if (Math.abs(w) > 1) return 'it wraps round its axis';
+    const ts = tg.map((x) => x[0]), gs = tg.map((x) => x[1]);
+    const tMin = Math.min(...ts), tMax = Math.max(...ts), gMin = Math.min(...gs), gMax = Math.max(...gs);
+    if (tMax - tMin > MAX_RAIL_TURN) return 'it turns too far round its axis';
+    if (s.kind === 'cone' && gMin <= APPROXIMATION_REL * (gMax || 1)) return 'it reaches its cone\'s apex';
+    const tPad = 0.02, gPad = 0.02 * (gMax - gMin) + APPROXIMATION_REL;
+    const g0 = s.kind === 'cone' ? Math.max(gMin - gPad, 0.5 * gMin) : gMin - gPad, g1 = gMax + gPad;
+    const sweep = tMax - tMin + 2 * tPad;
+    const center = (g: number): V3 => { const h = s.kind === 'cylinder' ? g : g * ca; return [base[0] + h * a[0], base[1] + h * a[1], base[2] + h * a[2]]; };
+    const radius = (g: number): number => (s.kind === 'cylinder' ? s.radius : g * sa);
+    // Orientation: u runs with the angle, or against it, so the loop is counterclockwise in (u, v).
+    const raw = tg.map(([t, g]): V2 => [(t - (tMin - tPad)) / sweep, (g - g0) / (g1 - g0)]);
+    const flip = area(raw) < 0;
+    const tStart = flip ? tMax + tPad : tMin - tPad, n: V3 = flip ? [-a[0], -a[1], -a[2]] : a;
+    const ref: V3 = [0, 1, 2].map((i) => Math.cos(tStart) * e1[i] + Math.sin(tStart) * e2[i]) as V3;
+    const bi = cross(n, ref);
+    const uv = tg.map(([t, g]): V2 => [(flip ? tStart - t : t - tStart) / sweep, (g - g0) / (g1 - g0)]);
+    const rail = (g: number) => ({ type: 'arc', center: center(g).map((x) => x * k), normal: n, radius: radius(g) * k, startAngle: 0, sweepAngle: sweep, refAxis: ref });
+    const railA = rail(g0), railB = rail(g1);
+    const S = ([u, v]: V2): V3 => {
+        const th = u * sweep, g = g0 + v * (g1 - g0), c = center(g), r = radius(g);
+        return [0, 1, 2].map((i) => (c[i] + r * (Math.cos(th) * ref[i] + Math.sin(th) * bi[i])) * k) as V3;
+    };
+    return { uv, surface: { kind: 'trimmed-rail', railA, railB, sourceKind: 'ruled' }, host: { railA, railB }, S };
+}
+
+/**
+ * A cone cap's face: a loop of rim corners that goes once round the apex,
+ * as a `trimmed-rail` face from a rim arc (rail A, a whole turn) to the
+ * apex (rail B, a point), slit along the ruling through its first corner
+ * (`u` = 0 and 1 there). Each corner's (u, v), the face, and its surface
+ * point `S(u, v)`, in the output's unit.
+ */
+function capPlan(pts: V3[], s: Developable & { kind: 'cone' }, k: number): { start: number; uv: V2[]; surface: object; host: object; S: (uv: V2) => V3 } | string {
+    const fr = railFrame(s), tg = unwrap(pts, fr), n = pts.length;
+    const forward = windingOf(tg, pts, fr) > 0;
+    // The slit's corner: one whose ruling the rim crosses only there, so every other corner's turn from it is
+    // strictly between 0 and a whole turn; of those, the one whose corners stay farthest from the slit.
+    const turnFrom = (j: number, i: number): number => ((forward ? 1 : -1) * (tg[(j + i) % n][0] - tg[j][0]) + (j + i >= n ? 2 * Math.PI : 0)) / (2 * Math.PI);
+    let start = -1, margin = 0;
+    for (let j = 0; j < n; j++) {
+        let worst = Infinity;
+        for (let i = 1; i < n; i++) { const u = turnFrom(j, i); worst = Math.min(worst, u, 1 - u); }
+        if (worst > margin) { margin = worst; start = j; }
+    }
+    if (start < 0) return 'its outline turns back across every ruling round its cone\'s apex';
+    const t0 = tg[start][0], gR = Math.max(...tg.map((x) => x[1])) * 1.02;
+    const sa = Math.sin(s.halfAngle), ca = Math.cos(s.halfAngle);
+    const nrm: V3 = forward ? s.axis : [-s.axis[0], -s.axis[1], -s.axis[2]];
+    const ref: V3 = [0, 1, 2].map((i) => Math.cos(t0) * fr.e1[i] + Math.sin(t0) * fr.e2[i]) as V3;
+    const bi = cross(nrm, ref);
+    const uv = Array.from({ length: n }, (_, i): V2 => [i === 0 ? 0 : turnFrom(start, i), 1 - tg[(start + i) % n][1] / gR]);
+    const poly: V2[] = [[0, 1], ...uv, [1, uv[0][1]], [1, 1]];
+    if (uvCrossings(poly).length) return 'its outline crosses itself round its cone\'s apex';
+    const rimCenter: V3 = [0, 1, 2].map((i) => s.apex[i] + gR * ca * s.axis[i]) as V3;
+    const railA = { type: 'arc', center: rimCenter.map((x) => x * k), normal: nrm, radius: gR * sa * k, startAngle: 0, sweepAngle: 2 * Math.PI, refAxis: ref };
+    const railB = { type: 'segment', a: s.apex.map((x) => x * k), b: s.apex.map((x) => x * k) };
+    const S = ([u, v]: V2): V3 => {
+        const th = 2 * Math.PI * u, r = gR * sa;
+        return [0, 1, 2].map((i) => ((1 - v) * (rimCenter[i] + r * (Math.cos(th) * ref[i] + Math.sin(th) * bi[i])) + v * s.apex[i]) * k) as V3;
+    };
+    return { start, uv, surface: { kind: 'trimmed-rail', railA, railB, sourceKind: 'ruled' }, host: { railA, railB }, S };
+}
+
+/**
+ * Weld paper pieces into one sheet: a kernel mesh document whose faces are
+ * the pieces on their surfaces and whose seams are glued (ADR-308). A piece
+ * that cannot be one face (it has a hole, wraps round its axis or reaches a
+ * cone's apex) is drawn as its mesh triangles, flat, glued to its
+ * neighbors like any other part.
+ * @internal
+ */
+export function weld(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions): WeldResult {
+    const facets = new Map<number, string>();
+    let drop = new Set<number>();
+    for (let round = 0; round < 64; round++) {
+        const r = weldOnce(top, parts, opts, facets, drop);
+        if ('doc' in r) return r;
+        if (r.facet) facets.set(r.facet[0], r.facet[1]);
+        if (r.drop) drop = r.drop;
+    }
+    // Every piece as its triangles always welds.
+    parts.forEach((_, i) => { if (!facets.has(i)) facets.set(i, 'its outline would not lie on its surface'); });
+    return weldOnce(top, parts, opts, facets, new Set()) as WeldResult;
+}
+
+function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, facets: Map<number, string>, drop: Set<number>): WeldResult | Retry {
+    const k = opts.scale, thin = opts.thin, m = top.mesh;
+    const kept: { i: number; loop: number[] }[] = [];
+    const facetLoops: { i: number; loop: number[] }[] = [];
+    parts.forEach((p, i) => {
+        if (!facets.has(i) && p.loops.length !== 1) facets.set(i, 'it has a hole');
+        if (!facets.has(i) && p.loops[0].length < 3) facets.set(i, 'it has fewer than three corners');
+        if (facets.has(i)) { for (const t of p.tris) facetLoops.push({ i, loop: [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]] }); return; }
+        kept.push({ i, loop: p.loops[0].slice() });
+    });
+    // Corners: as near every surface that meets there as alternating projection gets them.
+    const pos = new Map<number, V3>();
+    for (const { loop } of facetLoops) for (const v of loop) pos.set(v, vtx(m, v));
+    const surfacesAt = new Map<number, Developable[]>();
+    for (const { i, loop } of kept) for (const v of loop) { const l = surfacesAt.get(v) ?? []; if (!l.includes(parts[i].surface)) l.push(parts[i].surface); surfacesAt.set(v, l); }
+    let cornerResidual = 0;
+    for (const [v, ss] of surfacesAt) {
+        let p = vtx(m, v);
+        for (let it = 0; it < 50; it++) {
+            const q = ss.map((s) => project(p, s));
+            p = [0, 1, 2].map((j) => q.reduce((t, x) => t + x[j], 0) / q.length) as V3;
+        }
+        for (const s of ss) cornerResidual = Math.max(cornerResidual, dist(p, project(p, s)));
+        pos.set(v, p);
+    }
+    // Corners at one point (a seam cut straight through a mesh corner) are one corner.
+    // "One point": within a millionth of the model's size, found on a grid of cells that size.
+    let size = 0;
+    for (const p of pos.values()) size = Math.max(size, Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]));
+    const near = APPROXIMATION_REL * size, cells = new Map<string, number[]>(), same = new Map<number, number>();
+    for (const [v, p] of pos) {
+        const c = p.map((x) => Math.floor(x / near));
+        let w: number | undefined;
+        for (let dx = -1; dx <= 1 && w === undefined; dx++) for (let dy = -1; dy <= 1 && w === undefined; dy++) for (let dz = -1; dz <= 1 && w === undefined; dz++) {
+            for (const u of cells.get(`${c[0] + dx},${c[1] + dy},${c[2] + dz}`) ?? []) if (dist(pos.get(u)!, p) <= near) { w = u; break; }
+        }
+        if (w !== undefined) { same.set(v, w); continue; }
+        const key = c.join(',');
+        cells.set(key, [...(cells.get(key) ?? []), v]);
+    }
+    const merged = (loop: number[]): number[] => loop.map((v) => same.get(v) ?? v).filter((v, j, a) => v !== a[(j + a.length - 1) % a.length]);
+    for (const x of [...kept, ...facetLoops]) x.loop = merged(x.loop);
+    // Thin each run of an outline between two neighbors (Ramer–Douglas–Peucker, in 3D, within `thin`), the
+    // same corners for both sides of a seam: a mesh's sawtooth border, once its corners move onto the
+    // surfaces, can cross itself. A run beside triangles keeps every corner.
+    const owner = new Map<string, number>();
+    for (const { i, loop } of [...kept, ...facetLoops]) loop.forEach((a, j) => owner.set(`${a}>${loop[(j + 1) % loop.length]}`, i));
+    const ends = new Set<number>(), keep = new Set<number>();
+    const runsOf = (loop: number[]): { nb: number; vs: number[] }[] => {
+        const n = loop.length, nb = loop.map((a, j) => owner.get(`${loop[(j + 1) % n]}>${a}`) ?? -1);
+        let start = nb.findIndex((x, j) => x !== nb[(j + n - 1) % n]);
+        if (start < 0) { keep.add(loop[0]); start = 0; }
+        const runs: { nb: number; vs: number[] }[] = [];
+        for (let j = 0; j < n;) {
+            let e = j + 1;
+            while (e < n && nb[(start + e) % n] === nb[(start + j) % n]) e++;
+            runs.push({ nb: nb[(start + j) % n], vs: Array.from({ length: e - j + 1 }, (_, q) => loop[(start + j + q) % n]) });
+            j = e;
+        }
+        return runs;
+    };
+    const turn = (sf: Developable, a: V3, b: V3): number => {
+        if (sf.kind === 'plane') return 0;
+        const [x, y] = unwrap([a, b], railFrame(sf));
+        return Math.abs(y[0] - x[0]);
+    };
+    const rdp = (vs: number[], surfaces: Developable[], all: boolean): void => {
+        keep.add(vs[0]); keep.add(vs[vs.length - 1]); ends.add(vs[0]); ends.add(vs[vs.length - 1]);
+        if (all || !(thin > 0)) { for (const v of vs) keep.add(v); return; }
+        const go = (a: number, b: number): void => {
+            const p = pos.get(vs[a])!, q = pos.get(vs[b])!, d = sub(q, p), l = len(d);
+            let best = -1, idx = -1;
+            for (let j = a + 1; j < b; j++) {
+                const r = sub(pos.get(vs[j])!, p), e = l > 0 ? len(cross(r, d)) / l : len(r);
+                if (e > best) { best = e; idx = j; }
+            }
+            if (idx >= 0 && (best > thin || surfaces.some((sf) => turn(sf, p, q) > MAX_SIDE_TURN))) { keep.add(vs[idx]); go(a, idx); go(idx, b); }
+        };
+        if (vs.length > 2) go(0, vs.length - 1);
+    };
+    for (const { i, loop } of kept) for (const r of runsOf(loop)) {
+        // A seam's run is thinned from the side of the lower part; the other side reads the same corners.
+        if (r.nb >= 0 && r.nb !== i && r.nb < i && !facets.has(r.nb)) continue;
+        rdp(r.vs, r.nb >= 0 && r.nb !== i && !facets.has(r.nb) ? [parts[i].surface, parts[r.nb].surface] : [parts[i].surface], r.nb >= 0 && facets.has(r.nb));
+    }
+    for (const x of kept) { const l = x.loop.filter((v) => keep.has(v) && !drop.has(v)); if (l.length >= 3) x.loop = l; }
+    // Wide parts on a cylinder or cone go as strips between straight generators (they join along
+    // those as exact lines on the one surface). A strip's cut corner is put into the neighbor's side too.
+    let nextId = top.nV;
+    const splits = new Map<string, { id: number; frac: number }[]>();
+    const cutLine = new Map<number, { part: number; line: number; g: number }>();
+    const caps = new Set<number>();
+    for (const { i, loop } of kept) {
+        const s = parts[i].surface;
+        if (s.kind === 'plane') continue;
+        const fr = railFrame(s), tg = unwrap(loop.map((v) => project(pos.get(v)!, s)), fr);
+        const w = windingOf(tg, loop.map((v) => pos.get(v)!), fr);
+        if (Math.abs(w) > 1 && s.kind === 'cone') { caps.add(i); continue; }
+        if (Math.abs(w) > 1) return { facet: [i, 'it wraps round its axis'] };
+        const ts = tg.map((x) => x[0]), tMin = Math.min(...ts), tMax = Math.max(...ts);
+        if (tMax - tMin <= MAX_RAIL_TURN) continue;
+        const n = Math.ceil((tMax - tMin) / (0.9 * MAX_RAIL_TURN));
+        const cuts = Array.from({ length: n - 1 }, (_, c) => tMin + ((c + 1) * (tMax - tMin)) / n + PAPER_ANGLE_STEP);
+        for (let j = 0; j < loop.length; j++) {
+            const [t0, g0] = tg[j], [t1, g1] = tg[(j + 1) % loop.length];
+            cuts.forEach((c, line) => {
+                if ((c - t0) * (c - t1) >= 0) return;
+                const frac = (c - t0) / (t1 - t0), g = g0 + frac * (g1 - g0), id = nextId++;
+                pos.set(id, fr.at(c, g));
+                cutLine.set(id, { part: i, line, g });
+                const key = `${loop[j]}>${loop[(j + 1) % loop.length]}`;
+                splits.set(key, [...(splits.get(key) ?? []), { id, frac }]);
+            });
+        }
+    }
+    const withSplits = (loop: number[]): number[] => {
+        const out: number[] = [];
+        for (let j = 0; j < loop.length; j++) {
+            const a = loop[j], b = loop[(j + 1) % loop.length];
+            out.push(a);
+            const own = (splits.get(`${a}>${b}`) ?? []).slice().sort((x, y) => x.frac - y.frac);
+            const theirs = (splits.get(`${b}>${a}`) ?? []).slice().sort((x, y) => y.frac - x.frac);
+            out.push(...own.map((x) => x.id), ...theirs.map((x) => x.id));
+        }
+        return out;
+    };
+    const faceLoops: { part: number; loop: number[] }[] = [];
+    for (const { i, loop: l0 } of kept) {
+        const loop = withSplits(l0), n = loop.length;
+        const mine = loop.map((v) => { const c = cutLine.get(v); return c && c.part === i ? c : undefined; });
+        if (!mine.some(Boolean)) { faceLoops.push({ part: i, loop }); continue; }
+        // Pair each line's cut corners in order along the generator: chords between strips.
+        const partner = new Map<number, number>();
+        const lines = new Map<number, number[]>();
+        mine.forEach((c, j) => { if (c) lines.set(c.line, [...(lines.get(c.line) ?? []), j]); });
+        for (const js of lines.values()) {
+            js.sort((x, y) => mine[x]!.g - mine[y]!.g);
+            if (js.length % 2) return { facet: [i, 'a strip cut crosses its outline an odd number of times'] };
+            for (let q = 0; q < js.length; q += 2) { partner.set(js[q], js[q + 1]); partner.set(js[q + 1], js[q]); }
+        }
+        const seen = new Set<number>();
+        for (let start = 0; start < n; start++) {
+            if (seen.has(start)) continue;
+            const piece: number[] = [];
+            let cur = start;
+            for (let guard = 0; guard < 4 * n && !seen.has(cur); guard++) {
+                seen.add(cur); piece.push(loop[cur]);
+                const nx = (cur + 1) % n;
+                if (partner.has(nx)) { piece.push(loop[nx]); seen.add(nx); cur = partner.get(nx)!; } else cur = nx;
+            }
+            if (piece.length >= 3) faceLoops.push({ part: i, loop: piece });
+        }
+    }
+    // Faces.
+    const plans: Plan[] = [];
+    for (const { part: i, loop } of faceLoops) {
+        const s = parts[i].surface;
+        if (s.kind === 'plane') { plans.push({ part: i, loop, surface: { kind: 'planar' }, uv: null, host: null, S: null }); continue; }
+        if (s.kind === 'cone' && caps.has(i)) {
+            const apex = nextId++;
+            pos.set(apex, s.apex);
+            const c = capPlan(loop.map((v) => project(pos.get(v)!, s)), s, k);
+            if (typeof c === 'string') return { facet: [i, c] };
+            const from = [...loop.slice(c.start), ...loop.slice(0, c.start)];
+            plans.push({ part: i, loop: [apex, ...from, from[0]], surface: c.surface, uv: [[0, 1], ...c.uv, [1, c.uv[0][1]]], lastEnd: [1, 1], host: c.host, S: c.S });
+            continue;
+        }
+        const r = railPlan(loop.map((v) => project(pos.get(v)!, s)), s, k);
+        if (typeof r === 'string') return { facet: [i, r] };
+        plans.push({ part: i, loop, surface: r.surface, uv: r.uv, host: r.host, S: r.S });
+    }
+    // A face whose outline crosses itself in (u, v), where moving its corners onto the surfaces folded a short
+    // stretch back: the corners strictly inside the fold are dropped (on both sides of each seam), and again.
+    const more = new Set(drop);
+    for (const f of plans) if (f.uv && !f.lastEnd) for (const [i, j] of uvCrossings(f.uv)) {
+        const n = f.loop.length, inner = j - i <= n - (j - i) ? Array.from({ length: j - i }, (_, q) => i + 1 + q) : Array.from({ length: n - (j - i) }, (_, q) => (j + 1 + q) % n);
+        let any = false;
+        for (const q of inner) { const v = f.loop[q]; if (v < top.nV && !ends.has(v) && !more.has(v)) { more.add(v); any = true; } }
+        if (!any) return { facet: [f.part, 'its outline crosses itself on its surface'] };
+    }
+    if (more.size > drop.size) return { drop: more };
+    for (const { i, loop } of facetLoops) if (loop.length === 3) plans.push({ part: i, loop, surface: { kind: 'planar' }, uv: null, host: null, S: null });
+    // Parts that meet at a corner without a seam between them there (along an open border, or beside a part
+    // left out) can't share it: the kernel reads a corner's gap from the seams round it. Each group of parts that
+    // seams join at the corner keeps one copy; the first group keeps the corner, the others get their own.
+    const sides = new Map<string, number>();
+    for (const f of plans) f.loop.forEach((a, j) => sides.set(`${a}>${f.loop[(j + 1) % f.loop.length]}`, f.part));
+    const groupAt = new Map<number, Map<number, number>>(); // vertex → part → group (a part index)
+    const find = (g: Map<number, number>, x: number): number => { while (g.get(x) !== x) x = g.get(x)!; return x; };
+    for (const f of plans) f.loop.forEach((a, j) => {
+        const b = f.loop[(j + 1) % f.loop.length], other = sides.get(`${b}>${a}`);
+        for (const v of [a, b]) {
+            const g = groupAt.get(v) ?? new Map<number, number>();
+            groupAt.set(v, g);
+            if (!g.has(f.part)) g.set(f.part, f.part);
+            if (other === undefined || other === f.part) continue;
+            if (!g.has(other)) g.set(other, other);
+            const x = find(g, f.part), y = find(g, other);
+            if (x !== y) g.set(Math.max(x, y), Math.min(x, y));
+        }
+    });
+    const copyOf = new Map<string, number>();
+    for (const f of plans) f.loop.forEach((v, j) => {
+        const g = groupAt.get(v)!, root = find(g, f.part);
+        if (root === Math.min(...[...g.keys()].map((x) => find(g, x)))) return;
+        const key = `${v}:${root}`;
+        let c = copyOf.get(key);
+        if (c === undefined) { c = nextId++; copyOf.set(key, c); pos.set(c, facets.has(f.part) ? pos.get(v)! : project(pos.get(v)!, parts[f.part].surface)); }
+        f.loop[j] = c;
+    });
+    // Half-edges: side j of face f runs loop[j] → loop[j + 1].
+    type HE = { id: string; vertex: string; twin?: string; glued?: { gap: number }; next?: string; prev?: string; face?: string; curve?: object; from: number; to: number };
+    const hes: HE[] = [];
+    const byKey = new Map<string, HE[]>();
+    const outOf = new Map<number, string>();
+    const partOf = new Map<string, number>();
+    plans.forEach((f, fi) => {
+        const n = f.loop.length, fid = `f${fi}`;
+        partOf.set(fid, f.part);
+        for (let j = 0; j < n; j++) {
+            const a = f.loop[j], b = f.loop[(j + 1) % n];
+            const curve = f.uv ? { type: 'trim-rim', host: f.host, uvCurve: { type: 'uv-line', start: f.uv[j], end: j === n - 1 && f.lastEnd ? f.lastEnd : f.uv[(j + 1) % n] }, offset: 0 } : undefined;
+            const h: HE = { id: `h${fi}_${j}`, vertex: `v${b}`, next: `h${fi}_${(j + 1) % n}`, prev: `h${fi}_${(j + n - 1) % n}`, face: fid, ...(curve ? { curve } : {}), from: a, to: b };
+            hes.push(h);
+            const key = `${a}>${b}`;
+            byKey.set(key, [...(byKey.get(key) ?? []), h]);
+            outOf.set(a, h.id);
+        }
+    });
+    // Twins; a side with no partner gets a boundary twin with no face.
+    const boundary: HE[] = [];
+    for (const h of [...hes]) {
+        if (h.twin) continue;
+        const other = (byKey.get(`${h.to}>${h.from}`) ?? []).find((x) => !x.twin);
+        if (other) {
+            h.twin = other.id; other.twin = h.id;
+            // Two parts' sides agree at the corners and, between them, only within the gap: a glued seam
+            // (ADR-308). Two strips of one part meet along an exact generator, two triangles along a line.
+            if (partOf.get(h.face!) !== partOf.get(other.face!)) h.glued = other.glued = { gap: opts.gap };
+            continue;
+        }
+        const b: HE = { id: `b${h.id}`, vertex: `v${h.from}`, twin: h.id, ...(h.curve ? { curve: h.curve } : {}), from: h.to, to: h.from };
+        h.twin = b.id; boundary.push(b);
+    }
+    // Boundary loops: b ends at v; the boundary half-edge after it leaves v, found by turning round v through the faces.
+    const byId = new Map<string, HE>();
+    for (const h of [...hes, ...boundary]) byId.set(h.id, h);
+    for (const b of boundary) {
+        let e = byId.get(b.twin!)!;
+        for (let guard = 0; guard < 1000; guard++) {
+            const p = byId.get(e.prev!)!, t = byId.get(p.twin!)!;
+            if (!t.face) { b.next = t.id; t.prev = b.id; break; }
+            e = t;
+        }
+    }
+    // A corner with no glued seam lies on its face's surface as the kernel evaluates the face (its rails), not
+    // only as this file projects it: the kernel holds it there to its own tolerance.
+    const glued = new Set<number>();
+    for (const h of hes) if (h.glued) { glued.add(h.from); glued.add(h.to); }
+    for (const f of plans) if (f.S) f.loop.forEach((v, j) => { if (!glued.has(v)) pos.set(v, f.S!(f.uv![j]).map((x) => x / k) as V3); });
+    const used = new Set<number>();
+    for (const f of plans) for (const v of f.loop) used.add(v);
+    const vertices = [...used].map((v) => ({ id: `v${v}`, position: pos.get(v)!.map((x) => x * k), halfEdge: outOf.get(v) }));
+    const doc = {
+        format: 'commonplace-kernel-mesh', formatVersion: FORMAT_VERSION,
+        mesh: {
+            vertices,
+            halfEdges: [...hes, ...boundary].map(({ from: _f, to: _t, ...h }) => h),
+            faces: plans.map((f, fi) => ({ id: `f${fi}`, outerLoop: `h${fi}_0`, innerLoops: [], surface: f.surface })),
+        },
+    };
+    return { doc, faces: plans.length, facets, boundary: boundary.length, cornerResidual, partOf };
+}
+
+/** Pairs of sides `i < j` of a closed (u, v) polygon that cross, not counting neighbors. */
+function uvCrossings(uv: V2[]): [number, number][] {
+    const n = uv.length, out: [number, number][] = [];
+    const o = (p: V2, q: V2, r: V2): number => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue;
+        const a = uv[i], b = uv[(i + 1) % n], c = uv[j], d = uv[(j + 1) % n];
+        if (o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0) out.push([i, j]);
+    }
+    return out;
+}
