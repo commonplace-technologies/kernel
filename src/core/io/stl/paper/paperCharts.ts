@@ -43,7 +43,7 @@ export interface ChartOptions {
     /** Passes of the dissolve step. Default 4; 0 skips it. */
     dissolvePasses?: number;
     /**
-     * Per half-edge, 0 to 1: how much a seam is wanted there (a feature curve, `features.ts`). Seeds do not
+     * Per half-edge, 0 to 1: how much a seam is wanted there (a crease the caller marks). Seeds do not
      * cross such edges, and two clusters whose shared border follows them merge after every other pair.
      */
     crease?: Float64Array;

@@ -1,5 +1,5 @@
 /**
- * Develop a chart (`charts.ts`) onto the page exactly: each vertex is
+ * Develop a chart (`paperCharts.ts`) onto the page exactly: each vertex is
  * projected onto the chart's plane, cylinder or cone and that surface is
  * rolled flat, so every length on the surface is the length on the page.
  *
@@ -67,7 +67,7 @@ function developer(s: Developable): { at: (p: V3) => V2; flat: (q: V2) => V2; pe
     };
 }
 
-/** Generator angles chosen for a surface's slit (`slit.ts`): the triangles are already split along it. */
+/** Generator angles chosen for a surface's slit (`paperSlit.ts`): the triangles are already split along it. */
 const slitAngles = new WeakMap<Developable, number>();
 /** @internal */
 export const slitAlong = (s: Developable, angle: number): void => { slitAngles.set(s, angle); };

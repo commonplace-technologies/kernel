@@ -109,7 +109,7 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
     // Where two charts overlap within the gap, their seam may go anywhere in the band of vertices
     // near both surfaces: it goes by the shortest path through that band, between the same ends.
     const onPath = new Uint8Array(nV);
-    // A border that mostly follows a feature curve (`features.ts`) stays where it is.
+    // A border that mostly follows a crease the caller marks stays where it is.
     const onFeature = chains.map((ch) => {
         if (!onCurve) return false;
         let on = 0, all = 0;

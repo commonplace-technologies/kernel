@@ -6,8 +6,8 @@
  * short as they can be, every triangle still within the gap of its chart's
  * surface: a Potts labeling, solved by alpha-expansion (Boykov, Veksler and
  * Zabih 2001) with a max-flow per move, each pair of neighbors that differ
- * costing the length of the edge they share (less along a feature curve,
- * `features.ts`, so a border can settle into a crease).
+ * costing the length of the edge they share, times the caller's seam cost
+ * there (below 1 lets a border settle into a crease).
  *
  * A triangle may take a chart only when all three corners lie within the gap
  * of its surface, it is in the chart's sharp region, and it faces the way the
