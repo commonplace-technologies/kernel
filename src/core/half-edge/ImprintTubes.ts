@@ -23,6 +23,7 @@ import { FLATNESS_CAP_WELDS, outlineFlatness } from './FaceFlatness';
 import { flatFacePlane } from './ToleranceTighten';
 import { isEffectivelyPlanar } from './RuledSurface';
 import { distanceToRailSurface } from './RailSurfaceDistance';
+import { APPROXIMATION_REL } from '../math/tolerances/basis';
 
 /**
  * One half-edge per edge of the mesh.
@@ -336,22 +337,37 @@ export function weldEndsInTubes(
  * missed its vertex by 6e-9, past its own band of 1e-11). A curved
  * curve's end is fixed by its chart, a line's moves exactly. Returns the
  * lines moved.
+ *
+ * Line ends at one point (within `APPROXIMATION_REL` of the band) get one
+ * answer, the first one's. A contact line is often found twice, once from
+ * each face beside it, and its two copies end at one crossing up to
+ * rounding; the loose clip ends a curved piece exactly a band from that
+ * crossing. Read end by end, rounding put one copy's end inside the band
+ * and the other's outside, so one copy moved and the other did not, and
+ * the face was cut by both: a seam and a sliver of its rim with no
+ * partner (ABC 00066670 push, `imprint:unpartnered`).
  */
 function linesOntoCurvedEnds(pieces: readonly ImprintCurve[], tol: number): Set<ImprintCurve> {
     const moved = new Set<ImprintCurve>();
     const curvedEnds: Vector3[] = [];
     for (const ic of pieces) if (ic.curve.type !== 'line' && !ic.reseat) curvedEnds.push(ic.start, ic.end);
     if (curvedEnds.length === 0) return moved;
+    const onePoint = APPROXIMATION_REL * tol;
+    const decided: Array<{ p: Vector3; to: Vector3 | null }> = [];
     for (const ic of pieces) {
         if (ic.curve.type !== 'line' || ic.reseat) continue;
         for (const at of ['start', 'end'] as const) {
             const p = ic[at];
-            let best: Vector3 | null = null;
-            for (const q of curvedEnds) {
-                const d = q.distanceTo(p);
-                if (d > 0 && d <= tol && (!best || d < best.distanceTo(p))) best = q;
+            let to = decided.find((x) => x.p.distanceTo(p) <= onePoint)?.to;
+            if (to === undefined) {
+                to = null;
+                for (const q of curvedEnds) {
+                    const d = q.distanceTo(p);
+                    if (d <= tol && (!to || d < to.distanceTo(p))) to = q;
+                }
+                decided.push({ p: p.clone(), to: to?.clone() ?? null });
             }
-            if (best) { ic[at] = best.clone(); moved.add(ic); }
+            if (to && to.distanceTo(p) > 0) { ic[at] = to.clone(); moved.add(ic); }
         }
     }
     return moved;
