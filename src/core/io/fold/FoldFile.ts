@@ -36,6 +36,7 @@ import { FOLD_FILE_PLACE_REL } from '../../math/tolerances/folding';
 import { anglesFromCoords, developFaces, isFoldedFrame, keepsFaceShapes, resolveFrame, sameMesh, splitCrossings } from './foldStates';
 import type { AdapterLedgerEntry } from '../generated-import/ledger';
 import type { ImportCrease, ImportFace, ImportFoldStep, ImportIR, ImportLengthUnit, Vec3 } from '../generated-import/ImportIR';
+import type { LengthUnit } from '../../kernelShapes';
 
 /**
  * The FOLD fields this reader and writer know: the file and frame
@@ -70,7 +71,7 @@ export interface FoldDocument extends FoldFrame {
  * written as inches); meters when none is given.
  * @internal
  */
-export type FoldUnits = 'mm' | 'cm' | 'm' | 'in' | 'ft';
+export type FoldUnits = LengthUnit;
 
 /**
  * The spec version written.

@@ -85,7 +85,7 @@ import { withOperandWeld } from './BooleanScale';
 import { exactBooleanByGroups, separateGroups } from './BooleanGroups';
 import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge/ToleranceOps';
 import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
-import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamLine, seatOnClosedRail } from './ExactBooleanSeams';
+import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamLine, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -483,6 +483,9 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             for (const [vb, va] of [[b0, straight ? a0 : a1], [b1, straight ? a1 : a0]] as const) {
                 if (vb.position.distanceTo(va.position) <= activeWeldTolerance()) vb.position.copy(va.position);
             }
+            // The join reads two edges on one curve: a line and the arc
+            // tangent to it within the weld (fuzz hunt fb9ff3ce53) take one.
+            touchingSeamOnOneCurve(ha, hb);
             edgeTouching.push({ a: ha, b: hb });
             continue;
         }

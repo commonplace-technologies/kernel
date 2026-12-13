@@ -30,6 +30,7 @@ import { isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
 import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid } from './OffsetStepEnv';
 import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
+import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 
 /**
@@ -744,6 +745,14 @@ function slideFace(
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
         if (reach === 0) return 'unavailable';
         return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection('walls-meet', 'out of range.'), env.formatDistance, reach), env);
+    }
+    // A corner slid round an arc can swing a flat cap's straight seam
+    // through the cap's other arc (rule 8g does not read a flat `ruled`
+    // cap's loop): the faces on that arc would cross themselves, as past
+    // `arcRunsOut`, so the face is carved instead.
+    if (flatFaceCrossingAround(mesh, mesh.getFaceVertices(face, 'outer'))) {
+        applyPlaneMove(plan, 0);
+        return 'arc-runs-out';
     }
     reindexPlaneMove(mesh, plan);
     return 'done';

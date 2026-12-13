@@ -91,7 +91,8 @@ describe('canRun', () => {
         const asked = await unchanged(mesh, ctx, () => canRun(ctx, 'revolve', across));
         expect(asked.ok).toBe(false);
         const committed = await revolve(ctx, { ...across, degrees: 90 });
-        expect(asked).toEqual({ ok: false, code: committed.error?.code, message: committed.error?.message });
+        const refusal = { code: committed.error?.code, message: committed.error?.message };
+        expect(asked).toEqual({ ok: false, error: refusal, ...refusal });
         expect(committed.error?.code).toBe('axis-pierces-face');
     });
 
@@ -124,11 +125,12 @@ describe('canRun', () => {
         const ids = [...mesh.faces.keys()];
         const mergeAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'merge', { ids }));
         const merged = await merge(ctx, { ids });
-        expect(mergeAsked).toEqual({ ok: false, code: 'nothing-to-merge', message: merged.error?.message });
+        const mergeRefusal = { code: 'nothing-to-merge', message: merged.error?.message };
+        expect(mergeAsked).toEqual({ ok: false, error: mergeRefusal, ...mergeRefusal });
         // A box's faces are flat, not ruled quads: nothing to flip.
         const flipAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'regrain', { faceIds: ids.slice(0, 1) }));
         const flipped = await regrain(ctx, { faceIds: ids.slice(0, 1) });
-        expect(flipped.error?.code).toBe(flipAsked.ok ? undefined : flipAsked.code);
+        expect(flipped.error?.code).toBe(flipAsked.ok ? undefined : flipAsked.error.code);
     });
 
     it('loft: a profile named twice is refused', async () => {

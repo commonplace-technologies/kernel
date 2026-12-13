@@ -370,6 +370,18 @@ function refineProjection(s: RailPairValue, p: Vector3, u0: number, v0: number):
         } else {
             break;
         }
+        // A foot past the region's border, with the step pushing further
+        // out: the bound holds that coordinate, and the other is solved
+        // alone along the border. Solved together, the step's share in
+        // the held coordinate is clipped away and the rest of it slides
+        // the foot sideways along the border, so the foot stalls short of
+        // the nearest border point (a chord inside a fan's arc read 2.4x
+        // its sagitta off it).
+        const vHeld = (v <= 0 && dv < 0) || (v >= 1 && dv > 0);
+        const uHeld = (u <= 0 && du < 0) || (u >= 1 && du > 0);
+        if (vHeld && uHeld) break;
+        if (vHeld && a11 > 0) { du = b1 / a11; dv = 0; }
+        else if (uHeld && a22 > 0) { dv = b2 / a22; du = 0; }
         // Damped step: never accept a worse point.
         let t = 1, moved = false;
         for (let k = 0; k < 8; k++) {

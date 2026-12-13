@@ -1,3 +1,5 @@
+import type { Refusal } from '../kernelShapes';
+
 /**
  * Why kernel-civil could not build or evaluate an alignment.
  *
@@ -13,13 +15,14 @@ export type CivilRefusalCode =
     | 'no-solution'; // an inverse (station, locate) with no answer
 
 /**
- * An error with a stable code and, where it applies, the index of the segment at fault.
+ * An error with a stable code and, where it applies, the index of the
+ * segment at fault: a thrown {@link Refusal}.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export class CivilRefusal extends Error {
+export class CivilRefusal extends Error implements Refusal<CivilRefusalCode> {
     readonly code: CivilRefusalCode;
     readonly segmentIndex: number | undefined;
     constructor(code: CivilRefusalCode, message: string, segmentIndex?: number) {

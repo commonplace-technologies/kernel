@@ -18,6 +18,7 @@ import { arcFromThreePoints } from '../math/ArcMath';
 import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { CHECK_LOCAL_READS, halfEdgesNearBox, verticesNearBox } from '../half-edge/LocalReach';
 import { sketchDrawCurve } from '../arrangement/ArrangementFaceSync';
+import { toleranceForCrossingOffArc } from '../half-edge/MeshCurvedEdges';
 
 /**
  * Resolve a drawing tool's point (active-Context local frame) to a mesh
@@ -217,6 +218,13 @@ function circleArcs(mesh: HalfEdgeMesh, center: Vector3, radius: number, normal:
     const produced: HalfEdge[] = [];
     for (let i = 0; i < ARCS; i++) {
         const arc = arcFromThreePoints(at(i * step), at((i + 0.5) * step), at((i + 1) * step));
+        // A point resolved onto an edge the circle passes near (within the
+        // weld, not on it) leaves the arc's end that far off its vertex:
+        // the vertex takes the gap as its tolerance (nightly revolve-push
+        // soak, 2026-12-13: a circle in the plane of a box face turned by
+        // 1e-7 rad).
+        toleranceForCrossingOffArc(arc, verts[i], 0);
+        toleranceForCrossingOffArc(arc, verts[(i + 1) % ARCS], 1);
         // ADR-108 K6: through the arrangement when it takes the plane
         // (`makeArcEdgeWithCrossings` otherwise, unchanged).
         produced.push(...sketchDrawCurve(mesh, verts[i], verts[(i + 1) % ARCS], arc, true));

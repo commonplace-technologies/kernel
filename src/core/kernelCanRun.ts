@@ -59,6 +59,8 @@ import {
     FOLD_CODES, FOLD_CURVED_CREASE_CODES, FOLD_LAYERS_CODES, FOLD_UP_NET_CODES, GRAIN_CODES, IMPRINT_CODES, LAY_OUT_NET_CODES, LINE_CODES, LOFT_CODES, MARK_CREASE_CODES,
     ERASE_CODES, MERGE_CODES, MOVE_CODES, OFFSET_CODES, PATCH_CODES, POINT_CODES, RECTANGLE_CODES, REVOLVE_CODES, SKIN_CODES, SWEEP_CODES,
 } from './verbs/verbCodes';
+import type { Refusal } from './kernelShapes';
+import { refusalFields } from './kernelShapes';
 
 // --- Verbs -------------------------------------------------------------------
 
@@ -287,7 +289,15 @@ export interface VerbParamsMap {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type CanRunResult<C extends string = string> = { ok: true } | { ok: false; code: C; message: string };
+export type CanRunResult<C extends string = string> = { ok: true } | {
+      ok: false;
+      /** Why: its code and the sentence a host may show. */
+      error: Refusal<C>;
+      /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+      code: C;
+      /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+      message: string;
+  };
 
 /**
  * Would `verb` accept these operands? Runs the
@@ -315,5 +325,5 @@ export async function canRun<V extends KernelVerbName>(
     const check = VERB_CHECKS[verb] as (ctx: MeshVerbContextImpl, params: CanRunOperands<V>, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>>;
     const result = await check(ctx, operands, { checkOnly: true });
     if (result.ok || !result.error) return { ok: true };
-    return { ok: false, code: result.error.code as RefusalCode<V>, message: result.error.message };
+    return { ok: false, ...refusalFields(result.error.code as RefusalCode<V>, result.error.message) };
 }
