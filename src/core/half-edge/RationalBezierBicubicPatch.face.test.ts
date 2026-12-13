@@ -128,7 +128,7 @@ describe('makeRationalBezierBicubicPatchFace (ADR-009 F5a Phase 3d-kernel)', () 
         const { controls, weights } = makeFlatRectanglePatch();
         const face = mesh.makeRationalBezierBicubicPatchFace(controls, weights);
         expect(face).not.toBeNull();
-        if (!isRationalBezierBicubicPatchFace(face!.surface)) {
+        if (!face || !isRationalBezierBicubicPatchFace(face.surface)) {
             throw new Error('type narrow');
         }
         const originalZ = face!.surface.controls[5].z;
@@ -231,7 +231,7 @@ describe('tessellateRationalBezierBicubicPatchFace (saddle)', () => {
         const { controls, weights } = makeSaddlePatch();
         const face = mesh.makeRationalBezierBicubicPatchFace(controls, weights);
         expect(face).not.toBeNull();
-        if (!isRationalBezierBicubicPatchFace(face!.surface)) {
+        if (!face || !isRationalBezierBicubicPatchFace(face.surface)) {
             throw new Error('type narrow');
         }
 
@@ -289,7 +289,7 @@ describe('tessellateRationalBezierBicubicPatchFace (saddle)', () => {
         const { controls, weights } = makeSaddlePatch();
         const face = mesh.makeRationalBezierBicubicPatchFace(controls, weights);
         expect(face).not.toBeNull();
-        if (!isRationalBezierBicubicPatchFace(face!.surface)) {
+        if (!face || !isRationalBezierBicubicPatchFace(face.surface)) {
             throw new Error('type narrow');
         }
 
@@ -393,7 +393,7 @@ describe('MeshValidator rational-bezier-bicubic-patch rule (7.7)', () => {
         const { controls, weights } = makeSaddlePatch();
         const face = mesh.makeRationalBezierBicubicPatchFace(controls, weights);
         expect(face).not.toBeNull();
-        if (!isRationalBezierBicubicPatchFace(face!.surface)) {
+        if (!face || !isRationalBezierBicubicPatchFace(face.surface)) {
             throw new Error('type narrow');
         }
 
@@ -413,7 +413,7 @@ describe('MeshValidator rational-bezier-bicubic-patch rule (7.7)', () => {
         const { controls, weights } = makeSaddlePatch();
         const face = mesh.makeRationalBezierBicubicPatchFace(controls, weights);
         expect(face).not.toBeNull();
-        if (!isRationalBezierBicubicPatchFace(face!.surface)) {
+        if (!face || !isRationalBezierBicubicPatchFace(face.surface)) {
             throw new Error('type narrow');
         }
 

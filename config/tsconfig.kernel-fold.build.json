@@ -6,11 +6,11 @@
 {
   "extends": "./tsconfig.kernel-fold.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-fold.build.tsbuildinfo",
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-fold.build.tsbuildinfo",
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "rootDir": "./src",
-    "outDir": "./dist-kernel-fold/types"
+    "rootDir": "../src",
+    "outDir": "../dist-kernel-fold/types"
   }
 }

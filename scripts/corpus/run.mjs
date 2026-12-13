@@ -72,7 +72,7 @@ async function runSuite(suite) {
         let timer = null;
         const child = spawn(process.execPath, [...nodeArgs, '--import', 'tsx', join(ROOT, 'scripts/corpus/worker.ts')], {
             cwd: ROOT,
-            env: { ...env, TSX_TSCONFIG_PATH: join(ROOT, 'tsconfig.app.json'), CORPUS_SUITE_NAME: suite, CORPUS_MANIFEST: manifestPath, CORPUS_CACHE_DIR: cache },
+            env: { ...env, TSX_TSCONFIG_PATH: join(ROOT, 'config/tsconfig.app.json'), CORPUS_SUITE_NAME: suite, CORPUS_MANIFEST: manifestPath, CORPUS_CACHE_DIR: cache },
             stdio: ['pipe', 'pipe', 'inherit'],
         });
         const next = () => {

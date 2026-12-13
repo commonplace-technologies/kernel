@@ -4,7 +4,7 @@
  * JSON, which lazily loaded parts were unloaded before and after, and
  * what the synchronous readers of a sample of them return after.
  *
- *   npx tsx --tsconfig tsconfig.app.json scripts/kernel-bare-host.ts
+ *   npx tsx --tsconfig config/tsconfig.app.json scripts/kernel-bare-host.ts
  *
  * `src/core/kernelLoad.bareHost.test.ts` runs it.
  */
