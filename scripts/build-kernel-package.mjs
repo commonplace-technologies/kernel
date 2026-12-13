@@ -40,7 +40,7 @@
 // imports another one bare and the manifest does not list it. `npm run
 // test:kernel-package` runs a consumer bundled that way.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isCivilMember, isDxfMember, isFoldMember, isIfcMember, isMember, isStepMember, isStlMember } from '../eslint-rules/kernel-package.mjs';
@@ -194,7 +194,11 @@ const manifest = {
         // The optional three.js adapter (ADR-132 §4): converters to three's
         // classes and tessellation geometry. The one entry that needs `three`.
         './three': entry('three'),
+        // The starter material libraries, as JSON data (ADR-303): a host
+        // reads one with `readMaterialLibrary`. No kernel code imports them.
+        './materials/*.json': './materials/*.json',
     },
+    files: [...PUBLISHING.files, 'materials/*.json'],
     types: './types/kernel/index.d.ts',
     peerDependencies: pick(packages.filter((p) => PEERS.includes(p))),
     // Nothing but `./three` imports it, so an app without three.js installs none.
@@ -203,6 +207,10 @@ const manifest = {
 };
 writeFileSync(join(OUT, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 copyFileSync(join(ROOT, 'src/kernel/README.md'), join(OUT, 'README.md'));
+mkdirSync(join(OUT, 'materials'), { recursive: true });
+for (const name of readdirSync(join(ROOT, 'materials')).filter((n) => n.endsWith('.json')).sort()) {
+    copyFileSync(join(ROOT, 'materials', name), join(OUT, 'materials', name));
+}
 copyNotices(OUT);
 console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in dist-kernel/`);
 

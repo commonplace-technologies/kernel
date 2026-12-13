@@ -28,7 +28,9 @@ import { paperReading } from './PaperCertificate';
 
 /**
  * The four ADR-113 D3 classes.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type BuildClass = 'planar' | 'developable' | 'twisted-ruled' | 'doubly-curved';
 
