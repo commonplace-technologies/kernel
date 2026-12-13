@@ -6,18 +6,24 @@ body:
     attributes:
       value: |
         Thank you for the suggestion. A change to the public API, or a larger change such as a new verb or a new kind of geometry, is agreed here before any code: see the contributing guide.
+
+        Please write the request so that anyone can follow it from this page alone:
+
+        - Describe the need in terms of the kernel's public API and the model or workflow you have in mind, not in terms of another project's internals.
+        - Leave out links to private repositories, private issues and internal names. If code elsewhere shows the idea, describe what it does, or link it only if it is public.
+        - Use American English, as the kernel's documentation does.
   - type: textarea
     id: problem
     attributes:
       label: What you are trying to do
-      description: The model or workflow, and where the kernel falls short today.
+      description: The model or workflow, and where the kernel falls short today. Say who would use it and why.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
       label: What you would like
-      description: The behavior or API you have in mind, with an example call if you can.
+      description: The behavior you have in mind, and the public API you would call, with an example call if you can. Name any existing export it would change.
     validations:
       required: true
   - type: textarea
