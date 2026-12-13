@@ -9,7 +9,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { meshVerbContext } from './commands/MeshHistory';
 import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import { computeMassProperties, draw, meshDifference, meshIntersection, meshUnion, subtract } from './kernelApi';
+import { computeMassProperties, draw, subtract } from './kernelApi';
+import { meshDifference, meshIntersection, meshUnion } from './kernelBooleans';
 import { loadKernel } from './kernelLoad';
 
 const refuse = { on: false };

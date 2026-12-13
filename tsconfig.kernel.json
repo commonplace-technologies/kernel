@@ -31,6 +31,7 @@
     "src/kernel/three.ts",
     "src/kernel/threeAdapter.ts",
     "src/core/kernelApi.ts",
+    "src/core/kernelBooleans.ts",
     "src/core/viewApi.ts",
     "src/core/kernelCanRun.ts",
     "src/core/kernelCurvedFold.ts",
