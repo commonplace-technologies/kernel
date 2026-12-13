@@ -100,6 +100,12 @@ export function paperReading(mesh: HalfEdgeMesh, face: Face): PaperReading | nul
     // a tangent developable clear of its edge of regression (Skin between
     // two curves on it), a cylinder or cone over a curve not read above.
     if (pair && railPairIsTorsal(pair.rails)) return { certificate: 'recognized', flat: false };
+    // A plane to the corner band or a general cylinder to the face's
+    // band, as the unpaired reading ends: a push carries a rail's curve along the push while the
+    // rail's ends slide along walls that do not hold the push direction,
+    // so one rail's plane turns 9e-8 rad off the other's.
+    if (pair && cornersEffectivelyPlanar(railRows(pair.rails))) return { certificate: 'constructed', flat: true };
+    if (pair && railPairIsCylinder(pair.rails, APPROXIMATION_REL)) return { certificate: 'recognized', flat: false };
     return null;
 }
 
@@ -211,6 +217,16 @@ function unpairedRailReading(face: Face): PaperReading | null {
     if (cornersEffectivelyPlanar([...a, ...b])) return { certificate: 'constructed', flat: true };
     if (railRowsAreCylinder(a, b, APPROXIMATION_REL)) return { certificate: 'recognized', flat: false };
     return null;
+}
+
+/** Both rails' samples, at the rows' parameters, for the corner-band plane test. */
+function railRows(rails: RailPairValue): Vector3[] {
+    const out: Vector3[] = [];
+    for (let i = 0; i < RAIL_ROW_SAMPLES; i++) {
+        const t = i / (RAIL_ROW_SAMPLES - 1);
+        out.push(railPoint(rails.railA, t), railPoint(rails.railB, t));
+    }
+    return out;
 }
 
 /** Are both rails straight (a line rail, captured by value as a segment)? */
