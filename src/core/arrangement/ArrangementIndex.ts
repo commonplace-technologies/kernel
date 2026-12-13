@@ -5,8 +5,8 @@
  * map instead of a scan over all fragments.
  *
  * - a grid over vertex positions and one over fragment boxes
- *   ({@link IdGrid}; a curved fragment's box is infinite, so it is always
- *   a candidate);
+ *   ({@link IdGrid}; a curved fragment is filed under its curve's hull
+ *   box, {@link curvedFragmentBox});
  * - segment id → ids of the fragments it owns.
  *
  * Every read returns live items in id order, the order the arrangement's
@@ -16,6 +16,8 @@
  *
  * @internal
  */
+import { curveBBox, type Curve2D } from './Curve2D';
+import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { GRID_MIN_ITEMS, IdGrid, type GridBox } from './IdGrid';
 
 /** @internal */
@@ -24,10 +26,21 @@ export function spanBox(a: { x: number; y: number }, b: { x: number; y: number }
 }
 
 /**
- * The box a curved fragment is filed under: everywhere.
+ * The box a curved fragment is filed under: its curve's box (an arc's
+ * extremes, a Bézier's control hull, which holds the curve by the convex
+ * hull property), widened by {@link RESOLUTION_REL} of its size and place so that no
+ * rounding of a point evaluated on the curve falls outside it. Every
+ * reader widens its query by the weld, so a fragment the grid leaves out
+ * is one a full scan's exact test would reject. Filed everywhere before
+ * (always a candidate), every insert into a plane of N curves projected
+ * onto all N, and adopting a long connected wire was cubic in its length.
  * @internal
  */
-export const EVERYWHERE: GridBox = { minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity };
+export function curvedFragmentBox(c: Curve2D): GridBox {
+    const b = curveBBox(c);
+    const pad = RESOLUTION_REL * Math.max(b.maxX - b.minX, b.maxY - b.minY, Math.abs(b.minX), Math.abs(b.maxX), Math.abs(b.minY), Math.abs(b.maxY));
+    return { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
+}
 
 /**
  * Rebuild once the items reach {@link GRID_MIN_ITEMS}, when their count
