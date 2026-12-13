@@ -1,6 +1,6 @@
 // The source files some file of the repo imports bare (`import './x'`), for
 // what they register (plan 132 W5). The kernel package's build keeps these
-// modules' evaluation for its own sake and no other (vite.kernel.config.ts
+// modules' evaluation for its own sake and no other (config/vite.kernel.config.ts
 // `treeshake.moduleSideEffects`), and its manifest lists them as its
 // `sideEffects`: every other module is kept only for a binding a kept module
 // uses, by our build and by a consumer's bundler alike.

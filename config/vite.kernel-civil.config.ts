@@ -1,20 +1,23 @@
-// The STL package's library build: `npm run build:kernel`
-// (scripts/build-kernel-package.mjs) runs it after the IFC package's.
+// The civil package's library build: `npm run build:kernel`
+// (scripts/build-kernel-package.mjs) runs it after the DXF package's.
 //
 // A kernel package member is never bundled: an import of one becomes an
 // import of the kernel package's `./step-support` entry, so a consumer runs
-// one kernel (a body the STL package reads is the kernel package's
-// `HalfEdgeMesh`). The STEP package members it uses (the import builder and its
-// checks) are bundled into it. The npm packages the STL package
-// lists (eslint-rules/kernel-package.json `stlPackage.packages`) stay external.
+// one kernel. The civil code is kernel members (src/core/civil), so the
+// bundle holds only the entry. The npm packages the civil package lists
+// (eslint-rules/kernel-package.json `civilPackage.packages`, none) stay
+// external.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { isStlMember, isMember, isStepMember } from './eslint-rules/kernel-package.mjs';
+import { isCivilMember, isMember } from '../eslint-rules/kernel-package.mjs';
 
-const manifest = JSON.parse(readFileSync(path.resolve(__dirname, 'eslint-rules/kernel-package.json'), 'utf8')) as { stlPackage: { packages: string[] } };
+/** The repo root: this file sits in config/. */
+const ROOT = path.resolve(__dirname, '..');
+
+const manifest = JSON.parse(readFileSync(path.resolve(ROOT, 'eslint-rules/kernel-package.json'), 'utf8')) as { civilPackage: { packages: string[] } };
 const KERNEL = '@commonplace-technologies/kernel';
-const external = (id: string) => id.startsWith(`${KERNEL}/`) || manifest.stlPackage.packages.some((p) => id === p || id.startsWith(`${p}/`));
+const external = (id: string) => id.startsWith(`${KERNEL}/`) || manifest.civilPackage.packages.some((p) => id === p || id.startsWith(`${p}/`));
 
 /** Sends an import of a kernel member to the kernel package's `./step-support` entry. */
 const kernelIsExternal: Plugin = {
@@ -24,8 +27,8 @@ const kernelIsExternal: Plugin = {
     if (!importer || !source.startsWith('.')) return null;
     const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
     if (!resolved) return null;
-    const file = path.relative(__dirname, resolved.id.replace(/\?.*$/, '')).split(path.sep).join('/');
-    if (isMember(file) && !isStepMember(file) && !isStlMember(file)) {
+    const file = path.relative(ROOT, resolved.id.replace(/\?.*$/, '')).split(path.sep).join('/');
+    if (isMember(file) && !isCivilMember(file)) {
       return { id: `${KERNEL}/step-support`, external: true };
     }
     return null;
@@ -33,17 +36,18 @@ const kernelIsExternal: Plugin = {
 };
 
 export default defineConfig({
+  root: ROOT,
   publicDir: false,
   plugins: [kernelIsExternal],
   build: {
-    outDir: 'dist-kernel-stl',
+    outDir: 'dist-kernel-civil',
     emptyOutDir: true,
     target: 'es2022',
     minify: false,
     // No source maps: they would ship the sources a second time.
     sourcemap: false,
     lib: {
-      entry: { index: path.resolve(__dirname, 'src/kernel-stl/index.ts') },
+      entry: { index: path.resolve(ROOT, 'src/kernel-civil/index.ts') },
       formats: ['es'],
     },
     rollupOptions: {

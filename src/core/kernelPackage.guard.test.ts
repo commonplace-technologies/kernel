@@ -15,7 +15,7 @@
  * - a member other than `hostEnvironment.ts` reads `process` or
  *   `localStorage`;
  * - the manifest names a file or directory that does not exist, or
- *   `tsconfig.kernel.json` (the standalone type check) is out of step.
+ *   `config/tsconfig.kernel.json` (the standalone type check) is out of step.
  */
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
@@ -40,6 +40,8 @@ import {
 import kernelBoundary from '../../eslint-rules/kernel-boundary.json';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/** A path as the files under config/ write it (`../src/x`), read from the repo root (`src/x`). */
+const fromConfigDir = (p: string) => p.replace(/^\.\.\//, '');
 
 describe('kernel package', () => {
     it('imports nothing outside itself but its listed packages', () => {
@@ -70,14 +72,14 @@ describe('kernel package', () => {
         expect(new Set(config.memberFiles).size).toBe(config.memberFiles.length);
     });
 
-    it('tsconfig.kernel.json type-checks exactly the members', () => {
-        const text = readFileSync(join(repoRoot, 'tsconfig.kernel.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+    it('config/tsconfig.kernel.json type-checks exactly the members', () => {
+        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
         const tsconfig = JSON.parse(text) as { include: string[]; exclude: string[] };
-        expect(tsconfig.include).toEqual([
+        expect(tsconfig.include.map(fromConfigDir)).toEqual([
             ...config.memberDirs.map((d) => `${d}/**/*.ts`),
             ...config.memberFiles,
         ]);
-        for (const f of config.excludedFiles ?? []) expect(tsconfig.exclude).toContain(f);
+        for (const f of config.excludedFiles ?? []) expect(tsconfig.exclude.map(fromConfigDir)).toContain(f);
     });
 
     it('ships no WebAssembly or native code: manifold-3d stays in the host', () => {
@@ -96,8 +98,8 @@ describe('kernel package', () => {
         const bad = memberFiles(repoRoot, step).flatMap((f) =>
             threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
-        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-step.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-step.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
             ...step.memberDirs.map((d) => `${d}/**/*.ts`),
             ...step.memberFiles,
         ]);
@@ -115,8 +117,8 @@ describe('kernel package', () => {
         const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
         expect(ifc.packages).not.toContain('manifold-3d');
-        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-ifc.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-ifc.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
             ...ifc.memberDirs.filter((d) => d !== 'src/kernel-ifc').map((d) => `${d}/**/*.ts`),
             ...ifc.memberFiles,
             'src/kernel-ifc/index.ts',
@@ -135,8 +137,8 @@ describe('kernel package', () => {
         const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
         expect(fold.packages).not.toContain('manifold-3d');
-        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-fold.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-fold.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
             ...fold.memberDirs.filter((d) => d !== 'src/kernel-fold').map((d) => `${d}/**/*.ts`),
             ...fold.memberFiles,
             'src/kernel-fold/index.ts',
@@ -155,8 +157,8 @@ describe('kernel package', () => {
         const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
         expect(stl.packages).not.toContain('manifold-3d');
-        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-stl.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-stl.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
             ...stl.memberDirs.filter((d) => d !== 'src/kernel-stl').map((d) => `${d}/**/*.ts`),
             ...stl.memberFiles,
             'src/kernel-stl/index.ts',
@@ -176,8 +178,8 @@ describe('kernel package', () => {
         const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
         expect(dxf.packages).not.toContain('manifold-3d');
-        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-dxf.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-dxf.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
             ...dxf.memberDirs.filter((d) => d !== 'src/kernel-dxf').map((d) => `${d}/**/*.ts`),
             ...dxf.memberFiles,
             'src/kernel-dxf/index.ts',
@@ -194,8 +196,8 @@ describe('kernel package', () => {
         expect(own.filter((f) => memberFiles(repoRoot).includes(f) || others.some((o) => memberFiles(repoRoot, o).includes(f)))).toEqual([]);
         // Its code lists no npm package: the alignment math needs none.
         expect(civil.packages).toEqual([]);
-        const text = readFileSync(join(repoRoot, 'tsconfig.kernel-civil.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include).toEqual([
+        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-civil.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
             ...civil.memberDirs.filter((d) => d !== 'src/kernel-civil').map((d) => `${d}/**/*.ts`),
             ...civil.memberFiles,
             'src/kernel-civil/index.ts',
