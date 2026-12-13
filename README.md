@@ -94,9 +94,11 @@ IFC ([`kernel-ifc`](https://www.npmjs.com/package/@commonplace-technologies/kern
 FOLD ([`kernel-fold`](https://www.npmjs.com/package/@commonplace-technologies/kernel-fold)),
 STL ([`kernel-stl`](https://www.npmjs.com/package/@commonplace-technologies/kernel-stl))
 and DXF ([`kernel-dxf`](https://www.npmjs.com/package/@commonplace-technologies/kernel-dxf)),
+an add-on for road and rail alignments
+([`kernel-civil`](https://www.npmjs.com/package/@commonplace-technologies/kernel-civil)),
 and an MCP server for AI agents
 ([`kernel-mcp`](https://www.npmjs.com/package/@commonplace-technologies/kernel-mcp)).
-A new version of all seven is released each Friday: see
+A new version of all eight is released each Friday: see
 [`docs/RELEASING.md`](docs/RELEASING.md).
 
 The guides, reference and testbed count visits with Cloudflare Web
