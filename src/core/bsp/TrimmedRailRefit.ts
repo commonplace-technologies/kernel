@@ -60,12 +60,7 @@ import { type RulingStep, seamThroughOpenings } from './RefitSeamThroughOpenings
 import { Vector3 } from '../math/linear';
 import { newEntityId } from '../half-edge/EntityId';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
-import {
-    LINE_CURVE,
-    type ArcCurve,
-    type EdgeCurve,
-    type SurfaceIntersectionCurve,
-} from '../half-edge/EdgeCurve';
+import { LINE_CURVE, type ArcCurve, type EdgeCurve, type SurfaceIntersectionCurve } from '../half-edge/EdgeCurve';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
 import { storeSenseAsRead } from '../half-edge/SelfLoopSense';
 import { conicThroughEnds } from '../half-edge/ConicCarry';
@@ -119,6 +114,7 @@ import { CUT_VERTEX_SNAP_REL } from '../math/tolerances/other';
 import { newFace } from '../half-edge/KernelJournal';
 import { collapsePointFaces } from './PointFaceCollapse';
 import { rerootLoops, setHalfEdgeFace, setLoopRoot, setOutgoing, threadBetween, threadLoops } from '../half-edge/LinkSplice';
+import { setEdgeCurve } from '../half-edge/RadialRingCore';
 
 /** What the pass did, for tests and telemetry.
  * @internal */
@@ -1695,7 +1691,7 @@ function replaceRun(
             return p.distanceTo(second);
         };
         const sw = Math.abs(curve.sweepAngle);
-        curve.sweepAngle = along(sw) <= along(-sw) ? sw : -sw;
+        setEdgeCurve(h1, { ...curve, sweepAngle: along(sw) <= along(-sw) ? sw : -sw }); // a new record (`EdgeCurveCopy.ts`)
         storeSenseAsRead(h1); // curve sense: the reading the sweep was chosen for
     }
     void cap;

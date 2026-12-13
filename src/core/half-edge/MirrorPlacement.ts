@@ -66,6 +66,7 @@ import { reverseParamTrim } from './ParametricTrim';
 import { collectVertexFans } from './RadialRingCore';
 import { collectVertexRing, isDetachedWire, removeFromRing } from './VertexRing';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { CurveRewrite } from './EdgeCurveCopy';
 
 /**
  * Is the linear part of `matrix` a reflection (negative determinant)?
@@ -239,14 +240,21 @@ export function rewindPiecesForMirror(mesh: HalfEdgeMesh, vertexIds: ReadonlySet
         f.isSimpleCache = null;
         if (f.surface) f.surface = mirrorSurface(f.surface);
     }
+    // Each trim mirrored once, on a copy assigned to the half-edges that
+    // hold it (`EdgeCurveCopy.ts`).
+    const rewrite = new CurveRewrite();
     const trims = new Set<EdgeCurve>();
     for (const h of halfEdges) {
-        if (h.curve.type === 'surface-trim' && !trims.has(h.curve)) {
-            trims.add(h.curve);
-            mirrorTrim(h.curve);
+        if (h.curve.type === 'surface-trim') {
+            const c = rewrite.take(h) as SurfaceTrim;
+            if (!trims.has(c)) {
+                trims.add(c);
+                mirrorTrim(c);
+            }
         }
         if (h.paramTrim) h.paramTrim = reverseParamTrim(h.paramTrim);
     }
+    rewrite.commit();
 }
 
 /**

@@ -51,6 +51,7 @@ import {
     type DiscBumpImpl, type DiscOffsetPlan, type FocalLimit,
 } from './DevelopedDiscBump';
 import { hypot2 } from '../math/hypot';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 const OFFSET_REL = WALL_PROBE_NUDGE_REL;
 const WALL_DEPTH_REL_TOL = TOLERANCES.wallDepthBackoffRel;
@@ -442,7 +443,14 @@ export function setPieceCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number)
     const p = circlePieceOf(cap, mesh);
     if (!p || cap.surface.kind !== 'host-patch') return false;
     const loops = [p, ...p.holes];
-    for (const l of loops) for (const h of l.loop) (h.curve as IntrinsicCircleTrim).offset = offset;
+    // A new record on each stretch (`EdgeCurveCopy.ts`), once per curve.
+    const moved = new Set<unknown>();
+    for (const l of loops) {
+        for (const h of l.loop) {
+            if (moved.has(h.curve)) continue;
+            moved.add(rewriteEdgeCurve<IntrinsicCircleTrim>(h, (c) => { c.offset = offset; }));
+        }
+    }
     cap.surface = { kind: 'host-patch', hostFaceId: cap.surface.hostFaceId, offset };
     for (const l of loops) {
         l.loop.forEach((h, i) => {

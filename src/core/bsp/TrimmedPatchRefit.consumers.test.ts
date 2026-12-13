@@ -26,6 +26,8 @@ import {
     FRAMES, bicubicDomeBox, frameBox, gauss2, nurbsDomeBox, offTop, toLocal, type Frame, type GridSolid,
 } from './GridSolids.testutil';
 import { OWN_SIZE_DEVIATION } from '../half-edge/RenderDeviation';
+import { rewriteEdgeCurve } from '../half-edge/EdgeCurveCopy';
+import { setEdgeCurve } from '../half-edge/RadialRingCore';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 
@@ -153,11 +155,10 @@ describe.each(FRAMES)('ADR-108 K4 — a trimmed-patch face after the Boolean —
             expect(validateMesh(mesh)).toEqual([]);
             const seam = mesh.getFaceHalfEdges(top, 0).find((h) => h.curve.type === 'patch-intersection');
             if (!seam || seam.curve.type !== 'patch-intersection') throw new Error('no patch-intersection seam on the hole');
-            const node = seam.curve.points[1];
-            const was = node.clone();
-            node.add(f.dir(new Vector3(0, 0, 0.01)));
+            const was = seam.curve;
+            rewriteEdgeCurve<typeof was>(seam, (c) => { c.points[1].add(f.dir(new Vector3(0, 0, 0.01))); });
             expect(validateMesh(mesh).some((e) => e.includes('patch-intersection node'))).toBe(true);
-            node.copy(was);
+            setEdgeCurve(seam, was);
             expect(validateMesh(mesh)).toEqual([]);
         }, T);
 

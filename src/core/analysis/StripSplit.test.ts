@@ -17,6 +17,7 @@ import { buildMonogonSolid } from '../half-edge/DevelopedArcTrim.testutil';
 import { splitToTolerance, type FlatTolerance, type StripSplit } from './StripSplit';
 import { flatPieceOfFace, unwrapNet } from './FlatPattern';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
+import { setEdgeCurve } from '../half-edge/RadialRingCore';
 
 beforeAll(async () => { await loadHostPatchImpl(); });
 
@@ -158,8 +159,7 @@ describe('ADR-098 rigid route — boundaries', () => {
             if (c.type !== 'arc' || c.center.z < 1) continue;
             const pivot = c.center.clone();
             const rot = (v: Vector3) => v.applyMatrix4(q);
-            c.normal = rot(c.normal.clone());
-            c.refAxis = rot(c.refAxis.clone());
+            setEdgeCurve(rail, { ...c, normal: rot(c.normal.clone()), refAxis: rot(c.refAxis.clone()) });
             const off = rail.vertex.position.clone().sub(pivot);
             rail.vertex.position.copy(pivot.add(rot(off)));
         }

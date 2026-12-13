@@ -24,6 +24,7 @@ import { paramTrimFromJSON, paramTrimToJSON, reverseParamTrim, transposeParamTri
 import { trimAt, trimUVsOf, usableTrim } from './ParametricTrimEval';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';
 import type { TrimmedPatchFaceSurface } from './FaceSurface';
+import { rewriteCurveRecord } from './EdgeCurveCopy.testutil';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 
@@ -262,7 +263,7 @@ describe('a trimmed NURBS face whose half-edges carry their trim curves', () => 
             const up = new Vector3(0, 0, 4e-3);
             for (const v of mesh.vertices.values()) v.position.add(up);
             const curves = new Set([...mesh.halfEdges.values()].map((h) => h.curve));
-            for (const c of curves) if (c.type === 'bezier-cubic') for (const q of c.controls) q.add(up);
+            for (const c of curves) if (c.type === 'bezier-cubic') rewriteCurveRecord(mesh, c, (x) => { for (const q of x.controls) q.add(up); });
             for (const h of mesh.halfEdges.values()) {
                 if (!h.paramTrim) continue;
                 if (withTrims) h.paramTrim = { ...h.paramTrim, tolerance: 4e-3 };

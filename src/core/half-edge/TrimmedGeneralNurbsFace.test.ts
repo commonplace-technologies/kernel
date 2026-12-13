@@ -24,6 +24,7 @@ import { handFace } from '../math/CurveSurfaceIntersection.testutil';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { HOLE, SIZE, buildGeneralBump as build, generalBump as bump, generalBumpPoint as pointAt } from './TrimmedGeneralNurbsFace.testutil';
+import { setEdgeCurve } from './RadialRingCore';
 
 beforeAll(async () => {
     await Promise.all([loadDevelopedArcEvaluator(), loadCurveIntersectionSolver(), loadFaceIntersectionSolver()]);
@@ -117,7 +118,7 @@ describe('ADR-127 G2 — a trimmed patch on a degree (3, 5) NURBS surface', () =
         const m = new Matrix4().makeRotationZ(0.7).setPosition(3, -2, 5);
         for (const v of mesh.vertices.values()) v.position.applyMatrix4(m);
         for (const he of mesh.halfEdges.values()) {
-            if (he.curve.type === 'bezier-general' && he.twin && he.id < he.twin.id) for (const c of he.curve.controls) c.applyMatrix4(m);
+            if (he.curve.type === 'bezier-general' && he.twin && he.id < he.twin.id) setEdgeCurve(he, { ...he.curve, controls: he.curve.controls.map((c) => c.clone().applyMatrix4(m)) });
         }
         const g = (face.surface as TrimmedPatchFaceSurface).patch;
         for (const p of gridControlPoints(g, true)) p.applyMatrix4(m);

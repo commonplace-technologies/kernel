@@ -20,7 +20,7 @@ import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { projectToRailPair, type RailPairValue } from '../math/RailPairEval';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { pointInFaceTrimmedTriState } from './PointLocation';
-import { bindSurfaceTrimHost } from './EdgeCurve';
+import { bindSurfaceTrimHost, type SurfaceTrim } from './EdgeCurve';
 import { BAND_FEATURE_UV_MARGIN } from '../math/tolerances/halfEdge';
 
 /** Points read along each feature edge for its `(u, v)` box. */
@@ -113,10 +113,17 @@ export function rehostBandFeatures(mesh: HalfEdgeMesh, face: Face, other: Face, 
     };
     for (const e of features.edges) {
         if (!inOther(e)) continue;
+        // A new record naming the other host (`EdgeCurveCopy.ts`).
+        const next = new Map<unknown, SurfaceTrim>();
         for (const h of [e, e.twin]) {
             if (h?.curve.type !== 'surface-trim') continue;
-            h.curve.hostFaceId = other.id;
-            bindSurfaceTrimHost(h.curve, other);
+            let trim = next.get(h.curve);
+            if (!trim) {
+                trim = { ...h.curve, hostFaceId: other.id };
+                next.set(h.curve, trim);
+                bindSurfaceTrimHost(trim, other);
+            }
+            h.curve = trim;
         }
     }
     for (const f of features.faces) {

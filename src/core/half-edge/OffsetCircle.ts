@@ -14,6 +14,7 @@ import type { ArcCurve, EllipseCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { offsetFaceNormal } from './OffsetPlan';
 import { reverseFreeSheet } from './MeshReverse';
+import { CurveRewrite } from './EdgeCurveCopy';
 
 /**
  * A closed circle: its center, radius and unit normal (Offset's
@@ -135,9 +136,15 @@ export function ladderCircleTube(mesh: HalfEdgeMesh, he: HalfEdge, circle: Offse
     const top = mesh.extrudeFace(disc, rise, out);
     if (slide.lengthSq() > 0) {
         for (const v of top) v.position.add(slide);
-        for (const arc of out.topArcCurves ?? []) arc.center.add(slide);
     }
     const topFace = out.topFace;
+    if (slide.lengthSq() > 0 && topFace) {
+        // The cap's curves slide on copies (`EdgeCurveCopy.ts`).
+        const rewrite = new CurveRewrite();
+        for (const he of mesh.getFaceHalfEdges(topFace, 'all')) if (he.curve.type === 'arc' || he.curve.type === 'ellipse') rewrite.take(he);
+        for (const arc of out.topArcCurves ?? []) rewrite.of(arc).center.add(slide);
+        rewrite.commit();
+    }
     if (!topFace) throw new Error('the kernel could not build the cylinder.');
     const wall = baseTwin.twin?.face ?? null;
     if (keepBase) closeBottomFromNullFaceLoop(mesh, baseTwin, baseSurface);

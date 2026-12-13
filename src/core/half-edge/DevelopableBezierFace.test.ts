@@ -10,6 +10,7 @@ import { isDevelopableBezier } from './FaceSurface';
 import type { BezierCurve } from './EdgeCurve';
 import { isLangRoschelDevelopable, type RulingFamily } from '../math/BezierMath';
 import { validateMesh } from './MeshValidator';
+import { setEdgeCurve } from './RadialRingCore';
 
 /**
  * Build a cubic Bezier on rail A — a hump in +Y, P0 at (0,0,0),
@@ -273,10 +274,11 @@ describe('MeshValidator developable-bezier rule', () => {
         // Vandalism: shift a rail control OFF the rung-quad plane.
         // Cylindrical rungs all sit in y=2 (interior controls); push
         // P_A_1 by +Y to lift it off that plane and break coplanarity.
-        // The shared BezierCurve reference is mutated in place — twin
-        // sees it too.
+        // A new record on both halves (never a write in place).
         if (railA.curve.type === 'bezier-cubic') {
-            railA.curve.controls[1] = railA.curve.controls[1].clone().add(new Vector3(0, 0.5, 0));
+            const controls = [...railA.curve.controls];
+            controls[1] = controls[1].clone().add(new Vector3(0, 0.5, 0));
+            setEdgeCurve(railA, { ...railA.curve, controls });
         }
 
         const errors = validateMesh(mesh);

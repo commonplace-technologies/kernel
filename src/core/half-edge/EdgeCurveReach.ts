@@ -53,40 +53,26 @@ export function clearOfCurveBox(he: HalfEdge, p: Vector3, tol: number): boolean 
     return d2 > reach * reach;
 }
 
-/**
- * The numbers an arc's or an ellipse's box is read from, with its ends:
- * a curve record can be written in place, which the change journal does
- * not see (ADR-120 P2), so a kept box is checked against all of them.
- */
-function conicNumbers(he: HalfEdge): number[] | null {
-    const c = he.curve;
-    const a = he.twin!.vertex.position, b = he.vertex.position;
-    if (c.type === 'arc') {
-        return [a.x, a.y, a.z, b.x, b.y, b.z, c.center.x, c.center.y, c.center.z, c.normal.x, c.normal.y, c.normal.z,
-            c.refAxis.x, c.refAxis.y, c.refAxis.z, c.radius, c.startAngle, c.sweepAngle];
-    }
-    if (c.type === 'ellipse') {
-        return [a.x, a.y, a.z, b.x, b.y, b.z, c.center.x, c.center.y, c.center.z, c.axisU.x, c.axisU.y, c.axisU.z,
-            c.axisV.x, c.axisV.y, c.axisV.z, c.startAngle, c.sweepAngle];
-    }
-    return null;
-}
-
-interface KeptConic { readonly curve: HalfEdge['curve']; readonly numbers: readonly number[]; readonly box: Float64Array | null }
+interface KeptConic { readonly curve: HalfEdge['curve']; readonly ends: readonly number[]; readonly box: Float64Array | null }
 const KEPT_CONIC = new WeakMap<HalfEdge, KeptConic>();
 
 /**
  * `he`'s hull box ({@link paddedCurveBox}) as its curve is now: an arc's
- * or ellipse's (whose box costs trigonometry) kept while every number it
- * was read from is the same, any other read afresh.
+ * or ellipse's (whose box costs trigonometry) kept while it is the same
+ * curve record between the same ends (a curve record is never written in
+ * place, `EdgeCurveCopy.ts`), any other read afresh.
  */
 function currentBoxOf(he: HalfEdge): Float64Array | null {
-    const numbers = conicNumbers(he);
-    if (!numbers) return paddedCurveBox(he, 0);
+    const c = he.curve;
+    if (c.type !== 'arc' && c.type !== 'ellipse') return paddedCurveBox(he, 0);
+    const a = he.twin!.vertex.position, b = he.vertex.position;
     const k = KEPT_CONIC.get(he);
-    if (k && k.curve === he.curve && k.numbers.length === numbers.length && k.numbers.every((x, i) => x === numbers[i])) return k.box;
+    if (k && k.curve === c) {
+        const e = k.ends;
+        if (e[0] === a.x && e[1] === a.y && e[2] === a.z && e[3] === b.x && e[4] === b.y && e[5] === b.z) return k.box;
+    }
     const box = paddedCurveBox(he, 0);
-    KEPT_CONIC.set(he, { curve: he.curve, numbers, box });
+    KEPT_CONIC.set(he, { curve: c, ends: [a.x, a.y, a.z, b.x, b.y, b.z], box });
     return box;
 }
 

@@ -22,6 +22,7 @@ import { hasRails, type FaceSurface } from './FaceSurface';
 import { developedArcTrimPointsAt } from './DevelopedArcTrim';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import './CurvedSurfaceBuilders';
+import { setEdgeCurve } from './RadialRingCore';
 
 /**
  * A solid of revolution with ONE monogon ruled wall and two monogon caps:
@@ -76,7 +77,7 @@ export function shearTopRail(wall: Face, baseCenter: Vector3, shift: Vector3): v
     for (const rail of [wall.surface.railA, wall.surface.railB]) {
         const c = rail.curve;
         if (c.type !== 'arc' || c.center.equals(baseCenter)) continue;
-        c.center.add(shift);
+        setEdgeCurve(rail, { ...c, center: c.center.clone().add(shift) });
         rail.vertex.position.add(shift);
         return;
     }

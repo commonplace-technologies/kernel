@@ -17,6 +17,8 @@ import { isRuledSurface } from './FaceSurface';
 import { validateMesh } from './MeshValidator';
 import { classifyRuling } from '../analysis/RulingClassifier';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
+import { setEdgeCurve } from './RadialRingCore';
 
 /**
  * Half-disk digon (chord + semicircle) extruded straight up by 1 unit.
@@ -143,7 +145,7 @@ describe('MeshValidator — ruled face rules (ADR-002)', () => {
         if (topEdge.curve?.type !== 'arc') {
             throw new Error('test setup: expected railB to be an arc edge');
         }
-        topEdge.curve.center = topEdge.curve.center.clone().add(new Vector3(0.5, 0, 0));
+        setEdgeCurve(topEdge, { ...topEdge.curve, center: topEdge.curve.center.clone().add(new Vector3(0.5, 0, 0)) });
 
         // The mesh is still topologically valid even though the surface
         // geometry changed — the ruling classification just shifts.
@@ -162,7 +164,7 @@ describe('MeshValidator — ruled face rules (ADR-002)', () => {
         if (topEdge.curve?.type !== 'arc') {
             throw new Error('test setup: expected railB to be an arc edge');
         }
-        topEdge.curve.radius = 0.25;
+        rewriteEdgeCurve<ArcCurve>(topEdge, (c) => { c.radius = 0.25; });
 
         const errors = validateMesh(mesh);
         expect(errors.filter(e => /converging.*invariant violated/.test(e))).toEqual([]);

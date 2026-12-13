@@ -15,8 +15,9 @@
  * build walks the record order once.
  *
  * It is right only if the journal saw every write, and checks what the
- * journal does not see: curves and curved surfaces re-fitted in place,
- * compared on every entity that has one (below). A face's inner loops
+ * journal does not see: curved surfaces re-fitted in place, compared on
+ * every face that has one (below). An edge's curve is never written in
+ * place (`EdgeCurveCopy.ts`), so it needs no compare. A face's inner loops
  * changed in place are journaled (`KernelJournal`'s `JournaledLoops`). `ReplayStep.checkpoint` takes it in place
  * of `toJSON` once a step has left the mesh at a token; under vitest each
  * one is compared with `toJSON` and a difference fails the test.
@@ -24,9 +25,7 @@
  */
 import { JournaledHalfEdge } from './KernelJournal';
 import { faceToRecord, halfEdgeToRecord, meshRecordsToJSON, vertexToRecord } from './HalfEdgeMeshIO';
-import { edgeCurveToJSON } from './EdgeCurve';
 import { faceSurfaceToJSON } from './FaceSurface';
-import { paramTrimToJSON } from './ParametricTrim';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 
 /** Deep equality of two JSON values (`MeshDelta.jsonEqual`, handed in: the kernel may not import commands). */
@@ -450,23 +449,10 @@ function surfaceMoved(s: Face['surface'], recorded: unknown, jsonEqual: JsonEqua
     return !jsonEqual(faceSurfaceToJSON(s), recorded);
 }
 
-/**
- * Whether a half-edge's curve or trim differs from its record's. The
- * journal sees them assigned, not written in place (an arc re-fitted when
- * its ends move, a control point dragged), so a clean curved edge's are
- * serialized and compared. A straight edge's record has no curve.
- */
-function edgeMoved(e: HalfEdge, record: IdRecord, jsonEqual: JsonEqual): boolean {
-    const r = record as { curve?: unknown; paramTrim?: unknown };
-    if (e.curve.type !== 'line' && !jsonEqual(edgeCurveToJSON(e.curve), r.curve)) return true;
-    return e.paramTrim !== undefined && !jsonEqual(paramTrimToJSON(e.paramTrim), r.paramTrim);
-}
-
 const VERTICES: Kind<Vertex> = { toRecord: vertexToRecord, stale: null, watched: () => false };
-const HALF_EDGES: Kind<HalfEdge> = {
-    toRecord: halfEdgeToRecord, stale: edgeMoved,
-    watched: (e) => e.curve.type !== 'line' || e.paramTrim !== undefined,
-};
+// A half-edge's curve and trim are never written in place (a new record
+// is assigned, `EdgeCurveCopy.ts`), so the journal sees every change.
+const HALF_EDGES: Kind<HalfEdge> = { toRecord: halfEdgeToRecord, stale: null, watched: () => false };
 const FACES: Kind<Face> = {
     toRecord: faceToRecord, stale: faceMoved,
     // A quad's `ruled` surface and an n-gon's `ruled-chain` record edge

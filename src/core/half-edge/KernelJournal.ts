@@ -24,10 +24,14 @@
  * told untracked when an entity the journal cannot see enters the mesh
  * (an object literal, from a test or a path not yet converted), when one
  * entity is put in two meshes at once, when a map is cleared, or when the
- * log outgrows its bound. What the journal does not cover (in-place
- * writes to a vertex's position, to a face's `innerLoops` array, to a
- * surface or a curve record) is ADR-120 P2: until it lands, no reader
- * may key a cache on the journal alone.
+ * log outgrows its bound. A vertex's position (`JournaledPosition`) and a
+ * face's `innerLoops` array (`JournaledLoops`) are journaled when written
+ * in place. A curve record is never written in place: a writer assigns a
+ * new one (`EdgeCurveCopy.ts`), and the kernel's own test run freezes each
+ * record as it is assigned, so a write in place throws. What the journal
+ * still does not cover (in-place writes to a face's surface record) is the
+ * rest of ADR-120 P2: until it lands, no reader may key a cache of a
+ * face's surface on the journal alone.
  *
  * Fields that never change what a reader reads are plain: a face's
  * `isSimpleCache` (a cache, written during reads). `lineage` (provenance)
@@ -38,7 +42,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
+import { KERNEL_SELF_CHECKS, hostEnvVar } from '../hostEnvironment';
 import type { EdgeCurve } from './EdgeCurve';
 import type { FaceSurface } from './FaceSurface';
 import type { ParametricTrimCurve } from './ParametricTrim';
@@ -171,6 +175,23 @@ export class KernelJournal {
     }
 }
 
+// ─── Curve guard ────────────────────────────────────────────────────
+
+/**
+ * Whether a curve (or a parametric trim) is frozen when it is assigned to
+ * a half-edge: in the kernel's own test run, so a write in place, which the
+ * journal cannot see, throws where it is made.
+ */
+const FREEZE_CURVES: boolean = KERNEL_SELF_CHECKS && hostEnvVar('CPT_KERNEL_FREEZE_CURVES') !== '0';
+
+/** Freeze `v` and what it holds, short of mesh entities and typed arrays. */
+function freezeCurve(v: unknown): void {
+    if (v === null || typeof v !== 'object' || Object.isFrozen(v)) return;
+    if (v instanceof JournalRecord || ArrayBuffer.isView(v)) return;
+    Object.freeze(v);
+    for (const k of Object.keys(v)) freezeCurve((v as Record<string, unknown>)[k]);
+}
+
 // ─── Entities ────────────────────────────────────────────────────────
 
 /**
@@ -240,8 +261,9 @@ export class JournaledHalfEdge extends JournalRecord implements HalfEdge {
         this._face = init.face;
         this._isSoft = init.isSoft;
         this._curve = init.curve;
+        if (FREEZE_CURVES) freezeCurve(init.curve);
         if (init.attachedToEdgeId !== undefined) this.rare().attachedToEdgeId = init.attachedToEdgeId;
-        if (init.paramTrim !== undefined) this.rare().paramTrim = init.paramTrim;
+        if (init.paramTrim !== undefined) { this.rare().paramTrim = init.paramTrim; if (FREEZE_CURVES) freezeCurve(init.paramTrim); }
         if (init.lineage !== undefined) this.rare().lineage = init.lineage;
         if (init.crease !== undefined) this.rare().crease = init.crease;
         if (init.tags !== undefined) this.rare().tags = init.tags;
@@ -270,11 +292,11 @@ export class JournaledHalfEdge extends JournalRecord implements HalfEdge {
     get isSoft(): boolean | undefined { return this._isSoft; }
     set isSoft(v: boolean | undefined) { this._isSoft = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get curve(): EdgeCurve { return this._curve; }
-    set curve(v: EdgeCurve) { this._curve = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
+    set curve(v: EdgeCurve) { if (FREEZE_CURVES) freezeCurve(v); this._curve = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get attachedToEdgeId(): string | undefined { return this._rare?.attachedToEdgeId; }
     set attachedToEdgeId(v: string | undefined) { if (v !== undefined || this._rare) this.rare().attachedToEdgeId = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get paramTrim(): ParametricTrimCurve | undefined { return this._rare?.paramTrim; }
-    set paramTrim(v: ParametricTrimCurve | undefined) { if (v !== undefined || this._rare) this.rare().paramTrim = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
+    set paramTrim(v: ParametricTrimCurve | undefined) { if (FREEZE_CURVES && v !== undefined) freezeCurve(v); if (v !== undefined || this._rare) this.rare().paramTrim = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get crease(): CreaseMark | undefined { return this._rare?.crease; }
     set crease(v: CreaseMark | undefined) { if (v !== undefined || this._rare) this.rare().crease = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get foldSteps(): number[] | undefined { return this._rare?.foldSteps; }

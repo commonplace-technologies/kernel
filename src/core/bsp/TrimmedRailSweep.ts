@@ -46,6 +46,7 @@ import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
 import '../half-edge/CurvedSurfaceBuilders';
 import { newFace } from '../half-edge/KernelJournal';
 import { setHalfEdgeFace, threadLoops } from '../half-edge/LinkSplice';
+import { setEdgeCurve } from '../half-edge/RadialRingCore';
 
 /** Why a sweep produced nothing.
  * @internal */
@@ -142,7 +143,7 @@ export function buildSweepShell(plan: SweepPlan): HalfEdgeMesh | null {
         // Each ring keeps walking its circle the way it did under its disc.
         [top, bottom].forEach((h, k) => {
             if (h.curve.type === 'arc' && selfLoopArcForward(h) !== wasForward[k]) {
-                h.curve.sweepAngle = -h.curve.sweepAngle;
+                setEdgeCurve(h, { ...h.curve, sweepAngle: -h.curve.sweepAngle });
             }
         });
         return validateMesh(mesh, '+1', { expectClosed: true }).length === 0 ? mesh : null;

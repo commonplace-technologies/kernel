@@ -9,13 +9,15 @@ import { Matrix3, Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { decomposeMatrix4 } from '../math/PinnedThreeMath';
 
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { isArc, normalizeArcBasis } from '../half-edge/EdgeCurve';
+import { isArc, normalizeArcBasis, type EdgeCurve } from '../half-edge/EdgeCurve';
 import { forgetSurfaceIntersection } from '../half-edge/SurfaceIntersectionCore';
 import { gridControlPoints } from '../half-edge/TrimmedPatchCore';
 import type { RailCurveValue } from '../math/RailPairEval';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { editLane } from '../half-edge/EditLane';
 import { transformRecognized } from '../half-edge/RecognizedSurface';
+import { copyCurveRecord } from '../half-edge/EdgeCurveCopy';
+import { setEdgeCurve } from '../half-edge/RadialRingCore';
 
 /**
  * Apply a rigid transform (rotation + translation, no scale) to every
@@ -85,9 +87,21 @@ export function bakeRigidTransform(mesh: HalfEdgeMesh, matrix: Matrix4): void {
         }
     };
 
+    // A curve record is never written in place (`EdgeCurveCopy.ts`): each
+    // edge's is copied, the copy moved and assigned to all its halves.
+    const copied = new Map<EdgeCurve, EdgeCurve>();
     for (const he of mesh.halfEdges.values()) {
-        const curve = he.curve;
-        if (!curve || seen.has(curve)) continue;
+        const was = he.curve;
+        if (!was || was.type === 'line') continue;
+        const done = copied.get(was);
+        if (done !== undefined) {
+            if (he.curve !== done) setEdgeCurve(he, done);
+            continue;
+        }
+        const curve = copyCurveRecord(was);
+        copied.set(was, curve);
+        // The other halves hold the copy once it is assigned below.
+        copied.set(curve, curve);
         seen.add(curve);
         if (isArc(curve)) {
             curve.center.applyMatrix4(matrix);
@@ -126,17 +140,21 @@ export function bakeRigidTransform(mesh: HalfEdgeMesh, matrix: Matrix4): void {
                 moveRailValue(surface.railB);
             }
             // The evaluator's per-curve cache holds the old surfaces' points.
-            forgetSurfaceIntersection(curve);
+            forgetSurfaceIntersection(was as typeof curve);
         } else {
             movePoints(controlsOf(curve));
         }
+        setEdgeCurve(he, curve);
     }
 
     for (const face of mesh.faces.values()) {
         // ADR-134 D5: a cached cylinder or cone moves with its face.
         if (face.recognized) face.recognized = transformRecognized(face.recognized, matrix) ?? undefined;
-        const s = face.surface as unknown as Record<string, unknown> | undefined;
-        if (!s) continue;
+        if (!face.surface) continue;
+        // A face's rails or grid may be the very objects an edge's old
+        // curve record holds, and a record is never written in place
+        // (`EdgeCurveCopy.ts`): move a copy of the surface.
+        const s = copyCurveRecord(face.surface) as unknown as Record<string, unknown>;
         switch (s.kind) {
             case 'rational-bezier-bicubic-patch':
             case 'nurbs-surface-bicubic':
@@ -155,8 +173,9 @@ export function bakeRigidTransform(mesh: HalfEdgeMesh, matrix: Matrix4): void {
                 break;
             }
             default:
-                break;
+                continue;
         }
+        face.surface = s as unknown as typeof face.surface;
     }
 
     mesh.fromJSON(mesh.toJSON());

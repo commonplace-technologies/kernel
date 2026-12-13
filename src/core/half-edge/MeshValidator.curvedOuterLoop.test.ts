@@ -18,6 +18,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import type { ArcCurve } from './EdgeCurve';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 const R = 3.773;
 
@@ -100,7 +101,7 @@ describe('validator rules 8d / 8e — a curved outer loop is read as it is drawn
         // Move the ring out past the arc (its curve and its one vertex).
         const out = new Vector3(3, 0, 0);
         res.vertex.position.add(out);
-        (res.discEdge.curve as ArcCurve).center.add(out);
+        rewriteEdgeCurve<ArcCurve>(res.discEdge, (c) => { c.center.add(out); });
         const errors = validateMesh(mesh);
         expect(errors.some((e) => /leaves the outer loop/.test(e))).toBe(true);
     });
