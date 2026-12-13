@@ -238,6 +238,39 @@ describe('kernel-dxf', () => {
         expect(r.skipped).toEqual({ 'LINE (no length)': 1 });
     });
 
+    it('reads binary DXF, with one-byte (R12) and two-byte (R13 on) group codes', () => {
+        const pairs: [number, string | number][] = [
+            [0, 'SECTION'], [2, 'HEADER'], [9, '$ACADVER'], [1, 'AC1024'], [9, '$INSUNITS'], [70, 4], [0, 'ENDSEC'],
+            [0, 'SECTION'], [2, 'ENTITIES'],
+            [0, 'LINE'], [8, 'wäll'], [10, 0.1], [20, 0.2], [11, 3.75], [21, -1 / 3],
+            [0, 'CIRCLE'], [8, 'wäll'], [10, 2], [20, 2], [40, 0.5],
+            [0, 'ENDSEC'], [0, 'EOF'],
+        ];
+        const ascii = pairs.flat().join('\n') + '\n';
+        const binary = (twoByte: boolean) => {
+            const out: number[] = [...'AutoCAD Binary DXF\r\n\x1a\0'].map((c) => c.charCodeAt(0));
+            for (const [code, value] of pairs) {
+                out.push(code & 255);
+                if (twoByte) out.push(code >> 8);
+                if (typeof value === 'string') out.push(...new TextEncoder().encode(value), 0);
+                else if (code >= 60 && code <= 79) out.push(value & 255, value >> 8);
+                else out.push(...new Uint8Array(new Float64Array([value]).buffer));
+            }
+            return new Uint8Array(out);
+        };
+        const text = readDxf(ascii);
+        if (!text.ok) throw new Error(text.message);
+        for (const twoByte of [false, true]) {
+            const bytes = binary(twoByte);
+            const r = readDxf(bytes);
+            if (!r.ok) throw new Error(r.message);
+            expect(r.drawing).toEqual(text.drawing);
+            expect(r.drawing.units).toBe('mm');
+            const cut = readDxf(bytes.subarray(0, bytes.length - 2));
+            expect(cut.ok ? '' : cut.message).toContain('ends inside a value');
+        }
+    });
+
     it('reads MTEXT as plain text, and writes text of several lines as MTEXT', () => {
         const g = (pairs: (string | number)[]) => pairs.join('\n') + '\n';
         const file = g([

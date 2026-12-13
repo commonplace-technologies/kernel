@@ -52,7 +52,7 @@ And these jobs it is not meant for:
 
 ## What it reads, and how
 
-- **ASCII DXF from R12 on.** Binary DXF is refused with a sentence that says so.
+- **ASCII and binary DXF from R12 on.** Give a binary file as its bytes, not as a string.
 - **LINE, CIRCLE, ARC, ELLIPSE, SPLINE, LWPOLYLINE and POLYLINE** (2D, with bulges), and **TEXT and MTEXT**. MTEXT's formatting codes are read as plain text: a paragraph break is a new line, and a stacked fraction is `a/b`.
 - **Blocks, placed.** Each INSERT draws its block in place: moved, scaled, turned, mirrored, nested, and in rows and columns. A circle that an INSERT scales unevenly becomes an ellipse.
 - **Mirrored entities.** An arc in a coordinate system that faces down, as mirrored CAD drawings write them, is read mirrored.
@@ -91,10 +91,10 @@ The model corpus has a `dxf` suite of 194 drawings made by other programs:
 
 Each file is read and held to ezdxf's reading of the same file, drawn into an empty model, and written back out and read again. The suite runs every night.
 
-- **186 of 194 read.** The other eight are four binary DXF files and four fragments with no entities section, which ezdxf doesn't read either.
+- **190 of 194 read.** The other four are fragments with no entities section, which ezdxf doesn't read either.
 - **Every file read agrees with ezdxf, or the disagreement is explained.** Each read has the same entities of each kind and the same box. Six can't be held to ezdxf this way. Three of them are files ezdxf doesn't read. The other three were checked by hand: AutoCAD 2018 writes a text frame as a polyline of its own, and one test file gives several entities the same handle, the ID a DXF file names each entity by. In each, kernel-dxf reads the entity that is there.
-- **Every file written back reads the same.** That is 185 of the 186; the last ran out of time while drawing, before its write step.
-- **175 draw completely.** Five have an elliptic arc or a rational spline. One has a line the kernel refuses to draw because it would leave the model invalid ([an open issue](https://github.com/commonplace-technologies/kernel/issues/349)).
+- **Every file written back reads the same.** That is 189 of the 190; the last ran out of time while drawing, before its write step.
+- **179 draw completely.** Five have an elliptic arc or a rational spline. One has a line the kernel refuses to draw because it would leave the model invalid ([an open issue](https://github.com/commonplace-technologies/kernel/issues/349)).
 - **96 of the 98 LibreCAD drawings pass every step.**
 - **Five large drawings don't finish drawing in five minutes.** Drawing slows as the model fills, so a few hundred circles take minutes and a few thousand entities don't finish ([an open issue](https://github.com/commonplace-technologies/kernel/issues/348)). Reading and writing them takes a moment.
 

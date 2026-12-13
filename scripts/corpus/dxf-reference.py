@@ -68,7 +68,10 @@ def kind_of(e):
 
 
 def reference(path):
-    doc, _ = recover.readfile(path)
+    # The recovering reader takes ASCII DXF only; a binary file goes to the plain one.
+    with open(path, 'rb') as f:
+        binary = f.read(18) == b'AutoCAD Binary DXF'
+    doc = ezdxf.readfile(path) if binary else recover.readfile(path)[0]
     counts = {}
     drawn = []
     for e in walk(doc.modelspace()):
