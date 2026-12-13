@@ -129,7 +129,7 @@ panel above and every face of the result still lays flat exactly
 | Verbs on existing geometry | `loft`, `revolve`, `skin`, `sweep`, `imprint`, `merge`, `fillet`, `patch`, `offset`, `move`, `erase` |
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
 | Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |
-| Booleans | `unite`, `subtract`, `intersect` as edits; `meshUnion`, `meshDifference`, `meshIntersection` as functions |
+| Booleans | `unite`, `subtract`, `intersect` as edits, exact engine first (`exactOnly` to refuse rather than fall back); `meshUnion`, `meshDifference`, `meshIntersection` as functions, the same way (deprecated, removed in 0.2.0) |
 | History | `meshVerbContext`, `MeshHistory` |
 | Queries | `kernelQuery` (faces, edges and vertices by id, surface and curve evaluation, neighbors, picking), `validate`, `computeMassProperties`, `computeSignedVolume`, `isMeshClosed`, `computeEulerPoincareCounts` |
 | Display | `kernelTessellation` |
