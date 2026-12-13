@@ -174,8 +174,28 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
         }
         return all > 0 ? want / all : 0;
     };
+    // An offer reads the two charts' own samples joined (each chart's kept until it grows), not a fresh
+    // sample of the union: a large chart is offered to each neighbor in turn, and re-reading it each
+    // time makes the merge quadratic. A merge taken is then fit on its own sample, every vertex checked.
+    const samples = new Map<number, { stamp: number; patch: Patch }>();
+    const sampleOf = (c: number): Patch => {
+        const had = samples.get(c);
+        if (had && had.stamp === stamp[c]) return had.patch;
+        const patch = patchOf(tris[c], OFFER_SAMPLE);
+        samples.set(c, { stamp: stamp[c], patch });
+        return patch;
+    };
+    const offerGap = (a: number, b: number): number => {
+        const x = sampleOf(a), y = sampleOf(b);
+        const pt: Patch = {
+            points: x.points.concat(y.points), normals: x.normals.concat(y.normals),
+            centroids: x.centroids.concat(y.centroids), areas: x.areas.concat(y.areas),
+        };
+        const f = fitDevelopable(pt, opts.gap, false, opts.kinds);
+        return f.gap <= opts.gap && misfacing(f.surface, pt) > (opts.misfacing ?? 1) ? Infinity : f.gap;
+    };
     const offer = (a: number, b: number): void => {
-        const g = fitChart(tris[a].concat(tris[b]), false).gap;
+        const g = offerGap(a, b);
         if (g <= 2 * opts.gap) heap.push([g + 2 * opts.gap * creaseShare(a, b), a, b, stamp[a] * 1e6 + stamp[b]]);
     };
     for (let a = 0; a < count; a++) if (alive[a]) for (const b of near[a]) if (a < b && alive[b]) offer(a, b);
@@ -295,3 +315,6 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
     }
     return { of: out, count: n, fits };
 }
+
+/** Points (and triangles) each chart's sample for a merge offer holds: offers only rank the pairs, the merge itself is fit on more. */
+const OFFER_SAMPLE = 256;
