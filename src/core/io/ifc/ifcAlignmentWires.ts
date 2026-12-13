@@ -14,6 +14,7 @@ import type { StepEntity } from '../StepFile';
 import type { AlignmentCurve } from './ifcAlignmentCurve';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';
 import { hypot2, hypot3 } from '../../math/hypot';
+import { getLinearRel } from '../../half-edge/useExactTopology';
 import { IfcUnsupported, listOf, str, type IfcModel, type V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';
 
@@ -101,10 +102,18 @@ export function alignmentPath(curve: AlignmentCurve, tolerance: number): { path:
             fitted += path.length - before;
         }
     }
-    // Pieces meet exactly: each starts where the last ended (the ends of one evaluation).
+    // Pieces meet exactly: each starts where the last ended (the ends of one evaluation). One whose ends
+    // then lie closer than the kernel welds points in a drawing of this size (two joints a hair apart, as
+    // some files write them) is no piece: drawn, the kernel would weld its ends into one and refuse it.
     for (let k = 1; k < path.length; k++) path[k] = { ...path[k], from: path[k - 1].to };
-    if (!path.length) throw new IfcUnsupported(curve.what, 'an alignment curve of no length');
-    return { path, fitted };
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const p of path) for (const q of [p.from, p.to]) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], q[c]); hi[c] = Math.max(hi[c], q[c]); }
+    const weld = Math.max(tolerance, getLinearRel() * hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]));
+    const kept = path.filter((p, k) => p.arc || dist(p.from, p.to) > weld || (path.length === 1 && k === 0));
+    fitted -= path.filter((p) => !kept.includes(p) && p.bezier).length;
+    for (let k = 1; k < kept.length; k++) kept[k] = { ...kept[k], from: kept[k - 1].to };
+    if (!kept.length) throw new IfcUnsupported(curve.what, 'an alignment curve of no length');
+    return { path: kept, fitted };
 }
 
 /**

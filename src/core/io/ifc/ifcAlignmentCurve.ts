@@ -23,7 +23,7 @@
  */
 import { CivilRefusal } from '../../civil/refusal';
 import { makeSegment, type Measure, type Segment } from '../../civil/segment';
-import type { ParentSpec, Placement2 } from '../../civil/parent';
+import { makeParent, type ParentSpec, type Placement2 } from '../../civil/parent';
 import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '../../math/tolerances/basis';
 import { hypot2 } from '../../math/hypot';
 import type { StepEntity, StepValue } from '../StepFile';
@@ -79,6 +79,8 @@ const turn = (a: V3, b: V3, c: number, s: number): V3 => [a[0] * c + b[0] * s, a
 export class IfcAlignmentCurves {
     private readonly g: IfcModel;
     private readonly known = new Map<number, AlignmentCurve>();
+    /** Segment starts the file leaves out, worked out from the curvature the segment before it ends with (see `segment`). */
+    inferredStarts = 0;
     private readonly other: ((e: StepEntity) => PathPiece3[]) | null;
     /** `other` reads any other curve as lines and arcs (`IfcDirectrix.pieces`), evaluated by length along it. */
     constructor(g: IfcModel, other: ((e: StepEntity) => PathPiece3[]) | null = null) {
@@ -137,11 +139,13 @@ export class IfcAlignmentCurves {
     /** A composite curve's segments end to end. */
     private plan(e: StepEntity): PlanPiece[] {
         const out: PlanPiece[] = [];
-        let from = 0;
+        let from = 0, prevTransition = '';
         for (const v of listOf(e.args[0])) {
             const s = this.g.entity(v, e.type);
             if (s.type !== 'IFCCURVESEGMENT') throw new IfcUnsupported(s.type, 'expected a curve segment');
-            const segment = this.segment(s);
+            const before = out.length ? { segment: out[out.length - 1].segment, transition: prevTransition } : undefined;
+            const segment = this.segment(s, before);
+            prevTransition = s.args[0]?.k === 'enum' ? s.args[0].v : '';
             out.push({ from, length: segment.length, segment });
             from += segment.length;
         }
@@ -230,8 +234,15 @@ export class IfcAlignmentCurves {
         return { x: o[0], y: o[1], roll: Math.atan2(axis[2], axis[1]) - Math.PI / 2 };
     }
 
-    /** `IfcCurveSegment(Transition, Placement, SegmentStart, SegmentLength, ParentCurve)` set in place. */
-    private segment(e: StepEntity): Segment {
+    /**
+     * `IfcCurveSegment(Transition, Placement, SegmentStart, SegmentLength, ParentCurve)` set in place.
+     * A SegmentStart the file leaves out (it is required) is worked out where
+     * the segment `before` it declares it continues with the same curvature
+     * (`CONTSAMEGRADIENTSAMECURVATURE`): the start on the parent curve where
+     * its curvature, along the segment's run, is the one `before` ends with,
+     * found by Newton–Raphson iteration. Counted in `inferredStarts`.
+     */
+    private segment(e: StepEntity, before?: { segment: Segment; transition: string }): Segment {
         const g = this.g;
         const spec = this.parentSpec(g.entity(e.args[4], e.type));
         const pl = g.entity(e.args[1], e.type);
@@ -241,7 +252,36 @@ export class IfcAlignmentCurves {
         const x = g.maybe(pl.args[k]) ? g.direction(pl.args[k]) : [1, 0, 0];
         if (!(hypot2(x[0], x[1]) > RESOLUTION_REL)) throw new IfcUnsupported(pl.type, 'a segment direction with no length in the plane');
         const placement: Placement2 = { location: [o[0], o[1]], direction: Math.atan2(x[1], x[0]) };
-        return makeSegment({ placement, segmentStart: this.measure(e.args[2], spec, e.type), segmentLength: this.measure(e.args[3], spec, e.type), parentCurve: spec }, g.radians);
+        const segmentLength = this.measure(e.args[3], spec, e.type);
+        const segmentStart = num(e.args[2]) === null && before?.transition === 'CONTSAMEGRADIENTSAMECURVATURE' ? this.startFrom(before.segment, spec, segmentLength, e.type) : this.measure(e.args[2], spec, e.type);
+        return makeSegment({ placement, segmentStart, segmentLength, parentCurve: spec }, g.radians);
+    }
+
+    /** The start on `spec` where its curvature along the segment's run is the curvature `before` ends with. */
+    private startFrom(before: Segment, spec: ParentSpec, segmentLength: Measure, what: string): Measure {
+        const raw = 'length' in segmentLength ? segmentLength.length : segmentLength.parameter;
+        if (!('length' in segmentLength) || !(Math.abs(raw) > 0)) throw new IfcUnsupported(what, 'a segment without a start, of a length given as a parameter value');
+        const parent = makeParent(spec, Math.abs(raw), this.g.radians);
+        const sense = raw < 0 ? -1 : 1;
+        const want = before.at(before.length).curvature;
+        const scale = Math.max(1, Math.abs(raw));
+        const h = scale * CENTRAL_DIFFERENCE_STEP;
+        let s = 0;
+        // A line or circle is the same curve from any start: its start is 0.
+        const steady = Math.abs(parent.curvature(h) - parent.curvature(-h)) <= RESOLUTION_REL * Math.max(1 / scale, Math.abs(parent.curvature(0)));
+        if (!steady) {
+            for (let i = 0; i < 50; i++) {
+                const slope = (sense * (parent.curvature(s + h) - parent.curvature(s - h))) / (2 * h);
+                if (!(Math.abs(slope) > 0)) break;
+                const step = (sense * parent.curvature(s) - want) / slope;
+                s -= step;
+                if (Math.abs(step) <= RESOLUTION_REL * Math.max(scale, Math.abs(s))) break;
+            }
+            // Matched within the resolution: the turn the miss would make over the segment's length.
+            if (!(Math.abs(sense * parent.curvature(s) - want) * scale <= RESOLUTION_REL * Math.max(1, Math.abs(want) * scale))) throw new IfcUnsupported(what, 'a segment without a start, whose curvature never meets the segment before it');
+        }
+        this.inferredStarts++;
+        return { length: s };
     }
 
     /** A segment's start or length: a length (in the IR's units) or a parameter value (a spiral's is its arc length, so scaled too). */
