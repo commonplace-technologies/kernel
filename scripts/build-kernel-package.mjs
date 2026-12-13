@@ -3,22 +3,22 @@
 //
 //   npm run build:kernel
 //
-//   dist-kernel/index.js, chunks/                    the library (vite.kernel.config.ts)
+//   dist-kernel/index.js, chunks/                    the library (config/vite.kernel.config.ts)
 //   dist-kernel/step-support.js                      the kernel names the STEP package imports (plan 132 W5)
-//   dist-kernel/types/                               declarations (tsconfig.kernel.build.json)
+//   dist-kernel/types/                               declarations (config/tsconfig.kernel.build.json)
 //   dist-kernel/package.json                         the manifest, written here
-//   dist-kernel-ifc/                                 the IFC package: its library (vite.kernel-ifc.config.ts),
+//   dist-kernel-ifc/                                 the IFC package: its library (config/vite.kernel-ifc.config.ts),
 //                                                    declarations and manifest
-//   dist-kernel-fold/                                the FOLD package: its library (vite.kernel-fold.config.ts),
+//   dist-kernel-fold/                                the FOLD package: its library (config/vite.kernel-fold.config.ts),
 //                                                    declarations and manifest
-//   dist-kernel-stl/                                 the STL package: its library (vite.kernel-stl.config.ts),
+//   dist-kernel-stl/                                 the STL package: its library (config/vite.kernel-stl.config.ts),
 //                                                    declarations and manifest
-//   dist-kernel-dxf/                                 the DXF package: its library (vite.kernel-dxf.config.ts),
+//   dist-kernel-dxf/                                 the DXF package: its library (config/vite.kernel-dxf.config.ts),
 //                                                    declarations and manifest
-//   dist-kernel-civil/                               the civil package: its library (vite.kernel-civil.config.ts),
+//   dist-kernel-civil/                               the civil package: its library (config/vite.kernel-civil.config.ts),
 //                                                    declarations and manifest
 //   dist-kernel-step/                                the STEP package (plan 132 step 6b): its library
-//                                                    (vite.kernel-step.config.ts), declarations and manifest
+//                                                    (config/vite.kernel-step.config.ts), declarations and manifest
 //
 // The manifest is derived, never committed: versions and ranges come from
 // the repo's package.json, the dependency list from the kernel package's
@@ -34,7 +34,7 @@
 // for what they register (scripts/kernel/effect-modules.mjs); the STEP
 // package's says `false`. A consumer's bundler may drop any other file it
 // reaches only for that file's effects, which our own build already did
-// (vite.kernel.config.ts), so a consumer importing one function keeps that
+// (config/vite.kernel.config.ts), so a consumer importing one function keeps that
 // function's imports and the entry's registrations, not the kernel.
 // `assertNoEffectOnlyImports` below fails the build when an output file
 // imports another one bare and the manifest does not list it. `npm run
@@ -56,8 +56,8 @@ const PEERS = ['three'];
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: process.env.NODE_OPTIONS ?? '--max-old-space-size=8192' } });
 const bin = (name) => join(ROOT, 'node_modules/.bin', name);
 
-run(bin('vite'), ['build', '-c', 'vite.kernel.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'tsconfig.kernel.build.json']);
+run(bin('vite'), ['build', '-c', 'config/vite.kernel.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'config/tsconfig.kernel.build.json']);
 
 // Every name is experimental in 0.1 (decision 2026-11-13), whatever its
 // tier in the host (ADR-065), so a declaration the package ships never
@@ -112,7 +112,7 @@ const walkFiles = (dir) => readdirSync(dir).flatMap((n) => {
     const abs = join(dir, n);
     return statSync(abs).isDirectory() ? walkFiles(abs) : [abs];
 });
-// The built files the build kept for their effects (vite.kernel.config.ts,
+// The built files the build kept for their effects (config/vite.kernel.config.ts,
 // plan 132 W5): the manifest names them, so a consumer's bundler keeps them
 // too wherever they are imported.
 const effectFiles = new Set([...effectModules(ROOT)]
@@ -215,8 +215,8 @@ const STEP_OUT = join(ROOT, 'dist-kernel-step');
 /** The working name; plan 132 step 8 settles it. */
 export const STEP_PACKAGE_NAME = '@commonplace-technologies/kernel-step';
 
-run(bin('vite'), ['build', '-c', 'vite.kernel-step.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'tsconfig.kernel-step.build.json']);
+run(bin('vite'), ['build', '-c', 'config/vite.kernel-step.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'config/tsconfig.kernel-step.build.json']);
 
 assertNoEffectOnlyImports(STEP_OUT);
 const walk = walkFiles;
@@ -271,8 +271,8 @@ const IFC_OUT = join(ROOT, 'dist-kernel-ifc');
 /** The working name, beside the STEP package's. */
 export const IFC_PACKAGE_NAME = '@commonplace-technologies/kernel-ifc';
 
-run(bin('vite'), ['build', '-c', 'vite.kernel-ifc.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'tsconfig.kernel-ifc.build.json']);
+run(bin('vite'), ['build', '-c', 'config/vite.kernel-ifc.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'config/tsconfig.kernel-ifc.build.json']);
 
 assertNoEffectOnlyImports(IFC_OUT);
 const IFC_TYPES = join(IFC_OUT, 'types');
@@ -320,8 +320,8 @@ const FOLD_OUT = join(ROOT, 'dist-kernel-fold');
 /** The working name, beside the STEP and IFC packages'. */
 export const FOLD_PACKAGE_NAME = '@commonplace-technologies/kernel-fold';
 
-run(bin('vite'), ['build', '-c', 'vite.kernel-fold.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'tsconfig.kernel-fold.build.json']);
+run(bin('vite'), ['build', '-c', 'config/vite.kernel-fold.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'config/tsconfig.kernel-fold.build.json']);
 
 assertNoEffectOnlyImports(FOLD_OUT);
 const FOLD_TYPES = join(FOLD_OUT, 'types');
@@ -371,8 +371,8 @@ const STL_OUT = join(ROOT, 'dist-kernel-stl');
 /** The working name, beside the STEP and IFC packages'. */
 export const STL_PACKAGE_NAME = '@commonplace-technologies/kernel-stl';
 
-run(bin('vite'), ['build', '-c', 'vite.kernel-stl.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'tsconfig.kernel-stl.build.json']);
+run(bin('vite'), ['build', '-c', 'config/vite.kernel-stl.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'config/tsconfig.kernel-stl.build.json']);
 
 assertNoEffectOnlyImports(STL_OUT);
 const STL_TYPES = join(STL_OUT, 'types');
@@ -420,8 +420,8 @@ const DXF_OUT = join(ROOT, 'dist-kernel-dxf');
 /** The working name, beside the other packages'. */
 export const DXF_PACKAGE_NAME = '@commonplace-technologies/kernel-dxf';
 
-run(bin('vite'), ['build', '-c', 'vite.kernel-dxf.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'tsconfig.kernel-dxf.build.json']);
+run(bin('vite'), ['build', '-c', 'config/vite.kernel-dxf.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'config/tsconfig.kernel-dxf.build.json']);
 
 assertNoEffectOnlyImports(DXF_OUT);
 const DXF_TYPES = join(DXF_OUT, 'types');
@@ -468,8 +468,8 @@ const CIVIL_OUT = join(ROOT, 'dist-kernel-civil');
 /** The working name, beside the other packages'. */
 export const CIVIL_PACKAGE_NAME = '@commonplace-technologies/kernel-civil';
 
-run(bin('vite'), ['build', '-c', 'vite.kernel-civil.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'tsconfig.kernel-civil.build.json']);
+run(bin('vite'), ['build', '-c', 'config/vite.kernel-civil.config.ts', '--logLevel', 'warn']);
+run(bin('tsc'), ['-p', 'config/tsconfig.kernel-civil.build.json']);
 
 assertNoEffectOnlyImports(CIVIL_OUT);
 const CIVIL_TYPES = join(CIVIL_OUT, 'types');
@@ -546,7 +546,7 @@ run(bin('esbuild'), [
     `--external:${STEP_PACKAGE_NAME}`,
     '--external:zod',
 ]);
-run(bin('tsc'), ['-p', 'tsconfig.kernel-mcp.build.json']);
+run(bin('tsc'), ['-p', 'config/tsconfig.kernel-mcp.build.json']);
 {
     // tsc emits the kernel files the server imports too: those ship in the kernel package, which it imports by name.
     const types = join(MCP_OUT, 'types');

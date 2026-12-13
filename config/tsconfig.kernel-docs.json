@@ -4,7 +4,7 @@
 {
   "extends": "./tsconfig.kernel-step.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-docs.tsbuildinfo"
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-docs.tsbuildinfo"
   },
-  "include": ["src/kernel/index.ts", "src/kernel-step/index.ts"]
+  "include": ["../src/kernel/index.ts", "../src/kernel-step/index.ts"]
 }

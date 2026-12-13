@@ -5,11 +5,11 @@
 {
   "extends": "./tsconfig.kernel-step.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-step.build.tsbuildinfo",
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-step.build.tsbuildinfo",
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "rootDir": "./src",
-    "outDir": "./dist-kernel-step/types"
+    "rootDir": "../src",
+    "outDir": "../dist-kernel-step/types"
   }
 }

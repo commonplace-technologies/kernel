@@ -276,7 +276,7 @@ describe('MeshValidator developable-bezier rule', () => {
         // P_A_1 by +Y to lift it off that plane and break coplanarity.
         // A new record on both halves (never a write in place).
         if (railA.curve.type === 'bezier-cubic') {
-            const controls = [...railA.curve.controls];
+            const controls: typeof railA.curve.controls = [...railA.curve.controls];
             controls[1] = controls[1].clone().add(new Vector3(0, 0.5, 0));
             setEdgeCurve(railA, { ...railA.curve, controls });
         }

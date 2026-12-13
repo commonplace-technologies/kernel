@@ -12,7 +12,7 @@
  *
  *   npm i --prefix /tmp/rabbit-ear rabbit-ear@0.9.42
  *   RABBIT_EAR=/tmp/rabbit-ear/node_modules/rabbit-ear/module/index.js \
- *     TSX_TSCONFIG_PATH=tsconfig.app.json node --import tsx scripts/corpus/fold-rabbit-ear.ts
+ *     TSX_TSCONFIG_PATH=config/tsconfig.app.json node --import tsx scripts/corpus/fold-rabbit-ear.ts
  *
  * The files come from the suite's cache (scripts/corpus/fetch.mjs fold).
  */

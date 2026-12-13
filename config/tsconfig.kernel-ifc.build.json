@@ -6,11 +6,11 @@
 {
   "extends": "./tsconfig.kernel-ifc.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-ifc.build.tsbuildinfo",
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-ifc.build.tsbuildinfo",
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "rootDir": "./src",
-    "outDir": "./dist-kernel-ifc/types"
+    "rootDir": "../src",
+    "outDir": "../dist-kernel-ifc/types"
   }
 }

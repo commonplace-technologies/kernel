@@ -5,9 +5,9 @@
 {
   "extends": "./tsconfig.kernel.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel-civil.tsbuildinfo"
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-civil.tsbuildinfo"
   },
   "include": [
-    "src/kernel-civil/index.ts"
+    "../src/kernel-civil/index.ts"
   ]
 }

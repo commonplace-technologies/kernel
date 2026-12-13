@@ -21,7 +21,7 @@ beforeAll(async () => {
     await loadKernel();
 });
 
-async function box(corners: V3[] = [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]], height = 1, mesh = new HalfEdgeMesh()): Promise<HalfEdgeMesh> {
+async function box(corners: readonly [V3, V3, V3, V3] = [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]], height = 1, mesh = new HalfEdgeMesh()): Promise<HalfEdgeMesh> {
     expect((await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners }, height })).ok).toBe(true);
     return mesh;
 }
