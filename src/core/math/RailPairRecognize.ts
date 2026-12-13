@@ -113,14 +113,16 @@ function planeRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[
 
 /**
  * Are the rulings all parallel to one direction (a general cylinder)?
+ * `rel` is the band as a fraction of the pair's size (see
+ * {@link railRowsAreCylinder}).
  * A ruling of zero length is parallel to any: the rails may cross where a
  * wall pinches (a sweep round a corner tighter than the run before it,
  * `Sweep.pinchedMiter.test.ts`), and the identity still holds there. A
  * pair whose rulings all have no length is not read as one.
  * @internal
  */
-export function railPairIsCylinder(rails: RailPairValue): boolean {
-    return cylinderRows(samples(rails));
+export function railPairIsCylinder(rails: RailPairValue, rel = RESOLUTION_REL): boolean {
+    return cylinderRows(samples(rails), rel);
 }
 
 /**
