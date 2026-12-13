@@ -3,11 +3,11 @@
 {
   "extends": "./tsconfig.kernel.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.kernel.build.tsbuildinfo",
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel.build.tsbuildinfo",
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "rootDir": "./src",
-    "outDir": "./dist-kernel/types"
+    "rootDir": "../src",
+    "outDir": "../dist-kernel/types"
   }
 }

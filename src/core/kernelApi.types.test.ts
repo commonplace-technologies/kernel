@@ -2,7 +2,7 @@
  * The kernel API's plain operand and value types (plan 132 W3: no zod
  * type in a public signature) stay equal to their verbs' own. Checked by
  * `npm run check:kernel-package`, which compiles this file
- * (tsconfig.kernel-api-types.json); the run itself asserts nothing more.
+ * (config/tsconfig.kernel-api-types.json); the run itself asserts nothing more.
  * A public operand type is read-only; `Mutable` takes that off before
  * comparing it with the verb's schema type.
  */

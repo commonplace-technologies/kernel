@@ -230,7 +230,7 @@ describe('makeNurbsSurfaceBicubicFace (ADR-035 Phase 1) — construction', () =>
         const surface = makeDomeNurbs4x4();
         const face = mesh.makeNurbsSurfaceBicubicFace(surface);
         expect(face).not.toBeNull();
-        if (!isNurbsSurfaceBicubicFace(face!.surface)) throw new Error('type narrow');
+        if (!face || !isNurbsSurfaceBicubicFace(face.surface)) throw new Error('type narrow');
 
         const originalZ = face!.surface.surface.controls[5].z; // P_{1,1}
         // Mutate the caller's control array (and weights array). The
@@ -554,7 +554,7 @@ describe('MeshValidator nurbs-surface-bicubic rule (7.8)', () => {
         const surface = makeDomeNurbs4x4();
         const face = mesh.makeNurbsSurfaceBicubicFace(surface);
         expect(face).not.toBeNull();
-        if (!isNurbsSurfaceBicubicFace(face!.surface)) throw new Error('type narrow');
+        if (!face || !isNurbsSurfaceBicubicFace(face.surface)) throw new Error('type narrow');
 
         // Simulate post-construction vandalism: mutate one of the
         // weights to zero. The validator's job is to catch this
@@ -572,7 +572,7 @@ describe('MeshValidator nurbs-surface-bicubic rule (7.8)', () => {
         const surface = makeDomeNurbs4x4();
         const face = mesh.makeNurbsSurfaceBicubicFace(surface);
         expect(face).not.toBeNull();
-        if (!isNurbsSurfaceBicubicFace(face!.surface)) throw new Error('type narrow');
+        if (!face || !isNurbsSurfaceBicubicFace(face.surface)) throw new Error('type narrow');
 
         rewriteFaceSurface<typeof face.surface>(face!, (x) => { (x.surface.controls[5] as Vector3).x = NaN; });
         const errors = validateMesh(mesh);
@@ -586,7 +586,7 @@ describe('MeshValidator nurbs-surface-bicubic rule (7.8)', () => {
         const surface = makeFlatNurbs5x4();
         const face = mesh.makeNurbsSurfaceBicubicFace(surface);
         expect(face).not.toBeNull();
-        if (!isNurbsSurfaceBicubicFace(face!.surface)) throw new Error('type narrow');
+        if (!face || !isNurbsSurfaceBicubicFace(face.surface)) throw new Error('type narrow');
 
         // Vandalize the start clamp while preserving non-decreasing —
         // the source knotsU is `[0, 0, 0, 0, 0.5, 1, 1, 1, 1]`; we
@@ -710,7 +710,7 @@ describe('nurbs-surface-bicubic decomposition cache', () => {
         const surface = makeDomeNurbs4x4();
         const face = mesh.makeNurbsSurfaceBicubicFace(surface);
         expect(face).not.toBeNull();
-        if (!isNurbsSurfaceBicubicFace(face!.surface)) throw new Error('type narrow');
+        if (!face || !isNurbsSurfaceBicubicFace(face.surface)) throw new Error('type narrow');
 
         // First call populates the cache.
         expect(cachedNurbsPieces(face!.surface)).toBeUndefined();

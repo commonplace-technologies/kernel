@@ -165,7 +165,7 @@ describe('makeTangentDevelopableFace — rational-Bezier directrix (§8)', () =>
         const sRange: readonly [number, number] = [0.15, 0.55];
         const face = mesh.makeTangentDevelopableFace(directrix, sRange);
         expect(face).not.toBeNull();
-        if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
+        if (!face || !isTangentDevelopable(face.surface)) throw new Error('type narrow');
 
         // The tessellation routes through `tessellateTangentDevelopable`,
         // which evaluates the surface point-by-point through the math
@@ -559,7 +559,7 @@ describe('MeshValidator — rule 7.6 extension for rational + NURBS (§8)', () =
             [0.1, 0.6],
         );
         expect(face).not.toBeNull();
-        if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
+        if (!face || !isTangentDevelopable(face.surface)) throw new Error('type narrow');
 
         // Vandalism: mutate one weight to a non-positive value.
         rewriteFaceSurface<typeof face.surface>(face!, (x) => {
@@ -584,7 +584,7 @@ describe('MeshValidator — rule 7.6 extension for rational + NURBS (§8)', () =
             [0.1, 0.5],
         );
         expect(face).not.toBeNull();
-        if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
+        if (!face || !isTangentDevelopable(face.surface)) throw new Error('type narrow');
 
         rewriteFaceSurface<typeof face.surface>(face!, (x) => {
             const stored = x.directrix;

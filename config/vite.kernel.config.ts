@@ -10,17 +10,21 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
-import { effectModules } from './scripts/kernel/effect-modules.mjs';
+import { effectModules } from '../scripts/kernel/effect-modules.mjs';
 
-const manifest = JSON.parse(readFileSync(path.resolve(__dirname, 'eslint-rules/kernel-package.json'), 'utf8')) as { packages: string[] };
+/** The repo root: this file sits in config/. */
+const ROOT = path.resolve(__dirname, '..');
+
+const manifest = JSON.parse(readFileSync(path.resolve(ROOT, 'eslint-rules/kernel-package.json'), 'utf8')) as { packages: string[] };
 const external = (id: string) => manifest.packages.some((p) => id === p || id.startsWith(`${p}/`));
 
 // Only the modules imported bare are evaluated for their own sake (plan 132
 // W5, scripts/kernel/effect-modules.mjs); the output is one file per source
 // module, so a consumer importing one function keeps that function's
 // imports and the entry's registrations, not the kernel.
-const effects = effectModules(__dirname);
+const effects = effectModules(ROOT);
 export default defineConfig({
+  root: ROOT,
   publicDir: false,
   build: {
     outDir: 'dist-kernel',
@@ -31,15 +35,15 @@ export default defineConfig({
     sourcemap: false,
     lib: {
       entry: {
-        index: path.resolve(__dirname, 'src/kernel/index.ts'),
+        index: path.resolve(ROOT, 'src/kernel/index.ts'),
         // The same names without the lanes' registration.
-        core: path.resolve(__dirname, 'src/kernel/core.ts'),
+        core: path.resolve(ROOT, 'src/kernel/core.ts'),
         // For the STEP package only (plan 132 W5): the kernel names it imports.
-        'step-support': path.resolve(__dirname, 'src/kernel/step-support.ts'),
+        'step-support': path.resolve(ROOT, 'src/kernel/step-support.ts'),
         // The vector, matrix and box classes (`./math`).
-        math: path.resolve(__dirname, 'src/kernel/math.ts'),
+        math: path.resolve(ROOT, 'src/kernel/math.ts'),
         // The optional three.js adapter (ADR-132 §4): the one entry that imports `three`.
-        three: path.resolve(__dirname, 'src/kernel/three.ts'),
+        three: path.resolve(ROOT, 'src/kernel/three.ts'),
       },
       formats: ['es'],
     },

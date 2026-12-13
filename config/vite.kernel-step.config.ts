@@ -10,9 +10,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { isMember, isStepMember } from './eslint-rules/kernel-package.mjs';
+import { isMember, isStepMember } from '../eslint-rules/kernel-package.mjs';
 
-const manifest = JSON.parse(readFileSync(path.resolve(__dirname, 'eslint-rules/kernel-package.json'), 'utf8')) as { stepPackage: { packages: string[] } };
+/** The repo root: this file sits in config/. */
+const ROOT = path.resolve(__dirname, '..');
+
+const manifest = JSON.parse(readFileSync(path.resolve(ROOT, 'eslint-rules/kernel-package.json'), 'utf8')) as { stepPackage: { packages: string[] } };
 const KERNEL = '@commonplace-technologies/kernel';
 const external = (id: string) => id.startsWith(`${KERNEL}/`) || manifest.stepPackage.packages.some((p) => id === p || id.startsWith(`${p}/`));
 
@@ -24,7 +27,7 @@ const kernelIsExternal: Plugin = {
     if (!importer || !source.startsWith('.')) return null;
     const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
     if (!resolved) return null;
-    const file = path.relative(__dirname, resolved.id.replace(/\?.*$/, '')).split(path.sep).join('/');
+    const file = path.relative(ROOT, resolved.id.replace(/\?.*$/, '')).split(path.sep).join('/');
     if (isMember(file) && !isStepMember(file)) {
       return { id: `${KERNEL}/step-support`, external: true };
     }
@@ -33,6 +36,7 @@ const kernelIsExternal: Plugin = {
 };
 
 export default defineConfig({
+  root: ROOT,
   publicDir: false,
   plugins: [kernelIsExternal],
   build: {
@@ -43,7 +47,7 @@ export default defineConfig({
     // No source maps: they would ship the sources a second time.
     sourcemap: false,
     lib: {
-      entry: { index: path.resolve(__dirname, 'src/kernel-step/index.ts') },
+      entry: { index: path.resolve(ROOT, 'src/kernel-step/index.ts') },
       formats: ['es'],
     },
     rollupOptions: {

@@ -28,9 +28,9 @@ function model(): Model {
 async function ball(): Promise<Model> {
     const m = model();
     const arc = await draw.arcCenterRadius(m.ctx, { center: [0, 0, 0], start: [0, 0, -10], sweep: Math.PI, normal: [0, 1, 0] });
-    if (!arc.ok) throw new Error(arc.error.code);
-    const r = await revolve(m.ctx, { profile: { kind: 'wire', edgeIds: arc.value.edgeIds }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 360 });
-    if (!r.ok) throw new Error(r.error.code);
+    if (!arc.ok) throw new Error(arc.error?.code);
+    const r = await revolve(m.ctx, { profile: { kind: 'wire', edgeIds: arc.value!.edgeIds }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 360 });
+    if (!r.ok) throw new Error(r.error?.code);
     return m;
 }
 
@@ -38,9 +38,9 @@ async function ball(): Promise<Model> {
 async function cone(): Promise<Model> {
     const m = model();
     const d = await draw.line(m.ctx, { points: [[0, 0, 15], [15, 0, 15], [0, 0, 0]], closed: true });
-    if (!d.ok) throw new Error(d.error.code);
+    if (!d.ok) throw new Error(d.error?.code);
     const r = await revolve(m.ctx, { profile: { kind: 'face', faceId: [...m.mesh.faces.keys()][0] }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 360 });
-    if (!r.ok) throw new Error(r.error.code);
+    if (!r.ok) throw new Error(r.error?.code);
     return m;
 }
 
@@ -48,7 +48,7 @@ async function cone(): Promise<Model> {
 async function sector(): Promise<Model> {
     const s = await ball();
     const r = await intersect(s.ctx, { other: (await cone()).mesh });
-    if (!r.ok) throw new Error(r.error.code);
+    if (!r.ok) throw new Error(r.error?.code);
     return s;
 }
 
@@ -59,7 +59,7 @@ describe('two ball sectors sharing an apex', () => {
         expect(t.ok).toBe(true);
         const s = await sector();
         const r = await intersect(s.ctx, { other: turned.mesh });
-        expect(r.ok && r.value.engine).toBe('exact');
+        expect(r.ok && r.value?.engine).toBe('exact');
         const want = 146.51640605521118;
         expect(Math.abs((computeMassProperties(s.mesh).volume ?? NaN) - want) / want).toBeLessThan(1e-6);
     }, 300_000);

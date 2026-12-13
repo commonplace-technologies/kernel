@@ -10,6 +10,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Connect, type Plugin } from 'vite';
 
+/** The repo root: this file sits in config/. */
+const ROOT = path.resolve(__dirname, '..');
+
 /**
  * The run worker's Content Security Policy, sent with the worker's script
  * (a worker takes its policy from its own response, not the page's). It
@@ -34,14 +37,14 @@ function runWorkerPolicy(): Plugin {
 
 /** The editor's import of the kernel's declarations: a module this plugin serves, so tsc needs no generated file. */
 const KERNEL_TYPES_ID = 'virtual:testbed-kernel-types';
-const KERNEL_TYPES_FILE = path.resolve(__dirname, 'examples/kernel/testbed/generated/kernel-types.json');
+const KERNEL_TYPES_FILE = path.resolve(ROOT, 'examples/kernel/testbed/generated/kernel-types.json');
 
 /** The kernel's declarations for the editor, rebuilt when a source is newer (scripts/testbed-types.mjs). */
 function kernelTypes(): Plugin {
   return {
     name: 'testbed-kernel-types',
     buildStart: () => {
-      execFileSync(process.execPath, [path.resolve(__dirname, 'scripts/testbed-types.mjs')], { stdio: 'inherit' });
+      execFileSync(process.execPath, [path.resolve(ROOT, 'scripts/testbed-types.mjs')], { stdio: 'inherit' });
     },
     resolveId: (id) => (id === KERNEL_TYPES_ID ? `\0${KERNEL_TYPES_ID}` : null),
     load(id) {
@@ -53,21 +56,21 @@ function kernelTypes(): Plugin {
 }
 
 export default defineConfig({
-  root: path.resolve(__dirname, 'examples/kernel/testbed'),
+  root: path.resolve(ROOT, 'examples/kernel/testbed'),
   base: './',
   publicDir: false,
   plugins: [kernelTypes(), runWorkerPolicy()],
   worker: { format: 'es' },
   resolve: {
     alias: [
-      { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(__dirname, 'src/kernel/index.ts') },
-      { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(__dirname, 'src/kernel/math.ts') },
-      { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(__dirname, 'src/kernel-step/index.ts') },
-      { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(__dirname, 'src/kernel-ifc/index.ts') },
+      { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(ROOT, 'src/kernel/index.ts') },
+      { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(ROOT, 'src/kernel/math.ts') },
+      { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(ROOT, 'src/kernel-step/index.ts') },
+      { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(ROOT, 'src/kernel-ifc/index.ts') },
     ],
   },
   build: {
-    outDir: path.resolve(__dirname, 'dist-kernel-testbed'),
+    outDir: path.resolve(ROOT, 'dist-kernel-testbed'),
     emptyOutDir: true,
     target: 'es2022',
   },

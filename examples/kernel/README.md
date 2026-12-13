@@ -122,7 +122,7 @@ The worker owns the kernel and every mesh and sends the page only what it
 draws. Stop (or Esc) and the time limit (10 s, or 30 s or 60 s) terminate
 it, so a script that never returns cannot hang the page. The worker's
 Content Security Policy (`RUN_WORKER_CSP` in
-`vite.kernel-testbed.config.ts`) blocks the network; the dev and preview
+`config/vite.kernel-testbed.config.ts`) blocks the network; the dev and preview
 servers send it, and a static host that can set headers should send it for
 `assets/run.worker-*.js`.
 The hosted copy, at

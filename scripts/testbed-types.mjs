@@ -31,7 +31,7 @@ if (!force && existsSync(OUT) && statSync(OUT).mtimeMs > newest(join(ROOT, 'src'
 
 rmSync(TMP, { recursive: true, force: true });
 const tsc = join(ROOT, 'node_modules/typescript/bin/tsc');
-for (const config of ['tsconfig.kernel.build.json', 'tsconfig.kernel-step.build.json', 'tsconfig.kernel-ifc.build.json', 'tsconfig.kernel-fold.build.json', 'tsconfig.kernel-stl.build.json', 'tsconfig.kernel-dxf.build.json', 'tsconfig.kernel-civil.build.json']) {
+for (const config of ['config/tsconfig.kernel.build.json', 'config/tsconfig.kernel-step.build.json', 'config/tsconfig.kernel-ifc.build.json', 'config/tsconfig.kernel-fold.build.json', 'config/tsconfig.kernel-stl.build.json', 'config/tsconfig.kernel-dxf.build.json', 'config/tsconfig.kernel-civil.build.json']) {
     execFileSync(process.execPath, [tsc, '-p', config, '--outDir', TMP], { cwd: ROOT, stdio: 'inherit' });
 }
 

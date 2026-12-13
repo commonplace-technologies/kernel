@@ -1,7 +1,7 @@
 // The compiler options the kernel's tsconfig files extend.
 {
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "target": "ES2022",
     "useDefineForClassFields": true,
     "lib": [
@@ -14,7 +14,8 @@
       "vite/client"
     ],
     "skipLibCheck": true,
-    "baseUrl": ".",
+    // The repo root (this file sits in config/); `paths` below resolve from it.
+    "baseUrl": "..",
     "paths": {
       "@/*": [
         "./src/*"
@@ -62,10 +63,10 @@
     "noUncheckedSideEffectImports": true
   },
   "include": [
-    "src",
-    "examples"
+    "../src",
+    "../examples"
   ],
   "exclude": [
-    "src/kernel/host-globals.d.ts"
+    "../src/kernel/host-globals.d.ts"
   ]
 }

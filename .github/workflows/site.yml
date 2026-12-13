@@ -9,7 +9,7 @@
 #
 # Pages sends no headers of its own choosing: the testbed page carries its
 # Content Security Policy in a meta tag, but the run worker's policy
-# (RUN_WORKER_CSP in vite.kernel-testbed.config.ts) is not sent, so a
+# (RUN_WORKER_CSP in config/vite.kernel-testbed.config.ts) is not sent, so a
 # script run in the hosted testbed is not kept off the network. The site
 # sets no cookies and stores nothing, which is what keeps that safe. Its
 # visit counter (scripts/site-analytics.mjs) is cookieless too, and runs on

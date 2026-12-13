@@ -53,6 +53,7 @@
  * @packageDocumentation
  */
 import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
+import { activeWeldTolerance } from './Cutter';
 import { DegenerateArcBasis } from './DegeneracyErrors';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
@@ -503,6 +504,13 @@ export function planSolidEdgeFillet(
 ): SolidFilletPlan | SolidFilletRefusal {
     if (!(radius > 0) || !Number.isFinite(radius)) {
         return refuse('invalid-radius', 'The fillet radius must be a positive length.');
+    }
+    // A setback within the weld puts the rounded face's tangent lines on
+    // the edge: an arc of no size whose ends a later move cannot follow
+    // (fuzz hunt 34fae581e3: a radius of 3e-15 left by a first fillet's
+    // full width).
+    if (radius / Math.tan(reading.alpha / 2) <= activeWeldTolerance()) {
+        return refuse('invalid-radius', 'This radius is too small to round the edge.');
     }
     let plan: SolidFilletPlan;
     try {
