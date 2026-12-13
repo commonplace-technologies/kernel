@@ -370,6 +370,18 @@ function carryCurves(
         if (only && !only.has(he.id) && !only.has(he.twin.id)) continue;
         owned.push(he);
     }
+    // A `trimmed-rail` face's `patch-intersection` rail can hold the very
+    // control points of an edge's copy of the same curve, which the edge
+    // moves in place: its image is taken first, from the points as they
+    // were (#354: a ball-and-cone sector's cone rails were moved twice).
+    for (const face of mesh.faces.values()) {
+        const s = face.surface;
+        if (s.kind !== 'trimmed-rail' || holdPairs.has(face.id) || !mesh.getFaceHalfEdges(face, 'all').every((he) => moved.has(he.vertex.id))) continue;
+        for (const rail of [s.rails.railA, s.rails.railB]) {
+            const image = rail.type === 'patch-intersection' && !carriedRails.has(rail) ? patchIntersectionImage(rail, matrix) : null;
+            if (image) { carriedRails.set(rail, image); carriedRails.set(image, image); }
+        }
+    }
     for (const he of owned) carryCurve(he);
     if (only) return report;
     // ADR-126 D7: an imported tolerance scales with the entities it is on.
