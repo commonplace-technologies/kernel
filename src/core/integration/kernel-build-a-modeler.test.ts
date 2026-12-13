@@ -5,9 +5,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh, Matrix4, draw, erase, kernelQuery, kernelTessellation, loadKernel, loadMesh, meshVerbContext, offset, planTransform,
+    HalfEdgeMesh, draw, erase, kernelQuery, kernelTessellation, loadKernel, loadMesh, meshVerbContext, offset, planTransform,
     saveMesh, transformEntities, validate,
 } from '../../kernel/index';
+import { Matrix4 } from '../../kernel/math';
 
 describe('docs/kernel/BUILD_A_MODELER.md', () => {
     it('draws, displays, picks, edits, undoes, saves and loads', async () => {
@@ -122,7 +123,7 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         const erased = await erase(ctx, { ids: [hit.faceId] });
         expect(erased.ok).toBe(true);
         expect(erased.removed.faces).toEqual([hit.faceId]);
-        expect(mesh.faces.size).toBe(5);
+        expect(kernelQuery(mesh).counts().faces).toBe(5);
         expect(ctx.commandManager.undo()).toBe(true);
         expect(JSON.stringify(saveMesh(mesh))).toBe(start);
     });

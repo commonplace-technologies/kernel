@@ -18,10 +18,11 @@ snapping, scenes and rendering are the host's.
 
 ```ts
 import {
-    HalfEdgeMesh, Matrix4, draw, kernelQuery, kernelTessellation, loadKernel,
+    HalfEdgeMesh, draw, kernelQuery, kernelTessellation, loadKernel,
     erase, loadMesh, meshVerbContext, offset, planTransform, saveMesh,
     transformEntities, validate,
 } from '@commonplace-technologies/kernel';
+import { Matrix4 } from '@commonplace-technologies/kernel/math';
 
 await loadKernel();
 

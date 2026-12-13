@@ -22,6 +22,7 @@ export default defineConfig({
             // The two package names, for the examples, which import them by name.
             { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(__dirname, './src/kernel/index.ts') },
             { find: /^@commonplace-technologies\/kernel\/core$/, replacement: path.resolve(__dirname, './src/kernel/core.ts') },
+            { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(__dirname, './src/kernel/math.ts') },
             { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(__dirname, './src/kernel-step/index.ts') },
             { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(__dirname, './src/kernel-ifc/index.ts') },
         ],

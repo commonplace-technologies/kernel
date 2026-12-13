@@ -10,6 +10,7 @@
  */
 import type { Command, CommandExecutor, CommandRefusal } from '../commands/Command';
 import { SnapshotCommand } from '../commands/MeshCommands';
+import { getMeshPostconditionStatus, isMeshPostconditionQuiet } from '../commands/MeshPostconditionGate';
 import {
     runCommitImprint,
     type CommitImprintOptions,
@@ -431,6 +432,23 @@ export async function runVerb<T, C extends string = string, P = undefined>(
     }
 }
 
+/**
+ * A committed step on a model too large for the write-time check says so:
+ * the step stands, but nothing refused it had it broken the model.
+ */
+function noteUncheckedCommit(mesh: HalfEdgeMesh, notify: (n: VerbNotice) => void): void {
+    if (isMeshPostconditionQuiet(mesh)) return;
+    const status = getMeshPostconditionStatus(mesh);
+    if (status.reason !== 'vertex-cap' && status.reason !== 'cost-budget') return;
+    notify({
+        level: 'warning',
+        code: 'postcondition-skipped',
+        message: status.reason === 'vertex-cap'
+            ? 'The model is too large to check after each edit, so this edit was not checked.'
+            : 'Checking the model after each edit takes too long at its size, so this edit was not checked.',
+    });
+}
+
 /** Synchronous: everything it can need was loaded before it runs. */
 function runVerbBody<T, C extends string, P>(
     ctx: VerbHost,
@@ -458,7 +476,10 @@ function runVerbBody<T, C extends string, P>(
         notify(imprintNotRun(spec.name, 'imprint.undeclared', 'the verb names an imprint its spec does not declare'));
     }
     const mesh = spec.mesh;
-    const done = (): VerbResult<T, C | GeneralRefusalCode> => ({ ok: true, value: outcome.value, notices, ...diff(before, mesh) });
+    const done = (): VerbResult<T, C | GeneralRefusalCode> => {
+        if (mesh) noteUncheckedCommit(mesh, notify);
+        return { ok: true, value: outcome.value, notices, ...diff(before, mesh) };
+    };
     if (!imprint || !mesh) return done();
     const committed: Command | null = ctx.commandManager.peekLastCommand();
     // The step has committed: from here on nothing may load, and nothing

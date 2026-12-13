@@ -14,15 +14,17 @@ it. This page covers both, the hooks a host installs to hear about
 refusals the kernel makes on its own, and the tolerances a host reads and
 tunes.
 
-## Two entries
+## The entries
 
 | Entry | What importing it does |
 |---|---|
 | `@commonplace-technologies/kernel` | Holds the whole kernel: every part the kernel otherwise loads on demand is imported statically, and the edit lane and the command passes register as it loads. `await loadKernel()` then loads nothing over the network, so it is safe at the top level of a bundled app. |
 | `@commonplace-technologies/kernel/core` | The same names, registering nothing and holding no part. A name imported from here costs that name and what it imports. |
+| `@commonplace-technologies/kernel/math` | The vector, matrix and box classes the kernel computes with (`Vector3`, `Matrix4`, `Box3`, …). Registers nothing. |
 
-Both entries export exactly the same names, and the same objects: a mesh
-made through one is a mesh to the other. Only what loads with the entry
+The main entry and `./core` export the same names, and the same objects: a
+mesh made through one is a mesh to the other. The per-capability loaders
+are deprecated on the main entry, which needs none, and stay on `./core`. Only what loads with the entry
 differs.
 
 ```ts
@@ -74,20 +76,19 @@ whether that load has landed.
 | `loadGeometryClass()` | `geometryClassLoaded()` | The surface analysis: surface and edge type, and the curvature map's samples. | The tessellation's `surfaceClass`, `edgeClass` and `curvatureSamples` read `null`. |
 | `loadSurfaceArea()` | `surfaceAreaLoaded()` | The true area of a face, integrated on its surface. | `faceSurfaceAreaOrNull(mesh, face)` reads `null` and starts the load. |
 
-## Host hooks
+## The check after each edit
 
-The kernel refuses some things without being asked, and says so on a
-channel a host may replace. A host installs a handler once, at start-up;
-`null` restores the default. A handler that throws is caught and logged:
-it never breaks the edit it reports on.
+Every verb checks the model after its step and rolls the step back when
+the model would be left invalid: the verb comes back with `error.code`
+`postcondition-refused`, the broken rules in `error.violations`, and the
+model as it was. The check is on by default.
 
-| Install with | Hears about | Default |
-|---|---|---|
-| `setMeshPostconditionRefusalHandler(fn)` | A committed edit refused because it would have left the model invalid (`MeshPostconditionRefusal`: the command, the new violations); the model was rolled back. | `console.error` |
-| `setMeshPostconditionSkipHandler(fn)` | The postcondition check switched off for a large model (`MeshPostconditionSkip`: why, the vertex count, the budget). | `console.warn` |
-
-`setMeshPostconditionGate(enabled)` turns the postcondition check itself
-on or off.
+On a model too large to check within its time budget, a step is not
+checked; it commits, and its result carries the warning notice
+`postcondition-skipped`. The refusal and skip handlers
+(`setMeshPostconditionRefusalHandler`, `setMeshPostconditionSkipHandler`)
+and `setMeshPostconditionGate` are deprecated: read the verb's result
+instead. They leave the published types in 0.2.0.
 
 ## Tolerances
 

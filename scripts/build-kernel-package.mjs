@@ -45,6 +45,7 @@ import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isCivilMember, isDxfMember, isFoldMember, isIfcMember, isMember, isStepMember, isStlMember } from '../eslint-rules/kernel-package.mjs';
 import { effectModules } from './kernel/effect-modules.mjs';
+import { deprecateDeclarations } from './kernel/deprecate-declarations.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'dist-kernel');
@@ -87,6 +88,10 @@ const meshText = readFileSync(mesh, 'utf8');
 const meshOut = meshText.replace(/(export interface Vertex \{\n    id: string;\n)    position: Vec3Out;/, '$1    readonly position: Vec3Out;');
 if (meshOut === meshText) throw new Error('build-kernel-package: HalfEdgeMesh.d.ts no longer declares `Vertex.position: Vec3Out` where expected');
 writeFileSync(mesh, meshOut);
+// The names on their way out (scripts/kernel/deprecations.json), marked
+// `@deprecated` with their replacements in the shipped declarations.
+const deprecated = deprecateDeclarations(join(OUT, 'types'));
+console.log(`build-kernel-package: ${deprecated.names} names and ${deprecated.members} mesh members marked deprecated`);
 
 /**
  * Fail when a built file imports one of the package's own files only for
@@ -184,6 +189,8 @@ const manifest = {
         // For the STEP package only (plan 132 W5): the kernel names it
         // imports (src/kernel/step-support.ts). Not a supported surface.
         './step-support': entry('step-support'),
+        // The vector, matrix and box classes the kernel computes with.
+        './math': entry('math'),
         // The optional three.js adapter (ADR-132 §4): converters to three's
         // classes and tessellation geometry. The one entry that needs `three`.
         './three': entry('three'),

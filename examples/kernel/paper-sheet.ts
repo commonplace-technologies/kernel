@@ -26,7 +26,6 @@ import {
     loadKernel,
     meshVerbContext,
     offset,
-    setMeshPostconditionGate,
     subtract,
     unfold,
     validate,
@@ -71,9 +70,9 @@ function report<T>(step: string, r: VerbResult<T>): boolean {
 }
 
 export async function run(): Promise<RunSummary> {
+    // Every verb checks the model after its step and rolls back a step that
+    // would leave it invalid (refused with `postcondition-refused`).
     await loadKernel();
-    // The tools' commit path: a step that breaks the validator is rolled back.
-    setMeshPostconditionGate(true);
 
     // 1. A sheet swept from a curved rail along a straight direction. Every
     //    line of the sweep is straight and parallel, so the sheet bends from
