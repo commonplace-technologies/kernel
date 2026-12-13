@@ -27,6 +27,7 @@ import { decomposeNurbsSurfaceToBezierPatches } from '../math/NurbsSurfaceMath';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
 import { editLane } from './EditLane';
+import { cachedNurbsPieces } from '../math/NurbsPieceCache';
 
 /**
  * A face a wall ray may meet: its outer corners (for `raycastFace`) and
@@ -133,7 +134,7 @@ function gridBoxes(g: GridSurfaceValue | Extract<FaceSurface, { kind: 'trimmed-p
         nets = [g];
     } else if (g.kind === 'nurbs-surface-bicubic' || g.kind === 'nurbs-surface') {
         try {
-            nets = (g.cachedPatches ?? decomposeNurbsSurfaceToBezierPatches(g.surface)).flat();
+            nets = (cachedNurbsPieces<typeof g.cachedPatches>(g) ?? decomposeNurbsSurfaceToBezierPatches(g.surface)).flat();
         } catch {
             nets = [g.surface];
         }

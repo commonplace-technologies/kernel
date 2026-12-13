@@ -13,7 +13,7 @@ import { isSimilarityInstanceTransform } from './InstanceTransform';
 import { ComposeInputRejection } from '../half-edge/ComposeErrors';
 import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { isArc, normalizeArcBasis } from '../half-edge/EdgeCurve';
-import { CurveRewrite } from '../half-edge/EdgeCurveCopy';
+import { CurveRewrite, copyCurveRecord } from '../half-edge/EdgeCurveCopy';
 import { editLane } from '../half-edge/EditLane';
 import { scaleTolerances } from '../half-edge/EntityTolerance';
 import { isGridKind } from '../half-edge/GridCarrier';
@@ -239,18 +239,23 @@ export function cloneHalfEdgeWithMatrix(mesh: HalfEdgeMesh, matrix: Matrix4): Ha
     // ADR-026 §G — a `trimmed-rail` face carries its rail pair by value
     // (fresh objects in the clone: they came through JSON), so it takes
     // the same map as the edge curves.
+    // Each moves on a copy, assigned after: a surface record is never
+    // written in place (`EdgeCurveCopy.ts`).
     for (const face of clone.faces.values()) {
-        const s = face.surface;
+        const was = face.surface;
+        if (was.kind !== 'trimmed-rail' && was.kind !== 'trimmed-patch' && !isGridKind(was.kind)) continue;
+        const s = copyCurveRecord(was);
         if (s.kind === 'trimmed-rail') {
             for (const rail of [s.rails.railA, s.rails.railB]) moveRailValue(rail);
         } else if (s.kind === 'trimmed-patch') {
             // ADR-108 K4 — a grid surface carried by value.
             moveGridSurface(s.patch);
-        } else if (isGridKind(s.kind)) {
+        } else {
             // The grid kinds carry their surface on the face too: it takes
             // the same map as the vertices.
             moveGridSurface(s);
         }
+        face.surface = s;
     }
 
     // ADR-107 Q3 — a circle drawn on a wall is a center in `(u, v)` and an

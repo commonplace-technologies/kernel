@@ -1014,7 +1014,7 @@ function applyRig(rig: Rig, distance: number): boolean {
     // Commit.
     if (rig.face.surface.kind !== 'trimmed-rail' || !placeRows(rig.rows, lifted)) return false;
     const previous = rig.face.surface.rails;
-    rig.face.surface.rails = rails;
+    rig.face.surface = { ...rig.face.surface, rails };
     // ADR-026 §G slice 3 — hosted trims follow the `v` rescale, and each
     // decal's vertex is re-read on the moved surface. A decal the moved
     // surface cannot carry (no development there) undoes the move.
@@ -1032,7 +1032,7 @@ function applyRig(rig: Rig, distance: number): boolean {
             if (rig.hosted.rings.length > 0 && (!view || !arcs)) throw new Error('no rail view');
             for (const r of rig.hosted.rings) ringAt.push(arcs!.developedArcPoints(r.edge.curve as DevelopedArcTrim, view!, [0])[0]);
         } catch {
-            rig.face.surface.rails = previous;
+            rig.face.surface = { ...rig.face.surface, rails: previous };
             rig.hosted.trims.forEach((t, k) => { for (const h of t.holders) h.curve = kept[k]; });
             return false;
         }
@@ -1058,7 +1058,7 @@ function applyRig(rig: Rig, distance: number): boolean {
         if (old.type === 'surface-intersection') forgetSurfaceIntersection(old);
         setEdgeCurve(track.h, curve);
     }
-    for (const w of [...wallRails, ...grownRails]) if (w.face.surface.kind === 'trimmed-rail') w.face.surface.rails = w.rails;
+    for (const w of [...wallRails, ...grownRails]) if (w.face.surface.kind === 'trimmed-rail') w.face.surface = { ...w.face.surface, rails: w.rails };
     for (const { f, curve } of followed) {
         if (f.h.curve.type === 'surface-intersection') forgetSurfaceIntersection(f.h.curve);
         setEdgeCurve(f.h, curve);

@@ -31,6 +31,7 @@ import { pointOnTangentDevelopable } from '../math/TangentDevelopableMath';
 import { tessellateTangentDevelopableFace } from './RuledSurface';
 import { computeIsometryScore } from '../analysis/GaussianCurvature';
 import { unfoldFace } from '../analysis/Unfold';
+import { rewriteFaceSurface } from './EdgeCurveCopy';
 
 /**
  * Mixed-weight rational cubic Bezier directrix — the four weights are
@@ -561,12 +562,14 @@ describe('MeshValidator — rule 7.6 extension for rational + NURBS (§8)', () =
         if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
 
         // Vandalism: mutate one weight to a non-positive value.
-        const stored = face!.surface.directrix;
-        if ('type' in stored && stored.type === 'rational-bezier-cubic') {
-            // `weights` is readonly at the type level; cast via unknown
-            // to simulate runtime mutation.
-            (stored.weights as unknown as number[])[1] = -1;
-        }
+        rewriteFaceSurface<typeof face.surface>(face!, (x) => {
+            const stored = x.directrix;
+            if ('type' in stored && stored.type === 'rational-bezier-cubic') {
+                // `weights` is readonly at the type level; cast via unknown
+                // to simulate runtime mutation.
+                (stored.weights as unknown as number[])[1] = -1;
+            }
+        });
 
         const errors = validateMesh(mesh);
         const tdErrors = errors.filter((e) => e.includes('tangent-developable'));
@@ -583,11 +586,13 @@ describe('MeshValidator — rule 7.6 extension for rational + NURBS (§8)', () =
         expect(face).not.toBeNull();
         if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
 
-        const stored = face!.surface.directrix;
-        if ('degree' in stored && stored.degree === 3 && 'knots' in stored) {
-            // Vandalism: break the start clamp.
-            (stored.knots as unknown as number[])[1] = 0.1;
-        }
+        rewriteFaceSurface<typeof face.surface>(face!, (x) => {
+            const stored = x.directrix;
+            if ('degree' in stored && stored.degree === 3 && 'knots' in stored) {
+                // Vandalism: break the start clamp.
+                (stored.knots as unknown as number[])[1] = 0.1;
+            }
+        });
 
         const errors = validateMesh(mesh);
         const tdErrors = errors.filter((e) => e.includes('tangent-developable'));

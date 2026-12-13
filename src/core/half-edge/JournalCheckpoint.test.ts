@@ -8,7 +8,6 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { checkpointFrom, checkpointId, CHECKPOINT_BASE } from './JournalCheckpoint';
-import { jsonEqual } from '../commands/MeshDelta';
 import { arcFromThreePoints } from '../math/ArcMath';
 import { insertionSerial } from './KernelJournal';
 import { setEdgeCurve } from './RadialRingCore';
@@ -30,7 +29,7 @@ describe('JournalCheckpoint (plan 070 slice 8)', () => {
         const { mesh, read, prev } = start();
         const v = [...mesh.vertices.values()][0];
         v.position.z += 0.25;
-        const built = checkpointFrom(mesh, prev, read(), jsonEqual) as Json;
+        const built = checkpointFrom(mesh, prev, read()) as Json;
         expect(built).toEqual(mesh.toJSON());
         const shared = built.vertices.filter((r, i) => r === prev.vertices[i]).length;
         expect(shared).toBe(prev.vertices.length - 1);
@@ -42,7 +41,7 @@ describe('JournalCheckpoint (plan 070 slice 8)', () => {
         const first = [...mesh.faces.values()][0];
         mesh.deleteEntities(new Set([first.id]));
         mesh.addVertex(new Vector3(9, 9, 9));
-        const built = checkpointFrom(mesh, prev, read(), jsonEqual);
+        const built = checkpointFrom(mesh, prev, read());
         expect(built).toEqual(mesh.toJSON());
     });
 
@@ -61,11 +60,11 @@ describe('JournalCheckpoint (plan 070 slice 8)', () => {
         const written = reader.read().entities;
         expect(written).toContain(h);
         expect(written).toContain(h.twin);
-        const built = checkpointFrom(mesh, prev, written, jsonEqual);
+        const built = checkpointFrom(mesh, prev, written);
         expect(built).toEqual(mesh.toJSON());
         // And by index, from a checkpoint that knows the record order.
         setEdgeCurve(h, { ...arc, radius: arc.radius * 4 });
-        expect(checkpointFrom(mesh, built, reader.read().entities, jsonEqual)).toEqual(mesh.toJSON());
+        expect(checkpointFrom(mesh, built, reader.read().entities)).toEqual(mesh.toJSON());
     });
 
     it('sees a hole pushed into a face in place, through any alias of its list', () => {
@@ -75,16 +74,16 @@ describe('JournalCheckpoint (plan 070 slice 8)', () => {
         loops.push(g.outerLoop!);
         const written = read();
         expect(written).toContain(f);
-        expect(checkpointFrom(mesh, prev, written, jsonEqual)).toEqual(mesh.toJSON());
+        expect(checkpointFrom(mesh, prev, written)).toEqual(mesh.toJSON());
     });
 
     it('builds the next checkpoint from the last by index while nothing is added or removed', () => {
         const { mesh, read, prev } = start();
         // A first build walks the records and learns their order.
-        const first = checkpointFrom(mesh, prev, read(), jsonEqual) as { vertices: unknown[]; faces: unknown[] };
+        const first = checkpointFrom(mesh, prev, read()) as { vertices: unknown[]; faces: unknown[] };
         const v = [...mesh.vertices.values()][1];
         v.position.x += 1;
-        const second = checkpointFrom(mesh, first, read(), jsonEqual) as Record<string | symbol, unknown[]>;
+        const second = checkpointFrom(mesh, first, read()) as Record<string | symbol, unknown[]>;
         expect(second).toEqual(mesh.toJSON());
         const base = (second.vertices as unknown as Record<symbol, { baseId: number; changed: number[] }>)[CHECKPOINT_BASE];
         expect(base.baseId).toBe(checkpointId(first.vertices));
@@ -95,12 +94,12 @@ describe('JournalCheckpoint (plan 070 slice 8)', () => {
 
     it('patches a delete and an add from the last checkpoint without walking, given the serial it was read at', () => {
         const { mesh, read, prev } = start();
-        const first = checkpointFrom(mesh, prev, read(), jsonEqual) as Record<string | symbol, unknown[]>;
+        const first = checkpointFrom(mesh, prev, read()) as Record<string | symbol, unknown[]>;
         const since = insertionSerial();
         const face = [...mesh.faces.values()][2];
         mesh.deleteEntities(new Set([face.id]));
         mesh.addVertex(new Vector3(9, 9, 9));
-        const second = checkpointFrom(mesh, first, read(), jsonEqual, since) as Record<string | symbol, unknown[]>;
+        const second = checkpointFrom(mesh, first, read(), since) as Record<string | symbol, unknown[]>;
         expect(second).toEqual(mesh.toJSON());
         const faces = (second.faces as unknown as Record<symbol, { baseId: number; removed: number[] }>)[CHECKPOINT_BASE];
         expect(faces.baseId).toBe(checkpointId(first.faces));
@@ -112,7 +111,7 @@ describe('JournalCheckpoint (plan 070 slice 8)', () => {
         const v = [...mesh.vertices.values()].at(-1)!;
         const since2 = insertionSerial();
         v.position.x += 1;
-        const third = checkpointFrom(mesh, second, read(), jsonEqual, since2);
+        const third = checkpointFrom(mesh, second, read(), since2);
         expect(third).toEqual(mesh.toJSON());
     });
 });

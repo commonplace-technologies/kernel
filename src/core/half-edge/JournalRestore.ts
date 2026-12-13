@@ -99,7 +99,7 @@ function restore(mesh: HalfEdgeMesh, snapshot: Json): boolean {
     const since = point.serial;
     point.serial = insertionSerial();
     if (read.untracked) return false;
-    const now = checkpointFrom(mesh, snapshot, read.entities, jsonEqual, since) as Json;
+    const now = checkpointFrom(mesh, snapshot, read.entities, since) as Json;
     const changes = changesBack(now, snapshot);
     if (changes === null) return false;
     if (Object.keys(changes).length > 0 && !replayIntoMesh(mesh, snapshot, changes)) return false;

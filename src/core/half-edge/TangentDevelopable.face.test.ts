@@ -20,6 +20,7 @@ import { tessellateTangentDevelopableFace } from './RuledSurface';
 import { computeIsometryScore } from '../analysis/GaussianCurvature';
 import { isDevelopable } from '../analysis/Developability';
 import { unfoldFace } from '../analysis/Unfold';
+import { rewriteFaceSurface } from './EdgeCurveCopy';
 
 /**
  * Build a non-rational cubic Bezier directrix shaped like a helix
@@ -303,7 +304,7 @@ describe('MeshValidator tangent-developable rule (7.6)', () => {
         // Vandalism: poke the directrix's type so it no longer reads
         // as `bezier-cubic`. The validator's 7.6a guard should catch
         // this and emit an error rather than crashing on substrate eval.
-        (face!.surface.directrix as unknown as { type: string }).type = 'arc';
+        rewriteFaceSurface<typeof face.surface>(face!, (x) => { (x.directrix as unknown as { type: string }).type = 'arc'; });
 
         const errors = validateMesh(mesh);
         const tdErrors = errors.filter((e) => e.includes('tangent-developable'));
@@ -321,7 +322,7 @@ describe('MeshValidator tangent-developable rule (7.6)', () => {
         if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
 
         // Vandalism: NaN one of the controls.
-        face!.surface.directrix.controls[1].x = NaN;
+        rewriteFaceSurface<typeof face.surface>(face!, (x) => { x.directrix.controls[1].x = NaN; });
 
         const errors = validateMesh(mesh);
         const tdErrors = errors.filter((e) => e.includes('tangent-developable'));
@@ -337,7 +338,7 @@ describe('MeshValidator tangent-developable rule (7.6)', () => {
 
         // Cast away the readonly to simulate mutation; `validateMesh`
         // should refuse the result.
-        (face!.surface as unknown as { sRange: [number, number] }).sRange = [0.9, 0.1];
+        rewriteFaceSurface(face!, (x) => { (x as unknown as { sRange: [number, number] }).sRange = [0.9, 0.1]; });
 
         const errors = validateMesh(mesh);
         const tdErrors = errors.filter((e) => e.includes('tangent-developable'));

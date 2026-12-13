@@ -459,8 +459,8 @@ export const meshReplaySide = {
         kernel instanceof HalfEdgeMesh && replayIntoMesh(kernel, target, changes),
     journal: (kernel: unknown) =>
         kernel instanceof HalfEdgeMesh && kernel.halfEdges instanceof JournalMap ? kernel.journal : null,
-    checkpoint: (kernel: unknown, prev: unknown, written: readonly unknown[], equal: (a: unknown, b: unknown) => boolean, since?: number): unknown =>
-        kernel instanceof HalfEdgeMesh ? checkpointFrom(kernel, prev, written, equal, since) : null,
+    checkpoint: (kernel: unknown, prev: unknown, written: readonly unknown[], since?: number): unknown =>
+        kernel instanceof HalfEdgeMesh ? checkpointFrom(kernel, prev, written, since) : null,
     serial: insertionSerial,
     adopted: (kernel: unknown, token: unknown): void => {
         if (kernel instanceof HalfEdgeMesh && kernel.halfEdges instanceof JournalMap) adoptLoaded(kernel, token);

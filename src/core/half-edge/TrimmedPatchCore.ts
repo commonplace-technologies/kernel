@@ -24,6 +24,7 @@ import type { GridSurfaceValue } from '../math/GridSurface';
 import type { SurfaceMoments } from './SurfaceMoments';
 import { type ChordDeviation } from './RenderDeviation';
 import { ownGridParts } from './GridSurfaceTwins';
+import { forgetNurbsPieces } from '../math/NurbsPieceCache';
 
 /**
  * The lazily-loaded implementation.
@@ -131,7 +132,7 @@ export function gridControlPoints(g: object, moving: boolean): Vector3[] {
     // A `patch-intersection` edge's copy may hold arrays other edges' copies hold (`GridSurfaceTwins.ts`).
     if (moving) ownGridParts(g);
     if (r.kind === 'nurbs-surface-bicubic' || r.kind === 'nurbs-surface') {
-        if (moving) delete r.cachedPatches;
+        if (moving) forgetNurbsPieces(r);
         return r.surface?.controls ?? [];
     }
     return (r.kind === 'tangent-developable' ? r.directrix?.controls : r.controls) ?? [];

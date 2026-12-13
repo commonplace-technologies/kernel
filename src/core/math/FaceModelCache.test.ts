@@ -59,6 +59,7 @@ import {
     nurbsPoint, planarDisc, tangentDevelopable, trimmedRail, twistedQuad, type Fixture, type Frame,
 } from './CurveSurfaceIntersection.testutil';
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
+import { rewriteFaceSurface } from '../half-edge/EdgeCurveCopy';
 
 beforeAll(async () => { await loadHostPatchImpl(); });
 afterEach(() => { gate.loaded = true; setFaceModelCacheEnabled(true); });
@@ -229,10 +230,10 @@ describe('nothing stale: every edit is seen by the next pick', () => {
                 const s = fx.face.surface;
                 if (s.kind !== 'rational-bezier-bicubic-patch') throw new Error('kind');
                 const at = () => (u: number, v: number) => pointOnRationalBezierBicubic(
-                    { type: 'rational-bezier-bicubic', controls: s.controls, weights: s.weights },
+                    { type: 'rational-bezier-bicubic', controls: (fx.face.surface as typeof s).controls, weights: (fx.face.surface as typeof s).weights },
                     Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v)),
                 );
-                editAndPick(fx, () => { (s.controls[5] as Vector3).addScaledVector(fx.target.n, 0.5 * f.k); }, at);
+                editAndPick(fx, () => { rewriteFaceSurface<typeof s>(fx.face, (x) => { (x.controls[5] as Vector3).addScaledVector(fx.target.n, 0.5 * f.k); }); }, at);
             });
 
             it('a weight changed in place (rational bicubic patch)', () => {
@@ -240,10 +241,10 @@ describe('nothing stale: every edit is seen by the next pick', () => {
                 const s = fx.face.surface;
                 if (s.kind !== 'rational-bezier-bicubic-patch') throw new Error('kind');
                 const at = () => (u: number, v: number) => pointOnRationalBezierBicubic(
-                    { type: 'rational-bezier-bicubic', controls: s.controls, weights: s.weights },
+                    { type: 'rational-bezier-bicubic', controls: (fx.face.surface as typeof s).controls, weights: (fx.face.surface as typeof s).weights },
                     Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v)),
                 );
-                editAndPick(fx, () => { (s.weights as number[])[5] *= 3; (s.weights as number[])[6] *= 3; }, at);
+                editAndPick(fx, () => { rewriteFaceSurface<typeof s>(fx.face, (x) => { (x.weights as number[])[5] *= 3; (x.weights as number[])[6] *= 3; }); }, at);
             });
 
             it('a NURBS control point moved (its patch cache cleared, as an editor must)', () => {
@@ -251,19 +252,22 @@ describe('nothing stale: every edit is seen by the next pick', () => {
                 const s = fx.face.surface;
                 if (s.kind !== 'nurbs-surface-bicubic') throw new Error('kind');
                 editAndPick(fx, () => {
-                    for (const c of s.surface.controls.slice(4, 16)) (c as Vector3).addScaledVector(fx.target.n, 0.5 * f.k);
-                    delete s.cachedPatches;
-                }, () => (u, v) => nurbsPoint(s.surface, u, v));
+                    rewriteFaceSurface<typeof s>(fx.face, (x) => {
+                        for (const c of x.surface.controls.slice(4, 16)) (c as Vector3).addScaledVector(fx.target.n, 0.5 * f.k);
+                        delete x.cachedPatches;
+                    });
+                }, () => (u, v) => nurbsPoint((fx.face.surface as typeof s).surface, u, v));
             });
 
             it('a tangent developable\'s directrix moved in place', () => {
                 const fx = tangentDevelopable(f);
                 const s = fx.face.surface;
                 if (s.kind !== 'tangent-developable') throw new Error('kind');
-                const d = s.directrix as BezierCurve;
-                const m = { type: 'tangent-developable' as const, directrix: d, sRange: s.sRange };
-                editAndPick(fx, () => { d.controls[2].addScaledVector(fx.target.n, 0.3 * f.k); },
-                    () => (t, sv) => pointOnTangentDevelopable(m, Math.min(1, Math.max(0, t)), sv));
+                editAndPick(fx, () => { rewriteFaceSurface<typeof s>(fx.face, (x) => { (x.directrix as BezierCurve).controls[2].addScaledVector(fx.target.n, 0.3 * f.k); }); },
+                    () => {
+                        const m = { type: 'tangent-developable' as const, directrix: (fx.face.surface as typeof s).directrix as BezierCurve, sRange: s.sRange };
+                        return (t, sv) => pointOnTangentDevelopable(m, Math.min(1, Math.max(0, t)), sv);
+                    });
             });
 
             it('a curve edited in place: a cylinder wall\'s rail arcs given a new radius', () => {
@@ -485,7 +489,7 @@ describe('nothing stale: every edit is seen by the next pick', () => {
 
             it('a face the key cannot read by value is read fresh every time', () => {
                 const fx = planarDisc(f);
-                (fx.face.surface as unknown as Record<string, unknown>).note = () => 0;
+                fx.face.surface = { ...fx.face.surface, note: () => 0 } as unknown as typeof fx.face.surface;
                 expect(faceModelKey(fx.face, {})).toBeNull();
                 const r = rayAt(fx);
                 const u0 = FACE_MODEL_CACHE_STATS.uncacheable;

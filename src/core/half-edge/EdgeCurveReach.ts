@@ -84,6 +84,19 @@ function roundingAt(box: Float64Array): number {
 }
 
 /**
+ * `he`'s hull box grown by its rounding slack, the box
+ * {@link curveBoxMissesBox} tests: it misses `[min, max]` exactly when
+ * this box does not meet it. `null` when the curve has no box.
+ * @internal
+ */
+export function curveReachBox(he: HalfEdge): Float64Array | null {
+    const box = currentBoxOf(he);
+    if (!box) return null;
+    const r = roundingAt(box);
+    return new Float64Array([box[0] - r, box[1] - r, box[2] - r, box[3] + r, box[4] + r, box[5] + r]);
+}
+
+/**
  * Does `he`'s curve lie wholly outside the box `[min, max]`, by its hull
  * box as the curve is now? `false` when the curve has no box (it may then
  * be anywhere).

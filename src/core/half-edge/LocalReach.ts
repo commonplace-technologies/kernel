@@ -19,6 +19,7 @@ import { collectVertexFans, halfEdgesOfEdge, isRingCorruption } from './RadialRi
 import type { SpatialItem } from '../spatial/SpatialIndex';
 import { hostEnvVar, KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { curveBoxMissesBox, curveBoxMissesRay } from './EdgeCurveReach';
+import { curvedHalfEdgesNearBox } from './CurvedEdgeGrid';
 
 /**
  * Under vitest, every local read a caller makes is checked against the
@@ -109,7 +110,8 @@ export function sortInMeshOrder<T>(map: ReadonlyMap<string, T>, items: Iterable<
  * Every half-edge whose edge the index places in a cell the box
  * `[min, max]` meets (every use of it), and every curved half-edge
  * (whose chord, which some tests read, the index does not hold) whose
- * curve's hull box meets the box, in the mesh's order. A superset: the
+ * curve's hull box meets the box (kept between reads, `CurvedEdgeGrid.ts`),
+ * in the mesh's order. A superset: the
  * caller tests each, and a test of a curved edge reads its chord or its
  * points, all in its hull box. (Every curved half-edge, read whatever
  * its box, made a draw cost what the model's curves did:
@@ -127,11 +129,28 @@ export function halfEdgesNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3)
         if (!h || found.has(h)) continue;
         for (const x of halfEdgesOfEdge(h)) found.add(x);
     }
-    for (const h of mesh.curvedHalfEdges()) {
-        if (found.has(h) || mesh.halfEdges.get(h.id) !== h || (h.twin && curveBoxMissesBox(h, min, max))) continue;
-        for (const x of halfEdgesOfEdge(h)) found.add(x);
+    const kept = curvedHalfEdgesNearBox(mesh, min, max);
+    const walked = kept && !CHECK_LOCAL_READS ? null : curvedNearBoxWalk(mesh, min, max);
+    if (kept && walked) {
+        const a = new Set(kept), b = new Set(walked);
+        if (a.size !== b.size || [...a].some((h) => !b.has(h))) {
+            throw new Error(`halfEdgesNearBox: the kept curve boxes found ${a.size} curved half-edges, the walk ${b.size}`);
+        }
+    }
+    for (const h of kept ?? walked ?? []) {
+        if (!found.has(h)) for (const x of halfEdgesOfEdge(h)) found.add(x);
     }
     return inMeshOrder(found);
+}
+
+/** The curved half-edges {@link halfEdgesNearBox} keeps, read off every one. */
+function curvedNearBoxWalk(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): HalfEdge[] {
+    const out: HalfEdge[] = [];
+    for (const h of mesh.curvedHalfEdges()) {
+        if (mesh.halfEdges.get(h.id) !== h || (h.twin && curveBoxMissesBox(h, min, max))) continue;
+        out.push(h);
+    }
+    return out;
 }
 
 /**

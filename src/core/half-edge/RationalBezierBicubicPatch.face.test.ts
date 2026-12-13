@@ -35,6 +35,7 @@ import {
 import { isDevelopable, analyzeDevelopability } from '../analysis/Developability';
 import { unfoldFace } from '../analysis/Unfold';
 import { Ray } from '../math/linear';
+import { rewriteFaceSurface } from './EdgeCurveCopy';
 
 /**
  * Build the flat 3×3 rectangle as a rational bicubic Bezier patch.
@@ -397,7 +398,7 @@ describe('MeshValidator rational-bezier-bicubic-patch rule (7.7)', () => {
         }
 
         // Vandalism: poke NaN into one of the controls.
-        (face!.surface.controls[5] as Vector3).x = NaN;
+        rewriteFaceSurface<typeof face.surface>(face!, (x) => { (x.controls[5] as Vector3).x = NaN; });
 
         const errors = validateMesh(mesh);
         const patchErrors = errors.filter((e) =>
@@ -419,7 +420,7 @@ describe('MeshValidator rational-bezier-bicubic-patch rule (7.7)', () => {
         // Cast away the readonly to simulate the kind of breakage the
         // validator is meant to catch — a runtime mutation of the
         // weights array.
-        (face!.surface.weights as number[])[7] = 0;
+        rewriteFaceSurface<typeof face.surface>(face!, (x) => { (x.weights as number[])[7] = 0; });
 
         const errors = validateMesh(mesh);
         const patchErrors = errors.filter((e) =>
