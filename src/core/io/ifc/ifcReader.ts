@@ -504,7 +504,8 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
         if (selection && !selection.chooses(el.id, guid, info.ifcClass, name)) { stats.unselected++; return; }
         const without = (why: string) => { info.refused.push(why); elements.push(info); stats.elementsWithoutBody++; };
         const axis = alignmentAxis(g, el, nested);
-        if (!axis) { without('no Axis curve'); return; }
+        // An alignment with no shape of its own and no axis in its layouts is not an element with a body: left out, as any product without a shape is.
+        if (!axis) { if (isProduct(el)) without('no Axis curve'); return; }
         try {
             const world = g.placement(el.args[5]);
             const { set, fitted } = alignmentWire(alignmentCurves, axis, eps);
