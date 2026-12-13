@@ -287,6 +287,7 @@
       "src/kernel-stl"
     ],
     "memberFiles": [
+      "src/core/paperFitApi.ts",
       "src/core/stlApi.ts",
       "src/core/surfaceFitApi.ts"
     ],

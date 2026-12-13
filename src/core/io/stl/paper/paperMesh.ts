@@ -6,9 +6,13 @@
 import { hypot3 } from '../../../math/hypot';
 import { cross, dot, len, type V3 } from '../stlMath';
 
-/** A point on the page. */
+/**
+ * A point on the page.
+ * @internal
+ */
 export type V2 = [number, number];
 
+/** @internal */
 export interface TriMesh {
     /** `x, y, z` per vertex. */
     pos: Float64Array;
@@ -16,6 +20,7 @@ export interface TriMesh {
     tri: Uint32Array;
 }
 
+/** @internal */
 export interface MeshTopology {
     mesh: TriMesh;
     nV: number;
@@ -33,12 +38,19 @@ export interface MeshTopology {
     open: number;
 }
 
+/** @internal */
 export const vtx = (m: TriMesh, i: number): V3 => [m.pos[3 * i], m.pos[3 * i + 1], m.pos[3 * i + 2]];
+/** @internal */
 export const heFrom = (top: MeshTopology, h: number): number => top.mesh.tri[h];
+/** @internal */
 export const heTo = (top: MeshTopology, h: number): number => top.mesh.tri[3 * Math.floor(h / 3) + ((h % 3) + 1) % 3];
-/** The half-edge after `h` in its triangle. */
+/**
+ * The half-edge after `h` in its triangle.
+ * @internal
+ */
 export const heNext = (h: number): number => 3 * Math.floor(h / 3) + ((h % 3) + 1) % 3;
 
+/** @internal */
 export function topology(mesh: TriMesh): MeshTopology {
     const nV = mesh.pos.length / 3, nT = mesh.tri.length / 3;
     const twin = new Int32Array(3 * nT).fill(-1);
@@ -69,15 +81,20 @@ export function topology(mesh: TriMesh): MeshTopology {
     return { mesh, nV, nT, twin, normal, area, nonManifold, flipped, open };
 }
 
+/** @internal */
 export const triNormal = (top: MeshTopology, t: number): V3 => [top.normal[3 * t], top.normal[3 * t + 1], top.normal[3 * t + 2]];
 
+/** @internal */
 export interface Regions {
     /** Region of each triangle. */
     of: Int32Array;
     count: number;
 }
 
-/** Split at sharp and open edges. */
+/**
+ * Split at sharp and open edges.
+ * @internal
+ */
 export function sharpRegions(top: MeshTopology, sharpDeg: number): Regions {
     const cosLimit = Math.cos((sharpDeg * Math.PI) / 180);
     const of = new Int32Array(top.nT).fill(-1);
@@ -106,6 +123,7 @@ export function sharpRegions(top: MeshTopology, sharpDeg: number): Regions {
  * Fold slivers into a neighbor: a region under `minShare` of the model's
  * area joins the neighbor it shares the longest border with. Fine fillets cross the sharp-edge angle in many
  * small steps; this keeps them from becoming parts of their own.
+ * @internal
  */
 export function mergeSmall(top: MeshTopology, regions: Regions, minShare: number): Regions {
     const of = Int32Array.from(regions.of);

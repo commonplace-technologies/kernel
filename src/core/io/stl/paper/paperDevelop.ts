@@ -17,6 +17,7 @@ import { vtx, type MeshTopology } from './paperMesh';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
 
+/** @internal */
 export interface FlatPiece {
     /** The chart's triangles in this piece. */
     tris: number[];
@@ -68,13 +69,16 @@ function developer(s: Developable): { at: (p: V3) => V2; flat: (q: V2) => V2; pe
 
 /** Generator angles chosen for a surface's slit (`slit.ts`): the triangles are already split along it. */
 const slitAngles = new WeakMap<Developable, number>();
+/** @internal */
 export const slitAlong = (s: Developable, angle: number): void => { slitAngles.set(s, angle); };
+/** @internal */
 export const slitClear = (s: Developable): void => { slitAngles.delete(s); };
 
 /**
  * The generator a wrapping piece is slit along: its angle, and the half-plane it
  * bounds (origin `o` on the axis, `d` along it from the axis, `n` its normal, toward
  * growing angle). Undefined when `tris` does not wrap.
+ * @internal
  */
 export function wrapSlit(top: MeshTopology, tris: number[], s: Developable): { angle: number; o: V3; d: V3; n: V3 } | undefined {
     if (s.kind === 'plane') return undefined;
@@ -193,6 +197,7 @@ function layout(top: MeshTopology, tris: number[], index: Map<number, number>, c
  * Interior triangles may fold over by up to the gap where the surface
  * departs from the mesh; only the cut edge decides whether the piece can
  * be cut from one sheet.
+ * @internal
  */
 export function overlaps(corners: V2[], outline?: boolean[]): boolean {
     const n = corners.length / 3;
@@ -259,7 +264,10 @@ export function overlaps(corners: V2[], outline?: boolean[]): boolean {
     return false;
 }
 
-/** Connected sets of `tris` (across shared edges). */
+/**
+ * Connected sets of `tris` (across shared edges).
+ * @internal
+ */
 export function components(top: MeshTopology, tris: number[]): number[][] {
     const inSet = new Set(tris), seen = new Set<number>(), out: number[][] = [];
     for (const s of tris) {
@@ -305,6 +313,7 @@ function bisect(top: MeshTopology, tris: number[]): number[][] {
  * surface. Where the surface's axis runs through a triangle (near a cone's
  * apex, or a thin cylinder), its corners' angles about the axis jump and no
  * single turn lays it flat.
+ * @internal
  */
 export function stretched(top: MeshTopology, tris: number[], corners: V2[], s: Developable): boolean {
     const m = top.mesh, at = new Map<number, V3>();
@@ -323,13 +332,19 @@ export function stretched(top: MeshTopology, tris: number[], corners: V2[], s: D
     return false;
 }
 
-/** Whether `tris` (one connected set) lie flat on `s` as one piece, outline uncrossed and nothing stretched. */
+/**
+ * Whether `tris` (one connected set) lie flat on `s` as one piece, outline uncrossed and nothing stretched.
+ * @internal
+ */
 export function liesFlat(top: MeshTopology, tris: number[], s: Developable): boolean {
     const { corners, outline } = unroll(top, tris, s);
     return !overlaps(corners, outline) && !stretched(top, tris, corners, s);
 }
 
-/** Develop one chart: its triangles on its surface, split until no piece overlaps itself. */
+/**
+ * Develop one chart: its triangles on its surface, split until no piece overlaps itself.
+ * @internal
+ */
 export function developChart(top: MeshTopology, tris: number[], s: Developable, maxDepth = 12): FlatPiece[] {
     const out: FlatPiece[] = [];
     const go = (ts: number[], depth: number): void => {

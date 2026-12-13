@@ -21,6 +21,7 @@ import { distanceTo, normalAt, type Developable } from './paperSurface';
 import { triNormal, vtx, type MeshTopology } from './paperMesh';
 import type { V3 } from '../stlMath';
 
+/** @internal */
 export interface BorderOptions {
     /** Largest distance from a triangle's corners to its chart's surface, model units. */
     gap: number;
@@ -38,7 +39,10 @@ export interface BorderOptions {
     seamCost?: Float64Array;
 }
 
-/** New chart labels for `of`, borders shortened; `of` is left as it was. */
+/**
+ * New chart labels for `of`, borders shortened; `of` is left as it was.
+ * @internal
+ */
 export function fitBorders(top: MeshTopology, of: Int32Array, count: number, surface: (c: number) => Developable, opts: BorderOptions): Int32Array {
     const m = top.mesh, nT = top.nT;
     const label = Int32Array.from(of);

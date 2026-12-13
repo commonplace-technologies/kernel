@@ -24,14 +24,19 @@ import { minimaxFit } from '../stlMinimax';
 import { subsample } from '../stlFit';
 import type { FitSurface } from '../stlSurface';
 
+/** @internal */
 export type Developable =
     | { kind: 'plane'; normal: V3; d: number }
     | { kind: 'cylinder'; axis: V3; center: V3; radius: number }
     | { kind: 'cone'; axis: V3; apex: V3; halfAngle: number };
 
+/** @internal */
 export interface Fit { surface: Developable; gap: number }
 
-/** A patch to fit: points (its vertices) and its triangles' normals, centroids and areas. */
+/**
+ * A patch to fit: points (its vertices) and its triangles' normals, centroids and areas.
+ * @internal
+ */
 export interface Patch { points: V3[]; normals: V3[]; centroids: V3[]; areas: number[] }
 
 type M3 = [number, number, number, number, number, number, number, number, number];
@@ -53,7 +58,10 @@ function solve3(m: M3, b: V3): V3 | null {
     ];
 }
 
-/** p projected onto the surface (its nearest point, for points near it). */
+/**
+ * p projected onto the surface (its nearest point, for points near it).
+ * @internal
+ */
 export function projectTo(s: Developable, p: V3): V3 {
     if (s.kind === 'plane') { const e = dot(p, s.normal) - s.d; return [p[0] - e * s.normal[0], p[1] - e * s.normal[1], p[2] - e * s.normal[2]]; }
     const base = s.kind === 'cylinder' ? s.center : s.apex;
@@ -70,7 +78,10 @@ export function projectTo(s: Developable, p: V3): V3 {
     return [base[0] + d * g[0], base[1] + d * g[1], base[2] + d * g[2]];
 }
 
-/** Distance from p to a developable. */
+/**
+ * Distance from p to a developable.
+ * @internal
+ */
 export function distanceTo(s: Developable, p: V3): number {
     if (s.kind === 'plane') return Math.abs(dot(s.normal, p) - s.d);
     if (s.kind === 'cylinder') {
@@ -90,6 +101,7 @@ export function distanceTo(s: Developable, p: V3): number {
  * rulings: infinite on a plane, the radius on a cylinder, and on a cone the
  * distance from the apex along the generator times the tangent of the half
  * angle (the curvature radius of the cone's circle there).
+ * @internal
  */
 export function bendRadiusAt(s: Developable, p: V3): number {
     if (s.kind === 'plane') return Infinity;
@@ -100,7 +112,10 @@ export function bendRadiusAt(s: Developable, p: V3): number {
     return (along / Math.cos(s.halfAngle)) * Math.tan(s.halfAngle);
 }
 
-/** The unit normal of a developable at (near) p: the gradient of its distance. */
+/**
+ * The unit normal of a developable at (near) p: the gradient of its distance.
+ * @internal
+ */
 export function normalAt(s: Developable, p: V3): V3 {
     if (s.kind === 'plane') return s.normal;
     const base = s.kind === 'cylinder' ? s.center : s.apex;
@@ -120,6 +135,7 @@ export function normalAt(s: Developable, p: V3): V3 {
  * side most of the patch faces. A patch that folds back on itself (two
  * sides of a thin wall, a spout's near and far side) fits within the gap
  * but cannot lie flat as one piece.
+ * @internal
  */
 export function misfacing(s: Developable, pt: Patch): number {
     let pos = 0, neg = 0, total = 0;
@@ -275,9 +291,20 @@ function fromFit(f: FitSurface): Developable | null {
  * so this is the fit it asks for; it lets two charts merge that least
  * squares just misses.
  */
-function minimax(pt: Patch, s: Developable): Developable {
+function minimax(pt: Pick<Patch, 'points'>, s: Developable): Developable {
     const f = fromFit(minimaxFit(toFit(s), subsample(pt.points)));
     return f && !aroundApex(f, pt.points) ? f : s;
+}
+
+/**
+ * `s` refit by the minimax fit to hold every point, when that brings its
+ * largest distance down; else `s` as it was.
+ * @internal
+ */
+export function tighten(s: Developable, points: V3[]): Fit {
+    const gap = (x: Developable): number => points.reduce((g, p) => Math.max(g, distanceTo(x, p)), 0);
+    const g0 = gap(s), t = minimax({ points }, s), g1 = gap(t);
+    return g1 < g0 ? { surface: t, gap: g1 } : { surface: s, gap: g0 };
 }
 
 /**
@@ -306,11 +333,18 @@ function aroundApex(s: Developable, pts: V3[]): boolean {
  * one within twice it the minimax fit (unless `refine` is false).
  */
 
-export function fitDevelopable(pt: Patch, target?: number, refine = true): Fit {
-    let best: Fit = { surface: fitPlane(pt), gap: 0 };
-    best.gap = gapOf(best.surface, pt.points);
+/**
+ * Every kind a piece may be.
+ * @internal
+ */
+export const ALL_KINDS: readonly Developable['kind'][] = ['plane', 'cylinder', 'cone'];
+
+/** @internal */
+export function fitDevelopable(pt: Patch, target?: number, refine = true, kinds: readonly Developable['kind'][] = ALL_KINDS): Fit {
+    let best: Fit = { surface: fitPlane(pt), gap: Infinity };
+    if (kinds.includes('plane')) best.gap = gapOf(best.surface, pt.points);
     let bestCone: Fit | null = null;
-    for (const s of [fitCylinder(pt), ...fitCones(pt)]) {
+    for (const s of [kinds.includes('cylinder') ? fitCylinder(pt) : null, ...(kinds.includes('cone') ? fitCones(pt) : [])]) {
         if (!s) continue;
         const g = gapOf(s, pt.points);
         if (s.kind === 'cone' && (!bestCone || g < bestCone.gap)) bestCone = { surface: s, gap: g };

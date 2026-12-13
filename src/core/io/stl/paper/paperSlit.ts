@@ -10,9 +10,13 @@ import { components, developChart, slitAlong, slitClear, wrapSlit } from './pape
 import { topology, type MeshTopology, type TriMesh } from './paperMesh';
 import { dot, sub, type V3 } from '../stlMath';
 
-export interface Slit { top: MeshTopology; of: Int32Array; slits: number }
+/** @internal */
+export interface Slit { top: MeshTopology; of: Int32Array; slits: number; /** Each triangle's triangle in the input `top`. */ parent: Int32Array }
 
-/** Split the triangles of each wrapping chart along its slit generator. `of`: each triangle's chart. */
+/**
+ * Split the triangles of each wrapping chart along its slit generator. `of`: each triangle's chart.
+ * @internal
+ */
 export function slitStraight(top: MeshTopology, of: Int32Array, count: number, surface: (c: number) => Developable): Slit {
     const m = top.mesh, nV = top.nV, nT = top.nT;
     const byChart: number[][] = Array.from({ length: count }, () => []);
@@ -46,9 +50,9 @@ export function slitStraight(top: MeshTopology, of: Int32Array, count: number, s
         live = live.filter((q) => !worse.has(q.chart));
     }
     for (const q of live) slitClear(surface(q.chart));
-    return { top, of, slits: 0 };
+    return { top, of, slits: 0, parent: Int32Array.from({ length: nT }, (_, t) => t) };
 
-    function split(cuts: { tris: number[]; o: V3; d: V3; n: V3 }[]): { top: MeshTopology; of: Int32Array } {
+    function split(cuts: { tris: number[]; o: V3; d: V3; n: V3 }[]): { top: MeshTopology; of: Int32Array; parent: Int32Array } {
         const pos = Array.from(m.pos);
         const P = (v: number): V3 => [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]];
         // Where an edge crosses a slit: a corner close to it moves onto it, otherwise a new vertex.
@@ -71,6 +75,8 @@ export function slitStraight(top: MeshTopology, of: Int32Array, count: number, s
                     }
                     continue;
                 }
+                // A corner snapped in the first pass is on the slit already: no new vertex beside it.
+                if (f < 0.1 || f > 0.9) continue;
                 const e = key(a, b);
                 if (at.has(e)) continue;
                 at.set(e, pos.length / 3);
@@ -79,12 +85,12 @@ export function slitStraight(top: MeshTopology, of: Int32Array, count: number, s
         }
 
         // Every triangle with a split side is split there (neighbours in other charts too, to stay conforming).
-        const tri: number[] = [], lab: number[] = [];
+        const tri: number[] = [], lab: number[] = [], par: number[] = [];
         for (let t = 0; t < nT; t++) {
             const v = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]];
             const x = [0, 1, 2].map((k) => at.get(key(v[k], v[(k + 1) % 3])));
             const sides = [0, 1, 2].filter((k) => x[k] !== undefined);
-            const push = (a: number, b: number, c: number): void => { tri.push(a, b, c); lab.push(of[t]); };
+            const push = (a: number, b: number, c: number): void => { tri.push(a, b, c); lab.push(of[t]); par.push(t); };
             if (sides.length === 0) push(v[0], v[1], v[2]);
             else if (sides.length === 1) {
                 const k = sides[0], p = x[k]!;
@@ -102,6 +108,6 @@ export function slitStraight(top: MeshTopology, of: Int32Array, count: number, s
             }
         }
         const mesh: TriMesh = { pos: Float64Array.from(pos), tri: Uint32Array.from(tri) };
-        return { top: topology(mesh), of: Int32Array.from(lab) };
+        return { top: topology(mesh), of: Int32Array.from(lab), parent: Int32Array.from(par) };
     }
 }

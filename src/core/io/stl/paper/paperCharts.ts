@@ -17,16 +17,18 @@
  */
 import { hypot3 } from '../../../math/hypot';
 import { liesFlat } from './paperDevelop';
-import { distanceTo, fitDevelopable, misfacing, type Fit, type Patch } from './paperSurface';
+import { distanceTo, fitDevelopable, misfacing, type Developable, type Fit, type Patch } from './paperSurface';
 import { triNormal, vtx, type MeshTopology } from './paperMesh';
 import type { Regions } from './paperMesh';
 import type { V3 } from '../stlMath';
 
+/** @internal */
 export interface Charts extends Regions {
     /** Each chart's developable and its gap. */
     fits: Fit[];
 }
 
+/** @internal */
 export interface ChartOptions {
     /** Largest distance from a chart's vertices to its developable, model units. */
     gap: number;
@@ -45,6 +47,8 @@ export interface ChartOptions {
      * cross such edges, and two clusters whose shared border follows them merge after every other pair.
      */
     crease?: Float64Array;
+    /** The kinds of surface a chart may be. Default all three. */
+    kinds?: readonly Developable['kind'][];
 }
 
 /** A min-heap of [cost, a, b, stamp]. */
@@ -72,6 +76,7 @@ class Heap {
     }
 }
 
+/** @internal */
 export function developableCharts(top: MeshTopology, sharp: Regions, opts: ChartOptions): Charts {
     const nT = top.nT, m = top.mesh;
     const seedSize = opts.seedSize ?? Math.max(1, Math.ceil(nT / 3000));
@@ -136,7 +141,7 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
     /** Fit on a sample, but measure the gap at every vertex, so large charts are held to it too. */
     const fitChart = (ts: number[], refine = true): Fit => {
         const pt = patchOf(ts);
-        const f = fitDevelopable(pt, opts.gap, refine);
+        const f = fitDevelopable(pt, opts.gap, refine, opts.kinds);
         if (f.gap > opts.gap) return f;
         // A chart that folds back on itself is no chart, whatever its gap.
         if (misfacing(f.surface, pt) > (opts.misfacing ?? 1)) return { surface: f.surface, gap: Infinity };
@@ -278,7 +283,7 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
     for (let c = 0; c < count; c++) {
         if (map[c] < 0) continue;
         // The merge fits read a sample; keep whichever surface is closer over every vertex.
-        const all = patchOf(tris[c], Infinity), full = fitDevelopable(all, opts.gap);
+        const all = patchOf(tris[c], Infinity), full = fitDevelopable(all, opts.gap, true, opts.kinds);
         let kept = full;
         const s = fit[c]?.surface;
         if (s && (full.gap > opts.gap || misfacing(full.surface, all) > (opts.misfacing ?? 1) || !liesFlat(top, tris[c], full.surface))) {

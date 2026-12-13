@@ -35,11 +35,15 @@ export interface PaperPieces {
     /** The mesh the pieces are made of: the input, with triangles split where seams were cut straight or slit. */
     top: MeshTopology;
     pieces: PaperPiece[];
+    /** Each triangle of `top`'s triangle in the input mesh. */
+    parent: Int32Array;
 }
 
 /** @internal */
 export interface PaperPieceOptions {
     gap: number;
+    /** The kinds of surface a piece may be. */
+    kinds?: readonly Developable['kind'][];
     /** Per half-edge (three per triangle) of the input mesh, a factor on the cost of a seam there; 1 by default. */
     seamCost?: Float64Array;
 }
@@ -84,14 +88,14 @@ function traceLoops(top: MeshTopology, piece: FlatPiece): { flat: V2[]; verts: n
  * @internal
  */
 export function paperPieces(top0: MeshTopology, sharp: Regions, opts: PaperPieceOptions): PaperPieces {
-    const charts = developableCharts(top0, sharp, { gap: opts.gap });
+    const charts = developableCharts(top0, sharp, { gap: opts.gap, kinds: opts.kinds });
     const region = new Int32Array(charts.count);
     for (let t = 0; t < top0.nT; t++) region[charts.of[t]] = sharp.of[t];
     const surface = (c: number): Developable => charts.fits[c].surface;
     charts.of = fitBorders(top0, charts.of, charts.count, surface, { gap: opts.gap, chartRegion: region, triRegion: sharp.of, seamCost: opts.seamCost });
     const st = straightenSeams(top0, charts.of, surface, opts.gap, (a, b) => region[a] === region[b]);
     const sl = slitStraight(st.top, st.of, charts.count, surface);
-    const top = sl.top, of = sl.of;
+    const top = sl.top, of = sl.of, parent = sl.parent.map((t) => st.parent[t]);
     const byChart: number[][] = Array.from({ length: charts.count }, () => []);
     for (let t = 0; t < top.nT; t++) byChart[of[t]].push(t);
     const pieces: PaperPiece[] = [];
@@ -99,5 +103,5 @@ export function paperPieces(top0: MeshTopology, sharp: Regions, opts: PaperPiece
         const loops = traceLoops(top, piece).sort((a, b) => Math.abs(area2(b.flat)) - Math.abs(area2(a.flat)));
         pieces.push({ surface: surface(c), gap: charts.fits[c].gap, tris: piece.tris, loops: loops.map((l) => l.verts) });
     }
-    return { top, pieces };
+    return { top, pieces, parent };
 }

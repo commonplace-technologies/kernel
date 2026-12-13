@@ -6,9 +6,10 @@
  * two sides of every seam run through the same mesh vertices and pair up
  * as twin half-edges. Each half-edge carries its own face's curve (a
  * trim-rim in that face's (u, v)); the twins' curves agree at the shared
- * corners but, between them, only within the fitting gap. Each corner is
- * placed as near every surface that meets there as alternating projection
- * gets it.
+ * corners but, between them, only within the fitting gap. Each corner
+ * stays where the mesh has it when it is within half the glue gap of every
+ * surface that meets there, and otherwise moves into those surfaces' slabs
+ * by alternating projection.
  */
 import { APPROXIMATION_REL } from '../../../math/tolerances/basis';
 import { PAPER_ANGLE_STEP } from '../../../math/tolerances/io';
@@ -48,6 +49,8 @@ export interface WeldResult {
     cornerResidual: number;
     /** Face id → part index. */
     partOf: Map<string, number>;
+    /** Each mesh corner's place on the sheet, model units. */
+    positions: Map<number, V3>;
 }
 
 /** A face to write: its part, its loop of corners, and on a curved face each corner's (u, v) and the end of its last side's (a cap's slit ends at u = 1). */
@@ -189,8 +192,8 @@ function capPlan(pts: V3[], s: Developable & { kind: 'cone' }, k: number): { sta
  * neighbors like any other part.
  * @internal
  */
-export function weld(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions): WeldResult {
-    const facets = new Map<number, string>();
+export function weld(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, given?: ReadonlyMap<number, string>): WeldResult {
+    const facets = new Map<number, string>(given);
     let drop = new Set<number>();
     for (let round = 0; round < 64; round++) {
         const r = weldOnce(top, parts, opts, facets, drop);
@@ -219,10 +222,19 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
     const surfacesAt = new Map<number, Developable[]>();
     for (const { i, loop } of kept) for (const v of loop) { const l = surfacesAt.get(v) ?? []; if (!l.includes(parts[i].surface)) l.push(parts[i].surface); surfacesAt.set(v, l); }
     let cornerResidual = 0;
+    // Each surface is taken as the slab within half the glue gap of it: a corner already that near every
+    // surface stays where the mesh has it, and one that is not moves the least it can.
+    const slab = opts.gap / opts.scale / 2;
+    const toSlab = (p: V3, s: Developable): V3 => {
+        const q = project(p, s), d = dist(p, q);
+        if (d <= slab) return p;
+        const f = (d - slab) / d;
+        return [p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1]), p[2] + f * (q[2] - p[2])];
+    };
     for (const [v, ss] of surfacesAt) {
         let p = vtx(m, v);
         for (let it = 0; it < 50; it++) {
-            const q = ss.map((s) => project(p, s));
+            const q = ss.map((s) => toSlab(p, s));
             p = [0, 1, 2].map((j) => q.reduce((t, x) => t + x[j], 0) / q.length) as V3;
         }
         for (const s of ss) cornerResidual = Math.max(cornerResidual, dist(p, project(p, s)));
@@ -316,7 +328,6 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
                 if ((c - t0) * (c - t1) >= 0) return;
                 const frac = (c - t0) / (t1 - t0), g = g0 + frac * (g1 - g0), id = nextId++;
                 pos.set(id, fr.at(c, g));
-                if ((globalThis as Record<string, unknown>).__pfdbg) ((globalThis as Record<string, unknown>).__pfdbg as string[]).push(`cut v${id} part ${i} side ${loop[j]}>${loop[(j + 1) % loop.length]}`);
                 cutLine.set(id, { part: i, line, g });
                 if (openAt.has(loop[j]) && openAt.has(loop[(j + 1) % loop.length])) openAt.add(id);
                 const key = `${loop[j]}>${loop[(j + 1) % loop.length]}`;
@@ -377,7 +388,6 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         if (s.kind === 'plane') { plans.push({ part: i, loop, surface: { kind: 'planar' }, uv: null, host: null, S: null }); continue; }
         if (s.kind === 'cone' && caps.has(i)) {
             const apex = nextId++;
-            if ((globalThis as Record<string, unknown>).__pfdbg) ((globalThis as Record<string, unknown>).__pfdbg as string[]).push(`apex v${apex} part ${i}`);
             pos.set(apex, s.apex);
             const c = capPlan(loop.map((v) => project(pos.get(v)!, s)), s, k);
             if (typeof c === 'string') return { facet: [i, c] };
@@ -404,12 +414,12 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         if (loop.length < 3) continue;
         const l = withSplits(loop);
         if (l.length === 3) { plans.push({ part: i, loop: l, surface: { kind: 'planar' }, uv: null, host: null, S: null }); continue; }
-        // A cut corner makes the triangle a polygon off its plane: a fan of triangles from the original corner
-        // that keeps the smallest of them largest.
+        // A cut corner makes the triangle a polygon off its plane: a fan of triangles from the corner
+        // (an original one or a cut) that keeps the smallest of them largest.
         const areaOf = (a: number, b: number, c: number): number => len(cross(sub(pos.get(b)!, pos.get(a)!), sub(pos.get(c)!, pos.get(a)!)));
         let best: number[] = l, score = -1;
-        for (const c of loop) {
-            const at = l.indexOf(c), r = [...l.slice(at), ...l.slice(0, at)];
+        for (let at = 0; at < l.length; at++) {
+            const r = [...l.slice(at), ...l.slice(0, at)];
             let worst = Infinity;
             for (let q = 1; q + 1 < r.length; q++) worst = Math.min(worst, areaOf(r[0], r[q], r[q + 1]));
             if (worst > score) { score = worst; best = r; }
@@ -441,7 +451,6 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         if (root === Math.min(...[...g.keys()].map((x) => find(g, x)))) return;
         const key = `${v}:${root}`;
         let c = copyOf.get(key);
-        if (c === undefined && (globalThis as Record<string, unknown>).__pfdbg) ((globalThis as Record<string, unknown>).__pfdbg as string[]).push(`copy ${nextId} of v${v} part ${f.part} root ${root} groups ${JSON.stringify([...g.entries()])}`);
         if (c === undefined) { c = nextId++; copyOf.set(key, c); originOf.set(c, v); pos.set(c, facets.has(f.part) ? pos.get(v)! : project(pos.get(v)!, parts[f.part].surface)); }
         f.loop[j] = c;
     });
@@ -520,7 +529,7 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
             faces: plans.map((f, fi) => ({ id: `f${fi}`, outerLoop: `h${fi}_0`, innerLoops: [], surface: f.surface })),
         },
     };
-    return { doc, faces: plans.length, facets, boundary: boundary.length, cornerResidual, partOf };
+    return { doc, faces: plans.length, facets, boundary: boundary.length, cornerResidual, partOf, positions: pos };
 }
 
 /** Pairs of sides `i < j` of a closed (u, v) polygon that cross, not counting neighbors. */

@@ -22,15 +22,18 @@ type CutPoint = { v: number } | { a: number; b: number; t: number };
 /** One triangle a cut crosses, and where it enters and leaves it. */
 interface Crossing { t: number; from: CutPoint; to: CutPoint }
 
-export interface Straightened { top: MeshTopology; of: Int32Array; runs: number; cut: number }
+/** @internal */
+export interface Straightened { top: MeshTopology; of: Int32Array; runs: number; cut: number; /** Each triangle's triangle in the input `top`. */ parent: Int32Array }
 
 /**
  * `of`: the chart of each triangle; `surface(c)`, `gap(c)`: chart c's developable and gap.
  * `keep(a, b)`: false where charts a and b meet along an edge that must stay (a sharp edge).
+ * @internal
  */
 export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: number) => Developable, gap: number,
     keep: (a: number, b: number) => boolean, onCurve?: (a: number, b: number) => boolean): Straightened {
     const m = top.mesh, nV = top.nV, nT = top.nT;
+    const same = Int32Array.from({ length: nT }, (_, t) => t);
     // Triangles about each vertex.
     const start = new Int32Array(nV + 1);
     for (let h = 0; h < 3 * nT; h++) start[m.tri[h] + 1]++;
@@ -54,7 +57,7 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
         deg[a]++; deg[b]++;
         edgeLen += dist(P(a), P(b));
     }
-    if (!border.size) return { top, of, runs: 0, cut: 0 };
+    if (!border.size) return { top, of, runs: 0, cut: 0, parent: same };
     edgeLen /= border.size;
     const openV = new Uint8Array(nV);
     for (let h = 0; h < 3 * nT; h++) if (top.twin[h] < 0) { openV[m.tri[h]] = 1; openV[m.tri[3 * Math.floor(h / 3) + (h % 3 + 1) % 3]] = 1; }
@@ -176,7 +179,7 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
     function march(seg: number[], A: number, B: number): { cross: Crossing[]; along: [number, number][] } | null {
         const p = seg[0], q = seg[seg.length - 1], pp = P(p), qq = P(q), pq = sub(qq, pp), L2 = dot(pq, pq);
         // The cut's plane: through p and q, square to the surface along the run.
-        let n: V3 = [0, 0, 0];
+        const n: V3 = [0, 0, 0];
         for (const v of seg) for (let i = start[v]; i < start[v + 1]; i++) {
             const t = Math.floor(around[i] / 3);
             if (of[t] === A || of[t] === B) for (let k = 0; k < 3; k++) n[k] += top.normal[3 * t + k] * top.area[t];
@@ -273,7 +276,7 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
     const strikes = new Map<number, number>();
     for (let round = 0; round < 16; round++) {
         const res = cut(accepted);
-        if (!res.bad.size) return { top: res.top, of: res.of, runs: accepted.length, cut: res.cutTris };
+        if (!res.bad.size) return { top: res.top, of: res.of, runs: accepted.length, cut: res.cutTris, parent: res.parent };
         const failed = accepted.filter((_, i) => res.bad.has(i));
         const back = new Set<number>();
         for (const r of failed) { const n = (strikes.get(r.chain) ?? 0) + 1; strikes.set(r.chain, n); if (n >= 2) back.add(r.chain); }
@@ -281,10 +284,10 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
         accepted = take([...accepted.filter((r, i) => !res.bad.has(i) && !back.has(r.chain)), ...halves]);
     }
     const res = cut(accepted);
-    return res.bad.size ? { top, of, runs: 0, cut: 0 } : { top: res.top, of: res.of, runs: accepted.length, cut: res.cutTris };
+    return res.bad.size ? { top, of, runs: 0, cut: 0, parent: same } : { top: res.top, of: res.of, runs: accepted.length, cut: res.cutTris, parent: res.parent };
 
     /** The mesh with `list`'s cuts made, its charts, and the runs whose slivers leave their new chart's gap. */
-    function cut(list: Run[]): { top: MeshTopology; of: Int32Array; bad: Set<number>; cutTris: number } {
+    function cut(list: Run[]): { top: MeshTopology; of: Int32Array; bad: Set<number>; cutTris: number; parent: Int32Array } {
         const pos = Array.from(m.pos), newV = new Map<string, number>();
         const vOf = (c: CutPoint): number => {
             if ('v' in c) return c.v;
@@ -305,15 +308,15 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
         });
         // Edge points also split the neighbouring triangle that a cut only touches at a vertex: none
         // here, since a cut through an edge always crosses both its triangles.
-        const tri: number[] = [], lab: number[] = [];
+        const tri: number[] = [], lab: number[] = [], par: number[] = [];
         for (let t = 0; t < nT; t++) {
             const sp = split.get(t), v = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]];
-            if (!sp) { tri.push(...v); lab.push(of[t]); continue; }
+            if (!sp) { tri.push(...v); lab.push(of[t]); par.push(t); continue; }
             const x = vOf(sp.from), y = vOf(sp.to);
             wall.set(Math.min(x, y) * 1e7 + Math.max(x, y), sp.run);
             const sideOf = (c: CutPoint): number => ('v' in c ? -1 - v.indexOf(c.v) : [0, 1, 2].find((k) => (Math.min(v[k], v[(k + 1) % 3]) === c.a && Math.max(v[k], v[(k + 1) % 3]) === c.b))!);
             const sx = sideOf(sp.from), sy = sideOf(sp.to);
-            const push = (a: number, b: number, c: number): void => { tri.push(a, b, c); lab.push(of[t]); };
+            const push = (a: number, b: number, c: number): void => { tri.push(a, b, c); lab.push(of[t]); par.push(t); };
             if (sx >= 0 && sy >= 0) {
                 // In by one side, out by another: the corner between them, and the rest in two.
                 const [i, xi, yi] = (sy === (sx + 1) % 3) ? [sx, x, y] : [sy, y, x];
@@ -377,6 +380,6 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
                 if (worst >= 0) badChain(worst);
             }
         }
-        return { top: t2, of: o2, bad, cutTris };
+        return { top: t2, of: o2, bad, cutTris, parent: Int32Array.from(par) };
     }
 }

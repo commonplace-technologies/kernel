@@ -9,6 +9,7 @@
   },
   "include": [
     "../src/core/io/stl/**/*.ts",
+    "../src/core/paperFitApi.ts",
     "../src/core/stlApi.ts",
     "../src/core/surfaceFitApi.ts",
     "../src/kernel-stl/index.ts"
