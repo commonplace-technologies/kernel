@@ -570,10 +570,13 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         // A shell's fallback faces each stand for one face of the B-rep: the coplanar merge keeps each
         // apart (it joins a flat face with near-flat facets of a curved neighbor otherwise, and the
         // merged face's loops can cross: NIST CTC 02). The source's other faces merge as before.
+        // Faces the source groups (ImportFace.mergeGroup) merge within their group only.
         const from = input.faces.length;
+        const tagged = input.faces.some((f) => f.mergeGroup !== undefined);
+        const groupOf = (f: number) => (f >= from ? f + 1 : input.faces[f].mergeGroup === undefined ? 0 : def.faces.length + 1 + input.faces[f].mergeGroup!);
         const groups: MergeGroups = opts.keepSourceFaces === true
             ? (triFace) => new Uint32Array(triFace)
-            : fallback.length ? (triFace) => Uint32Array.from(triFace, (f) => (f >= from ? f + 1 : 0)) : null;
+            : fallback.length || tagged ? (triFace) => Uint32Array.from(triFace, groupOf) : null;
         if (!opts.allowOpen) return { ...soft(buildClosed(base, soup, weldTol, groups)), ...weld, ...(facetedShells ? { facetedShells } : {}) };
         return { ...finish(soft(buildPieces(base, soup, weldTol, groups))), ...weld };
     } finally { opts.built?.(input); } })();

@@ -14,13 +14,13 @@
  */
 import type { ImportDefinition, ImportFace, ImportInstance, ImportIR, ImportLengthUnit, ImportShell } from '../generated-import/ImportIR';
 import type { AdapterLedgerEntry } from '../generated-import/ledger';
-import { readStepFile, type StepEntity, type StepFile } from '../StepFile';
+import { readStepFile, type StepEntity, type StepFile, type StepValue } from '../StepFile';
 import { ifcClassName } from './ifcClasses';
 import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFalse, listOf, mul, num, refId, str, unit, type Mat4, type V3 } from './ifcModel';
 import { hasBez, IfcProfiles } from './ifcProfile';
 import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
-import { IfcDirectrix, type AreaSweep, type SweptDisk } from './ifcSweptDisk';
+import { IfcDirectrix, type AreaSweep, type CurveSet, type SweptDisk } from './ifcSweptDisk';
 import { IfcLinearPlacements } from './ifcLinearPlacement';
 import { IfcSelection, type IfcSelect } from './ifcSelect';
 import { CSG_PRIMITIVES, loopPieces, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
@@ -53,6 +53,11 @@ export interface IfcStats {
     facetedBreps: number;
     surfaceModels: number;
     faceSets: number;
+    /** Terrain triangles the file marks as holes or voids, left out as it says, and breakline edges kept. */
+    terrainHoles: number;
+    breaklines: number;
+    /** Curve sets read as wires and points (`IfcGeometricSet`, `IfcGeometricCurveSet`). */
+    curveSets: number;
     mappedItems: number;
     /** Items not read, by entity and reason. */
     refused: Record<string, number>;
@@ -107,7 +112,7 @@ export interface IfcCut {
 export interface IfcSweeps {
     id: string;
     transform: Mat4;
-    disks: (SweptDisk | IfcTurned | AreaSweep)[];
+    disks: (SweptDisk | IfcTurned | AreaSweep | CurveSet)[];
 }
 
 /**
@@ -148,7 +153,14 @@ const MAX_ELEMENTS = 500_000;
 const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
 
 /** A part of an element's body in the IR. */
-interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: (SweptDisk | IfcTurned | AreaSweep)[]; op?: 'union' | 'intersection' }
+/**
+ * How deep body items may nest (Booleans, CSG trees, mapped items): writers chain one difference per opening, 30 deep
+ * in the wild, and a file that refers to itself must still stop.
+ */
+const MAX_ITEM_DEPTH = 1024;
+
+/** A body read: its faces, shells and sweeps; as a Boolean's second operand, how it combines (`op`, else a difference) and, when that operand is itself a Boolean, the operands made with it first (`inner`, in order). */
+interface Part { shells: ImportShell[]; faces: ImportFace[]; sweeps: (SweptDisk | IfcTurned | AreaSweep | CurveSet)[]; op?: 'union' | 'intersection'; inner?: Part[] }
 
 /** A part with nothing in it. */
 const emptyPart = (): Part => ({ shells: [], faces: [], sweeps: [] });
@@ -193,7 +205,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     g.linear = (e, placement) => linear.placement(e, placement);
     const directrices = new IfcDirectrix(g, eps);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, mappedItems: 0,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, breaklines: 0, curveSets: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, unselected: 0, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
@@ -206,7 +218,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     /** Where an item a mapped item holds is reported when refused: the element being read (an opening's, nowhere). */
     let mappedRefused: string[] = [];
     const readItem = (item: StepEntity, m: Mat4, part: Part, clipped: { part: Part; cutters: Part[] }[], depth = 0): void => {
-        if (depth > 16) throw new IfcUnsupported(item.type, 'items nested more than 16 deep');
+        if (depth > MAX_ITEM_DEPTH) throw new IfcUnsupported(item.type, `items nested more than ${MAX_ITEM_DEPTH} deep`);
         const a = item.args;
         switch (item.type) {
             case 'IFCEXTRUDEDAREASOLID': {
@@ -286,10 +298,17 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 return;
             }
             case 'IFCTRIANGULATEDFACESET':
-            case 'IFCTRIANGULATEDIRREGULARNETWORK':
                 part.faces.push(...new IfcFacets(g).triangulated(item, m));
                 stats.faceSets++;
                 return;
+            case 'IFCTRIANGULATEDIRREGULARNETWORK': {
+                const tin = new IfcFacets(g).tin(item, m);
+                part.faces.push(...tin.faces);
+                stats.faceSets++;
+                stats.terrainHoles += tin.holes;
+                stats.breaklines += tin.breaklines;
+                return;
+            }
             case 'IFCPOLYGONALFACESET':
                 part.faces.push(...new IfcFacets(g).polygonal(item, m));
                 stats.faceSets++;
@@ -322,11 +341,17 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 const base = inner.length ? inner[0] : { part: first, cutters: [] as Part[] };
                 const second = g.entity(a[2], item.type);
                 if (op !== 'DIFFERENCE' && /HALFSPACE/.test(second.type)) throw new IfcUnsupported(second.type, `a half-space in a ${op.toLowerCase()}`);
-                const cutter = op === 'DIFFERENCE' ? readCutter(second, m, base.part) : { ...readCutter(second, m, base.part), op: op === 'UNION' ? 'union' as const : 'intersection' as const };
+                const cutter = op === 'DIFFERENCE' ? readCutter(second, m, base.part, depth + 1) : { ...readCutter(second, m, base.part, depth + 1), op: op === 'UNION' ? 'union' as const : 'intersection' as const };
                 clipped.push({ part: base.part, cutters: [...base.cutters, cutter] });
                 stats.clippings++;
                 return;
             }
+            case 'IFCGEOMETRICSET':
+            case 'IFCGEOMETRICCURVESET':
+                // Curves and points (terrain contours, survey points): the kernel's detached wires and point marks.
+                part.sweeps.push(directrices.curveSet(item, m, (err, what) => mappedRefused.push(refuse(err, what))));
+                stats.curveSets++;
+                return;
             case 'IFCSWEPTDISKSOLID':
             case 'IFCSWEPTDISKSOLIDPOLYGONAL':
                 part.sweeps.push(directrices.sweptDisk(item, m));
@@ -364,13 +389,17 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     };
 
     /** A Boolean's second operand as a solid to subtract: a solid item, or a half-space bounded to beyond what it cuts. */
-    const readCutter = (e: StepEntity, m: Mat4, cut: Part): Part => {
+    const readCutter = (e: StepEntity, m: Mat4, cut: Part, depth: number): Part => {
         if (e.type === 'IFCHALFSPACESOLID' || e.type === 'IFCBOXEDHALFSPACE' || e.type === 'IFCPOLYGONALBOUNDEDHALFSPACE') {
             return halfSpaceCutter(g, e, m, cut);
         }
         const out = emptyPart();
-        readItem(e, m, out, []);
-        return out;
+        const nested: { part: Part; cutters: Part[] }[] = [];
+        readItem(e, m, out, nested, depth);
+        // An operand that is itself a Boolean: its own result is made first, then used.
+        if (!nested.length) return out;
+        if (nested.length > 1 || holds(out)) throw new IfcUnsupported(e.type, 'a Boolean operand that holds several bodies');
+        return { ...nested[0].part, inner: nested[0].cutters };
     };
 
     // Openings by host, and the opening elements themselves.
@@ -439,9 +468,9 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const elements: IfcElementInfo[] = [];
     const cuts: IfcCut[] = [];
     const sweeps: IfcSweeps[] = [];
-    // A product with a shape; its placement is read below (none is the project origin, LOP000).
-    const isProduct = (e: StepEntity) => e.args.length >= 7 && (e.args[5]?.k === 'null' || g.maybe(e.args[5])?.type.endsWith('PLACEMENT') === true)
-        && g.maybe(e.args[6])?.type === 'IFCPRODUCTDEFINITIONSHAPE';
+    // A product with a shape; its placement is read below (none is the project origin, LOP000; one the file does not hold is refused there).
+    const placedOrDangling = (v: StepValue | undefined) => v?.k === 'null' || (v?.k === 'ref' && !file.get(v.id)) || g.maybe(v)?.type.endsWith('PLACEMENT') === true;
+    const isProduct = (e: StepEntity) => e.args.length >= 7 && placedOrDangling(e.args[5]) && g.maybe(e.args[6])?.type === 'IFCPRODUCTDEFINITIONSHAPE';
     const guids = new Set<string>();
     const candidates = file.types().filter((t) => t.startsWith('IFC') && !t.startsWith('IFCREL'));
     for (const type of candidates) {
@@ -461,8 +490,11 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             const items = bodyItems(el);
             if (!items.length) { without(NO_BODY); continue; }
             let world: Mat4;
-            if (!g.maybe(el.args[5])) rules.note('LOP000');
-            try { world = g.placement(el.args[5]); } catch (e) { without(refuse(e, 'IfcLocalPlacement')); continue; }
+            if (el.args[5]?.k === 'null') rules.note('LOP000');
+            try {
+                if (el.args[5]?.k !== 'null') g.entity(el.args[5], 'IfcObjectPlacement');
+                world = g.placement(el.args[5]);
+            } catch (e) { without(refuse(e, 'IfcLocalPlacement')); continue; }
             if (!isGlobalId(guid) || guids.has(guid)) rules.note('PJS003');
             guids.add(guid);
             const plain = emptyPart();
@@ -502,11 +534,13 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 const id = `e${el.id}${k ? `.${k}` : ''}`;
                 define(id, part, { name: name || info.ifcClass, guid: info.globalId || undefined }, world);
                 info.definitions.push(id);
-                cutters.forEach((c, j) => {
-                    const cid = `${id}~c${j}`;
+                // Each cutter defined, the Booleans inside it made first, then used on its host.
+                const useCutter = (host: string, c: Part, cid: string): void => {
                     define(cid, c, {});
-                    cuts.push({ host: id, cutter: cid, kind: 'clipping', ...(c.op ? { op: c.op } : {}) });
-                });
+                    (c.inner ?? []).forEach((d, j) => useCutter(cid, d, `${cid}~c${j}`));
+                    cuts.push({ host, cutter: cid, kind: 'clipping', ...(c.op ? { op: c.op } : {}) });
+                };
+                cutters.forEach((c, j) => useCutter(id, c, `${id}~c${j}`));
                 openingParts.forEach((c, j) => {
                     const cid = `${id}~o${j}`;
                     define(cid, c, {});
@@ -523,6 +557,10 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     if (skipped.length) {
         ledger.push({ effect: 'lost', subject: 'elements', count: skipped.reduce((n, [, k]) => n + k, 0), reversible: 'from-source',
             detail: `Left out as not building elements: ${skipped.map(([c, k]) => `${k} ${c}`).join(', ')}.` });
+    }
+    if (stats.terrainHoles) {
+        ledger.push({ effect: 'kept', subject: 'terrain triangles marked as holes or voids', count: stats.terrainHoles, reversible: 'exact',
+            detail: 'Left out of the surface, as the file marks them.' });
     }
     g.release();
     const refusedCount = Object.values(stats.refused).reduce((n, k) => n + k, 0);

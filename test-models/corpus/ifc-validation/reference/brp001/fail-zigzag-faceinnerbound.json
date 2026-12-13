@@ -1,0 +1,11 @@
+{
+ "id": "brp001/fail-zigzag-faceinnerbound",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "1snm$R$RD8FQlrgnK$7T1O": {"class": "IfcBuildingElementProxy", "area": 3.75, "min": [-0.5, -0.5, 0.0], "max": [1.5, 1.5, 0.0]}
+ }
+}

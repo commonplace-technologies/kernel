@@ -1,0 +1,11 @@
+{
+ "id": "brp001/pass-rect-redundant-faceinnerbound-permuted",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "23DpJREtX1HwU8RxLvHJlh": {"class": "IfcBuildingElementProxy", "area": 6.0, "min": [-1.505503, -3.970862, -2.81203], "max": [0.256938, 0.658762, 2.125676]}
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "id": "gem001/pass-beam-straight-i-shape-tessellated",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "0EF5_zZRv0pQPddeofU3KT": {"class": "IfcBeam", "area": 0.766707851, "min": [0.0, -0.05, -0.1], "max": [1.0, 0.05, 0.1], "volume": 0.0030128}
+ }
+}

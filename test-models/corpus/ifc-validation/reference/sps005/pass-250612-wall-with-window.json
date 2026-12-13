@@ -1,0 +1,13 @@
+{
+ "id": "sps005/pass-250612-wall-with-window",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.1,
+ "elements": {
+  "3Q0ri$a2I$EoRiPZTT5m5q": {"class": "IfcOpeningElement", "area": 3.2578, "min": [-3.879797, 0.59264, 1.2], "max": [-3.439797, 1.50264, 2.11], "volume": 0.364364},
+  "3lzgAxO3T2qgKpguNmRr_u": {"class": "IfcWindow", "area": 3.859442352, "min": [-3.904797, 0.56764, 1.2], "max": [-3.402297, 1.52764, 2.11], "volume": 0.047566398268},
+  "3lzgAxO3T2qgKpguNmRrzJ": {"class": "IfcWall", "area": 59.4094, "min": [-3.879797, -2.10236, 0.0], "max": [-3.439797, 4.19764, 4.0], "volume": 10.723636, "netVolume": 10.723636}
+ }
+}

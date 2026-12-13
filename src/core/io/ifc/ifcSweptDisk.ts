@@ -8,7 +8,7 @@
  */
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import type { StepEntity, StepValue } from '../StepFile';
-import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
+import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, refId, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { Loop2, Profile2 } from './ifcProfile';
 
 const TWO_PI = 2 * Math.PI;
@@ -23,6 +23,10 @@ export interface PathPiece3 {
     from: V3;
     to: V3;
     arc?: { center: V3; normal: V3; sweep: number };
+    /** A cubic Bézier piece's two inner control points (`from` and `to` are its ends). Drawn as a wire only; a directrix refuses it. */
+    bezier?: [V3, V3];
+    /** How far the curve's own parameter runs along this piece, as the file counts it (a directrix trimmed by StartParam and EndParam). */
+    span?: number;
 }
 
 /**
@@ -92,6 +96,19 @@ export function arcThrough3(a: V3, b: V3, c: V3): PathPiece3['arc'] | null {
 }
 
 /**
+ * A curve set read (`IfcGeometricSet`, `IfcGeometricCurveSet`): its curves
+ * as straight pieces and arcs, and its points, each with the number of the
+ * entity it came from, in the frame of the part it is in. Built as the
+ * kernel's detached wires and point marks, not as a solid.
+ * @internal
+ */
+export interface CurveSet {
+    what: 'curves';
+    wires: { entity: number; path: PathPiece3[] }[];
+    points: { entity: number; at: V3 }[];
+}
+
+/**
  * Reads directrices and swept disks from one IFC file, in the IR's units.
  * @internal
  */
@@ -122,7 +139,8 @@ export class IfcDirectrix {
         } else {
             path = this.curve(directrix, 0);
         }
-        this.wholeCurve(e, directrix, path);
+        if (e.type === 'IFCSWEPTDISKSOLIDPOLYGONAL') this.wholeCurve(e, directrix, path);
+        else path = this.trimmedTo(e, path);
         path = this.joined(path, directrix.type);
         // A closed directrix makes a ring: built as two open halves joined (`ifcSweptDiskBuild.ts`).
         if (dist(path[0].from, path[path.length - 1].to) <= this.eps) path[path.length - 1] = { ...path[path.length - 1], to: path[0].from };
@@ -140,6 +158,27 @@ export class IfcDirectrix {
             ...(p.arc ? { arc: { center: apply(m, p.arc.center), normal: scaled(unit(applyDir(m, p.arc.normal)), flip), sweep: p.arc.sweep } } : {}),
         }));
         return { radius: radius * s, inner: inner * s, path: moved };
+    }
+
+    /**
+     * `IfcGeometricSet(Elements)` and `IfcGeometricCurveSet(Elements)`: each
+     * point and curve, moved by `m`. A member not read (a surface, a curve
+     * of a kind not read yet) is handed to `refused` and the rest kept.
+     */
+    curveSet(e: StepEntity, m: Mat4, refused: (err: unknown, what: string) => void): CurveSet {
+        const out: CurveSet = { what: 'curves', wires: [], points: [] };
+        for (const v of listOf(e.args[0])) {
+            const entity = refId(v) ?? 0;
+            try {
+                const member = this.g.entity(v, e.type);
+                if (member.type === 'IFCCARTESIANPOINT') { out.points.push({ entity, at: apply(m, this.g.point(v)) }); continue; }
+                const path = this.curve(member, 0);
+                if (!path.length) continue;
+                out.wires.push({ entity, path: moved(path, m, member.type) });
+            } catch (err) { refused(err, e.type); }
+        }
+        if (!out.wires.length && !out.points.length) throw new IfcUnsupported(e.type, 'no member read');
+        return out;
     }
 
     /**
@@ -163,7 +202,8 @@ export class IfcDirectrix {
         const placed = this.g.maybe(a[1]) ? mulM(m, this.g.axis2(a[1])) : m;
         const directrix = this.g.entity(a[2], e.type);
         let path = this.curve(directrix, 0);
-        this.wholeCurve(e, directrix, path);
+        if (e.type === 'IFCSWEPTDISKSOLIDPOLYGONAL') this.wholeCurve(e, directrix, path);
+        else path = this.trimmedTo(e, path);
         path = this.joined(path, directrix.type);
         if (dist(path[0].from, path[path.length - 1].to) <= this.eps) path[path.length - 1] = { ...path[path.length - 1], to: path[0].from };
         // The x the entity asks for where the directrix has the unit tangent `t`.
@@ -226,6 +266,29 @@ export class IfcDirectrix {
         throw new IfcUnsupported(e.type, 'a directrix trimmed by EndParam is not read yet');
     }
 
+    /**
+     * The part of `path` between `e`'s StartParam and EndParam, counted in
+     * the directrix's own parameter (each piece's `span`). A file that
+     * counts them in length along the curve instead (some write an
+     * EndParam past the parameter's end that is the curve's length) is
+     * read that way; an EndParam past both is the whole curve.
+     */
+    private trimmedTo(e: StepEntity, path: PathPiece3[]): PathPiece3[] {
+        const start = num(e.args[3]) ?? 0, end = num(e.args[4]);
+        const near = (a: number, b: number) => Math.abs(a - b) <= PARAM_RESOLUTION * Math.max(1, Math.abs(b));
+        const total = path.reduce((s, p) => s + (p.span ?? NaN), 0);
+        const along = (p: PathPiece3) => (p.arc ? p.arc.sweep * dist(p.from, p.arc.center) : dist(p.from, p.to)) / this.g.scale;
+        const length = path.reduce((s, p) => s + along(p), 0);
+        if (start < -PARAM_RESOLUTION) throw new IfcUnsupported(e.type, 'a StartParam before the start of its directrix');
+        const hi = end ?? (Number.isFinite(total) ? total : length);
+        if (!(hi > start)) throw new IfcUnsupported(e.type, 'a StartParam not before its EndParam');
+        const whole = start <= PARAM_RESOLUTION;
+        if (Number.isFinite(total) && (hi < total || near(hi, total))) return whole && near(hi, total) ? path : cutAlong(path, start, Math.min(hi, total), (p) => p.span!);
+        if (hi < length || near(hi, length)) return whole && near(hi, length) ? path : cutAlong(path, start, Math.min(hi, length), along);
+        if (whole) return path;
+        throw new IfcUnsupported(e.type, 'a directrix trimmed by StartParam with an EndParam past its end');
+    }
+
     /** Pieces shorter than the precision dropped; refused where one piece does not start where the last ended. */
     private joined(path: PathPiece3[], what: string): PathPiece3[] {
         const out = path.filter((p) => p.arc ? p.arc.sweep > ANGULAR_RESOLUTION && dist(p.from, p.arc.center) > this.eps : dist(p.from, p.to) > this.eps);
@@ -248,13 +311,23 @@ export class IfcDirectrix {
         throw new IfcUnsupported(e.type, 'a polygonal directrix of this kind');
     }
 
+    /**
+     * A curve (a polyline, an indexed poly curve, a composite or trimmed
+     * curve of lines and circles, a circle) as its pieces, end to end, in
+     * the IR's units.
+     */
+    pieces(e: StepEntity): PathPiece3[] {
+        return this.curve(e, 0);
+    }
+
     /** A curve as its pieces, end to end. */
     private curve(e: StepEntity, depth: number): PathPiece3[] {
         if (depth > 8) throw new IfcUnsupported(e.type, 'curves nested more than 8 deep');
         switch (e.type) {
             case 'IFCPOLYLINE': {
+                // Its parameter runs 1 along each piece.
                 const pts = listOf(e.args[0]).map((p) => this.g.point(p));
-                return pts.slice(1).map((p, k) => ({ from: pts[k], to: p }));
+                return pts.slice(1).map((p, k) => ({ from: pts[k], to: p, span: 1 }));
             }
             case 'IFCINDEXEDPOLYCURVE':
                 return this.indexed(e);
@@ -281,7 +354,7 @@ export class IfcDirectrix {
                 if (!(r > 0)) throw new IfcUnsupported(e.type, 'a radius that is not positive');
                 const c: V3 = [m[12], m[13], m[14]];
                 const from = onCircle(c, r, [m[0], m[1], m[2]], [m[4], m[5], m[6]], 0);
-                return [{ from, to: from, arc: { center: c, normal: [m[8], m[9], m[10]], sweep: TWO_PI } }];
+                return [{ from, to: from, arc: { center: c, normal: [m[8], m[9], m[10]], sweep: TWO_PI }, span: TWO_PI / this.g.radians }];
             }
             default:
                 throw new IfcUnsupported(e.type, 'this directrix kind is not read yet');
@@ -312,7 +385,10 @@ export class IfcDirectrix {
                 return add(o, scaled(d, t.par * mag));
             };
             const a = at(t1), b = at(t2);
-            return sense ? { from: a, to: b } : { from: b, to: a };
+            // Its parameter runs along the line in steps of the vector's length.
+            const mag = (num(this.g.entity(basis.args[1], basis.type).args[1]) ?? NaN) * this.g.scale;
+            const span = t1.par !== null && t2.par !== null ? Math.abs(t2.par - t1.par) : dist(a, b) / mag;
+            return { ...(sense ? { from: a, to: b } : { from: b, to: a }), ...(Number.isFinite(span) ? { span } : {}) };
         }
         if (basis.type === 'IFCCIRCLE') {
             // (Position, Radius)
@@ -331,7 +407,8 @@ export class IfcDirectrix {
             sweep = ((sweep % TWO_PI) + TWO_PI) % TWO_PI;
             if (sweep < UNIT_ZERO) sweep = TWO_PI;
             const from = onCircle(c, r, x, y, a0), to = onCircle(c, r, x, y, sense ? a0 + sweep : a0 - sweep);
-            return { from, to, arc: { center: c, normal: sense ? z : scaled(z, -1), sweep } };
+            // Its parameter is the angle, in the file's angle unit.
+            return { from, to, arc: { center: c, normal: sense ? z : scaled(z, -1), sweep }, span: sweep / this.g.radians };
         }
         throw new IfcUnsupported(basis.type, 'a trimmed curve on this basis is not read yet');
     }
@@ -348,18 +425,19 @@ export class IfcDirectrix {
             return p;
         };
         const segs = listOf(e.args[1]);
-        if (!segs.length) return pts.slice(1).map((p, k) => ({ from: pts[k], to: p }));
+        // Its parameter runs 1 along each piece, straight or arc.
+        if (!segs.length) return pts.slice(1).map((p, k) => ({ from: pts[k], to: p, span: 1 }));
         const out: PathPiece3[] = [];
         for (const s of segs) {
             if (s.k !== 'typed') throw new IfcUnsupported(e.type, 'a segment that is not a line or an arc index');
             const idx = listOf(s.args[0]);
             if (s.type === 'IFCLINEINDEX') {
-                for (let k = 0; k + 1 < idx.length; k++) out.push({ from: at(idx[k]), to: at(idx[k + 1]) });
+                for (let k = 0; k + 1 < idx.length; k++) out.push({ from: at(idx[k]), to: at(idx[k + 1]), span: 1 });
             } else if (s.type === 'IFCARCINDEX') {
                 const [a, b, c] = [at(idx[0]), at(idx[1]), at(idx[2])];
                 const arc = arcThrough3(a, b, c);
                 if (!arc) this.g.rules.note('GEM113');
-                out.push(arc ? { from: a, to: c, arc } : { from: a, to: c });
+                out.push(arc ? { from: a, to: c, arc, span: 1 } : { from: a, to: c, span: 1 });
             } else {
                 throw new IfcUnsupported(s.type, 'a segment kind not read yet');
             }
@@ -369,8 +447,46 @@ export class IfcDirectrix {
 }
 
 /** A directrix run the other way. */
+/** `p` from fraction `f0` to `f1` of the way along it (an arc by its angle, straight pieces by length). */
+function partOf(p: PathPiece3, f0: number, f1: number): PathPiece3 {
+    if (!p.arc) {
+        const d = sub(p.to, p.from);
+        return { from: add(p.from, scaled(d, f0)), to: add(p.from, scaled(d, f1)) };
+    }
+    const r = sub(p.from, p.arc.center);
+    const at = (f: number) => add(p.arc!.center, turnedAbout(r, p.arc!.normal, p.arc!.sweep * f));
+    return { from: at(f0), to: at(f1), arc: { ...p.arc, sweep: p.arc.sweep * (f1 - f0) } };
+}
+
+/** The part of `path` from `a` to `b`, measured along it by `size` of each piece. */
+function cutAlong(path: readonly PathPiece3[], a: number, b: number, size: (p: PathPiece3) => number): PathPiece3[] {
+    const out: PathPiece3[] = [];
+    let s = 0;
+    for (const p of path) {
+        const n = size(p), lo = Math.max(a, s), hi = Math.min(b, s + n);
+        if (n > 0 && hi > lo) out.push(lo === s && hi === s + n ? p : partOf(p, (lo - s) / n, (hi - s) / n));
+        s += n;
+    }
+    return out;
+}
+
+/** `path` moved by `m`: straight pieces by any map, arcs only by one that keeps circles circles (rigid, or scaled alike in every direction). */
+function moved(path: readonly PathPiece3[], m: Mat4, what: string): PathPiece3[] {
+    const flip = det3(m) < 0 ? -1 : 1;
+    if (path.some((p) => p.arc)) {
+        const s = len(applyDir(m, [1, 0, 0])), sy = len(applyDir(m, [0, 1, 0])), sz = len(applyDir(m, [0, 0, 1]));
+        if (Math.abs(sy - s) > RESOLUTION_REL * s || Math.abs(sz - s) > RESOLUTION_REL * s || Math.abs(Math.abs(det3(m)) - s * s * s) > RESOLUTION_REL * s * s * s) {
+            throw new IfcUnsupported(what, 'an arc under a nonuniform map');
+        }
+    }
+    return path.map((p): PathPiece3 => ({
+        from: apply(m, p.from), to: apply(m, p.to),
+        ...(p.arc ? { arc: { center: apply(m, p.arc.center), normal: scaled(unit(applyDir(m, p.arc.normal)), flip), sweep: p.arc.sweep } } : {}),
+    }));
+}
+
 function reversed(path: PathPiece3[]): PathPiece3[] {
-    return path.slice().reverse().map((p) => ({ from: p.to, to: p.from, ...(p.arc ? { arc: { ...p.arc, normal: scaled(p.arc.normal, -1) } } : {}) }));
+    return path.slice().reverse().map((p) => ({ from: p.to, to: p.from, ...(p.arc ? { arc: { ...p.arc, normal: scaled(p.arc.normal, -1) } } : {}), ...(p.span !== undefined ? { span: p.span } : {}) }));
 }
 
 /**

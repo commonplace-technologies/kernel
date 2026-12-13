@@ -7,11 +7,11 @@ Every geometry entity in IFC2x3, IFC4 and IFC 4.3 (each concrete subtype of `Ifc
 
 | | Entities |
 |---|---|
-| Read exactly | 23 |
+| Read exactly | 25 |
 | Read as the faces the file gives | 7 |
 | Read inside the items above | 78 |
 | Not read yet | 22 |
-| Not body geometry | 47 |
+| Not body geometry | 45 |
 
 Files that break one of buildingSMART's normative rules are read as `src/core/io/ifc/ifcRules.ts` says, and each break is counted by its rule code in `stats.rules`.
 
@@ -23,6 +23,8 @@ Body items read as the file states them: flat faces stay flat and arcs stay arcs
 |---|---|---:|:---:|---|
 | `IfcExtrudedAreaSolid` | 2x3, 4, 4.3 | 35 |  | Any profile below; slanted extrusions too. A side on an ellipse, a B-spline or a Bézier curve is the ruled NURBS face over its rational Bézier spans; arcs under an uneven scale are ellipses' arcs, held so. |
 | `IfcMappedItem` | 2x3, 4, 4.3 | 28 | ● | Mapped at its transformation, uneven scales included. |
+| `IfcGeometricCurveSet` | 2x3, 4, 4.3 | 10 | ● | As IfcGeometricSet. |
+| `IfcGeometricSet` | 2x3, 4, 4.3 | 10 | ● | As a body: its curves as detached wires (lines and arcs, a closed flat curve left unfilled) and its points as point marks, each tagged with its entity. Surfaces in it are refused. |
 | `IfcAdvancedBrep` | 4, 4.3 | 8 |  | By the STEP reader's B-rep code: faces on planes, cylinders, spheres, tori and B-spline surfaces. An edge whose pcurve is its master is read by its 3D curve, checked on its faces. Refused mirrored or under an uneven scale. |
 | `IfcBooleanClippingResult` | 2x3, 4, 4.3 | 3 |  | As IfcBooleanResult. |
 | `IfcBooleanResult` | 2x3, 4, 4.3 | 3 |  | Difference only; the cut is made by the kernel's Boolean after the build. |
@@ -56,7 +58,7 @@ Faceted bodies: each face as written, or as triangles over its own points where 
 | `IfcTriangulatedFaceSet` | 4, 4.3 | 13 | ● |  |
 | `IfcFaceBasedSurfaceModel` | 2x3, 4, 4.3 | 11 |  |  |
 | `IfcShellBasedSurfaceModel` | 2x3, 4, 4.3 | 10 |  |  |
-| `IfcTriangulatedIrregularNetwork` | 4.3 | 9 |  |  |
+| `IfcTriangulatedIrregularNetwork` | 4.3 | 9 |  | Triangles the file flags as holes or voids left out; breaklines kept as edges, even between flat neighbors. |
 | `IfcFacetedBrepWithVoids` | 2x3, 4, 4.3 |  |  | Each void's solid cut from the outer one by the exact Boolean. |
 
 ## Read inside the items above
@@ -181,8 +183,6 @@ Annotation, presentation, other representations and alignment geometry. The read
 |---|---|---:|:---:|---|
 | `IfcStyledItem` | 2x3, 4, 4.3 | 36 | ● | Colors and styles: for the application, from the source document. |
 | `IfcBoundingBox` | 2x3, 4, 4.3 | 29 | ● | A Box representation, not a body. |
-| `IfcGeometricCurveSet` | 2x3, 4, 4.3 | 10 | ● | Curves for drawings and axes. |
-| `IfcGeometricSet` | 2x3, 4, 4.3 | 10 | ● | Points, curves and surfaces for drawings and axes. |
 | `IfcArbitraryOpenProfileDef` | 2x3, 4, 4.3 | 7 |  | An open profile bounds no area: it is swept into a surface, not a solid. |
 | `IfcFillAreaStyleHatching` | 2x3, 4, 4.3 | 4 | ● |  |
 | `IfcAngularDimension` | 2x3 |  |  |  |

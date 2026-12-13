@@ -1,0 +1,11 @@
+{
+ "id": "sps007/pass-scenario02-extruded-solids-for-mapped",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.3,
+ "elements": {
+  "2UkcUGSaPFFO0oX_gH__0Q": {"class": "IfcFurnishingElement", "area": 5442.256878086, "min": [-17.313667, -29.085358, -20.284677], "max": [17.885159, 11.598267, 0.25], "volume": 7170.154794907857}
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "id": "swe001/pass-ifcarbitraryclosedprofiledef-rect-near-colinear-cross-poly",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "0Tmrp_dAb8swT4NjR_XsC4": {"class": "IfcBuildingElementProxy", "area": 18.0000005, "min": [0.0, 0.0, 0.0], "max": [3.0, 2.0, 1.0], "volume": 4.0005}
+ }
+}

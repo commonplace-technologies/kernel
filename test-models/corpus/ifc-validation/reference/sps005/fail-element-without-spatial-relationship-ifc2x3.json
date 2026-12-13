@@ -1,0 +1,11 @@
+{
+ "id": "sps005/fail-element-without-spatial-relationship-ifc2x3",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 1,
+ "seconds": 0.0,
+ "elements": {
+
+ }
+}

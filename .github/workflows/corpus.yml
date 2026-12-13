@@ -56,6 +56,9 @@ jobs:
           - { suite: abc-0007, shard: 2/2 }
           - { suite: ifc, shard: 1/2 }
           - { suite: ifc, shard: 2/2 }
+          - { suite: ifc-certification, shard: 1/1 }
+          - { suite: ifc-validation, shard: 1/2 }
+          - { suite: ifc-validation, shard: 2/2 }
           - { suite: fold, shard: 1/1 }
           - { suite: thingi10k, shard: 1/1 }
           - { suite: dxf, shard: 1/1 }

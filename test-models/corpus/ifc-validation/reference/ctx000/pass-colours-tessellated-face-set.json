@@ -1,0 +1,11 @@
+{
+ "id": "ctx000/pass-colours-tessellated-face-set",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 1.2,
+ "elements": {
+  "2vH1QlYqb94BHHecAUyq3R": {"class": "IfcGeographicElement", "area": 396262.680141207, "min": [42407.035, 36815.278, 51.837], "max": [43076.369, 37563.532, 78.003]}
+ }
+}

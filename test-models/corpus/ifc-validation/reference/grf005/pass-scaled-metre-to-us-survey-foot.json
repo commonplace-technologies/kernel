@@ -1,0 +1,11 @@
+{
+ "id": "grf005/pass-scaled-metre-to-us-survey-foot",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 1,
+ "seconds": 0.0,
+ "elements": {
+
+ }
+}

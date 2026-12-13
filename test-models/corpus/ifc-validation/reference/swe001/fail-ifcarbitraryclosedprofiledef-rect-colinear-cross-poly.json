@@ -1,0 +1,11 @@
+{
+ "id": "swe001/fail-ifcarbitraryclosedprofiledef-rect-colinear-cross-poly",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "3VQAvw9HT1Yws_Jq7b1Q__": {"class": "IfcBuildingElementProxy", "area": 16.0, "min": [0.0, 0.0, 0.0], "max": [2.0, 2.0, 1.0], "volume": 4.0}
+ }
+}

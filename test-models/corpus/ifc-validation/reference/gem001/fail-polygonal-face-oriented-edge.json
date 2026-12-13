@@ -1,0 +1,11 @@
+{
+ "id": "gem001/fail-polygonal-face-oriented-edge",
+ "ifcopenshell": "0.9.0.post1",
+ "deflection": 0.0001,
+ "angular": 0.035,
+ "failed": 0,
+ "seconds": 0.0,
+ "elements": {
+  "1csV6umSb0px7vDxobGEN_": {"class": "IfcBuildingElementProxy", "area": 3000.0, "min": [-10.0, -10.0, -10.0], "max": [10.0, 10.0, 10.0], "volume": 6500.0}
+ }
+}
