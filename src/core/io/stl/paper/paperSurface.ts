@@ -248,7 +248,8 @@ function refineCone(pt: Patch, start: Developable & { kind: 'cone' }, steps = 8)
     };
     const a = start.axis;
     let x = [...start.apex, Math.acos(Math.max(-1, Math.min(1, a[2]))), Math.atan2(a[1], a[0]), start.halfAngle];
-    let r = res(x), cost = r.reduce((s, v) => s + v * v, 0), lambda = 1e-3;
+    let r = res(x), cost = r.reduce((s, v) => s + v * v, 0);
+    let lambda = 0.001; // the damping a Levenberg–Marquardt run starts from (Marquardt, 1963), not a tolerance
     const size = Math.max(RESOLUTION_REL, ...pts.map((p) => len(sub(p, start.apex))));
     for (let it = 0; it < steps; it++) {
         const eps = [APPROXIMATION_REL * size, APPROXIMATION_REL * size, APPROXIMATION_REL * size, PAPER_ANGLE_STEP, PAPER_ANGLE_STEP, PAPER_ANGLE_STEP];
