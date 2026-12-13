@@ -9,7 +9,10 @@ import { copyCurveRecord } from './EdgeCurveCopy';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { setEdgeCurve } from './RadialRingCore';
 
-/** The new record, written by `write`, on every half-edge that held `record`. */
+/**
+ * The new record, written by `write`, on every half-edge that held `record`.
+ * @internal
+ */
 export function rewriteCurveRecord<C extends EdgeCurve>(mesh: HalfEdgeMesh, record: C, write: (copy: C) => void): C {
     const copy = copyCurveRecord(record);
     write(copy);
