@@ -191,8 +191,9 @@ export interface BooleanOptions {
      * source surface (the source kind again when only holes were cut,
      * `trimmed-rail` otherwise), instead of the faceted band. Default
      * `false` (ADR-026 §G.5's gate): a caller asks for it. Solidify, Bake
-     * Union / Bake Subtract / Intersect, and the Offset rail sweep and
-     * drill do; a bare kernel call does not. The `trimmed-rail`
+     * Union / Bake Subtract / Intersect, the Offset rail sweep and drill,
+     * and the package's `meshUnion` / `meshDifference` / `meshIntersection`
+     * do; a call of this module alone does not. The `trimmed-rail`
      * implementation is lazy; `await loadDevelopedArcEvaluator()` first,
      * or the re-fit cannot be validated and the faceted result is kept.
      */
@@ -207,8 +208,10 @@ export interface BooleanOptions {
     /**
      * ADR-118 D1 — run the exact classify-and-select engine
      * (`ExactBoolean.exactBoolean`) on the closed shells first, and the BSP
-     * engine (with the re-fit, when asked) only when it refuses. Default
-     * `false`: the bare kernel call is the BSP engine alone, as before.
+     * engine (with the re-fit, when asked) only when it refuses. The
+     * package's `meshUnion` / `meshDifference` / `meshIntersection` default
+     * it to `true`, as the `unite` / `subtract` / `intersect` verbs pass it;
+     * here the default is `false`, the BSP engine alone.
      * A host's Solidify planner passes it while the `exactBooleanFirst` gate is on
      * (`ExactBooleanFlag.ts`, on by default); Solidify and the Bake tools
      * themselves take it off again (`ExactRefineTrace`) and run the exact

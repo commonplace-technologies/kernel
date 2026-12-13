@@ -10,7 +10,6 @@
  * existing geometry is the bare verb (`loft`, `revolve`, `fillet`,
  * `sweep`). Everything is `@experimental` in 0.1.
  */
-import { meshDifference as meshDifferenceImpl, meshIntersection as meshIntersectionImpl, meshUnion as meshUnionImpl } from './bsp/MeshBoolean';
 import type { BooleanOptions as BooleanOptionsImpl, BooleanResult as BooleanResultImpl } from './bsp/MeshBoolean';
 import type { Command as CommandImpl, CommandExecutor as CommandExecutorImpl, CommandRefusal as CommandRefusalImpl } from './commands/Command';
 import { MeshHistory as MeshHistoryImpl, meshVerbContext as meshVerbContextImpl } from './commands/MeshHistory';
@@ -883,32 +882,7 @@ export type MassPropertiesResult = MassPropertiesResultImpl;
 
 // --- Boolean -----------------------------------------------------------------
 
-/**
- * The union of two solids, as a new mesh or a reason it was refused.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const meshUnion = meshUnionImpl;
-
-/**
- * The intersection of two solids, as a new mesh or a reason it was refused.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const meshIntersection = meshIntersectionImpl;
-
-/**
- * The first solid less the second, as a new mesh or a reason it was refused.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const meshDifference = meshDifferenceImpl;
+// `meshUnion`, `meshIntersection`, `meshDifference`: `kernelBooleans.ts`.
 
 /**
  * A Boolean's result: the mesh and which engine answered, or the reason.
