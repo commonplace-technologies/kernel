@@ -64,7 +64,8 @@ export interface AlignmentCurve {
     readonly breaks: readonly number[];
     /** A curve read as lines and arcs (not an alignment curve): those pieces, in the frame of the file. */
     readonly path?: readonly PathPiece3[];
-    frame(u: number): AlignmentFrame;
+    /** The frame at `u`; at a joint, of the piece that ends there, or (`after`) of the one that starts there. */
+    frame(u: number, after?: boolean): AlignmentFrame;
 }
 
 /** A profile or cant piece: from `from` (distance along the plan) for `span`, its value, slope (per unit along) and roll there. */
@@ -311,8 +312,9 @@ export class IfcAlignmentCurves {
 }
 
 /** The piece of a run of pieces `u` falls in: where pieces meet, the one before. */
-function pieceAt<T extends { from: number }>(pieces: readonly T[], length: (p: T) => number, u: number): T {
-    for (const p of pieces) if (u <= p.from + length(p) + RESOLUTION_REL * Math.max(1, Math.abs(u))) return p;
+function pieceAt<T extends { from: number }>(pieces: readonly T[], length: (p: T) => number, u: number, after = false): T {
+    const slack = RESOLUTION_REL * Math.max(1, Math.abs(u));
+    for (const p of pieces) if (after ? u < p.from + length(p) - slack : u <= p.from + length(p) + slack) return p;
     return pieces[pieces.length - 1];
 }
 
@@ -322,8 +324,8 @@ function flatCurve(what: string, plan: PlanPiece[]): AlignmentCurve {
     return {
         what, plan, graded: false, start: 0, end,
         breaks: [...plan.map((p) => p.from), end],
-        frame: (u) => {
-            const piece = pieceAt(plan, (p) => p.length, u);
+        frame: (u, after) => {
+            const piece = pieceAt(plan, (p) => p.length, u, after);
             const q = piece.segment.at(Math.min(Math.max(0, u - piece.from), piece.length));
             const c = Math.cos(q.heading), s = Math.sin(q.heading);
             return { p: [q.point[0], q.point[1], 0], t: [c, s, 0], left: [-s, c, 0], up: [0, 0, 1] };
@@ -346,10 +348,10 @@ function withProfile(what: string, plan: AlignmentCurve, profile: ProfilePiece[]
     const breaks = [...new Set([...plan.breaks, ...profile.map((p) => p.from), ...(cant ?? []).map((p) => p.from), start, end])].filter((b) => b >= start && b <= end).sort((a, b) => a - b);
     return {
         what, plan: plan.plan, graded: true, start, end, breaks,
-        frame: (u) => {
-            const f = plan.frame(u);
-            const v = pieceAt(profile, (p) => p.span, u).at(u);
-            const c = cant ? pieceAt(cant, (p) => p.span, u).at(u) : { z: 0, slope: 0, roll: 0 };
+        frame: (u, after) => {
+            const f = plan.frame(u, after);
+            const v = pieceAt(profile, (p) => p.span, u, after).at(u);
+            const c = cant ? pieceAt(cant, (p) => p.span, u, after).at(u) : { z: 0, slope: 0, roll: 0 };
             const slope = v.slope + c.slope;
             const n = Math.sqrt(1 + slope * slope);
             const t: V3 = [f.t[0] / n, f.t[1] / n, slope / n];
@@ -385,8 +387,8 @@ export function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentC
     return {
         what, plan: [], graded, start: 0, end: from, path,
         breaks: [...pieces.map((p) => p.from), from],
-        frame: (u) => {
-            const { p, from: f0, length } = pieceAt(pieces, (q) => q.length, u);
+        frame: (u, after) => {
+            const { p, from: f0, length } = pieceAt(pieces, (q) => q.length, u, after);
             const s = Math.min(Math.max(0, u - f0), length);
             let at: V3, t: V3;
             if (p.arc) {

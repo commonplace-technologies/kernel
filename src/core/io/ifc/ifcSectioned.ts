@@ -51,10 +51,10 @@ const MAX_DEPTH = 24;
 const MAX_SPANS = 20_000;
 
 /**
- * A sectioned solid or surface as one shell, and how many rail spans were fitted.
+ * A sectioned solid or surface as its shells (one, unless its directrix turns at a joint), and how many rail spans were fitted.
  * @internal
  */
-export function sectionedShell(g: IfcModel, profiles: IfcProfiles, curves: IfcAlignmentCurves, e: StepEntity, m: Mat4, tolerance: number): { shell: ImportShell; fitted: number } {
+export function sectionedShells(g: IfcModel, profiles: IfcProfiles, curves: IfcAlignmentCurves, e: StepEntity, m: Mat4, tolerance: number): { shells: ImportShell[]; fitted: number } {
     const solid = e.type === 'IFCSECTIONEDSOLIDHORIZONTAL';
     // (Directrix, CrossSections, CrossSectionPositions[, FixedAxisVertical]) / (Directrix, CrossSectionPositions, CrossSections[, FixedAxisVertical])
     const [pi, si] = solid ? [2, 1] : [1, 2];
@@ -74,8 +74,8 @@ export function sectionedShell(g: IfcModel, profiles: IfcProfiles, curves: IfcAl
     const shape = first.loops.map((l) => l.length);
     if (sections.some((s) => s.loops.length !== shape.length || s.loops.some((l, k) => l.length !== shape[k]))) throw new IfcUnsupported(e.type, 'sections whose profiles do not match point for point');
 
-    const frame = (u: number): AlignmentFrame => {
-        const f = curve.frame(Math.min(Math.max(u, curve.start), curve.end));
+    const frame = (u: number, after?: boolean): AlignmentFrame => {
+        const f = curve.frame(Math.min(Math.max(u, curve.start), curve.end), after);
         if (!upright) return f;
         const h = hypot2(f.t[0], f.t[1]);
         if (!(h > RESOLUTION_REL)) throw new IfcUnsupported(e.type, 'a directrix that runs straight up');
@@ -83,7 +83,7 @@ export function sectionedShell(g: IfcModel, profiles: IfcProfiles, curves: IfcAl
         return { p: f.p, t, left: [-t[1], t[0], 0], up: [0, 0, 1] };
     };
     /** Rail `(k, i)` at `u`, in the frame of the part. */
-    const rail = (k: number, i: number, u: number): V3 => {
+    const rail = (k: number, i: number, u: number, after?: boolean): V3 => {
         let j = 0;
         while (j + 2 < sections.length && u > sections[j + 1].u) j++;
         const a = sections[j], b = sections[j + 1];
@@ -94,20 +94,37 @@ export function sectionedShell(g: IfcModel, profiles: IfcProfiles, curves: IfcAl
         };
         const la = local(a), lb = local(b);
         const v = [0, 1, 2].map((c) => la[c] + f * (lb[c] - la[c]));
-        const fr = frame(u);
+        const fr = frame(u, after);
         return apply(m, [0, 1, 2].map((c) => fr.p[c] + v[0] * fr.t[c] + v[1] * fr.left[c] + v[2] * fr.up[c]));
     };
-    const rails: [number, number][] = shape.flatMap((n, k) => Array.from({ length: n }, (_, i): [number, number] => [k, i]));
-
-    // Stations: the sections and the directrix's joints between them; then halved where a rail's cubic misses.
+    // Stations: the sections and the directrix's joints between them.
     const stops = [...new Set([...sections.map((s) => s.u), ...curve.breaks.filter((b) => b > first.u + slack && b < last.u - slack)])].sort((a, b) => a - b);
+    return railShells(rail, shape, stops, tolerance, solid, e.type);
+}
+
+/**
+ * The shells swept through `stops` (distances along, increasing) by loops
+ * of `shape[k]` points whose point `(k, i)` runs along `rail(k, i, u)`,
+ * straight between neighbors: each rail fitted as cubic Hermite spans
+ * within `tolerance`, halved where they miss, the faces between rails
+ * ruled, and (`closed`) flat ends. A span's ends are read on its own side
+ * (`after` at its start: a stop may be a joint where the rail turns); where the rails part at a
+ * stop by more than `tolerance` (the directrix turns there, so a corner
+ * point offset from it jumps), the sweep is split into one shell on
+ * either side, each ending square to its own tangent. Also how many rail
+ * spans were fitted.
+ * @internal
+ */
+export function railShells(rail: (k: number, i: number, u: number, after?: boolean) => V3, shape: number[], stops: number[], tolerance: number, closed: boolean, what: string): { shells: ImportShell[]; fitted: number } {
+    const rails: [number, number][] = shape.flatMap((n, k) => Array.from({ length: n }, (_, i): [number, number] => [k, i]));
     const spans: { a: number; b: number; cubics: Cubic[] }[] = [];
     let fitted = 0;
     const fit = (a: number, b: number, depth: number): void => {
         const h = (b - a) * CENTRAL_DIFFERENCE_STEP;
-        // One-sided second-order differences, inside the span (a joint may turn the rail there).
+        // One-sided second-order differences, inside the span (a joint may turn the rail there); its
+        // start read on the piece that starts there, its end on the one that ends there.
         const cubics = rails.map(([k, i]): Cubic => {
-            const p0 = rail(k, i, a), p3 = rail(k, i, b);
+            const p0 = rail(k, i, a, true), p3 = rail(k, i, b);
             const pa1 = rail(k, i, a + h), pa2 = rail(k, i, a + 2 * h), pb1 = rail(k, i, b - h), pb2 = rail(k, i, b - 2 * h);
             const d0 = [0, 1, 2].map((c) => (-3 * p0[c] + 4 * pa1[c] - pa2[c]) / (2 * h));
             const d1 = [0, 1, 2].map((c) => (3 * p3[c] - 4 * pb1[c] + pb2[c]) / (2 * h));
@@ -128,14 +145,24 @@ export function sectionedShell(g: IfcModel, profiles: IfcProfiles, curves: IfcAl
             fit(mid, b, depth + 1);
             return;
         }
-        if (miss > tolerance) throw new IfcUnsupported(e.type, 'a rail no cubic span follows within the file\'s precision');
-        if (spans.length >= MAX_SPANS) throw new IfcUnsupported(e.type, `a solid whose edges take more than ${MAX_SPANS} cubic spans to follow`);
+        if (miss > tolerance) throw new IfcUnsupported(what, 'a rail no cubic span follows within the file\'s precision');
+        if (spans.length >= MAX_SPANS) throw new IfcUnsupported(what, `a solid whose edges take more than ${MAX_SPANS} cubic spans to follow`);
         spans.push({ a, b, cubics });
         fitted += rails.length;
     };
     for (let j = 0; j + 1 < stops.length; j++) fit(stops[j], stops[j + 1], 0);
 
-    return { shell: buildShell(spans, shape, solid, e.type), fitted };
+    // Runs of spans whose rails meet end to end.
+    const runs: (typeof spans)[] = [[spans[0]]];
+    for (let j = 1; j < spans.length; j++) {
+        const parted = spans[j].cubics.some((c, r) => {
+            const q = spans[j - 1].cubics[r][3];
+            return hypot3(c[0][0] - q[0], c[0][1] - q[1], c[0][2] - q[2]) > tolerance;
+        });
+        if (parted) runs.push([spans[j]]);
+        else runs[runs.length - 1].push(spans[j]);
+    }
+    return { shells: runs.map((run) => buildShell(run, shape, closed, what)), fitted };
 }
 
 /** A section: its position and its profile's points. */
