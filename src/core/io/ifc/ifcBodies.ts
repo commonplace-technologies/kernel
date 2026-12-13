@@ -15,7 +15,7 @@ import type { SweptDiskMemo } from './ifcSweptDiskBuild';
 import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, loadShellEvaluator } from '../generated-import/checkedImport';
 import type { ReadShare } from '../generated-import/readWorker';
 import { ReadTicker, type ReadControl } from '../generated-import/readControl';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit } from '../generated-import/ImportIR';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR } from '../generated-import/ImportIR';
 import type { BuiltDefinition } from '../generated-import/buildFromImportIR';
 import type { LedgerEntry } from '../generated-import/ledger';
 import { readStepFile } from '../StepFile';
@@ -23,6 +23,10 @@ import { IfcDocument } from './ifcDocument';
 import { checkElements } from './ifcElementChecks';
 import { readIfcFile, type IfcStats } from './ifcReader';
 import type { IfcSelect } from './ifcSelect';
+import type { LengthUnit } from '../../kernelShapes';
+import type { Body } from '../../kernelShapes';
+import type { Refusal } from '../../kernelShapes';
+import { refusalFields } from '../../kernelShapes';
 
 /**
  * How to read: `document: false` reads the bodies alone; `select` builds
@@ -46,9 +50,8 @@ export interface IfcReadOptions extends ReadControl {
  * a sheet that does not close.
  * @internal
  */
-export interface IfcBody {
+export interface IfcBody extends Body {
     id: string;
-    mesh: HalfEdgeMesh;
     open: boolean;
     matrix: number[];
     /**
@@ -104,7 +107,7 @@ export type IfcBodiesResult =
         schema: string;
         elements: IfcElement[];
         /** The file's length unit, and its precision in that unit (0 when it states none). */
-        unit: ImportLengthUnit;
+        unit: LengthUnit;
         precision: number;
         stats: IfcStats;
         cuts: IfcCutStats;
@@ -112,7 +115,16 @@ export type IfcBodiesResult =
         /** Every entity of the file and its header, read-only (absent when the read was asked not to keep it). */
         document?: IfcDocument;
     }
-    | { ok: false; code: 'unreadable' | 'rejected'; message: string; ledger: LedgerEntry[] };
+    | {
+          ok: false;
+          /** Why: its code and the sentence a host may show. */
+          error: Refusal<'unreadable' | 'rejected'>;
+          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          code: 'unreadable' | 'rejected';
+          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          message: string;
+          ledger: LedgerEntry[];
+      };
 
 /**
  * The file read into the import IR, and its document. Not in the async
@@ -275,7 +287,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         ({ read, document } = parse(bytes, options.document !== false, options.select));
     } catch (e) {
         const message = e instanceof Error ? e.message.split('\n')[0] : String(e);
-        return { ok: false, code: 'unreadable', message, ledger: [] };
+        return { ok: false, ...refusalFields('unreadable', message), ledger: [] };
     }
     if (control) await ticker.step('parse', 1, 1);
     const split = share ? shareOf(read, share.of) : undefined;
@@ -311,7 +323,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             })
             : buildCheckedThreeDm(oracle, { objects: 'IFC body items', built: release(ir) });
     if (!checked.kept) {
-        return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
+        return { ok: false, ...refusalFields('rejected', checked.ledger.map((e) => e.detail).join(' ')), ledger: checked.ledger };
     }
     const kept = checked.kept;
     const meshes = new Map<string, { mesh: HalfEdgeMesh; open: boolean }>();

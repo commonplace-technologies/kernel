@@ -74,8 +74,6 @@
     "src/core/half-edge/RevolutionRecord.ts#RevolutionRecord",
     "src/core/half-edge/SweepRecord.ts#SweepRecord",
     "src/core/half-edge/SweepRecord.ts#SweepRun",
-    "src/core/io/generated-import/ImportIR.ts#ImportLengthUnit",
-    "src/core/io/step/StepExporter.ts#StepUnits",
     "src/core/kernelPart.ts#KernelPart",
     "src/core/lineage.ts#EntityLineage",
     "src/core/math/BezierMath.ts#RulingFamily",

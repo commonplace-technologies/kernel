@@ -43,6 +43,7 @@ import { silhouetteRulings } from './ViewSilhouette';
 import { dashedPattern, endFlare, PAPER_FACE_FLOOR, VIEW_STYLES, wobbleLine, type ViewStyle, type ViewStyleName } from './ViewStyles';
 import { hypot2, hypot3 } from '../math/hypot';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
+import type { Body } from '../kernelShapes';
 
 export type { ViewVec } from './ViewGeometry';
 
@@ -50,16 +51,13 @@ export type { ViewVec } from './ViewGeometry';
  * One body of a view: a mesh and which of its faces to draw.
  * @internal
  */
-export interface ViewBody {
-    mesh: HalfEdgeMesh;
+export interface ViewBody extends Body {
     /** Faces drawn; every face when omitted (and `ghostFaceIds` is too). Faces not listed are left out and hide nothing. */
     faceIds?: readonly string[];
     /** Faces drawn muted (gray lines, a gray fill) that still hide what is behind them. */
     ghostFaceIds?: readonly string[];
     /** Every face of this body drawn muted. */
     ghost?: boolean;
-    /** Where the body is placed: a 4 × 4 affine matrix, column-major (a STEP placement's `matrix`). Default: where it is. */
-    matrix?: readonly number[];
     /** The body's color as `#rrggbb`: its lines' ink under a style that inks each body its own color (CAD). */
     color?: string;
 }

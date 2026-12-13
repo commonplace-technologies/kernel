@@ -22,6 +22,7 @@ import { NonManifoldRejection } from '../half-edge/NonManifoldRejection';
 import { addedSince, markPresence, type PresenceMark } from '../half-edge/PresenceMark';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import type { VerbNotice } from './VerbNotice';
+import type { Refusal } from '../kernelShapes';
 
 /**
  * What a verb runs on, besides its mesh: the executor its step goes
@@ -138,10 +139,11 @@ export type VerbOutcome<T, Codes extends readonly string[]> = Promise<VerbResult
  * Why a verb did not change the model. `code` is a stable tag, one of
  * the verb's declared refusals (`C`) or {@link GENERAL_REFUSALS}: a
  * kernel rejection's own `reason` where the verb declares it, else
- * `threw`. `message` is a sentence a host can show as it stands.
+ * `threw`. `message` is a sentence a host can show as it stands: a
+ * {@link Refusal}, with what the gate and a throw add.
  * @internal
  */
-export interface VerbError<C extends string = string> {
+export interface VerbError<C extends string = string> extends Refusal<C> {
     code: C;
     message: string;
     /** The validator rules the gate found broken, for `postcondition-refused`. */

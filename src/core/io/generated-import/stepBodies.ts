@@ -6,7 +6,6 @@
  * behind its probe and gate and places the result in a scene.
  * @internal
  */
-import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { kernelQuery, loadMassProperties } from '../../half-edge/KernelQuery';
 import { STEP_VALIDATION_REL } from '../../math/tolerances/io';
 import type { BuiltDefinition } from './buildFromImportIR';
@@ -16,6 +15,10 @@ import { METERS_PER_UNIT, type ImportIR, type ImportLengthUnit } from './ImportI
 import type { LedgerEntry } from './ledger';
 import { readStep, STEP_OBJECTS, type StepStats, type StepValidation } from './readers/stepReader';
 import { hypot3 } from '../../math/hypot';
+import type { LengthUnit } from '../../kernelShapes';
+import type { Body } from '../../kernelShapes';
+import type { Refusal } from '../../kernelShapes';
+import { refusalFields } from '../../kernelShapes';
 
 /**
  * One validation property checked (ADR-131 D7): what the file states, what
@@ -87,13 +90,13 @@ export async function checkStepValidation(
 
 /**
  * One body read from a STEP file: a mesh in meters. `open` when it holds
- * a sheet that does not close.
+ * a sheet that does not close. It has no `matrix`: a STEP body may stand
+ * in several places, each one of the read's `placements`.
  * @internal
  */
-export interface StepBody {
+export interface StepBody extends Body {
     id: string;
     name: string;
-    mesh: HalfEdgeMesh;
     open: boolean;
 }
 
@@ -119,14 +122,23 @@ export type StepBodiesResult =
         bodies: StepBody[];
         placements: StepBodyPlacement[];
         /** The file's length unit, and its uncertainty in that unit. */
-        unit: ImportLengthUnit;
+        unit: LengthUnit;
         uncertainty: number;
         stats: StepStats;
         /** The file's own volume, area and centroid figures against the bodies built. */
         validation: StepValidationCheck[];
         ledger: LedgerEntry[];
     }
-    | { ok: false; code: 'unreadable' | 'rejected'; message: string; ledger: LedgerEntry[] };
+    | {
+          ok: false;
+          /** Why: its code and the sentence a host may show. */
+          error: Refusal<'unreadable' | 'rejected'>;
+          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          code: 'unreadable' | 'rejected';
+          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          message: string;
+          ledger: LedgerEntry[];
+      };
 
 /**
  * {@link ReadControl} for a STEP read: `onBody` gets each body once it is
@@ -152,7 +164,7 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
         read = readStep(bytes);
     } catch (e) {
         const message = e instanceof Error ? e.message.split('\n')[0] : String(e);
-        return { ok: false, code: 'unreadable', message, ledger: [] };
+        return { ok: false, ...refusalFields('unreadable', message), ledger: [] };
     }
     const { ir, absoluteTolerance, stats, validation } = read;
     if (ir.definitions.some((d) => d.shells?.length)) await loadShellEvaluator();
@@ -166,7 +178,7 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
         }, { objects: STEP_OBJECTS })
         : buildCheckedThreeDm(oracle, { objects: STEP_OBJECTS });
     if (!checked.kept) {
-        return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
+        return { ok: false, ...refusalFields('rejected', checked.ledger.map((e) => e.detail).join(' ')), ledger: checked.ledger };
     }
     const bodies: StepBody[] = [];
     for (const b of checked.built) {

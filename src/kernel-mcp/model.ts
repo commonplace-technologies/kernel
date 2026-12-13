@@ -15,6 +15,9 @@ import {
     loadMesh,
     meshVerbContext,
     saveMesh,
+    METERS_PER_LENGTH_UNIT,
+    type Body as KernelBody,
+    type LengthUnit,
     type MeshDocument,
     type MeshVerbContext,
 } from '@commonplace-technologies/kernel';
@@ -24,11 +27,12 @@ export const MODEL_FORMAT = 'commonplace-kernel-model';
 export const MODEL_FORMAT_VERSION = 1;
 
 /** The length units a model can be read in. Positions are numbers in these units. */
-export const UNITS = ['mm', 'cm', 'm', 'in', 'ft'] as const;
-export type Units = (typeof UNITS)[number];
+export const UNITS = ['mm', 'cm', 'm', 'in', 'ft'] as const satisfies readonly LengthUnit[];
+/** The kernel's `LengthUnit`. */
+export type Units = LengthUnit;
 
-/** Meters in one unit, for STEP export. */
-export const METERS_PER_UNIT: Record<Units, number> = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, ft: 0.3048 };
+/** Meters in one unit, for STEP export: the kernel's `METERS_PER_LENGTH_UNIT`. */
+export const METERS_PER_UNIT: Readonly<Record<Units, number>> = METERS_PER_LENGTH_UNIT;
 
 export interface ModelFile {
     format: typeof MODEL_FORMAT;
@@ -37,7 +41,8 @@ export interface ModelFile {
     bodies: { name: string; mesh: MeshDocument }[];
 }
 
-export interface Body {
+/** A body of the model: the kernel's `Body` (placed where it is), its name, and the context its verbs run in. */
+export interface Body extends KernelBody {
     readonly name: string;
     readonly mesh: HalfEdgeMesh;
     readonly ctx: MeshVerbContext;
