@@ -302,7 +302,8 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     const { oracle, failedChecks } = ir.definitions.length ? checkElements(ir, absoluteTolerance) : { oracle: undefined, failedChecks: new Map<string, string>() };
     // With a read control, built one definition at a time: the read gives the page turns and stops between them.
     const checked = !oracle
-        ? { kept: failedChecks.size ? { ...ir, definitions: [] } : ir, built: [], ledger: [] }
+        // Without an oracle (swept bodies and wires alone) the reader's own ledger still stands.
+        ? { kept: failedChecks.size ? { ...ir, definitions: [] } : ir, built: [], ledger: (ir.ledger ?? []).map((e): LedgerEntry => ({ ...e, stage: 'adapter' })) }
         : control
             ? await buildCheckedThreeDmStreamed(oracle, ticker, handOverBuilt(oracle.kept, elements, cuts, sweeps, early, options.onBody), {
                 objects: 'IFC body items', built: release(ir),

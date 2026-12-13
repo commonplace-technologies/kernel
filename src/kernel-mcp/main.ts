@@ -14,7 +14,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { deflateSync } from 'node:zlib';
-import { loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
+import { loadKernel } from '@commonplace-technologies/kernel';
 import { Model } from './model';
 import { encodePng } from './render';
 import { createServer } from './server';
@@ -74,9 +74,9 @@ export async function main(argv: readonly string[]): Promise<void> {
         process.stderr.write(`${USAGE}\n`);
         process.exit(2);
     }
+    // Every verb checks the model after its step and is refused rather
+    // than commit a model the validator rejects (on by default).
     await loadKernel();
-    // Every verb commits a mesh the validator accepts, or is refused.
-    setMeshPostconditionGate(true);
     const session = await openSession(files[0], !flags.includes('--read-only'));
     const server = createServer(session);
     process.stderr.write(`commonplace-kernel-mcp: ${existsSync(session.path) ? 'opened' : 'new model'} ${session.path}${session.editable ? '' : ' (read-only)'}\n`);

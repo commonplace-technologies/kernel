@@ -550,6 +550,12 @@ export const STL_FIT_SAMPLE_POINTS = 400;
 export const STL_FIT_ITERATIONS = 60;
 
 /**
+ * The largest exponent of the Pólya algorithm's last Lp fit in a minimax (Chebyshev) surface fit (`stlMinimax`). The Lp fit's largest distance is within a factor n^(1/p) of the minimax one for n points: about 2% for 400 points at p = 256. Not a tolerance: how close to the limit the continuation goes.
+ * @internal
+ */
+export const STL_MINIMAX_P = 256;
+
+/**
  * The least cosine between a triangle's normal and the fitted surface's normal under it (`stlSegment`): a chord of a curved face leans from the surface by half the angle it spans, far less than 60°; a triangle across a crease leans more. Basis: a facet spans at most a sixth of a turn.
  * @internal
  */

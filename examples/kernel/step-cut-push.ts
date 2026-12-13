@@ -27,7 +27,6 @@ import {
     loadKernel,
     meshVerbContext,
     offset,
-    setMeshPostconditionGate,
     subtract,
     validate,
     type VerbResult,
@@ -113,8 +112,6 @@ function topFlatFace(mesh: HalfEdgeMesh): string | undefined {
  */
 export async function run(input: string, output?: string): Promise<RunSummary> {
     const summary: RunSummary = { read: null, subtract: false, engine: undefined, facesAfterSubtract: 0, push: false, problems: 0, stepBytes: 0 };
-    setMeshPostconditionGate(true);
-
     await loadKernel();
 
     // 1. Read. The reader builds exact faces or refuses a body; it does not repair.

@@ -22,6 +22,9 @@ import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
 import { IfcDirectrix, type AreaSweep, type CurveSet, type SweptDisk } from './ifcSweptDisk';
 import { IfcLinearPlacements } from './ifcLinearPlacement';
+import { alignmentOfNoLength, IfcAlignmentCurves } from './ifcAlignmentCurve';
+import { sectionedShell } from './ifcSectioned';
+import { alignmentAxis, alignmentWire } from './ifcAlignmentWires';
 import { IfcSelection, type IfcSelect } from './ifcSelect';
 import { CSG_PRIMITIVES, loopPieces, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
 import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
@@ -58,6 +61,11 @@ export interface IfcStats {
     breaklines: number;
     /** Curve sets read as wires and points (`IfcGeometricSet`, `IfcGeometricCurveSet`). */
     curveSets: number;
+    /** Alignments whose axis was read as a wire, and the cubic pieces fitted to spirals and graded runs in them. */
+    alignments: number;
+    /** Sectioned solids and surfaces read (`IfcSectionedSolidHorizontal`, `IfcSectionedSurface`). */
+    sectioned: number;
+    fittedCurvePieces: number;
     mappedItems: number;
     /** Items not read, by entity and reason. */
     refused: Record<string, number>;
@@ -134,7 +142,7 @@ export interface IfcRead {
 const SKIPPED = new Set([
     'IFCOPENINGELEMENT', 'IFCOPENINGSTANDARDCASE', 'IFCSPACE', 'IFCANNOTATION', 'IFCGRID', 'IFCVIRTUALELEMENT',
     'IFCSTRUCTURALCURVEMEMBER', 'IFCSTRUCTURALSURFACEMEMBER', 'IFCSTRUCTURALPOINTCONNECTION', 'IFCSTRUCTURALCURVECONNECTION',
-    'IFCALIGNMENT', 'IFCSPATIALZONE', 'IFCEXTERNALSPATIALELEMENT',
+    'IFCSPATIALZONE', 'IFCEXTERNALSPATIALELEMENT',
 ]);
 
 /** Spatial structure and context classes: what an element is in, not an element. */
@@ -201,11 +209,12 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const profiles = new IfcProfiles(g, eps);
     const grids = new IfcGrids(g, profiles, eps);
     g.grids = (e, placement) => grids.placement(e, placement);
-    const linear = new IfcLinearPlacements(g);
-    g.linear = (e, placement) => linear.placement(e, placement);
     const directrices = new IfcDirectrix(g, eps);
+    const alignmentCurves = new IfcAlignmentCurves(g, (e) => directrices.pieces(e));
+    const linear = new IfcLinearPlacements(g, alignmentCurves);
+    g.linear = (e, placement) => linear.placement(e, placement);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, breaklines: 0, curveSets: 0, mappedItems: 0,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, breaklines: 0, curveSets: 0, alignments: 0, sectioned: 0, fittedCurvePieces: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, unselected: 0, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
@@ -352,6 +361,14 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 part.sweeps.push(directrices.curveSet(item, m, (err, what) => mappedRefused.push(refuse(err, what))));
                 stats.curveSets++;
                 return;
+            case 'IFCSECTIONEDSOLIDHORIZONTAL':
+            case 'IFCSECTIONEDSURFACE': {
+                const { shell, fitted } = sectionedShell(g, profiles, alignmentCurves, item, m, eps);
+                part.shells.push(shell);
+                stats.sectioned++;
+                stats.fittedCurvePieces += fitted;
+                return;
+            }
             case 'IFCSWEPTDISKSOLID':
             case 'IFCSWEPTDISKSOLIDPOLYGONAL':
                 part.sweeps.push(directrices.sweptDisk(item, m));
@@ -473,8 +490,39 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const isProduct = (e: StepEntity) => e.args.length >= 7 && placedOrDangling(e.args[5]) && g.maybe(e.args[6])?.type === 'IFCPRODUCTDEFINITIONSHAPE';
     const guids = new Set<string>();
     const candidates = file.types().filter((t) => t.startsWith('IFC') && !t.startsWith('IFCREL'));
+    // The layouts and segments each alignment nests (IfcRelNests).
+    const nests = new Map<number, number[]>();
+    for (const rel of file.ofType('IFCRELNESTS')) {
+        const whole = refId(rel.args[4]);
+        if (whole !== null) nests.set(whole, [...(nests.get(whole) ?? []), ...listOf(rel.args[5]).map(refId).filter((x): x is number => x !== null)]);
+    }
+    const nested = (id: number): StepEntity[] => (nests.get(id) ?? []).map((n) => file.get(n)).filter((x): x is StepEntity => !!x);
+    /** An alignment: its axis curve (its own, or a layout's it nests) as a detached wire. */
+    const readAlignment = (el: StepEntity): void => {
+        const guid = str(el.args[0]), name = str(el.args[2]);
+        const info: IfcElementInfo = { step: el.id, globalId: guid, ifcClass: ifcClassName(el.type), name, definitions: [], refused: [] };
+        if (selection && !selection.chooses(el.id, guid, info.ifcClass, name)) { stats.unselected++; return; }
+        // Listed without a body only when it has a shape of its own, as any product: one whose axis its layouts hold is listed with that axis or not at all.
+        const without = (why: string) => { if (!isProduct(el)) return; info.refused.push(why); elements.push(info); stats.elementsWithoutBody++; };
+        const axis = alignmentAxis(g, el, nested);
+        if (!axis) { without('no Axis curve'); return; }
+        // An alignment of no length (segments that only close its layouts) has no axis to draw: listed without a body, not refused.
+        if (alignmentOfNoLength(g, axis)) { without('an alignment of no length'); return; }
+        try {
+            const world = g.placement(el.args[5]);
+            const { set, fitted } = alignmentWire(alignmentCurves, axis, eps);
+            const id = `e${el.id}`;
+            sweeps.push({ id, transform: world, disks: [set] });
+            info.definitions.push(id);
+            stats.alignments++;
+            stats.fittedCurvePieces += fitted;
+            elements.push(info);
+            stats.elements++;
+        } catch (e) { without(refuse(e, 'IfcAlignment')); }
+    };
     for (const type of candidates) {
         const all = file.ofType(type);
+        if (type === 'IFCALIGNMENT') { all.forEach(readAlignment); continue; }
         // Any occurrence, not the first: a part with no placement of its own (aggregated by a type) can come first.
         if (!all.some(isProduct)) continue;
         if (SKIPPED.has(type)) { stats.skipped[ifcClassName(type)] = all.length; continue; }
@@ -561,6 +609,11 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     if (stats.terrainHoles) {
         ledger.push({ effect: 'kept', subject: 'terrain triangles marked as holes or voids', count: stats.terrainHoles, reversible: 'exact',
             detail: 'Left out of the surface, as the file marks them.' });
+    }
+    if (stats.fittedCurvePieces) {
+        // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids.
+        ledger.push({ effect: 'changed', subject: 'curve pieces fitted', count: stats.fittedCurvePieces, reversible: 'from-source',
+            detail: `Spirals, graded runs and the edges of sectioned solids along them, fitted as cubic pieces within ${eps} ${unitName} (the file's precision): the kernel holds no exact form for them.` });
     }
     g.release();
     const refusedCount = Object.values(stats.refused).reduce((n, k) => n + k, 0);

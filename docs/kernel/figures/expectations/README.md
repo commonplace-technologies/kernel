@@ -19,4 +19,7 @@ package reads.
   `test-models/corpus/thingi10k/manifest.json` names for it (CC BY, CC BY-SA,
   public domain or BSD).
 
+- `dxf-signature.png`: flat patterns of four models made with the kernel,
+  written by kernel-dxf and drawn from the files by ezdxf (MIT).
+
 A picture made from a CC BY-SA model is shared under CC BY-SA 4.0.

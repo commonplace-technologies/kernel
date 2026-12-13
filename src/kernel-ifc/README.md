@@ -47,7 +47,14 @@ for (const element of read.elements) {
   openings (`IfcRelVoidsElement`) and half-space clippings. Elements
   placed on a grid (`IfcGridPlacement`) are placed where its axes cross,
   and elements placed along an alignment (`IfcLinearPlacement`) at their
-  distance along it, turned with it.
+  distance along it, turned with it. Alignment curves are read in full
+  (lines, arcs, every IFC 4.3 spiral and polynomial curve, gradients and
+  cant), solids and surfaces made of sections along one
+  (`IfcSectionedSolidHorizontal`, `IfcSectionedSurface`) are built, and
+  each alignment's axis comes back as a wire body. Where the kernel has no
+  exact form (a spiral, a graded run, the edges of a sectioned solid), the
+  curve is fitted as cubic pieces within the file's precision, counted in
+  `stats.fittedCurvePieces` and said in `ledger`.
   [COVERAGE.md](COVERAGE.md) lists every IFC geometry entity and what the
   reader does with it.
 - `stats` counts what was read by kind, and `stats.refused` the body items

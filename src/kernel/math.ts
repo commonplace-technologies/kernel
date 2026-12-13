@@ -1,0 +1,16 @@
+// The kernel package's `./math` entry, `@commonplace-technologies/kernel/math`:
+// the vector, matrix and box classes the kernel computes with. Verbs and
+// reads take and give the structural `Vec3Like` and `Mat4Like`, so a host
+// needs these only to compute with the kernel's own classes; three.js
+// vectors and plain `[x, y, z]` work everywhere a point is taken.
+export { Box3 } from '../core/math/linear/Box3';
+export { Euler } from '../core/math/linear/Euler';
+export { Line3 } from '../core/math/linear/Line3';
+export { Matrix3 } from '../core/math/linear/Matrix3';
+export { Matrix4 } from '../core/math/linear/Matrix4';
+export { Plane } from '../core/math/linear/Plane';
+export { Quaternion } from '../core/math/linear/Quaternion';
+export { Ray } from '../core/math/linear/Ray';
+export { Sphere } from '../core/math/linear/Sphere';
+export { Vector2 } from '../core/math/linear/Vector2';
+export { Vector3 } from '../core/math/linear/Vector3';

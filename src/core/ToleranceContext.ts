@@ -230,12 +230,18 @@ export class ToleranceContext {
    * host's ratio × the smallest of them, nor less than what coordinates
    * of `magnitude` resolve. Local tolerance (ADR-083 D2, amendment
    * 2026-12-09): two 20 cm edges a 0.4 mm groove apart on a 300 m site
-   * are judged at a millionth of 20 cm, not of the site. With no weld set
-   * by the host, or under an operation's own, it is `linear`, as before.
+   * are judged at a millionth of 20 cm, not of the site. Under an
+   * operation's own weld it is `linear`, as before. With no weld set by the
+   * host it is the same rule under the default weld: the features are
+   * judged at their own size, as the draw that made them welded at its
+   * operand's (operand first), so a line drawn 0.3 µm beside a corner on a
+   * 6 mm detail is not read as running along it
+   * (https://github.com/commonplace-technologies/kernel/issues/349,
+   * https://github.com/commonplace-technologies/kernel/issues/265).
    */
   localLinear(magnitude: number, ...sizes: number[]): number {
     const base = this.linear;
-    if (!this.linearIsSet || this.scopedWelds.length > 0) return base;
+    if (this.scopedWelds.length > 0) return base;
     let size = Infinity;
     for (const s of sizes) if (s > 0 && s < size) size = s;
     if (size === Infinity) return base;
