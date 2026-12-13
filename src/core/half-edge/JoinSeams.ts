@@ -22,7 +22,10 @@ import { weldFaces } from './FaceWeld';
 
 /**
  * A boundary edge of the joined faces left open.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface OpenSeam {
     /** The open edge's half on its face. */

@@ -35,8 +35,12 @@ import {
 import { hypot2 } from '../math/hypot';
 
 /**
- * A point on the page.
- * @internal
+ * A point or vector in a plane as plain numbers: on a flat pattern or a
+ * page (millimeters), or in plan (east, north).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type Point2 = readonly [number, number];
 
@@ -44,13 +48,19 @@ export type Point2 = readonly [number, number];
  * How a piece was flattened. `planar` and `developed` are exact
  * isometries; `strips` (ADR-098 rigid route), `stretch` (ARAP) and `gore`
  * are approximate, with their strain stated.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type PatternMethod = 'planar' | 'developed' | 'strips' | 'stretch' | 'gore';
 
 /**
  * One boundary edge of a piece on the page.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternEdge {
     /** The half-edge of the piece's face this is (its loop's own half). */
@@ -85,7 +95,10 @@ export interface PatternEdge {
 
 /**
  * One face (or one gore of a face) on the page.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternPiece {
     faceId: string;
@@ -110,7 +123,10 @@ export interface PatternPiece {
 
 /**
  * Pieces hinged into one connected net.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternIsland {
     pieces: PatternPiece[];
@@ -118,13 +134,19 @@ export interface PatternIsland {
 
 /**
  * Why a face has no piece.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type PatternRefusalCode = 'unknown-face' | 'not-developable' | 'not-exact' | 'failed';
 
 /**
  * A face left off a pattern, and why.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternRefusal {
     faceId: string;

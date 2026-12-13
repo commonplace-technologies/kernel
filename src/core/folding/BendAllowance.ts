@@ -14,7 +14,10 @@
 /**
  * Where a sheet's faces sit in its plate (ADR-135 D1): `front`, the plate
  * lies behind the faces; `back`, in front of them; `middle`, centered.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type SheetSide = 'front' | 'middle' | 'back';
 

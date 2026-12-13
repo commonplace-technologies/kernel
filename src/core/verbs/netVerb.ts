@@ -92,7 +92,10 @@ export interface LayOutNetParams {
 
 /**
  * A crease of a laid-out net and the fold angle it had on the faces.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface NetCrease {
     /** The crease's edge id. */

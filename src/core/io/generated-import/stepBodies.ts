@@ -20,7 +20,10 @@ import { hypot3 } from '../../math/hypot';
 /**
  * One validation property checked (ADR-131 D7): what the file states, what
  * the built bodies measure, in the IR's units.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface StepValidationCheck {
     of: string;

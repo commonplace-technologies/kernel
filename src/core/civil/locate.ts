@@ -11,7 +11,7 @@
  * lies within L/2 of its middle point.
  */
 import type { Segment } from './segment';
-import type { P2 } from './quadrature';
+import type { Point2 } from '../analysis/Unfolding';
 import { RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
 
 /**
@@ -26,7 +26,7 @@ export interface Located {
     /** Signed distance across: + left of the direction of travel. */
     offset: number;
     /** The foot on the alignment. */
-    foot: P2;
+    foot: Point2;
     /** Set when the point lies past an end: the foot is that end, and `offset` is the distance across at it. */
     beyond?: 'start' | 'end';
 }
@@ -35,7 +35,7 @@ type Foot = Omit<Located, 'station'>;
 
 const SAMPLE_TURN = 0.05;
 
-function g(seg: Segment, s: number, x: P2): { g: number; dg: number; across: number; foot: P2 } {
+function g(seg: Segment, s: number, x: Point2): { g: number; dg: number; across: number; foot: Point2 } {
     const q = seg.at(s);
     const c = Math.cos(q.heading), sn = Math.sin(q.heading);
     const dx = q.point[0] - x[0], dy = q.point[1] - x[1];
@@ -44,7 +44,7 @@ function g(seg: Segment, s: number, x: P2): { g: number; dg: number; across: num
     return { g: along, dg: 1 + q.curvature * across, across: -across, foot: q.point };
 }
 
-interface Indexed { from: number; segment: Segment; mid: P2; half: number; samples: number }
+interface Indexed { from: number; segment: Segment; mid: Point2; half: number; samples: number }
 
 /**
  * @internal
@@ -53,7 +53,7 @@ export class Locator {
     private readonly runs: Indexed[];
     private readonly total: number;
     /** Where one segment meets the next: the point, the heading arriving and the heading leaving. */
-    private readonly joins: { d: number; p: P2; inHeading: number; outHeading: number }[];
+    private readonly joins: { d: number; p: Point2; inHeading: number; outHeading: number }[];
     constructor(runs: readonly { from: number; segment: Segment }[], total: number) {
         this.total = total;
         this.runs = runs.filter((r) => r.segment.length > 0).map(({ from, segment }) => {
@@ -69,13 +69,13 @@ export class Locator {
         }
     }
 
-    private bound(r: Indexed, x: P2): number {
+    private bound(r: Indexed, x: Point2): number {
         const dx = r.mid[0] - x[0], dy = r.mid[1] - x[1];
         return Math.sqrt(dx * dx + dy * dy) - r.half;
     }
 
     /** The feet of perpendiculars from `x` on one segment. */
-    private feet(r: Indexed, x: P2, out: Foot[]): void {
+    private feet(r: Indexed, x: Point2, out: Foot[]): void {
         const { segment, from, samples: n } = r;
         const L = segment.length;
         let a = 0, ga = g(segment, 0, x).g;
@@ -106,7 +106,7 @@ export class Locator {
      * of the next (outside a kink, however slight): there the nearest point
      * is the join itself, a foot neither segment's sampling finds.
      */
-    private kinks(x: P2, out: Foot[]): void {
+    private kinks(x: Point2, out: Foot[]): void {
         for (const j of this.joins) {
             const dx = j.p[0] - x[0], dy = j.p[1] - x[1];
             const gIn = dx * Math.cos(j.inHeading) + dy * Math.sin(j.inHeading);
@@ -119,7 +119,7 @@ export class Locator {
         }
     }
 
-    private ends(x: P2): Foot {
+    private ends(x: Point2): Foot {
         const first = this.runs[0], last = this.runs[this.runs.length - 1];
         const s = g(first.segment, 0, x), e = g(last.segment, last.segment.length, x);
         const ds = s.g * s.g + s.across * s.across, de = e.g * e.g + e.across * e.across;
@@ -127,7 +127,7 @@ export class Locator {
     }
 
     /** Every foot within `within` of `x`, nearest first; the nearer end (marked `beyond`) when there is none at all. */
-    all(x: P2, within = Infinity): Foot[] {
+    all(x: Point2, within = Infinity): Foot[] {
         const out: Foot[] = [];
         for (const r of this.runs) if (this.bound(r, x) <= within) this.feet(r, x, out);
         this.kinks(x, out);
@@ -137,7 +137,7 @@ export class Locator {
     }
 
     /** The nearest foot (best-first over the segments by their bound); the nearer end, marked `beyond`, when the point is past both. */
-    nearest(x: P2): Foot {
+    nearest(x: Point2): Foot {
         const order = this.runs.map((r) => ({ r, b: this.bound(r, x) })).sort((p, q) => p.b - q.b);
         let best: Foot | undefined;
         const out: Foot[] = [];

@@ -7,7 +7,10 @@
  * - `warning`: the verb committed, but something was not done or was
  *   declined; the person can retry differently.
  * - `error`: a failure that is not the person's doing.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbNotice {
     level: 'status' | 'warning' | 'error';

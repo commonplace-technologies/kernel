@@ -5,7 +5,16 @@
  * themselves are in `verbs/verbCodes.ts`.
  * @internal
  */
-import type { OffsetOperands } from './kernelApi';
+import type { FoldParams, FoldUpNetParams, LayOutNetParams, MarkCreaseParams } from './kernelApi';
+import type { FoldCurvedCreaseParams } from './kernelCurvedFold';
+import type { Mutable } from './kernelDryRun';
+import type { FoldLayersParams } from './kernelLayerFold';
+import type {
+    CombineParams, DevelopParams, DrawArcCenterRadiusParams, DrawArcParams, DrawArcTwoPointParams, DrawCircleParams, DrawCuboidParams,
+    DrawCurveParams, DrawEllipseParams, DrawLineParams, DrawPointsParams, DrawRectangleParams, FilletCornerParams, FilletEdgeParams,
+    FilletParams, ImprintParams, LoftParams, MergeParams, MoveParams, OffsetParams, PatchParams, RegrainParams, RevolveParams, SkinParams, SweepParams,
+    TransformEntitiesParams,
+} from './verbTypes';
 import { drawArc, drawCenterRadiusArc, drawCenterRadiusArcParams, drawTwoPointArc, type DrawCenterRadiusArcInput } from './verbs/arcVerb';
 import { intersect as intersectImpl, move as moveImpl, subtract as subtractImpl, unite as uniteImpl } from './verbs/combineVerb';
 import { bicubicPatch, type BicubicPatchParams } from './verbs/bicubicPatchVerb';
@@ -170,7 +179,7 @@ const VERB_CHECKS = {
     intersect: intersectImpl,
     move: (ctx: MeshVerbContextImpl, params: { matrix: Mat4Like }, run?: VerbRunOptions) => moveImpl(ctx, { matrix: toMatrix4(params.matrix) }, run),
     transformEntities: (ctx: MeshVerbContextImpl, params: TransformParams, run?: VerbRunOptions) => transformEntitiesImpl(ctx, params, run),
-    offset: (ctx: MeshVerbContextImpl, params: OffsetOperands, run?: VerbRunOptions) => {
+    offset: (ctx: MeshVerbContextImpl, params: OffsetParams, run?: VerbRunOptions) => {
         const parsed = offsetCheckParams.safeParse(params);
         return parsed.success ? offsetVerb(ctx, parsed.data, run) : invalidOperands<OffsetOutcome>(parsed.error.issues);
     },
@@ -208,7 +217,7 @@ const VERB_CHECKS = {
         'edgeId' in params ? filletSolidEdgeVerb(ctx, params, run) : filletCornerVerb(ctx, params, run),
     patch: (ctx: MeshVerbContextImpl, params: PatchFillParams | BicubicPatchParams, run?: VerbRunOptions) =>
         'edgeIds' in params ? patchFill(ctx, params, run) : bicubicPatch(ctx, params, run),
-} satisfies Record<KernelVerbName, (ctx: MeshVerbContextImpl, params: never, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>>>;
+} satisfies { [V in KernelVerbName]: (ctx: MeshVerbContextImpl, params: Mutable<CanRunOperands<V>>, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>> };
 
 /**
  * The operands {@link canRun} takes for verb `V`: the verb's own, with
@@ -220,7 +229,55 @@ const VERB_CHECKS = {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type CanRunOperands<V extends KernelVerbName> = Parameters<(typeof VERB_CHECKS)[V]>[1];
+export type CanRunOperands<V extends KernelVerbName> =
+    V extends 'revolve' ? Omit<RevolveParams, 'degrees'> & { readonly degrees?: number }
+    : V extends 'fillet' ? (Omit<FilletEdgeParams, 'radius'> | Omit<FilletCornerParams, 'radius'>) & { readonly radius?: number }
+    : VerbParamsMap[V];
+
+/**
+ * Every verb's operands, by the verb's name ({@link KernelVerbName}):
+ * `VerbParamsMap['draw.circle']` is `DrawCircleParams`. For a host that
+ * runs verbs by name (a command line, an agent's tools).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface VerbParamsMap {
+    'draw.line': DrawLineParams;
+    'draw.rectangle': DrawRectangleParams;
+    'draw.points': DrawPointsParams;
+    'draw.circle': DrawCircleParams;
+    'draw.ellipse': DrawEllipseParams;
+    'draw.arc': DrawArcParams;
+    'draw.arcTwoPoint': DrawArcTwoPointParams;
+    'draw.arcCenterRadius': DrawArcCenterRadiusParams;
+    'draw.curve': DrawCurveParams;
+    'draw.cuboid': DrawCuboidParams;
+    loft: LoftParams;
+    revolve: RevolveParams;
+    skin: SkinParams;
+    sweep: SweepParams;
+    imprint: ImprintParams;
+    merge: MergeParams;
+    erase: EraseParams;
+    unite: CombineParams;
+    subtract: CombineParams;
+    intersect: CombineParams;
+    move: MoveParams;
+    transformEntities: TransformEntitiesParams;
+    offset: OffsetParams;
+    develop: DevelopParams;
+    regrain: RegrainParams;
+    markCrease: MarkCreaseParams;
+    fold: FoldParams;
+    foldCurvedCrease: FoldCurvedCreaseParams;
+    foldLayers: FoldLayersParams;
+    layOutNet: LayOutNetParams;
+    foldUpNet: FoldUpNetParams;
+    fillet: FilletParams;
+    patch: PatchParams;
+}
 
 /**
  * What {@link canRun} answers: `ok`, or the code and the sentence the

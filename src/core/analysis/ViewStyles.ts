@@ -29,7 +29,10 @@ import { hypot2 } from '../math/hypot';
 
 /**
  * The three pen tiers, millimeters on the paper.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface ViewPens {
     /** Hidden edges, muted lines. */
@@ -42,7 +45,10 @@ export interface ViewPens {
 
 /**
  * The hand-drawn wobble (House Display Style Contract §5), in paper millimeters.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface ViewWobble {
     /** How far a line strays from its path: up to half this either way. */

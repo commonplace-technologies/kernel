@@ -10,6 +10,7 @@ import {
     type DryRunValue as DryRunValueImpl,
     type VerbOptions as VerbOptionsImpl,
 } from './verbs/DryRun';
+import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
 
 /**
@@ -50,10 +51,18 @@ export type DryRunValue<T> = DryRunValueImpl<T>;
 export type DryRunResult<T, C extends string = string> = DryRunResultImpl<T, C>;
 
 /**
- * A public verb: committed by default, or dry-run with `{ dryRun: true }`.
- * @internal
+ * A verb of the kernel: `verb(ctx, params, options)`, committed by
+ * default, or dry-run with `{ dryRun: true }`. `P` is the verb's operands
+ * (`LoftParams`, `FoldParams`, …), `T` its value (`FoldValue`, …;
+ * `undefined` for a verb whose ids in `created` say all it made) and `C`
+ * the codes it may refuse with. `Parameters<V>[1]` of a verb `V` is its
+ * `P`.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
-export interface PublicVerb<P, T, C extends string> {
+export interface Verb<P, T, C extends string> {
     (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl & { dryRun?: false }): Promise<VerbResult<T, C>>;
     (ctx: MeshVerbContext, params: P, options: VerbOptionsImpl & { dryRun: true }): Promise<DryRunResultImpl<T, C>>;
     (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl): Promise<VerbResult<T, C> | DryRunResultImpl<T, C>>;
@@ -65,7 +74,7 @@ export interface PublicVerb<P, T, C extends string> {
  */
 export function publicVerb<P, T, C extends string>(
     verb: (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>,
-): PublicVerb<P, T, C> {
+): Verb<P, T, C> {
     return ((ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl) => {
         const bad = operandFault(params);
         if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', bad));
@@ -79,7 +88,7 @@ export function publicVerb<P, T, C extends string>(
             const code = e instanceof VerbOperandError ? e.code : 'threw';
             return Promise.resolve(refusedAtBoundary<T, C>(code, e instanceof Error ? e.message : String(e)));
         }
-    }) as PublicVerb<P, T, C>;
+    }) as Verb<P, T, C>;
 }
 
 /**
@@ -126,4 +135,28 @@ function refusedAtBoundary<T, C extends string>(code: string, message: string): 
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },
     };
+}
+
+/**
+ * `T` with every `readonly` taken off, all the way down: the shape a
+ * verb's own schema-typed operands have, for a public operand type that
+ * is read-only.
+ * @internal
+ */
+export type Mutable<T> = T extends (...args: never[]) => unknown
+    ? T
+    : T extends HalfEdgeMesh ? T
+    : T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;
+
+/**
+ * {@link publicVerb} for a verb whose operands and value have public names
+ * (`verbTypes.ts`): `verb` must take the read-only `P` with `readonly`
+ * taken off and resolve to a value assignable to `T`, so the names cannot
+ * drift from the verb. The verb reads its operands and never writes them.
+ * @internal
+ */
+export function namedVerb<P, T, C extends string>(
+    verb: (ctx: MeshVerbContext, params: Mutable<P>, run?: VerbRunOptions) => Promise<VerbResult<T, C>>,
+): Verb<P, T, C> {
+    return publicVerb(verb as (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>);
 }

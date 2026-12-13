@@ -25,16 +25,38 @@
  *
  * This extends ADR-102 D3 (read / inferred / left out / measured) with
  * the two questions D3 leaves implicit: what changed, and can it be undone.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
-
 export type LedgerEffect = 'kept' | 'changed' | 'lost' | 'assumed' | 'gained';
-/** @internal */
+/**
+ * Whether a ledger entry's change can be undone: `exact` (losslessly),
+ * `from-source` (by reading the source again), or `none`.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
 export type Reversibility = 'exact' | 'from-source' | 'none';
-/** @internal */
+/**
+ * The stage of an import that wrote a ledger entry.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
 export type LedgerStage = 'gate' | 'adapter' | 'oracle' | 'build' | 'profile';
 
-/** @internal */
+/**
+ * A decision a person could make differently, recorded on a ledger entry:
+ * the options, and the one taken.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
 export interface LedgerChoice {
     /** Stable id, so a replay can apply the same decision. */
     id: string;
@@ -42,7 +64,14 @@ export interface LedgerChoice {
     chosen: string;
 }
 
-/** @internal */
+/**
+ * One line of an import's ledger: what an import stage kept, changed,
+ * lost, assumed or gained, and whether it can be undone.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
 export interface LedgerEntry {
     stage: LedgerStage;
     effect: LedgerEffect;

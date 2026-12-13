@@ -19,7 +19,8 @@
  * segment that uses it.
  */
 import { CivilRefusal, finite } from './refusal';
-import { chord, gaussLegendre, type P2 } from './quadrature';
+import { chord, gaussLegendre } from './quadrature';
+import type { Point2 } from '../analysis/Unfolding';
 import { FLOAT64_EPSILON, UNIT_ZERO } from '../math/tolerances/basis';
 
 /**
@@ -29,7 +30,7 @@ import { FLOAT64_EPSILON, UNIT_ZERO } from '../math/tolerances/basis';
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface Placement2 { location: P2; direction: number }
+export interface Placement2 { location: Point2; direction: number }
 
 /**
  * A parent curve as IFC 4.3 states it (lengths already in meters, angles in radians).
@@ -39,7 +40,7 @@ export interface Placement2 { location: P2; direction: number }
  * @experimental — stable-by target: 2027-Q2
  */
 export type ParentSpec =
-    | { kind: 'line'; point: P2; direction: P2 } // IfcLine: Pnt, and Dir as a vector (its magnitude counts for parameter values)
+    | { kind: 'line'; point: Point2; direction: Point2 } // IfcLine: Pnt, and Dir as a vector (its magnitude counts for parameter values)
     | { kind: 'circle'; position?: Placement2; radius: number }
     | { kind: 'clothoid'; position?: Placement2; clothoidConstant: number }
     /** IfcSecond/Third/SeventhOrderPolynomialSpiral: `terms[i]` is A_i (constant, linear, quadratic…); absent or 0 terms add nothing. */
@@ -59,28 +60,28 @@ export interface Parent {
     readonly kind: ParentSpec['kind'];
     heading(s: number): number;
     curvature(s: number): number;
-    point(s: number): P2;
+    point(s: number): Point2;
     /** p(b) − p(a), cheaper and more exact than two points when the curve is integrated. */
-    span(a: number, b: number): P2;
+    span(a: number, b: number): Point2;
     /** The arc length at an `IfcParameterValue`, the parameter as IFC defines it for this kind. */
     lengthAtParameter(u: number): number;
     /** The parameter at an arc length (the inverse of lengthAtParameter). */
     parameterAtLength(s: number): number;
 }
 
-const rotate = (v: P2, a: number): P2 => {
+const rotate = (v: Point2, a: number): Point2 => {
     const c = Math.cos(a), s = Math.sin(a);
     return [v[0] * c - v[1] * s, v[0] * s + v[1] * c];
 };
 
 /** A parent whose local heading, curvature and (optionally) point are given, set in `position`. */
 function placed(kind: ParentSpec['kind'], position: Placement2 | undefined, local: {
-    heading(s: number): number; curvature(s: number): number; point?(s: number): P2; lengthAtParameter(u: number): number; parameterAtLength(s: number): number;
+    heading(s: number): number; curvature(s: number): number; point?(s: number): Point2; lengthAtParameter(u: number): number; parameterAtLength(s: number): number;
 }): Parent {
     const o = position?.location ?? [0, 0], phi = position?.direction ?? 0;
     const span = local.point
-        ? (a: number, b: number): P2 => { const pa = local.point!(a), pb = local.point!(b); return rotate([pb[0] - pa[0], pb[1] - pa[1]], phi); }
-        : (a: number, b: number): P2 => rotate(chord(local.heading, a, b), phi);
+        ? (a: number, b: number): Point2 => { const pa = local.point!(a), pb = local.point!(b); return rotate([pb[0] - pa[0], pb[1] - pa[1]], phi); }
+        : (a: number, b: number): Point2 => rotate(chord(local.heading, a, b), phi);
     return {
         kind,
         heading: (s) => local.heading(s) + phi,

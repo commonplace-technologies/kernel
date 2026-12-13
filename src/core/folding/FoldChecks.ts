@@ -144,7 +144,10 @@ export function checkFlatFold(q: KernelQuery, faceIds: readonly string[]): FlatF
  * ran out of budget; or `not-checked` when a crease is unmarked, the
  * marks do not fold the sheet shut (a local check fails), or the sheet
  * has more panels than {@link LAYER_CHECK_MAX_PANELS}.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type GlobalFlatFold =
     | { readonly verdict: 'flat-foldable' }
