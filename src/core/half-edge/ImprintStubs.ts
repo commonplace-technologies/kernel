@@ -45,7 +45,12 @@ function ringAt(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] | null {
  * cut once as a wire and once across the face). Two lines are the same
  * by their ends; any other pair when each one's samples lie on the other
  * within `tol` (ABC 0007-00077510: a cutter's rim arc made as a wire and
- * again as the edge of a flat piece, 9e-11 apart).
+ * again as the edge of a flat piece, 9e-11 apart). A wire made twice is
+ * one too: the copy whose own end holds nothing else goes, the other
+ * stays (the verb fuzzer, fuzz hunt fb9ff3ce53: an arc of a solid's outline
+ * lying on the other's wall, cut onto the wall twice, its ends on two
+ * vertices 4e-16 apart; the copy's loose end kept the outline from
+ * closing, so it stayed wires and found no partner in one frame only).
  */
 function isCopyOfEdge(mesh: HalfEdgeMesh, h: HalfEdge, tol: number): boolean {
     if (!isDetachedWire(h) || !h.twin) return false;
@@ -54,11 +59,16 @@ function isCopyOfEdge(mesh: HalfEdgeMesh, h: HalfEdge, tol: number): boolean {
         const v = c.type === 'vertex' ? mesh.vertices.get(c.id) : undefined;
         if (!v || v.position.distanceTo(p.position) > tol) continue;
         for (const e of ringAt(mesh, v) ?? []) {
-            if (e === h || e === h.twin || isDetachedWire(e)) continue;
+            if (e === h || e === h.twin) continue;
             if (e.vertex.position.distanceTo(q.position) > tol) continue;
             if ((h.curve.type !== 'line' || e.curve.type !== 'line') && !alongEachOther(mesh, h, e, tol)) continue;
             const loose = [p, q].filter((x) => x !== v && x !== e.vertex);
-            if (loose.every((x) => ringAt(mesh, x)?.length === 1)) return true;
+            if (!loose.every((x) => ringAt(mesh, x)?.length === 1)) continue;
+            if (!isDetachedWire(e)) return true;
+            // Two wires: `h` goes unless `e` holds nothing at its own ends
+            // either, and then only one of the two does.
+            const eLoose = [e.twin!.vertex, e.vertex].filter((x) => x !== p && x !== q);
+            if (!eLoose.every((x) => ringAt(mesh, x)?.length === 1) || h.id > e.id) return true;
         }
     }
     return false;

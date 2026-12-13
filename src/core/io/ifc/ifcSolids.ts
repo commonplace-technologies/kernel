@@ -395,28 +395,39 @@ export class IfcFacets {
     }
 
     /** `IfcTriangulatedFaceSet` (IFC4: Coordinates, Normals, Closed, CoordIndex, PnIndex; IFC4X3 swaps the second and third). */
-    triangulated(e: StepEntity, m: Mat4): ImportFace[] {
+    triangulated(e: StepEntity, m: Mat4): { faces: ImportFace[]; missing: number } {
+        const { faces, missing } = this.triangles(e, m);
+        return { faces: faces.filter((f): f is ImportFace => f !== null), missing };
+    }
+
+    /**
+     * The triangles of a triangulated face set or network, in the file's
+     * order: `null` for one that names a point the point list does not
+     * hold (left out and counted in `missing`, rather than losing the
+     * whole surface), unless every triangle does.
+     */
+    private triangles(e: StepEntity, m: Mat4): { faces: (ImportFace | null)[]; missing: number } {
         const pts = this.pointList(e.args[0], m);
         // Files written to the IFC4 release before Addendum 1 have NormalIndex
         // here, a list of index triples, not PnIndex: it does not remap points.
         const fifth = listOf(e.args[4]);
         const pn = fifth.every((x) => num(x) !== null) ? fifth.map((x) => num(x)!) : [];
-        const at = (k: number | null): Vec3 => {
+        const at = (k: number | null): Vec3 | undefined => {
             const i = k === null ? undefined : pn.length ? pn[k - 1] : k;
-            const p = i === undefined ? undefined : pts[i - 1];
-            if (!p) throw new IfcUnsupported(e.type, 'an index past the point list');
-            return p;
+            return i === undefined ? undefined : pts[i - 1];
         };
         const mirror = det3(m) < 0;
-        const out: ImportFace[] = [];
+        const out: (ImportFace | null)[] = [];
         const tris = listOf(e.args[3]);
         this.count(tris.length * 3, e.type);
+        let missing = 0;
         for (const t of tris) {
             const [a, b, c] = listOf(t).map((x) => at(num(x)));
-            if (!a || !b || !c) continue;
+            if (!a || !b || !c) { out.push(null); missing++; continue; }
             out.push({ outer: mirror ? [a, c, b] : [a, b, c] });
         }
-        return out;
+        if (tris.length && missing === tris.length) throw new IfcUnsupported(e.type, 'an index past the point list');
+        return { faces: out, missing };
     }
 
     /**
@@ -428,23 +439,26 @@ export class IfcFacets {
      * no other, so the breakline stays an edge even between coplanar
      * triangles; the rest merge as any faces do.
      */
-    tin(e: StepEntity, m: Mat4): { faces: ImportFace[]; holes: number; breaklines: number } {
-        const faces = this.triangulated(e, m);
+    tin(e: StepEntity, m: Mat4): { faces: ImportFace[]; holes: number; breaklines: number; missing: number } {
+        const { faces: all, missing } = this.triangles(e, m);
         const flags = listOf(e.args[5]).map((x) => num(x) ?? 0);
-        if (flags.length !== faces.length) return { faces, holes: 0, breaklines: 0 };
+        // The flags run one to a triangle, the left-out ones too.
+        if (flags.length !== all.length) return { faces: all.filter((f): f is ImportFace => f !== null), holes: 0, breaklines: 0, missing };
         const edgeKey = (f: ImportFace, k: number) => {
             const a = f.outer[k].join(','), b = f.outer[(k + 1) % 3].join(',');
             return a < b ? `${a}|${b}` : `${b}|${a}`;
         };
         const lines = new Set<string>();
-        faces.forEach((f, i) => { for (let k = 0; k < 3; k++) if (flags[i] > 0 && flags[i] & (1 << k)) lines.add(edgeKey(f, k)); });
+        all.forEach((f, i) => { if (f) for (let k = 0; k < 3; k++) if (flags[i] > 0 && flags[i] & (1 << k)) lines.add(edgeKey(f, k)); });
         const kept: ImportFace[] = [];
-        faces.forEach((f, i) => {
-            if (flags[i] < 0) return;
+        let holes = 0;
+        all.forEach((f, i) => {
+            if (!f) return;
+            if (flags[i] < 0) { holes++; return; }
             const onLine = lines.size > 0 && [0, 1, 2].some((k) => lines.has(edgeKey(f, k)));
             kept.push(onLine ? { ...f, mergeGroup: this.g.mergeGroups++ } : f);
         });
-        return { faces: kept, holes: faces.length - kept.length, breaklines: lines.size };
+        return { faces: kept, holes, breaklines: lines.size, missing };
     }
 
     /** `IfcPolygonalFaceSet(Coordinates, Closed, Faces, PnIndex)`. */

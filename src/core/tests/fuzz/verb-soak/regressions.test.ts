@@ -257,3 +257,19 @@ describe('a Boolean cut keeps its paper certificate', () => {
     }, 120_000);
 });
 
+describe('verb soak finds, December 2026', () => {
+    // Revolve-push soak, 2026-12-13: the revolve's circle lies in the plane
+    // of a box face turned 1e-7 rad; its first point resolved onto the
+    // face's bottom edge 5e-8 off the circle, and the arcs missed that
+    // vertex (rule 31): the draw was refused, untyped. The vertex takes the
+    // gap as its tolerance.
+    it('a revolved circle beside a hair-turned box face', async () => {
+        const { failure, outcomes } = await runVerbSequence([
+            { op: 'box', root: true, at: [3, 2, 2], size: [6, 2, 3], turn: 3, jitter: 1 },
+            { op: 'revolve', inner: 1, width: 4, height: 4, degrees: 270, circle: true, root: true, at: [3, 4] },
+        ], OPTS);
+        expect(describeFailure(failure)).toBeNull();
+        // The circle shares the box edge, so the revolve refuses it, typed.
+        expect(outcomes.get('revolve/profile-shares-edges')).toBe(1);
+    }, 120_000);
+});

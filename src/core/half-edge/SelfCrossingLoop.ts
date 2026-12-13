@@ -31,7 +31,8 @@
  * thinner than the band has every pair of sides along each other).
  */
 import type { Vector3 } from '../math/linear';
-import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { isFlatRuledFace } from './FlatRailPair';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';
@@ -41,6 +42,7 @@ import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
 import { newellNormal } from './ShortCurvedLoop';
 import { hypot3 } from '../math/hypot';
+import { collectVertexRing } from './VertexRing';
 
 /** Whether every point of `pts` lies within `band` of their (Newell) plane. */
 function inOnePlane(pts: readonly Vector3[], band: number): boolean {
@@ -189,4 +191,45 @@ export function selfCrossingOuterLoops(mesh: HalfEdgeMesh, options: { flatRuled?
         );
     }
     return errors;
+}
+
+/**
+ * Where the single loop of `face` crosses itself, read as a flat face's
+ * outline (rule 8g's planar reading, conics included) when `face` is
+ * `planar` or a `ruled` face whose rails lie in one plane
+ * (`isFlatRuledFace`: a revolve's cap is one). `null` for a holed face
+ * (rule 8e), a curved one, or a loop that does not cross itself.
+ *
+ * Rule 8g reads a `ruled` face only when all its edges are straight, so a
+ * flat cap whose straight seam swings through its own arc rail passes it;
+ * an edit that moves such a cap's corners asks this (#385: a push slid a
+ * revolve wall's corner round the outer arc, and the cap's seam cut
+ * through the hole's rim).
+ * @internal
+ */
+export function flatFaceSelfCrossing(mesh: HalfEdgeMesh, face: Face): { first: HalfEdge; second: HalfEdge; at: Vector3 } | null {
+    if (face.innerLoops.length > 0) return null;
+    const kind = face.surface.kind;
+    if (kind !== 'planar' && !(kind === 'ruled' && isFlatRuledFace(mesh, face))) return null;
+    return loopSelfCrossing(mesh, mesh.getFaceHalfEdges(face, 'outer'));
+}
+
+/**
+ * The first face with a corner at one of `corners` whose loop crosses
+ * itself as a flat face's ({@link flatFaceSelfCrossing}), or `null`.
+ * @internal
+ */
+export function flatFaceCrossingAround(mesh: HalfEdgeMesh, corners: readonly Vertex[]): Face | null {
+    const bound = mesh.loopWalkBound();
+    const seen = new Set<Face>();
+    for (const v of corners) {
+        for (const h of collectVertexRing(v, bound, 'flatFaceCrossingAround')) {
+            for (const f of [h.face, h.twin?.face]) {
+                if (!f || seen.has(f)) continue;
+                seen.add(f);
+                if (flatFaceSelfCrossing(mesh, f)) return f;
+            }
+        }
+    }
+    return null;
 }

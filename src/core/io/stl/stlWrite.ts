@@ -2,29 +2,34 @@
  * Kernel bodies written as STL: every face's triangles, curved faces
  * within a chord tolerance of their surfaces, in the unit asked for.
  */
-import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../../half-edge/KernelQuery';
-import { METERS_PER_UNIT, type ImportLengthUnit } from '../generated-import/ImportIR';
+import { METERS_PER_UNIT } from '../generated-import/ImportIR';
+import type { LengthUnit } from '../../kernelShapes';
 import { hypot3 } from '../../math/hypot';
+import type { Body } from '../../kernelShapes';
 
 /** @internal */
 export interface StlWriteOptions {
     /** The unit the file's numbers are in; STL states none. Millimeters when left out. */
-    unit?: ImportLengthUnit;
+    units?: LengthUnit;
+    /**
+     * The old name of `units`.
+     * @deprecated Use `units`; this name goes in 0.2.0.
+     */
+    unit?: LengthUnit;
     /** ASCII STL in place of binary. */
     ascii?: boolean;
-    /** How far a triangle may lie from a curved face, in `unit`. By default each face's own size sets it, as the kernel draws it. */
+    /** How far a triangle may lie from a curved face, in `units`. By default each face's own size sets it, as the kernel draws it. */
     maxDeviation?: number;
     /** The name in the file's header (ASCII: after `solid`). */
     name?: string;
 }
 
-/** @internal */
-export interface StlWriteBody {
-    mesh: HalfEdgeMesh;
-    /** Where the body stands: a column-major 4×4 matrix (the origin when left out). */
-    matrix?: ArrayLike<number>;
-}
+/**
+ * A body to write: the kernel's {@link Body}.
+ * @internal
+ */
+export type StlWriteBody = Body;
 
 /** @internal */
 export interface StlWriteResult {
@@ -37,7 +42,7 @@ export interface StlWriteResult {
 
 /** @internal */
 export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
-    const toFile = 1 / METERS_PER_UNIT[options.unit ?? 'mm'];
+    const toFile = 1 / METERS_PER_UNIT[options.units ?? options.unit ?? 'mm'];
     const deviation = options.maxDeviation !== undefined ? options.maxDeviation / toFile : undefined;
     const corners: number[] = [];
     let skippedFaces = 0;

@@ -7,6 +7,7 @@
 import type { Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import { TOLERANCES } from './KernelTolerances';
+import { PARAM_RESOLUTION } from './tolerances/basis';
 import { seamTwins } from './CoarseSeamTwins';
 import { refineProjection } from './SurfaceProjectionRefine';
 import { searchCells } from './SurfaceProjectionCells';
@@ -206,16 +207,21 @@ const TURNS = new WeakMap<SurfaceEval, { grid: Array<{ u: number; v: number; p: 
  * the surface turns along a parameter is read on three lines across the
  * other (its two sides and its middle), the angles between successive
  * chords summed.
+ * @internal
  */
-function turnGrid(surf: SurfaceEval): Array<{ u: number; v: number; p: Vector3 }> | null {
+export function turnGrid(surf: SurfaceEval): Array<{ u: number; v: number; p: Vector3 }> | null {
     const known = TURNS.get(surf);
     if (known !== undefined) return known?.grid ?? null;
+    // A chord no longer than the coordinates' resolution has no direction:
+    // a ball's side at its pole is one point, and the rounding of its
+    // samples read as a turn of hundreds of radians (a 1,025-row grid
+    // kept per surface, gigabytes over the golf ball's 62 cuts).
+    const still = PARAM_RESOLUTION * surf.scale;
     const turn = (along: (t: number) => Vector3): number => {
         let sum = 0, prev: Vector3 | null = null, a = along(0);
         for (let k = 1; k <= TURN_SAMPLES; k++) {
             const b = along(k / TURN_SAMPLES), d = b.clone().sub(a);
-            if (d.lengthSq() > 0) { if (prev) sum += prev.angleTo(d); prev = d; }
-            a = b;
+            if (d.length() > still) { if (prev) sum += prev.angleTo(d); prev = d; a = b; }
         }
         return sum;
     };

@@ -59,6 +59,8 @@ export interface IfcStats {
     faceSets: number;
     /** Terrain triangles the file marks as holes or voids, left out as it says, and breakline edges kept. */
     terrainHoles: number;
+    /** Triangles of face sets and terrains left out because they name points the file does not hold. */
+    trianglesMissingPoints: number;
     breaklines: number;
     /** Curve sets read as wires and points (`IfcGeometricSet`, `IfcGeometricCurveSet`). */
     curveSets: number;
@@ -217,7 +219,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const linear = new IfcLinearPlacements(g, alignmentCurves);
     g.linear = (e, placement) => linear.placement(e, placement);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, breaklines: 0, curveSets: 0, alignments: 0, sectioned: 0, fittedCurvePieces: 0, inferredSegmentStarts: 0, mappedItems: 0,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, trianglesMissingPoints: 0, breaklines: 0, curveSets: 0, alignments: 0, sectioned: 0, fittedCurvePieces: 0, inferredSegmentStarts: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, unselected: 0, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
@@ -309,16 +311,20 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 stats.surfaceModels++;
                 return;
             }
-            case 'IFCTRIANGULATEDFACESET':
-                part.faces.push(...new IfcFacets(g).triangulated(item, m));
+            case 'IFCTRIANGULATEDFACESET': {
+                const set = new IfcFacets(g).triangulated(item, m);
+                part.faces.push(...set.faces);
                 stats.faceSets++;
+                stats.trianglesMissingPoints += set.missing;
                 return;
+            }
             case 'IFCTRIANGULATEDIRREGULARNETWORK': {
                 const tin = new IfcFacets(g).tin(item, m);
                 part.faces.push(...tin.faces);
                 stats.faceSets++;
                 stats.terrainHoles += tin.holes;
                 stats.breaklines += tin.breaklines;
+                stats.trianglesMissingPoints += tin.missing;
                 return;
             }
             case 'IFCPOLYGONALFACESET':
@@ -615,6 +621,10 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     if (skipped.length) {
         ledger.push({ effect: 'lost', subject: 'elements', count: skipped.reduce((n, [, k]) => n + k, 0), reversible: 'from-source',
             detail: `Left out as not building elements: ${skipped.map(([c, k]) => `${k} ${c}`).join(', ')}.` });
+    }
+    if (stats.trianglesMissingPoints) {
+        ledger.push({ effect: 'lost', subject: 'triangles naming missing points', count: stats.trianglesMissingPoints, reversible: 'from-source',
+            detail: 'Triangles of face sets and terrains whose index names a point past the end of the point list: left out, and the rest of the surface kept.' });
     }
     if (stats.terrainHoles) {
         ledger.push({ effect: 'kept', subject: 'terrain triangles marked as holes or voids', count: stats.terrainHoles, reversible: 'exact',

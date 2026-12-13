@@ -23,6 +23,7 @@ import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing } from './VertexRing';
 import { curveEndTolerance } from './CurveEndChecks';
 import { ellipseFromArc, pointOnEllipse } from '../math/EllipseMath';
+import { setVertexTolerance } from './ToleranceOps';
 
 interface Pair { a: HalfEdge; b: HalfEdge }
 
@@ -112,13 +113,24 @@ function ownConicEndOntoVertex(mesh: HalfEdgeMesh, h: HalfEdge, band: number): n
     const ends = conicEnds(h.curve);
     if (!ends || originOf(h) === h.vertex) return 0;
     let moved = 0;
+    const held: Array<[Vertex, number]> = [];
     for (const e of ends) {
         const v = originOf(h).position.distanceToSquared(e) <= h.vertex.position.distanceToSquared(e) ? originOf(h) : h.vertex;
         const gap = v.position.distanceTo(e);
         if (gap <= curveEndTolerance([v.position, e]) || gap > band) continue;
-        if (!othersStraight(mesh, v, h)) continue;
+        if (!othersStraight(mesh, v, h)) { held.push([v, gap]); continue; }
         moveVertex(mesh, v, e);
         moved++;
     }
+    // A vertex another conic ends at stays: it takes the gap as its own
+    // tolerance (ADR-126 D8), as a seam vertex the imprint solved a hair
+    // off a curve does. The verb fuzzer (fuzz hunt fb9ff3ce53): two
+    // revolves sharing a circle, a stretch of it 1.5e-5 long cut on each
+    // side; moved, one side's corner where the circle meets a profile arc
+    // was solved 1.6e-8 inside the circle (the square root of rounding, at
+    // a crossing near tangent), past validator rule 26's band, so the exact
+    // engine refused in that frame only.
+    for (const [v, gap] of held) setVertexTolerance(v, Math.max(v.tol ?? 0, gap));
     return moved;
 }
+

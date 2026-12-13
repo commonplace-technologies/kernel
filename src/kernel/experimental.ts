@@ -269,6 +269,8 @@ export type { EulerPoincareCounts } from '../core/half-edge/MeshValidator';
 export type { VerbDefinition, VerbDocument, VerbEntityIds } from '../core/verbs/VerbCore';
 export type { VerbNotice } from '../core/verbs/VerbNotice';
 export type { NetCrease } from '../core/verbs/netVerb';
+export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT } from '../core/kernelShapes';
+export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
 export { loadKernel } from '../core/kernelLoad';
 // Per-capability loaders, host hooks and tolerance settings
 // (docs/kernel/LOADING.md).

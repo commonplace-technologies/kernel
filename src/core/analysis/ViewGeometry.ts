@@ -218,9 +218,10 @@ export class Placement {
     /** The linear part's inverse, row-major. */
     private readonly inv: readonly number[] | null;
 
-    constructor(matrix?: readonly number[]) {
-        const ok = !!matrix && matrix.length === 16 && matrix.every(Number.isFinite);
-        this.m = ok ? matrix! : null;
+    constructor(matrix?: ArrayLike<number>) {
+        const given = matrix ? Array.from(matrix) : null;
+        const ok = !!given && given.length === 16 && given.every(Number.isFinite);
+        this.m = ok ? given : null;
         this.inv = null;
         if (this.m) {
             const m = this.m;

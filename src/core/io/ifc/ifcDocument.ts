@@ -22,6 +22,8 @@ import { georeferenceOf, type IfcGeoreference } from './ifcGeoreference';
 import {
     IfcLookups, type IfcClassificationInfo, type IfcMaterialInfo, type IfcPlace, type IfcPropertySetInfo, type IfcQuantitySetInfo, type IfcRootInfo,
 } from './ifcLookups';
+import type { Refusal } from '../../kernelShapes';
+import { refusalFields } from '../../kernelShapes';
 
 /**
  * A value in an entity, as the file states it: `null` (`$`), `derived`
@@ -397,7 +399,15 @@ function writeValue(v: IfcValue): string {
  * not an ISO 10303-21 file.
  * @internal
  */
-export type IfcDocumentResult = { ok: true; document: IfcDocument } | { ok: false; code: 'unreadable'; message: string };
+export type IfcDocumentResult = { ok: true; document: IfcDocument } | {
+      ok: false;
+      /** Why: its code and the sentence a host may show. */
+      error: Refusal<'unreadable'>;
+      /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+      code: 'unreadable';
+      /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+      message: string;
+  };
 
 /**
  * An IFC file's source document alone, without building any geometry.
@@ -407,6 +417,6 @@ export function readIfcDocument(bytes: Uint8Array): IfcDocumentResult {
     try {
         return { ok: true, document: new IfcDocument(readStepFile(new TextDecoder().decode(bytes), { keep: false })) };
     } catch (e) {
-        return { ok: false, code: 'unreadable', message: e instanceof Error ? e.message.split('\n')[0] : String(e) };
+        return { ok: false, ...refusalFields('unreadable', e instanceof Error ? e.message.split('\n')[0] : String(e)) };
     }
 }
