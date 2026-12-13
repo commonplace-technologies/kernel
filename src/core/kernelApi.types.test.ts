@@ -1,15 +1,77 @@
 /**
- * The kernel API's plain operand types (plan 132 W3: no zod type in a public
- * signature) stay equal to their verbs' schemas. Checked by the type check
- * (`tsc -b` compiles this file); the run itself asserts nothing more.
+ * The kernel API's plain operand and value types (plan 132 W3: no zod
+ * type in a public signature) stay equal to their verbs' own. Checked by
+ * `npm run check:kernel-package`, which compiles this file
+ * (tsconfig.kernel-api-types.json); the run itself asserts nothing more.
+ * A public operand type is read-only; `Mutable` takes that off before
+ * comparing it with the verb's schema type.
  */
 import { describe, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
-import type { OffsetOperands } from './kernelApi';
+import type { Mutable } from './kernelDryRun';
+import type * as Pub from './verbTypes';
 import type { offsetParams } from './verbs/offsetVerb';
+import type { DrawArcParams, DrawArcValue, DrawCenterRadiusArcInput, DrawTwoPointArcParams } from './verbs/arcVerb';
+import type { BicubicPatchParams } from './verbs/bicubicPatchVerb';
+import type { DrawCircleParams, DrawCircleValue, DrawEllipseParams } from './verbs/circleVerb';
+import type { CuboidParams } from './verbs/cuboidVerb';
+import type { DrawCurveParams, DrawCurveValue } from './verbs/curveVerb';
+import type { MakeDevelopableParams, TangentDevelopableParams } from './verbs/developableVerb';
+import type { FilletCornerParams } from './verbs/filletCornerVerb';
+import type { FilletSolidEdgeParams } from './verbs/filletSolidEdgeVerb';
+import type { FlipGrainParams, PropagateGrainParams, PropagateGrainValue, RationalizeGrainParams, RationalizeGrainValue } from './verbs/grainVerb';
+import type { ImprintIntersectionsParams, ImprintIntersectionsValue } from './verbs/imprintIntersectionsVerb';
+import type { DrawPolylineOutcome, DrawPolylineParams } from './verbs/lineVerb';
+import type { LoftParams } from './verbs/loftVerb';
+import type { MergeTrianglesParams, MergeTrianglesValue } from './verbs/mergeTrianglesVerb';
+import type { OffsetOutcome } from './verbs/offsetVerb';
+import type { PatchFillParams, PatchFillValue } from './verbs/patchFillVerb';
+import type { PathSweepParams } from './verbs/pathSweepVerb';
+import type { PlotPointsOutcome, PlotPointsParams } from './verbs/pointVerb';
+import type { DrawRectangleParams } from './verbs/rectangleVerb';
+import type { RevolveParams } from './verbs/revolveVerb';
+import type { SkinParams } from './verbs/skinVerb';
 
 describe('kernel API operand types', () => {
-    it('OffsetOperands is the offset schema\'s input', () => {
-        expectTypeOf<OffsetOperands>().toEqualTypeOf<z.input<typeof offsetParams>>();
+    it('OffsetParams is the offset schema\'s input', () => {
+        expectTypeOf<Pub.OffsetParams>().toEqualTypeOf<z.input<typeof offsetParams>>();
+        expectTypeOf<Pub.OffsetOperands>().toEqualTypeOf<Pub.OffsetParams>();
+    });
+
+    it('each verb\'s public operands are its schema\'s, read-only', () => {
+        expectTypeOf<Mutable<Pub.DrawLineParams>>().toEqualTypeOf<DrawPolylineParams>();
+        expectTypeOf<Mutable<Pub.DrawRectangleParams>>().toEqualTypeOf<DrawRectangleParams>();
+        expectTypeOf<Mutable<Pub.DrawPointsParams>>().toEqualTypeOf<PlotPointsParams>();
+        expectTypeOf<Mutable<Pub.DrawCircleParams>>().toEqualTypeOf<DrawCircleParams>();
+        expectTypeOf<Mutable<Pub.DrawEllipseParams>>().toEqualTypeOf<DrawEllipseParams>();
+        expectTypeOf<Mutable<Pub.DrawArcParams>>().toEqualTypeOf<DrawArcParams>();
+        expectTypeOf<Mutable<Pub.DrawArcTwoPointParams>>().toEqualTypeOf<DrawTwoPointArcParams>();
+        expectTypeOf<Mutable<Pub.DrawArcCenterRadiusParams>>().toEqualTypeOf<DrawCenterRadiusArcInput>();
+        expectTypeOf<Mutable<Pub.DrawCurveParams>>().toEqualTypeOf<DrawCurveParams>();
+        expectTypeOf<Mutable<Pub.DrawCuboidParams>>().toEqualTypeOf<CuboidParams>();
+        expectTypeOf<Mutable<Pub.LoftParams>>().toEqualTypeOf<LoftParams>();
+        expectTypeOf<Mutable<Pub.RevolveParams>>().toEqualTypeOf<RevolveParams>();
+        expectTypeOf<Mutable<Pub.SkinParams>>().toEqualTypeOf<SkinParams>();
+        expectTypeOf<Mutable<Pub.SweepParams>>().toEqualTypeOf<PathSweepParams>();
+        expectTypeOf<Mutable<Pub.ImprintParams>>().toEqualTypeOf<ImprintIntersectionsParams>();
+        expectTypeOf<Mutable<Pub.MergeParams>>().toEqualTypeOf<MergeTrianglesParams>();
+        expectTypeOf<Mutable<Pub.DevelopParams>>().toEqualTypeOf<MakeDevelopableParams | TangentDevelopableParams>();
+        expectTypeOf<Mutable<Pub.RegrainParams>>().toEqualTypeOf<FlipGrainParams | PropagateGrainParams | RationalizeGrainParams>();
+        expectTypeOf<Mutable<Pub.FilletParams>>().toEqualTypeOf<FilletSolidEdgeParams | FilletCornerParams>();
+        expectTypeOf<Mutable<Pub.PatchParams>>().toEqualTypeOf<PatchFillParams | BicubicPatchParams>();
+    });
+
+    it('each verb\'s public value is the value it resolves to', () => {
+        expectTypeOf<Pub.DrawLineValue>().toEqualTypeOf<DrawPolylineOutcome>();
+        expectTypeOf<Pub.DrawPointsValue>().toEqualTypeOf<PlotPointsOutcome>();
+        expectTypeOf<Pub.DrawCircleValue>().toEqualTypeOf<DrawCircleValue>();
+        expectTypeOf<Pub.DrawArcValue>().toEqualTypeOf<DrawArcValue>();
+        expectTypeOf<Pub.DrawCurveValue>().toEqualTypeOf<DrawCurveValue>();
+        expectTypeOf<Pub.ImprintValue>().toEqualTypeOf<ImprintIntersectionsValue>();
+        expectTypeOf<Pub.MergeValue>().toEqualTypeOf<MergeTrianglesValue>();
+        expectTypeOf<Pub.OffsetValue>().toEqualTypeOf<OffsetOutcome>();
+        expectTypeOf<Pub.RegrainPropagateValue>().toEqualTypeOf<PropagateGrainValue>();
+        expectTypeOf<Pub.RegrainAllValue>().toEqualTypeOf<RationalizeGrainValue>();
+        expectTypeOf<Pub.PatchFrameValue>().toEqualTypeOf<Mutable<PatchFillValue>>();
     });
 });

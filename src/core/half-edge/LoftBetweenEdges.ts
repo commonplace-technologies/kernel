@@ -11,6 +11,7 @@ import { newEntityId } from './EntityId';
 import { newFace } from './KernelJournal';
 import { edgeOf, edgeStoresRadialRing, radialEdgeOpsOrNull, type RadialEdgeOpsImpl } from './RadialRingCore';
 import { straightLoopHasNoArea } from './DegeneracyRules';
+import { chordHasNoBearing } from './DegeneracyErrors';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { checkCoplanarFold } from './CoplanarFold';
 
@@ -59,7 +60,9 @@ import { checkCoplanarFold } from './CoplanarFold';
  * (the load is started).
  *
  * **Corners already joined** (found by a fuzz run): rails that
- * share an end build no face (a ruling there would have no length). A
+ * share an end build no face (a ruling there would have no length), nor
+ * do rails whose ends are two vertices at one point (fuzz hunt, fifth
+ * cause of the Skin postcondition bucket: a point touch). A
  * ruling that is already an edge is that edge when its free half is
  * threaded between the two rails (three or four free edges in a row, as
  * round the opening of an open box); any other edge there refuses. Where
@@ -108,6 +111,14 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
         !!a.twin && !!b.twin && (a.vertex === b.twin.vertex || b.vertex === a.twin.vertex
             || a.vertex === b.vertex || a.twin.vertex === b.twin.vertex);
     if (railsShareEnd(railAEdge, railBEdge)) return null;
+    // Two distinct corners at one point (pieces touching at a point, each
+    // keeping its own vertex there) are as joined: the ruling between them
+    // would have no length either (rule 40).
+    if (railAEdge.twin && railBEdge.twin
+        && (chordHasNoBearing(railAEdge.vertex.position, railBEdge.twin.vertex.position)
+            || chordHasNoBearing(railBEdge.vertex.position, railAEdge.twin.vertex.position))) {
+        return null;
+    }
     // Two straight rails on one line (the halves of an edge a notch
     // divided) span no area: rule 34 refuses the face, so none is built.
     if (railAEdge.curve.type === 'line' && railBEdge.curve.type === 'line' && railAEdge.twin && railBEdge.twin

@@ -8,16 +8,17 @@
 import type { PagePoint } from './PageCurves';
 import { hypot2, hypot3 } from '../math/hypot';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
+import type { Point3 } from '../half-edge/KernelQuery';
 
 /**
- * A 3D vector as plain numbers.
+ * The old name of {@link Point3} here.
  * @internal
  */
-export type ViewVec = readonly [number, number, number];
+export type ViewVec = Point3;
 
-const dot = (a: ViewVec, b: ViewVec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: ViewVec, b: ViewVec): ViewVec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: ViewVec): ViewVec => {
+const dot = (a: Point3, b: Point3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Point3, b: Point3): Point3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: Point3): Point3 => {
     const l = hypot3(a[0], a[1], a[2]) || 1;
     return [a[0] / l, a[1] / l, a[2] / l];
 };
@@ -29,9 +30,9 @@ const unit = (a: ViewVec): ViewVec => {
  * pictures, so a named view there draws the same here.
  * @internal
  */
-export function viewBasis(direction: ViewVec): { right: ViewVec; up: ViewVec; forward: ViewVec } {
+export function viewBasis(direction: Point3): { right: Point3; up: Point3; forward: Point3 } {
     const forward = unit(direction);
-    const worldUp: ViewVec = Math.abs(forward[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1];
+    const worldUp: Point3 = Math.abs(forward[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1];
     const right = unit(cross(forward, worldUp));
     const up = cross(right, forward);
     return { right, up, forward };
@@ -236,27 +237,27 @@ export class Placement {
         }
     }
 
-    point(x: number, y: number, z: number): ViewVec {
+    point(x: number, y: number, z: number): Point3 {
         const m = this.m;
         if (!m) return [x, y, z];
         return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
     }
 
-    vector(v: ViewVec): ViewVec {
+    vector(v: Point3): Point3 {
         const m = this.m;
         if (!m) return v;
         return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]];
     }
 
     /** A normal moved: by the inverse transpose of the linear part. */
-    normal(v: ViewVec): ViewVec {
+    normal(v: Point3): Point3 {
         const i = this.inv;
         if (!this.m || !i) return v;
         return [i[0] * v[0] + i[3] * v[1] + i[6] * v[2], i[1] * v[0] + i[4] * v[1] + i[7] * v[2], i[2] * v[0] + i[5] * v[1] + i[8] * v[2]];
     }
 
     /** A world direction in the body's own frame (unit length). */
-    local(v: ViewVec): ViewVec {
+    local(v: Point3): Point3 {
         const i = this.inv;
         if (!this.m || !i) return v;
         return unit([i[0] * v[0] + i[1] * v[1] + i[2] * v[2], i[3] * v[0] + i[4] * v[1] + i[5] * v[2], i[6] * v[0] + i[7] * v[1] + i[8] * v[2]]);

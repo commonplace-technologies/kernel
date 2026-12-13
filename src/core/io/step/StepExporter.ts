@@ -105,7 +105,10 @@ export interface StepExportOptions {
 
 /**
  * What was written, for the summary the user sees (ADR-114 D4).
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface StepExportSummary {
     solids: number;

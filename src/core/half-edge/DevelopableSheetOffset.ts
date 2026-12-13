@@ -171,7 +171,7 @@ export function railRowOf(mesh: HalfEdgeMesh, h: HalfEdge, rails: RailPairValue)
 export function turnSheetOver(mesh: HalfEdgeMesh, face: Face): void {
     if (face.surface.kind !== 'trimmed-rail') return;
     mesh.reverseFaceWinding(face);
-    face.surface.rails = flipRailPair(face.surface.rails);
+    face.surface = { ...face.surface, rails: flipRailPair(face.surface.rails) };
 }
 
 /**
@@ -264,7 +264,7 @@ export function placeRows(rows: readonly RigRow[], lifted: RailPairValue): boole
         setEdgeCurve(r.edge, { ...was, host: top.host, uvCurve: top.uvCurve, offset: top.offset });
         if (r.wall.surface.kind !== 'trimmed-rail') return false;
         const wall: RailPairValue = { railA: { ...r.below }, railB: { ...top } };
-        r.wall.surface.rails = wallFacing(r.wall, wall);
+        r.wall.surface = { ...r.wall.surface, rails: wallFacing(r.wall, wall) };
     }
     return true;
 }

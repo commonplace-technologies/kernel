@@ -32,14 +32,20 @@ import { hypot2 } from '../math/hypot';
  * The layers a page's lines are drawn on: one per action a cutting
  * machine takes (ADR-112 D7), and a view drawing's (`ViewDrawing`): its
  * visible edges, silhouettes, hidden edges and muted (ghost) lines.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type PaperLayer = 'cut' | 'mountain' | 'valley' | 'flat' | 'fold' | 'score' | 'guide' | 'registration'
     | 'visible' | 'silhouette' | 'hidden' | 'ghost';
 
 /**
  * A line on a page, millimeters, `y` up.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PageLine {
     layer: PaperLayer;
@@ -70,7 +76,10 @@ export interface PageLine {
 /**
  * How a layer's lines are drawn: width and dashes in millimeters (a width
  * of 0 is a hairline, the thinnest line the device draws), ink as `#rrggbb`.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PagePen {
     width: number;
@@ -80,7 +89,10 @@ export interface PagePen {
 
 /**
  * Text on a page, millimeters, `y` up; `angle` in radians, counter-clockwise.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PageText {
     kind: 'edge-id' | 'part' | 'angle' | 'page';
@@ -93,7 +105,10 @@ export interface PageText {
 /**
  * A face's color printed on its part (ADR-112 D8): the piece's outline
  * and holes (even-odd), millimeters, `y` up, and the color as `#rrggbb`.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PageFill {
     faceId: string;
@@ -134,7 +149,10 @@ export interface PageDrawing {
 
 /**
  * Glue-flap options, millimeters on the paper.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFlapOptions {
     /** Depth, millimeters. Default 6. */

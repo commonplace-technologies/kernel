@@ -9,3 +9,4 @@ export type {
     IfcPlace, IfcPlainValue, IfcProperty, IfcPropertySetInfo, IfcQuantity, IfcQuantitySetInfo, IfcReadOptions, IfcReadResult, IfcRootInfo, IfcSelect, IfcSelectCandidate, IfcSelectPlace, IfcStats,
     IfcValue, ReadWorkerLike, ReadWorkers, ReadWorkerScope,
 } from '../core/ifcApi';
+export type { IfcDocumentParts } from '../core/io/ifc/ifcDocument';

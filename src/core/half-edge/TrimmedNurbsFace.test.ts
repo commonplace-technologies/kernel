@@ -25,6 +25,7 @@ import { trimAt, trimUVsOf, usableTrim } from './ParametricTrimEval';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';
 import type { TrimmedPatchFaceSurface } from './FaceSurface';
 import { rewriteCurveRecord } from './EdgeCurveCopy.testutil';
+import { rewriteFaceSurface } from './EdgeCurveCopy';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 
@@ -208,9 +209,10 @@ describe('a trimmed NURBS face whose half-edges carry their trim curves', () => 
         expect(soup()).toEqual(first);
         // A control point moved in place: the surface reads afresh, as a
         // copy of the edited mesh (nothing kept for it) reads.
-        const g = (trimmedFace(mesh).surface as TrimmedPatchFaceSurface).patch as unknown as { surface: NurbsSurfaceBicubic };
-        const c = g.surface.controls[Math.floor(g.surface.controls.length / 2)];
-        c.z += 0.05;
+        rewriteFaceSurface<TrimmedPatchFaceSurface>(trimmedFace(mesh), (x) => {
+            const g = x.patch as unknown as { surface: NurbsSurfaceBicubic };
+            g.surface.controls[Math.floor(g.surface.controls.length / 2)].z += 0.05;
+        });
         const edited = soup();
         expect(edited).not.toEqual(first);
         const copy = new HalfEdgeMesh();

@@ -38,6 +38,7 @@ import { APPROXIMATION_REL, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ } from '../m
 import { toleranceContext } from '../ToleranceContext';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { loopSelfCrossing } from './SelfCrossingLoop';
+import { filletArcMeetsOutline } from './FilletArcMeetsOutline';
 import { pointOnArc } from '../math/ArcMath';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { LOOP_BOX_PAD_REL, FILLET_LINES_MEET_REL, FILLET_MIN_ANGLE, FILLET_MIN_RADIUS_LINEAR, FILLET_SETBACK_SLACK_REL, FILLET_VERTEX_MATCH_REL, LINE_PARALLEL_DENOM } from '../math/tolerances/halfEdge';
@@ -383,16 +384,26 @@ export function filletCornerRefusal(mesh: HalfEdgeMesh, edgeA: HalfEdge, edgeB: 
  * its corners but this one, the tangent points and the arc's middle.
  */
 function filletCrossesOutline(mesh: HalfEdgeMesh, edgeA: HalfEdge, edgeB: HalfEdge, geometry: FilletCornerGeometry): boolean {
-    const bFaces = [edgeB.face, edgeB.twin?.face];
-    const face = [edgeA.face, edgeA.twin?.face].find((f) => f && bFaces.includes(f));
+    const face = commonFace(edgeA, edgeB);
     // Rule 8g reads a `planar` face without holes (rule 8e reads the rest).
     if (!face || face.surface.kind !== 'planar' || face.innerLoops.length > 0 || !face.outerLoop) return false;
     const aEnds = [edgeA.twin?.vertex, edgeA.vertex], bEnds = [edgeB.twin?.vertex, edgeB.vertex];
     const corner = aEnds.find((v) => v && bEnds.includes(v));
     const loop = mesh.getFaceHalfEdges(face, 'outer');
+    return loopSelfCrossing(mesh, loop, false, filletLoopBand(loop, corner, geometry)) !== null;
+}
+
+/** Rule 8g's band for the loop the fillet leaves: its corners but `corner`, the tangent points and the arc's middle. */
+function filletLoopBand(loop: readonly HalfEdge[], corner: Vertex | undefined, geometry: FilletCornerGeometry): number {
     const pts = loop.map((h) => h.vertex).filter((v) => v !== corner).map((v) => v.position);
     pts.push(geometry.firstTangent, geometry.secondTangent, pointOnArc(geometry.arc, 0.5));
-    return loopSelfCrossing(mesh, loop, false, LOOP_BOX_PAD_REL * scaleFor(pts)) !== null;
+    return LOOP_BOX_PAD_REL * scaleFor(pts);
+}
+
+/** The face both edges bound (either half of each), or `null`. */
+function commonFace(edgeA: HalfEdge, edgeB: HalfEdge): Face | null {
+    const bFaces = [edgeB.face, edgeB.twin?.face];
+    return [edgeA.face, edgeA.twin?.face].find((f) => f && bFaces.includes(f)) ?? null;
 }
 
 /**
@@ -462,6 +473,42 @@ function filletArcThrough(geometry: FilletCornerGeometry, p1: Vector3, p2: Vecto
 }
 
 /**
+ * Where the fillet's arc goes on `first` / `second` ({@link applyFilletCorner}):
+ * the two tangent points, the edge ends reused for them (within
+ * `matchTol`), and the arc fitted through the points its vertices take.
+ * `null` when no arc fits. Reads the mesh, does not change it.
+ */
+function placeFilletArc(
+    first: HalfEdge, second: HalfEdge, geometry: FilletCornerGeometry, matchTol: number,
+): { points: Vector3[]; ends: (Vertex | null)[]; arc: ArcCurve } | null {
+    // A tangent point within the match band of an edge's end reuses that
+    // end instead of leaving a sliver stub. The arc must then end at the
+    // reused vertex, not at its computed tangent point: when one end is
+    // reused, the other tangent point moves to the same setback (the
+    // tangent arc through the reused vertex, of radius `s · tan(θ/2)`),
+    // which may land it on its own edge's end in turn; when both are
+    // reused the arc runs through both ({@link filletArcThrough}).
+    const dirs = [geometry.firstEdgeDir, geometry.secondEdgeDir];
+    const edges = [first, second];
+    const points = [geometry.firstTangent.clone(), geometry.secondTangent.clone()];
+    const ends = [endAt(first, points[0], matchTol, false), endAt(second, points[1], matchTol, false)];
+    for (const [i, j] of [[0, 1], [1, 0]]) {
+        const reused = ends[i];
+        if (!reused || ends[j]) continue;
+        const setback = new Vector3().subVectors(reused.position, geometry.corner).dot(dirs[i]);
+        points[j] = geometry.corner.clone().addScaledVector(dirs[j], setback);
+        ends[j] = endAt(edges[j], points[j], matchTol, true);
+    }
+    // The arc is always fitted through the two points its vertices take,
+    // reused or split there: `geometry.arc`, built from a corner that may
+    // lie far off (a shallow corner), can miss its own tangent points by
+    // more than the band rule 31 allows at the arc's small size (fuzz hunt
+    // bucket ce42e60ff1). With no end reused the fit is that arc.
+    const arc = filletArcThrough(geometry, ends[0]?.position ?? points[0], ends[1]?.position ?? points[1]);
+    return arc ? { points, ends, arc } : null;
+}
+
+/**
  * The corner fillet's surgery on edges `firstEdgeId` / `secondEdgeId`
  * with `geometry` ({@link filletCornerGeometry}). Run it inside an undo
  * step, after the preflight ({@link filletCornerRefusal}). Returns `null`
@@ -489,31 +536,9 @@ export function applyFilletCorner(
     const matchTol = FILLET_VERTEX_MATCH_REL * filletExtent(first, second);
     const cornerVertex = mesh.findVertexAt(geometry.corner, matchTol);
 
-    // A tangent point within the match band of an edge's end reuses that
-    // end instead of leaving a sliver stub. The arc must then end at the
-    // reused vertex, not at its computed tangent point: when one end is
-    // reused, the other tangent point moves to the same setback (the
-    // tangent arc through the reused vertex, of radius `s · tan(θ/2)`),
-    // which may land it on its own edge's end in turn; when both are
-    // reused the arc runs through both ({@link filletArcThrough}).
-    const dirs = [geometry.firstEdgeDir, geometry.secondEdgeDir];
-    const edges = [first, second];
-    const points = [geometry.firstTangent.clone(), geometry.secondTangent.clone()];
-    const ends = [endAt(first, points[0], matchTol, false), endAt(second, points[1], matchTol, false)];
-    for (const [i, j] of [[0, 1], [1, 0]]) {
-        const reused = ends[i];
-        if (!reused || ends[j]) continue;
-        const setback = new Vector3().subVectors(reused.position, geometry.corner).dot(dirs[i]);
-        points[j] = geometry.corner.clone().addScaledVector(dirs[j], setback);
-        ends[j] = endAt(edges[j], points[j], matchTol, true);
-    }
-    // The arc is always fitted through the two points its vertices take,
-    // reused or split there: `geometry.arc`, built from a corner that may
-    // lie far off (a shallow corner), can miss its own tangent points by
-    // more than the band rule 31 allows at the arc's small size (fuzz hunt
-    // bucket ce42e60ff1). With no end reused the fit is that arc.
-    const arc = filletArcThrough(geometry, ends[0]?.position ?? points[0], ends[1]?.position ?? points[1]);
-    if (!arc) return null;
+    const placed = placeFilletArc(first, second, geometry, matchTol);
+    if (!placed) return null;
+    const { points, ends, arc } = placed;
     // Split each edge at its tangent point where no end is reused.
     if (ends[0] && ends[0] === ends[1]) return null;
     const v1 = ends[0] ?? mesh.splitEdge(first, points[0]);
@@ -592,6 +617,16 @@ export function planFilletCorner(
     if (refusal) return refusal;
     if (filletCrossesOutline(mesh, edgeA, edgeB, geometry)) {
         return { ok: false, reason: 'invalid-geometry', message: 'Fillet: rounding this corner would leave the face\'s outline crossing itself.' };
+    }
+    // The arc against the face's free sides (rule 8g reads the loop's own
+    // edges above; the arc is not in it yet): a crossing farther than the
+    // band from the arc's ends.
+    const face = commonFace(edgeA, edgeB);
+    const placed = face && placeFilletArc(edgeA, edgeB, geometry, FILLET_VERTEX_MATCH_REL * filletExtent(edgeA, edgeB));
+    const corner = sharedCorner(edgeA, edgeB) ?? undefined;
+    if (face && face.outerLoop && placed
+        && filletArcMeetsOutline(mesh, face, [edgeA, edgeB], placed.arc, filletLoopBand(mesh.getFaceHalfEdges(face, 'outer'), corner, geometry))) {
+        return { ok: false, reason: 'invalid-geometry', message: 'Fillet: the arc would cross the face\'s outline.' };
     }
     return { ok: true, geometry };
 }

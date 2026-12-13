@@ -32,7 +32,10 @@ import { hypot2 } from '../math/hypot';
 /**
  * Where one side of a seam is on a pattern: island, piece in it, edge of
  * that piece (indices into `Pattern.islands[i].pieces[j].edges[k]`).
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface EdgeRef {
     island: number;
@@ -42,7 +45,10 @@ export interface EdgeRef {
 
 /**
  * A seam: an edge cut on the pattern and joined when built.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperSeam {
     /** The stable key: the two half-edge ids, sorted, joined by `|`. */
@@ -57,7 +63,10 @@ export interface PaperSeam {
 
 /**
  * The seams and part numbers of a pattern.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperNumbering {
     seams: PaperSeam[];
@@ -73,7 +82,10 @@ export interface PaperNumbering {
 
 /**
  * Previous numbers to keep (ADR-112 D1's build sheet).
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PreviousNumbering {
     seamIds?: ReadonlyMap<string, number>;

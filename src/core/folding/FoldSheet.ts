@@ -32,7 +32,10 @@ export const MOUNTAIN_SIGN = 1;
 
 /**
  * Why a set of faces is not a sheet the solver can fold.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type FoldSheetRefusal =
     | 'empty'

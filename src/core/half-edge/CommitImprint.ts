@@ -53,9 +53,7 @@
 import { facesWithCopyInShell } from './ShellCopies';
 import { addedSince, markPresence } from './PresenceMark';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { computeFaceBoundingSphere, type FaceBoundingSphere } from './FaceBounds';
-import { faceModel } from '../math/CurveSurfaceIntersection';
-import { cachedFaceModel } from '../math/FaceModelCache';
+import { faceBounds, facesNear, meet, padFor } from './CommitImprintFaceGrid';
 import type { Box3 } from '../math/CurveSurfaceSolve';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
 import { activeWeldTolerance } from './Cutter';
@@ -205,41 +203,7 @@ function wireBounds(mesh: HalfEdgeMesh, h: HalfEdge): Box3 {
     return b;
 }
 
-/**
- * A box round the face: its bounding sphere (`FaceBounds`, which bounds
- * curved boundary edges and the kinds that bulge past them), boxed. No
- * face model is built for a face the subject is nowhere near.
- */
-function faceBounds(mesh: HalfEdgeMesh, f: Face): Box3 | null {
-    const s: FaceBoundingSphere = { cx: 0, cy: 0, cz: 0, maxRsq: 0 };
-    computeFaceBoundingSphere(f, mesh.getFaceVertices(f), s);
-    const r = Math.sqrt(s.maxRsq);
-    if (!Number.isFinite(r) || !Number.isFinite(s.cx + s.cy + s.cz)) {
-        // Unbounded by the sphere (a kind it cannot bound): the face model's box.
-        const m = cachedFaceModel(f, { faces: mesh.faces }, faceModel);
-        return typeof m === 'string' ? null : m.bounds;
-    }
-    return { lo: [s.cx - r, s.cy - r, s.cz - r], hi: [s.cx + r, s.cy + r, s.cz + r] };
-}
-
-function meet(a: Box3, b: Box3, pad: number): boolean {
-    for (let i = 0; i < 3; i++) {
-        if (a.lo[i] > b.hi[i] + pad || b.lo[i] > a.hi[i] + pad) return false;
-    }
-    return true;
-}
-
-function boxScale(b: Box3): number {
-    return Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
-}
-
 // ─── Pairs ───────────────────────────────────────────────────────────
-
-/** A pad on the bounds test: the weld band, and a sliver of the operand's size. */
-function padFor(...boxes: Box3[]): number {
-    const s = Math.max(...boxes.map(boxScale).filter(Number.isFinite), 0);
-    return Math.max(activeWeldTolerance(), TOLERANCES.railSurfaceIncidenceRel * s);
-}
 
 interface Pairs {
     wireFaces: Array<{ wire: HalfEdge; faces: Face[] }>;
@@ -353,7 +317,7 @@ function findPairs(mesh: HalfEdgeMesh, r: Resolved, first: boolean): Pairs {
     // Subject wires × every face.
     for (const w of r.wires) {
         const wb = wireBounds(mesh, w);
-        const near = allFaces().filter((f) => {
+        const near = (facesNear(mesh, wb) ?? allFaces()).filter((f) => {
             const b = boundsOf(f);
             return !!b && meet(wb, b, padFor(wb, b));
         });
@@ -394,15 +358,15 @@ function findPairs(mesh: HalfEdgeMesh, r: Resolved, first: boolean): Pairs {
     // one. Read once: a cut rebuilt from a soup makes every face a subject.
     // The open ones are read off the faces with a boundary
     // (`OpenShellFaces.ts`), not by asking every face's shell; every face
-    // is listed only for a subject face on an open shell.
+    // is listed only for a subject face on an open shell, and then only
+    // those whose bounds may meet it (`CommitImprintFaceGrid.ts`).
     const openOthers = openShellFaces(mesh, closed).filter((o) => !subjectFaces.has(o));
-    let others: Face[] | null = null;
     for (const s of r.faces) {
         if (openOthers.length === 0 && closed(s)) continue;
         const sb = boundsOf(s);
         if (!sb) continue;
         const sv = vertexIdsOf(mesh, s);
-        for (const o of closed(s) ? openOthers : (others ??= allFaces().filter((x) => !subjectFaces.has(x)))) {
+        for (const o of closed(s) ? openOthers : (facesNear(mesh, sb) ?? allFaces()).filter((x) => !subjectFaces.has(x))) {
             const ob = boundsOf(o);
             if (!ob || !meet(sb, ob, padFor(sb, ob))) continue;
             const ov = vertexIdsOf(mesh, o);
@@ -500,7 +464,7 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
         const sb = boxOf(s);
         if (!sb) continue;
         const sv = vertexIdsOf(mesh, s);
-        for (const o of [...mesh.faces.values()]) {
+        for (const o of facesNear(mesh, sb) ?? [...mesh.faces.values()]) {
             if (mesh.faces.get(s.id) !== s) break;
             if (o === s || subjectFaces.has(o) || hasMet(s, o)) continue;
             if (closed(s) && closed(o)) continue;
@@ -719,7 +683,8 @@ function planSheetEdgeLandings(
     if (!radialEdgeOpsOrNull()) return out;
     const subject = new Set(faces);
     const tol = activeWeldTolerance();
-    let others: Array<{ o: Face; n: Vector3; b: Box3 }> | null = null;
+    let all: Face[] | null = null;
+    const measured = new Map<Face, { n: Vector3 | null; b: Box3 | null }>();
     let arcs: HalfEdge[] | null = null;
     for (const s of faces) {
         if (mesh.faces.get(s.id) !== s || closed(s)) continue;
@@ -763,17 +728,15 @@ function planSheetEdgeLandings(
             // (they moved together); a solid's face is, even when the
             // operation moved one of its corners (a vertex on the axis of a
             // rotation reads as moved by a rounding).
-            others ??= [...mesh.faces.values()].flatMap((o) => {
-                if (subject.has(o) && !closed(o)) return [];
-                const n = flatFaceNormal(mesh, o);
-                const b = faceBounds(mesh, o);
-                return n && b ? [{ o, n, b }] : [];
-            });
             const cb = EMPTY();
             grow(cb, p);
             grow(cb, q);
-            for (const { o, n, b } of others) {
-                if (o === s || !meet(cb, b, padFor(cb, b))) continue;
+            for (const o of facesNear(mesh, cb) ?? (all ??= [...mesh.faces.values()])) {
+                if (o === s || (subject.has(o) && !closed(o))) continue;
+                let m = measured.get(o);
+                if (!m) measured.set(o, (m = { n: flatFaceNormal(mesh, o), b: faceBounds(mesh, o) }));
+                const { n, b } = m;
+                if (!n || !b || !meet(cb, b, padFor(cb, b))) continue;
                 if (sn && Math.abs(Math.abs(sn.dot(n)) - 1) < TOLERANCES.sheetParallel) continue;
                 if (!liesAcross(mesh, c, o, n)) continue;
                 out.push({ c, across: o });

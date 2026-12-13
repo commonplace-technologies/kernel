@@ -13,6 +13,7 @@ import { getHoleRoutingScanStats, _resetHoleRoutingScanStats } from './FaceDetec
 import { faceMayContainPoint } from './FacePrefilter';
 import { enclosingFaceCandidates } from './FaceBoxIndex';
 import { displaceVertices } from '../verbs/VertexPlacement';
+import { setEdgeCurve } from './RadialRingCore';
 
 function addLoop(mesh: HalfEdgeMesh, corners: Vector3[]): void {
     const v0 = mesh.addVertex(corners[0]);
@@ -125,7 +126,7 @@ describe('FaceBoxIndex: the candidates are the full scan\'s, in its order', () =
         }
     });
 
-    it('a face with a curved edge is a candidate on every query, and its box is read live', () => {
+    it('a face whose edge is bent into an arc is boxed again, arc and all', () => {
         const mesh = new HalfEdgeMesh();
         for (let i = 0; i < 20; i++) addLoop(mesh, square(i * 3, 0, 1));
         // Bend one edge of the last square into an arc bulging well past it.
@@ -135,15 +136,22 @@ describe('FaceBoxIndex: the candidates are the full scan\'s, in its order', () =
         const b = he.vertex.position;
         const mid = a.clone().add(b).multiplyScalar(0.5);
         const radius = a.distanceTo(b) / 2;
+        const far = new Vector3(0.5, 0.5, 0);
+        expect(enclosingFaceCandidates(mesh, far)).not.toContain(face);
         const arc: ArcCurve = {
             type: 'arc', center: mid, radius, normal: new Vector3(0, 0, 1),
             startAngle: 0, sweepAngle: Math.PI, refAxis: a.clone().sub(mid).normalize(),
         };
-        he.curve = arc;
-        he.twin!.curve = arc;
-        const probe = new Vector3(0.5, 0.5, 0);
-        expect(enclosingFaceCandidates(mesh, probe)).toContain(face);
-        expect(indexedScan(mesh, probe).map((f) => f.id)).toEqual(fullScan(mesh, probe).map((f) => f.id));
+        setEdgeCurve(he, arc);
+        // Near the arc's apex (a quarter turn from `refAxis`).
+        const bulge = mid.clone().add(new Vector3(0, 0, 1).cross(arc.refAxis).multiplyScalar(0.9 * radius));
+        expect(enclosingFaceCandidates(mesh, bulge)).toContain(face);
+        const rand = lcg(5);
+        for (const p of [far, bulge, mid]) {
+            expect(indexedScan(mesh, p).map((f) => f.id)).toEqual(fullScan(mesh, p).map((f) => f.id));
+        }
+        expect(enclosingFaceCandidates(mesh, far)).not.toContain(face);
+        expectSameAsFullScan(mesh, rand, 100);
     });
 
     it('declines (the caller scans every face) when an entity the journal cannot see is in the mesh', () => {

@@ -131,7 +131,6 @@ export type {
     MarkCreaseParams,
     MassPropertiesResult,
     MeshVerbContext,
-    OffsetOperands,
     PaperModel,
     PaperOptions,
     Pattern,
@@ -148,12 +147,97 @@ export type {
     VerbError,
     VerbResult,
 } from '../core/kernelApi';
+export type {
+    CombineParams,
+    CombineValue,
+    CuboidRectangleBase,
+    CuboidSectorBase,
+    DevelopParams,
+    DevelopRailParams,
+    DevelopTangentParams,
+    DevelopValue,
+    DrawArcCenterRadiusParams,
+    DrawArcParams,
+    DrawArcTwoPointParams,
+    DrawArcValue,
+    DrawCircleParams,
+    DrawCircleValue,
+    DrawCuboidParams,
+    DrawCurveParams,
+    DrawCurveValue,
+    DrawEllipseParams,
+    DrawEllipseValue,
+    DrawLineParams,
+    DrawLineValue,
+    DrawPointsParams,
+    DrawPointsValue,
+    DrawRectangleParams,
+    FilletCornerParams,
+    FilletEdgeParams,
+    FilletParams,
+    FilletValue,
+    ImprintParams,
+    ImprintValue,
+    LoftParams,
+    MarkCreaseValue,
+    MergeParams,
+    MergeValue,
+    MoveParams,
+    OffsetOperands,
+    OffsetParams,
+    OffsetValue,
+    PatchBicubicParams,
+    PatchFrameParams,
+    PatchFrameValue,
+    PatchParams,
+    PatchValue,
+    RegrainAllValue,
+    RegrainFlipValue,
+    RegrainParams,
+    RegrainPropagateValue,
+    RegrainValue,
+    RevolveParams,
+    RevolveProfile,
+    SkinParams,
+    SkinValue,
+    SweepParams,
+    TransformEntitiesParams,
+} from '../core/verbTypes';
 export { paperPagesPDF, viewDrawing, viewStyles } from '../core/viewApi';
 export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, ViewStyle, ViewStyleName } from '../core/viewApi';
 export { canRun, refusalCodes } from '../core/kernelCanRun';
-export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode } from '../core/kernelCanRun';
-export type { DryRunResult, DryRunValue, VerbOptions } from '../core/kernelDryRun';
+export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode, VerbParamsMap } from '../core/kernelCanRun';
+export type { DryRunResult, DryRunValue, Verb, VerbOptions } from '../core/kernelDryRun';
 export type { EraseParams, EraseValue } from '../core/verbs/eraseEntitiesVerb';
+export type { PageBezier, PageCurve, PageCurveReading } from '../core/analysis/PageCurves';
+export type { PageFill, PageLine, PagePen, PageText, PaperFlapOptions, PaperLayer } from '../core/analysis/PaperCraft';
+export type { FlapSide, PaperFlap, PaperFlaps } from '../core/analysis/PaperFlaps';
+export type { FixedPlacement, PageTile, PaperLayout, PaperPage, PaperSpec, PartPlacement } from '../core/analysis/PaperLayout';
+export type { EdgeRef, PaperNumbering, PaperSeam, PreviousNumbering } from '../core/analysis/PaperSeams';
+export type { FoldDeduction, PatternMaterial } from '../core/analysis/ThickPattern';
+export type {
+    PatternEdge,
+    PatternIsland,
+    PatternMethod,
+    PatternPiece,
+    PatternRefusal,
+    PatternRefusalCode,
+    Point2,
+} from '../core/analysis/Unfolding';
+export type { ViewPens, ViewWobble } from '../core/analysis/ViewStyles';
+export type { MeshHistoryEditGuard, MeshHostContext } from '../core/commands/MeshHistory';
+export type { SheetSide } from '../core/folding/BendAllowance';
+export type { GlobalFlatFold } from '../core/folding/FoldChecks';
+export type { FoldSheetRefusal } from '../core/folding/FoldSheet';
+export type { FoldDriveOutcome } from '../core/folding/RigidFoldSolver';
+export type { PlainSheetMaterial } from '../core/folding/SheetPlate';
+export type { OpenSeam } from '../core/half-edge/JoinSeams';
+export type { VisibilityContext } from '../core/half-edge/KernelVisibility';
+export type { MassPropertiesOptions, MassPropertiesRecord, PrincipalMoments, Tensor3 } from '../core/half-edge/MassProperties';
+export type { EulerPoincareCounts } from '../core/half-edge/MeshValidator';
+export type { VerbDefinition, VerbDocument, VerbEntityIds } from '../core/verbs/VerbCore';
+export type { VerbNotice } from '../core/verbs/VerbNotice';
+export type { NetCrease } from '../core/verbs/netVerb';
 export { loadKernel } from '../core/kernelLoad';
 // Per-capability loaders, host hooks and tolerance settings
 // (docs/kernel/LOADING.md).

@@ -38,7 +38,10 @@ export interface VerbHost {
 /**
  * A Context's definition as a verb reads it: its geometry, and whether it
  * is a void (`'-1'`); a host with one solid mesh leaves `sign` out.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDefinition {
     geometry: unknown;
@@ -51,7 +54,10 @@ export interface VerbDefinition {
  * the root, and the active camera a drawn entity's lineage records. The
  * app's scene graph satisfies it as it stands; a host with one mesh
  * answers the root for every path.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDocument {
     getRoot(): VerbDefinition;
@@ -149,7 +155,10 @@ export interface VerbError<C extends string = string> {
 
 /**
  * Kernel entity ids, by kind.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbEntityIds {
     vertices: string[];

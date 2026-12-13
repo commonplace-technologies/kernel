@@ -220,7 +220,7 @@ function scaleCircles(mesh: HalfEdgeMesh, s: number, hostId: string | null, sign
     rewrite.commit();
     for (const f of mesh.faces.values()) {
         const fs = f.surface;
-        if (fs.kind === 'host-patch' && fs.offset !== 0 && (hostId === null || fs.hostFaceId === hostId)) fs.offset *= sign * s;
+        if (fs.kind === 'host-patch' && fs.offset !== 0 && (hostId === null || fs.hostFaceId === hostId)) f.surface = { ...fs, offset: fs.offset * sign * s };
     }
 }
 

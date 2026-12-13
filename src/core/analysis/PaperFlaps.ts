@@ -49,13 +49,19 @@ export interface FlapShape {
 /**
  * Which side of a seam carries its flap: `0` or `1` (`PaperSeam.sides`),
  * `none`, or `auto` (alternating, the default).
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type FlapSide = 0 | 1 | 'none' | 'auto';
 
 /**
  * One flap on the pattern.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFlap {
     seamKey: string;
@@ -77,7 +83,10 @@ export interface PaperFlap {
 
 /**
  * The flaps of a pattern, and the seams that could not carry one.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFlaps {
     flaps: PaperFlap[];

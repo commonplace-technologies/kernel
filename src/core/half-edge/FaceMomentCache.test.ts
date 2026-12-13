@@ -75,7 +75,7 @@ describe('cachedFaceMoments', () => {
         const mesh = solid();
         const face = [...mesh.faces.values()].find((f) => f.surface.kind === 'planar')!;
         const payload = new Float64Array(60_000);
-        (face.surface as unknown as Record<string, unknown>).samples = payload;
+        face.surface = { ...face.surface, samples: payload } as unknown as typeof face.surface;
         const o = new Vector3(1, 1, 1);
         const before = { ...FACE_MOMENT_CACHE_STATS };
         const first = computeFaceMoments(mesh, face, o);

@@ -7,7 +7,7 @@
 import { CivilRefusal, finite } from './refusal';
 import { horizontalSegments, type CantAngles, type HorizontalSegment } from './horizontal';
 import type { PlanePoint, Segment } from './segment';
-import type { P2 } from './quadrature';
+import type { Point2 } from '../analysis/Unfolding';
 import { Locator, type Located } from './locate';
 import { verticalPiece, type ProfilePiece, type ProfilePoint, type VerticalSegment } from './vertical';
 import { cantPiece, type CantInput, type CantPiece, type CantPoint } from './cant';
@@ -264,14 +264,14 @@ export class Alignment {
      * meters (all of them by default), nearest first. Where there is none
      * (the point lies past both ends) the nearer end, with `beyond` set.
      */
-    locate(point: P2, within = Infinity): Located[] {
-        const x: P2 = [finite(point?.[0], 'east'), finite(point?.[1], 'north')];
+    locate(point: Point2, within = Infinity): Located[] {
+        const x: Point2 = [finite(point?.[0], 'east'), finite(point?.[1], 'north')];
         return this.index.all(x, within).map((h) => ({ ...h, station: this.stationAt(h.distanceAlong) }));
     }
 
     /** The nearest foot of a perpendicular from `point` (or the nearer end, with `beyond` set): fast for long alignments. */
-    nearest(point: P2): Located {
-        const x: P2 = [finite(point?.[0], 'east'), finite(point?.[1], 'north')];
+    nearest(point: Point2): Located {
+        const x: Point2 = [finite(point?.[0], 'east'), finite(point?.[1], 'north')];
         const h = this.index.nearest(x);
         return { ...h, station: this.stationAt(h.distanceAlong) };
     }

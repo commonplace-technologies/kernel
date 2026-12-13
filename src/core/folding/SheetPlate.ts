@@ -68,7 +68,10 @@ export interface SheetMaterial {
 /**
  * A {@link SheetMaterial} as plain values (a verb's operand, a saved
  * authoring rule): its per-crease joints as a list.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PlainSheetMaterial {
     thickness: number;

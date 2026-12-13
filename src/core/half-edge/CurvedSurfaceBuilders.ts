@@ -1348,11 +1348,8 @@ function extrudeFaceApexCollapse(
         //     descriptor points at the bottom-cap's new loop. Mirrors
         //     the fix-up in reverseFaceWinding.
         if (hasRails(face.surface)) {
-            const s = face.surface;
-            if (s.railA.twin) s.railA = s.railA.twin;
-            if (s.railB.twin) s.railB = s.railB.twin;
-            // Written in place: assign it back so the journal sees the face change.
-            face.surface = s;
+            const s = face.surface; // a new record, never a write in place
+            face.surface = { ...s, railA: s.railA.twin ?? s.railA, railB: s.railB.twin ?? s.railB };
         }
     }
 

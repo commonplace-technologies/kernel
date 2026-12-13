@@ -1,12 +1,9 @@
+import type { Point2 } from '../analysis/Unfolding';
 /**
- * Position along a plane curve given by its heading: p(b) − p(a) = ∫ₐᵇ
- * (cos θ(s), sin θ(s)) ds, by 16-point Gauss–Legendre quadrature on pieces
- * over which the heading turns at most a quarter radian (so each piece is
- * exact to a double's precision).
- *
+ * The old name of {@link Point2} here.
  * @internal
  */
-export type P2 = [number, number];
+export type P2 = Point2;
 
 /** The nodes and weights of 16-point Gauss–Legendre quadrature on [−1, 1] (half of them: the rule is symmetric). */
 const GL_X = [0.0950125098376374, 0.2816035507792589, 0.4580167776572274, 0.6178762444026438, 0.7554044083550030, 0.8656312023878318, 0.9445750230732326, 0.9894009349916499];
@@ -50,7 +47,7 @@ function piecesFor(theta: (s: number) => number, a: number, b: number): number {
  *
  * @internal
  */
-export function chord(theta: (s: number) => number, a: number, b: number): P2 {
+export function chord(theta: (s: number) => number, a: number, b: number): Point2 {
     if (a === b) return [0, 0];
     const n = piecesFor(theta, a, b);
     let x = 0, y = 0;

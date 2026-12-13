@@ -31,31 +31,41 @@ import { computeFaceMoments } from './FaceArea';
 import {
     M_AREA, M_AREA_P, M_AREA_PP, M_Q, M_QP, M_QPP, axpyMoments, newMoments, type SurfaceMoments,
 } from './SurfaceMoments';
+import type { Point3 } from './KernelQuery';
 
 /**
- * A point or vector as plain numbers.
+ * The old name of {@link Point3} here.
  * @internal
  */
-export type Vec3 = readonly [number, number, number];
+export type Vec3 = Point3;
 /**
  * A symmetric 3 × 3 tensor, row by row.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
-export type Tensor3 = readonly [Vec3, Vec3, Vec3];
+export type Tensor3 = readonly [Point3, Point3, Point3];
 
 /**
  * A tensor's principal moments, ascending, and their unit axes (a
  * right-handed frame).
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PrincipalMoments {
-    moments: Vec3;
+    moments: Point3;
     axes: Tensor3;
 }
 
 /**
  * Mass properties of one shell, or of several together.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface MassPropertiesRecord {
     /** The faces measured. */
@@ -65,7 +75,7 @@ export interface MassPropertiesRecord {
     /** Surface area, holes excluded. */
     area: number;
     /** Centroid of the surface; `null` when it has no area. */
-    areaCentroid: Vec3 | null;
+    areaCentroid: Point3 | null;
     /** Inertia of a unit-areal-density sheet on the surface, about {@link areaCentroid}. */
     areaInertia: Tensor3 | null;
     /** Enclosed volume, signed by the faces' fronts; `null` when not closed. */
@@ -73,7 +83,7 @@ export interface MassPropertiesRecord {
     /** `density × volume`; `null` when not closed. */
     mass: number | null;
     /** Centroid of the volume; `null` when not closed or of no volume. */
-    centroid: Vec3 | null;
+    centroid: Point3 | null;
     /** Inertia tensor about {@link centroid}; `null` with it. */
     inertia: Tensor3 | null;
     /** {@link inertia}'s principal moments and axes; `null` with it. */
@@ -91,8 +101,11 @@ export interface MassPropertiesResult extends MassPropertiesRecord {
 }
 
 /**
- * @internal
- * @internal
+ * Which faces mass properties measure.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface MassPropertiesOptions {
     /** The faces to measure (unknown ids are skipped); every face by default. */
@@ -211,7 +224,7 @@ function inertiaOf(j: readonly number[], k: number): Tensor3 {
     ];
 }
 
-const tuple = (v: Vector3): Vec3 => [v.x, v.y, v.z];
+const tuple = (v: Vector3): Point3 => [v.x, v.y, v.z];
 
 function record(s: ShellSums, density: number): MassPropertiesRecord {
     const sheet = sheetOf(s.m);

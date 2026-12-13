@@ -133,7 +133,10 @@ class Values {
 
 /**
  * An {@link IfcDocument} as plain data (see {@link IfcDocument.toParts}).
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface IfcDocumentParts {
     schema: string;

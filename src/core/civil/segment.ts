@@ -7,7 +7,7 @@
  */
 import { finite } from './refusal';
 import { makeParent, type Parent, type ParentSpec, type Placement2 } from './parent';
-import type { P2 } from './quadrature';
+import type { Point2 } from '../analysis/Unfolding';
 
 /**
  * A length or a parameter value, as `IfcCurveMeasureSelect` allows.
@@ -37,7 +37,7 @@ export interface CurveSegmentSpec {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface PlanePoint { point: P2; heading: number; curvature: number }
+export interface PlanePoint { point: Point2; heading: number; curvature: number }
 
 /**
  * A segment ready to evaluate at a distance `d` from its start, 0 ≤ d ≤ length.

@@ -180,7 +180,7 @@ describe('ADR-026 §G — a trimmed-rail face downstream', () => {
         expect(validateMesh(mesh)).toEqual([]);
         if (wall.surface.kind !== 'trimmed-rail') throw new Error('kind');
         const rails = wall.surface.rails;
-        wall.surface.rails = { railA: rails.railB, railB: rails.railA };
+        wall.surface = { ...wall.surface, rails: { railA: rails.railB, railB: rails.railA } };
         expect(validateMesh(mesh).some((e) => e.includes('not counter-clockwise in (u, v)'))).toBe(true);
     }, T);
 });

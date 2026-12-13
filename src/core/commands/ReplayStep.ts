@@ -52,7 +52,7 @@ export interface MeshSide {
      * Plan 070 slice 8 — the kernel's checkpoint built from `prev` and the
      * entities written since (`checkpointFrom`), or `null` (not a mesh).
      */
-    checkpoint(kernel: unknown, prev: unknown, written: readonly unknown[], equal: typeof jsonEqual, since?: number): unknown;
+    checkpoint(kernel: unknown, prev: unknown, written: readonly unknown[], since?: number): unknown;
     /**
      * The kernel's insertion serial now (`insertionSerial`): read with the
      * journal, it tells the next checkpoint which entities entered since.
@@ -143,7 +143,7 @@ export function checkpoint(side: MeshSide, kernel: IGeometryKernel): unknown {
     mark.serial = side.serial();
     // Built even when the journal saw no write: what it does not see (a
     // curve re-fitted in place, a derivation record) is checked in the build.
-    const built = read.untracked ? null : side.checkpoint(kernel, mark.token, read.entities, jsonEqual, since);
+    const built = read.untracked ? null : side.checkpoint(kernel, mark.token, read.entities, since);
     if (built === null) {
         mark.token = null;
         return undefined;
@@ -202,7 +202,7 @@ function checkCheckpoint(
 ): void {
     let message: string | null;
     try {
-        const built = side.checkpoint(mesh, prev, written, jsonEqual, since);
+        const built = side.checkpoint(mesh, prev, written, since);
         message = built === null || jsonEqual(built, token) ? null : firstDifference(built, token);
     } catch (e) {
         message = e instanceof Error ? e.message : String(e);

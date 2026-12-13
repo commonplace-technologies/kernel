@@ -448,19 +448,15 @@ export function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
     //    twin-flip pattern.
     for (const f of component) {
         if (hasRails(f.surface)) {
+            // A new record (a surface is never written in place, `EdgeCurveCopy.ts`).
             const s = f.surface;
-            if (s.railA.twin) s.railA = s.railA.twin;
-            if (s.railB.twin) s.railB = s.railB.twin;
-            // Written in place: assign it back so the journal sees the face change.
-            f.surface = s;
+            f.surface = { ...s, railA: s.railA.twin ?? s.railA, railB: s.railB.twin ?? s.railB };
         }
         // ADR-100 amendment — the rulings of an n-sided ruled face
         // flip the same way; the chains swap roles, `u` keeps its ends.
         if (f.surface.kind === 'ruled-chain') {
             const s = f.surface;
-            if (s.rulingA.twin) s.rulingA = s.rulingA.twin;
-            if (s.rulingB.twin) s.rulingB = s.rulingB.twin;
-            f.surface = s;
+            f.surface = { ...s, rulingA: s.rulingA.twin ?? s.rulingA, rulingB: s.rulingB.twin ?? s.rulingB };
         }
     }
 }
