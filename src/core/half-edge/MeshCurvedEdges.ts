@@ -108,9 +108,12 @@ function arcParameterOfVertex(arc: ArcCurve, vertex: Vertex, tSolver: number): n
  * vertex. The vertex takes the gap as its tolerance (ADR-126 D4, as a
  * carried intersection's ends do in `PatchIntersectionCarry.ts`), so
  * validator rule 31 reads it as a tolerant end (fuzz hunt bucket
- * ce42e60ff1). A gap within rule 31's own band changes nothing.
+ * ce42e60ff1). A gap within rule 31's own band changes nothing. The
+ * same holds for an arc's own end the draw resolved onto an edge it
+ * passes near (`circleArcs` in `DrawCommit.ts`).
+ * @internal
  */
-function toleranceForCrossingOffArc(arc: ArcCurve, vertex: Vertex, t: number): void {
+export function toleranceForCrossingOffArc(arc: ArcCurve, vertex: Vertex, t: number): void {
     const on = pointOnArc(arc, t);
     const gap = vertex.position.distanceTo(on);
     const box = [arc.center.clone().addScalar(arc.radius), arc.center.clone().subScalar(arc.radius), vertex.position, on];
