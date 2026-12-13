@@ -22,7 +22,7 @@ import { IfcGrids } from './ifcGridPlacement';
 import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './ifcRules';
 import { IfcDirectrix, type AreaSweep, type CurveSet, type SweptDisk } from './ifcSweptDisk';
 import { IfcLinearPlacements } from './ifcLinearPlacement';
-import { IfcAlignmentCurves } from './ifcAlignmentCurve';
+import { alignmentOfNoLength, IfcAlignmentCurves } from './ifcAlignmentCurve';
 import { sectionedShell } from './ifcSectioned';
 import { alignmentAxis, alignmentWire } from './ifcAlignmentWires';
 import { IfcSelection, type IfcSelect } from './ifcSelect';
@@ -502,10 +502,12 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
         const guid = str(el.args[0]), name = str(el.args[2]);
         const info: IfcElementInfo = { step: el.id, globalId: guid, ifcClass: ifcClassName(el.type), name, definitions: [], refused: [] };
         if (selection && !selection.chooses(el.id, guid, info.ifcClass, name)) { stats.unselected++; return; }
-        const without = (why: string) => { info.refused.push(why); elements.push(info); stats.elementsWithoutBody++; };
+        // Listed without a body only when it has a shape of its own, as any product: one whose axis its layouts hold is listed with that axis or not at all.
+        const without = (why: string) => { if (!isProduct(el)) return; info.refused.push(why); elements.push(info); stats.elementsWithoutBody++; };
         const axis = alignmentAxis(g, el, nested);
-        // An alignment with no shape of its own and no axis in its layouts is not an element with a body: left out, as any product without a shape is.
-        if (!axis) { if (isProduct(el)) without('no Axis curve'); return; }
+        if (!axis) { without('no Axis curve'); return; }
+        // An alignment of no length (segments that only close its layouts) has no axis to draw: listed without a body, not refused.
+        if (alignmentOfNoLength(g, axis)) { without('an alignment of no length'); return; }
         try {
             const world = g.placement(el.args[5]);
             const { set, fitted } = alignmentWire(alignmentCurves, axis, eps);

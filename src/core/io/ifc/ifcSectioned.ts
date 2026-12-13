@@ -68,7 +68,9 @@ export function sectionedShell(g: IfcModel, profiles: IfcProfiles, curves: IfcAl
     const slack = RESOLUTION_REL * Math.max(1, Math.abs(curve.end));
     for (let i = 1; i < sections.length; i++) if (!(sections[i].u - sections[i - 1].u > slack)) throw new IfcUnsupported(e.type, 'two sections at one distance along');
     const first = sections[0], last = sections[sections.length - 1];
-    if (first.u < curve.start - slack || last.u > curve.end + slack) throw new IfcUnsupported(e.type, 'a section past the end of its directrix');
+    // Past an end by no more than the file's precision is at that end, as for a linear placement.
+    const reach = Math.max(slack, g.eps);
+    if (first.u < curve.start - reach || last.u > curve.end + reach) throw new IfcUnsupported(e.type, 'a section past the end of its directrix');
     const shape = first.loops.map((l) => l.length);
     if (sections.some((s) => s.loops.length !== shape.length || s.loops.some((l, k) => l.length !== shape[k]))) throw new IfcUnsupported(e.type, 'sections whose profiles do not match point for point');
 

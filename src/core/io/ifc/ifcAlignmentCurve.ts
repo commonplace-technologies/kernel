@@ -221,8 +221,10 @@ export class IfcAlignmentCurves {
 
     /** A cant segment's placement: where it starts along, its elevation there, and its roll from level (+ the left side up). */
     private cantPlacement(pl: StepEntity): { x: number; y: number; roll: number } {
-        if (pl.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(pl.type, 'a cant segment not placed in 3D');
         const o = this.g.point(pl.args[0]);
+        // Placed in 2D: its location only, level (a 2D placement carries no roll).
+        if (pl.type === 'IFCAXIS2PLACEMENT2D') return { x: o[0], y: o[1], roll: 0 };
+        if (pl.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(pl.type, 'expected an axis placement');
         const axis = this.g.maybe(pl.args[1]) ? unit(this.g.direction(pl.args[1]), pl.type) : [0, 0, 1];
         // IfcOpenShell: the cross slope angle from the horizontal to the left is atan2(Axis.z, Axis.y), π/2 when level.
         return { x: o[0], y: o[1], roll: Math.atan2(axis[2], axis[1]) - Math.PI / 2 };
@@ -431,4 +433,26 @@ function forwardThroughout(seg: Segment): boolean {
         prev = h;
     }
     return true;
+}
+
+/**
+ * Whether every curve segment of an alignment curve (and of the curves it
+ * stands on) has no length: an alignment of no length, which has no axis
+ * to draw. Other curves are taken to have length.
+ * @internal
+ */
+export function alignmentOfNoLength(g: IfcModel, e: StepEntity, depth = 0): boolean {
+    if (depth > 4) return false;
+    const segments = (c: StepEntity) => listOf(c.args[0]).map((v) => g.maybe(v)).filter((x): x is StepEntity => !!x);
+    const none = (c: StepEntity) => segments(c).every((s) => s.type === 'IFCCURVESEGMENT' && (num(s.args[3]) ?? NaN) === 0);
+    switch (e.type) {
+        case 'IFCCURVESEGMENT': return (num(e.args[3]) ?? NaN) === 0;
+        case 'IFCCOMPOSITECURVE': return none(e);
+        case 'IFCGRADIENTCURVE':
+        case 'IFCSEGMENTEDREFERENCECURVE': {
+            const base = g.maybe(e.args[2]);
+            return none(e) || (!!base && alignmentOfNoLength(g, base, depth + 1));
+        }
+        default: return false;
+    }
 }

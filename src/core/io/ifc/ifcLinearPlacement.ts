@@ -51,7 +51,8 @@ export class IfcLinearPlacements {
         if (!Number.isFinite(u)) throw new IfcUnsupported(loc.type, 'a distance along that is not a number');
         const off = (k: number) => (num(loc.args[k]) ?? 0) * g.scale;
         const curve = this.curves.curve(g.entity(loc.args[4], loc.type));
-        const slack = RESOLUTION_REL * Math.max(1, Math.abs(curve.end));
+        // Past an end by no more than the file's precision is at that end: files round the distance and the curve's end apart.
+        const slack = Math.max(RESOLUTION_REL * Math.max(1, Math.abs(curve.end)), g.eps);
         if (u < curve.start - slack || u > curve.end + slack) throw new IfcUnsupported(loc.type, 'a distance along past the end of its curve');
         // The curve's frame: x along the tangent, y to the left, z up (both turned by any cant).
         const { p, t, left, up } = curve.frame(Math.min(Math.max(u, curve.start), curve.end));
