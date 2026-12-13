@@ -109,7 +109,7 @@ describe('makeTangentDevelopableFace (ADR-031 F5c-kernel)', () => {
         const mesh = new HalfEdgeMesh();
         const face = mesh.makeTangentDevelopableFace(directrix, [sMin, sMax]);
         expect(face).not.toBeNull();
-        if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
+        if (!face || !isTangentDevelopable(face.surface)) throw new Error('type narrow');
 
         // Analytic corners via the math substrate using the same
         // directrix shape — `pointOnTangentDevelopable` evaluates the
@@ -299,7 +299,7 @@ describe('MeshValidator tangent-developable rule (7.6)', () => {
         const mesh = new HalfEdgeMesh();
         const face = mesh.makeTangentDevelopableFace(makeHelixDirectrix(), [0.1, 0.9]);
         expect(face).not.toBeNull();
-        if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
+        if (!face || !isTangentDevelopable(face.surface)) throw new Error('type narrow');
 
         // Vandalism: poke the directrix's type so it no longer reads
         // as `bezier-cubic`. The validator's 7.6a guard should catch
@@ -319,7 +319,7 @@ describe('MeshValidator tangent-developable rule (7.6)', () => {
         const mesh = new HalfEdgeMesh();
         const face = mesh.makeTangentDevelopableFace(makeHelixDirectrix(), [0.1, 0.9]);
         expect(face).not.toBeNull();
-        if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
+        if (!face || !isTangentDevelopable(face.surface)) throw new Error('type narrow');
 
         // Vandalism: NaN one of the controls.
         rewriteFaceSurface<typeof face.surface>(face!, (x) => { x.directrix.controls[1].x = NaN; });
@@ -334,7 +334,7 @@ describe('MeshValidator tangent-developable rule (7.6)', () => {
         const mesh = new HalfEdgeMesh();
         const face = mesh.makeTangentDevelopableFace(makeHelixDirectrix(), [0.1, 0.9]);
         expect(face).not.toBeNull();
-        if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
+        if (!face || !isTangentDevelopable(face.surface)) throw new Error('type narrow');
 
         // Cast away the readonly to simulate mutation; `validateMesh`
         // should refuse the result.
@@ -350,7 +350,7 @@ describe('MeshValidator tangent-developable rule (7.6)', () => {
         const mesh = new HalfEdgeMesh();
         const face = mesh.makeTangentDevelopableFace(makeHelixDirectrix(), [0.1, 0.9]);
         expect(face).not.toBeNull();
-        if (!isTangentDevelopable(face!.surface)) throw new Error('type narrow');
+        if (!face || !isTangentDevelopable(face.surface)) throw new Error('type narrow');
 
         // Defensive sanity-check: a clean construction must yield
         // finite first-form metrics across the interior. The validator
