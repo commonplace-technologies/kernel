@@ -94,7 +94,9 @@ export function documentStep(bytes: Uint8Array, read: Read): StepOutcome {
     }
     const listed = new Set(read.elements.map((e) => e.entity));
     const unlisted = [...shaped].filter((id) => !listed.has(id));
-    const unshaped = [...listed].filter((id) => !shaped.has(id));
+    // An alignment's axis may be held by the layouts it nests rather than by the alignment itself: listed with that wire as its body.
+    const nestedAxis = new Set(read.elements.filter((e) => e.ifcClass === 'IfcAlignment' && e.bodies.length).map((e) => e.entity));
+    const unshaped = [...listed].filter((id) => !shaped.has(id) && !nestedAxis.has(id));
     if (unlisted.length) problems.push(`${unlisted.length} elements with a shape not in the result (first #${unlisted[0]})`);
     if (unshaped.length) problems.push(`${unshaped.length} elements in the result with no shape (first #${unshaped[0]})`);
     const bare = read.elements.filter((e) => !e.bodies.length);
