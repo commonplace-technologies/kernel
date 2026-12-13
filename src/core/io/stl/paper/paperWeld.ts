@@ -400,7 +400,22 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
     }
     if (more.size > drop.size) return { drop: more };
     // A triangle beside a strip's cut takes the cut's corner on its side too (off its plane by the side's sag, within the seam's gap).
-    for (const { i, loop } of facetLoops) if (loop.length >= 3) plans.push({ part: i, loop: withSplits(loop), surface: { kind: 'planar' }, uv: null, host: null, S: null });
+    for (const { i, loop } of facetLoops) {
+        if (loop.length < 3) continue;
+        const l = withSplits(loop);
+        if (l.length === 3) { plans.push({ part: i, loop: l, surface: { kind: 'planar' }, uv: null, host: null, S: null }); continue; }
+        // A cut corner makes the triangle a polygon off its plane: a fan of triangles from the original corner
+        // that keeps the smallest of them largest.
+        const areaOf = (a: number, b: number, c: number): number => len(cross(sub(pos.get(b)!, pos.get(a)!), sub(pos.get(c)!, pos.get(a)!)));
+        let best: number[] = l, score = -1;
+        for (const c of loop) {
+            const at = l.indexOf(c), r = [...l.slice(at), ...l.slice(0, at)];
+            let worst = Infinity;
+            for (let q = 1; q + 1 < r.length; q++) worst = Math.min(worst, areaOf(r[0], r[q], r[q + 1]));
+            if (worst > score) { score = worst; best = r; }
+        }
+        for (let q = 1; q + 1 < best.length; q++) plans.push({ part: i, loop: [best[0], best[q], best[q + 1]], surface: { kind: 'planar' }, uv: null, host: null, S: null });
+    }
     // Parts that meet at a corner without a seam between them there (along an open border, or beside a part
     // left out) can't share it: the kernel reads a corner's gap from the seams round it. Each group of parts that
     // seams join at the corner keeps one copy; the first group keeps the corner, the others get their own.
@@ -441,7 +456,9 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         partOf.set(fid, f.part);
         for (let j = 0; j < n; j++) {
             const a = f.loop[j], b = f.loop[(j + 1) % n];
-            const curve = f.uv ? { type: 'trim-rim', host: f.host, uvCurve: { type: 'uv-line', start: f.uv[j], end: j === n - 1 && f.lastEnd ? f.lastEnd : f.uv[(j + 1) % n] }, offset: 0 } : undefined;
+            // A cap's two sides to and from its apex are straight rulings, written as lines (`developConeTip` reads them so).
+            const ruling = f.lastEnd !== undefined && (j === 0 || j === n - 1);
+            const curve = f.uv && !ruling ? { type: 'trim-rim', host: f.host, uvCurve: { type: 'uv-line', start: f.uv[j], end: j === n - 1 && f.lastEnd ? f.lastEnd : f.uv[(j + 1) % n] }, offset: 0 } : undefined;
             const h: HE = { id: `h${fi}_${j}`, vertex: `v${b}`, next: `h${fi}_${(j + 1) % n}`, prev: `h${fi}_${(j + n - 1) % n}`, face: fid, ...(curve ? { curve } : {}), from: a, to: b };
             hes.push(h);
             const key = `${a}>${b}`;
