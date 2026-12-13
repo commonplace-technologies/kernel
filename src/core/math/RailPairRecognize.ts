@@ -125,17 +125,19 @@ export function railPairIsCylinder(rails: RailPairValue): boolean {
 
 /**
  * {@link railPairIsCylinder} read off two rows of ruling ends (see
- * {@link railRowsArePlane}).
+ * {@link railRowsArePlane}). `rel` is the band as a fraction of the
+ * rows' size: the kernel's resolution unless the caller reads a face to
+ * its own band.
  * @internal
  */
-export function railRowsAreCylinder(a: readonly Vector3[], b: readonly Vector3[]): boolean {
-    return a.length === b.length && a.length > 1 && cylinderRows(rows(a, b));
+export function railRowsAreCylinder(a: readonly Vector3[], b: readonly Vector3[], rel = RESOLUTION_REL): boolean {
+    return a.length === b.length && a.length > 1 && cylinderRows(rows(a, b), rel);
 }
 
-function cylinderRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[]; size: number }): boolean {
+function cylinderRows({ a, b, size }: { a: readonly Vector3[]; b: readonly Vector3[]; size: number }, rel = RESOLUTION_REL): boolean {
     if (!(size > TINY)) return false;
     const rulings = a.map((p, i) => new Vector3().subVectors(b[i], p));
-    const band = RESOLUTION_REL * size;
+    const band = rel * size;
     const longest = rulings.reduce((best, r) => (r.length() > best.length() ? r : best));
     if (longest.length() <= band) return false;
     const d = longest.clone().normalize();
