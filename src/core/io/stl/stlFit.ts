@@ -240,8 +240,11 @@ function symmetricSolve(A: Float64Array, b: Float64Array): V3 | null {
     return x;
 }
 
-/** At most {@link STL_FIT_SAMPLE_POINTS} of the points, evenly spread through the list. */
-function subsample(points: readonly V3[]): V3[] {
+/**
+ * At most {@link STL_FIT_SAMPLE_POINTS} of the points, evenly spread through the list.
+ * @internal
+ */
+export function subsample(points: readonly V3[]): V3[] {
     if (points.length <= STL_FIT_SAMPLE_POINTS) return [...points];
     const out: V3[] = [];
     const step = points.length / STL_FIT_SAMPLE_POINTS;
@@ -256,9 +259,10 @@ function subsample(points: readonly V3[]): V3[] {
  * point from the surface at `x`, and writes its derivatives by each
  * parameter into `J` from `at` (the slope of the distance by the
  * surface's center, axis and sizes, carried through the parameters by the
- * chain rule).
+ * chain rule). A plane moves along its normal and turns its normal.
+ * @internal
  */
-function parameterize(s: Exclude<FitSurface, { type: 'plane' }>): {
+export function parameterize(s: FitSurface): {
     x0: number[];
     make: (x: number[]) => FitSurface | null;
     row: (x: number[], f: FitSurface, p: V3, J: Float64Array, at: number) => number;
@@ -283,6 +287,20 @@ function parameterize(s: Exclude<FitSurface, { type: 'plane' }>): {
         return { q, h, rho, out: rho > 0 ? scale(off, 1 / rho) : ([0, 0, 0] as V3) };
     };
     switch (s.type) {
+        case 'plane': {
+            const t = tilt(s.normal);
+            return {
+                x0: [0, 0, 0],
+                make: (x) => ({ type: 'plane', origin: add(s.origin, scale(s.normal, x[0])), normal: t.at(x[1], x[2]) }),
+                row: (x, f, p, J, at) => {
+                    const pl = f as Extract<FitSurface, { type: 'plane' }>;
+                    const q = sub(p, pl.origin);
+                    const [du, dv] = t.slope(x[1], x[2], pl.normal);
+                    J[at] = -dot(s.normal, pl.normal); J[at + 1] = dot(q, du); J[at + 2] = dot(q, dv);
+                    return dot(q, pl.normal);
+                },
+            };
+        }
         case 'sphere':
             return {
                 x0: [...s.center, s.radius],
