@@ -16,6 +16,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { LINE_CURVE } from './EdgeCurve';
 import { activeWeldTolerance } from './Cutter';
 import { hasRails } from './FaceSurface';
+import { railPairOfFace } from './RailPairOfFace';
 import type { Face } from './HalfEdgeMesh';
 import type { ImprintCurve } from './Imprint';
 
@@ -58,10 +59,41 @@ export function rulingSegment(fc: FaceFaceCurve, a: Face, b: Face, faces: Readon
 }
 
 /**
+ * `fc` as the straight segment between its ends when it is a ruling of
+ * BOTH faces (each holds its rail parameter fixed at every inside node)
+ * and runs along the chord between its ends: two cones sharing an apex
+ * meet along lines through it (two ball sectors turned 60° apart),
+ * which marched as curves with no exact chart, the rails collapsing at
+ * the apex. The ends are the trace's own, so both operands cut the same
+ * line. `null` otherwise.
+ * @internal
+ */
+export function sharedRulingSegment(fc: FaceFaceCurve, a: Face, b: Face): ImprintCurve | null {
+    const form = fc.form;
+    if (form.kind !== 'marched' || fc.closed || form.nodes.length < 4) return null;
+    if (!railPairOfFace(a) || !railPairOfFace(b)) return null;
+    const inside = form.nodes.slice(1, -1);
+    for (const k of [0, 2]) {
+        const u = inside.reduce((x, n) => x + n[k], 0) / inside.length;
+        if (inside.some((n) => Math.abs(n[k] - u) > TOLERANCES.retagFullCircleSweep)) return null;
+    }
+    const start = fc.point(0), end = fc.point(1);
+    const d = end.clone().sub(start);
+    if (!(d.length() > activeWeldTolerance())) return null;
+    for (const t of [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]) {
+        const p = fc.point(t);
+        const q = start.clone().addScaledVector(d, Math.max(0, Math.min(1, p.clone().sub(start).dot(d) / d.lengthSq())));
+        if (p.distanceTo(q) > activeWeldTolerance()) return null;
+    }
+    return { curve: LINE_CURVE, start, end };
+}
+
+/**
  * `fc` as a straight segment: a shared ruling, or a plane section that is
  * a segment or a ruling; `null` when it is neither. A marched trace along
- * one ruling ({@link rulingSegment}) is read only where a solid crosses
- * itself (`SelfCrossing.ts`): the exact Boolean partners each operand's
+ * one ruling of one face ({@link rulingSegment}) is read only where a
+ * solid crosses itself (`SelfCrossing.ts`; a ruling of both faces is
+ * {@link sharedRulingSegment}): the exact Boolean partners each operand's
  * curves with the other's, and a marched curve read as a line on one side
  * only is left unpartnered (ABC 00066878, `imprint:unpartnered`).
  * @internal
