@@ -83,6 +83,7 @@ import { isValidClampedKnotVector } from './ClampedKnotVector';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { storeSenseLike } from './SelfLoopSense';
 import { selfLoopArcForward } from './EdgeTessellation';
+import { curvedLoopVectorArea } from './CurvedLoopVectorArea';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 
 // ─── ADR-031 F5c §8 — rational + NURBS directrix admission ─────────
@@ -265,6 +266,16 @@ function loopExtrudeNormal(mesh: HalfEdgeMesh, verts: Vertex[], edges: HalfEdge[
     // Unit or not (ADR-083 Note S): `computePathNormal` returns the raw
     // sub-floor Newell vector for a degenerate loop, which on a large
     // loop is far above 1e-12.
+    if (!isUnitLengthNormal(normal.lengthSq()) && edges.length > 2) {
+        // Corners that enclose next to nothing on a loop of three or more
+        // edges: read the loop with its curves in before trusting an arc's
+        // plane. A thin band on a cylinder (two arc rails a hair apart, two
+        // short rulings) holds its arcs' plane normal IN the band: moving the
+        // cap along it slid the band along itself and left the walls on its
+        // rulings with no area. The band's own vector area names its side.
+        const n = curvedLoopVectorArea(edges);
+        if (n) normal = n.normalize();
+    }
     if (!isUnitLengthNormal(normal.lengthSq())) {
         // Digon/monogon fallback: use an arc edge's plane normal
         // on the outer loop (an ellipse's `U × V`, ADR-107: the same
