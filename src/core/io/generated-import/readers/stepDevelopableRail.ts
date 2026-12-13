@@ -23,6 +23,7 @@ import { rulingTwistRatio } from '../../../math/RulingTwist';
 import { LANG_ROSCHEL_TOLERANCE } from '../../../math/LangRoschel';
 import type { ImportNurbsSurface, ImportShellBezierRail, ImportShellTangent, Vec3 } from '../ImportIR';
 import { toClampedBicubic } from '../importNurbs';
+import { RESOLUTION_REL } from '../../../math/tolerances/basis';
 
 type Cubic = [Vec3, Vec3, Vec3, Vec3];
 
@@ -58,7 +59,12 @@ export function developableRailsOf(raw: ImportNurbsSurface, reversed: boolean, t
     const controls = (c: Cubic) => c.map((p) => new Vector3(p[0], p[1], p[2])) as [Vector3, Vector3, Vector3, Vector3];
     if (!(rulingTwistRatio(controls(a), controls(b)) <= LANG_ROSCHEL_TOLERANCE)) return null;
     // A tangent developable's face reads its front off its loops (as the writer did), so either rail may be `s_min`'s.
-    const tangent = tangentOf(a, b, tol) ?? tangentOf(b, a, tol);
+    // Its rails are `c + s·c′` to the writer's rounding (around 1e-16 of the patch), not to the fit tolerance: a
+    // patch only near one (a slightly twisted quad of straight rails, 3e-3 of its size off, ABC 00062894) built on
+    // the fitted directrix is another surface, and the part's measures and later Booleans move with it.
+    const size = Math.max(...a.concat(b).flatMap((p) => a.concat(b).map((q) => gap(p, q))));
+    const exact = RESOLUTION_REL * size;
+    const tangent = tangentOf(a, b, exact) ?? tangentOf(b, a, exact);
     return { a: { bezier: a.map((p) => [...p] as Vec3) as Cubic }, b: { bezier: b.map((p) => [...p] as Vec3) as Cubic }, ...(tangent ? { tangent } : {}) };
 }
 
