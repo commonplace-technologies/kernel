@@ -85,7 +85,7 @@ import { reseatSurfaceIntersection } from './SelfTouchSplit';
 import { nearestPointOnEllipse, pointOnEllipse } from '../math/EllipseMath';
 import { conicSpan } from './ConicSpan';
 import { hasRails } from './FaceSurface';
-import { straightSegment } from './MarchedRuling';
+import { sharedRulingSegment, straightSegment } from './MarchedRuling';
 import { sampleHalfEdgeUniform, selfLoopArcForward, tessellateHalfEdge } from './EdgeTessellation';
 import { nearestPointOnArc, pointOnArc } from '../math/ArcMath';
 import { splitPointOnEdgeCurve } from './SplitPointOnCurve';
@@ -1866,7 +1866,7 @@ function surfaceAsRails(model: FaceModel, pts: readonly Vector3[], partner: Rail
  */
 export function imprintCurveOfFaceCurve(fc: FaceFaceCurve, a: Face, b: Face, faces: ReadonlyMap<string, Face>): ImprintCurve | null {
     const form = fc.form;
-    const line = straightSegment(fc);
+    const line = straightSegment(fc) ?? sharedRulingSegment(fc, a, b);
     if (line) return line;
     if (form.kind === 'plane-section' && form.record.kind === 'circle') {
         const r = form.record;
