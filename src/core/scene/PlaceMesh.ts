@@ -13,6 +13,7 @@ import { isSimilarityInstanceTransform } from './InstanceTransform';
 import { ComposeInputRejection } from '../half-edge/ComposeErrors';
 import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { isArc, normalizeArcBasis } from '../half-edge/EdgeCurve';
+import { CurveRewrite } from '../half-edge/EdgeCurveCopy';
 import { editLane } from '../half-edge/EditLane';
 import { scaleTolerances } from '../half-edge/EntityTolerance';
 import { isGridKind } from '../half-edge/GridCarrier';
@@ -167,9 +168,12 @@ export function cloneHalfEdgeWithMatrix(mesh: HalfEdgeMesh, matrix: Matrix4): Ha
     // points are plain positions and take the full matrix. Twins of an
     // arc pair share the SAME ArcCurve object reference (see EdgeCurve
     // docstring), so guard against transforming it twice.
+    // The clone's curves move on copies, assigned to their edges after: a
+    // curve record is never written in place (`EdgeCurveCopy.ts`).
+    const rewrite = new CurveRewrite();
     const seenArc = new Set<unknown>();
     for (const he of clone.halfEdges.values()) {
-        const curve = he.curve;
+        const curve = rewrite.take(he);
         if (isArc(curve)) {
             if (seenArc.has(curve)) continue;
             seenArc.add(curve);
@@ -230,6 +234,7 @@ export function cloneHalfEdgeWithMatrix(mesh: HalfEdgeMesh, matrix: Matrix4): Ha
         }
         // 'line' curves carry no geometry — endpoints follow the verts.
     }
+    rewrite.commit();
 
     // ADR-026 §G — a `trimmed-rail` face carries its rail pair by value
     // (fresh objects in the clone: they came through JSON), so it takes

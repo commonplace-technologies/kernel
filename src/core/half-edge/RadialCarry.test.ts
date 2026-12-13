@@ -49,7 +49,7 @@ for (const [fixture, build] of Object.entries(RADIAL_FIXTURES)) {
                 expect([c.V, c.E, c.F, c.b0, c.b2]).toEqual([2 * expected.V, 2 * expected.E, 2 * expected.F, 2, 2 * expected.b2]);
             });
 
-            it('a rigid Move carries a shared curve once; every use keeps the one object', () => {
+            it('a rigid Move carries a shared curve once; every use holds the one new object', () => {
                 const { mesh, shared } = build(f);
                 const turn = new Matrix4().makeRotationAxis(f.n, 0.7).setPosition(f.u.clone().multiplyScalar(3 * f.s));
                 const curvesBefore = shared.map((h) => h.curve);
@@ -58,7 +58,7 @@ for (const [fixture, build] of Object.entries(RADIAL_FIXTURES)) {
                 carryGeometryWithVertices(mesh, new Set(mesh.vertices.keys()), turn);
                 shared.forEach((h, i) => {
                     for (const x of halfEdgesOfEdge(h)) expect(x.curve).toBe(h.curve);
-                    expect(h.curve).toBe(curvesBefore[i]);
+                    if (h.curve.type !== 'line') expect(h.curve).not.toBe(curvesBefore[i]);
                     const c = centers[i];
                     if (c) expect((h.curve as ArcCurve).center.distanceTo(c)).toBeLessThan(1e-9 * Math.max(1, c.length()));
                 });

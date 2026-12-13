@@ -74,7 +74,7 @@ describe.each([1e-3, 1, 100])('rule 21(b) at a tolerant vertex (scale %s)', (s) 
         };
         h.paramTrim = trim;
         expect(validateTrimmedRailFaces(mesh, face).join('\n')).not.toMatch(offVertex);
-        trim.tolerance = 10 * TRIMMED_RAIL_ON_SURFACE_REL * 2 * s;
+        h.paramTrim = { ...trim, tolerance: 10 * TRIMMED_RAIL_ON_SURFACE_REL * 2 * s };
         expect(validateTrimmedRailFaces(mesh, face).join('\n')).toMatch(offVertex);
     });
 

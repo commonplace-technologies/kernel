@@ -36,6 +36,7 @@ import { intersectCurves } from '../math/CurveIntersection';
 import { intersectCurveFace } from '../math/CurveSurfaceIntersection';
 import { ellipseLength, pointOnEllipse } from '../math/EllipseMath';
 import { deviationOf } from './RenderDeviation';
+import { rewriteCurveRecord } from './EdgeCurveCopy.testutil';
 
 interface Frame {
     name: string;
@@ -412,16 +413,16 @@ describe('ADR-107 slice 1 — the ellipse edge in the kernel', () => {
         };
         let { sc, e } = fresh();
         expect(checkEllipseEdges(sc.mesh)).toEqual([]);
-        e.axisV.copy(e.axisU).multiplyScalar(2);
+        rewriteCurveRecord(sc.mesh, e, (x) => x.axisV.copy(x.axisU).multiplyScalar(2));
         expect(checkEllipseEdges(sc.mesh).join()).toMatch(/collapsed/);
         ({ sc, e } = fresh());
-        e.sweepAngle = Math.PI;
+        rewriteCurveRecord(sc.mesh, e, (x) => { x.sweepAngle = Math.PI; });
         expect(checkEllipseEdges(sc.mesh).join()).toMatch(/self-loop exactly when/);
         ({ sc, e } = fresh());
-        e.center.x += 0.01;
+        rewriteCurveRecord(sc.mesh, e, (x) => { x.center.x += 0.01; });
         expect(checkEllipseEdges(sc.mesh).join()).toMatch(/ends are not at its vertices/);
         ({ sc, e } = fresh());
-        e.startAngle = Number.NaN;
+        rewriteCurveRecord(sc.mesh, e, (x) => { x.startAngle = Number.NaN; });
         expect(checkEllipseEdges(sc.mesh).join()).toMatch(/non-finite/);
         expect(validateMesh(sc.mesh).join()).toMatch(/non-finite/);
     });

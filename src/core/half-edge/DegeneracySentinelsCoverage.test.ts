@@ -24,6 +24,7 @@ import { onSurfaceUV } from './OnSurfaceUV';
 import { computeIsometryScore } from '../analysis/GaussianCurvature';
 import { pointInFaceTrimmedTriState } from './PointLocation';
 import type { ArcCurve } from './EdgeCurve';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 function cuboid(): HalfEdgeMesh {
     const mesh = new HalfEdgeMesh();
@@ -96,7 +97,7 @@ describe('an arc frame whose normal is not unit length', () => {
         const disk = (s: number): { mesh: HalfEdgeMesh; face: Face } => {
             const mesh = new HalfEdgeMesh();
             const { face } = mesh.makeCircleEdge(new Vector3(0, 0, 0), 1, new Vector3(0, 0, 1));
-            (face.outerLoop!.curve as ArcCurve).normal = new Vector3(0, 0, s);
+            rewriteEdgeCurve<ArcCurve>(face.outerLoop!, (c) => { c.normal = new Vector3(0, 0, s); });
             return { mesh, face };
         };
         const rule19 = (m: HalfEdgeMesh) => validateMesh(m).filter((e) => e.includes('not orthonormal'));
@@ -298,7 +299,7 @@ describe('the MeshGL boundary', () => {
         };
         expect(gridded()).toBe(true);
         for (const v of mesh.vertices.values()) v.position.z = 0;
-        for (const h of mesh.halfEdges.values()) if (h.curve.type === 'arc') h.curve.center.z = 0;
+        for (const h of mesh.halfEdges.values()) if (h.curve.type === 'arc' && h.curve.center.z !== 0) rewriteEdgeCurve<ArcCurve>(h, (c) => { c.center.z = 0; });
         expect(gridded()).toBe(false);
     });
 });

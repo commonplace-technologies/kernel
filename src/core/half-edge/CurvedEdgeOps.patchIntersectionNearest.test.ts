@@ -18,6 +18,7 @@ import type { PatchIntersectionCurve } from './EdgeCurve';
 import type { RailPairValue } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { nearestOnCurve, nearestOnHalfEdgeCurve, parametricCurveOf, pointOnFreeformEdgeInterior } from './CurvedEdgeOps';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 
@@ -92,12 +93,14 @@ describe('nearest point on a patch-intersection edge', () => {
         const c = halfCircle();
         const he = edge(c);
         const before = nearestOnHalfEdgeCurve(he, probes[0])!;
-        for (const q of c.points) q.z += 1;
-        for (const n of c.nodes) n[3] += 1 / 6;
-        (c.surfaces[0] as { rails: RailPairValue }).rails = {
-            railA: { type: 'segment', a: P(-1, -1, 1.5), b: P(3, -1, 1.5) },
-            railB: { type: 'segment', a: P(-1, 3, 1.5), b: P(3, 3, 1.5) },
-        };
+        rewriteEdgeCurve<typeof c>(he, (m) => {
+            for (const q of m.points) q.z += 1;
+            for (const n of m.nodes) n[3] += 1 / 6;
+            (m.surfaces[0] as { rails: RailPairValue }).rails = {
+                railA: { type: 'segment', a: P(-1, -1, 1.5), b: P(3, -1, 1.5) },
+                railB: { type: 'segment', a: P(-1, 3, 1.5), b: P(3, 3, 1.5) },
+            };
+        });
         const after = nearestOnHalfEdgeCurve(he, probes[0])!;
         expect(after.point.z).toBeCloseTo(before.point.z + 1, 9);
     });

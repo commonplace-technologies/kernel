@@ -78,6 +78,8 @@ import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } fr
 import { newFace } from './KernelJournal';
 import { loftBetweenEdges } from './LoftBetweenEdges';
 import { carriedCopy, isCarriedCurve } from './PatchIntersectionCarry';
+import { CurveRewrite } from './EdgeCurveCopy';
+import { isValidClampedKnotVector } from './ClampedKnotVector';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { storeSenseLike } from './SelfLoopSense';
 import { selfLoopArcForward } from './EdgeTessellation';
@@ -100,46 +102,6 @@ import { invalidateFaceSimpleCache } from './MeshFaceSimple';
  * the kernel's squared zero-length floor (ADR-041).
  */
 const COINCIDENT_CONTROLS_TOL2 = TOLERANCES.coincidentPathVertexLengthSq;
-
-/**
- * ADR-035 helper: validate a 1D clamped non-decreasing knot vector of
- * length `n + p + 1` for a degree-`p` NURBS with `n + 1` controls.
- *
- * Checks:
- *  - Non-decreasing.
- *  - Multiplicity `p + 1` at the start (`knots[0..p]` all equal).
- *  - Multiplicity `p + 1` at the end (`knots[end - p..end]` all equal).
- *  - Non-degenerate range (`knots[0] !== knots[end]`).
- *
- * Mirrors the math substrate's `validateKnotVector` in
- * `NurbsSurfaceMath.ts` but returns a boolean rather than throwing,
- * for use in `make*` builder rejection paths (return `null` on
- * malformed input rather than propagate the throw).
- *
- * `length` is not checked here — the caller is expected to validate
- * the array's length against `n + p + 1` before invoking this helper.
- */
-function isValidClampedKnotVector(
-    knots: readonly number[],
-    p: number,
-): boolean {
-    if (knots.length < 2 * (p + 1)) return false;
-    for (let i = 1; i < knots.length; i++) {
-        if (!Number.isFinite(knots[i])) return false;
-        if (knots[i] < knots[i - 1]) return false;
-    }
-    if (!Number.isFinite(knots[0])) return false;
-    const k0 = knots[0];
-    for (let i = 1; i <= p; i++) {
-        if (knots[i] !== k0) return false;
-    }
-    const kEnd = knots[knots.length - 1];
-    for (let i = knots.length - p - 1; i < knots.length - 1; i++) {
-        if (knots[i] !== kEnd) return false;
-    }
-    if (k0 === kEnd) return false;
-    return true;
-}
 
 /**
  * ADR-035 helper: extract a 1D cubic NURBS curve along the u-direction
@@ -969,6 +931,9 @@ export function extrudeFace(
         }
         const offset = normal.multiplyScalar(distance);
 
+        // The top curves move on copies, assigned after (`EdgeCurveCopy.ts`).
+        const rewrite = new CurveRewrite();
+        for (const result of loopResults) for (const he of result.topEdges) rewrite.take(he);
         const tmp = new Vector3();
         for (const result of loopResults) {
             for (let i = 0; i < result.topVertices.length; i++) {
@@ -979,7 +944,8 @@ export function extrudeFace(
                     .add(offset)
                     .add(tmp);
             }
-            for (const arc of result.topArcCurves) {
+            for (const was of result.topArcCurves) {
+                const arc = rewrite.of(was);
                 const baseCenter = arc.center.clone();
                 tmp.subVectors(baseCenter, baseCentroid).multiplyScalar(scale);
                 arc.center
@@ -1008,14 +974,14 @@ export function extrudeFace(
             // formula for consistency with the arc-center path.
             // The same map holds for every Bezier kind: the weights of a
             // rational one are unchanged by an affine map.
-            for (const bezier of result.topBezierCurves) {
-                for (const cp of bezier.controls) {
+            for (const was of result.topBezierCurves) {
+                for (const cp of rewrite.of(was).controls) {
                     tmp.subVectors(cp, baseCentroid).multiplyScalar(scale);
                     cp.copy(baseCentroid).add(offset).add(tmp);
                 }
             }
         }
-        for (const p of carriedPoints) p.add(offset); // untapered only (`carried`)
+        for (const p of carriedPoints) rewrite.of(p).add(offset); // untapered only (`carried`)
         if (faceWires) {
             const move = (p: Vector3) => {
                 tmp.subVectors(p, baseCentroid).multiplyScalar(scale);
@@ -1023,7 +989,7 @@ export function extrudeFace(
             };
             for (const v of faceWires.vertices) move(v.position);
             const curves = new Set<EdgeCurve>();
-            for (const { run } of faceWires.runs) for (const h of run) curves.add(h.curve);
+            for (const { run } of faceWires.runs) for (const h of run) curves.add(rewrite.take(h));
             for (const c of curves) {
                 if (isArc(c)) {
                     move(c.center);
@@ -1040,6 +1006,10 @@ export function extrudeFace(
                 }
             }
         }
+
+        rewrite.commit();
+        for (const result of loopResults) { rewrite.remap(result.topArcCurves); rewrite.remap(result.topBezierCurves); }
+        rewrite.remap(carriedPoints);
 
         // 7b. Re-home the spatial-index entries the translation above just
         // invalidated (ADR-083 scale-fuzz corpus finding, 2026-07-25).

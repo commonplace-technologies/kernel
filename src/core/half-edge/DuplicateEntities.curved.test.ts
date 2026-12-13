@@ -169,7 +169,8 @@ for (const f of FRAMES) {
 
             moveCopy(mesh, map.vertices.values(), away);
             expect((edge.curve as ArcCurve).center.distanceTo(at(f, 0, 0))).toBe(0);
-            expect(arc.center.distanceTo(at(f, 0, 0).add(away))).toBeLessThan(1e-9 * scale);
+            // A moved curve is a new record (`EdgeCurveCopy.ts`): read it again.
+            expect((rim.curve as ArcCurve).center.distanceTo(at(f, 0, 0).add(away))).toBeLessThan(1e-9 * scale);
             expectArcsOnTheirVertices(mesh, scale);
             expect(computeFaceSurfaceArea(mesh, disc)).toBeCloseTo(Math.PI * R * R, areaDigits);
             expect(validateMesh(mesh, undefined, { checkLoopMembership: true })).toEqual([]);

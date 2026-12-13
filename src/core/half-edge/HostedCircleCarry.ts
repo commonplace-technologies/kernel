@@ -51,6 +51,7 @@ import { readmitHostedCircle } from './DevelopedCircleImprint';
 import { assertBelowFocal } from './DevelopedDiscBump';
 import { railHostOf } from './RailHostView';
 import { hasRails } from './FaceSurface';
+import { CurveRewrite } from './EdgeCurveCopy';
 
 /**
  * What the eager caller says about one wall whose rails changed.
@@ -123,7 +124,7 @@ function replaceOne(mesh: HalfEdgeMesh, host: HostedCircleHost, moved: ReadonlyS
     if (!face) return refuse('the wall is not in the model');
     const railFace = railFaceOf(face);
     if (!railFace) return refuse('the wall no longer has a rail pair');
-    const trims = trimsOf(mesh, host.hostId);
+    let trims = trimsOf(mesh, host.hostId);
     for (const [trim, he] of trims) {
         if (!he.twin || he.twin.vertex !== he.vertex || Math.abs(Math.abs(trim.uvCurve.sweepAngle) - FULL_TURN) > TOLERANCES.developedFullSweep) {
             return refuse('a circle on it meets another edge');
@@ -138,6 +139,8 @@ function replaceOne(mesh: HalfEdgeMesh, host: HostedCircleHost, moved: ReadonlyS
         if (s === null) return refuse('A circle drawn on a wall cannot be mirrored with a stretch of the wall.');
         scaleCircles(mesh, s, host.hostId, -1);
     } else if (s !== null && s !== 1) scaleCircles(mesh, s, host.hostId);
+    // The trims as they are now: a scale assigns new records.
+    trims = trimsOf(mesh, host.hostId);
 
     // 2. The kind the wall now takes.
     const hd = developSurfaceTrimHost(railFace);
@@ -146,8 +149,16 @@ function replaceOne(mesh: HalfEdgeMesh, host: HostedCircleHost, moved: ReadonlyS
     else if (hd.reason === 'non-developable-host' && !lifted) kind = 'geodesic-circle';
     else if (hd.reason === 'non-developable-host') return refuse('the wall would no longer unroll under a raised or recessed circle');
     else return refuse(hd.detail);
-    for (const trim of trims.keys()) {
-        if (trim.uvCurve.type !== kind) trim.uvCurve = { ...trim.uvCurve, type: kind };
+    if ([...trims.keys()].some((t) => t.uvCurve.type !== kind)) {
+        const rewrite = new CurveRewrite();
+        for (const he of mesh.halfEdges.values()) {
+            const c = he.curve;
+            if (!isIntrinsicCircleTrim(c) || !trims.has(c) || c.uvCurve.type === kind) continue;
+            const next = rewrite.take(he) as typeof c;
+            if (next.uvCurve.type !== kind) next.uvCurve = { ...next.uvCurve, type: kind };
+        }
+        rewrite.commit();
+        trims = trimsOf(mesh, host.hostId);
     }
 
     // 3. Each ring's vertex at the ring's start on the new wall. Under a
@@ -194,14 +205,19 @@ function replaceOne(mesh: HalfEdgeMesh, host: HostedCircleHost, moved: ReadonlyS
  * for a mirror, which turns the wall's front over).
  */
 function scaleCircles(mesh: HalfEdgeMesh, s: number, hostId: string | null, sign: 1 | -1 = 1): void {
+    // New records, assigned to every half-edge that holds each (`EdgeCurveCopy.ts`).
+    const rewrite = new CurveRewrite();
     const seen = new Set<unknown>();
     for (const he of mesh.halfEdges.values()) {
-        const c = he.curve;
-        if (!isIntrinsicCircleTrim(c) || seen.has(c) || (hostId !== null && c.hostFaceId !== hostId)) continue;
+        const was = he.curve;
+        if (!isIntrinsicCircleTrim(was) || (hostId !== null && was.hostFaceId !== hostId)) continue;
+        const c = rewrite.take(he) as typeof was;
+        if (seen.has(c)) continue;
         seen.add(c);
         c.uvCurve = { ...c.uvCurve, radius: c.uvCurve.radius * s };
         if (c.offset !== undefined && c.offset !== 0) c.offset *= sign * s;
     }
+    rewrite.commit();
     for (const f of mesh.faces.values()) {
         const fs = f.surface;
         if (fs.kind === 'host-patch' && fs.offset !== 0 && (hostId === null || fs.hostFaceId === hostId)) fs.offset *= sign * s;

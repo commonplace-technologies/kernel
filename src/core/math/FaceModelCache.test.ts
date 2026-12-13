@@ -58,6 +58,7 @@ import {
     FRAMES, SURFACES, bicubicPatch, cylinder, developableBezier, handFace, handRing, hostPatch, liftedHostPatch, nurbs,
     nurbsPoint, planarDisc, tangentDevelopable, trimmedRail, twistedQuad, type Fixture, type Frame,
 } from './CurveSurfaceIntersection.testutil';
+import { setEdgeCurve } from '../half-edge/RadialRingCore';
 
 beforeAll(async () => { await loadHostPatchImpl(); });
 afterEach(() => { gate.loaded = true; setFaceModelCacheEnabled(true); });
@@ -273,7 +274,8 @@ describe('nothing stale: every edit is seen by the next pick', () => {
                 const R2 = 2.6 * f.k;
                 const { after } = editAndPick(fx, () => {
                     for (const [i, rail] of [s.railA, s.railB].entries()) {
-                        arcs[i].radius = R2;
+                        arcs[i] = { ...arcs[i], radius: R2 };
+                        setEdgeCurve(rail, arcs[i]);
                         rail.vertex.position.copy(pointOnArc(arcs[i], 0));
                     }
                 }, () => (u, v) => surfaceAt(fx.face, u, v));
@@ -396,7 +398,8 @@ describe('nothing stale: every edit is seen by the next pick', () => {
                 const R2 = 2.3 * f.k;
                 const { after } = editAndPick(fx, () => {
                     for (const [i, rail] of [s.railA, s.railB].entries()) {
-                        arcs[i].radius = R2;
+                        arcs[i] = { ...arcs[i], radius: R2 };
+                        setEdgeCurve(rail, arcs[i]);
                         rail.vertex.position.copy(pointOnArc(arcs[i], 0));
                     }
                 }, () => (u, v) => surfaceAt(fx.wall, u, v), faces);

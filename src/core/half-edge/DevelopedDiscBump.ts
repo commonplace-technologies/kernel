@@ -78,6 +78,7 @@ import { developedDiscOf, type DevelopedDisc } from './DevelopedDisc';
 import { WALL_PROBE_NUDGE_REL } from '../math/tolerances/halfEdge';
 import { renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
 import { cutBumpWallAt, ringPieceWalksForward } from './BumpWallCut';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 // This module is reached through `DEVELOPED_ARC_IMPL.bump` and reads the
 // evaluator back through the same registry, never by a static import of
@@ -626,10 +627,11 @@ export function extrudeDevelopedDisc(
 export function setCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): void {
     const disc = developedDiscOf(cap, mesh);
     if (!disc || cap.surface.kind !== 'host-patch') return;
-    disc.trim.offset = offset;
+    // A new record for the rim (`EdgeCurveCopy.ts`), on both its halves.
+    const trim = rewriteEdgeCurve<typeof disc.trim>(disc.edge, (t) => { t.offset = offset; });
     cap.surface = { kind: 'host-patch', hostFaceId: cap.surface.hostFaceId, offset };
     const v = disc.edge.vertex;
-    const [p] = developedArcPoints(disc.trim, disc.host, [0]);
+    const [p] = developedArcPoints(trim, disc.host, [0]);
     v.position.copy(p);
     mesh.spatialIndex.update({ id: v.id, position: v.position, type: 'vertex' });
     for (const h of [disc.edge, disc.edge.twin]) {

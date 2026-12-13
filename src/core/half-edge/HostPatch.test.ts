@@ -21,7 +21,7 @@ import { beforeAll, describe, it, expect } from 'vitest';
 import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
-import { isSurfaceTrim } from './EdgeCurve';
+import { isSurfaceTrim, type SurfaceTrim } from './EdgeCurve';
 import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { validateMesh } from './MeshValidator';
 import { halfEdgeToMeshGL } from './MeshGLConverter';
@@ -45,6 +45,7 @@ import { loadHostPatchImpl } from './HostPatchCore';
 import { deviationOfSurface } from './RenderDeviation';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 /** A 5 mm chord: the bound this test was written against (the old absolute
  * render deviation); every curve here is drawn finer, at 1e-3 of its size. */
@@ -357,9 +358,10 @@ describe('ADR-026 4c-3a — seam straddle on a monogon wall (S)', () => {
         const pane = drawWindow(wall, { u0: 11 / 12, u1: 1 / 12, v0: 0.2, v1: 0.55 });
         for (const h of wall.mesh.halfEdges.values()) {
             if (!isSurfaceTrim(h.curve) || h.curve.uvCurve.type !== 'uv-line') continue;
-            const c = h.curve.uvCurve;
+            const c = { ...h.curve.uvCurve };
             if (c.start[0] > 0.5) c.start = [c.start[0] - 1, c.start[1]];
             if (c.end[0] > 0.5) c.end = [c.end[0] - 1, c.end[1]];
+            if (c.start !== h.curve.uvCurve.start || c.end !== h.curve.uvCurve.end) rewriteEdgeCurve<SurfaceTrim>(h, (t) => { t.uvCurve = c; });
         }
         // A pane on a curved wall is a host-patch (the Line tool tags it so).
         toHostPatch(pane, wall.host);

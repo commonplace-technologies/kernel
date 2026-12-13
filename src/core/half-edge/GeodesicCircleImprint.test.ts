@@ -53,6 +53,7 @@ import {
     type GWall,
 } from './GeodesicCircle.testutil';
 import { OWN_SIZE_DEVIATION, deviationOfSurface } from './RenderDeviation';
+import { rewriteCurveRecord } from './EdgeCurveCopy.testutil';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 
@@ -140,19 +141,19 @@ describe('ADR-108 D7 — validator rule 15 on a geodesic-circle trim', () => {
 
     it('15(i): a geodesic ring lifted off its wall bounds only a cap or a bump wall (an imprinted decal is neither)', () => {
         const { w, trim } = decal();
-        trim.offset = 0.1;
+        rewriteCurveRecord(w.mesh, trim, (t) => { t.offset = 0.1; });
         expect(validateMesh(w.mesh).some((e) => /15\(i\)/.test(e))).toBe(true);
     });
 
     it('(e) a sweep short of a full turn on the self-loop', () => {
         const { w, trim } = decal();
-        trim.uvCurve = { ...trim.uvCurve, sweepAngle: Math.PI };
+        rewriteCurveRecord(w.mesh, trim, (t) => { t.uvCurve = { ...trim.uvCurve, sweepAngle: Math.PI }; });
         expect(validateMesh(w.mesh).some((e) => /15\(e\)/.test(e))).toBe(true);
     });
 
     it('(f) a ring that runs off the face', () => {
         const { w, trim } = decal();
-        trim.uvCurve = { ...trim.uvCurve, radius: 3 };
+        rewriteCurveRecord(w.mesh, trim, (t) => { t.uvCurve = { ...trim.uvCurve, radius: 3 }; });
         expect(validateMesh(w.mesh).some((e) => /15\(f\).*exits-host-face/.test(e))).toBe(true);
     });
 
@@ -160,13 +161,13 @@ describe('ADR-108 D7 — validator rule 15 on a geodesic-circle trim', () => {
         const w = tiltedBand(FRAMES[0], 1.5, 16, 15);
         const res = imprintDevelopedCircle(w.mesh, w.host, [0.3, 0.5], 3.5);
         const trim = res.trim as GeodesicCircleTrim;
-        trim.uvCurve = { ...trim.uvCurve, radius: 6 };
+        rewriteCurveRecord(w.mesh, trim, (t) => { t.uvCurve = { ...trim.uvCurve, radius: 6 }; });
         expect(validateMesh(w.mesh).some((e) => /15\(f\).*past-cut-locus/.test(e))).toBe(true);
     });
 
     it('(g) a ring wound clockwise about the host is reported', () => {
         const { w, trim } = decal();
-        trim.uvCurve = { ...trim.uvCurve, startAngle: 2 * Math.PI, sweepAngle: -2 * Math.PI };
+        rewriteCurveRecord(w.mesh, trim, (t) => { t.uvCurve = { ...trim.uvCurve, startAngle: 2 * Math.PI, sweepAngle: -2 * Math.PI }; });
         expect(validateMesh(w.mesh).some((e) => /15\(g\)/.test(e))).toBe(true);
     });
 

@@ -8,6 +8,7 @@ import { Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { raycastFace } from './RuledSurface';
 import type { ArcCurve } from './EdgeCurve';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 /**
  * A disk of radius `0.5·k` about `(1, 1, 0)·k`; with `radius`, its arc's
@@ -19,7 +20,7 @@ function disk(k: number, radius?: number, aim = 0.1) {
     const mesh = new HalfEdgeMesh();
     const center = new Vector3(1, 1, 0).multiplyScalar(k);
     const { face } = mesh.makeCircleEdge(center, 0.5 * k, new Vector3(0, 0, 1));
-    if (radius !== undefined) (face.outerLoop!.curve as ArcCurve).radius = radius * k;
+    if (radius !== undefined) rewriteEdgeCurve<ArcCurve>(face.outerLoop!, (c) => { c.radius = radius * k; });
     const ray = new Ray(center.clone().add(new Vector3(aim * (radius ?? 1) * k, 0, k)), new Vector3(0, 0, -1));
     return { face, vertices: mesh.getFaceVertices(face), ray };
 }

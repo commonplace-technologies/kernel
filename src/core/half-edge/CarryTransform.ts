@@ -70,6 +70,7 @@
  * carried wall, and a vertex moved afterwards would be moved twice.
  */
 import { setEdgeCurve } from './RadialRingCore';
+import { copyCurveRecord } from './EdgeCurveCopy';
 import { Matrix3, Matrix4, Vector3, isVector3 } from '../math/linear';
 
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
@@ -299,10 +300,14 @@ function carryCurves(
             report.stretched++;
             return;
         }
+        // A curve record is never written in place (`EdgeCurveCopy.ts`):
+        // a carry moves a copy and puts it on the edge.
         if (curve.type === 'arc') {
-            // A similarity in the arc's plane keeps it an arc, in place and
-            // bit for bit as before.
-            if (editLane().carryArc(probe ? editLane().cloneArc(curve) : curve, matrix)) {
+            // A similarity in the arc's plane keeps it an arc, bit for bit
+            // as before.
+            const copy = editLane().cloneArc(curve);
+            if (editLane().carryArc(copy, matrix)) {
+                if (!probe) replace(he, copy);
                 report.curves++;
                 return;
             }
@@ -325,8 +330,12 @@ function carryCurves(
             report.curves++;
         } else if (curve.type === 'surface-intersection') {
             // ADR-106 — both surfaces take the map or neither does.
-            if (carryRailPairs(curve.surfaces, matrix, probe, false, carriedRails)) {
-                if (!probe) forgetSurfaceIntersection(curve);
+            const copy = probe ? curve : copyCurveRecord(curve);
+            if (carryRailPairs(copy.surfaces, matrix, probe, false, carriedRails)) {
+                if (!probe) {
+                    forgetSurfaceIntersection(curve);
+                    replace(he, copy);
+                }
                 report.curves++;
             } else {
                 report.stretched++;
@@ -347,16 +356,22 @@ function carryCurves(
         } else if (curve.type === 'patch-intersection') {
             // ADR-108 K4 — both surfaces and the chart's points take the
             // map, or none does. A grid surface maps by its controls.
-            const rails = curve.surfaces.flatMap((s) => ('rails' in s ? [s.rails] : []));
+            const copy = probe ? curve : copyCurveRecord(curve);
+            const rails = copy.surfaces.flatMap((s) => ('rails' in s ? [s.rails] : []));
             if (rails.length === 0 || carryRailPairs(rails, matrix, probe, false, carriedRails)) {
-                for (const s of curve.surfaces) if ('grid' in s) carryPoints(gridControlPoints(s.grid, !probe));
-                carryPoints(curve.points);
+                for (const s of copy.surfaces) if ('grid' in s) carryPoints(gridControlPoints(s.grid, !probe));
+                carryPoints(copy.points);
+                if (!probe) replace(he, copy);
                 report.curves++;
             } else {
                 report.stretched++;
             }
-        } else if (carryPoints(controlsOf(curve))) {
-            report.curves++;
+        } else {
+            const copy = probe ? curve : copyCurveRecord(curve);
+            if (carryPoints(controlsOf(copy))) {
+                if (!probe) replace(he, copy);
+                report.curves++;
+            }
         }
     };
 
@@ -400,9 +415,15 @@ function carryCurves(
             // ADR-026 §G — the rail pair is carried by value. Both rails
             // take the map or neither does: half a carried pair is a
             // surface nobody drew.
-            const rails = s.rails as RailPairValue;
-            if (carryRailPairs([rails], matrix, probe, holdPairs.has(face.id), carriedRails)) report.surfaces++;
-            else report.stretched++;
+            // A new pair object (the face's may be held by a curve record too).
+            const was = s.rails as RailPairValue;
+            const rails: RailPairValue = { railA: was.railA, railB: was.railB };
+            if (carryRailPairs([rails], matrix, probe, holdPairs.has(face.id), carriedRails)) {
+                if (!probe) face.surface = { ...(face.surface as object), rails } as typeof face.surface;
+                report.surfaces++;
+            } else {
+                report.stretched++;
+            }
         }
     }
     return report;
@@ -524,15 +545,18 @@ function carryRailPairs(
         }
     }
     if (probe) return true;
-    // A rail that stays the same kind is written in place (an arc keeps
-    // its bits under a rigid motion, as `carryArc` keeps them).
+    // An arc rail that stays an arc is carried as `carryArc` carries it (it
+    // keeps its bits under a rigid motion), on a copy: a rail may be held
+    // by a curve record too, which is never written in place
+    // (`EdgeCurveCopy.ts`).
     const write = (rail: RailCurveValue, image: RailCurveValue): RailCurveValue => {
         const done = carried.get(rail);
         if (done) return done;
         let out = image;
         if (rail.type === 'arc' && image.type === 'arc') {
-            editLane().carryArc(rail, matrix);
-            out = rail;
+            const copy = editLane().cloneArc(rail);
+            editLane().carryArc(copy, matrix);
+            out = copy;
         }
         carried.set(rail, out);
         carried.set(out, out);
