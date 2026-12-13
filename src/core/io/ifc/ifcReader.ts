@@ -67,6 +67,8 @@ export interface IfcStats {
     /** Sectioned solids and surfaces read (`IfcSectionedSolidHorizontal`, `IfcSectionedSurface`). */
     sectioned: number;
     fittedCurvePieces: number;
+    /** Alignment segments whose start the file leaves out, worked out from the curvature of the segment before. */
+    inferredSegmentStarts: number;
     mappedItems: number;
     /** Items not read, by entity and reason. */
     refused: Record<string, number>;
@@ -215,7 +217,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const linear = new IfcLinearPlacements(g, alignmentCurves);
     g.linear = (e, placement) => linear.placement(e, placement);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, breaklines: 0, curveSets: 0, alignments: 0, sectioned: 0, fittedCurvePieces: 0, mappedItems: 0,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, breaklines: 0, curveSets: 0, alignments: 0, sectioned: 0, fittedCurvePieces: 0, inferredSegmentStarts: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, unselected: 0, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
@@ -617,6 +619,11 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     if (stats.terrainHoles) {
         ledger.push({ effect: 'kept', subject: 'terrain triangles marked as holes or voids', count: stats.terrainHoles, reversible: 'exact',
             detail: 'Left out of the surface, as the file marks them.' });
+    }
+    stats.inferredSegmentStarts = alignmentCurves.inferredStarts;
+    if (stats.inferredSegmentStarts) {
+        ledger.push({ effect: 'changed', subject: 'alignment segment starts inferred', count: stats.inferredSegmentStarts, reversible: 'from-source',
+            detail: 'Curve segments that leave out their start (IFC requires one), where the segment before declares the same curvature on: each starts where its parent curve\'s curvature is the one the segment before ends with.' });
     }
     if (stats.fittedCurvePieces) {
         // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids and sweeps.

@@ -183,6 +183,25 @@ ${segment(220, '0.,0.', '1.,0.', 0, 30, 210)}
         close(m.slice(0, 3), [Math.cos(Math.PI / 4), Math.sin(Math.PI / 4), 0]);
     });
 
+    it('a clothoid whose start is left out starts where its curvature meets the segment before', async () => {
+        // An arc of radius 50 for 30 m, then a clothoid of constant 20 (curvature s / 400) on the same curvature: it starts at s = 8.
+        const t = 30 / 50, end = `${50 * Math.sin(t)},${50 * (1 - Math.cos(t))}`, dir = `${Math.cos(t)},${Math.sin(t)}`;
+        const curve = (start: string) => `#210=IFCCIRCLE(#211,50.);
+#211=IFCAXIS2PLACEMENT2D(#200,$);
+#212=IFCCLOTHOID(#211,20.);
+${segment(220, '0.,0.', '1.,0.', 0, 30, 210).replace('.CONTINUOUS.', '.CONTSAMEGRADIENTSAMECURVATURE.')}
+${segment(230, end, dir, 8, 20, 212).replace('IFCLENGTHMEASURE(8.0000000000000000)', start)}
+#240=IFCCOMPOSITECURVE((#220,#230),.F.);`;
+        const inferred = file(curve('$'), placedAt(240, 45));
+        close(await matrixOf(inferred), await matrixOf(file(curve('IFCLENGTHMEASURE(8.)'), placedAt(240, 45))));
+        const read = await readIfcBodies(inferred);
+        if (!read.ok) throw new Error(read.message);
+        expect(read.stats.inferredSegmentStarts).toBe(1);
+        expect(read.ledger.some((l) => l.subject === 'alignment segment starts inferred')).toBe(true);
+        // Only where the segment before declares the same curvature on.
+        expect(await refusalOf(file(curve('$').replace('.CONTSAMEGRADIENTSAMECURVATURE.', '.CONTINUOUS.'), placedAt(240, 45)))).toMatch(/without a start/);
+    });
+
     it('a third-order polynomial spiral with only its linear term is the clothoid of that constant', async () => {
         const clothoid = `#210=IFCCLOTHOID(#211,20.);
 #211=IFCAXIS2PLACEMENT2D(#200,$);

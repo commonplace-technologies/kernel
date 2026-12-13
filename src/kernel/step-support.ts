@@ -70,6 +70,7 @@ export type { RevolvedShellSpec } from '../core/half-edge/RevolvedShell';
 export { chainPoint, ruledChainRails } from '../core/half-edge/RuledChain';
 export { isEffectivelyPlanar, normalAt, resolveRailBFlip } from '../core/half-edge/RuledSurface';
 export { cornerBoxCenter, momentVolumeAndArea } from '../core/half-edge/ShellVolume';
+export { getLinearRel } from '../core/half-edge/useExactTopology';
 export type { IGeometryKernel } from '../core/IGeometryKernel';
 export { mendFoldedEdges, unfoldFlatPatches } from '../core/io/generated-import/foldedTriangles';
 export { triangulateRings } from '../core/io/generated-import/ringTriangulation';
