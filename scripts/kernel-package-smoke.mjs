@@ -86,7 +86,7 @@ try {
     // The entry, its lane-free twin, the math classes and the STEP package's, and no declaration
     // claims a stable tier: everything is experimental in 0.1.
     const entries = Object.keys(manifest.exports).sort().join(', ');
-    if (entries !== '., ./core, ./math, ./step-support, ./three') throw new Error(`kernel-package-smoke: the package exports ${entries}, not its entry, ./core, ./math, ./step-support and ./three`);
+    if (entries !== '., ./core, ./materials/*.json, ./math, ./step-support, ./three') throw new Error(`kernel-package-smoke: the package exports ${entries}, not its entry, ./core, ./materials/*.json, ./math, ./step-support and ./three`);
     const stable = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory()
         ? stable(join(dir, d.name))
         : d.name.endsWith('.d.ts') && readFileSync(join(dir, d.name), 'utf8').includes('@stability stable') ? [join(dir, d.name)] : []);
@@ -99,7 +99,9 @@ import {
     HalfEdgeMesh, loadKernel, draw, validate, isMeshClosed, computeMassProperties, meshVerbContext,
     meshDifference, kernelTessellation, toleranceContext, setMeshPostconditionGate, subtract, move, develop, offset,
     decomposeNurbsSurfaceToRationalBezierPatches, kernelQuery, saveMesh, loadMesh, Matrix4,
+    readMaterialLibrary, sheetStockFromMaterial, checkMaterialBuild,
 } from '${manifest.name}';
+import plywood from '${manifest.name}/materials/plywood.json' with { type: 'json' };
 import { readStep, writeStep } from '${stepManifest.name}';
 import { readIfc } from '${ifcManifest.name}';
 import { readFold, writeFold } from '${foldManifest.name}';
@@ -166,6 +168,15 @@ check(history.undo() && Math.abs((computeMassProperties(mesh).volume ?? NaN) - 8
 const sheet = new HalfEdgeMesh();
 const developed = await develop(meshVerbContext(sheet), { rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } });
 check(developed.ok && sheet.faces.size === 1 && validate(sheet).ok, 'develop did not make one valid face');
+
+// Materials as data: a starter library the package ships, read and checked
+// against the developed face. The kernel picks no material; the caller does.
+const library = readMaterialLibrary(plywood);
+check(library.errors.length === 0 && library.materials.length > 0, 'the plywood library did not read: ' + JSON.stringify(library.errors));
+const ply = library.materials[0];
+check(typeof sheetStockFromMaterial(ply) !== 'string', 'a plywood material is not a sheet stock');
+const built = checkMaterialBuild(sheet, [...sheet.faces.values()][0], ply);
+check(built !== null && built.buildClass === 'developable' && built.bend !== null, 'the developed face was not checked against plywood');
 
 // Tessellation and tolerance.
 const tess = kernelTessellation(cut.mesh);
@@ -412,7 +423,7 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
     writeFileSync(join(project, 'tsconfig.json'), JSON.stringify({
         compilerOptions: {
             target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', lib: ['ES2022', 'DOM', 'DOM.Iterable'],
-            strict: true, noEmit: true, skipLibCheck: false, types: [], allowJs: true, checkJs: true,
+            strict: true, noEmit: true, skipLibCheck: false, types: [], allowJs: true, checkJs: true, resolveJsonModule: true,
         },
         files: ['consumer.mjs'],
     }));

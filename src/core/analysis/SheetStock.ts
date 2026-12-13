@@ -35,7 +35,9 @@ import { bendRadiusAt, materialFromSheetStock, strainLimitAt, type MaterialSpec 
 /**
  * One sheet material (ADR-113 D2). Every length is in model units
  * (meters).
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface SheetStock {
     /** Stable key a document stores (`'ply-birch-18'`). */
@@ -72,7 +74,9 @@ export interface SheetStock {
 /**
  * `value` read as a {@link SheetStock} (a project's own stock, from JSON),
  * or the reason it is not one.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function validateSheetStock(value: unknown): SheetStock | string {
     if (typeof value !== 'object' || value === null) return 'A sheet stock is an object.';
@@ -120,7 +124,9 @@ export function validateSheetStock(value: unknown): SheetStock | string {
  * from the along-grain radius (angle 0) to the across-grain radius
  * (angle π/2) and is never laxer than the laxer of the two. With the
  * angle `null` (grain not known), the stricter of the two.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function requiredBendRadius(stock: SheetStock, axisAngleToGrain: number | null): number {
     const { axisAlongGrain: along, axisAcrossGrain: across } = stock.minBendRadius;
@@ -135,7 +141,9 @@ export function requiredBendRadius(stock: SheetStock, axisAngleToGrain: number |
  * How a bend compares with its stock: `margin = radius / required − 1`,
  * so a bend at exactly the stock's radius has margin 0 and one twice as
  * gentle has margin 1. `ok` is a margin of 0 or more, to rounding.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface BendMargin {
     readonly radius: number;
@@ -148,7 +156,9 @@ export interface BendMargin {
  * {@link BendMargin} of a bend of `radius` about an axis at
  * `axisAngleToGrain` from `stock`'s grain (`null`: not known, the stricter
  * radius). A flat sheet is `radius = Infinity`.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function bendMargin(stock: SheetStock, radius: number, axisAngleToGrain: number | null): BendMargin {
     return marginAgainst(radius, requiredBendRadius(stock, axisAngleToGrain));
@@ -185,7 +195,9 @@ export function maxCourseSize(
  * `tightestRadius` is the smallest radius anywhere on the face, which can
  * be at another sample when the grain varies. A flat face reads
  * `Infinity` radii, no point, and `ok`.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceBendCheck extends BendMargin {
     readonly faceId: string;
@@ -198,7 +210,9 @@ export interface FaceBendCheck extends BendMargin {
 
 /**
  * Options of {@link checkFaceBend}.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceBendOptions {
     /**
@@ -227,7 +241,9 @@ export const BEND_SAMPLES_PER_SIDE = 9;
  * The check reads curvature, so it applies to any face. A face that is
  * not developable is not a bent sheet whatever its margin: read the
  * class first (`buildClassOf`).
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function checkFaceBend(
     mesh: HalfEdgeMesh,
@@ -244,7 +260,9 @@ export function checkFaceBend(
  * axis's angle to the material's main direction (`options.grain`). A limp
  * material (no `bend`) takes any radius: the check reads the face but
  * always passes, with `required` 0.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function checkMaterialBend(
     mesh: HalfEdgeMesh,
@@ -363,7 +381,9 @@ export function checkCourseBend(
  * stock's {@link SheetStock.allowedStrain}, and the worst strain among
  * them. `pieces` 1 is one panel pulled onto the face. `ok` is `false`
  * when the strip cap was reached before the strain was met.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceTwistCheck {
     readonly faceId: string;
@@ -380,7 +400,9 @@ export interface FaceTwistCheck {
  * is neither a rail pair nor a bicubic patch, or a piece cannot be laid
  * flat. A stock that takes no twist is read at the ADR-098 default,
  * since only a flat piece meets a strain of exactly 0.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function checkFaceTwist(face: Face, stock: SheetStock): FaceTwistCheck | null {
     return checkMaterialTwist(face, materialFromSheetStock(stock));
@@ -390,7 +412,9 @@ export function checkFaceTwist(face: Face, stock: SheetStock): FaceTwistCheck | 
  * {@link checkFaceTwist} against a {@link MaterialSpec}: the strips are
  * cut to the material's stricter strain, tension or compression, along
  * or across (strips are not yet steered by the material's direction).
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function checkMaterialTwist(face: Face, material: MaterialSpec): FaceTwistCheck | null {
     const limit = strainLimitAt(material, null);
@@ -416,6 +440,21 @@ export function checkMaterialTwist(face: Face, material: MaterialSpec): FaceTwis
 export const DEFAULT_TWIST_FLOOR = TOLERANCES.facePlanarity;
 
 /**
+ * What {@link checkSheetBuild} and {@link checkMaterialBuild} read of a
+ * face: its class, its bend against the stock (`null` where the surface
+ * cannot be read), and for a face that does not develop, its twist check
+ * (`null` on a planar or developable face).
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface SheetBuildCheck {
+    readonly buildClass: BuildClass;
+    readonly bend: FaceBendCheck | null;
+    readonly twist: FaceTwistCheck | null;
+}
+
+/**
  * How `face` is built from `stock` (ADR-113 D3 with its stock): its class,
  * the bend check, and for a twisted or doubly curved face, which is not
  * one bent sheet, the twist check as well. Both bind: the twist check's
@@ -423,28 +462,32 @@ export const DEFAULT_TWIST_FLOOR = TOLERANCES.facePlanarity;
  * face's curvature, which no strip count relaxes. On such a face the
  * bend reads the stricter of the stock's two radii (no grain). `null`
  * when the class cannot be read.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function checkSheetBuild(
     mesh: HalfEdgeMesh,
     face: Face,
     stock: SheetStock,
     options: FaceBendOptions = {},
-): { buildClass: BuildClass; bend: FaceBendCheck | null; twist: FaceTwistCheck | null } | null {
+): SheetBuildCheck | null {
     return checkMaterialBuild(mesh, face, materialFromSheetStock(stock), options);
 }
 
 /**
  * {@link checkSheetBuild} against a {@link MaterialSpec}, with
  * {@link checkMaterialBend} and {@link checkMaterialTwist}.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function checkMaterialBuild(
     mesh: HalfEdgeMesh,
     face: Face,
     material: MaterialSpec,
     options: FaceBendOptions = {},
-): { buildClass: BuildClass; bend: FaceBendCheck | null; twist: FaceTwistCheck | null } | null {
+): SheetBuildCheck | null {
     const buildClass = buildClassOf(mesh, face);
     if (!buildClass) return null;
     let read = face;

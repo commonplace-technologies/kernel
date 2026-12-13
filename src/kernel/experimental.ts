@@ -214,7 +214,38 @@ export type { PageFill, PageLine, PagePen, PageText, PaperFlapOptions, PaperLaye
 export type { FlapSide, PaperFlap, PaperFlaps } from '../core/analysis/PaperFlaps';
 export type { FixedPlacement, PageTile, PaperLayout, PaperPage, PaperSpec, PartPlacement } from '../core/analysis/PaperLayout';
 export type { EdgeRef, PaperNumbering, PaperSeam, PreviousNumbering } from '../core/analysis/PaperSeams';
-export type { FoldDeduction, PatternMaterial } from '../core/analysis/ThickPattern';
+export { thickenPattern } from '../core/analysis/ThickPattern';
+export type { FoldDeduction, PatternMaterial, ThickPatternResult } from '../core/analysis/ThickPattern';
+// Materials and sheet stock as data, and the checks that read them (ADR-303).
+export {
+    bendRadiusAt,
+    materialFromSheetStock,
+    readMaterialLibrary,
+    sheetStockFromMaterial,
+    strainLimitAt,
+    validateMaterial,
+} from '../core/analysis/Material';
+export type { MaterialSpec, SeamSpec, SeamType, StockForm, StrainLimit } from '../core/analysis/Material';
+export {
+    bendMargin,
+    checkFaceBend,
+    checkFaceTwist,
+    checkMaterialBend,
+    checkMaterialBuild,
+    checkMaterialTwist,
+    checkSheetBuild,
+    requiredBendRadius,
+    validateSheetStock,
+} from '../core/analysis/SheetStock';
+export type {
+    BendMargin,
+    FaceBendCheck,
+    FaceBendOptions,
+    FaceTwistCheck,
+    SheetBuildCheck,
+    SheetStock,
+} from '../core/analysis/SheetStock';
+export type { BuildClass } from '../core/analysis/Buildability';
 export type {
     PatternEdge,
     PatternIsland,

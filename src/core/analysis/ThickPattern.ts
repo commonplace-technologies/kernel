@@ -51,7 +51,9 @@ export interface FoldDeduction {
 
 /**
  * {@link thickenPattern}'s answer.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type ThickPatternResult =
     | { ok: true; pattern: Pattern; folds: FoldDeduction[] }
@@ -174,7 +176,9 @@ function rebuild(w: Work, shift: Point2): PatternPiece {
  * Thicken `pattern` for `material` (ADR-135 D4, reading 2). Folds keep
  * their records; every length across a fold loses that fold's bend
  * deduction, half on each side.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function thickenPattern(pattern: Pattern, material: PatternMaterial): ThickPatternResult {
     const t = material.thickness;

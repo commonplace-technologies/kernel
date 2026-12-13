@@ -22,7 +22,9 @@ import type { SheetStock } from './SheetStock';
  * The largest strain a material takes in one direction: stretched
  * (`tension`) and squeezed (`compression`), each a fraction, 0 or more.
  * A membrane takes no compression (`compression: 0`): it wrinkles.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface StrainLimit {
     readonly tension: number;
@@ -31,14 +33,18 @@ export interface StrainLimit {
 
 /**
  * How two pieces are joined along a seam.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type SeamType = 'butt' | 'lap' | 'flap' | 'sewn' | 'welded';
 
 /**
  * A seam the material can be joined with, and the material it takes
  * beyond the seam line (`allowance`, model length; 0 for a butt joint).
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface SeamSpec {
     readonly type: SeamType;
@@ -49,7 +55,9 @@ export interface SeamSpec {
  * The form the material is bought in: sheets of a size, or a roll of a
  * width (and, if known, a length). The main direction runs along a
  * sheet's `length` and along a roll.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type StockForm =
     | { readonly form: 'sheet'; readonly length: number; readonly width: number }
@@ -57,7 +65,9 @@ export type StockForm =
 
 /**
  * One material, by its properties.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface MaterialSpec {
     /** Stable key a document or library stores (`'ply-birch-6'`). */
@@ -134,7 +144,9 @@ export function materialRoutes(m: MaterialSpec): MaterialRoute[] {
  * direction: the along and across limits blended by `cos²` and `sin²`,
  * each of tension and compression. With `angle` `null` (direction not
  * known), the stricter of the two.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function strainLimitAt(m: MaterialSpec, angle: number | null): StrainLimit {
     const { along, across } = m.stretch;
@@ -153,7 +165,9 @@ export function strainLimitAt(m: MaterialSpec, angle: number | null): StrainLimi
  * The smallest radius `m` bends to about an axis at `angle` radians from
  * its main direction, blended like {@link strainLimitAt}; `0` for a limp
  * material (no limit). With `angle` `null`, the stricter radius.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function bendRadiusAt(m: MaterialSpec, angle: number | null): number {
     if (!m.bend) return 0;
@@ -168,7 +182,9 @@ export function bendRadiusAt(m: MaterialSpec, angle: number | null): number {
  * A {@link SheetStock} as a material: a rigid sheet with its grain, its
  * twist tolerance as the stretch limit both ways, its bend radii, and a
  * butt seam.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function materialFromSheetStock(s: SheetStock): MaterialSpec {
     const limit: StrainLimit = { tension: s.allowedStrain, compression: s.allowedStrain };
@@ -190,7 +206,9 @@ export function materialFromSheetStock(s: SheetStock): MaterialSpec {
  * kerf, with the smallest of its four stretch limits as the twist
  * tolerance. A material on a roll, or without a bend limit, is not a
  * sheet stock; the reason is returned.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function sheetStockFromMaterial(m: MaterialSpec): SheetStock | string {
     if (m.stock.form !== 'sheet') return `Material ${m.id} comes on a roll, not in sheets.`;
@@ -263,7 +281,9 @@ function readSeams(id: string, x: unknown): SeamSpec[] | string {
 /**
  * `value` read as a {@link MaterialSpec} (one entry of a material
  * library, from JSON), or the reason it is not one.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function validateMaterial(value: unknown): MaterialSpec | string {
     if (!isObject(value)) return 'A material is an object.';
@@ -340,7 +360,9 @@ export function validateMaterial(value: unknown): MaterialSpec | string {
  * array. Each entry that validates is kept; each that does not is
  * reported with its index and reason, so one bad preset does not hide
  * the rest. A repeated id keeps the first and reports the others.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function readMaterialLibrary(json: unknown): { materials: MaterialSpec[]; errors: { index: number; reason: string }[] } {
     const list = Array.isArray(json) ? json : isObject(json) && Array.isArray(json.materials) ? json.materials : null;
