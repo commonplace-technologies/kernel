@@ -282,7 +282,8 @@
       "src/kernel-stl"
     ],
     "memberFiles": [
-      "src/core/stlApi.ts"
+      "src/core/stlApi.ts",
+      "src/core/surfaceFitApi.ts"
     ],
     "packages": [
       "earcut"

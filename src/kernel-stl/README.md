@@ -74,6 +74,49 @@ distances; corners placed on all their surfaces by Gauss–Newton steps; edges
 recognized as lines, circles (Kåsa fit), ellipses (a conic fit), or else
 cubic Hermite B-spline curves subdivided until they lie on both surfaces.
 
+## Fitting your own patches
+
+`fitSurface` is the reader's fitter on its own, for an application that has
+already split a triangle mesh into patches, such as a tool that cuts a scan
+into paper pieces. It fits one plane, cylinder, cone, sphere or torus to a
+patch and gives it back in the kernel's own surface terms (`SurfaceDef`).
+
+```ts
+import { fitSurface, largestSurfaceDistance } from '@commonplace-technologies/kernel-stl';
+
+// points: { x, y, z }[]; triangles: [i, j, k][] into points, counterclockwise seen from outside.
+const fit = fitSurface({ points, triangles }, { kind: 'cone', objective: 'minimax' });
+if (fit && fit.largestDistance <= gap) {
+  // fit.surface is { kind: 'cone', apex, axis, halfAngle }: one piece within the gap.
+}
+```
+
+- `objective: 'least-squares'` (the default) makes the sum of the corners'
+  squared distances least. `'minimax'` makes the largest distance least,
+  which is the one to use when every corner must stay within a gap: a
+  least-squares fit can leave one corner outside a gap that a minimax fit of
+  the same kind keeps it inside.
+- `largestDistance` and `rmsDistance` say how well it fits, in the points'
+  unit. `largestSurfaceDistance(surface, points)` measures any surface of
+  these kinds against any points.
+- `start` refines from a surface you have, such as the fit of a smaller
+  part of the patch, instead of estimating one.
+- `fitSurface` returns null when the patch says nothing about that kind: a
+  flat patch has no cylinder axis, for example. Every result carries
+  `fitted: true`, because it is a reading of sampled points, not geometry
+  from a model.
+
+How it works: a plane is the principal component analysis of the corners. A
+curved surface is estimated from the triangles' normals, as the reader does,
+then refined by the Levenberg–Marquardt method on the corners' distances.
+The minimax fit carries that fit through Lp fits for p = 4, 8, 16, up to
+256 (the Pólya algorithm: an Lp fit tends to the minimax fit as p grows),
+each by Gauss–Newton steps, and keeps the surface with the least largest
+distance. It is never farther off than the least-squares fit. An Lp fit's
+largest distance is within a factor n^(1/p) of the minimax one for n
+corners (about 2.5% for 500 corners at p = 256); in the package's tests it
+lands within 1%.
+
 ## Writing STL
 
 `writeStl` writes kernel bodies as STL, binary by default:
