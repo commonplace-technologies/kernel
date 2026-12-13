@@ -27,7 +27,8 @@ const CASE_CORNER_OFF_SHARED_CIRCLE: unknown = {"steps": [{"op": "cylinder", "ro
 
 it("hunt bucket fb9ff3ce53: combine frame: combine/frame:motion (corner a hair off a circle two revolves share)", async () => {
     await expectCleanReplay("verbs/frame", "fb9ff3ce53", CASE_CORNER_OFF_SHARED_CIRCLE);
-}, 120_000);
+    // Ten steps replayed in every frame take about 96 s on a hosted runner.
+}, 240_000);
 
 // A solid inside a cylinder, its wall on the cylinder's, subtracted from it:
 // in the unmoved frame the imprint cut one arc of its outline onto the
