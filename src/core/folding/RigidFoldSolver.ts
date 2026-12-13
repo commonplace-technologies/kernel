@@ -44,7 +44,10 @@ import { hypot3 } from '../math/hypot';
 
 /**
  * How a drive ended.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type FoldDriveOutcome =
     /** Every driven crease is at its target and every vertex closes. */

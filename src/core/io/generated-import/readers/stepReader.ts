@@ -67,7 +67,10 @@ export const STEP_OBJECTS = 'STEP bodies';
 
 /**
  * What the reader found, by kind, for the ledger and the corpus.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface StepStats {
     /** B-rep bodies read: closed shells (solids) and open ones (sheets). */

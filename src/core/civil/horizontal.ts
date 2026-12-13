@@ -24,7 +24,7 @@
 import { CivilRefusal, finite } from './refusal';
 import { makeParent } from './parent';
 import { makeSegment, type CurveSegmentSpec, type Segment } from './segment';
-import type { P2 } from './quadrature';
+import type { Point2 } from '../analysis/Unfolding';
 
 /**
  * @since 2026-Q4
@@ -42,7 +42,7 @@ export type HorizontalKind = 'LINE' | 'CIRCULARARC' | 'CLOTHOID' | 'CUBIC' | 'HE
  */
 export interface HorizontalSegment {
     kind: HorizontalKind;
-    start: P2;
+    start: Point2;
     /** Radians, counterclockwise from +x (east). */
     startDirection: number;
     /** Signed, + turning left; 0, null or absent is infinite (a straight). */
@@ -77,7 +77,7 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
     if (!(L >= 0)) throw new CivilRefusal('bad-input', 'a negative length', i);
     const r0 = radius(h.startRadius, 'startRadius', i), r1 = radius(h.endRadius, 'endRadius', i);
     const dir = finite(h.startDirection, 'startDirection', i);
-    const start: P2 = [finite(h.start?.[0], 'start east', i), finite(h.start?.[1], 'start north', i)];
+    const start: Point2 = [finite(h.start?.[0], 'start east', i), finite(h.start?.[1], 'start north', i)];
     const placement = { location: start, direction: dir };
     const k0L = r0 === 0 ? 0 : L / r0;
     const f = (r1 === 0 ? 0 : L / r1) - k0L;

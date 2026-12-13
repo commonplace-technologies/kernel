@@ -2517,16 +2517,12 @@ function densifyOrNull(edges: readonly HalfEdge[]): Vector3[] | null {
  * - `G` — derived genus: `C − (V − E + F − H) / 2`. Integer-valued and
  *         non-negative for a closed 2-manifold; fractional / negative
  *         on open meshes, isolated wires, or non-manifold corruption.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
-export interface EulerPoincareCounts {
-    V: number;
-    E: number;
-    F: number;
-    H: number;
-    C: number;
-    G: number;
-}
+export interface EulerPoincareCounts { V: number; E: number; F: number; H: number; C: number; G: number }
 
 /**
  * Rule 10 alone: a closed mesh's signed volume against its sign, the

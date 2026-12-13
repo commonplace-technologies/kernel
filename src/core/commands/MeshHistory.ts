@@ -17,7 +17,10 @@ import { beginMeshStep, finishMeshStep, gateMeshStep } from './MeshStep';
  * A check that refuses a step as editing a read-only Context: the shape
  * of the app history's edit guard (command manager), so a dry
  * run of an app host refuses where its commit would.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface MeshHistoryEditGuard {
     before?(): unknown;
@@ -194,7 +197,10 @@ export class MeshHistory implements CommandExecutor {
 /**
  * The host {@link meshVerbContext} makes: a verb context whose history is a
  * {@link MeshHistory}.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type MeshHostContext = MeshVerbContext & { commandManager: MeshHistory };
 

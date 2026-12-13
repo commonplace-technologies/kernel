@@ -36,6 +36,8 @@ import { kernelTessellation, type TessellationFrame } from '../half-edge/KernelT
 import { Arrangement2D, interiorPoint, type Cell } from '../arrangement/Arrangement2D';
 import type { PageDrawing, PageFill, PageLine, PagePen, PaperLayer } from './PaperCraft';
 import type { PageCurve, PagePoint } from './PageCurves';
+import type { Point3 } from '../half-edge/KernelQuery';
+import type { Point2 } from './Unfolding';
 import { FrontGrid, Placement, poleOfInaccessibility, viewBasis, viewDot, type ViewVec } from './ViewGeometry';
 import { silhouetteRulings } from './ViewSilhouette';
 import { dashedPattern, endFlare, PAPER_FACE_FLOOR, VIEW_STYLES, wobbleLine, type ViewStyle, type ViewStyleName } from './ViewStyles';
@@ -68,7 +70,7 @@ export interface ViewBody {
  */
 export interface ViewDrawingOptions {
     /** The direction the camera looks (Z up), as the kernel MCP server's named views: `[-1, 1, -0.8]` is its `iso`. */
-    direction: ViewVec;
+    direction: Point3;
     /** One mesh's faces to draw (with a single mesh); see {@link ViewBody.faceIds}. */
     faceIds?: readonly string[];
     /** One mesh's muted faces (with a single mesh); see {@link ViewBody.ghostFaceIds}. */
@@ -96,7 +98,7 @@ export interface ViewFace {
     faceId: string;
     ghost: boolean;
     /** The point of its largest visible region farthest from that region's edge: where a label fits best. */
-    at: PagePoint;
+    at: Point2;
     /** That distance, millimeters: how large a label fits there. */
     clearance: number;
     /** Visible area, square millimeters. */
@@ -110,7 +112,7 @@ export interface ViewFace {
 export interface ViewDrawing extends PageDrawing {
     faces: ViewFace[];
     /** A model point `p` lands on the page at `origin + scale · (p · right, p · up)`; `forward` is the depth. */
-    view: { right: ViewVec; up: ViewVec; forward: ViewVec; scale: number; origin: PagePoint };
+    view: { right: Point3; up: Point3; forward: Point3; scale: number; origin: Point2 };
 }
 
 const DEFAULT_PAGE = { width: 297, height: 210, margin: 10 };

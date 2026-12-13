@@ -14,14 +14,15 @@ import { normalAt, resolveRailBFlip } from '../half-edge/RuledSurface';
 import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION } from '../math/tolerances/basis';
 import type { ViewVec } from './ViewGeometry';
+import type { Point3 } from '../half-edge/KernelQuery';
 
 /**
  * A silhouette ruling: its two ends on the rails, in model space.
  * @internal
  */
 export interface SilhouetteRuling {
-    a: ViewVec;
-    b: ViewVec;
+    a: Point3;
+    b: Point3;
 }
 
 /** Samples along the rails a sign change is looked for between. */

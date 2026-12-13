@@ -18,6 +18,7 @@ import { raycastFace } from './RuledSurface';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { OWN_SIZE_DEVIATION } from './RenderDeviation';
 import { edgeOf, isRingCorruption } from './RadialRingCore';
+import type { Point3 } from './KernelQuery';
 
 /**
  * The half-edge that names `h`'s edge: ADR-110's `edgeOf`, the smallest id
@@ -36,11 +37,7 @@ export function canonical(h: HalfEdge): HalfEdge {
     }
 }
 
-/**
- * A point or vector as plain numbers.
- * @internal
- */
-type Point3 = readonly [number, number, number];
+
 
 /**
  * Where a ray first meets a face ({@link KernelQuery.pickFace}).

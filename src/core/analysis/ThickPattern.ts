@@ -21,7 +21,10 @@ import { hypot2 } from '../math/hypot';
 
 /**
  * The plate a pattern is thickened for.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternMaterial {
     thickness: number;
@@ -36,7 +39,10 @@ export interface PatternMaterial {
 /**
  * One fold's deduction, keyed by the half-edge of the piece nearer the
  * island's first piece.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface FoldDeduction {
     halfEdgeId: string;

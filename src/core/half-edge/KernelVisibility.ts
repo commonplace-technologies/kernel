@@ -40,7 +40,10 @@ export { markMayHide } from './MayHide';
  * What the predicates read beyond the entity itself: today nothing.
  * ADR-128 slice 2 sets `hides` from the document's tag table (an entity
  * whose tags hide it), so every predicate here answers for tags too.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface VisibilityContext {
     /** Whether something other than its own flag hides this face, edge half or point. */

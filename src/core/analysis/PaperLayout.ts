@@ -16,6 +16,7 @@
  * @internal
  */
 import { PAPER_LAYOUT_SLACK } from '../math/tolerances/folding';
+import type { Point2 } from './Unfolding';
 
 /**
  * A named paper size.
@@ -42,7 +43,10 @@ export const PAPER_SIZES: Readonly<Record<PaperName, { width: number; height: nu
 
 /**
  * The paper a pattern is laid out on.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperSpec {
     /** A named size, or a custom one in millimeters. */
@@ -57,22 +61,25 @@ export interface PaperSpec {
 }
 
 /**
- * A point on the paper, millimeters.
+ * The old name of {@link Point2} here.
  * @internal
  */
-export type PagePoint = readonly [number, number];
+export type PagePoint = Point2;
 
 /**
  * How a part lands on a page: turn by `rotation` (radians, about the
  * pattern's origin) after scaling to millimeters, then move by `offset`.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PartPlacement {
     /** Index of the part (island) in the input. */
     part: number;
     page: number;
     rotation: number;
-    offset: PagePoint;
+    offset: Point2;
     /** Millimeters per pattern unit. */
     mmPerUnit: number;
 }
@@ -80,7 +87,10 @@ export interface PartPlacement {
 /**
  * A part's place on the paper chosen by hand (the build sheet's record):
  * its page, and the {@link PartPlacement} offset and rotation.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface FixedPlacement {
     page: number;
@@ -92,7 +102,10 @@ export interface FixedPlacement {
 /**
  * A tile of an oversized part: the window of the part's own frame this
  * page shows.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PageTile {
     part: number;
@@ -104,7 +117,10 @@ export interface PageTile {
 
 /**
  * One page of the layout.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperPage {
     index: number;
@@ -118,7 +134,10 @@ export interface PaperPage {
 
 /**
  * The layout: its pages, and the parts that had to be tiled.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperLayout {
     pages: PaperPage[];
@@ -170,7 +189,7 @@ const DEFAULT_TILE_OVERLAP = 10;
  * @internal
 
  */
-export function toPage(p: readonly [number, number], at: PartPlacement): PagePoint {
+export function toPage(p: readonly [number, number], at: PartPlacement): Point2 {
     const x = p[0] * at.mmPerUnit, y = p[1] * at.mmPerUnit;
     const c = Math.cos(at.rotation), s = Math.sin(at.rotation);
     return [x * c - y * s + at.offset[0], x * s + y * c + at.offset[1]];

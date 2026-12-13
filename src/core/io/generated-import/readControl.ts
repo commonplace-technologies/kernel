@@ -26,7 +26,10 @@ export interface ReadProgress {
 /**
  * What a read is stopped by: an `AbortSignal` (an `AbortController`'s
  * `signal`) is one.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface ReadSignal {
     readonly aborted: boolean;

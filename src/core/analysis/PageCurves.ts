@@ -29,39 +29,49 @@ import { PAGE_CURVE_DENSE_REL, PAGE_CURVE_FIT_REL, PAGE_CURVE_RECOGNIZE_REL } fr
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { partDeviation, partSize, withChordRel } from './PatternBudget';
 import type { FlatPiece } from './FlatPattern';
+import type { Point2 } from './Unfolding';
 
 /**
- * A point on the page.
+ * The old name of {@link Point2} here.
  * @internal
  */
-export type PagePoint = readonly [number, number];
+export type PagePoint = Point2;
 
 /**
  * One Bézier segment on the page, of any degree; rational when it has
  * weights (one per control point).
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PageBezier {
-    controls: PagePoint[];
+    controls: Point2[];
     weights?: number[];
 }
 
 /**
  * An edge's curve on the page. Angles are radians, counterclockwise with
  * `y` up; a `sweepAngle` of ±2π is a whole circle or ellipse.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type PageCurve =
-    | { kind: 'line'; from: PagePoint; to: PagePoint }
-    | { kind: 'arc'; center: PagePoint; radius: number; startAngle: number; sweepAngle: number }
+    | { kind: 'line'; from: Point2; to: Point2 }
+    | { kind: 'arc'; center: Point2; radius: number; startAngle: number; sweepAngle: number }
     /** `center + cos θ · axisU + sin θ · axisV` for `θ` from `startAngle` through `sweepAngle` (conjugate semi-diameters). */
-    | { kind: 'ellipse'; center: PagePoint; axisU: PagePoint; axisV: PagePoint; startAngle: number; sweepAngle: number }
+    | { kind: 'ellipse'; center: Point2; axisU: Point2; axisV: Point2; startAngle: number; sweepAngle: number }
     /** Joined end to end. */
     | { kind: 'bezier'; segments: PageBezier[] };
 
 /**
  * An edge's curve, and how far it may be from the edge.
- * @internal
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface PageCurveReading {
     shape: PageCurve;
@@ -75,11 +85,11 @@ export interface PageCurveReading {
     error: number;
 }
 
-const sub = (a: PagePoint, b: PagePoint): [number, number] => [a[0] - b[0], a[1] - b[1]];
-const dist = (a: PagePoint, b: PagePoint) => hypot2(a[0] - b[0], a[1] - b[1]);
-const cross = (a: PagePoint, b: PagePoint, c: PagePoint) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const sub = (a: Point2, b: Point2): [number, number] => [a[0] - b[0], a[1] - b[1]];
+const dist = (a: Point2, b: Point2) => hypot2(a[0] - b[0], a[1] - b[1]);
+const cross = (a: Point2, b: Point2, c: Point2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 
-function runSize(run: readonly PagePoint[]): number {
+function runSize(run: readonly Point2[]): number {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const [x, y] of run) {
         if (x < minX) minX = x; if (x > maxX) maxX = x;
@@ -92,7 +102,7 @@ function runSize(run: readonly PagePoint[]): number {
  * The run as a line, when every point is within `tol` of its chord.
  * @internal
  */
-export function lineOfRun(run: readonly PagePoint[], tol: number): PageCurveReading | null {
+export function lineOfRun(run: readonly Point2[], tol: number): PageCurveReading | null {
     const a = run[0], b = run[run.length - 1];
     const len = dist(a, b);
     if (!(len > tol)) return null;
@@ -101,11 +111,11 @@ export function lineOfRun(run: readonly PagePoint[], tol: number): PageCurveRead
     return err <= tol ? { shape: { kind: 'line', from: a, to: b }, exact: true, error: err } : null;
 }
 
-function circumcircle(a: PagePoint, b: PagePoint, c: PagePoint): { center: PagePoint; radius: number } | null {
+function circumcircle(a: Point2, b: Point2, c: Point2): { center: Point2; radius: number } | null {
     const d = 2 * cross(a, b, c);
     if (d === 0) return null;
     const a2 = a[0] * a[0] + a[1] * a[1], b2 = b[0] * b[0] + b[1] * b[1], c2 = c[0] * c[0] + c[1] * c[1];
-    const center: PagePoint = [
+    const center: Point2 = [
         (a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d,
         (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d,
     ];
@@ -120,7 +130,7 @@ const ARC_MIN_POINTS = 5;
  * every point is within `tol` of one circle.
  * @internal
  */
-export function arcOfRun(run: readonly PagePoint[], tol: number): PageCurveReading | null {
+export function arcOfRun(run: readonly Point2[], tol: number): PageCurveReading | null {
     const n = run.length;
     if (n < ARC_MIN_POINTS) return null;
     const closed = dist(run[0], run[n - 1]) <= tol;
@@ -131,7 +141,7 @@ export function arcOfRun(run: readonly PagePoint[], tol: number): PageCurveReadi
     let err = 0;
     for (const p of run) err = Math.max(err, Math.abs(dist(p, c.center) - c.radius));
     if (err > tol) return null;
-    const angle = (p: PagePoint) => Math.atan2(p[1] - c.center[1], p[0] - c.center[0]);
+    const angle = (p: Point2) => Math.atan2(p[1] - c.center[1], p[0] - c.center[0]);
     const startAngle = angle(run[0]);
     let sweep = 0;
     for (let i = 1; i < n; i++) {
@@ -153,16 +163,16 @@ interface Rigid2 {
     cos: number;
     sin: number;
     reflect: boolean;
-    from: PagePoint;
-    to: PagePoint;
+    from: Point2;
+    to: Point2;
 }
 
-function applyVec(m: Rigid2, v: PagePoint): PagePoint {
+function applyVec(m: Rigid2, v: Point2): Point2 {
     const x = v[0], y = m.reflect ? -v[1] : v[1];
     return [m.cos * x - m.sin * y, m.sin * x + m.cos * y];
 }
 
-function applyPt(m: Rigid2, p: PagePoint): PagePoint {
+function applyPt(m: Rigid2, p: Point2): Point2 {
     const v = applyVec(m, sub(p, m.from));
     return [v[0] + m.to[0], v[1] + m.to[1]];
 }
@@ -172,13 +182,13 @@ function applyPt(m: Rigid2, p: PagePoint): PagePoint {
  * in least squares (Kabsch's algorithm, in the plane), and its largest
  * residual.
  */
-function fitRigid(a: readonly PagePoint[], b: readonly PagePoint[]): { map: Rigid2; residual: number } {
+function fitRigid(a: readonly Point2[], b: readonly Point2[]): { map: Rigid2; residual: number } {
     const [r, m] = fitRigidEach(a, b);
     return r.residual <= m.residual ? r : m;
 }
 
 /** {@link fitRigid} as a rotation and as a reflection, in that order. */
-function fitRigidEach(a: readonly PagePoint[], b: readonly PagePoint[]): [{ map: Rigid2; residual: number }, { map: Rigid2; residual: number }] {
+function fitRigidEach(a: readonly Point2[], b: readonly Point2[]): [{ map: Rigid2; residual: number }, { map: Rigid2; residual: number }] {
     const n = a.length;
     const ca: [number, number] = [0, 0], cb: [number, number] = [0, 0];
     for (let i = 0; i < n; i++) { ca[0] += a[i][0] / n; ca[1] += a[i][1] / n; cb[0] += b[i][0] / n; cb[1] += b[i][1] / n; }
@@ -227,11 +237,11 @@ function planeFrame(normal: Vector3, origin: Vector3): PlaneFrame {
     return { origin: origin.clone(), u, v };
 }
 
-const inPlane = (f: PlaneFrame, p: Vector3): PagePoint => {
+const inPlane = (f: PlaneFrame, p: Vector3): Point2 => {
     const d = p.clone().sub(f.origin);
     return [d.dot(f.u), d.dot(f.v)];
 };
-const vecInPlane = (f: PlaneFrame, d: Vector3): PagePoint => [d.dot(f.u), d.dot(f.v)];
+const vecInPlane = (f: PlaneFrame, d: Vector3): Point2 => [d.dot(f.u), d.dot(f.v)];
 
 // ---------------------------------------------------------------------------
 // Curves carried over from a flat face
@@ -242,7 +252,7 @@ const vecInPlane = (f: PlaneFrame, d: Vector3): PagePoint => [d.dot(f.u), d.dot(
  * algorithm on homogeneous points.
  * @internal
  */
-export function bezierPoint(b: PageBezier, t: number): PagePoint {
+export function bezierPoint(b: PageBezier, t: number): Point2 {
     const w = b.weights ?? b.controls.map(() => 1);
     const pts = b.controls.map((p, i) => [p[0] * w[i], p[1] * w[i], w[i]]);
     for (let r = pts.length - 1; r > 0; r--) {
@@ -251,7 +261,7 @@ export function bezierPoint(b: PageBezier, t: number): PagePoint {
     return [pts[0][0] / pts[0][2], pts[0][1] / pts[0][2]];
 }
 
-function distToRun(p: PagePoint, run: readonly PagePoint[]): number {
+function distToRun(p: Point2, run: readonly Point2[]): number {
     let d = Infinity;
     for (let i = 1; i < run.length; i++) {
         const a = run[i - 1], b = run[i];
@@ -268,7 +278,7 @@ function distToRun(p: PagePoint, run: readonly PagePoint[]): number {
  * A point of a page ellipse at `t ∈ [0, 1]` along its sweep.
  * @internal
  */
-export function ellipsePoint(e: Extract<PageCurve, { kind: 'ellipse' }>, t: number): PagePoint {
+export function ellipsePoint(e: Extract<PageCurve, { kind: 'ellipse' }>, t: number): Point2 {
     const th = e.startAngle + t * e.sweepAngle;
     return [e.center[0] + Math.cos(th) * e.axisU[0] + Math.sin(th) * e.axisV[0], e.center[1] + Math.cos(th) * e.axisU[1] + Math.sin(th) * e.axisV[1]];
 }
@@ -286,7 +296,7 @@ function carriedCurve(
     mesh: HalfEdgeMesh,
     face: Face,
     h: HalfEdge,
-    path: readonly PagePoint[],
+    path: readonly Point2[],
     budget: number,
     tol: number,
 ): PageCurveReading | null {
@@ -303,7 +313,7 @@ function carriedCurve(
     const P = (p: Vector3) => applyPt(map, inPlane(frame, p));
     const V = (d: Vector3) => applyVec(map, vecInPlane(frame, d));
     let shape: PageCurve;
-    let at: (t: number) => PagePoint;
+    let at: (t: number) => Point2;
     if (c.type === 'ellipse') {
         const center = P(c.center), axisU = V(c.axisU), axisV = V(c.axisV);
         const e = { kind: 'ellipse' as const, center, axisU, axisV, startAngle: c.startAngle, sweepAngle: c.sweepAngle };
@@ -341,18 +351,18 @@ const FIT_STALL_RATIO = 0.99;
 const FIT_REPARAMETERIZE_FACTOR = 1000;
 
 type V2 = [number, number];
-const add2 = (a: PagePoint, b: PagePoint): V2 => [a[0] + b[0], a[1] + b[1]];
-const scale2 = (a: PagePoint, k: number): V2 => [a[0] * k, a[1] * k];
-const dot2 = (a: PagePoint, b: PagePoint) => a[0] * b[0] + a[1] * b[1];
-const unit2 = (a: PagePoint): V2 => { const l = hypot2(a[0], a[1]); return l > 0 ? [a[0] / l, a[1] / l] : [0, 0]; };
+const add2 = (a: Point2, b: Point2): V2 => [a[0] + b[0], a[1] + b[1]];
+const scale2 = (a: Point2, k: number): V2 => [a[0] * k, a[1] * k];
+const dot2 = (a: Point2, b: Point2) => a[0] * b[0] + a[1] * b[1];
+const unit2 = (a: Point2): V2 => { const l = hypot2(a[0], a[1]); return l > 0 ? [a[0] / l, a[1] / l] : [0, 0]; };
 
-function cubicAt(c: readonly PagePoint[], t: number): V2 {
+function cubicAt(c: readonly Point2[], t: number): V2 {
     const s = 1 - t;
     const b0 = s * s * s, b1 = 3 * s * s * t, b2 = 3 * s * t * t, b3 = t * t * t;
     return [b0 * c[0][0] + b1 * c[1][0] + b2 * c[2][0] + b3 * c[3][0], b0 * c[0][1] + b1 * c[1][1] + b2 * c[2][1] + b3 * c[3][1]];
 }
 
-function cubicDerivs(c: readonly PagePoint[], t: number): { d1: V2; d2: V2 } {
+function cubicDerivs(c: readonly Point2[], t: number): { d1: V2; d2: V2 } {
     const s = 1 - t;
     const q = [sub(c[1], c[0]), sub(c[2], c[1]), sub(c[3], c[2])].map((v) => scale2(v, 3));
     const d1 = add2(add2(scale2(q[0], s * s), scale2(q[1], 2 * s * t)), scale2(q[2], t * t));
@@ -362,7 +372,7 @@ function cubicDerivs(c: readonly PagePoint[], t: number): { d1: V2; d2: V2 } {
 }
 
 /** The least-squares cubic through `pts` at parameters `u`, with the end tangents given. */
-function generateBezier(pts: readonly PagePoint[], u: readonly number[], t1: PagePoint, t2: PagePoint): PagePoint[] {
+function generateBezier(pts: readonly Point2[], u: readonly number[], t1: Point2, t2: Point2): Point2[] {
     const first = pts[0], last = pts[pts.length - 1];
     let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -382,14 +392,14 @@ function generateBezier(pts: readonly PagePoint[], u: readonly number[], t1: Pag
     return [first, add2(first, scale2(t1, alpha1)), add2(last, scale2(t2, alpha2)), last];
 }
 
-function chordParams(pts: readonly PagePoint[]): number[] {
+function chordParams(pts: readonly Point2[]): number[] {
     const u = [0];
     for (let i = 1; i < pts.length; i++) u.push(u[i - 1] + dist(pts[i], pts[i - 1]));
     const total = u[u.length - 1];
     return u.map((x) => (total > 0 ? x / total : 0));
 }
 
-function maxError(pts: readonly PagePoint[], c: readonly PagePoint[], u: readonly number[]): { err: number; at: number } {
+function maxError(pts: readonly Point2[], c: readonly Point2[], u: readonly number[]): { err: number; at: number } {
     let err = 0, at = Math.floor(pts.length / 2);
     for (let i = 1; i < pts.length - 1; i++) {
         const d = dist(cubicAt(c, u[i]), pts[i]);
@@ -398,7 +408,7 @@ function maxError(pts: readonly PagePoint[], c: readonly PagePoint[], u: readonl
     return { err, at };
 }
 
-function reparameterize(pts: readonly PagePoint[], c: readonly PagePoint[], u: readonly number[]): number[] {
+function reparameterize(pts: readonly Point2[], c: readonly Point2[], u: readonly number[]): number[] {
     return u.map((t, i) => {
         const p = cubicAt(c, t);
         const { d1, d2 } = cubicDerivs(c, t);
@@ -414,14 +424,14 @@ function reparameterize(pts: readonly PagePoint[], c: readonly PagePoint[], u: r
  * (the one-sided second-order difference, `−3p0 + 4p1 − p2`); a chord's
  * direction would be off by half its turn.
  */
-function endTangent(p0: PagePoint, p1: PagePoint, p2: PagePoint | undefined): V2 {
+function endTangent(p0: Point2, p1: Point2, p2: Point2 | undefined): V2 {
     if (!p2) return unit2(sub(p1, p0));
     return unit2([-3 * p0[0] + 4 * p1[0] - p2[0], -3 * p0[1] + 4 * p1[1] - p2[1]]);
 }
 
 interface FittedSegment { seg: PageBezier; from: number; to: number }
 
-function fitRange(run: readonly PagePoint[], from: number, to: number, t1: PagePoint, t2: PagePoint, tol: number, out: FittedSegment[]): void {
+function fitRange(run: readonly Point2[], from: number, to: number, t1: Point2, t2: Point2, tol: number, out: FittedSegment[]): void {
     const pts = run.slice(from, to + 1);
     if (pts.length === 2) {
         const l = dist(pts[0], pts[1]) / 3;
@@ -458,7 +468,7 @@ function fitRange(run: readonly PagePoint[], from: number, to: number, t1: PageP
  * refinement (an upper bound on its distance to the curve).
  * @internal
  */
-export function fitCubicSpline(run: readonly PagePoint[], tol: number): { segments: PageBezier[]; error: number } {
+export function fitCubicSpline(run: readonly Point2[], tol: number): { segments: PageBezier[]; error: number } {
     const n = run.length;
     const fitted: FittedSegment[] = [];
     fitRange(run, 0, n - 1, endTangent(run[0], run[1], run[2]), endTangent(run[n - 1], run[n - 2], run[n - 3]), tol, fitted);
@@ -491,14 +501,14 @@ function denseRun(
     mesh: HalfEdgeMesh,
     face: Face,
     h: HalfEdge,
-    path: readonly PagePoint[],
+    path: readonly Point2[],
     anchors: ReadonlyMap<string, Vector2>,
     planar: boolean,
     flatten: (face: Face) => FlatPiece | null,
     cache: DenseCache,
     size: number,
     tol: number,
-): PagePoint[] | null {
+): Point2[] | null {
     if (planar) {
         // A flat face: the edge's dense samples, by the rigid map that took its run onto the page.
         const ref = tessellateHalfEdge(h, partDeviation(mesh, face), mesh);
@@ -520,16 +530,16 @@ function denseRun(
     }
     const dense = entry.dense?.edgePaths?.get(h.id);
     if (!entry.dense || !dense) return null;
-    const from: PagePoint[] = [], to: PagePoint[] = [];
+    const from: Point2[] = [], to: Point2[] = [];
     for (const [id, q] of anchors) {
         const p = entry.dense.anchors.get(id);
         if (p) { from.push([p.x, p.y]); to.push([q.x, q.y]); }
     }
     if (from.length < 2) return null;
-    const mid = (run: readonly PagePoint[]) => run[Math.floor(run.length / 2)];
+    const mid = (run: readonly Point2[]) => run[Math.floor(run.length / 2)];
     const candidates = fitRigidEach(from, to).filter((c) => c.residual <= tol);
     if (!candidates.length) return null;
-    const denseRun = dense.map((p) => [p.x, p.y] as PagePoint);
+    const denseRun = dense.map((p) => [p.x, p.y] as Point2);
     const off = (m: Rigid2) => distToRun(applyPt(m, mid(denseRun)), path);
     const map = candidates.reduce((a, b) => (off(b.map) < off(a.map) ? b : a)).map;
     return denseRun.map((p) => applyPt(map, p));
@@ -547,7 +557,7 @@ export function readPageCurve(
     mesh: HalfEdgeMesh,
     face: Face,
     h: HalfEdge,
-    path: readonly PagePoint[],
+    path: readonly Point2[],
     anchors: ReadonlyMap<string, Vector2>,
     planar: boolean,
     flatten: (face: Face) => FlatPiece | null,
@@ -577,8 +587,8 @@ export function readPageCurve(
  * A page curve moved by `shift`.
  * @internal
  */
-export function shiftPageCurve(c: PageCurve, shift: PagePoint): PageCurve {
-    const m = (p: PagePoint): PagePoint => [p[0] + shift[0], p[1] + shift[1]];
+export function shiftPageCurve(c: PageCurve, shift: Point2): PageCurve {
+    const m = (p: Point2): Point2 => [p[0] + shift[0], p[1] + shift[1]];
     switch (c.kind) {
         case 'line': return { ...c, from: m(c.from), to: m(c.to) };
         case 'arc': return { ...c, center: m(c.center) };
