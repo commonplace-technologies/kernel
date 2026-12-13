@@ -6,7 +6,6 @@
  * and export do not load this file.
  */
 import { Matrix4 } from './math/linear';
-import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import {
     readStepBodies,
     type StepBodiesResult as StepBodiesResultImpl,
@@ -16,7 +15,8 @@ import {
 } from './io/generated-import/stepBodies';
 import type { ReadProgress as ReadProgressImpl } from './io/generated-import/readControl';
 import { readOnWorker, serveReadsOn, type ReadWorkerLike as ReadWorkerLikeImpl, type ReadWorkers as ReadWorkersImpl, type ReadWorkerScope as ReadWorkerScopeImpl } from './io/generated-import/readWorker';
-import { exportPlacements, type StepExportSummary, type StepSchema, type StepUnits } from './io/step/StepExporter';
+import { exportPlacements, type StepExportSummary, type StepSchema } from './io/step/StepExporter';
+import type { Body, LengthUnit } from './kernelShapes';
 
 /**
  * One body read from a STEP file: its mesh, in meters.
@@ -157,7 +157,7 @@ export interface StepWriteOptions {
     author?: string;
     timestamp?: Date;
     schema?: StepSchema;
-    units?: StepUnits;
+    units?: LengthUnit;
 }
 
 /**
@@ -184,7 +184,7 @@ export interface StepWriteResult {
  * @experimental — stable-by target: 2027-Q2
  */
 export function writeStep(
-    bodies: ReadonlyArray<{ mesh: HalfEdgeMesh; matrix?: ArrayLike<number> }>,
+    bodies: readonly Body[],
     options: StepWriteOptions = {},
 ): StepWriteResult {
     const placements = bodies.map((b) => ({ mesh: b.mesh, world: b.matrix ? new Matrix4().fromArray(b.matrix) : new Matrix4() }));

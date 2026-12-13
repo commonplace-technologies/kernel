@@ -33,12 +33,20 @@ import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
 import { hypot3 } from '../../math/hypot';
 import { STL_FIT_REL, stlFloat32Floor } from '../../math/tolerances/io';
+import type { LengthUnit } from '../../kernelShapes';
+import type { Refusal } from '../../kernelShapes';
+import { refusalFields } from '../../kernelShapes';
 
 /** @internal */
 export interface StlReadOptions {
     /** The unit the file's numbers are in; STL states none. Millimeters when left out. */
-    unit?: ImportLengthUnit;
-    /** How far a vertex may lie from its fitted surface, in `unit`. */
+    units?: LengthUnit;
+    /**
+     * The old name of `units`.
+     * @deprecated Use `units`; this name goes in 0.2.0.
+     */
+    unit?: LengthUnit;
+    /** How far a vertex may lie from its fitted surface, in `units`. */
     tolerance?: number;
     /** False to bring the triangles in as they are, with no fitting. */
     fit?: boolean;
@@ -76,7 +84,7 @@ export interface StlFitReport {
     faces: { plane: number; cylinder: number; cone: number; sphere: number; torus: number; facet: number };
     /** Components brought in as their triangles, and why. */
     unfitted: { component: number; reason: string }[];
-    /** The farthest a vertex was moved onto its surfaces, in `unit`. */
+    /** The farthest a vertex was moved onto its surfaces, in `units`. */
     moved: number;
     /** Faces of the built bodies: flat, and curved (exact). */
     built: { flat: number; curved: number };
@@ -85,7 +93,7 @@ export interface StlFitReport {
     /**
      * Where each built body's geometry came from: `fitted`, its faces are
      * planes, cylinders, cones, spheres and tori fitted to the file's
-     * triangles, every vertex within `tolerance` (in `unit`) of them; else
+     * triangles, every vertex within `tolerance` (in `units`) of them; else
      * the file's triangles as they are. An application that keeps or shows a
      * body should keep this with it: the surfaces are a reading of the mesh,
      * not the file's own.
@@ -99,12 +107,21 @@ export type StlReadResult =
         ok: true;
         bodies: StepBody[];
         placements: StepBodyPlacement[];
-        unit: ImportLengthUnit;
+        unit: LengthUnit;
         tolerance: number;
         report: StlFitReport;
         ledger: LedgerEntry[];
     }
-    | { ok: false; code: 'unreadable' | 'rejected'; message: string; ledger: LedgerEntry[] };
+    | {
+          ok: false;
+          /** Why: its code and the sentence a host may show. */
+          error: Refusal<'unreadable' | 'rejected'>;
+          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          code: 'unreadable' | 'rejected';
+          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          message: string;
+          ledger: LedgerEntry[];
+      };
 
 const STEP_UNIT: Partial<Record<ImportLengthUnit, 'mm' | 'cm' | 'm'>> = { mm: 'mm', cm: 'cm', m: 'm' };
 
@@ -116,7 +133,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     const control = options.signal || options.onProgress || options.onBody ? options : undefined;
     const ticker = new ReadTicker(control);
     if (control) await ticker.step('parse', 0, 1);
-    const unit = options.unit ?? 'mm';
+    const unit = options.units ?? options.unit ?? 'mm';
     let mesh: StlMesh;
     try {
         const read = readStlCorners(bytes);
@@ -125,9 +142,9 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         if (k !== 1) for (let i = 0; i < read.corners.length; i++) read.corners[i] *= k;
         mesh = indexStl(read.corners, read.name ?? options.name);
     } catch (e) {
-        return { ok: false, code: 'unreadable', message: e instanceof Error ? e.message : String(e), ledger: [] };
+        return { ok: false, ...refusalFields('unreadable', e instanceof Error ? e.message : String(e)), ledger: [] };
     }
-    if (!mesh.nT) return { ok: false, code: 'unreadable', message: 'The STL file holds no triangles with area.', ledger: [] };
+    if (!mesh.nT) return { ok: false, ...refusalFields('unreadable', 'The STL file holds no triangles with area.'), ledger: [] };
     const stepUnit = STEP_UNIT[unit] ?? 'mm';
     const toFile = STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit];
 
@@ -222,7 +239,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         for (const c of refusedFits) report.unfitted.push({ component: c, reason: 'the model checker refused the fitted body' });
         checked = await build(compose(refusedFits));
     }
-    if (!checked.kept) return { ok: false, code: 'rejected', message: checked.ledger.map((e) => e.detail).join(' '), ledger: checked.ledger };
+    if (!checked.kept) return { ok: false, ...refusalFields('rejected', checked.ledger.map((e) => e.detail).join(' ')), ledger: checked.ledger };
     const bodies: StepBody[] = [];
     for (const b of checked.built) {
         const c = owner.get(b.id);

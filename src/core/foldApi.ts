@@ -9,18 +9,20 @@
  */
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { LedgerEntry } from './io/generated-import/ledger';
-import type { FoldUnits as FoldUnitsImpl } from './io/fold/FoldFile';
+import type { LengthUnit } from './kernelShapes';
 import { buildFold, foldTextFor } from './io/fold/foldIO';
+import type { Refusal } from './kernelShapes';
+import { refusalFields } from './kernelShapes';
 
 /**
- * A length unit a sheet is written in. FOLD has no foot: a sheet written
- * in feet is written in inches.
+ * The old name of `LengthUnit` here.
  *
+ * @deprecated Use `LengthUnit`; this name goes in 0.2.0.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type FoldUnits = FoldUnitsImpl;
+export type FoldUnits = LengthUnit;
 
 /**
  * What `readFold` read: the sheet (`mesh`, in meters; each face of the
@@ -41,7 +43,16 @@ export type FoldUnits = FoldUnitsImpl;
  */
 export type FoldReadResult =
     | { ok: true; mesh: HalfEdgeMesh; title: string; foldSteps: number; vertexIds: (string | null)[]; stepFrames: number[]; ledger: LedgerEntry[] }
-    | { ok: false; code: 'unreadable' | 'rejected'; message: string; ledger: LedgerEntry[] };
+    | {
+          ok: false;
+          /** Why: its code and the sentence a host may show. */
+          error: Refusal<'unreadable' | 'rejected'>;
+          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          code: 'unreadable' | 'rejected';
+          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          message: string;
+          ledger: LedgerEntry[];
+      };
 
 /**
  * Read a FOLD file (spec 1.1 and earlier) into a kernel sheet. The file's
@@ -61,10 +72,10 @@ export type FoldReadResult =
 export function readFold(file: string | Uint8Array, options: { name?: string } = {}): FoldReadResult {
     const text = typeof file === 'string' ? file : new TextDecoder().decode(file);
     const r = buildFold(text, options.name ?? 'FOLD sheet');
-    if (!r.ok) return { ok: false, code: r.code, message: r.why, ledger: r.ledger };
+    if (!r.ok) return { ok: false, ...refusalFields(r.code, r.why), ledger: r.ledger };
     const built = r.built.find((b) => b.status === 'built' && b.mesh);
     const definition = r.ir.definitions[0];
-    if (!built?.mesh) return { ok: false, code: 'rejected', message: 'nothing could be built', ledger: r.ledger };
+    if (!built?.mesh) return { ok: false, ...refusalFields('rejected', 'nothing could be built'), ledger: r.ledger };
     return { ok: true, mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldSteps: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
 }
 
@@ -79,7 +90,8 @@ export function readFold(file: string | Uint8Array, options: { name?: string } =
  */
 export interface FoldWriteOptions {
     faceIds?: readonly string[];
-    units?: FoldUnits;
+    /** The unit the sheet is written in; meters when left out. FOLD has no foot: feet are written as inches. */
+    units?: LengthUnit;
     title?: string;
     creator?: string;
 }
@@ -94,7 +106,15 @@ export interface FoldWriteOptions {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type FoldWriteResult = { ok: true; text: string; note?: string } | { ok: false; message: string };
+export type FoldWriteResult =
+    | { ok: true; text: string; note?: string }
+    | {
+          ok: false;
+          /** Why: `unwritable`, and the sentence a host may show. */
+          error: Refusal<'unwritable'>;
+          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          message: string;
+      };
 
 /**
  * Write a kernel sheet as a FOLD file: the crease pattern laid flat in
@@ -112,6 +132,6 @@ export function writeFold(mesh: HalfEdgeMesh, options: FoldWriteOptions = {}): F
     const r = foldTextFor(mesh, new Set(options.faceIds ?? []), {
         units: options.units ?? 'm', title: options.title, creator: options.creator,
     });
-    if (!r.ok) return r;
+    if (!r.ok) return { ok: false, error: { code: 'unwritable', message: r.message }, message: r.message };
     return r.note ? { ok: true, text: r.text, note: r.note } : { ok: true, text: r.text };
 }

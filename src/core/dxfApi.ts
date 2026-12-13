@@ -20,6 +20,8 @@ import { readDxfText } from './io/dxf-file/dxfRead';
 import { binaryDxfToText, isBinaryDxf } from './io/dxf-file/dxfBinary';
 import { paperPageDrawing } from './io/dxf-file/paperDxf';
 import { drawDxfDrawing, type DxfDrawOutcome } from './io/dxf-file/dxfDraw';
+import type { Refusal } from './kernelShapes';
+import { refusalFields } from './kernelShapes';
 
 /**
  * A point of a drawing, `[x, y]`, in the drawing's unit.
@@ -112,7 +114,15 @@ export function paperPageDxf(page: PaperModel['pages'][number], options: { texts
  */
 export type DxfReadResult =
     | { ok: true; drawing: DxfDrawing; version: string; skipped: Record<string, number> }
-    | { ok: false; code: 'unreadable'; message: string };
+    | {
+          ok: false;
+          /** Why: its code and the sentence a host may show. */
+          error: Refusal<'unreadable'>;
+          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          code: 'unreadable';
+          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          message: string;
+      };
 
 /**
  * Read a DXF file (ASCII or binary, R12 and later) as a flat drawing of its model
@@ -128,12 +138,12 @@ export type DxfReadResult =
 export function readDxf(file: string | Uint8Array): DxfReadResult {
     if (typeof file !== 'string' && isBinaryDxf(file)) {
         const binary = binaryDxfToText(file);
-        if (!binary.ok) return { ok: false, code: 'unreadable', message: binary.message };
+        if (!binary.ok) return { ok: false, ...refusalFields('unreadable', binary.message) };
         file = binary.text;
     }
     const text = typeof file === 'string' ? file : decode(file);
     const r = readDxfText(text);
-    return r.ok ? r : { ok: false, code: 'unreadable', message: r.message };
+    return r.ok ? r : { ok: false, ...refusalFields('unreadable', r.message) };
 }
 
 /** A file's bytes as text: UTF-8 from AutoCAD 2007 (`AC1021`) on, Windows-1252 before. */

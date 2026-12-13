@@ -27,12 +27,13 @@ import { Part21Data, stepList, stepReal, stepString } from './Part21';
 import { writeBrep, type StepBrepResult } from './StepBrepWriter';
 import { PARAM_RESOLUTION } from '../../math/tolerances/basis';
 import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '../../math/tolerances/io';
+import type { LengthUnit } from '../../kernelShapes';
 
 /**
  * A length unit a STEP file can state (the document's model units).
  * @internal
  */
-export type StepUnits = 'mm' | 'cm' | 'm' | 'in' | 'ft';
+export type StepUnits = LengthUnit;
 
 /**
  * A placed Context as the export reads it.

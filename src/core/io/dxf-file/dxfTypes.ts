@@ -4,6 +4,7 @@
  * in the file's unit. What `writeDxf` writes and `readDxf` reads.
  * @internal
  */
+import type { LengthUnit } from '../../kernelShapes';
 
 /**
  * A point of the drawing, `[x, y]`.
@@ -16,7 +17,7 @@ export type DxfPoint = readonly [number, number];
  * file states none.
  * @internal
  */
-export type DxfUnits = 'unitless' | 'mm' | 'cm' | 'm' | 'in' | 'ft';
+export type DxfUnits = 'unitless' | LengthUnit;
 
 /**
  * An entity of the drawing. Angles are radians, counterclockwise from +x.

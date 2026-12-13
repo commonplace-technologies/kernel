@@ -15,10 +15,10 @@ import {
 } from './io/stl/stlRead';
 import {
     writeStlBodies,
-    type StlWriteBody as StlWriteBodyImpl,
     type StlWriteOptions as StlWriteOptionsImpl,
     type StlWriteResult as StlWriteResultImpl,
 } from './io/stl/stlWrite';
+import type { Body } from './kernelShapes';
 
 /**
  * How `readStl` reads: the unit the file's numbers are in (STL states
@@ -146,14 +146,15 @@ export type ReadWorkerScope = ReadWorkerScopeImpl;
 export type StlWriteOptions = StlWriteOptionsImpl;
 
 /**
- * A body to write: its mesh, in meters, and optionally where it stands
- * (a column-major 4×4 matrix; the origin when left out).
+ * The old name of `Body` here: a body to write, its mesh in meters, and
+ * optionally where it stands.
  *
+ * @deprecated Use `Body`; this name goes in 0.2.0.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type StlWriteBody = StlWriteBodyImpl;
+export type StlWriteBody = Body;
 
 /**
  * The file `writeStl` wrote (`bytes`), its triangle count, and how many
@@ -175,6 +176,6 @@ export type StlWriteResult = StlWriteResultImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function writeStl(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
+export function writeStl(bodies: readonly Body[], options: StlWriteOptions = {}): StlWriteResult {
     return writeStlBodies(bodies, options);
 }

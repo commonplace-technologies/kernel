@@ -16,15 +16,17 @@
  */
 
 import type { AdapterLedgerEntry } from './ledger';
+import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '../../kernelShapes';
 
 /** @internal */
 export type Vec3 = [number, number, number];
 
 /**
  * Units the IR's coordinates are in. ADR-102 D9: stated, never guessed.
+ * The kernel's {@link LengthUnit}.
  * @internal
  */
-export type ImportLengthUnit = 'mm' | 'cm' | 'm' | 'in' | 'ft';
+export type ImportLengthUnit = LengthUnit;
 
 /** @internal */
 export interface ImportFace {
@@ -434,10 +436,4 @@ export interface ImportIR {
 }
 
 /** @internal */
-export const METERS_PER_UNIT: Record<ImportLengthUnit, number> = {
-    mm: 0.001,
-    cm: 0.01,
-    m: 1,
-    in: 0.0254,
-    ft: 0.3048,
-};
+export const METERS_PER_UNIT: Readonly<Record<ImportLengthUnit, number>> = METERS_PER_LENGTH_UNIT;
