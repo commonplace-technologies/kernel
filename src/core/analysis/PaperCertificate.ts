@@ -189,7 +189,9 @@ function wallTurnsOneWay(rails: RailPairValue): boolean {
  * off the rulings as the face's own surface pairs them
  * (`RuledSurface`: both rail edges sampled uniformly, rail B walked back),
  * as the readings above read a pair: a plane, a general cylinder (a
- * translation sweep) or a general cone.
+ * translation sweep) or a general cone; last, a plane to the corner band
+ * (rails a push carried rigidly while their ends slid along side walls
+ * turned a hair, so each misses its own corners by 1e-7).
  * `null` otherwise.
  */
 function unpairedRailReading(face: Face): PaperReading | null {
@@ -199,6 +201,11 @@ function unpairedRailReading(face: Face): PaperReading | null {
     const b = sampleHalfEdgeUniform(s.railB, RAIL_ROW_SAMPLES).slice().reverse();
     if (railRowsArePlane(a, b)) return { certificate: 'constructed', flat: true };
     if (railRowsAreCylinder(a, b) || railRowsAreCone(a, b)) return { certificate: 'recognized', flat: false };
+    // A plane to the corner band, as a cut quad is read above: a push
+    // carries a rail's curve along the push, rigidly, while its ends slide
+    // along side walls turned a hair (1e-7 rad), so the curve misses its
+    // own corners by 1e-7, past the rows' band but well inside the face's.
+    if (cornersEffectivelyPlanar([...a, ...b])) return { certificate: 'constructed', flat: true };
     return null;
 }
 
