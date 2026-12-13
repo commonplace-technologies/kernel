@@ -292,6 +292,10 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
     // Wide parts on a cylinder or cone go as strips between straight generators (they join along
     // those as exact lines on the one surface). A strip's cut corner is put into the neighbor's side too.
     let nextId = top.nV;
+    // Corners on the mesh's open border (and new corners standing for them, or cut into a side between two).
+    const openAt = new Set<number>(), originOf = new Map<number, number>();
+    for (let h = 0; h < 3 * top.nT; h++) if (top.twin[h] < 0) { openAt.add(m.tri[h]); openAt.add(m.tri[3 * Math.floor(h / 3) + ((h % 3) + 1) % 3]); }
+    for (const [v, w] of same) if (openAt.has(v)) openAt.add(w);
     const splits = new Map<string, { id: number; frac: number }[]>();
     const cutLine = new Map<number, { part: number; line: number; g: number }>();
     const caps = new Set<number>();
@@ -312,7 +316,9 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
                 if ((c - t0) * (c - t1) >= 0) return;
                 const frac = (c - t0) / (t1 - t0), g = g0 + frac * (g1 - g0), id = nextId++;
                 pos.set(id, fr.at(c, g));
+                if ((globalThis as Record<string, unknown>).__pfdbg) ((globalThis as Record<string, unknown>).__pfdbg as string[]).push(`cut v${id} part ${i} side ${loop[j]}>${loop[(j + 1) % loop.length]}`);
                 cutLine.set(id, { part: i, line, g });
+                if (openAt.has(loop[j]) && openAt.has(loop[(j + 1) % loop.length])) openAt.add(id);
                 const key = `${loop[j]}>${loop[(j + 1) % loop.length]}`;
                 splits.set(key, [...(splits.get(key) ?? []), { id, frac }]);
             });
@@ -323,9 +329,13 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         for (let j = 0; j < loop.length; j++) {
             const a = loop[j], b = loop[(j + 1) % loop.length];
             out.push(a);
-            const own = (splits.get(`${a}>${b}`) ?? []).slice().sort((x, y) => x.frac - y.frac);
-            const theirs = (splits.get(`${b}>${a}`) ?? []).slice().sort((x, y) => y.frac - x.frac);
-            out.push(...own.map((x) => x.id), ...theirs.map((x) => x.id));
+            // Both parts' cuts on this side, in order along it (the same order, reversed, on the other side).
+            const ids = [...(splits.get(`${a}>${b}`) ?? []), ...(splits.get(`${b}>${a}`) ?? [])].map((x) => x.id);
+            if (ids.length) {
+                const p = pos.get(a)!, d = sub(pos.get(b)!, p);
+                ids.sort((x, y) => dot(sub(pos.get(x)!, p), d) - dot(sub(pos.get(y)!, p), d));
+            }
+            out.push(...ids);
         }
         return out;
     };
@@ -343,15 +353,19 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
             if (js.length % 2) return { facet: [i, 'a strip cut crosses its outline an odd number of times'] };
             for (let q = 0; q < js.length; q += 2) { partner.set(js[q], js[q + 1]); partner.set(js[q + 1], js[q]); }
         }
+        // Walk each strip: along the outline to a cut corner, across its chord to the partner, on along the outline.
+        // Each cut corner is in two strips (walked into in one, jumped to in the other), so only the other
+        // corners mark a strip as found.
         const seen = new Set<number>();
         for (let start = 0; start < n; start++) {
-            if (seen.has(start)) continue;
+            if (seen.has(start) || partner.has(start)) continue;
             const piece: number[] = [];
-            let cur = start;
-            for (let guard = 0; guard < 4 * n && !seen.has(cur); guard++) {
-                seen.add(cur); piece.push(loop[cur]);
-                const nx = (cur + 1) % n;
-                if (partner.has(nx)) { piece.push(loop[nx]); seen.add(nx); cur = partner.get(nx)!; } else cur = nx;
+            let cur = start, jumped = false;
+            for (let guard = 0; guard < 2 * n; guard++) {
+                if (!partner.has(cur)) seen.add(cur);
+                piece.push(loop[cur]);
+                if (partner.has(cur) && !jumped) { cur = partner.get(cur)!; jumped = true; } else { cur = (cur + 1) % n; jumped = false; }
+                if (cur === start) break;
             }
             if (piece.length >= 3) faceLoops.push({ part: i, loop: piece });
         }
@@ -363,6 +377,7 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         if (s.kind === 'plane') { plans.push({ part: i, loop, surface: { kind: 'planar' }, uv: null, host: null, S: null }); continue; }
         if (s.kind === 'cone' && caps.has(i)) {
             const apex = nextId++;
+            if ((globalThis as Record<string, unknown>).__pfdbg) ((globalThis as Record<string, unknown>).__pfdbg as string[]).push(`apex v${apex} part ${i}`);
             pos.set(apex, s.apex);
             const c = capPlan(loop.map((v) => project(pos.get(v)!, s)), s, k);
             if (typeof c === 'string') return { facet: [i, c] };
@@ -376,15 +391,16 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
     }
     // A face whose outline crosses itself in (u, v), where moving its corners onto the surfaces folded a short
     // stretch back: the corners strictly inside the fold are dropped (on both sides of each seam), and again.
-    const more = new Set(drop);
+    const more = new Set(drop), onFacet = new Set(facetLoops.flatMap((x) => x.loop));
     for (const f of plans) if (f.uv && !f.lastEnd) for (const [i, j] of uvCrossings(f.uv)) {
         const n = f.loop.length, inner = j - i <= n - (j - i) ? Array.from({ length: j - i }, (_, q) => i + 1 + q) : Array.from({ length: n - (j - i) }, (_, q) => (j + 1 + q) % n);
         let any = false;
-        for (const q of inner) { const v = f.loop[q]; if (v < top.nV && !ends.has(v) && !more.has(v)) { more.add(v); any = true; } }
+        for (const q of inner) { const v = f.loop[q]; if (v < top.nV && !ends.has(v) && !onFacet.has(v) && !more.has(v)) { more.add(v); any = true; } }
         if (!any) return { facet: [f.part, 'its outline crosses itself on its surface'] };
     }
     if (more.size > drop.size) return { drop: more };
-    for (const { i, loop } of facetLoops) if (loop.length === 3) plans.push({ part: i, loop, surface: { kind: 'planar' }, uv: null, host: null, S: null });
+    // A triangle beside a strip's cut takes the cut's corner on its side too (off its plane by the side's sag, within the seam's gap).
+    for (const { i, loop } of facetLoops) if (loop.length >= 3) plans.push({ part: i, loop: withSplits(loop), surface: { kind: 'planar' }, uv: null, host: null, S: null });
     // Parts that meet at a corner without a seam between them there (along an open border, or beside a part
     // left out) can't share it: the kernel reads a corner's gap from the seams round it. Each group of parts that
     // seams join at the corner keeps one copy; the first group keeps the corner, the others get their own.
@@ -410,7 +426,8 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         if (root === Math.min(...[...g.keys()].map((x) => find(g, x)))) return;
         const key = `${v}:${root}`;
         let c = copyOf.get(key);
-        if (c === undefined) { c = nextId++; copyOf.set(key, c); pos.set(c, facets.has(f.part) ? pos.get(v)! : project(pos.get(v)!, parts[f.part].surface)); }
+        if (c === undefined && (globalThis as Record<string, unknown>).__pfdbg) ((globalThis as Record<string, unknown>).__pfdbg as string[]).push(`copy ${nextId} of v${v} part ${f.part} root ${root} groups ${JSON.stringify([...g.entries()])}`);
+        if (c === undefined) { c = nextId++; copyOf.set(key, c); originOf.set(c, v); pos.set(c, facets.has(f.part) ? pos.get(v)! : project(pos.get(v)!, parts[f.part].surface)); }
         f.loop[j] = c;
     });
     // Half-edges: side j of face f runs loop[j] → loop[j + 1].
@@ -433,6 +450,8 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         }
     });
     // Twins; a side with no partner gets a boundary twin with no face.
+    const byKeyId = new Map<string, HE>();
+    for (const h of hes) byKeyId.set(h.id, h);
     const boundary: HE[] = [];
     for (const h of [...hes]) {
         if (h.twin) continue;
@@ -446,6 +465,16 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         }
         const b: HE = { id: `b${h.id}`, vertex: `v${h.from}`, twin: h.id, ...(h.curve ? { curve: h.curve } : {}), from: h.to, to: h.from };
         h.twin = b.id; boundary.push(b);
+    }
+    // A side with no partner must be on the mesh's open border; anywhere else the sheet would have a hole, and
+    // the part beside it is drawn as triangles instead (a triangle beside one: the part across its corner).
+    for (const b of boundary) {
+        const h = byKeyId.get(b.twin!)!, ok = (v: number): boolean => openAt.has(originOf.get(v) ?? v);
+        if (ok(h.from) && ok(h.to)) continue;
+        const part = partOf.get(h.face!)!;
+        if (!facets.has(part)) return { facet: [part, 'its outline would leave a hole beside it'] };
+        const next = plans.find((f) => !facets.has(f.part) && (f.loop.includes(h.from) || f.loop.includes(h.to)));
+        if (next) return { facet: [next.part, 'its outline would leave a hole beside it'] };
     }
     // Boundary loops: b ends at v; the boundary half-edge after it leaves v, found by turning round v through the faces.
     const byId = new Map<string, HE>();
