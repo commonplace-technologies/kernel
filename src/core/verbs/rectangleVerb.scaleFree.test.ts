@@ -36,6 +36,21 @@ describe('rectangle and cuboid checks are scale-free', () => {
         expect(validateMesh(mesh)).toEqual([]);
     });
 
+    // With no weld set the validator judges the groove's sides at their own
+    // size too, as the draw welded them at its own; before, it read them at
+    // the absolute default weld and called a 0.4 µm groove one edge running
+    // along itself (https://github.com/commonplace-technologies/kernel/issues/265).
+    it.each([1, 1e-3, 1e-6])('the same groove validates with no weld set (scale %s)', async (k) => {
+        const mesh = new HalfEdgeMesh();
+        const ctx = meshVerbContext(mesh);
+        const top = 0.3 * k;
+        expect((await cuboid(ctx, { base: { shape: 'rectangle', corners: rect(0, 0, 0, 300 * k, 300 * k) }, height: top })).ok).toBe(true);
+        const groove = await drawRectangle(ctx, { corners: rect(2.5 * k, 2.2 * k, top, 0.0004 * k, 0.2 * k) });
+        expect(groove.error).toBeUndefined();
+        expect(groove.created.faces).toHaveLength(1);
+        expect(validateMesh(mesh)).toEqual([]);
+    });
+
     it.each([1, 1e-3, 1e-6, 1e3])('a side a ten-millionth of the other is still none (scale %s)', async (k) => {
         const thin = await drawRectangle(meshVerbContext(new HalfEdgeMesh()), { corners: rect(0, 0, 0, 1e-7 * k, k) });
         expect(thin.error?.code).toBe('degenerate-rectangle');
