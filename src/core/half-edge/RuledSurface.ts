@@ -62,6 +62,7 @@ import { ruledGridOrNull } from '../math/RuledStripTrim';
 import { RULED_DIFF_STEP, ZERO_ARC_RADIUS_REL } from '../math/tolerances/halfEdge';
 import { OWN_SIZE_DEVIATION, faceDeviation, type ChordDeviation } from './RenderDeviation';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
+import { cachedNurbsPieces, rememberNurbsPieces } from '../math/NurbsPieceCache';
 
 /**
  * Public test: is a `ruled` or `developable-bezier` face **geometrically
@@ -1601,22 +1602,16 @@ export function tessellateNurbsSurfaceBicubicFace(
 
     // Lazy decomposition + cache. The cache is set-once in Phase 1
     // because the NURBS surface is immutable after construction.
-    let patches = nurbsSurfaceDescriptor.cachedPatches;
+    let patches = cachedNurbsPieces<typeof nurbsSurfaceDescriptor.cachedPatches>(nurbsSurfaceDescriptor);
     if (!patches) {
         try {
             const decomposed = decomposeNurbsSurfaceToRationalBezierPatches(
                 nurbsSurfaceDescriptor.surface,
             );
             patches = decomposed;
-            // Persist on the descriptor. The interface field is
-            // optional (`cachedPatches?`) — we mutate the live face
-            // surface object so the cache persists across calls. The
-            // mutation is a single property write; safe under the
-            // builder's guarantee that the descriptor is owned by the
-            // face.
-            (nurbsSurfaceDescriptor as {
-                cachedPatches?: typeof decomposed;
-            }).cachedPatches = decomposed;
+            // Kept beside the descriptor, which is never written once a
+            // face holds it (`cachedNurbsPieces`).
+            rememberNurbsPieces(nurbsSurfaceDescriptor, decomposed);
         } catch {
             return null;
         }

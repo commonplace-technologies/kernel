@@ -43,6 +43,8 @@ import { patchSurface, projectToSurface, sampledSurface, type SurfaceEval } from
 import type { RailCurveValue, RailPairValue } from './RailPairEval';
 import { TINY } from './tolerances/basis';
 import { gridSurfaceTwin, ownGridParts } from '../half-edge/GridSurfaceTwins';
+import { cachedNurbsPieces, forgetNurbsPieces } from './NurbsPieceCache';
+
 
 /** A grid-kind surface, by value: the face descriptor itself (or, for
  * `nurbs-surface`, a trimmed patch's surface; ADR-127).
@@ -259,7 +261,7 @@ export function gridSurfaceEval(g: GridSurfaceValue): SurfaceEval {
         surf = patchSurface([{ controls: g.controls, weights: g.weights, u0: 0, u1: 1, v0: 0, v1: 1 }]);
     } else if (g.kind === 'nurbs-surface') {
         const nurbs = g.surface;
-        const pieces = g.cachedPatches ?? decomposeNurbsSurfaceToBezierPatches(nurbs);
+        const pieces = cachedNurbsPieces<typeof g.cachedPatches>(g) ?? decomposeNurbsSurfaceToBezierPatches(nurbs);
         const bu = knotBreaks(nurbs.knotsU, nurbs.countU, nurbs.degreeU), bv = knotBreaks(nurbs.knotsV, nurbs.countV, nurbs.degreeV);
         surf = patchSurface(pieces.flatMap((row, i) => row.map((p, j) => ({
             controls: p.controls, weights: p.weights, degreeU: p.degreeU, degreeV: p.degreeV,
@@ -267,7 +269,7 @@ export function gridSurfaceEval(g: GridSurfaceValue): SurfaceEval {
         }))));
     } else {
         const nurbs = g.surface;
-        const pieces = g.cachedPatches ?? decomposeNurbsSurfaceToRationalBezierPatches(nurbs);
+        const pieces = cachedNurbsPieces<typeof g.cachedPatches>(g) ?? decomposeNurbsSurfaceToRationalBezierPatches(nurbs);
         const bu = knotBreaks(nurbs.knotsU, nurbs.countU), bv = knotBreaks(nurbs.knotsV, nurbs.countV);
         surf = patchSurface(pieces.flatMap((row, i) => row.map((p, j) => ({
             controls: p.controls, weights: p.weights, u0: bu[i], u1: bu[i + 1], v0: bv[j], v1: bv[j + 1],
@@ -515,7 +517,7 @@ export function transformGridSurfaceInPlace(g: GridSurfaceValue, m: Matrix4): vo
         return;
     }
     for (const p of g.surface.controls) p.applyMatrix4(m);
-    (g as { cachedPatches?: unknown }).cachedPatches = undefined;
+    forgetNurbsPieces(g);
 }
 
 // ─── A tangent developable as a rail pair ────────────────────────────

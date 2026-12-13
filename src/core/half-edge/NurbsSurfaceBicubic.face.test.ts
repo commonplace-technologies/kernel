@@ -39,6 +39,8 @@ import {
 import { isDevelopable, analyzeDevelopability } from '../analysis/Developability';
 import { unfoldFace } from '../analysis/Unfold';
 import { offsetSurface } from './OffsetSurface';
+import { rewriteFaceSurface } from './EdgeCurveCopy';
+import { cachedNurbsPieces } from '../math/NurbsPieceCache';
 
 /**
  * Build a flat 4×4 NURBS surface (planar in the xy plane). The 16
@@ -558,7 +560,7 @@ describe('MeshValidator nurbs-surface-bicubic rule (7.8)', () => {
         // weights to zero. The validator's job is to catch this
         // breakage (the builder caught it on construction; this is
         // defense-in-depth for file corruption / runtime mutation).
-        (face!.surface.surface.weights as number[])[5] = 0;
+        rewriteFaceSurface<typeof face.surface>(face!, (x) => { (x.surface.weights as number[])[5] = 0; });
         const errors = validateMesh(mesh);
         const nurbsErrors = errors.filter((e) => e.includes('nurbs-surface-bicubic'));
         expect(nurbsErrors.length).toBeGreaterThanOrEqual(1);
@@ -572,7 +574,7 @@ describe('MeshValidator nurbs-surface-bicubic rule (7.8)', () => {
         expect(face).not.toBeNull();
         if (!isNurbsSurfaceBicubicFace(face!.surface)) throw new Error('type narrow');
 
-        (face!.surface.surface.controls[5] as Vector3).x = NaN;
+        rewriteFaceSurface<typeof face.surface>(face!, (x) => { (x.surface.controls[5] as Vector3).x = NaN; });
         const errors = validateMesh(mesh);
         const nurbsErrors = errors.filter((e) => e.includes('nurbs-surface-bicubic'));
         expect(nurbsErrors.length).toBeGreaterThanOrEqual(1);
@@ -590,11 +592,13 @@ describe('MeshValidator nurbs-surface-bicubic rule (7.8)', () => {
         // the source knotsU is `[0, 0, 0, 0, 0.5, 1, 1, 1, 1]`; we
         // bump the boundary entries `[0, 1, 2, 3]` so they're no
         // longer all equal but the sequence stays non-decreasing.
-        const k = face!.surface.surface.knotsU as number[];
-        k[0] = 0;
-        k[1] = 0.05;
-        k[2] = 0.1;
-        k[3] = 0.15;
+        rewriteFaceSurface<typeof face.surface>(face!, (x) => {
+            const k = x.surface.knotsU as number[];
+            k[0] = 0;
+            k[1] = 0.05;
+            k[2] = 0.1;
+            k[3] = 0.15;
+        });
         const errors = validateMesh(mesh);
         const nurbsErrors = errors.filter((e) => e.includes('nurbs-surface-bicubic'));
         expect(nurbsErrors.length).toBeGreaterThanOrEqual(1);
@@ -709,18 +713,18 @@ describe('nurbs-surface-bicubic decomposition cache', () => {
         if (!isNurbsSurfaceBicubicFace(face!.surface)) throw new Error('type narrow');
 
         // First call populates the cache.
-        expect(face!.surface.cachedPatches).toBeUndefined();
+        expect(cachedNurbsPieces(face!.surface)).toBeUndefined();
         const strip1 = tessellateNurbsSurfaceBicubicFace(face!);
         expect(strip1).not.toBeNull();
         // After tessellation, the cache must be populated.
-        expect(face!.surface.cachedPatches).toBeDefined();
-        const cachedRef = face!.surface.cachedPatches;
+        expect(cachedNurbsPieces(face!.surface)).toBeDefined();
+        const cachedRef = cachedNurbsPieces(face!.surface);
 
         // Second call must use the SAME cache object (object identity)
         // and produce byte-identical output.
         const strip2 = tessellateNurbsSurfaceBicubicFace(face!);
         expect(strip2).not.toBeNull();
-        expect(face!.surface.cachedPatches).toBe(cachedRef);
+        expect(cachedNurbsPieces(face!.surface)).toBe(cachedRef);
 
         expect(strip1!.positions.length).toBe(strip2!.positions.length);
         expect(strip1!.normals.length).toBe(strip2!.normals.length);

@@ -77,7 +77,7 @@ describe('MeshValidator — ruled face rules (ADR-002)', () => {
         const mesh = makeExtrudedHalfDisk(1);
         const face = findRuledFace(mesh);
         if (face.surface?.kind !== 'ruled') throw new Error('unreachable');
-        face.surface.railB = face.surface.railA;
+        face.surface = { ...face.surface, railB: face.surface.railA };
 
         const errors = validateMesh(mesh);
         expect(errors.some(e => /railA === railB/.test(e))).toBe(true);
@@ -97,7 +97,7 @@ describe('MeshValidator — ruled face rules (ADR-002)', () => {
             }
         }
         if (!otherHe) throw new Error('test setup: no other face found');
-        ruled.surface.railA = otherHe;
+        ruled.surface = { ...ruled.surface, railA: otherHe };
 
         const errors = validateMesh(mesh);
         expect(errors.some(e => /railA .* has face=/.test(e))).toBe(true);
@@ -126,7 +126,7 @@ describe('MeshValidator — ruled face rules (ADR-002)', () => {
         // Force .face === ruled so 7a passes, but don't splice into
         // the loop — 7b's loop walk won't find it.
         foreignHe.face = ruled;
-        ruled.surface.railA = foreignHe;
+        ruled.surface = { ...ruled.surface, railA: foreignHe };
 
         const errors = validateMesh(mesh);
         expect(errors.some(e => /railA .* not on boundary loop/.test(e))).toBe(true);

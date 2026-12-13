@@ -422,7 +422,10 @@ function carryCurves(
         if (kind !== 'trimmed-rail') {
             // A grid surface (the face's own, or a `trimmed-patch` face's
             // by-value copy, ADR-108 K4) maps by its control points.
-            if (carryPoints(gridControlPoints(kind === 'trimmed-patch' ? s.patch as object : s, !probe))) report.surfaces++;
+            // On a copy, assigned after (a surface is never written in place).
+            const next = probe ? s : copyCurveRecord(s);
+            if (carryPoints(gridControlPoints(kind === 'trimmed-patch' ? next.patch as object : next, !probe))) report.surfaces++;
+            if (!probe) face.surface = next as unknown as typeof face.surface;
         } else {
             // ADR-026 §G — the rail pair is carried by value. Both rails
             // take the map or neither does: half a carried pair is a

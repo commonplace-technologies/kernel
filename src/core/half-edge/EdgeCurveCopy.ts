@@ -1,5 +1,6 @@
 /**
- * A curve record is never written in place once a half-edge holds it: a
+ * A curve record (or a face's surface record) is never written in place once
+ * a half-edge (a face) holds it: a
  * write to it is a NEW record assigned to every half-edge of the edge
  * (`setEdgeCurve`), which the change journal records (ADR-120 P2). The
  * kernel's own test run freezes each record as it is assigned
@@ -11,7 +12,7 @@
 import { Vector3 } from '../math/linear';
 import { JournalRecord } from './KernelJournal';
 import { bindSurfaceTrimHost, surfaceTrimHostCache, type EdgeCurve, type SurfaceTrim } from './EdgeCurve';
-import type { HalfEdge } from './HalfEdgeMesh';
+import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { setEdgeCurve } from './RadialRingCore';
 
 /**
@@ -37,9 +38,14 @@ function keepBindings(copies: Map<object, unknown>): void {
     }
 }
 
+/** A mesh entity a record names (a rail half-edge), journaled or a plain record. */
+function isMeshEntity(v: object): boolean {
+    return v instanceof JournalRecord || 'twin' in v || 'outerLoop' in v || 'halfEdge' in v;
+}
+
 function copyValue(v: unknown, copies: Map<object, unknown>): unknown {
     if (v === null || typeof v !== 'object') return v;
-    if (v instanceof JournalRecord) return v;
+    if (v instanceof JournalRecord || isMeshEntity(v)) return v;
     const done = copies.get(v);
     if (done !== undefined) return done;
     if (v instanceof Vector3) {
@@ -127,5 +133,18 @@ export function rewriteEdgeCurve<C extends EdgeCurve = EdgeCurve>(he: HalfEdge, 
     const copy = copyCurveRecord(he.curve as C);
     write(copy);
     setEdgeCurve(he, copy);
+    return copy;
+}
+
+/**
+ * Write `face`'s surface the same way: `write` changes a copy of it, which
+ * is then assigned to the face (a surface record is never written in
+ * place either). Returns the copy.
+ * @internal
+ */
+export function rewriteFaceSurface<S extends Face['surface'] = Face['surface']>(face: Face, write: (copy: S) => void): S {
+    const copy = copyCurveRecord(face.surface as S);
+    write(copy);
+    face.surface = copy;
     return copy;
 }

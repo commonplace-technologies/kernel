@@ -184,10 +184,13 @@ export class KernelJournal {
  */
 const FREEZE_CURVES: boolean = KERNEL_SELF_CHECKS && hostEnvVar('CPT_KERNEL_FREEZE_CURVES') !== '0';
 
-/** Freeze `v` and what it holds, short of mesh entities and typed arrays. */
+/** Freeze `v` and what it holds, short of mesh entities and typed arrays: a curve or surface record. */
 function freezeCurve(v: unknown): void {
     if (v === null || typeof v !== 'object' || Object.isFrozen(v)) return;
     if (v instanceof JournalRecord || ArrayBuffer.isView(v)) return;
+    // A mesh entity a surface names (a rail half-edge), when the mesh
+    // holds plain records rather than journaled ones.
+    if ('twin' in v || 'outerLoop' in v || 'halfEdge' in v) return;
     Object.freeze(v);
     for (const k of Object.keys(v)) freezeCurve((v as Record<string, unknown>)[k]);
 }
@@ -411,6 +414,7 @@ export class JournaledFace extends JournalRecord implements Face {
         this._kind = init.kind;
         if (init.lid !== undefined) this.rare().lid = init.lid;
         this._surface = init.surface;
+        if (FREEZE_CURVES) freezeCurve(init.surface);
         if (init.tags !== undefined) this.rare().tags = init.tags;
         if (init.isSimpleCache !== undefined) this.isSimpleCache = init.isSimpleCache;
         if (init.lineage !== undefined) this.rare().lineage = init.lineage;
@@ -435,7 +439,7 @@ export class JournaledFace extends JournalRecord implements Face {
     get hidden(): true | undefined { return this._rare?.hidden; }
     set hidden(v: true | undefined) { if (v !== undefined || this._rare) this.rare().hidden = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get surface(): FaceSurface { return this._surface; }
-    set surface(v: FaceSurface) { this._surface = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
+    set surface(v: FaceSurface) { if (FREEZE_CURVES) freezeCurve(v); this._surface = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get tags(): TagSet | undefined { return this._rare?.tags; }
     set tags(v: TagSet | undefined) { if (v !== undefined || this._rare) this.rare().tags = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get lineage(): EntityLineage | undefined { return this._rare?.lineage; }
