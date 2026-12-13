@@ -227,6 +227,7 @@ function rebuild(mesh: HalfEdgeMesh, s: GridState, keep: (f: Face, mesh: HalfEdg
 function applyWrites(mesh: HalfEdgeMesh, s: GridState, written: readonly unknown[], keep: (f: Face, mesh: HalfEdgeMesh) => Box6 | null): boolean {
     const touched = new Set<Face>();
     const add = (f: Face | null | undefined): void => { if (f) touched.add(f); };
+    const moved = new Set<Vertex>();
     for (const e of written) {
         if (e instanceof JournaledFace) add(e);
         else if (e instanceof JournaledHalfEdge) {
@@ -234,6 +235,17 @@ function applyWrites(mesh: HalfEdgeMesh, s: GridState, written: readonly unknown
             add(e.twin?.face);
         } else if (e instanceof JournaledVertex) {
             if (!facesAround(e, add)) return false;
+            moved.add(e);
+        }
+    }
+    // A vertex may hold a second ring cycle that meets the anchor's only
+    // there (a sheet touching a solid at a corner): its walk from the
+    // anchor misses that cycle's faces. One pass over the half-edges finds
+    // every face at a moved vertex (fuzz hunt 1dcfdb6145: a solid moved
+    // under such a sheet left the sheet's box stale).
+    if (moved.size > 0) {
+        for (const h of mesh.halfEdges.values()) {
+            if (h.face && !touched.has(h.face) && moved.has(h.vertex)) touched.add(h.face);
         }
     }
     for (const f of touched) {
