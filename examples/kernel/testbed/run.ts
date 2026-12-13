@@ -219,7 +219,6 @@ export async function runScript(source: string, sink: RunSink = {}, file: Opened
     };
     try {
         await kernel.loadKernel();
-        kernel.setMeshPostconditionGate(true);
         // A syntax error throws here, with no script line: engines do not name one.
         const script = compile(source);
         await script(tracedKernel(record), step, ifc, show, print, showFlat, download, file);

@@ -9,6 +9,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Euler, Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
+import type { HalfEdge } from './HalfEdgeMesh';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 import { computeEulerPoincareCounts, validateMesh } from './MeshValidator';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { imprintCircleOnWall } from './DevelopedCircleCrossing';
@@ -65,9 +67,9 @@ function lensPrism(H = 6): HalfEdgeMesh {
 function obliqueDigon(): HalfEdgeMesh {
     const { mesh } = digonBand(5, 8);
     const shift = new Vector3(1.5, 0.5, 0);
-    const curves = new Set<ArcCurve>();
-    for (const h of mesh.halfEdges.values()) if (h.curve.type === 'arc' && Math.abs(h.curve.center.z - 8) < 1e-9) curves.add(h.curve);
-    for (const c of curves) c.center.add(shift);
+    const curves = new Map<ArcCurve, HalfEdge>();
+    for (const h of mesh.halfEdges.values()) if (h.curve.type === 'arc' && Math.abs(h.curve.center.z - 8) < 1e-9 && !curves.has(h.curve)) curves.set(h.curve, h);
+    for (const h of curves.values()) rewriteEdgeCurve<ArcCurve>(h, (c) => { c.center.add(shift); });
     for (const v of mesh.vertices.values()) if (Math.abs(v.position.z - 8) < 1e-9) v.position.add(shift);
     return mesh;
 }

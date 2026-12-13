@@ -22,6 +22,7 @@ import { reverseEdgeCurve, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';
 import { sliceRowEdge } from './RowEdge';
+import { setEdgeCurve } from './RadialRingCore';
 import { tangentDevelopableRails } from '../math/GridSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import {
@@ -225,8 +226,8 @@ export function offsetDevelopableSheet(
  * @internal
  */
 export interface RigRow {
-    /** The cap edge's curve (shared by its two halves), written in place. */
-    curve: RailTrimRim;
+    /** A half of the cap edge, whose curve is replaced when the row is placed. */
+    edge: HalfEdge;
     /** Rail A (`0`) or rail B (`1`) of the base. */
     v: 0 | 1;
     /** The row's ends' `u` on the base, in the cap edge's walk order. */
@@ -258,9 +259,9 @@ export function placeRows(rows: readonly RigRow[], lifted: RailPairValue): boole
         if (rail.type !== 'trim-rim') return false;
         const top = sliceRowEdge(rail, r.u0, r.u1);
         if (!top) return false;
-        r.curve.host = top.host;
-        r.curve.uvCurve = top.uvCurve;
-        r.curve.offset = top.offset;
+        // A new record for the cap edge (`EdgeCurveCopy.ts`).
+        const was = r.edge.curve as RailTrimRim;
+        setEdgeCurve(r.edge, { ...was, host: top.host, uvCurve: top.uvCurve, offset: top.offset });
         if (r.wall.surface.kind !== 'trimmed-rail') return false;
         const wall: RailPairValue = { railA: { ...r.below }, railB: { ...top } };
         r.wall.surface.rails = wallFacing(r.wall, wall);

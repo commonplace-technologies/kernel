@@ -13,6 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { normalizeArcBasis, type ArcCurve } from './EdgeCurve';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 import { Ray } from '../math/linear';
 import { isRuledSurface } from './FaceSurface';
 import { tessellateRuledFace, raycastFace, isEffectivelyPlanar } from './RuledSurface';
@@ -180,11 +181,15 @@ describe('extrudeFace — Level 1 ruled surface support (ADR-002)', () => {
         const offset = new Vector3(0, 0, 1);
         const topVerts = mesh.getFaceVertices(out.topFace!);
         for (const v of topVerts) v.position.add(offset);
-        for (const arc of out.topArcCurves!) arc.center.add(offset);
+        for (const h of mesh.getFaceHalfEdges(out.topFace!, 'all')) {
+            if (h.curve.type === 'arc') rewriteEdgeCurve<ArcCurve>(h, (c) => { c.center.add(offset); });
+        }
 
         // After the simulated drag the top face should be at z=1.
         for (const v of topVerts) expect(v.position.z).toBeCloseTo(1, 10);
-        expect(topArc.center.z).toBeCloseTo(1, 10);
+        // The drag wrote a new record (`EdgeCurveCopy.ts`): read the edge.
+        const dragged = mesh.getFaceHalfEdges(out.topFace!, 'all').find((h) => h.curve.type === 'arc')!;
+        expect((dragged.curve as ArcCurve).center.z).toBeCloseTo(1, 10);
     });
 
     it('extruding a plain quad produces ruled side + top faces (ADR-003)', () => {

@@ -21,6 +21,7 @@ import { imprintDevelopedCircle } from './DevelopedCircleImprint';
 import { developSurfaceTrimHost } from './DevelopedArcTrim';
 import { hasRails } from './FaceSurface';
 import { buildMonogonSolid, attachDecal, shearTopRail } from './DevelopedArcTrim.testutil';
+import { rewriteCurveRecord } from './EdgeCurveCopy.testutil';
 
 const TILT = new Vector3(1, 2, 3).normalize();
 
@@ -234,7 +235,7 @@ describe('rule 15(h) — the endpoint check evaluates S + offset·N', () => {
         he.curve = trim;
         he.twin!.curve = trim;
         expect(errorsMatching(mesh, /offset is admitted on developed-arc and geodesic-circle trims only/).length).toBe(1);
-        trim.offset = Number.NaN;
+        rewriteCurveRecord(mesh, trim, (t) => { t.offset = Number.NaN; });
         expect(errorsMatching(mesh, /offset NaN is not finite/).length).toBe(1);
     });
 });

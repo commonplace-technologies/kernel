@@ -77,7 +77,8 @@ npm run example:kernel:step   # STEP interop: read a part, cut it, write it back
 ```
 
 The kernel does not need three.js. Its vectors and matrices are its own
-(`Vector3`, `Matrix4` and the rest, exported from the package), ported
+(`Vector3`, `Matrix4` and the rest, exported from
+`@commonplace-technologies/kernel/math`), ported
 from three.js's math with the same methods and the same arithmetic. If
 your app draws with three.js, its vectors and matrices go into the kernel
 as they are, and `@commonplace-technologies/kernel/three` converts the
@@ -129,12 +130,12 @@ panel above and every face of the result still lays flat exactly
 | Verbs on existing geometry | `loft`, `revolve`, `skin`, `sweep`, `imprint`, `merge`, `fillet`, `patch`, `offset`, `move`, `erase` |
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
 | Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |
-| Booleans | `unite`, `subtract`, `intersect` as edits; `meshUnion`, `meshDifference`, `meshIntersection` as functions |
+| Booleans | `unite`, `subtract`, `intersect` as edits, exact engine first (`exactOnly` to refuse rather than fall back); `meshUnion`, `meshDifference`, `meshIntersection` as functions, the same way (deprecated, removed in 0.2.0) |
 | History | `meshVerbContext`, `MeshHistory` |
 | Queries | `kernelQuery` (faces, edges and vertices by id, surface and curve evaluation, neighbors, picking), `validate`, `computeMassProperties`, `computeSignedVolume`, `isMeshClosed`, `computeEulerPoincareCounts` |
 | Display | `kernelTessellation` |
 | Tolerance | `toleranceContext`, `ToleranceContext`, `KERNEL_TOLERANCES`, `toleranceSettings`, `configureTolerances`, `scaleFor`, `contextLinearTolerance` |
-| Loading and hooks | `loadKernel`, a loader per capability (`loadEditLane`, `loadCurveEvaluator`, `loadImprint`, …), the refusal and fallback hooks (`setMeshPostconditionRefusalHandler`, …) |
+| Loading | `loadKernel`; on `./core`, a loader per capability (`loadEditLane`, `loadCurveEvaluator`, `loadImprint`, …) |
 | Save and load | `saveMesh`, `loadMesh`, `MESH_FORMAT_VERSION` |
 
 `loadKernel()` loads every part of the kernel that otherwise loads on first
@@ -143,6 +144,13 @@ before the first edit, and nothing after it waits for a load. Coordinates are Z-
 package reads and writes meters.
 
 Every point the kernel holds is its own `Vector3`. The signatures name the structural `Vec3Like` (`{ x, y, z }`), so you can pass plain objects or three.js vectors, the points you get back are typed as `Vec3Like`, and `move` takes any `{ elements }` in `Matrix4` order (the kernel's `Matrix4`, three's, or a plain object).
+
+A `HalfEdgeMesh` is a handle: make one with `new HalfEdgeMesh()`, copy it
+with `clone()`, read it with `kernelQuery(mesh)`, change it with the verbs,
+and save it with `saveMesh`. Its other members are the kernel's own and are
+deprecated in the published types; they leave them in 0.2.0. So do the
+names listed in `scripts/kernel/deprecations.json`, each with what to use
+instead.
 
 The package ships one file per module, and its `"sideEffects"` lists only the
 few files that register parts of the kernel. The main entry holds the whole

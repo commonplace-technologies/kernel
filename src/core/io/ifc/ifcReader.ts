@@ -23,7 +23,8 @@ import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './if
 import { IfcDirectrix, type AreaSweep, type CurveSet, type SweptDisk } from './ifcSweptDisk';
 import { IfcLinearPlacements } from './ifcLinearPlacement';
 import { alignmentOfNoLength, IfcAlignmentCurves } from './ifcAlignmentCurve';
-import { sectionedShell } from './ifcSectioned';
+import { sectionedShells } from './ifcSectioned';
+import { alignmentSweepShells, sweepsAlongAlignment } from './ifcAlignmentSweep';
 import { alignmentAxis, alignmentWire } from './ifcAlignmentWires';
 import { IfcSelection, type IfcSelect } from './ifcSelect';
 import { CSG_PRIMITIVES, loopPieces, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
@@ -68,6 +69,8 @@ export interface IfcStats {
     /** Sectioned solids and surfaces read (`IfcSectionedSolidHorizontal`, `IfcSectionedSurface`). */
     sectioned: number;
     fittedCurvePieces: number;
+    /** Alignment segments whose start the file leaves out, worked out from the curvature of the segment before. */
+    inferredSegmentStarts: number;
     mappedItems: number;
     /** Items not read, by entity and reason. */
     refused: Record<string, number>;
@@ -216,7 +219,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const linear = new IfcLinearPlacements(g, alignmentCurves);
     g.linear = (e, placement) => linear.placement(e, placement);
     const stats: IfcStats = {
-        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, trianglesMissingPoints: 0, breaklines: 0, curveSets: 0, alignments: 0, sectioned: 0, fittedCurvePieces: 0, mappedItems: 0,
+        elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, trianglesMissingPoints: 0, breaklines: 0, curveSets: 0, alignments: 0, sectioned: 0, fittedCurvePieces: 0, inferredSegmentStarts: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, unselected: 0, rules: rules.counts,
     };
     const refuse = (e: unknown, fallback: string): string => {
@@ -369,8 +372,8 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 return;
             case 'IFCSECTIONEDSOLIDHORIZONTAL':
             case 'IFCSECTIONEDSURFACE': {
-                const { shell, fitted } = sectionedShell(g, profiles, alignmentCurves, item, m, eps);
-                part.shells.push(shell);
+                const { shells, fitted } = sectionedShells(g, profiles, alignmentCurves, item, m, eps);
+                part.shells.push(...shells);
                 stats.sectioned++;
                 stats.fittedCurvePieces += fitted;
                 return;
@@ -384,6 +387,13 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             case 'IFCDIRECTRIXDERIVEDREFERENCESWEPTAREASOLID':
             case 'IFCSURFACECURVESWEPTAREASOLID': {
                 // (SweptArea, Position, Directrix, StartParam, EndParam, FixedReference | ReferenceSurface)
+                if (sweepsAlongAlignment(g, item)) {
+                    const { shells, fitted } = alignmentSweepShells(g, profiles, alignmentCurves, item, m, eps);
+                    part.shells.push(...shells);
+                    stats.areaSweeps++;
+                    stats.fittedCurvePieces += fitted;
+                    return;
+                }
                 for (const profile of profiles.pieces(g.entity(a[0], item.type))) {
                     if (hasBez([profile.outer, ...profile.holes])) throw new IfcUnsupported(item.type, 'a profile curved other than as a circle\'s arc, swept');
                     part.sweeps.push(directrices.areaSweep(item, profile, m, loopPieces));
@@ -620,10 +630,15 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
         ledger.push({ effect: 'kept', subject: 'terrain triangles marked as holes or voids', count: stats.terrainHoles, reversible: 'exact',
             detail: 'Left out of the surface, as the file marks them.' });
     }
+    stats.inferredSegmentStarts = alignmentCurves.inferredStarts;
+    if (stats.inferredSegmentStarts) {
+        ledger.push({ effect: 'changed', subject: 'alignment segment starts inferred', count: stats.inferredSegmentStarts, reversible: 'from-source',
+            detail: 'Curve segments that leave out their start (IFC requires one), where the segment before declares the same curvature on: each starts where its parent curve\'s curvature is the one the segment before ends with.' });
+    }
     if (stats.fittedCurvePieces) {
-        // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids.
+        // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids and sweeps.
         ledger.push({ effect: 'changed', subject: 'curve pieces fitted', count: stats.fittedCurvePieces, reversible: 'from-source',
-            detail: `Spirals, graded runs and the edges of sectioned solids along them, fitted as cubic pieces within ${eps} ${unitName} (the file's precision): the kernel holds no exact form for them.` });
+            detail: `Spirals, graded runs and the edges of sectioned solids and area sweeps along them, fitted as cubic pieces within ${eps} ${unitName} (the file's precision): the kernel holds no exact form for them.` });
     }
     g.release();
     const refusedCount = Object.values(stats.refused).reduce((n, k) => n + k, 0);

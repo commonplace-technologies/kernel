@@ -91,9 +91,6 @@ export {
     markCrease,
     merge,
     erase,
-    meshDifference,
-    meshIntersection,
-    meshUnion,
     meshVerbContext,
     move,
     offset,
@@ -115,6 +112,7 @@ export {
     unite,
     validate,
 } from '../core/kernelApi';
+export { meshDifference, meshIntersection, meshUnion } from '../core/kernelBooleans';
 export type {
     BooleanOptions,
     BooleanResult,

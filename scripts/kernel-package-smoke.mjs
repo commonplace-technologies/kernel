@@ -83,10 +83,10 @@ try {
     for (const dep of [...Object.keys(stepManifest.dependencies), ...Object.keys(ifcManifest.dependencies), ...Object.keys(foldManifest.dependencies), ...Object.keys(stlManifest.dependencies), ...Object.keys(dxfManifest.dependencies)]) {
         if (!existsSync(join(modules, dep))) link(dep, join(ROOT, 'node_modules', dep));
     }
-    // The entry, its lane-free twin and the STEP package's, and no declaration
+    // The entry, its lane-free twin, the math classes and the STEP package's, and no declaration
     // claims a stable tier: everything is experimental in 0.1.
     const entries = Object.keys(manifest.exports).sort().join(', ');
-    if (entries !== '., ./core, ./step-support, ./three') throw new Error(`kernel-package-smoke: the package exports ${entries}, not its entry, ./core, ./step-support and ./three`);
+    if (entries !== '., ./core, ./math, ./step-support, ./three') throw new Error(`kernel-package-smoke: the package exports ${entries}, not its entry, ./core, ./math, ./step-support and ./three`);
     const stable = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory()
         ? stable(join(dir, d.name))
         : d.name.endsWith('.d.ts') && readFileSync(join(dir, d.name), 'utf8').includes('@stability stable') ? [join(dir, d.name)] : []);

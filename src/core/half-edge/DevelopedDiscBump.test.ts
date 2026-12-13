@@ -54,6 +54,7 @@ import {
     unrolledRingArea,
 } from './DevelopedDiscBump.testutil';
 import { OWN_SIZE_DEVIATION, deviationOfSurface } from './RenderDeviation';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 /** A 5 mm chord: the bound this test was written against (the old absolute
  * render deviation); every curve here is drawn finer, at 1e-3 of its size. */
@@ -553,10 +554,9 @@ describe('ADR-026 4c-7 — a trim used as a rail: the audited consumers', () => 
         wall.surface = { kind: 'ruled' as const, railA: s.railB, railB: s.railA };
         expect(validateMesh(w.mesh).some((e) => /7d\(d\)/.test(e))).toBe(false);
         wall.surface = s;
-        const top = s.railB.curve as DevelopedArcTrim;
-        top.offset = 0;
+        rewriteEdgeCurve<DevelopedArcTrim>(s.railB, (top) => { top.offset = 0; });
         expect(validateMesh(w.mesh).some((e) => /7d\(b\)/.test(e))).toBe(true);
-        top.offset = 1;
+        rewriteEdgeCurve<DevelopedArcTrim>(s.railB, (top) => { top.offset = 1; });
         expect(validateMesh(w.mesh)).toEqual([]);
     });
 

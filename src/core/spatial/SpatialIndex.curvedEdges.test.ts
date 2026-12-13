@@ -18,6 +18,7 @@ import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { BEZIER_KINDS, FRAMES, WALL_FRAMES, arch } from '../half-edge/CurvedEdgeChord.testutil';
+import { rewriteEdgeCurve } from '../half-edge/EdgeCurveCopy';
 
 beforeAll(async () => { await loadHostPatchImpl(); });
 
@@ -122,7 +123,7 @@ describe('HalfEdgeMesh — curved edges are indexed along their curve', () => {
             v.position.add(shift);
             mesh.spatialIndex.update({ id: v.id, position: v.position, type: 'vertex' });
         }
-        (he.curve as ArcCurve).center.add(shift);
+        rewriteEdgeCurve<ArcCurve>(he, (c) => { c.center.add(shift); });
         for (const h of [he, he.twin!]) {
             const start = h.twin!.vertex.position;
             mesh.spatialIndex.update({ id: h.id, position: start, type: 'edge', start, end: h.vertex.position });

@@ -27,6 +27,8 @@
 import type { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { isGridKind } from './GridCarrier';
+import type { PatchIntersectionCurve, PatchIntersectionSurface } from './EdgeCurve';
+import { setEdgeCurve } from './RadialRingCore';
 
 const TWIN = new WeakMap<object, object>();
 
@@ -165,7 +167,12 @@ export function twinGridSurfaces(mesh: HalfEdgeMesh): void {
         const c = he.curve;
         if (c.type !== 'patch-intersection' || seen.has(c)) continue;
         seen.add(c);
-        for (const s of c.surfaces) {
+        // A curve record is never written in place (`EdgeCurveCopy.ts`):
+        // an edge that borrows arrays gets a new record, which holds a new
+        // descriptor of the same numbers.
+        let surfaces: PatchIntersectionCurve['surfaces'] | null = null;
+        for (let k = 0; k < 2; k++) {
+            const s = c.surfaces[k];
             if (!('grid' in s)) continue;
             const g = s.grid as unknown as GridLike;
             take(g);
@@ -179,10 +186,20 @@ export function twinGridSurfaces(mesh: HalfEdgeMesh): void {
             // The twin is set once; either may have moved since.
             l.n ??= numbersOf(from);
             if (!same(l.n, numbersOf(g))) continue;
-            if (g.surface) g.surface = from.surface;
-            else { g.controls = from.controls; g.weights = from.weights; }
+            const borrower: GridLike = g.surface
+                ? { ...g, surface: from.surface }
+                : { ...g, controls: from.controls, weights: from.weights };
+            const twin = TWIN.get(g);
+            if (twin !== undefined) TWIN.set(borrower, twin);
+            surfaces ??= [c.surfaces[0], c.surfaces[1]];
+            surfaces[k] = { grid: borrower as unknown as Extract<PatchIntersectionSurface, { grid: unknown }>['grid'] };
             BORROWED.add(from);
-            BORROWED.add(g);
+            BORROWED.add(borrower);
+        }
+        if (surfaces !== null) {
+            const next: PatchIntersectionCurve = { ...c, surfaces };
+            seen.add(next);
+            setEdgeCurve(he, next);
         }
     }
 }

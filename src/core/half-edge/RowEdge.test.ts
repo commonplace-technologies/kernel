@@ -21,6 +21,7 @@ import {
     projectToRailPair, railPairNormal, railPairPoint, railPairScale, type RailPairValue,
 } from '../math/RailPairSurface';
 import type { RailTrimRim } from '../math/RailPairEval';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 
@@ -98,7 +99,7 @@ describe('row edge', () => {
 
     it('rule 38: a row whose ends are off its vertices is reported', () => {
         const { mesh, rowEdges } = rowSheet();
-        (rowEdges[0].curve as RailTrimRim).offset = D + 0.05;
+        rewriteEdgeCurve<RailTrimRim>(rowEdges[0], (c) => { c.offset = D + 0.05; });
         expect(checkRowEdges(mesh).join('\n')).toMatch(/does not end at its vertices/);
     });
 });

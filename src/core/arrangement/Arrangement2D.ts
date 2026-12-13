@@ -47,7 +47,7 @@ import {
 } from './Curve2D';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import type { GridBox } from './IdGrid';
-import { ArrangementIndex, EVERYWHERE, spanBox } from './ArrangementIndex';
+import { ArrangementIndex, curvedFragmentBox, spanBox } from './ArrangementIndex';
 
 // Re-export the canonical constant so existing importers of
 // `WELD_REL` from this module keep resolving after the deriver moved to
@@ -449,7 +449,8 @@ export class Arrangement2D {
         // vertices on its interior, then every meeting point.
         const chain: Array<{ v: AVertex; t: number }> = [];
         const seen = new Set<number>([va.id, vb.id]);
-        for (const v of this.vertices.values()) {
+        const gBox = expandBox(curveBBox(curve), tol); // only what meets it can lie on it or cross it
+        for (const v of this.verticesNear(gBox)) {
             if (seen.has(v.id)) continue;
             const pr = projectToCurve(curve, v);
             if (pr.dist <= tol && pr.t > 0 && pr.t < 1) {
@@ -458,8 +459,7 @@ export class Arrangement2D {
             }
         }
         const g: Geom = { a: va, b: vb, curve };
-        const gBox = expandBox(curveBBox(curve), tol);
-        for (const f of [...this.fragments.values()]) {
+        for (const f of this.fragmentsNear(gBox)) {
             if (!this.fragments.has(f.id)) continue; // replaced by a split this insertion
             if (!boxesOverlap(gBox, this.fragmentBox(f))) continue;
             for (const h of this.crossFragment(f, g, tol)) {
@@ -705,7 +705,7 @@ export class Arrangement2D {
 
     /** Plan 080 A3: (re)build the index's grids when due. */
     private refreshGrids(): void {
-        this.index?.refresh(this.vertices, this.fragments, (f) => (f.curve ? EVERYWHERE : spanBox(this.vAt(f.a), this.vAt(f.b))),
+        this.index?.refresh(this.vertices, this.fragments, (f) => (f.curve ? curvedFragmentBox(f.curve) : spanBox(this.vAt(f.a), this.vAt(f.b))),
             { minX: this.minX, minY: this.minY, maxX: this.maxX, maxY: this.maxY });
     }
 
@@ -1021,7 +1021,7 @@ export class Arrangement2D {
             : { id: this.nextFragmentId++, a, b, owners };
         if (curve) this.curvedCount++;
         this.fragments.set(f.id, f);
-        this.index?.addFragment(f.id, curve ? EVERYWHERE : spanBox(this.vAt(a), this.vAt(b)), owners);
+        this.index?.addFragment(f.id, curve ? curvedFragmentBox(curve) : spanBox(this.vAt(a), this.vAt(b)), owners);
         this.incidence.get(a)?.add(f.id);
         this.incidence.get(b)?.add(f.id);
         return f;

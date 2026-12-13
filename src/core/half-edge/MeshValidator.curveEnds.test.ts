@@ -23,6 +23,7 @@ import {
 } from './EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';
 import { FRAMES, type Frame } from '../math/CurveSurfaceIntersection.testutil';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 /** Errors rule 31 reports. */
 const rule31 = (mesh: HalfEdgeMesh): string[] => validateMesh(mesh).filter((e) => e.includes('does not end at its vertices') || e.includes('end weight'));
@@ -75,7 +76,7 @@ const rationalGeneral = (f: Frame): Built => {
 };
 
 /** The curve's first and last control point (a Bezier of any kind). */
-const ends = (he: HalfEdge): Vector3[] => {
+const ends = (he: { curve: unknown }): Vector3[] => {
     const c = he.curve as { controls: readonly Vector3[] };
     return [c.controls[0], c.controls[c.controls.length - 1]];
 };
@@ -101,53 +102,55 @@ describe.each(FRAMES)('rule 31 — a curve ends at its own vertices — $name', 
 
     it('an arc whose center moved off its ends is reported', () => {
         const { mesh, he } = openArc(f);
-        (he.curve as ArcCurve).center.add(f.dir(new Vector3(0.01, 0, 0)));
+        rewriteEdgeCurve<ArcCurve>(he, (c) => { c.center.add(f.dir(new Vector3(0.01, 0, 0))); });
         expect(rule31(mesh)).toHaveLength(1);
     });
 
     it('an arc with ONE end off its vertex is reported', () => {
         const { mesh, he } = openArc(f);
         // The sweep of the piece the first split left, on the whole edge.
-        (he.curve as ArcCurve).sweepAngle *= 0.6;
+        rewriteEdgeCurve<ArcCurve>(he, (c) => { c.sweepAngle *= 0.6; });
         expect(rule31(mesh)).toHaveLength(1);
     });
 
     it('a circle whose radius changed is reported: its start and end are both its one vertex', () => {
         const { mesh, he } = circle(f);
-        (he.curve as ArcCurve).radius *= 1.001;
+        rewriteEdgeCurve<ArcCurve>(he, (c) => { c.radius *= 1.001; });
         expect(rule31(mesh)).toHaveLength(1);
     });
 
     it('a circle turned about its center is reported, though its start and end still coincide', () => {
         const { mesh, he } = circle(f);
-        (he.curve as ArcCurve).startAngle += 0.01;
+        rewriteEdgeCurve<ArcCurve>(he, (c) => { c.startAngle += 0.01; });
         expect(rule31(mesh)).toHaveLength(1);
     });
 
     it.each(KINDS.slice(2))('%s with its first or its last control point moved is reported', (_n, build) => {
         for (const which of [0, 1]) {
             const { mesh, he } = build(f);
-            ends(he)[which].add(f.dir(new Vector3(0, 0, 1e-5)));
+            rewriteEdgeCurve(he, (c) => { ends({ curve: c })[which].add(f.dir(new Vector3(0, 0, 1e-5))); });
             expect(rule31(mesh)).toHaveLength(1);
         }
     });
 
     it.each(KINDS.slice(2))('%s with an interior control point moved is not reported', (_n, build) => {
         const { mesh, he } = build(f);
-        (he.curve as { controls: readonly Vector3[] }).controls[1].add(f.dir(new Vector3(0, 0, 0.3)));
+        rewriteEdgeCurve(he, (c) => { (c as { controls: readonly Vector3[] }).controls[1].add(f.dir(new Vector3(0, 0, 0.3))); });
         expect(rule31(mesh)).toEqual([]);
     });
 
     it('a rational Bezier with a zero end weight has no end point, and is reported', () => {
         const { mesh, he } = rationalCubic(f);
-        (he.curve as RationalBezierCubic as unknown as { weights: number[] }).weights[3] = 0;
+        rewriteEdgeCurve(he, (c) => { (c as RationalBezierCubic as unknown as { weights: number[] }).weights[3] = 0; });
         expect(rule31(mesh)).toHaveLength(1);
     });
 
     it('a gap within the coincidence band (a few ulps of the coordinates) is not reported', () => {
         const { mesh, he } = cubic(f);
-        const p = ends(he)[1];
-        p.set(p.x * (1 + 4 * Number.EPSILON), p.y, p.z);
+        rewriteEdgeCurve(he, (c) => {
+            const p = ends({ curve: c })[1];
+            p.set(p.x * (1 + 4 * Number.EPSILON), p.y, p.z);
+        });
         expect(rule31(mesh)).toEqual([]);
     });
 

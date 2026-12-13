@@ -117,6 +117,7 @@
  * checks their ends, and `PromoteRegion` has its own demotion path.
  */
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
+import { copyCurveRecord } from '../half-edge/EdgeCurveCopy';
 import { Quaternion, Vector3, type Matrix4 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
@@ -138,6 +139,8 @@ import {
     scaleFor,
 } from '../math/ScaleRelativeTolerance';
 import { reconcilePoleFaces } from '../half-edge/RevolvePoleFaces';
+import { JournaledHalfEdge, JournaledVertex, JournalMap, type JournalReader } from '../half-edge/KernelJournal';
+import { collectVertexRing } from '../half-edge/VertexRingWalk';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { hypot2 } from '../math/hypot';
 
@@ -297,33 +300,111 @@ export function consistentArcs(mesh: HalfEdgeMesh): ArcBaseline {
     // A half-edge and its twin share one curve object: copy its value once.
     const values = new Map<unknown, Float64Array>();
     for (const he of mesh.curvedHalfEdges()) {
-        if (!isReconciled(he.curve)) continue;
-        const dest = he.twin?.vertex;
-        if (!dest) continue;
-        const ends = readEnds(he, dest.position);
-        if (ends.gap > ends.tol * 2) continue;
-        let value = values.get(he.curve);
-        if (!value) {
-            value = arcValue(he.curve);
-            values.set(he.curve, value);
-        }
-        good.set(he.id, { value, forward: ends.forward });
+        const entry = baselineEntry(he, values);
+        if (entry) good.set(he.id, entry);
     }
     return good;
+}
+
+/** `he`'s {@link ArcBaseline} entry, or `null` when its curve is not one this pass reconciles or does not meet its ends. */
+function baselineEntry(he: HalfEdge, values?: Map<unknown, Float64Array>): ArcBaselineEntry | null {
+    if (!isReconciled(he.curve)) return null;
+    const dest = he.twin?.vertex;
+    if (!dest) return null;
+    const ends = readEnds(he, dest.position);
+    if (ends.gap > ends.tol * 2) return null;
+    let value = values?.get(he.curve);
+    if (!value) {
+        value = arcValue(he.curve);
+        values?.set(he.curve, value);
+    }
+    return { value, forward: ends.forward };
+}
+
+/**
+ * A mesh's baseline kept from one command to the next: `good` is the
+ * {@link ArcBaseline} as of the last capture, `pending` the half-edges
+ * the last reconcile read off the journal (to look at again at the next
+ * capture), `null` when the next capture must take it whole.
+ */
+interface ArcTracker {
+    readonly reader: JournalReader;
+    good: Map<string, ArcBaselineEntry>;
+    pending: Set<HalfEdge> | null;
+}
+
+const trackers = new WeakMap<HalfEdgeMesh, ArcTracker>();
+
+/**
+ * The half-edges whose curve or end changed since `t` last read the
+ * journal: each half-edge written (and its twin), and both halves of each
+ * edge at a vertex that moved. `null` when the journal cannot say, or a
+ * moved vertex's ring cannot be walked.
+ */
+function touchedSince(mesh: HalfEdgeMesh, t: ArcTracker): Set<HalfEdge> | null {
+    const read = t.reader.read();
+    if (read.untracked) return null;
+    const out = new Set<HalfEdge>();
+    for (const e of read.entities) {
+        if (e instanceof JournaledHalfEdge) {
+            out.add(e);
+            if (e.twin) out.add(e.twin);
+        } else if (e instanceof JournaledVertex && mesh.vertices.get(e.id) === e && e.halfEdge) {
+            try {
+                for (const h of collectVertexRing(e, mesh.loopWalkBound(), 'touchedSince')) {
+                    out.add(h);
+                    if (h.twin) out.add(h.twin);
+                }
+            } catch {
+                return null;
+            }
+        }
+    }
+    return out;
 }
 
 /**
  * Record which arcs describe their own endpoints correctly, before a
  * command mutates anything. Only those are this pass's business — see
  * the module doc's delta-form section. Called from the command manager beside
- * `ensureMeshPostconditionBaseline`. Cheap: only curved half-edges are
- * examined (`HalfEdgeMesh.curvedHalfEdges`), at any model size.
+ * `ensureMeshPostconditionBaseline`. With the change journal on, the
+ * baseline is kept from the last command's and only the arcs whose curve
+ * or ends were written since are looked at again (a curve record is never
+ * written in place, `EdgeCurveCopy.ts`); otherwise, and when the journal
+ * cannot say, every curved half-edge is.
  *
  * @internal
  */
 export function captureCurveBaseline(target: unknown): void {
     if (!(target instanceof HalfEdgeMesh)) return;
-    baselines.set(target, consistentArcs(target));
+    const mesh = target;
+    if (!(mesh.halfEdges instanceof JournalMap)) {
+        baselines.set(mesh, consistentArcs(mesh));
+        return;
+    }
+    let t = trackers.get(mesh);
+    if (!t) {
+        t = { reader: mesh.journal.listen(), good: new Map(), pending: null };
+        trackers.set(mesh, t);
+    }
+    const touched = touchedSince(mesh, t);
+    if (touched === null || t.pending === null) {
+        t.good = consistentArcs(mesh) as Map<string, ArcBaselineEntry>;
+    } else {
+        for (const he of t.pending) touched.add(he);
+        for (const he of touched) {
+            if (mesh.halfEdges.get(he.id) === he) {
+                const entry = baselineEntry(he);
+                if (entry) t.good.set(he.id, entry);
+                else t.good.delete(he.id);
+            } else if (!mesh.halfEdges.has(he.id)) {
+                // Gone (a half-edge that holds its id now was entered, so is looked at itself).
+                t.good.delete(he.id);
+            }
+        }
+    }
+    t.pending = new Set();
+    baselines.set(mesh, t.good);
 }
 
 /** The arc's (or ellipse's, or Bezier's) own claim about where its endpoints are. */
@@ -501,7 +582,7 @@ function arcKeepingTangent(arc: ArcCurve, start: Vector3, end: Vector3, tol: num
     return { type: 'arc', center: fit.center, normal: fit.normal, refAxis: fit.refAxis, radius: fit.radius, startAngle, sweepAngle };
 }
 
-/** Put `next`'s numbers into the arc `arc` (in place: twins share it). */
+/** Put `next`'s numbers into the arc `arc`, a copy the caller assigns to the edge. */
 function assignArc(arc: ArcCurve, next: ArcCurve): void {
     arc.center.copy(next.center);
     arc.normal.copy(next.normal);
@@ -539,7 +620,7 @@ function refitCircleKeepingCenter(arc: ArcCurve, vertex: Vector3, tol: number): 
  * to `start` and `end` with the least turn, every control point moved and
  * the weights kept (a similarity is affine, so a rational curve's image is
  * its controls' image). A closed one (both ends on one vertex) is moved
- * with its vertex. In place: twins share it. `false` when a chord is not
+ * with its vertex. Writes `bz`, a copy the caller assigns. `false` when a chord is not
  * longer than `tol`.
  */
 function refitBezier(bz: BezierKind, start: Vector3, end: Vector3, closed: boolean, tol: number): boolean {
@@ -571,7 +652,7 @@ function refitBezier(bz: BezierKind, start: Vector3, end: Vector3, closed: boole
     return true;
 }
 
-/** Put `next`'s numbers into the ellipse `e` (in place: twins share it). */
+/** Put `next`'s numbers into the ellipse `e`, a copy the caller assigns to the edge. */
 function assignEllipse(e: EllipseCurve, next: EllipseCurve): void {
     e.center.copy(next.center);
     e.axisU.copy(next.axisU);
@@ -661,6 +742,7 @@ export function reconcileArcs(
     mesh: HalfEdgeMesh,
     baseline: ArcBaseline | undefined,
     options: { notify?: boolean; arcRule?: ArcRule } = {},
+    only?: Iterable<HalfEdge>,
 ): CurveReconciliation[] {
     const rule = options.arcRule ?? 'angle';
     const events: CurveReconciliation[] = [];
@@ -673,9 +755,10 @@ export function reconcileArcs(
     // a host test's regression rather than by reading.)
     const seen = new Set<unknown>();
 
-    for (const he of mesh.curvedHalfEdges()) {
+    for (const he of only ?? mesh.curvedHalfEdges()) {
         if (!isReconciled(he.curve)) continue;
         if (seen.has(he.curve)) continue;
+        if (only && mesh.halfEdges.get(he.id) !== he) continue;
         const dest = he.twin?.vertex;
         if (!dest) continue;
         seen.add(he.curve);
@@ -684,7 +767,9 @@ export function reconcileArcs(
         if (ends.gap <= ends.tol * 2) continue; // already agrees
 
         if (isBezierKind(he.curve)) {
-            const bz = he.curve;
+            // A copy to re-fit: a curve record is never written in place
+            // (`EdgeCurveCopy.ts`); a re-fitted one is assigned to the edge.
+            const bz = copyCurveRecord(he.curve);
             const was = baseline?.get(he.id);
             if (baseline && !hasValue(bz, was?.value)) continue;
             const forward = was ? was.forward : ends.forward;
@@ -692,6 +777,8 @@ export function reconcileArcs(
             const closed = dest === he.vertex;
             const met = !closed && start.distanceTo(end) <= ends.tol;
             if (!met && refitBezier(bz, start, end, closed, ends.tol)) {
+                setEdgeCurve(he, bz);
+                seen.add(bz);
                 events.push({ halfEdgeId: he.id, kind: 'bezier', action: 'refit', rule: 'same-angle' });
             } else {
                 he.curve = LINE_CURVE;
@@ -701,7 +788,7 @@ export function reconcileArcs(
             continue;
         }
         if (he.curve.type === 'ellipse') {
-            const e = he.curve;
+            const e = copyCurveRecord(he.curve);
             const was = baseline?.get(he.id);
             if (baseline && !hasValue(e, was?.value)) continue;
             const forward = was ? was.forward : ends.forward;
@@ -709,10 +796,14 @@ export function reconcileArcs(
             const closed = dest === he.vertex;
             const met = !closed && start.distanceTo(end) <= ends.tol;
             if (!met && !closed && tryRefitEllipseSameCurve(e, start, end, ends.tol)) {
+                setEdgeCurve(he, e);
+                seen.add(e);
                 events.push({ halfEdgeId: he.id, kind: 'ellipse', action: 'refit', rule: 'same-center' });
             } else if (!met && (closed
                 ? refitEllipseKeepingCenter(e, start, ends.tol)
                 : tryRefitEllipseKeepingAngle(e, start, end, ends.tol))) {
+                setEdgeCurve(he, e);
+                seen.add(e);
                 events.push({ halfEdgeId: he.id, kind: 'ellipse', action: 'refit', rule: closed ? 'same-center' : 'same-angle' });
             } else {
                 setEdgeCurve(he, LINE_CURVE);
@@ -720,7 +811,7 @@ export function reconcileArcs(
             }
             continue;
         }
-        const arc = he.curve as ArcCurve;
+        const arc = copyCurveRecord(he.curve as ArcCurve);
 
         // Delta form: reconcile only an arc that was HERE and CORRECT
         // before this command ran, with the parameters it still has, so
@@ -742,12 +833,16 @@ export function reconcileArcs(
         // describe: neither a full turn nor none is what was drawn.
         const met = !circle && start.distanceTo(end) <= ends.tol;
         if (!met && tryRefit(arc, start, end, ends.tol)) {
+            setEdgeCurve(he, arc);
+            seen.add(arc);
             events.push({
                 halfEdgeId: he.id, kind: 'arc', action: 'refit', rule: 'same-center',
                 radiusBefore, radiusAfter: arc.radius,
             });
         } else if (!met && !circle && rule !== 'angle' && assignByRule(arc, rule, start, end, ends.tol)) {
             // ADR-124 Q3: the `Tab` rule, when it reaches this arc.
+            setEdgeCurve(he, arc);
+            seen.add(arc);
             events.push({
                 halfEdgeId: he.id, kind: 'arc', action: 'refit', rule: rule === 'radius' ? 'same-radius' : 'same-tangent',
                 radiusBefore, radiusAfter: arc.radius,
@@ -755,6 +850,8 @@ export function reconcileArcs(
         } else if (!met && (circle
             ? refitCircleKeepingCenter(arc, start, ends.tol)
             : tryRefitKeepingAngle(arc, start, end, ends.tol))) {
+            setEdgeCurve(he, arc);
+            seen.add(arc);
             events.push({
                 halfEdgeId: he.id, kind: 'arc', action: 'refit', rule: circle ? 'same-center' : 'same-angle',
                 radiusBefore, radiusAfter: arc.radius,
@@ -862,5 +959,18 @@ export function reconcileDerivedCurves(target: unknown): CurveReconciliation[] {
     if (mesh.halfEdges.size === 0) return [];
     // It reads only the curved half-edges, so it runs at any size (it was
     // shed above the gate's vertex cap while it swept every half-edge).
-    return reconcileArcs(mesh, baselines.get(mesh));
+    // With the baseline kept from the journal, only those the command
+    // wrote or moved an end of: an arc in the baseline that agreed with
+    // its ends can disagree now only if one of them was.
+    const baseline = baselines.get(mesh);
+    const t = trackers.get(mesh);
+    if (t && baseline === t.good && t.pending !== null) {
+        const touched = touchedSince(mesh, t);
+        if (touched !== null) {
+            for (const he of touched) t.pending.add(he);
+            return reconcileArcs(mesh, baseline, {}, touched);
+        }
+        t.pending = null;
+    }
+    return reconcileArcs(mesh, baseline);
 }

@@ -92,7 +92,8 @@ import { hypot2 } from '../math/hypot';
  */
 export interface ImprintDevelopedCircleResult extends ImprintMonogonResult {
     /** The shared rim curve (both halves carry it): a developed arc, or
-     * (ADR-108 D7) a geodesic circle on a host that does not unroll. */
+     * (ADR-108 D7) a geodesic circle on a host that does not unroll. Read
+     * off the disc's edge each time, so it is the live record. */
     trim: IntrinsicCircleTrim;
     /** The rail host the trim and the disc name. */
     railHost: Face;
@@ -457,12 +458,19 @@ export function imprintDevelopedCircle(
         mesh, face, p0, trim, { kind: 'host-patch', hostFaceId: railHost.id, offset: 0 }, pc,
     );
     // ── 4c-S: the seam pillar never crosses a decal ─────────────────
-    // `trim` is rewritten in place (its `uvCurve` replaced) when the pillar
-    // moves, so the result still describes the live curve.
+    // `trim` reads the rim's curve when asked: a curve record is never
+    // written in place (`EdgeCurveCopy.ts`), so the pillar move, and any
+    // later carry, assign a new one, and the result still describes it.
     // (A rail view has no pillar to move: a `trimmed-rail` face's seam is
     // an edge of it, and a circle across an edge is refused above.)
     const seam = opts.relocateSeam === false || isRailView(railHost) ? null : relocateSeamIfStraddled(mesh, railHost);
-    return { ...built, trim, railHost, seam };
+    const discEdge = built.discEdge;
+    return {
+        ...built,
+        get trim(): IntrinsicCircleTrim { return discEdge.curve as IntrinsicCircleTrim; },
+        railHost,
+        seam,
+    };
 }
 
 /** Toast-ready sentence for a host with no v1 development. */

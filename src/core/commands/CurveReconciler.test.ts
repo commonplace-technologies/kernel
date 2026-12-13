@@ -32,6 +32,7 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { arcFromThreePoints, arcLength, pointOnArc } from '../math/ArcMath';
 import { MeshHistory } from './MeshHistory';
 import { SnapshotCommand } from './MeshCommands';
+import { rewriteEdgeCurve } from '../half-edge/EdgeCurveCopy';
 import {
     consistentArcs,
     reconcileArcs,
@@ -309,7 +310,7 @@ describe('delta form by value: only arcs this command moved out from under', () 
         const events = asCommand(f.mesh, true, () => {
             // A tool that writes parameters which do not meet the ends (as
             // the fillet tool's arc does) owns that description.
-            arcOf(f.mesh, f.a, f.b).arc.radius *= 1.25;
+            rewriteEdgeCurve<ArcCurve>(arcOf(f.mesh, f.a, f.b).he, (c) => { c.radius *= 1.25; });
         });
         expect(events).toEqual([]);
         expect(arcOf(f.mesh, f.a, f.b).arc.radius / plane.R).toBeCloseTo(1.25, 12);

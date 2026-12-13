@@ -1,7 +1,7 @@
 /**
  * Plan 070 slice 8 — a checkpoint built from the change journal equals
  * `toJSON`, shares every record the step did not change, and catches the
- * writes the journal does not see (a curve re-fitted in place).
+ * writes made in place that it reads anyway (a hole pushed into a face's list).
  */
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -11,6 +11,8 @@ import { checkpointFrom, checkpointId, CHECKPOINT_BASE } from './JournalCheckpoi
 import { jsonEqual } from '../commands/MeshDelta';
 import { arcFromThreePoints } from '../math/ArcMath';
 import { insertionSerial } from './KernelJournal';
+import { setEdgeCurve } from './RadialRingCore';
+import type { ArcCurve } from './EdgeCurve';
 
 type Json = { vertices: { id: string }[]; halfEdges: { id: string }[]; faces: { id: string }[] };
 
@@ -44,7 +46,7 @@ describe('JournalCheckpoint (plan 070 slice 8)', () => {
         expect(built).toEqual(mesh.toJSON());
     });
 
-    it('sees a curve re-fitted in place, which the journal does not', () => {
+    it('sees a curve re-fitted as a new record on both halves, and refuses one written in place', () => {
         const mesh = new HalfEdgeMesh();
         const a = mesh.addVertex(new Vector3(0, 0, 0));
         const b = mesh.addVertex(new Vector3(2, 0, 0));
@@ -52,13 +54,17 @@ describe('JournalCheckpoint (plan 070 slice 8)', () => {
         const reader = mesh.journal.listen();
         reader.read();
         const prev = mesh.toJSON();
-        (h.curve as { radius: number }).radius *= 2;
+        // The test run freezes a curve record when it is assigned.
+        expect(() => { (h.curve as { radius: number }).radius *= 2; }).toThrow(TypeError);
+        const arc = h.curve as ArcCurve;
+        setEdgeCurve(h, { ...arc, radius: arc.radius * 2 });
         const written = reader.read().entities;
-        expect(written).toHaveLength(0);
+        expect(written).toContain(h);
+        expect(written).toContain(h.twin);
         const built = checkpointFrom(mesh, prev, written, jsonEqual);
         expect(built).toEqual(mesh.toJSON());
         // And by index, from a checkpoint that knows the record order.
-        (h.curve as { radius: number }).radius *= 2;
+        setEdgeCurve(h, { ...arc, radius: arc.radius * 4 });
         expect(checkpointFrom(mesh, built, reader.read().entities, jsonEqual)).toEqual(mesh.toJSON());
     });
 

@@ -1,12 +1,15 @@
 // The testbed's preset scripts run clean through the page's own runner.
 import { beforeAll, describe as suite, expect, it } from 'vitest';
 import * as kernel from '@commonplace-technologies/kernel';
+import { setMeshPostconditionGate } from '../commands/MeshPostconditionGate';
 import { EXAMPLES } from '../../../examples/kernel/testbed/examples';
 import { describe, runScript, TRACED_VERBS } from '../../../examples/kernel/testbed/run';
 
 suite('kernel testbed examples', () => {
     // The budget is the script's, not the kernel's first load.
-    beforeAll(async () => { await kernel.loadKernel(); });
+    // The check after each edit is on wherever the testbed runs; this
+    // suite runs with the kernel's self-checks, which start it off.
+    beforeAll(async () => { await kernel.loadKernel(); setMeshPostconditionGate(true); });
 
     for (const example of EXAMPLES) {
         it(`${example.id}: runs, shows a valid mesh, refuses only on purpose`, async () => {

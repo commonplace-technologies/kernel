@@ -27,6 +27,7 @@ import { bakeRigidTransform } from '../scene/bakeRigidTransform';
 import { placeMeshForCompose } from '../scene/PlaceMesh';
 import { forgetSurfaceIntersection, surfaceIntersectionNodePoints } from './SurfaceIntersectionCore';
 import { IDENTITY_PLACE, intersectionSheet, tiltedPlace, type Place } from './SurfaceIntersectionEdge.testutil';
+import { rewriteCurveRecord } from './EdgeCurveCopy.testutil';
 
 /** A 5 mm chord: the bound this test was written against (the old absolute
  * render deviation); every curve here is drawn finer, at 1e-3 of its size. */
@@ -238,7 +239,8 @@ describe.each(PLACES)('surface-intersection edge — $name', ({ place }) => {
 describe('surface-intersection edge — validator rule 37', () => {
     const errorsOf = (mutate: (s: ReturnType<typeof intersectionSheet>) => void): string[] => {
         const s = intersectionSheet(PLACES[1].place);
-        mutate(s);
+        // A record is never written in place (`EdgeCurveCopy.ts`): bend a copy.
+        rewriteCurveRecord(s.mesh, s.curve, (c) => mutate({ ...s, curve: c }));
         forgetSurfaceIntersection(s.curve);
         return validateMesh(s.mesh).filter((e) => e.includes('surface-intersection'));
     };
@@ -280,8 +282,9 @@ describe('surface-intersection edge — validator rule 37', () => {
     });
 
     it('a twin that does not share the curve object', () => {
-        expect(errorsOf((s) => { s.edge.twin!.curve = { ...s.curve }; })
-            .some((e) => /is not shared with its twin/.test(e))).toBe(true);
+        const s = intersectionSheet(PLACES[1].place);
+        s.edge.twin!.curve = { ...s.curve };
+        expect(validateMesh(s.mesh).some((e) => /is not shared with its twin/.test(e))).toBe(true);
     });
 
     it('the untouched fixture reports nothing (control)', () => {

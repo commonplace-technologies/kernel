@@ -49,6 +49,7 @@ import { straightenPillarSpikes } from './PillarSpike';
 import { Ray, Vector3 } from '../math/linear';
 import { newEntityId } from './EntityId';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 import {
     LINE_CURVE, isSurfaceTrim, isDevelopedArcTrim,
     type ArcCurve, type EdgeCurve, type EllipseCurve, type SurfaceTrim, type DevelopedArcTrim,
@@ -98,7 +99,6 @@ import { capLoopsStayInNeighbor, lineWallsStayFlat, outerLoopStaysSimple } from 
 import { newFace } from './KernelJournal';
 import { sliceRowEdge } from './RowEdge';
 import { journalFaceMemo } from './JournalFaceMemo';
-import type { RailTrimRim } from '../math/RailPairEval';
 import { asTrimmedRail, baseRows, offsetDevelopableSheet, placeRows, railRowOf, type RigRow } from './DevelopableSheetOffset';
 import { deviationOf, deviationOfSurface } from './RenderDeviation';
 
@@ -329,8 +329,8 @@ function dragLimits(mesh: HalfEdgeMesh, face: Face): TrimmedRailDragLimits {
 interface HostedFeatures {
     /** The patches lying on the face. */
     patches: Set<Face>;
-    /** Every trim curve hosted on the face (twins share one object). */
-    trims: Set<SurfaceTrim>;
+    /** Every trim curve hosted on the face, and the half-edges holding it. */
+    trims: Map<SurfaceTrim, HalfEdge[]>;
 }
 
 /**
@@ -347,7 +347,7 @@ interface HostedFeatures {
  */
 function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
     const patches = new Set<Face>();
-    const trims = new Set<SurfaceTrim>();
+    const trims = new Map<SurfaceTrim, HalfEdge[]>();
     for (const f of mesh.faces.values()) {
         if (f.surface.kind !== 'host-patch' || f.surface.hostFaceId !== face.id) continue;
         if (f.surface.offset !== 0 || f.innerLoops.length > 0) return null;
@@ -363,7 +363,7 @@ function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
         // On the face's own boundary, with a patch across it: nothing nested.
         const pair = [h.face, h.twin?.face];
         if (!pair.includes(face) || !pair.some((f) => !!f && patches.has(f))) return null;
-        trims.add(c);
+        trims.set(c, [...(trims.get(c) ?? []), h]);
     }
     for (const loop of loopsOf(mesh, face)) {
         for (const h of loop) {
@@ -622,6 +622,7 @@ interface RigTrack {
 /** One boundary edge of the cap whose curve follows a section. */
 interface RigArc {
     curve: ArcCurve;
+    edge: HalfEdge; // a half; each placing assigns it a new record (`EdgeCurveCopy.ts`)
     /** Indices into `RigLoop.at` of its two ends. */
     from: number;
     to: number;
@@ -639,6 +640,7 @@ interface RigArc {
  */
 interface RigEllipse {
     curve: EllipseCurve;
+    edge: HalfEdge; // a half; each placing assigns it a new record
     plane: Plane;
     /** The rig vertices at the curve's `t = 0` and `t = 1`. */
     start: RigVertex;
@@ -746,9 +748,10 @@ function followerChart(
  * the moved wall — so its one vertex is re-read from the trim.
  */
 interface Hosted {
-    trims: Array<{ curve: SurfaceTrim; base: Array<[number, number]> }>;
-    /** A decal's ring vertex, re-read from its trim at `t = 0`. */
-    rings: Array<{ vertex: Vertex; trim: DevelopedArcTrim }>;
+    /** Each trim's holders (its record read off `holders[0]`) and base `(u, v)`. */
+    trims: Array<{ holders: HalfEdge[]; base: Array<[number, number]> }>;
+    /** A decal's ring vertex, re-read from its trim (on `edge`) at `t = 0`. */
+    rings: Array<{ vertex: Vertex; edge: HalfEdge }>;
     /** The cap's loops that bound a patch (indices into the cap's loops). */
     loops: number[];
 }
@@ -1018,26 +1021,19 @@ function applyRig(rig: Rig, distance: number): boolean {
     if (rig.hosted.trims.length > 0) {
         const restricted = rails !== lifted;
         const mapV = (v: number): number => (restricted ? (v - vLo) / (vHi - vLo) : v);
-        const write = (): void => {
-            for (const t of rig.hosted.trims) {
-                const now = trimPoints(t.curve);
-                for (let i = 0; i < now.length; i++) {
-                    now[i][0] = t.base[i][0];
-                    now[i][1] = mapV(t.base[i][1]);
-                }
-            }
-        };
-        const kept = rig.hosted.trims.map((t) => trimPoints(t.curve).map((q) => [q[0], q[1]] as [number, number]));
-        write();
+        const kept = rig.hosted.trims.map((t) => t.holders[0].curve);
+        for (const t of rig.hosted.trims) {
+            rewriteEdgeCurve<SurfaceTrim>(t.holders[0], (x) => trimPoints(x).forEach((q, i) => { q[0] = t.base[i][0]; q[1] = mapV(t.base[i][1]); }));
+        }
         const ringAt: Vector3[] = [];
         try {
             const view = railViewOf(rig.face);
             const arcs = developedArcImplOrNull();
             if (rig.hosted.rings.length > 0 && (!view || !arcs)) throw new Error('no rail view');
-            for (const r of rig.hosted.rings) ringAt.push(arcs!.developedArcPoints(r.trim, view!, [0])[0]);
+            for (const r of rig.hosted.rings) ringAt.push(arcs!.developedArcPoints(r.edge.curve as DevelopedArcTrim, view!, [0])[0]);
         } catch {
             rig.face.surface.rails = previous;
-            rig.hosted.trims.forEach((t, k) => trimPoints(t.curve).forEach((q, i) => { q[0] = kept[k][i][0]; q[1] = kept[k][i][1]; }));
+            rig.hosted.trims.forEach((t, k) => { for (const h of t.holders) h.curve = kept[k]; });
             return false;
         }
         for (const [rv, s] of solved) rv.vertex.position.copy(s.p);
@@ -1068,22 +1064,26 @@ function applyRig(rig: Rig, distance: number): boolean {
         setEdgeCurve(f.h, curve);
     }
     for (const { arc, c } of newArcs) {
-        arc.curve.center.copy(c.center);
-        arc.curve.normal.copy(c.normal);
-        arc.curve.refAxis.copy(c.refAxis);
-        arc.curve.radius = c.radius;
-        // `flip`: the edge's stored curve runs the other way along the same
-        // arc (which way an edge's curve is parameterized is its own; the
-        // half-edges read their direction off it).
-        arc.curve.startAngle = arc.flip ? c.startAngle + c.sweepAngle : c.startAngle;
-        arc.curve.sweepAngle = arc.flip ? -c.sweepAngle : c.sweepAngle;
+        arc.curve = rewriteEdgeCurve<ArcCurve>(arc.edge, (x) => {
+            x.center.copy(c.center);
+            x.normal.copy(c.normal);
+            x.refAxis.copy(c.refAxis);
+            x.radius = c.radius;
+            // `flip`: the edge's stored curve runs the other way along the same
+            // arc (which way an edge's curve is parameterized is its own; the
+            // half-edges read their direction off it).
+            x.startAngle = arc.flip ? c.startAngle + c.sweepAngle : c.startAngle;
+            x.sweepAngle = arc.flip ? -c.sweepAngle : c.sweepAngle;
+        });
     }
     for (const { el, c } of newEllipses) {
-        el.curve.center.copy(c.center);
-        el.curve.axisU.copy(c.axisU);
-        el.curve.axisV.copy(c.axisV);
-        el.curve.startAngle = c.startAngle;
-        el.curve.sweepAngle = c.sweepAngle;
+        el.curve = rewriteEdgeCurve<EllipseCurve>(el.edge, (x) => {
+            x.center.copy(c.center);
+            x.axisU.copy(c.axisU);
+            x.axisV.copy(c.axisV);
+            x.startAngle = c.startAngle;
+            x.sweepAngle = c.sweepAngle;
+        });
     }
     return true;
 }
@@ -1252,8 +1252,8 @@ function offsetCap(
         grown: [],
         rows: [],
     };
-    for (const curve of hosted.trims) {
-        rig.hosted.trims.push({ curve, base: trimPoints(curve).map((q) => [q[0], q[1]] as [number, number]) });
+    for (const [curve, holders] of hosted.trims) {
+        rig.hosted.trims.push({ holders, base: trimPoints(curve).map((q) => [q[0], q[1]] as [number, number]) });
     }
     occ.forEach((row, li) => {
         if (!row.some((e) => e.kind === 'carried')) return;
@@ -1262,7 +1262,7 @@ function offsetCap(
         if (!row.every((e) => e.kind === 'carried')) refuse('boundary-unsupported');
         rig.hosted.loops.push(li);
         for (const e of row) {
-            if (isDevelopedArcTrim(e.h.curve)) rig.hosted.rings.push({ vertex: e.h.vertex, trim: e.h.curve });
+            if (isDevelopedArcTrim(e.h.curve)) rig.hosted.rings.push({ vertex: e.h.vertex, edge: e.h });
         }
     });
     for (const row of occ) for (let k = 0; k < row.length; k++) {
@@ -1417,7 +1417,7 @@ function offsetCap(
                 const pair = mesh.createHalfEdgePair(capVertex(o), capVertex(t), curve);
                 capRow.push(pair.h1);
                 walls.push({ h: e.h, gt: pair.h2, o, t, cutter: null,
-                    row: rowCut ? { curve: curve as RailTrimRim, v: v!, u0, u1, below: rowCut } : undefined });
+                    row: rowCut ? { edge: pair.h1, v: v!, u0, u1, below: rowCut } : undefined });
                 continue;
             }
             // A seam or a sliding edge keeps its half-edge; where an end
@@ -1534,7 +1534,7 @@ function offsetCap(
                 const p0 = pointOnEllipse(g.curve, 0);
                 const fromOrigin = p0.distanceToSquared(o.position) <= p0.distanceToSquared(t.position);
                 loopRig.ellipses.push({
-                    curve: g.curve, plane,
+                    curve: g.curve, edge: g, plane,
                     start: rigVertex.get(fromOrigin ? o : t)!, end: rigVertex.get(fromOrigin ? t : o)!,
                     closed: g.twin?.vertex === g.vertex,
                 });
@@ -1555,7 +1555,7 @@ function offsetCap(
                 const p0 = pointOnArc(g.curve, 0);
                 flip = p0.distanceToSquared(end) < p0.distanceToSquared(start);
             }
-            loopRig.arcs.push({ curve: g.curve, from, to: k, closed, flip });
+            loopRig.arcs.push({ curve: g.curve, edge: g, from, to: k, closed, flip });
         }
         rig.loops.push(loopRig);
     }
@@ -1629,7 +1629,7 @@ function offsetCap(
     // way it did; a lifted rail walks the way its section runs.
     for (const s of selfLoops) {
         if (s.h.curve.type === 'arc' && selfLoopArcForward(s.h) !== s.forward) {
-            s.h.curve.sweepAngle = -s.h.curve.sweepAngle;
+            setEdgeCurve(s.h, { ...s.h.curve, sweepAngle: -s.h.curve.sweepAngle });
         }
     }
     // A FRESH lifted rail (a self-loop above a wall) starts as a copy of

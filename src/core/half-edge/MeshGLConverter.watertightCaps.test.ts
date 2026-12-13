@@ -29,6 +29,7 @@ import { differenceOf, expectReadsAsSolid, loadManifoldOracle } from './Manifold
 import { loadExactBooleanEngine } from '../bsp/MeshBoolean';
 import { isArc, type ArcCurve } from './EdgeCurve';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
 
 beforeAll(async () => {
     await Promise.all([loadManifoldOracle(), loadExactBooleanEngine()]);
@@ -218,9 +219,8 @@ describe('halfEdgeToMeshGL — an extruded annulus (holed arc caps) is watertigh
             expect(bottom).toBeTruthy();
             expect(holeTwin.face).toBeNull();
             mesh.punchHole(bottom, holeTwin);
-            const normal = (holeTwin.curve as ArcCurve).normal;
-            const turned = normal.dot(f.n) > 0;
-            normal.copy(f.n).negate();
+            const turned = (holeTwin.curve as ArcCurve).normal.dot(f.n) > 0;
+            rewriteEdgeCurve<ArcCurve>(holeTwin, (c) => c.normal.copy(f.n).negate());
             // The curve is re-expressed by hand: where it now turns the other way, each half's stored walk (curve sense) turns with it.
             if (turned) for (const h of [holeTwin, holeTwin.twin!]) h.curveForward = !h.curveForward;
 

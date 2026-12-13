@@ -29,6 +29,7 @@ import { openEdges, quantKey } from '../bsp/TessellationGateway.hostPatch.testut
 import {
     FRAMES, discreteGeodesicDistance, enclosedArea, footOnWall, hyparSheet, tiltedBand, twistedQuad, type Frame, type GWall,
 } from './GeodesicCircle.testutil';
+import { rewriteCurveRecord } from './EdgeCurveCopy.testutil';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 
@@ -227,14 +228,14 @@ describe('ADR-108 D7 — rule 15 on an open geodesic arc', () => {
 
     it('(e) an open edge carrying a full sweep is reported', () => {
         const { w, trim } = arcOnHypar();
-        trim.uvCurve = { ...trim.uvCurve, sweepAngle: 2 * Math.PI };
+        rewriteCurveRecord(w.mesh, trim, (t) => { t.uvCurve = { ...trim.uvCurve, sweepAngle: 2 * Math.PI }; });
         expect(validateMesh(w.mesh).some((e) => /15\(e\)/.test(e))).toBe(true);
     });
 
     it('(f) an arc that runs off the face is reported', () => {
         const { w, trim } = arcOnHypar();
         // Its center moved to the face's edge: the arc dips off it.
-        trim.uvCurve = { ...trim.uvCurve, center: [trim.uvCurve.center[0], 0.02] };
+        rewriteCurveRecord(w.mesh, trim, (t) => { t.uvCurve = { ...trim.uvCurve, center: [trim.uvCurve.center[0], 0.02] }; });
         const errs = validateMesh(w.mesh);
         expect(errs.some((e) => /15\(f\).*geodesic arc is not on its host/.test(e)), errs.join('\n')).toBe(true);
     });

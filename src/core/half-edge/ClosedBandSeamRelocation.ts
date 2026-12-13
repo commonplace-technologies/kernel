@@ -85,6 +85,7 @@ import { SEAM_RELOCATION_VERIFY_REL } from '../math/tolerances/halfEdge';
 import { TINY } from '../math/tolerances/basis';
 import { deviationOf, renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import { copyCurveRecord } from './EdgeCurveCopy';
 
 /**
  * Candidate rulings for the pillar. A power of two, so `Δu = k₀/cells` is
@@ -200,27 +201,47 @@ export function relocateClosedBandSeam(
     const trimBefore = new Map<SurfaceTrim, Vector3[]>();
     for (const [trim, he] of hosted) trimBefore.set(trim, tessellateHalfEdge(he, deviationOf(he), mesh));
     const arcs = railArcs(pw);
+    // Every curve this writes, as it was: a curve record is never written
+    // in place (`EdgeCurveCopy.ts`), so the rollback puts these back.
+    const curvesBefore: Array<[HalfEdge, HalfEdge['curve']]> = [];
+    for (const { halves } of arcs) for (const h of halves) curvesBefore.push([h, h.curve]);
+    // Each trim on every half-edge that holds it (not only the twins).
+    const holders = new Map<SurfaceTrim, HalfEdge[]>();
+    if (hosted.size > 0) {
+        for (const h of mesh.halfEdges.values()) {
+            const c = h.curve;
+            if (!isSurfaceTrim(c) || !hosted.has(c)) continue;
+            const list = holders.get(c);
+            if (list) list.push(h);
+            else holders.set(c, [h]);
+            curvesBefore.push([h, c]);
+        }
+    }
     const saved = {
         pA: pw.vA.position.clone(),
         pB: pw.vB.position.clone(),
-        starts: arcs.map(({ arc }) => arc.startAngle),
-        uv: [...hosted.keys()].map((t) => [t, t.uvCurve] as const),
     };
     const rollback = () => {
         pw.vA.position.copy(saved.pA);
         pw.vB.position.copy(saved.pB);
-        arcs.forEach(({ arc }, i) => { arc.startAngle = saved.starts[i]; });
-        for (const [t, uv] of saved.uv) t.uvCurve = uv;
+        for (const [h, c] of curvesBefore) h.curve = c;
         reindex(mesh, wall, pw);
     };
 
     // ── Move the pillar: the rails re-parameterized, not re-shaped ──
     const [newA] = sampleHalfEdgeAtParameters(pw.railA, [du]);
     const [newB] = sampleHalfEdgeAtParameters(pw.railB, [1 - du]);
-    for (const { arc, rail } of arcs) arc.startAngle = angleOnArc(arc, rail === 'A' ? newA : newB);
+    for (const { arc, rail, halves } of arcs) {
+        const next = { ...arc, startAngle: angleOnArc(arc, rail === 'A' ? newA : newB) };
+        for (const h of halves) h.curve = next;
+    }
     pw.vA.position.copy(newA);
     pw.vB.position.copy(newB);
-    for (const trim of hosted.keys()) trim.uvCurve = shiftedUV(trim.uvCurve, du);
+    for (const [trim, halves] of holders) {
+        const next = copyCurveRecord(trim);
+        next.uvCurve = shiftedUV(next.uvCurve, du);
+        for (const h of halves) h.curve = next;
+    }
     reindex(mesh, wall, pw);
 
     // ── Verify, or put everything back ──────────────────────────────
@@ -359,18 +380,17 @@ function pillarWall(mesh: HalfEdgeMesh, wall: Face): PillarWall | string {
 }
 
 /** The distinct conic curve objects (arcs, ellipses) on both halves of both rails. */
-function railArcs(pw: PillarWall): Array<{ arc: ArcCurve | EllipseCurve; rail: 'A' | 'B' }> {
-    const seen = new Set<ArcCurve | EllipseCurve>();
-    const out: Array<{ arc: ArcCurve | EllipseCurve; rail: 'A' | 'B' }> = [];
+function railArcs(pw: PillarWall): Array<{ arc: ArcCurve | EllipseCurve; rail: 'A' | 'B'; halves: HalfEdge[] }> {
+    const byCurve = new Map<ArcCurve | EllipseCurve, { arc: ArcCurve | EllipseCurve; rail: 'A' | 'B'; halves: HalfEdge[] }>();
     for (const [he, rail] of [
         [pw.railA, 'A'], [pw.railA.twin!, 'A'], [pw.railB, 'B'], [pw.railB.twin!, 'B'],
     ] as const) {
         const c = he.curve as ArcCurve | EllipseCurve;
-        if (seen.has(c)) continue;
-        seen.add(c);
-        out.push({ arc: c, rail });
+        const at = byCurve.get(c);
+        if (at) at.halves.push(he);
+        else byCurve.set(c, { arc: c, rail, halves: [he] });
     }
-    return out;
+    return [...byCurve.values()];
 }
 
 /** Every distinct trim curve hosted by `wall`, with one half-edge carrying it. */

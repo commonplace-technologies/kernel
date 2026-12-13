@@ -61,6 +61,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(__dirname, 'src/kernel/index.ts') },
+      { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(__dirname, 'src/kernel/math.ts') },
       { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(__dirname, 'src/kernel-step/index.ts') },
       { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(__dirname, 'src/kernel-ifc/index.ts') },
     ],

@@ -42,7 +42,7 @@ import type { DuplicateEntitiesMap } from './DuplicateEntities';
 import { arcMidpoint } from '../math/ArcMath';
 import type { RulingFamily } from '../math/BezierMath';
 import { activeWeldTolerance } from './Cutter';
-import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessellation';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { curvedEdgeOpsOrNull, halfEdgeCurveMidpoint, edgeDrawPolyline, type BezierKindCurve, isFreeformCurve } from './CurvedEdgeGeometry';
 import { curveIntersectionSolverOrNull } from '../math/CurveIntersection';
 import { cloneEntityLineage, type EntityLineage } from '../lineage';
@@ -52,6 +52,7 @@ import { cloneEntityLineage, type EntityLineage } from '../lineage';
 import { halfEdgeDebug } from './HalfEdgeDebug';
 import { collectVertexFans, halfEdgesOfEdge } from './RadialRingCore';
 import { detachWire } from './VertexRing';
+import { CurvedEdgeIndexBook } from './CurvedEdgeIndexBook';
 import type { ImprintMonogonResult } from './ImprintMonogon';
 import { facesAroundVertexRegion, rebuildFaceRegion, traceRegionCycle } from './FaceRegion';
 import { detectFacePair as detectFacePairImpl, detectFromArrangement } from './FaceDetection';
@@ -572,12 +573,12 @@ export class HalfEdgeMesh implements IGeometryKernel {
     private edgeIndexShape(id: string): { path: Vector3[]; also?: Vector3[] } | null {
         const he = this.halfEdges.get(id);
         if (!he || !he.twin || he.curve.type === 'line') {
-            this.indexedCurveShape.delete(id);
+            this.curvedIndexBook.noteStraight(id);
             return null;
         }
         // What the index is about to hold for this edge, for
         // `syncCurvedEdgeIndex` to compare the edge against later.
-        this.indexedCurveShape.set(id, this.curveShapeFingerprint(he));
+        this.curvedIndexBook.noteIndexed(he);
         // A freeform curve's split, cuts and nearest points live off first
         // paint (`CurvedEdgeOps`): start loading them as soon as one exists.
         if (isFreeformCurve(he.curve)) curvedEdgeOpsOrNull();
@@ -602,15 +603,8 @@ export class HalfEdgeMesh implements IGeometryKernel {
         }
     }
 
-    /**
-     * A fingerprint of the shape each CURVED half-edge had when it was
-     * last put in the spatial index (see {@link curveShapeFingerprint}).
-     * Not serialized: the index is rebuilt, and this with it, on load.
-     */
-    private indexedCurveShape: Map<string, string> = new Map();
-
-    /** The change journal as {@link syncCurvedEdgeIndex} last read it (opened on its first call). */
-    private curveSyncReader: JournalReader | null = null;
+    /** What {@link syncCurvedEdgeIndex} keeps (`CurvedEdgeIndexBook`). */
+    private readonly curvedIndexBook = new CurvedEdgeIndexBook();
 
     /** The half-edges {@link curvedHalfEdges} found curved, and the journal as it last read it. */
     private curvedSet: { readonly reader: JournalReader; readonly edges: Set<HalfEdge> } | null = null;
@@ -829,36 +823,12 @@ export class HalfEdgeMesh implements IGeometryKernel {
     }
 
     /**
-     * The shape of a curved half-edge as a short string: its kind, its
-     * two ends and three points along it (and an arc's center, which has
-     * a cell of its own). Two readings agree exactly when nothing that
-     * decides where the edge runs has changed: its vertices, its curve's
-     * numbers, or, for a trim, the wall it lies on. A trim that cannot be
-     * evaluated yet (its host gone, its evaluator not loaded) reads
-     * `unresolved`, so it is re-indexed once it can be.
-     */
-    private curveShapeFingerprint(he: HalfEdge): string {
-        const twin = he.twin as HalfEdge;
-        const parts: Vector3[] = [twin.vertex.position, he.vertex.position];
-        let resolved = true;
-        try {
-            parts.push(...sampleHalfEdgeAtParameters(he, [0.25, 0.5, 0.75]));
-            if (isArc(he.curve)) parts.push(he.curve.center);
-        } catch {
-            resolved = false;
-        }
-        let out = resolved ? he.curve.type : `${he.curve.type}:unresolved`;
-        for (const p of parts) out += `|${p.x},${p.y},${p.z}`;
-        return out;
-    }
-
-    /**
      * Bring the spatial index up to date with every curved edge whose
      * SHAPE changed since it was indexed while nothing re-indexed it: an
      * arc re-fitted or demoted to a line with its ends where they were
      * (`CurveReconciler`), a curve assigned to an edge after it was made,
-     * a curve's numbers edited in place, a trim whose wall moved, a
-     * developed circle indexed before its evaluator had loaded.
+     * a trim whose wall moved, a developed circle indexed before its
+     * evaluator had loaded.
      *
      * Sites that move VERTICES re-index the edges at them, and need not
      * call this. It exists for the changes no vertex move announces, and
@@ -866,50 +836,26 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * reconciler), so the index a tool reads between commands is the
      * model's. A few point evaluations per curved edge; nothing is
      * tessellated unless it changed. With the change journal on, the
-     * edges looked at are the curved ones already indexed and those the
-     * journal saw written since the last call, so a model's straight
-     * edges cost nothing; otherwise (and on the first call) every
+     * edges looked at are those the journal saw written since the last
+     * call (an edge assigned a curve, the edges at a moved vertex) and the
+     * trims, so the cost follows what changed, not the model's size
+     * (`CurvedEdgeIndexBook`); otherwise (and on the first call) every
      * half-edge is.
      *
      * @returns how many half-edges were re-indexed.
      * @internal
      */
     syncCurvedEdgeIndex(): number {
-        let candidates: Iterable<HalfEdge> = this.halfEdges.values();
-        if (this.halfEdges instanceof JournalMap) {
-            const read = (this.curveSyncReader ??= this.journal.listen()).read();
-            if (!read.untracked) {
-                const some = new Set<HalfEdge>();
-                for (const id of this.indexedCurveShape.keys()) {
-                    const he = this.halfEdges.get(id);
-                    if (he) some.add(he);
-                }
-                for (const e of read.entities) {
-                    if (e instanceof JournaledHalfEdge && this.halfEdges.get(e.id) === e) some.add(e);
-                }
-                candidates = some;
-            }
-        }
+        const book = this.curvedIndexBook;
+        const { edges, whole } = book.candidates(this);
         let reindexed = 0;
-        for (const he of candidates) {
-            if (!he.twin) continue;
-            const was = this.indexedCurveShape.get(he.id);
-            if (he.curve.type === 'line') {
-                // Still straight, or a curve demoted to a line.
-                if (was === undefined) continue;
-            } else if (was === this.curveShapeFingerprint(he)) {
-                continue;
-            }
+        for (const he of edges) {
+            if (!he.twin || !book.changed(he)) continue;
             const start = he.twin.vertex.position;
             this.spatialIndex.update({ id: he.id, position: start, type: 'edge', start, end: he.vertex.position });
             reindexed++;
         }
-        // Forget edges that are gone.
-        if (this.indexedCurveShape.size > 0) {
-            for (const id of this.indexedCurveShape.keys()) {
-                if (!this.halfEdges.has(id)) this.indexedCurveShape.delete(id);
-            }
-        }
+        if (whole) book.forgetGone(this);
         return reindexed;
     }
 

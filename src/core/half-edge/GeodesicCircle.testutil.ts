@@ -15,6 +15,7 @@ import { buildMonogonSolid, perpendicular } from './DevelopedArcTrim.testutil';
 import { addCuboidShell } from './CuboidBuilder';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import './CurvedSurfaceBuilders';
+import { setEdgeCurve } from './RadialRingCore';
 
 /**
  * A placement: rigid motion `rot`, `offset`, and a uniform scale `k`.
@@ -137,8 +138,7 @@ export function tiltedBand(f: Frame, R = 5, H = 8, tiltDeg = 20): GWall {
         const c = rail.curve;
         if (c.type !== 'arc' || c.center.distanceTo(center) < 0.5 * H * f.k) continue;
         const pivot = c.center.clone();
-        c.normal = c.normal.clone().applyQuaternion(q);
-        c.refAxis = c.refAxis.clone().applyQuaternion(q);
+        setEdgeCurve(rail, { ...c, normal: c.normal.clone().applyQuaternion(q), refAxis: c.refAxis.clone().applyQuaternion(q) });
         rail.vertex.position.copy(rail.vertex.position.clone().sub(pivot).applyQuaternion(q).add(pivot));
         tilted = true;
     }

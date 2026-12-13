@@ -33,7 +33,7 @@ const rad = (deg: number) => (deg * Math.PI) / 180;
 
 /** The file's groups, or a message saying why there are none. */
 function groupsOf(source: string): Group[] | string {
-    if (source.startsWith('AutoCAD Binary DXF')) return 'a binary DXF file: only ASCII DXF is read';
+    if (source.startsWith('AutoCAD Binary DXF')) return 'a binary DXF file given as text: pass its bytes';
     const lines = source.split(/\r\n|\r|\n/);
     const out: Group[] = [];
     for (let i = 0; i + 1 < lines.length; i += 2) {

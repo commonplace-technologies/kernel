@@ -25,10 +25,17 @@ function meshOf(n: number): { mesh: HalfEdgeMesh; grids: Grid[] } {
     return { mesh: { halfEdges, faces } as unknown as HalfEdgeMesh, grids };
 }
 
+/** The edges' grids as they stand: a borrower is given a new curve record. */
+const gridsOf = (mesh: HalfEdgeMesh): Grid[] =>
+    [...mesh.halfEdges.values()].map((h) => (h.curve as unknown as { surfaces: [{ grid: Grid }] }).surfaces[0].grid);
+
 describe('twinGridSurfaces: edge copies of one surface hold one set of arrays', () => {
     it('shares the copies, and moving one moves only that one', () => {
-        const { mesh, grids } = meshOf(3);
+        const m = meshOf(3);
+        const { mesh } = m;
+        let { grids } = m;
         twinGridSurfaces(mesh);
+        grids = gridsOf(mesh);
         expect(grids[1].surface).toBe(grids[0].surface);
         expect(grids[2].surface).toBe(grids[0].surface);
         const face = [...mesh.faces.values()][0] as unknown as { surface: Grid };
@@ -47,18 +54,25 @@ describe('twinGridSurfaces: edge copies of one surface hold one set of arrays', 
     });
 
     it('does not share again with a copy that has moved since it was twinned', () => {
-        const { mesh, grids } = meshOf(2);
+        const m = meshOf(2);
+        const { mesh } = m;
+        let { grids } = m;
         twinGridSurfaces(mesh);
+        grids = gridsOf(mesh);
         for (const p of gridControlPoints(grids[0], true)) p.z += 1;
         for (const p of gridControlPoints(grids[1], true)) p.z += 3;
         twinGridSurfaces(mesh);
+        grids = gridsOf(mesh);
         expect(grids[1].surface).not.toBe(grids[0].surface);
         expect(grids[1].surface.controls[0].z).toBe(3);
     });
 
     it('reading the controls without moving them keeps the share', () => {
-        const { mesh, grids } = meshOf(2);
+        const m = meshOf(2);
+        const { mesh } = m;
+        let { grids } = m;
         twinGridSurfaces(mesh);
+        grids = gridsOf(mesh);
         gridControlPoints(grids[1], false);
         expect(grids[1].surface).toBe(grids[0].surface);
     });
@@ -66,8 +80,11 @@ describe('twinGridSurfaces: edge copies of one surface hold one set of arrays', 
 
 describe('sharedGridJSON: edge copies that share arrays share their JSON', () => {
     it('makes the JSON once for shared copies, and afresh for a copy that has moved', () => {
-        const { mesh, grids } = meshOf(3);
+        const m = meshOf(3);
+        const { mesh } = m;
+        let { grids } = m;
         twinGridSurfaces(mesh);
+        grids = gridsOf(mesh);
         let made = 0;
         const json = (g: Grid) => sharedGridJSON(g, () => ({ n: ++made, z: g.surface.controls[0].z }));
         const a = json(grids[0]);

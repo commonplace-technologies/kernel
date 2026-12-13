@@ -45,12 +45,13 @@ const drawn = await drawDxf(meshVerbContext(mesh), read.drawing);
   (red), `mountain`, `valley`, `flat`, `fold`, `score`, `guide`,
   `registration` and `text`, the names the SVG pages use. A tile page's
   parts are drawn whole, not cut at the tile's edge.
-- `readDxf` reads ASCII DXF from R12 on: LINE, CIRCLE, ARC, ELLIPSE,
+- `readDxf` reads ASCII and binary DXF from R12 on: LINE, CIRCLE, ARC, ELLIPSE,
   SPLINE, LWPOLYLINE and POLYLINE (with bulges), TEXT and MTEXT, and
   INSERT, with each block placed: moved, scaled, turned, mirrored, nested,
   and in rows and columns. A circle that an INSERT scales unevenly becomes
   an ellipse. Entities out of the drawing's plane, hatches, dimensions and
-  other types are counted in `skipped`, not read. Binary DXF is refused.
+  other types are counted in `skipped`, not read. Pass a binary file as
+  its bytes, not as a string.
 - `drawDxf` draws a drawing in the plane `z = 0`, in meters, with the
   kernel's own drawing verbs: lines, polylines (their bulges as arcs),
   circles, arcs, whole ellipses, and splines of degree 1 to 3 as cubic

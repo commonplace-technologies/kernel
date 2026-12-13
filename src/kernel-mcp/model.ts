@@ -11,6 +11,7 @@
  */
 import {
     HalfEdgeMesh,
+    kernelQuery,
     loadMesh,
     meshVerbContext,
     saveMesh,
@@ -193,7 +194,7 @@ export class Model {
             format: MODEL_FORMAT,
             version: MODEL_FORMAT_VERSION,
             units: this.units,
-            bodies: this.list().filter((b) => b.mesh.faces.size + b.mesh.halfEdges.size + b.mesh.vertices.size > 0)
+            bodies: this.list().filter((b) => { const n = kernelQuery(b.mesh).counts(); return n.faces + n.edges + n.vertices > 0; })
                 .map((b) => ({ name: b.name, mesh: saveMesh(b.mesh) })),
         };
     }

@@ -40,6 +40,7 @@ import {
 } from '../math/CurveIntersection';
 import type { Pt } from './predicates';
 import { UNIT_ZERO } from '../math/tolerances/basis';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { BEZIER2D_DERIVATIVE_STEP, CURVATURE_END_INSET, CURVE_PROJECT_PARAM_STALL, PARAM_FD_STEP } from '../math/tolerances/other';
 import { hypot2 } from '../math/hypot';
 
@@ -605,7 +606,50 @@ export interface GeomHit {
  * pair (its solver not loaded, or no two resolutions agree).
  * @internal
  */
-export function intersectGeoms(a: Geom, b: Geom, tol: number): GeomHit[] | null {
+export function intersectGeoms(a: Geom, b: Geom, tol: number): readonly GeomHit[] | null {
+    // Each draw adopts its plane into a fresh arrangement, so the pieces of
+    // a long connected wire meet the same neighbors draw after draw: keep
+    // what K1 found for a pair, by every number it was given.
+    const key = `${geomKey(a)}|${geomKey(b)}|${numKey(tol)}`;
+    const kept = KEPT_HITS.get(key);
+    if (kept !== undefined) {
+        if (KERNEL_SELF_CHECKS) {
+            const fresh = solveGeoms(a, b, tol);
+            if (JSON.stringify(fresh) !== JSON.stringify(kept)) throw new Error('intersectGeoms: a kept answer differs from a fresh one');
+        }
+        return kept;
+    }
+    const hits = solveGeoms(a, b, tol);
+    if (hits !== null) {
+        if (KEPT_HITS.size >= KEPT_HITS_MAX) KEPT_HITS.clear();
+        KEPT_HITS.set(key, hits);
+    }
+    return hits;
+}
+
+/** {@link intersectGeoms}' answers by their pair's numbers; a refusal (`null`) is not kept, as the solver may load. */
+const KEPT_HITS = new Map<string, readonly GeomHit[]>();
+const KEPT_HITS_MAX = 1 << 13;
+
+/** A number as a key: exact (the shortest form that reads back the same double), with -0 apart from 0. */
+function numKey(x: number): string {
+    return Object.is(x, -0) ? '-0' : String(x);
+}
+
+function geomKey(g: Geom): string {
+    const parts = [numKey(g.a.x), numKey(g.a.y), numKey(g.b.x), numKey(g.b.y)];
+    const c = g.curve;
+    if (c === null) parts.push('L');
+    else if (c.kind === 'arc') parts.push('A', numKey(c.cx), numKey(c.cy), numKey(c.r), numKey(c.a0), numKey(c.sweep));
+    else {
+        parts.push('B');
+        for (const q of c.ctrl) parts.push(numKey(q.x), numKey(q.y));
+        if (c.w) parts.push('w', ...c.w.map(numKey));
+    }
+    return parts.join(',');
+}
+
+function solveGeoms(a: Geom, b: Geom, tol: number): readonly GeomHit[] | null {
     const res = intersectCurves(liftRef(a), liftRef(b), { tol });
     if (res.kind !== 'ok') return null;
     const out: GeomHit[] = [];

@@ -70,6 +70,8 @@ import { OWN_SIZE_DEVIATION } from './RenderDeviation';
 import { flatFaceNormal } from './FaceRegion';
 import { drillTunnel } from './DevelopedDiscThroughCut.testutil';
 import { loadRailSweep } from '../scene/railSweepLoader';
+import { rewriteEdgeCurve } from './EdgeCurveCopy';
+import { rewriteCurveRecord } from './EdgeCurveCopy.testutil';
 
 /** A 5 mm chord: the bound this test was written against (the old absolute
  * render deviation); every curve here is drawn finer, at 1e-3 of its size. */
@@ -457,16 +459,14 @@ describe('ADR-108 D7 — validator rules on a geodesic bump', () => {
     it('7d: a top rim that is not the same ring is reported', () => {
         const { w, wall } = raised();
         const s = wall.surface as { railB: HalfEdge };
-        const top = s.railB.curve as GeodesicCircleTrim;
-        top.uvCurve = { ...top.uvCurve, radius: top.uvCurve.radius * 0.9 };
+        rewriteEdgeCurve<GeodesicCircleTrim>(s.railB, (top) => { top.uvCurve = { ...top.uvCurve, radius: top.uvCurve.radius * 0.9 }; });
         expect(validateMesh(w.mesh).some((e) => /7d\(a\)/.test(e))).toBe(true);
     });
 
     it('7d: a wall whose rails are a developed arc and a geodesic circle is reported', () => {
         const { w, wall } = raised();
         const s = wall.surface as { railB: HalfEdge };
-        const top = s.railB.curve as GeodesicCircleTrim;
-        (top as unknown as { uvCurve: { type: string } }).uvCurve = { ...top.uvCurve, type: 'developed-arc' };
+        rewriteEdgeCurve<GeodesicCircleTrim>(s.railB, (top) => { (top as unknown as { uvCurve: { type: string } }).uvCurve = { ...top.uvCurve, type: 'developed-arc' }; });
         expect(validateMesh(w.mesh).some((e) => /7d\(a\)/.test(e))).toBe(true);
     });
 
@@ -479,7 +479,7 @@ describe('ADR-108 D7 — validator rules on a geodesic bump', () => {
     it('15(i): a lifted ring on an imprinted decal (no bump) is reported', () => {
         const w = hyparSheet(FRAMES[0]);
         const { trim } = imprint(w, 0.8);
-        trim.offset = 0.1;
+        rewriteCurveRecord(w.mesh, trim, (t) => { t.offset = 0.1; });
         expect(validateMesh(w.mesh).some((e) => /15\(i\)/.test(e))).toBe(true);
     });
 
