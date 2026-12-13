@@ -56,13 +56,19 @@ jobs:
   # The package and the tests run at both ends of the three range the
   # package promises (`three` in package.json, its peer range): the lock
   # file's three, the lowest, and the highest the range allows. The
-  # lowest's checks keep the names `package` and `test`.
+  # lowest's checks keep the names `package` and `test`, the two the main
+  # ruleset requires.
+  #
+  # In the merge queue only the lowest runs. The highest's checks are not
+  # required, so they never held a queue entry; they only took runners
+  # from the entries that are. They still run on every pull request and on
+  # main.
   package:
     name: ${{ matrix.three == 'lowest' && 'package' || 'package (highest three)' }}
     strategy:
       fail-fast: false
       matrix:
-        three: [lowest, highest]
+        three: ${{ github.event_name == 'merge_group' && fromJSON('["lowest"]') || fromJSON('["lowest","highest"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -83,14 +89,20 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
 
-  test:
-    name: ${{ matrix.three == 'lowest' && 'test' || 'test (highest three)' }}
+  # The tests, split by file into four shards that run side by side. On
+  # one hosted runner the suite took about 29 minutes (December 2026, 1,357
+  # files, about 111 worker-minutes); in four shards the longest takes
+  # about 10, held up by the slowest single file, which a shard cannot
+  # split. The `test` and `test (highest three)` jobs below gather the
+  # shards under the check names the ruleset and the readers know.
+  test-shard:
+    name: test shard ${{ matrix.shard }}/4
     strategy:
       fail-fast: false
       matrix:
-        three: [lowest, highest]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -98,11 +110,61 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - if: matrix.three == 'highest'
-        run: node scripts/install-highest-three.mjs
       # Four workers: a hosted runner has four cores. It is several times
       # slower than the machine the suite was tuned on, so a test with no
       # timeout of its own gets 30 s, not vitest's 5 s.
-      - run: npx vitest run --maxWorkers=4 --testTimeout=30000
+      - run: npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=${{ matrix.shard }}/4
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+
+  test-shard-highest:
+    name: test (highest three) shard ${{ matrix.shard }}/4
+    if: github.event_name != 'merge_group'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/install-highest-three.mjs
+      - run: npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=${{ matrix.shard }}/4
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+
+  # The required check `test`: passes only when every shard passed. It
+  # runs even when a shard failed or was canceled, so the check reports
+  # a failure rather than going missing.
+  test:
+    name: test
+    needs: test-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.test-shard.result }}
+        run: |
+          echo "shards: $RESULT"
+          test "$RESULT" = success
+
+  test-highest:
+    name: test (highest three)
+    needs: test-shard-highest
+    if: always() && github.event_name != 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.test-shard-highest.result }}
+        run: |
+          echo "shards: $RESULT"
+          test "$RESULT" = success
