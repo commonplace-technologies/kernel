@@ -23,7 +23,8 @@ import { IfcRuleLog, isGlobalId, OFFICIAL_SCHEMAS, type IfcRuleCode } from './if
 import { IfcDirectrix, type AreaSweep, type CurveSet, type SweptDisk } from './ifcSweptDisk';
 import { IfcLinearPlacements } from './ifcLinearPlacement';
 import { alignmentOfNoLength, IfcAlignmentCurves } from './ifcAlignmentCurve';
-import { sectionedShell } from './ifcSectioned';
+import { sectionedShells } from './ifcSectioned';
+import { alignmentSweepShells, sweepsAlongAlignment } from './ifcAlignmentSweep';
 import { alignmentAxis, alignmentWire } from './ifcAlignmentWires';
 import { IfcSelection, type IfcSelect } from './ifcSelect';
 import { CSG_PRIMITIVES, loopPieces, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
@@ -363,8 +364,8 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 return;
             case 'IFCSECTIONEDSOLIDHORIZONTAL':
             case 'IFCSECTIONEDSURFACE': {
-                const { shell, fitted } = sectionedShell(g, profiles, alignmentCurves, item, m, eps);
-                part.shells.push(shell);
+                const { shells, fitted } = sectionedShells(g, profiles, alignmentCurves, item, m, eps);
+                part.shells.push(...shells);
                 stats.sectioned++;
                 stats.fittedCurvePieces += fitted;
                 return;
@@ -378,6 +379,13 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             case 'IFCDIRECTRIXDERIVEDREFERENCESWEPTAREASOLID':
             case 'IFCSURFACECURVESWEPTAREASOLID': {
                 // (SweptArea, Position, Directrix, StartParam, EndParam, FixedReference | ReferenceSurface)
+                if (sweepsAlongAlignment(g, item)) {
+                    const { shells, fitted } = alignmentSweepShells(g, profiles, alignmentCurves, item, m, eps);
+                    part.shells.push(...shells);
+                    stats.areaSweeps++;
+                    stats.fittedCurvePieces += fitted;
+                    return;
+                }
                 for (const profile of profiles.pieces(g.entity(a[0], item.type))) {
                     if (hasBez([profile.outer, ...profile.holes])) throw new IfcUnsupported(item.type, 'a profile curved other than as a circle\'s arc, swept');
                     part.sweeps.push(directrices.areaSweep(item, profile, m, loopPieces));
@@ -611,9 +619,9 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             detail: 'Left out of the surface, as the file marks them.' });
     }
     if (stats.fittedCurvePieces) {
-        // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids.
+        // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids and sweeps.
         ledger.push({ effect: 'changed', subject: 'curve pieces fitted', count: stats.fittedCurvePieces, reversible: 'from-source',
-            detail: `Spirals, graded runs and the edges of sectioned solids along them, fitted as cubic pieces within ${eps} ${unitName} (the file's precision): the kernel holds no exact form for them.` });
+            detail: `Spirals, graded runs and the edges of sectioned solids and area sweeps along them, fitted as cubic pieces within ${eps} ${unitName} (the file's precision): the kernel holds no exact form for them.` });
     }
     g.release();
     const refusedCount = Object.values(stats.refused).reduce((n, k) => n + k, 0);
