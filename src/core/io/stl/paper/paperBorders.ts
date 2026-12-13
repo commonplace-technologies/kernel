@@ -2,9 +2,9 @@
  * Chart borders fitted globally. Charts are grown triangle by triangle, so where
  * two surfaces both lie within the gap of the model their border wanders: it
  * follows the order the triangles were taken, not the shape. Here each chart's
- * surface stays fixed and the triangles are relabelled to make the borders as
+ * surface stays fixed and the triangles are relabeled to make the borders as
  * short as they can be, every triangle still within the gap of its chart's
- * surface: a Potts labelling, solved by alpha-expansion (Boykov, Veksler and
+ * surface: a Potts labeling, solved by alpha-expansion (Boykov, Veksler and
  * Zabih 2001) with a max-flow per move, each pair of neighbors that differ
  * costing the length of the edge they share (less along a feature curve,
  * `features.ts`, so a border can settle into a crease).

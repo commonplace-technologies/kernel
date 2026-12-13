@@ -82,10 +82,10 @@ export interface SurfaceFit {
  * normals, then refined by Levenberg–Marquardt least squares on the
  * corners' true distances (Lukács, Marshall and Martin, 1998); a plane is
  * the principal component analysis of the corners. With
- * `objective: 'minimax'` that fit is refined further by Lawson's
- * algorithm (iteratively reweighted least squares) toward the least
- * largest distance; the result is never farther off than the
- * least-squares fit. Returns null when the patch says nothing about that
+ * `objective: 'minimax'` that fit is refined further by the Pólya
+ * algorithm (Lp fits for p = 4 up to 256, each by Gauss–Newton steps)
+ * toward the least largest distance; the result is never farther off
+ * than the least-squares fit. Returns null when the patch says nothing about that
  * kind: fewer than three corners, normals all one way for a cylinder, a
  * torus that would cross its own axis. Throws a `RangeError` on a corner
  * that is not finite or an index outside `points`.

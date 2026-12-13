@@ -3,7 +3,7 @@
  * be cut open somewhere to lie flat. Cut along triangle edges, that slit
  * zigzags up the part. Here the slit is one generator of the surface (a
  * straight line on the surface and on the page): the triangles that straddle
- * it are split along it first, so `develop.ts` opens the chart there exactly.
+ * it are split along it first, so `paperDevelop.ts` opens the chart there exactly.
  */
 import type { Developable } from './paperSurface';
 import { components, developChart, slitAlong, slitClear, wrapSlit } from './paperDevelop';
@@ -84,7 +84,7 @@ export function slitStraight(top: MeshTopology, of: Int32Array, count: number, s
             }
         }
 
-        // Every triangle with a split side is split there (neighbours in other charts too, to stay conforming).
+        // Every triangle with a split side is split there (neighbors in other charts too, to stay conforming).
         const tri: number[] = [], lab: number[] = [], par: number[] = [];
         for (let t = 0; t < nT; t++) {
             const v = [m.tri[3 * t], m.tri[3 * t + 1], m.tri[3 * t + 2]];
@@ -101,7 +101,7 @@ export function slitStraight(top: MeshTopology, of: Int32Array, count: number, s
                 const p = x[i]!, q = x[(i + 1) % 3]!;
                 push(p, v[(i + 1) % 3], q); push(v[i], p, q); push(v[i], q, v[(i + 2) % 3]);
             } else {
-                // Three (two slits through one triangle): split about its centre.
+                // Three (two slits through one triangle): split about its center.
                 const g = pos.length / 3;
                 pos.push(...[0, 1, 2].map((i) => (P(v[0])[i] + P(v[1])[i] + P(v[2])[i]) / 3));
                 for (let k = 0; k < 3; k++) { push(v[k], x[k]!, g); push(x[k]!, v[(k + 1) % 3], g); }

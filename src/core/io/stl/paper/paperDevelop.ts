@@ -155,7 +155,7 @@ function unroll(top: MeshTopology, tris: number[], s: Developable): { corners: V
     const gen: V2[] = new Array(3 * tris.length);
     tris.forEach((t, i) => {
         // A triangle across the slit stays whole, on the side of its corner farthest from the slit
-        // (a corner on the slit itself goes to its neighbours' side).
+        // (a corner on the slit itself goes to its neighbors' side).
         const as = [0, 1, 2].map((k) => from(ang(m.tri[3 * t + k])));
         let a0 = as[0];
         if (slitAngles.has(s)) for (const a of as) if (Math.abs(a - cutAt - dev.period / 2) < Math.abs(a0 - cutAt - dev.period / 2)) a0 = a;

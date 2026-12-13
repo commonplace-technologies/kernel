@@ -45,7 +45,10 @@ edge and corner away from a glued seam is checked exactly as before.
 **Unfold cuts a glued seam, always.** The two sides of a glued seam can
 differ in flat length by up to about the gap, so hinging across one would
 lay a piece where its neighbor's edge does not fit. A glued seam is never
-hinged and never folded on the page.
+hinged and never folded on the page. A planar face is laid on its plane
+when its corners stand off that plane by no more than the largest glued
+gap at them, the same allowance the validator gives it, and a cone tip's
+rows may end that far from their corners.
 
 **A run is one seam.** A seam fitted to a mesh follows the mesh's
 triangles, so between two pieces it is a chain of many short edges. A

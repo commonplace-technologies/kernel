@@ -1,6 +1,6 @@
 /**
  * Charts: the mesh split into the fewest patches that each lie within
- * `gap` of one plane, cylinder or cone (`developable.ts`), so each patch
+ * `gap` of one plane, cylinder or cone (`paperSurface.ts`), so each patch
  * can be one exact developable part. After D-Charts (Julius, Kraevoy and
  * Sheffer, 2005), grown bottom up as in hierarchical face clustering
  * (Garland, Willmott and Heckbert, 2001):

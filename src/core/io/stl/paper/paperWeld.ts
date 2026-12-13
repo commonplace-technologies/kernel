@@ -1,5 +1,5 @@
 /**
- * Spike: weld a model's fitted parts into ONE kernel mesh document.
+ * Weld the paper pieces into one kernel mesh document.
  *
  * Every part becomes one face on its own surface (planar, or a trimmed-rail
  * face on its cylinder or cone), bounded by its unthinned glue loop, so the

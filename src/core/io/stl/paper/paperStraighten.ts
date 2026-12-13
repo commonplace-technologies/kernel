@@ -306,7 +306,7 @@ export function straightenSeams(top: MeshTopology, of: Int32Array, surface: (c: 
             for (const c of r.cross) split.set(c.t, { from: c.from, to: c.to, run: i });
             for (const [a, b] of r.along) wall.set(Math.min(a, b) * 1e7 + Math.max(a, b), i);
         });
-        // Edge points also split the neighbouring triangle that a cut only touches at a vertex: none
+        // Edge points also split the neighboring triangle that a cut only touches at a vertex: none
         // here, since a cut through an edge always crosses both its triangles.
         const tri: number[] = [], lab: number[] = [], par: number[] = [];
         for (let t = 0; t < nT; t++) {

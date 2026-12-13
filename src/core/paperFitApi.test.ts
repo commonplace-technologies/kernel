@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { paperFit } from './paperFitApi';
+import { unfold } from './kernelApi';
+import { validateMesh } from './half-edge/MeshValidator';
+import type { SurfaceFitPatch } from './surfaceFitApi';
+
+type P = { x: number; y: number; z: number };
+
+/** A grid sheet (u, v) ↦ point over [0, 1]², `nu × nv` quads, counterclockwise from the side `f` faces. */
+function grid(f: (u: number, v: number) => P, nu: number, nv = nu): { points: P[]; triangles: [number, number, number][] } {
+    const points: P[] = [], triangles: [number, number, number][] = [];
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) points.push(f(i / nu, j / nv));
+    const at = (i: number, j: number) => i * (nv + 1) + j;
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) triangles.push([at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)]);
+    return { points, triangles };
+}
+
+/** A box's six sides as a triangle soup: no corner shared by index. */
+function boxSoup(a: number, b: number, c: number): SurfaceFitPatch {
+    const points: P[] = [], triangles: [number, number, number][] = [];
+    const quad = (p: P[]) => { const k = points.length; points.push(...p); triangles.push([k, k + 1, k + 2], [k, k + 2, k + 3]); };
+    const v = (x: number, y: number, z: number): P => ({ x: x * a, y: y * b, z: z * c });
+    quad([v(0, 0, 0), v(0, 1, 0), v(1, 1, 0), v(1, 0, 0)]);
+    quad([v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)]);
+    quad([v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1)]);
+    quad([v(0, 1, 0), v(0, 1, 1), v(1, 1, 1), v(1, 1, 0)]);
+    quad([v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0)]);
+    quad([v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1)]);
+    return { points, triangles };
+}
+
+function laysFlat(mesh: Parameters<typeof unfold>[0]): void {
+    expect(validateMesh(mesh)).toEqual([]);
+    expect(unfold(mesh, undefined, { exactOnly: true }).refused).toEqual([]);
+}
+
+describe('paperFit', () => {
+    it('fits half a cylinder as one cylinder face that unfolds exactly', () => {
+        const half = grid((u, v) => ({ x: 1.5 * Math.cos(u * Math.PI), y: 1.5 * Math.sin(u * Math.PI), z: 2 * v }), 24, 6);
+        const r = paperFit(half, { gap: 0.01 });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces).toHaveLength(1);
+        const s = r.pieces[0].surface;
+        expect(s.kind).toBe('cylinder');
+        if (s.kind === 'cylinder') expect(s.radius).toBeCloseTo(1.5, 6);
+        expect(r.pieces[0].asTriangles).toBeUndefined();
+        expect(r.pieces[0].triangles).toHaveLength(half.triangles.length);
+        expect(r.faces).toBe(1);
+        expect(r.largestDistance).toBeLessThanOrEqual(0.01);
+        laysFlat(r.mesh);
+    });
+
+    it('welds a triangle soup box into six planes joined by glued seams', () => {
+        const r = paperFit(boxSoup(2, 3, 1), { gap: 0.001 });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.map((p) => p.surface.kind)).toEqual(Array(6).fill('plane'));
+        expect(r.faces).toBe(6);
+        expect(r.largestDistance).toBeLessThan(1e-9);
+        let glued = 0;
+        for (const h of r.mesh.halfEdges.values()) if (h.glued !== undefined) glued++;
+        expect(glued).toBe(24);
+        laysFlat(r.mesh);
+    });
+
+    it('splits a bent sheet where the flat runs into the bend', () => {
+        // Flat for x in [-2, 0], then a quarter turn of radius 1 about the line x = 0, y = 1.
+        const bent = grid((u, v) => {
+            const s = 3.5 * u - 2;
+            if (s <= 0) return { x: s, y: 0, z: 2 * v };
+            const t = s * (Math.PI / 2) / 1.5;
+            return { x: Math.sin(t), y: 1 - Math.cos(t), z: 2 * v };
+        }, 35, 4);
+        const r = paperFit(bent, { gap: 0.005 });
+        if (!r.ok) throw new Error(r.error.message);
+        const kinds = r.pieces.map((p) => p.surface.kind).sort();
+        expect(kinds).toEqual(['cylinder', 'plane']);
+        const cyl = r.pieces.find((p) => p.surface.kind === 'cylinder')!.surface;
+        if (cyl.kind === 'cylinder') expect(cyl.radius).toBeCloseTo(1, 3);
+        // Every triangle of the input is in a piece.
+        const all = new Set(r.pieces.flatMap((p) => p.triangles));
+        expect(all.size).toBe(bent.triangles.length);
+        expect(r.largestDistance).toBeLessThanOrEqual(0.005);
+        laysFlat(r.mesh);
+    });
+
+    it('holds to the kinds it is given', () => {
+        const half = grid((u, v) => ({ x: Math.cos(u * Math.PI), y: Math.sin(u * Math.PI), z: v }), 24, 4);
+        const r = paperFit(half, { gap: 0.02, kinds: ['plane'] });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.length).toBeGreaterThan(1);
+        expect(r.pieces.every((p) => p.surface.kind === 'plane')).toBe(true);
+        expect(r.largestDistance).toBeLessThanOrEqual(0.02);
+        laysFlat(r.mesh);
+    });
+
+    it('refuses a mesh it cannot read, and a gap that is not positive', () => {
+        const none = paperFit({ points: [], triangles: [] }, { gap: 0.1 });
+        expect(!none.ok && none.error.code).toBe('invalid-mesh');
+        // Three triangles on one edge.
+        const fin = paperFit({
+            points: [{ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 }, { x: 0, y: 0, z: 1 }],
+            triangles: [[0, 1, 2], [1, 0, 3], [0, 1, 4]],
+        }, { gap: 0.1 });
+        expect(!fin.ok && fin.error.code).toBe('invalid-mesh');
+        const half = grid((u, v) => ({ x: u, y: v, z: 0 }), 2);
+        const cost = paperFit(half, { gap: 0.1, seamCost: [1, 1] });
+        expect(!cost.ok && cost.error.code).toBe('invalid-mesh');
+        const outside = paperFit({ points: half.points, triangles: [[0, 1, 99]] }, { gap: 0.1 });
+        expect(!outside.ok && outside.error.code).toBe('invalid-mesh');
+        expect(() => paperFit(half, { gap: 0 })).toThrow(RangeError);
+    });
+});
