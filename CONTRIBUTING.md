@@ -24,6 +24,14 @@ corrections to the guides are all welcome.
   an operation decides what to do): open an issue first, so the approach
   can be agreed before you spend time on it.
 
+- **Feature requests.** Use the "Feature request" issue form. Write it so
+  that a reader who has only the kernel and its documentation can follow
+  it: the model or workflow you are working on, where the kernel falls
+  short, and the public API you would like to call. Leave out links to
+  private repositories, private issues and internal names, and describe
+  code elsewhere in your own words unless it is public. Write in American
+  English, as the kernel's documentation does.
+
 Small fixes, tests and documentation corrections can go straight to a
 pull request.
 

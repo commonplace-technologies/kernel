@@ -103,4 +103,27 @@ describe('developableRailsOf', () => {
         // A cylinder's rails are not a tangent developable's.
         expect(tangentOf(RAIL as never, RAIL.map((p) => [p[0], p[1], p[2] + 2]) as never, 1e-9)).toBeNull();
     });
+
+    it('reads a patch only near a tangent developable as a cut paper face on its own rails (ABC 00062894)', () => {
+        // A slightly twisted quad between two straight rails, 1.3 mm by 0.5 mm, from the file (degree 1 by 3). Its
+        // rails meet `D = Δ·A′ − s0·D′` within 4.4e-6, under the import's fit tolerance (1.2e-5) but nowhere near
+        // the writer's rounding: built on that fitted directrix, the part's area and volume moved and four pushes
+        // into it were refused.
+        const raw: ImportNurbsSurface = {
+            degreeU: 1, degreeV: 3, countU: 2, countV: 4, weights: Array(8).fill(1),
+            knotsU: [0, 0, 1, 1], knotsV: [0, 0, 0, 0, 0.00124479321260236, 0.00124479321260236, 0.00124479321260236, 0.00124479321260236],
+            controls: [
+                [0.0507563527022397, 0.0451689164120563, 0.00301625000000532], [0.0511694052511795, 0.0452083318648225, 0.00301624999992097],
+                [0.0515821298309115, 0.0452512150767845, 0.0030162500000567], [0.0519944363610043, 0.0452978205155877, 0.00301625000000798],
+                [0.0508046086974403, 0.0446632135754741, 0.00250825000000532], [0.0512204936487946, 0.0447028993278965, 0.00250824999994513],
+                [0.0516361491941145, 0.0447460861362459, 0.00250825000003886], [0.0520514958410567, 0.0447930351991054, 0.00250825000000532],
+            ],
+        };
+        const rails = developableRailsOf(raw, false, 1.2297909952001366e-5);
+        expect(rails).not.toBeNull();
+        expect(rails?.tangent).toBeUndefined();
+        // Its own rails, the rows of the file's controls: the same surface as the file's.
+        expect(rails?.a.bezier[0]).toEqual(raw.controls[0]);
+        expect(rails?.a.bezier[3]).toEqual(raw.controls[4]);
+    });
 });
