@@ -139,7 +139,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
 
   # The required check `test`: passes only when every shard passed. It
-  # runs even when a shard failed or was cancelled, so the check reports
+  # runs even when a shard failed or was canceled, so the check reports
   # a failure rather than going missing.
   test:
     name: test
