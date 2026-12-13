@@ -12,8 +12,12 @@
 //    it, and only names with the entry's tag: `src/api/kernel.ts` the
 //    @public names, `src/kernel/experimental.ts`, `src/kernel-step/index.ts`,
 //    `src/kernel-ifc/index.ts`, `src/kernel-fold/index.ts`, `src/kernel-stl/index.ts`,
-//    `src/kernel-dxf/index.ts` and `src/kernel-civil/index.ts` @experimental ones.
-// 3. The surface is frozen: the names the entries export, with their tier
+//    `src/kernel-dxf/index.ts`, `src/kernel-civil/index.ts` and
+//    `src/kernel/math.ts` @experimental ones. `src/kernel-mcp/index.ts` is
+//    frozen by name, tier not checked.
+// 3. Each name scripts/kernel/deprecations.json deprecates is still
+//    exported by the entry it names.
+// 4. The surface is frozen: the names the entries export, with their tier
 //    and the file that declares each, equal `scripts/kernel/api-surface.json`.
 //    A change to the public API changes that file in the same pull request
 //    (`--write`), so a reviewer sees it.
@@ -36,7 +40,12 @@ const ENTRIES = [
     { file: 'src/kernel-dxf/index.ts', tier: 'experimental' },
     { file: 'src/kernel-civil/index.ts', tier: 'experimental' },
     { file: 'src/kernel/three.ts', tier: 'experimental' },
+    { file: 'src/kernel/math.ts', tier: 'experimental' },
+    // Frozen by name only, tier not checked: the MCP server's library
+    // entry, whose files are not kernel package members.
+    { file: 'src/kernel-mcp/index.ts', tier: null },
 ];
+const DEPRECATIONS = 'scripts/kernel/deprecations.json';
 const posix = (p) => p.split(sep).join('/');
 
 /** Tier tags and @since / @stability in a node's leading JSDoc, in tag position only. */
@@ -128,10 +137,19 @@ export function checkApi() {
         for (const r of reexportsOf(entry, problems)) {
             const e = members.get(`${r.from}#${r.name}`);
             const actual = e && e.tiers.size === 1 ? [...e.tiers][0] : undefined;
-            if (actual !== tier) problems.push(`${entry}:${r.line}: "${r.name}" from ${r.from} is ${actual ? `@${actual}` : 'not a tagged export of a member'}; this entry carries @${tier} names only`);
+            if (tier !== null && actual !== tier) problems.push(`${entry}:${r.line}: "${r.name}" from ${r.from} is ${actual ? `@${actual}` : 'not a tagged export of a member'}; this entry carries @${tier} names only`);
             if (seen.has(r.name)) problems.push(`${entry}:${r.line}: "${r.name}" is exported twice`);
             seen.add(r.name);
             surface[`${entry} ${r.name}`] = `${actual ?? 'untagged'} ${r.from}`;
+        }
+    }
+    // Every deprecated name is still exported where deprecations.json says,
+    // with its replacement named (scripts/build-kernel-package.mjs marks it).
+    const deprecations = JSON.parse(readFileSync(join(ROOT, DEPRECATIONS), 'utf8'));
+    for (const group of deprecations.exports) {
+        if (!group.use) problems.push(`${DEPRECATIONS}: a group names no replacement ("use")`);
+        for (const name of group.names) {
+            if (!(`${group.entry} ${name}` in surface)) problems.push(`${DEPRECATIONS}: "${name}" is not exported by ${group.entry}`);
         }
     }
     return { problems, surface: Object.fromEntries(Object.entries(surface).sort(([a], [b]) => (a < b ? -1 : 1))) };

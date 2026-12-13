@@ -36,6 +36,8 @@ export default defineConfig({
         core: path.resolve(__dirname, 'src/kernel/core.ts'),
         // For the STEP package only (plan 132 W5): the kernel names it imports.
         'step-support': path.resolve(__dirname, 'src/kernel/step-support.ts'),
+        // The vector, matrix and box classes (`./math`).
+        math: path.resolve(__dirname, 'src/kernel/math.ts'),
         // The optional three.js adapter (ADR-132 §4): the one entry that imports `three`.
         three: path.resolve(__dirname, 'src/kernel/three.ts'),
       },

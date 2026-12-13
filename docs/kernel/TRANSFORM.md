@@ -10,7 +10,8 @@ step would make without touching the mesh, so a host can draw a live
 preview while the user drags and commit on release.
 
 ```ts
-import { Matrix4, kernelTessellation, meshVerbContext, planTransform, transformEntities } from '@commonplace-technologies/kernel';
+import { kernelTessellation, meshVerbContext, planTransform, transformEntities } from '@commonplace-technologies/kernel';
+import { Matrix4 } from '@commonplace-technologies/kernel/math';
 
 const ctx = meshVerbContext(mesh);
 const start = { ids: [cornerId], matrix: new Matrix4().makeTranslation(0.3, 0.2, 0) };
