@@ -72,7 +72,7 @@ import {
 import { collectVertexFans, facesAroundEdge, isRingCorruption, edgeStoresRadialRing, halfEdgesOfEdge } from './RadialRingCore';
 import { faceRegionWires } from './FaceRegion';
 import { cornerPathAt, planCornerPath, type CornerPath } from './PlaneResolvePaths';
-import { arcEndsAt, quadraticRoots, withArcLimits, withPathLimits, withRingLimits, type PlaneMoveLimit } from './PlaneResolveLimits';
+import { arcEndsAt, quadraticRoots, withArcLimits, withCurvedEdgeLimits, withPathLimits, withRingLimits, type PlaneMoveLimit } from './PlaneResolveLimits';
 import { withEllipseLimits, ellipseSegmentsAt, planEllipses, setEllipsesAt, type PlaneMoveEllipse } from './PlaneResolveEllipse';
 
 /**
@@ -824,7 +824,7 @@ export function planPlaneMove(
     const ellipses = splits.length > 0 ? [] : planEllipses(mesh, touched, (v) => rateOf.get(v), frameOf);
     const arcs = planArcs(mesh, touched, (v) => rateOf.get(v), new Set(splits.map((sp) => sp.vertex)), pathOf, new Set(ellipses.flatMap((e) => halfEdgesOfEdge(e.halfEdge))));
     const limits = planeMoveLimitsWithSplits(mesh, touched, (v) => rateOf.get(v), splits, normalOf, new Set(pathOf.keys()));
-    const { min, max } = withEllipseLimits(withRingLimits(mesh, withArcLimits(withPathLimits(limits, pathOf), arcs), touched, arcs), ellipses);
+    const { min, max } = withEllipseLimits(withRingLimits(mesh, withArcLimits(withPathLimits(splits.length > 0 ? limits : withCurvedEdgeLimits(mesh, limits, touched, (v) => rateOf.get(v), pathOf), pathOf), arcs), touched, arcs), ellipses);
     const surfaces = movedSurfaces(mesh, touched, frameOf, rates, (v) => rateOf.get(v));
     return { vertices, arcs, splits, min, max, touchedFaces: [...touched], ...(surfaces.length > 0 ? { surfaces } : {}), ...(ellipses.length > 0 ? { ellipses } : {}) };
 }

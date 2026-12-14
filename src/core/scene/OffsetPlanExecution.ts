@@ -31,6 +31,7 @@ import { facesAround, ruledStandingAround } from './RuledStanding';
 import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid } from './OffsetStepEnv';
 import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
+import { faceFoldsBack } from '../bsp/FoldedBackLoop';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 
 /**
@@ -749,8 +750,12 @@ function slideFace(
     // A corner slid round an arc can swing a flat cap's straight seam
     // through the cap's other arc (rule 8g does not read a flat `ruled`
     // cap's loop): the faces on that arc would cross themselves, as past
-    // `arcRunsOut`, so the face is carved instead.
-    if (flatFaceCrossingAround(mesh, mesh.getFaceVertices(face, 'outer'))) {
+    // `arcRunsOut`, so the face is carved instead. So too where the face
+    // slid exactly onto a notch's wall: the side beside it then runs back
+    // along itself, a bridge of no width no rule reads (fuzz hunt bucket
+    // d288001ffe, run 45); carved, the solid parts in two there.
+    const corners = mesh.getFaceVertices(face, 'outer');
+    if (flatFaceCrossingAround(mesh, corners) || [...facesAround(corners)].some((f) => faceFoldsBack(mesh, f) !== null)) {
         applyPlaneMove(plan, 0);
         return 'arc-runs-out';
     }

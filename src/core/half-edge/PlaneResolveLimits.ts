@@ -275,3 +275,88 @@ export function withArcSweepLimits(limits: Limits, arcs: readonly PlaneMoveArc[]
     }
     return out;
 }
+
+/** Samples per side when looking for where a straight edge with a corner on a curved path collapses. */
+const EDGE_SAMPLES = 64;
+
+/**
+ * Narrow a feasible range by the straight edges with a corner on a curved
+ * path. The closed-form edge events (`PlaneResolve.ts`) read corners that
+ * move on lines and skip these, and the path's own end
+ * (`withPathLimits`) only marks where its two flats' corners meet. A
+ * straight edge from such a corner to one held by flat faces alone can
+ * still shrink to nothing first: a pocket's flat side moved toward the
+ * end face beside it slides one corner along that end and the other
+ * round the pocket's curved floor, and past where they meet the side
+ * runs backwards (fuzz hunt bucket b5d2da1859: the move then added a
+ * wedge outside the solid). The topology never changes in a plane move,
+ * so that is an end of the range.
+ *
+ * Read as the edge's length along its own starting direction, which
+ * passes through zero where the two corners pass each other; found by
+ * sampling each side out to the nearer of the range's current end there
+ * and a bound of several edge or path sizes, then bisecting.
+ * @internal
+ */
+export function withCurvedEdgeLimits(
+    mesh: HalfEdgeMesh,
+    limits: Limits,
+    faces: Iterable<Face>,
+    rateOf: (v: Vertex) => Vector3 | undefined,
+    paths: ReadonlyMap<Vertex, CornerPath>,
+): Limits {
+    // Where a corner is at `t`: on its path (null past the path's end) or its line.
+    const at = (v: Vertex) => {
+        const path = paths.get(v);
+        const origin = v.position.clone();
+        const rate = rateOf(v) ?? new Vector3();
+        return (t: number): Vector3 | null => (path ? cornerPathAt(path, t) : origin.clone().addScaledVector(rate, t));
+    };
+    if (paths.size === 0) return limits;
+    let out = limits;
+    const seen = new Set<HalfEdge>();
+    for (const face of faces) {
+        for (const he of mesh.getFaceHalfEdges(face, 'all')) {
+            const from = he.twin?.vertex ?? he.prev?.vertex;
+            const to = he.vertex;
+            if (!from || seen.has(he) || he.curve.type !== 'line') continue;
+            for (const x of halfEdgesOfEdge(he)) seen.add(x);
+            if (!paths.has(from) && !paths.has(to)) continue;
+            const pa = at(from);
+            const pb = at(to);
+            const d0 = to.position.clone().sub(from.position);
+            const len2 = d0.lengthSq();
+            if (!(len2 > 0)) continue;
+            const kept = (t: number): number => {
+                const a = pa(t);
+                const b = pb(t);
+                return a && b ? b.sub(a).dot(d0) / len2 - COLLAPSED_EDGE : Number.NaN;
+            };
+            const size = Math.max(Math.sqrt(len2), ...[from, to].map((v) => paths.get(v)?.frame.radius ?? 0));
+            const reach = 8 * size;
+            for (const side of [1, -1] as const) {
+                const end = side > 0 ? out.max : out.min;
+                const bound = end ? Math.min(Math.abs(end.t), reach) : reach;
+                if (!(bound > 0)) continue;
+                let lo = 0;
+                let past: number | null = null;
+                for (let i = 1; i <= EDGE_SAMPLES; i++) {
+                    const t = (side * bound * i) / EDGE_SAMPLES;
+                    const k = kept(t);
+                    if (!Number.isFinite(k)) break;
+                    if (k <= 0) { past = t; break; }
+                    lo = t;
+                }
+                if (past === null) continue;
+                let hi = past;
+                for (let i = 0; i < SWEEP_BISECTIONS; i++) {
+                    const mid = (lo + hi) / 2;
+                    if (mid === lo || mid === hi) break;
+                    if (kept(mid) <= 0) hi = mid; else lo = mid;
+                }
+                out = nearer(out, { t: hi, reason: 'edge-collapses', faceIds: [face.id], vertexIds: [from.id, to.id] });
+            }
+        }
+    }
+    return out;
+}
