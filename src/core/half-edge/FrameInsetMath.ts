@@ -9,6 +9,8 @@ import { Vector3 } from '../math/linear';
 
 import { LINE_PARALLEL_DENOM } from '../math/tolerances/halfEdge';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { APPROXIMATION_REL } from '../math/tolerances/basis';
+import { hypot2 } from '../math/hypot';
 import { ZERO_AREA_REL } from './DegeneracyRules';
 import { newellNormal } from './ShortCurvedLoop';
 
@@ -80,6 +82,61 @@ export function computeFrameInsetPositions(
 
 interface P2 { x: number; y: number; }
 
+/** The in-plane coordinates of `points` on a basis of the plane normal to `faceNormal`. */
+function inPlane(points: Vector3[], faceNormal: Vector3): P2[] {
+    const u = (Math.abs(faceNormal.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0));
+    u.addScaledVector(faceNormal, -u.dot(faceNormal)).normalize();
+    const v = new Vector3().crossVectors(faceNormal, u).normalize();
+    return points.map((p) => ({ x: p.dot(u), y: p.dot(v) }));
+}
+
+/** The distance from `p` to the segment `a`–`b`. */
+function segmentDistance2D(p: P2, a: P2, b: P2): number {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+    return hypot2(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Whether `p` is inside the polygon `poly` (even–odd ray crossing). */
+function insidePolygon2D(p: P2, poly: P2[]): boolean {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a.y > p.y) !== (b.y > p.y) && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
+    }
+    return inside;
+}
+
+/**
+ * Whether every hole of the face (each a closed polyline sampled on its
+ * edges, `faceHoleOutlines`) lies inside the inset polygon `inset`, clear
+ * of its sides by more than `APPROXIMATION_REL` of its extent: the holes
+ * then pass to the inner face whole. A hole the frame would reach (one
+ * the inset outline crosses, touches or leaves outside) has no place in
+ * the result: the frame quads are built from the outline alone.
+ *
+ * @internal
+ */
+export function insetKeepsHoles(inset: Vector3[], holes: readonly Vector3[][], faceNormal: Vector3): boolean {
+    if (holes.length === 0) return true;
+    const poly = inPlane(inset, faceNormal);
+    const clearance = APPROXIMATION_REL * scaleFor(inset);
+    for (const hole of holes) {
+        const pts = inPlane(hole, faceNormal);
+        for (let k = 0; k < pts.length; k++) {
+            const p = pts[k];
+            if (!insidePolygon2D(p, poly)) return false;
+            for (let i = 0; i < poly.length; i++) {
+                const a = poly[i], b = poly[(i + 1) % poly.length];
+                if (segmentDistance2D(p, a, b) <= clearance) return false;
+                if (pts.length > 1 && segmentsIntersect2D(a, b, p, pts[(k + 1) % pts.length])) return false;
+            }
+        }
+    }
+    return true;
+}
+
 /** Proper 2D segment intersection (open segments; endpoint-touch ignored). */
 function segmentsIntersect2D(a: P2, b: P2, c: P2, d: P2): boolean {
     const o = (p: P2, q: P2, r: P2) =>
@@ -103,10 +160,7 @@ function segmentsIntersect2D(a: P2, b: P2, c: P2, d: P2): boolean {
 export function frameInsetSelfIntersects(positions: Vector3[], faceNormal: Vector3): boolean {
     const n = positions.length;
     if (n < 4) return false;
-    const u = (Math.abs(faceNormal.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0));
-    u.addScaledVector(faceNormal, -u.dot(faceNormal)).normalize();
-    const v = new Vector3().crossVectors(faceNormal, u).normalize();
-    const p2: P2[] = positions.map((p) => ({ x: p.dot(u), y: p.dot(v) }));
+    const p2 = inPlane(positions, faceNormal);
     for (let i = 0; i < n; i++) {
         const a1 = p2[i], a2 = p2[(i + 1) % n];
         for (let j = i + 1; j < n; j++) {
@@ -128,6 +182,7 @@ export function maxSafeFrameInset(
     positions: Vector3[],
     faceNormal: Vector3,
     requested: number,
+    holes: readonly Vector3[][] = [],
 ): number {
     const sign = Math.sign(requested) || 1;
     let lo = 0;
@@ -135,7 +190,7 @@ export function maxSafeFrameInset(
     for (let k = 0; k < 30; k++) {
         const mid = (lo + hi) / 2;
         const pos = computeFrameInsetPositions(positions, faceNormal, sign * mid);
-        if (frameInsetIsInvalid(positions, pos, faceNormal)) hi = mid; else lo = mid;
+        if (frameInsetIsInvalid(positions, pos, faceNormal, holes)) hi = mid; else lo = mid;
     }
     return lo;
 }
@@ -150,7 +205,10 @@ export function maxSafeFrameInset(
  * collapses the face to a segment or a point (a rectangle inset by half
  * its width) reverses no edge and crosses none, so it is also invalid
  * when the inset polygon has no area by the validator's own measure
- * (`checkZeroAreaFaces`: `ZERO_AREA_REL` of its extent squared).
+ * (`checkZeroAreaFaces`: `ZERO_AREA_REL` of its extent squared). With
+ * `holes` (the face's inner loops, `faceHoleOutlines`), an inset that
+ * does not hold every hole clear inside it (`insetKeepsHoles`) is
+ * invalid too.
  *
  * @internal exported for tests.
  */
@@ -158,6 +216,7 @@ export function frameInsetIsInvalid(
     orig: Vector3[],
     inset: Vector3[],
     faceNormal: Vector3,
+    holes: readonly Vector3[][] = [],
 ): boolean {
     const n = orig.length;
     for (let i = 0; i < n; i++) {
@@ -167,5 +226,5 @@ export function frameInsetIsInvalid(
     }
     const extent = scaleFor(inset);
     if (newellNormal(inset).length() <= ZERO_AREA_REL * extent * extent) return true;
-    return frameInsetSelfIntersects(inset, faceNormal);
+    return frameInsetSelfIntersects(inset, faceNormal) || !insetKeepsHoles(inset, holes, faceNormal);
 }

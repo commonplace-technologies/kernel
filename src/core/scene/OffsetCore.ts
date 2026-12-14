@@ -46,6 +46,7 @@ import { curvedPushRefusal, offsetFaceNormal, planOffset } from '../half-edge/Of
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FACE_PROBE_REL } from '../math/tolerances/scene';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
+import { faceHoleOutlines } from '../half-edge/FrameInsetHoles';
 import { type FaceOffsetPolicy, executeOffsetPlan } from './OffsetPlanExecution';
 import { type OffsetNoticeEnv, restoreStart, offsetMinDistance, refuse, type OffsetStepEnv } from './OffsetStepEnv';
 import { stateThicknessLoss } from './OffsetFaceSet';
@@ -376,12 +377,15 @@ export function frameInsetStep(
         refuse(env, 'offset.frame-outset-off-face', OUTSET_OFF_FACE, `(distance ${distance})`);
         return { applied: false, committed: false };
     }
-    if (verts.length >= 3
-        && frameInsetIsInvalid(positions, computeFrameInsetPositions(positions, normal, distance), normal)) {
-        const safe = maxSafeFrameInset(positions, normal, distance);
+    // An inset keeps the face's holes inside its inner face, clear of the frame.
+    const holes = distance > 0 ? faceHoleOutlines(mesh, face) : [];
+    const inset = verts.length >= 3 ? computeFrameInsetPositions(positions, normal, distance) : [];
+    if (verts.length >= 3 && frameInsetIsInvalid(positions, inset, normal, holes)) {
+        const safe = maxSafeFrameInset(positions, normal, distance, holes);
         const verb = distance > 0 ? 'inset' : 'outset';
+        const what = frameInsetIsInvalid(positions, inset, normal) ? 'make the face cross itself' : 'cross an opening in the face';
         const message = safe > offsetMinDistance()
-            ? `Frame ${verb} of ${fmt(Math.abs(distance))} would make the face cross itself. The most this face allows is about ${fmt(safe)}.`
+            ? `Frame ${verb} of ${fmt(Math.abs(distance))} would ${what}. The most this face allows is about ${fmt(safe)}.`
             : `This face cannot be frame-${verb} at all without crossing itself.`;
         refuse(env, 'offset.frame-inset-too-far', message, `(requested ${distance}, safe ${safe})`);
         return { applied: false, committed: false };

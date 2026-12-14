@@ -75,9 +75,11 @@ import { edgeOf, edgeStoresRadialRing, halfEdgesOfEdge, requireRadialEdgeOps } f
 import { ANGULAR_RESOLUTION_SQ, UNIT_ZERO } from '../math/tolerances/basis';
 import { INSET_HINT_REL, ZERO_INSET_REL, ZERO_LENGTH } from '../math/tolerances/halfEdge';
 import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } from './FrameInsetMath';
+import { faceHoleOutlines, passHolesInward } from './FrameInsetHoles';
 import { newFace } from './KernelJournal';
 import { loftBetweenEdges } from './LoftBetweenEdges';
-import { carriedCopy, isCarriedCurve } from './PatchIntersectionCarry';
+import { carriedCopy, carriedCurvePositions, isCarriedCurve } from './PatchIntersectionCarry';
+import { vertexTolerance } from './ToleranceOps';
 import { CurveRewrite } from './EdgeCurveCopy';
 import { isValidClampedKnotVector } from './ClampedKnotVector';
 import { linkEdgePairAtVertex } from './VertexFanSort';
@@ -941,6 +943,9 @@ export function extrudeFace(
             for (const v of faceWires.vertices) move(v.position);
             const curves = new Set<EdgeCurve>();
             for (const { run } of faceWires.runs) for (const h of run) curves.add(rewrite.take(h));
+            // A carried wire (an intersection curve a Boolean left on the face; untapered only, `carried`).
+            const carriedWire = new Set([...curves].flatMap((c) => (isCarriedCurve(c) ? carriedCurvePositions(c) : [])));
+            for (const p of carriedWire) move(p);
             for (const c of curves) {
                 if (isArc(c)) {
                     move(c.center);
@@ -1037,6 +1042,8 @@ export function extrudeFace(
         for (const { at, run } of faceWires.runs) {
             const i = outerResult.sourceVerts.indexOf(at);
             const topV = outerResult.topVertices[i];
+            const band = vertexTolerance(at); // a carried wire's chart ends off a tolerant corner as it did (ADR-126 D8)
+            if (band > 0 && run.some((h) => isCarriedCurve(h.curve))) topV.tol = Math.max(topV.tol ?? 0, band);
             const arriving = outerResult.topEdges[(i - 1 + n) % n];
             const leavingAt = run.filter((h) => h.twin!.vertex === at);
             for (const w of leavingAt) removeFromRing(w);
@@ -3655,19 +3662,16 @@ export function offsetFace(mesh: HalfEdgeMesh, face: Face, distance: number): { 
         return null;
     }
 
-    // Compute the inward-inset polygon vertex positions.
     const offsetPositions = computeFrameInsetPositions(origPositions, faceNormal, distance);
+    const holes = distance > 0 ? faceHoleOutlines(mesh, face) : []; // they pass to the inner face (FrameInsetHoles)
 
     // Self-intersection guard (ADR-078 PR2) — the combined predicate
-    // (`frameInsetIsInvalid`): per-edge flip (convex over-inset; the
-    // polygon inverts but stays simple) OR global non-adjacent edge
-    // crossing (non-convex bowtie). The two are complementary — convex
-    // over-inset trips only the flip, non-convex self-overlap trips only
-    // the crossing — so both are needed. Either → reject honestly and
-    // report the largest safe inset distance.
-    if (frameInsetIsInvalid(origPositions, offsetPositions, faceNormal)) {
+    // (`frameInsetIsInvalid`): per-edge flip (convex over-inset) OR
+    // non-adjacent edge crossing (non-convex bowtie) OR a hole the frame
+    // would reach. Any → reject honestly and report the largest safe inset.
+    if (frameInsetIsInvalid(origPositions, offsetPositions, faceNormal, holes)) {
         if (mesh.onWarning) {
-            const safe = maxSafeFrameInset(origPositions, faceNormal, distance);
+            const safe = maxSafeFrameInset(origPositions, faceNormal, distance, holes);
             const hint = safe > INSET_HINT_REL * faceScale
                 ? ` Largest safe inset here is about ${safe.toFixed(3)}.`
                 : '';
@@ -3718,6 +3722,7 @@ export function offsetFace(mesh: HalfEdgeMesh, face: Face, distance: number): { 
     // mesh. n-gon offsets keep the planar default (auto-fold
     // territory if the user moves a vertex out of plane).
     innerFace.surface = makeQuadRuledSurface(innerEdges);
+    passHolesInward(mesh, face, innerFace);
 
     // Build connecting edges (spokes) between original and offset vertices
     const spokes: HalfEdge[] = [];

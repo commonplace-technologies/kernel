@@ -45,6 +45,7 @@
  */
 import { setEdgeCurve, faceMeetsAnotherUse } from './RadialRingCore';
 import { ringNext, writeRingFromThreading } from './VertexRing';
+import { setOutgoing } from './LinkSplice';
 import { straightenPillarSpikes } from './PillarSpike';
 import { Ray, Vector3 } from '../math/linear';
 import { newEntityId } from './EntityId';
@@ -1420,8 +1421,7 @@ function offsetCap(
                     row: rowCut ? { edge: pair.h1, v: v!, u0, u1, below: rowCut } : undefined });
                 continue;
             }
-            // A seam or a sliding edge keeps its half-edge; where an end
-            // split, it now ends at the lifted vertex.
+            // A seam or a sliding edge keeps its half-edge; where an end split, it now ends at the lifted vertex.
             if (lift.has(t)) e.h.vertex = lift.get(t)!;
             if (e.kind === 'slide' && lift.has(o)) e.h.twin!.vertex = lift.get(o)!;
             if (e.kind !== 'carried' && e.kind !== 'track' && e.h.curve.type !== 'arc' && e.h.curve.type !== 'line'
@@ -1433,8 +1433,7 @@ function offsetCap(
         }
         capLoops.push(capRow);
     }
-    // ADR-109 phase 1: half-edges re-nexted below; their ring entries are
-    // written once the relinking is done.
+    // ADR-109 phase 1: half-edges re-nexted below; ring entries written once the relinking is done.
     const ringTouched: HalfEdge[] = [];
     for (const capRow of capLoops) {
         for (let k = 0; k < capRow.length; k++) {
@@ -1510,7 +1509,8 @@ function offsetCap(
         }
     }
     writeRingFromThreading(ringTouched);
-    for (const p of pillar.values()) {
+    for (const [v, p] of pillar) { // a split corner's half-edge may be a sliding edge that now leaves its lifted copy
+        if (v.halfEdge?.twin?.vertex !== v) setOutgoing(v, p.up);
         if (!placedHalves.has(p.up) || !placedHalves.has(p.down)) {
             mesh.fromJSON(before);
             refuse('boundary-unsupported');
