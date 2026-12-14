@@ -10,7 +10,8 @@
  * the result's vertex lay off the wall's patch by more than validator
  * rule 27 allows, and the intersection was refused in that order only
  * (fuzz hunt 4293349a53). The vertex now takes whichever of the two
- * positions lies nearer every kept face at it, on both sides.
+ * positions lies nearer every kept face at it, on both sides, where A's
+ * curves there can follow it.
  * @see ADR-118
  * @internal
  */
@@ -21,6 +22,34 @@ import { projectToRailPair } from '../math/RailPairEval';
 import { projectNearPole } from '../half-edge/TrimmedPatchProjection';
 import { SEAM_POINT_NOISE_REL } from '../math/tolerances/halfEdge';
 import { originOf } from './ExactBooleanSeams';
+import { arcOntoVertices } from '../half-edge/ArcOntoEnds';
+import { pointOnArc } from '../math/ArcMath';
+import { curveEndTolerance } from '../half-edge/CurveEndChecks';
+import type { EdgeCurve } from '../half-edge/EdgeCurve';
+
+/** Curves that follow a moved end: a line, and a Bézier through its end control (`curveEndsOntoMapped`). */
+const FOLLOWS = new Set<EdgeCurve['type']>(['line', 'bezier-cubic', 'rational-bezier-cubic']);
+
+/**
+ * Whether every curve of A's halves at `va` follows `va` to `p`: a line
+ * or a Bézier does; an arc where it can be put through its ends there
+ * (`arcOntoVertices`); any other curve (a surface intersection, an
+ * ellipse) is left where it was solved, and the vertex is not moved
+ * (OCCT bopcommon ZE8: a seam node 7.6e-9 off a surface intersection's end).
+ */
+function curvesFollow(atVa: readonly HalfEdge[], va: Vertex, p: Vector3): boolean {
+    for (const h of atVa) {
+        const c = h.curve;
+        if (FOLLOWS.has(c.type)) continue;
+        if (c.type !== 'arc') return false;
+        const o = originOf(h) === va ? p : originOf(h).position, e = h.vertex === va ? p : h.vertex.position;
+        const fit = arcOntoVertices(c, o, e);
+        const [f0, f1] = [pointOnArc(fit, 0), pointOnArc(fit, 1)];
+        const gap = Math.min(Math.max(f0.distanceTo(o), f1.distanceTo(e)), Math.max(f0.distanceTo(e), f1.distanceTo(o)));
+        if (gap > curveEndTolerance([o, e])) return false;
+    }
+    return true;
+}
 
 /** Distance from `p` to the face's surface (a patch's, in its domain). */
 function gapTo(host: Host, p: Vector3): number {
@@ -58,6 +87,11 @@ export function seamVerticesOntoBothSides(
     if (ends.size === 0) return moved;
     // The kept faces at each vertex, on its own side.
     const facesAt = new Map<Vertex, Set<Face>>();
+    const halvesAtA = new Map<Vertex, HalfEdge[]>();
+    for (const h of halves) {
+        if (ca.halfEdges.get(h.id) !== h) continue;
+        for (const v of [h.vertex, originOf(h)]) if (ends.has(v)) { const l = halvesAtA.get(v); if (l) l.push(h); else halvesAtA.set(v, [h]); }
+    }
     const add = (v: Vertex, f: Face | null) => {
         if (!f) return;
         const s = facesAt.get(v);
@@ -90,7 +124,7 @@ export function seamVerticesOntoBothSides(
         let best = va.position, bestGap = worst(va.position);
         for (const vb of vbs) {
             const g = worst(vb.position);
-            if (g < 0.5 * bestGap) { best = vb.position; bestGap = g; }
+            if (g < 0.5 * bestGap && curvesFollow(halvesAtA.get(va) ?? [], va, vb.position)) { best = vb.position; bestGap = g; }
         }
         if (best !== va.position) { va.position.copy(best); moved.add(va); }
     }
