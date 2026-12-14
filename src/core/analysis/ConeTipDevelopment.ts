@@ -43,6 +43,8 @@ const RIM_START = 8;
 const RIM_DEPTH = 12;
 /** Rulings drawn as guides. */
 const GUIDE_RULINGS = 9;
+/** Slack when a wedge's start is turned into the first wedge's turn. */
+const UV_TURN_EPS = 1e-9;
 
 /** The rim's derivative at `u`, by central differences on the rail. */
 function rimDerivative(r: RailCurveValue, u: number): Vector3 {
@@ -151,42 +153,110 @@ function railRunPages(
     });
 }
 
+/** A trim's ends in `(u, v)`, in the order its half-edge walks it. */
+interface TrimRun {
+    h: HalfEdge;
+    uv: UVLine | UVArc;
+    /** The half-edge walks the trim's own parameter forward. */
+    forward: boolean;
+    /** `u` at the half-edge's origin and destination. */
+    u0: number;
+    u1: number;
+    /** Whole turns added to the trim's `u` on the page (a closed rim, ADR-031 §6). */
+    turn: number;
+}
+
+/** A trim's ends, matched to its half-edge's corners; `null` when a corner is off it. */
+function trimRun(h: HalfEdge, rails: RailPairValue, deviation: number): TrimRun | null {
+    const c = h.curve as RailTrimRim;
+    const uv = c.uvCurve as UVLine | UVArc;
+    const [s0, s1] = [uvCurveAt(uv, 0), uvCurveAt(uv, 1)];
+    const p0 = railPairPoint(rails, s0[0], s0[1]);
+    const from = h.twin!.vertex.position, to = h.vertex.position;
+    const forward = p0.distanceToSquared(from) <= p0.distanceToSquared(to);
+    const [a, b] = forward ? [s0, s1] : [s1, s0];
+    // A corner on a glued seam (ADR-308) stands off the face's surface by up to the seam's gap.
+    if (railPairPoint(rails, a[0], a[1]).distanceTo(from) > Math.max(deviation, vertexGlueGap(h.twin!.vertex))
+        || railPairPoint(rails, b[0], b[1]).distanceTo(to) > Math.max(deviation, vertexGlueGap(h.vertex))) return null;
+    return { h, uv, forward, u0: a[0], u1: b[0], turn: 0 };
+}
+
 /**
- * A rim of trims on the face's own cone (a cone piece cut to an outline
- * that reaches the apex): each run's page samples from its `(u, v)`,
- * `D(u, v) = w(v)·D(u)` (`w` the share of the ruling from the apex, `1 − v`
- * when the apex is rail B, `v` when it is rail A), bisected in the run's
- * own parameter until each chord is within `deviation`. Also the span of
- * the rail the runs cover and the nearest they come to the apex, for the
- * guide rulings. `'failed'` when a run does not meet its corners.
+ * The page of a cone piece whose outline is trims on its own cone
+ * (`trim-rim` edges whose host is the face's rails) and straight rulings
+ * to and from the apex: a piece cut to an outline that reaches the apex
+ * once (a wedge), more than once (wedges that meet only at the apex), or
+ * a whole cap whose loop goes up its seam to the apex and back down (the
+ * seam a line with the face on both sides). `loop` starts with an edge
+ * out of the apex.
+ *
+ * Each trim's page samples come from its `(u, v)`: `D(u, v) = w(v)·D(u)`
+ * (`w` the share of the ruling from the apex, `1 − v` when the apex is
+ * rail B, `v` when it is rail A), bisected in the trim's own parameter
+ * until each chord is within `deviation`. On a closed rim `u` is read
+ * modulo a turn: along a wedge each trim is turned to start where the one
+ * before it ended, so a wedge across the rim's own start (a cap whose
+ * seam is not at `u = 0`) stays in one piece on the page; each later
+ * wedge is turned into the one turn of the cone that starts at the first
+ * wedge's ruling out of the apex, so the wedges do not overlap.
+ * `'failed'` when a trim does not meet its corners or a ruling has no
+ * trim beside it.
  */
-function trimRunPages(
-    runs: readonly HalfEdge[],
+function trimmedConePage(
+    loop: readonly HalfEdge[],
     rails: RailPairValue,
     pointB: boolean,
-    page: (u: number) => Vector2,
+    page: (u: number, turn: number) => Vector2,
+    closed: boolean,
+    atApex: (v: { position: Vector3 }) => boolean,
     deviation: number,
-): { pages: Vector2[][]; uLo: number; uHi: number; wMin: number } | 'failed' {
-    let uLo = Infinity, uHi = -Infinity, wMin = Infinity;
-    const pages: Vector2[][] = [];
-    for (const h of runs) {
-        const c = h.curve as RailTrimRim;
-        const uv = c.uvCurve as UVLine | UVArc;
-        const [s0, s1] = [uvCurveAt(uv, 0), uvCurveAt(uv, 1)];
-        const p0 = railPairPoint(rails, s0[0], s0[1]);
-        const from = h.twin!.vertex.position, to = h.vertex.position;
-        const forward = p0.distanceToSquared(from) <= p0.distanceToSquared(to);
-        const [a, b] = forward ? [s0, s1] : [s1, s0];
-        // A corner on a glued seam (ADR-308) stands off the face's surface by up to the seam's gap.
-        if (railPairPoint(rails, a[0], a[1]).distanceTo(from) > Math.max(deviation, vertexGlueGap(h.twin!.vertex))
-            || railPairPoint(rails, b[0], b[1]).distanceTo(to) > Math.max(deviation, vertexGlueGap(h.vertex))) return 'failed';
+): { paths: Vector2[][]; spans: { lo: number; hi: number; wMin: number }[] } | 'failed' {
+    const runs: (TrimRun | null)[] = [];
+    for (const h of loop) {
+        if (h.curve.type === 'line') { runs.push(null); continue; }
+        const r = trimRun(h, rails, deviation);
+        if (!r) return 'failed';
+        runs.push(r);
+    }
+    // Turns: along a wedge, each trim starts where the one before it ended;
+    // each later wedge's first trim inside the first wedge's turn.
+    let prev: TrimRun | null = null;
+    let window: { at: number; dir: number } | null = null;
+    const firstWedge: TrimRun[] = [];
+    for (let i = 0; i < loop.length; i++) {
+        const r = runs[i];
+        if (!r) {
+            if (prev && !window) {
+                const lo = firstWedge[0].u0 + firstWedge[0].turn;
+                window = { at: lo, dir: prev.u1 + prev.turn >= lo ? 1 : -1 };
+            }
+            prev = null;
+            continue;
+        }
+        if (closed) {
+            if (prev) r.turn = Math.round(prev.u1 + prev.turn - r.u0);
+            else if (window) r.turn = window.dir > 0 ? Math.ceil(window.at - r.u0 - UV_TURN_EPS) : Math.floor(window.at - r.u0 + UV_TURN_EPS);
+        }
+        if (!window) firstWedge.push(r);
+        prev = r;
+    }
+
+    const paths: (Vector2[] | null)[] = loop.map(() => null);
+    const spans: { lo: number; hi: number; wMin: number }[] = [];
+    let span: { lo: number; hi: number; wMin: number } | null = null;
+    for (let i = 0; i < loop.length; i++) {
+        const r = runs[i];
+        if (!r) { span = null; continue; }
+        if (!span) { span = { lo: Infinity, hi: -Infinity, wMin: Infinity }; spans.push(span); }
+        const sp = span;
         const at = (t: number): Vector2 => {
-            const [u, v] = uvCurveAt(uv, forward ? t : 1 - t);
+            const [u, v] = uvCurveAt(r.uv, r.forward ? t : 1 - t);
             const w = pointB ? 1 - v : v;
-            if (u < uLo) uLo = u;
-            if (u > uHi) uHi = u;
-            if (w < wMin) wMin = w;
-            return page(u).multiplyScalar(w);
+            const uu = u + r.turn;
+            if (uu < sp.lo) sp.lo = uu;
+            if (uu > sp.hi) sp.hi = uu;
+            if (w < sp.wMin) sp.wMin = w;
+            return page(u, r.turn).multiplyScalar(w);
         };
         const run: Vector2[] = [at(0)];
         const walk = (t0: number, t1: number, q0: Vector2, q1: Vector2, depth: number) => {
@@ -198,9 +268,24 @@ function trimRunPages(
             } else run.push(q1);
         };
         walk(0, 1, run[0], at(1), 0);
-        pages.push(run);
+        paths[i] = run;
     }
-    return { pages, uLo, uHi, wMin };
+    // The rulings: from the apex to the trim after, or from the trim before to the apex.
+    const n = loop.length;
+    for (let i = 0; i < n; i++) {
+        if (runs[i]) continue;
+        const h = loop[i];
+        if (atApex(h.twin!.vertex)) {
+            const next = paths[(i + 1) % n];
+            if (!next || !runs[(i + 1) % n]) return 'failed';
+            paths[i] = [new Vector2(0, 0), next[0].clone()];
+        } else {
+            const before = paths[(i + n - 1) % n];
+            if (!before || !runs[(i + n - 1) % n]) return 'failed';
+            paths[i] = [before[before.length - 1].clone(), new Vector2(0, 0)];
+        }
+    }
+    return { paths: paths as Vector2[][], spans };
 }
 
 /**
@@ -223,17 +308,12 @@ export function developConeTip(mesh: HalfEdgeMesh, face: Face, deviation: number
     const apex = railPoint(apexRail, 0);
     const hes = mesh.getFaceHalfEdges(face, 'outer');
     if (hes.length < 3 || hes.some((h) => !h.twin)) return null;
-    // Two straight sides, to and from the apex, and the rim's runs between.
     const origin = (h: HalfEdge) => h.twin!.vertex;
     const atApex = (v: { position: Vector3 }) => v.position.distanceTo(apex) <= deviation;
+    // The loop from a straight side out of the apex.
     const from = hes.findIndex((h) => h.curve.type === 'line' && atApex(origin(h)));
     if (from < 0) return null;
     const loop = [...hes.slice(from), ...hes.slice(0, from)];
-    const toApex = loop[loop.length - 1], fromApex = loop[0];
-    const runs = loop.slice(1, -1);
-    if (toApex.curve.type !== 'line' || !atApex(toApex.vertex) || runs.length === 0) return null;
-    // A straight rim: a flat triangle, not a cone.
-    if (runs.length === 1 && runs[0].curve.type === 'line') return null;
 
     // θ(u) from 0: a table at the quadrature panels' ends, so each sample
     // integrates one panel at most.
@@ -243,24 +323,44 @@ export function developConeTip(mesh: HalfEdgeMesh, face: Face, deviation: number
         const k = Math.min(PANELS - 1, Math.max(0, Math.floor(u * PANELS)));
         return thetaAt[k] + integrate((x) => turnRate(rim, apex, x), k / PANELS, u);
     };
-    const page = (u: number): Vector2 => {
+    // `turn` whole turns of a closed rim on: the developed angle of one turn each.
+    const page = (u: number, turn = 0): Vector2 => {
         const rho = railPoint(rim, u).distanceTo(apex);
-        const t = theta(u);
+        const t = theta(u) + turn * thetaAt[PANELS];
         return new Vector2(rho * Math.cos(t), rho * Math.sin(t));
     };
-    // A rim drawn as trims on the face's own cone (a piece of a cone cut to
-    // an outline): each run develops from its own `(u, v)`. Else the rim is
-    // a run of the rail.
-    const trimmed = runs.every((h) => ownTrim(h.curve, s.rails))
-        ? trimRunPages(runs, s.rails, pointB, page, deviation)
-        : null;
-    if (trimmed === 'failed') return 'failed';
-    const runPages = trimmed ? trimmed.pages : railRunPages(runs, rim, pointB, page, deviation);
-    if (!runPages) return 'failed';
-    if (runPages.some((run) => run.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y)))) return 'failed';
 
-    const walked = runPages.flatMap((run, i) => (i === 0 ? run : run.slice(1)));
-    const outer = [...walked, new Vector2(0, 0)];
+    // An outline of trims on the face's own cone and rulings to and from the
+    // apex (a piece of a cone cut to an outline): each trim develops from its
+    // own `(u, v)`. Else the rim is runs of the rail, between one side to the
+    // apex and one back.
+    const ruling = (h: HalfEdge) => h.curve.type === 'line' && atApex(origin(h)) !== atApex(h.vertex);
+    const trimmed = loop.some((h) => ownTrim(h.curve, s.rails))
+        && loop.every((h) => ruling(h) || ownTrim(h.curve, s.rails));
+    let paths: Vector2[][];
+    let spans: { lo: number; hi: number; wMin: number }[];
+    if (trimmed) {
+        const closed = railPoint(rim, 0).distanceTo(railPoint(rim, 1)) <= deviation;
+        const t = trimmedConePage(loop, s.rails, pointB, page, closed, atApex, deviation);
+        if (t === 'failed') return 'failed';
+        ({ paths, spans } = t);
+    } else {
+        const toApex = loop[loop.length - 1];
+        const runs = loop.slice(1, -1);
+        if (toApex.curve.type !== 'line' || !atApex(toApex.vertex) || runs.length === 0) return null;
+        // A straight rim: a flat triangle, not a cone.
+        if (runs.length === 1 && runs[0].curve.type === 'line') return null;
+        const runPages = railRunPages(runs, rim, pointB, (u) => page(u), deviation);
+        if (!runPages) return 'failed';
+        const tip = new Vector2(0, 0);
+        paths = [[tip.clone(), runPages[0][0].clone()], ...runPages, [runPages[runPages.length - 1].at(-1)!.clone(), tip.clone()]];
+        spans = [{ lo: 0, hi: 1, wMin: 1 }];
+    }
+    if (paths.some((run) => run.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y)))) return 'failed';
+
+    // From the first ruling's foot round to the apex, as before.
+    const outer = paths.flatMap((run) => run.slice(0, -1));
+    outer.push(outer.shift()!);
     // Front up: the page loop counter-clockwise.
     let area = 0;
     for (let i = 0; i < outer.length; i++) {
@@ -269,25 +369,34 @@ export function developConeTip(mesh: HalfEdgeMesh, face: Face, deviation: number
     }
     const flip = area < 0;
     const out = (p: Vector2) => (flip ? new Vector2(p.x, -p.y) : p.clone());
-    const tip = new Vector2(0, 0);
     const edgePaths = new Map<string, Vector2[]>();
-    edgePaths.set(fromApex.id, [tip.clone(), out(walked[0])]);
-    runs.forEach((h, i) => edgePaths.set(h.id, runPages[i].map(out)));
-    edgePaths.set(toApex.id, [out(walked[walked.length - 1]), tip.clone()]);
+    loop.forEach((h, i) => edgePaths.set(h.id, paths[i].map(out)));
+    // Each corner where it lands; one that lands in two places (the seam's
+    // foot on a cap, met at both ends of its turn) anchors nothing.
     const anchors = new Map<string, Vector2>();
-    anchors.set(origin(fromApex).id, tip.clone());
-    for (const h of runs) {
-        const path = edgePaths.get(h.id)!;
-        anchors.set(origin(h).id, path[0].clone());
-        anchors.set(h.vertex.id, path[path.length - 1].clone());
-    }
-    // Guide rulings: across the rail, out to the rim; on a trimmed piece,
-    // across its span of the rail and out to its nearest outline point.
-    const guide = trimmed ?? { uLo: 0, uHi: 1, wMin: 1 };
+    const ambiguous = new Set<string>();
+    const place = (id: string, p: Vector2) => {
+        if (ambiguous.has(id)) return;
+        const prev = anchors.get(id);
+        if (!prev) anchors.set(id, out(p));
+        else if (prev.distanceTo(out(p)) > deviation) { anchors.delete(id); ambiguous.add(id); }
+    };
+    loop.forEach((h, i) => {
+        place(origin(h).id, paths[i][0]);
+        place(h.vertex.id, paths[i][paths[i].length - 1]);
+    });
+    // Guide rulings: across each wedge's span of the rail, out to its
+    // nearest outline point; on a rim of rail runs, across the rail.
     const rulings: [Vector2, Vector2][] = [];
-    for (let i = 0; i < GUIDE_RULINGS; i++) {
-        const u = guide.uLo + ((guide.uHi - guide.uLo) * i) / (GUIDE_RULINGS - 1);
-        rulings.push([new Vector2(0, 0), out(page(u).multiplyScalar(guide.wMin))]);
+    const total = spans.reduce((acc, sp) => acc + Math.max(0, sp.hi - sp.lo), 0);
+    for (const sp of spans) {
+        const count = spans.length === 1 ? GUIDE_RULINGS
+            : Math.max(2, Math.round((GUIDE_RULINGS * Math.max(0, sp.hi - sp.lo)) / (total || 1)));
+        for (let i = 0; i < count; i++) {
+            const u = sp.lo + ((sp.hi - sp.lo) * i) / (count - 1);
+            const turn = u >= 0 && u <= 1 ? 0 : Math.floor(u);
+            rulings.push([new Vector2(0, 0), out(page(u - turn, turn).multiplyScalar(sp.wMin))]);
+        }
     }
     return {
         loops: [outer.map(out)],
