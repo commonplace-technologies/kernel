@@ -84,7 +84,7 @@ import { pointInLoopDropAxis } from './PointInLoop2D';
 import { degenerateLoopAreaFloorSq } from './FaceDetection';
 import { faceOnWireLoop } from './WireLoopFace';
 import type { ArcCurve } from './EdgeCurve';
-import { pointOnArc } from '../math/ArcMath';
+import { faceMeetsSheetInside, loopPolygon } from './SheetCrossesFace';
 import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge, radialEdgeOpsOrNull } from './RadialRingCore';
 import { calculateNewellVector } from './MeshNormals';
 import { fuseOntoFreeSide, weldOpenCorners } from './FaceWeld';
@@ -223,21 +223,6 @@ function curveInPlane(h: HalfEdge, pl: Plane): boolean {
     return Math.abs(Math.abs(arc.normal.clone().normalize().dot(pl.n)) - 1) < PAR;
 }
 
-/** The loop's points in order, an arc's interior sampled. */
-function loopPolygon(loop: readonly HalfEdge[]): Vector3[] {
-    const pts: Vector3[] = [];
-    for (const h of loop) {
-        pts.push(origin(h).position.clone());
-        if (h.curve.type !== 'arc') continue;
-        const arc = h.curve as ArcCurve;
-        // Which way the curve runs relative to h: t = 0 at the arc's start.
-        const start = pointOnArc(arc, 0);
-        const forward = start.distanceToSquared(origin(h).position) <= start.distanceToSquared(h.vertex.position);
-        for (let i = 1; i < 16; i++) pts.push(pointOnArc(arc, forward ? i / 16 : 1 - i / 16));
-    }
-    return pts;
-}
-
 /** The Newell vector of the closed polygon `poly` (twice its vector area). */
 function newellOf(poly: readonly Vector3[]): Vector3 {
     const n = new Vector3();
@@ -368,7 +353,10 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
             if (insideLoop(poly, pl.n, away) && insideLoop(outline, pl.n, away)) return false;
         }
     }
-    return true;
+    // A face already running through the region the loop would fill (a
+    // wall across a box an earlier wall crosses): the two would cross with
+    // no edge between them (`SheetCrossesFace`).
+    return !faceMeetsSheetInside(mesh, poly, pl.p, pl.n, band, TOLERANCES.sheetInsideProbeRel * scale);
 }
 
 /**
