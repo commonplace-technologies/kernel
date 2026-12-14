@@ -115,6 +115,26 @@ describe('paperFit', () => {
         laysFlat(r.mesh);
     });
 
+    it('builds a cone tip slit up to its apex as one face that unfolds exactly', () => {
+        // A cone's tip, its apex a corner of the mesh: the piece is slit along a ruling out to that corner, and the
+        // face is slit there (no slit of its own beside it).
+        const n = 24, rings = 6, points: P[] = [{ x: 0, y: 0, z: 0 }], triangles: [number, number, number][] = [];
+        for (let r = 1; r <= rings; r++) for (let i = 0; i < n; i++) {
+            const a = (2 * Math.PI * i) / n, g = r / rings;
+            points.push({ x: 0.5 * g * Math.cos(a), y: 0.5 * g * Math.sin(a), z: g });
+        }
+        const at = (r: number, i: number): number => (r === 0 ? 0 : 1 + (r - 1) * n + (i % n));
+        for (let i = 0; i < n; i++) triangles.push([0, at(1, i), at(1, i + 1)]);
+        for (let r = 1; r < rings; r++) for (let i = 0; i < n; i++) triangles.push([at(r, i), at(r + 1, i), at(r + 1, i + 1)], [at(r, i), at(r + 1, i + 1), at(r, i + 1)]);
+        const r = paperFit({ points, triangles }, { gap: 0.02 });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces).toHaveLength(1);
+        expect(r.pieces[0].surface.kind).toBe('cone');
+        expect(r.pieces[0].asTriangles).toBeUndefined();
+        expect(r.faces).toBe(1);
+        laysFlat(r.mesh);
+    });
+
     it('holds to the kinds it is given', () => {
         const half = grid((u, v) => ({ x: Math.cos(u * Math.PI), y: Math.sin(u * Math.PI), z: v }), 24, 4);
         const r = paperFit(half, { gap: 0.02, kinds: ['plane'] });
