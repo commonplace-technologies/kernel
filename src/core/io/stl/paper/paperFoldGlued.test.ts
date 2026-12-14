@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { paperFit } from '../paperFitApi';
-import { paperModel, unfold } from '../kernelApi';
-import type { SurfaceFitPatch } from '../surfaceFitApi';
+import { paperFit } from '../../../paperFitApi';
+import { paperModel, unfold } from '../../../kernelApi';
+import type { SurfaceFitPatch } from '../../../surfaceFitApi';
 
 type P = { x: number; y: number; z: number };
 
