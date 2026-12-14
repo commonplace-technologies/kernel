@@ -24,6 +24,7 @@ import { collectVertexRing } from './VertexRing';
 import { curveEndTolerance } from './CurveEndChecks';
 import { ellipseFromArc, pointOnEllipse } from '../math/EllipseMath';
 import { setVertexTolerance } from './ToleranceOps';
+import { distanceToRailSurface } from './RailSurfaceDistance';
 
 interface Pair { a: HalfEdge; b: HalfEdge }
 
@@ -47,6 +48,35 @@ function othersStraight(mesh: HalfEdgeMesh, v: Vertex, h: HalfEdge): boolean {
         return false;
     }
     return ring.every((o) => o === h || o === h.twin || FOLLOWS.has(o.curve.type));
+}
+
+/**
+ * Whether moving `v` to `p` takes it off the surface of a curved face at
+ * it (a wall with rails, a patch): farther off than it lies now, by more
+ * than the curve-end band. A line at `v` follows the move, but the wall
+ * it bounds does not. The verb fuzzer (fuzz hunt 02ea598b43): a torus
+ * resting 3e-7 into a half cylinder's flat side; its bottom circle,
+ * imprinted on that side as the contact, ended where it leaves over the
+ * cylinder's rim line, and moving the rim's vertex onto the circle's end
+ * put it 3e-7 off the cylinder wall.
+ */
+function leavesCurvedFace(mesh: HalfEdgeMesh, v: Vertex, p: Vector3): boolean {
+    let ring: HalfEdge[];
+    try {
+        ring = collectVertexRing(v, mesh.loopWalkBound(), 'conicSeamEnds');
+    } catch {
+        return false;
+    }
+    const band = curveEndTolerance([v.position, p]);
+    const faces = new Set(ring.flatMap((h) => [h.face, h.twin?.face]).filter((f): f is NonNullable<HalfEdge['face']> => !!f));
+    for (const f of faces) {
+        if (f.surface.kind === 'planar') continue;
+        const after = distanceToRailSurface(mesh, f, p);
+        if (after === null || after <= band) continue;
+        const now = distanceToRailSurface(mesh, f, v.position);
+        if (now !== null && after > now + band) return true;
+    }
+    return false;
 }
 
 /** `v` moved to `p`, its edges and faces reindexed. */
@@ -88,8 +118,13 @@ export function conicSeamEndsOntoVertices(a: HalfEdgeMesh, b: HalfEdgeMesh, part
             const gap = Math.max(va.position.distanceTo(e), vb.position.distanceTo(e));
             if (gap <= curveEndTolerance([va.position, vb.position, e]) || gap > band) continue;
             if (!othersStraight(a, va, p.a) || !othersStraight(b, vb, p.b)) continue;
-            moveVertex(a, va, e);
-            moveVertex(b, vb, e);
+            // A vertex the move would take off a curved face at it stays,
+            // the gap its own tolerance (ADR-126 D8), as a vertex another
+            // conic ends at does (`ownConicEndOntoVertex`).
+            for (const [mesh, v] of [[a, va], [b, vb]] as const) {
+                if (leavesCurvedFace(mesh, v, e)) setVertexTolerance(v, Math.max(v.tol ?? 0, v.position.distanceTo(e)));
+                else moveVertex(mesh, v, e);
+            }
             moved++;
         }
     }
@@ -118,7 +153,7 @@ function ownConicEndOntoVertex(mesh: HalfEdgeMesh, h: HalfEdge, band: number): n
         const v = originOf(h).position.distanceToSquared(e) <= h.vertex.position.distanceToSquared(e) ? originOf(h) : h.vertex;
         const gap = v.position.distanceTo(e);
         if (gap <= curveEndTolerance([v.position, e]) || gap > band) continue;
-        if (!othersStraight(mesh, v, h)) { held.push([v, gap]); continue; }
+        if (!othersStraight(mesh, v, h) || leavesCurvedFace(mesh, v, e)) { held.push([v, gap]); continue; }
         moveVertex(mesh, v, e);
         moved++;
     }
