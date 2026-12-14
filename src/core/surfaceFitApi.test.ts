@@ -80,4 +80,18 @@ describe('fitSurface', () => {
         expect(() => fitSurface({ points: [{ x: NaN, y: 0, z: 0 }], triangles: [] }, { kind: 'plane' })).toThrow(RangeError);
         expect(() => fitSurface({ points: [{ x: 0, y: 0, z: 0 }], triangles: [[0, 1, 2]] }, { kind: 'plane' })).toThrow(RangeError);
     });
+
+    it('estimates without refining: close on an exact patch, never closer than least squares, a start as it is', () => {
+        const exact = fitSurface(cylinderPatch(1.5), { kind: 'cylinder', objective: 'estimate' })!;
+        expect(exact.objective).toBe('estimate');
+        if (exact.surface.kind === 'cylinder') expect(exact.surface.radius).toBeCloseTo(1.5, 6);
+        const patch = cylinderPatch(1, 0.1);
+        for (const kind of ['plane', 'cylinder', 'cone'] as const) {
+            const quick = fitSurface(patch, { kind, objective: 'estimate' }), least = fitSurface(patch, { kind });
+            expect(!!quick).toBe(!!least);
+            if (quick && least) expect(quick.rmsDistance).toBeGreaterThanOrEqual(least.rmsDistance * (1 - 1e-9));
+        }
+        const start = fitSurface(patch, { kind: 'cylinder' })!.surface;
+        expect(fitSurface(patch, { kind: 'cylinder', objective: 'estimate', start })!.surface).toEqual(start);
+    });
 });
