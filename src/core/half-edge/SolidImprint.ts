@@ -107,7 +107,7 @@ import { dropPiecesAlongBoundary } from './ImprintAlongBoundary';
 import { curvesInCutOrder } from './ImprintOrder';
 import { removeEdgeCopies, removeStubs } from './ImprintStubs';
 import { takeLineContacts, type LineContact } from './ImprintLineContact';
-import { onWithinTolerance } from './ImprintOnTolerance';
+import { onWithinTolerance, onWithinWeld, weldOnTest } from './ImprintOnTolerance';
 import { paddedCurveBox } from './FaceBounds';
 import { PieceReach, reachOf } from './ImprintReach';
 import { seatBezierEnds } from './ImprintSeatEnds';
@@ -851,7 +851,7 @@ function classifyPiece(
     if (s.kind === 'refused') return { kind: 'refused', reason: s.reason, message: s.message, face };
     const c = classify(other, s.point);
     if (c.kind === 'refused') return { kind: 'refused', reason: c.reason, message: c.message, face };
-    const loose = c.side === 'on' ? 0 : onWithinTolerance(own, other, face, s.point, classify);
+    const loose = c.side === 'on' ? 0 : onWithinTolerance(own, other, face, s.point, classify) || onWithinWeld(own, other, face, s, classify);
     if (c.side !== 'on' && !loose) return { face, side: c.side, point: s.point };
     const sense = onSense(own, other, face, s.point, s.at, Math.max(s.clearance, 4 * loose), classify);
     if (!sense) {
@@ -979,8 +979,7 @@ function splitRegionPiece(
 export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: 'imprinted' }>): PieceClassifyResult {
     const lineEdges = new Set(r.lineContacts.flatMap((c) => [c.a, c.b]).flatMap((s) => ('edge' in s ? [s.edge, s.edge.twin] : [])));
     const isSeam = (h: HalfEdge) => r.partnerOf(h) !== null || (h.twin !== null && r.partnerOf(h.twin) !== null) || lineEdges.has(h);
-    // Each operand stands still while the pieces are classified: its faces
-    // are read once, for every point asked of it.
+    // Each operand stands still while the pieces are classified: its faces are read once, for every point asked of it.
     const held = new Map<HalfEdgeMesh, (p: Vector3) => SolidClassification>();
     // Both read 'on' within the band of the smaller operand (ADR-083 D2, a
     // ceiling): a 1 mm pin's wall 0.5 mm under a 10 km slab's top is in it,
@@ -991,6 +990,7 @@ export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: '
         if (!c) { c = shellClassifier(mesh, { scaleCap }, true); held.set(mesh, c); }
         return c(p);
     };
+    classify.weld = weldOnTest(r.tol);
     const ca = classifySide(r.a, r.b, isSeam, classify);
     if (!Array.isArray(ca)) return ca;
     const cb = classifySide(r.b, r.a, isSeam, classify);

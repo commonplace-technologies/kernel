@@ -74,6 +74,7 @@ import { TOLERANCES } from './KernelTolerances';
 import { FLOAT64_EPSILON } from './tolerances/basis';
 import { commonApex, overlapPoint, traceParallel } from './RuledRuledParallel';
 import { circularHeldRoot, circularRailPair, type CircularRailPair } from './RailPairCircular';
+import { alongSharedRail, onSharedRail } from './RuledSharedRail';
 
 /** Rulings are parallel under this `sin²`. */
 const PARALLEL_SINSQ = TOLERANCES.ruledIntersectionParallelSinSq;
@@ -692,13 +693,12 @@ export function evaluateRuledIntersectionSpan(
         const v = a.v + lambda * (b.v - a.v);
         return { u: a.u, v, s: a.s, t: a.t + lambda * (b.t - a.t), point: railPairPoint(pair.s1, a.u, v) };
     }
-    // Between the span's ends first (where the held parameter turns at an
-    // end, the held line meets the curve on both sides of it); then the
-    // span's reach; then by continuation from the nearer end.
+    // Between the span's ends first (where the held parameter turns at an end, the held line meets the curve on both sides of it); then the span's reach; then by continuation from the nearer end. Never a shared rail's root.
+    const ok = (n: RawNode | null): n is RawNode => !!n && agrees(pair, n) && !(onSharedRail(pair, n) && !alongSharedRail(pair, a, b));
     let raw = rawOnSpan(pair, a, b, hold, lambda, true);
-    if (!raw || !agrees(pair, raw)) raw = rawOnSpan(pair, a, b, hold, lambda);
-    if (!raw || !agrees(pair, raw)) raw = followSpan(pair, a, b, hold, lambda);
-    if (!raw || !agrees(pair, raw)) return null;
+    if (!ok(raw)) raw = rawOnSpan(pair, a, b, hold, lambda);
+    if (!ok(raw)) raw = followSpan(pair, a, b, hold, lambda);
+    if (!ok(raw)) return null;
     const node = finish(pair, raw);
     // A root a hair past a side of a patch (see `rawOnSpan`) is on that side.
     node.u = clamp01(node.u);
