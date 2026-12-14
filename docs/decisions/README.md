@@ -90,7 +90,7 @@ of amendments.
 | [ADR-123](123-rigid-folding.md) | Rigid folding: a flat sheet folds exactly about its creases |
 | [ADR-135](135-sheet-thickness.md) | Thickness is read from the folded sheet, never stored |
 | [ADR-303](303-materials-are-data.md) | The kernel holds a material schema, not materials |
-| [ADR-308](308-glued-seams.md) | A glued seam matches within a stated gap, and is cut and glued, never hinged |
+| [ADR-308](308-glued-seams.md) | A glued seam matches within a stated gap, and is cut and glued unless asked to fold |
 
 ## Memory and agents
 

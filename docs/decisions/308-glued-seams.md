@@ -1,4 +1,4 @@
-# ADR-308: A glued seam matches within a stated gap, and is cut and glued, never hinged
+# ADR-308: A glued seam matches within a stated gap, and is cut and glued unless asked to fold
 
 **Status:** Accepted, December 2026.
 
@@ -50,6 +50,20 @@ when its corners stand off that plane by no more than the largest glued
 gap at them, the same allowance the validator gives it, and a cone tip's
 rows may end that far from their corners.
 
+**Unless the caller lets it fold where both sides lay flat alike.** With
+`foldGlued: { within }` (an unfold or paper-model option, in model
+units), a run of glued edges between two faces may be one fold of a net
+when its two flat runs match, after a rigid motion, within `within` at
+every point (at equal shares of their lengths). A straight crease between
+two pieces always does; a curved seam does where the surfaces either side
+bend alike. The moved piece takes the least-squares rigid motion of its
+run onto the placed one, the fold is checked for overlap like any other
+(to within `within`), and every edge of the run is reported as a fold.
+`foldGlued.shortest` leaves runs shorter than it cut, since a short hinge
+holds two large pieces poorly. Without `foldGlued` a glued seam is cut, as
+above. A host that cuts its pieces from a scan gets far fewer parts to cut
+and glue: 13% to 29% fewer on three scans fitted with a 4 mm gap at 200 mm.
+
 **A run is one seam.** A seam fitted to a mesh follows the mesh's
 triangles, so between two pieces it is a chain of many short edges. A
 paper model treats a run of glued edges between the same two faces,
@@ -78,4 +92,4 @@ gap on both new edges; a scale multiplies it with the model.
 
 - `src/core/half-edge/GluedSeam.ts`, `src/core/half-edge/GluedSeamRule.ts`
 - `src/core/analysis/GluedRuns.ts`
-- `src/core/analysis/FlatPattern.ts` (hinges), `src/core/analysis/PaperFlaps.ts` (tabs along a run)
+- `src/core/analysis/FlatPattern.ts` (hinges), `src/core/analysis/GluedFolds.ts` (glued runs that fold), `src/core/analysis/PaperFlaps.ts` (tabs along a run)
