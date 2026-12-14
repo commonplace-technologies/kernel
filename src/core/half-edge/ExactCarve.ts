@@ -376,9 +376,12 @@ function carveWithPrism(
         refuse('offset.island-undercut', 'That push would cut under what stands on this face. Push the face around it instead.', undercut);
         return false;
     }
+    // The outline is read before the carve: a carve that succeeds rewrites
+    // the host, and `face` is then no longer one of its faces (its old loop
+    // need not even close).
+    const outline = host.getFaceEdges(face, 'outer');
     let why = drill.carveCutterExactly(host, prism);
     // A disc's cylinder the exact Boolean cannot sew (ABC 00061495: `sew:seam-rail-conflict`) is cut in thirds instead, as before the cylinder.
-    const outline = host.getFaceEdges(face, 'outer');
     const thirds = why && !why.emptied && outline.length === 1 && islands.length === 0 ? loopPrism(outline, distance) : null;
     if (thirds) why = drill.carveCutterExactly(host, thirds);
     if (why === null) return true;
