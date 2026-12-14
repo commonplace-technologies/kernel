@@ -32,6 +32,13 @@ export interface PlaneMoveLimit {
      * would cross themselves. A push carves instead.
      */
     arcRunsOut?: true;
+    /**
+     * The event is a straight edge with a corner on a curved path
+     * collapsing (`withCurvedEdgeLimits`). Past it the move is no valid
+     * solid, as when the move fails validation: a push takes the same
+     * fallback, not a refusal.
+     */
+    curvedEdge?: true;
 }
 
 /** An edge has collapsed when it is this fraction of its starting length. */
@@ -354,7 +361,7 @@ export function withCurvedEdgeLimits(
                     if (mid === lo || mid === hi) break;
                     if (kept(mid) <= 0) hi = mid; else lo = mid;
                 }
-                out = nearer(out, { t: hi, reason: 'edge-collapses', faceIds: [face.id], vertexIds: [from.id, to.id] });
+                out = nearer(out, { t: hi, reason: 'edge-collapses', faceIds: [face.id], vertexIds: [from.id, to.id], curvedEdge: true });
             }
         }
     }
