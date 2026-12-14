@@ -1,4 +1,4 @@
-// Guard for fuzz hunt bucket d288001ffe, the case a seed-45 rerun on 14 December hit (target verbs/random; it fails on main c374bea too).
+// Guard for fuzz hunt bucket d288001ffe, the case a seed-45 rerun on 14 December hit (target verbs/random; it fails on main too).
 // Issue: the open `fuzz-hunt` issue whose body carries <!-- fuzz-hunt-bucket: d288001ffe -->
 // A box corner pokes through a cylinder's end; its side pushed out slid the end's hole off the end's plane.
 import { it } from 'vitest';
