@@ -17,6 +17,7 @@
  * kept.
  */
 import earcut from 'earcut';
+import { APPROXIMATION_REL } from '../math/tolerances/basis';
 
 /** Twice the signed area of ring `idx` of the flat 2D coordinates. */
 function ringArea2(flat: readonly number[], idx: readonly number[]): number {
@@ -51,9 +52,9 @@ function segmentDistance2(flat: readonly number[], p: number, a: number, b: numb
 }
 
 /** The region's area may differ from its triangles' by this fraction before the splice is tried. */
-const AREA_MISMATCH_REL = 1e-6;
+const AREA_MISMATCH_REL = APPROXIMATION_REL;
 /** A hole point within this fraction of the region's size of the outline touches it. */
-const TOUCH_REL = 1e-6;
+const TOUCH_REL = APPROXIMATION_REL;
 
 /**
  * Triangles (indices of flat points, as `earcut` returns them) of the
