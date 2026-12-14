@@ -17,7 +17,7 @@ import { exactRevolutionWalls, revolveStations } from '../../half-edge/RevolveEx
 import { Vector3 } from '../../math/linear';
 import { loadKernel } from '../../kernelLoad';
 import { draw, meshVerbContext, offset, paperModel } from '../../kernelApi';
-import { drawDxf, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from '../../dxfApi';
+import { drawDxf, PAGE_DXF_TEXT_BY_KIND, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from '../../dxfApi';
 import { viewDrawing } from '../../viewApi';
 import { bulgeArc } from './dxfRead';
 import { bezierPieces, drawableCubics } from './dxfDraw';
@@ -423,5 +423,90 @@ describe('kernel-dxf: a view drawing', () => {
         expect(dxf.entities.some((e) => e.kind === 'ellipse' && e.layer === 'visible')).toBe(true);
         expect(dxf.entities.filter((e) => e.layer === 'silhouette').every((e) => e.kind === 'line')).toBe(true);
         expect(writeDxf(dxf)).toContain('hidden');
+    });
+});
+
+describe('kernel-dxf: layers chosen by the caller', () => {
+    /** A box's paper model: cut, folds, flaps, part and seam numbers. */
+    async function boxPage() {
+        const mesh = new HalfEdgeMesh();
+        const made = await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners: [[0, 0, 0], [0.06, 0, 0], [0.06, 0.04, 0], [0, 0.04, 0]] }, height: 0.03 });
+        expect(made.ok).toBe(true);
+        const model = paperModel(mesh, undefined, { scale: 1 });
+        return model.pages[0];
+    }
+
+    it('keeps today\'s layers when no layers are given', async () => {
+        const page = await boxPage();
+        const d = paperPageDxf(page);
+        expect(d.entities.filter((e) => e.kind === 'text').every((e) => e.layer === 'text')).toBe(true);
+        expect(d.entities.filter((e) => e.kind !== 'text').map((e) => e.layer).sort()).toEqual(page.lines.filter((l) => !l.fill).flatMap((l) => (l.curve?.kind === 'bezier' ? [] : [l.layer])).sort());
+    });
+
+    it('puts part numbers and seam numbers on layers of their own', async () => {
+        const page = await boxPage();
+        const kinds = new Set(page.texts.map((t) => t.kind));
+        expect(kinds.has('part') && kinds.has('edge-id')).toBe(true);
+        const d = paperPageDxf(page, { layers: PAGE_DXF_TEXT_BY_KIND });
+        const texts = d.entities.filter((e): e is Extract<DxfEntity, { kind: 'text' }> => e.kind === 'text');
+        expect(texts).toHaveLength(page.texts.length);
+        texts.forEach((e, i) => expect(e.layer).toBe(`text-${page.texts[i].kind}`));
+        // The page's own layers keep their look; the new ones are listed, after them.
+        expect(d.layers.find((l) => l.name === 'cut')).toEqual({ name: 'cut', color: 1, lineType: 'Continuous' });
+        expect(d.layers.map((l) => l.name)).toContain('text-edge-id');
+        expect(d.layers.map((l) => l.name)).not.toContain('text');
+    });
+
+    it('maps lines to a cutter\'s tool layers, with weights, a layer that does not plot, and lines left out', async () => {
+        const page = await boxPage();
+        const crease = { name: 'CREASE', color: 3, lineWeight: 0.3 };
+        const d = paperPageDxf(page, {
+            layers: {
+                line: (l) => (l.layer === 'cut' ? { name: 'CUT', color: 1, lineWeight: 0.1 } : l.layer === 'guide' ? null : l.flap ? { name: 'FLAP', color: 4, plot: false } : crease),
+                text: (t) => (t.kind === 'edge-id' ? 'SEAM' : null),
+            },
+        });
+        const layerOf = new Set(d.entities.map((e) => e.layer));
+        expect([...layerOf].every((n) => ['CUT', 'CREASE', 'FLAP', 'SEAM'].includes(n))).toBe(true);
+        expect(d.entities.filter((e) => e.kind === 'text')).toHaveLength(page.texts.filter((t) => t.kind === 'edge-id').length);
+        expect(page.lines.some((l) => l.flap)).toBe(true);
+        expect(layerOf.has('FLAP')).toBe(true);
+        const back = readDxf(writeDxf(d));
+        if (!back.ok) throw new Error(back.message);
+        expect(back.drawing.layers.find((l) => l.name === 'CUT')).toMatchObject({ color: 1, lineWeight: 0.09 });
+        expect(back.drawing.layers.find((l) => l.name === 'CREASE')).toMatchObject({ color: 3, lineWeight: 0.3 });
+        expect(back.drawing.layers.find((l) => l.name === 'FLAP')).toMatchObject({ plot: false });
+        expect(back.drawing.layers.find((l) => l.name === 'SEAM')).toEqual({ name: 'SEAM', color: 7, lineType: 'Continuous' });
+    });
+
+    it('refuses one layer given two looks', async () => {
+        const page = await boxPage();
+        let n = 0;
+        expect(() => paperPageDxf(page, { layers: { line: () => ({ name: 'ALL', color: (n++ % 2) + 1 }) } })).toThrow(/two different looks/);
+    });
+
+    it('writes a view on a drafting standard\'s layer names and weights', async () => {
+        const mesh = new HalfEdgeMesh();
+        const made = await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweep: 2 * Math.PI }, height: 2 });
+        expect(made.ok).toBe(true);
+        const names = { visible: { name: 'A-DETL-OTLN', color: 7, lineWeight: 0.5 }, silhouette: { name: 'A-DETL-OTLN', color: 7, lineWeight: 0.5 }, hidden: { name: 'A-DETL-HIDN', color: 8, lineType: 'DASHED' as const, lineWeight: 0.18 } };
+        const d = paperPageDxf(viewDrawing(mesh, { direction: [-1, 1, -0.8], hidden: 'dashed' }), { layers: { line: (l) => names[l.layer as keyof typeof names] ?? l.layer } });
+        expect(d.layers.map((l) => l.name).sort()).toEqual(['A-DETL-HIDN', 'A-DETL-OTLN']);
+        expect(d.entities.some((e) => e.kind === 'ellipse' && e.layer === 'A-DETL-OTLN')).toBe(true);
+        const back = readDxf(writeDxf(d));
+        if (!back.ok) throw new Error(back.message);
+        expect(back.drawing.layers.find((l) => l.name === 'A-DETL-HIDN')).toEqual({ name: 'A-DETL-HIDN', color: 8, lineType: 'DASHED', lineWeight: 0.18 });
+    });
+});
+
+describe('kernel-dxf: line weights and layers that do not plot', () => {
+    it('writes the nearest standard weight and reads it back; refuses a weight below zero', () => {
+        const d: DxfDrawing = { units: 'mm', layers: [{ name: 'a', lineWeight: 0.27 }, { name: 'b', lineWeight: 0 }, { name: 'c', plot: false }], entities: [{ kind: 'line', layer: 'a', from: [0, 0], to: [1, 0] }] };
+        const back = readDxf(writeDxf(d));
+        if (!back.ok) throw new Error(back.message);
+        expect(back.drawing.layers.find((l) => l.name === 'a')).toEqual({ name: 'a', color: 7, lineType: 'Continuous', lineWeight: 0.25 });
+        expect(back.drawing.layers.find((l) => l.name === 'b')).toEqual({ name: 'b', color: 7, lineType: 'Continuous', lineWeight: 0 });
+        expect(back.drawing.layers.find((l) => l.name === 'c')).toEqual({ name: 'c', color: 7, lineType: 'Continuous', plot: false });
+        expect(() => writeDxf({ ...d, layers: [{ name: 'a', lineWeight: -1 }] })).toThrow(/line weight/);
     });
 });

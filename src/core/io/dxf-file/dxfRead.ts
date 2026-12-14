@@ -1,6 +1,6 @@
 /**
  * A DXF file read as a flat drawing (any version from R12 on, ASCII):
- * the unit (`$INSUNITS`), the layers (name, color, line type) and the
+ * the unit (`$INSUNITS`), the layers (name, color, line type, line weight, whether it plots) and the
  * entities of model space: LINE, CIRCLE, ARC, ELLIPSE, SPLINE, LWPOLYLINE
  * and 2D POLYLINE (with bulges), TEXT and MTEXT, and INSERT, its block's
  * entities placed (moved, scaled, turned and mirrored, nested, in rows and
@@ -376,7 +376,11 @@ export function readDxfText(source: string): DxfReadOutcome {
         else if (inLayers && t.type === 'LAYER') {
             const lineType = first(t, 6)?.trim();
             const known = (['Continuous', 'DASHED', 'DASHDOT', 'DOT'] as const).find((n) => n.toUpperCase() === lineType?.toUpperCase());
-            layers.push({ name: readString(first(t, 2) ?? ''), color: Math.abs(numOf(t, 62, 7)), ...(known ? { lineType: known } : {}) });
+            const weight = numOf(t, 370, -3), plot = first(t, 290)?.trim();
+            layers.push({
+                name: readString(first(t, 2) ?? ''), color: Math.abs(numOf(t, 62, 7)), ...(known ? { lineType: known } : {}),
+                ...(weight >= 0 ? { lineWeight: weight / 100 } : {}), ...(plot === '0' ? { plot: false as const } : {}),
+            });
         }
     }
 

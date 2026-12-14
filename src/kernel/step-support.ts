@@ -11,7 +11,7 @@
 import '../core/half-edge/CurvedSurfaceBuilders';
 export { principalAxes } from '../core/analysis/PageCurveDraw';
 export type { PageBezier, PageCurve, PagePoint } from '../core/analysis/PageCurves';
-export type { PageDrawing, PageLine, PaperLayer, PaperModel } from '../core/analysis/PaperCraft';
+export type { PageDrawing, PageLine, PageText, PaperLayer, PaperModel } from '../core/analysis/PaperCraft';
 export { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from '../core/bsp/MeshBoolean';
 export type { BooleanResult } from '../core/bsp/MeshBoolean';
 export { emptyRefitReport } from '../core/bsp/TrimmedRailRefit';

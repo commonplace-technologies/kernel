@@ -4,5 +4,5 @@
 // has installed (its `./step-support` entry), never a second copy. Each
 // name is also in host code, which `npm run check:api` keeps equal to the
 // tags.
-export { drawDxf, paperPageDxf, readDxf, writeDxf } from '../core/dxfApi';
-export type { DxfDrawResult, DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfReadResult, DxfUnits } from '../core/dxfApi';
+export { drawDxf, PAGE_DXF_TEXT_BY_KIND, paperPageDxf, readDxf, writeDxf } from '../core/dxfApi';
+export type { DxfDrawResult, DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfReadResult, DxfUnits, PageDxfLayers } from '../core/dxfApi';

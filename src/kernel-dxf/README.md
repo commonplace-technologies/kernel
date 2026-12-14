@@ -22,13 +22,20 @@ CNC routers, plotters and almost every CAD program read it.
 
 ```ts
 import { loadKernel, meshVerbContext, paperModel } from '@commonplace-technologies/kernel';
-import { paperPageDxf, writeDxf, readDxf, drawDxf } from '@commonplace-technologies/kernel-dxf';
+import { paperPageDxf, writeDxf, readDxf, drawDxf, PAGE_DXF_TEXT_BY_KIND } from '@commonplace-technologies/kernel-dxf';
 
 await loadKernel(); // once, before the first call
 
 // Export: each page of a paper model, in millimeters.
 const model = paperModel(mesh);
 const text = writeDxf(paperPageDxf(model.pages[0]));
+// Seam numbers on a layer of their own; guides left out; cuts at a hairline.
+const toCutter = writeDxf(paperPageDxf(model.pages[0], {
+  layers: {
+    ...PAGE_DXF_TEXT_BY_KIND,
+    line: (l) => (l.layer === 'guide' ? null : l.layer === 'cut' ? { name: 'cut', color: 1, lineWeight: 0 } : l.layer),
+  },
+}));
 
 // Import: read a file, then draw it into a model.
 const read = readDxf(fileText); // the file's text, or its bytes as a Uint8Array
@@ -44,7 +51,15 @@ const drawn = await drawDxf(meshVerbContext(mesh), read.drawing);
 - `paperPageDxf` puts each line type of the page on its own layer: `cut`
   (red), `mountain`, `valley`, `flat`, `fold`, `score`, `guide`,
   `registration` and `text`, the names the SVG pages use. A tile page's
-  parts are drawn whole, not cut at the tile's edge.
+  parts are drawn whole, not cut at the tile's edge. `layers` chooses
+  each item's layer instead, for a cutter's tool layers or a drafting
+  standard: `line` from a line's type (and a fold's angle, a flap's base),
+  `text` from a text's kind; return a name, a layer with its look, or
+  `null` to leave the item out. `PAGE_DXF_TEXT_BY_KIND` puts part numbers
+  (`text-part`) and seam numbers (`text-edge-id`) on layers of their own.
+- A layer may carry `lineWeight` (millimeters, written as the nearest
+  standard DXF weight) and `plot: false` (shown, never printed); `readDxf`
+  reads both back.
 - `readDxf` reads ASCII and binary DXF from R12 on: LINE, CIRCLE, ARC, ELLIPSE,
   SPLINE, LWPOLYLINE and POLYLINE (with bulges), TEXT and MTEXT, and
   INSERT, with each block placed: moved, scaled, turned, mirrored, nested,
