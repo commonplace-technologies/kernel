@@ -110,8 +110,13 @@ export interface NetOptions extends FlatOptions {
     seams?: readonly string[];
     /** Edges (either half's id) hinged first, where they do not overlap (ADR-112 D2). */
     joins?: readonly string[];
-    /** Let a run of glued edges fold where both sides lay flat alike (ADR-308, `GluedFolds.ts`). Absent: glued seams are cut. */
-    foldGlued?: FoldGlued;
+    /**
+     * Let a run of glued edges between two faces fold where both sides lay
+     * flat alike (ADR-308): `within`, the largest distance (model units)
+     * between the run's two flat images once one is moved onto the other;
+     * `shortest`, the shortest run that may fold. Absent: glued seams are cut.
+     */
+    foldGlued?: { within: number; shortest?: number };
 }
 import { collectEdgePaths, developFace } from './FaceDevelopment';
 import { developTangentDevelopableFace } from './FlatTangentDevelopable';
