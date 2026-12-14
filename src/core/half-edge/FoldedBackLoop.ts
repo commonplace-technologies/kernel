@@ -16,11 +16,17 @@
  * the two pieces of the face either side of it. The re-fit is not accepted
  * then; the faceted assembly, where the strip still has its width, is
  * returned instead (`MeshBoolean.ts`).
+ *
+ * An Offset slide makes one where it carries a corner along a side edge
+ * past the edge's far end (ABC-0007 00077020): the side face beside it
+ * folds back over itself. Validator rule 43 (`foldedBackFaces`) reads
+ * every flat face for it.
  */
-import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
-import { isFlatFace } from '../half-edge/FlatFace';
+import { isFlatFace } from './FlatFace';
+import { FaceLoopCorruption } from './DegeneracyErrors';
 
 /** The parameter of `p` along `a → b`, in lengths of `a → b`, and its distance off that line. */
 function onLine(p: HalfEdge['vertex']['position'], a: HalfEdge['vertex']['position'], dx: number, dy: number, dz: number, len2: number): { t: number; off: number } {
@@ -72,16 +78,21 @@ export function foldedBackLoop(mesh: HalfEdgeMesh, band: number): string | null 
  */
 export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number): [HalfEdge, HalfEdge] | null {
     if (face.surface.kind !== 'planar' && !(face.surface.kind === 'ruled' && isFlatFace(mesh, face))) return null;
-    const pad = band ?? LOOP_BOX_PAD_REL * scaleFor(mesh.getFaceVertices(face, 'outer').map((v) => v.position));
+    const loops: HalfEdge[][] = [];
     for (const start of [face.outerLoop, ...face.innerLoops]) {
         if (!start) continue;
         const loop: HalfEdge[] = [];
         let h: HalfEdge | null = start;
         do {
             if (!h.twin) break;
-            if (!h.curve || h.curve.type === 'line') loop.push(h);
+            loop.push(h);
             h = h.next;
         } while (h && h !== start && loop.length <= mesh.halfEdges.size);
+        loops.push(loop);
+    }
+    const pad = band ?? LOOP_BOX_PAD_REL * scaleFor((loops[0] ?? []).map((h) => h.vertex.position));
+    for (const all of loops) {
+        const loop = all.filter((h) => !h.curve || h.curve.type === 'line');
         for (let i = 0; i < loop.length; i++) {
             for (let j = i + 1; j < loop.length; j++) {
                 if (runsBackAlong(loop[i], loop[j], pad)) return [loop[i], loop[j]];
@@ -89,4 +100,23 @@ export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number): [H
         }
     }
     return null;
+}
+
+/**
+ * Validator rule 43: no flat face's loop runs back along itself
+ * (`faceFoldsBack`, at the rule-8g band of the face's corners). One error
+ * per face, naming the two edges. A face whose loop does not close is
+ * left to rule 2.
+ * @internal
+ */
+export function foldedBackFaces(mesh: HalfEdgeMesh): string[] {
+    const errors: string[] = [];
+    for (const [faceId, face] of mesh.faces) {
+        let folded: [HalfEdge, HalfEdge] | null = null;
+        try { folded = faceFoldsBack(mesh, face); } catch (e) {
+            if (!(e instanceof FaceLoopCorruption)) throw e; // a broken loop is rule 2's to report
+        }
+        if (folded) errors.push(`Face ${faceId}: edge ${folded[1].id} runs back along edge ${folded[0].id} (rule 43)`);
+    }
+    return errors;
 }

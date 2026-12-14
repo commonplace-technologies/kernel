@@ -6,8 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
-import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { addCuboidShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import { HalfEdgeMesh } from './HalfEdgeMesh';
+import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import { foldedBackLoop } from './FoldedBackLoop';
 
 /** Two strips, y in [0, 0.5] and [1, 1.5], joined along x = 2.5 from y = 0.5 to 1 by no width at all (`gap` 0), or by a strip `gap` wide. */
