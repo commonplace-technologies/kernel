@@ -82,6 +82,7 @@ import { healSeams, loopHalves } from './FlatFaceHeal';
 import { edgeTouchingItself, pairUsesBySide } from '../half-edge/PinchedEdgePairing';
 import { keepsPiece, type BooleanOp } from './Recombine';
 import { withOperandWeld } from './BooleanScale';
+import { seamVerticesOntoBothSides } from './SeamVertexPoint';
 import { exactBooleanByGroups, separateGroups } from './BooleanGroups';
 import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge/ToleranceOps';
 import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
@@ -537,6 +538,9 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         }
     }
 
+    // A joined seam's vertex at whichever side's point lies nearer the faces there (`SeamVertexPoint.ts`).
+    const movedA = seamVerticesOntoBothSides(vmap, ca, cb, halves, jointDiagonal(ca, cb));
+
     // Join: the two kept halves of a seam run opposite ways between the
     // same two vertices; they become twins on one curve object.
     for (const { x, y } of joins) {
@@ -594,6 +598,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     }
     capOf ??= TOLERANCE_CAP_REL * jointDiagonal(ca, cb);
     curveEndsOntoMapped(halves.filter((h) => cb.halfEdges.get(h.id) === h), mapped, capOf);
+    if (movedA.size > 0) curveEndsOntoMapped(halves.filter((h) => ca.halfEdges.get(h.id) === h && (movedA.has(h.vertex) || movedA.has(originOf(h)))), mapped, capOf);
     let diag: number | undefined;
     for (const h of halves) {
         if (cb.halfEdges.get(h.id) !== h) continue;

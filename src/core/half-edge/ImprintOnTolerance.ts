@@ -10,8 +10,9 @@
  */
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
-import type { SolidClassification } from './ExactSolidClassify';
+import { shellBoundaryTest, type SolidClassification } from './ExactSolidClassify';
 import { newellNormal } from './ShortCurvedLoop';
+import { onSense, type Classify } from './SolidImprintSense';
 
 /**
  * The tolerance to which the flat piece `face` of `own`, sampled at
@@ -40,4 +41,51 @@ export function onWithinTolerance(
     const ahead = side(point.clone().addScaledVector(n, 2 * slack));
     const behind = side(point.clone().addScaledVector(n, -2 * slack));
     return ahead && behind && ahead !== behind ? slack : 0;
+}
+
+/**
+ * A piece lying on the other solid's boundary to within the imprint's
+ * weld everywhere, though its sample stands off it by more than the
+ * classifier's band: a strip of a box's side, the plane tangent to a
+ * cylinder's wall along the box's corner, between the corner and the
+ * line where the wall, a micron out of true, crosses the plane 1.5e-3
+ * away. The imprint cut it as coincident with the wall; the classifier
+ * read it `in` or `on` by where its sample fell, which turned with the
+ * frame, and the sew then found the seam beside it kept on one side
+ * only in one frame (fuzz hunt fb9ff3ce53). Its sample and every corner
+ * within the weld of the other's boundary, and a sense read stepping off
+ * it by the weld: the weld, for the caller to read the piece `on`
+ * (`classifyPiece`); 0 otherwise.
+ * @internal
+ */
+export function onWithinWeld(
+    own: HalfEdgeMesh, other: HalfEdgeMesh, face: Face,
+    s: { point: Vector3; at: [number, number]; clearance: number }, classify: Classify,
+): number {
+    const weld = classify.weld;
+    if (!weld || !(weld.tol > 0) || !weld.on(other, s.point)) return 0;
+    for (const v of own.getFaceVertices(face, 'all')) if (!weld.on(other, v.position)) return 0;
+    return onSense(own, other, face, s.point, s.at, Math.max(s.clearance, 4 * weld.tol), classify) ? weld.tol : 0;
+}
+
+/**
+ * The on test at the imprint's weld `tol` against either operand, each
+ * operand read once (`Classify.weld`). A shell that cannot be read is
+ * never on.
+ * @internal
+ */
+export function weldOnTest(tol: number): NonNullable<Classify['weld']> {
+    const held = new Map<HalfEdgeMesh, ((p: Vector3) => boolean) | null>();
+    return {
+        tol,
+        on: (mesh, p) => {
+            let t = held.get(mesh);
+            if (t === undefined) {
+                const b = shellBoundaryTest(mesh, { tol }, true);
+                t = typeof b === 'string' ? null : (q: Vector3) => b.on(q);
+                held.set(mesh, t);
+            }
+            return t ? t(p) : false;
+        },
+    };
 }
