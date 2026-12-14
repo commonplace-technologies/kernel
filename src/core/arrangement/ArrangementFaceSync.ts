@@ -121,6 +121,7 @@ import { fillDrawnLoops, fillLoopInPlane, noteIfClosing, wirePlaneCandidates } f
 import { probeOnMesh, tryOnMesh } from '../half-edge/LiveSpeculation';
 import { tryArrangementDraw, tryArrangementDrawCurve } from './SketchPlaneDraw';
 import { resortFreeWireCorner } from '../half-edge/FreeWireCorner';
+import { edgeChainAlongSegment } from '../half-edge/EdgeChainAlong';
 import { reverseFreeSheet } from '../half-edge/MeshReverse';
 
 // ---------------------------------------------------------------------------
@@ -211,8 +212,12 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     // the plane, which the plane sees only as an anchor): the draw is
     // two draws, through it, as the kernel's cutter welds it. So is an
     // edge it crosses in space, split there, when every piece then takes
-    // a route.
-    const through = vertexOnSegment(mesh, v1, v2) ?? (crossingSplitRoutes(mesh, v1, v2, session) ? splitEdgeCrossingSegment(mesh, v1, v2) : null);
+    // a route. A segment the mesh already holds as edges end to end is
+    // those edges: split at a vertex on it, it could pass through another
+    // shell's corner there and join the shells with wires beside them.
+    const along = edgeChainAlongSegment(mesh, v1, v2);
+    if (along) return along;
+    const through =vertexOnSegment(mesh, v1, v2) ?? (crossingSplitRoutes(mesh, v1, v2, session) ? splitEdgeCrossingSegment(mesh, v1, v2) : null);
     if (through) return [...drawSegmentOnRoute(mesh, v1, through, session), ...drawSegmentOnRoute(mesh, through, v2, session)];
     // A loop the segment closes that a sheet's winding or a provisional
     // lid blocks: the sheet turned over, or the lid taken out, as the
