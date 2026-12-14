@@ -37,12 +37,13 @@ export function brief(issue, severity, bucket) {
     return [
         `Fix fuzz hunt bucket ${bucket} (${severity}): ${issue.title.replace(/^Fuzz hunt: /, '')}.`,
         `Issue: ${issue.html_url}. It holds the shrunk case, the messages, the top kernel frame, the bucket's history and a ready guard test.`,
-        `Deliver, in one kernel PR (John merges; 1-2 open PRs per subsystem; no stacked PRs):`,
+        `Deliver, in one kernel PR (up to 4 open PRs per subsystem; no stacked PRs):`,
         `1. A root-cause line in the PR and on the issue: what in the kernel is wrong, not what the fuzzer did.`,
         `2. The guard from the issue committed as src/core/tests/fuzz/hunt/guards/hunt-${bucket}.test.ts with it.fails flipped to it, passing.`,
         `3. A hunt rerun on the branch showing the bucket is gone: Actions > Fuzz hunt > Run workflow on the branch, file_issues off, targets as the issue lists; or locally FUZZ_HUNT_TARGETS=<target> FUZZ_HUNT_MINUTES=10 npm run fuzz:hunt. Paste the summary table.`,
         `4. npm run fuzz:soak green against a same-main baseline (the gate must not lose ground).`,
         `A clean typed refusal is an acceptable fix only where a ruling already makes it the answer; say which. Do not close the issue by hand: once the flipped guard is on main, the next hunt run closes it, and reopens it if the bucket comes back.`,
+        `Merging: a non-controversial PR (bug fix, guard or test, CI, internal refactor) goes into the merge queue once it is green. Public prose or docs, user-visible behavior that needs the owner's call, public API changes and releases wait for the owner.`,
     ].join('\n');
 }
 
