@@ -153,7 +153,12 @@ export function weld(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, 
     for (let round = 0; round < 64; round++) {
         const r = weldOnce(top, parts, opts, facets, drop);
         if ('doc' in r) return r;
-        if (r.facet) facets.set(r.facet[0], r.facet[1]);
+        if (r.facet) {
+            facets.set(r.facet[0], r.facet[1]);
+            // A piece drawn as triangles keeps every corner: so must its neighbors' sides along it.
+            const m = top.mesh;
+            for (const t of parts[r.facet[0]].tris) for (let c = 0; c < 3; c++) drop.delete(m.tri[3 * t + c]);
+        }
         if (r.drop) drop = r.drop;
     }
     // Every piece as its triangles always welds.
@@ -429,7 +434,8 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         const n = f.loop.length, inner = j - i <= n - (j - i) ? Array.from({ length: j - i }, (_, q) => i + 1 + q) : Array.from({ length: n - (j - i) }, (_, q) => (j + 1 + q) % n);
         let any = false;
         for (const q of inner) { const v = f.loop[q]; if (v < top.nV && !ends.has(v) && !onFacet.has(v) && !more.has(v)) { more.add(v); any = true; } }
-        if (!any) return { facet: [f.part, 'its outline crosses itself on its surface'] };
+        // A fold whose corners another fold already drops this round waits for that round.
+        if (!any && !inner.some((q) => more.has(f.loop[q]) && !drop.has(f.loop[q]))) return { facet: [f.part, 'its outline crosses itself on its surface'] };
     }
     if (more.size > drop.size) return { drop: more };
     // A triangle beside a strip's cut takes the cut's corner on its side too (off its plane by the side's sag, within the seam's gap).
