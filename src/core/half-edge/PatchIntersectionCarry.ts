@@ -59,6 +59,19 @@ export function isCarriedCurve(c: EdgeCurve): c is CarriedCurve {
 }
 
 /**
+ * The positions `c` holds (what {@link carriedCopy} lists of its copy),
+ * each once: moving each by a translation moves the curve.
+ * @internal
+ */
+export function carriedCurvePositions(c: CarriedCurve): Vector3[] {
+    const out: Vector3[] = [];
+    if (c.type === 'trim-rim') railPositions(c, out);
+    else if (c.type === 'surface-intersection') for (const s of c.surfaces) { railPositions(s.railA, out); railPositions(s.railB, out); }
+    else out.push(...carriedPositions(c));
+    return [...new Set(out)];
+}
+
+/**
  * A copy of `c`, sharing no object with it, its positions added to
  * `into`. `ends` are the copy's vertices, still where the edge's are: an
  * imported edge's chart can end off its vertex within that vertex's band

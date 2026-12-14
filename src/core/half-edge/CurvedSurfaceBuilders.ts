@@ -78,7 +78,8 @@ import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } fr
 import { faceHoleOutlines, passHolesInward } from './FrameInsetHoles';
 import { newFace } from './KernelJournal';
 import { loftBetweenEdges } from './LoftBetweenEdges';
-import { carriedCopy, isCarriedCurve } from './PatchIntersectionCarry';
+import { carriedCopy, carriedCurvePositions, isCarriedCurve } from './PatchIntersectionCarry';
+import { vertexTolerance } from './ToleranceOps';
 import { CurveRewrite } from './EdgeCurveCopy';
 import { isValidClampedKnotVector } from './ClampedKnotVector';
 import { linkEdgePairAtVertex } from './VertexFanSort';
@@ -942,6 +943,9 @@ export function extrudeFace(
             for (const v of faceWires.vertices) move(v.position);
             const curves = new Set<EdgeCurve>();
             for (const { run } of faceWires.runs) for (const h of run) curves.add(rewrite.take(h));
+            // A carried wire (an intersection curve a Boolean left on the face; untapered only, `carried`).
+            const carriedWire = new Set([...curves].flatMap((c) => (isCarriedCurve(c) ? carriedCurvePositions(c) : [])));
+            for (const p of carriedWire) move(p);
             for (const c of curves) {
                 if (isArc(c)) {
                     move(c.center);
@@ -1038,6 +1042,8 @@ export function extrudeFace(
         for (const { at, run } of faceWires.runs) {
             const i = outerResult.sourceVerts.indexOf(at);
             const topV = outerResult.topVertices[i];
+            const band = vertexTolerance(at); // a carried wire's chart ends off a tolerant corner as it did (ADR-126 D8)
+            if (band > 0 && run.some((h) => isCarriedCurve(h.curve))) topV.tol = Math.max(topV.tol ?? 0, band);
             const arriving = outerResult.topEdges[(i - 1 + n) % n];
             const leavingAt = run.filter((h) => h.twin!.vertex === at);
             for (const w of leavingAt) removeFromRing(w);
