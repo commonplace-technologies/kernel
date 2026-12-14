@@ -4,7 +4,7 @@
  * `CurvedSurfaceBuilders.ts` with the corner checks a fuzz run's finds added (file-size ratchet). `CurvedSurfaceBuilders` registers it.
  * @internal
  */
-import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { faceHoldingWire } from './FaceRegion';
 import { attachWire } from './VertexRing';
 import { newEntityId } from './EntityId';
@@ -268,6 +268,8 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     // ruling1Twin goes bOrigin → aDest. At aDest, splice between
     // railAEdge (incoming to aDest) and whatever was after it.
     // A kept ruling is in its rings already, threaded where it stays.
+    // The faces already at the corners, whose loops the splice must keep.
+    const neighbors = facesAtCorners(mesh, [aOrigin, aDest, bOrigin, bDest], loftFace);
     if (!kept1) {
         linkEdgePairAtVertex(mesh, aDest, ruling1, ruling1Twin);
         linkEdgePairAtVertex(mesh, bOrigin, ruling1Twin, ruling1);
@@ -285,6 +287,14 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
         || railBEdge.next !== ruling0 || ruling0.next !== railAEdge) {
         return null;
     }
+    // The quad's own loop can close while a face beside it loses its
+    // loop: a ruling laid across a flat face from a corner where a wire
+    // also stands is filed in that face's sector, and the face's loop
+    // turns up the wire at that corner (fuzz hunt, sixth cause of the
+    // Skin postcondition bucket). Every face at a corner must still
+    // bound a loop of its own half-edges.
+    const bound = mesh.loopWalkBound();
+    for (const f of neighbors) if (!loopsStayOwn(f, bound)) return null;
     // The quad folded flat onto a face beside it lies on that face: a
     // skin across a flat sheet's own outline (validator rule 20).
     if (checkCoplanarFold(mesh, new Set(), [railAEdge, ruling1, railBEdge, ruling0]).errors.length > 0) {
@@ -298,6 +308,33 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     mesh.indexFace(loftFace);
 
     return loftFace;
+}
+
+/**
+ * The faces other than `except` with a half-edge running into one of
+ * `corners`.
+ */
+function facesAtCorners(mesh: HalfEdgeMesh, corners: readonly Vertex[], except: Face): Set<Face> {
+    const at = new Set(corners);
+    const out = new Set<Face>();
+    for (const h of mesh.halfEdges.values()) {
+        if (h.face && h.face !== except && at.has(h.vertex)) out.add(h.face);
+    }
+    return out;
+}
+
+/** Whether each of `face`'s loops closes within `bound` steps through half-edges that name `face`. */
+function loopsStayOwn(face: Face, bound: number): boolean {
+    for (const start of [face.outerLoop, ...face.innerLoops]) {
+        if (!start) continue;
+        let h: HalfEdge | null = start;
+        let steps = 0;
+        do {
+            if (!h || h.face !== face || ++steps > bound) return false;
+            h = h.next;
+        } while (h !== start);
+    }
+    return true;
 }
 
 /**
