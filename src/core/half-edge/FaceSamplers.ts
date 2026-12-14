@@ -15,7 +15,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import earcut from 'earcut';
+import { earcutTouchingHoles } from './EarcutTouchingHoles';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isDevelopableBezier, isRuledSurface } from './FaceSurface';
 import { isEffectivelyPlanar } from './RuledSurface';
@@ -294,11 +294,7 @@ export function samplePlanarFace(
         }
     }
 
-    const flatTris = earcut(
-        flatCoords,
-        holeStartIndices.length > 0 ? holeStartIndices : undefined,
-        2,
-    );
+    const flatTris = earcutTouchingHoles(flatCoords, holeStartIndices);
     const indices = keepEveryRingPoint(fanWayPoints(flatTris.map((k) => flatToIndex[k]), wayPoints), rings, indexToPosition);
 
     // A "planar" face whose DENSE boundary has left its plane.
