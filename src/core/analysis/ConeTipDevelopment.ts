@@ -30,6 +30,7 @@ import type { RailTrimRim } from '../math/RailPairEval';
 import { isIntrinsicCircleUV, type EdgeCurve, type UVArc, type UVLine } from '../half-edge/EdgeCurve';
 import { uvCurveAt } from '../half-edge/CurveCarrier';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { vertexGlueGap } from '../half-edge/GluedSeam';
 import type { DevelopedFace } from './FaceDevelopment';
 
@@ -44,7 +45,7 @@ const RIM_DEPTH = 12;
 /** Rulings drawn as guides. */
 const GUIDE_RULINGS = 9;
 /** Slack when a wedge's start is turned into the first wedge's turn. */
-const UV_TURN_EPS = 1e-9;
+const UV_TURN_EPS = PARAM_RESOLUTION;
 
 /** The rim's derivative at `u`, by central differences on the rail. */
 function rimDerivative(r: RailCurveValue, u: number): Vector3 {
