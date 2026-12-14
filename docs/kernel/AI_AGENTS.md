@@ -95,8 +95,8 @@ reason and tries another way. It cannot leave a broken model behind.
 | Export | `export_model` (STEP, STL, OBJ), `export_paper_pattern` (PDF or SVG) |
 
 The kernel's limits are the agent's limits. It has no general blends, and
-there are no surface kinds beyond flat, ruled and developable faces (imported
-parts aside). [Refusals and `canRun`](REFUSALS.md) lists every refusal code.
+the surfaces it makes are flat, ruled and developable faces, apart from the
+few doubly curved ones a revolved arc or a filled four-sided opening gives. [Refusals and `canRun`](REFUSALS.md) lists every refusal code.
 
 A model holds named **bodies**, such as `roof`, `column 1` and `cutter`.
 Undo takes back the last edit, whichever bodies it changed. Lengths are in

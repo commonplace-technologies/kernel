@@ -11,13 +11,15 @@ no WebAssembly and no server.
 
 <p align="center"><img width="480" height="480" alt="A square sheet with its fold lines drawn, crumpled by the kernel one rigid fold at a time and then unfolded back to the same flat square" src="https://github.com/user-attachments/assets/e267208e-0d45-49f9-94b4-070c17080833" /></p>
 
-It is a core package, four interop add-ons that read and write other
-formats, and a server that lets an AI agent use them:
+It is a core package, five interop add-ons that read and write other
+formats, an add-on for road and rail alignments, and a server that lets
+an AI agent use them:
 
 - `@commonplace-technologies/kernel` ([`src/kernel/`](src/kernel/README.md)):
   the model, the verbs that edit it, its history, the read side, display
-  tessellation, save and load, and flat paper patterns as SVG or PDF.
-- Four interop add-ons. The STEP, IFC and STL readers can run on a web
+  tessellation, save and load, flat paper patterns, and drawn views of a
+  model with hidden lines removed, as SVG or PDF.
+- Five interop add-ons. The STEP, IFC and STL readers can run on a web
   worker so the page stays live, report their progress, hand over each
   body as it is built, and be canceled.
   - `@commonplace-technologies/kernel-step`
@@ -37,7 +39,19 @@ formats, and a server that lets an AI agent use them:
     ([`src/kernel-stl/`](src/kernel-stl/README.md)): STL import and
     export. Import recovers the planes, cylinders, cones, spheres and tori
     a triangle mesh came from, and keeps the triangles where no surface
-    fits.
+    fits. `paperFit` turns a scanned or sculpted mesh into the fewest
+    flat, cylindrical and conical pieces within a gap of it, joined by
+    glued seams, ready to lay flat.
+  - `@commonplace-technologies/kernel-dxf`
+    ([`src/kernel-dxf/`](src/kernel-dxf/README.md)): DXF import and
+    export for flat drawings. A paper pattern or a drawn view goes to a
+    laser cutter or CNC router with its true arcs, ellipses and splines;
+    a drawing read in becomes faces to push into solids.
+- `@commonplace-technologies/kernel-civil`
+  ([`src/kernel-civil/`](src/kernel-civil/README.md)): road, rail and
+  path alignments as IFC 4.3 states them (straights, arcs and transition
+  curves, the vertical profile and cant), evaluated exactly, so a building
+  can be designed against its site.
 - `@commonplace-technologies/kernel-mcp`
   ([`src/kernel-mcp/`](src/kernel-mcp/README.md)): an MCP server, so an
   agent such as Claude can build a model with the kernel's verbs, look at

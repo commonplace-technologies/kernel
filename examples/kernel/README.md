@@ -71,12 +71,12 @@ This script imports two packages by name and nothing else from this tree:
 `@commonplace-technologies/kernel-step` (`readStep`, `writeStep`). In this repository the
 names resolve to `src/kernel` and `src/kernel-step`; `npm run build:kernel`
 builds the packages themselves, and `npm run test:kernel-package` installs
-them into an empty project and runs them there (ADR-132,
-plan 132).
+them into an empty project and runs them there
+([ADR-132](../../docs/decisions/132-kernel-first-release.md)).
 
 ## The testbed
 
-A page that runs a script against the two packages in the browser and draws
+A page that runs a script against the packages in the browser and draws
 what the script shows, with no server. The presets start with paper: a
 curved panel laid flat, a sheet creased and folded, a conic strip, a box as
 a net and a printable paper model, an opening in a curved wall. A
@@ -92,9 +92,10 @@ npm run testbed:kernel        # http://localhost:3310
 npm run build:kernel-testbed  # static files in dist-kernel-testbed/
 ```
 
-A script is the body of an async function. `kernel` and `step` are the two
-packages, `show(mesh, label?)` draws a mesh from the kernel's own
-tessellation, and `print(...)` writes a line. `showFlat(x, label?)` draws
+A script is the body of an async function. `kernel`, `step` and `ifc` are
+the kernel, STEP and IFC packages, `file` is the file opened with Open file
+(its name and bytes, or null), `show(mesh, label?)` draws a mesh from the
+kernel's own tessellation, and `print(...)` writes a line. `showFlat(x, label?)` draws
 an `unfold()` pattern, a `paperModel()` (its first page) or a page of one,
 or an SVG string, in the Flat view beside the model (`testbed/flat.ts`;
 valley folds dashed, mountain folds dash-dot, rulings gray), and
@@ -105,7 +106,7 @@ kind, its area and volume, and what the validator says. An error names the
 script line it came from.
 
 The editor is Monaco, loaded after the first run. It checks the script as
-JavaScript against the two packages' own declarations
+JavaScript against the packages' own declarations
 (`scripts/testbed-types.mjs` builds them when a source is newer, on
 start and on build) and the helpers in `testbed/globals.d.ts.txt`, so
 completion and hover show the API's JSDoc. Type errors never stop a run.
@@ -148,7 +149,9 @@ refusing only where it means to (`refusals`).
 | `npm run limitations` | The index of known limitations, each with its regression test |
 | `npm run check:kernel-package` | That the kernel package imports nothing outside itself and type-checks alone |
 
-The runs on public CAD models (OpenCASCADE's Boolean tests, NIST, MFCAD,
-ABC and DeepCAD), each case held to its recorded outcome, are in
+The runs on public models (OpenCASCADE's Boolean tests, NIST, MFCAD, ABC
+and DeepCAD in STEP, Thingi10K in STL, buildingSMART's IFC samples, FOLD
+crease patterns and DXF drawings), each case held to its recorded outcome,
+are in
 [`test-models/corpus/`](../../test-models/corpus/README.md). They run
 nightly in CI; `node scripts/corpus/run.mjs` runs them locally.

@@ -355,8 +355,19 @@ out and fold up. The kernel does the same work, exactly and on any shape:
   folded back up into the solid it came from.
 - **Paper models.** The kernel lays parts out on pages to print, cut and
   glue: numbered parts and seams, glue flaps, and mountain and valley
-  folds in different line styles, as SVG or PDF, at a standard scale
-  such as 1:25.
+  folds in different line styles, as SVG, PDF or DXF, at a standard scale
+  such as 1:25. A DXF page keeps its true arcs and curves, for a laser
+  cutter or CNC router.
+- **From a scan.** A scanned or sculpted shape, which arrives as a mesh of
+  triangles, can be turned into the fewest flat, cylindrical and conical
+  pieces that stay within a chosen distance of it, following the D-Charts
+  method of Dan Julius, Vladislav Kraevoy and Alla Sheffer (2005). Where
+  two such pieces meet they agree only within that distance, so the kernel
+  joins them with glued seams, cut apart on the pattern and glued back
+  together, rather than pretending they fold at a shared hinge.
+- **Drawings.** A model can be drawn from any direction as a page of
+  lines, with hidden lines removed exactly rather than from pixels, to go
+  beside the patterns as assembly instructions.
 
 ## Getting the numbers right
 
@@ -537,14 +548,30 @@ the promise.
 - **Not finished.** Version 0.1 is experimental, and names and details
   will change.
 
-### About STEP files
+### About other file formats
 
-STEP is the common exchange format of engineering CAD. The kernel reads
-and writes it for two practical reasons. Reading lets you place
-manufactured parts an architect buys rather than models, such as
-plumbing fixtures or furniture from a maker's catalog, in a model for
-context. Writing sends parts to fabrication, such as cabinet parts to a
-CNC mill. STEP is a way in and out, not the point.
+The kernel reads and writes the formats a project meets, each in an
+add-on of its own, and none of them is the point:
+
+- **STEP**, the common exchange format of engineering CAD. Reading lets
+  you place manufactured parts an architect buys rather than models,
+  such as plumbing fixtures or furniture from a maker's catalog, in a
+  model for context. Writing sends parts to fabrication, such as cabinet
+  parts to a CNC mill.
+- **IFC**, the open format of building information models. Reading brings
+  a building modeled in other tools in as context: its walls, slabs,
+  columns and openings as exact solids, with everything else the file
+  says about them kept alongside.
+- **STL**, the triangle format of 3D printing and scanning. Reading
+  recovers the flat, cylindrical, conical, spherical and toroidal faces
+  the triangles came from; writing gives triangles to a printer.
+- **FOLD**, the format origami software uses for crease patterns and
+  folded states.
+- **DXF**, the drawing format laser cutters, CNC routers and plotters
+  read, for flat patterns and drawings out and flat drawings in.
+
+A separate add-on evaluates the alignments of roads, rails and paths,
+so a building can be designed against its site.
 
 ## Try it
 

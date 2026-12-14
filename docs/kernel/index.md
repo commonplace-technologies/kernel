@@ -2,19 +2,28 @@
 
 A modeling kernel for architecture based on paper surfaces: flat, ruled and
 developable faces that can be cut from sheet and laid flat exactly. It is
-two packages, written in TypeScript, that run in a browser or in Node
+eight packages, written in TypeScript, that run in a browser or in Node
 with no native code and no server:
 
 - `@commonplace-technologies/kernel`: the model, the verbs that edit it,
-  its history, the read side, display tessellation, save and load.
-- `@commonplace-technologies/kernel-step`: STEP reading and writing, an
-  interop add-on. Import places manufactured parts (fixtures, furniture
-  modeled elsewhere) in a model for context; export sends parts to
-  fabrication.
-
-A third package, `@commonplace-technologies/kernel-mcp`, is an MCP server
-that lets an AI agent build models with the same verbs: see
-[Build models with an AI agent](AI_AGENTS.md).
+  its history, the read side, display tessellation, save and load, paper
+  patterns and drawn views.
+- Five interop add-ons, each optional:
+  `@commonplace-technologies/kernel-step` (STEP: import places
+  manufactured parts, such as fixtures and furniture modeled elsewhere, in
+  a model for context; export sends parts to fabrication),
+  `@commonplace-technologies/kernel-ifc` (IFC import: a building model
+  from other tools, as context), `@commonplace-technologies/kernel-fold`
+  (FOLD crease patterns and folded states),
+  `@commonplace-technologies/kernel-stl` (STL, with the surfaces a
+  triangle mesh came from recovered, and `paperFit` from a mesh to paper
+  pieces) and `@commonplace-technologies/kernel-dxf` (DXF flat drawings,
+  in and out).
+- `@commonplace-technologies/kernel-civil`: road, rail and path
+  alignments, evaluated exactly.
+- `@commonplace-technologies/kernel-mcp`: an MCP server that lets an AI
+  agent build models with the same verbs: see
+  [Build models with an AI agent](AI_AGENTS.md).
 
 ```sh
 npm install @commonplace-technologies/kernel
@@ -54,6 +63,7 @@ experimental: names and signatures can change between releases.
 | [Erase](ERASE.md) | `erase`: deleting vertices, edges and faces, what each kind of id takes with it, and which ids survive. |
 | [Save and load](SAVE_AND_LOAD.md) | `saveMesh` / `loadMesh`, the format version, and what stays stable across a save. |
 | [Loading, host hooks and tolerances](LOADING.md) | The lane-free `./core` entry, loading each capability when it is first needed, the refusal and fallback hooks, and the tolerances a host reads and tunes. |
+| [Security](SECURITY.md) | How to report a vulnerability, what the kernel does with untrusted input, and which versions are supported. |
 
 The package README (`src/kernel/README.md`) has a first edit in a dozen
 lines. `examples/kernel/` has runnable scripts and a testbed
@@ -65,11 +75,11 @@ lines. `examples/kernel/` has runnable scripts and a testbed
 npm run docs:api:kernel
 ```
 
-writes the generated reference for both packages to
+writes the generated reference for all eight packages to
 `docs/api/kernel-reference/` (open its `index.html`). It is built from the
-packages' own entries (`src/kernel/index.ts`, `src/kernel-step/index.ts`)
-and their doc comments, so it lists exactly what a package user can
-import.
+packages' own entries (`src/kernel/index.ts`, `src/kernel-step/index.ts`
+and the rest) and their doc comments, so it lists exactly what a package
+user can import.
 
 ## Where the kernel stops
 
