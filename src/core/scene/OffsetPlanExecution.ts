@@ -770,12 +770,18 @@ function slideFace(
     if (!plan) return 'unavailable';
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut) return 'arc-runs-out';
-    if (limit) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, 'out of range.'), env.formatDistance, limit.t), env);
-    const check = openEditCheck(mesh);
-    applyPlaneMove(plan, distance);
-    const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
-    if (errors.length > 0) {
-        applyPlaneMove(plan, 0);
+    // Past a straight edge collapsing beside a curved path the slide is
+    // no valid solid, as when it fails validation below: take the same
+    // way out (ABC 00067494 push#0.1+ pushed by its fallback before).
+    if (limit && !limit.curvedEdge) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, 'out of range.'), env.formatDistance, limit.t), env);
+    let valid = false;
+    if (!limit) {
+        const check = openEditCheck(mesh);
+        applyPlaneMove(plan, distance);
+        valid = check.validate('+1', expectClosed ? { expectClosed: true } : undefined).length === 0;
+        if (!valid) applyPlaneMove(plan, 0);
+    }
+    if (!valid) {
         // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
         if (reach === 0) return 'unavailable';
