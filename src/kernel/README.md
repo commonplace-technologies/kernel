@@ -173,7 +173,7 @@ repository's `docs/kernel/`): building your own modeler on the kernel (load, dra
 pick, edit, undo, save), reading the model with `kernelQuery`, refusals and
 `canRun`, dry runs, move/rotate/scale, save and load, and loading with the
 host hooks and tolerances. `npm run docs:api:kernel` there generates the API reference for
-both packages.
+every package.
 "How the kernel works, in plain language", on the same site, explains the
 kernel without code, for readers who will not program against it.
 

@@ -3,7 +3,13 @@
   "name": "Commonplace kernel API",
   "entryPoints": [
     "../src/kernel/index.ts",
-    "../src/kernel-step/index.ts"
+    "../src/kernel-step/index.ts",
+    "../src/kernel-ifc/index.ts",
+    "../src/kernel-fold/index.ts",
+    "../src/kernel-stl/index.ts",
+    "../src/kernel-dxf/index.ts",
+    "../src/kernel-civil/index.ts",
+    "../src/kernel-mcp/index.ts"
   ],
   "entryPointStrategy": "resolve",
   "tsconfig": "tsconfig.kernel-docs.json",

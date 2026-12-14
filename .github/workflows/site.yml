@@ -1,5 +1,5 @@
 # The kernel's site on GitHub Pages, published from main: the API
-# reference for both packages (`npm run docs:api:kernel`) at the root,
+# reference for every package (`npm run docs:api:kernel`) at the root,
 # checked for private terms and for links outside this repository before
 # it goes up, the testbed (`npm run build:kernel-testbed`) at /testbed/,
 # and the model corpus's results page at /corpus/, as the last nightly

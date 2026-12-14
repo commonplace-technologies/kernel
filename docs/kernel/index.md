@@ -65,11 +65,11 @@ lines. `examples/kernel/` has runnable scripts and a testbed
 npm run docs:api:kernel
 ```
 
-writes the generated reference for both packages to
+writes the generated reference for all eight packages to
 `docs/api/kernel-reference/` (open its `index.html`). It is built from the
-packages' own entries (`src/kernel/index.ts`, `src/kernel-step/index.ts`)
-and their doc comments, so it lists exactly what a package user can
-import.
+packages' own entries (`src/kernel/index.ts`, `src/kernel-step/index.ts`
+and the rest) and their doc comments, so it lists exactly what a package
+user can import.
 
 ## Where the kernel stops
 
