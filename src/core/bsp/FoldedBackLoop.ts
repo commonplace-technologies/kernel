@@ -17,7 +17,9 @@
  * then; the faceted assembly, where the strip still has its width, is
  * returned instead (`MeshBoolean.ts`).
  */
-import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
 import { isFlatFace } from '../half-edge/FlatFace';
 
 /** The parameter of `p` along `a → b`, in lengths of `a → b`, and its distance off that line. */
@@ -55,20 +57,34 @@ function runsBackAlong(e: HalfEdge, f: HalfEdge, band: number): boolean {
  */
 export function foldedBackLoop(mesh: HalfEdgeMesh, band: number): string | null {
     for (const face of mesh.faces.values()) {
-        if (face.surface.kind !== 'planar' && !(face.surface.kind === 'ruled' && isFlatFace(mesh, face))) continue;
-        for (const start of [face.outerLoop, ...face.innerLoops]) {
-            if (!start) continue;
-            const loop: HalfEdge[] = [];
-            let h: HalfEdge | null = start;
-            do {
-                if (!h.twin) break;
-                if (!h.curve || h.curve.type === 'line') loop.push(h);
-                h = h.next;
-            } while (h && h !== start && loop.length <= mesh.halfEdges.size);
-            for (let i = 0; i < loop.length; i++) {
-                for (let j = i + 1; j < loop.length; j++) {
-                    if (runsBackAlong(loop[i], loop[j], band)) return `${face.id}: ${loop[i].id} runs back along ${loop[j].id}`;
-                }
+        const folded = faceFoldsBack(mesh, face, band);
+        if (folded) return `${face.id}: ${folded[0].id} runs back along ${folded[1].id}`;
+    }
+    return null;
+}
+
+/**
+ * The two straight edges of a loop (outer or inner) of `face` that run
+ * back along each other by more than `band`, or `null`: also `null` for a
+ * face that is not flat. `band` defaults to the rule-8g band of the
+ * face's corners (`LOOP_BOX_PAD_REL` of their extent).
+ * @internal
+ */
+export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number): [HalfEdge, HalfEdge] | null {
+    if (face.surface.kind !== 'planar' && !(face.surface.kind === 'ruled' && isFlatFace(mesh, face))) return null;
+    const pad = band ?? LOOP_BOX_PAD_REL * scaleFor(mesh.getFaceVertices(face, 'outer').map((v) => v.position));
+    for (const start of [face.outerLoop, ...face.innerLoops]) {
+        if (!start) continue;
+        const loop: HalfEdge[] = [];
+        let h: HalfEdge | null = start;
+        do {
+            if (!h.twin) break;
+            if (!h.curve || h.curve.type === 'line') loop.push(h);
+            h = h.next;
+        } while (h && h !== start && loop.length <= mesh.halfEdges.size);
+        for (let i = 0; i < loop.length; i++) {
+            for (let j = i + 1; j < loop.length; j++) {
+                if (runsBackAlong(loop[i], loop[j], pad)) return [loop[i], loop[j]];
             }
         }
     }
