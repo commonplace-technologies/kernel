@@ -125,9 +125,29 @@ export function isCurvedSlide(t: FaceTranslation): boolean {
 export function planarFacesAround(mesh: HalfEdgeMesh, vertices: readonly Vertex[]): Set<string> {
     const ids = new Set<string>();
     for (const f of facesAround(vertices)) {
-        if (mesh.isFaceOuterLoopPlanar(f, TOLERANCES.facePlanarity)) ids.add(f.id);
+        if (loopsInOnePlane(mesh, f)) ids.add(f.id);
     }
     return ids;
+}
+
+/**
+ * Whether `face`'s outer loop lies in one plane and its holes in that
+ * plane too. The outer loop alone does not say: a disc (one corner) reads
+ * flat whatever its hole does, and a move that carried a hole's corners
+ * off the disc's plane left the disc flat by that reading (fuzz hunt
+ * bucket d288001ffe: a box corner poking through a cylinder's end, its
+ * side pushed out, slid the corners of the end's hole along it; the soup
+ * read the bent hole and enclosed 0.56 more than the kernel).
+ * @internal
+ */
+export function loopsInOnePlane(mesh: HalfEdgeMesh, face: Face): boolean {
+    if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) return false;
+    if (face.innerLoops.length === 0) return true;
+    const n = flatFaceNormal(mesh, face);
+    const at = mesh.getFaceHalfEdges(face, 'outer')[0]?.vertex.position;
+    if (!n || !at) return true;
+    const d = n.dot(at);
+    return face.innerLoops.every((_, i) => mesh.getFaceVertices(face, i).every((v) => Math.abs(n.dot(v.position) - d) <= TOLERANCES.facePlanarity));
 }
 
 /**
@@ -140,7 +160,7 @@ export function planarFacesAround(mesh: HalfEdgeMesh, vertices: readonly Vertex[
  */
 export function moveBendsNeighbor(mesh: HalfEdgeMesh, moved: readonly Vertex[], wasPlanar: ReadonlySet<string>): boolean {
     for (const f of facesAround(moved)) {
-        if (wasPlanar.has(f.id) && !mesh.isFaceOuterLoopPlanar(f, TOLERANCES.facePlanarity)) return true;
+        if (wasPlanar.has(f.id) && !loopsInOnePlane(mesh, f)) return true;
     }
     return false;
 }
