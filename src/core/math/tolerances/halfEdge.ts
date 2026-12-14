@@ -826,3 +826,13 @@ export const TWIST_NORMAL_STEP = decades(APPROXIMATION_REL, 2); // 1e-4
  * @internal
  */
 export const SWEEP_ARC_SPLINE_FIT_REL = decades(APPROXIMATION_REL, 2); // 1e-4
+
+/**
+ * ADR-118 slice 3 — how far apart the two imprints' points of one seam
+ * vertex must lie, as a fraction of the operands' size, before the sew
+ * reads which of them lies nearer the faces there
+ * (`SeamVertexPoint.ts`): closer is rounding, and either serves.
+ * Dimensionless. Basis: `decades(RESOLUTION_REL, -3)`.
+ * @internal
+ */
+export const SEAM_POINT_NOISE_REL = decades(RESOLUTION_REL, -3); // 1e-12

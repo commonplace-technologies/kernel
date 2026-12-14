@@ -62,6 +62,7 @@ import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
 import { seamVertexTolerance } from './ToleranceOps';
 import { chordCornerGlue, vertexGlueGap } from './GluedSeamRule';
 import { vertexTubes } from './ParametricTrim';
+import { footOnWalkSide } from './SeamSideFoot';
 
 // ─── Tolerances ──────────────────────────────────────────────────
 
@@ -350,8 +351,7 @@ export function loopUV(rails: RailPairValue, pts: readonly Vector3[]): UvPoint[]
     }
     out[anchor] = [anchorUV.u, anchorUV.v];
     const place = (i: number, from: number) => {
-        const uv = projectToRailPair(rails, pts[i], { u: out[from][0], v: out[from][1] });
-        out[i] = [uv.u, uv.v];
+        out[i] = footOnWalkSide(rails, pts[i], out[from]);
     };
     // Forward to the apex, back to it, then (a loop through the apex more than once) on between.
     let k = 1;
@@ -396,7 +396,7 @@ export function loopVertexUV(
         ends.push(flat.length - 1);
     }
     const uv = loopUV(rails, flat);
-    return loop.map((he, k) => endUV(rails, he.vertex.position, uv[ends[k]]));
+    return loop.map((he, k) => footOnWalkSide(rails, he.vertex.position, uv[ends[k]]));
 }
 
 /**
@@ -764,7 +764,7 @@ export function splitLoopRim<T>(
         // The edge's last point is the next edge's first; read it at the
         // END of this edge (a seam edge ends where it is, not where the
         // loop goes next).
-        edgeUV[n - 1] = endUV(frame.rails, posOf(s[n - 1]), edgeUV[n - 2]);
+        edgeUV[n - 1] = footOnWalkSide(frame.rails, posOf(s[n - 1]), edgeUV[n - 2]);
         // An end at a cone's apex has no `u` of its own: it is read at the
         // `u` of the edge's other end, so a ruling into the apex is not
         // split across columns as if it were a diagonal of the domain.
@@ -959,12 +959,6 @@ export function placeLoops<T>(
     }
     if (rings.length === 0 || !(uvSignedArea(rings[0]) > 0)) return null;
     return { rings, sampleAt };
-}
-
-/** `(u, v)` of an edge's end point, read nearest the sample before it. */
-function endUV(rails: RailPairValue, p: Vector3, prev: UvPoint): UvPoint {
-    const r = projectToRailPair(rails, p, { u: prev[0], v: prev[1] });
-    return [r.u, r.v];
 }
 
 /**

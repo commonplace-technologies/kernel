@@ -11,7 +11,10 @@ import type { SolidClassification, SolidSide } from './ExactSolidClassify';
 
 /** A point against one of the two operands, read through the operand's held classifier.
  * @internal */
-export type Classify = (mesh: HalfEdgeMesh, p: Vector3) => SolidClassification;
+export type Classify = ((mesh: HalfEdgeMesh, p: Vector3) => SolidClassification) & {
+    /** The imprint's weld, and whether a point lies within it of an operand's boundary (`onWithinWeld`). */
+    weld?: { tol: number; on: (mesh: HalfEdgeMesh, p: Vector3) => boolean };
+};
 
 /**
  * Halvings of the step off the surface before the `on` sense is refused:
