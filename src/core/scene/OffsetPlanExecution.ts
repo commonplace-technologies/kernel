@@ -32,6 +32,8 @@ import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid
 import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
+import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
+import { checkRadialRings } from '../half-edge/RadialRing';
 
 /**
  * May an outward push move this face in place (rather than grow a segment)?
@@ -189,6 +191,38 @@ export function extrudeDistanceAlongOutward(mesh: HalfEdgeMesh, face: Face, dist
     return along < 0 && !isIntrinsicPatchFace(face) ? -distance : distance; // (a circle or a piece of one: along its wall's normals)
 }
 
+/**
+ * The `sketch-cap` plan: a loose face (2D sketch) extruded in the dragged
+ * direction, the bottom cap backfilled from the boundary loop the kernel
+ * leaves behind (one outer-edge twin captured BEFORE `extrudeFace`
+ * deletes the source face). Both directions; `shear` slants the top.
+ */
+function sketchCap(mesh: HalfEdgeMesh, face: Face, distance: number, shear: Vector3 | null): FaceOffsetExecution {
+    const baseOuterHE = face.outerLoop;
+    if (!baseOuterHE || !baseOuterHE.twin) return { committed: false, validated: false };
+    const baseOuterTwin = baseOuterHE.twin;
+    const baseHoleTwins = face.innerLoops.map((h) => h.twin).filter((h): h is HalfEdge => !!h);
+    // The base is the sketch's own surface where it is carried
+    // by value (a Tangent Developable strip), not one rebuilt
+    // from the loop.
+    const baseSurface = face.surface;
+    const made: { topFace?: Face } = {};
+    const top = mesh.extrudeFace(face, extrudeDistanceAlongOutward(mesh, face, distance), made);
+    if (shear) shearVertices(top, shear);
+    closeBottomFromNullFaceLoop(mesh, baseOuterTwin, baseSurface, baseHoleTwins); // a holed sheet's holes too
+    // A pull AGAINST the sketch's normal (`distance < 0`)
+    // builds the shell wound by the source face's normal,
+    // which now points INTO the solid — every face of the
+    // new shell is inverted (signed volume < 0). Rule 10
+    // under the '+1' expectation below would reject and
+    // revert it, so the gesture silently failed for half of
+    // all authored rectangles (the sketch normal follows
+    // click order). Rewind the freshly-closed component so
+    // both pull directions yield a positively-wound solid.
+    if (distance < 0) reverseFaceWindingByComponent(collectShellFaces(baseOuterTwin));
+    return { committed: true, validated: false, top: made.topFace ?? null };
+}
+
 // ─── The executors of a face offset (ADR-078) ─────────────────────────────
 
 /**
@@ -241,35 +275,15 @@ export function executeOffsetPlan(
             return { committed: false, validated: false };
 
         case 'sketch-cap': {
-            // 2D sketch — extrude in the dragged direction and backfill
-            // the bottom cap from the boundary loop the kernel leaves
-            // behind. Capture one outer-edge twin BEFORE
-            // `extrudeFace` deletes the source face. Both directions.
-            const baseOuterHE = face.outerLoop;
-            if (!baseOuterHE || !baseOuterHE.twin) return { committed: false, validated: false };
-            const baseOuterTwin = baseOuterHE.twin;
-            const baseHoleTwins = face.innerLoops.map((h) => h.twin).filter((h): h is HalfEdge => !!h);
-            // The base is the sketch's own surface where it is carried
-            // by value (a Tangent Developable strip), not one rebuilt
-            // from the loop.
-            const baseSurface = face.surface;
-            const made: { topFace?: Face } = {};
-            const top = mesh.extrudeFace(face, extrudeDistanceAlongOutward(mesh, face, plan.distance), made);
-            if (sheared) shearVertices(top, shear);
-            closeBottomFromNullFaceLoop(mesh, baseOuterTwin, baseSurface, baseHoleTwins); // a holed sheet's holes too
-            // A pull AGAINST the sketch's normal (`distance < 0`)
-            // builds the shell wound by the source face's normal,
-            // which now points INTO the solid — every face of the
-            // new shell is inverted (signed volume < 0). Rule 10
-            // under the '+1' expectation below would reject and
-            // revert it, so the gesture silently failed for half of
-            // all authored rectangles (the sketch normal follows
-            // click order). Rewind the freshly-closed component so
-            // both pull directions yield a positively-wound solid.
-            if (plan.distance < 0) {
-                reverseFaceWindingByComponent(collectShellFaces(baseOuterTwin));
-            }
-            return { committed: true, validated: false, top: made.topFace ?? null };
+            // A face joined to a solid's edges whose slab would run into
+            // the solid (the ring cannot hold it): the slab is built from
+            // the face detached, and the push joins it to the solid.
+            const joined = sheetFaceJoined(mesh, face) ? mesh.toJSON() : null;
+            const capped = sketchCap(mesh, face, plan.distance, sheared ? shear : null);
+            if (!joined || !capped.committed || checkRadialRings(mesh).length === 0) return capped;
+            mesh.fromJSON(joined);
+            const own = detachSheetFace(mesh, mesh.faces.get(face.id)!);
+            return own ? sketchCap(mesh, own, plan.distance, sheared ? shear : null) : { committed: false, validated: false };
         }
 
         case 'grow': {
