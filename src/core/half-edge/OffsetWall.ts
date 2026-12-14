@@ -97,6 +97,7 @@ import { developableOrShifted } from './OffsetWallShift';
 import { halveCircles } from './OffsetWallHalves';
 import { FlushTwists, refitThickness, wallTwistOf, type WallTwist } from './OffsetWallTwist';
 import { buildDevelopableSheetWall } from './OffsetWallDevelopable';
+import { RimPlanes } from './OffsetWallRims';
 
 /** Two unit normals closer than this (`1 − |cos|`) are one plane. */
 const SAME_PLANE = TOLERANCES.planeResolveAgreement;
@@ -289,6 +290,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
      */
     const curvedRim = new Set<Vertex>();
     const flush = new FlushTwists(mesh);
+    const rims = new RimPlanes(); // one plane per run of rims the corner solve reads as one (`OffsetWallRims.ts`)
     const rimPlanesAt = (he: HalfEdge, face: Face, other: Face | null, v: Vertex): PlaneRate[] => {
         const own = frameOf(face)!;
         if (other) {
@@ -308,7 +310,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
                 return curved;
             }
             const no = (beside as Extract<FaceFrame, { kind: 'plane' }>).normal;
-            if (own.kind !== 'plane' || 1 - Math.abs(no.dot(own.normal)) > SAME_PLANE) return [{ normal: no, rate: 0 }];
+            if (own.kind !== 'plane' || 1 - Math.abs(no.dot(own.normal)) > SAME_PLANE) return rims.add(he, v, [{ normal: no, rate: 0 }], true);
         }
         const nf = twist?.normalAt(face, v) ?? (own.kind === 'plane' ? own.normal : frameNormalAt(own, v.position));
         const along = isArc(he.curve)
@@ -318,7 +320,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
         if (!(normal.lengthSq() > 0)) {
             throw new PlaneResolveRejection('unsupported-face', 'a boundary edge has no length.', [face.id], [v.id]);
         }
-        return [{ normal: normal.normalize(), rate: 0 }];
+        return rims.add(he, v, [{ normal: normal.normalize(), rate: 0 }], true);
     };
     for (const face of selected) {
         for (const he of mesh.getFaceHalfEdges(face, 'all')) {
@@ -360,14 +362,10 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
             enters.set(b, (enters.get(b) ?? 0) + 1);
         }
     }
+    rims.snap();
     for (const [v, n] of enters) {
         if (n !== 1 || leaves.get(v) !== 1) {
-            throw new PlaneResolveRejection(
-                'pinched-boundary',
-                'the selection touches itself at a corner; a wall would pinch there.',
-                [],
-                [v.id],
-            );
+            throw new PlaneResolveRejection('pinched-boundary', 'the selection touches itself at a corner; a wall would pinch there.', [], [v.id]);
         }
     }
 
