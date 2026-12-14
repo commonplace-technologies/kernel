@@ -42,11 +42,15 @@ export interface SurfaceFitPatch {
 
 /**
  * How `fitSurface` fits: the kind of surface; the objective, `'least-squares'`
- * (the default: the sum of the corners' squared distances is least) or
+ * (the default: the sum of the corners' squared distances is least),
  * `'minimax'` (the largest distance of a corner is least, so that a fit
- * meant to hold every corner within a gap holds as many as it can); and
- * a surface of the same kind to refine from instead of estimating one,
- * such as the fit of a smaller part of the patch.
+ * meant to hold every corner within a gap holds as many as it can) or
+ * `'estimate'` (the closed-form first estimate, not refined: a small
+ * fraction of the time of a least-squares fit, and a looser one, for a
+ * host that ranks many candidate patches and fits only the ones it keeps);
+ * and a surface of the same kind to refine from instead of estimating one,
+ * such as the fit of a smaller part of the patch (with `'estimate'`, it is
+ * returned as it is).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -54,7 +58,7 @@ export interface SurfaceFitPatch {
  */
 export interface SurfaceFitOptions {
     kind: FittedSurface['kind'];
-    objective?: 'least-squares' | 'minimax';
+    objective?: 'least-squares' | 'minimax' | 'estimate';
     start?: FittedSurface;
 }
 
@@ -70,7 +74,7 @@ export interface SurfaceFitOptions {
  */
 export interface SurfaceFit {
     surface: FittedSurface;
-    objective: 'least-squares' | 'minimax';
+    objective: 'least-squares' | 'minimax' | 'estimate';
     largestDistance: number;
     rmsDistance: number;
     fitted: true;
@@ -85,7 +89,9 @@ export interface SurfaceFit {
  * `objective: 'minimax'` that fit is refined further by the Pólya
  * algorithm (Lp fits for p = 4 up to 256, each by Gauss–Newton steps)
  * toward the least largest distance; the result is never farther off
- * than the least-squares fit. Returns null when the patch says nothing about that
+ * than the least-squares fit. With `objective: 'estimate'` the first
+ * estimate is returned as it is (a plane's is already its least-squares
+ * fit). Returns null when the patch says nothing about that
  * kind: fewer than three corners, normals all one way for a cylinder, a
  * torus that would cross its own axis. Throws a `RangeError` on a corner
  * that is not finite or an index outside `points`.
@@ -115,9 +121,9 @@ export function fitSurface(patch: SurfaceFitPatch, options: SurfaceFitOptions): 
     const size = dist(lo, hi);
     if (!(size > 0)) return null;
     const start = options.start ? fromSurfaceDef(options.start) : undefined;
-    const least = fitSurfaceImpl(options.kind, sample, size, start);
-    if (!least) return null;
     const objective = options.objective ?? 'least-squares';
+    const least = fitSurfaceImpl(options.kind, sample, size, start, Infinity, objective !== 'estimate');
+    if (!least) return null;
     const s = objective === 'minimax' ? minimaxFit(least, points) : least;
     let squares = 0;
     for (const p of points) squares += signedDistance(s, p) ** 2;

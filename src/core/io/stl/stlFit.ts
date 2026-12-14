@@ -63,10 +63,12 @@ export function maxDeviation(s: FitSurface, points: readonly V3[]): number {
  * Fit a surface of kind `type` to the sample, refined from `start` when
  * given (a fit of a smaller part of the region), or null when the sample
  * says nothing about that kind (too few points, normals all one way for a
- * cylinder, a torus that crosses its own axis).
+ * cylinder, a torus that crosses its own axis). With `refined` false, the
+ * closest of the closed-form estimates as it is, without the
+ * Levenberg–Marquardt refinement.
  * @internal
  */
-export function fitSurface(type: FitSurfaceType, sample: FitSample, size: number, start?: FitSurface, reach = Infinity): FitSurface | null {
+export function fitSurface(type: FitSurfaceType, sample: FitSample, size: number, start?: FitSurface, reach = Infinity, refined = true): FitSurface | null {
     if (sample.points.length < 3) return null;
     if (type === 'plane') return fitPlane(sample);
     const points = subsample(sample.points);
@@ -75,7 +77,7 @@ export function fitSurface(type: FitSurfaceType, sample: FitSample, size: number
     for (const first of starts) {
         // An estimate far off every point is the wrong kind: refining it would not make it fit.
         if (!first || maxDeviation(first, points) > reach) continue;
-        const s = refine(first, points, size);
+        const s = refined ? refine(first, points, size) : first;
         const d = s ? maxDeviation(s, points) : Infinity;
         if (s && d < bestDev) { best = s; bestDev = d; }
     }

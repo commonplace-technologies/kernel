@@ -95,7 +95,10 @@ if (fit && fit.largestDistance <= gap) {
   squared distances least. `'minimax'` makes the largest distance least,
   which is the one to use when every corner must stay within a gap: a
   least-squares fit can leave one corner outside a gap that a minimax fit of
-  the same kind keeps it inside.
+  the same kind keeps it inside. `'estimate'` returns the closed-form first
+  estimate without refining it: much quicker and looser, for ranking many
+  candidate patches (which pair of neighbors to merge next, say) before
+  fitting the ones you keep by least squares or minimax.
 - `largestDistance` and `rmsDistance` say how well it fits, in the points'
   unit. `largestSurfaceDistance(surface, points)` measures any surface of
   these kinds against any points.
