@@ -19,8 +19,12 @@ import type { MeshTopology, Regions, V2 } from './paperMesh';
 
 /**
  * One piece: its surface and how far the mesh lies from it, and its
- * outline as loops of mesh vertices, the outer loop first (counterclockwise
- * seen from the side the triangles face), then its holes.
+ * outline as loops of mesh vertices, the largest first. A loop that turns
+ * the way the largest does is an outline (counterclockwise seen from the
+ * side the triangles face; a piece whose triangles meet at a corner alone
+ * has one outline per side of it), and one that turns the other way is a
+ * hole in the smallest outline round it: `groups` lists each outline's
+ * loop index, then its holes'.
  * @internal
  */
 export interface PaperPiece {
@@ -28,6 +32,7 @@ export interface PaperPiece {
     gap: number;
     tris: number[];
     loops: number[][];
+    groups: number[][];
 }
 
 /** @internal */
@@ -101,7 +106,32 @@ export function paperPieces(top0: MeshTopology, sharp: Regions, opts: PaperPiece
     const pieces: PaperPiece[] = [];
     for (let c = 0; c < charts.count; c++) for (const piece of developChart(top, byChart[c], surface(c))) {
         const loops = traceLoops(top, piece).sort((a, b) => Math.abs(area2(b.flat)) - Math.abs(area2(a.flat)));
-        pieces.push({ surface: surface(c), gap: charts.fits[c].gap, tris: piece.tris, loops: loops.map((l) => l.verts) });
+        pieces.push({ surface: surface(c), gap: charts.fits[c].gap, tris: piece.tris, loops: loops.map((l) => l.verts), groups: groupLoops(loops.map((l) => l.flat)) });
     }
     return { top, pieces, parent };
+}
+
+/** Each outline (a loop turning as the first, the largest, does) with the holes it is the smallest outline round. */
+function groupLoops(flat: V2[][]): number[][] {
+    if (!flat.length) return [];
+    const sign = Math.sign(area2(flat[0])) || 1;
+    const outlines = flat.map((_, i) => i).filter((i) => i === 0 || Math.sign(area2(flat[i])) === sign);
+    const groups = outlines.map((i) => [i]);
+    const inside = ([x, y]: V2, poly: V2[]): boolean => {
+        let r = false;
+        for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+            const [xa, ya] = poly[a], [xb, yb] = poly[b];
+            if ((ya > y) !== (yb > y) && x < xa + ((y - ya) * (xb - xa)) / (yb - ya)) r = !r;
+        }
+        return r;
+    };
+    flat.forEach((l, i) => {
+        if (outlines.includes(i)) return;
+        // The hole's middle corner by place (its first may be one it shares with the outline).
+        const p = l[Math.floor(l.length / 2)];
+        let best = 0, size = Infinity;
+        outlines.forEach((o, g) => { const a = Math.abs(area2(flat[o])); if (a < size && inside(p, flat[o])) { size = a; best = g; } });
+        groups[best].push(i);
+    });
+    return groups;
 }
