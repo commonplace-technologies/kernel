@@ -117,7 +117,7 @@ import {
     bounds, congruent, congruentPlaced, isStraightRun, pieceArea, pieceContains, piecesOverlap, pointAt, rigidMap, runLength, secantAt, tangentAt, transformPiece,
 } from './FlatPageGeometry';
 import { facesAroundEdge } from '../half-edge/RadialRingCore';
-import { edgeGlueGap } from '../half-edge/GluedSeam';
+import { edgeGlueGap, vertexGlueGap } from '../half-edge/GluedSeam';
 
 export { PATTERN_DEVIATION_REL } from './PatternBudget';
 
@@ -201,6 +201,21 @@ export interface FlatPiece {
  * @internal
  */
 export type FlatPieceRefusal = 'not-developable' | 'failed';
+
+/** The largest glue gap at a corner of `face`; 0 when none of its corners is on a glued seam. */
+function faceGlueGap(face: Face): number {
+    let gap = 0;
+    for (const start of [face.outerLoop, ...(face.innerLoops ?? [])]) {
+        if (!start) continue;
+        let h = start, steps = 0;
+        do {
+            gap = Math.max(gap, vertexGlueGap(h.vertex));
+            if (!h.next || ++steps > MAX_BOUNDARY_WALK_STEPS) return gap;
+            h = h.next;
+        } while (h !== start);
+    }
+    return gap;
+}
 
 /**
  * The flat pattern of one face, or the reason it has none.
@@ -420,7 +435,8 @@ export function flattenPlanarFace(
     // Planarity: every boundary sample within the kernel's band.
     let extent = 0;
     for (const p of outer) extent = Math.max(extent, p.distanceTo(centroid));
-    const band = planarityBand(2 * extent, planarityRel);
+    // A corner on a glued seam may stand off the plane by the seam's gap (ADR-308), as the validator lets it.
+    const band = Math.max(planarityBand(2 * extent, planarityRel), faceGlueGap(face));
     for (const { ring } of loops) {
         for (const p of ring) {
             if (Math.abs(normal.dot(p) - normal.dot(centroid)) > band) return null;

@@ -626,3 +626,9 @@ export const STL_TURNED_AXIS_REL = 0.01;
  * @internal
  */
 export const STL_ESTIMATE_REACH = 0.05;
+
+/**
+ * The step in an angle (radians) for a forward difference when the paper fit (`paperSurface`) refines a cone's axis and half angle by the Levenberg–Marquardt algorithm: a tenth of the step it takes in a length as a share of the patch's size, since an angle's effect on a point grows with the point's distance. Not a tolerance on geometry.
+ * @internal
+ */
+export const PAPER_ANGLE_STEP = decades(APPROXIMATION_REL, -1); // 1e-7

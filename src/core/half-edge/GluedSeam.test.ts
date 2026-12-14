@@ -110,6 +110,18 @@ describe('glued seams (ADR-308): unfold and paper models', () => {
         expect(cut.islands).toHaveLength(2);
     });
 
+    it('lays a flat face flat exactly when its glued corners stand off its plane within the gap', () => {
+        // The seam's corners zigzag 0.04 up and down about their line, so the flat face is not flat past its
+        // planar band; each corner is still within the gap of both faces' surfaces.
+        const { points, faces } = liftedBendSheet(0.09, 4);
+        for (let k = 0; k <= 4; k++) points[2 + k] = [points[2 + k][0], points[2 + k][1], points[2 + k][2] + (k % 2 ? 0.04 : -0.04)];
+        const sheet = load(gluedSheetDocument(points, faces, 0.18));
+        expect(messages(sheet)).toEqual([]);
+        const net = unfold(sheet, undefined, { exactOnly: true });
+        expect(net.refused).toEqual([]);
+        expect(net.islands).toHaveLength(2);
+    });
+
     it('a paper model numbers a run of glued edges as one seam, with both sides\' flat lengths', () => {
         const { points, faces } = liftedBendSheet(0.01, 4);
         const model = paperModel(load(gluedSheetDocument(points, faces, 0.02)));

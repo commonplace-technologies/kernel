@@ -117,6 +117,62 @@ largest distance is within a factor n^(1/p) of the minimax one for n
 corners (about 2.5% for 500 corners at p = 256); in the package's tests it
 lands within 1%.
 
+## Fitting a mesh with paper pieces
+
+`paperFit` turns a scan or a sculpted mesh into one sheet of paper pieces:
+planes, cylinders and cones, each within a gap of the mesh, joined by glued
+seams. It makes as few pieces as it can, and you decide where seams may go.
+
+```ts
+import { paperFit } from '@commonplace-technologies/kernel-stl';
+import { unfold } from '@commonplace-technologies/kernel';
+
+// points: { x, y, z }[]; triangles: [i, j, k][] into points, counterclockwise seen from outside.
+const fit = paperFit({ points, triangles }, { gap: 0.5 });
+if (fit.ok) {
+  fit.pieces;          // each piece's surface, its triangles, and its largest distance from the mesh
+  fit.largestDistance; // at most the gap
+  const net = unfold(fit.mesh, undefined, { exactOnly: true });
+}
+```
+
+- `gap` is the largest distance a piece may stand from the mesh, in the
+  points' unit. Two pieces' sides along a seam may run up to twice the gap
+  apart, so each seam is written as a glued seam with that gap
+  ([Glued seams](../../docs/kernel/PAPER.md#glued-seams)).
+- `kinds` limits the surfaces a piece may be, such as `['plane']` for flat
+  facets only. All three by default.
+- `sharpAngle`, in degrees (30 by default): an edge where the triangles'
+  normals turn more than this is always a seam.
+- `seamCost` holds a factor for each triangle side (three per triangle, side
+  `k` from corner `k` to corner `k + 1`), 1 where you leave it out: below 1
+  where a seam is welcome (a crease, a valley, the underside), above 1
+  where it is not.
+- The result's `mesh` has one face per piece, except that a cylinder or cone
+  piece that winds nearly all the way round its axis is cut into strips
+  along straight rulings. It has already passed `validate`.
+- A piece that cannot be one face (it has a hole, or its outline crosses
+  itself once its corners are on the surfaces) is drawn as its own
+  triangles, flat, and `asTriangles` says why. Those triangles still lie
+  within the gap.
+- A mesh with an edge shared by more than two triangles, or with no
+  triangles, is refused as `'invalid-mesh'`. A triangle soup is welded at
+  corners that are equal.
+
+How it works, after D-Charts (Julius, Kraevoy and Sheffer, 2005): seeds of
+a few triangles each are merged greedily, cheapest first (hierarchical face
+clustering), while the union still fits one plane, cylinder or cone within
+the gap by the minimax fit and still lies flat without overlapping. The
+borders between the charts are then shortened all at once by graph cut,
+alpha-expansion (Boykov, Veksler and Zabih, 2001) over Dinic's maximum-flow
+algorithm, with `seamCost` weighting each side. Seams are cut straight
+through the triangles they cross where both sides stay within the gap
+(Ramer–Douglas–Peucker splitting decides where a seam bends), and a chart
+that wraps round its axis is slit along one straight ruling. Each
+outline is thinned by Ramer–Douglas–Peucker within a quarter of the gap,
+and a corner moves only as far as it must to come within half the glue
+gap of every surface that meets there (alternating projection).
+
 ## Writing STL
 
 `writeStl` writes kernel bodies as STL, binary by default:

@@ -30,6 +30,7 @@ import type { RailTrimRim } from '../math/RailPairEval';
 import { isIntrinsicCircleUV, type EdgeCurve, type UVArc, type UVLine } from '../half-edge/EdgeCurve';
 import { uvCurveAt } from '../half-edge/CurveCarrier';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { vertexGlueGap } from '../half-edge/GluedSeam';
 import type { DevelopedFace } from './FaceDevelopment';
 
 /** Five-point Gauss–Legendre nodes and weights on [−1, 1]. */
@@ -176,8 +177,9 @@ function trimRunPages(
         const from = h.twin!.vertex.position, to = h.vertex.position;
         const forward = p0.distanceToSquared(from) <= p0.distanceToSquared(to);
         const [a, b] = forward ? [s0, s1] : [s1, s0];
-        if (railPairPoint(rails, a[0], a[1]).distanceTo(from) > deviation
-            || railPairPoint(rails, b[0], b[1]).distanceTo(to) > deviation) return 'failed';
+        // A corner on a glued seam (ADR-308) stands off the face's surface by up to the seam's gap.
+        if (railPairPoint(rails, a[0], a[1]).distanceTo(from) > Math.max(deviation, vertexGlueGap(h.twin!.vertex))
+            || railPairPoint(rails, b[0], b[1]).distanceTo(to) > Math.max(deviation, vertexGlueGap(h.vertex))) return 'failed';
         const at = (t: number): Vector2 => {
             const [u, v] = uvCurveAt(uv, forward ? t : 1 - t);
             const w = pointB ? 1 - v : v;
