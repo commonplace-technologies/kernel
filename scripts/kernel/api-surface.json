@@ -46,6 +46,8 @@
     "src/kernel-dxf/index.ts DxfPoint": "experimental src/core/dxfApi.ts",
     "src/kernel-dxf/index.ts DxfReadResult": "experimental src/core/dxfApi.ts",
     "src/kernel-dxf/index.ts DxfUnits": "experimental src/core/dxfApi.ts",
+    "src/kernel-dxf/index.ts PAGE_DXF_TEXT_BY_KIND": "experimental src/core/dxfApi.ts",
+    "src/kernel-dxf/index.ts PageDxfLayers": "experimental src/core/dxfApi.ts",
     "src/kernel-dxf/index.ts drawDxf": "experimental src/core/dxfApi.ts",
     "src/kernel-dxf/index.ts paperPageDxf": "experimental src/core/dxfApi.ts",
     "src/kernel-dxf/index.ts readDxf": "experimental src/core/dxfApi.ts",

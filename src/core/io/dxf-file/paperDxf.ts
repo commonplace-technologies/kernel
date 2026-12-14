@@ -8,7 +8,7 @@
  * line as an LWPOLYLINE.
  * @internal
  */
-import type { PageDrawing, PageLine, PaperLayer } from '../../analysis/PaperCraft';
+import type { PageDrawing, PageLine, PageText, PaperLayer } from '../../analysis/PaperCraft';
 import type { PageBezier, PageCurve, PagePoint } from '../../analysis/PageCurves';
 import { principalAxes } from '../../analysis/PageCurveDraw';
 import type { DxfDrawing, DxfEntity, DxfLayer } from './dxfTypes';
@@ -119,24 +119,72 @@ function polylineOf(points: readonly PagePoint[], layer: string): DxfEntity | nu
     return { kind: 'polyline', layer, points: closed ? points.slice(0, -1) : points, closed };
 }
 
-function lineEntities(l: PageLine): DxfEntity[] {
-    const curve = l.curve ? curveEntities(l.curve, l.layer) : null;
+function lineEntities(l: PageLine, layer: string): DxfEntity[] {
+    const curve = l.curve ? curveEntities(l.curve, layer) : null;
     if (curve) return curve;
-    const pl = polylineOf(l.points, l.layer);
+    const pl = polylineOf(l.points, layer);
     return pl ? [pl] : [];
 }
 
 /**
- * A page of a paper model as a DXF drawing in millimeters, `y` up as on
- * the page. A tile page's window is not cut: its parts are drawn whole.
+ * Where each item of a page goes in its DXF drawing: a layer's name (with
+ * the page's look when it is one of `PAPER_DXF_LAYERS`, the defaults
+ * otherwise), a layer with its own look, or `null` to leave the item out.
+ * A function left out keeps the page's own layers (`line.layer`, `text`).
  * @internal
  */
-export function paperPageDrawing(page: PageDrawing, options: { texts?: boolean } = {}): DxfDrawing {
+export interface PageDxfLayers {
+    /** A page line's layer, from its line type and, on a fold, its signed angle (degrees, mountain positive) and whether it is a flap's base. */
+    line?: (line: { layer: PaperLayer; degrees?: number; flap?: boolean }) => string | DxfLayer | null;
+    /** A page text's layer, from its kind (`part`, `edge-id`, `angle`, `page`) and its text. */
+    text?: (text: { kind: PageText['kind']; text: string }) => string | DxfLayer | null;
+}
+
+const sameLook = (a: DxfLayer, b: DxfLayer) =>
+    a.color === b.color && a.lineType === b.lineType && a.lineWeight === b.lineWeight && a.plot === b.plot;
+
+/**
+ * Texts on a layer per kind: part numbers on `text-part`, seam numbers on
+ * `text-edge-id`, fold angles on `text-angle`, page numbers on `text-page`.
+ * @internal
+ */
+export const PAGE_DXF_TEXT_BY_KIND: PageDxfLayers = { text: (t) => `text-${t.kind}` };
+
+/**
+ * A page of a paper model, or a view drawing, as a DXF drawing in
+ * millimeters, `y` up as on the page. A tile page's window is not cut: its
+ * parts are drawn whole. `layers` says which layer each line and text goes
+ * on ({@link PageDxfLayers}).
+ * @internal
+ */
+export function paperPageDrawing(page: PageDrawing, options: { texts?: boolean; layers?: PageDxfLayers } = {}): DxfDrawing {
+    const look = new Map<string, DxfLayer>(PAPER_DXF_LAYERS.map((l) => [l.name, l]));
+    const own = new Map<string, DxfLayer>();
+    const place = (to: string | DxfLayer | null): string | null => {
+        if (to === null) return null;
+        if (typeof to === 'string') return to;
+        const seen = own.get(to.name);
+        if (seen && !sameLook(seen, to)) throw new Error(`paperPageDxf: layer "${to.name}" is given two different looks`);
+        own.set(to.name, to);
+        return to.name;
+    };
+    const entities: DxfEntity[] = [];
     // A view line's widened end is a pen effect, not a shape: DXF draws its lines at their layer's weight.
-    const entities: DxfEntity[] = page.lines.filter((l) => !l.fill || l.layer === 'registration').flatMap(lineEntities);
+    for (const l of page.lines) {
+        if (l.fill && l.layer !== 'registration') continue;
+        const layer = place(options.layers?.line ? options.layers.line({ layer: l.layer, ...(l.degrees !== undefined ? { degrees: l.degrees } : {}), ...(l.flap ? { flap: true } : {}) }) : l.layer);
+        if (layer !== null) entities.push(...lineEntities(l, layer));
+    }
     if (options.texts ?? true) {
-        for (const t of page.texts) entities.push({ kind: 'text', layer: 'text', at: t.at, height: t.size * CAP_HEIGHT, angle: t.angle, text: t.text });
+        for (const t of page.texts) {
+            const layer = place(options.layers?.text ? options.layers.text({ kind: t.kind, text: t.text }) : 'text');
+            if (layer !== null) entities.push({ kind: 'text', layer, at: t.at, height: t.size * CAP_HEIGHT, angle: t.angle, text: t.text });
+        }
     }
     const used = new Set(entities.map((e) => e.layer));
-    return { units: 'mm', layers: PAPER_DXF_LAYERS.filter((l) => used.has(l.name)), entities };
+    const layers = [...used].map((name) => own.get(name) ?? look.get(name) ?? { name });
+    // The page's layers first, in their usual order, then the caller's.
+    const order = (n: string) => { const i = PAPER_DXF_LAYERS.findIndex((l) => l.name === n); return i < 0 ? PAPER_DXF_LAYERS.length : i; };
+    layers.sort((a, b) => order(a.name) - order(b.name));
+    return { units: 'mm', layers, entities };
 }

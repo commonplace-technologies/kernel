@@ -35,7 +35,7 @@ And these jobs it is not meant for:
 
 `readDxf(file)` returns:
 
-- **The drawing**: its unit, its layers (name, color and line type), and its entities, each on its layer.
+- **The drawing**: its unit, its layers (name, color, line type, line weight, and whether the layer plots), and its entities, each on its layer.
 - **The version** of the file (for example, `AC1015` for AutoCAD 2000).
 - **`skipped`**: every entity left out, by type and why (for example, `HATCH`, `DIMENSION`, `LINE (no length)`, `POLYLINE (not in the drawing's plane)`).
 
@@ -48,6 +48,7 @@ And these jobs it is not meant for:
 - **AutoCAD 2000 DXF** (`AC1015`), in the drawing's unit, with the unit stated in the file.
 - **LINE, CIRCLE, ARC, ELLIPSE, SPLINE** (rational when weighted), **LWPOLYLINE** with bulges (arcs between corners), and **TEXT**. Text of more than one line is **MTEXT**.
 - **A paper model's page** puts each kind of line on its own layer: `cut` (red), `mountain`, `valley`, `flat`, `fold`, `score`, `guide`, `registration` and `text`. A tile page's parts are drawn whole, not cut at the tile's edge.
+- **Your own layers.** `paperPageDxf(page, { layers })` puts each line and text on the layer you choose: by a line's type, a fold's angle or whether it is a flap's base, and by a text's kind (part number, seam number, fold angle, page number). Use it for a cutter's tool layers, or a drafting standard's names and weights on a view drawing. `PAGE_DXF_TEXT_BY_KIND` puts part numbers and seam numbers on layers of their own. A layer can carry a line weight (written as the nearest standard DXF weight) and can be set not to plot.
 - **Curves as the entities they are.** A flat pattern's edge knows its true shape (`PatternEdge.curve`): a circle, an arc, an ellipse, or a Bézier curve fitted within a micron per meter of the part. Each is written as that entity.
 
 ## What it reads, and how

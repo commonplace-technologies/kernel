@@ -18,7 +18,7 @@ import type {
 import { writeDxfText } from './io/dxf-file/dxfWrite';
 import { readDxfText } from './io/dxf-file/dxfRead';
 import { binaryDxfToText, isBinaryDxf } from './io/dxf-file/dxfBinary';
-import { paperPageDrawing } from './io/dxf-file/paperDxf';
+import { PAGE_DXF_TEXT_BY_KIND as PAGE_DXF_TEXT_BY_KIND_IMPL, paperPageDrawing, type PageDxfLayers as PageDxfLayersImpl } from './io/dxf-file/paperDxf';
 import { drawDxfDrawing, type DxfDrawOutcome } from './io/dxf-file/dxfDraw';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
@@ -57,7 +57,9 @@ export type DxfUnits = DxfUnitsImpl;
 export type DxfEntity = DxfEntityImpl;
 
 /**
- * A layer: its name, its AutoCAD color index and its line type.
+ * A layer: its name, its AutoCAD color index, its line type, its line
+ * weight in millimeters (written as the nearest standard DXF weight) and
+ * `plot: false` for a layer that shows but does not print.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -88,18 +90,50 @@ export function writeDxf(drawing: DxfDrawing): string {
 }
 
 /**
- * A page of a paper model (the kernel's `paperModel`) as a flat drawing
- * in millimeters, one layer per line type (`cut`, `mountain`, `valley`,
- * `flat`, `fold`, `score`, `guide`, `registration`, as the SVG names
- * them) and `text`. A curved edge is its true curve: a circle, arc,
- * elliptic arc or spline, not points along it. `texts: false` leaves the
- * numbers and angles out. Write it with `writeDxf`.
+ * Which layer each line and text of a page goes on when it is written as
+ * DXF, for a cutter's tool layers or a drafting standard's layer names.
+ * `line` is given a line's type (`cut`, `mountain`, `valley`, `score`,
+ * `guide`, a view's `visible`, `hidden`… ) and, on a fold, its signed
+ * angle in degrees (mountain positive) and whether it is a flap's base;
+ * `text` is given a text's kind (`part`, `edge-id` for a seam's number,
+ * `angle`, `page`) and its text. Each returns a layer's name (with the
+ * page's look when it is one of the page's own layers, the defaults
+ * otherwise), a `DxfLayer` with its own look, or `null` to leave the item
+ * out. Left out, lines keep their own layer and texts go on `text`.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperPageDxf(page: PaperModel['pages'][number], options: { texts?: boolean } = {}): DxfDrawing {
+export type PageDxfLayers = PageDxfLayersImpl;
+
+/**
+ * Texts on a layer per kind: `text-part` (part numbers), `text-edge-id`
+ * (seam numbers), `text-angle` (fold angles) and `text-page` (page
+ * numbers). Pass it as `paperPageDxf(page, { layers: PAGE_DXF_TEXT_BY_KIND })`,
+ * or spread it into layers of your own.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const PAGE_DXF_TEXT_BY_KIND: PageDxfLayers = PAGE_DXF_TEXT_BY_KIND_IMPL;
+
+/**
+ * A page of a paper model (the kernel's `paperModel`), or a view drawing
+ * (`viewDrawing`), as a flat drawing in millimeters, one layer per line
+ * type (`cut`, `mountain`, `valley`, `flat`, `fold`, `score`, `guide`,
+ * `registration`, a view's `visible`, `silhouette`, `hidden`, `ghost`, as
+ * the SVG names them) and `text`, or on the layers `options.layers`
+ * chooses ({@link PageDxfLayers}). A curved edge is its true curve: a
+ * circle, arc, elliptic arc or spline, not points along it. `texts: false`
+ * leaves the numbers and angles out. Write it with `writeDxf`.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function paperPageDxf(page: PaperModel['pages'][number], options: { texts?: boolean; layers?: PageDxfLayers } = {}): DxfDrawing {
     return paperPageDrawing(page, options);
 }
 

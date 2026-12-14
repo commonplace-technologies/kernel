@@ -46,14 +46,19 @@ export type DxfEntity =
 
 /**
  * A layer: its name, its AutoCAD color index (1 red … 7 white/black; 7
- * when left out) and the name of its line type (`Continuous`, `DASHED`,
- * `DASHDOT` or `DOT`; `Continuous` when left out).
+ * when left out), the name of its line type (`Continuous`, `DASHED`,
+ * `DASHDOT` or `DOT`; `Continuous` when left out), its line weight in
+ * millimeters (written as the nearest of DXF's standard weights; the
+ * reader's default when left out), and `plot: false` for a layer that
+ * shows but does not print (guides, registration, construction lines).
  * @internal
  */
 export interface DxfLayer {
     name: string;
     color?: number;
     lineType?: 'Continuous' | 'DASHED' | 'DASHDOT' | 'DOT';
+    lineWeight?: number;
+    plot?: false;
 }
 
 /**

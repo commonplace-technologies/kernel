@@ -85,6 +85,17 @@ function extents(entities: readonly DxfEntity[]): { min: DxfPoint; max: DxfPoint
     return Number.isFinite(x0) ? { min: [x0, y0], max: [x1, y1] } : { min: [0, 0], max: [0, 0] };
 }
 
+/** DXF's standard line weights, hundredths of a millimeter (group 370 takes no others). */
+const LINE_WEIGHTS = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
+
+/** A weight in millimeters as the nearest standard weight, hundredths of a millimeter. */
+function standardWeight(mm: number): number {
+    if (!(mm >= 0)) throw new Error(`writeDxf: a line weight is millimeters, 0 or more, not ${mm}`);
+    let best = LINE_WEIGHTS[0];
+    for (const w of LINE_WEIGHTS) if (Math.abs(w - 100 * mm) < Math.abs(best - 100 * mm)) best = w;
+    return best;
+}
+
 /**
  * The drawing as the text of a DXF file (AutoCAD 2000, `\r\n` lines).
  * @internal
@@ -144,8 +155,11 @@ export function writeDxfText(drawing: DxfDrawing): string {
             for (const v of p) t.add(49, v).add(74, 0);
         }),
     ]);
-    table('LAYER', H.layerTable, [...layers.values()].map((l) => (t: Groups) =>
-        record(t, 'LAYER', 'AcDbLayerTableRecord', H.layerTable, text(l.name)).add(62, l.color ?? 7).add(6, l.lineType ?? 'Continuous').add(370, -3)));
+    table('LAYER', H.layerTable, [...layers.values()].map((l) => (t: Groups) => {
+        const r = record(t, 'LAYER', 'AcDbLayerTableRecord', H.layerTable, text(l.name)).add(62, l.color ?? 7).add(6, l.lineType ?? 'Continuous');
+        if (l.plot === false) r.add(290, 0);
+        r.add(370, l.lineWeight === undefined ? -3 : standardWeight(l.lineWeight));
+    }));
     table('STYLE', H.styleTable, [(t) =>
         record(t, 'STYLE', 'AcDbTextStyleTableRecord', H.styleTable, 'Standard').add(40, 0).add(41, 1).add(50, 0).add(71, 0).add(42, 2.5).add(3, 'txt').add(4, '')]);
     table('VIEW', H.viewTable, []);
