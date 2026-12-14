@@ -110,6 +110,8 @@ export interface NetOptions extends FlatOptions {
     seams?: readonly string[];
     /** Edges (either half's id) hinged first, where they do not overlap (ADR-112 D2). */
     joins?: readonly string[];
+    /** Let a run of glued edges fold where both sides lay flat alike (ADR-308, `GluedFolds.ts`). Absent: glued seams are cut. */
+    foldGlued?: FoldGlued;
 }
 import { collectEdgePaths, developFace } from './FaceDevelopment';
 import { developTangentDevelopableFace } from './FlatTangentDevelopable';
@@ -118,6 +120,7 @@ import {
 } from './FlatPageGeometry';
 import { facesAroundEdge } from '../half-edge/RadialRingCore';
 import { edgeGlueGap, vertexGlueGap } from '../half-edge/GluedSeam';
+import { gluedRunHinges, runOntoRun, type FoldGlued } from './GluedFolds';
 
 export { PATTERN_DEVIATION_REL } from './PatternBudget';
 
@@ -586,6 +589,9 @@ interface Hinge {
     toPath: Vector2[];
     kind: HingeKind;
     length: number;
+    /** A glued run's edges (ADR-308, `GluedFolds.ts`), and how far its two sides may miss. */
+    edgeIds?: string[];
+    within?: number;
 }
 
 /**
@@ -649,7 +655,7 @@ function unwrapNetIn(mesh: HalfEdgeMesh, faces: readonly Face[], connect: boolea
     }
     const eps = Math.max(scale, TOLERANCES.zeroVectorLength) * RESIDUAL_REL;
     const seams = new Set(options.seams ?? []), joins = new Set(options.joins ?? []);
-    const ctx: HingeContext = { mesh, pieces, seams, eps, deviationOf: (f) => patternDeviation(mesh, f) };
+    const ctx: HingeContext = { mesh, pieces, seams, eps, deviationOf: (f) => patternDeviation(mesh, f), foldGlued: options.foldGlued };
 
     const remaining = new Set(pieces.keys());
     const islands: FlatIsland[] = [];
@@ -693,7 +699,7 @@ function unwrapNetIn(mesh: HalfEdgeMesh, faces: readonly Face[], connect: boolea
                     island.curvedFoldDegrees!.push(degrees);
                 }
             }
-            island.hinges!.push({ edgeId: hinge.edgeId, from: hinge.from.faceId, to: hinge.to, kind: hinge.kind });
+            for (const edgeId of hinge.edgeIds ?? [hinge.edgeId]) island.hinges!.push({ edgeId, from: hinge.from.faceId, to: hinge.to, kind: hinge.kind });
             const toFace = faceById.get(hinge.to);
             if (toFace) frontier.push(...hingesFrom(ctx, toFace, placed.piece, remaining));
         }
@@ -708,6 +714,7 @@ interface HingeContext {
     eps: number;
     /** A face's chord budget: its part's ({@link patternDeviation}). */
     deviationOf: (face: Face) => number;
+    foldGlued?: FoldGlued;
 }
 
 /**
@@ -780,6 +787,12 @@ function hingesFrom(ctx: HingeContext, face: Face, placed: FlatPiece, remaining:
             h = h.next;
         } while (h !== start);
     }
+    if (ctx.foldGlued) {
+        const runOn = (id: string, h: HalfEdge) => runOf(id === face.id ? placed : ctx.pieces.get(id)!, h);
+        for (const g of gluedRunHinges(face, remaining, ctx.foldGlued, runOn)) {
+            out.push({ edgeId: g.edgeIds[0], from: placed, to: g.to, fromPath: g.fromPath, toPath: g.toPath, kind: 'fold', length: g.length, edgeIds: g.edgeIds, within: ctx.foldGlued.within });
+        }
+    }
     return out;
 }
 
@@ -819,11 +832,12 @@ function attach(
     const mid = pointAt(fromPath, 0.5);
     const t = tangentAt(fromPath, 0.5);
     const normal = new Vector2(-t.y, t.x);
-    const delta = len * TOLERANCES.flatPatternProbeRel;
+    // A glued run's two sides may miss by up to `within`: probe past that.
+    const delta = Math.max(len * TOLERANCES.flatPatternProbeRel, 2 * (hinge.within ?? 0));
     const probe = (sgn: number) => mid.clone().addScaledVector(normal, sgn * delta);
     const fromSide = pieceContains(hinge.from, probe(1)) ? 1 : pieceContains(hinge.from, probe(-1)) ? -1 : 0;
 
-    let map = rigidMap(p0, p1, q0, q1, false);
+    let map = hinge.within !== undefined ? runOntoRun(fromPath, toPath) : rigidMap(p0, p1, q0, q1, false);
     let moved = transformPiece(piece, map);
     if (fromSide !== 0 && pieceContains(moved, probe(fromSide))) {
         map = rigidMap(p0, p1, q0, q1, true);
@@ -840,9 +854,10 @@ function attach(
         moved = transformPiece(piece, map);
     }
     const placedRun = toPath.map(map);
-    if (hinge.kind === 'fold' && !congruentPlaced(fromPath, placedRun, (l) => runTolerance(l, eps, deviation))) return null;
+    const within = hinge.within;
+    if (hinge.kind === 'fold' && !congruentPlaced(fromPath, placedRun, (l) => within ?? runTolerance(l, eps, deviation))) return null;
     for (const other of island.pieces) {
-        if (piecesOverlap(moved, other, eps)) return null;
+        if (piecesOverlap(moved, other, Math.max(eps, within ?? 0))) return null;
     }
     return { piece: moved, toPath: placedRun };
 }

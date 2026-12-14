@@ -105,9 +105,12 @@ only within a gap. Write each seam between two such pieces with
 curve on its own face; the two halves share their end vertices.
 `validate` then checks that the two sides stay within the gap of each
 other and of the shared corners, instead of asking for one curve on both
-faces ([ADR-308](../decisions/308-glued-seams.md)). `unfold` always cuts
-a glued seam, because its two sides' flat lengths can differ by up to
-about the gap. `paperModel` numbers a run of glued edges between the same
+faces ([ADR-308](../decisions/308-glued-seams.md)). `unfold` cuts a
+glued seam, because its two sides' flat lengths can differ by up to about
+the gap, unless you pass `foldGlued: { within }`: then a run of glued
+edges between two faces folds, as one fold of a net, where its two flat
+runs match within `within` (model units), and `shortest` leaves shorter
+runs cut. `paperModel` takes the same option. `paperModel` numbers a run of glued edges between the same
 two faces as one seam, with one row of flap tabs along it, and reports
 both sides' flat lengths (`seam.glued.lengths`) and the run's edges
 (`seam.run`).
