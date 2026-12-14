@@ -32,6 +32,8 @@ export interface PaperPiece {
     gap: number;
     tris: number[];
     loops: number[][];
+    /** Each loop's corners laid flat on the surface, in the piece's one flat frame. */
+    flat: V2[][];
     groups: number[][];
 }
 
@@ -106,7 +108,7 @@ export function paperPieces(top0: MeshTopology, sharp: Regions, opts: PaperPiece
     const pieces: PaperPiece[] = [];
     for (let c = 0; c < charts.count; c++) for (const piece of developChart(top, byChart[c], surface(c))) {
         const loops = traceLoops(top, piece).sort((a, b) => Math.abs(area2(b.flat)) - Math.abs(area2(a.flat)));
-        pieces.push({ surface: surface(c), gap: charts.fits[c].gap, tris: piece.tris, loops: loops.map((l) => l.verts), groups: groupLoops(loops.map((l) => l.flat)) });
+        pieces.push({ surface: surface(c), gap: charts.fits[c].gap, tris: piece.tris, loops: loops.map((l) => l.verts), flat: loops.map((l) => l.flat), groups: groupLoops(loops.map((l) => l.flat)) });
     }
     return { top, pieces, parent };
 }

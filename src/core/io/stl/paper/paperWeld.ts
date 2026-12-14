@@ -47,7 +47,7 @@ export interface WeldResult {
     faces: number;
     /** Parts drawn as their mesh triangles, flat, with the reason each is not one face. */
     facets: Map<number, string>;
-    /** Sides with no partner: the mesh's open edges. */
+    /** Sides with no partner: the mesh's open edges, and the sides beside a piece left off. */
     boundary: number;
     /** Largest distance from a corner to a surface that meets there, model units. */
     cornerResidual: number;
@@ -270,9 +270,10 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
     // Wide parts on a cylinder or cone go as strips between straight generators (they join along
     // those as exact lines on the one surface). A strip's cut corner is put into the neighbor's side too.
     let nextId = top.nV;
-    // Corners on the mesh's open border (and new corners standing for them, or cut into a side between two).
-    const openAt = new Set<number>(), originOf = new Map<number, number>();
-    for (let h = 0; h < 3 * top.nT; h++) if (top.twin[h] < 0) { openAt.add(m.tri[h]); openAt.add(m.tri[3 * Math.floor(h / 3) + ((h % 3) + 1) % 3]); }
+    // Corners on the sheet's open border (and new corners standing for them, or cut into a side between two):
+    // the mesh's open edges, and the sides beside a triangle no part holds (a piece left off the sheet).
+    const openAt = new Set<number>(), originOf = new Map<number, number>(), held = new Set(parts.flatMap((p) => p.tris));
+    for (let h = 0; h < 3 * top.nT; h++) if (held.has(Math.floor(h / 3)) && (top.twin[h] < 0 || !held.has(Math.floor(top.twin[h] / 3)))) { openAt.add(m.tri[h]); openAt.add(m.tri[3 * Math.floor(h / 3) + ((h % 3) + 1) % 3]); }
     for (const [v, w] of same) if (openAt.has(v)) openAt.add(w);
     const splits = new Map<string, { id: number; frac: number }[]>();
     // Keyed by index into `kept`: a piece whose triangles meet at a corner alone has an entry per outline.
