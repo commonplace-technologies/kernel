@@ -140,7 +140,8 @@ export function tangentContactAlongEdges(
  * A curve solved near a tangency, read as the edges it stands for: on one
  * face, its loop edges lying on the other face's surface within `tol`;
  * every sample of the curve within `band` of one of them; the ones taken
- * those whose middle the curve passes within `band` of. Both faces with
+ * those holding a sample between the curve's ends, or whose middle the
+ * curve passes within `band` of. Both faces with
  * such edges: `[]`. The band covers what the solve cannot: two surfaces
  * tangent along an edge, a band apart, meet anywhere up to about
  * √(2·band·radius) off it (ABC 00067529: a fillet's rim on the push's
@@ -175,7 +176,14 @@ export function contactNearSurfaceEdges(
         }
         const onSurface = new Set([...new Set(holders.flat())].filter((k) => edgeOnSurfaceOf(from.mesh, loop[k], onto, faces, tol)));
         if (!holders.every((ks) => ks.some((k) => onSurface.has(k)))) return null;
-        const taken = [...onSurface].filter((k) => nearCurve(sampleHalfEdgeUniform(loop[k], 3, from.mesh)[1])).sort((x, y) => x - y);
+        // Taken: an edge holding a sample between the curve's ends, or whose
+        // middle is near the curve. An edge the curve runs along for only
+        // part of its length (a torus's bottom circle, 30° to 60°, on a flat
+        // side that ends at 35°: fuzz hunt 02ea598b43) is the contact as
+        // much as one it covers; read only by its middle, it was left two
+        // crossings beside the contact its neighbor piece was read as.
+        const inside = new Set(holders.slice(1, -1).flat());
+        const taken = [...onSurface].filter((k) => inside.has(k) || nearCurve(sampleHalfEdgeUniform(loop[k], 3, from.mesh)[1])).sort((x, y) => x - y);
         return taken.length > 0 ? taken : null;
     };
     // Edges the curve crosses apart from (its own crossing beside them) are not its contact.
