@@ -328,9 +328,12 @@ const pdf = paperPDF(model, 'Block');      // '%PDF-1.4 …'
 Instructions need a picture of the model too: the assembled form, or the
 step a part is glued on. `viewDrawing` draws a model from a direction
 as a page in the same form as a paper model's, so the same writers print
-it. Hidden surfaces are removed in vectors, not pixels: each face's
-visible region is filled once, with no fill under another, and lines
-break exactly where a face in front covers them. A cylinder's or cone's
+it. Hidden surfaces are removed in object space, not with a depth
+buffer: every edge and outline is put into one planar arrangement, and
+each cell's front face is found by point location, a ray cast along the
+view from a point inside it. Each face's visible region is filled once,
+with no fill under another, and lines break exactly where a face in
+front covers them. A cylinder's or cone's
 outline is its true straight line. Faces drawn muted (`ghostFaceIds`, or
 `ghost` on a body) still hide what is behind them, which suits the parts
 already built. `faces` says where each face shows, for its label.

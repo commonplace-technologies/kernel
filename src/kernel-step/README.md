@@ -43,4 +43,4 @@ const { text, summary } = writeStep([{ mesh: body.mesh }], { name: 'part' });
 - `writeStep` writes each face on its own surface. `summary` counts the faces
   and edges written exact, fitted and skipped.
 
-`@commonplace-technologies/kernel` and `three` are peer dependencies.
+`@commonplace-technologies/kernel` is a peer dependency.

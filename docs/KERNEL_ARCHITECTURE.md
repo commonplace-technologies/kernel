@@ -7,25 +7,33 @@ the guides in `docs/kernel/`, and why
 the package exists is in [ADR-132](decisions/132-kernel-first-release.md).
 The decisions behind the design are in [`docs/decisions/`](decisions/README.md).
 
-## Two packages, cut out in place
+## Eight packages, cut out in place
 
-The kernel is developed in this repository. The package is not a directory:
+The kernel is developed in this repository. A package is not a directory:
 it is a list of member files, `eslint-rules/kernel-package.json`, and a rule
 that a member imports only members and the packages the list names.
 
 | Package | Entry | Members | Runs with |
 |---|---|---|---|
-| `@commonplace-technologies/kernel` | `src/kernel/index.ts` | six whole directories under `src/core` and about 140 named files | `earcut`, `zod`; its vectors and matrices are its own (`src/core/math/linear`, ported from three.js); `three` only as an optional peer for the `./three` adapter entry; no WebAssembly or native code (the host's live composer, on `manifold-3d`, stays outside the package) |
+| `@commonplace-technologies/kernel` | `src/kernel/index.ts` | seven whole directories under `src/core` and about 180 named files | `earcut`, `zod`; its vectors and matrices are its own (`src/core/math/linear`, ported from three.js); `three` only as an optional peer for the `./three` adapter entry; no WebAssembly or native code |
 | `@commonplace-technologies/kernel-step` | `src/kernel-step/index.ts` | `src/core/io/step` and the STEP half of `src/core/io/generated-import` | the kernel package (peer), `earcut` |
+| `@commonplace-technologies/kernel-ifc` | `src/kernel-ifc/index.ts` | `src/core/io/ifc` | the kernel package (peer), `earcut` |
+| `@commonplace-technologies/kernel-fold` | `src/kernel-fold/index.ts` | `src/core/io/fold` | the kernel package (peer), `earcut` |
+| `@commonplace-technologies/kernel-stl` | `src/kernel-stl/index.ts` | `src/core/io/stl` | the kernel package (peer), `earcut` |
+| `@commonplace-technologies/kernel-dxf` | `src/kernel-dxf/index.ts` | `src/core/io/dxf-file` | the kernel package (peer) |
+| `@commonplace-technologies/kernel-civil` | `src/kernel-civil/index.ts` | its entry, over `src/core/civil` in the kernel package | the kernel package (peer) |
+| `@commonplace-technologies/kernel-mcp` | `src/kernel-mcp/index.ts` | `src/kernel-mcp` | the kernel and STEP packages, `zod` |
 
 `node eslint-rules/kernel-package.mjs --report` prints the current member
-counts and any import that leaves the package. The STEP package never bundles
-a kernel file: its build sends each import of one to the kernel package, so a
-body `readStep` returns is the kernel's own `HalfEdgeMesh` class.
+counts and any import that leaves a package. An add-on never bundles a
+kernel file: its build sends each import of one to the kernel package, so a
+body `readStep` or `readIfc` returns is the kernel's own `HalfEdgeMesh`
+class.
 
-The names the packages export are declared in two files, `src/core/kernelApi.ts`
-and `src/core/stepApi.ts`. Everything else in a member file is internal,
-whatever it exports.
+The names the packages export are declared in one file each under
+`src/core` (`kernelApi.ts`, `stepApi.ts`, `ifcApi.ts`, `foldApi.ts`,
+`stlApi.ts`, `dxfApi.ts`, and the rest). Everything else in a member file
+is internal, whatever it exports.
 
 ## What is in the kernel package
 
@@ -36,16 +44,17 @@ whatever it exports.
 | `src/core/bsp` | The Booleans: the exact classify-and-select engine (`ExactBoolean.ts`), the BSP engine behind it (`MeshBoolean.ts`) and the re-fit that puts its cut faces back on their surfaces |
 | `src/core/arrangement` | The planar arrangement that turns drawn lines and curves on a face into faces |
 | `src/core/folding` | Creases, bend panels and the rigid fold solver |
+| `src/core/civil` | Road and rail alignments: horizontal layouts, vertical profiles and cant, as IFC 4.3 states them |
 | `src/core/spatial` | The spatial index |
 | `src/core/analysis` | Developability, curvature, ruling classification, unfolding and flat patterns |
 | `src/core/verbs` | One file per verb: the edit as a function of a context and parameters |
 | `src/core/commands` | The edit step: commands, the passes that follow one, the postcondition gate, and `MeshHistory` |
-| `src/core/controller`, `src/core/scene` (a few files each) | The bodies of the draw, erase, merge and Offset verbs, which predate the verbs and still live where the app's tools found them |
+| `src/core/controller`, `src/core/scene` (a few files each) | The bodies of the draw, erase, merge and Offset verbs, which predate the verbs and keep their older homes |
 
-Not in the package: the scene graph and component hierarchy, the app's
-command manager, the tools, snapping, rendering, storage, and
-every import and export format other than STEP. The app's command manager
-and the package's `MeshHistory` are two hosts of the same edit step.
+Not in the kernel package: a host's scene graph and component hierarchy,
+its tools, snapping, rendering and storage, and every file format, each of
+which is an add-on. A host's own command manager and the package's
+`MeshHistory` can be two hosts of the same edit step.
 
 ## An edit, end to end
 
@@ -68,9 +77,9 @@ verb(ctx, params)
 - **One command per verb.** A mesh verb's whole change is one closure run as
   one `SnapshotCommand`, so one undo takes back one verb.
 - **The step is shared.** `src/core/commands/MeshStep.ts` holds the three
-  functions around a command. `MeshHistory` calls them back to back; the
-  app's command manager calls the same three around its own concerns. A
-  headless host and the app therefore commit a step the same way.
+  functions around a command. `MeshHistory` calls them back to back; a
+  host's own command manager can call the same three around its own
+  concerns, and then commits a step the same way `MeshHistory` does.
 - **The gate.** After the passes, the validator runs on the result. A step
   that introduces a violation the mesh did not already have is undone and
   reported as a refusal. `setMeshPostconditionGate(true)` turns it on in a
@@ -85,7 +94,7 @@ verb(ctx, params)
 
 ## Loading
 
-The host has a first-paint budget, so much of the kernel is behind
+A host may have a first-paint budget, so much of the kernel is behind
 dynamic imports: the curved-face builders, the intersection solvers, the
 exact Boolean engine, the radial-ring operations. Each has a memoized loader
 (`loadExactBooleanEngine`, `loadCommitImprint`, …) and a synchronous
@@ -122,21 +131,15 @@ alone. They are deprecated in favor of the verbs and leave the package in
 
 ## How the boundary is kept
 
-These run in the kernel's own repository:
+These run on every pull request:
 
 | Check | What it holds |
 |---|---|
-| `npm run check:kernel-package` | No member imports a non-member; each package type-checks alone (`config/tsconfig.kernel.json`, `config/tsconfig.kernel-step.json`) |
-| `npm run build:kernel`, `npm run test:kernel-package` | Both packages build, install into an empty project, run an edit and a STEP round trip there, and type-check against their shipped declarations |
-
-These run in the source tree, before an export, because they read the
-host's files too:
-
-| Check | What it holds |
-|---|---|
-| The reverse-boundary lint | Host code reaches the mesh's internals only through the seam modules; the allowlist of exceptions can only shrink |
-| The API visibility check | Every export is tagged public, experimental or internal, and the entry points carry exactly the tagged names |
-| The docs check | The limitations index and the corpus records agree with the files they describe |
+| `npm run check:kernel-package` | No member imports a non-member; each package type-checks alone (one `config/tsconfig.kernel*.json` per package) |
+| `npm run build:kernel`, `npm run test:kernel-package` | Every package builds, installs into an empty project, runs there (an edit, a STEP round trip, a read through each add-on, the MCP server's tools) and type-checks against its shipped declarations |
+| `npm run check:api` | Every export is tagged public, experimental or internal, the entry points carry exactly the tagged names, and the public surface matches the frozen record |
+| `npm run check:ratchets` | File sizes, export tags, import cycles and the other health numbers do not grow past their baselines |
+| `npm run check:docs` | The limitations index agrees with the files it describes, and the text is in American spelling |
 
 ## Where to read next
 

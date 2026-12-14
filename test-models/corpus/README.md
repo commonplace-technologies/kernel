@@ -31,9 +31,10 @@ Each manifest's `credit` gives the full citation.
 
 ## The steps
 
-Each case runs its suite's steps through the two packages' public
-surface, `@commonplace-technologies/kernel` and
-`@commonplace-technologies/kernel-step`, with the postcondition gate on,
+Each case runs its suite's steps through the packages' public surface,
+`@commonplace-technologies/kernel` and the add-on that reads its format
+(`kernel-step`, `kernel-ifc`, `kernel-fold`, `kernel-stl` or `kernel-dxf`),
+with the postcondition gate on,
 as a program using the packages would. Every edit runs on a fresh copy of
 the model.
 

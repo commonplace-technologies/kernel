@@ -127,6 +127,8 @@ panel above and every face of the result still lays flat exactly
 | Body | `HalfEdgeMesh` and its entity types |
 | Shapes | `draw.line`, `draw.arc`, `draw.rectangle`, `draw.cuboid` and the rest of `draw` |
 | Paper | `develop`, `regrain`, `markCrease`, `fold`, `foldCurvedCrease`, `foldLayers`, `checkFlatFold`, `unfold`, `layOutNet`, `foldUpNet`, `paperModel`, `paperPageSVG`, `paperPDF` |
+| Materials | `readMaterialLibrary`, `validateMaterial`, `materialFromSheetStock`, `sheetStockFromMaterial`, `checkMaterialBuild`, `checkMaterialBend`, `checkMaterialTwist` |
+| Drawings | `viewDrawing` (a model drawn from a direction, hidden lines removed), `viewStyles`, `paperPagesPDF` |
 | Verbs on existing geometry | `loft`, `revolve`, `skin`, `sweep`, `imprint`, `merge`, `fillet`, `patch`, `offset`, `move`, `erase` |
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
 | Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |
@@ -179,8 +181,17 @@ kernel without code, for readers who will not program against it.
 
 ## Interop
 
-STEP reading and writing are in a separate add-on,
-`@commonplace-technologies/kernel-step`. Import is for manufactured parts
+Other formats are in add-ons, each a package of its own:
+`@commonplace-technologies/kernel-step` (STEP),
+`@commonplace-technologies/kernel-ifc` (IFC import),
+`@commonplace-technologies/kernel-fold` (FOLD),
+`@commonplace-technologies/kernel-stl` (STL, and `paperFit` from a
+triangle mesh to paper pieces) and `@commonplace-technologies/kernel-dxf`
+(DXF). `@commonplace-technologies/kernel-civil` evaluates road and rail
+alignments, and `@commonplace-technologies/kernel-mcp` lets an AI agent
+drive the kernel.
+
+STEP reading and writing are in `@commonplace-technologies/kernel-step`. Import is for manufactured parts
 bought from a catalog rather than modeled, such as plumbing fixtures or
 furniture, placed in an architectural model for context. Export sends parts
 made with the kernel to fabrication, such as cabinet parts to a CNC mill. Imported cylinders and cones are
