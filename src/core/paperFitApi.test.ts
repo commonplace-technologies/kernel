@@ -83,6 +83,38 @@ describe('paperFit', () => {
         laysFlat(r.mesh);
     });
 
+    it('builds a plane piece with a hole as one face with an inner loop', () => {
+        // A flat sheet with a square boss standing up from its middle: the flat round the boss is one plane with a hole.
+        const sheet = grid((u, v) => {
+            const i = Math.round(6 * u), j = Math.round(6 * v), up = i >= 2 && i <= 4 && j >= 2 && j <= 4;
+            return { x: 6 * u, y: 6 * v, z: up ? 1 : 0 };
+        }, 6);
+        const r = paperFit(sheet, { gap: 0.001 });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.filter((p) => p.asTriangles)).toEqual([]);
+        const holed = [...r.mesh.faces.values()].filter((f) => f.innerLoops.length > 0);
+        expect(holed).toHaveLength(1);
+        expect(r.faces).toBe(r.pieces.length);
+        laysFlat(r.mesh);
+    });
+
+    it('builds a cylinder piece with a hole as one face with an inner loop', () => {
+        // Half a cylinder with a bump pushed out of its middle: the cylinder round the bump has a hole.
+        const half = grid((u, v) => {
+            const i = Math.round(24 * u), j = Math.round(8 * v), out = i >= 10 && i <= 14 && j >= 3 && j <= 5;
+            const r = out ? 1.8 : 1.5;
+            return { x: r * Math.cos(u * Math.PI), y: r * Math.sin(u * Math.PI), z: 4 * v };
+        }, 24, 8);
+        // The gap is past the sag of a side of the grid's (an arc of a 24th of a turn): glued seams there hold.
+        const r = paperFit(half, { gap: 0.02 });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.filter((p) => p.asTriangles)).toEqual([]);
+        const cyl = r.pieces.filter((p) => p.surface.kind === 'cylinder' && p.triangles.length > 100);
+        expect(cyl).toHaveLength(1);
+        expect([...r.mesh.faces.values()].filter((f) => f.innerLoops.length > 0)).toHaveLength(1);
+        laysFlat(r.mesh);
+    });
+
     it('holds to the kinds it is given', () => {
         const half = grid((u, v) => ({ x: Math.cos(u * Math.PI), y: Math.sin(u * Math.PI), z: v }), 24, 4);
         const r = paperFit(half, { gap: 0.02, kinds: ['plane'] });

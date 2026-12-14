@@ -37,10 +37,11 @@ export interface PaperFitOptions {
  * One piece of a paper fit: its surface, the mesh triangles it stands for
  * (indices into the input's `triangles`; a triangle a seam was cut through
  * is counted in each piece it is in), and the largest distance of those
- * triangles' corners from the sheet. A piece that could not be one face
- * (it has a hole, its outline crosses itself once its corners move onto
- * the surfaces, it wraps round a cylinder's axis) is drawn as its own
- * triangles, flat, and `asTriangles` says why.
+ * triangles' corners from the sheet. A piece with holes is one face with
+ * inner loops (one face per outline, where its triangles meet at a corner
+ * alone). A piece that could not be one face (its outline crosses itself
+ * once its corners move onto the surfaces, it wraps round a cylinder's
+ * axis) is drawn as its own triangles, flat, and `asTriangles` says why.
  *
  * @since 2026-Q4
  * @stability experimental

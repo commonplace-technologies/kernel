@@ -153,9 +153,11 @@ if (fit.ok) {
   where it is not.
 - The result's `mesh` has one face per piece, except that a cylinder or cone
   piece that winds nearly all the way round its axis is cut into strips
-  along straight rulings. It has already passed `validate`.
-- A piece that cannot be one face (it has a hole, or its outline crosses
-  itself once its corners are on the surfaces) is drawn as its own
+  along straight rulings. A piece's holes are its face's inner loops, and
+  a piece whose triangles meet at a corner alone is a face per side of
+  that corner. It has already passed `validate`.
+- A piece that cannot be one face (its outline crosses itself once its
+  corners are on the surfaces) is drawn as its own
   triangles, flat, and `asTriangles` says why. Those triangles still lie
   within the gap.
 - A mesh with an edge shared by more than two triangles, or with no
