@@ -221,6 +221,7 @@ export function surfaceIntersectionAlong(
         if (!(n.lengthSq() > 0)) return null;
         const side = (s: number): number => Math.sign(point(s).sub(origin).dot(n));
         const span = y.s - x.s;
+        if (!(span > 0)) return null;
         const at = side(jump.s);
         let a = jump.s, b = jump.s;
         if (at !== 0) {
@@ -357,6 +358,14 @@ export function surfaceIntersectionAlong(
             const which = jumpA ? 'a' : 'b';
             const left = seamBetween(from, to, which);
             if (!left) return false;
+            // The seam at `from` itself (its projection on one side, the
+            // bisection's on the other): `from` reads the turn `to` is on.
+            if (!(left.s > from.s)) {
+                const on: Sample = { ...from, [which]: { u: Math.round(to[which].u), v: from[which].v } };
+                const last = nodes[nodes.length - 1];
+                if (which === 'a') last[0] = on.a.u; else last[2] = on.b.u;
+                return addSpan(on, to, depth);
+            }
             // A `from` on the seam is the seam's left end: no span to it.
             if (left !== from && !addSpan(from, left, depth)) return false;
             // The seam: the same point at `u = 1` and at `u = 0` (or back).
