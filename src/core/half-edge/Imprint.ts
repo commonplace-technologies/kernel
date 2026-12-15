@@ -872,7 +872,7 @@ function planCurve(
             else plan.skipped.push('on-boundary');
             continue;
         }
-        if (host.kind === 'rails' && host.closedBand && wrapsSeam(host.rails!, at, a.t, b.t)) {
+        if (host.kind === 'rails' && host.closedBand && wrapsSeam(host.rails!, at, a.t, b.t, tol)) {
             plan.skipped.push('wraps-band');
             continue;
         }
