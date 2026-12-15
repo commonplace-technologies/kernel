@@ -69,6 +69,7 @@
 import { patchRailHost } from './RailHostView';
 import { isFlatFace } from './FlatFace';
 import { Vector3 } from '../math/linear';
+import { conicEdgeDerivatives } from './ConicEdgeDerivative';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessellation';
@@ -486,7 +487,9 @@ export function sampleWithDerivative(he: HalfEdge, params: readonly number[], pe
             at += 3;
         }
     }
-    return { p, d };
+    // A conic's derivative in closed form: the difference above is mostly
+    // rounding on a conic of tiny sweep (`ConicEdgeDerivative.ts`).
+    return { p, d: conicEdgeDerivatives(he, params.map(clamp)) ?? d };
 }
 
 /**
