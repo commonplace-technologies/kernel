@@ -6,19 +6,29 @@
  */
 import { kernelTessellation, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
 
+/** A point or direction as `[x, y, z]`. */
 export type Vec3 = [number, number, number];
 
 /** Named views: the direction the camera looks along (Z up). */
 export const VIEWS = {
+    /** From the front right, above. */
     iso: [-1, 1, -0.8],
+    /** From the back left, above. */
     'iso-back': [1, -1, -0.8],
+    /** Straight down. */
     top: [0, 0, -1],
+    /** Straight up. */
     bottom: [0, 0, 1],
+    /** From the front, looking along +Y. */
     front: [0, 1, 0],
+    /** From the back, looking along −Y. */
     back: [0, -1, 0],
+    /** From the left, looking along +X. */
     left: [1, 0, 0],
+    /** From the right, looking along −X. */
     right: [-1, 0, 0],
 } as const satisfies Record<string, Vec3>;
+/** The name of one of the named views. */
 export type ViewName = keyof typeof VIEWS;
 
 /** Body fill colors, in order (RGB). */
@@ -26,11 +36,15 @@ const PALETTE: Vec3[] = [
     [214, 196, 160], [150, 180, 210], [200, 150, 140], [160, 200, 160], [200, 180, 220], [230, 210, 120],
 ];
 
+/** One body to draw. */
 export interface RenderBody {
+    /** The body's name. Bodies are colored in the order given. */
     name: string;
+    /** The body's geometry. */
     mesh: HalfEdgeMesh;
 }
 
+/** How to draw: where the camera looks and how large the picture is. */
 export interface RenderOptions {
     /** The direction the camera looks along. */
     direction: Vec3;
@@ -57,8 +71,11 @@ export function cameraBasis(direction: Vec3): { right: Vec3; up: Vec3; forward: 
 
 /** An 8-bit RGB raster, row after row from the top. */
 export interface Raster {
+    /** The pixels: three bytes (red, green, blue) each, row after row from the top. */
     rgb: Uint8Array;
+    /** Width in pixels. */
     width: number;
+    /** Height in pixels. */
     height: number;
 }
 

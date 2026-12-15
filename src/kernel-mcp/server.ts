@@ -7,6 +7,7 @@ import { version } from '../../package.json';
 import { McpServer, type Prompt, type Resource } from './protocol';
 import { buildTools, type Session } from './tools';
 
+/** The name this server gives itself when an MCP client connects. */
 export const SERVER_NAME = 'commonplace-kernel';
 /** The release this server ships in: the kernel's own version. */
 export const SERVER_VERSION: string = version;
@@ -36,6 +37,7 @@ const BUILD_PROMPT = (description: string): string => [
     'view to check the shape. When it is right, call measure, then save.',
 ].join('\n');
 
+/** Assemble the MCP server for a session: its tools, the model as resources, and, when the model may change, a prompt that starts a build. */
 export function createServer(session: Session): McpServer {
     const resources: Resource[] = [
         {
