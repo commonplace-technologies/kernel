@@ -2065,7 +2065,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      *
      * @returns A JSON-serializable snapshot of the mesh.
      */
-    toJSON(): any {
+    toJSON(): unknown {
         // Implementation extracted to HalfEdgeMeshIO.ts — this facade delegate is the public API.
         return meshToJSON(this);
     }
@@ -2079,7 +2079,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      *
      * @param data - The JSON object produced by toJSON().
      */
-    fromJSON(data: any): void {
+    fromJSON(data: unknown): void {
         // Implementation extracted to HalfEdgeMeshIO.ts — this facade delegate is the public API.
         meshFromJSON(this, data);
     }

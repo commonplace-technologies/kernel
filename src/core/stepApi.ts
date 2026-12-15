@@ -153,11 +153,11 @@ export type StepReadOptions = StepReadControl;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StepWriteOptions {
-    name?: string;
-    author?: string;
-    timestamp?: Date;
-    schema?: StepSchema;
-    units?: LengthUnit;
+    readonly name?: string;
+    readonly author?: string;
+    readonly timestamp?: Date;
+    readonly schema?: StepSchema;
+    readonly units?: LengthUnit;
 }
 
 /**
@@ -170,8 +170,8 @@ export interface StepWriteOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StepWriteResult {
-    text: string;
-    summary: StepExportSummary;
+    readonly text: string;
+    readonly summary: StepExportSummary;
 }
 
 /**

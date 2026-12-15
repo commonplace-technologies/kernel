@@ -19,17 +19,17 @@ import type { IfcDocument, IfcEntity, IfcValue } from './ifcDocument';
  * @internal
  */
 export interface IfcMapConversionInfo {
-    eastings: number;
-    northings: number;
-    orthogonalHeight: number;
+    readonly eastings: number;
+    readonly northings: number;
+    readonly orthogonalHeight: number;
     /** The map direction of the model's x axis, as stated (1, 0 when not given). */
-    xAxisAbscissa: number;
-    xAxisOrdinate: number;
+    readonly xAxisAbscissa: number;
+    readonly xAxisOrdinate: number;
     /** 1 when not given. */
-    scale: number;
+    readonly scale: number;
     /** `IfcMapConversionScaled`'s factors along x, y and z, where given. */
-    factors?: [number, number, number];
-    entity: number;
+    readonly factors?: readonly [number, number, number];
+    readonly entity: number;
 }
 
 /**
@@ -39,14 +39,14 @@ export interface IfcMapConversionInfo {
  * @internal
  */
 export interface IfcCrsInfo {
-    name: string | null;
-    description: string | null;
-    geodeticDatum: string | null;
-    verticalDatum: string | null;
-    mapProjection: string | null;
-    mapZone: string | null;
-    mapUnit: number | null;
-    entity: number;
+    readonly name: string | null;
+    readonly description: string | null;
+    readonly geodeticDatum: string | null;
+    readonly verticalDatum: string | null;
+    readonly mapProjection: string | null;
+    readonly mapZone: string | null;
+    readonly mapUnit: number | null;
+    readonly entity: number;
 }
 
 /**
@@ -54,19 +54,19 @@ export interface IfcCrsInfo {
  * @internal
  */
 export interface IfcGeoreference {
-    mapConversion: IfcMapConversionInfo | null;
-    crs: IfcCrsInfo | null;
+    readonly mapConversion: IfcMapConversionInfo | null;
+    readonly crs: IfcCrsInfo | null;
     /** The first site's reference latitude and longitude in decimal degrees, and its elevation in the model's length unit. */
-    site: { latitude: number | null; longitude: number | null; elevation: number | null; entity: number } | null;
+    readonly site: { readonly latitude: number | null; readonly longitude: number | null; readonly elevation: number | null; readonly entity: number } | null;
     /**
      * The 3D model context's world coordinate system: its origin (model
      * length unit), z and x axes. Every corpus file sets it to the
      * identity; the reader, like other readers, places bodies in the
      * model's own coordinates and does not apply it.
      */
-    worldCoordinateSystem: { origin: number[]; axis: number[] | null; refDirection: number[] | null } | null;
+    readonly worldCoordinateSystem: { readonly origin: readonly number[]; readonly axis: readonly number[] | null; readonly refDirection: readonly number[] | null } | null;
     /** The model context's true north: the direction of north in the model's x–y plane, where given. */
-    trueNorth: number[] | null;
+    readonly trueNorth: readonly number[] | null;
 }
 
 const num = (v: IfcValue | undefined): number | null => {

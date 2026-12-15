@@ -81,7 +81,7 @@ import type { UvPoint } from '../math/RuledStripTrim';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { loopUV, loopVertexUV, uvInRing, validateTrimmedRailFaces } from './TrimmedRail';
 import {
-    CUTTER_MARGIN, TRACK_V_PAD, cutterWallRails, planeCutsOnRows, rowsOutlineUncarried, toCutterWide, widenAlong,
+    CUTTER_MARGIN, TRACK_V_PAD, cutterWallRails, planeCutsOnRows, rowsOutlineUncarried, toCutterWide, trimPoints, trimPointsToWrite, widenAlong,
 } from './TrimmedRailOffsetRails';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import { checkSurfaceIntersectionEdges, forgetSurfaceIntersection } from './SurfaceIntersectionCore';
@@ -758,12 +758,6 @@ interface Hosted {
 }
 const rigOf = new WeakMap<Face, Rig>();
 
-/** The `(u, v)` points a trim's descriptor carries. */
-function trimPoints(c: SurfaceTrim): Array<[number, number]> {
-    const uv = c.uvCurve;
-    return uv.type === 'uv-line' ? [uv.start, uv.end] : [uv.center];
-}
-
 /** How far (in a ruling parameter) a node may move along the curve in one solve. */
 const TRACK_REACH = 0.25;
 /** Points a plane section is read at for the `v` it spans. */
@@ -1024,7 +1018,7 @@ function applyRig(rig: Rig, distance: number): boolean {
         const mapV = (v: number): number => (restricted ? (v - vLo) / (vHi - vLo) : v);
         const kept = rig.hosted.trims.map((t) => t.holders[0].curve);
         for (const t of rig.hosted.trims) {
-            rewriteEdgeCurve<SurfaceTrim>(t.holders[0], (x) => trimPoints(x).forEach((q, i) => { q[0] = t.base[i][0]; q[1] = mapV(t.base[i][1]); }));
+            rewriteEdgeCurve<SurfaceTrim>(t.holders[0], (x) => trimPointsToWrite(x).forEach((q, i) => { q[0] = t.base[i][0]; q[1] = mapV(t.base[i][1]); }));
         }
         const ringAt: Vector3[] = [];
         try {

@@ -61,7 +61,7 @@ const placedAt = (curve: number, along: number, offsets = '0.,0.,0.', axes = '$,
 #301=IFCAXIS2PLACEMENTLINEAR(#302,${axes});
 #302=IFCPOINTBYDISTANCEEXPRESSION(IFCLENGTHMEASURE(${along.toPrecision(17)}),${offsets},${ref(curve)});`;
 
-async function matrixOf(bytes: Uint8Array): Promise<number[]> {
+async function matrixOf(bytes: Uint8Array): Promise<readonly number[]> {
     const read = await readIfcBodies(bytes);
     if (!read.ok) throw new Error(read.message);
     expect(read.stats.refused).toEqual({});

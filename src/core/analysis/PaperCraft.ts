@@ -27,6 +27,7 @@ import type { PageCurve } from './PageCurves';
 import { transformPageCurve, type PageSimilarity } from './PageCurveDraw';
 import { PAPER_PROBE_REL } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';
+import type { Writable } from '../math/Writable';
 
 /**
  * The layers a page's lines are drawn on: one per action a cutting
@@ -48,29 +49,29 @@ export type PaperLayer = 'cut' | 'mountain' | 'valley' | 'flat' | 'fold' | 'scor
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageLine {
-    layer: PaperLayer;
-    points: PagePoint[];
+    readonly layer: PaperLayer;
+    readonly points: readonly PagePoint[];
     /** A fold's signed angle, degrees (mountain positive). */
-    degrees?: number;
+    readonly degrees?: number;
     /** Set on the fold line at the base of a glue flap. */
-    flap?: true;
+    readonly flap?: true;
     /** A closed shape printed solid in its layer's ink (registration marks, a view line's widened end), not a stroke. */
-    fill?: true;
+    readonly fill?: true;
     /**
      * The model edge the line is (its key, `PaperSeams.seamKey`), and what
      * it is on the pattern: a fold, a seam's cut, or a flap's fold, with
      * the seam side (`PaperSeam.sides` index) the flap is on.
      */
-    edge?: { key: string; role: 'fold' | 'seam' | 'flap'; side?: 0 | 1 };
+    readonly edge?: { readonly key: string; readonly role: 'fold' | 'seam' | 'flap'; readonly side?: 0 | 1 };
     /**
      * The line's true curve on the page (millimeters, `y` up) when it is
      * not straight: an arc, an elliptic arc or a Bézier spline that
      * `points` sample (`PatternEdge.curve`). Vector output draws it in
      * place of the polyline.
      */
-    curve?: PageCurve;
+    readonly curve?: PageCurve;
     /** The line's own ink as `#rrggbb`, in place of its layer's (a view drawing's body color). */
-    color?: string;
+    readonly color?: string;
 }
 
 /**
@@ -82,9 +83,9 @@ export interface PageLine {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PagePen {
-    width: number;
-    color: string;
-    dash: readonly number[];
+    readonly width: number;
+    readonly color: string;
+    readonly dash: readonly number[];
 }
 
 /**
@@ -95,11 +96,11 @@ export interface PagePen {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageText {
-    kind: 'edge-id' | 'part' | 'angle' | 'page';
-    text: string;
-    at: PagePoint;
-    size: number;
-    angle: number;
+    readonly kind: 'edge-id' | 'part' | 'angle' | 'page';
+    readonly text: string;
+    readonly at: PagePoint;
+    readonly size: number;
+    readonly angle: number;
 }
 
 /**
@@ -111,9 +112,9 @@ export interface PageText {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageFill {
-    faceId: string;
-    rings: PagePoint[][];
-    color: string;
+    readonly faceId: string;
+    readonly rings: readonly PagePoint[][];
+    readonly color: string;
 }
 
 /**
@@ -121,30 +122,30 @@ export interface PageFill {
  * @internal
  */
 export interface PageDrawing {
-    index: number;
-    width: number;
-    height: number;
+    readonly index: number;
+    readonly width: number;
+    readonly height: number;
     /** The printable window (inside the margins); a tile page's lines are clipped to it. */
-    clip?: { x: number; y: number; width: number; height: number };
-    lines: PageLine[];
-    texts: PageText[];
+    readonly clip?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+    readonly lines: readonly PageLine[];
+    readonly texts: readonly PageText[];
     /** Face colors printed under the lines (ADR-112 D8); empty when off or no face has a color. */
-    fills: PageFill[];
+    readonly fills: readonly PageFill[];
     /**
      * Fills also stroked in their own color this wide, millimeters, so
      * fills that meet leave no hairline between them where a screen
      * smooths their edges (a view drawing's shade bands). Unset: no stroke.
      */
-    fillBleed?: number;
+    readonly fillBleed?: number;
     /** Pens by layer, in place of the writers' own (a view drawing's style). */
-    pens?: Partial<Record<PaperLayer, PagePen>>;
+    readonly pens?: Partial<Record<PaperLayer, PagePen>>;
     /**
      * Every piece's outline with its face and part number, for picking on
      * screen (ADR-112 D9's linked selection); never printed.
      */
-    regions: { faceId: string; part: number; rings: PagePoint[][] }[];
+    readonly regions: readonly { readonly faceId: string; readonly part: number; readonly rings: readonly PagePoint[][] }[];
     /** Set on a page printed on the back of page `of` (duplex, flipped on the long edge). */
-    backOf?: number;
+    readonly backOf?: number;
 }
 
 /**
@@ -156,11 +157,11 @@ export interface PageDrawing {
  */
 export interface PaperFlapOptions {
     /** Depth, millimeters. Default 6. */
-    depth?: number;
+    readonly depth?: number;
     /** Chamfer angle at the ends, degrees. Default 45. */
-    angleDeg?: number;
+    readonly angleDeg?: number;
     /** Per seam (by key): which side carries the flap, or none. */
-    sides?: ReadonlyMap<string, FlapSide>;
+    readonly sides?: ReadonlyMap<string, FlapSide>;
 }
 
 /**
@@ -169,51 +170,51 @@ export interface PaperFlapOptions {
  */
 export interface PaperOptions extends UnfoldOptions {
     /** The paper. Default A4 portrait. */
-    paper?: PaperSpec;
+    readonly paper?: PaperSpec;
     /**
      * Model-to-paper ratio (1 is full size, 0.02 is 1:50), or `fit`: the
      * largest standard scale at which every part fits a page. Default `fit`.
      */
-    scale?: number | 'fit';
+    readonly scale?: number | 'fit';
     /** Glue flaps, or `false` for none. Default on. */
-    flaps?: PaperFlapOptions | false;
+    readonly flaps?: PaperFlapOptions | false;
     /** Number the seams. Default `true`. */
-    edgeIds?: boolean;
+    readonly edgeIds?: boolean;
     /** Number the parts. Default `true`. */
-    partNumbers?: boolean;
+    readonly partNumbers?: boolean;
     /** Print each fold's angle. Default `true`. */
-    angles?: boolean;
+    readonly angles?: boolean;
     /** Folds shallower than this (degrees) are not drawn. Default 0. */
-    foldThresholdDeg?: number;
+    readonly foldThresholdDeg?: number;
     /** Numbers to keep from the last derivation (ADR-112 D3). */
-    previous?: PreviousNumbering;
+    readonly previous?: PreviousNumbering;
     /**
      * Registration marks for print-then-cut machines (ADR-112 D7): a solid
      * square at the top-left corner of the printable area and corner marks
      * at the top-right and bottom-left; parts keep clear of them. Default off.
      */
-    registrationMarks?: boolean;
+    readonly registrationMarks?: boolean;
     /**
      * Parts placed by hand (ADR-112 D6), by the face the part is laid from
      * (`numbering.partKeys`): they stay where they were put, and the rest
      * pack round them.
      */
-    placements?: ReadonlyMap<string, FixedPlacement>;
+    readonly placements?: ReadonlyMap<string, FixedPlacement>;
     /**
      * The board's thickness on the paper, millimeters (ADR-112 D10.5): each
      * fold's bend deduction comes off the pattern so the model folds up to
      * its drawn size, the board inside the faces (`Pattern.thickness` says
      * what was taken, or why nothing could be). Default 0, paper.
      */
-    boardMm?: number;
+    readonly boardMm?: number;
     /** Print each face's color on its part (ADR-112 D8). A face without a color stays the paper's. Default on. */
-    colors?: boolean;
+    readonly colors?: boolean;
     /**
      * Also lay out, after each page, its back (ADR-112 D8): the same parts
      * mirrored for printing on both sides, flipped on the long edge,
      * carrying only the colors. Default off.
      */
-    backs?: boolean;
+    readonly backs?: boolean;
 }
 
 /**
@@ -221,17 +222,17 @@ export interface PaperOptions extends UnfoldOptions {
  * @internal
  */
 export interface PaperModel {
-    pattern: Pattern;
-    numbering: PaperNumbering;
-    flaps: PaperFlaps;
-    layout: PaperLayout;
+    readonly pattern: Pattern;
+    readonly numbering: PaperNumbering;
+    readonly flaps: PaperFlaps;
+    readonly layout: PaperLayout;
     /** The model-to-paper ratio used. */
-    scale: number;
+    readonly scale: number;
     /** Edges asked to stay joined (`joins`, by half-edge id) that the net had to cut, to keep from overlapping. */
-    unjoined: string[];
+    readonly unjoined: readonly string[];
     /** The key of every edge on the pattern with a face on its other side (folds and seams alike). */
-    edgeKeys: Set<string>;
-    pages: PageDrawing[];
+    readonly edgeKeys: Set<string>;
+    readonly pages: readonly PageDrawing[];
 }
 
 const DEFAULT_PAPER: PaperSpec = { size: 'A4', orientation: 'portrait' };
@@ -287,8 +288,7 @@ export function paperModel(mesh: HalfEdgeMesh, faceIds?: readonly string[], opti
     numbering.partKeys.forEach((key, i) => { const at = options.placements?.get(key); if (at) fixed.set(i, at); });
     const layout = layoutPages(outlinesOf(flaps), mmPerUnit, paper, fixed);
     const fronts = layout.pages.map((page) => drawPage(mesh, pattern, numbering, flaps, layout, page.index, paper, given.margin ?? 10, options));
-    const pages = options.backs ? fronts.flatMap((p) => [p, backOf(p)]) : fronts;
-    if (options.backs) pages.forEach((p, i) => { p.index = i; });
+    const pages = options.backs ? fronts.flatMap((p) => [p, backOf(p)]).map((p, i) => ({ ...p, index: i })) : fronts;
     const asked = new Set(options.joins ?? []);
     const unjoined = pattern.islands.flatMap((i) => i.pieces.flatMap((p) => p.edges))
         .filter((e) => e.role !== 'fold' && asked.has(e.halfEdgeId)).map((e) => e.halfEdgeId);
@@ -360,7 +360,7 @@ function drawPage(
     }
 
     const fills: PageFill[] = [];
-    const regions: PageDrawing['regions'] = [];
+    const regions: Writable<PageDrawing['regions']> = [];
     for (const at of page.parts) {
         const island = pattern.islands[at.part];
         const map = (p: Point2) => toPage(p, at);

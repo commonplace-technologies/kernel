@@ -24,7 +24,7 @@ import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import type { CarveRefusal } from '../half-edge/ExactCarve';
 import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
 import { isRefittableRailWall } from '../half-edge/OffsetPlan';
 import { flatFaceNormal } from '../half-edge/FaceRegion';

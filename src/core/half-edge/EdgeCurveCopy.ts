@@ -14,6 +14,7 @@ import { JournalRecord } from './KernelJournal';
 import { bindSurfaceTrimHost, surfaceTrimHostCache, type EdgeCurve, type SurfaceTrim } from './EdgeCurve';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { setEdgeCurve } from './RadialRingCore';
+import type { WritableRecord } from '../math/Writable';
 
 /**
  * A deep copy of a curve record (an `EdgeCurve`, a parametric trim, or
@@ -22,9 +23,9 @@ import { setEdgeCurve } from './RadialRingCore';
  * and held twice, as in the original. Every point is a plain `Vector3`.
  * @internal
  */
-export function copyCurveRecord<T>(record: T): T {
+export function copyCurveRecord<T>(record: T): WritableRecord<T> {
     const copies = new Map<object, unknown>();
-    const copy = copyValue(record, copies) as T;
+    const copy = copyValue(record, copies) as WritableRecord<T>;
     keepBindings(copies);
     return copy;
 }
@@ -86,9 +87,9 @@ export class CurveRewrite {
     private readonly taken = new Map<EdgeCurve, { readonly next: EdgeCurve; readonly at: HalfEdge[] }>();
 
     /** The copy of `he`'s curve, to write; a line (it holds nothing) as it is. */
-    take(he: HalfEdge): EdgeCurve {
+    take(he: HalfEdge): WritableRecord<EdgeCurve> {
         const was = he.curve;
-        if (was.type === 'line') return was;
+        if (was.type === 'line') return was as WritableRecord<EdgeCurve>;
         let t = this.taken.get(was);
         if (t === undefined) {
             t = { next: copyValue(was, this.copies) as EdgeCurve, at: [] };
@@ -96,19 +97,19 @@ export class CurveRewrite {
             this.taken.set(was, t);
         }
         t.at.push(he);
-        return t.next;
+        return t.next as WritableRecord<EdgeCurve>;
     }
 
     /** The copy of `o`, an object a taken curve holds; `o` itself when no taken curve holds it. */
-    of<T>(o: T): T {
-        if (o === null || typeof o !== 'object') return o;
+    of<T>(o: T): WritableRecord<T> {
+        if (o === null || typeof o !== 'object') return o as WritableRecord<T>;
         const c = this.copies.get(o as object);
-        return (c === undefined ? o : c) as T;
+        return (c === undefined ? o : c) as WritableRecord<T>;
     }
 
     /** Replace each entry of `list` by its copy ({@link of}), in place. */
     remap<T>(list: T[]): void {
-        for (let i = 0; i < list.length; i++) list[i] = this.of(list[i]);
+        for (let i = 0; i < list.length; i++) list[i] = this.of(list[i]) as T;
     }
 
     /** Whether `c` is a curve some edge was handed by {@link take}. */
@@ -129,11 +130,13 @@ export class CurveRewrite {
  * to every half-edge of the edge. Returns the copy.
  * @internal
  */
-export function rewriteEdgeCurve<C extends EdgeCurve = EdgeCurve>(he: HalfEdge, write: (copy: C) => void): C {
+export function rewriteEdgeCurve<C extends EdgeCurve = EdgeCurve>(he: HalfEdge, write: (copy: WritableRecord<C>) => void): C {
     const copy = copyCurveRecord(he.curve as C);
     write(copy);
-    setEdgeCurve(he, copy);
-    return copy;
+    // The written copy is a `C` again once it is assigned: read-only from here.
+    const curve = copy as unknown as C;
+    setEdgeCurve(he, curve);
+    return curve;
 }
 
 /**
@@ -142,9 +145,10 @@ export function rewriteEdgeCurve<C extends EdgeCurve = EdgeCurve>(he: HalfEdge, 
  * place either). Returns the copy.
  * @internal
  */
-export function rewriteFaceSurface<S extends Face['surface'] = Face['surface']>(face: Face, write: (copy: S) => void): S {
+export function rewriteFaceSurface<S extends Face['surface'] = Face['surface']>(face: Face, write: (copy: WritableRecord<S>) => void): S {
     const copy = copyCurveRecord(face.surface as S);
     write(copy);
-    face.surface = copy;
-    return copy;
+    const surface = copy as unknown as S;
+    face.surface = surface;
+    return surface;
 }

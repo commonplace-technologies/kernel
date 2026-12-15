@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '1';
+export const RULESET = '6';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },
@@ -35,6 +35,14 @@ export const CONFLICTS = [
     { topic: 'Compatibility', sides: 'Semver allows breaking changes in a major version; Wolfram Language almost never breaks a released name.', taken: 'Deprecated names still shipped are reported as debt, not scored.' },
 ];
 
+// Names the kernel does not choose, left out of the rules named. Each one
+// says who fixes the name instead.
+export const EXEMPTIONS = [
+    { rules: ['C3', 'C6', 'C7', 'C8', 'H4'], owners: ['Box3', 'Euler', 'Line3', 'Matrix3', 'Matrix4', 'Plane', 'Quaternion', 'Ray', 'Sphere', 'Vector2', 'Vector3'], reason: 'The ./math entry ports three.js math on purpose (the 12-09 vector and matrix ruling): its names and signatures follow three.js, so code moves between the two unchanged.' },
+    { rules: ['C8'], owners: ['ReadWorkerLike', 'ReadWorkerScope'], reason: 'These mirror the platform Worker: the kernel assigns their onmessage and onerror handlers, so those slots stay writable.' },
+    { rules: ['H5'], owners: ['ToolContent'], reason: 'kernel-mcp ToolContent is fixed by the Model Context Protocol, which names its discriminant type.' },
+];
+
 const words = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[\s_.\-]+/).filter(Boolean).map((w) => w.toLowerCase());
 const last = (n) => n.split('.').at(-1);
 const isConstCase = (n) => /^[A-Z0-9_]+$/.test(n);
@@ -43,7 +51,12 @@ const isConstCase = (n) => /^[A-Z0-9_]+$/.test(n);
 // and unit suffixes (deg, rad, mm), which AIP-141 accepts.
 const ABBREVIATIONS = new Set(['rel', 'num', 'cnt', 'idx', 'calc', 'tmp', 'temp', 'dir', 'len', 'pos', 'prev', 'cur', 'curr', 'val', 'vals', 'pts', 'pt', 'vec', 'mat', 'tol', 'eps', 'dist', 'coord', 'coords', 'mgr', 'msg', 'cfg', 'opts', 'args', 'src', 'dst', 'str', 'obj', 'fn', 'cb', 'elt', 'elem']);
 const UNIT_WORDS = /(Degrees|Radians|Deg|Rad|^degrees$|^radians$)/;
-const ANGLE_NAME = /(angle|sweep|rotation|heading|tilt|bearing|azimuth|^theta$|^phi$|halfAngle|maxShear|misalign)/i;
+// Words that name an angle, matched as whole words of a name (so `triangles` and
+// the count `areaSweeps` are not angles, while `sweepAngle` and `maxShear` are).
+const ANGLE_WORDS = new Set(['angle', 'sweep', 'rotation', 'heading', 'tilt', 'bearing', 'azimuth', 'theta', 'phi', 'shear', 'misalignment']);
+const ANGLE_NAME = { test: (n) => words(n).some((w) => ANGLE_WORDS.has(w)) };
+// Names JavaScript itself calls: JSON.stringify calls toJSON, and fromJSON is its pair.
+const PLATFORM_NAMES = new Set(['toJSON', 'fromJSON']);
 const ADJUNCT_WORDS = new Set(['exactOnly', 'dryRun', 'orientation', 'contact', 'bend', 'whole', 'followMarks', 'imprint', 'allowedStrain', 'options', 'checkOnly', 'refitCurvedFaces', 'exactFirst', 'tolerance', 'maxDeviation']);
 const isParamsOwner = (o) => /(Params|Operands)$/.test(o);
 const isVerbFn = (f) => /VerbResult</.test(f.returns);
@@ -61,7 +74,7 @@ export const RULES = [
     // ---------------- consensus ----------------
     rule({ id: 'C1', layer: 'consensus', title: 'Acronyms are cased as words', sources: ['gts', 'fdgCaps', 'rust'],
         check: ({ names, functions, fields }) => {
-            const items = [...new Set([...names.map((n) => n.name), ...functions.map((f) => last(f.name)), ...fields.map((f) => f.name)])].filter((n) => !isConstCase(n));
+            const items = [...new Set([...names.map((n) => n.name), ...functions.map((f) => last(f.name)), ...fields.map((f) => f.name)])].filter((n) => !isConstCase(n) && !PLATFORM_NAMES.has(n));
             return { items: items.length, violations: items.filter((n) => /[A-Z]{3,}/.test(n)) };
         } }),
     rule({ id: 'C2', layer: 'consensus', title: 'Whole words, not abbreviations', sources: ['fdg', 'bloch'],
@@ -101,7 +114,7 @@ export const RULES = [
             return { items: types.length, violations: types.filter((x) => /\bany\b/.test(x.t)).map((x) => x.k) };
         } }),
     rule({ id: 'C10', layer: 'consensus', title: 'Unions of objects are discriminated', sources: ['tsNarrow', 'rust'],
-        check: ({ unions }) => ({ items: unions.length, violations: unions.filter((u) => !u.discriminated).map((u) => `${u.name} (via ${u.via})`) }) }),
+        check: ({ unions }) => ({ items: unions.length, violations: unions.filter((u) => !u.discriminated).map((u) => u.name) }) }),
     rule({ id: 'C11', layer: 'consensus', title: 'One error model', sources: ['aip193', 'bloch'], metric: 'conventions',
         check: ({ functions }) => {
             const by = new Map();
@@ -211,8 +224,13 @@ export function parseCodes(markdown) {
 
 export function score(surface) {
     const results = [];
+    const owners = (x) => new Set(x.owners ?? surface.names.filter((n) => n.entry === x.entry).map((n) => n.name));
+    const exempt = EXEMPTIONS.map((x) => ({ rules: new Set(x.rules), owners: owners(x) }));
+    const head = (v) => (typeof v === 'string' ? v.split(/[.:( ]/)[0] : '');
     for (const r of RULES) {
         const res = r.check(surface);
+        const skip = exempt.filter((x) => x.rules.has(r.id));
+        if (res && skip.length) res.violations = res.violations.filter((v) => !skip.some((x) => x.owners.has(head(v))));
         if (!res) { results.push({ id: r.id, layer: r.layer, title: r.title, sources: r.sources, skipped: true }); continue; }
         const s = res.score ?? (res.items ? 1 - res.violations.length / res.items : 1);
         results.push({ id: r.id, layer: r.layer, title: r.title, sources: r.sources, items: res.items, violationCount: res.violations.length, score: Math.max(0, s), violations: res.violations, detail: res.detail });

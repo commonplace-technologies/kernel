@@ -36,7 +36,7 @@ import type { SkinParams } from './verbs/skinVerb';
 
 describe('kernel API operand types', () => {
     it('OffsetParams is the offset schema\'s input', () => {
-        expectTypeOf<Pub.OffsetParams>().toEqualTypeOf<z.input<typeof offsetParams>>();
+        expectTypeOf<Mutable<Pub.OffsetParams>>().toEqualTypeOf<z.input<typeof offsetParams>>();
         expectTypeOf<Pub.OffsetOperands>().toEqualTypeOf<Pub.OffsetParams>();
     });
 
@@ -63,18 +63,18 @@ describe('kernel API operand types', () => {
         expectTypeOf<Mutable<Pub.PatchParams>>().toEqualTypeOf<PatchFillParams | BicubicPatchParams>();
     });
 
-    it('each verb\'s public value is the value it resolves to', () => {
-        expectTypeOf<Pub.DrawLineValue>().toEqualTypeOf<DrawPolylineOutcome>();
-        expectTypeOf<Pub.DrawPointsValue>().toEqualTypeOf<PlotPointsOutcome>();
-        expectTypeOf<Pub.DrawCircleValue>().toEqualTypeOf<DrawCircleValue>();
-        expectTypeOf<Pub.DrawArcValue>().toEqualTypeOf<DrawArcValue>();
-        expectTypeOf<Pub.DrawCurveValue>().toEqualTypeOf<DrawCurveValue>();
-        expectTypeOf<Pub.ImprintValue>().toEqualTypeOf<ImprintIntersectionsValue>();
-        expectTypeOf<Pub.MergeValue>().toEqualTypeOf<MergeTrianglesValue>();
-        expectTypeOf<Pub.OffsetValue>().toEqualTypeOf<OffsetOutcome>();
-        expectTypeOf<Pub.RegrainPropagateValue>().toEqualTypeOf<PropagateGrainValue>();
-        expectTypeOf<Pub.RegrainAllValue>().toEqualTypeOf<RationalizeGrainValue>();
-        expectTypeOf<Pub.PatchFrameValue>().toEqualTypeOf<Mutable<PatchFillValue>>();
+    it('each verb\'s public value is the value it resolves to, read-only', () => {
+        expectTypeOf<Mutable<Pub.DrawLineValue>>().toEqualTypeOf<Mutable<DrawPolylineOutcome>>();
+        expectTypeOf<Mutable<Pub.DrawPointsValue>>().toEqualTypeOf<Mutable<PlotPointsOutcome>>();
+        expectTypeOf<Mutable<Pub.DrawCircleValue>>().toEqualTypeOf<Mutable<DrawCircleValue>>();
+        expectTypeOf<Mutable<Pub.DrawArcValue>>().toEqualTypeOf<Mutable<DrawArcValue>>();
+        expectTypeOf<Mutable<Pub.DrawCurveValue>>().toEqualTypeOf<Mutable<DrawCurveValue>>();
+        expectTypeOf<Mutable<Pub.ImprintValue>>().toEqualTypeOf<Mutable<ImprintIntersectionsValue>>();
+        expectTypeOf<Mutable<Pub.MergeValue>>().toEqualTypeOf<Mutable<MergeTrianglesValue>>();
+        expectTypeOf<Mutable<Pub.OffsetValue>>().toEqualTypeOf<Mutable<OffsetOutcome>>();
+        expectTypeOf<Mutable<Pub.RegrainPropagateValue>>().toEqualTypeOf<Mutable<PropagateGrainValue>>();
+        expectTypeOf<Mutable<Pub.RegrainAllValue>>().toEqualTypeOf<Mutable<RationalizeGrainValue>>();
+        expectTypeOf<Mutable<Pub.PatchFrameValue>>().toEqualTypeOf<Mutable<PatchFillValue>>();
     });
 });
 

@@ -8,7 +8,7 @@ import { validateMesh } from '../../half-edge/MeshValidator';
 import { readIfcBodies, type IfcElement } from './ifcBodies';
 
 /** Every element is kept, with no body and the reasons none was read. */
-function expectNoBodies(elements: readonly ({ bodies: unknown[]; refused: string[] } | { definitions: unknown[]; refused: string[] })[]): void {
+function expectNoBodies(elements: readonly ({ readonly bodies: readonly unknown[]; readonly refused: readonly string[] } | { readonly definitions: readonly unknown[]; readonly refused: readonly string[] })[]): void {
     for (const e of elements) {
         expect('bodies' in e ? e.bodies : e.definitions).toEqual([]);
         expect(e.refused.length).toBeGreaterThan(0);

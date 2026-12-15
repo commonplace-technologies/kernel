@@ -35,6 +35,7 @@
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { halfEdgesOfEdge } from './RadialRingCore';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
+import { meshToJSON } from './HalfEdgeMeshIO';
 
 type Json = Record<string, unknown>;
 
@@ -103,7 +104,7 @@ export function markRestorePoint(mesh: HalfEdgeMesh, snapshot: Json): void {
     journalRestore?.mark(mesh, snapshot);
 }
 
-type Snapshot = ReturnType<HalfEdgeMesh['toJSON']>;
+type Snapshot = ReturnType<typeof meshToJSON>;
 
 /** The undo history's checkpoint of a mesh, registered with its replay (see {@link registerSnapshotTaker}). */
 let snapshotTaker: ((mesh: HalfEdgeMesh) => Snapshot) | null = null;
@@ -128,7 +129,7 @@ export function registerSnapshotTaker(taker: ((mesh: HalfEdgeMesh) => Snapshot) 
  * @internal
  */
 export function snapshotForRestore(mesh: HalfEdgeMesh): Snapshot {
-    const snapshot = snapshotTaker?.(mesh) ?? mesh.toJSON();
+    const snapshot = snapshotTaker?.(mesh) ?? meshToJSON(mesh);
     journalRestore?.mark(mesh, snapshot as Json);
     return snapshot;
 }
@@ -177,7 +178,7 @@ function restoreInPlace(mesh: HalfEdgeMesh, snapshot: Json): boolean {
         || mesh.halfEdges.size !== halfEdges.length
         || mesh.faces.size !== faces.length) return false;
 
-    const now = mesh.toJSON() as Json;
+    const now = meshToJSON(mesh) as Json;
     const keys = Object.keys(now);
     if (keys.length !== Object.keys(snapshot).length) return false;
     for (const k of keys) {

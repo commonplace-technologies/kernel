@@ -94,8 +94,8 @@ export type FlatRoute = 'rigid' | 'stretch';
  * @internal
  */
 export interface FlatOptions {
-    tolerance?: FlatTolerance;
-    route?: FlatRoute;
+    readonly tolerance?: FlatTolerance;
+    readonly route?: FlatRoute;
 }
 
 /**
@@ -107,16 +107,16 @@ export interface NetOptions extends FlatOptions {
      * Edges (either half's id) the net must cut: never hinged, whether
      * fold or touch. A closed band's own seam is cut whatever is asked.
      */
-    seams?: readonly string[];
+    readonly seams?: readonly string[];
     /** Edges (either half's id) hinged first, where they do not overlap (ADR-112 D2). */
-    joins?: readonly string[];
+    readonly joins?: readonly string[];
     /**
      * Let a run of glued edges between two faces fold where both sides lay
      * flat alike (ADR-308): `within`, the largest distance (model units)
      * between the run's two flat images once one is moved onto the other;
      * `shortest`, the shortest run that may fold. Absent: glued seams are cut.
      */
-    foldGlued?: { within: number; shortest?: number };
+    readonly foldGlued?: { readonly within: number; readonly shortest?: number };
 }
 import { collectEdgePaths, developFace } from './FaceDevelopment';
 import { developTangentDevelopableFace } from './FlatTangentDevelopable';

@@ -7,7 +7,7 @@
  */
 import type { Matrix4 } from '../math/linear';
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanOptions, type BooleanResult } from '../bsp/MeshBoolean';
-import { emptyRefitReport } from '../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../bsp/RefitReportStart';
 import { editLane, editLaneOpsLoaded } from '../half-edge/EditLane';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransform';
@@ -20,14 +20,14 @@ import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
  */
 export interface CombineParams {
     /** The other solid. It is read, never changed. */
-    other: HalfEdgeMesh;
+    readonly other: HalfEdgeMesh;
     /**
      * Refuse with `exact-refused` where the exact engine refuses, instead
      * of running the BSP fallback, whose result can hold flat facets of a
      * curved wall (`CombineValue.faceted`). Default `false`: the fallback
      * runs. With it the result is always the exact engine's (`engine: 'exact'`).
      */
-    exactOnly?: boolean;
+    readonly exactOnly?: boolean;
 }
 
 /**
@@ -36,13 +36,13 @@ export interface CombineParams {
  */
 export interface CombineValue {
     /** The engine that made the result: the exact one, or the BSP fallback. */
-    engine: 'exact' | 'bsp' | undefined;
+    readonly engine: 'exact' | 'bsp' | undefined;
     /**
      * Faces of the result that are flat facets of a curved wall the BSP
      * fallback could not put back on its surface. Zero from the exact engine,
      * and zero whenever every cut wall was re-fitted.
      */
-    faceted: number;
+    readonly faceted: number;
 }
 
 /** The refusal of a verb whose host has no mesh to edit (`activeMesh` threw). */

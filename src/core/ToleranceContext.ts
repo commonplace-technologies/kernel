@@ -61,15 +61,15 @@ import { getLinearRel } from './half-edge/useExactTopology';
  */
 export interface ToleranceConfig {
   /** Point coincidence tolerance in model units (default: 1e-6) */
-  linearTolerance: number;
+  readonly linearTolerance: number;
   /** Angular tolerance in radians for coplanarity/collinearity (default: 1e-4) */
-  angularTolerance: number;
+  readonly angularTolerance: number;
   /** Screen-space pick aperture in pixels for vertex snapping (default: 20) */
-  vertexAperture: number;
+  readonly vertexAperture: number;
   /** Screen-space pick aperture in pixels for edge snapping (default: 20) */
-  edgeAperture: number;
+  readonly edgeAperture: number;
   /** Screen-space pick aperture in pixels for intersection snapping (default: 15) */
-  intersectionAperture: number;
+  readonly intersectionAperture: number;
 }
 
 /** @internal */

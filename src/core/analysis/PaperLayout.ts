@@ -17,6 +17,7 @@
  */
 import { PAPER_LAYOUT_SLACK } from '../math/tolerances/folding';
 import type { Point2 } from './Unfolding';
+import type { Writable } from '../math/Writable';
 
 /**
  * A named paper size.
@@ -50,14 +51,14 @@ export const PAPER_SIZES: Readonly<Record<PaperName, { width: number; height: nu
  */
 export interface PaperSpec {
     /** A named size, or a custom one in millimeters. */
-    size: PaperName | { width: number; height: number };
-    orientation?: 'portrait' | 'landscape';
+    readonly size: PaperName | { readonly width: number; readonly height: number };
+    readonly orientation?: 'portrait' | 'landscape';
     /** Unprinted border, millimeters. Default 10. */
-    margin?: number;
+    readonly margin?: number;
     /** Space between parts, millimeters. Default 4. */
-    gap?: number;
+    readonly gap?: number;
     /** Overlap between the tiles of an oversized part, millimeters. Default 10. */
-    tileOverlap?: number;
+    readonly tileOverlap?: number;
 }
 
 /**
@@ -76,12 +77,12 @@ export type PagePoint = Point2;
  */
 export interface PartPlacement {
     /** Index of the part (island) in the input. */
-    part: number;
-    page: number;
-    rotation: number;
-    offset: Point2;
+    readonly part: number;
+    readonly page: number;
+    readonly rotation: number;
+    readonly offset: Point2;
     /** Millimeters per pattern unit. */
-    mmPerUnit: number;
+    readonly mmPerUnit: number;
 }
 
 /**
@@ -93,10 +94,10 @@ export interface PartPlacement {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FixedPlacement {
-    page: number;
-    x: number;
-    y: number;
-    rotation: number;
+    readonly page: number;
+    readonly x: number;
+    readonly y: number;
+    readonly rotation: number;
 }
 
 /**
@@ -108,11 +109,11 @@ export interface FixedPlacement {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageTile {
-    part: number;
-    col: number;
-    row: number;
-    cols: number;
-    rows: number;
+    readonly part: number;
+    readonly col: number;
+    readonly row: number;
+    readonly cols: number;
+    readonly rows: number;
 }
 
 /**
@@ -123,13 +124,13 @@ export interface PageTile {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperPage {
-    index: number;
+    readonly index: number;
     /** Paper size, millimeters. */
-    width: number;
-    height: number;
+    readonly width: number;
+    readonly height: number;
     /** The parts on this page. A tile page has one, offset to show its window. */
-    parts: PartPlacement[];
-    tile?: PageTile;
+    readonly parts: readonly PartPlacement[];
+    readonly tile?: PageTile;
 }
 
 /**
@@ -140,9 +141,9 @@ export interface PaperPage {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperLayout {
-    pages: PaperPage[];
+    readonly pages: readonly PaperPage[];
     /** Parts (by index) too big for a page, tiled over several. */
-    tiled: number[];
+    readonly tiled: readonly number[];
 }
 
 /**
@@ -341,7 +342,7 @@ export function layoutPages(
         return { part, mm, rotation, w: b.maxX - b.minX, h: b.maxY - b.minY };
     });
 
-    const pages: PaperPage[] = [];
+    const pages: Writable<PaperPage>[] = [];
     const spaces: FreeSpace[] = [];
     const tiled: number[] = [];
     // Largest first (by its longer side, then area).

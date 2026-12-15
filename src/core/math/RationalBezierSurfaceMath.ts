@@ -90,17 +90,17 @@ import { SingularRationalEvaluation } from '../half-edge/DegeneracyErrors';
  * @internal
  */
 export interface RationalBezierBicubicPatch {
-    type: 'rational-bezier-bicubic';
+    readonly type: 'rational-bezier-bicubic';
     /**
      * 4×4 control net, row-major: `controls[i * 4 + j] = P_{i,j}`,
      * with `i` indexing the u-direction and `j` the v-direction.
      */
-    controls: readonly Vector3[];
+    readonly controls: readonly Vector3[];
     /**
      * 4×4 weight net, row-major: `weights[i * 4 + j] = w_{i,j}`.
      * Length 16. Each weight must be positive.
      */
-    weights: readonly number[];
+    readonly weights: readonly number[];
 }
 
 // ─── Evaluation ─────────────────────────────────────────────────────

@@ -46,6 +46,7 @@ import { deviationOfSurface } from './RenderDeviation';
 import { railHostOf } from './RailHostView';
 import { imprint } from './Imprint';
 import { TOLERANCES } from '../math/KernelTolerances';
+import type { WritableRecord } from '../math/Writable';
 
 const refuse = (reason: string) => new DevelopedTrimRejection('through-cut-unsupported', reason);
 
@@ -198,7 +199,7 @@ function redraw(mesh: HalfEdgeMesh, oldHost: Face, redo: ReadonlyArray<{ trim: I
         const closed = rail.twin?.vertex === rail.vertex;
         for (const du of seamShifts(oldHost, host)) {
             const trims = redo.map((r) => {
-                const t = JSON.parse(JSON.stringify(r.trim)) as IntrinsicCircleTrim;
+                const t = JSON.parse(JSON.stringify(r.trim)) as WritableRecord<IntrinsicCircleTrim>;
                 t.hostFaceId = f.id;
                 const c = t.uvCurve.center;
                 // (On a closed band the center's `u` is canonical, in [0, 1): validator rule 15(f).)

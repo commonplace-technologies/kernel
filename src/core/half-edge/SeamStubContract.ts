@@ -255,7 +255,7 @@ function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
             next = arcOntoVertices(c, e0, e1, cap);
             if (next === c) continue;
         } else {
-            const controls = c.controls.map((p) => p.clone());
+            const controls = c.controls.map((p) => p.clone()) as [Vector3, Vector3, Vector3, Vector3];
             controls[0] = e0.clone();
             controls[controls.length - 1] = e1.clone();
             next = { ...c, controls } as EdgeCurve;

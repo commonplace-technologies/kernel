@@ -29,11 +29,11 @@ import { refusalFields } from '../../kernelShapes';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StepValidationCheck {
-    of: string;
-    property: 'volume' | 'area' | 'centroid';
-    stated: number | [number, number, number];
-    measured: number | [number, number, number] | null;
-    pass: boolean;
+    readonly of: string;
+    readonly property: 'volume' | 'area' | 'centroid';
+    readonly stated: number | [number, number, number];
+    readonly measured: number | [number, number, number] | null;
+    readonly pass: boolean;
 }
 
 /**
@@ -95,9 +95,9 @@ export async function checkStepValidation(
  * @internal
  */
 export interface StepBody extends Body {
-    id: string;
-    name: string;
-    open: boolean;
+    readonly id: string;
+    readonly name: string;
+    readonly open: boolean;
 }
 
 /**
@@ -106,9 +106,9 @@ export interface StepBody extends Body {
  * @internal
  */
 export interface StepBodyPlacement {
-    bodyId: string;
-    name?: string;
-    matrix: number[];
+    readonly bodyId: string;
+    readonly name?: string;
+    readonly matrix: readonly number[];
 }
 
 /**
@@ -118,25 +118,25 @@ export interface StepBodyPlacement {
  */
 export type StepBodiesResult =
     | {
-        ok: true;
-        bodies: StepBody[];
-        placements: StepBodyPlacement[];
+        readonly ok: true;
+        readonly bodies: readonly StepBody[];
+        readonly placements: readonly StepBodyPlacement[];
         /** The file's length unit, and its uncertainty in that unit. */
-        unit: LengthUnit;
-        uncertainty: number;
-        stats: StepStats;
+        readonly unit: LengthUnit;
+        readonly uncertainty: number;
+        readonly stats: StepStats;
         /** The file's own volume, area and centroid figures against the bodies built. */
-        validation: StepValidationCheck[];
-        ledger: LedgerEntry[];
+        readonly validation: readonly StepValidationCheck[];
+        readonly ledger: readonly LedgerEntry[];
     }
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
-          error: Refusal<'unreadable' | 'rejected'>;
+          readonly error: Refusal<'unreadable' | 'rejected'>;
           /** @deprecated Read `error.code`; this field goes in 0.2.0. */
-          code: 'unreadable' | 'rejected';
+          readonly code: 'unreadable' | 'rejected';
           /** @deprecated Read `error.message`; this field goes in 0.2.0. */
-          message: string;
+          readonly message: string;
           ledger: LedgerEntry[];
       };
 
@@ -147,7 +147,7 @@ export type StepBodiesResult =
  * @internal
  */
 export interface StepReadControl extends ReadControl {
-    onBody?: (body: StepBody, placements: StepBodyPlacement[]) => void;
+    readonly onBody?: (body: StepBody, placements: StepBodyPlacement[]) => void;
 }
 
 /**

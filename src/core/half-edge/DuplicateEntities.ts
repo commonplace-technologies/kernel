@@ -81,6 +81,7 @@ import { railPairScale } from '../math/RailPairScale';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { markCarried } from './CreationTags';
 import { hypot3 } from '../math/hypot';
+import type { WritableRecord } from '../math/Writable';
 
 /**
  * Which copy each original became. An entity with no copy has no entry.
@@ -88,17 +89,17 @@ import { hypot3 } from '../math/hypot';
  */
 export interface DuplicateEntitiesMap {
     /** Original vertex id → copied vertex id. */
-    vertices: Map<string, string>;
+    readonly vertices: Map<string, string>;
     /** Original half-edge id → the copy running the same way. */
-    halfEdges: Map<string, string>;
+    readonly halfEdges: Map<string, string>;
     /** Original face id → copied face id. */
-    faces: Map<string, string>;
+    readonly faces: Map<string, string>;
     /**
      * Vertices of the copy that copy no vertex: the far point of a circle
      * lifted off its wall (an Offset bump's cap) copied without the wall,
      * which is two edges by value. Moved with the copy.
      */
-    addedVertices: string[];
+    readonly addedVertices: readonly string[];
 }
 
 /** A developed circle's own copy (a geodesic one is never copied by value: its host does not unroll). */
@@ -356,7 +357,7 @@ export function duplicateEntitiesMapped(mesh: HalfEdgeMesh, vertexIds: ReadonlyS
             if (he.twin?.vertex === he.vertex) closedRims.set(he, { rim, forward: selfLoopTrimForward(he) ?? true });
             return rim;
         }
-        const trim = edgeCurveFromJSON(edgeCurveToJSON(curve)) as SurfaceTrim;
+        const trim = edgeCurveFromJSON(edgeCurveToJSON(curve)) as WritableRecord<SurfaceTrim>;
         trim.hostFaceId = host.id;
         bindSurfaceTrimHost(trim, host);
         return trim;

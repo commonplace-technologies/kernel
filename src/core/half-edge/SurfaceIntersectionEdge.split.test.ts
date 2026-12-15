@@ -26,7 +26,7 @@ import { intersectionSheet, tiltedPlace, type Place } from './SurfaceIntersectio
 import { projectToRailPair, type RailPairValue } from '../math/RailPairSurface';
 import { monogonHost, type RefitHost } from '../bsp/TrimmedRailRefit.testutil';
 import { meshDifference } from '../bsp/MeshBoolean';
-import { emptyRefitReport } from '../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../bsp/RefitReportStart';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 

@@ -36,6 +36,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { ARC_AXIS_PARALLEL_EPS, isAngleInArcSpan, pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import type { WritableRecord } from '../math/Writable';
 
 interface Cylinder {
     /** A point of the axis (the first rail's center). */
@@ -110,7 +111,7 @@ function arcOnCylinder(cyl: Cylinder, o: ArcCurve, p0: Vector3, p1: Vector3): Ar
     const refAxis = p0.clone().sub(center);
     if (!(refAxis.length() > 0)) return null;
     refAxis.normalize();
-    const arc: ArcCurve = { type: 'arc', center, normal, radius: cyl.r, startAngle: 0, sweepAngle: o.sweepAngle, refAxis };
+    const arc: WritableRecord<ArcCurve> = { type: 'arc', center, normal, radius: cyl.r, startAngle: 0, sweepAngle: o.sweepAngle, refAxis };
     if (p0.equals(p1)) return arc; // a closed rim keeps its full turn
     let sweep = pointToArcAngle(arc, p1);
     // The sweep nearest the old one: same sense, the same part of the turn.

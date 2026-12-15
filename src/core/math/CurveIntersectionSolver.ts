@@ -1000,7 +1000,7 @@ interface UVCrossing {
 }
 
 /** A 2D segment `s + λ·d`, `λ ∈ [0, 1]`. */
-function uvSegment(uv: UVLine): { s: [number, number]; d: [number, number] } {
+function uvSegment(uv: UVLine): { s: readonly [number, number]; d: [number, number] } {
     return { s: uv.start, d: [uv.end[0] - uv.start[0], uv.end[1] - uv.start[1]] };
 }
 

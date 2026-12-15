@@ -18,7 +18,7 @@ export const VIEWS = {
     back: [0, -1, 0],
     left: [1, 0, 0],
     right: [-1, 0, 0],
-} as const satisfies Record<string, Vec3>;
+} as const satisfies Record<string, Readonly<Vec3>>;
 export type ViewName = keyof typeof VIEWS;
 
 /** Body fill colors, in order (RGB). */
@@ -27,27 +27,27 @@ const PALETTE: Vec3[] = [
 ];
 
 export interface RenderBody {
-    name: string;
-    mesh: HalfEdgeMesh;
+    readonly name: string;
+    readonly mesh: HalfEdgeMesh;
 }
 
 export interface RenderOptions {
     /** The direction the camera looks along. */
-    direction: Vec3;
+    readonly direction: Readonly<Vec3>;
     /** Width and height in pixels. */
-    size: number;
+    readonly size: number;
 }
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Vec3): Vec3 => {
+const sub = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: Readonly<Vec3>): Vec3 => {
     const l = Math.hypot(a[0], a[1], a[2]) || 1;
     return [a[0] / l, a[1] / l, a[2] / l];
 };
 
 /** The camera's right, up and forward axes for a view direction, keeping Z up on screen where it can. */
-export function cameraBasis(direction: Vec3): { right: Vec3; up: Vec3; forward: Vec3 } {
+export function cameraBasis(direction: Readonly<Vec3>): { readonly right: Vec3; readonly up: Vec3; readonly forward: Vec3 } {
     const forward = unit(direction);
     const worldUp: Vec3 = Math.abs(forward[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1];
     const right = unit(cross(forward, worldUp));
@@ -57,9 +57,9 @@ export function cameraBasis(direction: Vec3): { right: Vec3; up: Vec3; forward: 
 
 /** An 8-bit RGB raster, row after row from the top. */
 export interface Raster {
-    rgb: Uint8Array;
-    width: number;
-    height: number;
+    readonly rgb: Uint8Array;
+    readonly width: number;
+    readonly height: number;
 }
 
 /** Render the bodies to an RGB raster, or null when there is nothing to draw. */

@@ -31,7 +31,9 @@ function program(root, files) {
 }
 
 const jsDocOf = (decl) => (decl ? ts.getJSDocCommentsAndTags(decl) : []);
-const hasDoc = (decl) => jsDocOf(decl).some((d) => ts.isJSDoc(d) && (d.comment || (d.tags ?? []).length));
+// Documented means a summary sentence: a comment holding only tags (@param, @deprecated…) does not count.
+const summary = (d) => (typeof d.comment === 'string' ? d.comment : (d.comment ?? []).map((c) => c.text ?? '').join('')).trim();
+const hasDoc = (decl) => jsDocOf(decl).some((d) => ts.isJSDoc(d) && summary(d).length > 0);
 const tagged = (decl, name) => (decl ? ts.getJSDocTags(decl).some((t) => t.tagName.text === name) : false);
 const docText = (decl) => jsDocOf(decl).filter(ts.isJSDoc).map((d) => (typeof d.comment === 'string' ? d.comment : (d.comment ?? []).map((c) => c.text ?? '').join(''))).join(' ');
 
@@ -127,17 +129,21 @@ export function collect(root) {
     function addObjectUnion(type, via) {
         const objs = type.types.filter((t) => t.flags & ts.TypeFlags.Object && !checker.isArrayType(t) && !checker.isTupleType(t) && t.getCallSignatures().length === 0);
         if (objs.length < 2) return;
+        // The platform's own unions (ArrayBufferLike and the like) are not the kernel's words.
+        const home = type.aliasSymbol?.declarations?.[0]?.getSourceFile();
+        if (home && /[\\/]typescript[\\/]lib[\\/]/.test(home.fileName)) return;
         const key = str(type);
         if (unions.has(key) || key.length > 400) return;
         const literalKeys = (t) => new Set(checker.getPropertiesOfType(t).filter((p) => {
             const d = p.valueDeclaration ?? p.declarations?.[0];
             if (!d) return false;
             const pt = checker.getTypeOfSymbolAtLocation(p, d);
-            return !!(pt.flags & (ts.TypeFlags.StringLiteral | ts.TypeFlags.BooleanLiteral | ts.TypeFlags.NumberLiteral));
+            return !p.name.startsWith('__@') && !!(pt.flags & (ts.TypeFlags.StringLiteral | ts.TypeFlags.BooleanLiteral | ts.TypeFlags.NumberLiteral));
         }).map((p) => p.name));
         const sets = objs.map(literalKeys);
         const common = [...sets[0]].filter((k) => sets.every((s) => s.has(k)));
-        unions.set(key, { name: type.aliasSymbol?.name ?? key.slice(0, 120), via, members: objs.length, discriminated: common.length > 0, discriminant: common[0] ?? null });
+        // An unnamed union is named by where it is reached, not by its text, which changes with every edit of a member.
+        unions.set(key, { name: type.aliasSymbol?.name ?? `(${via})`, via, members: objs.length, discriminated: common.length > 0, discriminant: common[0] ?? null });
     }
 
     function walk(type, via) {
@@ -161,7 +167,8 @@ export function collect(root) {
             if (mods.some((m) => m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword)) continue;
             if (tagged(d, 'internal')) continue;
             const pt = checker.getTypeOfSymbolAtLocation(prop, d);
-            const sigs = pt.getCallSignatures();
+            // An optional method's type is `(() => T) | undefined`: read the signature off the non-null part.
+            const sigs = nonNull(pt).getCallSignatures();
             if (sigs.length && (ts.isMethodDeclaration(d) || ts.isMethodSignature(d) || ts.isPropertySignature(d) || ts.isPropertyDeclaration(d) || ts.isPropertyAssignment(d) || ts.isShorthandPropertyAssignment(d))) {
                 addFunction(`${owner}.${prop.name}`, sigs[0], d);
                 continue;
@@ -203,7 +210,8 @@ export function collect(root) {
                 if (!walkCallable(exp.name, t, decl) && sym.flags & ts.SymbolFlags.Variable && !checker.isArrayType(t) && !checker.isTupleType(t)) {
                     for (const p of checker.getPropertiesOfType(t)) {
                         const pd = p.valueDeclaration ?? p.declarations?.[0];
-                        if (pd) walkCallable(`${exp.name}.${p.name}`, checker.getTypeOfSymbolAtLocation(p, pd), pd);
+                        // Members a constant inherits from the platform (String.prototype, RegExp.prototype) are not the kernel's.
+                        if (pd && ours(pd)) walkCallable(`${exp.name}.${p.name}`, checker.getTypeOfSymbolAtLocation(p, pd), pd);
                     }
                 }
                 if (!(sym.flags & ts.SymbolFlags.Class)) walk(t, exp.name);

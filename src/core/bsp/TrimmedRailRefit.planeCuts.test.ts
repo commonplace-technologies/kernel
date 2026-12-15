@@ -32,7 +32,8 @@ import { bakeRigidTransform } from '../scene/bakeRigidTransform';
 import { projectToRailPair, type RailPairValue } from '../math/RailPairSurface';
 import { meshDifference } from './MeshBoolean';
 import { tessellateMeshForBsp } from './TessellationGateway';
-import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { monogonHost, openSoupEdges, fillPoints } from './TrimmedRailRefit.testutil';
 
 /** A 5 mm chord: the bound this test was written against (the old absolute

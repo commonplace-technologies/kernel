@@ -112,7 +112,7 @@ export function facesToBufferGeometry(frame: TessellationFrame): BufferGeometry 
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function edgesToBufferGeometry(frame: TessellationFrame, options: { soft?: boolean } = {}): BufferGeometry {
+export function edgesToBufferGeometry(frame: TessellationFrame, options: { readonly soft?: boolean } = {}): BufferGeometry {
     const out: number[] = [];
     for (const e of frame.edges) {
         if (e.soft && !options.soft) continue;

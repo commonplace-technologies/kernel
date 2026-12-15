@@ -46,8 +46,8 @@ export type PagePoint = Point2;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageBezier {
-    controls: Point2[];
-    weights?: number[];
+    readonly controls: readonly Point2[];
+    readonly weights?: readonly number[];
 }
 
 /**
@@ -59,12 +59,12 @@ export interface PageBezier {
  * @experimental — stable-by target: 2027-Q2
  */
 export type PageCurve =
-    | { kind: 'line'; from: Point2; to: Point2 }
-    | { kind: 'arc'; center: Point2; radius: number; startAngle: number; sweepAngle: number }
+    | { readonly kind: 'line'; readonly from: Point2; readonly to: Point2 }
+    | { kind: 'arc'; readonly center: Point2; readonly radius: number; readonly startAngle: number; readonly sweepAngle: number }
     /** `center + cos θ · axisU + sin θ · axisV` for `θ` from `startAngle` through `sweepAngle` (conjugate semi-diameters). */
-    | { kind: 'ellipse'; center: Point2; axisU: Point2; axisV: Point2; startAngle: number; sweepAngle: number }
+    | { kind: 'ellipse'; center: Point2; readonly axisU: Point2; readonly axisV: Point2; startAngle: number; sweepAngle: number }
     /** Joined end to end. */
-    | { kind: 'bezier'; segments: PageBezier[] };
+    | { kind: 'bezier'; readonly segments: readonly PageBezier[] };
 
 /**
  * An edge's curve, and how far it may be from the edge.
@@ -74,15 +74,15 @@ export type PageCurve =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageCurveReading {
-    shape: PageCurve;
+    readonly shape: PageCurve;
     /** `true` when `shape` is the edge's own curve (a line, arc, ellipse or Bézier); `false` when fitted. */
-    exact: boolean;
+    readonly exact: boolean;
     /**
      * Largest distance between `shape` and the edge on the page, model
      * units: the residual of reading it (rounding) when exact, the fit's
      * error measured on a dense run of the edge when fitted.
      */
-    error: number;
+    readonly error: number;
 }
 
 const sub = (a: Point2, b: Point2): [number, number] => [a[0] - b[0], a[1] - b[1]];

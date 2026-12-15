@@ -53,7 +53,7 @@ export function developedSubArc<T extends IntrinsicCircleTrim>(trim: T, startAng
         type: 'surface-trim',
         hostFaceId: trim.hostFaceId,
         uvCurve: { type: c.type, center: [c.center[0], c.center[1]], radius: c.radius, startAngle, sweepAngle },
-    } as T;
+    } as IntrinsicCircleTrim as T;
     const host = surfaceTrimHostCache(trim);
     if (host) bindSurfaceTrimHost(piece, host);
     return piece;

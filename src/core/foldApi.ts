@@ -42,15 +42,15 @@ export type FoldUnits = LengthUnit;
  * @experimental — stable-by target: 2027-Q2
  */
 export type FoldReadResult =
-    | { ok: true; mesh: HalfEdgeMesh; title: string; foldSteps: number; vertexIds: (string | null)[]; stepFrames: number[]; ledger: LedgerEntry[] }
+    | { readonly ok: true; readonly mesh: HalfEdgeMesh; readonly title: string; readonly foldSteps: number; readonly vertexIds: readonly (string | null)[]; readonly stepFrames: readonly number[]; readonly ledger: readonly LedgerEntry[] }
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
-          error: Refusal<'unreadable' | 'rejected'>;
+          readonly error: Refusal<'unreadable' | 'rejected'>;
           /** @deprecated Read `error.code`; this field goes in 0.2.0. */
-          code: 'unreadable' | 'rejected';
+          readonly code: 'unreadable' | 'rejected';
           /** @deprecated Read `error.message`; this field goes in 0.2.0. */
-          message: string;
+          readonly message: string;
           ledger: LedgerEntry[];
       };
 
@@ -69,7 +69,7 @@ export type FoldReadResult =
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readFold(file: string | Uint8Array, options: { name?: string } = {}): FoldReadResult {
+export function readFold(file: string | Uint8Array, options: { readonly name?: string } = {}): FoldReadResult {
     const text = typeof file === 'string' ? file : new TextDecoder().decode(file);
     const r = buildFold(text, options.name ?? 'FOLD sheet');
     if (!r.ok) return { ok: false, ...refusalFields(r.code, r.why), ledger: r.ledger };
@@ -89,11 +89,11 @@ export function readFold(file: string | Uint8Array, options: { name?: string } =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FoldWriteOptions {
-    faceIds?: readonly string[];
+    readonly faceIds?: readonly string[];
     /** The unit the sheet is written in; meters when left out. FOLD has no foot: feet are written as inches. */
-    units?: LengthUnit;
-    title?: string;
-    creator?: string;
+    readonly units?: LengthUnit;
+    readonly title?: string;
+    readonly creator?: string;
 }
 
 /**
@@ -107,13 +107,13 @@ export interface FoldWriteOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export type FoldWriteResult =
-    | { ok: true; text: string; note?: string }
+    | { readonly ok: true; readonly text: string; readonly note?: string }
     | {
           ok: false;
           /** Why: `unwritable`, and the sentence a host may show. */
-          error: Refusal<'unwritable'>;
+          readonly error: Refusal<'unwritable'>;
           /** @deprecated Read `error.message`; this field goes in 0.2.0. */
-          message: string;
+          readonly message: string;
       };
 
 /**
