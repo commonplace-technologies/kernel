@@ -56,6 +56,7 @@ import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';
 import { surfaceNormalTangentDevelopable } from '../math/TangentDevelopableMath';
 import { tangentDevelopableBoundaryPieces } from '../math/TangentDevelopableBoundary';
 import type { DevelopableBezierSurface, FaceSurface, RuledFaceSurface, TangentDevelopableFaceSurface } from './FaceSurface';
+import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { faceSurfaceToMathSurface, hasRails, isDevelopableBezier, isTangentDevelopable, makeQuadRuledSurface } from './FaceSurface';
 import {
     isLangRoschelDevelopable,
@@ -844,6 +845,12 @@ export function extrudeFace(
         // (a Cuboid being twisted) light up the curvature heatmap
         // immediately — no post-hoc reclassification step.
         topSurface = makeQuadRuledSurface(outerResult.topEdges);
+        // A flat face moves flat. A quad of one whose corners a weld left a
+        // hair off its plane (a box top a Boolean joined to a cylinder cap
+        // 3e-6 above it) would be ruled through them: a twisted quad it
+        // never was, not paper. Its cap is the same plane, shifted.
+        if (sourceSurface.kind === 'planar' && topSurface.kind === 'ruled'
+            && !cornersEffectivelyPlanar(outerResult.topEdges.map((h) => h.vertex.position))) topSurface = { kind: 'planar' };
     }
     const topFace: Face = newFace({
         id: newEntityId(),
