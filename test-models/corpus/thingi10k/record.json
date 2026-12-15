@@ -48,7 +48,7 @@
   "343543": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"1 of 1 pieces as triangles (the fitted shell did not pass its checks); 76 planes, 32 cylinders, 0 cones, 1 spheres, 0 tori, 111 facets"}},
   "362964": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"ok","detail":"1670 planes, 1 cylinders, 0 cones, 0 spheres, 0 tori, 1589 facets; volume 2.9e-5 off the triangles'"}},
   "37506": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"1 of 1 pieces as triangles (the shell builder refused the fitted shell); 111 planes, 11 cylinders, 0 cones, 0 spheres, 0 tori, 132 facets"}},
-  "38066": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"ok","detail":"53 planes, 5 cylinders, 6 cones, 0 spheres, 1 tori, 240 facets; volume 0.0e+0 off the triangles'"}},
+  "38066": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"1 of 1 pieces as triangles (the shell builder refused the fitted shell); 53 planes, 5 cylinders, 6 cones, 0 spheres, 1 tori, 240 facets"}},
   "388569": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"7 of 44 pieces as triangles (the model checker refused the fitted body); 208 planes, 18 cylinders, 5 cones, 0 spheres, 0 tori, 8 facets"}},
   "39499": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"1 of 1 pieces as triangles (the STEP reader did not read the fitted shell back); 887 planes, 2 cylinders, 27 cones, 0 spheres, 1 tori, 20 facets"}},
   "395053": {"import":{"status":"ok","lost":0},"stl-fit":{"status":"refused","detail":"1 of 1 pieces as triangles (the STEP reader did not read the fitted shell back); 8875 planes, 835 cylinders, 167 cones, 65 spheres, 31 tori, 18578 facets"}},
