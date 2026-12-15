@@ -42,6 +42,9 @@ export interface PaperFitOptions {
  * alone). A piece that could not be one face (its outline crosses itself
  * once its corners move onto the surfaces, it wraps round a cylinder's
  * axis) is drawn as its own triangles, flat, and `asTriangles` says why.
+ * A piece narrower than the gap (no point of it more than half the gap
+ * from its own edge, or a sliver with no area) is left off the sheet and
+ * is not listed: a triangle only it held is in no piece.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -59,10 +62,13 @@ export interface PaperFitPiece {
  * `trimmed-rail` face per piece (a cylinder or cone piece that turns
  * nearly all the way round its axis is split into strips along straight
  * rulings), joined by glued seams whose gap is twice `gap` (each side
- * within `gap` of the mesh), and validated. `largestDistance` is the
- * largest over the pieces. A mesh the fit cannot read (no triangles, an
- * edge shared by more than two, a corner that is not finite) is refused
- * as `'invalid-mesh'`.
+ * within `gap` of the mesh), and validated. Where a piece narrower than
+ * the gap was left off, its neighbors' sides beside it are open edges of
+ * the sheet. `largestDistance` is the largest over the pieces. A mesh the
+ * fit cannot read (no triangles, an edge shared by more than two, a
+ * corner that is not finite) is refused
+ * as `'invalid-mesh'`; one whose every piece is narrower than the gap,
+ * as `'failed'`.
  *
  * @since 2026-Q4
  * @stability experimental

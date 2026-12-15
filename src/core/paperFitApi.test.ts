@@ -83,6 +83,39 @@ describe('paperFit', () => {
         laysFlat(r.mesh);
     });
 
+    it('leaves off a piece narrower than the gap, its neighbors\' sides beside it open', () => {
+        // A 2 × 4 × 1 box with one edge cut by a chamfer 0.14 wide: the chamfer is a piece of its own (its edges are sharp),
+        // narrower than the gap of 0.2, so it is left off; the box's sides stay one face each, and their sides
+        // along the chamfer are open, not a hole that sends them to triangles.
+        const c = 0.1, points: P[] = [], triangles: [number, number, number][] = [];
+        const poly = (q: [number, number, number][]): void => {
+            // Fan, turned counterclockwise seen from outside (the box is convex: away from its middle).
+            const k = points.length, a = q[0], n = [0, 0, 0], mid = [1, 2, 0.5];
+            for (let i = 1; i + 1 < q.length; i++) {
+                const u = q[i].map((x, j) => x - a[j]), w = q[i + 1].map((x, j) => x - a[j]);
+                n[0] += u[1] * w[2] - u[2] * w[1]; n[1] += u[2] * w[0] - u[0] * w[2]; n[2] += u[0] * w[1] - u[1] * w[0];
+            }
+            const out = n.reduce((t, x, j) => t + x * (a[j] - mid[j]), 0) > 0;
+            for (const p of out ? q : [...q].reverse()) points.push({ x: p[0], y: p[1], z: p[2] });
+            for (let i = 1; i + 1 < q.length; i++) triangles.push([k, k + i, k + i + 1]);
+        };
+        const end = (y: number): [number, number, number][] => [[0, y, 0], [2, y, 0], [2, y, 1 - c], [2 - c, y, 1], [0, y, 1]];
+        poly(end(0)); poly(end(4));
+        poly([[0, 0, 0], [2, 0, 0], [2, 4, 0], [0, 4, 0]]);
+        poly([[0, 0, 1], [2 - c, 0, 1], [2 - c, 4, 1], [0, 4, 1]]);
+        poly([[0, 0, 0], [0, 4, 0], [0, 4, 1], [0, 0, 1]]);
+        poly([[2, 0, 0], [2, 4, 0], [2, 4, 1 - c], [2, 0, 1 - c]]);
+        poly([[2, 0, 1 - c], [2, 4, 1 - c], [2 - c, 4, 1], [2 - c, 0, 1]]);
+        const r = paperFit({ points, triangles }, { gap: 0.2, kinds: ['plane'] });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.map((p) => p.surface.kind)).toEqual(Array(6).fill('plane'));
+        expect(r.pieces.filter((p) => p.asTriangles)).toEqual([]);
+        expect(r.faces).toBe(6);
+        // The chamfer's two triangles (the last) are in no piece.
+        expect(new Set(r.pieces.flatMap((p) => p.triangles))).toEqual(new Set(triangles.slice(0, -2).map((_, i) => i)));
+        laysFlat(r.mesh);
+    });
+
     it('builds a plane piece with a hole as one face with an inner loop', () => {
         // A flat sheet with a square boss standing up from its middle: the flat round the boss is one plane with a hole.
         const sheet = grid((u, v) => {
@@ -115,6 +148,26 @@ describe('paperFit', () => {
         laysFlat(r.mesh);
     });
 
+    it('builds a cone tip slit up to its apex as one face that unfolds exactly', () => {
+        // A cone's tip, its apex a corner of the mesh: the piece is slit along a ruling out to that corner, and the
+        // face is slit there (no slit of its own beside it).
+        const n = 24, rings = 6, points: P[] = [{ x: 0, y: 0, z: 0 }], triangles: [number, number, number][] = [];
+        for (let r = 1; r <= rings; r++) for (let i = 0; i < n; i++) {
+            const a = (2 * Math.PI * i) / n, g = r / rings;
+            points.push({ x: 0.5 * g * Math.cos(a), y: 0.5 * g * Math.sin(a), z: g });
+        }
+        const at = (r: number, i: number): number => (r === 0 ? 0 : 1 + (r - 1) * n + (i % n));
+        for (let i = 0; i < n; i++) triangles.push([0, at(1, i), at(1, i + 1)]);
+        for (let r = 1; r < rings; r++) for (let i = 0; i < n; i++) triangles.push([at(r, i), at(r + 1, i), at(r + 1, i + 1)], [at(r, i), at(r + 1, i + 1), at(r, i + 1)]);
+        const r = paperFit({ points, triangles }, { gap: 0.02 });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces).toHaveLength(1);
+        expect(r.pieces[0].surface.kind).toBe('cone');
+        expect(r.pieces[0].asTriangles).toBeUndefined();
+        expect(r.faces).toBe(1);
+        laysFlat(r.mesh);
+    });
+
     it('holds to the kinds it is given', () => {
         const half = grid((u, v) => ({ x: Math.cos(u * Math.PI), y: Math.sin(u * Math.PI), z: v }), 24, 4);
         const r = paperFit(half, { gap: 0.02, kinds: ['plane'] });
@@ -140,5 +193,10 @@ describe('paperFit', () => {
         const outside = paperFit({ points: half.points, triangles: [[0, 1, 99]] }, { gap: 0.1 });
         expect(!outside.ok && outside.error.code).toBe('invalid-mesh');
         expect(() => paperFit(half, { gap: 0 })).toThrow(RangeError);
+    });
+
+    it('fails a mesh whose every piece is narrower than the gap', () => {
+        const r = paperFit(grid((u, v) => ({ x: u, y: v, z: 0 }), 2), { gap: 2 });
+        expect(!r.ok && r.error.code).toBe('failed');
     });
 });

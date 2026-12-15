@@ -4,13 +4,17 @@
  * planes, cylinders and cones (`paperParts`), welded into one kernel mesh
  * document (`paperWeld`), read, and checked: a piece the kernel's
  * validator finds fault with is drawn as its triangles and the sheet is
- * welded again.
+ * welded again. A piece narrower than the gap (no point of it more than
+ * half the gap from its own edge) is left off the sheet: it stands for less
+ * than the fit already lets the sheet miss by, and its neighbors' sides
+ * beside it are open edges.
  * @internal
  */
 import { loadMesh } from '../../../half-edge/MeshDocument';
 import { validateMesh } from '../../../half-edge/MeshValidator';
 import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { mergeSmall, sharpRegions, topology, vtx, type TriMesh } from './paperMesh';
+import { narrowerThan } from './paperNarrow';
 import { paperPieces, type PaperPiece } from './paperParts';
 import { distanceTo, tighten, type Developable } from './paperSurface';
 import { weld } from './paperWeld';
@@ -36,9 +40,13 @@ export interface PaperFitPieceReport {
     asTriangles?: string;
 }
 
-/** @internal */
+/**
+ * `leftOff`: how many pieces were narrower than the gap and left off the
+ * sheet; `leftOffArea`, their share of the mesh's area.
+ * @internal
+ */
 export type PaperFitRun =
-    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPieceReport[]; faces: number; largestDistance: number }
+    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPieceReport[]; faces: number; largestDistance: number; leftOff: number; leftOffArea: number }
     | { ok: false; message: string };
 
 /** How many times the sheet is welded again after the validator finds fault with a piece. */
@@ -53,7 +61,15 @@ export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFi
     for (let t = 0; t < top0.nT; t++) total += top0.area[t];
     if (!(total > 0)) return { ok: false, message: 'The mesh has no area.' };
     const sharp = mergeSmall(top0, sharpRegions(top0, settings.sharpAngle), SLIVER_SHARE);
-    const { top, pieces, parent } = paperPieces(top0, sharp, { gap: settings.gap, kinds: settings.kinds, seamCost: settings.seamCost });
+    const all = paperPieces(top0, sharp, { gap: settings.gap, kinds: settings.kinds, seamCost: settings.seamCost });
+    const { top, parent } = all;
+    // A piece narrower than the gap is left off: the sheet has an open edge where it was.
+    const narrow = all.pieces.filter((p) => narrowerThan(p.flat, settings.gap)), pieces = all.pieces.filter((p) => !narrow.includes(p));
+    if (!pieces.length) return { ok: false, message: 'Every piece is narrower than the gap.' };
+    let whole = 0, off = 0;
+    for (let t = 0; t < top.nT; t++) whole += top.area[t];
+    for (const p of narrow) for (const t of p.tris) off += top.area[t];
+    const leftOff = { leftOff: narrow.length, leftOffArea: whole > 0 ? off / whole : 0 };
     const facets = new Map<number, string>();
     // A piece the charts let past the gap at a corner (they fit on a sample) is refit on every
     // corner by the minimax fit; one still past it is drawn as its triangles.
@@ -88,7 +104,7 @@ export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFi
         if (problems.length === 0 || bad.size === 0 || round >= VALIDATE_ROUNDS) {
             if (problems.length) return { ok: false, message: `The sheet does not validate: ${problems[0]}` };
             for (const [i, why] of w.facets) facets.set(i, why);
-            return { ok: true, mesh: read.mesh, faces: w.faces, ...report(top, parent, pieces, facets, w.positions) };
+            return { ok: true, mesh: read.mesh, faces: w.faces, ...leftOff, ...report(top, parent, pieces, facets, w.positions) };
         }
         for (const [i, why] of w.facets) facets.set(i, why);
         for (const i of bad) facets.set(i, 'the kernel would not accept it as one face');
