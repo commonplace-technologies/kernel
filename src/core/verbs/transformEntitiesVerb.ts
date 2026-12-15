@@ -49,7 +49,7 @@ import { LINEAR_MAP_REL, SCALE_MIN_FACTOR } from '../math/tolerances/scene';
 import { toleranceContext } from '../ToleranceContext';
 import { bentFaces, loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
 import { invariantRefusal, predictVertexTranslate, refusePlacementTwist } from './predictVertexTranslate';
-import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbEntityIds, type VerbError, type VerbResult, type VerbRunOptions } from './VerbCore';
+import { VerbOperandError, activeMesh, runVerb, type GeneralRefusalCode, type MeshVerbContext, type VerbEntityIds, type VerbError, type VerbResult, type VerbRunOptions } from './VerbCore';
 import {
     applyBendTopology, bendEditNote, displaceVertices, hasBendTopology, mergeAfterMove, placeVertices, type BendTopology,
 } from './VertexPlacement';
@@ -528,7 +528,7 @@ export function transformEntities(
     ctx: MeshVerbContext,
     params: TransformParams & { imprint?: boolean },
     runOptions?: VerbRunOptions,
-): Promise<VerbResult<TransformValue>> {
+): Promise<VerbResult<TransformValue, TransformRefusalCode | GeneralRefusalCode>> {
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     // The solve runs as the verb's check, inside the runner (review): after its chunks load (the hosted-wall reading

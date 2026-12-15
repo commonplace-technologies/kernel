@@ -8,7 +8,9 @@
  */
 import { describe, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
+import type { KernelVerbName, VerbParamsMap } from './kernelCanRun';
 import type { Mutable } from './kernelDryRun';
+import type { VERB_OPERANDS } from './kernelOperands';
 import type * as Pub from './verbTypes';
 import type { offsetParams } from './verbs/offsetVerb';
 import type { DrawArcParams, DrawArcValue, DrawCenterRadiusArcInput, DrawTwoPointArcParams } from './verbs/arcVerb';
@@ -73,5 +75,14 @@ describe('kernel API operand types', () => {
         expectTypeOf<Pub.RegrainPropagateValue>().toEqualTypeOf<PropagateGrainValue>();
         expectTypeOf<Pub.RegrainAllValue>().toEqualTypeOf<RationalizeGrainValue>();
         expectTypeOf<Pub.PatchFrameValue>().toEqualTypeOf<Mutable<PatchFillValue>>();
+    });
+});
+
+describe('the operand parse (kernelOperands.ts)', () => {
+    it('lets through every operand object each verb\'s public type allows', () => {
+        // Each verb's public operands must pass its schema's input type, so
+        // the parse at the wrapper never refuses a call that type-checks.
+        type Fits = { [V in KernelVerbName]: Mutable<VerbParamsMap[V]> extends z.input<(typeof VERB_OPERANDS)[V]> ? true : V };
+        expectTypeOf<Fits[KernelVerbName]>().toEqualTypeOf<true>();
     });
 });

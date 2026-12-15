@@ -27,7 +27,7 @@ import type { MeshVerbContext as MeshVerbContextImpl, VerbResult as VerbResultIm
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const foldCurvedCrease = publicVerb((ctx: MeshVerbContextImpl, params: FoldCurvedCreaseParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldCurvedCreaseValueImpl, RefusalCode<'foldCurvedCrease'>>> => {
+export const foldCurvedCrease = publicVerb('foldCurvedCrease', (ctx: MeshVerbContextImpl, params: FoldCurvedCreaseParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldCurvedCreaseValueImpl, RefusalCode<'foldCurvedCrease'>>> => {
     const parsed = foldCurvedCreaseParams.safeParse(params);
     return parsed.success ? foldCurvedCreaseImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
 });

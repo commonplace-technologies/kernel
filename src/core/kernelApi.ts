@@ -102,25 +102,25 @@ export type { DryRunResult, DryRunValue, VerbOptions } from './kernelDryRun';
  */
 export const draw = {
     /** A polyline through points; closed, it makes a face where its loop is flat. */
-    line: namedVerb<DrawLineParams, DrawLineValue, RefusalCode<'draw.line'>>(drawPolyline),
-    rectangle: namedVerb<DrawRectangleParams, undefined, RefusalCode<'draw.rectangle'>>(drawRectangle),
+    line: namedVerb<DrawLineParams, DrawLineValue, RefusalCode<'draw.line'>>('draw.line', drawPolyline),
+    rectangle: namedVerb<DrawRectangleParams, undefined, RefusalCode<'draw.rectangle'>>('draw.rectangle', drawRectangle),
     /** Free points. */
-    points: namedVerb<DrawPointsParams, DrawPointsValue, RefusalCode<'draw.points'>>(plotPoints),
-    circle: namedVerb<DrawCircleParams, DrawCircleValue, RefusalCode<'draw.circle'>>(drawCircle),
-    ellipse: namedVerb<DrawEllipseParams, DrawEllipseValue, RefusalCode<'draw.ellipse'>>(drawEllipse),
+    points: namedVerb<DrawPointsParams, DrawPointsValue, RefusalCode<'draw.points'>>('draw.points', plotPoints),
+    circle: namedVerb<DrawCircleParams, DrawCircleValue, RefusalCode<'draw.circle'>>('draw.circle', drawCircle),
+    ellipse: namedVerb<DrawEllipseParams, DrawEllipseValue, RefusalCode<'draw.ellipse'>>('draw.ellipse', drawEllipse),
     /** An arc through three points. */
-    arc: namedVerb<DrawArcParams, DrawArcValue, RefusalCode<'draw.arc'>>(drawArc),
+    arc: namedVerb<DrawArcParams, DrawArcValue, RefusalCode<'draw.arc'>>('draw.arc', drawArc),
     /** An arc from two ends and a bulge. */
-    arcTwoPoint: namedVerb<DrawArcTwoPointParams, DrawArcValue, RefusalCode<'draw.arcTwoPoint'>>(drawTwoPointArc),
+    arcTwoPoint: namedVerb<DrawArcTwoPointParams, DrawArcValue, RefusalCode<'draw.arcTwoPoint'>>('draw.arcTwoPoint', drawTwoPointArc),
     /** An arc from its center, a start and a signed sweep (radians) about `normal` (default +Z). */
-    arcCenterRadius: namedVerb<DrawArcCenterRadiusParams, DrawArcValue, RefusalCode<'draw.arcCenterRadius'>>((ctx, params, run) => {
+    arcCenterRadius: namedVerb<DrawArcCenterRadiusParams, DrawArcValue, RefusalCode<'draw.arcCenterRadius'>>('draw.arcCenterRadius', (ctx, params, run) => {
         const parsed = drawCenterRadiusArcParams.safeParse(params);
         return parsed.success ? drawCenterRadiusArc(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
     }),
     /** A Bézier or NURBS curve. */
-    curve: namedVerb<DrawCurveParams, DrawCurveValue, RefusalCode<'draw.curve'>>(drawCurve),
+    curve: namedVerb<DrawCurveParams, DrawCurveValue, RefusalCode<'draw.curve'>>('draw.curve', drawCurve),
     /** A prism on a base outline: a box, or any extruded outline. */
-    cuboid: namedVerb<DrawCuboidParams, undefined, RefusalCode<'draw.cuboid'>>(cuboid),
+    cuboid: namedVerb<DrawCuboidParams, undefined, RefusalCode<'draw.cuboid'>>('draw.cuboid', cuboid),
 } as const;
 
 /**
@@ -130,7 +130,7 @@ export const draw = {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const loft = namedVerb<LoftParams, undefined, RefusalCode<'loft'>>(loftImpl);
+export const loft = namedVerb<LoftParams, undefined, RefusalCode<'loft'>>('loft', loftImpl);
 
 /**
  * Revolve a profile about an axis.
@@ -139,7 +139,7 @@ export const loft = namedVerb<LoftParams, undefined, RefusalCode<'loft'>>(loftIm
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const revolve = namedVerb<RevolveParams, undefined, RefusalCode<'revolve'>>((ctx, params, run) => revolveVerb(ctx, params, run));
+export const revolve = namedVerb<RevolveParams, undefined, RefusalCode<'revolve'>>('revolve', (ctx, params, run) => revolveVerb(ctx, params, run));
 
 /**
  * Skin a ruled surface between two rails.
@@ -148,7 +148,7 @@ export const revolve = namedVerb<RevolveParams, undefined, RefusalCode<'revolve'
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const skin = namedVerb<SkinParams, SkinValue, RefusalCode<'skin'>>(skinImpl);
+export const skin = namedVerb<SkinParams, SkinValue, RefusalCode<'skin'>>('skin', skinImpl);
 
 /**
  * Sweep a profile along a path.
@@ -157,7 +157,7 @@ export const skin = namedVerb<SkinParams, SkinValue, RefusalCode<'skin'>>(skinIm
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>>(pathSweep);
+export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>>('sweep', pathSweep);
 
 /**
  * Imprint the curves where faces cross onto those faces.
@@ -166,7 +166,7 @@ export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>>(pat
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const imprint = namedVerb<ImprintParams, ImprintValue, RefusalCode<'imprint'>>(imprintIntersections);
+export const imprint = namedVerb<ImprintParams, ImprintValue, RefusalCode<'imprint'>>('imprint', imprintIntersections);
 
 /**
  * Merge triangle pairs into quads where the pair is flat or ruled.
@@ -175,7 +175,7 @@ export const imprint = namedVerb<ImprintParams, ImprintValue, RefusalCode<'impri
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const merge = namedVerb<MergeParams, MergeValue, RefusalCode<'merge'>>(mergeTriangles);
+export const merge = namedVerb<MergeParams, MergeValue, RefusalCode<'merge'>>('merge', mergeTriangles);
 
 /**
  * Erase vertices, edges and faces as one undo step, as a host's
@@ -187,7 +187,7 @@ export const merge = namedVerb<MergeParams, MergeValue, RefusalCode<'merge'>>(me
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const erase = publicVerb((ctx: MeshVerbContextImpl, params: EraseParams, run?: VerbRunOptions): Promise<VerbResultImpl<EraseValue, RefusalCode<'erase'>>> => {
+export const erase = publicVerb('erase', (ctx: MeshVerbContextImpl, params: EraseParams, run?: VerbRunOptions): Promise<VerbResultImpl<EraseValue, RefusalCode<'erase'>>> => {
     const parsed = eraseEntitiesParams.safeParse(params);
     return parsed.success ? eraseEntities(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
 });
@@ -201,7 +201,7 @@ export type { EraseParams, EraseValue } from './verbs/eraseEntitiesVerb';
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'>>(uniteImpl);
+export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'>>('unite', uniteImpl);
 
 /**
  * Replace the edited mesh with itself less another solid.
@@ -210,7 +210,7 @@ export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'subtract'>>(subtractImpl);
+export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'subtract'>>('subtract', subtractImpl);
 
 /**
  * Replace the edited mesh with what it shares with another solid.
@@ -219,7 +219,7 @@ export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'sub
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const intersect = publicVerb<CombineParams, CombineValue, RefusalCode<'intersect'>>(intersectImpl);
+export const intersect = publicVerb<CombineParams, CombineValue, RefusalCode<'intersect'>>('intersect', intersectImpl);
 
 /**
  * Move the whole edited mesh by a rotation and a translation. A scale, a
@@ -230,7 +230,7 @@ export const intersect = publicVerb<CombineParams, CombineValue, RefusalCode<'in
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const move = namedVerb<MoveParams, undefined, RefusalCode<'move'>>((ctx, params, run) => moveImpl(ctx, { matrix: toMatrix4(params.matrix) }, run));
+export const move = namedVerb<MoveParams, undefined, RefusalCode<'move'>>('move', (ctx, params, run) => moveImpl(ctx, { matrix: toMatrix4(params.matrix) }, run));
 
 /**
  * Move, rotate or scale corners, edges and faces of the edited mesh by an
@@ -246,7 +246,7 @@ export const move = namedVerb<MoveParams, undefined, RefusalCode<'move'>>((ctx, 
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const transformEntities = namedVerb<TransformEntitiesParams, TransformValue, string>(transformEntitiesImpl);
+export const transformEntities = namedVerb<TransformEntitiesParams, TransformValue, RefusalCode<'transformEntities'>>('transformEntities', transformEntitiesImpl);
 
 /**
  * What {@link transformEntities} would make, with the mesh untouched: where
@@ -337,7 +337,7 @@ export type TransformValue = TransformValueImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const offset = namedVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>>((ctx, params, run) => {
+export const offset = namedVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>>('offset', (ctx, params, run) => {
     const parsed = offsetParams.safeParse(params);
     return parsed.success ? offsetVerb(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
 });
@@ -350,7 +350,7 @@ export const offset = namedVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const develop = namedVerb<DevelopParams, DevelopValue, RefusalCode<'develop'>>((ctx, params, run) => {
+export const develop = namedVerb<DevelopParams, DevelopValue, RefusalCode<'develop'>>('develop', (ctx, params, run) => {
     return 'directrix' in params ? tangentDevelopable(ctx, params, run) : makeDevelopable(ctx, params, run);
 });
 
@@ -363,7 +363,7 @@ export const develop = namedVerb<DevelopParams, DevelopValue, RefusalCode<'devel
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const regrain = namedVerb<RegrainParams, RegrainValue, RefusalCode<'regrain'>>((ctx, params, run): Promise<VerbResultImpl<RegrainValue, RefusalCode<'regrain'>>> => {
+export const regrain = namedVerb<RegrainParams, RegrainValue, RefusalCode<'regrain'>>('regrain', (ctx, params, run): Promise<VerbResultImpl<RegrainValue, RefusalCode<'regrain'>>> => {
     if ('faceIds' in params) return flipGrain(ctx, params, run);
     return 'faceId' in params ? propagateGrain(ctx, params, run) : rationalizeGrain(ctx, params, run);
 });
@@ -378,7 +378,7 @@ export const regrain = namedVerb<RegrainParams, RegrainValue, RefusalCode<'regra
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const markCrease = publicVerb((ctx: MeshVerbContextImpl, params: MarkCreaseParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<MarkCreaseValue, RefusalCode<'markCrease'>>> => {
+export const markCrease = publicVerb('markCrease', (ctx: MeshVerbContextImpl, params: MarkCreaseParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<MarkCreaseValue, RefusalCode<'markCrease'>>> => {
     const parsed = markCreaseParams.safeParse(params);
     return parsed.success ? markCreaseImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
 });
@@ -404,7 +404,7 @@ export type MarkCreaseParams = MarkCreaseParamsImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const fold = publicVerb((ctx: MeshVerbContextImpl, params: FoldParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldValueImpl, RefusalCode<'fold'>>> => {
+export const fold = publicVerb('fold', (ctx: MeshVerbContextImpl, params: FoldParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldValueImpl, RefusalCode<'fold'>>> => {
     const parsed = foldParams.safeParse(params);
     return parsed.success ? foldImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
 });
@@ -439,7 +439,7 @@ export type FoldValue = FoldValueImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const layOutNet = publicVerb((ctx: MeshVerbContextImpl, params: LayOutNetParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<LayOutNetValueImpl, RefusalCode<'layOutNet'>>> => {
+export const layOutNet = publicVerb('layOutNet', (ctx: MeshVerbContextImpl, params: LayOutNetParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<LayOutNetValueImpl, RefusalCode<'layOutNet'>>> => {
     const parsed = layOutNetParams.safeParse(params);
     return parsed.success ? layOutNetImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
 });
@@ -474,7 +474,7 @@ export type LayOutNetValue = LayOutNetValueImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const foldUpNet = publicVerb((ctx: MeshVerbContextImpl, params: FoldUpNetParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldUpNetValueImpl, RefusalCode<'foldUpNet'>>> => {
+export const foldUpNet = publicVerb('foldUpNet', (ctx: MeshVerbContextImpl, params: FoldUpNetParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldUpNetValueImpl, RefusalCode<'foldUpNet'>>> => {
     const parsed = foldUpNetParams.safeParse(params);
     return parsed.success ? foldUpNetImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
 });
@@ -648,7 +648,7 @@ export function paperPDF(model: PaperModelImpl, title?: string): string {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const fillet = namedVerb<FilletParams, FilletValue, RefusalCode<'fillet'>>((ctx, params, run): Promise<VerbResultImpl<FilletValue, RefusalCode<'fillet'>>> => {
+export const fillet = namedVerb<FilletParams, FilletValue, RefusalCode<'fillet'>>('fillet', (ctx, params, run): Promise<VerbResultImpl<FilletValue, RefusalCode<'fillet'>>> => {
     return 'edgeId' in params ? filletSolidEdgeVerb(ctx, params, run) : filletCornerVerb(ctx, params, run);
 });
 
@@ -660,7 +660,7 @@ export const fillet = namedVerb<FilletParams, FilletValue, RefusalCode<'fillet'>
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const patch = namedVerb<PatchParams, PatchValue, RefusalCode<'patch'>>((ctx, params, run): Promise<VerbResultImpl<PatchValue, RefusalCode<'patch'>>> => {
+export const patch = namedVerb<PatchParams, PatchValue, RefusalCode<'patch'>>('patch', (ctx, params, run): Promise<VerbResultImpl<PatchValue, RefusalCode<'patch'>>> => {
     return 'edgeIds' in params ? patchFill(ctx, params, run) : bicubicPatch(ctx, params, run);
 });
 

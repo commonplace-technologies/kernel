@@ -28,6 +28,7 @@
     "src/core/kernelCurvedFold.ts",
     "src/core/kernelLayerFold.ts",
     "src/core/kernelDryRun.ts",
+    "src/core/kernelOperands.ts",
     "src/core/kernelLoad.ts",
     "src/core/kernelLoaders.ts",
     "src/core/kernelPart.ts",

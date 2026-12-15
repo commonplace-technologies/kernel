@@ -26,7 +26,7 @@ import type { MeshVerbContext as MeshVerbContextImpl, VerbResult as VerbResultIm
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const foldLayers = publicVerb((ctx: MeshVerbContextImpl, params: FoldLayersParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldLayersValueImpl, RefusalCode<'foldLayers'>>> => {
+export const foldLayers = publicVerb('foldLayers', (ctx: MeshVerbContextImpl, params: FoldLayersParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldLayersValueImpl, RefusalCode<'foldLayers'>>> => {
     const parsed = foldLayersParams.safeParse(params);
     return parsed.success ? foldLayersImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
 });
