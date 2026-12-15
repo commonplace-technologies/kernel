@@ -111,13 +111,8 @@ export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number, ski
             const corners = loop.map((h) => h.vertex.position);
             if (newellNormal(corners).length() <= pad * scaleFor(corners)) continue;
         }
-        for (let i = 0; i < loop.length; i++) {
-            for (let j = i + 1; j < loop.length; j++) {
-                // An edge and its own twin in one loop is a wire threaded through the face (rule 13, ADR-109), not a fold.
-                if (loop[i].twin === loop[j]) continue;
-                if (runsBackAlong(loop[i], loop[j], pad)) return [loop[i], loop[j]];
-            }
-        }
+        const pair = sweepPairs(loop, pad);
+        if (pair) return pair;
     }
     return null;
 }
@@ -144,4 +139,33 @@ export function foldedBackFaces(mesh: HalfEdgeMesh): string[] {
         if (folded) errors.push(`Face ${faceId}: edge ${folded[1].id} runs back along edge ${folded[0].id} (rule 43)`);
     }
     return errors;
+}
+
+/**
+ * The first two edges of `loop` that run back along each other, by a
+ * sweep along the loop's longest axis: only edges whose spans on that axis
+ * overlap (padded by `pad`) are compared, so a face of many edges (a facet
+ * import's) costs about n log n, not n².
+ */
+function sweepPairs(loop: readonly HalfEdge[], pad: number): [HalfEdge, HalfEdge] | null {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const h of loop) {
+        const p = h.vertex.position;
+        lo[0] = Math.min(lo[0], p.x); lo[1] = Math.min(lo[1], p.y); lo[2] = Math.min(lo[2], p.z);
+        hi[0] = Math.max(hi[0], p.x); hi[1] = Math.max(hi[1], p.y); hi[2] = Math.max(hi[2], p.z);
+    }
+    const axis = [0, 1, 2].reduce((a, k) => (hi[k] - lo[k] > hi[a] - lo[a] ? k : a), 0);
+    const at = (h: HalfEdge, end: 'from' | 'to') => (end === 'from' ? h.twin!.vertex.position : h.vertex.position).getComponent(axis);
+    const spans = loop.map((h) => ({ h, min: Math.min(at(h, 'from'), at(h, 'to')) - pad, max: Math.max(at(h, 'from'), at(h, 'to')) + pad }));
+    spans.sort((a, b) => a.min - b.min);
+    for (let i = 0; i < spans.length; i++) {
+        for (let j = i + 1; j < spans.length && spans[j].min <= spans[i].max; j++) {
+            const e = spans[i].h, f = spans[j].h;
+            // An edge and its own twin in one loop is a wire threaded through the face (rule 13, ADR-109), not a fold.
+            if (e.twin === f) continue;
+            if (runsBackAlong(e, f, pad)) return [e, f];
+            if (runsBackAlong(f, e, pad)) return [f, e];
+        }
+    }
+    return null;
 }
