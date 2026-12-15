@@ -45,6 +45,7 @@ import { classifyRuling, RULE7C_PARAMS, rulingLengthTolerance } from '../analysi
 import { Vector3 } from '../math/linear';
 import { getCollinearOverlap, getSegmentIntersection, segmentPairWeld } from '../math/MathUtils';
 import { selfCrossingOuterLoops } from './SelfCrossingLoop';
+import { foldedBackFaces } from './FoldedBackLoop';
 import { checkEllipseEdges, curveEndTolerance } from './CurveEndChecks';
 export { checkEllipseEdges };
 import { pointInBoundedLoop2D, bounds2D, type Point2D } from './PointInLoop2D';
@@ -272,6 +273,7 @@ export function validateMesh(
         checkPinchedLoops?: boolean;
         checkCoincidentFaces?: boolean;
         checkFlatOverlap?: boolean;
+        checkFoldedBack?: boolean; // Rule 43 (`FoldedBackLoop.ts`): OFF by default until its producers are fixed.
         inferClosedSolid?: boolean;
         eulerCounts?: (counts: EulerPoincareCounts) => void;
         signedVolume?: (volume: number) => void;
@@ -1885,6 +1887,8 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     }
 
     errors.push(...selfCrossingOuterLoops(mesh)); // 8g. A face without holes does not cross itself (8e: holed faces).
+    // 43. A flat face's loop does not run back along itself, a bridge of no width 8g reads as no crossing (`FoldedBackLoop.ts`; opt-in).
+    if (opts?.checkFoldedBack) errors.push(...foldedBackFaces(mesh));
     // A closed solid: faces, and a face on both sides of every half-edge
     // (an attached sheet, which `isMeshClosed` reads closed, is not). Rule
     // 14 reads it as its default: a caller that

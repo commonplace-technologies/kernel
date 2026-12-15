@@ -91,7 +91,7 @@ import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import { resultThinnerThanWeld } from './WeldThinShells';
-import { foldedBackLoop } from './FoldedBackLoop';
+import { foldedBackLoop } from '../half-edge/FoldedBackLoop';
 import {
     tessellateMeshForBsp,
     BooleanTessellationRejection,

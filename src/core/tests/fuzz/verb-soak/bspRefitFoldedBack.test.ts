@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
-import { foldedBackLoop } from '../../../bsp/FoldedBackLoop';
+import { foldedBackLoop } from '../../../half-edge/FoldedBackLoop';
 import { meshDifference, type BooleanResult } from '../../../bsp/MeshBoolean';
 import { validateMesh, computeSignedVolume } from '../../../half-edge/MeshValidator';
 import { runVerbSequence, type VerbStep } from './VerbFuzzer';
