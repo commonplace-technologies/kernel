@@ -117,7 +117,6 @@ import { rerootLoops, setHalfEdgeFace, setLoopRoot, setOutgoing, threadBetween, 
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
 import type { Writable } from '../math/Writable';
 import { emptyRefitReport } from './RefitReportStart';
-export { emptyRefitReport };
 
 /** What the pass did, for tests and telemetry.
  * @internal */

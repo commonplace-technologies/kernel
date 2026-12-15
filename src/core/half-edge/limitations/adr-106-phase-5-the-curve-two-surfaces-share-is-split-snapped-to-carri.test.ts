@@ -57,7 +57,7 @@ describe('regression: ADR-106 Phase 5 — the shared curve is split and offset a
     it('a line from a point of the curve onto the wall it lies on lands in that wall', async () => {
         const { monogonHost } = await import('../../bsp/TrimmedRailRefit.testutil');
         const { meshDifference } = await import('../../bsp/MeshBoolean');
-        const { emptyRefitReport } = await import('../../bsp/TrimmedRailRefit');
+        const { emptyRefitReport } = await import('../../bsp/RefitReportStart');
         const big = monogonHost('big', { radius: 5, height: 8 });
         const small = monogonHost('small', { radius: 1.5, height: 16, center: new Vector3(-8, 0.4, 4.2), axis: new Vector3(1, 0, 0) });
         const r = meshDifference(big.mesh, small.mesh, { refitCurvedFaces: true, refitReport: emptyRefitReport() });
@@ -108,7 +108,7 @@ describe('regression: ADR-106 Phase 5 — the shared curve is split and offset a
     const R = 5;
     const exact = async () => {
         const { meshDifference } = await import('../../bsp/MeshBoolean');
-        const { emptyRefitReport } = await import('../../bsp/TrimmedRailRefit');
+        const { emptyRefitReport } = await import('../../bsp/RefitReportStart');
         return (a: HalfEdgeMesh, b: HalfEdgeMesh): HalfEdgeMesh => {
             const r = meshDifference(a, b, { refitCurvedFaces: true, refitReport: emptyRefitReport(), exactFirst: true });
             if (!r.ok) throw new Error('Boolean failed');

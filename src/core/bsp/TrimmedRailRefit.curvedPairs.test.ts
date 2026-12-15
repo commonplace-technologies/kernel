@@ -14,7 +14,8 @@ import { validateMesh, computeSignedVolume } from '../half-edge/MeshValidator';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { meshDifference, meshIntersection, meshUnion, type BooleanResult } from './MeshBoolean';
-import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { localBox, monogonHost, type RefitHost } from './TrimmedRailRefit.testutil';
 import { halfEdgeToMeshGL } from '../half-edge/MeshGLConverter';
 

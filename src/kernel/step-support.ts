@@ -14,7 +14,7 @@ export type { PageBezier, PageCurve, PagePoint } from '../core/analysis/PageCurv
 export type { PageDrawing, PageLine, PageText, PaperLayer, PaperModel } from '../core/analysis/PaperCraft';
 export { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from '../core/bsp/MeshBoolean';
 export type { BooleanResult } from '../core/bsp/MeshBoolean';
-export { emptyRefitReport } from '../core/bsp/TrimmedRailRefit';
+export { emptyRefitReport } from '../core/bsp/RefitReportStart';
 export { Alignment, JOIN_TOLERANCE, alignmentFromDesign } from '../core/civil/alignment';
 export type { AlignmentInput, Frame, Gap, ProfileGap, StationEquation } from '../core/civil/alignment';
 export type { CantInput, CantKind, CantPoint, CantSegment } from '../core/civil/cant';

@@ -7,7 +7,7 @@
  * @internal
  */
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '../../bsp/MeshBoolean';
-import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../../bsp/RefitReportStart';
 import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import type { CurveSet } from './ifcSweptDisk';

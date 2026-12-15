@@ -100,7 +100,8 @@ import { lazyBspTree, reachBoxOf } from './LazyBspTree';
 import { recombine, type BooleanOp } from './Recombine';
 import { bspWithOperandRepair, SUB_TOLERANCE_DETAIL, subToleranceEdgeOn } from './OperandRepair';
 import { assembleBrep, weldBooleanSoup } from './AssembleBrep';
-import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { carrySheetsOntoResult, type CarriedSheets } from './SheetImprint';
 import { kernelPart } from '../kernelPart';
 import type * as ExactBooleanModule from './ExactBoolean';
@@ -116,7 +117,7 @@ import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 // What a caller of the curved re-fit needs beside the three entry points
 // (the hooks reach this module through one lazy import).
 export { carriesCurvature, facetedReason } from './CurvedOperand';
-export { emptyRefitReport } from './TrimmedRailRefit';
+export { emptyRefitReport } from './RefitReportStart';
 
 /**
  * Result of a Boolean operation, or a structured failure. Matches the

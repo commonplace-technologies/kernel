@@ -20,7 +20,8 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { railPairPoint, railPoint } from '../math/RailPairSurface';
 import { meshDifference, meshIntersection, meshUnion } from './MeshBoolean';
-import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { frameBox } from './GridSolids.testutil';
 import {
     FRAMES,
