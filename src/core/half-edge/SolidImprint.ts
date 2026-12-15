@@ -352,9 +352,9 @@ function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readon
 }
 
 /**
- * Split each edge of `seams` (in `mesh`) at every vertex of `others` lying
- * on its interior. Returns the seams after the splits and how many splits
- * were made.
+ * Split each edge of `seams` (in `mesh`) at every vertex of `others` on its interior, each vertex once: a
+ * tangent contact's piece can swing back past its split point and was split there ~1,000 times (fuzz hunt
+ * hang-verbs-revolve-push). Returns the seams after the splits and how many splits were made.
  */
 function refineSeams(
     mesh: HalfEdgeMesh, seams: readonly HalfEdge[], others: readonly HalfEdge[], tol: number,
@@ -372,15 +372,14 @@ function refineSeams(
         if (!mesh.halfEdges.has(h.id)) continue;
         const near = tol + tubeOf(h);
         const box = paddedCurveBox(h, near);
-        const p = points.find(([q, t]) => (t > 0 || inBox(box, q)) && onImprintEdgeInterior(mesh, h, q, near + t))?.[0];
-        if (!p) { out.push(h); continue; }
+        const k = points.findIndex(([q, t]) => (t > 0 || inBox(box, q)) && onImprintEdgeInterior(mesh, h, q, near + t));
+        if (k < 0) { out.push(h); continue; }
+        const [p] = points.splice(k, 1)[0];
         const twinBefore = h.twin;
         const v = splitEdgeForImprint(mesh, h, p);
         splits++;
-        // The two pieces of the edge: the half-edges into and out of `v`
-        // along it (whichever object the split kept).
+        // The two pieces of the edge: the half-edges into and out of `v` along it (whichever object the split kept).
         for (const e of intoSplitVertex(mesh, v, h, twinBefore)) work.push(e);
-        if (splits > 4 * (seams.length + points.length) + 16) break;
     }
     // One half-edge per edge.
     const unique = new Map<string, HalfEdge>();
