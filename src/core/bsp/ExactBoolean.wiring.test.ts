@@ -29,7 +29,7 @@ import {
     loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion,
     type BooleanOptions, type BooleanResult,
 } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { exactBooleanSkipReason } from './ExactBoolean';
 import { exactBooleanFirstEnabled, setExactBooleanFirst } from './ExactBooleanFlag';
 import type { BooleanOp } from './Recombine';

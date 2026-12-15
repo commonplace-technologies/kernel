@@ -35,7 +35,7 @@ import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { exactBoolean } from './ExactBoolean';
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { monogonHost } from './TrimmedRailRefit.testutil';
 import fixture from './OcctSimpleVolumes.fixture.json';
 

@@ -143,6 +143,7 @@ import { JournaledHalfEdge, JournaledVertex, JournalMap, type JournalReader } fr
 import { collectVertexRing } from '../half-edge/VertexRingWalk';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { hypot2 } from '../math/hypot';
+import type { WritableRecord } from '../math/Writable';
 
 /**
  * What happened to one curve whose geometry moved out from under it.
@@ -429,7 +430,7 @@ function planeOffset(arc: ArcCurve, p: Vector3): number {
  * not a re-author: two points admit infinitely many arcs, so the extra
  * constraints have to come from the description we already have.
  */
-function tryRefit(arc: ArcCurve, origin: Vector3, dest: Vector3, tol: number): boolean {
+function tryRefit(arc: WritableRecord<ArcCurve>, origin: Vector3, dest: Vector3, tol: number): boolean {
     const wasClosed = Math.abs(Math.abs(arc.sweepAngle) - Math.PI * 2) <= PARAM_RESOLUTION;
     if (!wasClosed) {
         // An end has to have stayed (see the module doc, rule 1).
@@ -478,7 +479,7 @@ function tryRefit(arc: ArcCurve, origin: Vector3, dest: Vector3, tol: number): b
  * the module doc). Mutates and returns `true`; returns `false`, leaving
  * the arc untouched, when it has no chord to keep an angle on.
  */
-function tryRefitKeepingAngle(arc: ArcCurve, origin: Vector3, dest: Vector3, tol: number): boolean {
+function tryRefitKeepingAngle(arc: WritableRecord<ArcCurve>, origin: Vector3, dest: Vector3, tol: number): boolean {
     const [claimStart, claimEnd] = claimedEndpoints(arc);
     const oldChord = new Vector3().subVectors(claimEnd, claimStart);
     const newChord = new Vector3().subVectors(dest, origin);
@@ -583,7 +584,7 @@ function arcKeepingTangent(arc: ArcCurve, start: Vector3, end: Vector3, tol: num
 }
 
 /** Put `next`'s numbers into the arc `arc`, a copy the caller assigns to the edge. */
-function assignArc(arc: ArcCurve, next: ArcCurve): void {
+function assignArc(arc: WritableRecord<ArcCurve>, next: ArcCurve): void {
     arc.center.copy(next.center);
     arc.normal.copy(next.normal);
     arc.refAxis.copy(next.refAxis);
@@ -599,7 +600,7 @@ function assignArc(arc: ArcCurve, next: ArcCurve): void {
  * the circle goes with it as it is. Mutates; a full circle is always
  * re-fitted.
  */
-function refitCircleKeepingCenter(arc: ArcCurve, vertex: Vector3, tol: number): boolean {
+function refitCircleKeepingCenter(arc: WritableRecord<ArcCurve>, vertex: Vector3, tol: number): boolean {
     const [rim] = claimedEndpoints(arc);
     const oldSpoke = new Vector3().subVectors(rim, arc.center);
     const newSpoke = new Vector3().subVectors(vertex, arc.center);
@@ -653,7 +654,7 @@ function refitBezier(bz: BezierKind, start: Vector3, end: Vector3, closed: boole
 }
 
 /** Put `next`'s numbers into the ellipse `e`, a copy the caller assigns to the edge. */
-function assignEllipse(e: EllipseCurve, next: EllipseCurve): void {
+function assignEllipse(e: WritableRecord<EllipseCurve>, next: EllipseCurve): void {
     e.center.copy(next.center);
     e.axisU.copy(next.axisU);
     e.axisV.copy(next.axisV);
@@ -662,7 +663,7 @@ function assignEllipse(e: EllipseCurve, next: EllipseCurve): void {
 }
 
 /** Apply a similarity to the ellipse in place; `false` when it would not stay an ellipse. */
-function carryEllipse(e: EllipseCurve, m: Matrix4): boolean {
+function carryEllipse(e: WritableRecord<EllipseCurve>, m: Matrix4): boolean {
     const image = conicImage(e, m);
     if (!image || image.type !== 'ellipse') return false;
     assignEllipse(e, image);
@@ -675,7 +676,7 @@ function carryEllipse(e: EllipseCurve, m: Matrix4): boolean {
  * `V` and only its angles are re-read. In place; `false` when the ends do
  * not both lie on the curve.
  */
-function tryRefitEllipseSameCurve(e: EllipseCurve, origin: Vector3, dest: Vector3, tol: number): boolean {
+function tryRefitEllipseSameCurve(e: WritableRecord<EllipseCurve>, origin: Vector3, dest: Vector3, tol: number): boolean {
     const [claimStart, claimEnd] = claimedEndpoints(e);
     if (claimStart.distanceTo(origin) > tol * 2 && claimEnd.distanceTo(dest) > tol * 2) return false;
     const a = ellipseMajorRadius(e);

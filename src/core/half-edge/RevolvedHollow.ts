@@ -39,6 +39,7 @@ import { computeSignedVolume } from './MeshValidator';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { drawFilledFromArrangement } from './FaceDetection';
 import { hypot2 } from '../math/hypot';
+import { meshToJSON } from './HalfEdgeMeshIO';
 
 /** Model-relative tolerance for "on the axis", "in the half-plane", "parallel". */
 const REL = TOLERANCES.revolvedHollowRel;
@@ -466,8 +467,8 @@ export function buildRevolvedHollow(mesh: HalfEdgeMesh, plan: RevolvedHollowPlan
     // the outer one, in (at the hollow) when it is the inner one.
     if (computeSignedVolume(shell) > 0 !== d > 0) turnInward(shell, [...shell.faces.values()]);
 
-    const merged = mesh.toJSON();
-    const extra = shell.toJSON();
+    const merged = meshToJSON(mesh);
+    const extra = meshToJSON(shell);
     merged.vertices = [...merged.vertices, ...extra.vertices];
     merged.halfEdges = [...merged.halfEdges, ...extra.halfEdges];
     merged.faces = [...merged.faces, ...extra.faces];

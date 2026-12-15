@@ -9,6 +9,8 @@
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { setEdgeCurve } from './RadialRingCore';
+import type { SurfaceTrim } from './EdgeCurve';
+import type { WritableRecord } from '../math/Writable';
 import { surfaceIntersectionAlong } from './SurfaceIntersectionAlong';
 import { flatPlane, type Plane } from './TrimmedRailSweepPlan';
 import { pointOnArc } from '../math/ArcMath';
@@ -197,4 +199,22 @@ export function planeCutsOnRows(mesh: HalfEdgeMesh, face: Face, rails: RailPairV
         setEdgeCurve(h, curve);
     }
     return true;
+}
+
+/**
+ * The `(u, v)` points a trim's descriptor carries.
+ * @internal
+ */
+export function trimPoints(c: SurfaceTrim): Array<readonly [number, number]> {
+    const uv = c.uvCurve;
+    return uv.type === 'uv-line' ? [uv.start, uv.end] : [uv.center];
+}
+
+/**
+ * {@link trimPoints} of a copy, to write them.
+ * @internal
+ */
+export function trimPointsToWrite(c: WritableRecord<SurfaceTrim>): Array<[number, number]> {
+    const uv = c.uvCurve;
+    return uv.type === 'uv-line' ? [uv.start, uv.end] : [uv.center];
 }

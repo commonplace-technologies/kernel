@@ -27,13 +27,13 @@ import { hypot2 } from '../math/hypot';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternMaterial {
-    thickness: number;
+    readonly thickness: number;
     /** Where the faces sit in the plate; `front` puts the plate behind them (a solid's outside). */
-    side: SheetSide;
+    readonly side: SheetSide;
     /** Inside bend radius. */
-    radius: number;
+    readonly radius: number;
     /** Neutral layer depth over `thickness`; DIN 6935 when absent. */
-    kFactor?: number;
+    readonly kFactor?: number;
 }
 
 /**
@@ -45,8 +45,8 @@ export interface PatternMaterial {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FoldDeduction {
-    halfEdgeId: string;
-    deduction: number;
+    readonly halfEdgeId: string;
+    readonly deduction: number;
 }
 
 /**
@@ -56,8 +56,8 @@ export interface FoldDeduction {
  * @experimental — stable-by target: 2027-Q2
  */
 export type ThickPatternResult =
-    | { ok: true; pattern: Pattern; folds: FoldDeduction[] }
-    | { ok: false; code: 'hem-mold-line' | 'curved-fold'; halfEdgeId: string; message: string };
+    | { readonly ok: true; readonly pattern: Pattern; readonly folds: readonly FoldDeduction[] }
+    | { ok: false; readonly code: 'hem-mold-line' | 'curved-fold'; readonly halfEdgeId: string; readonly message: string };
 
 const MESSAGES = {
     'hem-mold-line': 'A closed hem has no mold line; draw the part as a sheet and fold it.',

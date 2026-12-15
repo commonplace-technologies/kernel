@@ -66,7 +66,7 @@ function reversed(c: BezierKindCurve): BezierKindCurve {
     const controls = c.controls.map((p) => p.clone()).reverse();
     switch (c.type) {
         case 'bezier-cubic':
-            return { type: 'bezier-cubic', controls: controls as typeof c.controls };
+            return { type: 'bezier-cubic', controls: controls as [Vector3, Vector3, Vector3, Vector3] };
         case 'rational-bezier-cubic':
             return {
                 type: 'rational-bezier-cubic',

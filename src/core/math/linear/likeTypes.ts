@@ -42,9 +42,9 @@ export interface BufferAttributeLike {
  * @internal
  */
 export interface ColorLike {
-    r: number;
-    g: number;
-    b: number;
+    readonly r: number;
+    readonly g: number;
+    readonly b: number;
 }
 
 /**
@@ -52,9 +52,9 @@ export interface ColorLike {
  * @internal
  */
 export interface SphericalLike {
-    radius: number;
-    phi: number;
-    theta: number;
+    readonly radius: number;
+    readonly phi: number;
+    readonly theta: number;
 }
 
 /**
@@ -62,9 +62,9 @@ export interface SphericalLike {
  * @internal
  */
 export interface CylindricalLike {
-    radius: number;
-    theta: number;
-    y: number;
+    readonly radius: number;
+    readonly theta: number;
+    readonly y: number;
 }
 
 /**
@@ -72,9 +72,9 @@ export interface CylindricalLike {
  * @internal
  */
 export interface TriangleLike {
-    a: Vector3;
-    b: Vector3;
-    c: Vector3;
+    readonly a: Vector3;
+    readonly b: Vector3;
+    readonly c: Vector3;
 }
 
 /**

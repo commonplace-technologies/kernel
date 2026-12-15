@@ -214,7 +214,7 @@ class Doc {
     /** Replace the document by `mesh`, with a fresh history. */
     reset(mesh: HalfEdgeMesh): void { this.mesh = mesh; this.ctx = meshVerbContext(mesh); }
     async tryRun(id: string, params: unknown): Promise<VerbResult<unknown>> { return VERBS[id](this.ctx, params); }
-    async run(id: string, params: unknown): Promise<VerbNotice[]> {
+    async run(id: string, params: unknown): Promise<readonly VerbNotice[]> {
         const r = await this.tryRun(id, params);
         if (!r.ok) throw new Error(`${id}: ${JSON.stringify(r.error)}`);
         return r.notices;

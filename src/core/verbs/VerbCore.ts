@@ -31,9 +31,9 @@ import type { Refusal } from '../kernelShapes';
  */
 export interface VerbHost {
     /** Runs the verb's step: the app's command manager, or a headless executor. */
-    commandManager: CommandExecutor;
+    readonly commandManager: CommandExecutor;
     /** How a distance reads in a message (the app's units). Default: the number. */
-    formatDistance?: (n: number) => string;
+    readonly formatDistance?: (n: number) => string;
 }
 
 /**
@@ -45,8 +45,8 @@ export interface VerbHost {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDefinition {
-    geometry: unknown;
-    sign?: string;
+    readonly geometry: unknown;
+    readonly sign?: string;
 }
 
 /**
@@ -63,7 +63,7 @@ export interface VerbDefinition {
 export interface VerbDocument {
     getRoot(): VerbDefinition;
     getDefinitionFromPath(path: unknown[]): VerbDefinition | undefined;
-    getActiveCamera(): { id: string; persistence?: string } | undefined;
+    getActiveCamera(): { readonly id: string; readonly persistence?: string } | undefined;
 }
 
 /**
@@ -73,9 +73,9 @@ export interface VerbDocument {
  * @internal
  */
 export interface MeshVerbContext extends VerbHost {
-    sceneGraph: VerbDocument;
+    readonly sceneGraph: VerbDocument;
     /** The open Contexts from the root down; empty edits the root. */
-    activePath: readonly unknown[];
+    readonly activePath: readonly unknown[];
 }
 
 /**
@@ -144,15 +144,15 @@ export type VerbOutcome<T, Codes extends readonly string[]> = Promise<VerbResult
  * @internal
  */
 export interface VerbError<C extends string = string> extends Refusal<C> {
-    code: C;
-    message: string;
+    readonly code: C;
+    readonly message: string;
     /** The validator rules the gate found broken, for `postcondition-refused`. */
-    violations?: readonly string[];
+    readonly violations?: readonly string[];
     /**
      * For `threw`: the tag of what threw inside the kernel, when it had one.
      * For bug reports; not a refusal code, and it may change in any release.
      */
-    cause?: string;
+    readonly cause?: string;
 }
 
 /**
@@ -163,9 +163,9 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbEntityIds {
-    vertices: string[];
-    halfEdges: string[];
-    faces: string[];
+    readonly vertices: readonly string[];
+    readonly halfEdges: readonly string[];
+    readonly faces: readonly string[];
 }
 
 /**
@@ -174,13 +174,13 @@ export interface VerbEntityIds {
  * @internal
  */
 export interface VerbResult<T = undefined, C extends string = string> {
-    ok: boolean;
+    readonly ok: boolean;
     /** The verb's own answer (e.g. counts), when it committed. */
-    value?: T;
-    error?: VerbError<C>;
-    notices: VerbNotice[];
-    created: VerbEntityIds;
-    removed: VerbEntityIds;
+    readonly value?: T;
+    readonly error?: VerbError<C>;
+    readonly notices: readonly VerbNotice[];
+    readonly created: VerbEntityIds;
+    readonly removed: VerbEntityIds;
 }
 
 /**

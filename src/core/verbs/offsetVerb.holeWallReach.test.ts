@@ -16,7 +16,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
 import { loadExactBooleanEngine, meshDifference } from '../bsp/MeshBoolean';
-import { emptyRefitReport } from '../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../bsp/RefitReportStart';
 import {
     _resetMeshPostconditionGate,
     setMeshPostconditionGate,

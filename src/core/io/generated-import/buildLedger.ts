@@ -9,13 +9,14 @@ import type { BuiltDefinition } from './buildFromImportIR';
 import { METERS_PER_UNIT, type ImportIR, type ImportLengthUnit } from './ImportIR';
 import type { LedgerEntry } from './ledger';
 import type { OracleReport } from './oracle';
+import type { Writable } from '../../math/Writable';
 
 /**
  * The ledger of an import that got as far as the builder.
  * @internal
  */
-export function buildLedger(ir: ImportIR, oracle: OracleReport, built: BuiltDefinition[]): LedgerEntry[] {
-    const L: LedgerEntry[] = [];
+export function buildLedger(ir: ImportIR, oracle: OracleReport, built: BuiltDefinition[]): Writable<LedgerEntry>[] {
+    const L: Writable<LedgerEntry>[] = [];
     // Adapter: what the format means that the kernel has no place for.
     for (const e of ir.ledger ?? []) L.push({ stage: 'adapter', ...e });
     for (const n of ir.notLoaded) {

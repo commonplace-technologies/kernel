@@ -32,15 +32,15 @@ export type CantKind = 'CONSTANTCANT' | 'LINEARTRANSITION' | 'HELMERTCURVE' | 'B
  * @experimental — stable-by target: 2027-Q2
  */
 export interface CantSegment {
-    kind: CantKind;
-    startDistAlong: number;
-    horizontalLength: number;
-    startCantLeft: number;
+    readonly kind: CantKind;
+    readonly startDistAlong: number;
+    readonly horizontalLength: number;
+    readonly startCantLeft: number;
     /** Absent: the start value (a constant cant). */
-    endCantLeft?: number | null;
+    readonly endCantLeft?: number | null;
     /** Absent: the same as the left (IFC: StartCantRight is optional for a single value). */
-    startCantRight?: number | null;
-    endCantRight?: number | null;
+    readonly startCantRight?: number | null;
+    readonly endCantRight?: number | null;
 }
 
 /**
@@ -48,14 +48,14 @@ export interface CantSegment {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface CantInput { railHeadDistance: number; segments: readonly CantSegment[] }
+export interface CantInput { readonly railHeadDistance: number; readonly segments: readonly CantSegment[] }
 
 /**
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface CantPoint { left: number; right: number; angle: number }
+export interface CantPoint { readonly left: number; readonly right: number; readonly angle: number }
 
 /**
  * @internal

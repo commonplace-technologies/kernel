@@ -36,8 +36,8 @@ export type FittedSurface = Extract<SurfaceDef, { kind: 'plane' | 'cylinder' | '
  * @experimental — stable-by target: 2027-Q2
  */
 export interface SurfaceFitPatch {
-    points: readonly Vec3Like[];
-    triangles: readonly (readonly [number, number, number])[];
+    readonly points: readonly Vec3Like[];
+    readonly triangles: readonly (readonly [number, number, number])[];
 }
 
 /**
@@ -57,9 +57,9 @@ export interface SurfaceFitPatch {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface SurfaceFitOptions {
-    kind: FittedSurface['kind'];
-    objective?: 'least-squares' | 'minimax' | 'estimate';
-    start?: FittedSurface;
+    readonly kind: FittedSurface['kind'];
+    readonly objective?: 'least-squares' | 'minimax' | 'estimate';
+    readonly start?: FittedSurface;
 }
 
 /**
@@ -73,11 +73,11 @@ export interface SurfaceFitOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface SurfaceFit {
-    surface: FittedSurface;
-    objective: 'least-squares' | 'minimax' | 'estimate';
-    largestDistance: number;
-    rmsDistance: number;
-    fitted: true;
+    readonly surface: FittedSurface;
+    readonly objective: 'least-squares' | 'minimax' | 'estimate';
+    readonly largestDistance: number;
+    readonly rmsDistance: number;
+    readonly fitted: true;
 }
 
 /**

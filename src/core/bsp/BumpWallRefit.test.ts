@@ -24,7 +24,7 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { railPairPoint, type RailPairValue } from '../math/RailPairSurface';
 import { meshDifference, meshIntersection } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import {
     BUMP_FRAMES,
     bumpedCylinder,

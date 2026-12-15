@@ -38,17 +38,17 @@ export const METERS_PER_UNIT: Readonly<Record<Units, number>> = METERS_PER_LENGT
 /** A saved model: its bodies by name, and the unit its positions are in. */
 export interface ModelFile {
     /** Marks the file as this server's model format. */
-    format: typeof MODEL_FORMAT;
+    readonly format: typeof MODEL_FORMAT;
     /** The format version the file was written in. */
-    version: number;
+    readonly version: number;
     /** The length unit of every position in the file. */
-    units: Units;
+    readonly units: Units;
     /** The bodies, in the order they were made. */
-    bodies: {
+    readonly bodies: readonly {
         /** The body's name. */
-        name: string;
+        readonly name: string;
         /** The body's geometry, as `saveMesh` writes it. */
-        mesh: MeshDocument;
+        readonly mesh: MeshDocument;
     }[];
 }
 

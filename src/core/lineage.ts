@@ -14,6 +14,8 @@
  * constrain or replay anything.
  */
 
+import type { Writable } from './math/Writable';
+
 /**
  * The `authoringCamera` sentinel for entities authored directly in the
  * 3D world (no saved drawing-plane camera active).
@@ -31,14 +33,14 @@ export interface EntityLineage {
      * (a drawing plane), or
      * {@link WORLD_AUTHORING_CAMERA} for direct-3D authoring.
      */
-    authoringCamera: string;
+    readonly authoringCamera: string;
     /**
      * Id of the authoring operation — one fresh UUID per committed tool
      * operation (one Line segment commit, one Arc commit, …), shared by
      * every entity that operation produced. Static metadata, not a
      * replayable command reference.
      */
-    operationId: string;
+    readonly operationId: string;
     /**
      * For traced entities: the ids of the
      * construction entities (scene 2D segment / arc ids) and/or
@@ -47,7 +49,7 @@ export interface EntityLineage {
      * was traced from. Deduplicated; omitted when the entity was not
      * traced from anything.
      */
-    tracedFrom?: string[];
+    readonly tracedFrom?: readonly string[];
 }
 
 /**
@@ -63,7 +65,7 @@ export function parseEntityLineage(input: unknown): EntityLineage | undefined {
     const r = input as Record<string, unknown>;
     if (typeof r.authoringCamera !== 'string' || r.authoringCamera.length === 0) return undefined;
     if (typeof r.operationId !== 'string' || r.operationId.length === 0) return undefined;
-    const out: EntityLineage = {
+    const out: Writable<EntityLineage> = {
         authoringCamera: r.authoringCamera,
         operationId: r.operationId,
     };

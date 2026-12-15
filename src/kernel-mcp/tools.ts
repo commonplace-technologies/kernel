@@ -51,11 +51,11 @@ import { VIEWS, renderImage, type Raster, type Vec3, type ViewName } from './ren
  */
 export interface Session {
     /** The open model. */
-    model: Model;
+    readonly model: Model;
     /** The model file, as answers name it. Exports go beside it. */
-    path: string;
+    readonly path: string;
     /** Whether the tools may change the model. When false, only the tools that read and export are offered. */
-    editable: boolean;
+    readonly editable: boolean;
     /** Write the model to `path`. */
     save: () => Promise<void>;
     /**

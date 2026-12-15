@@ -20,7 +20,7 @@ import { APPROXIMATION_REL, REFERENCE_SIZE } from '../math/tolerances/basis';
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface StationEquation { distanceAlong: number; incomingStation?: number; station: number }
+export interface StationEquation { readonly distanceAlong: number; readonly incomingStation?: number; readonly station: number }
 
 /**
  * @since 2026-Q4
@@ -28,20 +28,20 @@ export interface StationEquation { distanceAlong: number; incomingStation?: numb
  * @experimental — stable-by target: 2027-Q2
  */
 export interface AlignmentInput {
-    horizontal: readonly HorizontalSegment[];
+    readonly horizontal: readonly HorizontalSegment[];
     /** The station at distance 0 (IFC: the stationing referent at the start). Default 0. */
-    startStation?: number;
-    stationEquations?: readonly StationEquation[];
+    readonly startStation?: number;
+    readonly stationEquations?: readonly StationEquation[];
     /** The profile: heights over distance along. */
-    vertical?: readonly VerticalSegment[];
+    readonly vertical?: readonly VerticalSegment[];
     /** Cant (superelevation): rail or edge heights left and right. */
-    cant?: CantInput;
+    readonly cant?: CantInput;
     /**
      * Cant angles for each horizontal Viennese bend (by segment index). By
      * default they come from `cant` at the bend's two ends, as
      * (right − left)/railHeadDistance (IfcOpenShell 0.9's reading).
      */
-    vienneseCant?: (index: number) => CantAngles | undefined;
+    readonly vienneseCant?: (index: number) => CantAngles | undefined;
 }
 
 /**
@@ -51,7 +51,7 @@ export interface AlignmentInput {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface Frame { origin: [number, number, number]; tangent: [number, number, number]; left: [number, number, number]; up: [number, number, number] }
+export interface Frame { readonly origin: readonly [number, number, number]; readonly tangent: readonly [number, number, number]; readonly left: readonly [number, number, number]; readonly up: readonly [number, number, number] }
 
 /**
  * Where consecutive profile or cant segments disagree at a join (height or grade; left or right cant): reported, never closed.
@@ -60,7 +60,7 @@ export interface Frame { origin: [number, number, number]; tangent: [number, num
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface ProfileGap { layout: 'vertical' | 'cant'; after: number; distanceAlong: number; jump: number }
+export interface ProfileGap { readonly layout: 'vertical' | 'cant'; readonly after: number; readonly distanceAlong: number; readonly jump: number }
 
 /**
  * Where one segment ends and the next starts more than `tolerance` apart: reported, never closed.
@@ -69,7 +69,7 @@ export interface ProfileGap { layout: 'vertical' | 'cant'; after: number; distan
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface Gap { after: number; distance: number; turn: number }
+export interface Gap { readonly after: number; readonly distance: number; readonly turn: number }
 
 interface Piece { from: number; segment: Segment; source: number }
 

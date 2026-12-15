@@ -56,8 +56,8 @@ export type Tensor3 = readonly [Point3, Point3, Point3];
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PrincipalMoments {
-    moments: Point3;
-    axes: Tensor3;
+    readonly moments: Point3;
+    readonly axes: Tensor3;
 }
 
 /**
@@ -69,25 +69,25 @@ export interface PrincipalMoments {
  */
 export interface MassPropertiesRecord {
     /** The faces measured. */
-    faceIds: string[];
+    readonly faceIds: readonly string[];
     /** Every edge of the faces has a face on both sides, so they bound a volume. */
-    closed: boolean;
+    readonly closed: boolean;
     /** Surface area, holes excluded. */
-    area: number;
+    readonly area: number;
     /** Centroid of the surface; `null` when it has no area. */
-    areaCentroid: Point3 | null;
+    readonly areaCentroid: Point3 | null;
     /** Inertia of a unit-areal-density sheet on the surface, about {@link areaCentroid}. */
-    areaInertia: Tensor3 | null;
+    readonly areaInertia: Tensor3 | null;
     /** Enclosed volume, signed by the faces' fronts; `null` when not closed. */
-    volume: number | null;
+    readonly volume: number | null;
     /** `density × volume`; `null` when not closed. */
-    mass: number | null;
+    readonly mass: number | null;
     /** Centroid of the volume; `null` when not closed or of no volume. */
-    centroid: Point3 | null;
+    readonly centroid: Point3 | null;
     /** Inertia tensor about {@link centroid}; `null` with it. */
-    inertia: Tensor3 | null;
+    readonly inertia: Tensor3 | null;
     /** {@link inertia}'s principal moments and axes; `null` with it. */
-    principal: PrincipalMoments | null;
+    readonly principal: PrincipalMoments | null;
 }
 
 /**
@@ -97,7 +97,7 @@ export interface MassPropertiesRecord {
 export interface MassPropertiesResult extends MassPropertiesRecord {
     /** The shells, largest area first. The total's volume, centroid and
      * inertia sum the closed shells; it is `closed` when every shell is. */
-    shells: MassPropertiesRecord[];
+    readonly shells: readonly MassPropertiesRecord[];
 }
 
 /**
@@ -109,9 +109,9 @@ export interface MassPropertiesResult extends MassPropertiesRecord {
  */
 export interface MassPropertiesOptions {
     /** The faces to measure (unknown ids are skipped); every face by default. */
-    faceIds?: readonly string[];
+    readonly faceIds?: readonly string[];
     /** Uniform density for the mass and the inertia; 1 by default. */
-    density?: number;
+    readonly density?: number;
 }
 
 /** Raw sums of one shell, about its own origin. */

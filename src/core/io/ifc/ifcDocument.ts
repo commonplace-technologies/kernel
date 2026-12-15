@@ -56,17 +56,17 @@ export interface IfcEntity {
  * @internal
  */
 export interface IfcHeader {
-    description: string[];
-    implementationLevel: string;
-    name: string;
-    timeStamp: string;
-    author: string[];
-    organization: string[];
-    preprocessorVersion: string;
-    originatingSystem: string;
-    authorization: string;
-    schemas: string[];
-    entries: { type: string; args: IfcValue[] }[];
+    readonly description: readonly string[];
+    readonly implementationLevel: string;
+    readonly name: string;
+    readonly timeStamp: string;
+    readonly author: readonly string[];
+    readonly organization: readonly string[];
+    readonly preprocessorVersion: string;
+    readonly originatingSystem: string;
+    readonly authorization: string;
+    readonly schemas: readonly string[];
+    readonly entries: readonly { readonly type: string; readonly args: readonly IfcValue[] }[];
 }
 
 const strOf = (v: IfcValue | undefined): string => (v?.k === 'str' ? v.v : '');
@@ -141,9 +141,9 @@ class Values {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface IfcDocumentParts {
-    schema: string;
-    header: IfcHeader;
-    entities: IfcEntity[];
+    readonly schema: string;
+    readonly header: IfcHeader;
+    readonly entities: readonly IfcEntity[];
 }
 
 /** GlobalIds: the first attribute of every rooted entity (an IfcRoot's GlobalId is a 22-character string). */
@@ -399,14 +399,14 @@ function writeValue(v: IfcValue): string {
  * not an ISO 10303-21 file.
  * @internal
  */
-export type IfcDocumentResult = { ok: true; document: IfcDocument } | {
+export type IfcDocumentResult = { readonly ok: true; readonly document: IfcDocument } | {
       ok: false;
       /** Why: its code and the sentence a host may show. */
-      error: Refusal<'unreadable'>;
+      readonly error: Refusal<'unreadable'>;
       /** @deprecated Read `error.code`; this field goes in 0.2.0. */
-      code: 'unreadable';
+      readonly code: 'unreadable';
       /** @deprecated Read `error.message`; this field goes in 0.2.0. */
-      message: string;
+      readonly message: string;
   };
 
 /**

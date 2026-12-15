@@ -39,9 +39,9 @@ import { joinGluedRuns } from './GluedRuns';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface EdgeRef {
-    island: number;
-    piece: number;
-    edge: number;
+    readonly island: number;
+    readonly piece: number;
+    readonly edge: number;
 }
 
 /**
@@ -53,24 +53,24 @@ export interface EdgeRef {
  */
 export interface PaperSeam {
     /** The stable key: the two half-edge ids, sorted, joined by `|`. */
-    key: string;
+    readonly key: string;
     /** The number printed on both sides. */
-    id: number;
+    readonly id: number;
     /** Both sides; `sides[0]` is the one met first in pattern order. */
-    sides: [EdgeRef, EdgeRef];
+    readonly sides: readonly [EdgeRef, EdgeRef];
     /** `true` when both sides' runs are straight segments (a flap can go on it). */
-    straight: boolean;
+    readonly straight: boolean;
     /**
      * A glued seam (ADR-308): its gap, and each side's flat length on the
      * pattern (model units), which differ by up to about the gap.
      */
-    glued?: { gap: number; lengths: [number, number] };
+    readonly glued?: { readonly gap: number; readonly lengths: readonly [number, number] };
     /**
      * A run of glued edges between the same two faces, numbered as one
      * seam (ADR-308): each side's edges in its own piece's boundary order,
      * `sides` their first. Absent on a seam of one edge.
      */
-    run?: [EdgeRef[], EdgeRef[]];
+    readonly run?: readonly [EdgeRef[], EdgeRef[]];
 }
 
 /**
@@ -81,15 +81,15 @@ export interface PaperSeam {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperNumbering {
-    seams: PaperSeam[];
+    readonly seams: readonly PaperSeam[];
     /** Part number by island index. */
-    parts: number[];
+    readonly parts: readonly number[];
     /** Each part's key (the face the island was laid from), by island index. */
-    partKeys: string[];
+    readonly partKeys: readonly string[];
     /** The assignment to keep for next time: seam key → number. */
-    seamIds: Map<string, number>;
+    readonly seamIds: Map<string, number>;
     /** The assignment to keep for next time: part key → number. */
-    partIds: Map<string, number>;
+    readonly partIds: Map<string, number>;
 }
 
 /**
@@ -100,8 +100,8 @@ export interface PaperNumbering {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PreviousNumbering {
-    seamIds?: ReadonlyMap<string, number>;
-    partIds?: ReadonlyMap<string, number>;
+    readonly seamIds?: ReadonlyMap<string, number>;
+    readonly partIds?: ReadonlyMap<string, number>;
 }
 
 /**

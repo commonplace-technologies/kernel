@@ -112,32 +112,32 @@ export interface StepExportOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StepExportSummary {
-    solids: number;
-    sheets: number;
+    readonly solids: number;
+    readonly sheets: number;
     /** Parts (products with geometry), and the occurrences placing them (D6). */
-    parts: number;
-    occurrences: number;
+    readonly parts: number;
+    readonly occurrences: number;
     /** Instances scaled or mirrored, each written as a part of its own. */
-    baked: number;
+    readonly baked: number;
     /** Parts written in a context of their own, its uncertainty their largest tolerance (ADR-126 D8). */
-    tolerant: number;
+    readonly tolerant: number;
     /** `PCURVE`s written for tolerant edges on B-spline faces (ADR-126 D8). */
-    pcurves: number;
+    readonly pcurves: number;
     /** Surfaces written as `CYLINDRICAL_SURFACE` or `CONICAL_SURFACE` (ADR-134 D3); their faces count among `faces.exact`. */
-    analytic: number;
+    readonly analytic: number;
     /** Offset patches written as an `OFFSET_SURFACE` of their C¹ B-spline host, exactly; their faces count among `faces.exact`. */
-    offsetSurfaces: number;
+    readonly offsetSurfaces: number;
     /** The unit lengths are written in. */
-    units: StepUnits;
+    readonly units: StepUnits;
     /** `fitted`: on a surface fitted within the tolerance (D4). */
-    faces: { exact: number; fitted: number; skipped: number };
-    edges: { exact: number; fitted: number; sampled: number };
+    readonly faces: { readonly exact: number; readonly fitted: number; readonly skipped: number };
+    readonly edges: { readonly exact: number; readonly fitted: number; readonly sampled: number };
     /** The export tolerance, in meters. */
-    tolerance: number;
+    readonly tolerance: number;
     /** Largest error of a fitted edge or surface, in meters. */
-    worstFit: number;
+    readonly worstFit: number;
     /** Skipped faces by reason. */
-    skipped: Record<string, number>;
+    readonly skipped: Record<string, number>;
 }
 
 /** @internal */
