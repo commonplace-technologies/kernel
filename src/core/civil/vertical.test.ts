@@ -58,7 +58,7 @@ describe('cant and frames', () => {
         close(f.tangent[2] / f.tangent[0], 0.02);
         expect(f.up[1]).toBeGreaterThan(0); // +y is left of travel along +x
         expect(f.left[2]).toBeLessThan(0); // the left side is the low one
-        const dot = (p: number[], q: number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+        const dot = (p: readonly number[], q: readonly number[]) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
         close(dot(f.tangent, f.left), 0);
         close(dot(f.tangent, f.up), 0);
         close(dot(f.left, f.up), 0);

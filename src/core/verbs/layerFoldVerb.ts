@@ -4,6 +4,7 @@
  * `Fold Layers`. A refusal leaves the model unchanged.
  * @internal
  */
+import type { Point3 } from '../half-edge/KernelQuery';
 import { z } from 'zod';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { cloneMeshInto } from '../half-edge/MeshClone';
@@ -12,7 +13,7 @@ import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { FOLD_LAYERS_CODES } from './verbCodes';
 
-const point = z.tuple([z.number(), z.number(), z.number()]);
+const point = z.tuple([z.number(), z.number(), z.number()]).readonly();
 
 /**
  * The operands of {@link foldLayers}.
@@ -37,9 +38,9 @@ export const foldLayersParams = z.object({
 export interface FoldLayersParams {
     faceIds: string[];
     layerFaceIds: string[];
-    from: [number, number, number];
-    to: [number, number, number];
-    moving: [number, number, number];
+    from: Point3;
+    to: Point3;
+    moving: Point3;
     kind: 'to-front' | 'to-back' | 'inside-reverse' | 'outside-reverse';
     groundFaceId?: string | undefined;
 }

@@ -22,6 +22,7 @@
  * Each is one undo step.
  * @internal
  */
+import type { Point3 } from '../half-edge/KernelQuery';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
@@ -62,7 +63,7 @@ export const layOutNetParams = z.object({
         .min(1)
         .describe("Face ids of the mesh to unfold into one net: flat, straight-edged, without holes."),
     at: z
-        .tuple([z.number(), z.number(), z.number()])
+        .tuple([z.number(), z.number(), z.number()]).readonly()
         .optional()
         .describe("Where the net's lower-left corner goes, flat in the plane z = at[2]. Default: beside the faces, on their lowest level."),
     mark: z
@@ -85,7 +86,7 @@ export const layOutNetParams = z.object({
  */
 export interface LayOutNetParams {
     faceIds: string[];
-    at?: [number, number, number] | undefined;
+    at?: Point3 | undefined;
     mark?: boolean | undefined;
     material?: { thickness: number; radius?: number | undefined; kFactor?: number | undefined } | undefined;
 }

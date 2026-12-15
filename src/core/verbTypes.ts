@@ -497,11 +497,11 @@ export interface OffsetParams {
     /** Model units, for `push`, `move`, `wall`, `inset` and `chain`. */
     distance?: number;
     /** `group` and `ladder`: the offset, in the edited mesh's frame and units. */
-    vector?: [number, number, number];
+    vector?: Point3;
     /** `push` only: a slant; the moved face is also translated by this vector in its own plane. */
-    shear?: [number, number, number];
+    shear?: Point3;
     /** `chain` only: a point on the side to offset to, in the chain's plane. */
-    toward?: [number, number, number];
+    toward?: Point3;
     /** `ladder` on an arc moved in its own plane: the concentric distance. */
     arcDistance?: number;
 }

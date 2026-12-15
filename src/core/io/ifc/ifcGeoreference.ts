@@ -28,7 +28,7 @@ export interface IfcMapConversionInfo {
     /** 1 when not given. */
     scale: number;
     /** `IfcMapConversionScaled`'s factors along x, y and z, where given. */
-    factors?: [number, number, number];
+    factors?: readonly [number, number, number];
     entity: number;
 }
 
