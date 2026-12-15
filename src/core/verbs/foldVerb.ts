@@ -13,6 +13,7 @@
  * solver is deterministic from the same start.
  * @internal
  */
+import type { Point3 } from '../half-edge/KernelQuery';
 import { z } from 'zod';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../half-edge/KernelQuery';
@@ -183,7 +184,7 @@ export const foldParams = z.object({
     reshape: z
         .object({
             vertexId: z.string().min(1).describe('A vertex of the sheet, not on the ground panel.'),
-            to: z.tuple([z.number(), z.number(), z.number()]).describe("Where to move it, in the mesh's frame."),
+            to: z.tuple([z.number(), z.number(), z.number()]).readonly().describe("Where to move it, in the mesh's frame."),
             flatFoldable: z.boolean().optional().describe('Keep every interior vertex flat-foldable (Kawasaki) too (default false).'),
         })
         .optional()
@@ -219,7 +220,7 @@ export const foldParams = z.object({
         .optional()
         .describe('How far the sheet may stretch or squeeze as it folds, from its flat shape: one fraction every way (about 0.002 for sheet metal, 0.02 to 0.05 for paper), or a material\'s stretch limits, tension and compression along its grain and across it (a material preset\'s `stretch`; give `grain`). Read in every direction, the measure a flat pattern\'s strain map reports. Default 0: panels rigid. Otherwise triangles and four-sided panels may change shape, and four-sided panels may also twist; never past the limits, and only as much as the fold needs. A four-sided panel that twisted or changed shape becomes two flat triangles along the diagonal that kept its length best (in bentEdgeIds). Each edge\'s strain is kept, so a later fold, or folding back to flat, starts from the flat sheet. Panels of five sides or more stay rigid. Needs straight-sided panels, without bend or material (not-flexible).'),
     grain: z
-        .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
+        .tuple([z.number().finite(), z.number().finite(), z.number().finite()]).readonly()
         .optional()
         .describe('With allowedStrain limits that differ along and across: the grain\'s direction, read in the ground panel\'s plane and carried across the sheet as it lies flat (not-flexible without it, or when it lies across the ground panel).'),
 });
@@ -240,10 +241,10 @@ export interface FoldParams {
     step?: number | undefined;
     contact?: 'stop' | 'pass' | undefined;
     bend?: boolean | undefined;
-    reshape?: { vertexId: string; to: [number, number, number]; flatFoldable?: boolean | undefined } | undefined;
+    reshape?: { vertexId: string; to: Point3; flatFoldable?: boolean | undefined } | undefined;
     material?: PlainSheetMaterial | undefined;
     allowedStrain?: number | { along: { tension: number; compression: number }; across: { tension: number; compression: number } } | undefined;
-    grain?: [number, number, number] | undefined;
+    grain?: Point3 | undefined;
 }
 
 /**

@@ -189,12 +189,13 @@ export interface Pattern {
     islands: PatternIsland[];
     refused: PatternRefusal[];
     /**
-     * Set when a `material` was asked: the deduction taken at each fold, or
-     * why none could be (the pattern is then the faces as drawn).
+     * Set when a `material` was asked: the deduction taken at each fold
+     * (`ok` true), or why none could be (`ok` false; the pattern is then the
+     * faces as drawn).
      */
     thickness?:
-        | { deductions: FoldDeduction[] }
-        | { refused: { code: 'hem-mold-line' | 'curved-fold'; halfEdgeId: string; message: string } };
+        | { ok: true; deductions: FoldDeduction[] }
+        | { ok: false; refused: { code: 'hem-mold-line' | 'curved-fold'; halfEdgeId: string; message: string } };
 }
 
 /**
@@ -313,9 +314,9 @@ function unfoldFacesIn(mesh: HalfEdgeMesh, faceIds: readonly string[] | undefine
     const thick = thickenPattern(pattern, material);
     if (!thick.ok) {
         const { code, halfEdgeId, message } = thick;
-        return { ...pattern, thickness: { refused: { code, halfEdgeId, message } } };
+        return { ...pattern, thickness: { ok: false, refused: { code, halfEdgeId, message } } };
     }
-    return { ...thick.pattern, thickness: { deductions: thick.folds } };
+    return { ...thick.pattern, thickness: { ok: true, deductions: thick.folds } };
 }
 
 /** A gore's piece id (`face#goreN`) names its face. */

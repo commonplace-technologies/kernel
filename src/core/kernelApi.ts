@@ -253,8 +253,9 @@ export const transformEntities = namedVerb<TransformEntitiesParams, TransformVal
  * every moved vertex goes, the welds, splits and creases, the ids the
  * commit removes, and a detached preview mesh to draw (welds left open,
  * so the corner under the cursor stays). A pure function of the mesh and
- * the operands: rebuild it from the gesture's start every frame. Returns
- * the commit's refusal as a `VerbError` instead.
+ * the operands: rebuild it from the gesture's start every frame. A plan
+ * has `ok` true; the commit's refusal comes back instead as a `VerbError`
+ * with `ok` false.
  *
  * @since 2026-Q4
  * @stability experimental
