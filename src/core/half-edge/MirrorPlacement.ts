@@ -67,6 +67,7 @@ import { collectVertexFans } from './RadialRingCore';
 import { collectVertexRing, collectWholeVertexRing, isDetachedWire, removeFromRing, writeFanOrder } from './VertexRing';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { CurveRewrite } from './EdgeCurveCopy';
+import type { WritableRecord } from '../math/Writable';
 
 /**
  * Is the linear part of `matrix` a reflection (negative determinant)?
@@ -114,7 +115,7 @@ export function mirrorPieceRefusal(mesh: HalfEdgeMesh, vertexIds: ReadonlySet<st
 }
 
 /** A `(u, v)` trim reflected in `v`, in place. */
-function mirrorTrim(c: SurfaceTrim): void {
+function mirrorTrim(c: WritableRecord<SurfaceTrim>): void {
     const uv = c.uvCurve;
     if (uv.type === 'uv-line') {
         uv.start = [uv.start[0], 1 - uv.start[1]];
@@ -246,7 +247,7 @@ export function rewindPiecesForMirror(mesh: HalfEdgeMesh, vertexIds: ReadonlySet
     const trims = new Set<EdgeCurve>();
     for (const h of halfEdges) {
         if (h.curve.type === 'surface-trim') {
-            const c = rewrite.take(h) as SurfaceTrim;
+            const c = rewrite.take(h) as WritableRecord<SurfaceTrim>;
             if (!trims.has(c)) {
                 trims.add(c);
                 mirrorTrim(c);

@@ -135,9 +135,9 @@ function lineEntities(l: PageLine, layer: string): DxfEntity[] {
  */
 export interface PageDxfLayers {
     /** A page line's layer, from its line type and, on a fold, its signed angle (degrees, mountain positive) and whether it is a flap's base. */
-    line?: (line: { layer: PaperLayer; degrees?: number; flap?: boolean }) => string | DxfLayer | null;
+    readonly line?: (line: { readonly layer: PaperLayer; readonly degrees?: number; readonly flap?: boolean }) => string | DxfLayer | null;
     /** A page text's layer, from its kind (`part`, `edge-id`, `angle`, `page`) and its text. */
-    text?: (text: { kind: PageText['kind']; text: string }) => string | DxfLayer | null;
+    readonly text?: (text: { readonly kind: PageText['kind']; readonly text: string }) => string | DxfLayer | null;
 }
 
 const sameLook = (a: DxfLayer, b: DxfLayer) =>

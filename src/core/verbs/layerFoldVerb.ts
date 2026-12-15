@@ -35,13 +35,13 @@ export const foldLayersParams = z.object({
  * @internal
  */
 export interface FoldLayersParams {
-    faceIds: string[];
-    layerFaceIds: string[];
-    from: [number, number, number];
-    to: [number, number, number];
-    moving: [number, number, number];
-    kind: 'to-front' | 'to-back' | 'inside-reverse' | 'outside-reverse';
-    groundFaceId?: string | undefined;
+    readonly faceIds: readonly string[];
+    readonly layerFaceIds: readonly string[];
+    readonly from: readonly [number, number, number];
+    readonly to: readonly [number, number, number];
+    readonly moving: readonly [number, number, number];
+    readonly kind: 'to-front' | 'to-back' | 'inside-reverse' | 'outside-reverse';
+    readonly groundFaceId?: string | undefined;
 }
 
 /**

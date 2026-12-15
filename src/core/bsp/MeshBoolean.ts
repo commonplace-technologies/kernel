@@ -129,15 +129,15 @@ export { emptyRefitReport } from './TrimmedRailRefit';
  */
 export type BooleanResult =
     | {
-          ok: true;
-          mesh: HalfEdgeMesh;
+          readonly ok: true;
+          readonly mesh: HalfEdgeMesh;
           /**
            * ADR-110 Q6 — the operands' attached sheets (a fin on a solid's
            * edge) carried onto the result: how many of their edges were
            * joined to a result edge again, and how many were left free (the
            * Boolean cut their edge away). Absent when no operand had one.
            */
-          sheets?: { attached: number; loose: number };
+          readonly sheets?: { readonly attached: number; readonly loose: number };
           /**
            * ADR-118 slice 4 — which engine made the result, present when
            * the caller asked for the exact one first
@@ -147,11 +147,11 @@ export type BooleanResult =
            * an upfront skip (`skip:<reason>`, nothing was tried) or its
            * refusal (`<stage>:<reason>`).
            */
-          engine?: BooleanEngineReport;
+          readonly engine?: BooleanEngineReport;
       }
     | {
           ok: false;
-          reason:
+          readonly reason:
               | 'empty-result'
               | 'disjoint'
               | 'numerical-failure'
@@ -166,7 +166,7 @@ export type BooleanResult =
               | 'inverted-operand'
               // `exactOnly`: the exact engine refused, and the BSP fallback was not run. The detail names the exact refusal.
               | 'exact-refused';
-          detail: string;
+          readonly detail: string;
       };
 
 /**
@@ -174,11 +174,11 @@ export type BooleanResult =
  * @internal
  */
 export interface BooleanEngineReport {
-    used: 'exact' | 'bsp';
+    readonly used: 'exact' | 'bsp';
     /** Why the exact engine did not return the result (`used: 'bsp'`). */
-    exactRefusal?: string;
+    readonly exactRefusal?: string;
     /** Milliseconds the exact engine spent, skip or refusal included. */
-    exactMs: number;
+    readonly exactMs: number;
 }
 
 /**
@@ -197,14 +197,14 @@ export interface BooleanOptions {
      * implementation is lazy; `await loadDevelopedArcEvaluator()` first,
      * or the re-fit cannot be validated and the faceted result is kept.
      */
-    refitCurvedFaces?: boolean;
+    readonly refitCurvedFaces?: boolean;
     /**
      * Filled with what the re-fit did. `leftFaceted` is the number of
      * faces of the RETURNED mesh that are still flat facets of a curved
      * source, whichever assembly was returned: zero is the only value
      * that means "nothing curved was faceted".
      */
-    refitReport?: TrimmedRailRefitReport;
+    readonly refitReport?: TrimmedRailRefitReport;
     /**
      * ADR-118 D1 — run the exact classify-and-select engine
      * (`ExactBoolean.exactBoolean`) on the closed shells first, and the BSP
@@ -224,7 +224,7 @@ export interface BooleanOptions {
      * empty report (`leftFaceted: 0`). Operands the engine is known not to
      * take skip it without its cost (`exactBooleanSkipReason`).
      */
-    exactFirst?: boolean;
+    readonly exactFirst?: boolean;
     /**
      * With `exactFirst`: when the exact engine refuses, refuse too instead
      * of running the BSP engine (a caller that would reject the BSP's
@@ -234,7 +234,7 @@ export interface BooleanOptions {
      * A verdict on the result (`empty-result`, `non-manifold-result`,
      * `tolerance-over-cap`) keeps its own reason.
      */
-    exactOnly?: boolean;
+    readonly exactOnly?: boolean;
 }
 
 /**

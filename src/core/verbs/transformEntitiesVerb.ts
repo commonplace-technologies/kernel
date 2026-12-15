@@ -95,19 +95,19 @@ export interface TransformOptions {
      * neighbors so every face stays flat (splitting or welding corners
      * where it must), `fold` creases it so each piece stays flat.
      */
-    bend?: BendMode;
+    readonly bend?: BendMode;
     /** Under `fold`, which of the equally good first creases each bent face takes (0, the default, is the dog-ear). */
-    foldVariant?: number;
+    readonly foldVariant?: number;
     /**
      * ADR-124: a rotation or scale that tilts a flat face on a cylinder
      * `hold`s the cylinder (the default; the rim becomes an ellipse) or
      * makes it `follow` the face. A translation tilts nothing.
      */
-    curved?: 'hold' | 'follow';
+    readonly curved?: 'hold' | 'follow';
     /** ADR-124 Q3: how an arc with one end moved follows: keep its `angle` (default), its `radius`, or its `tangent`. */
-    arcRule?: ArcRule;
+    readonly arcRule?: ArcRule;
     /** ADR-043: let a developable curved wall twist into a non-developable ruled surface. Default: refused (`face-kind-invariant`). */
-    twistCurved?: boolean;
+    readonly twistCurved?: boolean;
 }
 
 /**
@@ -116,10 +116,10 @@ export interface TransformOptions {
  */
 export interface TransformParams {
     /** Vertex, edge (either half) and face ids. An edge moves both its ends; a face every corner, its holes' too. */
-    ids: readonly string[];
+    readonly ids: readonly string[];
     /** The affine map, in the mesh's frame: a translation, a rotation, a scale, or any product of them with a positive determinant. */
-    matrix: Mat4Like;
-    options?: TransformOptions;
+    readonly matrix: Mat4Like;
+    readonly options?: TransformOptions;
 }
 
 /**

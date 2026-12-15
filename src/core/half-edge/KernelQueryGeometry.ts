@@ -60,35 +60,35 @@ const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
  * @experimental — stable-by target: 2027-Q2
  */
 export type CurveDef =
-    | { kind: 'line'; start: Point3; end: Point3 }
+    | { readonly kind: 'line'; readonly start: Point3; readonly end: Point3 }
     | {
         kind: 'arc';
-        center: Point3;
+        readonly center: Point3;
         /** Unit normal of the arc's plane; the sweep turns about it. */
-        normal: Point3;
-        radius: number;
+        readonly normal: Point3;
+        readonly radius: number;
         /** Unit, from the center toward `θ = 0`. */
-        refAxis: Point3;
-        startAngle: number;
-        sweepAngle: number;
+        readonly refAxis: Point3;
+        readonly startAngle: number;
+        readonly sweepAngle: number;
     }
     | {
         kind: 'ellipse';
         center: Point3;
-        axisU: Point3;
-        axisV: Point3;
+        readonly axisU: Point3;
+        readonly axisV: Point3;
         startAngle: number;
         sweepAngle: number;
         /** Unit normal of the ellipse's plane, `axisU × axisV` normalized. */
         normal: Point3;
         /** The principal semi-major axis (length = semi-major radius). */
-        major: Point3;
+        readonly major: Point3;
         /** The principal semi-minor axis (length = semi-minor radius). */
-        minor: Point3;
-        phase: number;
+        readonly minor: Point3;
+        readonly phase: number;
     }
-    | { kind: 'bezier'; controls: Point3[]; weights?: number[] }
-    | { kind: 'on-surface'; curve: string };
+    | { kind: 'bezier'; readonly controls: readonly Point3[]; readonly weights?: readonly number[] }
+    | { kind: 'on-surface'; readonly curve: string };
 
 /**
  * A face's surface, as plain values: what the face lies on, untrimmed.
@@ -128,24 +128,24 @@ export type CurveDef =
  * @experimental — stable-by target: 2027-Q2
  */
 export type SurfaceDef =
-    | { kind: 'plane'; origin: Point3; normal: Point3; uAxis: Point3; vAxis: Point3 }
-    | { kind: 'cylinder'; origin: Point3; axis: Point3; radius: number }
-    | { kind: 'cone'; apex: Point3; axis: Point3; halfAngle: number }
-    | { kind: 'sphere'; center: Point3; radius: number }
-    | { kind: 'torus'; center: Point3; axis: Point3; majorRadius: number; minorRadius: number }
-    | { kind: 'ruled'; railA: CurveDef; railB: CurveDef }
+    | { readonly kind: 'plane'; readonly origin: Point3; readonly normal: Point3; readonly uAxis: Point3; readonly vAxis: Point3 }
+    | { kind: 'cylinder'; origin: Point3; readonly axis: Point3; readonly radius: number }
+    | { kind: 'cone'; readonly apex: Point3; axis: Point3; readonly halfAngle: number }
+    | { kind: 'sphere'; readonly center: Point3; radius: number }
+    | { kind: 'torus'; center: Point3; axis: Point3; readonly majorRadius: number; readonly minorRadius: number }
+    | { kind: 'ruled'; readonly railA: CurveDef; readonly railB: CurveDef }
     | {
         kind: 'nurbs';
-        degreeU: number;
-        degreeV: number;
-        countU: number;
-        countV: number;
-        controls: Point3[];
-        weights: number[];
-        knotsU: number[];
-        knotsV: number[];
+        readonly degreeU: number;
+        readonly degreeV: number;
+        readonly countU: number;
+        readonly countV: number;
+        readonly controls: readonly Point3[];
+        readonly weights: readonly number[];
+        readonly knotsU: readonly number[];
+        readonly knotsV: readonly number[];
     }
-    | { kind: 'other'; surface: string };
+    | { kind: 'other'; readonly surface: string };
 
 /**
  * One place where two edges meet ({@link KernelQuery.intersectEdges}).
@@ -156,13 +156,13 @@ export type SurfaceDef =
  */
 export interface EdgeCrossing {
     /** The point, on the first edge. */
-    point: Point3;
+    readonly point: Point3;
     /** The parameter on the first edge, as `edgePointAt` takes it. */
-    tA: number;
+    readonly tA: number;
     /** The parameter on the second edge. */
-    tB: number;
+    readonly tB: number;
     /** The edges touch here with parallel tangents rather than cross at an angle. */
-    tangent: boolean;
+    readonly tangent: boolean;
 }
 
 /**
@@ -175,9 +175,9 @@ export interface EdgeCrossing {
  */
 export interface EdgeIntersection {
     /** Ordered along the first edge. */
-    crossings: EdgeCrossing[];
+    readonly crossings: readonly EdgeCrossing[];
     /** Each stretch's ends on the first edge (`tA`, ascending) and the second (`tB`, either order). */
-    overlaps: Array<{ tA: [number, number]; tB: [number, number] }>;
+    readonly overlaps: ReadonlyArray<{ readonly tA: readonly [number, number]; readonly tB: readonly [number, number] }>;
 }
 
 /**
@@ -189,13 +189,13 @@ export interface EdgeIntersection {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface EdgeFacePoint {
-    point: Point3;
+    readonly point: Point3;
     /** The parameter on the edge, as `edgePointAt` takes it. */
-    t: number;
+    readonly t: number;
     /** The edge touches the surface here rather than crossing it. */
-    tangent: boolean;
+    readonly tangent: boolean;
     /** The point is on the face itself, inside its trim (outline less holes). */
-    inside: boolean;
+    readonly inside: boolean;
 }
 
 /**
@@ -208,9 +208,9 @@ export interface EdgeFacePoint {
  */
 export interface EdgeFaceIntersection {
     /** Ordered along the edge. */
-    points: EdgeFacePoint[];
+    readonly points: readonly EdgeFacePoint[];
     /** Each stretch's `t` range on the edge, ascending, and whether it is inside the face's trim. */
-    overlaps: Array<{ t: [number, number]; inside: boolean }>;
+    readonly overlaps: ReadonlyArray<{ readonly t: readonly [number, number]; readonly inside: boolean }>;
 }
 
 /**
@@ -223,14 +223,14 @@ export interface EdgeFaceIntersection {
  */
 export interface TangentPlane {
     /** The point of the (untrimmed) surface nearest the one asked about. */
-    point: Point3;
+    readonly point: Point3;
     /** The surface's unit normal there, on the face's front side. */
-    normal: Point3;
+    readonly normal: Point3;
     /** Its `(u, v)` in the face's domain. */
-    u: number;
-    v: number;
+    readonly u: number;
+    readonly v: number;
     /** How far the point asked about is from the surface. */
-    distance: number;
+    readonly distance: number;
 }
 
 // `+ 0` turns a negative zero into zero, so a record reads the same after a JSON round trip.

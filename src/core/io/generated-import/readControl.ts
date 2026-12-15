@@ -18,9 +18,9 @@ import type { ReadWorkers } from './readWorker';
  * @internal
  */
 export interface ReadProgress {
-    stage: 'parse' | 'fit' | 'build' | 'sweep' | 'cut' | 'check';
-    done: number;
-    total: number;
+    readonly stage: 'parse' | 'fit' | 'build' | 'sweep' | 'cut' | 'check';
+    readonly done: number;
+    readonly total: number;
 }
 
 /**
@@ -44,11 +44,11 @@ export interface ReadSignal {
  */
 export interface ReadControl {
     /** Stops the read between steps: the reader's promise rejects with the signal's reason (an `AbortError` by default). */
-    signal?: ReadSignal;
+    readonly signal?: ReadSignal;
     /** Called at most about every 100 ms, and always when a stage closes. */
-    onProgress?: (progress: ReadProgress) => void;
+    readonly onProgress?: (progress: ReadProgress) => void;
     /** Run the read on a worker these make (see `readOnWorker`); none runs it where it is called. */
-    workers?: ReadWorkers;
+    readonly workers?: ReadWorkers;
 }
 
 /** Progress at most this often, in milliseconds. */

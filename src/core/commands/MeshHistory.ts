@@ -202,7 +202,7 @@ export class MeshHistory implements CommandExecutor {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type MeshHostContext = MeshVerbContext & { commandManager: MeshHistory };
+export type MeshHostContext = MeshVerbContext & { readonly commandManager: MeshHistory };
 
 /**
  * A host for one mesh and no app (plan 132): the mesh is the document's

@@ -29,13 +29,14 @@ import { patchIntersectionRail, railPoint, railPairScale, trimRimEvaluator, trim
 import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { FLOAT64_EPSILON } from './tolerances/basis';
 import { circularRailPair, projectToCircularRailPair } from './RailPairCircular';
+import type { WritableRecord } from './Writable';
 
 /** A straight rail, `a` at `u = 0` and `b` at `u = 1`.
  * @internal */
 export interface RailSegment {
-    type: 'segment';
-    a: Vector3;
-    b: Vector3;
+    readonly type: 'segment';
+    readonly a: Vector3;
+    readonly b: Vector3;
 }
 
 /**
@@ -52,10 +53,10 @@ export interface RailSegment {
  * @internal
  */
 export interface RailTrimRim {
-    type: 'trim-rim';
-    host: RailPairValue;
-    uvCurve: UVLine | UVArc | DevelopedArc;
-    offset: number;
+    readonly type: 'trim-rim';
+    readonly host: RailPairValue;
+    readonly uvCurve: UVLine | UVArc | DevelopedArc;
+    readonly offset: number;
 }
 
 /**
@@ -83,8 +84,8 @@ export type RailCurveValue =
  * @internal
  */
 export interface RailPairValue {
-    railA: RailCurveValue;
-    railB: RailCurveValue;
+    readonly railA: RailCurveValue;
+    readonly railB: RailCurveValue;
 }
 
 // `railPoint` and `railPairScale` live in `RailPairScale.ts` (an eager leaf,
@@ -203,8 +204,8 @@ function deepCopy<T>(x: T): T {
 
 /** A trim rim's `(u, v)` curve, its own copy.
  * @internal */
-export function cloneTrimRimUV(uv: RailTrimRim['uvCurve']): RailTrimRim['uvCurve'] {
-    return deepCopy(uv);
+export function cloneTrimRimUV(uv: RailTrimRim['uvCurve']): WritableRecord<RailTrimRim['uvCurve']> {
+    return deepCopy(uv) as WritableRecord<RailTrimRim['uvCurve']>;
 }
 
 /** An ellipse rail's own copy (ADR-107).

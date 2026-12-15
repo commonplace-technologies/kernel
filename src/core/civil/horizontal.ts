@@ -41,15 +41,15 @@ export type HorizontalKind = 'LINE' | 'CIRCULARARC' | 'CLOTHOID' | 'CUBIC' | 'HE
  * @experimental — stable-by target: 2027-Q2
  */
 export interface HorizontalSegment {
-    kind: HorizontalKind;
-    start: Point2;
+    readonly kind: HorizontalKind;
+    readonly start: Point2;
     /** Radians, counterclockwise from +x (east). */
-    startDirection: number;
+    readonly startDirection: number;
     /** Signed, + turning left; 0, null or absent is infinite (a straight). */
-    startRadius?: number | null;
-    endRadius?: number | null;
-    length: number;
-    gravityCenterLineHeight?: number | null;
+    readonly startRadius?: number | null;
+    readonly endRadius?: number | null;
+    readonly length: number;
+    readonly gravityCenterLineHeight?: number | null;
 }
 
 /**
@@ -59,7 +59,7 @@ export interface HorizontalSegment {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface CantAngles { start: number; end: number }
+export interface CantAngles { readonly start: number; readonly end: number }
 
 const radius = (r: number | null | undefined, what: string, i: number): number => (r === null || r === undefined ? 0 : finite(r, what, i));
 /** The IFC term for coefficient a of t^i: L·|a|^(−1/n)·sign(a), with n = i + 1 (n = 1 for the trigonometric terms); null for 0. */

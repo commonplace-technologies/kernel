@@ -333,8 +333,8 @@ export class Sphere {
      */
 
     toJSON(): {
-        radius: number;
-        center: number[];
+        readonly radius: number;
+        readonly center: readonly number[];
     } {
         return {
             radius: this.radius,
@@ -349,8 +349,8 @@ export class Sphere {
      * @return A reference to this bounding sphere.
      */
     fromJSON(json: {
-        radius: number;
-        center: number[];
+        readonly radius: number;
+        readonly center: readonly number[];
     }): this {
         this.radius = json.radius;
         this.center.fromArray(json.center);

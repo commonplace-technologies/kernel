@@ -219,7 +219,7 @@ const num = (v: StepValue): number => {
     if (v.k !== 'num') throw new Error(`expected a number, got ${v.k}`);
     return v.v;
 };
-const items = (v: StepValue): StepValue[] => {
+const items = (v: StepValue): readonly StepValue[] => {
     if (v.k !== 'list') throw new Error(`expected a list, got ${v.k}`);
     return v.items;
 };
@@ -252,7 +252,7 @@ const expand = (mults: readonly StepValue[], values: readonly StepValue[]): numb
     mults.flatMap((m, i) => Array<number>(num(m)).fill(num(values[i])));
 
 /** Split a complex instance `(A(…)B(…)…)` into its partials' parameters. */
-function partials(text: string, id: number): Map<string, StepValue[]> {
+function partials(text: string, id: number): Map<string, readonly StepValue[]> {
     const line = new RegExp(`^#${id}=\\((.*)\\);$`, 'm').exec(text);
     if (!line) throw new Error(`#${id} is not a complex instance`);
     const body = line[1];
@@ -274,7 +274,7 @@ function partials(text: string, id: number): Map<string, StepValue[]> {
         i = j + 1;
     }
     const file = readStepFile(`ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n${parts.map((p, k) => `#${k + 1}=${p};`).join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`);
-    const out = new Map<string, StepValue[]>();
+    const out = new Map<string, readonly StepValue[]>();
     parts.forEach((_, k) => { const e = file.get(k + 1)!; out.set(e.type, e.args); });
     return out;
 }
@@ -329,7 +329,7 @@ class StepReader {
                 bounded: false,
             };
         }
-        let degree: number, ctrl: StepValue[], mults: StepValue[], values: StepValue[], weights: number[] | null = null;
+        let degree: number, ctrl: readonly StepValue[], mults: readonly StepValue[], values: readonly StepValue[], weights: number[] | null = null;
         let type = e.type;
         if (e.type === 'B_SPLINE_CURVE_WITH_KNOTS') {
             [degree, ctrl, mults, values] = [num(a[1]), items(a[2]), items(a[6]), items(a[7])];
@@ -385,7 +385,7 @@ class StepReader {
                 revolved: { origin: o, axis: z, radius, tan },
             };
         }
-        let du: number, dv: number, net: StepValue[], um: StepValue[], vm: StepValue[], uk: StepValue[], vk: StepValue[];
+        let du: number, dv: number, net: readonly StepValue[], um: readonly StepValue[], vm: readonly StepValue[], uk: readonly StepValue[], vk: readonly StepValue[];
         let weights: number[][] | null = null;
         let type = e.type;
         if (e.type === 'B_SPLINE_SURFACE_WITH_KNOTS') {

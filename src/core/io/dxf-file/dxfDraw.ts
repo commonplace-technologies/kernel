@@ -19,6 +19,7 @@ import { hypot2 } from '../../math/hypot';
 import { RESOLUTION_REL } from '../../math/tolerances/basis';
 import { bulgeArc } from './dxfRead';
 import type { DxfDrawing, DxfEntity, DxfPoint, DxfUnits } from './dxfTypes';
+import type { Writable } from '../../math/Writable';
 
 /** Meters per drawing unit. */
 const METERS_PER: Record<Exclude<DxfUnits, 'unitless'>, number> = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, ft: 0.3048 };
@@ -32,9 +33,9 @@ const TURN = 2 * Math.PI;
  * @internal
  */
 export interface DxfDrawOutcome {
-    drawn: number;
-    notDrawn: Record<string, number>;
-    refusals: { entity: number; message: string }[];
+    readonly drawn: number;
+    readonly notDrawn: Record<string, number>;
+    readonly refusals: readonly { readonly entity: number; readonly message: string }[];
 }
 
 type Point3 = [number, number, number];
@@ -113,7 +114,7 @@ export function drawableCubics(cubics: readonly (readonly [DxfPoint, DxfPoint, D
 export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, options: { units?: Exclude<DxfUnits, 'unitless'> } = {}): Promise<DxfDrawOutcome> {
     const k = METERS_PER[drawing.units === 'unitless' ? options.units ?? 'mm' : drawing.units];
     const at = (p: DxfPoint): Point3 => [p[0] * k, p[1] * k, 0];
-    const out: DxfDrawOutcome = { drawn: 0, notDrawn: {}, refusals: [] };
+    const out: Writable<DxfDrawOutcome> = { drawn: 0, notDrawn: {}, refusals: [] };
     const skip = (what: string) => { out.notDrawn[what] = (out.notDrawn[what] ?? 0) + 1; };
 
     const arc = (center: DxfPoint, radius: number, start: number, sweep: number) => drawCenterRadiusArc(ctx, drawCenterRadiusArcParams.parse({

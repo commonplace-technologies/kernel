@@ -36,34 +36,35 @@ import { STL_FIT_REL, stlFloat32Floor } from '../../math/tolerances/io';
 import type { LengthUnit } from '../../kernelShapes';
 import type { Refusal } from '../../kernelShapes';
 import { refusalFields } from '../../kernelShapes';
+import type { Writable } from '../../math/Writable';
 
 /** @internal */
 export interface StlReadOptions {
     /** The unit the file's numbers are in; STL states none. Millimeters when left out. */
-    units?: LengthUnit;
+    readonly units?: LengthUnit;
     /**
      * The old name of `units`.
      * @deprecated Use `units`; this name goes in 0.2.0.
      */
-    unit?: LengthUnit;
+    readonly unit?: LengthUnit;
     /** How far a vertex may lie from its fitted surface, in `units`. */
-    tolerance?: number;
+    readonly tolerance?: number;
     /** False to bring the triangles in as they are, with no fitting. */
-    fit?: boolean;
+    readonly fit?: boolean;
     /** The body's name when the file gives none. */
-    name?: string;
+    readonly name?: string;
     /** Stops the read between steps; see `ReadControl`. */
-    signal?: ReadControl['signal'];
+    readonly signal?: ReadControl['signal'];
     /** Where the read stands; see `ReadControl`. */
-    onProgress?: ReadControl['onProgress'];
+    readonly onProgress?: ReadControl['onProgress'];
     /** Run the read on a worker; see `ReadControl`. */
-    workers?: ReadControl['workers'];
+    readonly workers?: ReadControl['workers'];
     /**
      * Each body, with where it stands, once it is final: for an STL file,
      * when all are built, since a fitted body the model checker refuses is
      * built again from its triangles beside the rest.
      */
-    onBody?: StepReadControl['onBody'];
+    readonly onBody?: StepReadControl['onBody'];
 }
 
 /**
@@ -74,22 +75,22 @@ export interface StlReadOptions {
 
  */
 export interface StlFitReport {
-    triangles: number;
+    readonly triangles: number;
     /** Triangles left out: two equal corners. */
-    degenerate: number;
+    readonly degenerate: number;
     /** Connected pieces of the mesh, and how many are closed. */
-    components: number;
-    closedComponents: number;
+    readonly components: number;
+    readonly closedComponents: number;
     /** Faces the fitter made, by surface; `facet` counts flat faces in a smooth patch no surface fitted. */
-    faces: { plane: number; cylinder: number; cone: number; sphere: number; torus: number; facet: number };
+    readonly faces: { readonly plane: number; readonly cylinder: number; readonly cone: number; readonly sphere: number; readonly torus: number; readonly facet: number };
     /** Components brought in as their triangles, and why. */
-    unfitted: { component: number; reason: string }[];
+    readonly unfitted: readonly { readonly component: number; readonly reason: string }[];
     /** The farthest a vertex was moved onto its surfaces, in `units`. */
-    moved: number;
+    readonly moved: number;
     /** Faces of the built bodies: flat, and curved (exact). */
-    built: { flat: number; curved: number };
+    readonly built: { readonly flat: number; readonly curved: number };
     /** The fitted model as a STEP file (lengths in millimeters for inches and feet). */
-    step?: string;
+    readonly step?: string;
     /**
      * Where each built body's geometry came from: `fitted`, its faces are
      * planes, cylinders, cones, spheres and tori fitted to the file's
@@ -98,28 +99,28 @@ export interface StlFitReport {
      * body should keep this with it: the surfaces are a reading of the mesh,
      * not the file's own.
      */
-    bodies: { bodyId: string; fitted: boolean; tolerance: number }[];
+    readonly bodies: readonly { readonly bodyId: string; readonly fitted: boolean; readonly tolerance: number }[];
 }
 
 /** @internal */
 export type StlReadResult =
     | {
-        ok: true;
-        bodies: StepBody[];
-        placements: StepBodyPlacement[];
-        unit: LengthUnit;
-        tolerance: number;
-        report: StlFitReport;
-        ledger: LedgerEntry[];
+        readonly ok: true;
+        readonly bodies: readonly StepBody[];
+        readonly placements: readonly StepBodyPlacement[];
+        readonly unit: LengthUnit;
+        readonly tolerance: number;
+        readonly report: StlFitReport;
+        readonly ledger: readonly LedgerEntry[];
     }
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
-          error: Refusal<'unreadable' | 'rejected'>;
+          readonly error: Refusal<'unreadable' | 'rejected'>;
           /** @deprecated Read `error.code`; this field goes in 0.2.0. */
-          code: 'unreadable' | 'rejected';
+          readonly code: 'unreadable' | 'rejected';
           /** @deprecated Read `error.message`; this field goes in 0.2.0. */
-          message: string;
+          readonly message: string;
           ledger: LedgerEntry[];
       };
 
@@ -157,10 +158,12 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     const size = hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     const tol = options.tolerance !== undefined ? options.tolerance / toFile : Math.max(STL_FIT_REL * size, stlFloat32Floor(big));
 
-    const report: StlFitReport = {
+    const faces: Writable<StlFitReport['faces']> = { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0 };
+    const builtCounts: Writable<StlFitReport['built']> = { flat: 0, curved: 0 };
+    const report: Writable<StlFitReport> = {
         triangles: mesh.nT, degenerate: mesh.degenerate, components: mesh.components,
         closedComponents: mesh.closed.filter(Boolean).length,
-        faces: { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0 }, unfitted: [], moved: 0, built: { flat: 0, curved: 0 }, bodies: [],
+        faces, unfitted: [], moved: 0, built: builtCounts, bodies: [],
     };
     const name = mesh.name ?? options.name ?? 'STL';
     const leftOver: number[] = [];
@@ -177,7 +180,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         for (const [c, reason] of brep.refused) { leftOver.push(c); report.unfitted.push({ component: c, reason }); }
         for (const shell of brep.shells) for (const f of shell.faces) {
             const r = seg.regions[f.region];
-            if (r.facet) report.faces.facet++; else report.faces[f.surface.type]++;
+            if (r.facet) faces.facet++; else faces[f.surface.type]++;
         }
         if (brep.shells.length) {
             const text = writeStlBrepStep(brep, stepUnit, tol, name);
@@ -250,7 +253,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
         report.bodies.push({ bodyId: b.id, fitted: c !== undefined && !b.oracleFacetedShells && !b.facetedShells, tolerance: tol * toFile });
         for (const f of b.mesh.faces.values()) {
-            if (!f.surface || f.surface.kind === 'planar') report.built.flat++; else report.built.curved++;
+            if (!f.surface || f.surface.kind === 'planar') builtCounts.flat++; else builtCounts.curved++;
         }
     }
     const built = new Set(bodies.map((b) => b.id));

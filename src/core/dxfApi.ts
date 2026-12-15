@@ -133,7 +133,7 @@ export const PAGE_DXF_TEXT_BY_KIND: PageDxfLayers = PAGE_DXF_TEXT_BY_KIND_IMPL;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperPageDxf(page: PaperModel['pages'][number], options: { texts?: boolean; layers?: PageDxfLayers } = {}): DxfDrawing {
+export function paperPageDxf(page: PaperModel['pages'][number], options: { readonly texts?: boolean; readonly layers?: PageDxfLayers } = {}): DxfDrawing {
     return paperPageDrawing(page, options);
 }
 
@@ -147,15 +147,15 @@ export function paperPageDxf(page: PaperModel['pages'][number], options: { texts
  * @experimental — stable-by target: 2027-Q2
  */
 export type DxfReadResult =
-    | { ok: true; drawing: DxfDrawing; version: string; skipped: Record<string, number> }
+    | { readonly ok: true; readonly drawing: DxfDrawing; readonly version: string; readonly skipped: Record<string, number> }
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
-          error: Refusal<'unreadable'>;
+          readonly error: Refusal<'unreadable'>;
           /** @deprecated Read `error.code`; this field goes in 0.2.0. */
-          code: 'unreadable';
+          readonly code: 'unreadable';
           /** @deprecated Read `error.message`; this field goes in 0.2.0. */
-          message: string;
+          readonly message: string;
       };
 
 /**
@@ -212,6 +212,6 @@ export type DxfDrawResult = DxfDrawOutcome;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function drawDxf(ctx: MeshVerbContext, drawing: DxfDrawing, options: { units?: Exclude<DxfUnits, 'unitless'> } = {}): Promise<DxfDrawResult> {
+export function drawDxf(ctx: MeshVerbContext, drawing: DxfDrawing, options: { readonly units?: Exclude<DxfUnits, 'unitless'> } = {}): Promise<DxfDrawResult> {
     return drawDxfDrawing(ctx, drawing, options);
 }

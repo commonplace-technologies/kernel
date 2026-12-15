@@ -37,6 +37,7 @@ import { anglesFromCoords, developFaces, isFoldedFrame, keepsFaceShapes, resolve
 import type { AdapterLedgerEntry } from '../generated-import/ledger';
 import type { ImportCrease, ImportFace, ImportFoldStep, ImportIR, ImportLengthUnit, Vec3 } from '../generated-import/ImportIR';
 import type { LengthUnit } from '../../kernelShapes';
+import type { Writable } from '../../math/Writable';
 
 /**
  * The FOLD fields this reader and writer know: the file and frame
@@ -157,7 +158,7 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
         throw new FoldReadError('Some faces_vertices do not list three or more vertices of the file.');
     }
     const frameCount = Array.isArray(doc.file_frames) ? doc.file_frames.length : 0;
-    const ledger: AdapterLedgerEntry[] = [];
+    const ledger: Writable<AdapterLedgerEntry>[] = [];
 
     // The sheet's coordinates: the key frame's, or, when the key frame is a
     // folded state, the crease pattern a frame gives or the key frame's

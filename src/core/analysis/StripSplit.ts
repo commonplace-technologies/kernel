@@ -46,16 +46,16 @@ import { PARAM_RESOLUTION } from '../math/tolerances/basis';
  * the largest absolute length mismatch in world units.
  * @internal
  */
-export type FlatTolerance = ({ mode: 'strain'; value: number } | { mode: 'gap'; value: number }) & {
+export type FlatTolerance = ({ readonly mode: 'strain'; readonly value: number } | { mode: 'gap'; value: number }) & {
     /** ADR-112 D10.3 — split along the face's own rulings (its stored grain) only. */
-    followGrain?: boolean;
+    readonly followGrain?: boolean;
     /**
      * The ruling family to cut along: `'u'`, the face's own rulings (as
      * `followGrain`); `'v'`, the second family of a bilinear quad (a face
      * without one falls back to `'u'`). Absent: the family needing fewer
      * strips. The caller decides; the kernel only follows.
      */
-    ruling?: 'u' | 'v';
+    readonly ruling?: 'u' | 'v';
     /**
      * How the strips are sized. `'equal'` (the default; decision
      * 2026-12-01, fewest equal strips): the fewest equal strips, at any
@@ -64,7 +64,7 @@ export type FlatTolerance = ({ mode: 'strain'; value: number } | { mode: 'gap'; 
      * the first ruling on, as wide as the tolerance allows, so a face
      * whose twist varies is cut into the fewest strips of unequal width.
      */
-    plan?: StripPlan;
+    readonly plan?: StripPlan;
 };
 
 /**

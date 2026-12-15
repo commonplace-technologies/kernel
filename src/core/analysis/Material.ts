@@ -364,7 +364,7 @@ export function validateMaterial(value: unknown): MaterialSpec | string {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readMaterialLibrary(json: unknown): { materials: MaterialSpec[]; errors: { index: number; reason: string }[] } {
+export function readMaterialLibrary(json: unknown): { readonly materials: readonly MaterialSpec[]; readonly errors: readonly { readonly index: number; readonly reason: string }[] } {
     const list = Array.isArray(json) ? json : isObject(json) && Array.isArray(json.materials) ? json.materials : null;
     if (!list) return { materials: [], errors: [{ index: -1, reason: 'A material library is an array, or an object with a materials array.' }] };
     const materials: MaterialSpec[] = [];

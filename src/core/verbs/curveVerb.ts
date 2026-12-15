@@ -52,7 +52,7 @@ export function drawCurveStep(
     if (p0.distanceTo(p3) < toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR)) return null;
     const curve: BezierCurve = {
         type: 'bezier-cubic',
-        controls: controls.map((p) => p.clone()) as BezierCurve['controls'],
+        controls: controls.map((p) => p.clone()) as [Vector3, Vector3, Vector3, Vector3],
     };
     let produced: HalfEdge[] = [];
     // The curve's control net bounds it: the operand (operand-first weld in
@@ -136,7 +136,7 @@ export function drawCurve(ctx: MeshVerbContext, params: DrawCurveParams, run?: V
             if (params.controls.some((p) => !p.every(Number.isFinite))) {
                 throw new VerbOperandError('Curve: every coordinate must be a finite number.');
             }
-            const controls = params.controls.map((p) => new Vector3(...p)) as BezierCurve['controls'];
+            const controls = params.controls.map((p) => new Vector3(...p)) as [Vector3, Vector3, Vector3, Vector3];
             if (controls[0].distanceTo(controls[3]) < toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR)) {
                 throw new VerbOperandError("Curve: the curve's ends are the same point.", 'zero-chord');
             }

@@ -88,26 +88,26 @@ import { decomposeSurface, toHomogeneous } from './nurbs/NurbsCore';
  * @experimental — stable-by target: 2027-Q1
  */
 export interface NurbsSurfaceBicubic {
-    degreeU: 3;
-    degreeV: 3;
+    readonly degreeU: 3;
+    readonly degreeV: 3;
     /**
      * `countU × countV` control net, row-major:
      * `controls[i * countV + j] = P_{i,j}`.
      */
-    controls: readonly Vec3Out[];
+    readonly controls: readonly Vec3Out[];
     /**
      * `countU × countV` weight net, row-major. Each weight must be
      * a positive finite number.
      */
-    weights: readonly number[];
+    readonly weights: readonly number[];
     /** Number of control points in the u-direction (= n_u + 1). */
-    countU: number;
+    readonly countU: number;
     /** Number of control points in the v-direction (= n_v + 1). */
-    countV: number;
+    readonly countV: number;
     /** Clamped knot vector in u (length `countU + degreeU + 1`). */
-    knotsU: readonly number[];
+    readonly knotsU: readonly number[];
     /** Clamped knot vector in v (length `countV + degreeV + 1`). */
-    knotsV: readonly number[];
+    readonly knotsV: readonly number[];
 }
 
 /**
@@ -118,14 +118,14 @@ export interface NurbsSurfaceBicubic {
  * @internal
  */
 export interface NurbsSurface {
-    degreeU: number;
-    degreeV: number;
-    controls: readonly Vector3[];
-    weights: readonly number[];
-    countU: number;
-    countV: number;
-    knotsU: readonly number[];
-    knotsV: readonly number[];
+    readonly degreeU: number;
+    readonly degreeV: number;
+    readonly controls: readonly Vector3[];
+    readonly weights: readonly number[];
+    readonly countU: number;
+    readonly countV: number;
+    readonly knotsU: readonly number[];
+    readonly knotsV: readonly number[];
 }
 
 /** The highest degree a {@link NurbsSurface} may have (Rhino's limit).
@@ -139,10 +139,10 @@ export const MAX_NURBS_DEGREE = 11;
  * @internal
  */
 export interface RationalBezierPatchGeneral {
-    degreeU: number;
-    degreeV: number;
-    controls: Vector3[];
-    weights: number[];
+    readonly degreeU: number;
+    readonly degreeV: number;
+    readonly controls: readonly Vector3[];
+    readonly weights: readonly number[];
 }
 
 // ─── Decomposition ──────────────────────────────────────────────────

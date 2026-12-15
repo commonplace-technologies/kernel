@@ -526,8 +526,8 @@ export class Box3 {
      */
 
     toJSON(): {
-        min: number[];
-        max: number[];
+        readonly min: readonly number[];
+        readonly max: readonly number[];
     } {
         return {
             min: this.min.toArray(),
@@ -542,8 +542,8 @@ export class Box3 {
      * @return A reference to this bounding box.
      */
     fromJSON(json: {
-        min: number[];
-        max: number[];
+        readonly min: readonly number[];
+        readonly max: readonly number[];
     }): this {
         this.min.fromArray(json.min);
         this.max.fromArray(json.max);

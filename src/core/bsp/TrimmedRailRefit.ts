@@ -115,26 +115,29 @@ import { newFace } from '../half-edge/KernelJournal';
 import { collapsePointFaces } from './PointFaceCollapse';
 import { rerootLoops, setHalfEdgeFace, setLoopRoot, setOutgoing, threadBetween, threadLoops } from '../half-edge/LinkSplice';
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
+import type { Writable } from '../math/Writable';
+import { emptyRefitReport } from './RefitReportStart';
+export { emptyRefitReport };
 
 /** What the pass did, for tests and telemetry.
  * @internal */
 export interface TrimmedRailRefitReport {
     /** New faces, by id, and the kind each came back as. */
-    refitted: Array<{
-        faceId: string;
-        kind: 'ruled' | 'developable-bezier' | 'trimmed-rail' | 'trimmed-patch'
+    readonly refitted: ReadonlyArray<{
+        readonly faceId: string;
+        readonly kind: 'ruled' | 'developable-bezier' | 'trimmed-rail' | 'trimmed-patch'
             | 'rational-bezier-bicubic-patch' | 'nurbs-surface-bicubic';
-        source: string;
+        readonly source: string;
     }>;
     /** Groups left faceted, with the reason. */
-    bailed: Array<{ source: string; reason: string }>;
+    readonly bailed: ReadonlyArray<{ readonly source: string; readonly reason: string }>;
     /** The farthest any vertex was moved to reach its surface. */
-    maxSnap: number;
+    readonly maxSnap: number;
     /**
      * How many faces of the merged result were facets of a curved source
      * before the pass ran ({@link countCurvedFacets}).
      */
-    curvedFacets: number;
+    readonly curvedFacets: number;
     /**
      * How many faces of the mesh the Boolean RETURNS are still flat facets
      * of a curved source. Zero means every curved surface that survived
@@ -144,7 +147,7 @@ export interface TrimmedRailRefitReport {
      * ADR-090 ruling 5): `refitted` and `bailed` both empty is what a
      * polyhedral result reports too.
      */
-    leftFaceted: number;
+    readonly leftFaceted: number;
     /**
      * Runs of a re-fitted face's boundary that stayed a chain of chords
      * although the face across is flat (ADR-106 Q4: the plane's section
@@ -152,13 +155,7 @@ export interface TrimmedRailRefitReport {
      * restore bailed (`restore-curves: …`), with the reason. The face is
      * still one curved face; only that rim is chorded. Absent if none.
      */
-    chords?: Array<{ source: string; reason: string }>;
-}
-
-/** A report with nothing in it.
- * @internal */
-export function emptyRefitReport(): TrimmedRailRefitReport {
-    return { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+    readonly chords?: ReadonlyArray<{ readonly source: string; readonly reason: string }>;
 }
 
 /** A cut vertex may sit a chord's sagitta off the surface; anything
@@ -619,7 +616,7 @@ function refitRegion(
     source: string,
     curvedFacet: ReadonlySet<string>,
     cap: number,
-    report: TrimmedRailRefitReport,
+    report: Writable<TrimmedRailRefitReport>,
     otherSurface: (f: Face) => { id: number; rails: RailPairValue } | null,
     otherPatch: (f: Face) => { id: number; projector: SurfaceProjector; onSurface: (p: Vector3) => boolean } | null = () => null,
 ): NewFace {
@@ -1221,7 +1218,7 @@ function restoreCurves(
     cap: number,
     byFace: ReadonlyMap<Face, NewFace>,
     curvedFacet: ReadonlySet<string>,
-    report: TrimmedRailRefitReport,
+    report: Writable<TrimmedRailRefitReport>,
     patchFaces: ReadonlySet<Face> = new Set(),
 ): void {
     // Another re-fitted face may have replaced a run this face shares

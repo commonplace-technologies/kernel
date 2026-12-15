@@ -14,12 +14,13 @@ import { ellipseFromArc, ellipseNormal, isEllipseCollapsed, normalizeConic, poin
 import { pointOnArc } from '../math/ArcMath';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
+import type { WritableRecord } from '../math/Writable';
 
 /**
  * A copy of `arc` with its own vectors.
  * @internal
  */
-export function cloneArc(arc: ArcCurve): ArcCurve {
+export function cloneArc(arc: ArcCurve): WritableRecord<ArcCurve> {
     return { ...arc, center: arc.center.clone(), normal: arc.normal.clone(), refAxis: arc.refAxis.clone() };
 }
 
@@ -34,7 +35,7 @@ export function cloneArc(arc: ArcCurve): ArcCurve {
  * reflection comes out with the normal the carried basis implies.
  * @internal
  */
-export function carryArc(arc: ArcCurve, matrix: Matrix4): boolean {
+export function carryArc(arc: WritableRecord<ArcCurve>, matrix: Matrix4): boolean {
     const linear = new Matrix3().setFromMatrix4(matrix);
     const a = arc.refAxis.clone().applyMatrix3(linear);
     const b = new Vector3().crossVectors(arc.normal, arc.refAxis).applyMatrix3(linear);
