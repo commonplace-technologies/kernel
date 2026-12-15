@@ -25,6 +25,7 @@ import { curveEndTolerance } from './CurveEndChecks';
 import { ellipseFromArc, pointOnEllipse } from '../math/EllipseMath';
 import { setVertexTolerance } from './ToleranceOps';
 import { distanceToRailSurface } from './RailSurfaceDistance';
+import { arcOntoVertices } from './ArcOntoEnds';
 
 interface Pair { a: HalfEdge; b: HalfEdge }
 
@@ -104,6 +105,7 @@ function moveVertex(mesh: HalfEdgeMesh, v: Vertex, p: Vector3): void {
 export function conicSeamEndsOntoVertices(a: HalfEdgeMesh, b: HalfEdgeMesh, partners: readonly Pair[], band: number): number {
     let moved = 0;
     for (const p of partners) {
+        moved += arcAlongOntoVertices(p.a, band) + (p.b.curve === p.a.curve ? 0 : arcAlongOntoVertices(p.b, band));
         const c = p.a.curve;
         if (c !== p.b.curve) {
             moved += ownConicEndOntoVertex(a, p.a, band) + ownConicEndOntoVertex(b, p.b, band);
@@ -169,3 +171,27 @@ function ownConicEndOntoVertex(mesh: HalfEdgeMesh, h: HalfEdge, band: number): n
     return moved;
 }
 
+
+/**
+ * An arc seam whose vertex lies on the arc's own circle past its end,
+ * within `band`: the arc runs on along the circle to the vertex. A line
+ * crossing a circle ends at the crossing, and the circle's two pieces,
+ * each clipped a band short of it, are joined to that vertex (ABC
+ * 00066670 push: a contact line across a face's rim arc, the arc's
+ * pieces a band either side of the line's end; one vertex cannot move
+ * onto both). Returns 1 when it moved the arc.
+ */
+function arcAlongOntoVertices(h: HalfEdge, band: number): number {
+    const c = h.curve;
+    if (c.type !== 'arc' || originOf(h) === h.vertex) return 0;
+    const p0 = originOf(h).position, p1 = h.vertex.position;
+    const ends = conicEnds(c)!;
+    const gap = Math.min(ends[0].distanceTo(p0) + ends[1].distanceTo(p1), ends[0].distanceTo(p1) + ends[1].distanceTo(p0));
+    if (gap <= curveEndTolerance([p0, p1]) || gap > 2 * band) return 0;
+    const next = arcOntoVertices(c, p0, p1, 2 * band);
+    if (next === c) return 0;
+    const [q0, q1] = conicEnds(next)!;
+    if (Math.min(q0.distanceTo(p0) + q1.distanceTo(p1), q0.distanceTo(p1) + q1.distanceTo(p0)) > curveEndTolerance([p0, p1])) return 0;
+    for (const x of [h, h.twin]) if (x && x.curve === c) x.curve = next;
+    return 1;
+}

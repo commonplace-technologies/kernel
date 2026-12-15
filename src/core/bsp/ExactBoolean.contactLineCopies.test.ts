@@ -10,6 +10,11 @@
  * band and the other's outside: one moved onto the arc's end and the
  * other stayed, the face was cut by both, and the Boolean refused
  * (`imprint:unpartnered`). Line ends at one point now get one answer.
+ *
+ * At most other welds the line's end fell inside the band of both arc
+ * pieces: the vertex at the crossing took both pieces' ends, the arcs
+ * still a band short of it (`imprint:invalid`). An arc whose vertex lies
+ * on its own circle within the band now runs on to it.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -20,6 +25,7 @@ import { computeMassProperties } from '../half-edge/MassProperties';
 import { loadKernel } from '../kernelLoad';
 import { exactBoolean } from './ExactBoolean';
 import { withOperandWeld } from './BooleanScale';
+import { toleranceContext } from '../ToleranceContext';
 
 beforeAll(async () => {
     await loadKernel();
@@ -50,5 +56,13 @@ describe('a contact line found from both faces beside it', () => {
         const va = computeMassProperties(a).volume ?? NaN, vb = computeMassProperties(b).volume ?? NaN;
         expect(Math.abs(vol.difference + vol.intersection - va) / va).toBeLessThan(1e-6);
         expect(Math.abs(vol.union + vol.intersection - va - vb) / va).toBeLessThan(1e-6);
+    }, 300_000);
+
+    it('is cut exactly at welds either side of the operands\' own', () => {
+        for (const weld of [1.1e-8, 1.334e-8, 2.4466e-8, 3e-8]) {
+            const [a, b] = operands();
+            const r = toleranceContext.withLinear(weld, () => exactBoolean(a, b, 'difference'));
+            expect(r.kind === 'refused' ? `${weld}: ${r.stage}:${r.reason} ${r.message}` : r.kind).toBe('exact');
+        }
     }, 300_000);
 });
