@@ -178,17 +178,20 @@ async function sweepMitered(radius: number, path: readonly PathPiece3[], kinks: 
     const bounds = [0, ...cuts, pieces.length];
     const runs: PathPiece3[][] = [];
     for (let i = 0; i + 1 < bounds.length; i++) runs.push(pieces.slice(bounds[i], bounds[i + 1]));
-    // A ring with one corner is one run from that corner round to it: cut in two at its middle, where it runs
-    // smoothly, so neither half meets itself; the halves meet there on one disk and need no miter.
-    let smooth = -1;
+    // A ring with one corner is one run from that corner round to it: cut in three where it runs smoothly, so no
+    // piece meets itself; the pieces meet at those two cuts on one disk each and need no miter there. Three, not
+    // two: the corner's miter is joined first (the last piece onto the first), and the middle piece then closes
+    // the ring across its two disks. Two halves would meet at the miter and a disk in one union, which the exact
+    // Boolean refuses (the faceted fallback then takes about 30 s).
+    const smooth = new Set<number>();
+    let order = runs.map((_, i) => i);
     if (ring && runs.length === 1) {
-        const run = runs[0], j = Math.floor(run.length / 2);
-        const [c, d] = halves(run[j]);
-        runs.splice(0, 1, [...run.slice(0, j), c], [d, ...run.slice(j + 1)]);
-        smooth = 0;
+        runs.splice(0, 1, ...cutInThree(runs[0]));
+        smooth.add(0).add(1);
+        order = [2, 0, 1];
     }
     // The joints between runs: after run i (the last joining back to the first when closed).
-    const joints = runs.map((_, i) => i).filter((i) => (ring || i + 1 < runs.length) && i !== smooth);
+    const joints = runs.map((_, i) => i).filter((i) => (ring || i + 1 < runs.length) && !smooth.has(i));
     const miter = joints.map((i) => {
         const a = runs[i], b = runs[(i + 1) % runs.length];
         const ta = tangents(a[a.length - 1])[1], tb = tangents(b[0])[0];
@@ -220,13 +223,29 @@ async function sweepMitered(radius: number, path: readonly PathPiece3[], kinks: 
         }
         built.push(mesh);
     }
-    let joined = built[0];
-    for (const m of built.slice(1)) {
+    let joined = built[order[0]];
+    for (const m of order.slice(1).map((i) => built[i])) {
         const u = meshUnion(joined, m, { exactFirst: true, refitCurvedFaces: true });
         if (!u.ok) return `the runs were not joined at a corner (${u.reason})`;
         joined = u.mesh;
     }
     return joined;
+}
+
+/**
+ * A smooth run cut in three where it runs smoothly: at the middle of two of
+ * its pieces, or, of one piece alone, at a quarter and a half of it.
+ */
+function cutInThree(run: readonly PathPiece3[]): [PathPiece3[], PathPiece3[], PathPiece3[]] {
+    if (run.length === 1) {
+        const [a, rest] = halves(run[0]);
+        const [b, c] = halves(rest);
+        return [[a], [b], [c]];
+    }
+    const j = Math.floor(run.length / 2), k = j - 1;
+    const [kA, kB] = halves(run[k]);
+    const [jA, jB] = halves(run[j]);
+    return [[...run.slice(0, k), kA], [kB, ...run.slice(k + 1, j), jA], [jB, ...run.slice(j + 1)]];
 }
 
 /** A box standing on the plane through `at` square to the unit `n`, `size` on a side and as tall, on `n`'s side. */
