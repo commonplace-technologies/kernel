@@ -1,6 +1,6 @@
 {
   "$comment": "API oracle violations the kernel still has. Shrink-only: scripts/kernel/api-oracle/ratchet.mjs fails on a new violation, and on a listed one that is fixed (--write takes it off).",
-  "ruleset": "4",
+  "ruleset": "5",
   "rules": {
     "C1": [
       "fromJSON",
@@ -49,7 +49,6 @@
       "paramTrimJoinRel",
       "planarityRel",
       "planeSectionParabolaRel",
-      "pos",
       "prev",
       "radialJoinRel",
       "railSurfaceIncidenceRel",
@@ -67,7 +66,6 @@
       "sheetInsideProbeRel",
       "solidClassifyRel",
       "startDistAlong",
-      "str",
       "sweepNearSkinRel",
       "tA",
       "tB",
@@ -1888,7 +1886,7 @@
     "C11": [
       "boolean-check: 2 (MeshHistory.execute, CommandExecutor.execute)",
       "error-union: 1 (planTransform)",
-      "null: 84 (IGeometryKernel.getBoundingBox, SpatialIndex.edgeShape, SpatialIndex.getOccupiedBounds, …)",
+      "null: 76 (IGeometryKernel.getBoundingBox, SpatialIndex.edgeShape, SpatialIndex.getOccupiedBounds, …)",
       "result: 65 (KernelQuery.develop, loadMesh, checkFlatFold, …)",
       "string: 5 (sheetStockFromMaterial, validateMaterial, validateSheetStock, …)"
     ],
@@ -2469,7 +2467,6 @@
       "ArcCurveJSON.startAngle",
       "ArcCurveJSON.sweepAngle",
       "ArcCurveJSON.type",
-      "BODY_NAME.compile",
       "BendMargin.margin",
       "BendMargin.ok",
       "BendMargin.radius",

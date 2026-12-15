@@ -210,7 +210,8 @@ export function collect(root) {
                 if (!walkCallable(exp.name, t, decl) && sym.flags & ts.SymbolFlags.Variable && !checker.isArrayType(t) && !checker.isTupleType(t)) {
                     for (const p of checker.getPropertiesOfType(t)) {
                         const pd = p.valueDeclaration ?? p.declarations?.[0];
-                        if (pd) walkCallable(`${exp.name}.${p.name}`, checker.getTypeOfSymbolAtLocation(p, pd), pd);
+                        // Members a constant inherits from the platform (String.prototype, RegExp.prototype) are not the kernel's.
+                        if (pd && ours(pd)) walkCallable(`${exp.name}.${p.name}`, checker.getTypeOfSymbolAtLocation(p, pd), pd);
                     }
                 }
                 if (!(sym.flags & ts.SymbolFlags.Class)) walk(t, exp.name);
