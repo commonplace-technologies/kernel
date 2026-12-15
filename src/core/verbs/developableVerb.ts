@@ -124,6 +124,7 @@ export function makeDevelopableStep(
  * @internal
  */
 export const makeDevelopableParams = z.object({
+    kind: z.literal('rail').optional().describe('Which form of `develop`: `rail`, a strip between two rails. Inferred from the fields when left out; required from 0.2.0.'),
     rail: cubicControls('The rail'),
     family: z
         .discriminatedUnion('kind', [
@@ -367,6 +368,7 @@ export function tangentDevelopableStep(
  * @internal
  */
 export const tangentDevelopableParams = z.object({
+    kind: z.literal('tangent').optional().describe("Which form of `develop`: `tangent`, a strip along a curve's tangents. Inferred from the fields when left out; required from 0.2.0."),
     directrix: cubicControls('The directrix'),
     sMax: z
         .number()

@@ -263,7 +263,10 @@ export interface DrawCurveValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface CuboidRectangleBase {
-    readonly shape: 'rectangle';
+    /** Which base this is. Give `kind` (or the deprecated `shape`); required from 0.2.0. */
+    readonly kind?: 'rectangle';
+    /** @deprecated Use `kind`. Removed in 0.2.0. */
+    readonly shape?: 'rectangle';
     readonly corners: readonly [Point3, Point3, Point3, Point3];
 }
 
@@ -275,7 +278,10 @@ export interface CuboidRectangleBase {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface CuboidSectorBase {
-    readonly shape: 'sector';
+    /** Which base this is. Give `kind` (or the deprecated `shape`); required from 0.2.0. */
+    readonly kind?: 'sector';
+    /** @deprecated Use `kind`. Removed in 0.2.0. */
+    readonly shape?: 'sector';
     /** The disc's center. */
     readonly center: Point3;
     /** Where the arc starts; its distance from `center` is the radius. It lies in the base plane. */
@@ -559,6 +565,8 @@ export interface OffsetValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface DevelopRailParams {
+    /** Which form of `develop` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'rail';
     /** The rail's four cubic Bézier control points. */
     readonly rail: readonly [Point3, Point3, Point3, Point3];
     /** Parallel rulings (`cylindrical`, the partner rail moved by `offset`) or rulings through `apex` (`conic`). */
@@ -576,6 +584,8 @@ export interface DevelopRailParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface DevelopTangentParams {
+    /** Which form of `develop` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'tangent';
     /** The directrix's four cubic Bézier control points. */
     readonly directrix: readonly [Point3, Point3, Point3, Point3];
     /** How far the strip runs along each tangent; positive. */
@@ -606,17 +616,19 @@ export interface DevelopValue {
 }
 
 /**
- * The operands of `regrain`: flip `faceIds`; carry `faceId`'s grain across
- * its neighbors; or make every ruled quad agree with `heldFaceIds`.
+ * The operands of `regrain`: flip `faceIds` (`kind: 'flip'`); carry
+ * `faceId`'s grain across its neighbors (`'propagate'`); or make every
+ * ruled quad agree with `heldFaceIds` (`'all'`). `kind` is inferred from
+ * the fields when left out, and required from 0.2.0.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export type RegrainParams =
-    | { readonly faceIds: readonly string[] }
-    | { readonly faceId: string }
-    | { readonly heldFaceIds?: readonly string[] };
+    | { readonly kind?: 'flip'; readonly faceIds: readonly string[] }
+    | { readonly kind?: 'propagate'; readonly faceId: string }
+    | { readonly kind?: 'all'; readonly heldFaceIds?: readonly string[] };
 
 /**
  * What `regrain` with `faceIds` did.
@@ -626,6 +638,8 @@ export type RegrainParams =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface RegrainFlipValue {
+    /** Which form of `regrain` ran. */
+    kind: 'flip';
     flippedFaceCount: number;
 }
 
@@ -637,6 +651,8 @@ export interface RegrainFlipValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface RegrainPropagateValue {
+    /** Which form of `regrain` ran. */
+    kind: 'propagate';
     /** The aligned region around the seed, the seed included. */
     propagatedFaceIds: string[];
     /** Of those, the faces this call flipped. */
@@ -655,6 +671,8 @@ export interface RegrainPropagateValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface RegrainAllValue {
+    /** Which form of `regrain` ran. */
+    kind: 'all';
     /** Ruled quads the labeling covered. */
     faceIds: string[];
     /** Of those, the ones held at their grain. */
@@ -700,6 +718,8 @@ export interface MarkCreaseValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FilletEdgeParams {
+    /** Which form of `fillet` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'edge';
     /** A half-edge id (either half); each end a corner where three edges meet. */
     readonly edgeId: string;
     /** The radius; it must fit on the faces beside the edge. */
@@ -715,6 +735,8 @@ export interface FilletEdgeParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FilletCornerParams {
+    /** Which form of `fillet` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'corner';
     readonly firstEdgeId: string;
     /** The second edge; the two lines meet and are not parallel. */
     readonly secondEdgeId: string;
@@ -756,6 +778,8 @@ export interface FilletValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatchFrameParams {
+    /** Which form of `patch` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'frame';
     /** Four half-edge ids, the whole boundary of one opening, no face on that side. */
     readonly edgeIds: readonly string[];
     /** Divide a frame too deep for one patch into two. Default false. */
@@ -772,6 +796,8 @@ export interface PatchFrameParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatchBicubicParams {
+    /** Which form of `patch` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'bicubic';
     /** The 4×4 control net, row-major: entry i·4 + j is P(i, j). */
     readonly controls: readonly Point3[];
     /** The 16 weights, positive, in the order of `controls`. */

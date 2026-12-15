@@ -10,13 +10,15 @@ import { makeParent, type Parent, type ParentSpec, type Placement2 } from './par
 import type { Point2 } from '../analysis/Unfolding';
 
 /**
- * A length or a parameter value, as `IfcCurveMeasureSelect` allows.
+ * A length or a parameter value, as `IfcCurveMeasureSelect` allows; `kind`
+ * says which. A measure the kernel gives out always has `kind`; one passed
+ * in may leave it out until 0.2.0, which requires it.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type Measure = { length: number } | { parameter: number };
+export type Measure = { kind?: 'length'; length: number } | { kind?: 'parameter'; parameter: number };
 
 /**
  * @since 2026-Q4

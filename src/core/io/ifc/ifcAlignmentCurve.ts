@@ -282,7 +282,7 @@ export class IfcAlignmentCurves {
             if (!(Math.abs(sense * parent.curvature(s) - want) * scale <= RESOLUTION_REL * Math.max(1, Math.abs(want) * scale))) throw new IfcUnsupported(what, 'a segment without a start, whose curvature never meets the segment before it');
         }
         this.inferredStarts++;
-        return { length: s };
+        return { kind: 'length', length: s };
     }
 
     /** A segment's start or length: a length (in the IR's units) or a parameter value (a spiral's is its arc length, so scaled too). */
@@ -291,9 +291,9 @@ export class IfcAlignmentCurves {
         if (x === null) throw new IfcUnsupported(what, 'a segment without a start or length');
         if (v?.k === 'typed' && v.type === 'IFCPARAMETERVALUE') {
             const arcParam = spec.kind !== 'line' && spec.kind !== 'circle' && spec.kind !== 'polynomialCurve';
-            return { parameter: arcParam ? x * this.g.scale : x };
+            return { kind: 'parameter', parameter: arcParam ? x * this.g.scale : x };
         }
-        return { length: x * this.g.scale };
+        return { kind: 'length', length: x * this.g.scale };
     }
 
     /** A parent curve as kernel-civil takes it, lengths in the IR's units. */

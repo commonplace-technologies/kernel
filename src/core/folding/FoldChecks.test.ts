@@ -88,17 +88,18 @@ describe('FoldChecks: the layers', () => {
         expect(r.ok).toBe(true);
         if (!r.ok) return;
         expect(r.problems).toEqual([]);
+        expect(r.layers.kind).toBe('not-flat-foldable');
         expect(r.layers.verdict).toBe('not-flat-foldable');
-        if (r.layers.verdict !== 'not-flat-foldable') return;
+        if (r.layers.kind !== 'not-flat-foldable') return;
         expect(r.layers.edgeIds.length).toBeGreaterThan(0);
     });
 
     it('passes the same vertex marked so it folds, and checks no layers until every crease is marked', () => {
         const good = marked({ 0: 'mountain', 50: 'valley', 130: 'mountain', 260: 'mountain' });
         const r = checkFlatFold(good.q, good.q.faceIds());
-        expect(r.ok && r.layers).toEqual({ verdict: 'flat-foldable' });
+        expect(r.ok && r.layers).toEqual({ kind: 'flat-foldable', verdict: 'flat-foldable' });
         const part = marked({ 0: 'mountain', 50: 'valley' });
         const s = checkFlatFold(part.q, part.q.faceIds());
-        expect(s.ok && s.layers).toEqual({ verdict: 'not-checked', why: 'unmarked' });
+        expect(s.ok && s.layers).toEqual({ kind: 'not-checked', verdict: 'not-checked', why: 'unmarked' });
     });
 });

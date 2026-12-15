@@ -39,6 +39,7 @@ import { PATCH_CODES } from './verbCodes';
  * @internal
  */
 export const patchFillParams = z.object({
+    kind: z.literal('frame').optional().describe('Which form of `patch`: `frame`, fill the opening edges frame. Inferred from the fields when left out; required from 0.2.0.'),
     edgeIds: z
         .array(z.string().min(1))
         .length(4)

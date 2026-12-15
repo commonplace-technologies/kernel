@@ -43,9 +43,10 @@ const point = z.tuple([z.number(), z.number(), z.number()]);
  * @internal
  */
 export const volumeBaseParam = z
-    .discriminatedUnion('shape', [
+    .union([
         z.object({
-            shape: z.literal('rectangle').describe('A four-cornered base.'),
+            kind: z.literal('rectangle').optional().describe('A four-cornered base. Give `kind` (or the deprecated `shape`); required from 0.2.0.'),
+            shape: z.literal('rectangle').optional().describe('Deprecated: use `kind`. Removed in 0.2.0.'),
             corners: z
                 .tuple([point, point, point, point])
                 .describe(
@@ -54,7 +55,8 @@ export const volumeBaseParam = z
                 ),
         }),
         z.object({
-            shape: z.literal('sector').describe('A disc, or a wedge of one.'),
+            kind: z.literal('sector').optional().describe('A disc, or a wedge of one. Give `kind` (or the deprecated `shape`); required from 0.2.0.'),
+            shape: z.literal('sector').optional().describe('Deprecated: use `kind`. Removed in 0.2.0.'),
             center: point.describe("The center the base turns about, as an [x, y, z] point in the mesh's local frame."),
             rim: point.describe(
                 "Where the arc starts, as an [x, y, z] point in the mesh's local frame; "
@@ -70,6 +72,7 @@ export const volumeBaseParam = z
                 .describe('How far the arc turns from `rim`, in radians, in (0, 2π]; 2π is a whole disc (a cylinder).'),
         }),
     ])
+    .refine((b) => (b.kind ?? b.shape) !== undefined)
     .describe('The base the volume is raised from.');
 
 /** The height operand every volume verb takes. */
@@ -114,7 +117,7 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
     if (!(Math.abs(height) >= toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR))) {
         throw new VerbOperandError(`A height of ${height} raises nothing.`, 'degenerate-height');
     }
-    if (base.shape === 'rectangle') {
+    if ('corners' in base) {
         const corners = base.corners.map(v) as [Vector3, Vector3, Vector3, Vector3];
         // Newell's normal, as `addPolygonPrismShell` computes it.
         const n = new Vector3();
@@ -233,7 +236,7 @@ export function cuboid(ctx: MeshVerbContext, params: CuboidParams, run?: VerbRun
 function volumeOperandExtent(params: CuboidParams): number {
     const b = params.base;
     let across = 0;
-    if (b.shape === 'rectangle') {
+    if ('corners' in b) {
         across = operandExtentOf(b.corners.map(v));
     } else {
         across = 2 * v(b.rim).distanceTo(v(b.center));

@@ -48,6 +48,7 @@ function editedMesh(ctx: MeshVerbContext): ReturnType<typeof activeMesh> | undef
  * @internal
  */
 export const flipGrainParams = z.object({
+    kind: z.literal('flip').optional().describe('Which form of `regrain`: `flip` the faces given. Inferred from the fields when left out; required from 0.2.0.'),
     faceIds: z
         .array(z.string().min(1))
         .min(1)
@@ -66,7 +67,7 @@ export function flipGrain(
     ctx: MeshVerbContext,
     params: FlipGrainParams,
     run?: VerbRunOptions,
-): VerbOutcome<{ flippedFaceCount: number }, typeof GRAIN_CODES> {
+): VerbOutcome<{ kind: 'flip'; flippedFaceCount: number }, typeof GRAIN_CODES> {
     return runVerb(ctx, {
         name: 'Flip Grain',
         codes: GRAIN_CODES,
@@ -84,7 +85,7 @@ export function flipGrain(
             return stateChangeStep(ctx.commandManager, mesh, 'Flip Grain', () => {
                 const result = flipFaceGrain(mesh, new Set(params.faceIds));
                 if (result.flippedFaceCount === 0) throw new VerbOperandError(FLIP_GRAIN_REASON, 'nothing-to-flip');
-                return { flippedFaceCount: result.flippedFaceCount };
+                return { kind: 'flip' as const, flippedFaceCount: result.flippedFaceCount };
             });
         },
     }, run);
@@ -97,6 +98,7 @@ export function flipGrain(
  * @internal
  */
 export const propagateGrainParams = z.object({
+    kind: z.literal('propagate').optional().describe("Which form of `regrain`: `propagate` one face's grain across its neighbors. Inferred from the fields when left out; required from 0.2.0."),
     faceId: z
         .string()
         .min(1)
@@ -111,6 +113,8 @@ export type PropagateGrainParams = z.infer<typeof propagateGrainParams>;
  * @internal
  */
 export interface PropagateGrainValue {
+    /** Which form of `regrain` ran. */
+    kind: 'propagate';
     /** The aligned region around the seed, the seed included. */
     propagatedFaceIds: string[];
     /** Of those, the faces this call flipped. */
@@ -151,6 +155,7 @@ export function propagateGrain(
                 const result = propagate(mesh, params.faceId);
                 if (result.flippedFaceIds.size === 0) throw new VerbOperandError(PROPAGATE_GRAIN_NOTHING, 'nothing-to-flip');
                 return {
+                    kind: 'propagate' as const,
                     propagatedFaceIds: [...result.propagatedFaceIds],
                     flippedFaceIds: [...result.flippedFaceIds],
                     singularityFaceIds: [...result.singularityFaceIds],
@@ -168,6 +173,7 @@ export function propagateGrain(
  * @internal
  */
 export const rationalizeGrainParams = z.object({
+    kind: z.literal('all').optional().describe('Which form of `regrain`: `all`, make every ruled face agree with the held ones. Inferred from the fields when left out; required from 0.2.0.'),
     heldFaceIds: z
         .array(z.string().min(1))
         .default([])
@@ -185,6 +191,8 @@ export type RationalizeGrainParams = z.input<typeof rationalizeGrainParams>;
  * @internal
  */
 export interface RationalizeGrainValue {
+    /** Which form of `regrain` ran. */
+    kind: 'all';
     /** Ruled quads the labeling covered. */
     faceIds: string[];
     /** Of those, the ones held at their grain. */
@@ -244,6 +252,7 @@ export function rationalizeGrain(
                 if (result.faceIds.length === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_REASON, 'no-ruled-quads');
                 if (result.flippedFaceIds.size === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_NOTHING, 'nothing-to-flip');
                 return {
+                    kind: 'all' as const,
                     faceIds: [...result.faceIds],
                     heldFaceIds: [...result.pinnedFaceIds],
                     flippedFaceIds: [...result.flippedFaceIds],
