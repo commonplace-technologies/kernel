@@ -35,6 +35,7 @@
     "docs:api:kernel": "typedoc --options config/typedoc.kernel.json && node scripts/api-site-assets.mjs docs/api/kernel-reference",
     "limitations": "node scripts/limitations-index.mjs",
     "lint": "eslint .",
+    "api:oracle": "node scripts/kernel/api-oracle/oracle.mjs",
     "check:api": "node scripts/kernel/check-api.mjs && node scripts/kernel/named-types.mjs",
     "check:ratchets": "node scripts/kernel/ratchets/file-size.mjs && node scripts/kernel/ratchets/export-tags.mjs && node scripts/kernel/ratchets/health.mjs --check && node scripts/kernel/ratchets/link-writes.mjs --check",
     "check:docs": "node scripts/limitations-index.mjs --check && node scripts/spelling/us-spelling.mjs --check",
