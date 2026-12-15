@@ -158,7 +158,8 @@ export function retagBooleanResultFaces(
         }
 
         if (allRailBearing) {
-            retagRailBearingFace(mesh, face);
+            // Every source flat (a box side, a cutter's end wall): the face is a piece of a plane.
+            retagRailBearingFace(mesh, face, [...sourceIds].every((id) => !registry.byId.get(id)!.curved));
             continue;
         }
 
@@ -219,7 +220,7 @@ export function carryBooleanFaceTags(
  * loop half-edges. We guard the 4-edge / curved-edge cases explicitly
  * too so the intent is legible at the call site.
  */
-function retagRailBearingFace(mesh: HalfEdgeMesh, face: Face): void {
+function retagRailBearingFace(mesh: HalfEdgeMesh, face: Face, fromFlat: boolean): void {
     // Holed faces never describe a single ruled quad — a hole means
     // the region was trimmed by an interior loop. Leave planar.
     if (face.innerLoops.length > 0) {
@@ -266,9 +267,13 @@ function retagRailBearingFace(mesh: HalfEdgeMesh, face: Face): void {
     // a flat side whose corner moved is ruled through a corner off its
     // plane, a twisted quad it never was, and loses its paper certificate
     // (a box subtracted from one a millionth off it, the exact engine
-    // refusing). Within the weld of one plane it is that plane.
+    // refusing). Within the weld of one plane it is that plane. A piece
+    // of flat sources only is that plane, as an `allPlanar` one is, even
+    // where the assembly moved a corner further than the weld (a 1.5e-6
+    // push into a curved wall left a corner of its cutter's flat end side
+    // 7e-7 along the wall, twice the weld).
     if (face.surface.kind === 'ruled' && !isEffectivelyPlanar(mesh, face)
-        && cornersEffectivelyPlanar(loop.map((h) => h.vertex.position), activeWeldTolerance())) {
+        && (fromFlat || cornersEffectivelyPlanar(loop.map((h) => h.vertex.position), activeWeldTolerance()))) {
         face.surface = { kind: 'planar' };
     }
 }

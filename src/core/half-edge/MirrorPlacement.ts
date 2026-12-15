@@ -64,7 +64,7 @@ import type { FaceSurface } from './FaceSurface';
 import { reverseFaceWindingByComponent } from './FaceWinding';
 import { reverseParamTrim } from './ParametricTrim';
 import { collectVertexFans } from './RadialRingCore';
-import { collectVertexRing, isDetachedWire, removeFromRing } from './VertexRing';
+import { collectVertexRing, collectWholeVertexRing, isDetachedWire, removeFromRing, writeFanOrder } from './VertexRing';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { CurveRewrite } from './EdgeCurveCopy';
 
@@ -320,7 +320,29 @@ export function turnInsideOut(mesh: HalfEdgeMesh): 'open' | 'host-patch' | 'surf
  * @internal
  */
 export function turnFacesOver(faces: readonly Face[], halfEdges: Iterable<HalfEdge>, afterWinding?: () => void): void {
-    reverseFaceWindingByComponent([...faces]);
+    // A detached wire hanging off a corner of the faces (a line drawn
+    // from a profile's corner out in its plane) is in that corner's ring
+    // and in no loop: the ring is rewritten from the turned loops, which
+    // do not name it, and its entry would still lead to a half-edge that
+    // now leaves the other end (hunt bucket 7552245d59: a revolve that
+    // sweeps inward turns its solid over). Each such ring is taken out
+    // of the turn and written back turned, as `turnInsideOut` does.
+    const rings = wireRingsAtCorners(faces);
+    for (const { ring } of rings) for (const h of ring) if (isDetachedWire(h)) removeFromRing(h);
+    try {
+        reverseFaceWindingByComponent([...faces]);
+    } catch (err) {
+        // Nothing turned: the rings as they were.
+        for (const { ring } of rings) writeFanOrder(ring.slice().reverse(), new Set(ring.filter(isDetachedWire)));
+        throw err;
+    }
+    for (const { v, ring } of rings) {
+        // Each edge's member of the ring is the half leaving `v`: the other
+        // half of a face's edge now. The ring runs the other way round
+        // (`writeFanOrder` takes the fan against the ring's own order).
+        const turned = ring.map((h) => (h.twin!.vertex === v ? h : h.twin!));
+        writeFanOrder(turned, new Set(turned.filter(isDetachedWire)));
+    }
     afterWinding?.();
     for (const f of faces) {
         if (f.surface) f.surface = mirrorSurface(f.surface);
@@ -328,6 +350,35 @@ export function turnFacesOver(faces: readonly Face[], halfEdges: Iterable<HalfEd
     for (const h of halfEdges) {
         if (h.paramTrim) h.paramTrim = reverseParamTrim(h.paramTrim);
     }
+}
+
+/**
+ * The ring at each corner of `faces` that holds a detached wire, read
+ * before the faces turn (`v` the ring's vertex). A ring that does not
+ * read is left out: the turn writes it from the loops as before.
+ */
+function wireRingsAtCorners(faces: readonly Face[]): { v: Vertex; ring: HalfEdge[] }[] {
+    const out: { v: Vertex; ring: HalfEdge[] }[] = [];
+    const seen = new Set<Vertex>();
+    for (const f of faces) {
+        for (const root of [f.outerLoop, ...f.innerLoops]) {
+            let h = root;
+            let steps = 0;
+            while (h) {
+                // `h` leaves `v`, the vertex its predecessor arrives at.
+                const v = h.twin?.vertex;
+                if (v && !seen.has(v)) {
+                    seen.add(v);
+                    let ring: HalfEdge[] | null = null;
+                    try { ring = collectWholeVertexRing(v, 'turnFacesOver', h); } catch { ring = null; }
+                    if (ring && ring.some(isDetachedWire)) out.push({ v, ring });
+                }
+                h = h.next;
+                if (h === root || ++steps > 1_000_000) break;
+            }
+        }
+    }
+    return out;
 }
 
 /** Each vertex ring a detached wire is in, read before the faces turn (`v` the ring's vertex). */

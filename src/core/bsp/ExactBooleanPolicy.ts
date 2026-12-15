@@ -130,3 +130,19 @@ export function exactFallbackRefusal(
     if (NARROW_FACE_IF_BSP_FAILS.has(code)) return { ok: false, reason: 'unsupported-input', detail: NARROW_FACE_DETAIL };
     return failure;
 }
+
+/**
+ * The refusal for a line the solids touch along inside a face of one,
+ * with surface kept on both sides of it (`sew:line-contact`), where the
+ * BSP fallback left a curved face as facets: the line lies on the true
+ * surface, so the facets' chords let the other solid poke through by
+ * their sag, and the re-fit cannot put the face back round the slit
+ * (fuzz hunt ed0be730ed: a half cylinder inside a larger one, its corner
+ * edge on the larger wall; the faceted wall lost 0.16% of the volume).
+ * The exact engine's verdict is the result's: it would touch itself
+ * along the line, as when the fallback's soup does not close.
+ * @internal
+ */
+export function lineContactFaceted(code: string | undefined): Extract<BooleanResult, { ok: false }> {
+    return exactFallbackRefusal(code, { ok: false, reason: 'numerical-failure', detail: '' });
+}

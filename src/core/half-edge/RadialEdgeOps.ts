@@ -1841,9 +1841,9 @@ export function carryAttachedSheets(
                 return (p.distanceTo(a) <= tol && q.distanceTo(b) <= tol) || (p.distanceTo(b) <= tol && q.distanceTo(a) <= tol);
             });
             if (!target) { loose++; continue; }
-            // The ends go exactly onto the result's (the Boolean welds its
-            // own vertices; the sheet's are about to be merged into them).
-            const onA = target.twin!.vertex.position.distanceTo(a) <= tol;
+            // The ends go exactly onto the result's (the Boolean welds its own vertices; the sheet's merge into them),
+            // and back where they were when the join is refused: moved, they left the sheet's surface (fuzz hunt 2f572970a6).
+            const onA = target.twin!.vertex.position.distanceTo(a) <= tol, was = [a.clone(), b.clone()];
             h.twin.vertex.position.copy(onA ? target.twin!.vertex.position : target.vertex.position);
             h.vertex.position.copy(onA ? target.vertex.position : target.twin!.vertex.position);
             try {
@@ -1851,7 +1851,7 @@ export function carryAttachedSheets(
                 attached++;
             } catch (e) {
                 if (!(e instanceof EdgeUseRejection)) throw e;
-                loose++;
+                h.twin.vertex.position.copy(was[0]); h.vertex.position.copy(was[1]); loose++;
             }
         }
     }
