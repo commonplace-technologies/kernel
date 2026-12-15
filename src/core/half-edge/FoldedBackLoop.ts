@@ -19,7 +19,8 @@
  *
  * An Offset slide makes one where it carries a corner along a side edge
  * past the edge's far end (ABC-0007 00077020): the side face beside it
- * folds back over itself. Validator rule 43 (`foldedBackFaces`) reads
+ * folds back over itself. Validator rule 43 (`foldedBackFaces`, opt-in:
+ * `checkFoldedBack`) reads
  * every flat face for it.
  */
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
