@@ -36,6 +36,7 @@ import { setVertexTolerance } from './ToleranceOps';
 import { composeAssemblySyncIfReady, loadBooleanComposer } from '../bsp/BooleanComposer.testutil';
 import type { Face, Vertex } from './HalfEdgeMesh';
 import { reindexMovedVertices } from './ReindexMovedVertices';
+import { DegenerateFaceNormal } from './DegeneracyErrors';
 
 type Frame = { name: string; m: Matrix4; s: number };
 const FRAMES: Frame[] = [
@@ -120,13 +121,17 @@ describe('validateMesh rule 36 — coincident faces within one shell', () => {
                 expect(rule36(cylinder(f))).toEqual([]);
             });
 
-            it('passes faces thin on purpose: a 1e-12 slab, then a wall of it extruded 2e-12 (the fuzzer\'s soak)', () => {
+            it('passes faces thin on purpose: a 1e-12 slab; a wall of it, with no width, is not extruded (the fuzzer\'s soak)', () => {
                 const mesh = new HalfEdgeMesh();
                 addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(0.5, 0.5, 0.5) });
                 // The soak's shrunk counterexample, face picks as its op makes them.
                 const faces = () => [...mesh.faces.values()];
                 mesh.extrudeFace(faces()[0], -1.0000001e-12);
-                mesh.extrudeFace(faces()[595 % faces().length], 2.0002e-12);
+                expect(rule36(mesh)).toEqual([]);
+                // The slab's side wall is a strip 1e-12 wide: it has no direction to
+                // extrude along, and extruding it any distance laid its two long walls
+                // 1e-12 apart (fuzz hunt bucket 557c95a16b). It is refused unchanged.
+                expect(() => mesh.extrudeFace(faces()[595 % faces().length], 2.0002e-12)).toThrow(DegenerateFaceNormal);
                 expect(rule36(mesh)).toEqual([]);
             });
 

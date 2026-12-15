@@ -89,7 +89,10 @@ export function loopExtrudeNormal(mesh: HalfEdgeMesh, verts: Vertex[], edges: Ha
             if (turns < 0) normal.negate();
         }
     }
-    if (!isUnitLengthNormal(normal.lengthSq())) {
+    // Only a loop with a Bézier edge: a loop of straight edges has no control points to add, and its corners
+    // already failed the scale-relative floor above. Normalizing their sub-floor vector anyway gave a strip
+    // 1e-12 wide a direction, and the extrusion laid its two long walls 1e-12 apart (rule 36, bucket 557c95a16b).
+    if (!isUnitLengthNormal(normal.lengthSq()) && edges.some((be) => isBezierKind(be.curve))) {
         // A loop of two or three corners in a line closed by Bézier edges (an imported flat face bounded by
         // B-spline curves): a planar curve's control points lie in its plane, so the loop through them names it.
         const pts: Vector3[] = [];
