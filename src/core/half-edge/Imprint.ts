@@ -82,7 +82,7 @@ import {
 import { developedSubArc } from './DevelopedArcSplit';
 import { imprintCurvePoint as pointOf } from './ImprintCurvePoint';
 import { reseatSurfaceIntersection } from './SelfTouchSplit';
-import { nearestPointOnEllipse, pointOnEllipse } from '../math/EllipseMath';
+import { nearestPointOnEllipse, pointOnEllipse, principalIfSkewed } from '../math/EllipseMath';
 import { conicSpan } from './ConicSpan';
 import { hasRails } from './FaceSurface';
 import { sharedRulingSegment, straightSegment } from './MarchedRuling';
@@ -1883,10 +1883,10 @@ export function imprintCurveOfFaceCurve(fc: FaceFaceCurve, a: Face, b: Face, fac
         // ADR-106 Q4 (decision 2026-10-05): where a plane's cut of the
         // face is an ellipse, the edge is one (ADR-107), not a chart.
         const r = form.record;
-        const ellipse: EllipseCurve = {
+        const ellipse: EllipseCurve = principalIfSkewed({
             type: 'ellipse', center: r.center.clone(), axisU: r.axisU.clone(), axisV: r.axisV.clone(),
             startAngle: r.startAngle + form.s0 * r.sweepAngle, sweepAngle: (form.s1 - form.s0) * r.sweepAngle,
-        };
+        });
         return withReseat({ curve: ellipse, start: pointOnEllipse(ellipse, 0), end: pointOnEllipse(ellipse, 1) });
     }
     const mA = cachedFaceModel(a, { faces }, faceModel);

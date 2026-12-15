@@ -25,7 +25,7 @@ import { normalizeArcBasis } from '../half-edge/EdgeCurve';
 import { TOLERANCES } from './KernelTolerances';
 import { angleToParameter, isAngleInArcSpan } from './ArcMath';
 import { FLOAT64_EPSILON } from './tolerances/basis';
-import { ELLIPSE_LENGTH_REL } from './tolerances/math';
+import { ELLIPSE_LENGTH_REL, ELLIPSE_SKEW_SIN } from './tolerances/math';
 import { boundedSegments } from './curveBudget';
 import { hypot2, hypot3 } from './hypot';
 
@@ -143,6 +143,27 @@ export function ellipsePrincipalForm(e: Pick<EllipseCurve, 'axisU' | 'axisV'>): 
         phi += Math.PI / 2;
     }
     return { major, minor, a: major.length(), b: minor.length(), phi };
+}
+
+/**
+ * `e` written on its principal axes (`ellipsePrincipalForm`: the same
+ * curve, the same parameter, `θ_principal = θ − φ`) where its conjugate
+ * semi-diameters are nearly parallel (sine of their angle under
+ * {@link ELLIPSE_SKEW_SIN}); `e` itself otherwise. A plane section of a
+ * cylinder by a plane all but along its axis has such a pair, each the
+ * image of a rail radius stretched by the plane's slope (fuzz hunt
+ * 4293349a53: a box side 1e-7 rad off a cylinder's axis, semi-diameters
+ * 7e6 long and 1e-14 from antiparallel); through them a point's angle
+ * (`ellipseCoordinates`) is read off a canceled determinant, and a split
+ * found a point on the edge past its ends.
+ * @internal
+ */
+export function principalIfSkewed(e: EllipseCurve): EllipseCurve {
+    const lu = e.axisU.length(), lv = e.axisV.length();
+    if (!(lu > 0 && lv > 0) || new Vector3().crossVectors(e.axisU, e.axisV).length() >= ELLIPSE_SKEW_SIN * lu * lv) return e;
+    const pf = ellipsePrincipalForm(e);
+    if (!(pf.b > 0)) return e;
+    return { ...e, center: e.center.clone(), axisU: pf.major, axisV: pf.minor, startAngle: e.startAngle - pf.phi };
 }
 
 /**
