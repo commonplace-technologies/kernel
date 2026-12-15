@@ -34,6 +34,7 @@
     "build:kernel-testbed": "vite build -c config/vite.kernel-testbed.config.ts",
     "docs:api:kernel": "typedoc --options config/typedoc.kernel.json && node scripts/api-site-assets.mjs docs/api/kernel-reference",
     "limitations": "node scripts/limitations-index.mjs",
+    "strings": "node scripts/kernel/ratchets/message-literals.mjs",
     "lint": "eslint .",
     "check:api": "node scripts/kernel/check-api.mjs && node scripts/kernel/named-types.mjs",
     "check:ratchets": "node scripts/kernel/ratchets/file-size.mjs && node scripts/kernel/ratchets/export-tags.mjs && node scripts/kernel/ratchets/health.mjs --check && node scripts/kernel/ratchets/link-writes.mjs --check",
