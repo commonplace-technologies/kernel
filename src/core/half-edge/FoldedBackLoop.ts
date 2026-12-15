@@ -25,9 +25,18 @@
  */
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
-import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
+import { RESOLUTION_REL } from '../math/tolerances/basis';
+import { newellNormal } from './ShortCurvedLoop';
 import { isFlatFace } from './FlatFace';
-import { FaceLoopCorruption } from './DegeneracyErrors';
+
+/**
+ * How far off one line two edges may lie and still fold back, as a
+ * fraction of the face's extent: resolution, not the rule-8g band. A fold
+ * lies on its line to rounding (a corner slid along its own edge, a strip
+ * closed to nothing); a groove or wall a hair over the 8g band wide is a
+ * feature (a 0.4 mm groove on a 300 m site, ADR-126 local tolerance).
+ */
+const FOLDED_BACK_REL = RESOLUTION_REL;
 
 /** The parameter of `p` along `a → b`, in lengths of `a → b`, and its distance off that line. */
 function onLine(p: HalfEdge['vertex']['position'], a: HalfEdge['vertex']['position'], dx: number, dy: number, dz: number, len2: number): { t: number; off: number } {
@@ -73,11 +82,13 @@ export function foldedBackLoop(mesh: HalfEdgeMesh, band: number): string | null 
 /**
  * The two straight edges of a loop (outer or inner) of `face` that run
  * back along each other by more than `band`, or `null`: also `null` for a
- * face that is not flat. `band` defaults to the rule-8g band of the
- * face's corners (`LOOP_BOX_PAD_REL` of their extent).
+ * face that is not flat. `band` defaults to resolution (`FOLDED_BACK_REL`) of the
+ * face's corners' extent. With `skipNoWidth`, a loop of straight edges
+ * whose area is no more than `band` times its extent (no wider than the
+ * band anywhere) is not read.
  * @internal
  */
-export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number): [HalfEdge, HalfEdge] | null {
+export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number, skipNoWidth = false): [HalfEdge, HalfEdge] | null {
     if (face.surface.kind !== 'planar' && !(face.surface.kind === 'ruled' && isFlatFace(mesh, face))) return null;
     const loops: HalfEdge[][] = [];
     for (const start of [face.outerLoop, ...face.innerLoops]) {
@@ -91,11 +102,19 @@ export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number): [H
         } while (h && h !== start && loop.length <= mesh.halfEdges.size);
         loops.push(loop);
     }
-    const pad = band ?? LOOP_BOX_PAD_REL * scaleFor((loops[0] ?? []).map((h) => h.vertex.position));
+    const pad = band ?? FOLDED_BACK_REL * scaleFor((loops[0] ?? []).map((h) => h.vertex.position));
     for (const all of loops) {
         const loop = all.filter((h) => !h.curve || h.curve.type === 'line');
+        // A loop no wider than the band anywhere (a needle triangle, a strip closed to nothing) is all fold:
+        // whether it has area is rule 34's to read. A fold is a spike of a face that has area.
+        if (skipNoWidth && loop.length === all.length) {
+            const corners = loop.map((h) => h.vertex.position);
+            if (newellNormal(corners).length() <= pad * scaleFor(corners)) continue;
+        }
         for (let i = 0; i < loop.length; i++) {
             for (let j = i + 1; j < loop.length; j++) {
+                // An edge and its own twin in one loop is a wire threaded through the face (rule 13, ADR-109), not a fold.
+                if (loop[i].twin === loop[j]) continue;
                 if (runsBackAlong(loop[i], loop[j], pad)) return [loop[i], loop[j]];
             }
         }
@@ -105,17 +124,22 @@ export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number): [H
 
 /**
  * Validator rule 43: no flat face's loop runs back along itself
- * (`faceFoldsBack`, at the rule-8g band of the face's corners). One error
- * per face, naming the two edges. A face whose loop does not close is
- * left to rule 2.
+ * (`faceFoldsBack`, at resolution of the face's corners). One error
+ * per face, naming the two edges. A loop no wider than resolution
+ * anywhere (a needle triangle, a strip closed to nothing) is all fold:
+ * whether it has area is rule 34's to read (facet imports keep needles of
+ * a hair's area, the Boolean fallback strips a hair wide). A face whose loop
+ * does not close, or whose curves cannot be sampled, is left to rules 2,
+ * 7c and 7d.
  * @internal
  */
 export function foldedBackFaces(mesh: HalfEdgeMesh): string[] {
     const errors: string[] = [];
     for (const [faceId, face] of mesh.faces) {
         let folded: [HalfEdge, HalfEdge] | null = null;
-        try { folded = faceFoldsBack(mesh, face); } catch (e) {
-            if (!(e instanceof FaceLoopCorruption)) throw e; // a broken loop is rule 2's to report
+        try { folded = faceFoldsBack(mesh, face, undefined, true); } catch (e) {
+            // A broken loop is rule 2's to report, a rail or trim that cannot be sampled rule 7c's or 7d's.
+            if (!(e instanceof Error)) throw e;
         }
         if (folded) errors.push(`Face ${faceId}: edge ${folded[1].id} runs back along edge ${folded[0].id} (rule 43)`);
     }
