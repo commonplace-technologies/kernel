@@ -13,11 +13,17 @@ be measured release by release:
   reply), a draft that goes beyond the consensus.
 
 Where the sources disagree, `CONFLICTS` in `rules.mjs` names them and records
-which side the oracle takes. `RULESET` changes whenever a rule or a choice
+which side the oracle takes. `EXEMPTIONS` lists the names the kernel does not
+choose (the `./math` port of three.js, a field fixed by the Model Context
+Protocol), with the rules they are left out of and why. `RULESET` changes whenever a rule or a choice
 does; `history.mjs` then scores every release again, so the line stays
 comparable.
 
-The oracle reports; it never fails a build.
+The oracle reports; the ratchet enforces. `ratchet.mjs` compares every
+rule's violations with `baseline.json`, the list the kernel still has, and
+fails `npm run check:api` on a new violation. The list only shrinks: when a
+fix lands, `node scripts/kernel/api-oracle/ratchet.mjs --write` takes it off
+in the same pull request.
 
 ```
 npm run api:oracle                                   # score this checkout
@@ -31,6 +37,7 @@ node scripts/kernel/api-oracle/history.mjs --calls /tmp/calls.json   # rescore e
 | `collect.mjs` | Reads the published surface of a checkout: exported names, every function a host can call, every field of every type it can reach |
 | `rules.mjs` | The rules, their sources, the conflicts register, and the scoring |
 | `oracle.mjs` | Scores one checkout and prints a summary, or writes the full result as JSON |
+| `ratchet.mjs` | Fails on a violation not in `baseline.json`, or on a listed one that is fixed; `--write` records today's list |
 | `history.mjs` | Scores every release tag and this checkout into `history.json` |
 | `src/core/apiOracleCalls.test.ts` | The call checks: every verb, given operands its schema rejects, refuses with `invalid-operands` through the verb and `canRun` |
 

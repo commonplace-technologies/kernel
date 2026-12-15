@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '1';
+export const RULESET = '5';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },
@@ -33,6 +33,14 @@ export const CONFLICTS = [
     { topic: 'Surface size', sides: 'Bloch: when in doubt, leave it out. Wolfram Language: a very large, uniform surface.', taken: 'Size is reported, not scored.' },
     { topic: 'Defaults', sides: 'Rust C-CUSTOM-TYPE favors explicit arguments; Wolfram Language favors Automatic defaults.', taken: 'Not scored in the consensus layer; the house layer asks that every adjunct declare its default.' },
     { topic: 'Compatibility', sides: 'Semver allows breaking changes in a major version; Wolfram Language almost never breaks a released name.', taken: 'Deprecated names still shipped are reported as debt, not scored.' },
+];
+
+// Names the kernel does not choose, left out of the rules named. Each one
+// says who fixes the name instead.
+export const EXEMPTIONS = [
+    { rules: ['C3', 'C6', 'C7', 'C8', 'H4'], owners: ['Box3', 'Euler', 'Line3', 'Matrix3', 'Matrix4', 'Plane', 'Quaternion', 'Ray', 'Sphere', 'Vector2', 'Vector3'], reason: 'The ./math entry ports three.js math on purpose (the 12-09 vector and matrix ruling): its names and signatures follow three.js, so code moves between the two unchanged.' },
+    { rules: ['C8'], owners: ['ReadWorkerLike', 'ReadWorkerScope'], reason: 'These mirror the platform Worker: the kernel assigns their onmessage and onerror handlers, so those slots stay writable.' },
+    { rules: ['H5'], owners: ['ToolContent'], reason: 'kernel-mcp ToolContent is fixed by the Model Context Protocol, which names its discriminant type.' },
 ];
 
 const words = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[\s_.\-]+/).filter(Boolean).map((w) => w.toLowerCase());
@@ -101,7 +109,7 @@ export const RULES = [
             return { items: types.length, violations: types.filter((x) => /\bany\b/.test(x.t)).map((x) => x.k) };
         } }),
     rule({ id: 'C10', layer: 'consensus', title: 'Unions of objects are discriminated', sources: ['tsNarrow', 'rust'],
-        check: ({ unions }) => ({ items: unions.length, violations: unions.filter((u) => !u.discriminated).map((u) => `${u.name} (via ${u.via})`) }) }),
+        check: ({ unions }) => ({ items: unions.length, violations: unions.filter((u) => !u.discriminated).map((u) => u.name) }) }),
     rule({ id: 'C11', layer: 'consensus', title: 'One error model', sources: ['aip193', 'bloch'], metric: 'conventions',
         check: ({ functions }) => {
             const by = new Map();
@@ -211,8 +219,13 @@ export function parseCodes(markdown) {
 
 export function score(surface) {
     const results = [];
+    const owners = (x) => new Set(x.owners ?? surface.names.filter((n) => n.entry === x.entry).map((n) => n.name));
+    const exempt = EXEMPTIONS.map((x) => ({ rules: new Set(x.rules), owners: owners(x) }));
+    const head = (v) => (typeof v === 'string' ? v.split(/[.:( ]/)[0] : '');
     for (const r of RULES) {
         const res = r.check(surface);
+        const skip = exempt.filter((x) => x.rules.has(r.id));
+        if (res && skip.length) res.violations = res.violations.filter((v) => !skip.some((x) => x.owners.has(head(v))));
         if (!res) { results.push({ id: r.id, layer: r.layer, title: r.title, sources: r.sources, skipped: true }); continue; }
         const s = res.score ?? (res.items ? 1 - res.violations.length / res.items : 1);
         results.push({ id: r.id, layer: r.layer, title: r.title, sources: r.sources, items: res.items, violationCount: res.violations.length, score: Math.max(0, s), violations: res.violations, detail: res.detail });
