@@ -771,9 +771,13 @@ function slideFace(
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut) return 'arc-runs-out';
     // Past a straight edge collapsing beside a curved path the slide is
-    // no valid solid, as when it fails validation below: take the same
-    // way out (ABC 00067494 push#0.1+ pushed by its fallback before).
-    if (limit && !limit.curvedEdge) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, 'out of range.'), env.formatDistance, limit.t), env);
+    // no valid solid. A cylinder wall is still cut or fused by its offset
+    // ring there (ABC 00060586 push#0.0+); any other face takes the way
+    // out of a slide that fails validation below (ABC 00067494 push#0.1+).
+    if (limit?.curvedEdge) {
+        const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
+        if (pushed !== 'unused') return pushed ? 'done' : 'refused';
+    } else if (limit) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, 'out of range.'), env.formatDistance, limit.t), env);
     let valid = false;
     if (!limit) {
         const check = openEditCheck(mesh);
