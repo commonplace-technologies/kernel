@@ -451,11 +451,14 @@ export function intersectLineEllipse(
         const full = Math.abs(e.sweepAngle) >= TWO_PI;
         if (!full && !isAngleInArcSpan(th, e.startAngle, e.sweepAngle)) return;
         const sc = Math.max(0, Math.min(1, s));
-        out.push({
-            point: lineStart.clone().lerp(lineEnd, sc),
-            tLine: sc,
-            tEllipse: angleToParameter(th, e.startAngle, e.sweepAngle),
-        });
+        const point = lineStart.clone().lerp(lineEnd, sc);
+        const tEllipse = angleToParameter(th, e.startAngle, e.sweepAngle);
+        // The span's slack is an angle: on a long, nearly flat ellipse (a
+        // plane 1e-7 rad off a cylinder's axis cuts one 1.5e7 across) it
+        // reaches millimeters past an end, so a crossing read as the end
+        // must lie at it (fuzz hunt fb9ff3ce53).
+        if (!full && (tEllipse <= 0 || tEllipse >= 1) && pointOnEllipse(e, tEllipse).distanceTo(point) > 2 * tolerance) return;
+        out.push({ point, tLine: sc, tEllipse });
     };
     /** World distance from the plane point at coordinates `(x, y)` to the curve on its ray. */
     const missAt = (x: number, y: number) => {

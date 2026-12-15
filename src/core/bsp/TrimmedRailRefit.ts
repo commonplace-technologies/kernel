@@ -109,7 +109,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { type GridSurfaceValue, gridScale, projectToGrid } from '../math/GridSurface';
 import { railPairProjector, solvePointOnProjectors, type SurfaceProjector } from '../math/RailPairSurface';
 import { type PatchNewFace, PatchBail, describePatch, gridProjector, refitPatchRegion, restorePatchCurves } from './TrimmedPatchRefit';
-import { FLOAT64_EPSILON, TINY } from '../math/tolerances/basis';
+import { APPROXIMATION_REL, FLOAT64_EPSILON, TINY } from '../math/tolerances/basis';
 import { CUT_VERTEX_SNAP_REL } from '../math/tolerances/other';
 import { newFace } from '../half-edge/KernelJournal';
 import { collapsePointFaces } from './PointFaceCollapse';
@@ -851,7 +851,7 @@ function refitRegion(
             if (at.distanceTo(v.position) > 0) snapped.set(v, at);
             continue;
         }
-        const sol = solveRailPairOnPlanes(rails, planes, proj.u, proj.v, TOLERANCES.refitSnapResidualRel * scale);
+        const sol = solveRailPairOnPlanes(rails, planes, proj.u, proj.v, TOLERANCES.refitSnapResidualRel * scale, APPROXIMATION_REL * scale);
         if (!sol) bail('cut-vertex-did-not-converge');
         const p = railPairPoint(rails, sol!.u, sol!.v);
         const moved = p.distanceTo(v.position);

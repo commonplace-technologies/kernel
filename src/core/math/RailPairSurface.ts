@@ -104,7 +104,8 @@ export function railPairSignature(rails: RailPairValue): string {
  *   when the ruling runs in the plane.
  *
  * Returns `null` when Newton does not converge to `tol` on every plane,
- * or leaves `[0, 1]²`.
+ * or leaves `[0, 1]²` by more than `reach` in the world (a point within
+ * it is clamped onto the domain's edge).
  * @internal
  */
 export function solveRailPairOnPlanes(
@@ -113,6 +114,7 @@ export function solveRailPairOnPlanes(
     u0: number,
     v0: number,
     tol: number,
+    reach = 0,
 ): { u: number; v: number } | null {
     if (planes.length === 0 || planes.length > 2) return null;
     let u = u0, v = v0;
@@ -133,9 +135,9 @@ export function solveRailPairOnPlanes(
         const f = residual(u, v);
         if (f.every((x) => Math.abs(x) <= tol)) {
             const slack = TOLERANCES.railSurfaceParam;
-            return u >= -slack && u <= 1 + slack && v >= -slack && v <= 1 + slack
-                ? { u: Math.min(1, Math.max(0, u)), v: Math.min(1, Math.max(0, v)) }
-                : null;
+            const at = { u: Math.min(1, Math.max(0, u)), v: Math.min(1, Math.max(0, v)) };
+            if (u >= -slack && u <= 1 + slack && v >= -slack && v <= 1 + slack) return at;
+            return railPairPoint(s, at.u, at.v).distanceTo(railPairPoint(s, u, v)) <= reach ? at : null;
         }
         const { su, sv } = railPairPartials(s, u, v);
         let du = 0, dv = 0;
