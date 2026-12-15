@@ -66,7 +66,7 @@ export function exactPolicyRefusal(code: string | undefined): Extract<BooleanRes
 }
 
 /** The exact engine's refusals whose BSP numerical failure is reported as a result touching itself. */
-const PINCHED_IF_BSP_FAILS: ReadonlySet<string> = new Set(['sew:seams-cross', 'sew:line-contact']);
+const PINCHED_IF_BSP_FAILS: ReadonlySet<string> = new Set(['sew:seams-cross', 'sew:line-contact', 'imprint:point-touch']);
 
 /**
  * The refusal for a cut with a piece narrower than the kernel can tell

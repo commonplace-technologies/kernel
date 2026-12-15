@@ -26,6 +26,7 @@ import { pointOnArc } from '../math/ArcMath';
 import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
 import { spliceOutEdge } from './BendEdits';
 import { tubeOf } from './ImprintTubes';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -231,4 +232,42 @@ function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
         h.curve = next;
         if (h.twin && h.twin.curve === c) h.twin.curve = next;
     }
+}
+
+/**
+ * Whether the seam edges left without a partner are a touch at a point,
+ * not a cut: all on one operand (`lonely`, of `mesh`), none on the other,
+ * no slit, and no wider than a tangency the band can hide (a lens
+ * `sqrt(2 tol D)` across, `D` the operand's box diagonal: a surface curved
+ * at radius `D` or tighter, the band deep), and every chord across them
+ * still on the other operand's boundary (`onOther`). The two solids only
+ * touch there, at a tangency the imprint solved as a loop of edges on one
+ * operand and as nothing on the other (fuzz hunt fb9ff3ce53: two crossed
+ * cylinders tangent at a point, one's end cap through it, 7e-10 into each
+ * other, a loop 5e-5 across). In other frames the same touch is read as a
+ * line the solids touch along (`sew:line-contact`); either way the result
+ * would be pinched there (ADR-110 ruling 5: two pieces at a curved
+ * tangency are refused). A real cut, however small, has a chord through
+ * the other solid's inside; a line contact is longer, or a slit.
+ * @internal
+ */
+export function seamsOnlyTouch(lonely: readonly HalfEdge[], others: readonly HalfEdge[], onOther: (p: Vector3) => boolean, tol: number, mesh: HalfEdgeMesh): boolean {
+    if (lonely.length === 0 || others.length > 0) return false;
+    // Both halves of one edge: a slit a line contact ends in (two cylinders' walls touching along a line,
+    // one's flat end across it), which the solids keep joined, not a lens of surface.
+    const set = new Set(lonely);
+    if (lonely.some((h) => h.twin && set.has(h.twin))) return false;
+    let lo: Vector3 | null = null, hi: Vector3 | null = null;
+    for (const v of mesh.vertices.values()) {
+        lo = lo ? lo.min(v.position) : v.position.clone();
+        hi = hi ? hi.max(v.position) : v.position.clone();
+    }
+    const wide = Math.sqrt(2 * tol * (lo && hi ? lo.distanceTo(hi) : 0));
+    const pts = lonely.flatMap((h) => sampleHalfEdgeUniform(h, 5));
+    for (let i = 0; i < pts.length; i++) {
+        for (let j = i; j < pts.length; j++) {
+            if (pts[i].distanceTo(pts[j]) > wide || !onOther(pts[i].clone().add(pts[j]).multiplyScalar(0.5))) return false;
+        }
+    }
+    return true;
 }
