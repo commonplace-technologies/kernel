@@ -155,8 +155,8 @@ function sweepPairs(loop: readonly HalfEdge[], pad: number): [HalfEdge, HalfEdge
         hi[0] = Math.max(hi[0], p.x); hi[1] = Math.max(hi[1], p.y); hi[2] = Math.max(hi[2], p.z);
     }
     const axis = [0, 1, 2].reduce((a, k) => (hi[k] - lo[k] > hi[a] - lo[a] ? k : a), 0);
-    const at = (h: HalfEdge, end: 'from' | 'to') => (end === 'from' ? h.twin!.vertex.position : h.vertex.position).getComponent(axis);
-    const spans = loop.map((h) => ({ h, min: Math.min(at(h, 'from'), at(h, 'to')) - pad, max: Math.max(at(h, 'from'), at(h, 'to')) + pad }));
+    const at = (h: HalfEdge, end: 'start' | 'end') => (end === 'start' ? h.twin!.vertex.position : h.vertex.position).getComponent(axis);
+    const spans = loop.map((h) => ({ h, min: Math.min(at(h, 'start'), at(h, 'end')) - pad, max: Math.max(at(h, 'start'), at(h, 'end')) + pad }));
     spans.sort((a, b) => a.min - b.min);
     for (let i = 0; i < spans.length; i++) {
         for (let j = i + 1; j < spans.length && spans[j].min <= spans[i].max; j++) {
