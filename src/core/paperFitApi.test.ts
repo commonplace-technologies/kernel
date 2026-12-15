@@ -56,6 +56,7 @@ describe('paperFit', () => {
         expect(r.pieces.map((p) => p.surface.kind)).toEqual(Array(6).fill('plane'));
         expect(r.faces).toBe(6);
         expect(r.largestDistance).toBeLessThan(1e-9);
+        expect(r.leftOff).toBeUndefined();
         let glued = 0;
         for (const h of r.mesh.halfEdges.values()) if (h.glued !== undefined) glued++;
         expect(glued).toBe(24);
@@ -113,6 +114,15 @@ describe('paperFit', () => {
         expect(r.faces).toBe(6);
         // The chamfer's two triangles (the last) are in no piece.
         expect(new Set(r.pieces.flatMap((p) => p.triangles))).toEqual(new Set(triangles.slice(0, -2).map((_, i) => i)));
+        // `leftOff` lists them, and their share of the area.
+        const areaOf = ([a, b, d]: [number, number, number]): number => {
+            const [p, q, w] = [points[a], points[b], points[d]];
+            const u = [q.x - p.x, q.y - p.y, q.z - p.z], v = [w.x - p.x, w.y - p.y, w.z - p.z];
+            return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+        };
+        const total = triangles.reduce((t, x) => t + areaOf(x), 0);
+        expect(r.leftOff?.triangles).toEqual([triangles.length - 2, triangles.length - 1]);
+        expect(r.leftOff?.area).toBeCloseTo((areaOf(triangles[triangles.length - 2]) + areaOf(triangles[triangles.length - 1])) / total, 9);
         laysFlat(r.mesh);
     });
 
