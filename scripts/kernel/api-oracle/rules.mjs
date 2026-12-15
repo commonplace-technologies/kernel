@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '3';
+export const RULESET = '4';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },

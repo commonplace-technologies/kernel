@@ -31,7 +31,9 @@ function program(root, files) {
 }
 
 const jsDocOf = (decl) => (decl ? ts.getJSDocCommentsAndTags(decl) : []);
-const hasDoc = (decl) => jsDocOf(decl).some((d) => ts.isJSDoc(d) && (d.comment || (d.tags ?? []).length));
+// Documented means a summary sentence: a comment holding only tags (@param, @deprecated…) does not count.
+const summary = (d) => (typeof d.comment === 'string' ? d.comment : (d.comment ?? []).map((c) => c.text ?? '').join('')).trim();
+const hasDoc = (decl) => jsDocOf(decl).some((d) => ts.isJSDoc(d) && summary(d).length > 0);
 const tagged = (decl, name) => (decl ? ts.getJSDocTags(decl).some((t) => t.tagName.text === name) : false);
 const docText = (decl) => jsDocOf(decl).filter(ts.isJSDoc).map((d) => (typeof d.comment === 'string' ? d.comment : (d.comment ?? []).map((c) => c.text ?? '').join(''))).join(' ');
 
