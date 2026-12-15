@@ -7,7 +7,7 @@ import { expectCleanReplay } from '../guard';
 // in the box's side plane to within that turn. The side's section of the
 // wall is an ellipse 1e7 long whose two conjugate semi-diameters (7e6
 // each) are 1e-14 from antiparallel; read through them, a point's angle
-// came off a cancelled determinant, and a seam split found a point past
+// came off a canceled determinant, and a seam split found a point past
 // the edge's ends and threw in place, while the moved copies left the
 // ellipse unpartnered. Both fell back, and the intersect after them was
 // empty in one operand order and exact in the other. The ellipse is now

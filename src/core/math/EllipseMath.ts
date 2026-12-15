@@ -154,7 +154,7 @@ export function ellipsePrincipalForm(e: Pick<EllipseCurve, 'axisU' | 'axisV'>): 
  * image of a rail radius stretched by the plane's slope (fuzz hunt
  * 4293349a53: a box side 1e-7 rad off a cylinder's axis, semi-diameters
  * 7e6 long and 1e-14 from antiparallel); through them a point's angle
- * (`ellipseCoordinates`) is read off a cancelled determinant, and a split
+ * (`ellipseCoordinates`) is read off a canceled determinant, and a split
  * found a point on the edge past its ends.
  * @internal
  */
