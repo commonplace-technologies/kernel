@@ -74,13 +74,13 @@ export interface SheetMaterial {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PlainSheetMaterial {
-    thickness: number;
-    side: SheetSide;
-    joint?: PlateJoint | undefined;
-    radius?: number | undefined;
-    kFactor?: number | undefined;
-    maxFold?: number | undefined;
-    creases?: { edgeId: string; joint?: PlateJoint | undefined; radius?: number | undefined; kFactor?: number | undefined }[] | undefined;
+    readonly thickness: number;
+    readonly side: SheetSide;
+    readonly joint?: PlateJoint | undefined;
+    readonly radius?: number | undefined;
+    readonly kFactor?: number | undefined;
+    readonly maxFold?: number | undefined;
+    readonly creases?: readonly { readonly edgeId: string; readonly joint?: PlateJoint | undefined; readonly radius?: number | undefined; readonly kFactor?: number | undefined }[] | undefined;
 }
 
 /**

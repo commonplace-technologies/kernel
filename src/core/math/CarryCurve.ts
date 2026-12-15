@@ -67,7 +67,7 @@ export function carryCurve(curve: EdgeCurve, m: Matrix4): EdgeCurve | null {
             return { ...curve, center: P(curve.center), normal, refAxis, radius: curve.radius * sim.s };
         }
         case 'bezier-cubic':
-            return { type: curve.type, controls: curve.controls.map(P) as typeof curve.controls };
+            return { type: curve.type, controls: curve.controls.map(P) as [Vector3, Vector3, Vector3, Vector3] };
         case 'rational-bezier-cubic':
             return { type: curve.type, controls: curve.controls.map(P) as unknown as typeof curve.controls, weights: curve.weights };
         case 'bezier-general':

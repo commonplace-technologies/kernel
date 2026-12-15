@@ -41,7 +41,7 @@ describe('plotPoints', () => {
         const r = await plotPoints(ctx, { points: [[3, 4, 5], [0, 0, 0]] });
         expect(r.ok).toBe(true);
         expect(r.value?.vertexIds).toHaveLength(2);
-        expect(r.created.vertices.sort()).toEqual([...(r.value?.vertexIds ?? [])].sort());
+        expect([...r.created.vertices].sort()).toEqual([...(r.value?.vertexIds ?? [])].sort());
         expect(mesh.vertices.size).toBe(vertexCount + 2);
         const [a, b] = (r.value?.vertexIds ?? []).map((id) => mesh.vertices.get(id)!);
         expect(a.isPoint).toBe(true);

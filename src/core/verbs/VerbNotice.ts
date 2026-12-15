@@ -13,10 +13,10 @@
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbNotice {
-    level: 'status' | 'warning' | 'error';
+    readonly level: 'status' | 'warning' | 'error';
     /** Stable tag, e.g. `imprint.no-crossing` or `selfCrossing.touch`. */
-    code: string;
-    message: string;
+    readonly code: string;
+    readonly message: string;
 }
 
 /**

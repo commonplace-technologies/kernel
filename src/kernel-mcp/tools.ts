@@ -50,10 +50,10 @@ import { VIEWS, renderImage, type Raster, type Vec3, type ViewName } from './ren
  * Node, downloads in a browser), so the tools themselves touch neither.
  */
 export interface Session {
-    model: Model;
+    readonly model: Model;
     /** The model file, as answers name it. Exports go beside it. */
-    path: string;
-    editable: boolean;
+    readonly path: string;
+    readonly editable: boolean;
     /** Write the model to `path`. */
     save: () => Promise<void>;
     /**

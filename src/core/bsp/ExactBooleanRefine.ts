@@ -45,7 +45,8 @@ import { meshFromJSON, meshToJSON } from '../half-edge/HalfEdgeMeshIO';
 import type { BooleanOptions, BooleanResult } from './MeshBoolean';
 import type { ExactBooleanJob, ExactBooleanJobResult } from './ExactBoolean';
 import type { BooleanOp } from './Recombine';
-import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
 
 type Entry = (a: HalfEdgeMesh, b: HalfEdgeMesh, options?: BooleanOptions) => BooleanResult;

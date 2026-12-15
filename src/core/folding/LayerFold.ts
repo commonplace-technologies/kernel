@@ -110,12 +110,12 @@ export interface LayerFoldResult {
     /** Every crease's fold angle after the step, degrees, by edge id (±180 shut, signed by the side it folded to). */
     readonly angles: Record<string, number>;
     /** The creases drawn along the line. */
-    readonly creaseEdgeIds: string[];
+    readonly creaseEdgeIds: readonly string[];
     /** The sheet's faces after the step. */
-    readonly faceIds: string[];
+    readonly faceIds: readonly string[];
     /** The faces that turned over. */
-    readonly movedFaceIds: string[];
-    readonly movedVertexIds: string[];
+    readonly movedFaceIds: readonly string[];
+    readonly movedVertexIds: readonly string[];
     /** Whether every panel side and corner is unchanged (it should be: the step is rigid). */
     readonly sheet: 'kept' | 'lost' | 'unchecked';
 }

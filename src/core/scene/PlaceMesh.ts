@@ -20,6 +20,7 @@ import { isGridKind } from '../half-edge/GridCarrier';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { forgetSurfaceIntersection } from '../half-edge/SurfaceIntersectionCore';
 import { gridControlPoints } from '../half-edge/TrimmedPatchCore';
+import type { WritableRecord } from '../math/Writable';
 
 /**
  * Return a copy of `mesh` with `matrix` baked into every vertex
@@ -118,7 +119,9 @@ export function cloneHalfEdgeWithMatrix(mesh: HalfEdgeMesh, matrix: Matrix4): Ha
 
     // A rail carried by value (a `trimmed-rail` face's, a
     // `surface-intersection` edge's) takes the same map as an edge curve.
-    const moveRailValue = (rail: RailCurveValue): void => {
+    const moveRailValue = (value: RailCurveValue): void => {
+        // The placed mesh's own record, made for it: moved in place.
+        const rail = value as WritableRecord<RailCurveValue>;
         if (rail.type === 'arc') {
             rail.center.applyMatrix4(matrix);
             rail.normal.applyQuaternion(rotation).normalize();

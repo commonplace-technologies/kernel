@@ -21,7 +21,7 @@ import type { ReadProgress, ReadSignal } from './readControl';
 export interface ReadWorkerLike {
     postMessage(message: unknown): void;
     terminate(): unknown;
-    onmessage: ((event: { data: unknown }) => void) | null;
+    onmessage: ((event: { readonly data: unknown }) => void) | null;
     onerror?: ((event: unknown) => void) | null;
 }
 
@@ -32,7 +32,7 @@ export interface ReadWorkerLike {
  * @internal
  */
 export interface ReadWorkers {
-    count: number;
+    readonly count: number;
     create: () => ReadWorkerLike;
 }
 
@@ -42,7 +42,7 @@ export interface ReadWorkers {
  */
 export interface ReadWorkerScope {
     postMessage(message: unknown): void;
-    onmessage: ((event: { data: unknown }) => void) | null;
+    onmessage: ((event: { readonly data: unknown }) => void) | null;
 }
 
 /**

@@ -43,7 +43,7 @@ export class IfcUnsupported extends Error {
 /** @internal */
 export const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
 /** @internal */
-export const listOf = (v: StepValue | undefined): StepValue[] => (v?.k === 'list' ? v.items : []);
+export const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
 /** @internal */
 export const str = (v: StepValue | undefined): string => (v?.k === 'str' ? v.v : '');
 /** @internal */
@@ -88,7 +88,7 @@ export function invertAffine(m: Mat4): Mat4 {
 }
 
 /** @internal */
-export const apply = (m: Mat4, p: readonly number[]): V3 => [
+export const apply = (m: Readonly<Mat4>, p: readonly number[]): V3 => [
     m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
     m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
     m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14],

@@ -16,29 +16,29 @@ import { z } from 'zod';
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
 export interface JsonRpcMessage {
-    jsonrpc: '2.0';
-    id?: string | number | null;
-    method?: string;
-    params?: unknown;
-    result?: unknown;
-    error?: unknown;
+    readonly jsonrpc: '2.0';
+    readonly id?: string | number | null;
+    readonly method?: string;
+    readonly params?: unknown;
+    readonly result?: unknown;
+    readonly error?: unknown;
 }
 
 export interface JsonRpcResponse {
-    jsonrpc: '2.0';
-    id: string | number | null;
-    result?: unknown;
-    error?: { code: number; message: string; data?: unknown };
+    readonly jsonrpc: '2.0';
+    readonly id: string | number | null;
+    readonly result?: unknown;
+    readonly error?: { readonly code: number; readonly message: string; readonly data?: unknown };
 }
 
 export type ToolContent =
-    | { type: 'text'; text: string }
-    | { type: 'image'; data: string; mimeType: string };
+    | { readonly type: 'text'; readonly text: string }
+    | { type: 'image'; readonly data: string; readonly mimeType: string };
 
 export interface ToolResult {
-    content: ToolContent[];
-    structuredContent?: Record<string, unknown>;
-    isError?: boolean;
+    readonly content: readonly ToolContent[];
+    readonly structuredContent?: Record<string, unknown>;
+    readonly isError?: boolean;
 }
 
 export interface ToolDefinition<S extends z.ZodType = z.ZodType> {

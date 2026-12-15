@@ -20,7 +20,8 @@ import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { halfEdgeToMeshGL } from '../half-edge/MeshGLConverter';
 import { meshDifference, meshUnion, type BooleanResult } from './MeshBoolean';
-import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { tessellateMeshForBsp } from './TessellationGateway';
 import {
     FRAMES, bicubicDomeBox, frameBox, nurbsDomeBox, offTop, tangentDevelopableBox, toLocal, volumeUnderTop,

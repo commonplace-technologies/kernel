@@ -350,7 +350,7 @@ export function extrudeFaceSubRegionBump(
     hostFace: Face,
     innerLoopHalfEdge: HalfEdge,
     distance: number,
-): { translatedFace: Face } {
+): { readonly translatedFace: Face } {
     const bumpFloor = degenerateDistanceFloor(subRegionLoopScale(innerLoopHalfEdge));
     if (!(Math.abs(distance) > bumpFloor)) {
         throw new Error(
@@ -856,8 +856,8 @@ export function subRegionOffset(
     innerLoopHalfEdge: HalfEdge,
     distance: number,
 ):
-    | { path: 'bump'; translatedFace: Face; wallDepth: number }
-    | { path: 'through-cut' | 'carve'; carved: boolean; wallDepth: number } {
+    | { readonly path: 'bump'; readonly translatedFace: Face; readonly wallDepth: number }
+    | { path: 'through-cut' | 'carve'; readonly carved: boolean; wallDepth: number } {
     const offsetFloor = degenerateDistanceFloor(subRegionLoopScale(innerLoopHalfEdge));
     if (!(Math.abs(distance) > offsetFloor)) {
         throw new Error(

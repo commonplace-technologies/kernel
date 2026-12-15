@@ -225,7 +225,7 @@ export class StepGeometry {
     }
 
     private polyline(e: StepEntity): ImportNurbsCurve {
-        const pts = (e.args[1] as { items: StepValue[] }).items.map((p) => this.point(p));
+        const pts = (e.args[1] as { items: readonly StepValue[] }).items.map((p) => this.point(p));
         const knots = [0, ...pts.map((_, i) => i), pts.length - 1];
         return { degree: 1, knots, controls: pts, weights: pts.map(() => 1) };
     }
@@ -307,7 +307,7 @@ export class StepGeometry {
         // Complex form: B_SPLINE_CURVE(degree, points, form, closed, self_int) + B_SPLINE_CURVE_WITH_KNOTS(mults, knots, spec).
         const simple = !e.parts;
         const degree = this.num(simple ? base[1] : base[0]);
-        const pts = ((simple ? base[2] : base[1]) as { items: StepValue[] }).items.map(pointOf);
+        const pts = ((simple ? base[2] : base[1]) as { items: readonly StepValue[] }).items.map(pointOf);
         const k = simple
             ? (e.type === 'B_SPLINE_CURVE_WITH_KNOTS' ? [base[6], base[7]] : null)
             : (() => { const kk = partArgs(e, 'B_SPLINE_CURVE_WITH_KNOTS'); return kk ? [kk[0], kk[1]] : null; })();

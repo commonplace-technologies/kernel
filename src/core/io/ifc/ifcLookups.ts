@@ -26,7 +26,7 @@ import { ifcClassName } from './ifcClasses';
  * its value; its type is given beside it where it matters.
  * @internal
  */
-export type IfcPlainValue = number | string | boolean | null | { entity: number } | IfcPlainValue[];
+export type IfcPlainValue = number | string | boolean | null | { readonly entity: number } | IfcPlainValue[];
 
 /**
  * One property: its name, its value or values, and its kind
@@ -36,21 +36,21 @@ export type IfcPlainValue = number | string | boolean | null | { entity: number 
  * @internal
  */
 export interface IfcProperty {
-    name: string;
-    kind: 'single' | 'enumerated' | 'bounded' | 'list' | 'table' | 'reference' | 'complex' | 'other';
-    value: IfcPlainValue;
-    valueType?: string;
+    readonly name: string;
+    readonly kind: 'single' | 'enumerated' | 'bounded' | 'list' | 'table' | 'reference' | 'complex' | 'other';
+    readonly value: IfcPlainValue;
+    readonly valueType?: string;
     /** The unit entity the property names, when it names one. */
-    unit?: number;
+    readonly unit?: number;
     /** A bounded value's bounds and set point (its `value` is null). */
-    lower?: IfcPlainValue;
-    upper?: IfcPlainValue;
-    setPoint?: IfcPlainValue;
+    readonly lower?: IfcPlainValue;
+    readonly upper?: IfcPlainValue;
+    readonly setPoint?: IfcPlainValue;
     /** A table's defining and defined values (its `value` is null). */
-    defining?: IfcPlainValue;
-    defined?: IfcPlainValue;
-    properties?: IfcProperty[];
-    entity: number;
+    readonly defining?: IfcPlainValue;
+    readonly defined?: IfcPlainValue;
+    readonly properties?: readonly IfcProperty[];
+    readonly entity: number;
 }
 
 /**
@@ -58,11 +58,11 @@ export interface IfcProperty {
  * @internal
  */
 export interface IfcPropertySetInfo {
-    name: string;
-    globalId: string;
-    source: 'occurrence' | 'type';
-    properties: IfcProperty[];
-    entity: number;
+    readonly name: string;
+    readonly globalId: string;
+    readonly source: 'occurrence' | 'type';
+    readonly properties: readonly IfcProperty[];
+    readonly entity: number;
 }
 
 /**
@@ -72,12 +72,12 @@ export interface IfcPropertySetInfo {
  * @internal
  */
 export interface IfcQuantity {
-    name: string;
-    kind: 'length' | 'area' | 'volume' | 'count' | 'weight' | 'time' | 'number' | 'complex' | 'other';
-    value: number | null;
-    unit?: number;
-    quantities?: IfcQuantity[];
-    entity: number;
+    readonly name: string;
+    readonly kind: 'length' | 'area' | 'volume' | 'count' | 'weight' | 'time' | 'number' | 'complex' | 'other';
+    readonly value: number | null;
+    readonly unit?: number;
+    readonly quantities?: readonly IfcQuantity[];
+    readonly entity: number;
 }
 
 /**
@@ -85,12 +85,12 @@ export interface IfcQuantity {
  * @internal
  */
 export interface IfcQuantitySetInfo {
-    name: string;
-    globalId: string;
-    source: 'occurrence' | 'type';
-    methodOfMeasurement: string | null;
-    quantities: IfcQuantity[];
-    entity: number;
+    readonly name: string;
+    readonly globalId: string;
+    readonly source: 'occurrence' | 'type';
+    readonly methodOfMeasurement: string | null;
+    readonly quantities: readonly IfcQuantity[];
+    readonly entity: number;
 }
 
 /**
@@ -100,14 +100,14 @@ export interface IfcQuantitySetInfo {
  * @internal
  */
 export interface IfcMaterialItem {
-    material: string | null;
-    materialEntity: number | null;
-    name?: string;
-    thickness?: number;
-    fraction?: number;
-    profile?: number;
-    category?: string;
-    entity: number;
+    readonly material: string | null;
+    readonly materialEntity: number | null;
+    readonly name?: string;
+    readonly thickness?: number;
+    readonly fraction?: number;
+    readonly profile?: number;
+    readonly category?: string;
+    readonly entity: number;
 }
 
 /**
@@ -117,12 +117,12 @@ export interface IfcMaterialItem {
  * @internal
  */
 export interface IfcMaterialInfo {
-    kind: 'material' | 'list' | 'layers' | 'profiles' | 'constituents' | 'other';
-    name: string | null;
-    source: 'occurrence' | 'type';
-    items: IfcMaterialItem[];
-    usage?: number;
-    entity: number;
+    readonly kind: 'material' | 'list' | 'layers' | 'profiles' | 'constituents' | 'other';
+    readonly name: string | null;
+    readonly source: 'occurrence' | 'type';
+    readonly items: readonly IfcMaterialItem[];
+    readonly usage?: number;
+    readonly entity: number;
 }
 
 /**
@@ -130,10 +130,10 @@ export interface IfcMaterialInfo {
  * @internal
  */
 export interface IfcRootInfo {
-    globalId: string;
-    ifcClass: string;
-    name: string | null;
-    entity: number;
+    readonly globalId: string;
+    readonly ifcClass: string;
+    readonly name: string | null;
+    readonly entity: number;
 }
 
 /**
@@ -142,7 +142,7 @@ export interface IfcRootInfo {
  * @internal
  */
 export interface IfcPlace extends IfcRootInfo {
-    via: 'contained' | 'aggregated' | 'nested';
+    readonly via: 'contained' | 'aggregated' | 'nested';
 }
 
 /**
@@ -152,12 +152,12 @@ export interface IfcPlace extends IfcRootInfo {
  * @internal
  */
 export interface IfcClassificationInfo {
-    identification: string | null;
-    name: string | null;
-    location: string | null;
-    system: string | null;
-    source: 'occurrence' | 'type';
-    entity: number;
+    readonly identification: string | null;
+    readonly name: string | null;
+    readonly location: string | null;
+    readonly system: string | null;
+    readonly source: 'occurrence' | 'type';
+    readonly entity: number;
 }
 
 /**

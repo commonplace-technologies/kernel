@@ -11,18 +11,18 @@ import type { Body } from '../../kernelShapes';
 /** @internal */
 export interface StlWriteOptions {
     /** The unit the file's numbers are in; STL states none. Millimeters when left out. */
-    units?: LengthUnit;
+    readonly units?: LengthUnit;
     /**
      * The old name of `units`.
      * @deprecated Use `units`; this name goes in 0.2.0.
      */
-    unit?: LengthUnit;
+    readonly unit?: LengthUnit;
     /** ASCII STL in place of binary. */
-    ascii?: boolean;
+    readonly ascii?: boolean;
     /** How far a triangle may lie from a curved face, in `units`. By default each face's own size sets it, as the kernel draws it. */
-    maxDeviation?: number;
+    readonly maxDeviation?: number;
     /** The name in the file's header (ASCII: after `solid`). */
-    name?: string;
+    readonly name?: string;
 }
 
 /**
@@ -33,11 +33,11 @@ export type StlWriteBody = Body;
 
 /** @internal */
 export interface StlWriteResult {
-    bytes: Uint8Array;
+    readonly bytes: Uint8Array;
     /** Triangles written. */
-    triangles: number;
+    readonly triangles: number;
     /** Faces that gave no triangles (a face that does not tessellate). */
-    skippedFaces: number;
+    readonly skippedFaces: number;
 }
 
 /** @internal */

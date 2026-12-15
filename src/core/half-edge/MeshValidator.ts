@@ -2526,7 +2526,7 @@ function densifyOrNull(edges: readonly HalfEdge[]): Vector3[] | null {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface EulerPoincareCounts { V: number; E: number; F: number; H: number; C: number; G: number }
+export interface EulerPoincareCounts { readonly V: number; readonly E: number; readonly F: number; readonly H: number; readonly C: number; readonly G: number }
 
 /**
  * Rule 10 alone: a closed mesh's signed volume against its sign, the

@@ -20,7 +20,7 @@ import { tessellateHalfEdge } from './EdgeTessellation';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { monogonHost, type RefitHost } from '../bsp/TrimmedRailRefit.testutil';
 import { meshUnion } from '../bsp/MeshBoolean';
-import { emptyRefitReport } from '../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../bsp/RefitReportStart';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 

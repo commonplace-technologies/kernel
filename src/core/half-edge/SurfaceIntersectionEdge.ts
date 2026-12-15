@@ -204,7 +204,7 @@ function slice(
     const last = nodeAt(t1, ends?.[1] ?? null);
     if (!first || !last) return null;
     const nodes: Array<[number, number, number, number]> = [first.node];
-    const hold: SurfaceIntersectionCurve['hold'] = [];
+    const hold: SurfaceIntersectionCurve['hold'][number][] = [];
     // With no chart node inside the stretch, it lies in one span: the one
     // its middle is in (an end on a node may read as either span beside it).
     let spanOfLast = spanOf(spans, 0.5 * (t0 + t1)).k;

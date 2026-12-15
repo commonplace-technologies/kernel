@@ -21,8 +21,8 @@ export interface Vec3Target {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface KernelBoundingBox {
-    min: Vec3Out;
-    max: Vec3Out;
+    readonly min: Vec3Out;
+    readonly max: Vec3Out;
     getCenter<T extends Vec3Target>(target: T): T;
     getSize<T extends Vec3Target>(target: T): T;
 }
@@ -45,7 +45,7 @@ export interface IGeometryKernel {
      * Discriminant that identifies the kernel implementation. Reserved
      * for future variants; the only value today is `'half-edge'`.
      */
-    type: 'half-edge';
+    readonly type: 'half-edge';
 
     /**
      * Unique identifier for this kernel instance.
@@ -54,14 +54,14 @@ export interface IGeometryKernel {
      * graph, allowing commands and the undo system to locate the correct
      * kernel after deserialization.
      */
-    id: string;
+    readonly id: string;
 
     /**
      * Arbitrary key/value configuration specific to the kernel implementation.
      *
      * Examples: face-detection BFS limits, rendering chord deviation.
      */
-    config: Record<string, any>;
+    readonly config: Record<string, unknown>;
 
     /**
      * Optional callback invoked when the kernel encounters a non-fatal
@@ -71,7 +71,7 @@ export interface IGeometryKernel {
      *
      * @param msg - Human-readable warning message.
      */
-    onWarning: ((msg: string) => void) | null;
+    readonly onWarning: ((msg: string) => void) | null;
 
     /**
      * Computes the axis-aligned bounding box of all geometry in the kernel.
@@ -103,7 +103,7 @@ export interface IGeometryKernel {
      *
      * @returns A JSON-serializable representation of all geometry and topology.
      */
-    toJSON(): any;
+    toJSON(): unknown;
 
     /**
      * Replaces the kernel's state with a previously serialized snapshot.
@@ -113,7 +113,7 @@ export interface IGeometryKernel {
      *
      * @param data - A snapshot previously produced by {@link toJSON}.
      */
-    fromJSON(data: any): void;
+    fromJSON(data: unknown): void;
 
     /**
      * Creates an independent deep copy of this kernel.

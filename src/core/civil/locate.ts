@@ -20,15 +20,15 @@ import { RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Located {
-    distanceAlong: number;
+    readonly distanceAlong: number;
     /** Station at that distance (filled by the alignment). */
-    station: number;
+    readonly station: number;
     /** Signed distance across: + left of the direction of travel. */
-    offset: number;
+    readonly offset: number;
     /** The foot on the alignment. */
-    foot: Point2;
+    readonly foot: Point2;
     /** Set when the point lies past an end: the foot is that end, and `offset` is the distance across at it. */
-    beyond?: 'start' | 'end';
+    readonly beyond?: 'start' | 'end';
 }
 
 type Foot = Omit<Located, 'station'>;

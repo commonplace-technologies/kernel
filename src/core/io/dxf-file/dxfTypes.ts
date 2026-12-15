@@ -36,13 +36,13 @@ export type DxfUnits = 'unitless' | LengthUnit;
  * @internal
  */
 export type DxfEntity =
-    | { kind: 'line'; layer: string; from: DxfPoint; to: DxfPoint }
-    | { kind: 'circle'; layer: string; center: DxfPoint; radius: number }
-    | { kind: 'arc'; layer: string; center: DxfPoint; radius: number; startAngle: number; endAngle: number }
-    | { kind: 'ellipse'; layer: string; center: DxfPoint; majorAxis: DxfPoint; ratio: number; startParam: number; endParam: number }
-    | { kind: 'spline'; layer: string; degree: number; knots: readonly number[]; controls: readonly DxfPoint[]; weights?: readonly number[] }
-    | { kind: 'polyline'; layer: string; points: readonly DxfPoint[]; bulges?: readonly number[]; closed: boolean }
-    | { kind: 'text'; layer: string; at: DxfPoint; height: number; angle: number; text: string };
+    | { readonly kind: 'line'; readonly layer: string; readonly from: DxfPoint; readonly to: DxfPoint }
+    | { kind: 'circle'; layer: string; readonly center: DxfPoint; readonly radius: number }
+    | { kind: 'arc'; layer: string; center: DxfPoint; radius: number; readonly startAngle: number; readonly endAngle: number }
+    | { kind: 'ellipse'; layer: string; center: DxfPoint; readonly majorAxis: DxfPoint; readonly ratio: number; readonly startParam: number; readonly endParam: number }
+    | { kind: 'spline'; layer: string; readonly degree: number; readonly knots: readonly number[]; readonly controls: readonly DxfPoint[]; readonly weights?: readonly number[] }
+    | { kind: 'polyline'; layer: string; readonly points: readonly DxfPoint[]; readonly bulges?: readonly number[]; readonly closed: boolean }
+    | { kind: 'text'; layer: string; readonly at: DxfPoint; readonly height: number; readonly angle: number; readonly text: string };
 
 /**
  * A layer: its name, its AutoCAD color index (1 red … 7 white/black; 7
@@ -54,11 +54,11 @@ export type DxfEntity =
  * @internal
  */
 export interface DxfLayer {
-    name: string;
-    color?: number;
-    lineType?: 'Continuous' | 'DASHED' | 'DASHDOT' | 'DOT';
-    lineWeight?: number;
-    plot?: false;
+    readonly name: string;
+    readonly color?: number;
+    readonly lineType?: 'Continuous' | 'DASHED' | 'DASHDOT' | 'DOT';
+    readonly lineWeight?: number;
+    readonly plot?: false;
 }
 
 /**
@@ -67,7 +67,7 @@ export interface DxfLayer {
  * @internal
  */
 export interface DxfDrawing {
-    units: DxfUnits;
-    layers: DxfLayer[];
-    entities: DxfEntity[];
+    readonly units: DxfUnits;
+    readonly layers: readonly DxfLayer[];
+    readonly entities: readonly DxfEntity[];
 }
