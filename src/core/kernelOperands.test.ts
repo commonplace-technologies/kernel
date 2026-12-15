@@ -1,0 +1,131 @@
+/**
+ * The one operand parse at the public verbs and `canRun`
+ * (`kernelOperands.ts`; contract in docs/kernel/REFUSALS.md): an operand
+ * of the wrong shape, a missing one, or one the verb does not take
+ * refuses with `invalid-operands` and a sentence naming the field, the
+ * mesh untouched. The point shapes each verb takes are unchanged.
+ */
+import { describe, expect, it } from 'vitest';
+import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
+import { Matrix4, Vector3 } from './math/linear';
+import { canRun, draw, fillet, offset, revolve, transformEntities, unite, meshVerbContext, type VerbResult } from './kernelApi';
+import { operandFault } from './kernelOperands';
+import './arrangement/ArrangementFaceSync';
+
+const P = (x: number, y: number, z: number) => ({ x, y, z });
+const SQUARE: [number, number, number][] = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]];
+
+/** Run `ask` on an empty mesh; it must refuse with `invalid-operands` and leave the mesh empty. */
+async function refused(ask: (ctx: ReturnType<typeof meshVerbContext>) => Promise<VerbResult<unknown, string> | { ok: boolean; error?: { code: string; message: string } }>): Promise<string> {
+    const mesh = new HalfEdgeMesh();
+    const r = await ask(meshVerbContext(mesh));
+    expect(r.ok).toBe(false);
+    if (r.ok) return '';
+    expect(r.error?.code).toBe('invalid-operands');
+    expect(mesh.faces.size + mesh.vertices.size).toBe(0);
+    return r.error?.message ?? '';
+}
+
+describe('operands of the wrong shape refuse as invalid-operands, naming the field', () => {
+    it('draw.line with { x, y, z } points (was `threw`)', async () => {
+        const message = await refused((ctx) => draw.line(ctx, { points: [P(0, 0, 0), P(1, 0, 0)] } as never));
+        expect(message).toBe('draw.line: operands.points[0] must be an [x, y, z] array, not an { x, y, z } object. (and 1 more)');
+    });
+
+    it('revolve with an { x, y, z } axis (was `threw`)', async () => {
+        const message = await refused((ctx) => revolve(ctx, {
+            profile: { kind: 'face', faceId: 'f' }, axis: { from: P(0, 0, 0), to: P(0, 0, 1) }, degrees: 90,
+        } as never));
+        expect(message).toMatch(/^revolve: operands\.axis\.from must be an \[x, y, z\] array/);
+    });
+
+    it('draw.circle with an { x, y, z } center and a string radius (was drawn)', async () => {
+        const message = await refused((ctx) => draw.circle(ctx, { center: P(0, 0, 0), radius: '1' } as never));
+        expect(message).toBe('draw.circle: operands.center must be an [x, y, z] array, not an { x, y, z } object. (and 1 more)');
+        const radius = await refused((ctx) => draw.circle(ctx, { center: [0, 0, 0], radius: '1' } as never));
+        expect(radius).toBe('draw.circle: operands.radius must be a number, not the string "1".');
+    });
+
+    it('draw.rectangle with { x, y, z } corners says so (was "every number must be finite")', async () => {
+        const message = await refused((ctx) => draw.rectangle(ctx, { corners: SQUARE.map(([x, y, z]) => P(x, y, z)) } as never));
+        expect(message).toMatch(/^draw\.rectangle: operands\.corners\[0\] must be an \[x, y, z\] array, not an \{ x, y, z \} object\./);
+        expect(message).not.toMatch(/finite/);
+    });
+
+    it('a missing field, a non-finite number, and operands that are not an object', async () => {
+        expect(await refused((ctx) => draw.circle(ctx, { center: [0, 0, 0] } as never))).toBe('draw.circle: operands.radius is missing.');
+        expect(await refused((ctx) => draw.circle(ctx, { center: [0, NaN, 0], radius: 1 }))).toBe('draw.circle: operands.center[1] is NaN, not a finite number.');
+        expect(await refused((ctx) => draw.line(ctx, null as never))).toBe('draw.line: The operands must be an object, not null.');
+    });
+
+    it('a dry run refuses the same way', async () => {
+        const message = await refused((ctx) => draw.line(ctx, { points: [P(0, 0, 0), P(1, 0, 0)] } as never, { dryRun: true }));
+        expect(message).toMatch(/^draw\.line: operands\.points\[0\]/);
+    });
+});
+
+describe('a field the verb does not take refuses', () => {
+    it('at the top level (offset, draw.rectangle)', async () => {
+        expect(await refused((ctx) => offset(ctx, { mode: 'push', faceIds: ['f'], distance: 1, bogus: 1 } as never)))
+            .toBe('offset: operands.bogus is not an operand offset takes.');
+        expect(await refused((ctx) => draw.rectangle(ctx, { corners: SQUARE, color: 'red' } as never)))
+            .toBe('draw.rectangle: operands.color is not an operand draw.rectangle takes.');
+    });
+
+    it('inside a nested operand, and in a verb with several forms', async () => {
+        expect(await refused((ctx) => revolve(ctx, {
+            profile: { kind: 'face', faceId: 'f', extra: true }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 90,
+        } as never))).toBe('revolve: operands.profile.extra is not an operand revolve takes.');
+        expect(await refused((ctx) => fillet(ctx, { edgeId: 'e', radius: 1, bogus: 2 } as never)))
+            .toBe('fillet: operands.bogus is not an operand fillet takes.');
+    });
+
+    it('a field set to undefined is a field left out', async () => {
+        const mesh = new HalfEdgeMesh();
+        const r = await draw.line(meshVerbContext(mesh), { points: [[0, 0, 0], [1, 0, 0]], closed: undefined, surfaceHostFaceId: undefined });
+        expect(r.ok).toBe(true);
+    });
+});
+
+describe('canRun parses the same operands', () => {
+    it('refuses an extra field and a wrong shape', async () => {
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        const extra = await canRun(ctx, 'draw.rectangle', { corners: SQUARE, color: 'red' } as never);
+        expect(extra).toMatchObject({ ok: false, error: { code: 'invalid-operands', message: 'draw.rectangle: operands.color is not an operand draw.rectangle takes.' } });
+        const shape = await canRun(ctx, 'draw.line', { points: [P(0, 0, 0), P(1, 0, 0)] } as never);
+        expect(shape).toMatchObject({ ok: false, error: { code: 'invalid-operands' } });
+    });
+
+    it('still lets the amount be left out', () => {
+        expect(operandFault('revolve', { profile: { kind: 'face', faceId: 'f' }, axis: { from: [0, 0, 0], to: [0, 0, 1] } }, { canRun: true })).toBeNull();
+        expect(operandFault('fillet', { edgeId: 'e' }, { canRun: true })).toBeNull();
+        expect(operandFault('offset', { mode: 'push', faceIds: ['f'] }, { canRun: true })).toBeNull();
+        expect(operandFault('revolve', { profile: { kind: 'face', faceId: 'f' }, axis: { from: [0, 0, 0], to: [0, 0, 1] } }))
+            .toBe('revolve: operands.degrees is missing.');
+    });
+});
+
+describe('the shapes each verb took before still pass', () => {
+    it('a three.js Matrix4, a plain { elements } and a typed array (move, transformEntities)', () => {
+        expect(operandFault('move', { matrix: new Matrix4().makeTranslation(1, 0, 0) })).toBeNull();
+        expect(operandFault('move', { matrix: { elements: new Float64Array(new Matrix4().elements) } })).toBeNull();
+        expect(operandFault('transformEntities', { ids: ['v'], matrix: { elements: [...new Matrix4().elements] }, options: { bend: 'flat' } })).toBeNull();
+        expect(operandFault('move', { matrix: { elements: [1, 0, 0] } })).toMatch(/^move: operands\.matrix\.elements: Expected the matrix's 16 numbers/);
+        expect(operandFault('transformEntities', { ids: ['v'], matrix: new Matrix4(), options: { bend: 'bent' } })).toMatch(/^transformEntities: operands\.options\.bend/);
+    });
+
+    it('fillet\'s { x, y, z } sides, a Vector3 among them', () => {
+        expect(operandFault('fillet', { firstEdgeId: 'a', secondEdgeId: 'b', radius: 1, firstSide: P(1, 0, 0), secondSide: new Vector3(0, 1, 0) })).toBeNull();
+        expect(operandFault('fillet', { firstEdgeId: 'a', secondEdgeId: 'b', radius: 1, firstSide: [1, 0, 0] })).toMatch(/^fillet: operands\.firstSide/);
+    });
+
+    it('a Boolean\'s other solid is a mesh', async () => {
+        expect(operandFault('unite', { other: new HalfEdgeMesh() })).toBeNull();
+        expect(await refused((ctx) => unite(ctx, { other: {} } as never))).toBe('unite: operands.other: Expected a HalfEdgeMesh.');
+    });
+
+    it('transformEntities refuses with its own typed codes', async () => {
+        const r = await transformEntities(meshVerbContext(new HalfEdgeMesh()), { ids: [], matrix: new Matrix4() });
+        expect(r.ok).toBe(false);
+    });
+});

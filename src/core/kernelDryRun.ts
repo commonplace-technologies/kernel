@@ -11,6 +11,8 @@ import {
     type VerbOptions as VerbOptionsImpl,
 } from './verbs/DryRun';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
+import type { KernelVerbName } from './kernelCanRun';
+import { operandFault } from './kernelOperands';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
 
 /**
@@ -69,14 +71,17 @@ export interface Verb<P, T, C extends string> {
 }
 
 /**
- * Give a verb the public verb's options (`kernelApi.ts`).
+ * Give a verb the public verb's options (`kernelApi.ts`), behind the one
+ * operand parse (`kernelOperands.ts`): operands that are not verb
+ * `name`'s refuse with `invalid-operands` before the verb runs.
  * @internal
  */
 export function publicVerb<P, T, C extends string>(
+    name: KernelVerbName,
     verb: (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>,
 ): Verb<P, T, C> {
     return ((ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl) => {
-        const bad = operandFault(params);
+        const bad = operandFault(name, params);
         if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', bad));
         try {
             return options?.dryRun
@@ -89,42 +94,6 @@ export function publicVerb<P, T, C extends string>(
             return Promise.resolve(refusedAtBoundary<T, C>(code, e instanceof Error ? e.message : String(e)));
         }
     }) as Verb<P, T, C>;
-}
-
-/**
- * Why a public verb's operands cannot be run, or `null`: they must be an
- * object, and no number in them may be `NaN` or infinite (a point, a
- * distance, an angle or a matrix entry that is not finite reaches the
- * geometry otherwise, and a verb would commit a model it cannot hold).
- * Plain objects, arrays, typed arrays, and the fields of points
- * (`x`, `y`, `z`) and matrices (`elements`) are read; other objects are
- * the kernel's own (a mesh, a context) and are not walked.
- * @internal
- */
-export function operandFault(params: unknown): string | null {
-    if (params === null || typeof params !== 'object') return `The operands must be an object, not ${params === null ? 'null' : typeof params}.`;
-    const seen = new Set<object>();
-    const walk = (v: unknown, path: string, depth: number): string | null => {
-        if (typeof v === 'number') return Number.isFinite(v) ? null : `${path} is ${v}, not a finite number.`;
-        if (v === null || typeof v !== 'object' || depth > 16 || seen.has(v)) return null;
-        seen.add(v);
-        if (ArrayBuffer.isView(v)) {
-            const a = v as unknown as ArrayLike<unknown>;
-            for (let i = 0; i < a.length; i++) { const r = walk(a[i], `${path}[${i}]`, depth + 1); if (r) return r; }
-            return null;
-        }
-        if (Array.isArray(v)) {
-            for (let i = 0; i < v.length; i++) { const r = walk(v[i], `${path}[${i}]`, depth + 1); if (r) return r; }
-            return null;
-        }
-        const proto = Object.getPrototypeOf(v);
-        const keys = proto === Object.prototype || proto === null
-            ? Object.keys(v)
-            : (['x', 'y', 'z', 'elements'] as const).filter((k) => k in (v as object));
-        for (const k of keys) { const r = walk((v as Record<string, unknown>)[k], `${path}.${k}`, depth + 1); if (r) return r; }
-        return null;
-    };
-    return walk(params, 'operands', 0);
 }
 
 function refusedAtBoundary<T, C extends string>(code: string, message: string): VerbResult<T, C> {
@@ -156,7 +125,8 @@ export type Mutable<T> = T extends (...args: never[]) => unknown
  * @internal
  */
 export function namedVerb<P, T, C extends string>(
+    name: KernelVerbName,
     verb: (ctx: MeshVerbContext, params: Mutable<P>, run?: VerbRunOptions) => Promise<VerbResult<T, C>>,
 ): Verb<P, T, C> {
-    return publicVerb(verb as (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>);
+    return publicVerb(name, verb as (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>);
 }
