@@ -194,8 +194,16 @@ export interface Pattern {
      * faces as drawn).
      */
     thickness?:
-        | { ok: true; deductions: FoldDeduction[] }
-        | { ok: false; refused: { code: 'hem-mold-line' | 'curved-fold'; halfEdgeId: string; message: string } };
+        | {
+            /** True: the deductions were taken. */
+            readonly ok: true;
+            deductions: FoldDeduction[];
+        }
+        | {
+            /** False: no deduction could be taken; `refused` says why. */
+            readonly ok: false;
+            refused: { code: 'hem-mold-line' | 'curved-fold'; halfEdgeId: string; message: string };
+        };
 }
 
 /**

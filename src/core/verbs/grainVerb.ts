@@ -67,7 +67,7 @@ export function flipGrain(
     ctx: MeshVerbContext,
     params: FlipGrainParams,
     run?: VerbRunOptions,
-): VerbOutcome<{ kind: 'flip'; flippedFaceCount: number }, typeof GRAIN_CODES> {
+): VerbOutcome<{ readonly kind: 'flip'; flippedFaceCount: number }, typeof GRAIN_CODES> {
     return runVerb(ctx, {
         name: 'Flip Grain',
         codes: GRAIN_CODES,
@@ -114,7 +114,7 @@ export type PropagateGrainParams = z.infer<typeof propagateGrainParams>;
  */
 export interface PropagateGrainValue {
     /** Which form of `regrain` ran. */
-    kind: 'propagate';
+    readonly kind: 'propagate';
     /** The aligned region around the seed, the seed included. */
     propagatedFaceIds: string[];
     /** Of those, the faces this call flipped. */
@@ -192,7 +192,7 @@ export type RationalizeGrainParams = z.input<typeof rationalizeGrainParams>;
  */
 export interface RationalizeGrainValue {
     /** Which form of `regrain` ran. */
-    kind: 'all';
+    readonly kind: 'all';
     /** Ruled quads the labeling covered. */
     faceIds: string[];
     /** Of those, the ones held at their grain. */

@@ -18,7 +18,17 @@ import type { Point2 } from '../analysis/Unfolding';
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type Measure = { kind?: 'length'; length: number } | { kind?: 'parameter'; parameter: number };
+export type Measure =
+    | {
+        /** Which measure this is. */
+        readonly kind?: 'length';
+        length: number;
+    }
+    | {
+        /** Which measure this is. */
+        readonly kind?: 'parameter';
+        parameter: number;
+    };
 
 /**
  * @since 2026-Q4

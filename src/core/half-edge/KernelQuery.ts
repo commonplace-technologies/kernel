@@ -281,7 +281,12 @@ export interface KernelQuery {
      * The model's axis-aligned bounding box, curved edges' bulge included;
      * `null` for a model with no vertices.
      */
-    bounds(): { readonly min: Point3; readonly max: Point3 } | null;
+    bounds(): {
+        /** The lowest x, y and z. */
+        readonly min: Point3;
+        /** The highest x, y and z. */
+        readonly max: Point3;
+    } | null;
     faceIds(): string[];
     edgeIds(): string[];
     vertexIds(): string[];

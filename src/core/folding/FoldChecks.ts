@@ -150,10 +150,34 @@ export function checkFlatFold(q: KernelQuery, faceIds: readonly string[]): FlatF
  * @experimental — stable-by target: 2027-Q2
  */
 export type GlobalFlatFold =
-    | { readonly kind: 'flat-foldable'; /** @deprecated Read `kind`. Removed in 0.2.0. */ readonly verdict: 'flat-foldable' }
-    | { readonly kind: 'not-flat-foldable'; /** @deprecated Read `kind`. Removed in 0.2.0. */ readonly verdict: 'not-flat-foldable'; readonly edgeIds: readonly string[] }
-    | { readonly kind: 'undecided'; /** @deprecated Read `kind`. Removed in 0.2.0. */ readonly verdict: 'undecided' }
-    | { readonly kind: 'not-checked'; /** @deprecated Read `kind`. Removed in 0.2.0. */ readonly verdict: 'not-checked'; readonly why: 'unmarked' | 'local' | 'large' };
+    | {
+        /** The answer. */
+        readonly kind: 'flat-foldable';
+        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        readonly verdict: 'flat-foldable';
+    }
+    | {
+        /** The answer. */
+        readonly kind: 'not-flat-foldable';
+        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        readonly verdict: 'not-flat-foldable';
+        /** The creases that cannot fold flat together. */
+        readonly edgeIds: readonly string[];
+    }
+    | {
+        /** The answer. */
+        readonly kind: 'undecided';
+        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        readonly verdict: 'undecided';
+    }
+    | {
+        /** The answer. */
+        readonly kind: 'not-checked';
+        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        readonly verdict: 'not-checked';
+        /** Why it was not checked: a crease is unmarked, the sheet will not fold shut locally, or it has too many panels. */
+        readonly why: 'unmarked' | 'local' | 'large';
+    };
 
 /**
  * {@link GlobalFlatFold} for `sheet`: its marks folded shut from the

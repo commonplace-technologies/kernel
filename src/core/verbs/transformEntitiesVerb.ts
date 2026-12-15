@@ -507,7 +507,10 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
  * commit would return. Deterministic in (mesh, ids, matrix, options).
  * @internal
  */
-export function planTransform(mesh: HalfEdgeMesh, params: TransformParams): TransformPlan | (VerbError & { readonly ok: false }) {
+export function planTransform(mesh: HalfEdgeMesh, params: TransformParams): TransformPlan | (VerbError & {
+    /** False: the commit would refuse, with this code and message. */
+    readonly ok: false;
+}) {
     try {
         const s = solve(mesh, params);
         return s ? planOf(mesh, s) : emptyPlan(mesh);

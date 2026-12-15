@@ -626,9 +626,21 @@ export interface DevelopValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export type RegrainParams =
-    | { readonly kind?: 'flip'; readonly faceIds: readonly string[] }
-    | { readonly kind?: 'propagate'; readonly faceId: string }
-    | { readonly kind?: 'all'; readonly heldFaceIds?: readonly string[] };
+    | {
+        /** Which form: flip the faces given. */
+        readonly kind?: 'flip';
+        readonly faceIds: readonly string[];
+    }
+    | {
+        /** Which form: carry one face's grain across its neighbors. */
+        readonly kind?: 'propagate';
+        readonly faceId: string;
+    }
+    | {
+        /** Which form: make every ruled quad agree with the held faces. */
+        readonly kind?: 'all';
+        readonly heldFaceIds?: readonly string[];
+    };
 
 /**
  * What `regrain` with `faceIds` did.
@@ -639,7 +651,7 @@ export type RegrainParams =
  */
 export interface RegrainFlipValue {
     /** Which form of `regrain` ran. */
-    kind: 'flip';
+    readonly kind: 'flip';
     flippedFaceCount: number;
 }
 
@@ -652,7 +664,7 @@ export interface RegrainFlipValue {
  */
 export interface RegrainPropagateValue {
     /** Which form of `regrain` ran. */
-    kind: 'propagate';
+    readonly kind: 'propagate';
     /** The aligned region around the seed, the seed included. */
     propagatedFaceIds: string[];
     /** Of those, the faces this call flipped. */
@@ -672,7 +684,7 @@ export interface RegrainPropagateValue {
  */
 export interface RegrainAllValue {
     /** Which form of `regrain` ran. */
-    kind: 'all';
+    readonly kind: 'all';
     /** Ruled quads the labeling covered. */
     faceIds: string[];
     /** Of those, the ones held at their grain. */
