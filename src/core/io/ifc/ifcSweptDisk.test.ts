@@ -181,7 +181,7 @@ describe('readIfcBodies: swept disks, exact', () => {
         expect(Math.abs(volume - Math.PI * 0.01 * (2 + Math.PI / 2 + 2))).toBeLessThan(0.1 ** 3);
     }, 120_000);
 
-    it('a ring with one sharp corner, beside its bend: cut in two where it runs smoothly, then mitered', async () => {
+    it('a ring with one sharp corner, beside its bend: cut in three where it runs smoothly, the miter joined first', async () => {
         // Three quarters of a unit circle from (0, 1) round to (1, 0), then straight to (1.5, 1) and back to (0, 1),
         // where the line meets the circle tangentially: the only corner beside the bend is at (1, 0).
         const items = `#80=IFCCARTESIANPOINTLIST3D(((1.,0.,0.),(1.5,1.,0.),(0.,1.,0.),(${-Math.SQRT1_2},${-Math.SQRT1_2},0.)));
