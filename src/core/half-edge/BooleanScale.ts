@@ -163,10 +163,37 @@ function jointBox(meshes: readonly HalfEdgeMesh[]): Box3 {
     return box;
 }
 
-/** The diagonal of the joint box of `meshes`' vertices. */
-function jointDiagonal(meshes: readonly HalfEdgeMesh[]): number {
-    const b = jointBox(meshes);
-    return b.isEmpty() ? 0 : b.min.distanceTo(b.max);
+/**
+ * The size of `meshes` for their weld, read from distances between their
+ * vertices only, so the same in every frame: the distance from the vertex
+ * farthest from the vertices' centroid (their mean) to the vertex
+ * farthest from that one (a double sweep: never over the vertices'
+ * diameter, never under half of it). For a box it is the box's diagonal.
+ * The diagonal of the axis-aligned box it replaces grows by up to √3 as
+ * the operands turn: a turned pair welded an edge in one frame and kept
+ * it in another (the frame hunt's turned-operand finds; a faceted
+ * 183-face operand, 6.4e-6 against 6e-6).
+ * @internal
+ */
+export function rigidSpan(meshes: readonly HalfEdgeMesh[]): number {
+    let n = 0, cx = 0, cy = 0, cz = 0;
+    for (const m of meshes) for (const v of m.vertices.values()) { cx += v.position.x; cy += v.position.y; cz += v.position.z; n++; }
+    if (n === 0) return 0;
+    const p = farthestFrom(meshes, cx / n, cy / n, cz / n).at;
+    return Math.sqrt(farthestFrom(meshes, p.x, p.y, p.z).d2);
+}
+
+/** The vertex of `meshes` farthest from (x, y, z), and its squared distance. */
+function farthestFrom(meshes: readonly HalfEdgeMesh[], x: number, y: number, z: number): { at: Vector3; d2: number } {
+    let at = new Vector3(x, y, z), d2 = 0;
+    for (const m of meshes) {
+        for (const v of m.vertices.values()) {
+            const dx = v.position.x - x, dy = v.position.y - y, dz = v.position.z - z;
+            const d = dx * dx + dy * dy + dz * dz;
+            if (d > d2) { d2 = d; at = v.position; }
+        }
+    }
+    return { at, d2 };
 }
 
 /** The diagonal of the joint box of `meshes`, and its largest coordinate magnitude. */
@@ -269,9 +296,9 @@ function finestOperandWeld(meshes: readonly HalfEdgeMesh[], joint: number): numb
     const reach = 2 * joint;
     let shortest = Infinity;
     for (const m of meshes) {
-        const b = jointBox([m]);
-        if (b.isEmpty()) continue;
-        const own = contextLinearTolerance(b.min.distanceTo(b.max), joint, getLinearRel());
+        const span = rigidSpan([m]);
+        if (!(span > 0)) continue;
+        const own = contextLinearTolerance(span, joint, getLinearRel());
         for (const h of m.halfEdges.values()) {
             const from = h.twin?.vertex;
             if (!from || from === h.vertex) continue;
@@ -304,9 +331,9 @@ export function withOperandWeld<T>(meshes: readonly HalfEdgeMesh[], fn: () => T)
     // the model weld at their own size. One an outer operation set for
     // its own operands is not this operation's.
     const ceiling = toleranceContext.linearSet && !toleranceContext.linearScoped ? toleranceContext.linear : Infinity;
-    const diagonal = jointDiagonal(meshes);
-    if (!(diagonal > 0)) return fn();
-    const joint = Math.min(ceiling, contextLinearTolerance(diagonal, toleranceContext.linear, getLinearRel()));
+    const span = rigidSpan(meshes);
+    if (!(span > 0)) return fn();
+    const joint = Math.min(ceiling, contextLinearTolerance(span, toleranceContext.linear, getLinearRel()));
     const own = finestOperandWeld(meshes, joint);
     if (own === ceiling) return fn();
     // The operation's own weld, in scope for this call only: the Context's

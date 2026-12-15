@@ -102,6 +102,23 @@ export function contractCrossedSeams(
         ...lonely.a.map((h) => [a, h] as [HalfEdgeMesh, HalfEdge]),
         ...lonely.b.map((h) => [b, h] as [HalfEdgeMesh, HalfEdge]),
     ];
+    // A lonely short edge whose ends lie in the same two corners as a
+    // partnered edge of its own operand is a second copy of that seam,
+    // which no partner can take: its two corners are one, solved twice
+    // (fuzz hunt fb9ff3ce53 moved: a cone's base circle crossing a box's
+    // edge 3.7e-6 from the box's corner, at a weld of 3.6e-6; B cut the
+    // circle's last piece once from each of the corner's two faces).
+    const short = (h: HalfEdge) => originOf(h).position.distanceTo(h.vertex.position)
+        <= 2 * (tol + tubeOf(h) + Math.max(originOf(h).tol ?? 0, h.vertex.tol ?? 0));
+    for (const [mesh, side] of [[a, lonely.a], [b, lonely.b]] as const) {
+        const ends = partners.map((p) => (mesh === a ? p.a : p.b)).filter(short).map((p) => [find(originOf(p)), find(p.vertex)]);
+        for (const h of side) {
+            const v0 = originOf(h), v1 = h.vertex;
+            if (!mapped.has(v0) || !mapped.has(v1) || !short(h)) continue;
+            const r0 = find(v0), r1 = find(v1);
+            if (r0 !== r1 && ends.some(([x, y]) => (x === r0 && y === r1) || (x === r1 && y === r0))) union(v0, v1);
+        }
+    }
     let n = 0;
     for (let pass = 0; pass < 3; pass++) {
         let made = 0;
@@ -111,12 +128,27 @@ export function contractCrossedSeams(
             if (v0 === v1) continue;
             if (v0.position.distanceTo(v1.position) > 2 * (tol + tubeOf(h) + Math.max(v0.tol ?? 0, v1.tol ?? 0))) continue;
             const one = mapped.has(v0) && mapped.has(v1) && find(v0) === find(v1);
-            const keep = one || (mapped.has(v0) && !mapped.has(v1)) ? v0 : mapped.has(v1) && !mapped.has(v0) ? v1 : null;
+            const keep = one ? (bent(mesh, v1, find) > bent(mesh, v0, find) ? v1 : v0)
+                : mapped.has(v0) && !mapped.has(v1) ? v0 : mapped.has(v1) && !mapped.has(v0) ? v1 : null;
             if (!keep) continue;
             if (contractEdge(mesh, h, keep, keep === v0 ? v1 : v0, 2 * (tol + tubeOf(h)))) made++;
         }
         n += made;
         if (made === 0) break;
+    }
+    return n;
+}
+
+/**
+ * How much contracting onto another corner would bend at `v`: the curved
+ * edges of `v` going on to another corner, whose end would have to move
+ * (a surface intersection counts twice: only an arc or a Bézier is put
+ * on a moved end). The end that bends less is the one to drop.
+ */
+function bent(mesh: HalfEdgeMesh, v: Vertex, find: (v: Vertex) => Vertex): number {
+    let n = 0;
+    for (const fan of collectVertexFans(v, mesh.halfEdges.size + 1, 'contractSeamStub')) {
+        for (const o of fan) if (o.curve.type !== 'line' && find(o.vertex) !== find(v)) n += o.curve.type === 'surface-intersection' ? 2 : 1;
     }
     return n;
 }
@@ -220,7 +252,7 @@ function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
         if (first.distanceTo(e0) > cap || last.distanceTo(e1) > cap) continue;
         let next: EdgeCurve;
         if (c.type === 'arc') {
-            next = arcOntoVertices(c, e0, e1);
+            next = arcOntoVertices(c, e0, e1, cap);
             if (next === c) continue;
         } else {
             const controls = c.controls.map((p) => p.clone());

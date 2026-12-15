@@ -83,7 +83,7 @@ import type { SolidSide } from '../half-edge/ExactSolidClassify';
 import { healSeams, loopHalves } from './FlatFaceHeal';
 import { edgeTouchingItself, pairUsesBySide } from '../half-edge/PinchedEdgePairing';
 import { keepsPiece, type BooleanOp } from './Recombine';
-import { withOperandWeld } from './BooleanScale';
+import { rigidSpan, withOperandWeld } from './BooleanScale';
 import { seamVerticesOntoBothSides } from './SeamVertexPoint';
 import { exactBooleanByGroups, separateGroups } from './BooleanGroups';
 import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge/ToleranceOps';
@@ -541,7 +541,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     }
 
     // A joined seam's vertex at whichever side's point lies nearer the faces there (`SeamVertexPoint.ts`).
-    const movedA = seamVerticesOntoBothSides(vmap, ca, cb, halves, jointDiagonal(ca, cb));
+    const movedA = seamVerticesOntoBothSides(vmap, ca, cb, halves, rigidSpan([ca, cb]));
 
     // Join: the two kept halves of a seam run opposite ways between the
     // same two vertices; they become twins on one curve object.
@@ -591,14 +591,14 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         linkTwins(x, y);
         if (tol > 0) {
             const keep = mayBorderTolerantEdge(ca, x) && mayBorderTolerantEdge(cb, y); // x is A's half, y B's
-            capOf ??= TOLERANCE_CAP_REL * jointDiagonal(ca, cb);
+            capOf ??= TOLERANCE_CAP_REL * rigidSpan([ca, cb]);
             if (keep && tol > capOf) {
                 return refused({ stage: 'sew', reason: 'tolerance-over-cap' }, `The seam ${x.id} would need a tolerance of ${tol}, over the cap ${capOf}.`);
             }
             x.tol = y.tol = keep ? tol : undefined;
         }
     }
-    capOf ??= TOLERANCE_CAP_REL * jointDiagonal(ca, cb);
+    capOf ??= TOLERANCE_CAP_REL * rigidSpan([ca, cb]);
     curveEndsOntoMapped(halves.filter((h) => cb.halfEdges.get(h.id) === h), mapped, capOf);
     if (movedA.size > 0) curveEndsOntoMapped(halves.filter((h) => ca.halfEdges.get(h.id) === h && (movedA.has(h.vertex) || movedA.has(originOf(h)))), mapped, capOf);
     let diag: number | undefined;
@@ -615,7 +615,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         // 1e-9 past the wall's rail, over a wall 0.87 across).
         const v = h.vertex, kept = mapped(v);
         const gap = v === kept ? 0 : v.position.distanceTo(kept.position);
-        const own = gap > resolutionAt(h, diag ??= jointDiagonal(ca, cb)) ? (v.tol ?? 0) + gap : v.tol ?? 0;
+        const own = gap > resolutionAt(h, diag ??= rigidSpan([ca, cb])) ? (v.tol ?? 0) + gap : v.tol ?? 0;
         if (own > (kept.tol ?? 0)) kept.tol = own;
         retargetEnd(h, kept);
     }
@@ -840,7 +840,6 @@ export function exactBooleanFromJSON(job: ExactBooleanJob): ExactBooleanJobResul
     }
 }
 
-/** The diagonal of the joint bounding box of two meshes' vertices. */
 /**
  * The gap past which B's vertex at the end of `h` lends its kept vertex a
  * tolerance: the linear resolution of the pair's diagonal, or of the
@@ -851,17 +850,4 @@ function resolutionAt(h: HalfEdge, diagonal: number): number {
     const s = h.face?.surface;
     const pair = RESOLUTION_REL * diagonal;
     return s?.kind === 'trimmed-rail' ? Math.min(pair, TRIMMED_RAIL_ON_SURFACE_REL * railPairScale(s.rails)) : pair;
-}
-
-function jointDiagonal(a: HalfEdgeMesh, b: HalfEdgeMesh): number {
-    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-    for (const m of [a, b]) {
-        for (const v of m.vertices.values()) {
-            const p = v.position;
-            if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
-            if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
-            if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z;
-        }
-    }
-    return x0 <= x1 ? Math.hypot(x1 - x0, y1 - y0, z1 - z0) : 0; // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 }
