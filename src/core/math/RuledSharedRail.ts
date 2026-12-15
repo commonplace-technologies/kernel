@@ -1,6 +1,6 @@
 /**
  * A rail two rail-pair surfaces share, as the curve they share sees it
- * (`RuledRuledIntersection.ts`).
+ * (`RuledRuledIntersection.ts`), and a ruling they share.
  *
  * Where a rail of one surface lies on a rail of the other, the ruling of
  * each through any point of that rail meets the other's there, so
@@ -15,6 +15,7 @@
 import type { Vector3 } from './linear';
 import type { RuledPair } from './RuledRuledIntersection';
 import { railPoint } from './RailPairScale';
+import { railPairPoint } from './RailPairSurface';
 import { TOLERANCES } from './KernelTolerances';
 
 /** A point is on a surface within this fraction of the pair's scale. */
@@ -63,4 +64,36 @@ export function onSharedRail(pair: RuledPair, n: OnBoth): boolean {
 export function alongSharedRail(pair: RuledPair, a: OnBoth, b: OnBoth): boolean {
     const sa = sharedRailSides(pair, a), sb = sharedRailSides(pair, b);
     return !!sa && !!sb && sa[0] === sb[0] && sa[1] === sb[1];
+}
+
+/** Ruling parameters closer than this are one ruling. */
+const ONE_RULING = TOLERANCES.railSurfaceParam;
+
+/**
+ * The point at `lambda` of a span that runs along a ruling both surfaces
+ * share; `null` when the span does not.
+ *
+ * A span whose ends lie on one ruling of each surface (`u` and `s` the
+ * same at both ends) lies along both rulings: they are one line there.
+ * The meeting point of two rulings that are one line is ill-posed, so a
+ * solve with `u` or `s` held lands anywhere along it, and a curve read
+ * that way doubles back on itself. A rigid move of a cylinder united
+ * with a loft whose wall crosses it along a cylinder ruling turned such
+ * a span's samples out of order (fuzz hunt bucket 9c5e6c17f3, issue
+ * https://github.com/commonplace-technologies/kernel/issues/450). The
+ * span is straight: its point is read along it, `v` and `t` in step,
+ * and kept only if it lies on both surfaces. A span the trace marked
+ * `ruling` (`trusted`) is taken as it is.
+ * @internal
+ */
+export function spanAlongSharedRuling(
+    pair: RuledPair, a: OnBoth, b: OnBoth, lambda: number, trusted: boolean,
+): { u: number; v: number; s: number; t: number; point: Vector3 } | null {
+    if (!trusted && (Math.abs(b.u - a.u) > ONE_RULING || Math.abs(b.s - a.s) > ONE_RULING)) return null;
+    const u = trusted ? a.u : a.u + lambda * (b.u - a.u);
+    const s = trusted ? a.s : a.s + lambda * (b.s - a.s);
+    const v = a.v + lambda * (b.v - a.v), t = a.t + lambda * (b.t - a.t);
+    const point = railPairPoint(pair.s1, u, v);
+    if (!trusted && !(point.distanceTo(railPairPoint(pair.s2, s, t)) <= ON_SURFACE_REL * pair.scale)) return null;
+    return { u, v, s, t, point };
 }
