@@ -41,12 +41,14 @@ export interface PaperFitPieceReport {
 }
 
 /**
- * `leftOff`: how many pieces were narrower than the gap and left off the
- * sheet; `leftOffArea`, their share of the mesh's area.
+ * `leftOff`, when a piece was narrower than the gap and left off the
+ * sheet: the input triangles in the pieces left off (a triangle a seam
+ * split with a kept piece included), and those pieces' share of the
+ * mesh's area.
  * @internal
  */
 export type PaperFitRun =
-    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPieceReport[]; faces: number; largestDistance: number; leftOff: number; leftOffArea: number }
+    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPieceReport[]; faces: number; largestDistance: number; leftOff?: { triangles: number[]; area: number } }
     | { ok: false; message: string };
 
 /** How many times the sheet is welded again after the validator finds fault with a piece. */
@@ -69,7 +71,9 @@ export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFi
     let whole = 0, off = 0;
     for (let t = 0; t < top.nT; t++) whole += top.area[t];
     for (const p of narrow) for (const t of p.tris) off += top.area[t];
-    const leftOff = { leftOff: narrow.length, leftOffArea: whole > 0 ? off / whole : 0 };
+    const leftOff = narrow.length
+        ? { leftOff: { triangles: [...new Set(narrow.flatMap((p) => p.tris.map((t) => parent[t])))].sort((a, b) => a - b), area: whole > 0 ? off / whole : 0 } }
+        : {};
     const facets = new Map<number, string>();
     // A piece the charts let past the gap at a corner (they fit on a sample) is refit on every
     // corner by the minimax fit; one still past it is drawn as its triangles.

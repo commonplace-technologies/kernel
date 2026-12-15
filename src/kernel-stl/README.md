@@ -163,7 +163,9 @@ if (fit.ok) {
 - A piece narrower than the gap (no point of it lies more than half the
   gap from its own edge, or it is a sliver with no area) is left off the
   sheet: it stands for less than the fit already lets the sheet miss by.
-  It is not in `pieces` (a triangle only it held is in no piece), and
+  It is not in `pieces` (a triangle only it held is in no piece; the
+  result's `leftOff` lists the triangles left off and their share of the
+  area), and
   the sides of its neighbors beside it are open edges of the sheet, like
   the mesh's own. On the test corpus, at a gap of 2% of the model's size, this
   leaves off at most 3.3% of the surface. A mesh whose every piece is

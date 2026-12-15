@@ -44,7 +44,8 @@ export interface PaperFitOptions {
  * axis) is drawn as its own triangles, flat, and `asTriangles` says why.
  * A piece narrower than the gap (no point of it more than half the gap
  * from its own edge, or a sliver with no area) is left off the sheet and
- * is not listed: a triangle only it held is in no piece.
+ * is not listed: a triangle only it held is in no piece (the result's
+ * `leftOff` lists them).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -64,7 +65,10 @@ export interface PaperFitPiece {
  * rulings), joined by glued seams whose gap is twice `gap` (each side
  * within `gap` of the mesh), and validated. Where a piece narrower than
  * the gap was left off, its neighbors' sides beside it are open edges of
- * the sheet. `largestDistance` is the largest over the pieces. A mesh the
+ * the sheet, and `leftOff` lists the input triangles in the pieces left
+ * off (a triangle a straightened seam split with a kept piece included)
+ * and those pieces' share of the mesh's area, 0 to 1; it is absent when
+ * nothing was left off. `largestDistance` is the largest over the pieces. A mesh the
  * fit cannot read (no triangles, an edge shared by more than two, a
  * corner that is not finite) is refused
  * as `'invalid-mesh'`; one whose every piece is narrower than the gap,
@@ -75,7 +79,7 @@ export interface PaperFitPiece {
  * @experimental — stable-by target: 2027-Q2
  */
 export type PaperFitResult =
-    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPiece[]; faces: number; largestDistance: number }
+    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPiece[]; faces: number; largestDistance: number; leftOff?: { triangles: number[]; area: number } }
     | { ok: false; error: Refusal<'invalid-mesh' | 'failed'> };
 
 /**
@@ -124,6 +128,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     if (!run.ok) return { ok: false, error: { code: run.message.startsWith('The mesh') ? 'invalid-mesh' : 'failed', message: run.message } };
     return {
         ok: true, mesh: run.mesh, faces: run.faces, largestDistance: run.largestDistance,
+        ...(run.leftOff ? { leftOff: run.leftOff } : {}),
         pieces: run.pieces.map((p) => ({
             surface: toFitted(p.surface), triangles: p.triangles, largestDistance: p.largestDistance,
             ...(p.asTriangles ? { asTriangles: p.asTriangles } : {}),
