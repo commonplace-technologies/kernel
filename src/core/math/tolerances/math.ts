@@ -186,3 +186,15 @@ export const NEWTON_FD_STEP = CENTRAL_DIFFERENCE_STEP;
  * @internal
  */
 export const UV_SLIVER_AREA_MIN = decades(PARAM_RESOLUTION ** 2, 4); // 1e-14
+
+/**
+ * The sine of the angle between an ellipse's two conjugate semi-diameters
+ * below which they are written as its principal axes instead
+ * (`principalIfSkewed`): nearly parallel, they read a point's angle
+ * through a Gram determinant that cancels to a fraction of its size (a
+ * plane 1e-7 rad off a cylinder's axis: semi-diameters 7e6 long, 1e-14
+ * from antiparallel). Dimensionless. EllipseMath. Basis:
+ * `decades(ANGULAR_RESOLUTION, 3)`.
+ * @internal
+ */
+export const ELLIPSE_SKEW_SIN = decades(ANGULAR_RESOLUTION, 3); // 1e-3
