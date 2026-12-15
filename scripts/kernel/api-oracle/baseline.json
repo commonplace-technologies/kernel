@@ -1,13 +1,11 @@
 {
   "$comment": "API oracle violations the kernel still has. Shrink-only: scripts/kernel/api-oracle/ratchet.mjs fails on a new violation, and on a listed one that is fixed (--write takes it off).",
-  "ruleset": "5",
+  "ruleset": "6",
   "rules": {
     "C1": [
-      "fromJSON",
       "paperPDF",
       "paperPageSVG",
-      "paperPagesPDF",
-      "toJSON"
+      "paperPagesPDF"
     ],
     "C2": [
       "args",
@@ -131,14 +129,11 @@
       "EllipseCurveJSON.startAngle",
       "EllipseCurveJSON.sweepAngle",
       "FaceBendCheck.axisAngleToGrain",
-      "FaceTriangles.triangleVertexCount",
       "FixedPlacement.rotation",
       "GeodesicCircle.startAngle",
       "GeodesicCircle.sweepAngle",
       "GeodesicCircleJSON.startAngle",
       "GeodesicCircleJSON.sweepAngle",
-      "IfcStats.areaSweeps",
-      "IfcStats.trianglesMissingPoints",
       "Matrix3.makeRotation(theta)",
       "Matrix3.rotate(theta)",
       "Matrix3.setUvTransform(rotation)",
@@ -155,9 +150,6 @@
       "RegrainAllValue.misalignmentBefore",
       "SphericalLike.phi",
       "SphericalLike.theta",
-      "StepStats.triangles",
-      "StlFitReport.triangles",
-      "StlWriteResult.triangles",
       "UVArc.startAngle",
       "UVArc.sweepAngle",
       "UVArcJSON.startAngle",
