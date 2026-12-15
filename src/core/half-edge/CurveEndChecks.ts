@@ -73,8 +73,16 @@ export function checkEllipseEdges(mesh: HalfEdgeMesh): string[] {
         const r = ellipseMajorRadius(c);
         const tol = curveEndTolerance([a, b, c.center.clone().addScalar(r), c.center.clone().subScalar(r)]);
         const gap = Math.min(p0.distanceTo(a) + p1.distanceTo(b), p0.distanceTo(b) + p1.distanceTo(a));
-        if (gap > 2 * tol) {
-            errors.push(`HalfEdge ${id}: ellipse ends are not at its vertices (gap ${gap}, tol ${2 * tol})`);
+        // ADR-126 D4/D8, as rule 31 reads an arc: at a tolerant end the
+        // band widens by the tolerance there (the vertex's own, or its
+        // edge's). The imprint gives a vertex where two conics end, solved
+        // a hair off one of them, the gap as its own tolerance
+        // (`ConicSeamEnds`); without this an ellipse there failed where an
+        // arc passed (fuzz hunt 21fbaa7d0a).
+        const edgeTol = h.tol ?? 0;
+        const band = 2 * tol + Math.max(edgeTol, h.twin.vertex.tol ?? 0) + Math.max(edgeTol, h.vertex.tol ?? 0);
+        if (gap > band) {
+            errors.push(`HalfEdge ${id}: ellipse ends are not at its vertices (gap ${gap}, tol ${band})`);
         }
     }
     return errors;
