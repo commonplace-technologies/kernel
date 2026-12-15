@@ -127,13 +127,16 @@ export function collect(root) {
     function addObjectUnion(type, via) {
         const objs = type.types.filter((t) => t.flags & ts.TypeFlags.Object && !checker.isArrayType(t) && !checker.isTupleType(t) && t.getCallSignatures().length === 0);
         if (objs.length < 2) return;
+        // The platform's own unions (ArrayBufferLike and the like) are not the kernel's words.
+        const home = type.aliasSymbol?.declarations?.[0]?.getSourceFile();
+        if (home && /[\\/]typescript[\\/]lib[\\/]/.test(home.fileName)) return;
         const key = str(type);
         if (unions.has(key) || key.length > 400) return;
         const literalKeys = (t) => new Set(checker.getPropertiesOfType(t).filter((p) => {
             const d = p.valueDeclaration ?? p.declarations?.[0];
             if (!d) return false;
             const pt = checker.getTypeOfSymbolAtLocation(p, d);
-            return !!(pt.flags & (ts.TypeFlags.StringLiteral | ts.TypeFlags.BooleanLiteral | ts.TypeFlags.NumberLiteral));
+            return !p.name.startsWith('__@') && !!(pt.flags & (ts.TypeFlags.StringLiteral | ts.TypeFlags.BooleanLiteral | ts.TypeFlags.NumberLiteral));
         }).map((p) => p.name));
         const sets = objs.map(literalKeys);
         const common = [...sets[0]].filter((k) => sets.every((s) => s.has(k)));

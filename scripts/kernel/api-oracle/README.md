@@ -13,7 +13,9 @@ be measured release by release:
   reply), a draft that goes beyond the consensus.
 
 Where the sources disagree, `CONFLICTS` in `rules.mjs` names them and records
-which side the oracle takes. `RULESET` changes whenever a rule or a choice
+which side the oracle takes. `EXEMPTIONS` lists the names the kernel does not
+choose (the `./math` port of three.js, a field fixed by the Model Context
+Protocol), with the rules they are left out of and why. `RULESET` changes whenever a rule or a choice
 does; `history.mjs` then scores every release again, so the line stays
 comparable.
 
