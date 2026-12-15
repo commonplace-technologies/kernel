@@ -2,7 +2,7 @@
 // The API oracle: scores the kernel's published surface against published
 // API-design guidelines (the consensus layer) and against the kernel's own
 // grammar (the house layer), so drift can be measured release by release.
-// Report only: it never fails a build.
+// Report only: it never fails a build (ratchet.mjs is the check).
 //
 //   node scripts/kernel/api-oracle/oracle.mjs                 # score this checkout, print a summary
 //   node scripts/kernel/api-oracle/oracle.mjs --root <dir>    # score another checkout (a release tag)
