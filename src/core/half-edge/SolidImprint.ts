@@ -714,7 +714,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     }
     if (lonelyA.length > 0 || lonelyB.length > 0) {
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;
-        return refuse(seamsOnlyTouch(lonelyA, lonelyB, testB.on) || seamsOnlyTouch(lonelyB, lonelyA, testA.on) ? 'point-touch' : 'unpartnered', `Seam edges with no partner: A ${lonelyA.length} [${lonelyA.slice(0, 4).map(at).join('; ')}], B ${lonelyB.length} [${lonelyB.slice(0, 4).map(at).join('; ')}].`);
+        return refuse(seamsOnlyTouch(lonelyA, lonelyB, testB.on, tol, a) || seamsOnlyTouch(lonelyB, lonelyA, testA.on, tol, b) ? 'point-touch' : 'unpartnered', `Seam edges with no partner: A ${lonelyA.length} [${lonelyA.slice(0, 4).map(at).join('; ')}], B ${lonelyB.length} [${lonelyB.slice(0, 4).map(at).join('; ')}].`);
     }
     // 4e. A line one solid touches the inside of the other's face along, left there as a loose wire: a contact.
     const lines = takeLineContacts(a, b, partners, tol);
