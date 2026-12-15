@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '2';
+export const RULESET = '3';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },
@@ -39,6 +39,7 @@ export const CONFLICTS = [
 // says who fixes the name instead.
 export const EXEMPTIONS = [
     { rules: ['C3', 'C6', 'C7', 'C8', 'H4'], owners: ['Box3', 'Euler', 'Line3', 'Matrix3', 'Matrix4', 'Plane', 'Quaternion', 'Ray', 'Sphere', 'Vector2', 'Vector3'], reason: 'The ./math entry ports three.js math on purpose (the 12-09 vector and matrix ruling): its names and signatures follow three.js, so code moves between the two unchanged.' },
+    { rules: ['C8'], owners: ['ReadWorkerLike', 'ReadWorkerScope'], reason: 'These mirror the platform Worker: the kernel assigns their onmessage and onerror handlers, so those slots stay writable.' },
     { rules: ['H5'], owners: ['ToolContent'], reason: 'kernel-mcp ToolContent is fixed by the Model Context Protocol, which names its discriminant type.' },
 ];
 
@@ -108,7 +109,7 @@ export const RULES = [
             return { items: types.length, violations: types.filter((x) => /\bany\b/.test(x.t)).map((x) => x.k) };
         } }),
     rule({ id: 'C10', layer: 'consensus', title: 'Unions of objects are discriminated', sources: ['tsNarrow', 'rust'],
-        check: ({ unions }) => ({ items: unions.length, violations: unions.filter((u) => !u.discriminated).map((u) => `${u.name} (via ${u.via})`) }) }),
+        check: ({ unions }) => ({ items: unions.length, violations: unions.filter((u) => !u.discriminated).map((u) => u.name) }) }),
     rule({ id: 'C11', layer: 'consensus', title: 'One error model', sources: ['aip193', 'bloch'], metric: 'conventions',
         check: ({ functions }) => {
             const by = new Map();

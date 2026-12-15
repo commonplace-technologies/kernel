@@ -140,7 +140,8 @@ export function collect(root) {
         }).map((p) => p.name));
         const sets = objs.map(literalKeys);
         const common = [...sets[0]].filter((k) => sets.every((s) => s.has(k)));
-        unions.set(key, { name: type.aliasSymbol?.name ?? key.slice(0, 120), via, members: objs.length, discriminated: common.length > 0, discriminant: common[0] ?? null });
+        // An unnamed union is named by where it is reached, not by its text, which changes with every edit of a member.
+        unions.set(key, { name: type.aliasSymbol?.name ?? `(${via})`, via, members: objs.length, discriminated: common.length > 0, discriminant: common[0] ?? null });
     }
 
     function walk(type, via) {
@@ -164,7 +165,8 @@ export function collect(root) {
             if (mods.some((m) => m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword)) continue;
             if (tagged(d, 'internal')) continue;
             const pt = checker.getTypeOfSymbolAtLocation(prop, d);
-            const sigs = pt.getCallSignatures();
+            // An optional method's type is `(() => T) | undefined`: read the signature off the non-null part.
+            const sigs = nonNull(pt).getCallSignatures();
             if (sigs.length && (ts.isMethodDeclaration(d) || ts.isMethodSignature(d) || ts.isPropertySignature(d) || ts.isPropertyDeclaration(d) || ts.isPropertyAssignment(d) || ts.isShorthandPropertyAssignment(d))) {
                 addFunction(`${owner}.${prop.name}`, sigs[0], d);
                 continue;

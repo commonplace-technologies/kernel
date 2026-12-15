@@ -5,32 +5,32 @@
       "label": "v0.1.0",
       "version": "0.1.0",
       "date": "2026-12-02",
-      "ruleset": "2",
+      "ruleset": "3",
       "size": {
         "entries": 3,
         "names": 186,
-        "functions": 362,
-        "fields": 1246,
+        "functions": 372,
+        "fields": 1238,
         "codes": 231,
         "deprecated": 0
       },
-      "consensus": 80.4,
-      "house": 66.3,
+      "consensus": 80.3,
+      "house": 66.1,
       "rules": {
         "C1": {
           "score": 99.6,
           "violations": 4,
-          "items": 972
+          "items": 973
         },
         "C2": {
-          "score": 95,
-          "violations": 53,
-          "items": 1063
+          "score": 94.9,
+          "violations": 54,
+          "items": 1067
         },
         "C3": {
-          "score": 96.4,
+          "score": 96.5,
           "violations": 13,
-          "items": 362
+          "items": 372
         },
         "C4": {
           "score": 99.5,
@@ -43,157 +43,29 @@
           "items": 37
         },
         "C6": {
-          "score": 96.9,
-          "violations": 16,
-          "items": 524
-        },
-        "C7": {
-          "score": 95.6,
-          "violations": 16,
-          "items": 362
-        },
-        "C8": {
-          "score": 19.2,
-          "violations": 1007,
-          "items": 1246
-        },
-        "C9": {
-          "score": 99.8,
-          "violations": 5,
-          "items": 2132
-        },
-        "C10": {
-          "score": 80.5,
-          "violations": 8,
-          "items": 41
-        },
-        "C11": {
-          "score": 50,
-          "violations": 4,
-          "items": 4
-        },
-        "C12": {
-          "score": 78.4,
-          "violations": 50,
-          "items": 231
-        },
-        "C13": {
-          "score": 96.1,
-          "violations": 9,
-          "items": 231
-        },
-        "C15": {
-          "score": 97.6,
-          "violations": 1,
-          "items": 42
-        },
-        "C16": {
-          "score": 100,
-          "violations": 0,
-          "items": 0
-        },
-        "C17": {
-          "score": 100,
-          "violations": 0,
-          "items": 46
-        },
-        "C18": {
-          "score": 59,
-          "violations": 704,
-          "items": 1715
-        },
-        "H1": {
-          "score": 85.4,
-          "violations": 6,
-          "items": 41
-        },
-        "H2": {
-          "score": 84.6,
-          "violations": 2,
-          "items": 13
-        },
-        "H3": {
-          "score": 73.3,
-          "violations": 4,
-          "items": 15
-        },
-        "H4": {
-          "score": 41.8,
-          "violations": 39,
-          "items": 67
-        },
-        "H5": {
-          "score": 46.3,
-          "violations": 22,
-          "items": 41
-        }
-      }
-    },
-    {
-      "label": "v0.1.1",
-      "version": "0.1.1",
-      "date": "2026-12-03",
-      "ruleset": "2",
-      "size": {
-        "entries": 3,
-        "names": 186,
-        "functions": 363,
-        "fields": 1247,
-        "codes": 231,
-        "deprecated": 0
-      },
-      "consensus": 80.4,
-      "house": 66.3,
-      "rules": {
-        "C1": {
-          "score": 99.6,
-          "violations": 4,
-          "items": 974
-        },
-        "C2": {
-          "score": 95,
-          "violations": 53,
-          "items": 1066
-        },
-        "C3": {
-          "score": 96.4,
-          "violations": 13,
-          "items": 363
-        },
-        "C4": {
-          "score": 99.5,
-          "violations": 2,
-          "items": 391
-        },
-        "C5": {
-          "score": 2.7,
-          "violations": 36,
-          "items": 37
-        },
-        "C6": {
           "score": 97,
           "violations": 16,
-          "items": 527
+          "items": 531
         },
         "C7": {
-          "score": 95.6,
+          "score": 95.7,
           "violations": 16,
-          "items": 363
+          "items": 372
         },
         "C8": {
           "score": 19.2,
-          "violations": 1007,
-          "items": 1247
+          "violations": 1000,
+          "items": 1238
         },
         "C9": {
           "score": 99.8,
           "violations": 5,
-          "items": 2137
+          "items": 2141
         },
         "C10": {
-          "score": 80.5,
-          "violations": 8,
-          "items": 41
+          "score": 78.6,
+          "violations": 9,
+          "items": 42
         },
         "C11": {
           "score": 50,
@@ -226,8 +98,8 @@
           "items": 46
         },
         "C18": {
-          "score": 59,
-          "violations": 704,
+          "score": 58.9,
+          "violations": 706,
           "items": 1717
         },
         "H1": {
@@ -251,9 +123,137 @@
           "items": 67
         },
         "H5": {
-          "score": 46.3,
-          "violations": 22,
+          "score": 45.2,
+          "violations": 23,
+          "items": 42
+        }
+      }
+    },
+    {
+      "label": "v0.1.1",
+      "version": "0.1.1",
+      "date": "2026-12-03",
+      "ruleset": "3",
+      "size": {
+        "entries": 3,
+        "names": 186,
+        "functions": 373,
+        "fields": 1239,
+        "codes": 231,
+        "deprecated": 0
+      },
+      "consensus": 80.3,
+      "house": 66.1,
+      "rules": {
+        "C1": {
+          "score": 99.6,
+          "violations": 4,
+          "items": 975
+        },
+        "C2": {
+          "score": 95,
+          "violations": 54,
+          "items": 1070
+        },
+        "C3": {
+          "score": 96.5,
+          "violations": 13,
+          "items": 373
+        },
+        "C4": {
+          "score": 99.5,
+          "violations": 2,
+          "items": 391
+        },
+        "C5": {
+          "score": 2.7,
+          "violations": 36,
+          "items": 37
+        },
+        "C6": {
+          "score": 97,
+          "violations": 16,
+          "items": 534
+        },
+        "C7": {
+          "score": 95.7,
+          "violations": 16,
+          "items": 373
+        },
+        "C8": {
+          "score": 19.3,
+          "violations": 1000,
+          "items": 1239
+        },
+        "C9": {
+          "score": 99.8,
+          "violations": 5,
+          "items": 2146
+        },
+        "C10": {
+          "score": 78.6,
+          "violations": 9,
+          "items": 42
+        },
+        "C11": {
+          "score": 50,
+          "violations": 4,
+          "items": 4
+        },
+        "C12": {
+          "score": 78.4,
+          "violations": 50,
+          "items": 231
+        },
+        "C13": {
+          "score": 96.1,
+          "violations": 9,
+          "items": 231
+        },
+        "C15": {
+          "score": 97.6,
+          "violations": 1,
+          "items": 42
+        },
+        "C16": {
+          "score": 100,
+          "violations": 0,
+          "items": 0
+        },
+        "C17": {
+          "score": 100,
+          "violations": 0,
+          "items": 46
+        },
+        "C18": {
+          "score": 58.9,
+          "violations": 706,
+          "items": 1719
+        },
+        "H1": {
+          "score": 85.4,
+          "violations": 6,
           "items": 41
+        },
+        "H2": {
+          "score": 84.6,
+          "violations": 2,
+          "items": 13
+        },
+        "H3": {
+          "score": 73.3,
+          "violations": 4,
+          "items": 15
+        },
+        "H4": {
+          "score": 41.8,
+          "violations": 39,
+          "items": 67
+        },
+        "H5": {
+          "score": 45.2,
+          "violations": 23,
+          "items": 42
         }
       }
     },
@@ -261,32 +261,32 @@
       "label": "v0.1.2",
       "version": "0.1.2",
       "date": "2026-12-06",
-      "ruleset": "2",
+      "ruleset": "3",
       "size": {
         "entries": 3,
         "names": 189,
-        "functions": 364,
-        "fields": 1264,
+        "functions": 374,
+        "fields": 1256,
         "codes": 239,
         "deprecated": 0
       },
-      "consensus": 80.3,
-      "house": 66.9,
+      "consensus": 80.2,
+      "house": 66.7,
       "rules": {
         "C1": {
           "score": 99.6,
           "violations": 4,
-          "items": 984
+          "items": 985
         },
         "C2": {
-          "score": 95.1,
-          "violations": 53,
-          "items": 1076
+          "score": 95,
+          "violations": 54,
+          "items": 1080
         },
         "C3": {
-          "score": 96.4,
+          "score": 96.5,
           "violations": 13,
-          "items": 364
+          "items": 374
         },
         "C4": {
           "score": 99.5,
@@ -301,27 +301,27 @@
         "C6": {
           "score": 97,
           "violations": 16,
-          "items": 530
+          "items": 537
         },
         "C7": {
-          "score": 95.6,
+          "score": 95.7,
           "violations": 16,
-          "items": 364
+          "items": 374
         },
         "C8": {
           "score": 19.3,
-          "violations": 1020,
-          "items": 1264
+          "violations": 1013,
+          "items": 1256
         },
         "C9": {
           "score": 99.8,
           "violations": 5,
-          "items": 2158
+          "items": 2167
         },
         "C10": {
-          "score": 78,
-          "violations": 9,
-          "items": 41
+          "score": 76.2,
+          "violations": 10,
+          "items": 42
         },
         "C11": {
           "score": 50,
@@ -354,9 +354,9 @@
           "items": 47
         },
         "C18": {
-          "score": 59,
-          "violations": 712,
-          "items": 1737
+          "score": 58.9,
+          "violations": 714,
+          "items": 1739
         },
         "H1": {
           "score": 87.5,
@@ -379,9 +379,9 @@
           "items": 70
         },
         "H5": {
-          "score": 46.3,
-          "violations": 22,
-          "items": 41
+          "score": 45.2,
+          "violations": 23,
+          "items": 42
         }
       }
     },
@@ -389,32 +389,32 @@
       "label": "v0.1.3",
       "version": "0.1.3",
       "date": "2026-12-07",
-      "ruleset": "2",
+      "ruleset": "3",
       "size": {
         "entries": 3,
         "names": 189,
-        "functions": 364,
-        "fields": 1277,
+        "functions": 374,
+        "fields": 1269,
         "codes": 240,
         "deprecated": 0
       },
-      "consensus": 80.3,
-      "house": 66.5,
+      "consensus": 80.2,
+      "house": 66.3,
       "rules": {
         "C1": {
           "score": 99.6,
           "violations": 4,
-          "items": 993
+          "items": 994
         },
         "C2": {
-          "score": 95.1,
-          "violations": 53,
-          "items": 1085
+          "score": 95,
+          "violations": 54,
+          "items": 1089
         },
         "C3": {
-          "score": 96.4,
+          "score": 96.5,
           "violations": 13,
-          "items": 364
+          "items": 374
         },
         "C4": {
           "score": 99.5,
@@ -429,27 +429,27 @@
         "C6": {
           "score": 97,
           "violations": 16,
-          "items": 530
+          "items": 537
         },
         "C7": {
-          "score": 95.6,
+          "score": 95.7,
           "violations": 16,
-          "items": 364
+          "items": 374
         },
         "C8": {
           "score": 19.1,
-          "violations": 1033,
-          "items": 1277
+          "violations": 1026,
+          "items": 1269
         },
         "C9": {
           "score": 99.8,
           "violations": 5,
-          "items": 2171
+          "items": 2180
         },
         "C10": {
-          "score": 78,
-          "violations": 9,
-          "items": 41
+          "score": 76.2,
+          "violations": 10,
+          "items": 42
         },
         "C11": {
           "score": 50,
@@ -482,9 +482,9 @@
           "items": 47
         },
         "C18": {
-          "score": 58.8,
-          "violations": 721,
-          "items": 1750
+          "score": 58.7,
+          "violations": 723,
+          "items": 1752
         },
         "H1": {
           "score": 86,
@@ -507,9 +507,9 @@
           "items": 71
         },
         "H5": {
-          "score": 46.3,
-          "violations": 22,
-          "items": 41
+          "score": 45.2,
+          "violations": 23,
+          "items": 42
         }
       }
     },
@@ -517,32 +517,32 @@
       "label": "v0.1.4",
       "version": "0.1.4",
       "date": "2026-12-11",
-      "ruleset": "2",
+      "ruleset": "3",
       "size": {
         "entries": 7,
         "names": 244,
-        "functions": 721,
-        "fields": 1594,
+        "functions": 732,
+        "fields": 1585,
         "codes": 243,
         "deprecated": 0
       },
-      "consensus": 79.2,
-      "house": 68.4,
+      "consensus": 79.1,
+      "house": 68.2,
       "rules": {
         "C1": {
           "score": 99.7,
           "violations": 4,
-          "items": 1341
+          "items": 1342
         },
         "C2": {
           "score": 96.1,
-          "violations": 58,
-          "items": 1503
+          "violations": 59,
+          "items": 1507
         },
         "C3": {
-          "score": 97.6,
+          "score": 97.7,
           "violations": 17,
-          "items": 721
+          "items": 732
         },
         "C4": {
           "score": 99.4,
@@ -557,27 +557,27 @@
         "C6": {
           "score": 98.4,
           "violations": 16,
-          "items": 1001
+          "items": 1009
         },
         "C7": {
           "score": 97.8,
           "violations": 16,
-          "items": 721
+          "items": 732
         },
         "C8": {
           "score": 19.7,
-          "violations": 1280,
-          "items": 1594
+          "violations": 1272,
+          "items": 1585
         },
         "C9": {
           "score": 99.8,
           "violations": 5,
-          "items": 3316
+          "items": 3326
         },
         "C10": {
-          "score": 80.9,
-          "violations": 9,
-          "items": 47
+          "score": 79.2,
+          "violations": 10,
+          "items": 48
         },
         "C11": {
           "score": 50,
@@ -611,8 +611,8 @@
         },
         "C18": {
           "score": 60,
-          "violations": 987,
-          "items": 2468
+          "violations": 989,
+          "items": 2470
         },
         "H1": {
           "score": 84.3,
@@ -635,9 +635,9 @@
           "items": 87
         },
         "H5": {
-          "score": 51.1,
-          "violations": 23,
-          "items": 47
+          "score": 50,
+          "violations": 24,
+          "items": 48
         }
       }
     },
@@ -645,32 +645,32 @@
       "label": "v0.1.5",
       "version": "0.1.5",
       "date": "2026-12-13",
-      "ruleset": "2",
+      "ruleset": "3",
       "size": {
         "entries": 11,
         "names": 511,
-        "functions": 1011,
-        "fields": 2153,
+        "functions": 1035,
+        "fields": 2133,
         "codes": 243,
         "deprecated": 116
       },
-      "consensus": 79,
-      "house": 68.2,
+      "consensus": 78.9,
+      "house": 68,
       "rules": {
         "C1": {
           "score": 99.7,
           "violations": 5,
-          "items": 1825
+          "items": 1826
         },
         "C2": {
-          "score": 96.9,
-          "violations": 62,
-          "items": 1992
+          "score": 96.8,
+          "violations": 63,
+          "items": 1999
         },
         "C3": {
-          "score": 98.3,
+          "score": 98.4,
           "violations": 17,
-          "items": 1011
+          "items": 1035
         },
         "C4": {
           "score": 99.6,
@@ -685,27 +685,27 @@
         "C6": {
           "score": 98.8,
           "violations": 16,
-          "items": 1303
+          "items": 1330
         },
         "C7": {
-          "score": 98,
+          "score": 98.1,
           "violations": 20,
-          "items": 1011
+          "items": 1035
         },
         "C8": {
-          "score": 22.9,
-          "violations": 1634,
-          "items": 2120
+          "score": 23.1,
+          "violations": 1615,
+          "items": 2100
         },
         "C9": {
           "score": 99.9,
           "violations": 5,
-          "items": 4467
+          "items": 4498
         },
         "C10": {
-          "score": 79.7,
-          "violations": 13,
-          "items": 64
+          "score": 78.5,
+          "violations": 14,
+          "items": 65
         },
         "C11": {
           "score": 40,
@@ -738,9 +738,9 @@
           "items": 53
         },
         "C18": {
-          "score": 62.3,
-          "violations": 1338,
-          "items": 3549
+          "score": 62.2,
+          "violations": 1342,
+          "items": 3553
         },
         "H1": {
           "score": 90.9,
@@ -763,9 +763,9 @@
           "items": 126
         },
         "H5": {
-          "score": 54.7,
-          "violations": 29,
-          "items": 64
+          "score": 53.8,
+          "violations": 30,
+          "items": 65
         }
       }
     },
@@ -773,37 +773,37 @@
       "label": "main",
       "version": "0.1.5",
       "date": "2026-12-15",
-      "ruleset": "2",
+      "ruleset": "3",
       "size": {
         "entries": 11,
         "names": 517,
-        "functions": 1012,
-        "fields": 2179,
+        "functions": 1038,
+        "fields": 2162,
         "codes": 243,
         "deprecated": 116
       },
       "consensus": 79.1,
-      "house": 68.5,
+      "house": 68.7,
       "rules": {
         "C1": {
           "score": 99.7,
           "violations": 5,
-          "items": 1839
+          "items": 1840
         },
         "C2": {
           "score": 96.9,
-          "violations": 62,
-          "items": 2006
+          "violations": 63,
+          "items": 2013
         },
         "C3": {
-          "score": 98.3,
+          "score": 98.4,
           "violations": 17,
-          "items": 1012
+          "items": 1038
         },
         "C4": {
           "score": 99.6,
           "violations": 3,
-          "items": 700
+          "items": 701
         },
         "C5": {
           "score": 1.3,
@@ -813,27 +813,27 @@
         "C6": {
           "score": 98.8,
           "violations": 16,
-          "items": 1305
+          "items": 1334
         },
         "C7": {
-          "score": 98,
+          "score": 98.1,
           "violations": 20,
-          "items": 1012
+          "items": 1038
         },
         "C8": {
-          "score": 22.6,
-          "violations": 1660,
-          "items": 2146
+          "score": 22.8,
+          "violations": 1644,
+          "items": 2129
         },
         "C9": {
           "score": 99.9,
           "violations": 5,
-          "items": 4496
+          "items": 4534
         },
         "C10": {
-          "score": 80.3,
-          "violations": 13,
-          "items": 66
+          "score": 79.1,
+          "violations": 14,
+          "items": 67
         },
         "C11": {
           "score": 40,
@@ -871,9 +871,9 @@
           "items": 53
         },
         "C18": {
-          "score": 62,
-          "violations": 1360,
-          "items": 3581
+          "score": 61.9,
+          "violations": 1369,
+          "items": 3590
         },
         "H1": {
           "score": 90.9,
@@ -886,9 +886,9 @@
           "items": 35
         },
         "H3": {
-          "score": 57.1,
+          "score": 59.1,
           "violations": 9,
-          "items": 21
+          "items": 22
         },
         "H4": {
           "score": 61.1,
@@ -896,9 +896,9 @@
           "items": 126
         },
         "H5": {
-          "score": 56.1,
-          "violations": 29,
-          "items": 66
+          "score": 55.2,
+          "violations": 30,
+          "items": 67
         }
       }
     }
