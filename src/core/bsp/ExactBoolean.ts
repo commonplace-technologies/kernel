@@ -69,6 +69,8 @@ import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { shellOfVertex, splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
+import { TRIMMED_RAIL_ON_SURFACE_REL } from '../half-edge/TrimmedRail';
+import { railPairScale } from '../math/RailPairSurface';
 import { computeFaceMoments } from '../half-edge/FaceArea';
 import { resultThinnerThanWeld, thinnerThanWeld, withoutWeldThinShells } from './WeldThinShells';
 import { M_AREA, M_VEC } from '../half-edge/SurfaceMoments';
@@ -605,10 +607,15 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         // ADR-126 D6 — the kept vertex takes the larger tolerance of the
         // two, as the seam's edge does: B's faces meet it within B's band,
         // grown by the gap between the two past the linear resolution
-        // (ABC 0007 00073168: 3.9e-10 off B's ruled wall).
+        // (ABC 0007 00073168: 3.9e-10 off B's ruled wall). The resolution
+        // is the smaller of the pair's and the face's own: validator rule
+        // 21 reads a `trimmed-rail` face's vertices at its own rails'
+        // scale, under the pair's diagonal (fuzz hunt 4293349a53: a
+        // cylinder's end 1e-9 inside a box's side, the box's corner kept
+        // 1e-9 past the wall's rail, over a wall 0.87 across).
         const v = h.vertex, kept = mapped(v);
         const gap = v === kept ? 0 : v.position.distanceTo(kept.position);
-        const own = gap > RESOLUTION_REL * (diag ??= jointDiagonal(ca, cb)) ? (v.tol ?? 0) + gap : v.tol ?? 0;
+        const own = gap > resolutionAt(h, diag ??= jointDiagonal(ca, cb)) ? (v.tol ?? 0) + gap : v.tol ?? 0;
         if (own > (kept.tol ?? 0)) kept.tol = own;
         retargetEnd(h, kept);
     }
@@ -834,6 +841,18 @@ export function exactBooleanFromJSON(job: ExactBooleanJob): ExactBooleanJobResul
 }
 
 /** The diagonal of the joint bounding box of two meshes' vertices. */
+/**
+ * The gap past which B's vertex at the end of `h` lends its kept vertex a
+ * tolerance: the linear resolution of the pair's diagonal, or of the
+ * rails of `h`'s face where that face is `trimmed-rail` and smaller
+ * (validator rule 21's on-surface band).
+ */
+function resolutionAt(h: HalfEdge, diagonal: number): number {
+    const s = h.face?.surface;
+    const pair = RESOLUTION_REL * diagonal;
+    return s?.kind === 'trimmed-rail' ? Math.min(pair, TRIMMED_RAIL_ON_SURFACE_REL * railPairScale(s.rails)) : pair;
+}
+
 function jointDiagonal(a: HalfEdgeMesh, b: HalfEdgeMesh): number {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (const m of [a, b]) {

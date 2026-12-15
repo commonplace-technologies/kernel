@@ -26,6 +26,7 @@ import { pointOnArc } from '../math/ArcMath';
 import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
 import { spliceOutEdge } from './BendEdits';
 import { tubeOf } from './ImprintTubes';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -231,4 +232,29 @@ function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
         h.curve = next;
         if (h.twin && h.twin.curve === c) h.twin.curve = next;
     }
+}
+
+/**
+ * Whether the seam edges left without a partner are a touch, not a cut:
+ * all on one operand (`lonely`), none on the other, and every chord
+ * across them still on the other operand's boundary (`onOther`, within
+ * its band). The two solids only touch there, at a tangency the imprint
+ * solved as a loop of edges on one operand and as nothing on the other
+ * (fuzz hunt fb9ff3ce53: two crossed cylinders tangent at a point, one's
+ * end cap through it, 7e-10 into each other, a loop 5e-5 across). In
+ * other frames the same touch is read as a line the solids touch along
+ * (`sew:line-contact`); either way the result would be pinched there
+ * (ADR-110 ruling 5: two pieces at a curved tangency are refused). A
+ * real cut, however small, has a chord through the other solid's inside.
+ * @internal
+ */
+export function seamsOnlyTouch(lonely: readonly HalfEdge[], others: readonly HalfEdge[], onOther: (p: Vector3) => boolean): boolean {
+    if (lonely.length === 0 || others.length > 0) return false;
+    const pts = lonely.flatMap((h) => sampleHalfEdgeUniform(h, 5));
+    for (let i = 0; i < pts.length; i++) {
+        for (let j = i; j < pts.length; j++) {
+            if (!onOther(pts[i].clone().add(pts[j]).multiplyScalar(0.5))) return false;
+        }
+    }
+    return true;
 }
