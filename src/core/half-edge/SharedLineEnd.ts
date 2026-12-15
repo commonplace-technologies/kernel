@@ -54,6 +54,13 @@ export function wireEndsOnOtherSheet(
     threaded: readonly HalfEdge[],
     inPlane: (f: Face) => boolean,
 ): boolean {
+    // An outline has a free side at its vertex. A corner every edge of
+    // which has a face on both sides is a closed solid's corner: a line to
+    // it from another solid's face lies in no face at that end (ADR-109
+    // D4), even when it lies in that face's plane within the band. Taken
+    // as a tip in the face, the face's region ran through the solid's fan
+    // there and threaded the solid's loops into the face.
+    if (!threaded.some((e) => e.face === null || e.twin?.face === null)) return false;
     const there = collectVertexRing(w.vertex, mesh.loopWalkBound(), 'wireInFaceAt');
     if (!there.some((e) => !isDetachedWire(e) && (e.face === face || e.twin?.face === face))) return false;
     const here = new Set<Face>();
