@@ -615,7 +615,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         // 1e-9 past the wall's rail, over a wall 0.87 across).
         const v = h.vertex, kept = mapped(v);
         const gap = v === kept ? 0 : v.position.distanceTo(kept.position);
-        const own = gap > resolutionAt(h, diag ??= jointDiagonal(ca, cb)) ? (v.tol ?? 0) + gap : v.tol ?? 0;
+        const own = gap > 0 && gap > resolutionAt(h, diag ??= jointDiagonal(ca, cb)) ? (v.tol ?? 0) + gap : v.tol ?? 0;
         if (own > (kept.tol ?? 0)) kept.tol = own;
         retargetEnd(h, kept);
     }
