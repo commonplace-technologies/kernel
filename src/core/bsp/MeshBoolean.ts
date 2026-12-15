@@ -106,7 +106,7 @@ import { kernelPart } from '../kernelPart';
 import type * as ExactBooleanModule from './ExactBoolean';
 import { containedOperandAnswer } from './ContainedOperand';
 import { booleanBandFor, booleanChord, bspWeld, withBooleanBand, withOperandWeld, type BooleanBand } from './BooleanScale';
-import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
+import { exactFallbackRefusal, exactPolicyRefusal, lineContactFaceted } from './ExactBooleanPolicy';
 import { polygonsVolume, volumeOutOfBounds } from './VolumeBounds';
 import { BOOLEAN_VOLUME_BOUND_REL } from '../math/tolerances/halfEdge';
 import { clearRingEntries } from '../half-edge/LinkSplice';
@@ -811,8 +811,8 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
     // Both engines weld at the operands' size when no weld is set (`withOperandWeld`).
     return withOperandWeld([a, b], () => {
         // A numerical failure on operands that are not one clean solid each is retried or explained (`OperandRepair.ts`).
-        const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => (
-            asked || !options?.refitCurvedFaces ? meshBoolean(p, q, o, asked ? options : {}, band, reversed) : repairUnionRefitted(p, q, o, band, reversed)));
+        const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh, opts = options) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => (
+            asked || !opts?.refitCurvedFaces ? meshBoolean(p, q, o, asked ? opts : {}, band, reversed) : repairUnionRefitted(p, q, o, band, reversed)));
         if (!options?.exactFirst) return orContained(bsp(a, b), a, b, op);
         const exact = tryExact(a, b, op, options);
         if (exact.mesh) return { ok: true, mesh: exact.mesh, engine: exact.engine };
@@ -838,7 +838,11 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // cylinder). The refusal the BSP engine gives when it does not close
         // (`OperandRepair.ts`) is the answer in every frame.
         if (subToleranceEdgeOn(a, b) || subToleranceEdgeOn(b, a)) return { ok: false, reason: 'unsupported-input', detail: SUB_TOLERANCE_DETAIL };
-        const r = orContained(bsp(a, b), a, b, op);
+        // The fallback's re-fit is read for a line the solids touch along
+        // (`sew:line-contact`): a result left faceted there is refused below.
+        const report = options.refitCurvedFaces && exact.engine.exactRefusal === 'sew:line-contact' ? options.refitReport ?? emptyRefitReport() : undefined;
+        const r = orContained(bsp(a, b, report ? { ...options, refitReport: report } : options), a, b, op);
+        if (r.ok && report && report.leftFaceted > 0) return lineContactFaceted(exact.engine.exactRefusal);
         // The policy is the result's, whichever engine made it: pieces of a
         // fallback result touching at one point they share become separate
         // solids, each with its own vertex there, as on the exact engine
