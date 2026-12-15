@@ -49,7 +49,7 @@ export const eraseEntitiesParams = z.object({
  */
 export interface EraseParams {
     /** Vertex, edge (either half) and face ids of the mesh. At least one; each must name something in the mesh. */
-    ids: readonly string[];
+    readonly ids: readonly string[];
 }
 
 /**

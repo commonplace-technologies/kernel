@@ -15,7 +15,7 @@ import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { curvedFanOrder, isCurvedFaceForFanSort } from './CurvedFanSort';
 import { monogonHost, localBox, refit } from '../bsp/TrimmedRailRefit.testutil';
 import { meshDifference } from '../bsp/MeshBoolean';
-import { emptyRefitReport } from '../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../bsp/RefitReportStart';
 import { addCuboidShell } from './CuboidBuilder';
 import { isDetachedWire } from './VertexRing';
 import { faceOfWire } from './FaceRegion.testutil';

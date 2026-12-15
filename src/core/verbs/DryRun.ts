@@ -37,9 +37,9 @@ export interface VerbOptions {
      * Run the verb on a copy of the model and keep nothing: the result is
      * the commit's, with the frame of the model it would leave.
      */
-    dryRun?: boolean;
+    readonly dryRun?: boolean;
     /** How the dry run's frame is drawn (default: no heatmap, no debug colors). */
-    tessellation?: Partial<TessellationOptions>;
+    readonly tessellation?: Partial<TessellationOptions>;
 }
 
 /**

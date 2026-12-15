@@ -35,10 +35,10 @@ export type Units = LengthUnit;
 export const METERS_PER_UNIT: Readonly<Record<Units, number>> = METERS_PER_LENGTH_UNIT;
 
 export interface ModelFile {
-    format: typeof MODEL_FORMAT;
-    version: number;
-    units: Units;
-    bodies: { name: string; mesh: MeshDocument }[];
+    readonly format: typeof MODEL_FORMAT;
+    readonly version: number;
+    readonly units: Units;
+    readonly bodies: readonly { readonly name: string; readonly mesh: MeshDocument }[];
 }
 
 /** A body of the model: the kernel's `Body` (placed where it is), its name, and the context its verbs run in. */

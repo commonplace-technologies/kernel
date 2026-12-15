@@ -170,7 +170,7 @@ export function twinGridSurfaces(mesh: HalfEdgeMesh): void {
         // A curve record is never written in place (`EdgeCurveCopy.ts`):
         // an edge that borrows arrays gets a new record, which holds a new
         // descriptor of the same numbers.
-        let surfaces: PatchIntersectionCurve['surfaces'] | null = null;
+        let surfaces: [PatchIntersectionSurface, PatchIntersectionSurface] | null = null;
         for (let k = 0; k < 2; k++) {
             const s = c.surfaces[k];
             if (!('grid' in s)) continue;

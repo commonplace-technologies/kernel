@@ -22,12 +22,12 @@ export type Measure =
     | {
         /** Which measure this is. */
         readonly kind?: 'length';
-        length: number;
+        readonly length: number;
     }
     | {
         /** Which measure this is. */
         readonly kind?: 'parameter';
-        parameter: number;
+        readonly parameter: number;
     };
 
 /**
@@ -36,10 +36,10 @@ export type Measure =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface CurveSegmentSpec {
-    placement: Placement2;
-    segmentStart: Measure;
-    segmentLength: Measure;
-    parentCurve: ParentSpec;
+    readonly placement: Placement2;
+    readonly segmentStart: Measure;
+    readonly segmentLength: Measure;
+    readonly parentCurve: ParentSpec;
 }
 
 /**
@@ -49,7 +49,7 @@ export interface CurveSegmentSpec {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface PlanePoint { point: Point2; heading: number; curvature: number }
+export interface PlanePoint { readonly point: Point2; readonly heading: number; readonly curvature: number }
 
 /**
  * A segment ready to evaluate at a distance `d` from its start, 0 ≤ d ≤ length.

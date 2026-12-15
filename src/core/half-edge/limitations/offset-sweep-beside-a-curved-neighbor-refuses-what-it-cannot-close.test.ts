@@ -8,7 +8,7 @@ import { loadKernel } from '../../kernelLoad';
 import { loadRailSweep } from '../../scene/railSweepLoader';
 import { monogonHost, localBox } from '../../bsp/TrimmedRailRefit.testutil';
 import { meshDifference } from '../../bsp/MeshBoolean';
-import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../../bsp/RefitReportStart';
 import { meshVerbContext } from '../../commands/MeshHistory';
 import { activeMesh } from '../../verbs/VerbCore';
 import { pushFaceVerb } from '../../verbs/offsetVerb';

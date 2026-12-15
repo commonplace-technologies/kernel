@@ -31,6 +31,7 @@ import { growBoxByEdge } from './FaceBounds';
 import { VertexRingCorruption } from './VertexRing';
 import { FaceLoopCorruption } from './DegeneracyErrors';
 import { newEntityId } from './EntityId';
+import { meshToJSON } from './HalfEdgeMeshIO';
 
 /**
  * Find disjoint face shells in `mesh`. Returns one face-id set per
@@ -311,7 +312,7 @@ export function solidShellsOverlap(mesh: HalfEdgeMesh, solids: readonly Set<stri
 /** A copy of `mesh`, ids kept, with every entity `drop` names removed. */
 function copyWithout(mesh: HalfEdgeMesh, drop: (copy: HalfEdgeMesh) => Set<string>): HalfEdgeMesh {
     const copy = new (mesh.constructor as new () => HalfEdgeMesh)();
-    copy.fromJSON(mesh.toJSON());
+    copy.fromJSON(meshToJSON(mesh));
     const ids = drop(copy);
     if (ids.size > 0) copy.deleteEntities(ids);
     return copy;
@@ -359,7 +360,7 @@ export function solidPartOf(mesh: HalfEdgeMesh, solids: readonly Set<string>[]):
  * @internal
  */
 export function solidShellsKeepingIds(mesh: HalfEdgeMesh, solids: readonly Set<string>[]): HalfEdgeMesh[] {
-    const data = mesh.toJSON();
+    const data = meshToJSON(mesh);
     const shellOfFace = new Map<string, number>();
     solids.forEach((faces, i) => { for (const id of faces) shellOfFace.set(id, i); });
     type Part = { vertices: unknown[]; halfEdges: Record<string, unknown>[]; faces: unknown[] };
@@ -430,12 +431,12 @@ export function sketchPartOf(mesh: HalfEdgeMesh, solids: readonly Set<string>[])
  */
 export function meshUnionOfParts(base: HalfEdgeMesh, extras: readonly HalfEdgeMesh[]): HalfEdgeMesh {
     if (extras.length === 0) return base;
-    const data = base.toJSON();
+    const data = meshToJSON(base);
     const taken = new Set<string>();
     const own = (d: MeshParts) => [...d.vertices, ...d.halfEdges, ...d.faces].map((e) => e.id);
     for (const id of own(data)) taken.add(id);
     for (const extra of extras) {
-        const part = rekeyTaken(extra.toJSON(), taken, own);
+        const part = rekeyTaken(meshToJSON(extra), taken, own);
         for (const id of own(part)) taken.add(id);
         // Element by element: a spread push of a large mesh passes the
         // engine's argument limit.

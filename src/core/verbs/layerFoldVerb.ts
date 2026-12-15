@@ -13,7 +13,7 @@ import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { FOLD_LAYERS_CODES } from './verbCodes';
 
-const point = z.tuple([z.number(), z.number(), z.number()]).readonly();
+const point = z.tuple([z.number(), z.number(), z.number()]);
 
 /**
  * The operands of {@link foldLayers}.
@@ -36,13 +36,13 @@ export const foldLayersParams = z.object({
  * @internal
  */
 export interface FoldLayersParams {
-    faceIds: string[];
-    layerFaceIds: string[];
-    from: Point3;
-    to: Point3;
-    moving: Point3;
-    kind: 'to-front' | 'to-back' | 'inside-reverse' | 'outside-reverse';
-    groundFaceId?: string | undefined;
+    readonly faceIds: readonly string[];
+    readonly layerFaceIds: readonly string[];
+    readonly from: Point3;
+    readonly to: Point3;
+    readonly moving: Point3;
+    readonly kind: 'to-front' | 'to-back' | 'inside-reverse' | 'outside-reverse';
+    readonly groundFaceId?: string | undefined;
 }
 
 /**

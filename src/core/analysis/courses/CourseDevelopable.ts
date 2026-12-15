@@ -489,7 +489,10 @@ export function coneChain(edgePieces: readonly BezierCurve[], idealRulings: read
             kind: planar ? 'planar' : 'developable-bezier',
         };
         // Rail B junctions within a panel are one point (both pieces computed it).
-        if (prev && prev.panel === panel) strip.railB.controls[0] = prev.strip.railB.controls[3].clone();
+        if (prev && prev.panel === panel) {
+            const [, c1, c2, c3] = railB.controls;
+            strip.railB = { ...railB, controls: [prev.strip.railB.controls[3].clone(), c1, c2, c3] };
+        }
         pieces.push({ strip, apex, direction: d0.clone(), w0: wStart, w1: wEnd, panel });
         widths.push(wEnd);
         rulings.push(d1);

@@ -30,14 +30,14 @@ export type VerticalKind = 'CONSTANTGRADIENT' | 'PARABOLICARC' | 'CIRCULARARC' |
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerticalSegment {
-    kind: VerticalKind;
-    startDistAlong: number;
-    horizontalLength: number;
-    startHeight: number;
-    startGradient: number;
-    endGradient: number;
+    readonly kind: VerticalKind;
+    readonly startDistAlong: number;
+    readonly horizontalLength: number;
+    readonly startHeight: number;
+    readonly startGradient: number;
+    readonly endGradient: number;
     /** As stated in the file; the arc's radius is computed from the grades and length, and this is not needed. */
-    radiusOfCurvature?: number | null;
+    readonly radiusOfCurvature?: number | null;
 }
 
 /**
@@ -47,7 +47,7 @@ export interface VerticalSegment {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface ProfilePoint { height: number; grade: number; curvature: number }
+export interface ProfilePoint { readonly height: number; readonly grade: number; readonly curvature: number }
 
 /**
  * @internal

@@ -126,7 +126,7 @@ export function curveEndsOntoMapped(halvesOfB: readonly HalfEdge[], mapped: (v: 
             out = arcOntoVertices(c, e0, e1);
             if (out === c) continue;
         } else {
-            const controls = c.controls.map((p) => p.clone());
+            const controls = c.controls.map((p) => p.clone()) as [Vector3, Vector3, Vector3, Vector3];
             controls[0] = e0.clone();
             controls[controls.length - 1] = e1.clone();
             out = { ...c, controls } as EdgeCurve;

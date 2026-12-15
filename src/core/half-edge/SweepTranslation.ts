@@ -149,7 +149,7 @@ export function trackImage(run: Extract<Run, { kind: 'track' }>, corner: Vector3
     if (isConicCurve(run.curve)) {
         return { ...run.curve, center: run.curve.center.clone().add(d) } as ProfileCurve;
     }
-    const controls = run.curve.controls.map((q) => q.clone().applyMatrix4(m)) as typeof run.curve.controls;
+    const controls = run.curve.controls.map((q) => q.clone().applyMatrix4(m)) as [Vector3, Vector3, Vector3, Vector3];
     return { ...run.curve, controls } as ProfileCurve;
 }
 

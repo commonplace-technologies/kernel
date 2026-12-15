@@ -27,10 +27,10 @@ import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFitOptions {
-    gap: number;
-    kinds?: readonly ('plane' | 'cylinder' | 'cone')[];
-    sharpAngle?: number;
-    seamCost?: ArrayLike<number>;
+    readonly gap: number;
+    readonly kinds?: readonly ('plane' | 'cylinder' | 'cone')[];
+    readonly sharpAngle?: number;
+    readonly seamCost?: ArrayLike<number>;
 }
 
 /**
@@ -52,10 +52,10 @@ export interface PaperFitOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFitPiece {
-    surface: Extract<FittedSurface, { kind: 'plane' | 'cylinder' | 'cone' }>;
-    triangles: number[];
-    largestDistance: number;
-    asTriangles?: string;
+    readonly surface: Extract<FittedSurface, { kind: 'plane' | 'cylinder' | 'cone' }>;
+    readonly triangles: readonly number[];
+    readonly largestDistance: number;
+    readonly asTriangles?: string;
 }
 
 /**
@@ -79,8 +79,8 @@ export interface PaperFitPiece {
  * @experimental — stable-by target: 2027-Q2
  */
 export type PaperFitResult =
-    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPiece[]; faces: number; largestDistance: number; leftOff?: { triangles: number[]; area: number } }
-    | { ok: false; error: Refusal<'invalid-mesh' | 'failed'> };
+    | { readonly ok: true; readonly mesh: HalfEdgeMesh; readonly pieces: readonly PaperFitPiece[]; readonly faces: number; readonly largestDistance: number; readonly leftOff?: { readonly triangles: readonly number[]; readonly area: number } }
+    | { ok: false; readonly error: Refusal<'invalid-mesh' | 'failed'> };
 
 /**
  * Fit a triangle mesh with the fewest paper pieces (planes, cylinders and

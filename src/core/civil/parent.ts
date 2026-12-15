@@ -30,7 +30,7 @@ import { FLOAT64_EPSILON, UNIT_ZERO } from '../math/tolerances/basis';
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface Placement2 { location: Point2; direction: number }
+export interface Placement2 { readonly location: Point2; readonly direction: number }
 
 /**
  * A parent curve as IFC 4.3 states it (lengths already in meters, angles in radians).
@@ -40,14 +40,14 @@ export interface Placement2 { location: Point2; direction: number }
  * @experimental — stable-by target: 2027-Q2
  */
 export type ParentSpec =
-    | { kind: 'line'; point: Point2; direction: Point2 } // IfcLine: Pnt, and Dir as a vector (its magnitude counts for parameter values)
-    | { kind: 'circle'; position?: Placement2; radius: number }
-    | { kind: 'clothoid'; position?: Placement2; clothoidConstant: number }
+    | { readonly kind: 'line'; readonly point: Point2; readonly direction: Point2 } // IfcLine: Pnt, and Dir as a vector (its magnitude counts for parameter values)
+    | { kind: 'circle'; readonly position?: Placement2; readonly radius: number }
+    | { kind: 'clothoid'; position?: Placement2; readonly clothoidConstant: number }
     /** IfcSecond/Third/SeventhOrderPolynomialSpiral: `terms[i]` is A_i (constant, linear, quadratic…); absent or 0 terms add nothing. */
-    | { kind: 'polynomialSpiral'; position?: Placement2; terms: readonly (number | null | undefined)[] }
-    | { kind: 'cosineSpiral'; position?: Placement2; cosineTerm: number; constantTerm?: number | null }
-    | { kind: 'sineSpiral'; position?: Placement2; sineTerm: number; linearTerm?: number | null; constantTerm?: number | null }
-    | { kind: 'polynomialCurve'; position?: Placement2; coefficientsX: readonly number[]; coefficientsY: readonly number[] };
+    | { kind: 'polynomialSpiral'; position?: Placement2; readonly terms: readonly (number | null | undefined)[] }
+    | { kind: 'cosineSpiral'; position?: Placement2; readonly cosineTerm: number; readonly constantTerm?: number | null }
+    | { kind: 'sineSpiral'; position?: Placement2; readonly sineTerm: number; readonly linearTerm?: number | null; constantTerm?: number | null }
+    | { kind: 'polynomialCurve'; position?: Placement2; readonly coefficientsX: readonly number[]; readonly coefficientsY: readonly number[] };
 
 /**
  * A parent curve ready to evaluate by arc length from its origin.

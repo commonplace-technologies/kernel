@@ -66,9 +66,9 @@ export const markCreaseParams = z.object({
  * @internal
  */
 export interface MarkCreaseParams {
-    edgeIds: string[];
-    kind: 'mountain' | 'valley' | 'none';
-    degrees?: number | undefined;
+    readonly edgeIds: readonly string[];
+    readonly kind: 'mountain' | 'valley' | 'none';
+    readonly degrees?: number | undefined;
 }
 
 /**
@@ -184,7 +184,7 @@ export const foldParams = z.object({
     reshape: z
         .object({
             vertexId: z.string().min(1).describe('A vertex of the sheet, not on the ground panel.'),
-            to: z.tuple([z.number(), z.number(), z.number()]).readonly().describe("Where to move it, in the mesh's frame."),
+            to: z.tuple([z.number(), z.number(), z.number()]).describe("Where to move it, in the mesh's frame."),
             flatFoldable: z.boolean().optional().describe('Keep every interior vertex flat-foldable (Kawasaki) too (default false).'),
         })
         .optional()
@@ -220,7 +220,7 @@ export const foldParams = z.object({
         .optional()
         .describe('How far the sheet may stretch or squeeze as it folds, from its flat shape: one fraction every way (about 0.002 for sheet metal, 0.02 to 0.05 for paper), or a material\'s stretch limits, tension and compression along its grain and across it (a material preset\'s `stretch`; give `grain`). Read in every direction, the measure a flat pattern\'s strain map reports. Default 0: panels rigid. Otherwise triangles and four-sided panels may change shape, and four-sided panels may also twist; never past the limits, and only as much as the fold needs. A four-sided panel that twisted or changed shape becomes two flat triangles along the diagonal that kept its length best (in bentEdgeIds). Each edge\'s strain is kept, so a later fold, or folding back to flat, starts from the flat sheet. Panels of five sides or more stay rigid. Needs straight-sided panels, without bend or material (not-flexible).'),
     grain: z
-        .tuple([z.number().finite(), z.number().finite(), z.number().finite()]).readonly()
+        .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
         .optional()
         .describe('With allowedStrain limits that differ along and across: the grain\'s direction, read in the ground panel\'s plane and carried across the sheet as it lies flat (not-flexible without it, or when it lies across the ground panel).'),
 });
@@ -232,19 +232,19 @@ export const foldParams = z.object({
  * @internal
  */
 export interface FoldParams {
-    faceIds: string[];
-    groundFaceId?: string | undefined;
-    angles?: { edgeId: string; degrees: number }[] | undefined;
-    progress?: number | undefined;
-    followMarks?: boolean | undefined;
-    whole?: boolean | undefined;
-    step?: number | undefined;
-    contact?: 'stop' | 'pass' | undefined;
-    bend?: boolean | undefined;
-    reshape?: { vertexId: string; to: Point3; flatFoldable?: boolean | undefined } | undefined;
-    material?: PlainSheetMaterial | undefined;
-    allowedStrain?: number | { along: { tension: number; compression: number }; across: { tension: number; compression: number } } | undefined;
-    grain?: Point3 | undefined;
+    readonly faceIds: readonly string[];
+    readonly groundFaceId?: string | undefined;
+    readonly angles?: readonly { readonly edgeId: string; readonly degrees: number }[] | undefined;
+    readonly progress?: number | undefined;
+    readonly followMarks?: boolean | undefined;
+    readonly whole?: boolean | undefined;
+    readonly step?: number | undefined;
+    readonly contact?: 'stop' | 'pass' | undefined;
+    readonly bend?: boolean | undefined;
+    readonly reshape?: { readonly vertexId: string; readonly to: Point3; readonly flatFoldable?: boolean | undefined } | undefined;
+    readonly material?: PlainSheetMaterial | undefined;
+    readonly allowedStrain?: number | { readonly along: { readonly tension: number; readonly compression: number }; readonly across: { readonly tension: number; readonly compression: number } } | undefined;
+    readonly grain?: Point3 | undefined;
 }
 
 /**
@@ -253,13 +253,13 @@ export interface FoldParams {
  */
 export interface FoldValue {
     /** `reached`, or why the mechanism stopped short (the fold is committed where it stopped). */
-    outcome: FoldDriveOutcome;
+    readonly outcome: FoldDriveOutcome;
     /** Every crease's fold angle after the step, degrees, by edge id. */
-    angles: Record<string, number>;
+    readonly angles: Record<string, number>;
     /** The vertices moved. */
-    movedVertexIds: string[];
+    readonly movedVertexIds: readonly string[];
     /** The edges made where a panel bent (`bend`), or where a four-sided panel twisted or changed shape under `allowedStrain` (it is written as two flat triangles). */
-    bentEdgeIds: string[];
+    readonly bentEdgeIds: readonly string[];
     /**
      * Plan 202 K7 §6 rule 5: does the sheet still fold from the sheet
      * it was? `kept` when every panel side and corner is unchanged (a rigid
@@ -269,24 +269,24 @@ export interface FoldValue {
      * `allowedStrain` left the sheet stretched or squeezed from the flat
      * sheet (by {@link strain} at most, each edge's in {@link edgeStrains}).
      */
-    sheet: 'kept' | 'lost' | 'unchecked' | 'strained';
+    readonly sheet: 'kept' | 'lost' | 'unchecked' | 'strained';
     /** With `sheet: 'lost'`: the stated loss, "no longer folds from its sheet". */
-    sheetLoss?: string;
+    readonly sheetLoss?: string;
     /**
      * With `allowedStrain`: the largest strain anywhere in the sheet after
      * the step, a fraction (0 when none): the largest principal stretch or
      * squeeze of any panel against the flat sheet, the measure a flat
      * pattern's strain map reports, and at least any edge's.
      */
-    strain?: number;
+    readonly strain?: number;
     /**
      * With `allowedStrain`: how much of its limits the sheet uses after the
      * step, the worst strain over its limit in that direction (1 at the
      * limit; 0 when none), as a flat piece is rated against a material.
      */
-    strainUse?: number;
+    readonly strainUse?: number;
     /** With `allowedStrain`: each strained edge's strain from the flat sheet, signed (stretched positive), by edge id; unstrained edges left out. */
-    edgeStrains?: Record<string, number>;
+    readonly edgeStrains?: Record<string, number>;
 }
 
 /** The sheet verdict of a step, against the sheet it started from. */

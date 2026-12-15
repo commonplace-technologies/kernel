@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '5';
+export const RULESET = '6';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },
@@ -51,7 +51,12 @@ const isConstCase = (n) => /^[A-Z0-9_]+$/.test(n);
 // and unit suffixes (deg, rad, mm), which AIP-141 accepts.
 const ABBREVIATIONS = new Set(['rel', 'num', 'cnt', 'idx', 'calc', 'tmp', 'temp', 'dir', 'len', 'pos', 'prev', 'cur', 'curr', 'val', 'vals', 'pts', 'pt', 'vec', 'mat', 'tol', 'eps', 'dist', 'coord', 'coords', 'mgr', 'msg', 'cfg', 'opts', 'args', 'src', 'dst', 'str', 'obj', 'fn', 'cb', 'elt', 'elem']);
 const UNIT_WORDS = /(Degrees|Radians|Deg|Rad|^degrees$|^radians$)/;
-const ANGLE_NAME = /(angle|sweep|rotation|heading|tilt|bearing|azimuth|^theta$|^phi$|halfAngle|maxShear|misalign)/i;
+// Words that name an angle, matched as whole words of a name (so `triangles` and
+// the count `areaSweeps` are not angles, while `sweepAngle` and `maxShear` are).
+const ANGLE_WORDS = new Set(['angle', 'sweep', 'rotation', 'heading', 'tilt', 'bearing', 'azimuth', 'theta', 'phi', 'shear', 'misalignment']);
+const ANGLE_NAME = { test: (n) => words(n).some((w) => ANGLE_WORDS.has(w)) };
+// Names JavaScript itself calls: JSON.stringify calls toJSON, and fromJSON is its pair.
+const PLATFORM_NAMES = new Set(['toJSON', 'fromJSON']);
 const ADJUNCT_WORDS = new Set(['exactOnly', 'dryRun', 'orientation', 'contact', 'bend', 'whole', 'followMarks', 'imprint', 'allowedStrain', 'options', 'checkOnly', 'refitCurvedFaces', 'exactFirst', 'tolerance', 'maxDeviation']);
 const isParamsOwner = (o) => /(Params|Operands)$/.test(o);
 const isVerbFn = (f) => /VerbResult</.test(f.returns);
@@ -69,7 +74,7 @@ export const RULES = [
     // ---------------- consensus ----------------
     rule({ id: 'C1', layer: 'consensus', title: 'Acronyms are cased as words', sources: ['gts', 'fdgCaps', 'rust'],
         check: ({ names, functions, fields }) => {
-            const items = [...new Set([...names.map((n) => n.name), ...functions.map((f) => last(f.name)), ...fields.map((f) => f.name)])].filter((n) => !isConstCase(n));
+            const items = [...new Set([...names.map((n) => n.name), ...functions.map((f) => last(f.name)), ...fields.map((f) => f.name)])].filter((n) => !isConstCase(n) && !PLATFORM_NAMES.has(n));
             return { items: items.length, violations: items.filter((n) => /[A-Z]{3,}/.test(n)) };
         } }),
     rule({ id: 'C2', layer: 'consensus', title: 'Whole words, not abbreviations', sources: ['fdg', 'bloch'],

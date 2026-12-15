@@ -290,14 +290,14 @@ export interface VerbParamsMap {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type CanRunResult<C extends string = string> = { ok: true } | {
-      ok: false;
+export type CanRunResult<C extends string = string> = { readonly ok: true } | {
+      readonly ok: false;
       /** Why: its code and the sentence a host may show. */
-      error: Refusal<C>;
+      readonly error: Refusal<C>;
       /** @deprecated Read `error.code`; this field goes in 0.2.0. */
-      code: C;
+      readonly code: C;
       /** @deprecated Read `error.message`; this field goes in 0.2.0. */
-      message: string;
+      readonly message: string;
   };
 
 /**

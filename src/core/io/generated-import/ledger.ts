@@ -59,9 +59,9 @@ export type LedgerStage = 'gate' | 'adapter' | 'oracle' | 'build' | 'profile';
  */
 export interface LedgerChoice {
     /** Stable id, so a replay can apply the same decision. */
-    id: string;
-    options: string[];
-    chosen: string;
+    readonly id: string;
+    readonly options: readonly string[];
+    readonly chosen: string;
 }
 
 /**
@@ -73,15 +73,15 @@ export interface LedgerChoice {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface LedgerEntry {
-    stage: LedgerStage;
-    effect: LedgerEffect;
+    readonly stage: LedgerStage;
+    readonly effect: LedgerEffect;
     /** What it is about, in the person's nouns: "faces", "materials", "units". */
-    subject: string;
-    count?: number;
+    readonly subject: string;
+    readonly count?: number;
     /** One plain sentence. Shown to the person as written. */
-    detail: string;
-    reversible: Reversibility;
-    choice?: LedgerChoice;
+    readonly detail: string;
+    readonly reversible: Reversibility;
+    readonly choice?: LedgerChoice;
 }
 
 /**

@@ -27,8 +27,8 @@ type P2 = [number, number];
  * @internal
  */
 export type CurvedFoldRecordPlan =
-    | { kind: 'cubic'; crease: [P2, P2, P2, P2]; rulingDirection: P2; tolerance: number }
-    | { kind: 'arc'; center: P2; radius: number; startAngle: number; sweepAngle: number; ground: 'inside' | 'outside' };
+    | { readonly kind: 'cubic'; readonly crease: readonly [P2, P2, P2, P2]; readonly rulingDirection: Readonly<P2>; readonly tolerance: number }
+    | { readonly kind: 'arc'; readonly center: Readonly<P2>; readonly radius: number; readonly startAngle: number; readonly sweepAngle: number; readonly ground: 'inside' | 'outside' };
 
 /**
  * A folded curved sheet's flat state.
@@ -36,20 +36,20 @@ export type CurvedFoldRecordPlan =
  */
 export interface CurvedFoldRecord {
     /** The fold the sheet was given, degrees (positive a mountain). */
-    degrees: number;
+    readonly degrees: number;
     /** Whether this half lies on the held panel's side (the record is otherwise the same on both). */
-    ground: boolean;
-    plan: CurvedFoldRecordPlan;
+    readonly ground: boolean;
+    readonly plan: CurvedFoldRecordPlan;
     /**
      * The flat corners: the crease's start and end (as the held half runs),
      * then the held panel's far corner at the end and at the start, then
      * the other panel's at the end and at the start.
      */
-    corners: [P2, P2, P2, P2, P2, P2];
+    readonly corners: readonly [P2, P2, P2, P2, P2, P2];
     /** The drawn crease, and each panel's edge across (when curved), lifted to z = 0 of the frame. */
-    curves: { crease: EdgeCurveJSON; groundEdge?: EdgeCurveJSON; otherEdge?: EdgeCurveJSON };
+    readonly curves: { readonly crease: EdgeCurveJSON; readonly groundEdge?: EdgeCurveJSON; readonly otherEdge?: EdgeCurveJSON };
     /** What each panel's face was before the fold. */
-    surfaces: { ground: 'planar' | 'ruled'; other: 'planar' | 'ruled' };
+    readonly surfaces: { readonly ground: 'planar' | 'ruled'; readonly other: 'planar' | 'ruled' };
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -90,7 +90,7 @@ export function parseCurvedFoldRecord(value: unknown): CurvedFoldRecord | undefi
     if (!surfaces || !isKind(surfaces.ground) || !isKind(surfaces.other)) return undefined;
     return cloneCurvedFoldRecord({
         degrees: r.degrees, ground: r.ground, plan,
-        corners: r.corners as CurvedFoldRecord['corners'],
+        corners: r.corners as readonly P2[] as CurvedFoldRecord['corners'],
         curves: { crease: curves.crease, ...(curves.groundEdge ? { groundEdge: curves.groundEdge as EdgeCurveJSON } : {}), ...(curves.otherEdge ? { otherEdge: curves.otherEdge as EdgeCurveJSON } : {}) },
         surfaces: { ground: surfaces.ground, other: surfaces.other },
     });

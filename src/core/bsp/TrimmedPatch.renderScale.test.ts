@@ -33,7 +33,7 @@ import { sphere } from '../half-edge/RevolvedSolids.testutil';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { meshDifference } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { exactBoolean } from './ExactBoolean';
 import {
     FRAMES, bicubicDomeBox, frameBox, nurbsDomeBox, offTop, volumeUnderTop, type Frame, type GridSolid,

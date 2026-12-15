@@ -76,7 +76,7 @@ const TWO_PI = 2 * Math.PI;
 const EXTENT_PAD = 1 / 8;
 const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
 const bool = (v: StepValue | undefined): boolean => !(v?.k === 'enum' && v.v === 'F');
-const listOf = (v: StepValue | undefined): StepValue[] => (v?.k === 'list' ? v.items : []);
+const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
 const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 /** `x` into (−π, π]. */
 /** An arc about its normal turned over: the same points in the same order, about the opposite normal. */

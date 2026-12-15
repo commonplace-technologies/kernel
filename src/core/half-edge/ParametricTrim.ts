@@ -48,8 +48,8 @@ export type TrimUV = readonly [number, number];
 /** One rational cubic Bézier in `(u, v)`.
  * @internal */
 export interface ParametricTrimPiece {
-    controls: readonly [TrimUV, TrimUV, TrimUV, TrimUV];
-    weights: readonly [number, number, number, number];
+    readonly controls: readonly [TrimUV, TrimUV, TrimUV, TrimUV];
+    readonly weights: readonly [number, number, number, number];
 }
 
 /**
@@ -57,11 +57,11 @@ export interface ParametricTrimPiece {
  * @internal
  */
 export interface ParametricTrimCurve {
-    type: 'parametric-rational-bezier-cubic';
+    readonly type: 'parametric-rational-bezier-cubic';
     /** End to end, in the half-edge's direction; at least one. */
-    pieces: readonly ParametricTrimPiece[];
+    readonly pieces: readonly ParametricTrimPiece[];
     /** Largest distance between the half-edge's 3D curve and the surface's image of `pieces`. */
-    tolerance: number;
+    readonly tolerance: number;
 }
 
 /** The saved form: each piece's controls flat (`u0, v0, … u3, v3`).

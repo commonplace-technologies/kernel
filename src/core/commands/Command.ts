@@ -86,9 +86,9 @@ export interface Command {
  * @internal
  */
 export type CommandRefusal =
-    | { kind: 'postcondition'; refusal: MeshPostconditionRefusal }
+    | { readonly kind: 'postcondition'; readonly refusal: MeshPostconditionRefusal }
     | { kind: 'read-only' }
-    | { kind: 'threw'; error: Error };
+    | { kind: 'threw'; readonly error: Error };
 
 /**
  * What runs a kernel edit step: the part of a history the core verbs and

@@ -64,11 +64,11 @@ function cutRail(mesh: HalfEdgeMesh, params: number[], pieceAt: (a: number, b: n
     for (let i = 0; i + 1 < params.length; i++) curves.push(pieceAt(params[i], params[i + 1]));
     const vertices: Vertex[] = [mesh.addVertex(curves[0].controls[0].clone())];
     for (const c of curves) vertices.push(mesh.addVertex(c.controls[3].clone()));
-    const edges = curves.map((c, i) => {
+    const edges = curves.map((piece, i) => {
         // Adjacent pieces share their end point exactly (the decomposition
         // snaps them to one junction point), and so share the vertex.
-        c.controls[0] = vertices[i].position.clone();
-        c.controls[3] = vertices[i + 1].position.clone();
+        const [, c1, c2] = piece.controls;
+        const c: BezierCurve = { ...piece, controls: [vertices[i].position.clone(), c1, c2, vertices[i + 1].position.clone()] };
         return mesh.createHalfEdgePair(vertices[i], vertices[i + 1], c).h1;
     });
     return { params, vertices, edges };

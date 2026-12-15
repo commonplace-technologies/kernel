@@ -52,6 +52,7 @@ import { assertBelowFocal } from './DevelopedDiscBump';
 import { railHostOf } from './RailHostView';
 import { hasRails } from './FaceSurface';
 import { CurveRewrite } from './EdgeCurveCopy';
+import type { WritableRecord } from '../math/Writable';
 
 /**
  * What the eager caller says about one wall whose rails changed.
@@ -211,7 +212,7 @@ function scaleCircles(mesh: HalfEdgeMesh, s: number, hostId: string | null, sign
     for (const he of mesh.halfEdges.values()) {
         const was = he.curve;
         if (!isIntrinsicCircleTrim(was) || (hostId !== null && was.hostFaceId !== hostId)) continue;
-        const c = rewrite.take(he) as typeof was;
+        const c = rewrite.take(he) as WritableRecord<typeof was>;
         if (seen.has(c)) continue;
         seen.add(c);
         c.uvCurve = { ...c.uvCurve, radius: c.uvCurve.radius * s };

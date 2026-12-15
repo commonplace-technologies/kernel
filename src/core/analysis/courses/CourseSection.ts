@@ -37,6 +37,7 @@ import {
     SECTION_MAX_PIECES,
     SECTION_RECORD_SAMPLES,
 } from '../../math/tolerances/courses';
+import type { WritableRecord } from '../../math/Writable';
 
 // ─── The skin ───────────────────────────────────────────────────────
 
@@ -266,7 +267,7 @@ export function fitSectionEdge(skin: Skin, poly: SectionPolyline, plane: Section
     };
     const tangents = pts.map((sp, i) => sectionTangent(sp, n, along(i)));
 
-    const pieces: BezierCurve[] = [];
+    const pieces: WritableRecord<BezierCurve>[] = [];
     const nodes: SkinPoint[] = [pts[0]];
     let worst = 0;
     const stack: Array<[number, number]> = [[0, pts.length - 1]];
@@ -275,7 +276,7 @@ export function fitSectionEdge(skin: Skin, poly: SectionPolyline, plane: Section
         const [i, j] = stack.pop()!;
         const L = (arc[j] - arc[i]) / 3;
         const P0 = pts[i].p.clone(), P3 = pts[j].p.clone();
-        const c: BezierCurve = {
+        const c: WritableRecord<BezierCurve> = {
             type: 'bezier-cubic',
             controls: [P0, P0.clone().addScaledVector(tangents[i], L), P3.clone().addScaledVector(tangents[j], -L), P3],
         };

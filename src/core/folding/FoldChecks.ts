@@ -120,8 +120,8 @@ export function checkFoldSheet(sheet: FoldSheet): FoldVertexProblem[] {
  * @internal
  */
 export type FlatFoldCheck =
-    | { ok: true; problems: FoldVertexProblem[]; layers: GlobalFlatFold }
-    | { ok: false; code: FoldSheetRefusal; message: string };
+    | { readonly ok: true; readonly problems: readonly FoldVertexProblem[]; readonly layers: GlobalFlatFold }
+    | { ok: false; readonly code: FoldSheetRefusal; readonly message: string };
 
 /**
  * Check the crease pattern of the sheet the faces `faceIds` make, flat or

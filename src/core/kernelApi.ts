@@ -556,7 +556,7 @@ export type FlatFoldProblem = FoldVertexProblem;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function unfold(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: UnfoldOptionsImpl & { connect?: boolean } = {}): PatternImpl {
+export function unfold(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: UnfoldOptionsImpl & { readonly connect?: boolean } = {}): PatternImpl {
     return unfoldFaces(mesh, faceIds, options);
 }
 
@@ -780,8 +780,8 @@ export type CommandRefusal = CommandRefusalImpl;
  */
 export interface ValidationProblem {
     /** The entity the problem is on, when the validator names one. */
-    entity?: { kind: 'vertex' | 'half-edge' | 'face'; id: string };
-    message: string;
+    readonly entity?: { readonly kind: 'vertex' | 'half-edge' | 'face'; readonly id: string };
+    readonly message: string;
 }
 
 /**
@@ -795,7 +795,7 @@ export interface ValidationProblem {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function validate(mesh: HalfEdgeMesh, options: { expectClosed?: boolean; sign?: '+1' | '-1' } = {}): { ok: boolean; problems: ValidationProblem[] } {
+export function validate(mesh: HalfEdgeMesh, options: { readonly expectClosed?: boolean; readonly sign?: '+1' | '-1' } = {}): { readonly ok: boolean; readonly problems: readonly ValidationProblem[] } {
     const KINDS = { Vertex: 'vertex', HalfEdge: 'half-edge', Face: 'face' } as const;
     // A mesh given out by the kernel's verbs has been through the history's
     // orientation pass, so a closed solid is checked as one facing outward

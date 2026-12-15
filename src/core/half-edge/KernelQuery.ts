@@ -51,6 +51,7 @@ import { meshBoundingBox } from './MeshBoundingBox';
 import { faceSurfaceAreaOrNull } from './FaceAreaCore';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
 import { canonical, pickEdgeNearRay, pickFaceAlongRay, type EdgeHit, type FaceHit } from './KernelQueryPick';
+import type { Writable } from '../math/Writable';
 
 export type { EdgeHit, FaceHit } from './KernelQueryPick';
 export type {
@@ -104,11 +105,11 @@ export type EntityKind = 'face' | 'edge' | 'vertex';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceRecord {
-    id: string;
+    readonly id: string;
     /** The surface kind (`'planar'`, `'ruled'`, `'nurbs-surface-bicubic'`, …). */
-    surface: string;
+    readonly surface: string;
     /** Whether the face is flat, whatever its surface kind (a ruled or trimmed face whose rails lie in one plane is). */
-    flat: boolean;
+    readonly flat: boolean;
     /**
      * A doubly curved patch carried for context (an imported NURBS or Bézier
      * patch, not one of the paper surfaces): `true`. Carried, not
@@ -118,24 +119,24 @@ export interface FaceRecord {
      * or is refused, and edge treatments refuse it. `docs/kernel/QUERY.md`
      * lists what each verb does with one.
      */
-    carried: boolean;
+    readonly carried: boolean;
     /** The outline's Newell normal (unit), traced along its edges (curved ones too), or `null` when degenerate. */
-    normal: Point3 | null;
+    readonly normal: Point3 | null;
     /**
      * The area of a flat face (outline less holes), measured on its edges'
      * own curves; `null` for a curved one. Until `loadKernel()` has loaded
      * the exact measure, curved edges are chorded.
      */
-    area: number | null;
+    readonly area: number | null;
     /** The outline's vertex ids, in loop order. */
-    outline: string[];
+    readonly outline: readonly string[];
     /** Each hole's vertex ids, in loop order. */
-    holes: string[][];
+    readonly holes: readonly string[][];
     /** The ids of every edge on the face's boundary, holes included. */
-    edgeIds: string[];
-    color?: string;
+    readonly edgeIds: readonly string[];
+    readonly color?: string;
     /** Its tag ids (ADR-128 D2), when it has any. */
-    tags?: string[];
+    readonly tags?: readonly string[];
 }
 
 /**
@@ -146,27 +147,27 @@ export interface FaceRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface EdgeRecord {
-    id: string;
+    readonly id: string;
     /** The vertex the edge leaves, or `null` for a dangling half. */
-    start: string | null;
-    end: string;
+    readonly start: string | null;
+    readonly end: string;
     /** The curve kind (`'line'`, `'arc'`, `'bezier'`, …). */
-    curve: string;
+    readonly curve: string;
     /** The faces on the edge: none for a wire, one for a boundary, two inside a shell, one more for each further use (a fin, an inner wall). */
-    faceIds: string[];
+    readonly faceIds: readonly string[];
     /** A detached wire: no face on either side and in no face loop. */
-    wire: boolean;
-    soft: boolean;
+    readonly wire: boolean;
+    readonly soft: boolean;
     /** Its crease mark (ADR-123 D2), when it has one. */
-    crease?: CreaseMark;
+    readonly crease?: CreaseMark;
     /** Its fold angle after each step of its sheet's fold sequence, degrees, when it has one. */
-    foldSteps?: number[];
+    readonly foldSteps?: readonly number[];
     /** Its strain from a flexible fold (its length over its length in the flat sheet, less 1), when it has one. */
-    foldStrain?: number;
+    readonly foldStrain?: number;
     /** Its tag ids (ADR-128 D2), when it has any. */
-    tags?: string[];
+    readonly tags?: readonly string[];
     /** A glued seam (ADR-308): the gap within which its two sides match, when it is one. */
-    glued?: { gap: number };
+    readonly glued?: { readonly gap: number };
 }
 
 /**
@@ -181,15 +182,15 @@ export interface EdgeRecord {
  */
 export interface RingMemberRecord {
     /** The edge's canonical id. */
-    edgeId: string;
+    readonly edgeId: string;
     /** The vertex at the edge's other end. */
-    to: string;
+    readonly to: string;
     /** The face on the side of the member before it in the ring, or `null`. */
-    face: string | null;
+    readonly face: string | null;
     /** The face on the side of the member after it in the ring, or `null`. */
-    twinFace: string | null;
+    readonly twinFace: string | null;
     /** Whether the edge is a detached wire (ADR-109): in the ring, bounding no face. */
-    wire: boolean;
+    readonly wire: boolean;
 }
 
 /**
@@ -200,10 +201,10 @@ export interface RingMemberRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VertexRecord {
-    id: string;
-    position: Point3;
-    edgeIds: string[];
-    faceIds: string[];
+    readonly id: string;
+    readonly position: Point3;
+    readonly edgeIds: readonly string[];
+    readonly faceIds: readonly string[];
 }
 
 /**
@@ -214,11 +215,11 @@ export interface VertexRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface BodyRecord {
-    faceIds: string[];
-    edgeIds: string[];
-    vertexIds: string[];
+    readonly faceIds: readonly string[];
+    readonly edgeIds: readonly string[];
+    readonly vertexIds: readonly string[];
     /** Every edge has a face on both sides, so the faces bound a volume. */
-    closed: boolean;
+    readonly closed: boolean;
 }
 
 /**
@@ -229,9 +230,9 @@ export interface BodyRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceDomain {
-    space: 'plane' | 'uv';
-    u: readonly [number, number];
-    v: readonly [number, number];
+    readonly space: 'plane' | 'uv';
+    readonly u: readonly [number, number];
+    readonly v: readonly [number, number];
 }
 
 /**
@@ -242,10 +243,10 @@ export interface FaceDomain {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceProjection {
-    u: number;
-    v: number;
-    point: Point3;
-    distance: number;
+    readonly u: number;
+    readonly v: number;
+    readonly point: Point3;
+    readonly distance: number;
 }
 
 /**
@@ -276,7 +277,7 @@ export type BodyPointClass = 'in' | 'out' | 'on' | 'unknown';
 export interface KernelQuery {
     readonly kind: 'half-edge';
 
-    counts(): { faces: number; edges: number; vertices: number };
+    counts(): { readonly faces: number; readonly edges: number; readonly vertices: number };
     /**
      * The model's axis-aligned bounding box, curved edges' bulge included;
      * `null` for a model with no vertices.
@@ -419,7 +420,7 @@ export interface KernelQuery {
      * `connect: false` gives one island per face. `null` while the unfold
      * module loads.
      */
-    unfold(faceIds?: readonly string[], options?: UnfoldOptions & { connect?: boolean }): Pattern | null;
+    unfold(faceIds?: readonly string[], options?: UnfoldOptions & { readonly connect?: boolean }): Pattern | null;
 }
 
 const tuple = (v: Vector3): Point3 => [v.x, v.y, v.z];
@@ -820,8 +821,8 @@ class HalfEdgeQuery implements KernelQuery {
             if (a !== b) parent.set(a, b);
         }
         const index = new Map<string, number>();
-        const bodies: BodyRecord[] = [];
-        const at = (vertexId: string): BodyRecord => {
+        const bodies: Writable<BodyRecord>[] = [];
+        const at = (vertexId: string): Writable<BodyRecord> => {
             const root = find(vertexId);
             let i = index.get(root);
             if (i === undefined) {

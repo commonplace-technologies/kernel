@@ -88,6 +88,7 @@ import { storeSenseLike } from './SelfLoopSense';
 import { selfLoopArcForward } from './EdgeTessellation';
 import { loopExtrudeNormal } from './CurvedLoopVectorArea';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import type { WritableRecord } from '../math/Writable';
 
 // ─── ADR-031 F5c §8 — rational + NURBS directrix admission ─────────
 //
@@ -948,7 +949,7 @@ export function extrudeFace(
                 p.copy(baseCentroid).add(offset).add(tmp);
             };
             for (const v of faceWires.vertices) move(v.position);
-            const curves = new Set<EdgeCurve>();
+            const curves = new Set<WritableRecord<EdgeCurve>>();
             for (const { run } of faceWires.runs) for (const h of run) curves.add(rewrite.take(h));
             // A carried wire (an intersection curve a Boolean left on the face; untapered only, `carried`).
             const carriedWire = new Set([...curves].flatMap((c) => (isCarriedCurve(c) ? carriedCurvePositions(c) : [])));

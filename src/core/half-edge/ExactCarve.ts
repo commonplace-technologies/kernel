@@ -46,6 +46,7 @@ import { densifiedLoop } from './FaceRegionLoop';
 import { newellNormal } from './ShortCurvedLoop';
 import { closedBandPastReach } from './ClosedBandPastReach';
 import { hypot2 } from '../math/hypot';
+import type { WritableRecord } from '../math/Writable';
 
 /**
  * Why an exact carve was not made: `emptied` when the cutter holds the
@@ -187,7 +188,7 @@ function discCylinder(he: HalfEdge, distance: number): HalfEdgeMesh | null {
  */
 function ellipseDisc(mesh: HalfEdgeMesh, e: EllipseCurve, normal: Vector3, seam: Vector3): { face: Face } {
     const flip = ellipseNormal(e)!.dot(normal) < 0;
-    const curve: EllipseCurve = {
+    const curve: WritableRecord<EllipseCurve> = {
         type: 'ellipse', center: e.center.clone(), axisU: e.axisU.clone(),
         axisV: flip ? e.axisV.clone().negate() : e.axisV.clone(), startAngle: 0, sweepAngle: 2 * Math.PI,
     };

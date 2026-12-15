@@ -51,7 +51,7 @@ export const loadOffsetStep = kernelPart('offset-step',
     () => import('./offsetStep').then((m) => { stepModule = m; return m; }),
 );
 
-const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).readonly();
+const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 
 const ids = z.array(z.string().min(1));
 
