@@ -32,6 +32,7 @@ import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid
 import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
 import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
+import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
@@ -436,8 +437,16 @@ export function executeOffsetPlan(
                 if (slid === 'arc-runs-out') return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
                 if (slid !== 'unavailable') return keptPaper({ committed: slid === 'done', validated: false });
             }
-            const beforeTranslate = sheared ? mesh.toJSON() : null;
+            // A flat face meeting this one at a corner only is no wall: the move must not tilt it.
+            const cornerOnly = cornerOnlyPlanes(mesh, face);
+            const beforeTranslate = sheared || cornerOnly.length > 0 ? mesh.toJSON() : null;
             const wasPlanar = sheared ? planarFacesAround(mesh, mesh.getFaceVertices(face, 'outer')) : new Set<string>();
+            const carveInstead = (): FaceOffsetExecution => {
+                mesh.fromJSON(beforeTranslate!);
+                const restored = mesh.faces.get(face.id);
+                if (!restored) return { committed: false, validated: false };
+                return { committed: carvePocketIntoSolid(mesh, restored, plan.distance, shear, env), validated: false, top: null };
+            };
             try {
                 offsetSurface(mesh, face, plan.distance, {
                     expectClosed,
@@ -458,7 +467,7 @@ export function executeOffsetPlan(
                 }
                 return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
             }
-            if (!sheared) return keptPaper({ committed: true, validated: true });
+            if (!sheared) return cornerOnlyFaceTilted(mesh, cornerOnly) ? carveInstead() : keptPaper({ committed: true, validated: true });
             {
                 // The face of a solid slants: its neighbors shear with
                 // it. A neighbor that would leave its plane (one not
@@ -468,11 +477,8 @@ export function executeOffsetPlan(
                 // translate already takes when it cannot move the face.
                 const moved = mesh.getFaceVertices(face, 'outer');
                 shearVertices(moved, shear);
-                if (!moveBendsNeighbor(mesh, moved, wasPlanar)) return keptPaper({ committed: true, validated: false });
-                mesh.fromJSON(beforeTranslate!);
-                const restored = mesh.faces.get(face.id);
-                if (!restored) return { committed: false, validated: false };
-                return { committed: carvePocketIntoSolid(mesh, restored, plan.distance, shear, env), validated: false, top: null };
+                if (!moveBendsNeighbor(mesh, moved, wasPlanar) && !cornerOnlyFaceTilted(mesh, cornerOnly)) return keptPaper({ committed: true, validated: false });
+                return carveInstead();
             }
         }
 
