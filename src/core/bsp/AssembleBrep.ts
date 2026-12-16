@@ -69,7 +69,7 @@ import type { Vector3 } from '../math/linear';
 import { MergeController } from '../controller/MergeController';
 import type { BspPolygon, SourceFaceTag } from './BspTree';
 import {
-    carryBooleanFaceTags,
+    carryBooleanFaceTags, keepBooleanFaceIds,
     retagBooleanResultFaces,
     type SourceFaceRegistry,
 } from './FaceRetag';
@@ -148,6 +148,15 @@ export interface AssembleBrepOptions {
      * as carried, not new (`CreationTags.markCarried`).
      */
     sourceTags?: (meshId: string, faceId: string) => readonly string[] | undefined;
+    /**
+     * With `retagSurfaces`: give result faces the ids of the source faces
+     * their triangles came from (`keepBooleanFaceIds`), instead of the
+     * fresh ids the assembly mints. `rank` orders the operands by their
+     * lineage `meshId` (lower keeps its id where faces of both merged), or
+     * is `null` for an operand whose ids no result face takes (the cutter
+     * of a difference).
+     */
+    keepIds?: { rank: (meshId: string) => number | null };
     /**
      * With `retagSurfaces`: `count` is set to the number of result faces
      * that are flat facets of a curved source
@@ -457,6 +466,13 @@ export function assembleBrep(
         if (options.refitReport) Object.assign(options.refitReport, report);
     }
     if (options.sourceTags) carryBooleanFaceTags(mesh, composedFaceToInputFaceIds, registry, options.sourceTags);
+    if (options.keepIds) {
+        const renamed = keepBooleanFaceIds(mesh, composedFaceToInputFaceIds, registry, options.keepIds.rank);
+        // The re-fit's report names faces by id: by the ids they now have.
+        if (options.refitReport && renamed.size > 0) {
+            Object.assign(options.refitReport, { refitted: options.refitReport.refitted.map((r) => ({ ...r, faceId: renamed.get(r.faceId) ?? r.faceId })) });
+        }
+    }
     return mesh;
 }
 

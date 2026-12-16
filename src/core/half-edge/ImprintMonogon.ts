@@ -47,6 +47,7 @@ import { getPlanarityRel } from './useExactTopology';
 import { densifyLoop, newellNormal } from './ShortCurvedLoop';
 import { arcRaycastDeviation } from './PlanarFaceRaycast';
 import { pointInFaceTrimmedTriState } from './PointLocation';
+import { noteFaceSplit } from './FaceLineage';
 
 /**
  * Why an imprint was refused. The mesh is untouched in every case.
@@ -287,6 +288,7 @@ export function attachMonogon(
     const disc: Face = newFace({ id: newEntityId(), outerLoop: discEdge, innerLoops: [], surface: discSurface });
     discEdge.face = disc;
     mesh.faces.set(disc.id, disc);
+    noteFaceSplit(disc, face);
     mesh.spatialIndex.insert({ id: disc.id, position: indexAt.clone(), type: 'face' });
 
     const innerLoopIndex = mesh.punchHole(face, holeEdge);

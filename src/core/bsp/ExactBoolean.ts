@@ -88,6 +88,8 @@ import { seamVerticesOntoBothSides } from './SeamVertexPoint';
 import { exactBooleanByGroups, separateGroups } from './BooleanGroups';
 import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge/ToleranceOps';
 import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
+import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
+import { recordFaceLineage, splitRoot, type FaceLineageLog } from '../half-edge/FaceLineage';
 import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamLine, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
 import { vertexTolerance } from '../half-edge/TouchBand';
 
@@ -219,6 +221,14 @@ export interface PreparedExactBoolean {
     tol?: number;
     /** The operands' faces that were not flat before the cut, by id (`notFlatFaceIds`). */
     notFlat?: ReadonlySet<string>;
+    /**
+     * Each cut piece that has an id of its own, with the id of the
+     * operand's face it was cut from (`FaceLineage.ts`). A piece that
+     * still has its face's id is not listed. The sew reads it to keep a
+     * face's id on a piece the result keeps (`keepIdsOnKeptPieces`).
+     */
+    pieceOfA?: ReadonlyMap<string, string>;
+    pieceOfB?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -320,7 +330,8 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
         const t0 = now();
         // Read before the imprint: one that consumes the operands cuts them in place.
         const notFlat = notFlatFaceIds([a, b]);
-        const imp = imprintSolids(a, b, { inPlace: opts.consume === true });
+        const idsA = new Set(a.faces.keys()), idsB = new Set(b.faces.keys());
+        const { value: imp, log } = recordFaceLineage(() => imprintSolids(a, b, { inPlace: opts.consume === true }));
         const t1 = now();
         if (imp.kind === 'refused') return refused({ stage: 'imprint', reason: imp.reason }, imp.message, { imprint: t1 - t0 });
         flattenWeldedQuads(imp.a, notFlat, imp.tol);
@@ -346,10 +357,23 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
             volumeB: volumes[1],
             tol: imp.tol,
             notFlat,
+            pieceOfA: piecesOf(imp.a, idsA, log),
+            pieceOfB: piecesOf(imp.b, idsB, log),
         };
     } catch (e) {
         return refused({ stage: 'internal', reason: 'threw' }, e instanceof Error ? e.message : String(e));
     }
+}
+
+/** The faces of the cut operand `mesh` cut from a face of `original` (ids), each with that face's id. */
+function piecesOf(mesh: HalfEdgeMesh, original: ReadonlySet<string>, log: FaceLineageLog): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const id of mesh.faces.keys()) {
+        if (original.has(id)) continue;
+        const root = splitRoot(log, id);
+        if (root !== id && original.has(root)) out.set(id, root);
+    }
+    return out;
 }
 
 /** A `ruled` quad between straight rails: the descriptor a weld can twist. */
@@ -392,7 +416,7 @@ export function flattenWeldedQuads(cut: HalfEdgeMesh, notFlat: ReadonlySet<strin
 // ─── Select, sew, heal, validate ─────────────────────────────────────
 
 /** The sewn result before healing, or a refusal. */
-type Sewn = { kind: 'sewn'; mesh: HalfEdgeMesh; seamHalves: Set<string>; seamVertices: Set<string>; keptA: number; keptB: number; joined: number };
+type Sewn = { kind: 'sewn'; mesh: HalfEdgeMesh; seamHalves: Set<string>; seamVertices: Set<string>; keptA: number; keptB: number; joined: number; rank: (face: Face) => number };
 
 /**
  * Why the result's faces cannot all face out, or `null`: a closed surface
@@ -621,6 +645,13 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         retargetEnd(h, kept);
     }
 
+    // A face cut in pieces keeps its id on the largest piece the result
+    // keeps, decided now that the selection is known: the imprint left it
+    // on whichever piece the cut began with, often one the selection drops.
+    keepIdsOnKeptPieces(ca, keptA, p.pieceOfA, halves);
+    if (op === 'difference') newIdsForCutter(keptB, halves);
+    else keepIdsOnKeptPieces(cb, keptB, p.pieceOfB, halves);
+
     // One mesh: the kept faces, their half-edges and vertices. An id B
     // shares with A (a copy of one solid against itself) is minted again.
     const out = new HalfEdgeMesh();
@@ -676,7 +707,79 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         keptA: keptA.size,
         keptB: keptB.size,
         joined: joins.length,
+        rank: survivorRanks(keptA, keptB, p),
     };
+}
+
+/**
+ * Give each face of `mesh` that the cut divided its id back on the
+ * largest of its pieces in `kept`, where the piece that held the id is
+ * not kept. Largest by surface area; equal areas go to the piece with the
+ * smaller id, so the answer does not depend on the order the imprint made
+ * them in. A face another face or edge of the result names by id (a
+ * `host-patch` face's host, a `surface-trim` edge's) keeps its ids as
+ * they are: the name would point at another face.
+ */
+function keepIdsOnKeptPieces(
+    mesh: HalfEdgeMesh, kept: ReadonlySet<Face>, pieceOf: ReadonlyMap<string, string> | undefined, halves: readonly HalfEdge[],
+): void {
+    if (!pieceOf || pieceOf.size === 0) return;
+    const byFace = new Map<string, Face[]>();
+    let keptOwn: Set<string> | null = null;
+    for (const f of kept) {
+        const from = pieceOf.get(f.id);
+        if (from === undefined) continue;
+        keptOwn ??= new Set([...kept].map((k) => k.id));
+        if (keptOwn.has(from)) continue;
+        const list = byFace.get(from);
+        if (list) list.push(f); else byFace.set(from, [f]);
+    }
+    if (byFace.size === 0) return;
+    const named = new Set<string>();
+    for (const f of kept) if (f.surface.kind === 'host-patch') named.add(f.surface.hostFaceId);
+    for (const h of halves) if ('hostFaceId' in h.curve && typeof h.curve.hostFaceId === 'string') named.add(h.curve.hostFaceId);
+    for (const [from, pieces] of byFace) {
+        if (named.has(from) || pieces.some((f) => named.has(f.id))) continue;
+        let best = pieces[0], bestArea = -Infinity;
+        for (const f of pieces) {
+            const area = computeFaceSurfaceArea(mesh, f);
+            if (area > bestArea || (area === bestArea && f.id < best.id)) { best = f; bestArea = area; }
+        }
+        // The piece that held the id is dropped: the id is free in the copy.
+        const held = mesh.faces.get(from);
+        if (held && kept.has(held)) continue;
+        mesh.faces.delete(best.id);
+        best.id = from;
+        mesh.faces.set(from, best);
+    }
+}
+
+/**
+ * A difference's cutter faces are new in the result: each kept piece of
+ * the second operand takes a fresh id (as Parasolid deletes a tool body's
+ * attributes in a subtraction). The cutter is read, never changed, so a
+ * host that keeps it would otherwise hold two faces under one id. A face
+ * the result names by id (a `host-patch` face's host) keeps its id.
+ */
+function newIdsForCutter(keptB: ReadonlySet<Face>, halves: readonly HalfEdge[]): void {
+    const named = new Set<string>();
+    for (const f of keptB) if (f.surface.kind === 'host-patch') named.add(f.surface.hostFaceId);
+    for (const h of halves) if ('hostFaceId' in h.curve && typeof h.curve.hostFaceId === 'string') named.add(h.curve.hostFaceId);
+    for (const f of keptB) if (!named.has(f.id)) f.id = newEntityId();
+}
+
+/**
+ * Which of two faces merging in the heal keeps its id, as a rank (lower
+ * keeps): a face of the first operand that still has its own id, then a
+ * piece of one cut off, then the same for the second operand. So a
+ * merged face keeps the first operand's id, and an operand's own face
+ * before a piece the cut made.
+ */
+function survivorRanks(keptA: ReadonlySet<Face>, keptB: ReadonlySet<Face>, p: PreparedExactBoolean): (face: Face) => number {
+    const ranks = new Map<string, number>();
+    for (const f of keptB) ranks.set(f.id, p.pieceOfB?.has(f.id) ? 3 : 2);
+    for (const f of keptA) ranks.set(f.id, p.pieceOfA?.has(f.id) ? 1 : 0);
+    return (face) => ranks.get(face.id) ?? 4;
 }
 
 /**
@@ -701,7 +804,8 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
 
         // Heal the seams left on one plane.
         t = now();
-        const healed = healSeams(mesh, s.seamHalves, s.seamVertices);
+        // Where two faces merge, the older one keeps its id (`survivorRanks`).
+        const healed = healSeams(mesh, s.seamHalves, s.seamVertices, s.rank);
         // ADR-126 D8: a seam vertex's own tolerance below the seam's it now joins is the seam's.
         for (const id of s.seamVertices) { const v = mesh.vertices.get(id); if (v?.tol !== undefined) setVertexTolerance(v, v.tol); }
         timings.heal = now() - t;

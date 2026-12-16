@@ -133,6 +133,14 @@ export interface MergeCoplanarOptions {
      * corners again. Same merges, in the same order.
      */
     memoizeCorners?: boolean;
+    /**
+     * Which of two merging faces keeps its id: the lower rank. Absent, or
+     * equal, the face on the edge's own side does (as before). A
+     * zero-area sliver is always the one absorbed. The exact Boolean
+     * ranks the first operand's faces first, so a merged face keeps the
+     * first operand's id.
+     */
+    survivorRank?: (face: Face) => number;
 }
 
 // --- Debug logging ---
@@ -498,7 +506,10 @@ export class MergeController {
                 // SLIVER, never the real neighbor — so kill from the
                 // half-edge whose face is the survivor. (For two real
                 // coplanar faces either direction is fine; keep faceA.)
-                const killHE = this.isStraightSliver(faceA, options?.sourcePlanes) ? e.twin! : e;
+                const rank = options?.survivorRank;
+                const killHE = this.isStraightSliver(faceA, options?.sourcePlanes) ? e.twin!
+                    : this.isStraightSliver(faceB, options?.sourcePlanes) || !rank ? e
+                    : rank(faceB) < rank(faceA) ? e.twin! : e;
                 const survivor = killHE.face!;
                 const absorbed = killHE.twin!.face!;
                 if (this.mesh.killEdge(killHE)) {
