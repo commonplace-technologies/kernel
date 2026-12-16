@@ -11,6 +11,7 @@
  * paper space) is counted by type.
  * @internal
  */
+import { toDegrees, withEarlierValues } from '../../deprecatedNames';
 import type { PageCurve } from '../../analysis/PageCurves';
 import { curveEntities } from './paperDxf';
 import { RESOLUTION_REL } from '../../math/tolerances/basis';
@@ -278,7 +279,12 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
                 at = p(10);
             }
             const dir = applyVector(mo, [Math.cos(angle), Math.sin(angle)]);
-            return [{ kind: 'text', layer, at: apply(mo, at), height: numOf(e, 40) * Math.sqrt(Math.abs(det(mo))), angle: Math.atan2(dir[1], dir[0]), text: body }];
+            const turn = Math.atan2(dir[1], dir[0]);
+            // Unturned and unmirrored, the file's own degrees, as written.
+            const [ux, uy] = applyVector(mo, [1, 0]), [vx, vy] = applyVector(mo, [0, 1]);
+            const asWritten = ux === 1 && uy === 0 && vx === 0 && vy === 1 && first(e, 50) !== undefined;
+            const degrees = asWritten ? numOf(e, 50) : toDegrees(turn);
+            return [withEarlierValues({ kind: 'text' as const, layer, at: apply(mo, at), height: numOf(e, 40) * Math.sqrt(Math.abs(det(mo))), degrees, text: body }, { angle: turn })];
         }
         case 'INSERT': {
             const name = first(e, 2) ?? '';

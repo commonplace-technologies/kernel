@@ -38,12 +38,14 @@ function evalCurve(d: CurveDef, t: number): Point3 {
     switch (d.kind) {
         case 'line': return add(d.start, add(d.end, d.start, -1), t);
         case 'arc': {
-            const th = d.startAngle + t * d.sweepAngle;
+            const th = (d.startDegrees + t * d.sweepDegrees) * Math.PI / 180;
+            expect(d.startAngle + t * d.sweepAngle).toBeCloseTo(th, 12);
             const f = cross(d.normal, d.refAxis);
             return add(add(d.center, d.refAxis, d.radius * Math.cos(th)), f, d.radius * Math.sin(th));
         }
         case 'ellipse': {
-            const th = d.startAngle + t * d.sweepAngle;
+            const th = (d.startDegrees + t * d.sweepDegrees) * Math.PI / 180;
+            expect(d.startAngle + t * d.sweepAngle).toBeCloseTo(th, 12);
             const p = add(add(d.center, d.axisU, Math.cos(th)), d.axisV, Math.sin(th));
             // The principal form names the same point.
             const q = add(add(d.center, d.major, Math.cos(th - d.phase)), d.minor, Math.sin(th - d.phase));
@@ -101,7 +103,7 @@ describe('kernelQuery.edgeCurve', () => {
             expect(d.kind).toBe('arc');
             if (d.kind !== 'arc') continue;
             expect(d.radius).toBeCloseTo(2, 12);
-            expect(Math.abs(d.sweepAngle)).toBeCloseTo(2 * Math.PI, 12);
+            expect(Math.abs(d.sweepDegrees)).toBeCloseTo(360, 10);
             for (const t of TS) close(evalCurve(d, t), q.edgePointAt(id, t)!, 9);
             expectDefFollowsHalves(mesh.halfEdges.get(id)!);
         }
@@ -215,7 +217,8 @@ describe('kernelQuery.faceSurface', () => {
         if (s.kind !== 'cone') return;
         close(s.apex, [0, 0, 6], 9);
         close(s.axis, [0, 0, -1], 12);
-        expect(Math.tan(s.halfAngle)).toBeCloseTo(1 / 3, 12);
+        expect(Math.tan(s.halfAngleDegrees * Math.PI / 180)).toBeCloseTo(1 / 3, 12);
+        expect(s.halfAngle).toBe(Math.atan(1 / 3));
         expectSurfaceIsFaces(q, wall.id, s);
     });
 

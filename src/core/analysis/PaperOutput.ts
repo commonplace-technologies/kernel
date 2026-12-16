@@ -175,7 +175,7 @@ function lineSVG(l: PageLine, Y: (y: number) => string, extra = ''): string {
 
 function textSVG(t: PageText, Y: (y: number) => string, clipAttr: string): string {
     // SVG turns clockwise in its y-down frame: the page's angle negated.
-    const deg = (-t.angle * 180) / Math.PI;
+    const deg = -t.degrees;
     const rot = Math.abs(deg) > PAPER_LAYOUT_SLACK ? ` transform="rotate(${f(deg)} ${f(t.at[0])} ${Y(t.at[1])})"` : '';
     const weight = t.kind === 'part' ? ' font-weight="bold"' : '';
     return `<text data-text="${escapeXml(t.kind)}" x="${f(t.at[0])}" y="${Y(t.at[1])}" font-size="${f(t.size)}"${weight}${rot}${clipAttr}>${escapeXml(t.text)}</text>`;
@@ -281,7 +281,7 @@ function pageStream(page: PageDrawing): string {
     for (const t of page.texts) {
         const bold = t.kind === 'part';
         const size = t.size * k;
-        const c = Math.cos(t.angle), sn = Math.sin(t.angle);
+        const turn = t.degrees / 180 * Math.PI, c = Math.cos(turn), sn = Math.sin(turn);
         // Center the text on its point: back by half its width along the
         // baseline, and down by a third of its size.
         const w = textWidth(t.text, size, bold);

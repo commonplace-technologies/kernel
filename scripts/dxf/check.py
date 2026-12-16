@@ -54,7 +54,7 @@ def check_entity(e, want, i):
         close(e.dxf.radius, want["radius"], where + " radius")
         if k == "arc":
             c, r = want["center"], want["radius"]
-            a0, a1 = want["startAngle"], want["endAngle"]
+            a0, a1 = math.radians(want["startDegrees"]), math.radians(want["endDegrees"])
             close_pt(e.start_point, (c[0] + r * math.cos(a0), c[1] + r * math.sin(a0)), where + " start point", r)
             close_pt(e.end_point, (c[0] + r * math.cos(a1), c[1] + r * math.sin(a1)), where + " end point", r)
     elif k == "ellipse":
@@ -105,7 +105,7 @@ def check_entity(e, want, i):
         if e.dxf.attachment_point != 5:
             raise AssertionError(f"{where}: attachment {e.dxf.attachment_point}")
         d = e.dxf.text_direction
-        close(math.atan2(d[1], d[0]), want["angle"], where + " angle")
+        close(math.atan2(d[1], d[0]), math.radians(want["degrees"]), where + " angle")
         got = decode_dxf_unicode(e.plain_text(split=False, fast=False))
         for code, ch in (("%%d", "\u00b0"), ("%%p", "\u00b1"), ("%%c", "\u00d8"), ("%%%", "%")):
             got = got.replace(code, ch)
@@ -114,7 +114,7 @@ def check_entity(e, want, i):
     elif k == "text":
         close_pt(e.dxf.align_point, want["at"], where + " at")
         close(e.dxf.height, want["height"], where + " height")
-        close(math.radians(e.dxf.rotation), want["angle"], where + " angle")
+        close(math.radians(e.dxf.rotation), math.radians(want["degrees"]), where + " angle")
         # AutoCAD reads `\\U+XXXX` in any string from AutoCAD 2000 on; ezdxf leaves it to the caller.
         got = decode_dxf_unicode(e.plain_text())
         if got != want["text"]:

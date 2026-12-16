@@ -33,6 +33,7 @@
  *
  * Pure: nothing here edits the model, and every symbol is internal.
  */
+import { radiansOperand } from '../deprecatedNames';
 import { Vector2, Vector3 } from '../math/linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { strainLimitAt, type MaterialSpec, type StrainLimit } from './Material';
@@ -150,7 +151,8 @@ export function axisStrainUse(s: AxisStrain, material: MaterialSpec): MaterialSt
     let shear: number;
     if (material.bias) {
         const size = Math.abs(s.shear);
-        shear = material.bias.maxShear > 0 ? size / material.bias.maxShear : (size <= STRAIN_RESOLUTION ? 0 : Infinity);
+        const lock = radiansOperand(material.bias, 'maxShearDegrees', 'maxShear')!;
+        shear = lock > 0 ? size / lock : (size <= STRAIN_RESOLUTION ? 0 : Infinity);
     } else {
         // Shear shows as stretch off the axes: the principal strains, each
         // against the limit at its own angle (with the strains along and

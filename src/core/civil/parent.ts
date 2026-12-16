@@ -163,7 +163,7 @@ const term = (a: number | null | undefined, n: number): number => (a ? Math.sign
 
 /**
  * Builds a parent. `segmentLength` is the length of the curve segment that
- * uses it (the cosine and sine spirals are scaled by it); `angleUnit`
+ * uses it (the cosine and sine spirals are scaled by it); `radiansPerUnit`
  * converts a circle's parameter value (an angle in the file's plane angle
  * unit) to radians.
  *
@@ -171,7 +171,7 @@ const term = (a: number | null | undefined, n: number): number => (a ? Math.sign
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function makeParent(spec: ParentSpec, segmentLength: number, angleUnit = 1): Parent {
+export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUnit = 1): Parent {
     switch (spec.kind) {
         case 'line': {
             const [px, py] = spec.point, [dx, dy] = spec.direction;
@@ -195,8 +195,8 @@ export function makeParent(spec: ParentSpec, segmentLength: number, angleUnit = 
                 heading: (s) => s / r + Math.PI / 2,
                 curvature: () => 1 / r,
                 point: (s) => [r * Math.cos(s / r), r * Math.sin(s / r)],
-                lengthAtParameter: (u) => r * u * angleUnit,
-                parameterAtLength: (s) => s / (r * angleUnit),
+                lengthAtParameter: (u) => r * u * radiansPerUnit,
+                parameterAtLength: (s) => s / (r * radiansPerUnit),
             });
         }
         case 'clothoid':

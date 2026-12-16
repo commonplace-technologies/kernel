@@ -15,6 +15,7 @@
  * Headless and pure: it reads the mesh, never changes it.
  * @internal
  */
+import { toDegrees, withEarlierValues } from '../deprecatedNames';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { foldStyle } from './FlatSheetSVG';
 import { placeFlaps, type FlapSide, type PaperFlaps } from './PaperFlaps';
@@ -116,8 +117,18 @@ export interface PageText {
     readonly at: PagePoint;
     /** The text's height, in millimeters. */
     readonly size: number;
-    /** The text's turn, in radians, counterclockwise. */
+    /** The text's turn, in degrees, counterclockwise. */
+    readonly degrees: number;
+    /** The earlier name of `degrees`, in radians, kept until 0.2.0. @deprecated Use `degrees`. */
     readonly angle: number;
+}
+
+/** A page text as drawn: its turn in radians, before {@link pageText} gives it in degrees. */
+type DrawnText = Omit<PageText, 'degrees' | 'angle'> & { readonly angle: number };
+
+/** A page text with its turn in degrees, and in radians under `angle` until 0.2.0. */
+function pageText({ angle, ...t }: DrawnText): PageText {
+    return withEarlierValues({ ...t, degrees: toDegrees(angle) }, { angle });
 }
 
 /**
@@ -382,7 +393,7 @@ function drawPage(
     const page = layout.pages[index];
     const margin = paper.margin ?? 10;
     const lines: PageLine[] = [];
-    const texts: PageText[] = [];
+    const texts: DrawnText[] = [];
     const threshold = options.foldThresholdDeg ?? 0;
     const showAngles = options.angles ?? true;
 
@@ -485,7 +496,7 @@ function drawPage(
         ? `Page ${index + 1} of ${layout.pages.length} · part ${numbering.parts[tile.part]}, tile ${tile.row * tile.columnCount + tile.column + 1} of ${tile.columnCount * tile.rowCount} (row ${tile.row + 1}, column ${tile.column + 1})`
         : `Page ${index + 1} of ${layout.pages.length}`;
     texts.push({ kind: 'page', text: caption, at: [page.width / 2, paperMargin / 2], size: Math.min(PAGE_MM, paperMargin * 0.6), angle: 0 });
-    return { index, width: page.width, height: page.height, ...(clip ? { clip } : {}), lines, texts, fills, regions };
+    return { index, width: page.width, height: page.height, ...(clip ? { clip } : {}), lines, texts: texts.map(pageText), fills, regions };
 }
 
 /** The longest of a run's edges on the pattern (by chord): where its number reads best. */
@@ -629,7 +640,7 @@ function inLoops(loops: readonly (readonly Point2[])[], p: Point2): boolean {
 }
 
 /** The part's number, in its largest piece, upright. */
-function partLabel(pieces: readonly PatternPiece[], at: PartPlacement, n: number): PageText | null {
+function partLabel(pieces: readonly PatternPiece[], at: PartPlacement, n: number): DrawnText | null {
     let best: PatternPiece | null = null, bestArea = 0;
     for (const p of pieces) {
         const a = Math.abs(ringArea(p.loops[0] ?? []));

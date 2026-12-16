@@ -47,6 +47,9 @@ describe('validateMaterial', () => {
     it('reads a sheet, a cloth and a membrane', () => {
         expect(ok(sheet).bend).toEqual({ axisAlong: 0.6, axisAcross: 1.5 });
         expect(ok(cloth).bias!.maxShear).toBeCloseTo(Math.PI / 6, 12);
+        expect(ok(cloth).bias!.maxShearDegrees).toBeCloseTo(30, 10);
+        expect(ok({ ...cloth, bias: { maxShearDegrees: 30 } }).bias).toEqual({ maxShearDegrees: 30 });
+        expect(ok({ ...cloth, bias: { maxShearDegrees: 30 } }).bias!.maxShear).toBe(Math.PI / 6);
         expect(ok(membrane).compensation).toEqual({ along: 0.01, across: 0.02, decompensateFixedEdges: true });
         expect(ok(membrane).stock).toEqual({ form: 'roll', width: 2.5, length: 100 });
     });
@@ -116,6 +119,13 @@ describe('limits by direction', () => {
         expect(bendRadiusAt(s, Math.PI / 2)).toBeCloseTo(1.5, 12);
         expect(bendRadiusAt(s, null)).toBe(1.5);
         expect(bendRadiusAt(ok(cloth), 0)).toBe(0);
+    });
+
+    it('reads the angle in degrees as { grainDegrees }, as the radians did', () => {
+        const m = ok(membrane), s = ok(sheet);
+        expect(strainLimitAt(m, { grainDegrees: 90 })).toEqual(strainLimitAt(m, Math.PI / 2));
+        expect(strainLimitAt(m, { grainDegrees: 45 }).tension).toBeCloseTo(0.03, 12);
+        expect(bendRadiusAt(s, { grainDegrees: 90 })).toBe(bendRadiusAt(s, Math.PI / 2));
     });
 });
 

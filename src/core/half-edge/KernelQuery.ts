@@ -26,7 +26,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { facesAroundEdge, isRingCorruption } from './RadialRingCore';
-import { cloneCreaseMark, type CreaseMark } from '../folding/CreaseMark';
+import type { CreaseMark } from '../folding/CreaseMark';
 import { sampleHalfEdgeAtParameters, tessellateHalfEdge } from './EdgeTessellation';
 import { halfEdgeCurveLength } from './CurvedEdgeGeometry';
 import { classifyPointInSolid } from './ExactSolidClassify';
@@ -165,7 +165,14 @@ export interface EdgeRecord {
     /** Whether the edge is soft: drawn as a smooth fold between its faces rather than as a crease. */
     readonly soft: boolean;
     /** Its crease mark (ADR-123 D2), when it has one. */
-    readonly crease?: CreaseMark;
+    readonly crease?: {
+        /** Mountain or valley. */
+        readonly kind: CreaseMark['kind'];
+        /** The fold angle the mark asks for, in degrees, 0 (flat) to 180 (folded shut). Absent means 180. */
+        readonly degrees?: number;
+        /** The earlier name of `degrees`, kept until 0.2.0. @deprecated Use `degrees`. */
+        readonly angle?: number;
+    };
     /** Its fold angle after each step of its sheet's fold sequence, degrees, when it has one. */
     readonly foldSteps?: readonly number[];
     /** Its strain from a flexible fold (its length over its length in the flat sheet, less 1), when it has one. */
@@ -549,7 +556,7 @@ class HalfEdgeQuery implements KernelQuery {
             faceIds: [...new Set(faceIds)],
             wire: isDetachedWire(h),
             soft: h.isSoft === true,
-            ...(h.crease ? { crease: cloneCreaseMark(h.crease) } : {}),
+            ...(h.crease ? { crease: creaseOf(h.crease) } : {}),
             // Read from either half: a split may pair a half that has it with a new one.
             ...(h.foldSteps ?? h.twin?.foldSteps ? { foldSteps: [...(h.foldSteps ?? h.twin!.foldSteps!)] } : {}),
             ...((h.foldStrain ?? h.twin?.foldStrain) !== undefined ? { foldStrain: (h.foldStrain ?? h.twin!.foldStrain)! } : {}),
@@ -968,4 +975,9 @@ export function kernelQuery(geometry: HalfEdgeMesh): KernelQuery;
 export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null;
 export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null {
     return geometry instanceof HalfEdgeMesh ? new HalfEdgeQuery(geometry) : null;
+}
+
+/** A crease mark as the query gives it: its angle under `degrees`, and under `angle` until 0.2.0. */
+function creaseOf(mark: CreaseMark): NonNullable<EdgeRecord['crease']> {
+    return withDeprecatedNames(mark.angle === undefined ? { kind: mark.kind } : { kind: mark.kind, degrees: mark.angle }, { angle: 'degrees' });
 }

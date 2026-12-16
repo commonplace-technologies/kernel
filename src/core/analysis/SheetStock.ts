@@ -18,6 +18,8 @@
  * {@link maxCourseSize} is the largest strip one sheet gives.
  * @module
  */
+import { grainRadians } from '../deprecatedNames';
+import { toDegrees, withEarlierValues } from '../deprecatedNames';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { faceModel } from '../math/CurveSurfaceIntersection';
@@ -126,7 +128,7 @@ export function validateSheetStock(value: unknown): SheetStock | string {
 
 /**
  * The smallest radius `stock` can be bent to about an axis at
- * `axisAngleToGrain` radians from its face grain: the two published radii
+ * `grain.grainDegrees` from its face grain: the two published radii
  * blended by `cos²` and `sin²` of the angle, so it moves monotonically
  * from the along-grain radius (angle 0) to the across-grain radius
  * (angle π/2) and is never laxer than the laxer of the two. With the
@@ -135,7 +137,20 @@ export function validateSheetStock(value: unknown): SheetStock | string {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function requiredBendRadius(stock: SheetStock, axisAngleToGrain: number | null): number {
+export function requiredBendRadius(stock: SheetStock, grain: {
+    /** The axis angle from the main direction, in degrees. */
+    readonly grainDegrees: number;
+} | null): number;
+/**
+ * The earlier form, the angle in radians, read until 0.2.0.
+ * @deprecated Give `{ grainDegrees }`.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function requiredBendRadius(stock: SheetStock, axisAngleToGrain: number | null): number;
+export function requiredBendRadius(stock: SheetStock, grain: { readonly grainDegrees: number } | number | null): number {
+    const axisAngleToGrain = grainRadians(grain);
     const { axisAlongGrain: along, axisAcrossGrain: across } = stock.minBendRadius;
     if (stock.grain === 'none') return Math.max(along, across);
     if (axisAngleToGrain === null) return Math.max(along, across);
@@ -165,14 +180,26 @@ export interface BendMargin {
 
 /**
  * {@link BendMargin} of a bend of `radius` about an axis at
- * `axisAngleToGrain` from `stock`'s grain (`null`: not known, the stricter
- * radius). A flat sheet is `radius = Infinity`.
+ * `grain.grainDegrees` from `stock`'s grain (`null`: not known, the
+ * stricter radius). A flat sheet is `radius = Infinity`.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function bendMargin(stock: SheetStock, radius: number, axisAngleToGrain: number | null): BendMargin {
-    return marginAgainst(radius, requiredBendRadius(stock, axisAngleToGrain));
+export function bendMargin(stock: SheetStock, radius: number, grain: {
+    /** The axis angle from the main direction, in degrees. */
+    readonly grainDegrees: number;
+} | null): BendMargin;
+/**
+ * The earlier form, the angle in radians, read until 0.2.0.
+ * @deprecated Give `{ grainDegrees }`.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function bendMargin(stock: SheetStock, radius: number, axisAngleToGrain: number | null): BendMargin;
+export function bendMargin(stock: SheetStock, radius: number, grain: { readonly grainDegrees: number } | number | null): BendMargin {
+    return marginAgainst(radius, requiredBendRadius(stock, grainRadians(grain)));
 }
 
 /** A bend of `radius` against a `required` radius; `required` 0 (a limp material) is never tight. */
@@ -219,8 +246,15 @@ export interface FaceBendCheck extends BendMargin {
     readonly at: Point3 | null;
     /** The bend axis there, a unit vector along the ruling, or `null` on a flat face. */
     readonly bendAxis: Point3 | null;
-    /** The angle of the bend axis to the grain there, radians; `null` when the grain is not known. */
+    /** The angle of the bend axis to the grain there, in degrees; `null` when the grain is not known. */
+    readonly grainDegrees: number | null;
+    /** The earlier name of `grainDegrees`, in radians, kept until 0.2.0. @deprecated Use `grainDegrees`. */
     readonly axisAngleToGrain: number | null;
+}
+
+/** A bend check with the axis's angle to the grain in degrees, and in radians under `axisAngleToGrain` until 0.2.0. */
+function bendCheck(c: Omit<FaceBendCheck, 'grainDegrees' | 'axisAngleToGrain'>, angle: number | null): FaceBendCheck {
+    return withEarlierValues({ ...c, grainDegrees: angle === null ? null : toDegrees(angle) }, { axisAngleToGrain: angle });
 }
 
 /**
@@ -285,10 +319,10 @@ export function checkMaterialBend(
     material: MaterialSpec,
     options: FaceBendOptions = {},
 ): FaceBendCheck | null {
-    const flat: FaceBendCheck = {
+    const flat: FaceBendCheck = bendCheck({
         faceId: face.id, radius: Infinity, required: bendRadiusAt(material, null), margin: Infinity, ok: true,
-        tightestRadius: Infinity, at: null, bendAxis: null, axisAngleToGrain: null,
-    };
+        tightestRadius: Infinity, at: null, bendAxis: null,
+    }, null);
     if (face.surface.kind === 'planar') return flat;
     const model = cachedFaceModel(face, { faces: mesh.faces }, faceModel);
     if (typeof model === 'string') return null;
@@ -320,16 +354,16 @@ export function checkMaterialBend(
             }
             const m = marginAgainst(radius, bendRadiusAt(material, angle));
             if (!worst || m.margin < worst.margin) {
-                worst = {
+                worst = bendCheck({
                     faceId: face.id, ...m, tightestRadius: 0,
-                    at: pointOf(surf.point(u, v)), bendAxis: pointOf(b.axis), axisAngleToGrain: angle,
-                };
+                    at: pointOf(surf.point(u, v)), bendAxis: pointOf(b.axis),
+                }, angle);
             }
         }
     }
     if (read === 0 || !worst) return null;
     if (worst.radius === Infinity) return flat;
-    return { ...worst, tightestRadius: tightest };
+    return bendCheck({ ...worst, tightestRadius: tightest }, worst.axisAngleToGrain);
 }
 
 /** A kernel vector as a read-only `[x, y, z]` a host keeps. */

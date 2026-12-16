@@ -4,6 +4,7 @@
  * distance along, with stationing and the inverse, the station and offset
  * of a point.
  */
+import { toDegrees, withEarlierValues } from '../deprecatedNames';
 import type { Point3 } from '../half-edge/KernelQuery';
 import { CivilRefusal, finite } from './refusal';
 import { horizontalSegments, type CantAngles, type HorizontalSegment } from './horizontal';
@@ -234,11 +235,12 @@ export class Alignment {
     cantAt(d: number): CantPoint {
         finite(d, 'distance along');
         const p = Alignment.pick(this.cantPieces, d);
-        if (!p || this.railHeadDistance === undefined) return { left: 0, right: 0, angle: 0 };
+        if (!p || this.railHeadDistance === undefined) return withEarlierValues({ left: 0, right: 0, degrees: 0 }, { angle: 0 });
         const v = p.at(Math.min(Math.max(0, d - p.from), p.length));
         const r = (v.right - v.left) / this.railHeadDistance;
         if (Math.abs(r) > 1) throw new CivilRefusal('bad-input', `a cant difference larger than the rail head distance at ${d}`);
-        return { ...v, angle: Math.asin(r) };
+        const angle = Math.asin(r);
+        return withEarlierValues({ ...v, degrees: toDegrees(angle) }, { angle });
     }
 
     /**

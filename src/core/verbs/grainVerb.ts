@@ -7,6 +7,7 @@
  * The kernels load on first use, off a host's first paint.
  * @internal
  */
+import { toDegrees, withEarlierValues } from '../deprecatedNames';
 import { z } from 'zod';
 import { kernelPart } from '../kernelPart';
 import {
@@ -201,9 +202,14 @@ export interface RationalizeGrainValue {
     flippedFaceIds: string[];
     /** Shared edges between two of the faces. */
     sharedEdgeCount: number;
-    /** Σ misalignment (radians) over shared edges, before and after. */
-    misalignmentBefore: number;
-    misalignmentAfter: number;
+    /** Σ misalignment, in degrees, over shared edges, before. */
+    misalignmentBeforeDegrees: number;
+    /** Σ misalignment, in degrees, over shared edges, after. */
+    misalignmentAfterDegrees: number;
+    /** The earlier name of `misalignmentBeforeDegrees`, in radians, kept until 0.2.0. @deprecated Use `misalignmentBeforeDegrees`. */
+    readonly misalignmentBefore: number;
+    /** The earlier name of `misalignmentAfterDegrees`, in radians, kept until 0.2.0. @deprecated Use `misalignmentAfterDegrees`. */
+    readonly misalignmentAfter: number;
     /** Whether the solver proved the result least. */
     optimal: boolean;
 }
@@ -215,14 +221,14 @@ export interface RationalizeGrainValue {
  * @internal
  */
 export function rationalizeGrainSummary(value: RationalizeGrainValue): { message: string; detail: string } {
-    const deg = (r: number): string => `${Math.round((r * 180) / Math.PI).toLocaleString('en-US')}°`;
+    const deg = (d: number): string => `${Math.round(d).toLocaleString('en-US')}°`;
     const held = value.heldFaceIds.length > 0 ? ` (${value.heldFaceIds.length} held)` : '';
     const message = `Rationalize Grain: flipped ${value.flippedFaceIds.length} of ${value.faceIds.length} faces${held}.`;
     const how = value.optimal
         ? 'the least possible'
         : 'the least found; the grain cannot close around some vertices, so it is not proven least';
     const detail = `Misalignment across ${value.sharedEdgeCount} shared edges: `
-        + `${deg(value.misalignmentBefore)} → ${deg(value.misalignmentAfter)}, ${how}.`;
+        + `${deg(value.misalignmentBeforeDegrees)} → ${deg(value.misalignmentAfterDegrees)}, ${how}.`;
     return { message, detail };
 }
 
@@ -251,16 +257,16 @@ export function rationalizeGrain(
                 const result = rationalize(mesh, { pinnedFaceIds: new Set(params.heldFaceIds ?? []) });
                 if (result.faceIds.length === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_REASON, 'no-ruled-quads');
                 if (result.flippedFaceIds.size === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_NOTHING, 'nothing-to-flip');
-                return {
+                return withEarlierValues({
                     kind: 'all' as const,
                     faceIds: [...result.faceIds],
                     heldFaceIds: [...result.pinnedFaceIds],
                     flippedFaceIds: [...result.flippedFaceIds],
                     sharedEdgeCount: result.sharedEdgeCount,
-                    misalignmentBefore: result.misalignmentBefore,
-                    misalignmentAfter: result.misalignmentAfter,
+                    misalignmentBeforeDegrees: toDegrees(result.misalignmentBefore),
+                    misalignmentAfterDegrees: toDegrees(result.misalignmentAfter),
                     optimal: result.optimal,
-                };
+                }, { misalignmentBefore: result.misalignmentBefore, misalignmentAfter: result.misalignmentAfter });
             });
             if (step.committed) {
                 const { message, detail } = rationalizeGrainSummary(step.value);
