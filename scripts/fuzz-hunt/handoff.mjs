@@ -47,6 +47,7 @@ export function brief(issue, severity, bucket) {
         `3. A hunt rerun on the branch showing the bucket is gone: Actions > Fuzz hunt > Run workflow on the branch, file_issues off, targets as the issue lists; or locally FUZZ_HUNT_TARGETS=<target> FUZZ_HUNT_MINUTES=10 npm run fuzz:hunt. Paste the summary table.`,
         `4. npm run fuzz:soak green against a same-main baseline (the gate must not lose ground).`,
         `A clean typed refusal is an acceptable fix only where a ruling already makes it the answer; say which. Do not close the issue by hand: once the flipped guard is on main, the next hunt run closes it, and reopens it if the bucket comes back.`,
+        `Messages: a new refusal or notice sentence goes in src/core/messages/messagesEn.ts, keyed by its code, and is raised with say('<code>', {...}). A message, detail or reason string literal in place fails check:ratchets (message-literals.mjs); a PR that removes such literals runs that script with --write.`,
         `Merging: a non-controversial PR (bug fix, guard or test, CI, internal refactor) goes into the merge queue once it is green. Public prose or docs, user-visible behavior that needs the owner's call, public API changes and releases wait for the owner.`,
     ].join('\n');
 }
