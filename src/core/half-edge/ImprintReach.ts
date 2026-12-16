@@ -9,6 +9,7 @@ import type { Face, HalfEdge } from './HalfEdgeMesh';
 import type { ImprintCurve } from './Imprint';
 import type { Box3 } from '../math/CurveSurfaceSolve';
 import { MAX_BOUNDARY_WALK_STEPS, paddedCurveBox } from './FaceBounds';
+import { edgeTube, vertexTolerance } from './TouchBand';
 
 /**
  * How far, in imprint tolerances, a curve's box and a piece's box are each
@@ -35,7 +36,7 @@ function loopBox(f: Face, tol: number): Float64Array | null {
         let h: HalfEdge | null = root;
         for (let n = 0; h; n++) {
             if (n > MAX_BOUNDARY_WALK_STEPS) return null;
-            const b = paddedCurveBox(h, REACH_BAND * tol + (h.tol ?? 0) + (h.vertex.tol ?? 0));
+            const b = paddedCurveBox(h, REACH_BAND * tol + edgeTube(h) + vertexTolerance(h.vertex));
             if (!b) return null;
             for (let k = 0; k < 3; k++) { if (b[k] < box[k]) box[k] = b[k]; if (b[k + 3] > box[k + 3]) box[k + 3] = b[k + 3]; }
             h = h.next;

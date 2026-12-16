@@ -136,6 +136,7 @@ import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { OWN_SIZE_DEVIATION, deviationOf } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkEdgePairAtVertex } from './VertexFanSort';
+import { edgeTolerance, edgeTube } from './TouchBand';
 import { noteFaceSplit } from './FaceLineage';
 
 // ─── Public types ────────────────────────────────────────────────────
@@ -616,7 +617,7 @@ function vertexOnBoundary(
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
                 // An imported edge holds what lies in its tube (ADR-041(b), amended 2026-11-13).
-                if (!onEdgeInterior(mesh, h, p, tol, tubeAt(h)) && !(h.tol && onEdgeInterior(mesh, h, p, tol, Math.max(h.tol, outlineFlatness(mesh, f, tol))))) continue;
+                if (!onEdgeInterior(mesh, h, p, tol, edgeTube(h)) && !(edgeTolerance(h) > 0 && onEdgeInterior(mesh, h, p, tol, Math.max(edgeTube(h), outlineFlatness(mesh, f, tol))))) continue;
                 protectNeighbor(mesh, h, own);
                 const v = mesh.splitEdge(h, splitPointOnEdgeCurve(h, originOf(h).position, h.vertex.position, p));
                 tolerateSplitOffPatch(h, v);
@@ -884,7 +885,6 @@ function planCurve(
 }
 
 /** An imported edge's tube: the widest trim tolerance of its halves (ADR-041(b)). */
-const tubeAt = (h: HalfEdge): number => Math.max(h.paramTrim?.tolerance ?? 0, h.twin?.paramTrim?.tolerance ?? 0);
 
 /**
  * An end on the face's loop that is not one of its crossings: a cut there.
@@ -897,7 +897,7 @@ const tubeAt = (h: HalfEdge): number => Math.max(h.paramTrim?.tolerance ?? 0, h.
 export function endOnLoop(mesh: HalfEdgeMesh, face: Face, p: Vector3, t: number, tol: number, flatness = 0): Cut | undefined {
     for (const loop of loopsOf(mesh, face)) {
         for (const h of loop.edges) {
-            const tube = Math.max(tubeAt(h), h.tol ?? 0, flatness);
+            const tube = Math.max(edgeTube(h), flatness);
             if (onEdgeInterior(mesh, h, p, tol, tube) || h.vertex.position.distanceTo(p) <= tol) return { t, point: p.clone(), outer: loop.outer };
         }
     }
@@ -906,7 +906,7 @@ export function endOnLoop(mesh: HalfEdgeMesh, face: Face, p: Vector3, t: number,
 
 /** Does the stretch from `ends[0]` to `ends[1]` through `mid` lie along the face's boundary (`stretchAlongEdges`)? */
 function alongLoops(mesh: HalfEdgeMesh, face: Face, mid: Vector3, ends: readonly Vector3[], tol: number, tube = 0): boolean {
-    const own = (h: HalfEdge) => Math.max(tubeAt(h), h.tol ?? 0) + tube;
+    const own = (h: HalfEdge) => edgeTube(h) + tube;
     const near = (h: HalfEdge, p: Vector3) => h.vertex.position.distanceTo(p) <= tol || onEdgeInterior(mesh, h, p, tol, own(h));
     return stretchAlongEdges(loopsOf(mesh, face).flatMap((l) => l.edges), mid, ends, near, (h, p) => near(h, p) || originOf(h).position.distanceTo(p) <= tol);
 }
@@ -916,7 +916,7 @@ function preparedOnLoops(mesh: HalfEdgeMesh, face: Face, tol: number): (p: Vecto
     const edges: { h: HalfEdge; own: number; box: Float64Array | null }[] = [];
     for (const loop of loopsOf(mesh, face)) {
         for (const h of loop.edges) {
-            const own = Math.max(tubeAt(h), h.tol ?? 0);
+            const own = edgeTube(h);
             edges.push({ h, own, box: paddedCurveBox(h, tol + own) });
         }
     }
@@ -935,7 +935,7 @@ function preparedOnLoops(mesh: HalfEdgeMesh, face: Face, tol: number): (p: Vecto
 function settleFlat(mesh: HalfEdgeMesh, f: Face): void {
     const loop = mesh.getFaceHalfEdges(f);
     const straightQuad = loop.length === 4 && loop.every((h) => h.curve.type === 'line');
-    if (!straightQuad || loop.some((h) => h.tol !== undefined)) f.surface = { kind: 'planar' }; // an imported flat face's piece stays flat (ADR-126)
+    if (!straightQuad || loop.some((h) => edgeTolerance(h) > 0)) f.surface = { kind: 'planar' }; // an imported flat face's piece stays flat (ADR-126)
 }
 
 /**
@@ -2155,7 +2155,7 @@ export function loopCurves(mesh: HalfEdgeMesh, face: Face): ImprintCurve[] | nul
             // fuzzer: a stretch of a loop's arc laid between the wrong ends).
             const at = pointOf({ curve, start, end }, mesh)?.(0);
             const forward = !at || at.distanceToSquared(start) <= at.distanceToSquared(end);
-            const tube = h.tol;
+            const tube = edgeTolerance(h) || undefined;
             out.push(forward ? { curve, start, end, tube } : { curve, start: end, end: start, tube });
         }
     }

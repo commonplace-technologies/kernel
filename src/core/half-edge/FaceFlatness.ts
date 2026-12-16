@@ -11,6 +11,7 @@ import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { newellNormal } from './ShortCurvedLoop';
+import { loopTolerance, vertexTolerance } from './TouchBand';
 
 /**
  * The most, in welds, a flat face's corners may stand off its plane and
@@ -37,11 +38,10 @@ export const UNFLAT_CAP_BANDS = 16;
  * @internal
  */
 export function looseFaceBand(halfEdges: readonly HalfEdge[], verts: readonly Vertex[], planePoint: Vector3, normal: Vector3, band: number): number {
-    let loose = 0;
-    for (const h of halfEdges) loose = Math.max(loose, h.tol ?? 0);
-    for (const v of verts) loose = Math.max(loose, v.tol ?? 0);
+    let loose = loopTolerance(halfEdges);
+    for (const v of verts) loose = Math.max(loose, vertexTolerance(v));
     let off = 0;
-    for (const v of verts) off = Math.max(off, (v.tol ?? 0) + Math.abs(v.position.clone().sub(planePoint).dot(normal)));
+    for (const v of verts) off = Math.max(off, vertexTolerance(v) + Math.abs(v.position.clone().sub(planePoint).dot(normal)));
     if (loose > 0) return Math.max(loose, off);
     return off > band && off <= UNFLAT_CAP_BANDS * band ? off : 0;
 }

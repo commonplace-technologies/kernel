@@ -35,6 +35,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';
 import { hypot3 } from '../math/hypot';
+import { edgeTube, vertexTolerance } from './TouchBand';
 
 /**
  * `ic` with its arc put on `face`'s plane, where the arc's plane is
@@ -116,7 +117,7 @@ function ruledFaceBox(face: Face): { box: Float64Array; diag: number } | null {
         }
     }
     for (const h of edges) {
-        const own = Math.max(h.tol ?? 0, h.vertex.tol ?? 0, h.twin?.vertex.tol ?? 0, h.paramTrim?.tolerance ?? 0, h.twin?.paramTrim?.tolerance ?? 0);
+        const own = Math.max(edgeTube(h), vertexTolerance(h.vertex), h.twin ? vertexTolerance(h.twin.vertex) : 0);
         const b = paddedCurveBox(h, own);
         if (!b) return null;
         for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], b[k]); box[k + 3] = Math.max(box[k + 3], b[k + 3]); }

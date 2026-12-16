@@ -24,6 +24,7 @@ import { gridSurfaceEval } from '../math/GridSurface';
 import { projectToSurface } from '../math/SurfaceProjection';
 import { faceModel, type PlaneModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
+import { largestTolerance, loopTolerance } from './TouchBand';
 
 /** The plane of a flat face, or `null` (the model the solve itself reads, held for the imprint). */
 function planeOf(face: Face, faces: ReadonlyMap<string, Face>): PlaneModel | null {
@@ -48,7 +49,7 @@ export function coplanarBands(
     const widestOf = (): number => {
         if (widest < 0) {
             widest = 0;
-            for (const m of [ma, mb]) for (const h of m.halfEdges.values()) widest = Math.max(widest, h.tol ?? 0, h.vertex.tol ?? 0);
+            widest = largestTolerance([ma, mb]);
         }
         return widest;
     };
@@ -59,9 +60,7 @@ export function coplanarBands(
         if (Math.abs(pa.n.dot(fb.outerLoop.vertex.position) - pa.d) > tol + widestOf()) return null;
         const loops = [[ma, fa], [mb, fb]] as const;
         let own = 0;
-        for (const [m, f] of loops) {
-            for (const h of m.getFaceHalfEdges(f, 'all')) own = Math.max(own, h.tol ?? 0, h.vertex.tol ?? 0);
-        }
+        for (const [m, f] of loops) own = Math.max(own, loopTolerance(m.getFaceHalfEdges(f, 'all')));
         const band = tol + own;
         for (const [[m, f], p] of [[loops[0], pb], [loops[1], pa]] as const) {
             for (const h of m.getFaceHalfEdges(f, 'all')) if (Math.abs(p.n.dot(h.vertex.position) - p.d) > band) return null;
@@ -124,7 +123,7 @@ export function cosurfaceBands(ma: HalfEdgeMesh, mb: HalfEdgeMesh, faces: Readon
     return (fa, fb) => {
         if (planeOf(fa, faces) || planeOf(fb, faces)) return null;
         let own = 0;
-        for (const [m, f] of [[ma, fa], [mb, fb]] as const) for (const h of m.getFaceHalfEdges(f, 'all')) own = Math.max(own, h.tol ?? 0, h.vertex.tol ?? 0);
+        for (const [m, f] of [[ma, fa], [mb, fb]] as const) own = Math.max(own, loopTolerance(m.getFaceHalfEdges(f, 'all')));
         const band = tol + own;
         return on(ma, fa, mb, fb, band) || on(mb, fb, ma, fa, band) ? band : null;
     };
@@ -156,7 +155,7 @@ export function railsInPlaneBand(
         const m = cachedFaceModel(curved, { faces }, faceModel, true);
         if (typeof m === 'string' || !m.rails) return false;
         let own = 0;
-        for (const [mesh, f] of [[ma, fa], [mb, fb]] as const) for (const h of mesh.getFaceHalfEdges(f, 'all')) own = Math.max(own, h.tol ?? 0, h.vertex.tol ?? 0);
+        for (const [mesh, f] of [[ma, fa], [mb, fb]] as const) own = Math.max(own, loopTolerance(mesh.getFaceHalfEdges(f, 'all')));
         const band = tol + own;
         for (let i = 0; i <= FAN_RAIL_SAMPLES; i++) {
             const u = i / FAN_RAIL_SAMPLES;

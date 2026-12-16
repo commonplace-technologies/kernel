@@ -8,9 +8,11 @@
  * its edges'. A rule that reads a record directly fails here, naming the
  * file and line; read it through a `TouchBand` reader instead.
  *
- * The rules that check the records themselves (rule 35, the tolerances a
- * model keeps; rule 42, glued seams) read them directly by design and are
- * not audited.
+ * The imprint's and the Boolean's predicates that ask the same questions
+ * read them through the same readers; what they still match is listed,
+ * and may only shrink. The rules that check the records themselves (rule
+ * 35, the tolerances a model keeps; rule 42, glued seams) read them
+ * directly by design and are not audited.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +44,30 @@ const AUDITED = [
     'SeamEndBands.ts', // the imprint's end band (`vertexBand`)
 ] as const;
 
+/**
+ * The imprint's and the Boolean's predicates that ask the same questions
+ * (is this point on that edge, are these faces one plane, may this end
+ * move onto that vertex), with how many matches each still holds that
+ * are not reads of a record: an option's `tol` (`opts.tol`, a weld's), or
+ * a line that grows a tolerance it writes (a merge carrying the dropped
+ * vertex's). Shrink-only: a new direct read raises the count and fails.
+ */
+const PREDICATES: Readonly<Record<string, number>> = {
+    'Imprint.ts': 3, // opts.tol twice, a plan's tol
+    'ImprintReach.ts': 2, // this.tol
+    'ImprintTubes.ts': 0,
+    'ImprintSpikes.ts': 3, // a merge carrying both bases' tolerance
+    'ContactAlongLoops.ts': 0,
+    'CoaxialOverlap.ts': 0,
+    'TrimmedPatchNearLoops.ts': 0,
+    'TrimmedRailOnRail.ts': 0,
+    'CoplanarBand.ts': 0,
+    'FaceFlatness.ts': 0,
+    'SolidImprint.ts': 2, // opts.tol, a reach's weld
+    'SeamStubContract.ts': 2, // a contraction carrying the dropped vertex's tolerance
+    'SplitPointOnCurve.ts': 0,
+};
+
 /** The rules that check a record itself, and the readers. */
 const KEEPERS = ['TouchBand.ts', 'ToleranceRule.ts', 'FlatFaceTolerance.ts', 'GluedSeamRule.ts'] as const;
 
@@ -63,8 +89,13 @@ describe('TouchBand audit: validator rules read tolerances, tubes and glue gaps 
         expect(found).toEqual([]);
     });
 
+    it.each(Object.entries(PREDICATES))('%s reads no more directly than its writers and options (%i)', (file, allowed) => {
+        const found = code(file).flatMap((line, i) => (DIRECT.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : []));
+        expect(found.length, found.join('\n')).toBeLessThanOrEqual(allowed);
+    });
+
     it('imports the entity-tolerance readers only from TouchBand', () => {
-        const found = AUDITED.flatMap((file) =>
+        const found = [...AUDITED, ...Object.keys(PREDICATES)].flatMap((file) =>
             code(file).flatMap((line, i) =>
                 /\b(vertexTolerance|edgeTolerance|largestEdgeTolerance)\b.*from '\.\/ToleranceOps'/.test(line) ? [`${file}:${i + 1}`] : []));
         expect(found).toEqual([]);

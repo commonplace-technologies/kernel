@@ -27,6 +27,7 @@ import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
 import { spliceOutEdge } from './BendEdits';
 import { tubeOf } from './ImprintTubes';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { vertexTolerance } from './TouchBand';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -49,8 +50,8 @@ export function contractSeamStubs(
         if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
         const a = originOf(h), b = h.vertex;
         const band = tol + tubeOf(h);
-        const near = [...ends].some((v) => a.position.distanceTo(v.position) <= band + (v.tol ?? 0)
-            && b.position.distanceTo(v.position) <= band + (v.tol ?? 0));
+        const near = [...ends].some((v) => a.position.distanceTo(v.position) <= band + vertexTolerance(v)
+            && b.position.distanceTo(v.position) <= band + vertexTolerance(v));
         if (!near) continue;
         const keep = keptEnd(mesh, h, seam, others, tol);
         if (!keep) continue;
@@ -109,7 +110,7 @@ export function contractCrossedSeams(
     // edge 3.7e-6 from the box's corner, at a weld of 3.6e-6; B cut the
     // circle's last piece once from each of the corner's two faces).
     const short = (h: HalfEdge) => originOf(h).position.distanceTo(h.vertex.position)
-        <= 2 * (tol + tubeOf(h) + Math.max(originOf(h).tol ?? 0, h.vertex.tol ?? 0));
+        <= 2 * (tol + tubeOf(h) + Math.max(vertexTolerance(originOf(h)), vertexTolerance(h.vertex)));
     for (const [mesh, side] of [[a, lonely.a], [b, lonely.b]] as const) {
         const ends = partners.map((p) => (mesh === a ? p.a : p.b)).filter(short).map((p) => [find(originOf(p)), find(p.vertex)]);
         for (const h of side) {
@@ -126,7 +127,7 @@ export function contractCrossedSeams(
             if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
             const v0 = originOf(h), v1 = h.vertex;
             if (v0 === v1) continue;
-            if (v0.position.distanceTo(v1.position) > 2 * (tol + tubeOf(h) + Math.max(v0.tol ?? 0, v1.tol ?? 0))) continue;
+            if (v0.position.distanceTo(v1.position) > 2 * (tol + tubeOf(h) + Math.max(vertexTolerance(v0), vertexTolerance(v1)))) continue;
             const one = mapped.has(v0) && mapped.has(v1) && find(v0) === find(v1);
             const keep = one ? (bent(mesh, v1, find) > bent(mesh, v0, find) ? v1 : v0)
                 : mapped.has(v0) && !mapped.has(v1) ? v0 : mapped.has(v1) && !mapped.has(v0) ? v1 : null;

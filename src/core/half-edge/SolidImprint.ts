@@ -121,6 +121,7 @@ import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { bridgesOnto } from './ImprintEndBridge';
 import { hypot3 } from '../math/hypot';
 import { missedOverlap } from './ImprintMissedOverlap';
+import { edgeTolerance, vertexTolerance } from './TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -345,7 +346,7 @@ function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readon
     for (const o of others) {
         const mid = sampleHalfEdgeUniform(o, 3, other)[1];
         if (!mid) continue;
-        const h = edges.find((x) => x.e.twin && (o.tol !== undefined || inBox(x.box, mid)) && onImprintEdgeInterior(mesh, x.e, mid, x.near + (o.tol ?? 0)))?.e;
+        const h = edges.find((x) => x.e.twin && (edgeTolerance(o) > 0 || inBox(x.box, mid)) && onImprintEdgeInterior(mesh, x.e, mid, x.near + edgeTolerance(o)))?.e;
         if (h && !hosts.includes(h)) hosts.push(h);
     }
     return hosts.length === 0 ? 0 : refineSeams(mesh, hosts, others, tol).splits;
@@ -362,7 +363,7 @@ function refineSeams(
     const points: Array<[Vector3, number]> = []; // with its seam's tolerance (ADR-126)
     const seen = new Set<Vertex>();
     for (const h of others) {
-        for (const v of [h.vertex, originOf(h)]) if (!seen.has(v)) { seen.add(v); points.push([v.position.clone(), Math.max(v.tol ?? 0, h.tol ?? 0)]); }
+        for (const v of [h.vertex, originOf(h)]) if (!seen.has(v)) { seen.add(v); points.push([v.position.clone(), vertexTolerance(v)]); }
     }
     const work = [...seams];
     const out: HalfEdge[] = [];

@@ -91,6 +91,7 @@ import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-e
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { recordFaceLineage, splitRoot, type FaceLineageLog } from '../half-edge/FaceLineage';
 import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamLine, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
+import { vertexTolerance } from '../half-edge/TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -408,7 +409,7 @@ export function flattenWeldedQuads(cut: HalfEdgeMesh, notFlat: ReadonlySet<strin
     for (const f of cut.faces.values()) {
         if (!isLineRuled(f) || notFlat.has(f.id) || isEffectivelyPlanar(cut, f)) continue;
         const corners = cut.getFaceVertices(f); // a corner with its own tolerance (ADR-126 D6) is on the plane within it
-        if (cornersEffectivelyPlanar(corners.map((v) => v.position), corners.reduce((m, v) => Math.max(m, v.tol ?? 0), tol))) f.surface = { kind: 'planar' };
+        if (cornersEffectivelyPlanar(corners.map((v) => v.position), corners.reduce((m, v) => Math.max(m, vertexTolerance(v)), tol))) f.surface = { kind: 'planar' };
     }
 }
 
