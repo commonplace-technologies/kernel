@@ -98,14 +98,14 @@ function degrees(v: IfcValue | undefined): number | null {
 export function georeferenceOf(doc: IfcDocument): IfcGeoreference {
     const point = (id: number | null): number[] | null => {
         const e = id === null ? undefined : doc.entity(id);
-        return e ? nums(e.args[0]) : null;
+        return e ? nums(e.attributes[0]) : null;
     };
     let mapConversion: IfcMapConversionInfo | null = null;
     let crs: IfcCrsInfo | null = null;
     const conversion: IfcEntity | undefined = doc.ofType('IFCMAPCONVERSION')[0] ?? doc.ofType('IFCMAPCONVERSIONSCALED')[0];
     if (conversion) {
         // (SourceCRS, TargetCRS, Eastings, Northings, OrthogonalHeight, XAxisAbscissa, XAxisOrdinate, Scale[, FactorX, FactorY, FactorZ])
-        const a = conversion.args;
+        const a = conversion.attributes;
         const factors = [num(a[8]), num(a[9]), num(a[10])];
         mapConversion = {
             eastings: num(a[2]) ?? 0, northings: num(a[3]) ?? 0, orthogonalHeight: num(a[4]) ?? 0,
@@ -116,7 +116,7 @@ export function georeferenceOf(doc: IfcDocument): IfcGeoreference {
         const target = doc.entity(ref(a[1]) ?? -1);
         if (target) {
             // IfcProjectedCRS(Name, Description, GeodeticDatum, VerticalDatum, MapProjection, MapZone, MapUnit)
-            const t = target.args;
+            const t = target.attributes;
             crs = {
                 name: text(t[0]), description: text(t[1]), geodeticDatum: text(t[2]), verticalDatum: text(t[3]),
                 mapProjection: text(t[4]), mapZone: text(t[5]), mapUnit: ref(t[6]), entity: target.id,
@@ -126,22 +126,22 @@ export function georeferenceOf(doc: IfcDocument): IfcGeoreference {
     const siteEntity = doc.ofType('IFCSITE')[0];
     // IfcSite(…, RefLatitude 9, RefLongitude 10, RefElevation 11, …)
     const site = siteEntity
-        ? { latitude: degrees(siteEntity.args[9]), longitude: degrees(siteEntity.args[10]), elevation: num(siteEntity.args[11]), entity: siteEntity.id }
+        ? { latitude: degrees(siteEntity.attributes[9]), longitude: degrees(siteEntity.attributes[10]), elevation: num(siteEntity.attributes[11]), entity: siteEntity.id }
         : null;
     let worldCoordinateSystem: IfcGeoreference['worldCoordinateSystem'] = null;
     let trueNorth: number[] | null = null;
     for (const ctx of doc.ofType('IFCGEOMETRICREPRESENTATIONCONTEXT')) {
         // (ContextIdentifier, ContextType, CoordinateSpaceDimension, Precision, WorldCoordinateSystem, TrueNorth)
-        if (num(ctx.args[2]) !== 3) continue;
-        const wcs = doc.entity(ref(ctx.args[4]) ?? -1);
+        if (num(ctx.attributes[2]) !== 3) continue;
+        const wcs = doc.entity(ref(ctx.attributes[4]) ?? -1);
         if (wcs) {
             worldCoordinateSystem = {
-                origin: point(ref(wcs.args[0])) ?? [0, 0, 0],
-                axis: point(ref(wcs.args[1])),
-                refDirection: point(ref(wcs.args[2])),
+                origin: point(ref(wcs.attributes[0])) ?? [0, 0, 0],
+                axis: point(ref(wcs.attributes[1])),
+                refDirection: point(ref(wcs.attributes[2])),
             };
         }
-        trueNorth = point(ref(ctx.args[5]));
+        trueNorth = point(ref(ctx.attributes[5]));
         break;
     }
     return { mapConversion, crs, site, worldCoordinateSystem, trueNorth };

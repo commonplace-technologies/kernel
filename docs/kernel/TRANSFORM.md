@@ -46,7 +46,7 @@ corners selected would bend, and `options.bend` says how that is answered:
 |---|---|
 | `twist` (default) | It follows the corners and becomes a ruled surface. |
 | `flat` | Its neighbors re-solve so every face stays flat. A corner where more than three planes meet and cannot stay one point **splits** into two, joined by a new edge. |
-| `fold` | It is creased along a new soft edge so each piece stays flat. `foldVariant` picks which crease when there are several (`plan.readings.foldVariants`). |
+| `fold` | It is creased along a new soft edge so each piece stays flat. `foldVariant` picks which crease when there are several (`plan.readings.foldVariantCount`). |
 
 Whatever `bend` is, an edge the transform shrinks to nothing **welds**: its
 two ends become one corner. A rotation or scale that tilts a flat face on a

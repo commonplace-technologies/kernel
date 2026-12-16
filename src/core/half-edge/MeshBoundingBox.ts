@@ -121,11 +121,11 @@ export function meshBoundingBox(mesh: HalfEdgeMesh): KernelBoundingBox | null {
     }
 
     // ADR-035 Phase 1 — NURBS surface faces own an entire
-    // (countU × countV) control net whose interior controls (rows
-    // 1..countU-2, columns 1..countV-2) sit off the boundary edges
+    // (uCount × vCount) control net whose interior controls (rows
+    // 1..uCount-2, columns 1..vCount-2) sit off the boundary edges
     // and aren't mesh vertices. Same convex-hull argument as the
     // bicubic patch case: the surface's geometry is contained in
-    // the convex hull of all `countU * countV` controls. Min/max
+    // the convex hull of all `uCount * vCount` controls. Min/max
     // over the full net is a tight upper bound for the patch's BB.
     for (const face of mesh.faces.values()) {
         if (face.surface.kind !== 'nurbs-surface-bicubic') continue;

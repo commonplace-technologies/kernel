@@ -25,8 +25,8 @@ for (const [frameName, f] of Object.entries(RADIAL_FRAMES)) {
                     const q = kernelQuery(mesh)!;
                     const edges = new Set<HalfEdge>();
                     for (const h of mesh.halfEdges.values()) edges.add(edgeOf(h));
-                    expect(q.counts().edges).toBe(expected.E);
-                    expect(q.counts().edges).toBe(edges.size);
+                    expect(q.counts().edgeCount).toBe(expected.E);
+                    expect(q.counts().edgeCount).toBe(edges.size);
                     expect(new Set(q.edgeIds())).toEqual(ids([...edges]));
                     expect(q.edgeIds()).toHaveLength(edges.size);
                     for (const h of mesh.halfEdges.values()) expect(q.edgeIdOf(h.id)).toBe(edgeOf(h).id);
@@ -57,7 +57,7 @@ for (const [frameName, f] of Object.entries(RADIAL_FRAMES)) {
         it('a box with a fin: 15 edges, three faces on the upright, one pick id', () => {
             const { mesh, shared } = RADIAL_FIXTURES['a box with a fin on one edge'](f);
             const q = kernelQuery(mesh)!;
-            expect(q.counts().edges).toBe(15);
+            expect(q.counts().edgeCount).toBe(15);
             const h = shared[0];
             const id = edgeOf(h).id;
             const halves = [...mesh.halfEdges.values()].filter((x) => edgeOf(x) === edgeOf(h));

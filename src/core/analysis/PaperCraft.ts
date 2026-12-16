@@ -431,12 +431,12 @@ function drawPage(
     const overlap = paper.tileOverlap ?? 10;
     if (tile && clip) {
         // Where the next tile's paper lies over this one: line it up there.
-        if (tile.col > 0) lines.push({ layer: 'guide', points: [[clip.x + overlap, clip.y], [clip.x + overlap, clip.y + clip.height]] });
+        if (tile.column > 0) lines.push({ layer: 'guide', points: [[clip.x + overlap, clip.y], [clip.x + overlap, clip.y + clip.height]] });
         if (tile.row > 0) lines.push({ layer: 'guide', points: [[clip.x, clip.y + overlap], [clip.x + clip.width, clip.y + overlap]] });
     }
     if (options.registrationMarks) lines.push(...registrationMarks(page.width, page.height, paperMargin));
     const caption = tile
-        ? `Page ${index + 1} of ${layout.pages.length} · part ${numbering.parts[tile.part]}, tile ${tile.row * tile.cols + tile.col + 1} of ${tile.cols * tile.rows} (row ${tile.row + 1}, column ${tile.col + 1})`
+        ? `Page ${index + 1} of ${layout.pages.length} · part ${numbering.parts[tile.part]}, tile ${tile.row * tile.columnCount + tile.column + 1} of ${tile.columnCount * tile.rowCount} (row ${tile.row + 1}, column ${tile.column + 1})`
         : `Page ${index + 1} of ${layout.pages.length}`;
     texts.push({ kind: 'page', text: caption, at: [page.width / 2, paperMargin / 2], size: Math.min(PAGE_MM, paperMargin * 0.6), angle: 0 });
     return { index, width: page.width, height: page.height, ...(clip ? { clip } : {}), lines, texts, fills, regions };

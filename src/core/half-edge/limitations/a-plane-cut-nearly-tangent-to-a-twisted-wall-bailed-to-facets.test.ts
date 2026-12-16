@@ -39,7 +39,7 @@ describe('regression: ADR-106 Q4 — a plane cut nearly tangent to a twisted wal
         return box;
     };
     const cut = (m: Matrix4, p: Vector3, n: Vector3) => {
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const r = meshDifference(twisted(m), beyond(m, p, n), { refitCurvedFaces: true, refitReport: report });
         if (!r.ok) throw new Error('Boolean failed');
         const si = [...r.mesh.halfEdges.values()].filter((h) => h.curve.type === 'surface-intersection' && h.id < h.twin!.id).length;
@@ -59,7 +59,7 @@ describe('regression: ADR-106 Q4 — a plane cut nearly tangent to a twisted wal
         it(`${f.name}: the twisted top comes back as one face and the cut as a surface-intersection edge`, () => {
             const { mesh, report, si } = cut(f.m, NEAR.p, NEAR.n);
             expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             expect(report.bailed).toEqual([]);
             expect(si).toBeGreaterThan(0);
         }, 120_000);
@@ -69,18 +69,18 @@ describe('regression: ADR-106 Q4 — a plane cut nearly tangent to a twisted wal
             addCuboidShell(mesh, { min: new Vector3(-4, -4, 0), max: new Vector3(4, 4, 6) });
             for (const v of mesh.vertices.values()) if (v.position.x > 3 && v.position.y > 3 && v.position.z > 5) v.position.z += 4;
             bakeRigidTransform(mesh, f.m);
-            const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+            const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
             const r = meshDifference(mesh, beyond(f.m, STEEP.p, STEEP.n), { refitCurvedFaces: true, refitReport: report });
             if (!r.ok) throw new Error('Boolean failed');
             expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
             expect(report.bailed).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
         }, 120_000);
 
         it(`${f.name}: control — a steep plane across the same top is one surface-intersection edge, nothing faceted`, () => {
             const { mesh, report, si } = cut(f.m, STEEP.p, STEEP.n);
             expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             expect(report.bailed).toEqual([]);
             expect(report.chords).toBeUndefined();
             expect(si).toBe(1);

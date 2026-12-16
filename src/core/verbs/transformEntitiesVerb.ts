@@ -54,6 +54,7 @@ import {
     applyBendTopology, bendEditNote, displaceVertices, hasBendTopology, mergeAfterMove, placeVertices, type BendTopology,
 } from './VertexPlacement';
 import { hypot3 } from '../math/hypot';
+import { withDeprecatedNames } from '../deprecatedNames';
 
 /** The largest displacement or scale accepted (beyond it the spatial index would rasterize ~1e9 cells). */
 const MAX_TRANSFORM_MAGNITUDE = 1e7;
@@ -182,7 +183,14 @@ export interface TransformPlan {
      */
     readonly preview: HalfEdgeMesh;
     /** The readings a host may offer (ADR-100, ADR-124): whether flat faces bend, whether a cylinder could be held, how many crease choices a fold has. */
-    readonly readings: { readonly bends: boolean; readonly holds: boolean; readonly foldVariants: number };
+    readonly readings: {
+        readonly bends: boolean;
+        readonly holds: boolean;
+        /** How many crease choices a fold has (`foldVariant` picks one). */
+        readonly foldVariantCount: number;
+        /** The earlier name of `foldVariantCount`, kept until 0.2.0. @deprecated Use `foldVariantCount`. */
+        readonly foldVariants: number;
+    };
     /** A sentence for the cursor when a corner splits or an edge welds, else `null`. */
     readonly note: string | null;
 }
@@ -460,7 +468,7 @@ function emptyPlan(mesh: HalfEdgeMesh): TransformPlan {
     return {
         unchanged: true, positions: new Map(), bend: 'none', welds: [], splits: [], creases: [], reshapedFaceIds: [],
         removed: { vertices: [], halfEdges: [], faces: [] }, createdCounts: { vertices: 0, halfEdges: 0, faces: 0 },
-        preview: copyOf(mesh), readings: { bends: false, holds: false, foldVariants: 0 }, note: null,
+        preview: copyOf(mesh), readings: planReadings(false, false, 0), note: null,
     };
 }
 
@@ -491,7 +499,7 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
         removed,
         createdCounts: created,
         preview,
-        readings: { bends, holds: b.holds === true, foldVariants: b.kind === 'folded' ? b.variants : 0 },
+        readings: planReadings(bends, b.holds === true, b.kind === 'folded' ? b.variants : 0),
         note: bendEditNote(s.topology),
     };
 }
@@ -596,4 +604,9 @@ function nameOf(mesh: HalfEdgeMesh, params: TransformParams): string {
     } catch {
         return 'Move';
     }
+}
+
+/** A plan's readings, still answering to `foldVariants` (until 0.2.0) without listing it. */
+function planReadings(bends: boolean, holds: boolean, foldVariantCount: number): TransformPlan['readings'] {
+    return withDeprecatedNames({ bends, holds, foldVariantCount } as TransformPlan['readings'], { foldVariants: 'foldVariantCount' });
 }

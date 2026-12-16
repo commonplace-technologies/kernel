@@ -198,7 +198,7 @@ export function cylinderAreaInBox(host: RefitHost, min: Vector3, max: Vector3): 
  * beside it.
  * @internal */
 export function refit(host: { mesh: HalfEdgeMesh }, box: HalfEdgeMesh) {
-    const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+    const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
     const result = meshDifference(host.mesh, box, { refitCurvedFaces: true, refitReport: report });
     const faceted = meshDifference(host.mesh, box);
     if (!result.ok || !faceted.ok) throw new Error(`Boolean failed: ${JSON.stringify([result, faceted]).slice(0, 300)}`);

@@ -96,8 +96,14 @@ export class MeshHistory implements CommandExecutor {
         return this.refusal;
     }
 
-    peekLastCommand(): Command | null {
+    /** The newest committed step, or `null`. */
+    lastStep(): Command | null {
         return this.undoStack[this.undoStack.length - 1] ?? null;
+    }
+
+    /** The earlier name of `lastStep`, kept until 0.2.0. @deprecated Use `lastStep`. */
+    peekLastCommand(): Command | null {
+        return this.lastStep();
     }
 
     groupTop(count: number, name: string): Command | null {
@@ -117,13 +123,17 @@ export class MeshHistory implements CommandExecutor {
     }
 
     canUndo(): boolean { return this.undoStack.length > 0; }
-    /** Steps that can be undone (as the app's command manager). */
-    getUndoStackSize(): number { return this.undoStack.length; }
+    /** Steps that can be undone. */
+    undoCount(): number { return this.undoStack.length; }
+    /** The earlier name of `undoCount`, kept until 0.2.0. @deprecated Use `undoCount`. */
+    getUndoStackSize(): number { return this.undoCount(); }
 
-    /** The names of the newest `count` undoable steps, oldest first (as the app's command manager). */
-    getRecentHistory(count: number): string[] {
+    /** The names of the newest `count` undoable steps, oldest first. */
+    recentSteps(count: number): string[] {
         return this.undoStack.slice(Math.max(0, this.undoStack.length - count)).map((c) => c.name ?? 'unknown');
     }
+    /** The earlier name of `recentSteps`, kept until 0.2.0. @deprecated Use `recentSteps`. */
+    getRecentHistory(count: number): string[] { return this.recentSteps(count); }
     canRedo(): boolean { return this.redoStack.length > 0; }
 
     /** Undo the newest step; `false` when there is none. */
@@ -214,7 +224,10 @@ export function meshVerbContext(mesh: HalfEdgeMesh, history: MeshHistory = new M
     const root = { geometry: mesh };
     return {
         commandManager: history,
-        sceneGraph: { getRoot: () => root, getDefinitionFromPath: () => root, getActiveCamera: () => undefined },
+        sceneGraph: {
+            root: () => root, definitionAt: () => root, activeCamera: () => undefined,
+            getRoot: () => root, getDefinitionFromPath: () => root, getActiveCamera: () => undefined,
+        },
         activePath: [],
     };
 }

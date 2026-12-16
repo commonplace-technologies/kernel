@@ -102,7 +102,7 @@ describe('ADR-118 slice 4 — the exact engine in front of the BSP engine', () =
         expect(Math.abs(computeSignedVolume(r.mesh) - (BOX_VOLUME - PLUG)) / (BOX_VOLUME - PLUG)).toBeLessThan(1e-2);
         // An exact result has nothing faceted: the report Solidify and the
         // Bake tools read says so.
-        expect(opts.refitReport.leftFaceted).toBe(0);
+        expect(opts.refitReport.stillFacetedCount).toBe(0);
         expect(opts.refitReport.bailed).toEqual([]);
     }, T);
 
@@ -113,7 +113,7 @@ describe('ADR-118 slice 4 — the exact engine in front of the BSP engine', () =
             expect(r.engine?.used).toBe('exact');
             expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
             expect(curvedKinds(r.mesh).length).toBeGreaterThan(0);
-            expect(opts.refitReport.leftFaceted).toBe(0);
+            expect(opts.refitReport.stillFacetedCount).toBe(0);
             const want = op === 'union' ? BOX_VOLUME + PLUG : PLUG;
             expect(Math.abs(computeSignedVolume(r.mesh) - want) / want).toBeLessThan(1e-2);
         }

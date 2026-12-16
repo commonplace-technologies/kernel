@@ -109,7 +109,7 @@ export function bodySummary(model: Model, name: string): Record<string, unknown>
     const body = model.get(name)!;
     const q = kernelQuery(body.mesh)!;
     const counts = q.counts();
-    const mass = counts.faces > 0 ? computeMassProperties(body.mesh) : null;
+    const mass = counts.faceCount > 0 ? computeMassProperties(body.mesh) : null;
     return {
         name,
         ...counts,

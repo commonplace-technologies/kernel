@@ -133,8 +133,8 @@ function vertexIsCorner(
     surface: NurbsSurfaceBicubicFaceSurface,
 ): boolean {
     const s = surface.surface;
-    const countU = s.countU;
-    const countV = s.countV;
+    const countU = s.uCount;
+    const countV = s.vCount;
     const cornerIdx = [
         0 * countV + 0,                       // P_{0, 0}
         (countU - 1) * countV + 0,            // P_{countU-1, 0}

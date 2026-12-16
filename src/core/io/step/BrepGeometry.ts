@@ -579,9 +579,9 @@ export class BrepGeometry {
             const sf = g.surface;
             const rows: Vector3[][] = [];
             const w: number[][] = [];
-            for (let i = 0; i < sf.countU; i++) {
-                rows.push(sf.controls.slice(i * sf.countV, (i + 1) * sf.countV) as Vector3[]);
-                w.push(sf.weights.slice(i * sf.countV, (i + 1) * sf.countV) as number[]);
+            for (let i = 0; i < sf.uCount; i++) {
+                rows.push(sf.controls.slice(i * sf.vCount, (i + 1) * sf.vCount) as Vector3[]);
+                w.push(sf.weights.slice(i * sf.vCount, (i + 1) * sf.vCount) as number[]);
             }
             return { surface: { rows, weights: w, du: sf.degreeU, dv: sf.degreeV, ku: [...sf.knotsU], kv: [...sf.knotsV] }, fitted: false };
         }

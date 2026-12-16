@@ -84,8 +84,8 @@ describe.each(FRAMES)('ADR-108 K4 — two walls with parallel rulings keep both 
         const { mesh, report } = run(meshUnion, A.mesh, B.mesh);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
-        expect(report.curvedFacets).toBeGreaterThan(20);
+        expect(report.stillFacetedCount).toBe(0);
+        expect(report.curvedFacetCount).toBeGreaterThan(20);
         expect(mesh.faces.size).toBe(6);
         expect(kinds(mesh)).toEqual({ planar: 4, 'trimmed-rail': 2 });
         // The walls meet along two straight rulings, on both cylinders.
@@ -119,7 +119,7 @@ describe.each(FRAMES)('ADR-108 K4 — two walls with parallel rulings keep both 
         const { mesh, report } = run(meshIntersection, A.mesh, B.mesh);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect(kinds(mesh)).toEqual({ planar: 2, 'trimmed-rail': 2 });
         expect(curvedCurvedEdges(mesh)).toHaveLength(2);
         const truth = lensArea(5, 3, 5.5) * 6 * f.k ** 3;
@@ -187,7 +187,7 @@ describe.each(FRAMES)('ADR-108 K4 — three crossing cylinders meet at points on
         const { mesh, report } = run(meshUnion, first.mesh, Y.mesh);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         // Six caps, and each wall in two pieces (its two ends).
         expect(kinds(mesh)).toEqual({ planar: 6, 'trimmed-rail': 6 });
         let triple = 0;

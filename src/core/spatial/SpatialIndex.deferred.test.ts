@@ -24,7 +24,7 @@ describe('SpatialIndex.remove', () => {
         expect(ids).toHaveLength(199);
         expect(ids).not.toContain('v7');
         expect(index.query(new Vector3(3, 0.5, 0.5), 0.1)).toEqual([]);
-        expect(index.getOccupiedBounds()).not.toBeNull();
+        expect(index.occupiedBounds()).not.toBeNull();
     });
 
     it('an update re-files the item: the old cells forget it', () => {

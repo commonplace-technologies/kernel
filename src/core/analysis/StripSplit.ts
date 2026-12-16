@@ -227,8 +227,8 @@ export function patchSurfaceMap(face: Face): Param | null {
     }
     if (s.kind === 'nurbs-surface-bicubic') {
         const pieces = s.cachedPatches ?? decomposeNurbsSurfaceToRationalBezierPatches(s.surface);
-        const bu = breakpoints(s.surface.knotsU, s.surface.countU);
-        const bv = breakpoints(s.surface.knotsV, s.surface.countV);
+        const bu = breakpoints(s.surface.knotsU, s.surface.uCount);
+        const bv = breakpoints(s.surface.knotsV, s.surface.vCount);
         if (bu.length !== pieces.length + 1 || bv.length !== (pieces[0]?.length ?? 0) + 1) return null;
         return (u, v) => {
             const [i, x] = locate(bu, u);

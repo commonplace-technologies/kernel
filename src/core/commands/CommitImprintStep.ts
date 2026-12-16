@@ -19,7 +19,7 @@
 import { SnapshotCommand, restoreCheckpoint } from './MeshCommands';
 import { diffIsLocal, innerChangeIndex, type CollectionDelta, type MeshDelta } from './MeshDelta';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
-import type { Command, CommandExecutor } from './Command';
+import { lastStepOf, type Command, type CommandExecutor } from './Command';
 import { toleranceContext } from '../ToleranceContext';
 import { isMeshClosed } from '../half-edge/MeshValidator';
 import { invertedShellBesideSheets } from './ShellOrientationNormalizer';
@@ -202,7 +202,7 @@ export function runCommitImprint(
     opts: CommitImprintOptions,
     out: CommitImprintOutput,
 ): Command | null {
-    if (cm.peekLastCommand() !== command) return null;
+    if (lastStepOf(cm) !== command) return null;
     // An empty Context's first commit: the mesh is that operand, so the
     // imprint welds at its size (operand-first weld, decision 2026-11-11).
     if (toleranceContext.operandFirstArmed) {

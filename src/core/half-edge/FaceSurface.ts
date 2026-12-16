@@ -299,7 +299,7 @@ export interface RationalBezierBicubicPatchFaceSurface {
 /**
  * ADR-035 — single-source NURBS surface face kind.
  *
- * The face owns the entire NURBS surface — its full `(countU × countV)`
+ * The face owns the entire NURBS surface — its full `(uCount × vCount)`
  * control net, weights, and clamped knot vectors `knotsU` / `knotsV` —
  * as the geometric source of truth. The surface is generally
  * non-developable (Gaussian curvature varies across the patch);
@@ -324,15 +324,15 @@ export interface RationalBezierBicubicPatchFaceSurface {
  * cubic NURBS curves in one parameter:
  *
  *   - `u = 0`: rational cubic NURBS in `v` with controls
- *              `surface.controls[0 * countV + j]` for j = 0..countV-1
+ *              `surface.controls[0 * vCount + j]` for j = 0..vCount-1
  *              and knots `surface.knotsV`.
  *   - `u = 1`: same in `v` with controls
- *              `surface.controls[(countU - 1) * countV + j]`.
+ *              `surface.controls[(uCount - 1) * vCount + j]`.
  *   - `v = 0`: rational cubic NURBS in `u` with controls
- *              `surface.controls[i * countV + 0]` for i = 0..countU-1
+ *              `surface.controls[i * vCount + 0]` for i = 0..uCount-1
  *              and knots `surface.knotsU`.
  *   - `v = 1`: same in `u` with controls
- *              `surface.controls[i * countV + (countV - 1)]`.
+ *              `surface.controls[i * vCount + (vCount - 1)]`.
  *
  * Each boundary NURBS curve is decomposed (Phase 3a math via
  * `decomposeNurbsToRationalBeziers`) into one rational cubic Bezier
@@ -372,7 +372,7 @@ export interface RationalBezierBicubicPatchFaceSurface {
  * - No exact raycast — picking falls back to tessellation of the
  *   decomposed patch grid.
  * - No extrude / offset support — the operation would require
- *   translating all `countU × countV` controls in lockstep with the
+ *   translating all `uCount × vCount` controls in lockstep with the
  *   corner vertices and rederiving the four boundary curves' sub-edges.
  *   Reject explicitly in those dispatch arms.
  * - No NURBS curve admission to `EdgeCurve` (Phase 3b of the ADR).
@@ -386,7 +386,7 @@ export interface RationalBezierBicubicPatchFaceSurface {
 export interface NurbsSurfaceBicubicFaceSurface {
     readonly kind: 'nurbs-surface-bicubic';
     /**
-     * The full NURBS surface — entire `(countU × countV)` control /
+     * The full NURBS surface — entire `(uCount × vCount)` control /
      * weight net plus clamped `knotsU` / `knotsV`. Single source of
      * truth for the face's geometry. Decomposition for tessellation /
      * raycast / bbox happens lazily through `cachedPatches`.

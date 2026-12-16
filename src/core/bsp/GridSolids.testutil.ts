@@ -286,7 +286,7 @@ export function nurbsDomeBox(f: Frame): GridSolid {
         }
     }
     const controls = local.map((p) => f.map(p));
-    const surface: NurbsSurfaceBicubic = { degreeU: 3, degreeV: 3, controls, weights, countU: 5, countV: 4, knotsU, knotsV };
+    const surface: NurbsSurfaceBicubic = { degreeU: 3, degreeV: 3, controls, weights, uCount: 5, vCount: 4, knotsU, knotsV };
     const mesh = new HalfEdgeMesh();
     const top = mesh.makeNurbsSurfaceBicubicFace(surface);
     if (!top) throw new Error('nurbsDomeBox: no face');

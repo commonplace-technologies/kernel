@@ -28,11 +28,11 @@ describe('regression: a Bézier-railed wall and an Offset bump\'s side and cap c
         const box = new HalfEdgeMesh();
         addCuboidShell(box, { min: new Vector3(1.2, 2, 1), max: new Vector3(2.2, 7, 4) });
         for (const v of box.vertices.values()) v.position.copy(BW[1].map(v.position));
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const r = meshDifference(s.mesh, box, { refitCurvedFaces: true, refitReport: report });
         expect(r.ok).toBe(true);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         const rails = [...(r.ok ? r.mesh.faces.values() : [])].flatMap((f) => (f.surface.kind === 'trimmed-rail' ? [f.surface.rails.railA.type] : []));
         expect(rails).toContain('rational-bezier-cubic');
     }, 120_000);
@@ -49,11 +49,11 @@ describe('regression: a Bézier-railed wall and an Offset bump\'s side and cap c
         // A slab across the bump, below the notch.
         const slab = new HalfEdgeMesh();
         addCuboidShell(slab, { min: new Vector3(-20, -20, 0.4 * H + 0.3), max: new Vector3(20, 20, 0.55 * H) });
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const r = meshDifference(mesh, slab, { refitCurvedFaces: true, refitReport: report });
         expect(r.ok).toBe(true);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         if (!r.ok) return;
         expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
         const rimRails = [...r.mesh.faces.values()].filter((f) => f.surface.kind === 'trimmed-rail'

@@ -90,8 +90,8 @@ function evaluateNurbsSurface(
     v: number,
 ): Vector3 {
     const p = 3;
-    const nU = nurbs.countU - 1;
-    const nV = nurbs.countV - 1;
+    const nU = nurbs.uCount - 1;
+    const nV = nurbs.vCount - 1;
     const kU = findSpan(p, u, nurbs.knotsU, nU);
     const kV = findSpan(p, v, nurbs.knotsV, nV);
     const Nu = basisFunctions(p, u, nurbs.knotsU, kU);
@@ -101,7 +101,7 @@ function evaluateNurbsSurface(
         const ii = kU - p + i;
         for (let j = 0; j <= p; j++) {
             const jj = kV - p + j;
-            const idx = ii * nurbs.countV + jj;
+            const idx = ii * nurbs.vCount + jj;
             const w = nurbs.weights[idx];
             const N = Nu[i] * Nv[j] * w;
             numX += N * nurbs.controls[idx].x;
@@ -186,8 +186,8 @@ function makeSurface(
         degreeV: 3,
         controls,
         weights,
-        countU,
-        countV,
+        uCount: countU,
+        vCount: countV,
         knotsU,
         knotsV,
     };
@@ -329,8 +329,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
 
         it('sample equivalence with the NURBS reference on a 5×5 (u, v) grid', () => {
             const pieces = decomposeNurbsSurfaceToRationalBezierPatches(nurbs);
-            const distinctU = distinctInternalKnots(nurbs.knotsU, 3, nurbs.countU);
-            const distinctV = distinctInternalKnots(nurbs.knotsV, 3, nurbs.countV);
+            const distinctU = distinctInternalKnots(nurbs.knotsU, 3, nurbs.uCount);
+            const distinctV = distinctInternalKnots(nurbs.knotsV, 3, nurbs.vCount);
             for (let i = 0; i <= 4; i++) {
                 for (let j = 0; j <= 4; j++) {
                     const u = i / 4;
@@ -412,8 +412,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
 
         it('sample equivalence on a 5×5 (u, v) grid', () => {
             const pieces = decomposeNurbsSurfaceToRationalBezierPatches(nurbs);
-            const distinctU = distinctInternalKnots(nurbs.knotsU, 3, nurbs.countU);
-            const distinctV = distinctInternalKnots(nurbs.knotsV, 3, nurbs.countV);
+            const distinctU = distinctInternalKnots(nurbs.knotsU, 3, nurbs.uCount);
+            const distinctV = distinctInternalKnots(nurbs.knotsV, 3, nurbs.vCount);
             for (let i = 0; i <= 4; i++) {
                 for (let j = 0; j <= 4; j++) {
                     const u = i / 4;
@@ -502,8 +502,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
 
         it('sample equivalence on a 5×5 grid (non-uniform u spacing)', () => {
             const pieces = decomposeNurbsSurfaceToRationalBezierPatches(nurbs);
-            const distinctU = distinctInternalKnots(nurbs.knotsU, 3, nurbs.countU);
-            const distinctV = distinctInternalKnots(nurbs.knotsV, 3, nurbs.countV);
+            const distinctU = distinctInternalKnots(nurbs.knotsU, 3, nurbs.uCount);
+            const distinctV = distinctInternalKnots(nurbs.knotsV, 3, nurbs.vCount);
             for (let i = 0; i <= 4; i++) {
                 for (let j = 0; j <= 4; j++) {
                     const u = i / 4;
@@ -569,8 +569,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
 
         it('sample equivalence on a 5×5 (u, v) grid', () => {
             const pieces = decomposeNurbsSurfaceToRationalBezierPatches(nurbs);
-            const distinctU = distinctInternalKnots(nurbs.knotsU, 3, nurbs.countU);
-            const distinctV = distinctInternalKnots(nurbs.knotsV, 3, nurbs.countV);
+            const distinctU = distinctInternalKnots(nurbs.knotsU, 3, nurbs.uCount);
+            const distinctV = distinctInternalKnots(nurbs.knotsV, 3, nurbs.vCount);
             for (let i = 0; i <= 4; i++) {
                 for (let j = 0; j <= 4; j++) {
                     const u = i / 4;
@@ -601,8 +601,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: okWeights(),
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: okKnots(),
                     knotsV: okKnots(),
                 }),
@@ -616,8 +616,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 2 as 3,
                     controls: okControls(),
                     weights: okWeights(),
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: okKnots(),
                     knotsV: okKnots(),
                 }),
@@ -634,12 +634,12 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls,
                     weights: new Array(12).fill(1),
-                    countU: 3,
-                    countV: 4,
+                    uCount: 3,
+                    vCount: 4,
                     knotsU: [0, 0, 0, 1, 1, 1, 1],
                     knotsV: okKnots(),
                 }),
-            ).toThrowError(/countU must be at least 4/);
+            ).toThrowError(/uCount must be at least 4/);
         });
 
         it('rejects insufficient v controls', () => {
@@ -651,16 +651,16 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls,
                     weights: new Array(12).fill(1),
-                    countU: 4,
-                    countV: 3,
+                    uCount: 4,
+                    vCount: 3,
                     knotsU: okKnots(),
                     knotsV: [0, 0, 0, 1, 1, 1, 1],
                 }),
-            ).toThrowError(/countV must be at least 4/);
+            ).toThrowError(/vCount must be at least 4/);
         });
 
         it('rejects mismatched controls length', () => {
-            // countU * countV = 16, but only 10 supplied.
+            // uCount * vCount = 16, but only 10 supplied.
             const controls: Vector3[] = [];
             for (let i = 0; i < 10; i++) controls.push(new Vector3(i, 0, 0));
             expect(() =>
@@ -669,12 +669,12 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls,
                     weights: okWeights(),
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: okKnots(),
                     knotsV: okKnots(),
                 }),
-            ).toThrowError(/controls length .* must equal countU \* countV/);
+            ).toThrowError(/controls length .* must equal uCount \* vCount/);
         });
 
         it('rejects mismatched weights length', () => {
@@ -684,12 +684,12 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: [1, 1, 1, 1],
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: okKnots(),
                     knotsV: okKnots(),
                 }),
-            ).toThrowError(/weights length .* must equal countU \* countV/);
+            ).toThrowError(/weights length .* must equal uCount \* vCount/);
         });
 
         it('rejects non-positive weights', () => {
@@ -701,8 +701,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: w,
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: okKnots(),
                     knotsV: okKnots(),
                 }),
@@ -718,8 +718,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: w,
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: okKnots(),
                     knotsV: okKnots(),
                 }),
@@ -735,8 +735,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: w,
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: okKnots(),
                     knotsV: okKnots(),
                 }),
@@ -750,8 +750,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: okWeights(),
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: [0, 0, 0, 0, 1, 1, 1], // 7, expected 8
                     knotsV: okKnots(),
                 }),
@@ -765,8 +765,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: okWeights(),
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: okKnots(),
                     knotsV: [0, 0, 0, 0, 1, 1, 1, 1, 1], // 9, expected 8
                 }),
@@ -780,8 +780,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: okWeights(),
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: [0, 0, 0, 0.5, 0.3, 1, 1, 1],
                     knotsV: okKnots(),
                 }),
@@ -795,8 +795,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: okWeights(),
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: [0, 0, 0, 0.1, 1, 1, 1, 1],
                     knotsV: okKnots(),
                 }),
@@ -813,8 +813,8 @@ describe('decomposeNurbsSurfaceToRationalBezierPatches (ADR-009 F5a Phase 3d)', 
                     degreeV: 3,
                     controls: okControls(),
                     weights: okWeights(),
-                    countU: 4,
-                    countV: 4,
+                    uCount: 4,
+                    vCount: 4,
                     knotsU: okKnots(),
                     knotsV: [0, 0, 0, 0.1, 1, 1, 1, 1],
                 }),

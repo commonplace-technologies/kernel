@@ -1380,8 +1380,8 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
         }
 
         // 7.8b. Counts.
-        const countU = surf.countU;
-        const countV = surf.countV;
+        const countU = surf.uCount;
+        const countV = surf.vCount;
         if (!Number.isInteger(countU) || countU < 4) {
             errors.push(
                 `Face ${faceId}: nurbs-surface-bicubic has countU=${countU} ` +

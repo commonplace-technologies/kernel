@@ -21,7 +21,7 @@ describe('readIfc on a worker', () => {
         if (!plain.ok || !read.ok) throw new Error('not read');
         const summary = (r: typeof plain) => r.elements.map((e) => [e.globalId, e.cuts, e.refused, e.bodies.map((b) => [b.id, b.mesh.faces.size, b.matrix])]);
         expect(summary(read)).toEqual(summary(plain));
-        expect(read.document?.size).toBe(plain.document?.size);
+        expect(read.document?.entityCount).toBe(plain.document?.entityCount);
         expect(read.document?.schema).toBe(plain.document?.schema);
         expect(read.document?.header).toEqual(plain.document?.header);
         const id = plain.document!.ids()[5];
@@ -42,7 +42,7 @@ describe('readIfc on a worker', () => {
         expect(read.ledger).toEqual(plain.ledger);
         expect({ ...read.cuts, milliseconds: 0 }).toEqual({ ...plain.cuts, milliseconds: 0 });
         expect(read.stats).toEqual(plain.stats);
-        expect(read.document?.size).toBe(plain.document?.size);
+        expect(read.document?.entityCount).toBe(plain.document?.entityCount);
         expect(read.elements.filter((e) => e.bodies.length).every((e) => handed.has(e))).toBe(true);
         expect(made.every((m) => m.terminated())).toBe(true);
     });

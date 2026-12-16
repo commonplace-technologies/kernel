@@ -8,7 +8,7 @@ import { gridControlPoints } from './TrimmedPatchCore';
 const nurbs = (lift = 0) => {
     const controls: Vector3[] = [], weights: number[] = [];
     for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) { controls.push(new Vector3(i, j, lift + (j * j) / 4)); weights.push(1); }
-    return { kind: 'nurbs-surface', surface: { degreeU: 1, degreeV: 3, countU: 2, countV: 4, controls, weights, knotsU: [0, 0, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] } };
+    return { kind: 'nurbs-surface', surface: { degreeU: 1, degreeV: 3, uCount: 2, vCount: 4, controls, weights, knotsU: [0, 0, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] } };
 };
 type Grid = ReturnType<typeof nurbs>;
 

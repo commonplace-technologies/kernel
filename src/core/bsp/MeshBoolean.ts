@@ -351,10 +351,10 @@ function meshBoolean(
         // walls faceted. The soup is cut again finer, and the finer result
         // kept when it re-fits more.
         for (const density of REFIT_RETRY_DENSITIES) {
-            if (!best.ok || report.leftFaceted === 0 || !report.bailed.some((x) => NECK_BAILS.has(x.reason))) break;
+            if (!best.ok || report.stillFacetedCount === 0 || !report.bailed.some((x) => NECK_BAILS.has(x.reason))) break;
             const finer = emptyRefitReport();
             const r = run({ ...options, refitReport: finer }, density);
-            if (r.ok && finer.leftFaceted < report.leftFaceted) { best = r; report = finer; }
+            if (r.ok && finer.stillFacetedCount < report.stillFacetedCount) { best = r; report = finer; }
         }
         if (options.refitReport) Object.assign(options.refitReport, report);
         return best;
@@ -562,8 +562,8 @@ function assembleBoolean(
                             ? [{ source: '*', reason: 'refit-result-failed-validation' }] : []),
                     ],
                     maxSnap: 0,
-                    curvedFacets: facets.count,
-                    leftFaceted: facets.count,
+                    curvedFacetCount: facets.count,
+                    stillFacetedCount: facets.count,
                 });
             }
         }
@@ -843,7 +843,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // (`sew:line-contact`): a result left faceted there is refused below.
         const report = options.refitCurvedFaces && exact.engine.exactRefusal === 'sew:line-contact' ? options.refitReport ?? emptyRefitReport() : undefined;
         const r = orContained(bsp(a, b, report ? { ...options, refitReport: report } : options), a, b, op);
-        if (r.ok && report && report.leftFaceted > 0) return lineContactFaceted(exact.engine.exactRefusal);
+        if (r.ok && report && report.stillFacetedCount > 0) return lineContactFaceted(exact.engine.exactRefusal);
         // The policy is the result's, whichever engine made it: pieces of a
         // fallback result touching at one point they share become separate
         // solids, each with its own vertex there, as on the exact engine
@@ -881,8 +881,8 @@ function orContained(r: BooleanResult, a: HalfEdgeMesh, b: HalfEdgeMesh, op: Boo
 function repairUnionRefitted(p: HalfEdgeMesh, q: HalfEdgeMesh, op: BooleanOp, band?: BooleanBand, reversed?: boolean): BooleanResult {
     const report = emptyRefitReport();
     const r = meshBoolean(p, q, op, { refitCurvedFaces: true, refitReport: report }, band, reversed);
-    if (!r.ok || report.leftFaceted === 0) return r;
-    return { ok: false, reason: 'numerical-failure', detail: `${report.leftFaceted} faces of curved surfaces would be left as facets by the shells' union` };
+    if (!r.ok || report.stillFacetedCount === 0) return r;
+    return { ok: false, reason: 'numerical-failure', detail: `${report.stillFacetedCount} faces of curved surfaces would be left as facets by the shells' union` };
 }
 
 /**

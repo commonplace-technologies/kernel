@@ -38,6 +38,11 @@
       "entry": "src/api/kernel.ts",
       "names": ["Face", "HalfEdge", "Vertex", "FaceLoopSelector", "ContainmentResult"],
       "use": "Read faces, edges and vertices through `kernelQuery(mesh)` (records by id, counts, geometry) and change them through the verbs."
+    },
+    {
+      "entry": "src/kernel/experimental.ts",
+      "names": ["paperPageSVG", "paperPDF", "paperPagesPDF"],
+      "use": "Use `paperPageSvg`, `paperPdf` and `paperPagesPdf`: the same writers, with acronyms cased as words."
     }
   ],
   "members": {

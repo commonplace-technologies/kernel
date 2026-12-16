@@ -89,7 +89,7 @@ function breaksOf(g: Exclude<GridSurfaceValue, { kind: 'tangent-developable' }>,
     if (g.kind === 'rational-bezier-bicubic-patch') return [0, 1];
     const n = g.surface;
     const knots = dir === 'u' ? n.knotsU : n.knotsV;
-    const count = dir === 'u' ? n.countU : n.countV;
+    const count = dir === 'u' ? n.uCount : n.vCount;
     const degree = dir === 'u' ? n.degreeU : n.degreeV;
     const out: number[] = [];
     for (let i = degree; i <= count; i++) if (out.length === 0 || knots[i] > out[out.length - 1]) out.push(knots[i]);

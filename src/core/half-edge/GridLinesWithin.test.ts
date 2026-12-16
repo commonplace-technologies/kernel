@@ -14,7 +14,7 @@ function dome(): GridSurfaceValue {
     const controls: Vector3[] = [];
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) controls.push(new Vector3(i / 3, j / 3, (i === 1 || i === 2) && (j === 1 || j === 2) ? 1 : 0));
     const knots = [0, 0, 0, 0, 1, 1, 1, 1];
-    return { kind: 'nurbs-surface-bicubic', surface: { degreeU: 3, degreeV: 3, countU: 4, countV: 4, controls, weights: controls.map(() => 1), knotsU: knots, knotsV: knots } };
+    return { kind: 'nurbs-surface-bicubic', surface: { degreeU: 3, degreeV: 3, uCount: 4, vCount: 4, controls, weights: controls.map(() => 1), knotsU: knots, knotsV: knots } };
 }
 
 const SHAPE = { cells: true };

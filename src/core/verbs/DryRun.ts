@@ -26,7 +26,7 @@ import { quietMeshPostconditionChannels } from '../commands/MeshPostconditionGat
 import { entityIdMark, rewindEntityIds } from '../half-edge/EntityId';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelTessellation, type TessellationFrame, type TessellationOptions } from '../half-edge/KernelTessellation';
-import type { MeshVerbContext, VerbResult, VerbRunOptions } from './VerbCore';
+import { activeCameraOf, definitionToEdit, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './VerbCore';
 
 /**
  * The options a public verb takes besides its operands.
@@ -70,7 +70,7 @@ export async function dryRunVerb<T, C extends string>(
     options: VerbOptions,
     verb: (host: MeshVerbContext, run: VerbRunOptions) => Promise<VerbResult<T, C>>,
 ): Promise<DryRunResult<T, C>> {
-    const definition = ctx.sceneGraph.getDefinitionFromPath([...ctx.activePath]) ?? ctx.sceneGraph.getRoot();
+    const definition = definitionToEdit(ctx.sceneGraph, ctx.activePath);
     if (!(definition.geometry instanceof HalfEdgeMesh)) {
         const none = () => ({ vertices: [], halfEdges: [], faces: [] });
         const message = 'This context has no mesh to edit.';
@@ -87,7 +87,7 @@ export async function dryRunVerb<T, C extends string>(
     const host: MeshVerbContext = {
         commandManager: new MeshHistory({ editGuard }),
         formatDistance: ctx.formatDistance,
-        sceneGraph: { getRoot: () => root, getDefinitionFromPath: () => root, getActiveCamera: () => ctx.sceneGraph.getActiveCamera() },
+        sceneGraph: { root: () => root, definitionAt: () => root, activeCamera: () => activeCameraOf(ctx.sceneGraph) },
         activePath: [],
     };
     let mark = -1;

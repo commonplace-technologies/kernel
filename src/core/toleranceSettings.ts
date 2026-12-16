@@ -12,6 +12,7 @@
  * @internal
  */
 import { DEFAULT_TOLERANCES } from './ToleranceContext';
+import { withDeprecatedNames } from './deprecatedNames';
 import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './half-edge/useExactTopology';
 import { TOLERANCES } from './math/KernelTolerances';
 import { LINEAR_REL, PLANARITY_REL } from './math/ScaleRelativeTolerance';
@@ -21,18 +22,24 @@ import { PARAM_RESOLUTION, RESOLUTION_REL, TINY } from './math/tolerances/basis'
  * The kernel's default tolerances a host reads to derive bands of its own
  * (snapping, display, typed input) that agree with the kernel's. Frozen:
  * the kernel's own tolerances are not configurable. Lengths are in model
- * units; a `…Rel` value is a ratio a length scale multiplies.
+ * units; a `…Ratio` value is a ratio a length scale multiplies.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export interface KernelToleranceDefaults {
-    /** Weld ratio: two points closer than `linearRel × scale` are one (the default of {@link ToleranceSettings.linearRel}). */
+    /** Weld ratio: two points closer than `linearRatio × scale` are one (the default of {@link ToleranceSettings.linearRatio}). */
+    readonly linearRatio: number;
+    /** Face-planarity ratio: a face is flat within `planarityRatio × extent` (the default of {@link ToleranceSettings.planarityRatio}). */
+    readonly planarityRatio: number;
+    /** Linear resolution ratio: below `resolutionRatio × scale` two lengths are one. */
+    readonly resolutionRatio: number;
+    /** The earlier name of `linearRatio`, kept until 0.2.0. @deprecated Use `linearRatio`. */
     readonly linearRel: number;
-    /** Face-planarity ratio: a face is flat within `planarityRel × extent` (the default of {@link ToleranceSettings.planarityRel}). */
+    /** The earlier name of `planarityRatio`, kept until 0.2.0. @deprecated Use `planarityRatio`. */
     readonly planarityRel: number;
-    /** Linear resolution ratio: below `resolutionRel × scale` two lengths are one. */
+    /** The earlier name of `resolutionRatio`, kept until 0.2.0. @deprecated Use `resolutionRatio`. */
     readonly resolutionRel: number;
     /** Resolution of a curve or surface parameter (dimensionless). */
     readonly paramResolution: number;
@@ -59,10 +66,10 @@ export interface KernelToleranceDefaults {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const KERNEL_TOLERANCES: KernelToleranceDefaults = Object.freeze({
-    linearRel: LINEAR_REL,
-    planarityRel: PLANARITY_REL,
-    resolutionRel: RESOLUTION_REL,
+export const KERNEL_TOLERANCES: KernelToleranceDefaults = Object.freeze(withDeprecatedNames({
+    linearRatio: LINEAR_REL,
+    planarityRatio: PLANARITY_REL,
+    resolutionRatio: RESOLUTION_REL,
     paramResolution: PARAM_RESOLUTION,
     tiny: TINY,
     zeroVectorLength: TOLERANCES.zeroVectorLength,
@@ -71,7 +78,7 @@ export const KERNEL_TOLERANCES: KernelToleranceDefaults = Object.freeze({
     curveSplitParamInset: TOLERANCES.curveSplitParamInset,
     linearTolerance: DEFAULT_TOLERANCES.linearTolerance,
     angularTolerance: DEFAULT_TOLERANCES.angularTolerance,
-});
+} as KernelToleranceDefaults, { linearRel: 'linearRatio', planarityRel: 'planarityRatio', resolutionRel: 'resolutionRatio' }));
 
 /**
  * The two tolerance multipliers a host may tune at run time (ADR-083).
@@ -83,11 +90,15 @@ export const KERNEL_TOLERANCES: KernelToleranceDefaults = Object.freeze({
 export interface ToleranceSettings {
     /**
      * Weld ratio: a host that scales `toleranceContext.linear` to its
-     * model sets it to `linearRel × the model's diagonal`
+     * model sets it to `linearRatio × the model's diagonal`
      * (`contextLinearTolerance`).
      */
+    readonly linearRatio: number;
+    /** Face-planarity ratio: a face is flat within `planarityRatio × its extent`. */
+    readonly planarityRatio: number;
+    /** The earlier name of `linearRatio`, kept until 0.2.0. @deprecated Use `linearRatio`. */
     readonly linearRel: number;
-    /** Face-planarity ratio: a face is flat within `planarityRel × its extent`. */
+    /** The earlier name of `planarityRatio`, kept until 0.2.0. @deprecated Use `planarityRatio`. */
     readonly planarityRel: number;
 }
 
@@ -99,7 +110,7 @@ export interface ToleranceSettings {
  * @experimental — stable-by target: 2027-Q2
  */
 export function toleranceSettings(): ToleranceSettings {
-    return { linearRel: getLinearRel(), planarityRel: getPlanarityRel() };
+    return withDeprecatedNames({ linearRatio: getLinearRel(), planarityRatio: getPlanarityRel() } as ToleranceSettings, { linearRel: 'linearRatio', planarityRel: 'planarityRatio' });
 }
 
 /**
@@ -114,7 +125,8 @@ export function toleranceSettings(): ToleranceSettings {
  * @experimental — stable-by target: 2027-Q2
  */
 export function configureTolerances(settings: Partial<ToleranceSettings>): ToleranceSettings {
-    if (settings.linearRel !== undefined) setLinearRel(settings.linearRel);
-    if (settings.planarityRel !== undefined) setPlanarityRel(settings.planarityRel);
+    const linear = settings.linearRatio ?? settings.linearRel, planarity = settings.planarityRatio ?? settings.planarityRel;
+    if (linear !== undefined) setLinearRel(linear);
+    if (planarity !== undefined) setPlanarityRel(planarity);
     return toleranceSettings();
 }

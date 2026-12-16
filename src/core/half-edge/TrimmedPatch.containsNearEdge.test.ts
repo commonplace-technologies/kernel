@@ -22,7 +22,7 @@ function bowedPatch(): NurbsSurfaceBicubic {
     const ys = [-1, -0.97, -0.9, 1];
     const controls: Vector3[] = [], weights: number[] = [];
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { controls.push(new Vector3(-1 + (2 * i) / 3, ys[j], 0)); weights.push(1); }
-    return { degreeU: 3, degreeV: 3, countU: 4, countV: 4, controls, weights, knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
+    return { degreeU: 3, degreeV: 3, uCount: 4, vCount: 4, controls, weights, knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
 }
 
 const VERTS = [new Vector3(-0.8, -0.9, 0), new Vector3(0.8, -0.5, 0), new Vector3(-0.6, 0.7, 0)];

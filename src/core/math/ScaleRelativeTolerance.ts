@@ -170,9 +170,9 @@ export const LINEAR_REL = APPROXIMATION_REL; // 1e-6
 export function contextLinearTolerance(
     scale: number,
     fallback: number,
-    rel: number = LINEAR_REL,
+    ratio: number = LINEAR_REL,
 ): number {
-    return scale > 0 ? rel * scale : fallback;
+    return scale > 0 ? ratio * scale : fallback;
 }
 
 /**

@@ -107,11 +107,26 @@ export interface CommandExecutor {
     execute(command: Command): boolean;
     /** Why the last {@link execute} did not commit; `null` after one that did. */
     lastRefusal(): CommandRefusal | null;
-    /** The newest committed step, or `null`. */
-    peekLastCommand(): Command | null;
+    /**
+     * The newest committed step, or `null`. Optional only until 0.2.0, while
+     * an executor may still answer to the earlier name {@link peekLastCommand}.
+     */
+    lastStep?(): Command | null;
+    /** The earlier name of `lastStep`, read until 0.2.0. @deprecated Use `lastStep`. */
+    peekLastCommand?(): Command | null;
     /**
      * Fold the newest `count` steps into one named `name`, which undoes
      * and redoes them all; `null`, changing nothing, when there are fewer.
      */
     groupTop(count: number, name: string): Command | null;
+}
+
+/**
+ * The newest committed step of `executor`, by its name or its earlier one.
+ * @internal
+ */
+export function lastStepOf(executor: CommandExecutor): Command | null {
+    if (executor.lastStep) return executor.lastStep();
+    if (executor.peekLastCommand) return executor.peekLastCommand();
+    throw new TypeError('The command executor has no lastStep().');
 }

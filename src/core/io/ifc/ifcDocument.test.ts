@@ -90,7 +90,8 @@ describe('IfcDocument: every entity of the file, read-only', () => {
     it('holds every entity and the header, and finds entities by number, type, GlobalId and what refers to them', () => {
         const text = file(WALL('IFC4'));
         const doc = docOf(text);
-        expect(doc.size).toBe(entityLines(text));
+        expect(doc.entityCount).toBe(entityLines(text));
+        expect(doc.size).toBe(doc.entityCount);
         expect(doc.schema).toBe('IFC4');
         expect(doc.header).toMatchObject({
             description: ['ViewDefinition [ReferenceView_V1.2]'], implementationLevel: '2;1', name: 'doc.ifc',
@@ -186,14 +187,20 @@ describe('IfcDocument.toPart21: written back, read again, the same entities', ()
             `${ref(9)} = IFCREFS ( ${ref(1)} , ( ${ref(2)} , ${ref(3)} ) ) ;`,
         ].join('\n'));
         const a = docOf(text);
-        expect(a.size).toBe(entityLines(text));
+        expect(a.entityCount).toBe(entityLines(text));
         const written = a.toPart21();
         expect(/^[\x20-\x7e\n]*$/.test(written)).toBe(true);
         const b = docOf(written);
         expectSame(a, b);
         expect(b.toPart21()).toBe(written);
-        expect(a.entity(1)?.args.map((v) => (v.k === 'str' ? v.v : null))).toEqual(['plain', "It's", 'back\\slash', 'été', '😀', '']);
+        expect(a.entity(1)?.attributes.map((v) => (v.k === 'str' ? v.v : null))).toEqual(['plain', "It's", 'back\\slash', 'été', '😀', '']);
         expect(a.entity(4)?.parts?.map((p) => p.type)).toEqual(['BOUNDED_CURVE', 'B_SPLINE_CURVE', 'CURVE']);
+        // The earlier name `args` still reads, hidden from keys, also after a hand-over by parts.
+        expect(a.entity(1)?.args).toBe(a.entity(1)?.attributes);
+        expect(Object.keys(a.entity(1)!)).not.toContain('args');
+        const c = new IfcDocument(structuredClone(a.toParts()));
+        expect(c.entity(4)?.parts?.[1].args).toEqual(a.entity(4)?.parts?.[1].attributes);
+        expect(c.header.entries[0].args).toBe(c.header.entries[0].attributes);
     });
 
     it('round-trips the hand-written fixture, and readIfcBodies returns it with every element', async () => {
@@ -201,10 +208,10 @@ describe('IfcDocument.toPart21: written back, read again, the same entities', ()
         const read = await readIfcBodies(bytes);
         if (!read.ok) throw new Error(read.message);
         const doc = read.document!;
-        expect(doc.size).toBe(entityLines(new TextDecoder().decode(bytes)));
+        expect(doc.entityCount).toBe(entityLines(new TextDecoder().decode(bytes)));
         expectSame(doc, docOf(doc.toPart21()));
         for (const e of read.elements) {
-            expect(doc.entity(e.entity)?.args[0]).toEqual({ k: 'str', v: e.globalId });
+            expect(doc.entity(e.entity)?.attributes[0]).toEqual({ k: 'str', v: e.globalId });
             expect(doc.byGlobalId(e.globalId)?.id).toBe(e.entity);
         }
         const bare = await readIfcBodies(bytes, { document: false });

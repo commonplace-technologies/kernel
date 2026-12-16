@@ -31,7 +31,7 @@ describe('readFold / writeFold', () => {
             if (!box) throw new Error('no bounding box');
             expect(box.max.x - box.min.x).toBeCloseTo(0.1, 12);
             expect(r.title).toBe('square');
-            expect(r.foldSteps).toBe(0);
+            expect(r.foldStepCount).toBe(0);
         }
     });
 
@@ -63,6 +63,7 @@ describe('readFold / writeFold', () => {
         };
         const r = readFold(JSON.stringify(doc));
         if (!r.ok) throw new Error(r.message);
+        expect(r.foldStepCount).toBe(2);
         expect(r.foldSteps).toBe(2);
         const w = writeFold(r.mesh, { units: 'mm' });
         if (!w.ok) throw new Error(w.message);

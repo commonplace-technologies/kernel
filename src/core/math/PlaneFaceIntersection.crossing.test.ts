@@ -22,7 +22,7 @@ function crossingPatch(): NurbsSurfaceBicubic {
     const controls: Vector3[] = [];
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) controls.push(new Vector3(i / 3, j / 3, SLOPE * (i / 3 - 0.5) * lin[j] + sq[j]));
     return {
-        degreeU: 3, degreeV: 3, countU: 4, countV: 4, controls, weights: new Array(16).fill(1),
+        degreeU: 3, degreeV: 3, uCount: 4, vCount: 4, controls, weights: new Array(16).fill(1),
         knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };
 }

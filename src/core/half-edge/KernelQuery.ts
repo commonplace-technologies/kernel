@@ -51,6 +51,7 @@ import { faceSurfaceAreaOrNull } from './FaceAreaCore';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
 import { canonical, pickEdgeNearRay, pickFaceAlongRay, type EdgeHit, type FaceHit } from './KernelQueryPick';
 import type { Writable } from '../math/Writable';
+import { withDeprecatedNames } from '../deprecatedNames';
 
 export type { EdgeHit, FaceHit } from './KernelQueryPick';
 export type {
@@ -276,7 +277,20 @@ export type BodyPointClass = 'in' | 'out' | 'on' | 'unknown';
 export interface KernelQuery {
     readonly kind: 'half-edge';
 
-    counts(): { readonly faces: number; readonly edges: number; readonly vertices: number };
+    counts(): {
+        /** How many faces the model has. */
+        readonly faceCount: number;
+        /** How many edges. */
+        readonly edgeCount: number;
+        /** How many vertices. */
+        readonly vertexCount: number;
+        /** The earlier name of `faceCount`, kept until 0.2.0. @deprecated Use `faceCount`. */
+        readonly faces: number;
+        /** The earlier name of `edgeCount`, kept until 0.2.0. @deprecated Use `edgeCount`. */
+        readonly edges: number;
+        /** The earlier name of `vertexCount`, kept until 0.2.0. @deprecated Use `vertexCount`. */
+        readonly vertices: number;
+    };
     faceIds(): string[];
     edgeIds(): string[];
     vertexIds(): string[];
@@ -434,8 +448,9 @@ class HalfEdgeQuery implements KernelQuery {
     private readonly mesh: HalfEdgeMesh;
     constructor(mesh: HalfEdgeMesh) { this.mesh = mesh; }
 
-    counts() {
-        return { faces: this.mesh.faces.size, edges: this.edgeHalves().length, vertices: this.mesh.vertices.size };
+    counts(): ReturnType<KernelQuery['counts']> {
+        const counts = { faceCount: this.mesh.faces.size, edgeCount: this.edgeHalves().length, vertexCount: this.mesh.vertices.size } as ReturnType<KernelQuery['counts']>;
+        return withDeprecatedNames(counts, { faces: 'faceCount', edges: 'edgeCount', vertices: 'vertexCount' });
     }
     faceIds() { return [...this.mesh.faces.keys()]; }
     edgeIds() { return this.edgeHalves().map((h) => h.id); }

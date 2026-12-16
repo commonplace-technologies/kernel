@@ -1,0 +1,15 @@
+/**
+ * Earlier names of public fields, kept until 0.2.0 as getters that read the
+ * new field. They are not enumerable, so a spread, `Object.keys` or
+ * `JSON.stringify` shows only the new names.
+ * @internal
+ */
+export function withDeprecatedNames<T extends object, const N extends { readonly [earlier: string]: keyof T & string }>(
+    value: T,
+    names: N,
+): T & { readonly [K in keyof N]: T[N[K]] } {
+    for (const [earlier, current] of Object.entries(names)) {
+        Object.defineProperty(value, earlier, { get: () => value[current], enumerable: false, configurable: true });
+    }
+    return value as T & { readonly [K in keyof N]: T[N[K]] };
+}

@@ -220,8 +220,8 @@ export class IfcLookups {
             const rel = this.doc.entity(r);
             if (!rel || !(rels as readonly string[]).includes(rel.type)) continue;
             const [objects, relating] = RELATED[rel.type as RelType];
-            if (!refsOf(rel.args[objects]).includes(id)) continue;
-            out.push({ rel, to: refsOf(rel.args[relating]) });
+            if (!refsOf(rel.attributes[objects]).includes(id)) continue;
+            out.push({ rel, to: refsOf(rel.attributes[relating]) });
         }
         return out;
     }
@@ -240,7 +240,7 @@ export class IfcLookups {
     }
 
     private root(e: IfcEntity): IfcRootInfo {
-        return { globalId: text(e.args[0]) ?? '', ifcClass: ifcClassName(e.type), name: text(e.args[2]), entity: e.id };
+        return { globalId: text(e.attributes[0]) ?? '', ifcClass: ifcClassName(e.type), name: text(e.attributes[2]), entity: e.id };
     }
 
     /** The element's type (`IfcRelDefinesByType`), or null. */
@@ -265,7 +265,7 @@ export class IfcLookups {
         };
         for (const { to } of this.related(id, ['IFCRELDEFINESBYPROPERTIES'])) for (const n of to) add(n, 'occurrence');
         const t = this.typeEntity(id);
-        if (t) for (const n of refsOf(t.args[5])) add(n, 'type');
+        if (t) for (const n of refsOf(t.attributes[5])) add(n, 'type');
         return out;
     }
 
@@ -277,8 +277,8 @@ export class IfcLookups {
             .filter(({ set }) => set.type === 'IFCPROPERTYSET')
             // IfcPropertySet(GlobalId, OwnerHistory, Name, Description, HasProperties)
             .map(({ set, source }) => ({
-                name: text(set.args[2]) ?? '', globalId: text(set.args[0]) ?? '', source,
-                properties: refsOf(set.args[4]).map((n) => this.property(n)).filter((p): p is IfcProperty => !!p),
+                name: text(set.attributes[2]) ?? '', globalId: text(set.attributes[0]) ?? '', source,
+                properties: refsOf(set.attributes[4]).map((n) => this.property(n)).filter((p): p is IfcProperty => !!p),
                 entity: set.id,
             }));
     }
@@ -286,7 +286,7 @@ export class IfcLookups {
     private property(id: number, depth = 0): IfcProperty | null {
         const p = this.doc.entity(id);
         if (!p) return null;
-        const a = p.args;
+        const a = p.attributes;
         const name = text(a[0]) ?? '';
         const base = { name, entity: id };
         const unit = (v: IfcValue | undefined) => { const u = refOf(v); return u === null ? {} : { unit: u }; };
@@ -333,9 +333,9 @@ export class IfcLookups {
             .filter(({ set }) => set.type === 'IFCELEMENTQUANTITY')
             // IfcElementQuantity(GlobalId, OwnerHistory, Name, Description, MethodOfMeasurement, Quantities)
             .map(({ set, source }) => ({
-                name: text(set.args[2]) ?? '', globalId: text(set.args[0]) ?? '', source,
-                methodOfMeasurement: text(set.args[4]),
-                quantities: refsOf(set.args[5]).map((n) => this.quantity(n)).filter((q): q is IfcQuantity => !!q),
+                name: text(set.attributes[2]) ?? '', globalId: text(set.attributes[0]) ?? '', source,
+                methodOfMeasurement: text(set.attributes[4]),
+                quantities: refsOf(set.attributes[5]).map((n) => this.quantity(n)).filter((q): q is IfcQuantity => !!q),
                 entity: set.id,
             }));
     }
@@ -343,7 +343,7 @@ export class IfcLookups {
     private quantity(id: number, depth = 0): IfcQuantity | null {
         const q = this.doc.entity(id);
         if (!q) return null;
-        const a = q.args;
+        const a = q.attributes;
         const name = text(a[0]) ?? '';
         const kinds: Record<string, IfcQuantity['kind']> = {
             IFCQUANTITYLENGTH: 'length', IFCQUANTITYAREA: 'area', IFCQUANTITYVOLUME: 'volume',
@@ -381,13 +381,13 @@ export class IfcLookups {
     private materialName(id: number | null): { material: string | null; materialEntity: number | null } {
         const m = id === null ? undefined : this.doc.entity(id);
         // IfcMaterial(Name, Description [IFC4], Category [IFC4])
-        return { material: m?.type === 'IFCMATERIAL' ? text(m.args[0]) : null, materialEntity: m ? m.id : null };
+        return { material: m?.type === 'IFCMATERIAL' ? text(m.attributes[0]) : null, materialEntity: m ? m.id : null };
     }
 
     private material(id: number, source: 'occurrence' | 'type', usage?: number): IfcMaterialInfo | null {
         const m = this.doc.entity(id);
         if (!m) return null;
-        const a = m.args;
+        const a = m.attributes;
         const opt = <T>(k: string, v: T | null | undefined) => (v === null || v === undefined ? {} : { [k]: v });
         const withUsage = usage === undefined ? {} : { usage };
         switch (m.type) {
@@ -410,7 +410,7 @@ export class IfcLookups {
                     items: refsOf(a[0]).map((n) => {
                         // IfcMaterialLayer(Material, LayerThickness, IsVentilated, Name [IFC4], Description, Category, Priority)
                         const l = this.doc.entity(n);
-                        const la = l?.args ?? [];
+                        const la = l?.attributes ?? [];
                         return { ...this.materialName(refOf(la[0])), ...opt('thickness', number(la[1])), ...opt('name', text(la[3])), ...opt('category', text(la[5])), entity: n };
                     }),
                 };
@@ -420,7 +420,7 @@ export class IfcLookups {
                     kind: 'profiles', name: text(a[0]), source, ...withUsage, entity: id,
                     items: refsOf(a[2]).map((n) => {
                         // IfcMaterialProfile(Name, Description, Material, Profile, Priority, Category)
-                        const pa = this.doc.entity(n)?.args ?? [];
+                        const pa = this.doc.entity(n)?.attributes ?? [];
                         return { ...this.materialName(refOf(pa[2])), ...opt('name', text(pa[0])), ...opt('profile', refOf(pa[3])), ...opt('category', text(pa[5])), entity: n };
                     }),
                 };
@@ -430,7 +430,7 @@ export class IfcLookups {
                     kind: 'constituents', name: text(a[0]), source, ...withUsage, entity: id,
                     items: refsOf(a[2]).map((n) => {
                         // IfcMaterialConstituent(Name, Description, Material, Fraction, Category)
-                        const ca = this.doc.entity(n)?.args ?? [];
+                        const ca = this.doc.entity(n)?.attributes ?? [];
                         return { ...this.materialName(refOf(ca[2])), ...opt('name', text(ca[0])), ...opt('fraction', number(ca[3])), ...opt('category', text(ca[4])), entity: n };
                     }),
                 };
@@ -488,19 +488,19 @@ export class IfcLookups {
         if (!c) return null;
         if (c.type === 'IFCCLASSIFICATION') {
             // A system named on its own: (Source, Edition, EditionDate, Name, …)
-            return { identification: null, name: null, location: null, system: text(c.args[3]), source, entity: id };
+            return { identification: null, name: null, location: null, system: text(c.attributes[3]), source, entity: id };
         }
         if (c.type !== 'IFCCLASSIFICATIONREFERENCE') return { identification: null, name: null, location: null, system: null, source, entity: id };
         // IfcClassificationReference(Location, Identification | ItemReference, Name, ReferencedSource, …)
         let system: string | null = null;
         const seen = new Set<number>([id]);
-        for (let src = refOf(c.args[3]); src !== null && !seen.has(src);) {
+        for (let src = refOf(c.attributes[3]); src !== null && !seen.has(src);) {
             seen.add(src);
             const s = this.doc.entity(src);
             if (!s) break;
-            if (s.type === 'IFCCLASSIFICATION') { system = text(s.args[3]); break; }
-            src = s.type === 'IFCCLASSIFICATIONREFERENCE' ? refOf(s.args[3]) : null;
+            if (s.type === 'IFCCLASSIFICATION') { system = text(s.attributes[3]); break; }
+            src = s.type === 'IFCCLASSIFICATIONREFERENCE' ? refOf(s.attributes[3]) : null;
         }
-        return { identification: text(c.args[1]), name: text(c.args[2]), location: text(c.args[0]), system, source, entity: id };
+        return { identification: text(c.attributes[1]), name: text(c.attributes[2]), location: text(c.attributes[0]), system, source, entity: id };
     }
 }

@@ -45,6 +45,7 @@ describe('paperFit', () => {
         if (s.kind === 'cylinder') expect(s.radius).toBeCloseTo(1.5, 6);
         expect(r.pieces[0].asTriangles).toBeUndefined();
         expect(r.pieces[0].triangles).toHaveLength(half.triangles.length);
+        expect(r.faceCount).toBe(1);
         expect(r.faces).toBe(1);
         expect(r.largestDistance).toBeLessThanOrEqual(0.01);
         laysFlat(r.mesh);

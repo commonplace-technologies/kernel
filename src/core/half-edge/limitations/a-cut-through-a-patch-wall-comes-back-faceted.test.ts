@@ -90,7 +90,7 @@ describe('regression: a cut through a patch wall comes back faceted — CLOSED 2
             if (!r.ok) throw new Error(r.detail);
             expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
             expect(report.bailed).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             expect(report.chords ?? []).toEqual([]);
             const want = c.volume();
             expect(Math.abs(momentSignedVolume(r.mesh) - want) / want).toBeLessThan(1e-6);

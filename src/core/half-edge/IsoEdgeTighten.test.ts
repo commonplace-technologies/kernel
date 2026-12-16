@@ -11,7 +11,7 @@ const ARC: Array<[number, number, number]> = [[0, -1, 1], [0.6, -1, W], [1, -0.6
 const patch: GridSurfaceValue = {
     kind: 'nurbs-surface-bicubic',
     surface: {
-        degreeU: 3, degreeV: 3, countU: 7, countV: 4,
+        degreeU: 3, degreeV: 3, uCount: 7, vCount: 4,
         knotsU: [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
         controls: ARC.flatMap(([y, z]) => [-3, -1, 1, 3].map((x) => new Vector3(x, y, z))),
         weights: ARC.flatMap(([, , w]) => [w, w, w, w]),

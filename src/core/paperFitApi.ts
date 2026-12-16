@@ -9,6 +9,7 @@ import type { Developable } from './io/stl/paper/paperSurface';
 import { cross, perpendicular, scale } from './io/stl/stlMath';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { Refusal } from './kernelShapes';
+import { withDeprecatedNames } from './deprecatedNames';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
 
 /**
@@ -79,7 +80,17 @@ export interface PaperFitPiece {
  * @experimental — stable-by target: 2027-Q2
  */
 export type PaperFitResult =
-    | { readonly ok: true; readonly mesh: HalfEdgeMesh; readonly pieces: readonly PaperFitPiece[]; readonly faces: number; readonly largestDistance: number; readonly leftOff?: { readonly triangles: readonly number[]; readonly area: number } }
+    | {
+        readonly ok: true;
+        readonly mesh: HalfEdgeMesh;
+        readonly pieces: readonly PaperFitPiece[];
+        /** How many faces the sheet has. */
+        readonly faceCount: number;
+        /** The earlier name of `faceCount`, kept until 0.2.0. @deprecated Use `faceCount`. */
+        readonly faces: number;
+        readonly largestDistance: number;
+        readonly leftOff?: { readonly triangles: readonly number[]; readonly area: number };
+    }
     | { ok: false; readonly error: Refusal<'invalid-mesh' | 'failed'> };
 
 /**
@@ -126,14 +137,15 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
         seamCost,
     });
     if (!run.ok) return { ok: false, error: { code: run.message.startsWith('The mesh') ? 'invalid-mesh' : 'failed', message: run.message } };
-    return {
-        ok: true, mesh: run.mesh, faces: run.faces, largestDistance: run.largestDistance,
+    const fit = {
+        ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance,
         ...(run.leftOff ? { leftOff: run.leftOff } : {}),
         pieces: run.pieces.map((p) => ({
             surface: toFitted(p.surface), triangles: p.triangles, largestDistance: p.largestDistance,
             ...(p.asTriangles ? { asTriangles: p.asTriangles } : {}),
         })),
     };
+    return withDeprecatedNames(fit, { faces: 'faceCount' });
 }
 
 function toFitted(s: Developable): PaperFitPiece['surface'] {

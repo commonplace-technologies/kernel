@@ -246,7 +246,8 @@ describe('kernelQuery.faceSurface', () => {
         mesh.faces.get(top)!.surface = { kind: 'rational-bezier-bicubic-patch', controls, weights };
         const s = q.faceSurface(top)!;
         expectPlain(s);
-        expect(s).toMatchObject({ kind: 'nurbs', degreeU: 3, degreeV: 3, countU: 4, countV: 4 });
+        expect(s).toMatchObject({ kind: 'nurbs', degreeU: 3, degreeV: 3, uCount: 4, vCount: 4 });
+        expect(s).toMatchObject({ countU: 4, countV: 4 });
         if (s.kind !== 'nurbs') return;
         const at = (u: number, v: number): Point3 => {
             let x = 0, y = 0, zz = 0, w = 0;
@@ -272,8 +273,10 @@ describe('kernelQuery.intersectEdges', () => {
         expect(r.crossings).toHaveLength(1);
         const c = r.crossings[0];
         close(c.point, [1, 0, 0]);
-        close(q.edgePointAt(a.id, c.tA), c.point);
-        close(q.edgePointAt(b.id, c.tB), c.point);
+        close(q.edgePointAt(a.id, c.firstParameter), c.point);
+        close(q.edgePointAt(b.id, c.secondParameter), c.point);
+        expect([c.tA, c.tB]).toEqual([c.firstParameter, c.secondParameter]);
+        expect(Object.keys(c)).not.toContain('tA');
         expect(c.tangent).toBe(false);
         expect(r.overlaps).toEqual([]);
     });
@@ -293,8 +296,8 @@ describe('kernelQuery.intersectEdges', () => {
         close(r.crossings[0].point, [-x, 0.5, 0]);
         close(r.crossings[1].point, [x, 0.5, 0]);
         for (const k of r.crossings) {
-            close(q.edgePointAt(line.id, k.tA), k.point);
-            close(q.edgePointAt(base, k.tB), k.point);
+            close(q.edgePointAt(line.id, k.firstParameter), k.point);
+            close(q.edgePointAt(base, k.secondParameter), k.point);
         }
         const rb = q.intersectEdges(bez.id, top)!;
         expect(rb.crossings.length).toBeGreaterThan(0);
@@ -313,8 +316,9 @@ describe('kernelQuery.intersectEdges', () => {
         const r = q.intersectEdges(a.id, b.id)!;
         expect(r.overlaps).toHaveLength(1);
         const o = r.overlaps[0];
-        expect(o.tA[0]).toBeLessThan(o.tA[1]);
-        for (let k = 0; k < 2; k++) close(q.edgePointAt(a.id, o.tA[k]), q.edgePointAt(b.id, o.tB[k])!);
+        expect(o.firstParameter[0]).toBeLessThan(o.firstParameter[1]);
+        for (let k = 0; k < 2; k++) close(q.edgePointAt(a.id, o.firstParameter[k]), q.edgePointAt(b.id, o.secondParameter[k])!);
+        expect(o.tB).toEqual(o.secondParameter);
     });
 });
 

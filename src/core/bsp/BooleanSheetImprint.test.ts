@@ -245,7 +245,7 @@ for (const [name, f] of Object.entries(RADIAL_FRAMES)) {
             const cutter = cuboid(f, x0, 3, -0.3, 0.3, 1.5, 3);
             const report = emptyRefitReport();
             const r = meshDifference(mesh, cutter, { refitCurvedFaces: true, refitReport: report });
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             // The cylinder alone, cut the same way: the shells must agree.
             const plain = cylinderWithFlange(f).mesh;
             const shells = radialEdgeOpsOrNull()!.closedShellsCopy(plain);

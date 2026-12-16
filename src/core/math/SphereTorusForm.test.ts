@@ -47,7 +47,7 @@ function stepNurbs(s: RevolvedSurface, th0: number, th1: number, m0: number, m1:
     return {
         kind: 'nurbs-surface',
         surface: {
-            degreeU: n.degreeU, degreeV: n.degreeV, countU: n.countU, countV: n.countV,
+            degreeU: n.degreeU, degreeV: n.degreeV, uCount: n.countU, vCount: n.countV,
             controls: n.controls.map((p) => new Vector3(p[0], p[1], p[2])), weights: n.weights, knotsU: n.knotsU, knotsV: n.knotsV,
         },
     } as NurbsSurfaceFaceSurface;

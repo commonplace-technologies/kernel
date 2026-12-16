@@ -830,7 +830,6 @@ export class SpatialIndex {
         return out;
     }
 
-
     /** The item type a slot holds. */
     private typeOf(slot: number): SpatialItem['type'] {
         const kind = this.slotKind[slot];
@@ -982,14 +981,15 @@ export class SpatialIndex {
      * index. Conservative in the same way as the cell bounds it is built
      * from: grown on insert, never shrunk on remove.
      */
-    getOccupiedBounds(): { min: Vector3; max: Vector3 } | null {
+    occupiedBounds(): { min: Vector3; max: Vector3 } | null {
         this.settle();
         if (this.cellCount === 0) return null;
-        return {
-            min: new Vector3(this.minCx, this.minCy, this.minCz).multiplyScalar(this._cellSize),
-            max: new Vector3(this.maxCx + 1, this.maxCy + 1, this.maxCz + 1).multiplyScalar(this._cellSize),
-        };
+        const s = this._cellSize, min = new Vector3(this.minCx, this.minCy, this.minCz).multiplyScalar(s);
+        return { min, max: new Vector3(this.maxCx + 1, this.maxCy + 1, this.maxCz + 1).multiplyScalar(s) };
     }
+
+    /** The earlier name of `occupiedBounds`, kept until 0.2.0. @deprecated Use `occupiedBounds`. */
+    getOccupiedBounds(): ReturnType<SpatialIndex['occupiedBounds']> { return this.occupiedBounds(); }
 
     /**
      * 3D DDA ray traversal with radius (thick ray): every item in a cell

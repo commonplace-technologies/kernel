@@ -91,7 +91,7 @@ function combine(
             // trip; JSON only where the result
             // holds an entity under another's id.
             if (!(editLaneOpsLoaded() && editLane().cloneMeshInto(result.mesh, target))) target.fromJSON(result.mesh.toJSON());
-            return { engine: result.engine?.used, faceted: refitReport.leftFaceted };
+            return { engine: result.engine?.used, faceted: refitReport.stillFacetedCount };
         },
     }, run);
 }
