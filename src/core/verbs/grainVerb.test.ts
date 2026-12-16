@@ -65,7 +65,7 @@ describe('flipGrain', () => {
         const grainBefore = grain(mesh);
         const r = await flipGrain(ctx, { faceIds: [faces[0].id, faces[2].id] });
         expect(r.ok).toBe(true);
-        expect(r.value).toEqual({ flippedFaceCount: 2 });
+        expect(r.value).toEqual({ kind: 'flip', flippedFaceCount: 2 });
         expect(grain(mesh)).not.toBe(grainBefore);
         expect(validateMesh(mesh)).toEqual([]);
         expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Flip Grain']);

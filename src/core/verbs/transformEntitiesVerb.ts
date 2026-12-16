@@ -155,6 +155,8 @@ export interface TransformSplit {
  * @internal
  */
 export interface TransformPlan {
+    /** Always true: a plan, where {@link planTransform}'s refusal has `ok` false. */
+    readonly ok: true;
     /** True when the map moves nothing (an identity): every other field is empty and `preview` is a copy of the mesh. */
     readonly unchanged: boolean;
     /** Where every vertex the transform moves goes, re-solved neighbors included, by id on the mesh as it is. */
@@ -466,7 +468,7 @@ function idDiff(before: HalfEdgeMesh, after: HalfEdgeMesh): { removed: VerbEntit
 
 function emptyPlan(mesh: HalfEdgeMesh): TransformPlan {
     return {
-        unchanged: true, positions: new Map(), bend: 'none', welds: [], splits: [], creases: [], reshapedFaceIds: [],
+        ok: true, unchanged: true, positions: new Map(), bend: 'none', welds: [], splits: [], creases: [], reshapedFaceIds: [],
         removed: { vertices: [], halfEdges: [], faces: [] }, createdCounts: { vertices: 0, halfEdges: 0, faces: 0 },
         preview: copyOf(mesh), readings: planReadings(false, false, 0), note: null,
     };
@@ -489,6 +491,7 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
         ? b.twistedFaceIds.length > 0 || (b.chords?.length ?? 0) > 0
         : b.kind === 'resolved' ? b.bentFaceIds.length > 0 : true;
     return {
+        ok: true,
         unchanged: false,
         positions,
         bend: bendOf(s),
@@ -512,14 +515,17 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
  * commit would return. Deterministic in (mesh, ids, matrix, options).
  * @internal
  */
-export function planTransform(mesh: HalfEdgeMesh, params: TransformParams): TransformPlan | VerbError {
+export function planTransform(mesh: HalfEdgeMesh, params: TransformParams): TransformPlan | (VerbError & {
+    /** False: the commit would refuse, with this code and message. */
+    readonly ok: false;
+}) {
     try {
         const s = solve(mesh, params);
         return s ? planOf(mesh, s) : emptyPlan(mesh);
     } catch (error) {
-        if (error instanceof VerbOperandError) return { code: error.code, message: error.message };
+        if (error instanceof VerbOperandError) return { ok: false, code: error.code, message: error.message };
         const reason = (error as { reason?: unknown } | null)?.reason;
-        return { code: typeof reason === 'string' ? reason : 'threw', message: error instanceof Error ? error.message : String(error) };
+        return { ok: false, code: typeof reason === 'string' ? reason : 'threw', message: error instanceof Error ? error.message : String(error) };
     }
 }
 

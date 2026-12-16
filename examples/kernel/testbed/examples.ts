@@ -114,7 +114,7 @@ showFlat(pattern, 'conic strip, rulings in gray');
 const box = new HalfEdgeMesh();
 const ctx = meshVerbContext(box);
 await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1,
 });
 
@@ -146,12 +146,12 @@ show(box, 'box and its flat net');
 const wall = new HalfEdgeMesh();
 const ctx = meshVerbContext(wall);
 await draw.cuboid(ctx, {
-    base: { shape: 'sector', center: [0, 0, 0], rim: [5, 0, 0], normal: [0, 0, 1], sweep: Math.PI / 2 },
+    base: { kind: 'sector', center: [0, 0, 0], rim: [5, 0, 0], normal: [0, 0, 1], sweep: Math.PI / 2 },
     height: 3,
 });
 const core = new HalfEdgeMesh();
 await draw.cuboid(meshVerbContext(core), {
-    base: { shape: 'sector', center: [0, 0, -1], rim: [4.8, 0, -1], normal: [0, 0, 1], sweep: Math.PI / 2 },
+    base: { kind: 'sector', center: [0, 0, -1], rim: [4.8, 0, -1], normal: [0, 0, 1], sweep: Math.PI / 2 },
     height: 5,
 });
 await subtract(ctx, { other: core });
@@ -160,7 +160,7 @@ await subtract(ctx, { other: core });
 const cutter = new HalfEdgeMesh();
 const c = Math.SQRT1_2;
 await draw.cuboid(meshVerbContext(cutter), {
-    base: { shape: 'rectangle', corners: [[3 * c + 0.6 * c, 3 * c - 0.6 * c, 1], [6 * c + 0.6 * c, 6 * c - 0.6 * c, 1],
+    base: { kind: 'rectangle', corners: [[3 * c + 0.6 * c, 3 * c - 0.6 * c, 1], [6 * c + 0.6 * c, 6 * c - 0.6 * c, 1],
         [6 * c - 0.6 * c, 6 * c + 0.6 * c, 1], [3 * c - 0.6 * c, 3 * c + 0.6 * c, 1]] },
     height: 1.2,
 });
@@ -376,7 +376,7 @@ for (const piece of stones) {
 // One of the corner's two walls (the other, on y = 0, would hide the stones).
 const walls = new HalfEdgeMesh();
 await draw.cuboid(meshVerbContext(walls), {
-    base: { shape: 'rectangle', corners: [[-0.6, -0.6, 0], [0, -0.6, 0], [0, 4.2, 0], [-0.6, 4.2, 0]] },
+    base: { kind: 'rectangle', corners: [[-0.6, -0.6, 0], [0, -0.6, 0], [0, 4.2, 0], [-0.6, 4.2, 0]] },
     height: H + 2.4,
 });
 print(stones.length, 'stones,', templates.islands.length, 'soffit templates, all exact:',
@@ -481,7 +481,7 @@ if (blade.ok === false) throw new Error(blade.error.message);
 const posts = new HalfEdgeMesh();
 for (const [x, y, h] of [[3.375, 0.9375, 3.258], [3.375, 5.0625, 4.898], [0, 0, 3], [0, 6, 6]]) {
     await draw.cuboid(meshVerbContext(posts), {
-        base: { shape: 'sector', center: [x, y, 0], rim: [x + 0.09, y, 0], normal: [0, 0, 1], sweep: 2 * Math.PI },
+        base: { kind: 'sector', center: [x, y, 0], rim: [x + 0.09, y, 0], normal: [0, 0, 1], sweep: 2 * Math.PI },
         height: h,
     });
 }
@@ -502,7 +502,7 @@ showFlat(pattern, 'the blade, flat, rulings in gray');
 const part = new HalfEdgeMesh();
 const ctx = meshVerbContext(part);
 await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [3, 0, 0], [3, 2, 0], [0, 2, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [3, 0, 0], [3, 2, 0], [0, 2, 0]] },
     height: 1,
 });
 
@@ -542,7 +542,7 @@ show(part, 'part');
 const part = new HalfEdgeMesh();
 const ctx = meshVerbContext(part);
 await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] },
     height: 1,
 });
 
@@ -598,12 +598,12 @@ const { readStep, writeStep } = step;
 const part = new HalfEdgeMesh();
 const ctx = meshVerbContext(part);
 await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] },
     height: 2,
 });
 const cutter = new HalfEdgeMesh();
 await draw.cuboid(meshVerbContext(cutter), {
-    base: { shape: 'rectangle', corners: [[1, -1, 1], [3, -1, 1], [3, 3, 1], [1, 3, 1]] },
+    base: { kind: 'rectangle', corners: [[1, -1, 1], [3, -1, 1], [3, 3, 1], [1, 3, 1]] },
     height: 2,
 });
 await subtract(ctx, { other: cutter });

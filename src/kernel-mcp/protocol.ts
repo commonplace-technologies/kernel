@@ -15,29 +15,65 @@ import { z } from 'zod';
 /** Protocol revisions this server speaks, newest first. */
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
+/** One incoming JSON-RPC 2.0 message: a request, a notification, or a response sent to this server. */
 export interface JsonRpcMessage {
+    /** The protocol version. Always `'2.0'`. */
     readonly jsonrpc: '2.0';
+    /** The request's id. Absent on a notification. */
     readonly id?: string | number | null;
+    /** The method called, such as `tools/call`. */
     readonly method?: string;
+    /** The method's arguments. */
     readonly params?: unknown;
+    /** The result, when the message is a response. */
     readonly result?: unknown;
+    /** The error, when the message is a response that failed. */
     readonly error?: unknown;
 }
 
+/** The server's answer to one request. */
 export interface JsonRpcResponse {
+    /** The protocol version. Always `'2.0'`. */
     readonly jsonrpc: '2.0';
+    /** The id of the request this answers, or `null` when the request could not be read. */
     readonly id: string | number | null;
+    /** The result, when the request succeeded. */
     readonly result?: unknown;
-    readonly error?: { readonly code: number; readonly message: string; readonly data?: unknown };
+    /** Why the request failed, when it did. A tool that refuses still succeeds here and says so in its `ToolResult`. */
+    readonly error?: {
+        /** The JSON-RPC error code. */
+        readonly code: number;
+        /** One sentence saying what went wrong. */
+        readonly message: string;
+        /** More about the error, when there is more to say. */
+        readonly data?: unknown;
+    };
 }
 
+/** One piece of a tool's answer: text, or an image. */
 export type ToolContent =
-    | { readonly type: 'text'; readonly text: string }
-    | { type: 'image'; readonly data: string; readonly mimeType: string };
+    | {
+        /** Text. */
+        readonly type: 'text';
+        /** The text. */
+        readonly text: string;
+    }
+    | {
+        /** An image. */
+        type: 'image';
+        /** The image, base64-encoded. */
+        readonly data: string;
+        /** The image's media type, such as `image/png`. */
+        readonly mimeType: string;
+    };
 
+/** What a tool answers: content for the agent to read, and whether the call failed. */
 export interface ToolResult {
+    /** The answer, as text and images. */
     readonly content: readonly ToolContent[];
+    /** The same answer as data, for an agent that reads it as JSON. */
     readonly structuredContent?: Record<string, unknown>;
+    /** True when the tool refused or failed. The content then says why, so the agent can correct the call. */
     readonly isError?: boolean;
 }
 
@@ -105,6 +141,7 @@ export function describeIssues(error: z.ZodError): string {
         .join('; ');
 }
 
+/** A Model Context Protocol server with no transport of its own: `handle` takes one JSON-RPC message and returns the response. */
 export class McpServer {
     private readonly tools: Map<string, ToolDefinition>;
     private readonly listedTools: unknown[];

@@ -36,7 +36,7 @@ describe('unfoldFaces with a material (ADR-135 D4, reading 2)', () => {
         const thick = unfoldFaces(mesh, undefined, { material: { thickness: 1, side: 'front', radius: 0 } });
         expect(thin.thickness).toBeUndefined();
         const bd = bendDeduction(Math.PI / 2, 0, 1, 0.5, 1);
-        expect(thick.thickness).toEqual({ deductions: expect.any(Array) });
+        expect(thick.thickness).toEqual({ ok: true, deductions: expect.any(Array) });
         if (!thick.thickness || !('deductions' in thick.thickness)) return;
         expect(thick.thickness.deductions).toHaveLength(5);
         for (const d of thick.thickness.deductions) expect(d.deduction).toBeCloseTo(bd, 12);

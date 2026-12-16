@@ -129,3 +129,29 @@ describe('the shapes each verb took before still pass', () => {
         expect(r.ok).toBe(false);
     });
 });
+
+describe('kind names the form of a verb whose operands come in several', () => {
+    it('is accepted when it agrees with the fields, refused when it does not', () => {
+        expect(operandFault('fillet', { kind: 'edge', edgeId: 'h1', radius: 1 })).toBeNull();
+        expect(operandFault('fillet', { edgeId: 'h1', radius: 1 })).toBeNull();
+        expect(operandFault('fillet', { kind: 'corner', edgeId: 'h1', radius: 1 })).not.toBeNull();
+        expect(operandFault('regrain', { kind: 'flip', faceIds: ['f1'] })).toBeNull();
+        expect(operandFault('regrain', { kind: 'all' })).toBeNull();
+        expect(operandFault('regrain', { kind: 'flip' })).not.toBeNull();
+        expect(operandFault('regrain', { kind: 'propagate', faceIds: ['f1'] })).not.toBeNull();
+        expect(operandFault('patch', { kind: 'frame', edgeIds: ['a', 'b', 'c', 'd'] })).toBeNull();
+        expect(operandFault('patch', { kind: 'bicubic', edgeIds: ['a', 'b', 'c', 'd'] })).not.toBeNull();
+    });
+
+    it('draw.cuboid takes its base by kind, or by the deprecated shape, but not by neither', async () => {
+        const corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] as const;
+        expect(operandFault('draw.cuboid', { base: { kind: 'rectangle', corners }, height: 1 })).toBeNull();
+        expect(operandFault('draw.cuboid', { base: { shape: 'rectangle', corners }, height: 1 })).toBeNull();
+        expect(operandFault('draw.cuboid', { base: { corners }, height: 1 })).not.toBeNull();
+        expect(operandFault('draw.cuboid', { base: { kind: 'sector', corners }, height: 1 })).not.toBeNull();
+        const mesh = new HalfEdgeMesh();
+        const r = await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners }, height: 1 });
+        expect(r.ok).toBe(true);
+        expect(mesh.faces.size).toBe(6);
+    });
+});

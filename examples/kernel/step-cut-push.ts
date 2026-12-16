@@ -141,7 +141,7 @@ export async function run(input: string, output?: string): Promise<RunSummary> {
         [min[0] + fx * size.x, min[1] + fy * size.y, min[2] + fz * size.z];
     const cutter = new HalfEdgeMesh();
     const drawn = await draw.cuboid(meshVerbContext(cutter), {
-        base: { shape: 'rectangle', corners: [at(0.4, 0.8, 0.7), at(0.6, 0.8, 0.7), at(0.6, 1.1, 0.7), at(0.4, 1.1, 0.7)] },
+        base: { kind: 'rectangle', corners: [at(0.4, 0.8, 0.7), at(0.6, 0.8, 0.7), at(0.6, 1.1, 0.7), at(0.4, 1.1, 0.7)] },
         height: 0.4 * size.z,
     });
     if (!report('draw the cutter', drawn)) return summary;

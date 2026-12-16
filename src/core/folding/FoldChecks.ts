@@ -150,10 +150,34 @@ export function checkFlatFold(q: KernelQuery, faceIds: readonly string[]): FlatF
  * @experimental — stable-by target: 2027-Q2
  */
 export type GlobalFlatFold =
-    | { readonly verdict: 'flat-foldable' }
-    | { readonly verdict: 'not-flat-foldable'; readonly edgeIds: readonly string[] }
-    | { readonly verdict: 'undecided' }
-    | { readonly verdict: 'not-checked'; readonly why: 'unmarked' | 'local' | 'large' };
+    | {
+        /** The answer. */
+        readonly kind: 'flat-foldable';
+        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        readonly verdict: 'flat-foldable';
+    }
+    | {
+        /** The answer. */
+        readonly kind: 'not-flat-foldable';
+        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        readonly verdict: 'not-flat-foldable';
+        /** The creases that cannot fold flat together. */
+        readonly edgeIds: readonly string[];
+    }
+    | {
+        /** The answer. */
+        readonly kind: 'undecided';
+        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        readonly verdict: 'undecided';
+    }
+    | {
+        /** The answer. */
+        readonly kind: 'not-checked';
+        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        readonly verdict: 'not-checked';
+        /** Why it was not checked: a crease is unmarked, the sheet will not fold shut locally, or it has too many panels. */
+        readonly why: 'unmarked' | 'local' | 'large';
+    };
 
 /**
  * {@link GlobalFlatFold} for `sheet`: its marks folded shut from the
@@ -162,16 +186,16 @@ export type GlobalFlatFold =
  * @internal
  */
 export function globalFlatFold(sheet: FoldSheet): GlobalFlatFold {
-    if (!sheet.creases.length || sheet.creases.some((c) => !c.mark)) return { verdict: 'not-checked', why: 'unmarked' };
-    if (sheet.panelIds.length > LAYER_CHECK_MAX_PANELS) return { verdict: 'not-checked', why: 'large' };
+    if (!sheet.creases.length || sheet.creases.some((c) => !c.mark)) return { kind: 'not-checked', verdict: 'not-checked', why: 'unmarked' };
+    if (sheet.panelIds.length > LAYER_CHECK_MAX_PANELS) return { kind: 'not-checked', verdict: 'not-checked', why: 'large' };
     const angles = Float64Array.from(sheet.creases, (c) => (c.mark!.kind === 'mountain' ? MOUNTAIN_SIGN : -MOUNTAIN_SIGN) * Math.PI);
     const solver = new RigidFoldSolver(sheet, { ground: 0 });
-    if (solver.pose(angles) > FOLD_STEP_ANGLE) return { verdict: 'not-checked', why: 'local' };
+    if (solver.pose(angles) > FOLD_STEP_ANGLE) return { kind: 'not-checked', verdict: 'not-checked', why: 'local' };
     const r = layerOrder(sheet, solver.positions(), angles, 0);
     switch (r.verdict) {
-        case 'order': return { verdict: 'flat-foldable' };
-        case 'not-flat-foldable': return { verdict: 'not-flat-foldable', edgeIds: r.creases.map((c) => sheet.creases[c].edgeId) };
-        case 'undecided': return { verdict: 'undecided' };
-        default: return { verdict: 'not-checked', why: 'local' };
+        case 'order': return { kind: 'flat-foldable', verdict: 'flat-foldable' };
+        case 'not-flat-foldable': return { kind: 'not-flat-foldable', verdict: 'not-flat-foldable', edgeIds: r.creases.map((c) => sheet.creases[c].edgeId) };
+        case 'undecided': return { kind: 'undecided', verdict: 'undecided' };
+        default: return { kind: 'not-checked', verdict: 'not-checked', why: 'local' };
     }
 }

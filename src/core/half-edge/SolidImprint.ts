@@ -105,7 +105,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { crossingRingBands, cutBandChains, joinBandRings } from './BandRingJoin';
 import { dropPiecesAlongBoundary } from './ImprintAlongBoundary';
 import { curvesInCutOrder } from './ImprintOrder';
-import { removeEdgeCopies, removeStubs } from './ImprintStubs';
+import { removeEdgeCopies, removeStubs, zipLoopSpikes } from './ImprintStubs';
 import { takeLineContacts, type LineContact } from './ImprintLineContact';
 import { onWithinTolerance, onWithinWeld, weldOnTest } from './ImprintOnTolerance';
 import { paddedCurveBox } from './FaceBounds';
@@ -681,8 +681,8 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     }
     // The splits can make an edge a wire already copies (`isCopyOfEdge`):
     // those copies go too, and out of the seams (ABC 00073076).
-    removeEdgeCopies(a, tol);
-    removeEdgeCopies(b, tol);
+    removeEdgeCopies(a, tol); removeEdgeCopies(b, tol);
+    if (zipLoopSpikes(a, tol) + zipLoopSpikes(b, tol) > 0 && (memoA.clear(), memoB.clear(), true)) [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)]; // a cut beside an edge in the band, as one (`ImprintSpikes.ts`)
 
     const pair = () => {
         seamA = seamA.filter((h) => a.halfEdges.get(h.id) === h);

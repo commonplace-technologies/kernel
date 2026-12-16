@@ -230,17 +230,15 @@ export {
     validateMaterial,
 } from '../core/analysis/Material';
 export type { MaterialSpec, SeamSpec, SeamType, StockForm, StrainLimit } from '../core/analysis/Material';
+export { bendMargin, requiredBendRadius, validateSheetStock } from '../core/analysis/SheetStock';
 export {
-    bendMargin,
     checkFaceBend,
     checkFaceTwist,
     checkMaterialBend,
     checkMaterialBuild,
     checkMaterialTwist,
     checkSheetBuild,
-    requiredBendRadius,
-    validateSheetStock,
-} from '../core/analysis/SheetStock';
+} from '../core/kernelFaceChecks';
 export type {
     BendMargin,
     FaceBendCheck,

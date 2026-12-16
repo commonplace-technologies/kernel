@@ -4,6 +4,7 @@
  * `Fold Layers`. A refusal leaves the model unchanged.
  * @internal
  */
+import type { Point3 } from '../half-edge/KernelQuery';
 import { z } from 'zod';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { cloneMeshInto } from '../half-edge/MeshClone';
@@ -37,9 +38,9 @@ export const foldLayersParams = z.object({
 export interface FoldLayersParams {
     readonly faceIds: readonly string[];
     readonly layerFaceIds: readonly string[];
-    readonly from: readonly [number, number, number];
-    readonly to: readonly [number, number, number];
-    readonly moving: readonly [number, number, number];
+    readonly from: Point3;
+    readonly to: Point3;
+    readonly moving: Point3;
     readonly kind: 'to-front' | 'to-back' | 'inside-reverse' | 'outside-reverse';
     readonly groundFaceId?: string | undefined;
 }

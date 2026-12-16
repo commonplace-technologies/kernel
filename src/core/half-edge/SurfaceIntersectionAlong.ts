@@ -62,6 +62,14 @@ export function onStretch(
     return Math.min(bestD, point(0.5 * (lo + hi)).distanceTo(q)) <= within;
 }
 
+/**
+ * The fraction of the on-surface band a seam node may lie off both
+ * surfaces before the point on the seam ruling is looked for: room for the
+ * band to shrink when the part turns (a turn changes the diagonal of the
+ * surfaces' axis-aligned box by less than this factor).
+ */
+const SEAM_NODE_ROOM = 0.5;
+
 /** Halvings of the bracket round a closed band's seam, to place it on the seam ruling. */
 const SEAM_BISECTIONS = 64;
 
@@ -165,9 +173,17 @@ export function surfaceIntersectionAlong(
         // ruling. `x` may already lie on the seam (ABC 00066670: a chart
         // sample on it to 1e-18, the bisection's point 1.46e-11 off, at
         // the band's edge, and no point found on the ruling).
-        const onRuling = onSeamRuling(x, lo, y, which);
-        let best = lo;
-        for (const c of [onRuling, x]) if (c && nodeGap(c, which) < nodeGap(best, which)) best = c;
+        let best = nodeGap(x, which) < nodeGap(lo, which) ? x : lo;
+        // The point on the seam ruling, when neither is well inside the band:
+        // the band is a fraction of the surfaces' axis-aligned box, which a
+        // turn of the part shrinks (a node 0.9999997 of it off read 1.008 of
+        // it after a 30-degree Move, which refused). An `x` already on the
+        // seam stays the node: a point a hair past it would open a span of
+        // no length (OCCT ZE7, the cone in `ExactBoolean.frameMotion.test.ts`).
+        if (nodeGap(best, which) > SEAM_NODE_ROOM * tol) {
+            const onRuling = onSeamRuling(x, lo, y, which);
+            if (onRuling && nodeGap(onRuling, which) < nodeGap(best, which)) best = onRuling;
+        }
         // Off both surfaces past the band (a seam through the touching
         // point, OCCT ZE8 turned and moved: 5e-8): the ruling's own point on
         // the other surface, where it stays on the curve's stretch.
@@ -219,7 +235,7 @@ export function surfaceIntersectionAlong(
         const { su, sv } = railPairPartials(rails, 0, v);
         const n = sv.lengthSq() > 0 ? su.clone().addScaledVector(sv, -su.dot(sv) / sv.lengthSq()) : su.clone();
         if (!(n.lengthSq() > 0)) return null;
-        const side = (s: number): number => Math.sign(point(s).sub(origin).dot(n));
+        const side = (s: number): number => Math.sign(point(s).clone().sub(origin).dot(n));
         const span = y.s - x.s;
         if (!(span > 0)) return null;
         const at = side(jump.s);

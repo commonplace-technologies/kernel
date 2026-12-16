@@ -33,6 +33,7 @@ import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
 import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
+import { finelyCrossingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
@@ -162,6 +163,22 @@ export function loopsInOnePlane(mesh: HalfEdgeMesh, face: Face): boolean {
 export function moveBendsNeighbor(mesh: HalfEdgeMesh, moved: readonly Vertex[], wasPlanar: ReadonlySet<string>): boolean {
     for (const f of facesAround(moved)) {
         if (wasPlanar.has(f.id) && !loopsInOnePlane(mesh, f)) return true;
+    }
+    return false;
+}
+
+/**
+ * Whether a flat face beside `face` (one of `planar`) leans from the
+ * line of `face`'s normal, so moving `face` along its normal would tilt
+ * it. Walls square to the face only stretch.
+ * @internal
+ */
+export function leansFromMove(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<string>): boolean {
+    const n = offsetFaceNormal(mesh, face);
+    for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) {
+        if (f === face || !planar.has(f.id)) continue;
+        const m = flatFaceNormal(mesh, f);
+        if (m && Math.abs(m.dot(n)) > TOLERANCES.planeResolveAgreement) return true;
     }
     return false;
 }
@@ -439,8 +456,13 @@ export function executeOffsetPlan(
             }
             // A flat face meeting this one at a corner only is no wall: the move must not tilt it.
             const cornerOnly = cornerOnlyPlanes(mesh, face);
-            const beforeTranslate = sheared || cornerOnly.length > 0 ? mesh.toJSON() : null;
-            const wasPlanar = sheared ? planarFacesAround(mesh, mesh.getFaceVertices(face, 'outer')) : new Set<string>();
+            const wasPlanar = planarFacesAround(mesh, mesh.getFaceVertices(face, 'outer'));
+            // Nor may a flat wall that does not stand square to the face
+            // (fuzz hunt bucket d288001ffe, run 57): the move is along the
+            // face's normal, so it tilts such a wall, within the validator's
+            // flatness band, and the kernel's volume and the drawn surface part.
+            const tilts = !sheared && leansFromMove(mesh, face, wasPlanar);
+            const beforeTranslate = sheared || tilts || cornerOnly.length > 0 ? mesh.toJSON() : null;
             const carveInstead = (): FaceOffsetExecution => {
                 mesh.fromJSON(beforeTranslate!);
                 const restored = mesh.faces.get(face.id);
@@ -467,7 +489,10 @@ export function executeOffsetPlan(
                 }
                 return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
             }
-            if (!sheared) return cornerOnlyFaceTilted(mesh, cornerOnly) ? carveInstead() : keptPaper({ committed: true, validated: true });
+            if (!sheared) {
+                const bent = cornerOnlyFaceTilted(mesh, cornerOnly) || (tilts && moveBendsNeighbor(mesh, mesh.getFaceVertices(face, 'outer'), wasPlanar));
+                return bent ? carveInstead() : keptPaper({ committed: true, validated: true });
+            }
             {
                 // The face of a solid slants: its neighbors shear with
                 // it. A neighbor that would leave its plane (one not
@@ -785,6 +810,8 @@ function slideFace(
         if (pushed !== 'unused') return pushed ? 'done' : 'refused';
     } else if (limit) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, 'out of range.'), env.formatDistance, limit.t), env);
     let valid = false;
+    // A face around already crossing itself under the band is the model's, not this slide's.
+    const crossedBefore = finelyCrossingAround(mesh, mesh.getFaceVertices(face, 'outer'));
     if (!limit) {
         const check = openEditCheck(mesh);
         applyPlaneMove(plan, distance);
@@ -803,9 +830,13 @@ function slideFace(
     // `arcRunsOut`, so the face is carved instead. So too where the face
     // slid exactly onto a notch's wall: the side beside it then runs back
     // along itself, a bridge of no width no rule reads (fuzz hunt bucket
-    // d288001ffe, run 45); carved, the solid parts in two there.
+    // d288001ffe, run 45); carved, the solid parts in two there. So too
+    // where it stopped a micron short of a notch's far wall: the side
+    // beside it crosses itself under rule 8g's band (same bucket,
+    // seed-57 rerun), and the carve's Boolean welds the micron.
     const corners = mesh.getFaceVertices(face, 'outer');
-    if (flatFaceCrossingAround(mesh, corners) || [...facesAround(corners)].some((f) => faceFoldsBack(mesh, f) !== null)) {
+    if (flatFaceCrossingAround(mesh, corners) || [...facesAround(corners)].some((f) => faceFoldsBack(mesh, f) !== null)
+        || [...finelyCrossingAround(mesh, corners)].some((id) => !crossedBefore.has(id))) {
         applyPlaneMove(plan, 0);
         return 'arc-runs-out';
     }

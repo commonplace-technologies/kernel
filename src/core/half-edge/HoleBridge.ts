@@ -178,6 +178,22 @@ function insideRing(p: Vector3, ring: readonly Vector3[], n: Vector3): boolean {
     return inside;
 }
 
+/** The distance from `p` to the nearest point of the closed polyline `ring`. */
+function ringDistance(p: Vector3, ring: readonly Vector3[]): number {
+    let best = Infinity;
+    const ab = new Vector3();
+    const ap = new Vector3();
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[j];
+        ab.subVectors(ring[i], a);
+        ap.subVectors(p, a);
+        const len2 = ab.lengthSq();
+        const t = len2 > 0 ? Math.min(1, Math.max(0, ap.dot(ab) / len2)) : 0;
+        best = Math.min(best, ap.addScaledVector(ab, -t).length());
+    }
+    return best;
+}
+
 /**
  * The plane of a flat face — its outline's unit Newell normal and a point
  * on it — or `null` when the face is not flat: a descriptor that is neither
@@ -522,11 +538,19 @@ export function planHoleBridge(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Hole
                     // the outline (a wire threaded into the wrong face's loop can
                     // otherwise make the two cycles look like an outline and a
                     // hole beside it).
+                    // Every corner of it off the outline lies inside, clear
+                    // of the outline's edges: one lying on an edge (a corner
+                    // moved onto the face's far side) would leave a hole
+                    // touching the outline at a point that is no vertex of
+                    // it (fuzz hunt bucket eadf787efa). The face is not
+                    // divided there; the line goes on to the other paths.
                     if (index < 0) {
                         const kept = openA ? ringB : ringA;
                         const keptVertices = new Set((openA ? runB : runA).map((h) => h.vertex));
-                        const probe = (openA ? runA : runB).find((h) => !keptVertices.has(h.vertex));
-                        if (!probe || !insideRing(probe.vertex.position, kept, plane.normal)) continue;
+                        const probes = (openA ? runA : runB).filter((h) => h.vertex !== v1 && h.vertex !== v2 && !keptVertices.has(h.vertex));
+                        const clear = TOLERANCES.facePlanarity * plane.extent;
+                        if (probes.length === 0 || !probes.every((h) => insideRing(h.vertex.position, kept, plane.normal)
+                            && ringDistance(h.vertex.position, kept) > clear)) continue;
                     }
                     // A hair either side of the line lies in an opening side,
                     // or (on the outline) outside the new outline.

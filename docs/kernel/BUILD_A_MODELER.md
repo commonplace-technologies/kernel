@@ -53,7 +53,7 @@ stack every verb on that context commits to. Keep one per open model.
 
 ```ts
 const box = await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
     height: 2.5,
 });
 if (!box.ok) console.log(box.error?.code, box.error?.message);

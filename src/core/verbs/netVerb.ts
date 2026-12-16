@@ -22,6 +22,7 @@
  * Each is one undo step.
  * @internal
  */
+import type { Point3 } from '../half-edge/KernelQuery';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
@@ -85,7 +86,7 @@ export const layOutNetParams = z.object({
  */
 export interface LayOutNetParams {
     readonly faceIds: readonly string[];
-    readonly at?: readonly [number, number, number] | undefined;
+    readonly at?: Point3 | undefined;
     readonly mark?: boolean | undefined;
     readonly material?: { readonly thickness: number; readonly radius?: number | undefined; readonly kFactor?: number | undefined } | undefined;
 }

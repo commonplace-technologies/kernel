@@ -132,10 +132,7 @@ export interface TrimmedRailRefitReport {
     readonly bailed: ReadonlyArray<{ readonly source: string; readonly reason: string }>;
     /** The farthest any vertex was moved to reach its surface. */
     readonly maxSnap: number;
-    /**
-     * How many faces of the merged result were facets of a curved source
-     * before the pass ran ({@link countCurvedFacets}).
-     */
+    /** How many faces of the merged result were facets of a curved source before the pass ran ({@link countCurvedFacets}). */
     readonly curvedFacetCount: number;
     /**
      * How many faces of the mesh the Boolean RETURNS are still flat facets
@@ -147,10 +144,8 @@ export interface TrimmedRailRefitReport {
      * polyhedral result reports too.
      */
     readonly stillFacetedCount: number;
-    /** The earlier name of `curvedFacetCount`, kept until 0.2.0. @deprecated Use `curvedFacetCount`. */
-    readonly curvedFacets: number;
-    /** The earlier name of `stillFacetedCount`, kept until 0.2.0. @deprecated Use `stillFacetedCount`. */
-    readonly leftFaceted: number;
+    /** The earlier name of `curvedFacetCount`, kept until 0.2.0. @deprecated Use `curvedFacetCount`. */ readonly curvedFacets: number;
+    /** The earlier name of `stillFacetedCount`, kept until 0.2.0. @deprecated Use `stillFacetedCount`. */ readonly leftFaceted: number;
     /**
      * Runs of a re-fitted face's boundary that stayed a chain of chords
      * although the face across is flat (ADR-106 Q4: the plane's section
@@ -930,6 +925,9 @@ function refitRegion(
     // along the curve by a second-order amount). The loop would then turn
     // back on itself (ADR-108 K4: three crossing walls in a turned frame).
     // Such a vertex is put on the curve half-way between its neighbors.
+    // Only where both loop edges have one other surface across: where the loop
+    // leaves the curve, its end is a corner, not a step back (fuzz hunt d51db0e2ea).
+    const across = (h: HalfEdge): number | undefined => (h.twin?.face ? otherSurface(h.twin.face)?.id : undefined);
     if (alongShared.size > 0) {
         for (const loop of loops) {
             const n = loop.length;
@@ -939,6 +937,7 @@ function refitRegion(
                 const v = at(i);
                 const pair = alongShared.get(v);
                 if (!pair) continue;
+                if (across(loop[i]) === undefined || across(loop[i]) !== across(loop[(i + 1) % n])) continue;
                 const a = at(i - 1), b = at(i + 1);
                 const pa = positionOf(a), pv = positionOf(v), pb = positionOf(b);
                 const back = new Vector3().subVectors(pv, pa).dot(new Vector3().subVectors(pb, pv));

@@ -14,8 +14,11 @@ import {
     bendMargin,
     bendRadiusAt,
     checkFaceBend,
+    checkFaceTwist,
     checkMaterialBend,
     checkMaterialBuild,
+    checkMaterialTwist,
+    checkSheetBuild,
     loadUnfolding,
     materialFromSheetStock,
     readMaterialLibrary,
@@ -110,6 +113,19 @@ describe('bend checks against a material', () => {
         expect(build?.buildClass).toBe('developable');
         expect(build?.bend?.ok).toBe(true);
         expect(build?.twist).toBeNull();
+
+        // The id forms read the same face; points come back as [x, y, z].
+        const byId = checkMaterialBend(mesh, { faceId: face.id, material: m }, { grain: { x: 0, y: 0, z: 1 } });
+        expect(byId).toEqual(withGrain);
+        expect(checkFaceBend(mesh, { faceId: face.id, stock }, { grain: { x: 0, y: 0, z: 1 } })).toEqual(withGrain);
+        expect(checkMaterialBuild(mesh, { faceId: face.id, material: m }, { grain: { x: 0, y: 0, z: 1 } })).toEqual(build);
+        expect(checkSheetBuild(mesh, { faceId: face.id, stock }, { grain: { x: 0, y: 0, z: 1 } })).toEqual(checkSheetBuild(mesh, face, stock, { grain: { x: 0, y: 0, z: 1 } }));
+        expect(checkFaceTwist(mesh, { faceId: face.id, stock })).toEqual(checkFaceTwist(face, stock));
+        expect(checkMaterialTwist(mesh, { faceId: face.id, material: m })).toEqual(checkMaterialTwist(face, m));
+        expect(Array.isArray(withGrain.at) && withGrain.at.length).toBe(3);
+        expect(Math.abs(withGrain.bendAxis![2])).toBeCloseTo(1, 6);
+        expect(checkMaterialBend(mesh, { faceId: 'no-such-face', material: m })).toBeNull();
+        expect(checkFaceTwist(mesh, { faceId: 'no-such-face', stock })).toBeNull();
     });
 });
 
@@ -121,7 +137,7 @@ describe('thickenPattern', () => {
         const thick = thickenPattern(unfold(mesh), material);
         const direct = unfold(mesh, undefined, { material });
         expect(thick.ok).toBe(true);
-        if (!thick.ok || !direct.thickness || !('deductions' in direct.thickness)) throw new Error('no deductions');
+        if (!thick.ok || !direct.thickness || !direct.thickness.ok) throw new Error('no deductions');
         expect(thick.folds).toEqual(direct.thickness.deductions);
         expect(thick.pattern.islands).toEqual(direct.islands);
     });

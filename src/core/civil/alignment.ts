@@ -4,6 +4,7 @@
  * distance along, with stationing and the inverse, the station and offset
  * of a point.
  */
+import type { Point3 } from '../half-edge/KernelQuery';
 import { CivilRefusal, finite } from './refusal';
 import { horizontalSegments, type CantAngles, type HorizontalSegment } from './horizontal';
 import type { PlanePoint, Segment } from './segment';
@@ -51,7 +52,7 @@ export interface AlignmentInput {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface Frame { readonly origin: readonly [number, number, number]; readonly tangent: readonly [number, number, number]; readonly left: readonly [number, number, number]; readonly up: readonly [number, number, number] }
+export interface Frame { readonly origin: Point3; readonly tangent: Point3; readonly left: Point3; readonly up: Point3 }
 
 /**
  * Where consecutive profile or cant segments disagree at a join (height or grade; left or right cant): reported, never closed.

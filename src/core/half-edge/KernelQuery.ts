@@ -47,6 +47,7 @@ import { unfoldingOrNull } from '../analysis/UnfoldingCore';
 import type { DevelopResult, Pattern, UnfoldOptions } from '../analysis/Unfolding';
 import { isFlatFace, loopTrace, newellOf } from './FlatFace';
 import { isTier2 } from './FaceKindTier';
+import { meshBoundingBox } from './MeshBoundingBox';
 import { faceSurfaceAreaOrNull } from './FaceAreaCore';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
 import { canonical, pickEdgeNearRay, pickFaceAlongRay, type EdgeHit, type FaceHit } from './KernelQueryPick';
@@ -291,6 +292,16 @@ export interface KernelQuery {
         /** The earlier name of `vertexCount`, kept until 0.2.0. @deprecated Use `vertexCount`. */
         readonly vertices: number;
     };
+    /**
+     * The model's axis-aligned bounding box, curved edges' bulge included;
+     * `null` for a model with no vertices.
+     */
+    bounds(): {
+        /** The lowest x, y and z. */
+        readonly min: Point3;
+        /** The highest x, y and z. */
+        readonly max: Point3;
+    } | null;
     faceIds(): string[];
     edgeIds(): string[];
     vertexIds(): string[];
@@ -451,6 +462,10 @@ class HalfEdgeQuery implements KernelQuery {
     counts(): ReturnType<KernelQuery['counts']> {
         const counts = { faceCount: this.mesh.faces.size, edgeCount: this.edgeHalves().length, vertexCount: this.mesh.vertices.size } as ReturnType<KernelQuery['counts']>;
         return withDeprecatedNames(counts, { faces: 'faceCount', edges: 'edgeCount', vertices: 'vertexCount' });
+    }
+    bounds() {
+        const box = meshBoundingBox(this.mesh);
+        return box ? { min: [box.min.x, box.min.y, box.min.z] as Point3, max: [box.max.x, box.max.y, box.max.z] as Point3 } : null;
     }
     faceIds() { return [...this.mesh.faces.keys()]; }
     edgeIds() { return this.edgeHalves().map((h) => h.id); }
