@@ -10,8 +10,8 @@
  * refused as an open result (DeepCAD corpus, 2026-11-11).
  *
  * {@link withBooleanScale} runs one Boolean with the band scaled to the
- * operands: `booleanTessellationChord × min(1, L)`, `L` the diagonal of
- * the operands' joint box. A part of diagonal 1 or more keeps the band it
+ * operands: `booleanTessellationChord × min(1, L)`, `L` the diameter of
+ * the operands' vertices (the same in every frame). A part of diagonal 1 or more keeps the band it
  * always had (never looser); a smaller one gets the same band relative to
  * its size, which is the basis's linear resolution
  * (`LINEAR_REL` × diagonal, ADR-083) at that size. Outside a
@@ -35,7 +35,8 @@
  * nesting (`OperandRepair.ts`).
  * @internal
  */
-import { Box3, Vector3 } from '../math/linear';
+import { Vector3 } from '../math/linear';
+import { pointSetDiameter } from '../math/PointSetDiameter';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';
@@ -128,8 +129,8 @@ export function booleanZeroCross(): number {
 }
 
 /**
- * The band's scale for operands whose joint box has diagonal `L`:
- * `min(1, L)`; 1 for an empty or degenerate box.
+ * The band's scale for operands of diameter `L`:
+ * `min(1, L)`; 1 for an empty or degenerate set.
  * @internal
  */
 export function booleanScaleFactor(diagonal: number): number {
@@ -140,7 +141,7 @@ export function booleanScaleFactor(diagonal: number): number {
  * The factor that keeps the band at the coordinates' resolution
  * (ADR-133 D6): the band it gives is `BOOLEAN_BAND_COORDINATE_REL` ×
  * `magnitude`, the largest coordinate magnitude of the operands. Zero
- * for an empty or degenerate box.
+ * for an empty or degenerate set.
  * @internal
  */
 export function coordinateFloorFactor(magnitude: number): number {
@@ -149,65 +150,39 @@ export function coordinateFloorFactor(magnitude: number): number {
         : 0;
 }
 
-const box = new Box3();
-const tmp = new Box3();
-
-/** The joint box of `meshes`' vertices, in `box`. */
-function jointBox(meshes: readonly HalfEdgeMesh[]): Box3 {
-    box.makeEmpty();
-    for (const m of meshes) {
-        tmp.makeEmpty();
-        for (const v of m.vertices.values()) tmp.expandByPoint(v.position);
-        box.union(tmp);
-    }
-    return box;
+/** Every vertex position of `meshes`. */
+function* positionsOf(meshes: readonly HalfEdgeMesh[]): Generator<Vector3> {
+    for (const m of meshes) for (const v of m.vertices.values()) yield v.position;
 }
 
 /**
- * The size of `meshes` for their weld, read from distances between their
- * vertices only, so the same in every frame: the distance from the vertex
- * farthest from the vertices' centroid (their mean) to the vertex
- * farthest from that one (a double sweep: never over the vertices'
- * diameter, never under half of it). For a box it is the box's diagonal.
- * The diagonal of the axis-aligned box it replaces grows by up to √3 as
- * the operands turn: a turned pair welded an edge in one frame and kept
- * it in another (the frame hunt's turned-operand finds; a faceted
- * 183-face operand, 6.4e-6 against 6e-6).
+ * The size of `meshes` for their weld: the diameter of their vertices
+ * ({@link pointSetDiameter}, the largest distance between two of them),
+ * so the same in every frame, and the same length `scaleFor` gives every
+ * other band. For a box it is the box's diagonal. The diagonal of the
+ * axis-aligned box it first replaced grows by up to √3 as the operands
+ * turn: a turned pair welded an edge in one frame and kept it in another
+ * (the frame hunt's turned-operand finds; a faceted 183-face operand,
+ * 6.4e-6 against 6e-6).
  * @internal
  */
 export function rigidSpan(meshes: readonly HalfEdgeMesh[]): number {
-    let n = 0, cx = 0, cy = 0, cz = 0;
-    for (const m of meshes) for (const v of m.vertices.values()) { cx += v.position.x; cy += v.position.y; cz += v.position.z; n++; }
-    if (n === 0) return 0;
-    const p = farthestFrom(meshes, cx / n, cy / n, cz / n).at;
-    return Math.sqrt(farthestFrom(meshes, p.x, p.y, p.z).d2);
+    return pointSetDiameter(positionsOf(meshes));
 }
 
-/** The vertex of `meshes` farthest from (x, y, z), and its squared distance. */
-function farthestFrom(meshes: readonly HalfEdgeMesh[], x: number, y: number, z: number): { at: Vector3; d2: number } {
-    let at = new Vector3(x, y, z), d2 = 0;
-    for (const m of meshes) {
-        for (const v of m.vertices.values()) {
-            const dx = v.position.x - x, dy = v.position.y - y, dz = v.position.z - z;
-            const d = dx * dx + dy * dy + dz * dz;
-            if (d > d2) { d2 = d; at = v.position; }
-        }
-    }
-    return { at, d2 };
-}
-
-/** The diagonal of the joint box of `meshes`, and its largest coordinate magnitude. */
+/** The diameter of `meshes`' vertices, and their largest coordinate magnitude. */
 function jointExtent(meshes: readonly HalfEdgeMesh[]): { diagonal: number; magnitude: number } {
-    const b = jointBox(meshes);
-    if (b.isEmpty()) return { diagonal: 0, magnitude: 0 };
-    const { min, max } = b;
-    const magnitude = Math.max(Math.abs(min.x), Math.abs(min.y), Math.abs(min.z), Math.abs(max.x), Math.abs(max.y), Math.abs(max.z));
-    return { diagonal: min.distanceTo(max), magnitude };
+    let magnitude = 0;
+    for (const p of positionsOf(meshes)) {
+        const a = Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z));
+        if (a > magnitude) magnitude = a;
+    }
+    return { diagonal: rigidSpan(meshes), magnitude };
 }
 
 /**
  * The band of a Boolean on `meshes` (see the module header): scaled to
- * their joint box, and never under their coordinates' resolution
+ * their diameter, and never under their coordinates' resolution
  * ({@link coordinateFloorFactor}).
  * @internal
  */
@@ -228,7 +203,7 @@ export function withBooleanScale<T>(meshes: readonly HalfEdgeMesh[], fn: () => T
 
 /**
  * The band at the basis's approximation resolution for `meshes`
- * (`APPROXIMATION_REL` × the diagonal of their joint box), or their
+ * (`APPROXIMATION_REL` × the diameter of their vertices), or their
  * scaled band where that is wider. For a retry of a Boolean the scaled
  * band could not close: a mesh read from a file with faces a few
  * millionths of its size across (Thingi10K 110796, 103283, 363052,
@@ -314,7 +289,7 @@ function finestOperandWeld(meshes: readonly HalfEdgeMesh[], joint: number): numb
  * whose operands are in hand has a model size, so the legacy 1e-4 (which
  * stands for "no size yet") does not apply to it. The weld is what
  * the host's tolerance auto-scale would set for a Context holding them
- * (`linearRel` × the diagonal of their joint box), in scope for this
+ * (`linearRel` × the diameter of their vertices), in scope for this
  * call alone (`ToleranceContext.withLinear`): the Context's setting is
  * never written, so it is as it was however `fn` ends. A weld already set (by the auto-scale or by hand)
  * is kept; one an outer operation set is replaced for the inner one's

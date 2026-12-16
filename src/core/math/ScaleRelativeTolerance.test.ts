@@ -26,7 +26,7 @@ import {
 } from './ScaleRelativeTolerance';
 import { REFERENCE_SIZE } from './tolerances/basis';
 
-describe('scaleFor — operand AABB diagonal', () => {
+describe('scaleFor — operand diameter', () => {
     it('returns the 2D diagonal when no z is present', () => {
         // extents 3 × 4 ⇒ diagonal 5.
         const pts = [
@@ -65,24 +65,16 @@ describe('scaleFor — operand AABB diagonal', () => {
         expect(scaleFor([{ x: 5, y: 7, z: 9 }])).toBe(0);
     });
 
-    it('matches a hand-rolled 3D min/max bbox loop (equivalence with the shipped form)', () => {
+    it('is the largest distance between two points, not the box diagonal', () => {
+        // The box of these three points has diagonal hypot(10, 11, 15) ≈ 21.1;
+        // no two of them are that far apart: the farthest pair is the first
+        // and the third, hypot(5, 3, 15).
         const pts = [
             { x: 1, y: -3, z: 10 },
             { x: -4, y: 8, z: 2 },
             { x: 6, y: 0, z: -5 },
         ];
-        let minX = Infinity, minY = Infinity, minZ = Infinity;
-        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-        for (const p of pts) {
-            if (p.x < minX) minX = p.x;
-            if (p.y < minY) minY = p.y;
-            if (p.z < minZ) minZ = p.z;
-            if (p.x > maxX) maxX = p.x;
-            if (p.y > maxY) maxY = p.y;
-            if (p.z > maxZ) maxZ = p.z;
-        }
-        const diag = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ);
-        expect(scaleFor(pts)).toBe(diag);
+        expect(scaleFor(pts)).toBe(Math.hypot(5, 3, 15));
     });
 });
 
