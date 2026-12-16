@@ -73,26 +73,31 @@ The reader never refuses a file it can parse. It falls back instead:
 
 ## What to expect from real parts today
 
-The reader was tried on NIST's test parts, tessellated from their STEP files and read back.
+The reader was tried on NIST's eleven test parts, tessellated by the kernel from their STEP files and read back. How the parts were tessellated matters, so here are two meshes of the same parts.
 
-- **Five of eleven came back with the source's own faces:**
-  - CTC 01, with volume within about one part in ten million;
-  - FTC 06, 09 and 11, the same;
-  - CTC 03, the same, with all 53 of its cylinders read as cylinders.
-- **The other six came back fitted in part.** Their large parts split into far more regions than the source had faces, so those shells keep their triangles.
+From the kernel's own triangles (the mesh its Booleans work on, in millimeters):
 
-Better splitting of large parts into regions is the next work. On a part like those six, expect planes and simple holes to fit, and the rest to stay as triangles.
+- **Five of eleven came back fitted whole:** CTC 01, CTC 03 and FTC 06, 09 and 11. On CTC 03, 52 of the 53 cylinders read as cylinders and the last as a torus.
+- **The other six came back fitted in part.** The reader splits them into far more regions than the source had faces, so those pieces keep their triangles.
+
+From an STL file written by `writeStl` (within 0.01 mm of the surfaces):
+
+- **Two came back fitted whole:** FTC 11, and CTC 03, where 50 of its 53 cylinders read as cylinders and the other three as two tori and a few flat facets.
+- **Two came back fitted except for a few pieces:** FTC 09, with one piece kept as triangles, and CTC 01, with seven.
+- **The other seven came back fitted in part.** Many of their fitted pieces don't come back as a shell that passes the checks, so those pieces keep their triangles.
+
+Better splitting of large parts into regions, and fitting the finer meshes STL writers produce, are the next work. On a part like those, expect planes and simple holes to fit, and the rest to stay as triangles.
 
 It was also tried on 100 parts made for 3D printing, drawn from Thingi10K, a research collection of Thingiverse models under open licenses:
 
-- **51 were fitted whole.**
-- **49 kept some or all of their pieces as the file's triangles.**
+- **50 were fitted whole.**
+- **50 kept some or all of their pieces as the file's triangles.**
 - **None came back with a fitted volume more than 5% off the file's own.**
 - **2 were refused on both paths.** Those meshes fold back on themselves with no thickness, so the kernel's model checker rejects them whether they are fitted or not.
 
 ![All 100 Thingi10K parts, colored by how they read](../../docs/kernel/figures/expectations/stl-thingi10k-100.png)
 
-*All 100 Thingi10K parts as read today: 51 fitted whole first, then 18 fitted in part, then 29 kept as the file's triangles, and the two refused last. White faces are fitted planes, blue faces fitted curved surfaces, salmon the file's own triangles (inside a fitted part too, where a region went back to them), and gray the two refused meshes as their files draw them.*
+*All 100 Thingi10K parts as read on 12 December 2026, when one more part (38066) was fitted whole than today: 51 fitted whole first, then 18 fitted in part, then 29 kept as the file's triangles, and the two refused last. White faces are fitted planes, blue faces fitted curved surfaces, salmon the file's own triangles (inside a fitted part too, where a region went back to them), and gray the two refused meshes as their files draw them.*
 
 ## Where it may disagree with the original model
 

@@ -95,9 +95,9 @@ Each file is read and held to ezdxf's reading of the same file, drawn into an em
 - **190 of 194 read.** The other four are fragments with no entities section, which ezdxf doesn't read either.
 - **Every file read agrees with ezdxf, or the disagreement is explained.** Each read has the same entities of each kind and the same box. Six can't be held to ezdxf this way. Three of them are files ezdxf doesn't read. The other three were checked by hand: AutoCAD 2018 writes a text frame as a polyline of its own, and one test file gives several entities the same handle, the ID a DXF file names each entity by. In each, kernel-dxf reads the entity that is there.
 - **Every file written back reads the same.** That is 189 of the 190; the last ran out of time while drawing, before its write step.
-- **179 draw completely.** Five have an elliptic arc or a rational spline. One has a line the kernel refuses to draw because it would leave the model invalid ([an open issue](https://github.com/commonplace-technologies/kernel/issues/349)).
+- **180 draw completely.** Five more have an elliptic arc or a rational spline, which the kernel doesn't draw yet; everything else in them is drawn.
 - **96 of the 98 LibreCAD drawings pass every step.**
-- **Five large drawings don't finish drawing in five minutes.** Drawing slows as the model fills, so a few hundred circles take minutes and a few thousand entities don't finish ([an open issue](https://github.com/commonplace-technologies/kernel/issues/348)). Reading and writing them takes a moment.
+- **Five large drawings don't finish drawing in the test's time.** Four stop at five minutes: three pages of text set in many fonts, and a drawing sheet of 4,076 entities. The fifth, a large detail drawing, runs past half an hour. Reading them takes a moment.
 
 ## Where it may disagree with the original drawing
 

@@ -65,6 +65,17 @@ experimental: names and signatures can change between releases.
 | [Loading, host hooks and tolerances](LOADING.md) | The lane-free `./core` entry, loading each capability when it is first needed, the refusal and fallback hooks, and the tolerances a host reads and tunes. |
 | [Security](SECURITY.md) | How to report a vulnerability, what the kernel does with untrusted input, and which versions are supported. |
 
+## What to expect from each file format
+
+Each interop add-on has a page that says, in plain terms, what it reads
+and writes, what it changes or refuses, how it is tested, and the numbers
+from its test corpus today:
+[STEP](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-step/EXPECTATIONS.md),
+[IFC](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-ifc/EXPECTATIONS.md),
+[FOLD](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-fold/EXPECTATIONS.md),
+[STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md) and
+[DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md).
+
 The package README (`src/kernel/README.md`) has a first edit in a dozen
 lines. `examples/kernel/` has runnable scripts and a testbed
 (`npm run testbed:kernel`).

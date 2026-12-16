@@ -4,6 +4,10 @@ An interop add-on for `@commonplace-technologies/kernel`, the modeling kernel
 for architecture based on paper surfaces: IFC (ISO 16739) import.
 Experimental in 0.1.
 
+[What to expect from kernel-ifc](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-ifc/EXPECTATIONS.md)
+says, in plain terms, what the package reads, what it refuses, and how it
+is tested.
+
 - **Import** brings a building model in as context: the walls, slabs,
   columns, doors and windows an architect works beside, modeled in other
   tools, and with them everything else the file holds about them.

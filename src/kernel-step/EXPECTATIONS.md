@@ -65,13 +65,13 @@ In the public test corpus, nearly every part reads whole:
 
 - all 100 machining-feature blocks (MFCAD);
 - 9 of NIST's 11 test parts exactly, and the other 2 within 0.1% of the reference measures;
-- about three quarters of 291 single-part models from the ABC dataset, with most of the rest within 0.1%.
+- 217 of 300 single-file models from the ABC dataset exactly, and 40 more within 0.1%.
 
 ![The eleven NIST test parts as kernel-step reads them](../../docs/kernel/figures/expectations/step-nist-parts.png)
 
 *The eleven NIST test parts, each read from its STEP file by kernel-step.*
 
-The ABC models that miss are mostly bodies the reader refused or brought in as facets, and each one is listed in the record with what it missed and by how much.
+Of the other 43 ABC models, 24 come in more than 0.1% off the reference measures, 15 are refused because what was read failed its checks, 3 don't finish within the test's time and memory limits, and 1 has no reliable reference measure. Each one is listed in the record with what it missed and by how much.
 
 ## Where it may disagree with other CAD tools
 

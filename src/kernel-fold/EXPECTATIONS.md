@@ -66,7 +66,7 @@ And these jobs it is not meant for:
 ## Where it may disagree with other origami tools
 
 - **Folding.** Origami Simulator and the kernel can disagree about whether a pattern folds. The simulator lets paper flex. The kernel's Fold is rigid, and it stops when panels collide or the creases lock, with the reason. A crane, for example, does not fold rigidly from flat.
-- **Folded states.** Where a file records a folded state, the reader keeps its fold angles as a step on the creases. In the test corpus, the angles read for 37 of 38 recorded states reproduce the file's own coordinates.
+- **Folded states.** Where a file records a folded state, the reader keeps its fold angles as a step on the creases. In the test corpus, the angles read for 38 of the 40 recorded states reproduce the file's own coordinates. One more misses them by less than a thousandth of the sheet, where the file's own faces stretch, and one file's stored steps don't read back.
 - **Fold from flat.** Driving the flat sheet to a recorded state is harder than placing it there. The kernel's Fold reaches 24 of the 40 states recorded in the test corpus today. The rest stop short where panels meet or the creases lock, and say so.
 
 ### Why some classic models are refused
@@ -85,7 +85,7 @@ The file itself still reads: its crease pattern and the fold angles of every rec
 
 ## Size and speed
 
-Reading is quick: crease patterns of 2,600 to 3,100 faces read in under half a second. Folding is slower, because each step solves the whole sheet. A pleat pattern of that size takes 30 to 65 seconds to fold as far as it rigidly goes.
+Reading is quick: crease patterns of about 2,500 faces read in well under a second. Folding is slower, because each step solves the whole sheet. On a four-core cloud machine, a pleat pattern of that size takes about 90 seconds to fold as far as it rigidly goes: about 30 seconds to take every crease 30% of the way, and 60 seconds for 60%.
 
 ## How it's tested, and how to report a file
 
