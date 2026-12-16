@@ -83,6 +83,7 @@ import { restoreSplitDowngrade } from './SplitDescriptorMemo';
 import { pointInLoopDropAxis } from './PointInLoop2D';
 import { degenerateLoopAreaFloorSq } from './FaceDetection';
 import { faceOnWireLoop } from './WireLoopFace';
+import { seatSheetSidesAtCorners } from './SheetCornerRing';
 import type { ArcCurve } from './EdgeCurve';
 import { faceMeetsSheetInside, loopPolygon } from './SheetCrossesFace';
 import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge, radialEdgeOpsOrNull } from './RadialRingCore';
@@ -707,6 +708,9 @@ export function drawSheetFromTemplate(
         return (c.id ? mesh.vertices.get(c.id) : undefined) ?? resolve(c.position.clone());
     });
     for (let i = 0; i < verts.length; i++) mesh.makeFaceEdge(verts[i], verts[(i + 1) % verts.length], true);
+    // A side along an edge already there, from the same corner, is seated
+    // beside the sheet's other side in that corner's ring.
+    seatSheetSidesAtCorners(mesh, verts);
     const face = faceOnWireLoop(mesh, verts, 'drawSheetFromTemplate');
     if (calculateNewellVector(mesh, mesh.getFaceVertices(face)).dot(template.normal) < 0) mesh.reverseFaceWinding(face);
     recordSheetAttachments(mesh, face);
