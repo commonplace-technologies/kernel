@@ -51,10 +51,13 @@ export function loopHalves(mesh: HalfEdgeMesh, face: Face): HalfEdge[] {
  * (DeepCAD 0057: a rectangle's wall and a triangle's wall 0.28° apart,
  * which the sag budget alone fused, dropping the corner between them,
  * +0.23% of volume; seen once Bake ran polyhedral pairs exactly).
+ * Where two faces merge, the one `survivorRank` ranks lower keeps its id.
  * Returns how many faces were merged away.
  * @internal
  */
-export function healSeams(mesh: HalfEdgeMesh, seamHalves: ReadonlySet<string>, seamVertices: ReadonlySet<string>): number {
+export function healSeams(
+    mesh: HalfEdgeMesh, seamHalves: ReadonlySet<string>, seamVertices: ReadonlySet<string>, survivorRank?: (face: Face) => number,
+): number {
     const before = mesh.faces.size;
     const flat = (f: Face): boolean => f.surface.kind === 'planar' || isEffectivelyPlanar(mesh, f);
     const demoted = new Map<Face, { surface: FaceSurface; loop: HalfEdge[] }>();
@@ -84,7 +87,7 @@ export function healSeams(mesh: HalfEdgeMesh, seamHalves: ReadonlySet<string>, s
         }
     }
     const merge = new MergeController(mesh);
-    merge.mergeCoplanarFaces(new Set([...seamHalves].filter((id) => mesh.halfEdges.has(id))), undefined, { sourcePlanes: { byFace, tolerance } });
+    merge.mergeCoplanarFaces(new Set([...seamHalves].filter((id) => mesh.halfEdges.has(id))), undefined, { sourcePlanes: { byFace, tolerance }, ...(survivorRank ? { survivorRank } : {}) });
     const ends = dropMergedWires(mesh);
     merge.mergeCollinearEdges(new Set([...seamVertices, ...ends].filter((id) => mesh.vertices.has(id))));
     for (const [f, { surface, loop }] of demoted) {

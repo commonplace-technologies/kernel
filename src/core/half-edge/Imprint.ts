@@ -84,7 +84,6 @@ import { imprintCurvePoint as pointOf } from './ImprintCurvePoint';
 import { reseatSurfaceIntersection } from './SelfTouchSplit';
 import { nearestPointOnEllipse, pointOnEllipse, principalIfSkewed } from '../math/EllipseMath';
 import { conicSpan } from './ConicSpan';
-import { hasRails } from './FaceSurface';
 import { sharedRulingSegment, straightSegment } from './MarchedRuling';
 import { sampleHalfEdgeUniform, selfLoopArcForward, tessellateHalfEdge } from './EdgeTessellation';
 import { nearestPointOnArc, pointOnArc } from '../math/ArcMath';
@@ -129,7 +128,7 @@ import {
 import { gridPatchImplOrNull } from './TrimmedPatchCore';
 import { tolerateCornersOffPatch, tolerateCornersOffRails, tolerateSplitOffPatch } from './SplitVertexOffPatch';
 import { patchIntersectionImplOrNull } from './PatchIntersectionCore';
-import type { TrimmedPatchFaceSurface } from './FaceSurface';
+import { hasRails, type TrimmedPatchFaceSurface } from './FaceSurface';
 import { projectToSurface, railPairSurface, type SurfaceEval } from '../math/CurveSurfaceSolve';
 import { arcOntoEnds } from './ChartOntoEnds';
 import { TINY } from '../math/tolerances/basis';
@@ -137,6 +136,7 @@ import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { OWN_SIZE_DEVIATION, deviationOf } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkEdgePairAtVertex } from './VertexFanSort';
+import { noteFaceSplit } from './FaceLineage';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -977,7 +977,7 @@ function attachRing(
     const holeLoop = forwardIsIsland ? backward : forward;
     const island: Face = newFace({ id: newEntityId(), outerLoop: islandLoop[0], innerLoops: [], surface: { kind: 'planar' } });
     for (const e of islandLoop) { e.face = island; }
-    mesh.faces.set(island.id, island);
+    mesh.faces.set(island.id, island); noteFaceSplit(island, host);
     mesh.spatialIndex.insert({ id: island.id, position: inside.clone(), type: 'face' });
     mesh.punchHole(host, holeLoop[0]);
     adoptHolesInside(mesh, host, island, holeLoop[0]);
@@ -1121,7 +1121,7 @@ function closeWireRing(mesh: HalfEdgeMesh, host: Face, h: Host, ring: HalfEdge[]
     const holeLoop = forwardIsIsland ? backward : forward;
     const island: Face = newFace({ id: newEntityId(), outerLoop: islandLoop[0], innerLoops: [], surface: { kind: 'planar' } });
     for (const e of islandLoop) e.face = island;
-    mesh.faces.set(island.id, island);
+    mesh.faces.set(island.id, island); noteFaceSplit(island, host);
     mesh.spatialIndex.insert({ id: island.id, position: inside.clone(), type: 'face' });
     mesh.punchHole(host, holeLoop[0]);
     adoptHolesInside(mesh, host, island, holeLoop[0]);
@@ -1319,7 +1319,7 @@ export function splitBand(
     for (const e of keepPart) e.face = face;
     face.outerLoop = keepPart[0];
     face.surface = keepSurface;
-    mesh.faces.set(other.id, other);
+    mesh.faces.set(other.id, other); noteFaceSplit(other, face);
     // Holes go with the band that holds them.
     const holes = [...face.innerLoops];
     face.innerLoops = [];

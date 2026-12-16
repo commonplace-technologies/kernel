@@ -517,9 +517,14 @@ function assembleBoolean(
         const facets = { count: 0 };
         // ADR-128 D2 — a result face keeps its source faces' tags.
         const sourceTags = (meshId: string, faceId: string) => (meshId === 'A' ? a : b).faces.get(faceId)?.tags;
+        // A result face keeps its source face's id: the first operand's
+        // where faces of both merged; never the cutter's in a difference,
+        // whose faces are new in the result (as Parasolid deletes a tool
+        // body's attributes in a subtraction).
+        const keepIds = { rank: (meshId: string) => (meshId === 'A' ? 0 : op === 'difference' ? null : 1) };
         mesh = assembleBrep(tris, options.refitCurvedFaces
-            ? { retagSurfaces: true, curvedFacets: facets, sharedEdges: shared, welded, weldEpsilon, sourceTags }
-            : { retagSurfaces: true, sharedEdges: shared, welded, weldEpsilon, sourceTags });
+            ? { retagSurfaces: true, curvedFacets: facets, sharedEdges: shared, welded, weldEpsilon, sourceTags, keepIds }
+            : { retagSurfaces: true, sharedEdges: shared, welded, weldEpsilon, sourceTags, keepIds });
 
         // ADR-026 §G — the curved re-fit, when asked for. It is a second
         // assembly held to the same two checks as the merged one below
@@ -531,7 +536,7 @@ function assembleBoolean(
             let refit: HalfEdgeMesh | null = null;
             let threw = false;
             try {
-                refit = assembleBrep(tris, { refitCurvedFaces: true, refitReport: report, welded, weldEpsilon, sourceTags });
+                refit = assembleBrep(tris, { refitCurvedFaces: true, refitReport: report, welded, weldEpsilon, sourceTags, keepIds });
             } catch {
                 refit = null;
                 threw = true;

@@ -64,7 +64,7 @@ import { collectVertexFans, facesAroundEdge } from './RadialRingCore';
 import { wireMidOffRailSurface } from './RailSurfaceDistance';
 import { SLIVER_AREA_REL } from '../math/tolerances/halfEdge';
 import { newFace } from './KernelJournal';
-import { markCarried } from './CreationTags';
+import { markSplitFrom } from './CreationTags';
 import { editLane } from './EditLane';
 import { outgoingEdgeDirection } from './FanGeometry';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
@@ -902,7 +902,7 @@ export function rebuildFaceRegion(
                 ...(face.hidden ? { hidden: true as const } : {}),
             });
             mesh.faces.set(target.id, target);
-            markCarried(target);
+            markSplitFrom(target, face);
         }
         // Holes keep the order the face listed them in; new ones after.
         const oldOrder = (hi: number) => {
