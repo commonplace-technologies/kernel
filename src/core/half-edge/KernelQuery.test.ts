@@ -46,6 +46,17 @@ describe('KernelQuery', () => {
         expect(kernelQuery(new HalfEdgeMesh())!.bounds()).toBeNull();
     });
 
+    it('boundingBox() answers center and size, and the earlier names still answer', () => {
+        const { mesh } = unitCube();
+        const box = mesh.boundingBox()!;
+        const at = () => ({ x: 0, y: 0, z: 0, set(x: number, y: number, z: number) { Object.assign(this, { x, y, z }); } });
+        const center = box.center(at()), size = box.size(at());
+        expect(box.getCenter(at())).toMatchObject({ x: center.x, y: center.y, z: center.z });
+        expect(box.getSize(at())).toMatchObject({ x: size.x, y: size.y, z: size.z });
+        expect(mesh.getBoundingBox()).toMatchObject({ min: box.min, max: box.max });
+        expect(new HalfEdgeMesh().boundingBox()).toBeNull();
+    });
+
     it('names an edge by either half', () => {
         const { mesh, q } = unitCube();
         for (const h of mesh.halfEdges.values()) {

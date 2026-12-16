@@ -551,7 +551,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             description: 'The ruled face between two edges (rails): a paper surface, made of straight lines from one rail to the '
                 + 'other. Two curves drawn with draw_curve make a curved sheet.',
             input: z.object({ body: existingBody, railA: id.describe('The first edge.'), railB: id.describe('The second edge.') }),
-            run: ({ body, railA, railB }) => runVerb(session, 'Skin', body, false, (ctx) => skin(ctx, { railAId: railA, railBId: railB })),
+            run: ({ body, railA, railB }) => runVerb(session, 'Skin', body, false, (ctx) => skin(ctx, { firstRailEdgeId: railA, secondRailEdgeId: railB })),
         }),
         defineTool({
             name: 'develop',
@@ -605,7 +605,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             description: 'Erase faces, edges or vertices. Erasing a face of a solid leaves an opening; erasing an edge between '
                 + 'two coplanar faces merges them.',
             input: z.object({ body: existingBody, ids: z.array(id).min(1) }),
-            run: ({ body, ids }) => runVerb(session, 'Erase', body, false, (ctx) => erase(ctx, { ids })),
+            run: ({ body, ids }) => runVerb(session, 'Erase', body, false, (ctx) => erase(ctx, { entityIds: ids })),
         }),
         defineTool({
             name: 'combine',
@@ -683,7 +683,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: ({ body, ids, translate, rotate, scale, about, bend }) => {
                 const s: Vec3 | undefined = scale === undefined ? undefined : typeof scale === 'number' ? [scale, scale, scale] : scale;
                 const m = placement({ translate, rotate, scale: s, about });
-                return runVerb(session, 'Transform', body, false, (ctx) => transformEntities(ctx, { ids, matrix: matrixOf(m), options: { bend } }));
+                return runVerb(session, 'Transform', body, false, (ctx) => transformEntities(ctx, { entityIds: ids, matrix: matrixOf(m), options: { bend } }));
             },
         }),
         defineTool({

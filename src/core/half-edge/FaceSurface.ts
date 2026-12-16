@@ -211,7 +211,7 @@ export interface TangentDevelopableFaceSurface {
      * Constant across `t` for v1. Future slice may admit `sRange` as
      * a function of `t` for trim along the rulings.
      */
-    readonly sRange: readonly [number, number];
+    readonly rulingRange: readonly [number, number];
 }
 
 /**
@@ -634,7 +634,7 @@ export function faceSurfaceToMathSurface(
     return {
         type: 'tangent-developable',
         directrix: s.directrix,
-        sRange: s.sRange,
+        sRange: s.rulingRange,
     };
 }
 

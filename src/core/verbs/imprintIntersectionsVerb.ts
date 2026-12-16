@@ -25,6 +25,7 @@ import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { kernelPart } from '../kernelPart';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { IMPRINT_CODES } from './verbCodes';
+import { operand } from '../deprecatedNames';
 
 type ImprintModule = typeof import('../half-edge/SurfaceIntersectionImprint');
 
@@ -43,10 +44,16 @@ function imprintModule(): ImprintModule {
  * The operands of {@link imprintIntersections}.
  * @internal
  */
-export const imprintIntersectionsParams = z.object({
-    faceA: z.string().min(1).describe("One face id of the mesh."),
-    faceB: z.string().min(1).describe("The other face id of the mesh, distinct from faceA."),
-});
+export const imprintIntersectionsParams = z.union([
+    z.object({
+        firstFaceId: z.string().min(1).describe('One face id of the mesh.'),
+        secondFaceId: z.string().min(1).describe('The other face id of the mesh, distinct from firstFaceId.'),
+    }),
+    z.object({
+        faceA: z.string().min(1).describe('The earlier name of firstFaceId, read until 0.2.0.'),
+        faceB: z.string().min(1).describe('The earlier name of secondFaceId, read until 0.2.0.'),
+    }),
+]);
 
 /** @internal */
 export type ImprintIntersectionsParams = z.infer<typeof imprintIntersectionsParams>;
@@ -83,7 +90,7 @@ export function imprintIntersectionsSummary(value: ImprintIntersectionsValue): s
 }
 
 /**
- * Cut `faceA` and `faceB` along the curve they share, as one undo step.
+ * Cut `firstFaceId` and `secondFaceId` along the curve they share, as one undo step.
  * Refuses with `unknown-face` or `same-face` for bad operands, and with
  * the kernel's reason (`no-intersection`, …) when the cut is refused.
  * When the kernel throws something that is not a refusal, an `error`
@@ -107,10 +114,11 @@ export function imprintIntersections(
         mesh,
         check: () => {
             const m = activeMesh(ctx);
-            const a = m.faces.get(params.faceA);
-            const b = m.faces.get(params.faceB);
+            const firstId = operand(params, 'firstFaceId', 'faceA'), secondId = operand(params, 'secondFaceId', 'faceB');
+            const a = m.faces.get(firstId);
+            const b = m.faces.get(secondId);
             if (!a || !b) {
-                const missing = a ? params.faceB : params.faceA;
+                const missing = a ? secondId : firstId;
                 throw new VerbOperandError(`There is no face ${missing} in the mesh.`, 'unknown-face');
             }
             if (a === b) throw new VerbOperandError('Imprint Intersections needs two different faces.', 'same-face');

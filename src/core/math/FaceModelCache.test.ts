@@ -265,7 +265,7 @@ describe('nothing stale: every edit is seen by the next pick', () => {
                 if (s.kind !== 'tangent-developable') throw new Error('kind');
                 editAndPick(fx, () => { rewriteFaceSurface<typeof s>(fx.face, (x) => { (x.directrix as BezierCurve).controls[2].addScaledVector(fx.target.n, 0.3 * f.k); }); },
                     () => {
-                        const m = { type: 'tangent-developable' as const, directrix: (fx.face.surface as typeof s).directrix as BezierCurve, sRange: s.sRange };
+                        const m = { type: 'tangent-developable' as const, directrix: (fx.face.surface as typeof s).directrix as BezierCurve, sRange: s.rulingRange };
                         return (t, sv) => pointOnTangentDevelopable(m, Math.min(1, Math.max(0, t)), sv);
                     });
             });

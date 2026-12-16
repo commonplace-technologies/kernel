@@ -108,7 +108,7 @@ interface GridLike {
     weights?: readonly number[];
     surface?: { degreeU: number; degreeV: number; uCount: number; vCount: number; controls: readonly Vec[]; weights: readonly number[]; knotsU: readonly number[]; knotsV: readonly number[] };
     directrix?: { controls: readonly Vec[]; weights?: readonly number[]; knots?: readonly number[] };
-    sRange?: readonly number[];
+    rulingRange?: readonly number[];
 }
 
 
@@ -122,7 +122,7 @@ function numbersOf(g: GridLike): number[] {
         out.push(s.degreeU, s.degreeV, s.uCount, s.vCount);
         pts(s.controls); nums(s.weights); nums(s.knotsU); nums(s.knotsV);
     } else if (g.directrix) {
-        pts(g.directrix.controls); nums(g.directrix.weights); nums(g.directrix.knots); nums(g.sRange);
+        pts(g.directrix.controls); nums(g.directrix.weights); nums(g.directrix.knots); nums(g.rulingRange);
     } else {
         pts(g.controls); nums(g.weights);
     }

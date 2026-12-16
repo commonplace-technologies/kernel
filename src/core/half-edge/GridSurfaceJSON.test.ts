@@ -19,7 +19,7 @@ const surfaces: GridFaceSurface[] = [
     {
         kind: 'tangent-developable',
         directrix: { type: 'bezier-cubic', controls: [new Vector3(0, 0, 0), new Vector3(1, 1, 0), new Vector3(2, 1, 0), new Vector3(3, 0, 1)] },
-        sRange: [-0.5, 1.5],
+        rulingRange: [-0.5, 1.5],
     },
     {
         kind: 'tangent-developable',
@@ -28,12 +28,12 @@ const surfaces: GridFaceSurface[] = [
             controls: [new Vector3(0, 0, 0), new Vector3(1, 2, 0), new Vector3(2, 2, 0), new Vector3(3, 0, 0)],
             weights: [1, 0.7, 0.7, 1],
         },
-        sRange: [0, 1],
+        rulingRange: [0, 1],
     },
     {
         kind: 'tangent-developable',
         directrix: { degree: 3, controls: grid(5), weights: [1, 1, 2, 1, 1], knots: clamped(5) },
-        sRange: [0, 2],
+        rulingRange: [0, 2],
     },
     { kind: 'rational-bezier-bicubic-patch', controls: grid(16), weights: grid(16).map((_, i) => 1 + i / 16) },
     {
@@ -57,7 +57,7 @@ describe('grid face surfaces, as a face carries them', () => {
         expect(faceSurfaceFromJSON(legacy as unknown as FaceSurfaceJSON, new Map())).toEqual({
             kind: 'tangent-developable',
             directrix: { type: 'bezier-cubic', controls: [new Vector3(0, 0, 0), new Vector3(1, 1, 0), new Vector3(2, 1, 0), new Vector3(3, 0, 1)] },
-            sRange: [0, 1],
+            rulingRange: [0, 1],
         });
     });
 

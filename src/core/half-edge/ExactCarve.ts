@@ -451,7 +451,7 @@ export function standingLoops(host: HalfEdgeMesh, face: Face): number[] {
     const n = flatFaceNormal(host, face);
     const origin = host.getFaceVertices(face, 'outer')[0]?.position;
     if (!n || !origin) return [];
-    const box = host.getBoundingBox();
+    const box = host.boundingBox();
     const tol = APPROXIMATION_REL * (box ? box.max.clone().sub(box.min).length() : 1);
     const rises = (beside: Face) => host.getFaceVertices(beside, 'outer').some((v) => v.position.clone().sub(origin).dot(n) > tol);
     return face.innerLoops.flatMap((loop, k) => (loop.twin?.face && rises(loop.twin.face) ? [k] : []));
@@ -467,7 +467,7 @@ function throughBehind(host: HalfEdgeMesh, face: Face, distance: number, drill: 
     const origin = host.getFaceVertices(face, 'outer')[0]?.position.clone();
     const prism = flatFacePrism(host, face, distance);
     if (!n || !origin || !prism) return false;
-    const box = host.getBoundingBox();
+    const box = host.boundingBox();
     const tol = APPROXIMATION_REL * (box ? box.max.clone().sub(box.min).length() : 1);
     // A vertex of the solid deeper behind the face than the prism reaches
     // (a straight sweep along the normal) is outside the cutter, and the

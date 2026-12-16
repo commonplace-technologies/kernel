@@ -54,7 +54,7 @@ import {
     applyBendTopology, bendEditNote, displaceVertices, hasBendTopology, mergeAfterMove, placeVertices, type BendTopology,
 } from './VertexPlacement';
 import { hypot3 } from '../math/hypot';
-import { withDeprecatedNames } from '../deprecatedNames';
+import { operand, withDeprecatedNames } from '../deprecatedNames';
 
 /** The largest displacement or scale accepted (beyond it the spatial index would rasterize ~1e9 cells). */
 const MAX_TRANSFORM_MAGNITUDE = 1e7;
@@ -115,14 +115,21 @@ export interface TransformOptions {
  * The operands of {@link planTransform} and {@link transformEntities}.
  * @internal
  */
-export interface TransformParams {
-    /** Vertex, edge (either half) and face ids. An edge moves both its ends; a face every corner, its holes' too. */
-    readonly ids: readonly string[];
+export type TransformParams = (
+    | {
+        /** Vertex, edge (either half) and face ids. An edge moves both its ends; a face every corner, its holes' too. */
+        readonly entityIds: readonly string[];
+    }
+    | {
+        /** The earlier name of `entityIds`, read until 0.2.0. @deprecated Use `entityIds`. */
+        readonly ids: readonly string[];
+    }
+) & {
     /** The affine map, in the mesh's frame: a translation, a rotation, a scale, or any product of them with a positive determinant. */
     readonly matrix: Mat4Like;
     /** How faces that bend, arcs and curved walls answer the map. */
     readonly options?: TransformOptions;
-}
+};
 
 /**
  * A weld: an edge the transform closes up becomes one corner.
@@ -320,7 +327,7 @@ function isRotation(linear: Matrix3): boolean {
 /** The solve, or a typed refusal thrown; `null` for a map that moves nothing. */
 function solve(mesh: HalfEdgeMesh, params: TransformParams): Solve | null {
     const options = params.options ?? {};
-    const vertices = vertexIdsOf(mesh, params.ids);
+    const vertices = vertexIdsOf(mesh, operand<readonly string[], 'entityIds', 'ids'>(params, 'entityIds', 'ids'));
     const matrix = toMatrix4(params.matrix).clone();
     const { linear, translation } = checkMatrix(matrix);
     const targets = new Map<string, Vector3>();
@@ -526,7 +533,7 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
 // ── The verbs ─────────────────────────────────────────────────────────
 
 /**
- * What transforming `params.ids` of `mesh` by `params.matrix` would make,
+ * What transforming `params.entityIds` of `mesh` by `params.matrix` would make,
  * without changing `mesh`: a {@link TransformPlan}, or the refusal the
  * commit would return. Deterministic in (mesh, ids, matrix, options).
  * @internal
@@ -546,7 +553,7 @@ export function planTransform(mesh: HalfEdgeMesh, params: TransformParams): Tran
 }
 
 /**
- * Transform `params.ids` by `params.matrix` as one undo step named
+ * Transform `params.entityIds` by `params.matrix` as one undo step named
  * `Move`, `Rotate` or `Scale` (by the map), making what
  * {@link planTransform} plans, then imprinting what moved where it now
  * crosses other faces (ADR-108 D8) unless `imprint` is false. Refuses
@@ -565,7 +572,7 @@ export function transformEntities(
     // needs the developed-arc evaluator), inside a dry run's sandbox (a
     // hosted-wall probe draws ids), and refused with the verb's codes.
     let vertexIds: string[] = [];
-    try { if (mesh) vertexIds = [...vertexIdsOf(mesh, params.ids)]; } catch { vertexIds = []; }
+    try { if (mesh) vertexIds = [...vertexIdsOf(mesh, operand<readonly string[], 'entityIds', 'ids'>(params, 'entityIds', 'ids'))]; } catch { vertexIds = []; }
     return runVerb<TransformValue, TransformRefusalCode, Solve>(ctx, {
         name: mesh ? nameOf(mesh, params) : 'Move',
         mesh,
@@ -620,7 +627,7 @@ function nameOf(mesh: HalfEdgeMesh, params: TransformParams): string {
         const matrix = toMatrix4(params.matrix);
         const { linear, translation } = checkMatrix(matrix);
         const targets = new Map<string, Vector3>();
-        for (const id of vertexIdsOf(mesh, params.ids)) targets.set(id, mesh.vertices.get(id)!.position.clone().applyMatrix4(matrix));
+        for (const id of vertexIdsOf(mesh, operand<readonly string[], 'entityIds', 'ids'>(params, 'entityIds', 'ids'))) targets.set(id, mesh.vertices.get(id)!.position.clone().applyMatrix4(matrix));
         if (translation && movesAsTranslation(mesh, matrix, targets)) return 'Move';
         return isRotation(linear) ? 'Rotate' : 'Scale';
     } catch {

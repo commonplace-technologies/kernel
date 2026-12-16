@@ -59,8 +59,7 @@ const mat4 = z.object({
 
 const combineParams = z.object({ other: mesh, exactOnly: z.boolean().optional() });
 
-const transformEntitiesParams = z.object({
-    ids: z.array(z.string()),
+const transformMove = {
     matrix: mat4,
     options: z.object({
         bend: z.enum(['twist', 'flat', 'fold']).optional(),
@@ -70,7 +69,11 @@ const transformEntitiesParams = z.object({
         twistCurved: z.boolean().optional(),
     }).optional(),
     imprint: z.boolean().optional(),
-});
+};
+const transformEntitiesParams = z.union([
+    z.object({ entityIds: z.array(z.string()), ...transformMove }),
+    z.object({ ids: z.array(z.string()).describe('The earlier name of entityIds, read until 0.2.0.'), ...transformMove }),
+]);
 
 /**
  * Each public verb's operand schema, by the name `canRun` takes.

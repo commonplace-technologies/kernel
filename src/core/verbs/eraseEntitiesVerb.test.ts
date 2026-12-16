@@ -21,7 +21,7 @@ describe('erase', () => {
         const before = json(mesh);
         const edges = mesh.halfEdges.size;
         const top = topFace(mesh);
-        const r = await erase(ctx, { ids: [top] });
+        const r = await erase(ctx, { entityIds: [top] });
         expect(r.ok).toBe(true);
         expect(r.value).toMatchObject({ facesDeleted: 1, edgesErased: 0, verticesErased: 0 });
         expect(r.removed.faces).toEqual([top]);

@@ -22,6 +22,7 @@ import { edgeOf, loadRadialRing, radialEdgeOpsOrNull } from '../half-edge/Radial
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { SKIN_CODES } from './verbCodes';
 import { loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
+import { operand } from '../deprecatedNames';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
 
@@ -167,22 +168,29 @@ export function skinStep(
  * The operands of {@link skin}.
  * @internal
  */
-export const skinParams = z.object({
-    railAId: z
+export const skinParams = (() => {
+    const first = z
         .string()
         .min(1)
         .describe(
             "A half-edge id (either half) of the mesh: the first rail. Its free side is "
-            + "used; an edge with a face on both sides takes a new use. Rail A's direction is the skin's.",
-        ),
-    railBId: z
+            + "used; an edge with a face on both sides takes a new use. The first rail's direction is the skin's.",
+        );
+    const second = z
         .string()
         .min(1)
         .describe(
             'A half-edge id (either half) of a different edge: the second rail, turned to run against '
-            + 'rail A so the rulings do not cross.',
-        ),
-});
+            + 'the first so the rulings do not cross.',
+        );
+    return z.union([
+        z.object({ firstRailEdgeId: first, secondRailEdgeId: second }),
+        z.object({
+            railAId: first.describe('The earlier name of firstRailEdgeId, read until 0.2.0.'),
+            railBId: second.describe('The earlier name of secondRailEdgeId, read until 0.2.0.'),
+        }),
+    ]);
+})();
 
 /**
  * The validated operands of {@link skin}.
@@ -219,8 +227,8 @@ export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOpti
                 if (!side) throw new VerbOperandError(`There is no edge ${id} in the mesh.`, 'unknown-edge');
                 return side;
             };
-            const railA = rail(params.railAId);
-            const railB = rail(params.railBId);
+            const railA = rail(operand(params, 'firstRailEdgeId', 'railAId'));
+            const railB = rail(operand(params, 'secondRailEdgeId', 'railBId'));
             if (edgeOf(railA) === edgeOf(railB)) {
                 throw new VerbOperandError('Skin: the two rails are the same edge; pick two different edges.', 'same-edge');
             }

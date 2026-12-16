@@ -77,7 +77,7 @@ export function moatAroundIslands(
  * @internal
  */
 export function nothingBehind(mesh: HalfEdgeMesh, origin: Vector3, n: Vector3): boolean {
-    const box = mesh.getBoundingBox();
+    const box = mesh.boundingBox();
     const diagonal = box ? box.max.clone().sub(box.min).length() : 1;
     const tol = APPROXIMATION_REL * diagonal;
     if (Math.abs(computeSignedVolume(mesh)) <= APPROXIMATION_REL * diagonal ** 3) return true;

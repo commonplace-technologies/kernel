@@ -157,7 +157,7 @@ await sweep(ctx, { profileFaceId: ring.created.faces[0], pathEdgeIds: rail.value
 // Skin: the ruled face between two edges.
 const a = await draw.curve(ctx, { controls: [[6, 10, 0], [7, 10, 1], [8, 10, 1], [9, 10, 0]] });
 const b = await draw.curve(ctx, { controls: [[6, 12, 0], [7, 12, 1], [8, 12, 1], [9, 12, 0]] });
-await skin(ctx, { railAId: a.created.halfEdges[0], railBId: b.created.halfEdges[0] });
+await skin(ctx, { firstRailEdgeId: a.created.halfEdges[0], secondRailEdgeId: b.created.halfEdges[0] });
 ```
 
 `revolve` also takes an open chain of loose edges (`kind: 'wire'`) for a
@@ -179,7 +179,7 @@ await fillet(ctx, { edgeId: edge, radius: 0.2 });
 // Erase a face, then fill the opening it left.
 const roof = q.pickFace([1, 21, 10], [0, 0, -1])!.faceId;
 const frame = q.face(roof)!.edgeIds;
-await erase(ctx, { ids: [roof] });
+await erase(ctx, { entityIds: [roof] });
 await patch(ctx, { edgeIds: frame });
 ```
 

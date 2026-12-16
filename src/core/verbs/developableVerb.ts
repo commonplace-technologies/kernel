@@ -367,22 +367,31 @@ export function tangentDevelopableStep(
  * The operands of {@link tangentDevelopable}.
  * @internal
  */
-export const tangentDevelopableParams = z.object({
-    kind: z.literal('tangent').optional().describe("Which form of `develop`: `tangent`, a strip along a curve's tangents. Inferred from the fields when left out; required from 0.2.0."),
-    directrix: cubicControls('The directrix'),
-    sMax: z
+export const tangentDevelopableParams = (() => {
+    const kind = z.literal('tangent').optional().describe("Which form of `develop`: `tangent`, a strip along a curve's tangents. Inferred from the fields when left out; required from 0.2.0.");
+    const directrix = cubicControls('The directrix');
+    const far = z
         .number()
         .positive()
         .finite()
         .describe(
-            'How far the strip runs along each tangent: the surface is c(t) + s·c′(t) for s in [sMin, sMax].',
-        ),
-    sMin: z
+            'How far the strip runs along each tangent: the surface is c(t) + s·c′(t) for s from nearDistance to farDistance.',
+        );
+    const near = z
         .number()
         .finite()
         .optional()
-        .describe('Where the strip starts along each tangent; below sMax. Default 0 (the directrix itself).'),
-});
+        .describe('Where the strip starts along each tangent; below farDistance. Default 0 (the directrix itself).');
+    return z.union([
+        z.object({ kind, directrix, farDistance: far, nearDistance: near }),
+        z.object({
+            kind,
+            directrix,
+            sMax: far.describe('The earlier name of farDistance, read until 0.2.0.'),
+            sMin: near.describe('The earlier name of nearDistance, read until 0.2.0.'),
+        }),
+    ]);
+})();
 
 /**
  * The validated operands of {@link tangentDevelopable}.
@@ -411,7 +420,7 @@ export function tangentDevelopable(
         check: () => mesh ?? activeMesh(ctx),
         body: (_notify, m) => {
             const step = tangentDevelopableStep(
-                ctx.commandManager, m, cubicOf(params.directrix), [params.sMin ?? 0, params.sMax],
+                ctx.commandManager, m, cubicOf(params.directrix), 'farDistance' in params ? [params.nearDistance ?? 0, params.farDistance] : [params.sMin ?? 0, params.sMax],
             );
             if (step.degenerate) {
                 throw new VerbOperandError(TANGENT_DEVELOPABLE_DEGENERATE_MESSAGE, 'degenerate-directrix');

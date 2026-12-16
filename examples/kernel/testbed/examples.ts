@@ -475,7 +475,7 @@ show(chair, 'chair');
 // the surface its tangent lines sweep. It unrolls flat exactly.
 const canopy = new HalfEdgeMesh();
 const ctx = meshVerbContext(canopy);
-const blade = await develop(ctx, { directrix: [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]], sMin: 0, sMax: 0.3 });
+const blade = await develop(ctx, { directrix: [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]], nearDistance: 0, farDistance: 0.3 });
 if (blade.ok === false) throw new Error(blade.error.message);
 // Four posts.
 const posts = new HalfEdgeMesh();
@@ -517,7 +517,7 @@ const corner = kernelQuery(part).vertexIds().find((id) => {
     const p = kernelQuery(part).vertex(id).position;
     return p[0] === 3 && p[1] === 2 && p[2] === 2;
 });
-const drag = { ids: [corner], matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.5, 0.5, 0.5, 1] } };
+const drag = { entityIds: [corner], matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.5, 0.5, 0.5, 1] } };
 const plan = planTransform(part, drag);
 // The three faces at the corner follow it and become ruled (bend: 'twist').
 print('the plan:', 'preview' in plan ? 'faces bend by ' + plan.bend + ', the preview has '

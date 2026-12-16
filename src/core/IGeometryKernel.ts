@@ -13,7 +13,7 @@ export interface Vec3Target {
 }
 
 /**
- * The axis-aligned box {@link IGeometryKernel.getBoundingBox} gives: its
+ * The axis-aligned box {@link IGeometryKernel.boundingBox} gives: its
  * corners, and the `Box3`-style helpers that write its center or size into
  * a target and return the target.
  *
@@ -27,8 +27,12 @@ export interface KernelBoundingBox {
     /** The highest corner. */
     readonly max: Vec3Out;
     /** Write the box's center into `target`, and return it. */
-    getCenter<T extends Vec3Target>(target: T): T;
+    center<T extends Vec3Target>(target: T): T;
     /** Write the box's size along x, y and z into `target`, and return it. */
+    size<T extends Vec3Target>(target: T): T;
+    /** The earlier name of `center`, kept until 0.2.0. @deprecated Use `center`. */
+    getCenter<T extends Vec3Target>(target: T): T;
+    /** The earlier name of `size`, kept until 0.2.0. @deprecated Use `size`. */
     getSize<T extends Vec3Target>(target: T): T;
 }
 
@@ -85,9 +89,12 @@ export interface IGeometryKernel {
      * The returned object includes helper methods compatible with the Three.js
      * `Box3` API for convenience.
      *
-     * @returns The bounding box with `min`/`max` corners and `getCenter`/`getSize`
+     * @returns The bounding box with `min`/`max` corners and `center`/`size`
      *          helpers, or `null` if the kernel is empty.
      */
+    boundingBox(): KernelBoundingBox | null;
+
+    /** The earlier name of `boundingBox`, kept until 0.2.0. @deprecated Use `boundingBox`. */
     getBoundingBox(): KernelBoundingBox | null;
 
     /**

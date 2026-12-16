@@ -52,7 +52,7 @@ const KINDS: Kind[] = [
         at: (fx) => {
             const s = fx.face.surface;
             if (s.kind !== 'tangent-developable') throw new Error('kind');
-            const m = { type: 'tangent-developable' as const, directrix: s.directrix, sRange: s.sRange };
+            const m = { type: 'tangent-developable' as const, directrix: s.directrix, sRange: s.rulingRange };
             return (t, sv) => pointOnTangentDevelopable(m, Math.min(1, Math.max(0, t)), sv);
         },
     },
@@ -106,7 +106,7 @@ describe('the ruling equation in closed form', () => {
                 const fx = k.make(f);
                 const at = k.at(fx);
                 const s = fx.face.surface;
-                const [v0, v1] = s.kind === 'tangent-developable' ? s.sRange : [0, 1];
+                const [v0, v1] = s.kind === 'tangent-developable' ? s.rulingRange : [0, 1];
                 const u = 0.45, v = v0 + 0.55 * (v1 - v0), h = 1e-5;
                 const P = at(u, v);
                 const Su = at(u + h, v).sub(at(u - h, v)).divideScalar(2 * h);
@@ -126,7 +126,7 @@ describe('the ruling equation in closed form', () => {
                 const fx = k.make(f);
                 const at = k.at(fx);
                 const s = fx.face.surface;
-                const [v0, v1] = s.kind === 'tangent-developable' ? s.sRange : [0, 1];
+                const [v0, v1] = s.kind === 'tangent-developable' ? s.rulingRange : [0, 1];
                 const A = at(0.4, v0), B = at(0.4, v1);
                 const d = B.clone().sub(A);
                 const res = points(intersectCurveFace({ type: 'line', start: A.clone().addScaledVector(d, -0.5), end: B.clone().addScaledVector(d, 0.5) }, fx.face));

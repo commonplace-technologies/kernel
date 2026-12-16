@@ -72,7 +72,7 @@ export function toThreeQuaternion(
 
 /**
  * A three.js `Box3` with the corners of a kernel bounding box
- * (`HalfEdgeMesh.getBoundingBox()`, or any `{ min, max }`).
+ * (`HalfEdgeMesh.boundingBox()`, or any `{ min, max }`).
  *
  * @since 2026-Q4
  * @stability experimental

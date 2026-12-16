@@ -183,22 +183,22 @@ describe('developableBrush', () => {
 });
 
 describe('tangentDevelopable', () => {
-    it('makes a tangent-developable face over [0, sMax], in one undo step', async () => {
+    it('makes a tangent-developable face over [0, farDistance], in one undo step', async () => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
-        const r = await tangentDevelopable(ctx, tangentDevelopableParams.parse({ directrix: RAIL, sMax: 0.5 }));
+        const r = await tangentDevelopable(ctx, tangentDevelopableParams.parse({ directrix: RAIL, farDistance: 0.5 }));
         expect(r.ok).toBe(true);
         const face = mesh.faces.get(r.value!.faceId)!;
         expect(face.surface.kind).toBe('tangent-developable');
         if (face.surface.kind !== 'tangent-developable') throw new Error('kind');
-        expect(face.surface.sRange).toEqual([0, 0.5]);
+        expect(face.surface.rulingRange).toEqual([0, 0.5]);
         expect(validateMesh(mesh)).toEqual([]);
         undoesInOneStep(ctx, mesh, before, 'Tangent Developable');
     });
 
     it.each([
         ['coincident controls', { directrix: [[1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]] as [P3, P3, P3, P3], sMax: 1 }],
-        ['an empty ruling range', { directrix: RAIL, sMin: 1, sMax: 0.5 }],
+        ['an empty ruling range', { directrix: RAIL, nearDistance: 1, farDistance: 0.5 }],
     ])('%s: refused `degenerate-directrix`, nothing changed', async (_what, params) => {
         const { ctx, mesh } = doc();
         const before = json(mesh);

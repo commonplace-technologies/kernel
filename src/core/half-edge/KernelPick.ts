@@ -246,7 +246,7 @@ class HalfEdgePick implements KernelPick {
     faceCount() { return this.mesh.faces.size; }
 
     boundingBox(): PickBox | null {
-        const bb = this.mesh.getBoundingBox();
+        const bb = this.mesh.boundingBox();
         return bb ? { min: copy(bb.min), max: copy(bb.max) } : null;
     }
 

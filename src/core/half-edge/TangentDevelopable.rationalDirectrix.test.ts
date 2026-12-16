@@ -138,8 +138,8 @@ describe('makeTangentDevelopableFace — rational-Bezier directrix (§8)', () =>
                     expect(stored.weights[i]).toBeCloseTo(directrix.weights[i], 10);
                 }
             }
-            expect(face!.surface.sRange[0]).toBeCloseTo(0.1, 10);
-            expect(face!.surface.sRange[1]).toBeCloseTo(0.6, 10);
+            expect(face!.surface.rulingRange[0]).toBeCloseTo(0.1, 10);
+            expect(face!.surface.rulingRange[1]).toBeCloseTo(0.6, 10);
         }
     });
 
@@ -480,8 +480,8 @@ describe('JSON round-trip — rational + NURBS directrices (§8)', () => {
                 expect(stored.weights[i]).toBeCloseTo(directrix.weights[i], 10);
             }
         }
-        expect(rf.surface.sRange[0]).toBeCloseTo(sRange[0], 10);
-        expect(rf.surface.sRange[1]).toBeCloseTo(sRange[1], 10);
+        expect(rf.surface.rulingRange[0]).toBeCloseTo(sRange[0], 10);
+        expect(rf.surface.rulingRange[1]).toBeCloseTo(sRange[1], 10);
 
         // Validator clean on the restored mesh.
         const errors = validateMesh(restored);

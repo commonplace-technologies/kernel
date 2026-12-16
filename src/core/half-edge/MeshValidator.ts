@@ -1042,7 +1042,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     // post-construction mutation bugs.
     for (const [faceId, face] of mesh.faces) {
         if (!isTangentDevelopable(face.surface)) continue;
-        const { directrix, sRange } = face.surface;
+        const { directrix, rulingRange: sRange } = face.surface;
 
         // 7.6a. Directrix shape. Dispatch on the runtime tag.
         const directrixType =

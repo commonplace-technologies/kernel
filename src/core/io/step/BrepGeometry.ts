@@ -590,7 +590,7 @@ export class BrepGeometry {
         // directrix (ADR-031 §8): cubic Béziers over a Bézier one, degree-6
         // rationals over w² for a rational or NURBS one. The written v runs
         // with s, so S_u × S_v keeps its direction.
-        const [s0, s1] = g.sRange;
+        const [s0, s1] = g.rulingRange;
         const rails = tangentDevelopableRails(g);
         const ea = rails ? curveNurbs(rails.railA) : null;
         const eb = rails ? curveNurbs(rails.railB) : null;

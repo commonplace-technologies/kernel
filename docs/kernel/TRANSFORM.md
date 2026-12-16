@@ -14,7 +14,7 @@ import { kernelTessellation, meshVerbContext, planTransform, transformEntities }
 import { Matrix4 } from '@commonplace-technologies/kernel/math';
 
 const ctx = meshVerbContext(mesh);
-const start = { ids: [cornerId], matrix: new Matrix4().makeTranslation(0.3, 0.2, 0) };
+const start = { entityIds: [cornerId], matrix: new Matrix4().makeTranslation(0.3, 0.2, 0) };
 
 // Every pointer move: plan from the mesh as it was when the drag began.
 const plan = planTransform(mesh, start);
