@@ -926,6 +926,9 @@ function refitRegion(
     // along the curve by a second-order amount). The loop would then turn
     // back on itself (ADR-108 K4: three crossing walls in a turned frame).
     // Such a vertex is put on the curve half-way between its neighbors.
+    // Only where both loop edges have one other surface across: where the loop
+    // leaves the curve, its end is a corner, not a step back (fuzz hunt d51db0e2ea).
+    const across = (h: HalfEdge): number | undefined => (h.twin?.face ? otherSurface(h.twin.face)?.id : undefined);
     if (alongShared.size > 0) {
         for (const loop of loops) {
             const n = loop.length;
@@ -935,6 +938,7 @@ function refitRegion(
                 const v = at(i);
                 const pair = alongShared.get(v);
                 if (!pair) continue;
+                if (across(loop[i]) === undefined || across(loop[i]) !== across(loop[(i + 1) % n])) continue;
                 const a = at(i - 1), b = at(i + 1);
                 const pa = positionOf(a), pv = positionOf(v), pb = positionOf(b);
                 const back = new Vector3().subVectors(pv, pa).dot(new Vector3().subVectors(pb, pv));
