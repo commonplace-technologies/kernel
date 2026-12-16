@@ -26,6 +26,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { type SurfaceIntersectionImpl, surfaceIntersectionCache } from './SurfaceIntersectionCore';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { vertexCheckBand } from './TouchBand';
+import { segDistance as distanceToSegment } from '../math/CurveExtent';
 
 /** A span is halved at most this many times when it is refined. */
 const MAX_REFINE_DEPTH = 10;
@@ -81,13 +82,6 @@ export function surfaceIntersectionFromBranch(
         nodes: branch.nodes.slice(from, to + 1).map((n) => [n.u, n.v, n.s, n.t]),
         hold: branch.hold.slice(from, to),
     };
-}
-
-function distanceToSegment(p: Vector3, a: Vector3, b: Vector3): number {
-    const ab = new Vector3().subVectors(b, a);
-    const len = ab.lengthSq();
-    const t = len > 0 ? Math.min(1, Math.max(0, new Vector3().subVectors(p, a).dot(ab) / len)) : 0;
-    return p.distanceTo(ab.multiplyScalar(t).add(a));
 }
 
 function polyline(curve: SurfaceIntersectionCurve, maxDeviation: number): Vector3[] {

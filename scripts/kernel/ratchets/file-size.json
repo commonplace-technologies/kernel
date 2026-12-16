@@ -27,7 +27,7 @@
     "src/core/io/generated-import/readers/stepBrep.ts": 1809,
     "src/core/math/CurveIntersectionSolver.ts": 1605,
     "src/core/math/CurveSurfaceIntersection.ts": 1308,
-    "src/core/math/CurveSurfaceSolve.ts": 1393,
+    "src/core/math/CurveSurfaceSolve.ts": 1387,
     "src/core/math/FaceFaceIntersection.ts": 1206,
     "src/core/math/KernelTolerances.ts": 1682,
     "src/core/math/PlaneFaceIntersection.ts": 1156,

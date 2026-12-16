@@ -59,6 +59,7 @@ import { CHECK_LOCAL_READS, halfEdgesNearBox, verticesNearBox } from './LocalRea
 import { makeBezierEdgeWithCrossings } from './BezierCrossings';
 import { beginArrangementFill, drawIntoFill, finishArrangementFill, type ArrangementFill } from './FaceDetection';
 import { linkEdgePairAtVertex } from './VertexFanSort';
+import { boxesOverlap as boxesMeet } from '../math/BoxPairs';
 
 /**
  * What {@link joinAtCommit} did.
@@ -131,11 +132,6 @@ function edgeBox(mesh: HalfEdgeMesh, h: HalfEdge): { lo: number[]; hi: number[] 
     }
     for (let i = 0; i < 3; i++) { lo[i] -= step; hi[i] += step; }
     return { lo, hi };
-}
-
-function boxesMeet(a: { lo: number[]; hi: number[] }, b: { lo: number[]; hi: number[] }, pad: number): boolean {
-    for (let i = 0; i < 3; i++) if (a.lo[i] > b.hi[i] + pad || b.lo[i] > a.hi[i] + pad) return false;
-    return true;
 }
 
 /** Does wire `w` lie in the plane of a flat face on either side of edge `e`? */

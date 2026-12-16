@@ -53,6 +53,7 @@ import { closedFormReadsInto } from './RailPairEvalInto';
 import { decidedBernsteinRoots, evalBernstein } from './BernsteinEval';
 import { netExtents } from './PatchNetExtents';
 import { homDeriv, homPoint, solve3 } from './HomBezierEval';
+import { boxesOverlap as boxesMeet } from './BoxPairs';
 export { netExtents };
 export { evalBernstein };
 
@@ -125,13 +126,6 @@ function padBox(b: Box3, pad: number): Box3 {
 /** @internal */
 export function boxDiag(b: Box3): number {
     return Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
-}
-
-function boxesMeet(a: Box3, b: Box3, pad: number): boolean {
-    for (let i = 0; i < 3; i++) {
-        if (a.lo[i] > b.hi[i] + pad || b.lo[i] > a.hi[i] + pad) return false;
-    }
-    return true;
 }
 
 function boxOfVectors(pts: readonly Vector3[]): Box3 {

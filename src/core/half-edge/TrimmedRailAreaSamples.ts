@@ -14,6 +14,7 @@ import { pointOnEllipse } from '../math/EllipseMath';
 import { edgeDeviation, type ChordDeviation } from './RenderDeviation';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { projectToRailPair, railPairPoint, type RailPairValue } from '../math/RailPairSurface';
+import { segDistance as distanceToSegment } from '../math/CurveExtent';
 
 /**
  * Degree-4 symmetric quadrature on a triangle (6 points).
@@ -167,13 +168,6 @@ const MAX_REFINE_DEPTH = 10;
 const BISECTIONS = 30;
 /** {@link equidistant} stops at this fraction of the chord's square, or of the span's parameter: where bisection's thirty halvings left it. */
 const EQUIDISTANT_REL = 2 ** -BISECTIONS;
-
-function distanceToSegment(p: Vector3, a: Vector3, b: Vector3): number {
-    const ab = b.clone().sub(a);
-    const len = ab.lengthSq();
-    const t = len > 0 ? Math.min(1, Math.max(0, p.clone().sub(a).dot(ab) / len)) : 0;
-    return p.distanceTo(ab.multiplyScalar(t).add(a));
-}
 
 /**
  * The point of span `k` between `l0` and `l1` as far from `p0` (at `l0`)
