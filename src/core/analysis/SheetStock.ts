@@ -18,6 +18,7 @@
  * {@link maxCourseSize} is the largest strip one sheet gives.
  * @module
  */
+import { grainRadians } from '../deprecatedNames';
 import { toDegrees, withEarlierValues } from '../deprecatedNames';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -127,7 +128,7 @@ export function validateSheetStock(value: unknown): SheetStock | string {
 
 /**
  * The smallest radius `stock` can be bent to about an axis at
- * `axisAngleToGrain` radians from its face grain: the two published radii
+ * `grain.grainDegrees` from its face grain: the two published radii
  * blended by `cos²` and `sin²` of the angle, so it moves monotonically
  * from the along-grain radius (angle 0) to the across-grain radius
  * (angle π/2) and is never laxer than the laxer of the two. With the
@@ -136,7 +137,20 @@ export function validateSheetStock(value: unknown): SheetStock | string {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function requiredBendRadius(stock: SheetStock, axisAngleToGrain: number | null): number {
+export function requiredBendRadius(stock: SheetStock, grain: {
+    /** The axis angle from the main direction, in degrees. */
+    readonly grainDegrees: number;
+} | null): number;
+/**
+ * The earlier form, the angle in radians, read until 0.2.0.
+ * @deprecated Give `{ grainDegrees }`.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function requiredBendRadius(stock: SheetStock, axisAngleToGrain: number | null): number;
+export function requiredBendRadius(stock: SheetStock, grain: { readonly grainDegrees: number } | number | null): number {
+    const axisAngleToGrain = grainRadians(grain);
     const { axisAlongGrain: along, axisAcrossGrain: across } = stock.minBendRadius;
     if (stock.grain === 'none') return Math.max(along, across);
     if (axisAngleToGrain === null) return Math.max(along, across);
@@ -166,14 +180,26 @@ export interface BendMargin {
 
 /**
  * {@link BendMargin} of a bend of `radius` about an axis at
- * `axisAngleToGrain` from `stock`'s grain (`null`: not known, the stricter
- * radius). A flat sheet is `radius = Infinity`.
+ * `grain.grainDegrees` from `stock`'s grain (`null`: not known, the
+ * stricter radius). A flat sheet is `radius = Infinity`.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function bendMargin(stock: SheetStock, radius: number, axisAngleToGrain: number | null): BendMargin {
-    return marginAgainst(radius, requiredBendRadius(stock, axisAngleToGrain));
+export function bendMargin(stock: SheetStock, radius: number, grain: {
+    /** The axis angle from the main direction, in degrees. */
+    readonly grainDegrees: number;
+} | null): BendMargin;
+/**
+ * The earlier form, the angle in radians, read until 0.2.0.
+ * @deprecated Give `{ grainDegrees }`.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function bendMargin(stock: SheetStock, radius: number, axisAngleToGrain: number | null): BendMargin;
+export function bendMargin(stock: SheetStock, radius: number, grain: { readonly grainDegrees: number } | number | null): BendMargin {
+    return marginAgainst(radius, requiredBendRadius(stock, grainRadians(grain)));
 }
 
 /** A bend of `radius` against a `required` radius; `required` 0 (a limp material) is never tight. */

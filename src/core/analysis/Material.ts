@@ -16,6 +16,7 @@
  * limits both ways.
  * @module
  */
+import { grainRadians } from '../deprecatedNames';
 import { radiansOperand, toDegrees, withEarlierValues } from '../deprecatedNames';
 import type { SheetStock } from './SheetStock';
 
@@ -183,15 +184,28 @@ export function materialRoutes(m: MaterialSpec): MaterialRoute[] {
 }
 
 /**
- * The strain limit `m` allows at `angle` radians from its main
+ * The strain limit `m` allows at `grain.grainDegrees` from its main
  * direction: the along and across limits blended by `cos²` and `sin²`,
- * each of tension and compression. With `angle` `null` (direction not
- * known), the stricter of the two.
+ * each of tension and compression. With `null` (direction not known), the
+ * stricter of the two.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function strainLimitAt(m: MaterialSpec, angle: number | null): StrainLimit {
+export function strainLimitAt(m: MaterialSpec, grain: {
+    /** The axis angle from the main direction, in degrees. */
+    readonly grainDegrees: number;
+} | null): StrainLimit;
+/**
+ * The earlier form, the angle in radians, read until 0.2.0.
+ * @deprecated Give `{ grainDegrees }`.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function strainLimitAt(m: MaterialSpec, angle: number | null): StrainLimit;
+export function strainLimitAt(m: MaterialSpec, grain: { readonly grainDegrees: number } | number | null): StrainLimit {
+    const angle = grainRadians(grain);
     const { along, across } = m.stretch;
     if (m.direction === 'none' || angle === null) {
         return { tension: Math.min(along.tension, across.tension), compression: Math.min(along.compression, across.compression) };
@@ -205,14 +219,27 @@ export function strainLimitAt(m: MaterialSpec, angle: number | null): StrainLimi
 }
 
 /**
- * The smallest radius `m` bends to about an axis at `angle` radians from
- * its main direction, blended like {@link strainLimitAt}; `0` for a limp
- * material (no limit). With `angle` `null`, the stricter radius.
+ * The smallest radius `m` bends to about an axis at `grain.grainDegrees`
+ * from its main direction, blended like {@link strainLimitAt}; `0` for a
+ * limp material (no limit). With `null`, the stricter radius.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function bendRadiusAt(m: MaterialSpec, angle: number | null): number {
+export function bendRadiusAt(m: MaterialSpec, grain: {
+    /** The axis angle from the main direction, in degrees. */
+    readonly grainDegrees: number;
+} | null): number;
+/**
+ * The earlier form, the angle in radians, read until 0.2.0.
+ * @deprecated Give `{ grainDegrees }`.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function bendRadiusAt(m: MaterialSpec, angle: number | null): number;
+export function bendRadiusAt(m: MaterialSpec, grain: { readonly grainDegrees: number } | number | null): number {
+    const angle = grainRadians(grain);
     if (!m.bend) return 0;
     const { axisAlong, axisAcross } = m.bend;
     if (m.direction === 'none' || angle === null) return Math.max(axisAlong, axisAcross);

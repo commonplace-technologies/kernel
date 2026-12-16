@@ -120,6 +120,13 @@ describe('limits by direction', () => {
         expect(bendRadiusAt(s, null)).toBe(1.5);
         expect(bendRadiusAt(ok(cloth), 0)).toBe(0);
     });
+
+    it('reads the angle in degrees as { grainDegrees }, as the radians did', () => {
+        const m = ok(membrane), s = ok(sheet);
+        expect(strainLimitAt(m, { grainDegrees: 90 })).toEqual(strainLimitAt(m, Math.PI / 2));
+        expect(strainLimitAt(m, { grainDegrees: 45 }).tension).toBeCloseTo(0.03, 12);
+        expect(bendRadiusAt(s, { grainDegrees: 90 })).toBe(bendRadiusAt(s, Math.PI / 2));
+    });
 });
 
 describe('materialFromSheetStock', () => {

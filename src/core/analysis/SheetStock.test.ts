@@ -72,6 +72,11 @@ describe('requiredBendRadius and bendMargin', () => {
         }
     });
 
+    it('reads the angle in degrees as { grainDegrees }, as the radians did', () => {
+        expect(requiredBendRadius(ply6, { grainDegrees: 90 })).toBe(requiredBendRadius(ply6, Math.PI / 2));
+        expect(bendMargin(ply6, 10, { grainDegrees: 30 })).toEqual(bendMargin(ply6, 10, Math.PI / 6));
+    });
+
     it('an unknown grain, or stock without grain, reads the stricter radius', () => {
         expect(requiredBendRadius(ply6, null)).toBe(across);
         expect(requiredBendRadius(al3, 0)).toBe(al3.minBendRadius.axisAcrossGrain);

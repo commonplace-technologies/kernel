@@ -57,6 +57,16 @@ export function radiansOperand(params: object, degrees: string, earlier: string)
 }
 
 /**
+ * A grain angle given as `{ grainDegrees }`, or in radians as a bare number
+ * (the earlier form, read until 0.2.0), in radians; `null` stays `null`.
+ * @internal
+ */
+export function grainRadians(grain: { readonly grainDegrees: number } | number | null): number | null {
+    if (grain === null || typeof grain === 'number') return grain;
+    return grain.grainDegrees / 180 * Math.PI;
+}
+
+/**
  * Degrees in `radians`.
  * @internal
  */
