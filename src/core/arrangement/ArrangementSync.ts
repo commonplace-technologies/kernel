@@ -32,7 +32,7 @@ import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { pointInLoop2D, type Point2D } from '../half-edge/PointInLoop2D';
 import { Arrangement2D, type ArrangementStructure, type CellDiff, type DartRec } from './Arrangement2D';
-import { splitSourceFace } from './SplitSourceFace';
+import { noteArrangementLineage, splitSourceFace } from './SplitSourceFace';
 import { relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { orient2d, signedAreaSign, type Pt } from './predicates';
 import { arcRunsCounterClockwise, liftCurve, SKETCH_FRAME } from './CurveFrame';
@@ -674,6 +674,7 @@ function reconcile(
         assignments.push({ rec, face, isNew: existing === null });
     }
 
+    noteArrangementLineage(ctx.beforeStructure, ctx.cellFace, assignments, [...ctx.planeFaceIds].filter((fid) => !keptFaceIds.has(fid) && mesh.faces.has(fid)));
     for (const fid of ctx.planeFaceIds) {
         if (keptFaceIds.has(fid) || !mesh.faces.has(fid)) continue;
         mesh.spatialIndex.remove(fid);

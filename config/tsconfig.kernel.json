@@ -150,6 +150,7 @@
     "../src/core/analysis/courses/CourseFit.ts",
     "../src/core/analysis/courses/CourseSection.ts",
     "../src/core/verbs/VerbCore.ts",
+    "../src/core/verbs/VerbBecame.ts",
     "../src/core/verbs/verbCodes.ts",
     "../src/core/verbs/DryRun.ts",
     "../src/core/verbs/VerbNotice.ts",

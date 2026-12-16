@@ -35,13 +35,21 @@ const q = kernelQuery(mesh);
   `value`: `draw.line` returns its `halfEdgeIds` in order, `develop` and
   `skin` return the new `faceId`, `offset` returns the selection a tool
   would leave in `ids`. An edge is named by either of its half-edge ids.
+- **What became of a face.** `became.faces` has one line for each face
+  the step cut, merged, made or removed: the face's id, how (`kept`,
+  `split`, `merged`, `made`, `removed`) and the ids, from before the step,
+  it came from in `from`. A line across a box's top gives the top
+  `kept` and the new part `split` from the top; erasing the line gives
+  the top `merged` from both. A face the step left alone or only moved
+  has no line. A host that holds face ids follows them through an edit
+  with it; it is not saved in the model.
 - **Angles.** Every angle is in degrees, and its name says so:
   `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
   `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
   base). The earlier radian names (`sweep`, `startAngle`, …) are read
   until 0.2.0.
 - **Results.** Every verb resolves to a `VerbResult`: `ok`, `value`,
-  `created`, `removed`, `notices`, or `ok: false` with `error.code` and a
+  `created`, `removed`, `became`, `notices`, or `ok: false` with `error.code` and a
   sentence in `error.message`, and the mesh unchanged
   ([Refusals](REFUSALS.md)). The snippets below skip the `ok` checks to
   stay short; a host should not.

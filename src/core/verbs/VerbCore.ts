@@ -24,6 +24,8 @@ import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import type { VerbNotice } from './VerbNotice';
 import type { Refusal } from '../kernelShapes';
 import { isSaid, renderSaid, say, type RenderOptions, type Said } from '../messages/say';
+import { recordFaceLineage } from '../half-edge/FaceLineage';
+import { becameNothing, readBecame, type VerbBecame } from './VerbBecame';
 
 /**
  * What a verb runs on, besides its mesh: the executor its step goes
@@ -231,6 +233,8 @@ export interface VerbResult<T = undefined, C extends string = string> {
     readonly created: VerbEntityIds;
     /** The ids the change removed. */
     readonly removed: VerbEntityIds;
+    /** What became of each face the change cut, merged, made or removed. */
+    readonly became: VerbBecame;
 }
 
 /**
@@ -409,6 +413,11 @@ export interface VerbSpec<T, C extends string = string, P = undefined> {
     /** The mesh the verb edits, for `created` / `removed` and the imprint. */
     mesh?: HalfEdgeMesh;
     /**
+     * Other meshes whose faces the verb takes in (a Boolean's other
+     * solid): their face ids are named in `became` as faces from before.
+     */
+    others?: readonly HalfEdgeMesh[];
+    /**
      * Imprint what the step made or moved, as the tools do after they
      * commit. Needs `mesh`.
      */
@@ -470,6 +479,7 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         notices,
         created: none(),
         removed: none(),
+        became: becameNothing(),
     });
     try {
         await Promise.all((spec.load ?? []).map((load) => load()));
@@ -495,12 +505,17 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         } finally {
             rewindEntityIds(mark);
         }
-        return { ok: true, notices, created: none(), removed: none() };
+        return { ok: true, notices, created: none(), removed: none(), became: becameNothing() };
     }
     run.sandbox?.enter();
     const before = idsBefore(spec.mesh);
     try {
-        return runVerbBody(ctx, spec, notices, notify, before, fail);
+        // Every cut, merge and build the step and its imprint make is noted
+        // while it runs (`FaceLineage.ts`), and read into `became` after.
+        const operandFaces = new Set((spec.others ?? []).flatMap((m) => [...m.faces.keys()]));
+        const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail));
+        if (!result.ok || !spec.mesh) return result;
+        return { ...result, became: readBecame(spec.mesh, log, result.created.faces, result.removed.faces, operandFaces) };
     } finally {
         release(before);
         run.sandbox?.exit();
@@ -547,7 +562,7 @@ function runVerbBody<T, C extends string, P>(
     const mesh = spec.mesh;
     const done = (): VerbResult<T, C | GeneralRefusalCode> => {
         if (mesh) noteUncheckedCommit(mesh, notify);
-        return { ok: true, value: outcome.value, notices, ...diff(before, mesh) };
+        return { ok: true, value: outcome.value, notices, ...diff(before, mesh), became: becameNothing() };
     };
     if (!imprint || !mesh) return done();
     const committed: Command | null = lastStepOf(ctx.commandManager);

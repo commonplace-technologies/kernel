@@ -89,7 +89,7 @@ import { exactBooleanByGroups, separateGroups } from './BooleanGroups';
 import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge/ToleranceOps';
 import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
-import { recordFaceLineage, splitRoot, type FaceLineageLog } from '../half-edge/FaceLineage';
+import { noteFaceMade, recordFaceLineage, splitRoot, type FaceLineageLog } from '../half-edge/FaceLineage';
 import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamLine, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
 
 // ─── Public types ────────────────────────────────────────────────────
@@ -648,7 +648,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     // keeps, decided now that the selection is known: the imprint left it
     // on whichever piece the cut began with, often one the selection drops.
     keepIdsOnKeptPieces(ca, keptA, p.pieceOfA, halves);
-    if (op === 'difference') newIdsForCutter(keptB, halves);
+    if (op === 'difference') newIdsForCutter(keptB, p.pieceOfB, halves);
     else keepIdsOnKeptPieces(cb, keptB, p.pieceOfB, halves);
 
     // One mesh: the kept faces, their half-edges and vertices. An id B
@@ -760,11 +760,16 @@ function keepIdsOnKeptPieces(
  * host that keeps it would otherwise hold two faces under one id. A face
  * the result names by id (a `host-patch` face's host) keeps its id.
  */
-function newIdsForCutter(keptB: ReadonlySet<Face>, halves: readonly HalfEdge[]): void {
+function newIdsForCutter(keptB: ReadonlySet<Face>, pieceOf: ReadonlyMap<string, string> | undefined, halves: readonly HalfEdge[]): void {
     const named = new Set<string>();
     for (const f of keptB) if (f.surface.kind === 'host-patch') named.add(f.surface.hostFaceId);
     for (const h of halves) if ('hostFaceId' in h.curve && typeof h.curve.hostFaceId === 'string') named.add(h.curve.hostFaceId);
-    for (const f of keptB) if (!named.has(f.id)) f.id = newEntityId();
+    for (const f of keptB) {
+        if (named.has(f.id)) continue;
+        const from = pieceOf?.get(f.id) ?? f.id;
+        f.id = newEntityId();
+        noteFaceMade(f, [from]);
+    }
 }
 
 /**
