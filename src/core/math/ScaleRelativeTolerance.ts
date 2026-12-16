@@ -5,8 +5,8 @@
  *
  * The canonical form (ADR-083 D2): a dimensional tolerance is a
  * dimensionless relative constant (`WELD_REL`) multiplied by an operand
- * length scale `L`. `L` is derived operand-first — the AABB diagonal of
- * the operand's own points ({@link scaleFor}) — so each operand carries
+ * length scale `L`. `L` is derived operand-first — the diameter of the
+ * operand's own points ({@link scaleFor}), the same in every frame — so each operand carries
  * its own tolerance domain (a detail plane and a site plane coexist)
  * rather than sharing one global model epsilon. Callers that have no
  * operand points fall back to a context scale.
@@ -19,7 +19,7 @@
  */
 
 import { APPROXIMATION_REL, FLOAT64_EPSILON, REFERENCE_SIZE, RESOLUTION_REL, decades } from './tolerances/basis';
-import { hypot2, hypot3 } from './hypot';
+import { pointSetDiameter } from './PointSetDiameter';
 
 /**
  * The dimensionless coincidence-relative constant. Multiply by an operand
@@ -87,10 +87,15 @@ export function magnitudeFor(points: Iterable<{ x: number; y: number; z?: number
 }
 
 /**
- * The operand length scale `L` (ADR-083 D2, operand-first): the AABB
- * diagonal of `points`. 2D when no point carries a `z` (matching the
- * arrangement's 2D welding form); 3D otherwise. Returns 0 for an empty
- * set (the `minX > maxX ⇒ 0` guard the shipped derivers use).
+ * The operand length scale `L` (ADR-083 D2, operand-first): the diameter
+ * of `points`, the largest distance between two of them
+ * ({@link pointSetDiameter}). It is the same in every frame: the diagonal
+ * of the axis-aligned bounding box it replaces grew by up to √2 in the
+ * plane and √3 in space as the points turned, so a band scaled by it
+ * decided "touching" in one frame and "apart" in another. It equals that
+ * diagonal on two points and on the corners of an axis-aligned box. 2D
+ * when no point carries a `z` (matching the arrangement's 2D welding
+ * form); 3D otherwise. Returns 0 for an empty set or one point.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
@@ -105,25 +110,7 @@ export function scaleFor(
         readonly z?: number;
     }>,
 ): number {
-    let minX = Infinity, minY = Infinity, minZ = Infinity;
-    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-    let hasZ = false;
-    for (const p of points) {
-        if (p.x < minX) minX = p.x;
-        if (p.y < minY) minY = p.y;
-        if (p.x > maxX) maxX = p.x;
-        if (p.y > maxY) maxY = p.y;
-        if (p.z !== undefined) {
-            hasZ = true;
-            if (p.z < minZ) minZ = p.z;
-            if (p.z > maxZ) maxZ = p.z;
-        }
-    }
-    if (minX > maxX) return 0;
-    const dx = maxX - minX;
-    const dy = maxY - minY;
-    if (!hasZ) return hypot2(dx, dy);
-    return hypot3(dx, dy, maxZ - minZ);
+    return pointSetDiameter(points);
 }
 
 /**
@@ -245,8 +232,8 @@ export function facePlanarityBand(scale: number, callerTol: number, legacyDefaul
  * DIMENSIONAL HONESTY (ADR-083 D1). The gated quantity is the squared length
  * of a loop's Newell vector — `|N|² = (2·A)²`, which carries **[L⁴]**, not
  * [L²]. So the floor cannot be `REL · L`: it must be the SQUARE of an
- * area-shaped floor, `(AREA_REL · L²)²`, with `L` the loop's own AABB
- * diagonal (operand-first per D2). See {@link degenerateAreaFloorSq}.
+ * area-shaped floor, `(AREA_REL · L²)²`, with `L` the loop's own
+ * diameter (operand-first per D2). See {@link degenerateAreaFloorSq}.
  *
  * `AREA_REL = 1e-5`: calibrated to reproduce `FaceDetection.detectFace`'s
  * historical absolute floor at UNIT loop extent. The legacy gate rejected
@@ -279,7 +266,7 @@ export const AREA_REL = decades(APPROXIMATION_REL, 1); // 1e-5
 /**
  * The scale-relative degenerate-loop floor for a Newell-vector **squared
  * length** (`[L⁴]`): `(AREA_REL · scale²)²`, where `scale` is the loop's own
- * AABB diagonal ({@link scaleFor}).
+ * diameter ({@link scaleFor}).
  *
  * A zero-extent loop (`scale ≤ 0`: every vertex coincident) takes
  * {@link NO_EXTENT_SCALE}, so the floor is the legacy absolute `1e-10` and

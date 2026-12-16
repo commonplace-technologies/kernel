@@ -20,6 +20,7 @@ import type { RailCurveValue, RailPairValue, RailTrimRim } from './RailPairSurfa
 import type { PatchIntersectionCurve } from '../half-edge/EdgeCurve';
 import { patchIntersectionImplOrNull, type PatchIntersectionImpl } from '../half-edge/PatchIntersectionCore';
 import { TINY } from './tolerances/basis';
+import { pointSetDiameter } from './PointSetDiameter';
 
 /**
  * ADR-108 K4 — the lazy evaluator of a {@link RailTrimRim} (a rail that is
@@ -109,11 +110,12 @@ export function railPoint(c: RailCurveValue, u: number): Vector3 {
     }
 }
 
-/** A length scale of the surface: the diagonal of a coarse sample box.
+/** A length scale of the surface: the diameter of a coarse sample of its
+ * rails (17 points on each, {@link pointSetDiameter}), the same in every
+ * frame. The diagonal of the samples' axis-aligned box, which it
+ * replaces, grew by up to √3 as the surface turned.
  * @internal */
 export function railPairScale(s: RailPairValue): number {
-    const min = new Vector3(Infinity, Infinity, Infinity);
-    const max = new Vector3(-Infinity, -Infinity, -Infinity);
     let pad = 0;
     // A trim rim whose evaluator has not loaded yet is bounded by its
     // host's samples, grown by its offset: a scale, not a point on it.
@@ -122,12 +124,10 @@ export function railPairScale(s: RailPairValue): number {
         pad = Math.max(pad, Math.abs(c.offset));
         return [railPoint(c.host.railA, u), railPoint(c.host.railB, u)];
     };
+    const pts: Vector3[] = [];
     for (let i = 0; i <= 16; i++) {
         const u = i / 16;
-        for (const p of [...sample(s.railA, u), ...sample(s.railB, u)]) {
-            min.min(p);
-            max.max(p);
-        }
+        pts.push(...sample(s.railA, u), ...sample(s.railB, u));
     }
-    return Math.max(max.distanceTo(min) + 2 * pad, TINY);
+    return Math.max(pointSetDiameter(pts) + 2 * pad, TINY);
 }
