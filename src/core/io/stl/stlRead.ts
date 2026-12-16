@@ -27,7 +27,7 @@ import { collapseShortSides } from '../generated-import/readers/shellFacets';
 import { badLoop, oracleTolerance } from '../generated-import/oracle';
 import { triangleSoupDefinition } from './triangleSoup';
 import { placementsOf, type StepBody, type StepBodyPlacement, type StepReadControl } from '../generated-import/stepBodies';
-import { indexStl, readStlCorners, vertexAt, type StlMesh } from './stlMesh';
+import { flipCaps, indexStl, readStlCorners, vertexAt, type StlMesh } from './stlMesh';
 import { segmentStl } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
@@ -219,8 +219,10 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         for (let c = 0; c < mesh.components; c++) { leftOver.push(c); report.unfitted.push({ component: c, reason: 'fitting was turned off' }); }
     } else {
         if (control) await ticker.step('fit', 0, 1);
-        const seg = segmentStl(mesh, tol, size || 1);
-        const brep = buildStlBrep(mesh, seg, tol);
+        // Fitted without the file's caps; a component the fit refuses keeps the file's own triangles.
+        const fitMesh = flipCaps(mesh, stlFloat32Floor(big));
+        const seg = segmentStl(fitMesh, tol, size || 1);
+        const brep = buildStlBrep(fitMesh, seg, tol);
         report.moved = brep.moved * toFile;
         for (const [c, reason] of brep.refused) { leftOver.push(c); report.unfitted.push({ component: c, reason }); }
         for (const shell of brep.shells) for (const f of shell.faces) {

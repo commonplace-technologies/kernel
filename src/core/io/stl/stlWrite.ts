@@ -2,7 +2,8 @@
  * Kernel bodies written as STL: every face's triangles, curved faces
  * within a chord tolerance of their surfaces, in the unit asked for.
  */
-import { kernelQuery } from '../../half-edge/KernelQuery';
+import { halfEdgeToMeshGL, type MeshGLGridReport } from '../../half-edge/MeshGLConverter';
+import { OWN_SIZE_DEVIATION } from '../../half-edge/RenderDeviation';
 import { METERS_PER_UNIT } from '../generated-import/ImportIR';
 import type { LengthUnit } from '../../kernelShapes';
 import { hypot3 } from '../../math/hypot';
@@ -48,17 +49,21 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
     const corners: number[] = [];
     let skippedFaces = 0;
     for (const b of bodies) {
-        const q = kernelQuery(b.mesh);
-        if (!q) continue;
+        // The kernel's print tessellation: every face over one shared sampling of the edges, so two faces meet
+        // on the same points and the file closes where the body does (a face drawn on its own leaves cracks).
+        const ids = new Map<string, number>();
+        let n = 1;
+        for (const id of b.mesh.faces.keys()) ids.set(id, n++);
+        const report = { gridFaceIds: new Set<string>() } as MeshGLGridReport;
+        const soup = halfEdgeToMeshGL(b.mesh, 0, undefined, ids, report, deviation ?? OWN_SIZE_DEVIATION);
+        const pos = report.positions ?? Array.from(soup.vertProperties);
+        const drawn = new Set(soup.faceID ?? []);
+        for (const k of ids.values()) if (!drawn.has(k)) skippedFaces++;
         const m = b.matrix;
-        for (const id of q.faceIds()) {
-            const p = q.faceTriangles(id, deviation);
-            if (!p || p.length === 0) { skippedFaces++; continue; }
-            for (let i = 0; i < p.length; i += 3) {
-                const x = p[i], y = p[i + 1], z = p[i + 2];
-                if (m) corners.push((m[0] * x + m[4] * y + m[8] * z + m[12]) * toFile, (m[1] * x + m[5] * y + m[9] * z + m[13]) * toFile, (m[2] * x + m[6] * y + m[10] * z + m[14]) * toFile);
-                else corners.push(x * toFile, y * toFile, z * toFile);
-            }
+        for (const v of soup.triVerts) {
+            const x = pos[3 * v], y = pos[3 * v + 1], z = pos[3 * v + 2];
+            if (m) corners.push((m[0] * x + m[4] * y + m[8] * z + m[12]) * toFile, (m[1] * x + m[5] * y + m[9] * z + m[13]) * toFile, (m[2] * x + m[6] * y + m[10] * z + m[14]) * toFile);
+            else corners.push(x * toFile, y * toFile, z * toFile);
         }
     }
     const count = corners.length / 9;

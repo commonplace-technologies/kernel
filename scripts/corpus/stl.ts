@@ -4,7 +4,7 @@
  * the same file read as it states (`fit: false`).
  */
 import { computeMassProperties, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
-import { readStl, type StlReadResult } from '@commonplace-technologies/kernel-stl';
+import { readStl, writeStl, type StlReadResult } from '@commonplace-technologies/kernel-stl';
 import type { StepOutcome } from './measure';
 
 type Read = Extract<StlReadResult, { ok: true }>;
@@ -58,5 +58,32 @@ export async function stlFitStep(c: StlCase): Promise<StepOutcome> {
     const of = `volume ${miss.toExponential(1)} off the triangles'`;
     if (miss > STL_FIT_VOLUME_REL) return { status: 'wrong', detail: `${faces}; ${of}` };
     if (report.unfitted.length) return { status: 'refused', detail: `${report.unfitted.length} of ${report.components} pieces as triangles (${report.unfitted[0].reason}); ${faces}` };
+    return { status: 'ok', detail: `${faces}; ${of}` };
+}
+
+/** How far apart a print mesh's points stand from the part's curved faces in `stl-roundtrip`, in millimeters. */
+export const STL_ROUNDTRIP_DEVIATION_MM = 0.01;
+
+/**
+ * A part written as an STL file (`writeStl`, curved faces to
+ * {@link STL_ROUNDTRIP_DEVIATION_MM}) and read back fitted: `ok` when the
+ * file closes, every piece is fitted and the solid holds the part's volume
+ * to {@link STL_FIT_VOLUME_REL}; `refused` when the file does not close (a
+ * writer's crack) or a piece came back as triangles; `wrong` when the
+ * volumes disagree by more.
+ */
+export async function stlRoundTripStep(solids: readonly HalfEdgeMesh[]): Promise<StepOutcome> {
+    if (!solids.length) return { status: 'unchecked', detail: 'no solid to write' };
+    const file = writeStl(solids.map((mesh) => ({ mesh })), { units: 'mm', maxDeviation: STL_ROUNDTRIP_DEVIATION_MM });
+    const read = await readStl(file.bytes, { units: 'mm' });
+    if (!read.ok) return { status: 'threw', detail: `${read.code}: ${read.message}` };
+    const { report } = read;
+    const f = report.faces;
+    const faces = `${file.triangles} triangles: ${f.plane} planes, ${f.cylinder} cylinders, ${f.cone} cones, ${f.sphere} spheres, ${f.torus} tori, ${f.facet} facets`;
+    if (report.closedComponentCount < report.componentCount) return { status: 'refused', detail: `the file closes ${report.closedComponentCount} of its ${report.componentCount} pieces; ${faces}` };
+    const miss = Math.abs(volume(read.bodies.map((b) => b.mesh)) / volume(solids) - 1);
+    const of = `volume ${miss.toExponential(1)} off the part's`;
+    if (miss > STL_FIT_VOLUME_REL) return { status: 'wrong', detail: `${faces}; ${of}` };
+    if (report.unfitted.length) return { status: 'refused', detail: `${report.unfitted.length} of ${report.componentCount} pieces as triangles (${report.unfitted[0].reason}); ${faces}` };
     return { status: 'ok', detail: `${faces}; ${of}` };
 }

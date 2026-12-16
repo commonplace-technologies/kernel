@@ -164,7 +164,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         let id = vertexId.get(v);
         if (id !== undefined) return same(id);
         const p0 = vertexAt(m, v);
-        const p = ontoAll(surfacesAt(h), p0, tol);
+        const p = ontoAll(surfacesAt(h), p0, tol, true);
         if (!p) {
             const surfs = surfacesAt(h);
             throw new BrepRefusal(`a corner where a ${surfs.map((x) => x.type).join(', a ')} meet does not lie on all of them (${surfs.map((x) => signedDistance(x, p0).toExponential(1)).join(', ')} off at (${p0.map((x) => x.toPrecision(6)).join(', ')}))`, regionsAt(h));
@@ -327,10 +327,14 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
 
 /**
  * Move `p` onto every surface in `surfs` by damped minimum-norm Gauss–Newton
- * steps, or null when it does not get within `tol` of them all.
+ * steps, or null when it does not get within `tol` of them all. `anchored`
+ * (a corner): each step solves the linearized surfaces for the point nearest
+ * `p`, not nearest the last step, so a corner where two of them meet at a
+ * tangent does not slide along their contact (a step from the last point
+ * slides a little each time, and the slides add up).
  * @internal
  */
-export function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number): V3 | null {
+export function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number, anchored = false): V3 | null {
     let x = p;
     const k = surfs.length;
     // The point met nearest all the surfaces: where two meet at a tangent (a fillet running into a plane) the
@@ -347,11 +351,13 @@ export function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number): V3 | 
         for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) { A[a * k + b] = dot(J[a], J[b]); if (a === b) trace += A[a * k + b]; }
         const mu = trace * UNIT_ZERO ** 0.5;
         for (let a = 0; a < k; a++) A[a * k + a] += mu;
-        const y = solveDense(A, f, k);
+        const from = anchored ? p : x;
+        const back = sub(from, x);
+        const y = solveDense(A, f.map((d, a) => d + dot(J[a], back)), k);
         if (!y) break;
         let step: V3 = [0, 0, 0];
         for (let a = 0; a < k; a++) step = add(step, scale(J[a], y[a]));
-        const next = sub(x, step);
+        const next = sub(from, step);
         if (dist(next, x) === 0) break;
         x = next;
     }

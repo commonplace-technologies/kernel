@@ -6,7 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { kernelQuery, loadMassProperties } from './half-edge/KernelQuery';
 import { validateMesh } from './half-edge/MeshValidator';
+import { readFileSync } from 'node:fs';
 import { readStl, writeStl } from './stlApi';
+import { readStep } from './stepApi';
 import { binaryStl, box, cylinder, sphere, torus } from './io/stl/stlShapes.testutil';
 
 type Tri = Parameters<typeof binaryStl>[0][number];
@@ -81,6 +83,31 @@ describe('readStl', () => {
     });
 });
 
+describe('readStl: caps', () => {
+    it('reads a T-junction filled by a cap, its corner where three faces meet, as exact faces', async () => {
+        // A block 20 x 10 mm whose top is flat on the left half and rises toward the back on the right, a
+        // triangular step between them at x = 10. The front's top edge runs straight from a to b; the two tops
+        // meet it at m, between. An exporter's triangle of no width, its corners a, b and m in a row to a
+        // nanometer, fills the gap: whichever face it joins, that face's outline runs out along the edge and
+        // back, a fold no face may have.
+        const P = (x: number, y: number, z: number): Tri[number] => [x, y, z];
+        const a = P(0, 0, 10), m = P(10, 1e-9, 10), b = P(20, 0, 10), dl = P(0, 10, 10), ml = P(10, 10, 10), mr = P(10, 10, 12), c = P(20, 10, 12);
+        const fan = (pts: Tri[number][]): Tri[] => pts.slice(1, -1).map((_, i) => [pts[0], pts[i + 1], pts[i + 2]]);
+        const tris: Tri[] = [
+            ...fan([a, m, ml, dl]), ...fan([m, b, c, mr]), [m, mr, ml], [a, b, m],
+            ...fan([P(0, 0, 0), P(20, 0, 0), b, a]),
+            ...fan([P(0, 0, 0), P(0, 10, 0), P(20, 10, 0), P(20, 0, 0)]),
+            ...fan([P(0, 0, 0), a, dl, P(0, 10, 0)]),
+            ...fan([P(20, 0, 0), P(20, 10, 0), c, b]),
+            ...fan([ml, mr, c, P(20, 10, 0), P(0, 10, 0), dl]),
+        ];
+        const { r, volume } = await volumeOf(asciiStl(tris));
+        expect(r.ok && r.report.unfitted).toEqual([]);
+        expect(r.ok && r.report.faces).toMatchObject({ plane: 8, facet: 0 });
+        expect(volume / 2.1e-6 - 1).toBeCloseTo(0, 6);
+    });
+});
+
 describe('writeStl', () => {
     it('writes a fitted cylinder that reads back as the same cylinder, binary and ASCII', async () => {
         const first = await volumeOf(binaryStl(cylinder(10, 50)));
@@ -111,4 +138,18 @@ describe('writeStl', () => {
         const fine = writeStl(cyl.r.ok ? cyl.r.bodies : [], { maxDeviation: 0.001 }).triangles;
         expect(fine).toBeGreaterThan(coarse);
     });
+
+    it('writes a file that closes where the body does, curved edges included', async () => {
+        // Each face drawn on its own samples a curved edge its own way: the two faces of the edge part, and the
+        // file has cracks. Drawn over one sampling of the edges, the faces meet on the same points.
+        for (const name of ['box-cross-holes', 'box-filleted', 'cone-frustum', 'slanted-hole', 'torus-half']) {
+            const read = await readStep(readFileSync(`test-models/import/step/occt/${name}.step`));
+            if (!read.ok) throw new Error(read.message);
+            for (const maxDeviation of [undefined, 0.01]) {
+                const w = writeStl(read.bodies, maxDeviation === undefined ? {} : { maxDeviation });
+                const again = await readStl(w.bytes, { fit: false });
+                expect(again.ok && [name, again.report.closedComponentCount, again.report.componentCount]).toEqual([name, 1, 1]);
+            }
+        }
+    }, 60_000);
 });
