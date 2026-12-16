@@ -75,20 +75,45 @@ export interface StlReadOptions {
 
  */
 export interface StlFitReport {
+    /** Triangles read from the file. */
     readonly triangles: number;
     /** Triangles left out: two equal corners. */
     readonly degenerate: number;
-    /** Connected pieces of the mesh, and how many are closed. */
+    /** Connected pieces of the mesh. */
     readonly components: number;
+    /** How many of the connected pieces are closed. */
     readonly closedComponents: number;
     /** Faces the fitter made, by surface; `facet` counts flat faces in a smooth patch no surface fitted. */
-    readonly faces: { readonly plane: number; readonly cylinder: number; readonly cone: number; readonly sphere: number; readonly torus: number; readonly facet: number };
+    readonly faces: {
+        /** Flat faces fitted to planes. */
+        readonly plane: number;
+        /** Faces fitted to cylinders. */
+        readonly cylinder: number;
+        /** Faces fitted to cones. */
+        readonly cone: number;
+        /** Faces fitted to spheres. */
+        readonly sphere: number;
+        /** Faces fitted to tori. */
+        readonly torus: number;
+        /** Flat faces in a smooth patch that no surface fitted. */
+        readonly facet: number;
+    };
     /** Components brought in as their triangles, and why. */
-    readonly unfitted: readonly { readonly component: number; readonly reason: string }[];
+    readonly unfitted: readonly {
+        /** The component's index. */
+        readonly component: number;
+        /** Why no surfaces were fitted to it. */
+        readonly reason: string;
+    }[];
     /** The farthest a vertex was moved onto its surfaces, in `units`. */
     readonly moved: number;
     /** Faces of the built bodies: flat, and curved (exact). */
-    readonly built: { readonly flat: number; readonly curved: number };
+    readonly built: {
+        /** Flat faces. */
+        readonly flat: number;
+        /** Curved faces, each on an exact surface. */
+        readonly curved: number;
+    };
     /** The fitted model as a STEP file (lengths in millimeters for inches and feet). */
     readonly step?: string;
     /**
@@ -99,28 +124,43 @@ export interface StlFitReport {
      * body should keep this with it: the surfaces are a reading of the mesh,
      * not the file's own.
      */
-    readonly bodies: readonly { readonly bodyId: string; readonly fitted: boolean; readonly tolerance: number }[];
+    readonly bodies: readonly {
+        /** The body's id. */
+        readonly bodyId: string;
+        /** True when the body's faces are fitted surfaces; false when they are the file's own triangles. */
+        readonly fitted: boolean;
+        /** The farthest any vertex of the body may lie from its fitted surfaces, in `units`. */
+        readonly tolerance: number;
+    }[];
 }
 
 /** @internal */
 export type StlReadResult =
     | {
+        /** The file was read. */
         readonly ok: true;
+        /** The bodies read, ready to load into a model. */
         readonly bodies: readonly StepBody[];
+        /** Where each body stands. */
         readonly placements: readonly StepBodyPlacement[];
+        /** The length unit the file was read in. */
         readonly unit: LengthUnit;
+        /** The distance within which the fitted surfaces follow the file's triangles, in `unit`. */
         readonly tolerance: number;
+        /** What the fitter found and what came of it. */
         readonly report: StlFitReport;
+        /** The import ledger: what reading kept, changed or left out of the file. */
         readonly ledger: readonly LedgerEntry[];
     }
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
           readonly error: Refusal<'unreadable' | 'rejected'>;
-          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
           readonly code: 'unreadable' | 'rejected';
-          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
           readonly message: string;
+          /** The import ledger up to where reading stopped. */
           ledger: LedgerEntry[];
       };
 

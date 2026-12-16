@@ -74,13 +74,29 @@ export interface SheetMaterial {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PlainSheetMaterial {
+    /** The plate's thickness. */
     readonly thickness: number;
+    /** Where the faces sit in the plate: in front of it, centered in it, or behind it. */
     readonly side: SheetSide;
+    /** How each crease joins its two plates: a `bend`, or a `hinge`. Default `bend`. */
     readonly joint?: PlateJoint | undefined;
+    /** The inside bend radius. Default 0. */
     readonly radius?: number | undefined;
+    /** The depth of the neutral layer over `thickness`. Default: DIN 6935 from `radius` and `thickness`. */
     readonly kFactor?: number | undefined;
+    /** The largest fold, in degrees, the hinged plates are trimmed for. Default 150. */
     readonly maxFold?: number | undefined;
-    readonly creases?: readonly { readonly edgeId: string; readonly joint?: PlateJoint | undefined; readonly radius?: number | undefined; readonly kFactor?: number | undefined }[] | undefined;
+    /** Creases that join their plates differently from the sheet. */
+    readonly creases?: readonly {
+        /** The crease's edge (either half's id). */
+        readonly edgeId: string;
+        /** How this crease joins its plates. Default: the sheet's. */
+    readonly joint?: PlateJoint | undefined;
+        /** This crease's inside bend radius. Default: the sheet's. */
+    readonly radius?: number | undefined;
+        /** This crease's neutral-layer depth over `thickness`. Default: the sheet's. */
+    readonly kFactor?: number | undefined;
+    }[] | undefined;
 }
 
 /**

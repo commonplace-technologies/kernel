@@ -56,7 +56,9 @@ export type Tensor3 = readonly [Point3, Point3, Point3];
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PrincipalMoments {
+    /** The principal moments, ascending. */
     readonly moments: Point3;
+    /** The unit axis of each moment, in the same order: a right-handed frame. */
     readonly axes: Tensor3;
 }
 

@@ -115,6 +115,7 @@ export interface LayerFoldResult {
     readonly faceIds: readonly string[];
     /** The faces that turned over. */
     readonly movedFaceIds: readonly string[];
+    /** The vertices that moved. */
     readonly movedVertexIds: readonly string[];
     /** Whether every panel side and corner is unchanged (it should be: the step is rigid). */
     readonly sheet: 'kept' | 'lost' | 'unchecked';

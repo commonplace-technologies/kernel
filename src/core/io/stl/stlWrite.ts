@@ -33,6 +33,7 @@ export type StlWriteBody = Body;
 
 /** @internal */
 export interface StlWriteResult {
+    /** The STL file, binary. */
     readonly bytes: Uint8Array;
     /** Triangles written. */
     readonly triangles: number;

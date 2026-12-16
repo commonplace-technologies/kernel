@@ -42,15 +42,31 @@ export type FoldUnits = LengthUnit;
  * @experimental — stable-by target: 2027-Q2
  */
 export type FoldReadResult =
-    | { readonly ok: true; readonly mesh: HalfEdgeMesh; readonly title: string; readonly foldSteps: number; readonly vertexIds: readonly (string | null)[]; readonly stepFrames: readonly number[]; readonly ledger: readonly LedgerEntry[] }
+    | {
+          /** The file was read. */
+          readonly ok: true;
+          /** The sheet, in meters. */
+          readonly mesh: HalfEdgeMesh;
+          /** The file's title. */
+          readonly title: string;
+          /** How many fold steps the sheet carries. */
+          readonly foldSteps: number;
+          /** The mesh vertex each of the file's vertices became, by index; `null` for one no face or crease uses. */
+          readonly vertexIds: readonly (string | null)[];
+          /** The file frame each fold step came from, by step. */
+          readonly stepFrames: readonly number[];
+          /** What was kept, changed, assumed and left out, in sentences. */
+          readonly ledger: readonly LedgerEntry[];
+      }
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
           readonly error: Refusal<'unreadable' | 'rejected'>;
-          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
           readonly code: 'unreadable' | 'rejected';
-          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
           readonly message: string;
+          /** What was read before the file was refused, in sentences. */
           ledger: LedgerEntry[];
       };
 
@@ -69,7 +85,10 @@ export type FoldReadResult =
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readFold(file: string | Uint8Array, options: { readonly name?: string } = {}): FoldReadResult {
+export function readFold(file: string | Uint8Array, options: {
+    /** The sheet's name when the file states no title. Default `'FOLD sheet'`. */
+    readonly name?: string;
+} = {}): FoldReadResult {
     const text = typeof file === 'string' ? file : new TextDecoder().decode(file);
     const r = buildFold(text, options.name ?? 'FOLD sheet');
     if (!r.ok) return { ok: false, ...refusalFields(r.code, r.why), ledger: r.ledger };
@@ -89,10 +108,13 @@ export function readFold(file: string | Uint8Array, options: { readonly name?: s
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FoldWriteOptions {
+    /** The faces to write. Default: every face of the mesh. */
     readonly faceIds?: readonly string[];
     /** The unit the sheet is written in; meters when left out. FOLD has no foot: feet are written as inches. */
     readonly units?: LengthUnit;
+    /** The file's title. Default: none. */
     readonly title?: string;
+    /** The program named as the file's creator. Default `'Commonplace kernel'`. */
     readonly creator?: string;
 }
 
@@ -107,12 +129,19 @@ export interface FoldWriteOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export type FoldWriteResult =
-    | { readonly ok: true; readonly text: string; readonly note?: string }
+    | {
+          /** The sheet was written. */
+          readonly ok: true;
+          /** The file's text. */
+          readonly text: string;
+          /** What could not go in as it is, in a sentence, when something could not. */
+          readonly note?: string;
+      }
     | {
           ok: false;
           /** Why: `unwritable`, and the sentence a host may show. */
           readonly error: Refusal<'unwritable'>;
-          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
           readonly message: string;
       };
 

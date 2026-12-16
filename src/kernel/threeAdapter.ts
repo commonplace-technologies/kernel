@@ -55,7 +55,16 @@ export function toThreeMatrix4(m: Mat4Like, target: ThreeMatrix4 = new ThreeMatr
  * @experimental — stable-by target: 2027-Q2
  */
 export function toThreeQuaternion(
-    q: { readonly x: number; readonly y: number; readonly z: number; readonly w: number },
+    q: {
+        /** The quaternion's x component. */
+        readonly x: number;
+        /** The quaternion's y component. */
+        readonly y: number;
+        /** The quaternion's z component. */
+        readonly z: number;
+        /** The quaternion's w (scalar) component. */
+        readonly w: number;
+    },
     target: ThreeQuaternion = new ThreeQuaternion(),
 ): ThreeQuaternion {
     return target.set(q.x, q.y, q.z, q.w);
@@ -69,7 +78,12 @@ export function toThreeQuaternion(
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function toThreeBox3(box: { readonly min: Vec3Like; readonly max: Vec3Like }, target: ThreeBox3 = new ThreeBox3()): ThreeBox3 {
+export function toThreeBox3(box: {
+    /** The corner with the smallest coordinates. */
+    readonly min: Vec3Like;
+    /** The corner with the largest coordinates. */
+    readonly max: Vec3Like;
+}, target: ThreeBox3 = new ThreeBox3()): ThreeBox3 {
     target.min.set(box.min.x, box.min.y, box.min.z);
     target.max.set(box.max.x, box.max.y, box.max.z);
     return target;
@@ -112,7 +126,10 @@ export function facesToBufferGeometry(frame: TessellationFrame): BufferGeometry 
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function edgesToBufferGeometry(frame: TessellationFrame, options: { readonly soft?: boolean } = {}): BufferGeometry {
+export function edgesToBufferGeometry(frame: TessellationFrame, options: {
+    /** Include soft edges. Default `false`. */
+    readonly soft?: boolean;
+} = {}): BufferGeometry {
     const out: number[] = [];
     for (const e of frame.edges) {
         if (e.soft && !options.soft) continue;

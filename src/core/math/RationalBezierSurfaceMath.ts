@@ -90,6 +90,7 @@ import { SingularRationalEvaluation } from '../half-edge/DegeneracyErrors';
  * @internal
  */
 export interface RationalBezierBicubicPatch {
+    /** Marks a rational bicubic Bézier patch. */
     readonly type: 'rational-bezier-bicubic';
     /**
      * 4×4 control net, row-major: `controls[i * 4 + j] = P_{i,j}`,

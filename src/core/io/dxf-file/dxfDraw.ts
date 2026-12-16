@@ -33,9 +33,17 @@ const TURN = 2 * Math.PI;
  * @internal
  */
 export interface DxfDrawOutcome {
+    /** How many entities were drawn. */
     readonly drawn: number;
+    /** Entities that could not be drawn exactly, counted by type. Text is not drawn either, and is not counted. */
     readonly notDrawn: Record<string, number>;
-    readonly refusals: readonly { readonly entity: number; readonly message: string }[];
+    /** Entities a drawing verb refused. */
+    readonly refusals: readonly {
+        /** The entity's index in the drawing's `entities`. */
+        readonly entity: number;
+        /** The verb's sentence saying why it refused. */
+        readonly message: string;
+    }[];
 }
 
 type Point3 = [number, number, number];

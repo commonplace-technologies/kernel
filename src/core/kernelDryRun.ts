@@ -65,8 +65,14 @@ export type DryRunResult<T, C extends string = string> = DryRunResultImpl<T, C>;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Verb<P, T, C extends string> {
-    (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl & { readonly dryRun?: false }): Promise<VerbResult<T, C>>;
-    (ctx: MeshVerbContext, params: P, options: VerbOptionsImpl & { dryRun: true }): Promise<DryRunResultImpl<T, C>>;
+    (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl & {
+        /** Leave out, or `false`, to commit the change. */
+        readonly dryRun?: false;
+    }): Promise<VerbResult<T, C>>;
+    (ctx: MeshVerbContext, params: P, options: VerbOptionsImpl & {
+        /** `true` reports what the verb would do and leaves the model as it was. */
+        readonly dryRun: true;
+    }): Promise<DryRunResultImpl<T, C>>;
     (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl): Promise<VerbResult<T, C> | DryRunResultImpl<T, C>>;
 }
 

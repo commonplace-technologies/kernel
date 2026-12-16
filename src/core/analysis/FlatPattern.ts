@@ -94,8 +94,8 @@ export type FlatRoute = 'rigid' | 'stretch';
  * @internal
  */
 export interface FlatOptions {
-    readonly tolerance?: FlatTolerance;
-    readonly route?: FlatRoute;
+    /** The largest strain, or length gap, a flattened face may have. Default: 0.1 % strain. */ readonly tolerance?: FlatTolerance;
+    /** How a face that cannot lie flat is flattened: `rigid` strips or one `stretch`ed piece. */ readonly route?: FlatRoute;
 }
 
 /**
@@ -116,7 +116,9 @@ export interface NetOptions extends FlatOptions {
      * between the run's two flat images once one is moved onto the other;
      * `shortest`, the shortest run that may fold. Absent: glued seams are cut.
      */
-    readonly foldGlued?: { readonly within: number; readonly shortest?: number };
+    readonly foldGlued?: {
+        /** The largest distance, in model units, between the run's two flat images. */ readonly within: number;
+        /** The shortest run that may fold. */ readonly shortest?: number };
 }
 import { collectEdgePaths, developFace } from './FaceDevelopment';
 import { developTangentDevelopableFace } from './FlatTangentDevelopable';

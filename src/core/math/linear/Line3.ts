@@ -22,8 +22,10 @@ const _c2 = /*@__PURE__*/ new Vector3();
  * @experimental — stable-by target: 2027-Q2
  */
 export class Line3 {
+    /** The segment's start. */
     declare start: Vector3;
 
+    /** The segment's end. */
     declare end: Vector3;
 
     /**

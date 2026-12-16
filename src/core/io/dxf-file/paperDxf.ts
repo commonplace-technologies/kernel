@@ -135,9 +135,21 @@ function lineEntities(l: PageLine, layer: string): DxfEntity[] {
  */
 export interface PageDxfLayers {
     /** A page line's layer, from its line type and, on a fold, its signed angle (degrees, mountain positive) and whether it is a flap's base. */
-    readonly line?: (line: { readonly layer: PaperLayer; readonly degrees?: number; readonly flap?: boolean }) => string | DxfLayer | null;
+    readonly line?: (line: {
+        /** The line's type. */
+        readonly layer: PaperLayer;
+        /** A fold's signed angle, in degrees, mountain positive. */
+        readonly degrees?: number;
+        /** Whether the line is the base of a glue flap. */
+        readonly flap?: boolean;
+    }) => string | DxfLayer | null;
     /** A page text's layer, from its kind (`part`, `edge-id`, `angle`, `page`) and its text. */
-    readonly text?: (text: { readonly kind: PageText['kind']; readonly text: string }) => string | DxfLayer | null;
+    readonly text?: (text: {
+        /** What the text labels. */
+        readonly kind: PageText['kind'];
+        /** The text itself. */
+        readonly text: string;
+    }) => string | DxfLayer | null;
 }
 
 const sameLook = (a: DxfLayer, b: DxfLayer) =>

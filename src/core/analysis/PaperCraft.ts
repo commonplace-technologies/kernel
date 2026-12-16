@@ -49,7 +49,9 @@ export type PaperLayer = 'cut' | 'mountain' | 'valley' | 'flat' | 'fold' | 'scor
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageLine {
+    /** The kind of line, which sets its pen. */
     readonly layer: PaperLayer;
+    /** The line's points, in order. */
     readonly points: readonly PagePoint[];
     /** A fold's signed angle, degrees (mountain positive). */
     readonly degrees?: number;
@@ -62,7 +64,14 @@ export interface PageLine {
      * it is on the pattern: a fold, a seam's cut, or a flap's fold, with
      * the seam side (`PaperSeam.sides` index) the flap is on.
      */
-    readonly edge?: { readonly key: string; readonly role: 'fold' | 'seam' | 'flap'; readonly side?: 0 | 1 };
+    readonly edge?: {
+        /** The model edge's key. */
+        readonly key: string;
+        /** What the line is on the pattern. */
+        readonly role: 'fold' | 'seam' | 'flap';
+        /** For a flap, the seam side it is on. */
+        readonly side?: 0 | 1;
+    };
     /**
      * The line's true curve on the page (millimeters, `y` up) when it is
      * not straight: an arc, an elliptic arc or a Bézier spline that
@@ -83,8 +92,11 @@ export interface PageLine {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PagePen {
+    /** The line's width, in millimeters; 0 for a hairline. */
     readonly width: number;
+    /** The ink, as `#rrggbb`. */
     readonly color: string;
+    /** Dash and gap lengths in turn, in millimeters; empty for a solid line. */
     readonly dash: readonly number[];
 }
 
@@ -96,10 +108,15 @@ export interface PagePen {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageText {
+    /** What the text labels: an edge, a part, a fold angle or the page. */
     readonly kind: 'edge-id' | 'part' | 'angle' | 'page';
+    /** The text itself. */
     readonly text: string;
+    /** Where the text is placed. */
     readonly at: PagePoint;
+    /** The text's height, in millimeters. */
     readonly size: number;
+    /** The text's turn, in radians, counterclockwise. */
     readonly angle: number;
 }
 
@@ -112,8 +129,11 @@ export interface PageText {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageFill {
+    /** The face whose color it is. */
     readonly faceId: string;
+    /** The piece's outline and holes, filled even-odd. */
     readonly rings: readonly PagePoint[][];
+    /** The color, as `#rrggbb`. */
     readonly color: string;
 }
 
@@ -122,12 +142,26 @@ export interface PageFill {
  * @internal
  */
 export interface PageDrawing {
+    /** The page's number, from 0. */
     readonly index: number;
+    /** The page's width, in millimeters. */
     readonly width: number;
+    /** The page's height, in millimeters. */
     readonly height: number;
     /** The printable window (inside the margins); a tile page's lines are clipped to it. */
-    readonly clip?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+    readonly clip?: {
+        /** The window's left edge. */
+        readonly x: number;
+        /** The window's bottom edge. */
+        readonly y: number;
+        /** The window's width. */
+    readonly width: number;
+        /** The window's height. */
+    readonly height: number;
+    };
+    /** The lines drawn on the page. */
     readonly lines: readonly PageLine[];
+    /** The text printed on the page. */
     readonly texts: readonly PageText[];
     /** Face colors printed under the lines (ADR-112 D8); empty when off or no face has a color. */
     readonly fills: readonly PageFill[];
@@ -143,7 +177,14 @@ export interface PageDrawing {
      * Every piece's outline with its face and part number, for picking on
      * screen (ADR-112 D9's linked selection); never printed.
      */
-    readonly regions: readonly { readonly faceId: string; readonly part: number; readonly rings: readonly PagePoint[][] }[];
+    readonly regions: readonly {
+        /** The piece's face. */
+        readonly faceId: string;
+        /** The piece's part number. */
+        readonly part: number;
+        /** The piece's outline and holes. */
+        readonly rings: readonly PagePoint[][];
+    }[];
     /** Set on a page printed on the back of page `of` (duplex, flipped on the long edge). */
     readonly backOf?: number;
 }
@@ -222,9 +263,13 @@ export interface PaperOptions extends UnfoldOptions {
  * @internal
  */
 export interface PaperModel {
+    /** The unfolded pattern the model is printed from. */
     readonly pattern: Pattern;
+    /** The numbers printed on the parts and edges. */
     readonly numbering: PaperNumbering;
+    /** The glue flaps. */
     readonly flaps: PaperFlaps;
+    /** Where each part is placed on the pages. */
     readonly layout: PaperLayout;
     /** The model-to-paper ratio used. */
     readonly scale: number;
@@ -232,6 +277,7 @@ export interface PaperModel {
     readonly unjoined: readonly string[];
     /** The key of every edge on the pattern with a face on its other side (folds and seams alike). */
     readonly edgeKeys: Set<string>;
+    /** The pages, drawn. */
     readonly pages: readonly PageDrawing[];
 }
 

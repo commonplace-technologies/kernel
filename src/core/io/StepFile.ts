@@ -34,15 +34,60 @@ export class StepParseError extends Error {
  * @internal
  */
 export type StepValue =
-    | { readonly k: 'null' }
-    | { k: 'derived' }
-    | { k: 'ref'; readonly id: number }
-    | { k: 'str'; readonly v: string }
-    | { k: 'num'; v: number; readonly int: boolean }
-    | { k: 'enum'; v: string }
-    | { k: 'bin'; v: string }
-    | { k: 'typed'; readonly type: string; readonly args: readonly StepValue[] }
-    | { k: 'list'; readonly items: readonly StepValue[] };
+    | {
+        /** Left unset (`$`). */
+        readonly k: 'null';
+    }
+    | {
+        /** Derived from other values (`*`). */
+        readonly k: 'derived';
+    }
+    | {
+        /** A reference to another entity instance, by its instance number. */
+        readonly k: 'ref';
+        /** The referenced instance's number. */
+        readonly id: number;
+    }
+    | {
+        /** A string. */
+        readonly k: 'str';
+        /** The string, with its escapes decoded. */
+        readonly v: string;
+    }
+    | {
+        /** A number. */
+        readonly k: 'num';
+        /** The number. */
+        readonly v: number;
+        /** Whether the file wrote it as an integer. */
+        readonly int: boolean;
+    }
+    | {
+        /** An enumeration value (`.T.`, `.UNSPECIFIED.`). */
+        readonly k: 'enum';
+        /** The value's name, without its dots. */
+        readonly v: string;
+    }
+    | {
+        /** A binary value. */
+        readonly k: 'bin';
+        /** The value's hexadecimal digits, as written. */
+        readonly v: string;
+    }
+    | {
+        /** A value wrapped in its type (`IFCLENGTHMEASURE(2.5)`). */
+        readonly k: 'typed';
+        /** The type name, upper case. */
+        readonly type: string;
+        /** The wrapped values. */
+        readonly args: readonly StepValue[];
+    }
+    | {
+        /** A list. */
+        readonly k: 'list';
+        /** The list's values, in order. */
+        readonly items: readonly StepValue[];
+    };
 
 /**
  * One entity instance.

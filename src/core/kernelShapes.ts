@@ -17,6 +17,7 @@ import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Body {
+    /** The body's mesh, in its own frame. */
     readonly mesh: HalfEdgeMesh;
     /**
      * Where the body stands: a column-major 4 × 4 affine matrix, its
@@ -70,7 +71,9 @@ export const METERS_PER_LENGTH_UNIT: Readonly<Record<LengthUnit, number>> = {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Refusal<C extends string = string> {
+    /** The reason, as a stable code to branch on. */
     readonly code: C;
+    /** The reason, in one plain sentence a host may show. */
     readonly message: string;
 }
 

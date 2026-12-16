@@ -26,8 +26,11 @@ import { Matrix4, Vector3 } from './linear';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Vec3Like {
+    /** The x coordinate. */
     readonly x: number;
+    /** The y coordinate. */
     readonly y: number;
+    /** The z coordinate. */
     readonly z: number;
 }
 
@@ -66,6 +69,7 @@ export function toVector3s(ps: readonly Vec3Like[]): readonly Vector3[] {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Mat4Like {
+    /** The sixteen entries, column-major. */
     readonly elements: ArrayLike<number>;
 }
 

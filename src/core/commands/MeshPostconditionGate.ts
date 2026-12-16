@@ -357,6 +357,7 @@ export type MeshPostconditionSkipReason = 'vertex-cap' | 'cost-budget';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface MeshPostconditionSkip {
+    /** Why the check stopped running. */
     reason: MeshPostconditionSkipReason;
     /** Vertex count when the shed engaged. */
     vertexCount: number;

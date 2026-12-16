@@ -39,8 +39,11 @@ import { joinGluedRuns } from './GluedRuns';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface EdgeRef {
+    /** The island's index in the pattern. */
     readonly island: number;
+    /** The piece's index in the island. */
     readonly piece: number;
+    /** The edge's index in the piece. */
     readonly edge: number;
 }
 
@@ -64,7 +67,12 @@ export interface PaperSeam {
      * A glued seam (ADR-308): its gap, and each side's flat length on the
      * pattern (model units), which differ by up to about the gap.
      */
-    readonly glued?: { readonly gap: number; readonly lengths: readonly [number, number] };
+    readonly glued?: {
+        /** The gap within which the seam's two sides match. */
+        readonly gap: number;
+        /** Each side's flat length on the pattern, in the order of `sides`. */
+        readonly lengths: readonly [number, number];
+    };
     /**
      * A run of glued edges between the same two faces, numbered as one
      * seam (ADR-308): each side's edges in its own piece's boundary order,
@@ -81,6 +89,7 @@ export interface PaperSeam {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperNumbering {
+    /** Every seam, numbered. */
     readonly seams: readonly PaperSeam[];
     /** Part number by island index. */
     readonly parts: readonly number[];
@@ -100,7 +109,9 @@ export interface PaperNumbering {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PreviousNumbering {
+    /** Seam numbers to keep, by seam key. */
     readonly seamIds?: ReadonlyMap<string, number>;
+    /** Part numbers to keep, by part key. */
     readonly partIds?: ReadonlyMap<string, number>;
 }
 

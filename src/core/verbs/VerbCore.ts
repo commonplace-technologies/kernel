@@ -45,7 +45,9 @@ export interface VerbHost {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDefinition {
+    /** The definition's geometry: the mesh a verb edits. */
     readonly geometry: unknown;
+    /** `'-1'` when the definition is a void; absent or `'+1'` for a solid. */
     readonly sign?: string;
 }
 
@@ -61,9 +63,17 @@ export interface VerbDefinition {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDocument {
+    /** The document's root definition. */
     getRoot(): VerbDefinition;
+    /** The definition at a path from the root, or `undefined` when there is none. */
     getDefinitionFromPath(path: unknown[]): VerbDefinition | undefined;
-    getActiveCamera(): { readonly id: string; readonly persistence?: string } | undefined;
+    /** The camera the person is drawing in, or `undefined` when there is none. */
+    getActiveCamera(): {
+        /** The camera's id. */
+        readonly id: string;
+        /** `'saved'` for a camera saved in the document. A drawn entity records only a saved camera. */
+        readonly persistence?: string;
+    } | undefined;
 }
 
 /**
@@ -73,6 +83,7 @@ export interface VerbDocument {
  * @internal
  */
 export interface MeshVerbContext extends VerbHost {
+    /** The document the verb edits. */
     readonly sceneGraph: VerbDocument;
     /** The open Contexts from the root down; empty edits the root. */
     readonly activePath: readonly unknown[];
@@ -144,7 +155,9 @@ export type VerbOutcome<T, Codes extends readonly string[]> = Promise<VerbResult
  * @internal
  */
 export interface VerbError<C extends string = string> extends Refusal<C> {
+    /** The reason, as a stable code to branch on. */
     readonly code: C;
+    /** The reason, in one plain sentence a host may show. */
     readonly message: string;
     /** The validator rules the gate found broken, for `postcondition-refused`. */
     readonly violations?: readonly string[];
@@ -163,8 +176,11 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbEntityIds {
+    /** Vertex ids. */
     readonly vertices: readonly string[];
+    /** Half-edge ids. */
     readonly halfEdges: readonly string[];
+    /** Face ids. */
     readonly faces: readonly string[];
 }
 
@@ -174,12 +190,17 @@ export interface VerbEntityIds {
  * @internal
  */
 export interface VerbResult<T = undefined, C extends string = string> {
+    /** Whether the verb changed the model. */
     readonly ok: boolean;
     /** The verb's own answer (e.g. counts), when it committed. */
     readonly value?: T;
+    /** Why the verb did not change the model, when `ok` is `false`. */
     readonly error?: VerbError<C>;
+    /** What the verb has to say about what it did, in order. */
     readonly notices: readonly VerbNotice[];
+    /** The ids the change made. */
     readonly created: VerbEntityIds;
+    /** The ids the change removed. */
     readonly removed: VerbEntityIds;
 }
 

@@ -36,7 +36,9 @@ import { hypot3 } from '../math/hypot';
  * @internal
  */
 export interface FoldVertexProblem {
+    /** The vertex. */
     readonly vertexId: string;
+    /** The check it fails: Kawasaki's theorem, Maekawa's theorem, or developability. */
     readonly check: 'kawasaki' | 'maekawa' | 'developable';
     /** The amount it misses by: degrees for the angle checks, a count for Maekawa. */
     readonly by: number;
@@ -120,8 +122,22 @@ export function checkFoldSheet(sheet: FoldSheet): FoldVertexProblem[] {
  * @internal
  */
 export type FlatFoldCheck =
-    | { readonly ok: true; readonly problems: readonly FoldVertexProblem[]; readonly layers: GlobalFlatFold }
-    | { ok: false; readonly code: FoldSheetRefusal; readonly message: string };
+    | {
+        /** The faces are a sheet, and were checked. */
+        readonly ok: true;
+        /** Every vertex that cannot fold flat, and why. */
+        readonly problems: readonly FoldVertexProblem[];
+        /** Whether the layers of the sheet folded shut have an order. */
+        readonly layers: GlobalFlatFold;
+    }
+    | {
+        /** The faces are not a sheet. */
+        readonly ok: false;
+        /** Why, as a code. */
+        readonly code: FoldSheetRefusal;
+        /** Why, in a sentence. */
+        readonly message: string;
+    };
 
 /**
  * Check the crease pattern of the sheet the faces `faceIds` make, flat or
@@ -151,29 +167,29 @@ export function checkFlatFold(q: KernelQuery, faceIds: readonly string[]): FlatF
  */
 export type GlobalFlatFold =
     | {
-        /** The answer. */
+        /** The answer: the layers have an order. */
         readonly kind: 'flat-foldable';
-        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        /** The same answer as `kind`. @deprecated Read `kind`. Removed in 0.2.0. */
         readonly verdict: 'flat-foldable';
     }
     | {
-        /** The answer. */
+        /** The answer: the layers have no order. */
         readonly kind: 'not-flat-foldable';
-        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        /** The same answer as `kind`. @deprecated Read `kind`. Removed in 0.2.0. */
         readonly verdict: 'not-flat-foldable';
-        /** The creases that cannot fold flat together. */
+        /** The edges of the creases whose constraints conflict. */
         readonly edgeIds: readonly string[];
     }
     | {
-        /** The answer. */
+        /** The answer: the search ran out of budget. */
         readonly kind: 'undecided';
-        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        /** The same answer as `kind`. @deprecated Read `kind`. Removed in 0.2.0. */
         readonly verdict: 'undecided';
     }
     | {
-        /** The answer. */
+        /** The answer: the order was not looked for. */
         readonly kind: 'not-checked';
-        /** @deprecated Read `kind`. Removed in 0.2.0. */
+        /** The same answer as `kind`. @deprecated Read `kind`. Removed in 0.2.0. */
         readonly verdict: 'not-checked';
         /** Why it was not checked: a crease is unmarked, the sheet will not fold shut locally, or it has too many panels. */
         readonly why: 'unmarked' | 'local' | 'large';

@@ -34,8 +34,11 @@ import type { WritableRecord } from './Writable';
 /** A straight rail, `a` at `u = 0` and `b` at `u = 1`.
  * @internal */
 export interface RailSegment {
+    /** Marks a straight rail. */
     readonly type: 'segment';
+    /** The rail's point at `u = 0`. */
     readonly a: Vector3;
+    /** The rail's point at `u = 1`. */
     readonly b: Vector3;
 }
 
@@ -53,9 +56,13 @@ export interface RailSegment {
  * @internal
  */
 export interface RailTrimRim {
+    /** Marks a rail drawn on another surface. */
     readonly type: 'trim-rim';
+    /** The surface the rail is drawn on, by value. */
     readonly host: RailPairValue;
+    /** The rail in the host's `(u, v)` parameters. */
     readonly uvCurve: UVLine | UVArc | DevelopedArc;
+    /** How far the rail stands off the host along its unit front normal. */
     readonly offset: number;
 }
 
@@ -84,7 +91,9 @@ export type RailCurveValue =
  * @internal
  */
 export interface RailPairValue {
+    /** The first rail: the near end of each ruling. */
     readonly railA: RailCurveValue;
+    /** The second rail: the far end of each ruling. */
     readonly railB: RailCurveValue;
 }
 

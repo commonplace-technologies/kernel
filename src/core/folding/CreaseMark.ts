@@ -25,6 +25,7 @@ export type CreaseKind = 'mountain' | 'valley';
  * @internal
  */
 export interface CreaseMark {
+    /** Mountain or valley. */
     readonly kind: CreaseKind;
     /**
      * The fold angle the mark asks for, in degrees, 0 (flat) to 180

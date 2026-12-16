@@ -21,17 +21,28 @@ import { APPROXIMATION_REL, REFERENCE_SIZE } from '../math/tolerances/basis';
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface StationEquation { readonly distanceAlong: number; readonly incomingStation?: number; readonly station: number }
+export interface StationEquation {
+    /** The distance along the alignment, in meters, from which the new stationing holds. */
+    readonly distanceAlong: number;
+    /** The station the run before reached at `distanceAlong`, when the file states it. */
+    readonly incomingStation?: number;
+    /** The station at `distanceAlong`, from which stations count on. */
+    readonly station: number;
+}
 
 /**
+ * An alignment's design parameters, as `IfcAlignment` states them: the horizontal layout, and optionally the stationing, the profile and the cant.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export interface AlignmentInput {
+    /** The horizontal layout: its segments, in order. */
     readonly horizontal: readonly HorizontalSegment[];
     /** The station at distance 0 (IFC: the stationing referent at the start). Default 0. */
     readonly startStation?: number;
+    /** Where the stationing restarts, in order of distance along. */
     readonly stationEquations?: readonly StationEquation[];
     /** The profile: heights over distance along. */
     readonly vertical?: readonly VerticalSegment[];
@@ -52,7 +63,16 @@ export interface AlignmentInput {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface Frame { readonly origin: Point3; readonly tangent: Point3; readonly left: Point3; readonly up: Point3 }
+export interface Frame {
+    /** The point on the alignment, in meters. */
+    readonly origin: Point3;
+    /** The unit tangent, rising with the grade. */
+    readonly tangent: Point3;
+    /** The unit vector to the left, turned by the cant. */
+    readonly left: Point3;
+    /** The unit vector up, turned by the cant. */
+    readonly up: Point3;
+}
 
 /**
  * Where consecutive profile or cant segments disagree at a join (height or grade; left or right cant): reported, never closed.
@@ -61,7 +81,16 @@ export interface Frame { readonly origin: Point3; readonly tangent: Point3; read
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface ProfileGap { readonly layout: 'vertical' | 'cant'; readonly after: number; readonly distanceAlong: number; readonly jump: number }
+export interface ProfileGap {
+    /** Which layout the gap is in: the profile or the cant. */
+    readonly layout: 'vertical' | 'cant';
+    /** The index of the segment before the gap. */
+    readonly after: number;
+    /** Where the next segment starts, in meters along the alignment. */
+    readonly distanceAlong: number;
+    /** The largest disagreement at the join: in position, height or grade for the profile, in left or right cant for the cant. */
+    readonly jump: number;
+}
 
 /**
  * Where one segment ends and the next starts more than `tolerance` apart: reported, never closed.
@@ -70,7 +99,14 @@ export interface ProfileGap { readonly layout: 'vertical' | 'cant'; readonly aft
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface Gap { readonly after: number; readonly distance: number; readonly turn: number }
+export interface Gap {
+    /** The index of the segment before the gap. */
+    readonly after: number;
+    /** How far apart the two ends are, in meters. */
+    readonly distance: number;
+    /** How far the direction turns across the gap, in radians. */
+    readonly turn: number;
+}
 
 interface Piece { from: number; segment: Segment; source: number }
 
@@ -84,20 +120,27 @@ interface Piece { from: number; segment: Segment; source: number }
 export const JOIN_TOLERANCE = APPROXIMATION_REL * REFERENCE_SIZE;
 
 /**
+ * An alignment ready to evaluate: points, frames, stations and offsets by distance along its horizontal layout.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export class Alignment {
+    /** The length of the horizontal layout, in meters. */
     readonly length: number;
+    /** The station at distance 0. */
     readonly startStation: number;
+    /** Where consecutive horizontal segments do not meet. Reported, never closed. */
     readonly gaps: readonly Gap[];
     private readonly pieces: Piece[];
     private readonly equations: StationEquation[];
     private locator: Locator | undefined;
     private readonly profile: ProfilePiece[];
     private readonly cantPieces: CantPiece[];
+    /** The distance between the rail heads the cant is given over, in meters, or `undefined` without cant. */
     readonly railHeadDistance: number | undefined;
+    /** Where consecutive profile or cant segments disagree at a join. Reported, never closed. */
     readonly profileGaps: readonly ProfileGap[];
 
     constructor(input: AlignmentInput) {
@@ -279,6 +322,8 @@ export class Alignment {
 }
 
 /**
+ * Build an alignment from its design parameters. Throws a {@link CivilRefusal} when the input cannot be built.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2

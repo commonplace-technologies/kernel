@@ -94,14 +94,10 @@ import {
 } from '../half-edge/TrimmedRail';
 import type { SourceFaceRegistry } from './FaceRetag';
 import {
-    type RuledIntersectionBranch,
-    type RuledPair,
-    evaluateRuledIntersectionSpan,
-    prepareRuledPair,
-    projectToRuledIntersection,
-    projectToRuledIntersectionOnPlane,
-    ruledIntersectionMeetingSine,
-    ruledIntersectionRunsPastPatch,
+    type RuledIntersectionBranch, type RuledPair,
+    evaluateRuledIntersectionSpan, prepareRuledPair,
+    projectToRuledIntersection, projectToRuledIntersectionOnPlane,
+    ruledIntersectionMeetingSine, ruledIntersectionRunsPastPatch,
 } from '../math/RuledRuledIntersection';
 import { sharedCurveCrossing } from './SharedCurveCrossing';
 import { solveOnSharedRuling } from './RulingSnap';
@@ -123,13 +119,15 @@ import { emptyRefitReport } from './RefitReportStart';
 export interface TrimmedRailRefitReport {
     /** New faces, by id, and the kind each came back as. */
     readonly refitted: ReadonlyArray<{
-        readonly faceId: string;
-        readonly kind: 'ruled' | 'developable-bezier' | 'trimmed-rail' | 'trimmed-patch'
+        /** The new face's id. */ readonly faceId: string;
+        /** The kind of surface the face came back as. */ readonly kind: 'ruled' | 'developable-bezier' | 'trimmed-rail' | 'trimmed-patch'
             | 'rational-bezier-bicubic-patch' | 'nurbs-surface-bicubic';
-        readonly source: string;
+        /** The curved source the face was re-fitted to. */ readonly source: string;
     }>;
     /** Groups left faceted, with the reason. */
-    readonly bailed: ReadonlyArray<{ readonly source: string; readonly reason: string }>;
+    readonly bailed: ReadonlyArray<{
+        /** The curved source of the group. */ readonly source: string;
+        /** Why the group was left faceted. */ readonly reason: string }>;
     /** The farthest any vertex was moved to reach its surface. */
     readonly maxSnap: number;
     /**
@@ -154,7 +152,9 @@ export interface TrimmedRailRefitReport {
      * restore bailed (`restore-curves: …`), with the reason. The face is
      * still one curved face; only that rim is chorded. Absent if none.
      */
-    readonly chords?: ReadonlyArray<{ readonly source: string; readonly reason: string }>;
+    readonly chords?: ReadonlyArray<{
+        /** The curved source of the face. */ readonly source: string;
+        /** Why the run stayed chords. */ readonly reason: string }>;
 }
 
 /** A cut vertex may sit a chord's sagitta off the surface; anything

@@ -11,9 +11,13 @@ import type { Vector3 } from './Vector3';
  * @internal
  */
 export interface CameraLike {
+    /** The view matrix: world to camera. */
     readonly matrixWorldInverse: Matrix4Elements;
+    /** The projection matrix: camera to clip space. */
     readonly projectionMatrix: Matrix4Elements;
+    /** The inverse of the projection matrix. */
     readonly projectionMatrixInverse: Matrix4Elements;
+    /** The camera's placement: camera to world. */
     readonly matrixWorld: Matrix4Elements;
 }
 
@@ -22,6 +26,7 @@ export interface CameraLike {
  * @internal
  */
 export interface Matrix4Elements {
+    /** The sixteen entries, column-major. */
     readonly elements: ArrayLike<number>;
 }
 
@@ -30,10 +35,15 @@ export interface Matrix4Elements {
  * @internal
  */
 export interface BufferAttributeLike {
+    /** The first component of item `index`. */
     getX(index: number): number;
+    /** The second component of item `index`. */
     getY(index: number): number;
+    /** The third component of item `index`. */
     getZ(index: number): number;
+    /** The fourth component of item `index`. */
     getW(index: number): number;
+    /** The number of items. */
     readonly count: number;
 }
 
@@ -42,8 +52,11 @@ export interface BufferAttributeLike {
  * @internal
  */
 export interface ColorLike {
+    /** Red, from 0 to 1. */
     readonly r: number;
+    /** Green, from 0 to 1. */
     readonly g: number;
+    /** Blue, from 0 to 1. */
     readonly b: number;
 }
 
@@ -52,8 +65,11 @@ export interface ColorLike {
  * @internal
  */
 export interface SphericalLike {
+    /** The distance from the origin. */
     readonly radius: number;
+    /** The polar angle from +y, in radians. */
     readonly phi: number;
+    /** The angle around +y, from +z, in radians. */
     readonly theta: number;
 }
 
@@ -62,8 +78,11 @@ export interface SphericalLike {
  * @internal
  */
 export interface CylindricalLike {
+    /** The distance from the y axis. */
     readonly radius: number;
+    /** The angle around +y, from +z, in radians. */
     readonly theta: number;
+    /** The height along y. */
     readonly y: number;
 }
 
@@ -72,8 +91,11 @@ export interface CylindricalLike {
  * @internal
  */
 export interface TriangleLike {
+    /** The first corner. */
     readonly a: Vector3;
+    /** The second corner. */
     readonly b: Vector3;
+    /** The third corner. */
     readonly c: Vector3;
 }
 
@@ -94,8 +116,11 @@ export type SameKind<T> = new (...args: ReadonlyArray<number | string>) => T;
  * @internal
  */
 export interface Vector3Like {
+    /** The x coordinate. */
     readonly x: number;
+    /** The y coordinate. */
     readonly y: number;
+    /** The z coordinate. */
     readonly z: number;
 }
 
@@ -104,9 +129,13 @@ export interface Vector3Like {
  * @internal
  */
 export interface QuaternionLike {
+    /** The x component of the vector part. */
     readonly x: number;
+    /** The y component of the vector part. */
     readonly y: number;
+    /** The z component of the vector part. */
     readonly z: number;
+    /** The scalar part. */
     readonly w: number;
 }
 
@@ -115,9 +144,13 @@ export interface QuaternionLike {
  * @internal
  */
 export interface EulerLike {
+    /** The turn about x, in radians. */
     readonly x: number;
+    /** The turn about y, in radians. */
     readonly y: number;
+    /** The turn about z, in radians. */
     readonly z: number;
+    /** The order the three turns are applied in. */
     readonly order: EulerOrder;
 }
 
@@ -141,7 +174,9 @@ export type Matrix4Tuple = [
  * @internal
  */
 export interface Vector2Like {
+    /** The x coordinate. */
     readonly x: number;
+    /** The y coordinate. */
     readonly y: number;
 }
 
@@ -150,5 +185,6 @@ export interface Vector2Like {
  * @internal
  */
 export interface QuaternionTarget {
+    /** Set the quaternion from the rotation part of a matrix. */
     setFromRotationMatrix(m: Matrix4Elements): unknown;
 }

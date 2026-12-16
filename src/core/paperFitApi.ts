@@ -27,9 +27,13 @@ import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFitOptions {
+    /** The largest distance a piece may stand from the mesh, in the points' unit. */
     readonly gap: number;
+    /** The surfaces a piece may be. Default: all three. */
     readonly kinds?: readonly ('plane' | 'cylinder' | 'cone')[];
+    /** The angle between two triangles' normals, in degrees, past which an edge is always a seam. Default 30. */
     readonly sharpAngle?: number;
+    /** A factor on the cost of a seam along each triangle side, three per triangle; 1 where left out. */
     readonly seamCost?: ArrayLike<number>;
 }
 
@@ -52,9 +56,13 @@ export interface PaperFitOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFitPiece {
+    /** The piece's surface. */
     readonly surface: Extract<FittedSurface, { kind: 'plane' | 'cylinder' | 'cone' }>;
+    /** The mesh triangles the piece stands for, as indices into the input's `triangles`. */
     readonly triangles: readonly number[];
+    /** The largest distance of those triangles' corners from the sheet. */
     readonly largestDistance: number;
+    /** Why the piece is drawn as its own triangles rather than one face, when it is. */
     readonly asTriangles?: string;
 }
 
@@ -79,8 +87,31 @@ export interface PaperFitPiece {
  * @experimental — stable-by target: 2027-Q2
  */
 export type PaperFitResult =
-    | { readonly ok: true; readonly mesh: HalfEdgeMesh; readonly pieces: readonly PaperFitPiece[]; readonly faces: number; readonly largestDistance: number; readonly leftOff?: { readonly triangles: readonly number[]; readonly area: number } }
-    | { ok: false; readonly error: Refusal<'invalid-mesh' | 'failed'> };
+    | {
+        /** The mesh was fitted. */
+        readonly ok: true;
+        /** The sheet. */
+        readonly mesh: HalfEdgeMesh;
+        /** The pieces, each with its surface and triangles. */
+        readonly pieces: readonly PaperFitPiece[];
+        /** How many faces the sheet has. */
+        readonly faces: number;
+        /** The largest distance over the pieces. */
+        readonly largestDistance: number;
+        /** What was left off, when anything was. */
+        readonly leftOff?: {
+            /** The input triangles in the pieces left off. */
+            readonly triangles: readonly number[];
+            /** Those pieces' share of the mesh's area, 0 to 1. */
+            readonly area: number;
+        };
+    }
+    | {
+        /** The mesh could not be fitted. */
+        readonly ok: false;
+        /** Why: its code and the sentence a host may show. */
+        readonly error: Refusal<'invalid-mesh' | 'failed'>;
+    };
 
 /**
  * Fit a triangle mesh with the fewest paper pieces (planes, cylinders and
