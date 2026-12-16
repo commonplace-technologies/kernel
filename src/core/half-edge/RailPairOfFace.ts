@@ -21,15 +21,15 @@ import { newellNormal } from './ShortCurvedLoop';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { TINY } from '../math/tolerances/basis';
 import { curveEndTolerance } from './CurveEndChecks';
+import { vertexCheckBand } from './TouchBand';
 
 /**
  * How far a rail edge's vertices may stand off its curve: the band rule
- * 18 (`MeshValidator`, a curve's ends at its vertices) gives each end,
- * widened by the tolerance there (ADR-126 D4).
+ * 31 (`MeshValidator.checkCurveEnds`, a curve's ends at its vertices)
+ * gives each end, widened by the vertex's band (`TouchBand`).
  */
 function endBand(h: HalfEdge, samples: readonly Vector3[]): number {
-    const edgeTol = h.tol ?? 0;
-    return 2 * curveEndTolerance(samples) + Math.max(edgeTol, h.vertex.tol ?? 0, h.twin?.vertex.tol ?? 0);
+    return 2 * curveEndTolerance(samples) + Math.max(vertexCheckBand(h.vertex), h.twin ? vertexCheckBand(h.twin.vertex) : 0);
 }
 
 /** Samples per rail when a face's rails are captured by value. */

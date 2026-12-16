@@ -13,7 +13,7 @@
 import type { HalfEdge, Vertex } from './HalfEdgeMesh';
 import type { PatchIntersectionCurve, RationalBezierCubic } from './EdgeCurve';
 import { patchIntersectionImplOrNull } from './PatchIntersectionCore';
-import { vertexEndBand } from './VertexBand';
+import { vertexBand } from './TouchBand';
 
 interface Pair { a: HalfEdge; b: HalfEdge; curve: unknown }
 
@@ -46,9 +46,8 @@ export function seamEndsOntoBands(
     return changed;
 }
 
-/** The band an end of a seam may be moved onto its vertex in. */
-const endBand = (v: Vertex, lent: ReadonlyMap<Vertex, number>): number =>
-    Math.max(vertexEndBand(v), 2 * (lent.get(v) ?? 0) + (v.tol ?? 0));
+/** The band an end of a seam may be moved onto its vertex in (`TouchBand.vertexBand`). */
+const endBand = (v: Vertex, lent: ReadonlyMap<Vertex, number>): number => vertexBand(v, lent);
 
 /**
  * A Bézier seam with its end controls on its vertices, where each is off

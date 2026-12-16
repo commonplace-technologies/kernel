@@ -12,7 +12,7 @@ import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { ZERO_AREA_REL } from './DegeneracyRules';
 import { SurfaceTrimUnresolved } from './EdgeCurve';
 import type { HalfEdge } from './HalfEdgeMesh';
-import { vertexGlueGap } from './GluedSeam';
+import { edgeCheckBand, vertexCheckBand } from './TouchBand';
 
 function readableSamples(h: HalfEdge, mesh: HalfEdgeMesh): Vector3[] | null {
     try {
@@ -25,9 +25,10 @@ function readableSamples(h: HalfEdge, mesh: HalfEdgeMesh): Vector3[] | null {
 
 /**
  * Each `planar` face whose outer loop, curved edges sampled, leaves the
- * planarity band of its Newell plane, widened by its tolerant edges' and
- * vertices' tolerance (ADR-126 D2) as rule 35 widens it, and at a corner
- * by the gap of the glued seams there (ADR-308). Faces in `skip`
+ * planarity band of its Newell plane, widened as rule 35 widens it by
+ * each point's band (`TouchBand`: an edge's tolerance or trim tube along
+ * it; at a corner, the vertex's, which counts a glued seam's gap,
+ * ADR-308). Faces in `skip`
  * (rule 2's), and loops with no area (rule 34's), are not read.
  * @internal
  */
@@ -37,7 +38,7 @@ export function checkPlanarFlatness(mesh: HalfEdgeMesh, skip: ReadonlySet<string
         if (face.surface.kind !== 'planar') continue;
         if (!face.outerLoop || skip.has(faceId)) continue;
         const pts: Vector3[] = [];
-        // Each point's own tolerance (ADR-126 D2): its tolerant edge's, or its vertex's own.
+        // Each point's own band (`TouchBand`): a sample's its edge's, a corner's its vertex's.
         const tols: number[] = [];
         for (const h of mesh.getFaceEdges(face, 'outer')) {
             if (h.curve.type !== 'line') {
@@ -46,11 +47,11 @@ export function checkPlanarFlatness(mesh: HalfEdgeMesh, skip: ReadonlySet<string
                 if (!smp) { pts.length = 0; break; }
                 for (let i = 1; i < smp.length; i++) {
                     pts.push(smp[i]);
-                    tols.push(Math.max(h.tol ?? 0, i === smp.length - 1 ? Math.max(h.vertex.tol ?? 0, vertexGlueGap(h.vertex)) : 0));
+                    tols.push(i === smp.length - 1 ? vertexCheckBand(h.vertex) : edgeCheckBand(h));
                 }
             } else {
                 pts.push(h.vertex.position);
-                tols.push(Math.max(h.tol ?? 0, h.next?.tol ?? 0, h.vertex.tol ?? 0, vertexGlueGap(h.vertex)));
+                tols.push(vertexCheckBand(h.vertex));
             }
         }
         if (pts.length < 3) continue;

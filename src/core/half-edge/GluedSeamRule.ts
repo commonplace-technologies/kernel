@@ -43,24 +43,6 @@ export function gluedSidePoints(h: HalfEdge, deviation: number, mesh?: HalfEdgeM
     return pts;
 }
 
-/**
- * The gap a chord `i → i + 1` of a face loop's points may stand off the
- * face by at a glued corner (ADR-308): the corner's glue gap when either
- * end is one of the loop's vertices (`starts[k]` is where `loop[k]`'s
- * points begin, at its origin), else 0. Read only for a chord that is
- * already off, so a loop with no glued corner pays nothing.
- * @internal
- */
-export function chordCornerGlue(loop: readonly HalfEdge[], starts: readonly number[], i: number, n: number): number {
-    let gap = 0;
-    for (let k = 0; k < starts.length; k++) {
-        if (starts[k] !== i && starts[k] !== (i + 1) % n) continue;
-        const origin = loop[(k + loop.length - 1) % loop.length].vertex;
-        gap = Math.max(gap, vertexGlueGap(origin));
-    }
-    return gap;
-}
-
 /** The distance from `p` to the polyline `line`. */
 function distanceToPolyline(p: Vector3, line: readonly Vector3[]): number {
     if (line.length === 1) return p.distanceTo(line[0]);

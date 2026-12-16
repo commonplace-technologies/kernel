@@ -15,6 +15,7 @@ import { getPlanarityRel } from './useExactTopology';
 import { mayBeFlat, openPaperSheetFaces, wholeMeshOf } from './ValidatorRuleScope';
 import { LINEAR_REL, scaleFor, planarityBand } from '../math/ScaleRelativeTolerance';
 import { ZERO_AREA_REL } from './DegeneracyRules';
+import { edgeTolerance, vertexTolerance } from './TouchBand';
 
 /**
  * Rule 20's reports, and the face pairs they name. `skip`: faces another
@@ -52,7 +53,7 @@ export function checkCoplanarFold(
                 // only to within its tolerance: two such faces may lie
                 // on each other legitimately (a lens of two tolerant
                 // edges, swept), so the side it faces is not read.
-                if ((h.tol ?? 0) > 0 || (h.vertex.tol ?? 0) > 0) { clean = false; break; }
+                if (edgeTolerance(h) > 0 || vertexTolerance(h.vertex) > 0) { clean = false; break; }
                 if (h.curve.type !== 'line') {
                     // An edge that cannot be sampled (a trim whose host
                     // does not resolve) is rule 15's to report.

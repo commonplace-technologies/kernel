@@ -21,7 +21,6 @@
  */
 import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { vertexTubes } from './ParametricTrim';
 import type { PatchIntersectionCurve, PatchIntersectionSurface } from './EdgeCurve';
 import { gridSurfaceEval } from '../math/GridSurface';
 import { projectToSurface, railPairSurface, type SurfaceEval } from '../math/CurveSurfaceSolve';
@@ -30,7 +29,7 @@ import { railPairIsClosed } from '../math/RailPairEval';
 import type { PatchIntersectionImpl } from './PatchIntersectionCore';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { surfacePartialsInto, surfacePointInto } from '../math/SurfaceEvalInto';
-import { vertexTolerance } from './ToleranceOps';
+import { vertexCheckBand } from './TouchBand';
 
 /** A surface of the curve as an evaluator.
  * @internal */
@@ -480,7 +479,6 @@ function polyline(c: PatchIntersectionCurve, maxDeviation: number): Vector3[] {
  */
 function validate(mesh: HalfEdgeMesh, lentVertexTubes?: ReadonlyMap<Vertex, number>): string[] {
     const errors: string[] = [];
-    const tubes = vertexTubes(mesh, lentVertexTubes);
     const seen = new Set<PatchIntersectionCurve>();
     for (const [id, h] of mesh.halfEdges) {
         const c = h.curve;
@@ -498,8 +496,8 @@ function validate(mesh: HalfEdgeMesh, lentVertexTubes?: ReadonlyMap<Vertex, numb
         }
         const tol = TOLERANCES.railSurfaceIncidenceRel * (P.scale + c.points[0].length());
         const ov = h.twin?.vertex, dv = h.vertex;
-        // An end node put on its vertex stands off the surfaces within the vertex's band, as the end check allows.
-        const band = (v: Vertex | undefined) => (v ? 2 * (tubes.get(v) ?? 0) + vertexTolerance(v) : 0);
+        // An end node put on its vertex stands off the surfaces within the vertex's band (`TouchBand`), as the end check allows.
+        const band = (v: Vertex | undefined) => (v ? vertexCheckBand(v, lentVertexTubes) : 0);
         const endBand = Math.max(band(ov), band(dv));
         for (let k = 0; k < c.nodes.length; k++) {
             const [u, v, s, t] = c.nodes[k];
@@ -512,8 +510,8 @@ function validate(mesh: HalfEdgeMesh, lentVertexTubes?: ReadonlyMap<Vertex, numb
         }
         if (ov) {
             const o = ov.position, d = dv.position;
-            // A vertex's tolerance (ADR-126 D8: its own, or its widest edge's, vertex ≥ edge) widens its end as a tube does.
-            const to = tol + 2 * (tubes.get(ov) ?? 0) + vertexTolerance(ov), td = tol + 2 * (tubes.get(dv) ?? 0) + vertexTolerance(dv);
+            // Each end widens by its vertex's band (`TouchBand`: trim tube, tolerance, glue gap).
+            const to = tol + band(ov), td = tol + band(dv);
             const first = c.points[0], last = c.points[c.points.length - 1];
             const ok = (first.distanceTo(o) <= to && last.distanceTo(d) <= td) || (first.distanceTo(d) <= td && last.distanceTo(o) <= to);
             if (!ok) errors.push(`HalfEdge ${id}: patch-intersection does not run between its edge's vertices`);
@@ -542,7 +540,7 @@ function slice(
         if (!n) return null;
         const tol = TOLERANCES.railSurfaceIncidenceRel * (P.scale + (at?.length() ?? 0));
         if (at && at.distanceTo(n.point) <= tol) n.point = at.clone();
-        // A vertex with a band (a tolerant edge's tube, `VertexBand`) may
+        // A vertex with a band (a tolerant edge's tube, `TouchBand.vertexBand`) may
         // stand off the solved end by its band beyond the snap reach.
         else if (at && at.distanceTo(n.point) <= TOLERANCES.imprintEndSnapRel * P.scale + band) return endOnBoth(P, n, at, tol + band) ?? n;
         return n;
@@ -572,7 +570,7 @@ function slice(
  * square root of rounding, ~2e-8, and the vertex there is where both
  * surfaces meet to rounding. Asked only within `imprintEndSnapRel` of the
  * solved end, as `surface-intersection`'s slice does. `null` when it does
- * not lie on both. `tol` includes the band of the vertex at `at` (`VertexBand`):
+ * not lie on both. `tol` includes the band of the vertex at `at` (`TouchBand.vertexBand`):
  * a vertex on an imported tolerant edge stands off the edge's faces within it.
  */
 function endOnBoth(P: Prepared, n: SpanNode, at: Vector3, tol: number): SpanNode | null {
