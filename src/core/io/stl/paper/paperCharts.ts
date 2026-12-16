@@ -16,6 +16,7 @@
  * Clusters never merge across a sharp or open edge.
  */
 import { hypot3 } from '../../../math/hypot';
+import { APPROXIMATION_REL } from '../../../math/tolerances/basis';
 import { liesFlat } from './paperDevelop';
 import { distanceTo, fitDevelopable, misfacing, type Developable, type Fit, type Patch } from './paperSurface';
 import { triNormal, vtx, type MeshTopology } from './paperMesh';
@@ -51,23 +52,27 @@ export interface ChartOptions {
     kinds?: readonly Developable['kind'][];
 }
 
-/** A min-heap of [cost, a, b, stamp]. */
+type Entry = [number, number, number, number, number];
+/** Cost first; at equal cost the smaller union, then the lower pair, so the order never depends on the heap's layout. */
+const precedes = (x: Entry, y: Entry): boolean =>
+    x[0] !== y[0] ? x[0] < y[0] : x[4] !== y[4] ? x[4] < y[4] : x[1] !== y[1] ? x[1] < y[1] : x[2] < y[2];
+/** A min-heap of [cost, a, b, stamp, union size]. */
 class Heap {
-    private a: [number, number, number, number][] = [];
+    private a: Entry[] = [];
     get size(): number { return this.a.length; }
-    push(x: [number, number, number, number]): void {
+    push(x: Entry): void {
         const a = this.a; a.push(x);
         let i = a.length - 1;
-        while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; }
+        while (i > 0) { const p = (i - 1) >> 1; if (!precedes(a[i], a[p])) break; [a[p], a[i]] = [a[i], a[p]]; i = p; }
     }
-    pop(): [number, number, number, number] {
+    pop(): Entry {
         const a = this.a, top = a[0], last = a.pop()!;
         if (a.length) {
             a[0] = last;
             for (let i = 0; ;) {
                 const l = 2 * i + 1, r = l + 1; let m = i;
-                if (l < a.length && a[l][0] < a[m][0]) m = l;
-                if (r < a.length && a[r][0] < a[m][0]) m = r;
+                if (l < a.length && precedes(a[l], a[m])) m = l;
+                if (r < a.length && precedes(a[r], a[m])) m = r;
                 if (m === i) break;
                 [a[m], a[i]] = [a[i], a[m]]; i = m;
             }
@@ -196,7 +201,7 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
     };
     const offer = (a: number, b: number): void => {
         const g = offerGap(a, b);
-        if (g <= 2 * opts.gap) heap.push([g + 2 * opts.gap * creaseShare(a, b), a, b, stamp[a] * 1e6 + stamp[b]]);
+        if (g <= 2 * opts.gap) heap.push([(g <= FIT_NOISE * opts.gap ? 0 : g) + 2 * opts.gap * creaseShare(a, b), a, b, stamp[a] * 1e6 + stamp[b], tris[a].length + tris[b].length]);
     };
     for (let a = 0; a < count; a++) if (alive[a]) for (const b of near[a]) if (a < b && alive[b]) offer(a, b);
     while (heap.size) {
@@ -316,5 +321,7 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
     return { of: out, count: n, fits };
 }
 
+/** A gap this small a share of the allowed gap is the fit's rounding, not a worse fit: such pairs rank as equal, smaller unions first. */
+const FIT_NOISE = APPROXIMATION_REL;
 /** Points (and triangles) each chart's sample for a merge offer holds: offers only rank the pairs, the merge itself is fit on more. */
 const OFFER_SAMPLE = 256;
