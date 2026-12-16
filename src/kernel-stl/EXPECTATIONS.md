@@ -82,22 +82,23 @@ From the kernel's own triangles (the mesh its Booleans work on, in millimeters):
 
 From an STL file written by `writeStl` (within 0.01 mm of the surfaces):
 
-- **Two came back fitted whole:** FTC 11, and CTC 03, where 50 of its 53 cylinders read as cylinders and the other three as two tori and a few flat facets.
-- **Two came back fitted except for a few pieces:** FTC 09, with one piece kept as triangles, and CTC 01, with seven.
-- **The other seven came back fitted in part.** Many of their fitted pieces don't come back as a shell that passes the checks, so those pieces keep their triangles.
+- **Four came back fitted whole:** CTC 01, FTC 09 and FTC 11 with no triangles left, and CTC 03, where 50 of its 53 cylinders read as cylinders and the other three as two tori and a few flat facets.
+- **The other seven kept their triangles.** Corners where two tangent surfaces meet don't read back as a shell that passes the checks.
 
-Better splitting of large parts into regions, and fitting the finer meshes STL writers produce, are the next work. On a part like those, expect planes and simple holes to fit, and the rest to stay as triangles.
+The nightly NIST suite reads five of these parts back this way and holds each one to its record.
+
+Better splitting of large parts into regions, and corners where tangent surfaces meet, are the next work. On a part like those, expect planes and simple holes to fit, and the rest to stay as triangles.
 
 It was also tried on 100 parts made for 3D printing, drawn from Thingi10K, a research collection of Thingiverse models under open licenses:
 
-- **50 were fitted whole.**
-- **50 kept some or all of their pieces as the file's triangles.**
+- **54 were fitted whole.**
+- **46 kept some or all of their pieces as the file's triangles.**
 - **None came back with a fitted volume more than 5% off the file's own.**
 - **2 were refused on both paths.** Those meshes fold back on themselves with no thickness, so the kernel's model checker rejects them whether they are fitted or not.
 
 ![All 100 Thingi10K parts, colored by how they read](../../docs/kernel/figures/expectations/stl-thingi10k-100.png)
 
-*All 100 Thingi10K parts as read on 12 December 2026, when one more part (38066) was fitted whole than today: 51 fitted whole first, then 18 fitted in part, then 29 kept as the file's triangles, and the two refused last. White faces are fitted planes, blue faces fitted curved surfaces, salmon the file's own triangles (inside a fitted part too, where a region went back to them), and gray the two refused meshes as their files draw them.*
+*All 100 Thingi10K parts as read on 12 December 2026, when 51 were fitted whole: 51 fitted whole first, then 18 fitted in part, then 29 kept as the file's triangles, and the two refused last. White faces are fitted planes, blue faces fitted curved surfaces, salmon the file's own triangles (inside a fitted part too, where a region went back to them), and gray the two refused meshes as their files draw them.*
 
 ## Where it may disagree with the original model
 
