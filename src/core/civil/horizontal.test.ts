@@ -46,6 +46,7 @@ describe('curve segments', () => {
         close(end.point[0], 300 * Math.sin(1 / 3), 1e-12);
         close(end.point[1], -300 * (1 - Math.cos(1 / 3)), 1e-12);
         close(end.heading, -1 / 3, 1e-15);
+        close(end.headingDegrees, -60 / Math.PI, 1e-12);
         close(end.curvature, -1 / 300, 1e-15);
     });
     it('a line cut by parameter value counts its vector magnitude', () => {

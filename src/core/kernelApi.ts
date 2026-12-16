@@ -116,7 +116,7 @@ export const draw = {
     arc: namedVerb<DrawArcParams, DrawArcValue, RefusalCode<'draw.arc'>>('draw.arc', drawArc),
     /** An arc from two ends and a bulge. */
     arcTwoPoint: namedVerb<DrawArcTwoPointParams, DrawArcValue, RefusalCode<'draw.arcTwoPoint'>>('draw.arcTwoPoint', drawTwoPointArc),
-    /** An arc from its center, a start and a signed sweep (radians) about `normal` (default +Z). */
+    /** An arc from its center, a start and a signed sweep in degrees about `normal` (default +Z). */
     arcCenterRadius: namedVerb<DrawArcCenterRadiusParams, DrawArcValue, RefusalCode<'draw.arcCenterRadius'>>('draw.arcCenterRadius', (ctx, params, run) => {
         const parsed = drawCenterRadiusArcParams.safeParse(params);
         return parsed.success ? drawCenterRadiusArc(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);

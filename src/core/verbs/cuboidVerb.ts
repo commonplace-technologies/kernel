@@ -12,6 +12,7 @@
  * no imprint-on-commit, so neither does the verb.
  * @internal
  */
+import { radiansOperand } from '../deprecatedNames';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -54,23 +55,31 @@ export const volumeBaseParam = z
                     + 'local frame. They must lie on one plane and enclose an area.',
                 ),
         }),
-        z.object({
-            kind: z.literal('sector').optional().describe('A disc, or a wedge of one. Give `kind` (or the deprecated `shape`); required from 0.2.0.'),
-            shape: z.literal('sector').optional().describe('Deprecated: use `kind`. Removed in 0.2.0.'),
-            center: point.describe("The center the base turns about, as an [x, y, z] point in the mesh's local frame."),
-            rim: point.describe(
-                "Where the arc starts, as an [x, y, z] point in the mesh's local frame; "
-                + 'its distance from `center` is the radius. It must lie in the base plane.',
-            ),
-            normal: point.describe(
-                "The base plane's normal, as an [x, y, z] vector in the mesh's local frame "
-                + '(need not be unit length). The arc turns right-handed about it.',
-            ),
-            sweep: z
-                .number()
-                .positive()
-                .describe('How far the arc turns from `rim`, in radians, in (0, 2π]; 2π is a whole disc (a cylinder).'),
-        }),
+        ...(() => {
+            const sector = {
+                kind: z.literal('sector').optional().describe('A disc, or a wedge of one. Give `kind` (or the deprecated `shape`); required from 0.2.0.'),
+                shape: z.literal('sector').optional().describe('Deprecated: use `kind`. Removed in 0.2.0.'),
+                center: point.describe("The center the base turns about, as an [x, y, z] point in the mesh's local frame."),
+                rim: point.describe(
+                    "Where the arc starts, as an [x, y, z] point in the mesh's local frame; "
+                    + 'its distance from `center` is the radius. It must lie in the base plane.',
+                ),
+                normal: point.describe(
+                    "The base plane's normal, as an [x, y, z] vector in the mesh's local frame "
+                    + '(need not be unit length). The arc turns right-handed about it.',
+                ),
+            };
+            return [
+                z.object({
+                    ...sector,
+                    sweepDegrees: z.number().positive().describe('How far the arc turns from `rim`, in degrees, in (0, 360]; 360 is a whole disc (a cylinder).'),
+                }),
+                z.object({
+                    ...sector,
+                    sweep: z.number().positive().describe('The earlier name of sweepDegrees, in radians, read until 0.2.0.'),
+                }),
+            ] as const;
+        })(),
     ])
     .refine((b) => (b.kind ?? b.shape) !== undefined)
     .describe('The base the volume is raised from.');
@@ -145,7 +154,7 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
     const normal = v(base.normal);
     if (normal.lengthSq() < ZERO_NORMAL_LENGTH_SQ) throw new VerbOperandError('The sector normal is zero.', 'degenerate-base');
     normal.normalize();
-    const sector: BaseSector = { center: v(base.center), rim: v(base.rim), normal, sweep: base.sweep };
+    const sector: BaseSector = { center: v(base.center), rim: v(base.rim), normal, sweep: radiansOperand(base, 'sweepDegrees', 'sweep')! };
     const radius = sectorRadius(sector);
     if (!(radius > TOLERANCES.minExtrudeDistance)) {
         throw new VerbOperandError('The sector has no radius: `rim` is on `center`.', 'degenerate-base');

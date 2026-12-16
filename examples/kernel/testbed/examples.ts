@@ -146,12 +146,12 @@ show(box, 'box and its flat net');
 const wall = new HalfEdgeMesh();
 const ctx = meshVerbContext(wall);
 await draw.cuboid(ctx, {
-    base: { kind: 'sector', center: [0, 0, 0], rim: [5, 0, 0], normal: [0, 0, 1], sweep: Math.PI / 2 },
+    base: { kind: 'sector', center: [0, 0, 0], rim: [5, 0, 0], normal: [0, 0, 1], sweepDegrees: 90 },
     height: 3,
 });
 const core = new HalfEdgeMesh();
 await draw.cuboid(meshVerbContext(core), {
-    base: { kind: 'sector', center: [0, 0, -1], rim: [4.8, 0, -1], normal: [0, 0, 1], sweep: Math.PI / 2 },
+    base: { kind: 'sector', center: [0, 0, -1], rim: [4.8, 0, -1], normal: [0, 0, 1], sweepDegrees: 90 },
     height: 5,
 });
 await subtract(ctx, { other: core });
@@ -481,7 +481,7 @@ if (blade.ok === false) throw new Error(blade.error.message);
 const posts = new HalfEdgeMesh();
 for (const [x, y, h] of [[3.375, 0.9375, 3.258], [3.375, 5.0625, 4.898], [0, 0, 3], [0, 6, 6]]) {
     await draw.cuboid(meshVerbContext(posts), {
-        base: { kind: 'sector', center: [x, y, 0], rim: [x + 0.09, y, 0], normal: [0, 0, 1], sweep: 2 * Math.PI },
+        base: { kind: 'sector', center: [x, y, 0], rim: [x + 0.09, y, 0], normal: [0, 0, 1], sweepDegrees: 360 },
         height: h,
     });
 }

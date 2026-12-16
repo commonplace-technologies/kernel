@@ -46,6 +46,7 @@ describe('cant and frames', () => {
             close(a.cantAt(100).right, 0.15);
             close(a.cantAt(50).right, 0.075, 1e-12);
             close(a.cantAt(100).angle, Math.asin(0.1));
+            close(a.cantAt(100).degrees, Math.asin(0.1) * 180 / Math.PI, 1e-10);
         }
     });
     it('a frame: tangent climbs with the grade, cant raising the right side tips up toward the left', () => {

@@ -16,6 +16,7 @@
  * limits both ways.
  * @module
  */
+import { radiansOperand, toDegrees, withEarlierValues } from '../deprecatedNames';
 import type { SheetStock } from './SheetStock';
 
 /**
@@ -102,11 +103,13 @@ export interface MaterialSpec {
         readonly across: StrainLimit;
     };
     /**
-     * The largest shear (bias) angle between the two directions, radians.
+     * The largest shear (bias) angle between the two directions.
      * Absent: shear is limited only through `stretch`, as in a sheet.
      */
     readonly bias?: {
-        /** The largest shear angle, in radians. */
+        /** The largest shear angle, in degrees. */
+        readonly maxShearDegrees: number;
+        /** The earlier name of `maxShearDegrees`, in radians, kept until 0.2.0. @deprecated Use `maxShearDegrees`. */
         readonly maxShear: number;
     };
     /**
@@ -348,10 +351,13 @@ export function validateMaterial(value: unknown): MaterialSpec | string {
     }
     if (o.bias !== undefined) {
         const b = o.bias;
-        if (!isObject(b) || !(typeof b.maxShear === 'number' && b.maxShear > 0 && b.maxShear < Math.PI / 2)) {
-            return `Material ${id}: bias.maxShear must be an angle between 0 and a right angle (radians).`;
+        // `maxShear` (radians) is the key's earlier name, still read so a library written before it loads.
+        const shear = isObject(b) ? radiansOperand(b, 'maxShearDegrees', 'maxShear') : undefined;
+        if (!(shear !== undefined && shear > 0 && shear < Math.PI / 2)) {
+            return `Material ${id}: bias.maxShearDegrees must be an angle between 0 and 90 degrees.`;
         }
-        spec.bias = { maxShear: b.maxShear };
+        const degrees = (b as { maxShearDegrees?: unknown }).maxShearDegrees;
+        spec.bias = withEarlierValues({ maxShearDegrees: typeof degrees === 'number' ? degrees : toDegrees(shear) }, { maxShear: shear });
     }
     // `fibreStrain` is the key's earlier spelling, still read so a library
     // written before the rename loads.

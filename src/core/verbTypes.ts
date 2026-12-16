@@ -220,16 +220,23 @@ export interface DrawArcTwoPointParams {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface DrawArcCenterRadiusParams {
+export type DrawArcCenterRadiusParams = {
     /** The arc's center. */
     readonly center: Point3;
     /** Where the arc starts; its distance from `center` is the radius. It lies in the plane square to `normal`. */
     readonly start: Point3;
     /** The arc plane's normal (need not be unit length). Default +Z. */
     readonly normal?: Point3;
-    /** The sweep from `start`, in radians, signed about `normal` (right hand); 0 < |sweep| < 2π. */
-    readonly sweep: number;
-}
+} & (
+    | {
+        /** The sweep from `start`, in degrees, signed about `normal` (right hand); 0 < |sweepDegrees| < 360. */
+        readonly sweepDegrees: number;
+    }
+    | {
+        /** The earlier name of `sweepDegrees`, in radians, read until 0.2.0. @deprecated Use `sweepDegrees`. */
+        readonly sweep: number;
+    }
+);
 
 /**
  * The operands of `draw.curve`: a cubic Bézier curve.
@@ -278,7 +285,7 @@ export interface CuboidRectangleBase {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface CuboidSectorBase {
+export type CuboidSectorBase = {
     /** Which base this is. Give `kind` (or the deprecated `shape`); required from 0.2.0. */
     readonly kind?: 'sector';
     /** The same name as `kind`. @deprecated Use `kind`. Removed in 0.2.0. */
@@ -289,9 +296,16 @@ export interface CuboidSectorBase {
     readonly rim: Point3;
     /** The base plane's normal (need not be unit length); the arc turns right-handed about it. */
     readonly normal: Point3;
-    /** How far the arc turns from `rim`, in radians, in (0, 2π]; 2π is a whole disc (a cylinder). */
-    readonly sweep: number;
-}
+} & (
+    | {
+        /** How far the arc turns from `rim`, in degrees, in (0, 360]; 360 is a whole disc (a cylinder). */
+        readonly sweepDegrees: number;
+    }
+    | {
+        /** The earlier name of `sweepDegrees`, in radians, read until 0.2.0. @deprecated Use `sweepDegrees`. */
+        readonly sweep: number;
+    }
+);
 
 /**
  * The operands of `draw.cuboid`: a prism raised from a base outline.
@@ -768,9 +782,13 @@ export interface RegrainAllValue {
     readonly flippedFaceIds: readonly string[];
     /** Shared edges between two of the faces. */
     readonly sharedEdgeCount: number;
-    /** Σ misalignment (radians) over shared edges, before. */
+    /** Σ misalignment, in degrees, over shared edges, before. */
+    readonly misalignmentBeforeDegrees: number;
+    /** Σ misalignment, in degrees, over shared edges, after. */
+    readonly misalignmentAfterDegrees: number;
+    /** The earlier name of `misalignmentBeforeDegrees`, in radians, kept until 0.2.0. @deprecated Use `misalignmentBeforeDegrees`. */
     readonly misalignmentBefore: number;
-    /** Σ misalignment (radians) over shared edges, after. */
+    /** The earlier name of `misalignmentAfterDegrees`, in radians, kept until 0.2.0. @deprecated Use `misalignmentAfterDegrees`. */
     readonly misalignmentAfter: number;
     /** Whether the solver proved the result least. */
     readonly optimal: boolean;

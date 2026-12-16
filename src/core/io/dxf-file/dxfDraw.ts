@@ -10,6 +10,7 @@
  * left out.
  * @internal
  */
+import { radiansOperand } from '../../deprecatedNames';
 import type { MeshVerbContext } from '../../verbs/VerbCore';
 import { drawPolyline } from '../../verbs/lineVerb';
 import { drawCircle, drawEllipse } from '../../verbs/circleVerb';
@@ -137,10 +138,11 @@ export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, 
             case 'line': return [() => drawPolyline(ctx, { points: [at(e.from), at(e.to)] })];
             case 'circle': return [() => drawCircle(ctx, { center: at(e.center), radius: e.radius * k, normal: [0, 0, 1] })];
             case 'arc': {
-                let sweep = ((e.endAngle - e.startAngle) % TURN + TURN) % TURN;
+                const a0 = radiansOperand(e, 'startDegrees', 'startAngle')!, a1 = radiansOperand(e, 'endDegrees', 'endAngle')!;
+                let sweep = ((a1 - a0) % TURN + TURN) % TURN;
                 if (sweep === 0) sweep = TURN;
                 if (sweep >= TURN) return [() => drawCircle(ctx, { center: at(e.center), radius: e.radius * k, normal: [0, 0, 1] })];
-                return [() => arc(e.center, e.radius, e.startAngle, sweep)];
+                return [() => arc(e.center, e.radius, a0, sweep)];
             }
             case 'ellipse': {
                 const whole = Math.abs(e.endParam - e.startParam) >= TURN;

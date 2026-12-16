@@ -219,8 +219,9 @@ describe('KernelQuery', () => {
         expect(q.edge(h.id)!.crease).toBeUndefined();
         h.crease = { kind: 'valley', angle: 90 };
         h.twin!.crease = { kind: 'valley', angle: 90 };
-        expect(q.edge(h.id)!.crease).toEqual({ kind: 'valley', angle: 90 });
-        expect(q.edge(h.twin!.id)!.crease).toEqual({ kind: 'valley', angle: 90 });
+        expect(q.edge(h.id)!.crease).toEqual({ kind: 'valley', degrees: 90 });
+        expect(q.edge(h.twin!.id)!.crease).toEqual({ kind: 'valley', degrees: 90 });
+        expect(q.edge(h.id)!.crease!.angle).toBe(90);
         // Saved and loaded with the edge.
         const copy = new HalfEdgeMesh();
         copy.fromJSON(JSON.parse(JSON.stringify(mesh.toJSON())));

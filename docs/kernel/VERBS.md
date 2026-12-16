@@ -35,9 +35,11 @@ const q = kernelQuery(mesh);
   `value`: `draw.line` returns its `halfEdgeIds` in order, `develop` and
   `skin` return the new `faceId`, `offset` returns the selection a tool
   would leave in `ids`. An edge is named by either of its half-edge ids.
-- **Angles.** Parameters named `degrees` (`revolve`, `markCrease`,
-  `fold`) take degrees. A `sweep` (`draw.arcCenterRadius`, a `sector`
-  base) takes radians.
+- **Angles.** Every angle is in degrees, and its name says so:
+  `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
+  `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
+  base). The earlier radian names (`sweep`, `startAngle`, …) are read
+  until 0.2.0.
 - **Results.** Every verb resolves to a `VerbResult`: `ok`, `value`,
   `created`, `removed`, `notices`, or `ok: false` with `error.code` and a
   sentence in `error.message`, and the mesh unchanged
@@ -53,7 +55,7 @@ await draw.rectangle(ctx, { corners: [[3, 0, 0], [5, 0, 0], [5, 1, 0], [3, 1, 0]
 await draw.circle(ctx, { center: [7, 0, 0], radius: 0.5 });                      // in the plane square to +Z
 await draw.ellipse(ctx, { center: [9, 0, 0], axis: [0.8, 0, 0], secondRadius: 0.4 });
 await draw.arc(ctx, { start: [0, 5, 0], through: [1, 6, 0], end: [2, 5, 0] });
-await draw.arcCenterRadius(ctx, { center: [4, 5, 0], start: [5, 5, 0], sweep: Math.PI / 2 });
+await draw.arcCenterRadius(ctx, { center: [4, 5, 0], start: [5, 5, 0], sweepDegrees: 90 });
 await draw.curve(ctx, { controls: [[6, 5, 0], [7, 6, 0], [8, 4, 0], [9, 5, 0]] }); // a cubic Bézier
 await draw.points(ctx, { points: [[0, 8, 0], [1, 8, 0]] });
 ```
@@ -63,7 +65,7 @@ edge splits it, so lines drawn across a face divide it. `draw.arcTwoPoint`
 takes the chord's ends and a bulge point.
 
 `draw.cuboid` raises a base by a signed height: a `rectangle` base makes a
-box, a `sector` base a cylinder (`sweep: 2π`) or a wedge of one.
+box, a `sector` base a cylinder (`sweepDegrees: 360`) or a wedge of one.
 
 ```ts
 await draw.cuboid(ctx, {
@@ -71,7 +73,7 @@ await draw.cuboid(ctx, {
     height: 1,
 });
 await draw.cuboid(ctx, {
-    base: { kind: 'sector', center: [8, 11, 0], rim: [9, 11, 0], normal: [0, 0, 1], sweep: 2 * Math.PI },
+    base: { kind: 'sector', center: [8, 11, 0], rim: [9, 11, 0], normal: [0, 0, 1], sweepDegrees: 360 },
     height: 2,
 });
 ```
@@ -193,7 +195,7 @@ The Booleans combine the edited mesh with another mesh:
 ```ts
 const tower = new HalfEdgeMesh();
 await draw.cuboid(meshVerbContext(tower), {
-    base: { kind: 'sector', center: [2, 22, 0], rim: [2.8, 22, 0], normal: [0, 0, 1], sweep: 2 * Math.PI },
+    base: { kind: 'sector', center: [2, 22, 0], rim: [2.8, 22, 0], normal: [0, 0, 1], sweepDegrees: 360 },
     height: 3,
 });
 const joined = await unite(ctx, { other: tower });

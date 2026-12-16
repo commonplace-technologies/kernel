@@ -18,7 +18,7 @@
 import { PAPER_LAYOUT_SLACK } from '../math/tolerances/folding';
 import type { Point2 } from './Unfolding';
 import type { Writable } from '../math/Writable';
-import { withDeprecatedNames } from '../deprecatedNames';
+import { radiansOperand, toDegrees, withDeprecatedNames, withEarlierValues } from '../deprecatedNames';
 
 /**
  * A named paper size.
@@ -87,7 +87,9 @@ export interface PartPlacement {
     readonly part: number;
     /** The page the part is on, from 0. */
     readonly page: number;
-    /** The part's turn, in radians, about the pattern's origin. */
+    /** The part's turn, in degrees, about the pattern's origin. */
+    readonly rotationDegrees: number;
+    /** The earlier name of `rotationDegrees`, in radians, kept until 0.2.0. @deprecated Use `rotationDegrees`. */
     readonly rotation: number;
     /** The move after the turn, in millimeters. */
     readonly offset: Point2;
@@ -103,15 +105,27 @@ export interface PartPlacement {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface FixedPlacement {
+export type FixedPlacement = {
     /** The page the part is on, from 0. */
     readonly page: number;
     /** The offset's `x`, in millimeters. */
     readonly x: number;
     /** The offset's `y`, in millimeters. */
     readonly y: number;
-    /** The part's turn, in radians. */
-    readonly rotation: number;
+} & (
+    | {
+        /** The part's turn, in degrees. */
+        readonly rotationDegrees: number;
+    }
+    | {
+        /** The earlier name of `rotationDegrees`, in radians, read until 0.2.0. @deprecated Use `rotationDegrees`. */
+        readonly rotation: number;
+    }
+);
+
+/** A part's place, its turn in degrees and, until 0.2.0, in radians under `rotation`. */
+function placed(p: Omit<PartPlacement, 'rotation' | 'rotationDegrees'>, rotation: number): PartPlacement {
+    return withEarlierValues({ ...p, rotationDegrees: toDegrees(rotation) }, { rotation });
 }
 
 /**
@@ -387,10 +401,11 @@ export function layoutPages(
         const s = sized[part];
         if (!s) continue;
         while (pages.length <= at.page) newPage();
-        const b = boxOf(s.mm, at.rotation);
+        const turn = radiansOperand(at, 'rotationDegrees', 'rotation')!;
+        const b = boxOf(s.mm, turn);
         const x = at.x + b.minX - margin, y = paper.height - margin - (at.y + b.maxY);
         spaces[at.page].take({ x, y, w: b.maxX - b.minX + gap, h: b.maxY - b.minY + gap });
-        pages[at.page].parts.push({ part, page: at.page, rotation: at.rotation, offset: [at.x, at.y], mmPerUnit });
+        pages[at.page].parts.push(placed({ part, page: at.page, offset: [at.x, at.y], mmPerUnit }, turn));
     }
     const order = [...sized].filter((s) => !fixed.has(s.part)).sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h);
     const tileParts: typeof sized = [];
@@ -419,14 +434,13 @@ export function layoutPages(
         spaces[best.page].take({ x: best.x, y: best.y, w: Math.min(best.w + gap, areaW), h: Math.min(best.h + gap, areaH) });
         const rotation = s.rotation + (best.quarter ? Math.PI / 2 : 0);
         const b = boxOf(s.mm, rotation);
-        pages[best.page].parts.push({
+        pages[best.page].parts.push(placed({
             part: s.part,
             page: best.page,
-            rotation,
             // Packed from the top of the page down.
             offset: [margin + best.x - b.minX, paper.height - margin - best.y - b.maxY],
             mmPerUnit,
-        });
+        }, rotation));
     }
 
     // Oversized parts: each on its own run of tile pages.
@@ -448,13 +462,12 @@ export function layoutPages(
                     index,
                     width: paper.width,
                     height: paper.height,
-                    parts: [{
+                    parts: [placed({
                         part: s.part,
                         page: index,
-                        rotation,
                         offset: [margin - b.minX - col * stepW, paper.height - margin - b.maxY + row * stepH],
                         mmPerUnit,
-                    }],
+                    }, rotation)],
                     tile: withDeprecatedNames({ part: s.part, column: col, row, columnCount: cols, rowCount: rows } as PageTile, TILE_NAMES),
                 });
             }

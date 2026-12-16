@@ -39,13 +39,13 @@ const every: DxfDrawing = {
     entities: [
         { kind: 'line', layer: 'cut', from: [0, 0], to: [100.125, 0.1 + 0.2] },
         { kind: 'circle', layer: 'cut', center: [50, 50], radius: 12.5 },
-        { kind: 'arc', layer: 'valley', center: [-20, 10], radius: 7, startAngle: 5.5, endAngle: 0.75 },
+        { kind: 'arc', layer: 'valley', center: [-20, 10], radius: 7, startDegrees: 315, endDegrees: 45 },
         { kind: 'ellipse', layer: 'mountain', center: [30, -40], majorAxis: [15 * Math.cos(0.3), 15 * Math.sin(0.3)], ratio: 0.4, startParam: 1, endParam: 5 },
         { kind: 'spline', layer: 'cut', degree: 3, knots: [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2], controls: [[0, 0], [10, 20], [20, -5], [30, 0], [40, 5], [50, 30], [60, 0]] },
         { kind: 'spline', layer: 'cut', degree: 2, knots: [0, 0, 0, 1, 1, 1], controls: [[100, 0], [100, 100], [0, 100]], weights: [1, Math.SQRT1_2, 1] },
         { kind: 'polyline', layer: 'cut', points: [[0, 0], [10, 0], [10, 10], [0, 10]], bulges: [0, 0.5, 0, -1], closed: true },
         { kind: 'polyline', layer: 'valley', points: [[5, 5], [6, 7], [8, 4]], closed: false },
-        { kind: 'text', layer: 'text', at: [3, 4], height: 2.5, angle: 0.5, text: '12 · 90°' },
+        { kind: 'text', layer: 'text', at: [3, 4], height: 2.5, degrees: 30, text: '12 · 90°' },
     ],
 };
 
@@ -72,8 +72,11 @@ describe('kernel-dxf', () => {
         expect(back.skipped).toEqual({});
         expect(back.drawing.units).toBe('mm');
         expect(back.drawing.entities).toEqual(every.entities.map((e) =>
-            // Arcs come back with their angles through degrees; within rounding.
-            e.kind === 'arc' ? { ...e, startAngle: expect.closeTo(e.startAngle, 12), endAngle: expect.closeTo(e.endAngle, 12) } : e));
+            // Arcs come back with their angles through radians; within rounding.
+            e.kind === 'arc' && 'startDegrees' in e ? { ...e, startDegrees: expect.closeTo(e.startDegrees, 10), endDegrees: expect.closeTo(e.endDegrees, 10) } : e));
+        // The earlier radian names still read, until 0.2.0.
+        const arc = back.drawing.entities.find((e) => e.kind === 'arc');
+        expect(arc && 'startAngle' in arc ? [arc.startAngle, arc.endAngle] : null).toEqual([expect.closeTo(1.75 * Math.PI, 12), expect.closeTo(0.25 * Math.PI, 12)]);
         const layers = new Map(back.drawing.layers.map((l) => [l.name, l]));
         expect(layers.get('valley')).toEqual({ name: 'valley', color: 3, lineType: 'DASHED' });
         expect(layers.has('text')).toBe(true);

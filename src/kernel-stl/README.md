@@ -145,7 +145,7 @@ if (fit.ok) {
   ([Glued seams](../../docs/kernel/PAPER.md#glued-seams)).
 - `kinds` limits the surfaces a piece may be, such as `['plane']` for flat
   facets only. All three by default.
-- `sharpAngle`, in degrees (30 by default): an edge where the triangles'
+- `sharpDegrees`, in degrees (30 by default): an edge where the triangles'
   normals turn more than this is always a seam.
 - `seamCost` holds a factor for each triangle side (three per triangle, side
   `k` from corner `k` to corner `k + 1`), 1 where you leave it out: below 1

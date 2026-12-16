@@ -4,6 +4,7 @@
  * (a mesh-to-paper-pieces tool, a scan cleaner). Declared here under
  * the names the package gives them.
  */
+import { radiansOperand, toDegrees, withEarlierValues } from './deprecatedNames';
 import { fitSurface as fitSurfaceImpl, maxDeviation, type FitSample } from './io/stl/stlFit';
 import { minimaxFit } from './io/stl/stlMinimax';
 import { signedDistance, type FitSurface } from './io/stl/stlSurface';
@@ -158,7 +159,7 @@ function toSurfaceDef(s: FitSurface): FittedSurface {
             return { kind: 'plane', origin: s.origin, normal: s.normal, uAxis, vAxis: cross(s.normal, uAxis) };
         }
         case 'cylinder': return { kind: 'cylinder', origin: s.origin, axis: s.axis, radius: s.radius };
-        case 'cone': return { kind: 'cone', apex: s.apex, axis: s.axis, halfAngle: s.semiAngle };
+        case 'cone': return withEarlierValues({ kind: 'cone' as const, apex: s.apex, axis: s.axis, halfAngleDegrees: toDegrees(s.semiAngle) }, { halfAngle: s.semiAngle });
         case 'sphere': return { kind: 'sphere', center: s.center, radius: s.radius };
         case 'torus': return { kind: 'torus', center: s.center, axis: s.axis, majorRadius: s.major, minorRadius: s.minor };
     }
@@ -169,7 +170,7 @@ function fromSurfaceDef(s: FittedSurface): FitSurface {
     switch (s.kind) {
         case 'plane': return { type: 'plane', origin: v(s.origin), normal: unit(v(s.normal)) };
         case 'cylinder': return { type: 'cylinder', origin: v(s.origin), axis: unit(v(s.axis)), radius: s.radius };
-        case 'cone': return { type: 'cone', apex: v(s.apex), axis: unit(v(s.axis)), semiAngle: s.halfAngle };
+        case 'cone': return { type: 'cone', apex: v(s.apex), axis: unit(v(s.axis)), semiAngle: radiansOperand(s, 'halfAngleDegrees', 'halfAngle')! };
         case 'sphere': return { type: 'sphere', center: v(s.center), radius: s.radius };
         case 'torus': return { type: 'torus', center: v(s.center), axis: unit(v(s.axis)), major: s.majorRadius, minor: s.minorRadius };
     }

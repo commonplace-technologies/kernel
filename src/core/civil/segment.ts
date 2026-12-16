@@ -5,6 +5,7 @@
  * placement's location and its tangent there (in the running sense) on
  * the placement's direction.
  */
+import { toDegrees, withEarlierValues } from '../deprecatedNames';
 import { finite } from './refusal';
 import { makeParent, type Parent, type ParentSpec, type Placement2 } from './parent';
 import type { Point2 } from '../analysis/Unfolding';
@@ -60,7 +61,9 @@ export interface CurveSegmentSpec {
 export interface PlanePoint {
     /** Where the point is. */
     readonly point: Point2;
-    /** The direction the curve runs there, in radians counterclockwise from +x. */
+    /** The direction the curve runs there, in degrees counterclockwise from +x. */
+    readonly headingDegrees: number;
+    /** The earlier name of `headingDegrees`, in radians, kept until 0.2.0. @deprecated Use `headingDegrees`. */
     readonly heading: number;
     /** The signed curvature there, in 1/meters, positive turning left. */
     readonly curvature: number;
@@ -89,18 +92,18 @@ function arcLength(m: Measure, parent: Parent, what: string, index?: number): nu
 }
 
 /**
- * Builds a segment. `angleUnit` converts a circle's parameter values to
+ * Builds a segment. `radiansPerUnit` converts a circle's parameter values to
  * radians (1 when the file's plane angle unit is the radian).
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function makeSegment(spec: CurveSegmentSpec, angleUnit = 1, index?: number): Segment {
+export function makeSegment(spec: CurveSegmentSpec, radiansPerUnit = 1, index?: number): Segment {
     // The cosine and sine spirals are scaled by the segment's length, which
     // for them is an arc length either way (their parameter is arc length).
     const rawLength = 'length' in spec.segmentLength ? spec.segmentLength.length : spec.segmentLength.parameter;
-    const parent = makeParent(spec.parentCurve, Math.abs(finite(rawLength, 'SegmentLength', index)), angleUnit);
+    const parent = makeParent(spec.parentCurve, Math.abs(finite(rawLength, 'SegmentLength', index)), radiansPerUnit);
     const s0 = arcLength(spec.segmentStart, parent, 'SegmentStart', index);
     let s1: number;
     if ('length' in spec.segmentLength) s1 = s0 + spec.segmentLength.length;
@@ -121,11 +124,12 @@ export function makeSegment(spec: CurveSegmentSpec, angleUnit = 1, index?: numbe
         at(d) {
             const s = s0 + sense * d;
             const [dx, dy] = parent.span(s0, s);
-            return {
-                point: [ox + dx * c - dy * sn, oy + dx * sn + dy * c],
-                heading: parent.heading(s) + flip + turn,
+            const heading = parent.heading(s) + flip + turn;
+            return withEarlierValues({
+                point: [ox + dx * c - dy * sn, oy + dx * sn + dy * c] as const,
+                headingDegrees: toDegrees(heading),
                 curvature: sense * parent.curvature(s),
-            };
+            }, { heading });
         },
     };
 }

@@ -13,6 +13,7 @@
  * from their pointer handlers; the verbs run the same step.
  * @internal
  */
+import { radiansOperand } from '../deprecatedNames';
 import { markPresence } from '../half-edge/PresenceMark';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
@@ -196,19 +197,26 @@ export type DrawTwoPointArcParams = z.infer<typeof drawTwoPointArcParams>;
  * The operands of {@link drawCenterRadiusArc} (`tool.arc.centerRadius`).
  * @internal
  */
-export const drawCenterRadiusArcParams = z.object({
-    center: point.describe("The arc's center, as [x, y, z] in the mesh's local frame."),
-    start: point.describe(
+export const drawCenterRadiusArcParams = (() => {
+    const center = point.describe("The arc's center, as [x, y, z] in the mesh's local frame.");
+    const start = point.describe(
         "Where the arc starts, as [x, y, z] in the mesh's local frame; the radius is its distance from "
         + '`center`. It must lie in the plane through `center` square to `normal`.',
-    ),
-    normal: vector
+    );
+    const normal = vector
         .default([0, 0, 1])
-        .describe("The arc plane's normal, a vector in the mesh's local frame (need not be unit length). Default +Z."),
-    sweep: z
-        .number()
-        .describe('The sweep from `start`, in radians, signed about `normal` (right hand); 0 < |sweep| < 2π.'),
-});
+        .describe("The arc plane's normal, a vector in the mesh's local frame (need not be unit length). Default +Z.");
+    return z.union([
+        z.object({
+            center, start, normal,
+            sweepDegrees: z.number().describe('The sweep from `start`, in degrees, signed about `normal` (right hand); 0 < |sweepDegrees| < 360.'),
+        }),
+        z.object({
+            center, start, normal,
+            sweep: z.number().describe('The earlier name of sweepDegrees, in radians, read until 0.2.0.'),
+        }),
+    ]);
+})();
 
 /** @internal */
 export type DrawCenterRadiusArcParams = z.infer<typeof drawCenterRadiusArcParams>;
@@ -295,7 +303,7 @@ export function drawTwoPointArc(ctx: MeshVerbContext, params: DrawTwoPointArcPar
 }
 
 /**
- * Draw the arc about `center` from `start` through `sweep` radians (the
+ * Draw the arc about `center` from `start` through `sweepDegrees` (the
  * Center-Radius Arc tool), as one undo step named `Draw Center-Radius
  * Arc`. Refusals: `zero-normal`, `zero-radius`, `start-off-plane`,
  * `zero-sweep`, `full-turn` (a whole turn is a circle: use Circle).
@@ -314,11 +322,12 @@ export function drawCenterRadiusArc(ctx: MeshVerbContext, params: DrawCenterRadi
         if (Math.abs(radial.dot(normal)) > RESOLUTION_REL * Math.max(1, radial.length())) {
             throw new VerbOperandError(`${toolName}: the start is not in the arc's plane (square to the normal through the center).`, 'start-off-plane');
         }
-        if (Math.abs(params.sweep) < VERB_ZERO_ANGLE) throw new VerbOperandError(`${toolName}: the sweep is zero.`, 'zero-sweep');
-        if (Math.abs(params.sweep) >= 2 * Math.PI - PARAM_RESOLUTION) {
+        const sweep = radiansOperand(params, 'sweepDegrees', 'sweep')!;
+        if (Math.abs(sweep) < VERB_ZERO_ANGLE) throw new VerbOperandError(`${toolName}: the sweep is zero.`, 'zero-sweep');
+        if (Math.abs(sweep) >= 2 * Math.PI - PARAM_RESOLUTION) {
             throw new VerbOperandError(`${toolName}: a whole turn is a circle; draw it with Circle.`, 'full-turn');
         }
-        const arc = centerRadiusArc(center, start, normal, params.sweep);
+        const arc = centerRadiusArc(center, start, normal, sweep);
         if (!arc) throw new VerbOperandError(`${toolName}: the start is on the center.`, 'zero-radius');
         return { kind: 'curve', arc };
     }, run);

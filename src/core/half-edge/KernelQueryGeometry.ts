@@ -30,7 +30,7 @@ import { sphereTorusOf } from '../math/SphereTorusForm';
 import type { GridSurfaceValue } from '../math/GridSurface';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import type { Point3 } from './KernelQuery';
-import { withDeprecatedNames } from '../deprecatedNames';
+import { toDegrees, withDeprecatedNames, withEarlierValues } from '../deprecatedNames';
 
 /** The rounding band `RailPairCircular` recognizes a cylinder or cone to, relative to its size. */
 const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
@@ -42,7 +42,7 @@ const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
  *
  * - `line`: the segment from `start` to `end`.
  * - `arc`: a circular arc, `P(θ) = center + radius·(cos θ·refAxis + sin θ·(normal × refAxis))`,
- *   `θ = startAngle + t·sweepAngle` (radians; `|sweepAngle| = 2π` is a full circle).
+ *   `θ = startDegrees + t·sweepDegrees` (degrees; `|sweepDegrees| = 360` is a full circle).
  * - `ellipse`: an elliptical arc, `P(θ) = center + cos θ·axisU + sin θ·axisV`
  *   with `θ` as for an arc. `axisU` and `axisV` are the conjugate
  *   semi-diameters the curve is stored with (not necessarily
@@ -80,9 +80,13 @@ export type CurveDef =
         readonly radius: number;
         /** Unit, from the center toward `θ = 0`. */
         readonly refAxis: Point3;
-        /** The angle at `t = 0`, in radians. */
+        /** The angle at `t = 0`, in degrees. */
+        readonly startDegrees: number;
+        /** The angle swept from `t = 0` to `t = 1`, in degrees, signed about `normal`. */
+        readonly sweepDegrees: number;
+        /** The earlier name of `startDegrees`, in radians, kept until 0.2.0. @deprecated Use `startDegrees`. */
         readonly startAngle: number;
-        /** The angle swept from `t = 0` to `t = 1`, in radians, signed about `normal`. */
+        /** The earlier name of `sweepDegrees`, in radians, kept until 0.2.0. @deprecated Use `sweepDegrees`. */
         readonly sweepAngle: number;
     }
     | {
@@ -94,10 +98,14 @@ export type CurveDef =
         readonly axisU: Point3;
         /** The conjugate semi-diameter at `θ = π/2`. */
         readonly axisV: Point3;
-        /** The angle at `t = 0`, in radians. */
-        startAngle: number;
-        /** The angle swept from `t = 0` to `t = 1`, in radians. */
-        sweepAngle: number;
+        /** The angle at `t = 0`, in degrees. */
+        readonly startDegrees: number;
+        /** The angle swept from `t = 0` to `t = 1`, in degrees. */
+        readonly sweepDegrees: number;
+        /** The earlier name of `startDegrees`, in radians, kept until 0.2.0. @deprecated Use `startDegrees`. */
+        readonly startAngle: number;
+        /** The earlier name of `sweepDegrees`, in radians, kept until 0.2.0. @deprecated Use `sweepDegrees`. */
+        readonly sweepAngle: number;
         /** Unit normal of the ellipse's plane, `axisU × axisV` normalized. */
         normal: Point3;
         /** The principal semi-major axis (length = semi-major radius). */
@@ -134,7 +142,7 @@ export type CurveDef =
  * - `cylinder`: the right circular cylinder of `radius` about the line
  *   through `origin` along unit `axis`.
  * - `cone`: the right circular cone with its apex at `apex`, opening
- *   along unit `axis` with half-angle `halfAngle` (radians).
+ *   along unit `axis` with half-angle `halfAngleDegrees`.
  * - `sphere`, `torus`: a piece of one; a torus turns about unit `axis`
  *   through `center`, its tube's center circle of `majorRadius`, the
  *   tube of `minorRadius`.
@@ -189,7 +197,9 @@ export type SurfaceDef =
         readonly apex: Point3;
         /** The unit direction the cone opens along. */
         axis: Point3;
-        /** The angle between the axis and the cone's side, in radians. */
+        /** The angle between the axis and the cone's side, in degrees. */
+        readonly halfAngleDegrees: number;
+        /** The earlier name of `halfAngleDegrees`, in radians, kept until 0.2.0. @deprecated Use `halfAngleDegrees`. */
         readonly halfAngle: number;
     }
     | {
@@ -389,33 +399,40 @@ function walksForward(h: HalfEdge, origin: Vector3): boolean {
 }
 
 function arcDef(c: ArcCurve, forward: boolean): CurveDef {
-    return {
-        kind: 'arc',
+    const a = swept(c, forward);
+    return withEarlierValues({
+        kind: 'arc' as const,
         center: tuple(c.center),
         normal: tuple(c.normal),
         radius: c.radius,
         refAxis: tuple(c.refAxis),
-        startAngle: forward ? c.startAngle : c.startAngle + c.sweepAngle,
-        sweepAngle: forward ? c.sweepAngle : -c.sweepAngle,
-    };
+        startDegrees: toDegrees(a.start),
+        sweepDegrees: toDegrees(a.sweep),
+    }, { startAngle: a.start, sweepAngle: a.sweep });
+}
+
+/** An arc's or ellipse's start and sweep, in radians, in this direction. */
+function swept(c: { readonly startAngle: number; readonly sweepAngle: number }, forward: boolean): { start: number; sweep: number } {
+    return forward ? { start: c.startAngle, sweep: c.sweepAngle } : { start: c.startAngle + c.sweepAngle, sweep: -c.sweepAngle };
 }
 
 function ellipseDef(c: EllipseCurve, forward: boolean): CurveDef {
     const pf = ellipsePrincipalForm(c);
     const n = new Vector3().crossVectors(c.axisU, c.axisV);
     if (n.lengthSq() > 0) n.normalize();
-    return {
-        kind: 'ellipse',
+    const a = swept(c, forward);
+    return withEarlierValues({
+        kind: 'ellipse' as const,
         center: tuple(c.center),
         axisU: tuple(c.axisU),
         axisV: tuple(c.axisV),
-        startAngle: forward ? c.startAngle : c.startAngle + c.sweepAngle,
-        sweepAngle: forward ? c.sweepAngle : -c.sweepAngle,
+        startDegrees: toDegrees(a.start),
+        sweepDegrees: toDegrees(a.sweep),
         normal: tuple(n),
         major: tuple(pf.major),
         minor: tuple(pf.minor),
         phase: pf.phi,
-    };
+    }, { startAngle: a.start, sweepAngle: a.sweep });
 }
 
 function bezierDef(controls: readonly Vector3[], weights: readonly number[] | null, forward: boolean): CurveDef {
@@ -575,7 +592,8 @@ function circularDef(c: NonNullable<ReturnType<typeof circularRailPair>>): Surfa
     const zApex = c.zA - c.rA * dz / dr;
     const apex = o.clone().addScaledVector(n, zApex);
     const axis = Math.sign(dr * dz) < 0 ? n.clone().negate() : n.clone();
-    return { kind: 'cone', apex: tuple(apex), axis: tuple(axis), halfAngle: Math.atan2(Math.abs(dr), Math.abs(dz)) };
+    const half = Math.atan2(Math.abs(dr), Math.abs(dz));
+    return withEarlierValues({ kind: 'cone' as const, apex: tuple(apex), axis: tuple(axis), halfAngleDegrees: toDegrees(half) }, { halfAngle: half });
 }
 
 function nurbsDef(g: GridSurfaceValue): SurfaceDef | null {

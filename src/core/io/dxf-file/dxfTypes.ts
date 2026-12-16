@@ -20,8 +20,9 @@ export type DxfPoint = readonly [number, number];
 export type DxfUnits = 'unitless' | LengthUnit;
 
 /**
- * An entity of the drawing. Angles are radians, counterclockwise from +x.
- * - `arc`: from `startAngle` counterclockwise to `endAngle`.
+ * An entity of the drawing. Angles are degrees, counterclockwise from +x
+ * (the earlier radian fields are read until 0.2.0).
+ * - `arc`: from `startDegrees` counterclockwise to `endDegrees`.
  * - `ellipse`: `majorAxis` is the vector from the center to the end of
  *   the major axis, `ratio` the minor axis's length over the major's; the
  *   arc runs counterclockwise from `startParam` to `endParam`, where the
@@ -32,7 +33,7 @@ export type DxfUnits = 'unitless' | LengthUnit;
  * - `polyline`: `bulges[i]` is the bulge of the piece from point `i` to
  *   the next (`tan` of a quarter of its arc's turn, positive
  *   counterclockwise; 0 or left out, straight).
- * - `text`: centered on `at`, `height` tall, turned `angle`.
+ * - `text`: centered on `at`, `height` tall, turned `degrees`.
  * @internal
  */
 export type DxfEntity =
@@ -65,11 +66,20 @@ export type DxfEntity =
         readonly center: DxfPoint;
         /** The radius. */
         readonly radius: number;
-        /** Where the arc starts, in radians counterclockwise from +x. */
-        readonly startAngle: number;
-        /** Where the arc ends, in radians counterclockwise from +x. The arc runs counterclockwise from `startAngle` to here. */
-        readonly endAngle: number;
-    }
+    } & (
+        | {
+            /** Where the arc starts, in degrees counterclockwise from +x. */
+            readonly startDegrees: number;
+            /** Where the arc ends, in degrees counterclockwise from +x. The arc runs counterclockwise from `startDegrees` to here. */
+            readonly endDegrees: number;
+        }
+        | {
+            /** The earlier name of `startDegrees`, in radians, read until 0.2.0. @deprecated Use `startDegrees`. */
+            readonly startAngle: number;
+            /** The earlier name of `endDegrees`, in radians, read until 0.2.0. @deprecated Use `endDegrees`. */
+            readonly endAngle: number;
+        }
+    )
     | {
         /** An elliptic arc, or a whole ellipse. */
         readonly kind: 'ellipse';
@@ -121,11 +131,18 @@ export type DxfEntity =
         readonly at: DxfPoint;
         /** The height of the letters. */
         readonly height: number;
-        /** How far the text is turned, in radians counterclockwise from +x. */
-        readonly angle: number;
         /** The text. */
         readonly text: string;
-    };
+    } & (
+        | {
+            /** How far the text is turned, in degrees counterclockwise from +x. */
+            readonly degrees: number;
+        }
+        | {
+            /** The earlier name of `degrees`, in radians, read until 0.2.0. @deprecated Use `degrees`. */
+            readonly angle: number;
+        }
+    );
 /**
  * A layer: its name, its AutoCAD color index (1 red … 7 white/black; 7
  * when left out), the name of its line type (`Continuous`, `DASHED`,

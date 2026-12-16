@@ -414,7 +414,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 u = [u[0] / ul, u[1] / ul, u[2] / ul];
                 const rim: Vec3 = [center[0] + radius * u[0], center[1] + radius * u[1], center[2] + radius * u[2]];
                 return runVerb(session, 'Cylinder', body, true, (ctx) => draw.cuboid(ctx, {
-                    base: { kind: 'sector', center, rim, normal: n, sweep: (sweepDegrees * Math.PI) / 180 },
+                    base: { kind: 'sector', center, rim, normal: n, sweepDegrees },
                     height,
                 }));
             },
