@@ -5,7 +5,7 @@
       "label": "v0.1.0",
       "version": "0.1.0",
       "date": "2026-12-02",
-      "ruleset": "6",
+      "ruleset": "7",
       "size": {
         "entries": 3,
         "names": 186,
@@ -23,8 +23,8 @@
           "items": 924
         },
         "C2": {
-          "score": 94.7,
-          "violations": 53,
+          "score": 94.8,
+          "violations": 52,
           "items": 1004
         },
         "C3": {
@@ -133,7 +133,7 @@
       "label": "v0.1.1",
       "version": "0.1.1",
       "date": "2026-12-03",
-      "ruleset": "6",
+      "ruleset": "7",
       "size": {
         "entries": 3,
         "names": 186,
@@ -151,8 +151,8 @@
           "items": 926
         },
         "C2": {
-          "score": 94.7,
-          "violations": 53,
+          "score": 94.8,
+          "violations": 52,
           "items": 1007
         },
         "C3": {
@@ -261,7 +261,7 @@
       "label": "v0.1.2",
       "version": "0.1.2",
       "date": "2026-12-06",
-      "ruleset": "6",
+      "ruleset": "7",
       "size": {
         "entries": 3,
         "names": 189,
@@ -279,8 +279,8 @@
           "items": 936
         },
         "C2": {
-          "score": 94.8,
-          "violations": 53,
+          "score": 94.9,
+          "violations": 52,
           "items": 1017
         },
         "C3": {
@@ -389,7 +389,7 @@
       "label": "v0.1.3",
       "version": "0.1.3",
       "date": "2026-12-07",
-      "ruleset": "6",
+      "ruleset": "7",
       "size": {
         "entries": 3,
         "names": 189,
@@ -407,8 +407,8 @@
           "items": 945
         },
         "C2": {
-          "score": 94.8,
-          "violations": 53,
+          "score": 94.9,
+          "violations": 52,
           "items": 1026
         },
         "C3": {
@@ -517,7 +517,7 @@
       "label": "v0.1.4",
       "version": "0.1.4",
       "date": "2026-12-11",
-      "ruleset": "6",
+      "ruleset": "7",
       "size": {
         "entries": 7,
         "names": 244,
@@ -526,7 +526,7 @@
         "codes": 243,
         "deprecated": 0
       },
-      "consensus": 79,
+      "consensus": 80.9,
       "house": 68.2,
       "rules": {
         "C1": {
@@ -535,13 +535,13 @@
           "items": 1295
         },
         "C2": {
-          "score": 96,
-          "violations": 58,
+          "score": 96.3,
+          "violations": 53,
           "items": 1447
         },
         "C3": {
-          "score": 97.3,
-          "violations": 17,
+          "score": 97.9,
+          "violations": 13,
           "items": 634
         },
         "C4": {
@@ -550,8 +550,8 @@
           "items": 522
         },
         "C5": {
-          "score": 3.8,
-          "violations": 50,
+          "score": 34.6,
+          "violations": 34,
           "items": 52
         },
         "C6": {
@@ -565,8 +565,8 @@
           "items": 634
         },
         "C8": {
-          "score": 19.7,
-          "violations": 1272,
+          "score": 20.1,
+          "violations": 1266,
           "items": 1585
         },
         "C9": {
@@ -645,7 +645,7 @@
       "label": "v0.1.5",
       "version": "0.1.5",
       "date": "2026-12-13",
-      "ruleset": "6",
+      "ruleset": "7",
       "size": {
         "entries": 11,
         "names": 511,
@@ -654,7 +654,7 @@
         "codes": 243,
         "deprecated": 116
       },
-      "consensus": 78.7,
+      "consensus": 80.1,
       "house": 68,
       "rules": {
         "C1": {
@@ -663,13 +663,13 @@
           "items": 1767
         },
         "C2": {
-          "score": 96.8,
-          "violations": 61,
+          "score": 97.1,
+          "violations": 55,
           "items": 1923
         },
         "C3": {
-          "score": 97.6,
-          "violations": 17,
+          "score": 98.2,
+          "violations": 13,
           "items": 721
         },
         "C4": {
@@ -678,8 +678,8 @@
           "items": 691
         },
         "C5": {
-          "score": 2.8,
-          "violations": 69,
+          "score": 25.4,
+          "violations": 53,
           "items": 71
         },
         "C6": {
@@ -693,8 +693,8 @@
           "items": 721
         },
         "C8": {
-          "score": 23.1,
-          "violations": 1615,
+          "score": 23.4,
+          "violations": 1609,
           "items": 2100
         },
         "C9": {
@@ -772,73 +772,73 @@
     {
       "label": "main",
       "version": "0.1.5",
-      "date": "2026-12-15",
-      "ruleset": "6",
+      "date": "2026-12-16",
+      "ruleset": "7",
       "size": {
         "entries": 11,
-        "names": 517,
-        "functions": 724,
-        "fields": 2162,
+        "names": 520,
+        "functions": 740,
+        "fields": 2137,
         "codes": 243,
-        "deprecated": 116
+        "deprecated": 123
       },
-      "consensus": 78.8,
-      "house": 68.7,
+      "consensus": 87.6,
+      "house": 80.7,
       "rules": {
         "C1": {
           "score": 99.8,
           "violations": 3,
-          "items": 1781
+          "items": 1735
         },
         "C2": {
-          "score": 96.9,
-          "violations": 61,
-          "items": 1937
+          "score": 99.1,
+          "violations": 17,
+          "items": 1890
         },
         "C3": {
-          "score": 97.7,
-          "violations": 17,
-          "items": 724
+          "score": 98.2,
+          "violations": 13,
+          "items": 740
         },
         "C4": {
-          "score": 99.6,
-          "violations": 3,
-          "items": 701
+          "score": 99.7,
+          "violations": 2,
+          "items": 638
         },
         "C5": {
-          "score": 2.8,
-          "violations": 70,
-          "items": 72
+          "score": 25.8,
+          "violations": 49,
+          "items": 66
         },
         "C6": {
           "score": 98.5,
           "violations": 16,
-          "items": 1053
+          "items": 1058
         },
         "C7": {
-          "score": 97.2,
-          "violations": 20,
-          "items": 724
+          "score": 97.8,
+          "violations": 16,
+          "items": 740
         },
         "C8": {
-          "score": 22.8,
-          "violations": 1644,
-          "items": 2129
+          "score": 94.4,
+          "violations": 117,
+          "items": 2104
         },
         "C9": {
-          "score": 99.9,
-          "violations": 5,
-          "items": 3939
+          "score": 100,
+          "violations": 0,
+          "items": 3935
         },
         "C10": {
-          "score": 79.1,
-          "violations": 14,
-          "items": 67
+          "score": 77.5,
+          "violations": 16,
+          "items": 71
         },
         "C11": {
-          "score": 40,
-          "violations": 5,
-          "items": 5
+          "score": 50,
+          "violations": 4,
+          "items": 4
         },
         "C12": {
           "score": 79,
@@ -849,11 +849,6 @@
           "score": 96.3,
           "violations": 9,
           "items": 243
-        },
-        "C14": {
-          "score": 100,
-          "violations": 0,
-          "items": 481
         },
         "C15": {
           "score": 100,
@@ -868,37 +863,37 @@
         "C17": {
           "score": 100,
           "violations": 0,
-          "items": 53
+          "items": 55
         },
         "C18": {
-          "score": 57.3,
-          "violations": 1399,
-          "items": 3276
+          "score": 100,
+          "violations": 0,
+          "items": 3267
         },
         "H1": {
-          "score": 90.9,
-          "violations": 11,
-          "items": 121
+          "score": 92.7,
+          "violations": 8,
+          "items": 110
         },
         "H2": {
-          "score": 77.1,
-          "violations": 8,
-          "items": 35
+          "score": 100,
+          "violations": 0,
+          "items": 27
         },
         "H3": {
-          "score": 59.1,
-          "violations": 9,
-          "items": 22
+          "score": 72,
+          "violations": 14,
+          "items": 50
         },
         "H4": {
-          "score": 61.1,
-          "violations": 49,
-          "items": 126
+          "score": 81.1,
+          "violations": 24,
+          "items": 127
         },
         "H5": {
-          "score": 55.2,
+          "score": 57.7,
           "violations": 30,
-          "items": 67
+          "items": 71
         }
       }
     }

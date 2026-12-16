@@ -305,10 +305,19 @@ export class ToleranceContext {
     this.operandRel = null;
   }
 
-  /** The kernel-internal table (ADR-041): the `TOLERANCES` object itself. */
+  /**
+   * The kernel-internal table (ADR-041): the `TOLERANCES` object itself.
+   * Its bands are the kernel's own numerical choices, not settings.
+   * @deprecated Leaves the public API in 0.2.0; no host should read or tune these bands.
+   * @internal
+   */
   get kernel(): typeof TOLERANCES { return TOLERANCES; }
 
-  /** The ADR-083 D1 dimension of every kernel entry: `TOLERANCE_DIMENSIONS` itself. */
+  /**
+   * The ADR-083 D1 dimension of every kernel entry: `TOLERANCE_DIMENSIONS` itself.
+   * @deprecated Leaves the public API in 0.2.0, with {@link kernel}.
+   * @internal
+   */
   get kernelDimensions(): typeof TOLERANCE_DIMENSIONS { return TOLERANCE_DIMENSIONS; }
 
   /** The scale-relative ratios (ADR-083 D2): {@link SCALE_RELATIVE_TOLERANCES}. */

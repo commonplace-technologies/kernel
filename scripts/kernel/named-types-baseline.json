@@ -77,7 +77,6 @@
     "src/core/kernelPart.ts#KernelPart",
     "src/core/lineage.ts#EntityLineage",
     "src/core/math/BezierMath.ts#RulingFamily",
-    "src/core/math/KernelTolerances.ts#ToleranceDimension",
     "src/core/math/NurbsMath.ts#NurbsCurveCubic",
     "src/core/math/NurbsSurfaceMath.ts#NurbsSurface",
     "src/core/math/NurbsSurfaceMath.ts#RationalBezierPatchGeneral",
