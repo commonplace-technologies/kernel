@@ -591,8 +591,8 @@ export type UnfoldOptions = UnfoldOptionsImpl;
  * flaps on straight seams, the parts laid out on pages of real paper at a
  * real scale (`scale: 'fit'` by default: the largest standard scale at
  * which every part fits a page), and each page drawn as lines and text in
- * millimeters. Write the pages with {@link paperPageSVG} and
- * {@link paperPDF}. Pass `previous` (a model's `numbering.seamIds` and
+ * millimeters. Write the pages with {@link paperPageSvg} and
+ * {@link paperPdf}. Pass `previous` (a model's `numbering.seamIds` and
  * `partIds`) to keep numbers across a re-derivation. Reads the mesh;
  * changes nothing.
  *
@@ -631,7 +631,7 @@ export type PaperOptions = PaperOptionsImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperPageSVG(page: PaperModelImpl['pages'][number]): string {
+export function paperPageSvg(page: PaperModelImpl['pages'][number]): string {
     return pageSVG(page);
 }
 
@@ -643,9 +643,27 @@ export function paperPageSVG(page: PaperModelImpl['pages'][number]): string {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperPDF(model: PaperModelImpl, title?: string): string {
+export function paperPdf(model: PaperModelImpl, title?: string): string {
     return pagesPDF(model.pages, title);
 }
+
+/**
+ * {@link paperPageSvg}'s earlier name, kept until 0.2.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const paperPageSVG = paperPageSvg;
+
+/**
+ * {@link paperPdf}'s earlier name, kept until 0.2.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const paperPDF = paperPdf;
 
 /**
  * Round a corner. With `edgeId`, the edge between two flat faces of a solid;

@@ -33,7 +33,7 @@ declare function showFlat(
 ): void;
 /**
  * Offer a file in Output, with a link that saves it. A string is saved as
- * UTF-8 (a `.pdf` as the single-byte characters `kernel.paperPDF` returns),
+ * UTF-8 (a `.pdf` as the single-byte characters `kernel.paperPdf` returns),
  * a Uint8Array as its bytes, any other value as JSON.
  */
 declare function download(name: string, data: string | Uint8Array | object): void;

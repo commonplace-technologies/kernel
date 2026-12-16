@@ -128,8 +128,8 @@ describe.each(FRAMES)('ADR-108 K4 — a grid-kind face through a Boolean stays o
             const box = frameBox(f, new Vector3(tower[0], tower[2], 1), new Vector3(tower[1], tower[3], 12));
             const { mesh, report } = run(meshDifference, s.mesh, box);
             expect(report.bailed).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
-            expect(report.curvedFacets).toBeGreaterThan(20);
+            expect(report.stillFacetedCount).toBe(0);
+            expect(report.curvedFacetCount).toBeGreaterThan(20);
             expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
             // Floor, four walls, the top with a hole, the pocket's four walls and floor.
             expect(mesh.faces.size).toBe(11);
@@ -163,7 +163,7 @@ describe.each(FRAMES)('ADR-108 K4 — a grid-kind face through a Boolean stays o
             const box = frameBox(f, new Vector3(tower[0], tower[2], 1), new Vector3(tower[1], tower[3], 12));
             const { mesh, report } = run(meshUnion, s.mesh, box);
             expect(report.bailed).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
             // Floor, four walls, the top with a hole, the tower's four walls
             // and top (a tower wall can come back in two pieces).
@@ -184,7 +184,7 @@ describe.each(FRAMES)('ADR-108 K4 — a grid-kind face through a Boolean stays o
             const second = run(meshDifference, first.mesh,
                 frameBox(f, new Vector3(tower2[0], tower2[2], 1.2), new Vector3(tower2[1], tower2[3], 12)));
             expect(second.report.bailed).toEqual([]);
-            expect(second.report.leftFaceted).toBe(0);
+            expect(second.report.stillFacetedCount).toBe(0);
             expect(validateMesh(second.mesh, '+1', { expectClosed: true })).toEqual([]);
             expectOnTop(s, second.mesh);
             expect(topFaces(s, second.mesh)[0].innerLoops.length).toBe(2);
@@ -200,7 +200,7 @@ describe.each(FRAMES)('ADR-108 K4 — a grid-kind face through a Boolean stays o
             const box = frameBox(f, new Vector3(2.5, 1.8, 1), new Vector3(5, 4, 12));
             const { mesh, report } = run(meshDifference, s.mesh, box);
             expect(report.bailed).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
             expect(mesh.faces.size).toBe(9);
             const face = topFaces(s, mesh)[0];

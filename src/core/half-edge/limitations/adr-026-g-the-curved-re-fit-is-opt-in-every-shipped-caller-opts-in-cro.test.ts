@@ -55,19 +55,19 @@ describe('regression: ADR-026 §G — the curved re-fit is opt-in (every shipped
         expect(report.refitted.map((x) => x.kind)).toEqual(['trimmed-rail']);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         // Nothing curved was left faceted: the one number Solidify reads.
-        expect(report.leftFaceted).toBe(0);
-        expect(report.curvedFacets).toBeGreaterThan(50);
+        expect(report.stillFacetedCount).toBe(0);
+        expect(report.curvedFacetCount).toBeGreaterThan(50);
     });
 
     it('CLOSED 2026-10-03 (ADR-106 Phase 3): two curved walls that cut each other keep the curve they share', () => {
         const a = cylinder();
         const b = monogonHost('crossing', { radius: 3, height: 16, center: new Vector3(0, -8, 4), axis: new Vector3(0, 1, 0) });
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const r = meshUnion(a.mesh, b.mesh, { refitCurvedFaces: true, refitReport: report });
         if (!r.ok) throw new Error('Boolean failed');
         expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect([...r.mesh.halfEdges.values()].some((h) => h.curve.type === 'surface-intersection')).toBe(true);
         expect(r.mesh.faces.size).toBeLessThan(12);
     }, 120_000);
@@ -75,11 +75,11 @@ describe('regression: ADR-026 §G — the curved re-fit is opt-in (every shipped
     it('CLOSED 2026-11-14: equal cylinders on crossing axes keep both walls curved (the corners go where the walls touch)', () => {
         const a = monogonHost('upright', { radius: 5, height: 16, center: new Vector3(0, 0, -8) });
         const b = monogonHost('crossing', { radius: 5, height: 16, center: new Vector3(0, -8, 0), axis: new Vector3(0, 1, 0) });
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const r = meshUnion(a.mesh, b.mesh, { refitCurvedFaces: true, refitReport: report });
         if (!r.ok) throw new Error('Boolean failed');
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(r.mesh.faces.size).toBeLessThan(12);
     }, 120_000);
@@ -88,7 +88,7 @@ describe('regression: ADR-026 §G — the curved re-fit is opt-in (every shipped
         await Promise.all([loadCurveIntersectionSolver(), loadFaceIntersectionSolver(), loadExactBooleanEngine()]);
         const a = monogonHost('upright', { radius: 5, height: 16, center: new Vector3(0, 0, -8) });
         const b = monogonHost('crossing', { radius: 5, height: 16, center: new Vector3(0, -8, 0), axis: new Vector3(0, 1, 0) });
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         // The exact path, asked for explicitly: what Solidify and the Bake
         // tools pass with the `exactBooleanFirst` gate on (on by default).
         const r = meshUnion(a.mesh, b.mesh, { refitCurvedFaces: true, refitReport: report, exactFirst: true });
@@ -99,7 +99,7 @@ describe('regression: ADR-026 §G — the curved re-fit is opt-in (every shipped
         expect(r.engine?.used).toBe('exact');
         expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(r.mesh.faces.size).toBeLessThan(12);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
     }, 240_000);
 
     it('CLOSED 2026-11-28: walls that nearly touch (radii 5 and 4.99, or equal radii 0.01 off axis) re-fit on a finer soup', () => {
@@ -116,11 +116,11 @@ describe('regression: ADR-026 §G — the curved re-fit is opt-in (every shipped
         for (const { R2, dx } of [{ R2: 4.99, dx: 0 }, { R2: 5, dx: 0.01 }]) {
             const a = monogonHost('upright', { radius: 5, height: 16, center: new Vector3(0, 0, -8) });
             const b = monogonHost('crossing', { radius: R2, height: 16, center: new Vector3(dx, -8, 0), axis: new Vector3(0, 1, 0) });
-            const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+            const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
             const r = meshIntersection(a.mesh, b.mesh, { refitCurvedFaces: true, refitReport: report });
             if (!r.ok) throw new Error('Boolean failed');
             expect(report.bailed).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
             // The common volume: over the crossing disc (x, z), the chord of
             // the upright at x, |y| ≤ √(25 − x²).
@@ -135,10 +135,10 @@ describe('regression: ADR-026 §G — the curved re-fit is opt-in (every shipped
             addCuboidShell(m, { min: new Vector3(...min), max: new Vector3(...max) });
             return m;
         };
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 7 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 7 };
         const r = meshDifference(box([0, 0, 0], [4, 4, 4]), box([1, 1, -1], [2, 2, 5]), { refitCurvedFaces: true, refitReport: report });
         expect(r.ok).toBe(true);
-        expect([report.refitted, report.bailed, report.curvedFacets, report.leftFaceted]).toEqual([[], [], 0, 0]);
+        expect([report.refitted, report.bailed, report.curvedFacetCount, report.stillFacetedCount]).toEqual([[], [], 0, 0]);
     });
 
     // ------------------------------------------------------------------
@@ -159,11 +159,11 @@ describe('regression: ADR-026 §G — the curved re-fit is opt-in (every shipped
         // goes back, counted, instead.
         const a = monogonHost('upright', { radius: 5, height: 16, center: new Vector3(0, 0, -8) });
         const b = monogonHost('inner', { radius: 2, height: 20, center: new Vector3(3, 0, -10) });
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const r = meshDifference(a.mesh, b.mesh, { refitCurvedFaces: true, refitReport: report });
         if (!r.ok) throw new Error('Boolean failed');
         expect(Math.abs(momentSignedVolume(r.mesh) - 336 * Math.PI) / (336 * Math.PI)).toBeLessThan(5e-3);
-        expect(report.leftFaceted).toBeGreaterThan(0);
+        expect(report.stillFacetedCount).toBeGreaterThan(0);
         expect(report.bailed.length).toBeGreaterThan(0);
     }, 120_000);
 

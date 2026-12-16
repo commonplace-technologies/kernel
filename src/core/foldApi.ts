@@ -13,6 +13,7 @@ import type { LengthUnit } from './kernelShapes';
 import { buildFold, foldTextFor } from './io/fold/foldIO';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
+import { withDeprecatedNames } from './deprecatedNames';
 
 /**
  * The old name of `LengthUnit` here.
@@ -49,7 +50,9 @@ export type FoldReadResult =
           readonly mesh: HalfEdgeMesh;
           /** The file's title. */
           readonly title: string;
-          /** How many fold steps the sheet carries. */
+          /** How many fold steps the sheet carries; `stepFrames` names the frame each came from. */
+          readonly foldStepCount: number;
+          /** The earlier name of `foldStepCount`, kept until 0.2.0. @deprecated Use `foldStepCount`. */
           readonly foldSteps: number;
           /** The mesh vertex each of the file's vertices became, by index; `null` for one no face or crease uses. */
           readonly vertexIds: readonly (string | null)[];
@@ -95,7 +98,8 @@ export function readFold(file: string | Uint8Array, options: {
     const built = r.built.find((b) => b.status === 'built' && b.mesh);
     const definition = r.ir.definitions[0];
     if (!built?.mesh) return { ok: false, ...refusalFields('rejected', 'nothing could be built'), ledger: r.ledger };
-    return { ok: true, mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldSteps: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
+    const read = { ok: true as const, mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldStepCount: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
+    return withDeprecatedNames(read, { foldSteps: 'foldStepCount' });
 }
 
 /**

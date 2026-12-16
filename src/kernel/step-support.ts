@@ -29,6 +29,7 @@ export { makeSegment } from '../core/civil/segment';
 export type { CurveSegmentSpec, Measure, PlanePoint, Segment } from '../core/civil/segment';
 export type { ProfilePoint, VerticalKind, VerticalSegment } from '../core/civil/vertical';
 export { meshVerbContext } from '../core/commands/MeshHistory';
+export { withDeprecatedNames } from '../core/deprecatedNames';
 export { checkFoldSheet } from '../core/folding/FoldChecks';
 export { placeStep, storedFoldSteps } from '../core/folding/FoldSequence';
 export type { FoldStep } from '../core/folding/FoldSequence';

@@ -30,6 +30,7 @@ import { sphereTorusOf } from '../math/SphereTorusForm';
 import type { GridSurfaceValue } from '../math/GridSurface';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import type { Point3 } from './KernelQuery';
+import { withDeprecatedNames } from '../deprecatedNames';
 
 /** The rounding band `RailPairCircular` recognizes a cylinder or cone to, relative to its size. */
 const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
@@ -141,8 +142,8 @@ export type CurveDef =
  *   `A` (`railA`) and `B` (`railB`) on their own parameter, a ruling the
  *   segment from `A(u)` to `B(u)`. The face's `(u, v)` (`faceDomain`,
  *   `facePointAt`) is this one.
- * - `nurbs`: a NURBS surface, its `countU × countV` control net
- *   row-major (`controls[i * countV + j]`, `i` along `u`), with weights and
+ * - `nurbs`: a NURBS surface, its `uCount × vCount` control net
+ *   row-major (`controls[i * vCount + j]`, `i` along `u`), with weights and
  *   clamped knot vectors. The face's `(u, v)` is the knots' parameter.
  * - `other`: a surface the kernel evaluates exactly but has no
  *   definition here to hand out (a tangent developable, a wall's offset
@@ -226,9 +227,13 @@ export type SurfaceDef =
         readonly degreeU: number;
         /** The degree along `v`. */
         readonly degreeV: number;
-        /** How many control points the net has along `u`. */
+        /** Number of control points along `u`. */
+        readonly uCount: number;
+        /** Number of control points along `v`. */
+        readonly vCount: number;
+        /** The earlier name of `uCount`, kept until 0.2.0. @deprecated Use `uCount`. */
         readonly countU: number;
-        /** How many control points the net has along `v`. */
+        /** The earlier name of `vCount`, kept until 0.2.0. @deprecated Use `vCount`. */
         readonly countV: number;
         /** The control net, row-major: `controls[i * countV + j]`, `i` along `u`. */
         readonly controls: readonly Point3[];
@@ -257,8 +262,12 @@ export interface EdgeCrossing {
     /** The point, on the first edge. */
     readonly point: Point3;
     /** The parameter on the first edge, as `edgePointAt` takes it. */
-    readonly tA: number;
+    readonly firstParameter: number;
     /** The parameter on the second edge. */
+    readonly secondParameter: number;
+    /** The earlier name of `firstParameter`, kept until 0.2.0. @deprecated Use `firstParameter`. */
+    readonly tA: number;
+    /** The earlier name of `secondParameter`, kept until 0.2.0. @deprecated Use `secondParameter`. */
     readonly tB: number;
     /** The edges touch here with parallel tangents rather than cross at an angle. */
     readonly tangent: boolean;
@@ -275,11 +284,15 @@ export interface EdgeCrossing {
 export interface EdgeIntersection {
     /** Ordered along the first edge. */
     readonly crossings: readonly EdgeCrossing[];
-    /** Each stretch's ends on the first edge (`tA`, ascending) and the second (`tB`, either order). */
+    /** Each stretch's ends on the first edge (`firstParameter`, ascending) and the second (`secondParameter`, either order). */
     readonly overlaps: ReadonlyArray<{
         /** The stretch's ends on the first edge, ascending. */
+        readonly firstParameter: readonly [number, number];
+        /** The stretch's ends on the second edge, in either order. */
+        readonly secondParameter: readonly [number, number];
+        /** The earlier name of `firstParameter`, kept until 0.2.0. @deprecated Use `firstParameter`. */
         readonly tA: readonly [number, number];
-        /** The stretch's ends on the second edge, matching `tA`'s, in either order. */
+        /** The earlier name of `secondParameter`, kept until 0.2.0. @deprecated Use `secondParameter`. */
         readonly tB: readonly [number, number];
     }>;
 }
@@ -462,6 +475,8 @@ function edgeParam(h: HalfEdge, t: number, p: Vector3): number {
     return a.distanceToSquared(p) <= b.distanceToSquared(p) ? t : 1 - t;
 }
 
+const PARAMETER_NAMES = { tA: 'firstParameter', tB: 'secondParameter' } as const;
+
 /**
  * Where the edges `a` and `b` (half-edges of one mesh) meet, on the
  * kernel's K1 solver and its tolerance; `null` when the solver has no
@@ -478,16 +493,17 @@ export function intersectEdgePair(mesh: HalfEdgeMesh, a: HalfEdge, b: HalfEdge):
         { hostOf: (id) => mesh.faces.get(id) ?? null },
     );
     if (res.kind !== 'ok') return null;
-    const crossings = res.crossings.map((c) => ({
-        point: tuple(c.point), tA: edgeParam(a, c.tA, c.point), tB: edgeParam(b, c.tB, c.point), tangent: c.tangent,
-    })).sort((x, y) => x.tA - y.tA);
+    const crossings = res.crossings.map((c) => withDeprecatedNames({
+        point: tuple(c.point), firstParameter: edgeParam(a, c.tA, c.point), secondParameter: edgeParam(b, c.tB, c.point), tangent: c.tangent,
+    } as EdgeCrossing, PARAMETER_NAMES)).sort((x, y) => x.firstParameter - y.firstParameter);
     const overlaps = res.overlaps.map((o) => {
         const a0 = edgeParam(a, o.a[0], o.points[0]), a1 = edgeParam(a, o.a[1], o.points[1]);
         const b0 = edgeParam(b, o.b[0], o.points[0]), b1 = edgeParam(b, o.b[1], o.points[1]);
-        return a0 <= a1
-            ? { tA: [a0, a1] as [number, number], tB: [b0, b1] as [number, number] }
-            : { tA: [a1, a0] as [number, number], tB: [b1, b0] as [number, number] };
-    }).sort((x, y) => x.tA[0] - y.tA[0]);
+        const o2 = a0 <= a1
+            ? { firstParameter: [a0, a1] as const, secondParameter: [b0, b1] as const }
+            : { firstParameter: [a1, a0] as const, secondParameter: [b1, b0] as const };
+        return withDeprecatedNames(o2 as EdgeIntersection['overlaps'][number], PARAMETER_NAMES);
+    }).sort((x, y) => x.firstParameter[0] - y.firstParameter[0]);
     return { crossings, overlaps };
 }
 
@@ -564,18 +580,25 @@ function circularDef(c: NonNullable<ReturnType<typeof circularRailPair>>): Surfa
 
 function nurbsDef(g: GridSurfaceValue): SurfaceDef | null {
     if (g.kind === 'rational-bezier-bicubic-patch') {
-        return {
-            kind: 'nurbs', degreeU: 3, degreeV: 3, countU: 4, countV: 4,
+        return nurbsWithEarlierNames({
+            kind: 'nurbs', degreeU: 3, degreeV: 3, uCount: 4, vCount: 4,
             controls: g.controls.map(tuple), weights: [...g.weights],
             knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
-        };
+        });
     }
     if (g.kind === 'nurbs-surface-bicubic' || g.kind === 'nurbs-surface') {
         const s = g.surface;
-        return {
-            kind: 'nurbs', degreeU: s.degreeU, degreeV: s.degreeV, countU: s.countU, countV: s.countV,
+        return nurbsWithEarlierNames({
+            kind: 'nurbs', degreeU: s.degreeU, degreeV: s.degreeV, uCount: s.uCount, vCount: s.vCount,
             controls: s.controls.map(tuple), weights: [...s.weights], knotsU: [...s.knotsU], knotsV: [...s.knotsV],
-        };
+        });
     }
     return null;
+}
+
+type NurbsDef = Extract<SurfaceDef, { kind: 'nurbs' }>;
+
+/** A `nurbs` definition that still answers to `countU` / `countV` (until 0.2.0), not listed among its keys. */
+function nurbsWithEarlierNames(def: Omit<NurbsDef, 'countU' | 'countV'>): NurbsDef {
+    return withDeprecatedNames(def as NurbsDef, { countU: 'uCount', countV: 'vCount' });
 }

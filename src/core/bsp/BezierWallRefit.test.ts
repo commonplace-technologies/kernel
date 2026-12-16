@@ -96,7 +96,7 @@ describe.each(FRAMES)('ADR-108 K4 — a Bézier wall comes back on its surface t
             expect(r.ok).toBe(true);
             if (!r.ok) return;
             expect(report.bailed).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
             expect(r.mesh.faces.size).toBe(FACES[name]);
 

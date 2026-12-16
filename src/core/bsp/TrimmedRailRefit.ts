@@ -130,11 +130,8 @@ export interface TrimmedRailRefitReport {
         /** Why the group was left faceted. */ readonly reason: string }>;
     /** The farthest any vertex was moved to reach its surface. */
     readonly maxSnap: number;
-    /**
-     * How many faces of the merged result were facets of a curved source
-     * before the pass ran ({@link countCurvedFacets}).
-     */
-    readonly curvedFacets: number;
+    /** How many faces of the merged result were facets of a curved source before the pass ran ({@link countCurvedFacets}). */
+    readonly curvedFacetCount: number;
     /**
      * How many faces of the mesh the Boolean RETURNS are still flat facets
      * of a curved source. Zero means every curved surface that survived
@@ -144,7 +141,9 @@ export interface TrimmedRailRefitReport {
      * ADR-090 ruling 5): `refitted` and `bailed` both empty is what a
      * polyhedral result reports too.
      */
-    readonly leftFaceted: number;
+    readonly stillFacetedCount: number;
+    /** The earlier name of `curvedFacetCount`, kept until 0.2.0. @deprecated Use `curvedFacetCount`. */ readonly curvedFacets: number;
+    /** The earlier name of `stillFacetedCount`, kept until 0.2.0. @deprecated Use `stillFacetedCount`. */ readonly leftFaceted: number;
     /**
      * Runs of a re-fitted face's boundary that stayed a chain of chords
      * although the face across is flat (ADR-106 Q4: the plane's section
@@ -332,7 +331,7 @@ export function refitTrimmedCurvedFaces(
 
     // ── 1. Group ────────────────────────────────────────────────────
     const { curvedFacet, groupOf, ungrouped } = classifyCurvedFacets(mesh, faceSources, registry);
-    report.curvedFacets = curvedFacet.size;
+    report.curvedFacetCount = curvedFacet.size;
     report.bailed.push(...ungrouped);
     const bySource = new Map<number, Face[]>();
     // ADR-108 K4 — a source carried as a grid surface (no rail pair).
@@ -503,7 +502,7 @@ export function refitTrimmedCurvedFaces(
     }
     // A re-fitted region's facets are gone (one new face replaces them);
     // a facet still in the mesh was left as the Boolean made it.
-    for (const fid of curvedFacet) if (mesh.faces.has(fid)) report.leftFaceted++;
+    for (const fid of curvedFacet) if (mesh.faces.has(fid)) report.stillFacetedCount++;
     if (lineage) for (const [fid, id] of madeBy) if (mesh.faces.has(fid)) lineage.set(fid, new Set([id]));
     return report;
 }

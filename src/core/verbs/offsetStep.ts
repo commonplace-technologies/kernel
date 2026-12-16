@@ -17,7 +17,7 @@
 import { loadOffsetCircle } from '../half-edge/OffsetCircleCore';
 import { Vector3 } from '../math/linear';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
-import type { Command } from '../commands/Command';
+import { lastStepOf, type Command } from '../commands/Command';
 import { runCommitImprint } from '../commands/CommitImprintStep';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
@@ -53,7 +53,7 @@ import { canFrameInset, openPlanarChain } from '../scene/OffsetOperands';
 import { RAIL_SWEEP_HELD, loadRailSweep } from '../scene/railSweepLoader';
 import type { OffsetParams } from './offsetVerb';
 import type { VerbNoticeSink } from './VerbNotice';
-import { VerbOperandError, activeMesh, type MeshVerbContext } from './VerbCore';
+import { VerbOperandError, activeMesh, definitionToEdit, type MeshVerbContext } from './VerbCore';
 import { hypot2, hypot3 } from '../math/hypot';
 
 /**
@@ -159,7 +159,7 @@ function verbEnv(ctx: MeshVerbContext, mesh: HalfEdgeMesh, notify: VerbNoticeSin
         execute: (command: Command) => {
             const landed = ctx.commandManager.execute(command);
             const impl = commitImprintImplOrNull();
-            if (landed && impl && ctx.commandManager.peekLastCommand() === command) {
+            if (landed && impl && lastStepOf(ctx.commandManager) === command) {
                 runCommitImprint(impl, ctx.commandManager, mesh, command, { name: command.name ?? 'Offset' }, { notify, formatDistance });
             }
             return landed;
@@ -292,7 +292,7 @@ export function checkOffset(ctx: MeshVerbContext, params: OffsetParams): Checked
  */
 export function offsetStep(ctx: MeshVerbContext, params: OffsetParams, checked: CheckedOffset, notify: VerbNoticeSink): OffsetStepOutcome {
     const mesh = activeMesh(ctx);
-    const definition = ctx.sceneGraph.getDefinitionFromPath([...ctx.activePath]) ?? ctx.sceneGraph.getRoot();
+    const definition = definitionToEdit(ctx.sceneGraph, ctx.activePath);
     const sign: '+1' | '-1' = definition.sign === '-1' ? '-1' : '+1';
     const env = verbEnv(ctx, mesh, notify);
     // Operand first (ADR-083 D2), with a weld the host set from the model's

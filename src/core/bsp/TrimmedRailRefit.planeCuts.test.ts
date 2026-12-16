@@ -128,7 +128,7 @@ function wallRims(m: HalfEdgeMesh): HalfEdge[] {
 function expectCut(fx: Fixture, cut: Cut, mesh: HalfEdgeMesh, report: TrimmedRailRefitReport, kind: 'ellipse' | 'surface-intersection'): void {
     expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     expect(report.bailed).toEqual([]);
-    expect(report.leftFaceted).toBe(0);
+    expect(report.stillFacetedCount).toBe(0);
     expect(report.chords).toBeUndefined();
     expect(openSoupEdges(mesh)).toBe(0);
     // `exact` in local units.
@@ -424,7 +424,7 @@ describe.each(FRAMES)('ADR-106 Q4 — a plane through a cylinder or a cone over 
             ]) {
                 const again = run(mesh, localCuboid(fx, min, max));
                 expect(validateMesh(again.mesh, '+1', { expectClosed: true })).toEqual([]);
-                expect(again.report.leftFaceted).toBe(0);
+                expect(again.report.stillFacetedCount).toBe(0);
                 expect(computeSignedVolume(again.mesh)).toBeLessThan(computeSignedVolume(mesh));
             }
         }
@@ -483,7 +483,7 @@ describe.each(FRAMES)('ADR-106 Q4 — any other plane cut is a surface-intersect
         expect(JSON.stringify(loaded.toJSON())).toBe(JSON.stringify(mesh.toJSON()));
         const again = run(mesh, localCuboid(fx, new Vector3(0.5, 2.5, 3), new Vector3(2.5, 6, 5)));
         expect(validateMesh(again.mesh, '+1', { expectClosed: true })).toEqual([]);
-        expect(again.report.leftFaceted).toBe(0);
+        expect(again.report.stillFacetedCount).toBe(0);
     }, T);
 
     it('frustum, a plane along a generator: a parabola', () => {

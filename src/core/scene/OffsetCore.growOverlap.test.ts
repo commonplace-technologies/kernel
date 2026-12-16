@@ -118,7 +118,7 @@ function channel(): { mesh: HalfEdgeMesh; floor: Face } {
     const controls: Vector3[] = [];
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) controls.push(new Vector3(1 + j / 3, 1, (2 * i) / 3));
     const knots = [0, 0, 0, 0, 1, 1, 1, 1];
-    floor.surface = { kind: 'nurbs-surface-bicubic', surface: { degreeU: 3, degreeV: 3, countU: 4, countV: 4, controls, weights: controls.map(() => 1), knotsU: knots, knotsV: knots } };
+    floor.surface = { kind: 'nurbs-surface-bicubic', surface: { degreeU: 3, degreeV: 3, uCount: 4, vCount: 4, controls, weights: controls.map(() => 1), knotsU: knots, knotsV: knots } };
     return { mesh, floor };
 }
 

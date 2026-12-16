@@ -203,7 +203,7 @@ export interface FlatPiece {
      */
     gores?: FlatPiece[];
     /** Set on a gore: which of how many. */
-    gore?: { index: number; of: number };
+    gore?: { index: number; goreCount: number };
 }
 
 /**
@@ -304,7 +304,7 @@ function approximatePiece(face: Face, options: FlatOptions): FlatPiece | FlatPie
     if (options.route !== 'stretch' && patchSurfaceMap(face)) {
         const g = goreSplit(face, tolerance);
         if (!g) return 'failed';
-        const of = g.gores.length;
+        const goreCount = g.gores.length;
         return {
             faceId: face.id,
             loops: [],
@@ -325,7 +325,7 @@ function approximatePiece(face: Face, options: FlatOptions): FlatPiece | FlatPie
                 exact: false,
                 strain: gore.strain,
                 withinTolerance: g.withinTolerance,
-                gore: { index, of },
+                gore: { index, goreCount },
             })),
         };
     }

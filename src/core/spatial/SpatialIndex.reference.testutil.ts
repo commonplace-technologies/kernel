@@ -444,7 +444,7 @@ export class ReferenceSpatialIndex {
      * index. Conservative in the same way as the cell bounds it is built
      * from: grown on insert, never shrunk on remove.
      */
-    getOccupiedBounds(): { min: Vector3; max: Vector3 } | null {
+    occupiedBounds(): { min: Vector3; max: Vector3 } | null {
         this.settle();
         if (this.grid.size === 0) return null;
         return {

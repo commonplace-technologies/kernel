@@ -28,12 +28,12 @@ function basis(knots: readonly number[], i: number, p: number, t: number): numbe
 function deBoor(s: NurbsSurface, u: number, v: number): Vector3 {
     const out = new Vector3();
     let w = 0;
-    for (let i = 0; i < s.countU; i++) {
+    for (let i = 0; i < s.uCount; i++) {
         const nu = basis(s.knotsU, i, s.degreeU, u);
         if (nu === 0) continue;
-        for (let j = 0; j < s.countV; j++) {
-            const k = nu * basis(s.knotsV, j, s.degreeV, v) * s.weights[i * s.countV + j];
-            out.addScaledVector(s.controls[i * s.countV + j], k);
+        for (let j = 0; j < s.vCount; j++) {
+            const k = nu * basis(s.knotsV, j, s.degreeV, v) * s.weights[i * s.vCount + j];
+            out.addScaledVector(s.controls[i * s.vCount + j], k);
             w += k;
         }
     }
@@ -57,7 +57,7 @@ function surface(p: number, q: number, countU: number, countV: number, rational:
             weights.push(rational ? 0.5 + rnd() : 1);
         }
     }
-    return { degreeU: p, degreeV: q, countU, countV, controls, weights, knotsU: clamped(countU, p), knotsV: clamped(countV, q) };
+    return { degreeU: p, degreeV: q, uCount: countU, vCount: countV, controls, weights, knotsU: clamped(countU, p), knotsV: clamped(countV, q) };
 }
 
 /** The decomposition as `patchSurface` pieces, each on its knot rectangle. */
@@ -67,7 +67,7 @@ function evaluator(s: NurbsSurface) {
         for (let i = d; i <= n; i++) if (out.length === 0 || k[i] > out[out.length - 1]) out.push(k[i]);
         return out;
     };
-    const bu = breaks(s.knotsU, s.degreeU, s.countU), bv = breaks(s.knotsV, s.degreeV, s.countV);
+    const bu = breaks(s.knotsU, s.degreeU, s.uCount), bv = breaks(s.knotsV, s.degreeV, s.vCount);
     const pieces = decomposeNurbsSurfaceToBezierPatches(s);
     return patchSurface(pieces.flatMap((row, i) => row.map((b, j) => ({
         controls: b.controls, weights: b.weights, degreeU: b.degreeU, degreeV: b.degreeV,

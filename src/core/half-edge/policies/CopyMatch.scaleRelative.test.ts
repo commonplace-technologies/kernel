@@ -68,7 +68,7 @@ describe.each([
             const controls: Vector3[] = [];
             for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) controls.push(p(i, j, 0));
             const surface: NurbsSurfaceBicubic = {
-                degreeU: 3, degreeV: 3, controls, weights: controls.map(() => 1), countU: 4, countV: 4,
+                degreeU: 3, degreeV: 3, controls, weights: controls.map(() => 1), uCount: 4, vCount: 4,
                 knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
             };
             const mesh = new HalfEdgeMesh();

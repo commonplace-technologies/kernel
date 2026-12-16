@@ -65,7 +65,7 @@ function itemsNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): SpatialIt
  */
 function cellBoxNear(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): { lo: Vector3; hi: Vector3 } | 'empty' | null {
     const index = mesh.spatialIndex;
-    const occupied = index.getOccupiedBounds();
+    const occupied = index.occupiedBounds();
     if (!occupied) return 'empty';
     const lo = min.clone().max(occupied.min);
     const hi = max.clone().min(occupied.max);
@@ -166,7 +166,7 @@ function curvedNearBoxWalk(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): Half
 export function facesAlongRay(mesh: HalfEdgeMesh, origin: Vector3, dir: Vector3): Face[] | null {
     if (!localReadable(mesh) || !(mesh.faces instanceof JournalMap)) return null;
     const index = mesh.spatialIndex;
-    const occupied = index.getOccupiedBounds();
+    const occupied = index.occupiedBounds();
     if (!occupied) return [];
     if (dir.lengthSq() === 0 || ![origin.x, origin.y, origin.z].every(Number.isFinite)) return null;
     const d = dir.clone().normalize();

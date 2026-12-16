@@ -108,7 +108,7 @@ export function vertexDistanceToGrid(g: GridSurfaceValue, he: HalfEdge, tol: num
 export function gridPoles(g: GridSurfaceValue): { v: 0 | 1; point: Vector3; at: (p: Vector3) => boolean }[] {
     const net = g.kind === 'rational-bezier-bicubic-patch'
         ? { controls: g.controls, nu: 4, nv: 4 }
-        : g.kind === 'nurbs-surface-bicubic' || g.kind === 'nurbs-surface' ? { controls: g.surface.controls, nu: g.surface.countU, nv: g.surface.countV } : null;
+        : g.kind === 'nurbs-surface-bicubic' || g.kind === 'nurbs-surface' ? { controls: g.surface.controls, nu: g.surface.uCount, nv: g.surface.vCount } : null;
     if (!net || net.controls.length !== net.nu * net.nv) return [];
     const tol = POLE_ON_REL * gridScale(g);
     const out: { v: 0 | 1; point: Vector3; at: (p: Vector3) => boolean }[] = [];

@@ -66,7 +66,7 @@ function strip(): NurbsSurfaceBicubic {
     const knotsU = [0, 0, 0, 0];
     for (let k = 1; k < PIECES; k++) knotsU.push(k, k, k);
     knotsU.push(PIECES, PIECES, PIECES, PIECES);
-    return { degreeU: 3, degreeV: 3, countU, countV: 4, controls, weights: controls.map(() => 1), knotsU, knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
+    return { degreeU: 3, degreeV: 3, uCount: countU, vCount: 4, controls, weights: controls.map(() => 1), knotsU, knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
 }
 
 function stripFace(): { mesh: HalfEdgeMesh; face: Face; surface: NurbsSurfaceBicubic } {

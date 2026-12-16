@@ -37,6 +37,7 @@ import type { LengthUnit } from '../../kernelShapes';
 import type { Refusal } from '../../kernelShapes';
 import { refusalFields } from '../../kernelShapes';
 import type { Writable } from '../../math/Writable';
+import { withDeprecatedNames } from '../../deprecatedNames';
 
 /** @internal */
 export interface StlReadOptions {
@@ -79,9 +80,13 @@ export interface StlFitReport {
     readonly triangles: number;
     /** Triangles left out: two equal corners. */
     readonly degenerate: number;
-    /** Connected pieces of the mesh. */
+    /** Connected pieces of the mesh, and how many are closed. */
+    readonly componentCount: number;
+    /** How many of them are closed. */
+    readonly closedComponentCount: number;
+    /** The earlier name of `componentCount`, kept until 0.2.0. @deprecated Use `componentCount`. */
     readonly components: number;
-    /** How many of the connected pieces are closed. */
+    /** The earlier name of `closedComponentCount`, kept until 0.2.0. @deprecated Use `closedComponentCount`. */
     readonly closedComponents: number;
     /** Faces the fitter made, by surface; `facet` counts flat faces in a smooth patch no surface fitted. */
     readonly faces: {
@@ -200,11 +205,11 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
 
     const faces: Writable<StlFitReport['faces']> = { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0 };
     const builtCounts: Writable<StlFitReport['built']> = { flat: 0, curved: 0 };
-    const report: Writable<StlFitReport> = {
-        triangles: mesh.nT, degenerate: mesh.degenerate, components: mesh.components,
-        closedComponents: mesh.closed.filter(Boolean).length,
+    const report = withDeprecatedNames({
+        triangles: mesh.nT, degenerate: mesh.degenerate, componentCount: mesh.components,
+        closedComponentCount: mesh.closed.filter(Boolean).length,
         faces, unfitted: [], moved: 0, built: builtCounts, bodies: [],
-    };
+    } as Omit<Writable<StlFitReport>, 'components' | 'closedComponents'>, { components: 'componentCount', closedComponents: 'closedComponentCount' });
     const name = mesh.name ?? options.name ?? 'STL';
     const leftOver: number[] = [];
     /** The fitted definitions, one shell each, with the component behind each. */

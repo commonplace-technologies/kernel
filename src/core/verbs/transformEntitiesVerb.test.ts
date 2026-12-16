@@ -196,7 +196,8 @@ describe('the id rule: a weld keeps the corner that moves, and the preview leave
         const p = plan(mesh, params);
         expect(p.bend).toBe('fold');
         expect(p.creases).toHaveLength(1);
-        expect(p.readings.foldVariants).toBeGreaterThan(1);
+        expect(p.readings.foldVariantCount).toBeGreaterThan(1);
+        expect(p.readings.foldVariants).toBe(p.readings.foldVariantCount);
         expect(p.removed.faces).toEqual([]);
         expect(p.createdCounts).toEqual({ vertices: 0, halfEdges: 2, faces: 1 });
         const r = await transformEntities(meshVerbContext(mesh), { ...params, imprint: false });

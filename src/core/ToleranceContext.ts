@@ -150,9 +150,9 @@ export class ToleranceContext {
    * on a smaller operand, so a millimeter detail on a site plan welds at
    * a millionth of a millimeter, not of the site.
    */
-  private ownOperandWeld(rel: number): number | null {
+  private ownOperandWeld(ratio: number): number | null {
     const extent = this.operandExtents[this.operandExtents.length - 1];
-    return extent !== undefined && extent > 0 ? (this.operandRel ?? rel) * extent : null;
+    return extent !== undefined && extent > 0 ? (this.operandRel ?? ratio) * extent : null;
   }
   /**
    * Whether `linear` was set (by the auto-scale from a model's size, or by
@@ -166,18 +166,18 @@ export class ToleranceContext {
    */
   get linearScoped(): boolean { return this.scopedWelds.length > 0; }
   /**
-   * Run `fn` with `weld` as `linear`, for one operation on operands of
+   * Run `callback` with `weld` as `linear`, for one operation on operands of
    * their own size (`withOperandWeld`), and the weld before it back
-   * however `fn` ends. Nests; the innermost wins. Nothing is written to
+   * however `callback` ends. Nests; the innermost wins. Nothing is written to
    * the Context's settings: the Context's weld, whether it was set, and
    * {@link armOperandFirst} are as they were, and no one reading them
    * after the call sees the operation's weld (the weld is the call's, as the Boolean's band is).
    */
-  withLinear<T>(weld: number, fn: () => T): T {
+  withLinear<T>(weld: number, callback: () => T): T {
     if (!(weld > 0 && weld < Infinity)) throw new RangeError(`withLinear: the weld must be a finite positive length, not ${weld}.`);
     this.scopedWelds.push(weld);
     try {
-      return synchronous('withLinear', fn());
+      return synchronous('withLinear', callback());
     } finally {
       this.scopedWelds.pop();
     }
@@ -201,7 +201,7 @@ export class ToleranceContext {
    * ADR-083 decision B, operand first (decision 2026-11-11): with no
    * model size to scale the weld from, an operation takes it from its own
    * operand. A draw states its operand's extent with {@link withOperand},
-   * and while `linear` is unset the weld inside is `rel` × that extent
+   * and while `linear` is unset the weld inside is `ratio` × that extent
    * ({@link operandLinear}); with no operand in scope an unset weld stays
    * 1e-4 (decision 2026-10-17). The host's tolerance auto-scale arms this for
    * an empty Context with the runtime ratio it scales a Context by (else
@@ -209,18 +209,18 @@ export class ToleranceContext {
    * then only the sketch, as its operand. Setting `linear` (the Context
    * has a size) or {@link resetLinear} disarms it.
    */
-  armOperandFirst(rel: number): void { this.operandRel = rel; }
+  armOperandFirst(ratio: number): void { this.operandRel = ratio; }
   /** Whether an empty Context has armed {@link armOperandFirst} and `linear` is still unset. */
   get operandFirstArmed(): boolean { return !this.linearSet && this.operandRel !== null; }
   /**
-   * Run `fn` with an operand of `extent` (its bounding-box diagonal, model
+   * Run `callback` with an operand of `extent` (its bounding-box diagonal, model
    * units) in scope: while `linear` is unset, the weld and the
    * `linearTimes` minima inside follow it. Nests; the innermost wins.
    */
-  withOperand<T>(extent: number, fn: () => T): T {
+  withOperand<T>(extent: number, callback: () => T): T {
     this.operandExtents.push(extent);
     try {
-      return synchronous('withOperand', fn());
+      return synchronous('withOperand', callback());
     } finally {
       this.operandExtents.pop();
     }

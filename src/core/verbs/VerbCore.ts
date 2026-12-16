@@ -8,7 +8,7 @@
  * its path) stays in the app.
  * @internal
  */
-import type { Command, CommandExecutor, CommandRefusal } from '../commands/Command';
+import { lastStepOf, type Command, type CommandExecutor, type CommandRefusal } from '../commands/Command';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { getMeshPostconditionStatus, isMeshPostconditionQuiet } from '../commands/MeshPostconditionGate';
 import {
@@ -63,17 +63,44 @@ export interface VerbDefinition {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDocument {
-    /** The document's root definition. */
-    getRoot(): VerbDefinition;
-    /** The definition at a path from the root, or `undefined` when there is none. */
-    getDefinitionFromPath(path: unknown[]): VerbDefinition | undefined;
-    /** The camera the person is drawing in, or `undefined` when there is none. */
-    getActiveCamera(): {
+    /** The root definition. Optional only until 0.2.0, while a document may still answer to {@link getRoot}. */
+    root?(): VerbDefinition;
+    /** The definition at `path` from the root. Optional only until 0.2.0 (earlier name {@link getDefinitionFromPath}). */
+    definitionAt?(path: unknown[]): VerbDefinition | undefined;
+    /** The active camera a drawn entity's lineage records. Optional only until 0.2.0 (earlier name {@link getActiveCamera}). */
+    activeCamera?(): {
         /** The camera's id. */
         readonly id: string;
         /** `'saved'` for a camera saved in the document. A drawn entity records only a saved camera. */
         readonly persistence?: string;
     } | undefined;
+    /** The earlier name of `root`, read until 0.2.0. @deprecated Use `root`. */
+    getRoot?(): VerbDefinition;
+    /** The earlier name of `definitionAt`, read until 0.2.0. @deprecated Use `definitionAt`. */
+    getDefinitionFromPath?(path: unknown[]): VerbDefinition | undefined;
+    /** The earlier name of `activeCamera`, read until 0.2.0. @deprecated Use `activeCamera`. */
+    getActiveCamera?(): ReturnType<NonNullable<VerbDocument['activeCamera']>>;
+}
+
+/**
+ * The definition a verb in `doc` edits at `path`: the one there, else the
+ * root, read by the current names or the earlier ones.
+ * @internal
+ */
+export function definitionToEdit(doc: VerbDocument, path: readonly unknown[]): VerbDefinition {
+    const at = doc.definitionAt ? doc.definitionAt([...path]) : doc.getDefinitionFromPath?.([...path]);
+    if (at) return at;
+    const root = doc.root ? doc.root() : doc.getRoot?.();
+    if (!root) throw new TypeError('The verb document has no root().');
+    return root;
+}
+
+/**
+ * The document's active camera, by its current name or its earlier one.
+ * @internal
+ */
+export function activeCameraOf(doc: VerbDocument): { readonly id: string; readonly persistence?: string } | undefined {
+    return doc.activeCamera ? doc.activeCamera() : doc.getActiveCamera?.();
 }
 
 /**
@@ -95,7 +122,7 @@ export interface MeshVerbContext extends VerbHost {
  * @internal
  */
 export function activeMesh(ctx: MeshVerbContext): HalfEdgeMesh {
-    const geometry = (ctx.sceneGraph.getDefinitionFromPath([...ctx.activePath]) ?? ctx.sceneGraph.getRoot()).geometry;
+    const geometry = definitionToEdit(ctx.sceneGraph, ctx.activePath).geometry;
     if (!(geometry instanceof HalfEdgeMesh)) {
         throw new VerbOperandError('This context has no mesh to edit.', 'unsupported-geometry');
     }
@@ -513,7 +540,7 @@ function runVerbBody<T, C extends string, P>(
         return { ok: true, value: outcome.value, notices, ...diff(before, mesh) };
     };
     if (!imprint || !mesh) return done();
-    const committed: Command | null = ctx.commandManager.peekLastCommand();
+    const committed: Command | null = lastStepOf(ctx.commandManager);
     // The step has committed: from here on nothing may load, and nothing
     // may throw out of the runner. The imprint is a step of its own,
     // merged into the verb's undo entry only when it commits; when it

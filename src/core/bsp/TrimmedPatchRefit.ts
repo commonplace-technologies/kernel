@@ -456,7 +456,7 @@ function sideCurve(g: GridSurfaceValue, side: 'u0' | 'u1' | 'v0' | 'v1', a: numb
     } else if (g.kind === 'nurbs-surface-bicubic' || g.kind === 'nurbs-surface') {
         const s = g.surface;
         const p = s.degreeU, q = s.degreeV;
-        const along = side === 'v0' || side === 'v1' ? unitBreaks(s.knotsU, s.countU, p) : unitBreaks(s.knotsV, s.countV, q);
+        const along = side === 'v0' || side === 'v1' ? unitBreaks(s.knotsU, s.uCount, p) : unitBreaks(s.knotsV, s.vCount, q);
         const x = Math.min(a, b), y = Math.max(a, b);
         let span = -1;
         for (let i = 0; i + 1 < along.length; i++) {
@@ -529,8 +529,8 @@ function sideOf(
 function insertKnotVertices(mesh: HalfEdgeMesh, nf: PatchNewFace, cap: number): void {
     if (nf.patch.kind !== 'nurbs-surface-bicubic' && nf.patch.kind !== 'nurbs-surface') return;
     const s = nf.patch.surface;
-    const ku = unitBreaks(s.knotsU, s.countU, s.degreeU).filter((k) => k > 0 && k < 1);
-    const kv = unitBreaks(s.knotsV, s.countV, s.degreeV).filter((k) => k > 0 && k < 1);
+    const ku = unitBreaks(s.knotsU, s.uCount, s.degreeU).filter((k) => k > 0 && k < 1);
+    const kv = unitBreaks(s.knotsV, s.vCount, s.degreeV).filter((k) => k > 0 && k < 1);
     if (ku.length === 0 && kv.length === 0) return;
     const ev = gridSurfaceEval(nf.patch);
     const at = (x: number, y: number) => ev.point(ev.u0 + x * (ev.u1 - ev.u0), ev.v0 + y * (ev.v1 - ev.v0));
@@ -630,7 +630,7 @@ export function restorePatchCurves(
         // vertex on a knot along the side it is on.
         const ns = nf.patch.kind === 'nurbs-surface-bicubic' || nf.patch.kind === 'nurbs-surface' ? nf.patch.surface : null;
         const knots = ns
-            ? { u: unitBreaks(ns.knotsU, ns.countU, ns.degreeU), v: unitBreaks(ns.knotsV, ns.countV, ns.degreeV) }
+            ? { u: unitBreaks(ns.knotsU, ns.uCount, ns.degreeU), v: unitBreaks(ns.knotsV, ns.vCount, ns.degreeV) }
             : null;
         const onKnot = (i: number): boolean => {
             if (!knots) return false;

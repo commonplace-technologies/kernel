@@ -47,6 +47,7 @@ import '../half-edge/CurvedSurfaceBuilders';
 import { newFace } from '../half-edge/KernelJournal';
 import { setHalfEdgeFace, threadLoops } from '../half-edge/LinkSplice';
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
+import { emptyRefitReport } from './RefitReportStart';
 
 /** Why a sweep produced nothing.
  * @internal */
@@ -270,7 +271,7 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
         }
         tool = cut.mesh;
     }
-    const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+    const report: TrimmedRailRefitReport = emptyRefitReport();
     const before = computeEulerPoincareCounts(mesh);
     const result = distance > 0
         ? meshUnion(mesh, tool, { refitCurvedFaces: true, refitReport: report })

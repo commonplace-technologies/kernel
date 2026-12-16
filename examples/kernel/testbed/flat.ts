@@ -14,7 +14,7 @@ interface PieceLike {
     edges?: readonly { role: string; path: readonly P2[]; foldDegrees?: number }[];
 }
 interface PatternLike { islands: readonly { pieces: readonly PieceLike[] }[] }
-type PageLike = Parameters<typeof kernel.paperPageSVG>[0];
+type PageLike = Parameters<typeof kernel.paperPageSvg>[0];
 
 const isPattern = (x: unknown): x is PatternLike => typeof x === 'object' && x !== null && Array.isArray((x as PatternLike).islands);
 const isPage = (x: unknown): x is PageLike =>
@@ -87,8 +87,8 @@ export function flatSVG(x: unknown): string {
     if (isPattern(x)) return patternSVG(x);
     if (isPaperModel(x)) {
         if (x.pages.length === 0) throw new Error('showFlat(model): the paper model has no pages.');
-        return kernel.paperPageSVG(x.pages[0]);
+        return kernel.paperPageSvg(x.pages[0]);
     }
-    if (isPage(x)) return kernel.paperPageSVG(x);
+    if (isPage(x)) return kernel.paperPageSvg(x);
     throw new Error('showFlat(x) takes a pattern from unfold(), a paper model or one of its pages, or an SVG string.');
 }

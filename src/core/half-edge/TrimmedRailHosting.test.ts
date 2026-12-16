@@ -301,7 +301,7 @@ describe('ADR-026 §G slice 3 — a Boolean on a trimmed-rail wall that carries 
             decalOn(f);
             expect(() => tessellateMeshForBsp(f.mesh, 'A')).not.toThrow();
 
-            const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+            const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
             const cut = meshDifference(f.mesh, second(f.host), { refitCurvedFaces: true, refitReport: report });
             if (!cut.ok) throw new Error(`Boolean failed: ${JSON.stringify(cut).slice(0, 300)}`);
             expect(report.bailed).toEqual([]);
@@ -333,7 +333,7 @@ describe('ADR-026 §G slice 3 — a Boolean on a trimmed-rail wall that carries 
         expect(tags.has(disc.id)).toBe(true);
         expect(tags.has(wall.id)).toBe(true);
         // … and the re-fit groups it with the wall.
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const cut = meshDifference(host.mesh, second(host), { refitCurvedFaces: true, refitReport: report });
         if (!cut.ok) throw new Error('Boolean failed');
         expect(report.bailed).toEqual([]);
@@ -354,7 +354,7 @@ describe('ADR-026 §G slice 3 — a Boolean on a trimmed-rail wall that carries 
         const f = notched(monogonHost('cylinder', { radius: 5, height: 8 }));
         const R = f.host.radius, H = f.host.height;
         const box = localBox(f.host, new Vector3(-0.3 * R, -1.4 * R, 0.7 * H), new Vector3(0.3 * R, -0.6 * R, 1.3 * H));
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const cut = meshDifference(f.mesh, box, { refitCurvedFaces: true, refitReport: report });
         if (!cut.ok) throw new Error(`Boolean failed: ${JSON.stringify(cut).slice(0, 200)}`);
         expect(report.bailed).toEqual([]);

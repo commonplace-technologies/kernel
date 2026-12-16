@@ -82,9 +82,9 @@ function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshD
     const exactOnly = beyondRefit(mesh) || beyondRefit(tool);
     const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly });
     if (!cut.ok) return { emptied: cut.reason === 'empty-result', detail: cut.detail };
-    if (report.leftFaceted > 0) {
+    if (report.stillFacetedCount > 0) {
         const exact = cut.engine?.exactRefusal ? ` (exact Boolean: ${cut.engine.exactRefusal})` : '';
-        return { emptied: false, detail: `${report.leftFaceted} faces of curved surfaces would be left as facets${exact}` };
+        return { emptied: false, detail: `${report.stillFacetedCount} faces of curved surfaces would be left as facets${exact}` };
     }
     mesh.fromJSON(cut.mesh.toJSON());
     return null;

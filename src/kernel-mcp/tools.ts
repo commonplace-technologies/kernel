@@ -798,7 +798,7 @@ function buildExportTools(session: Session): ToolDefinition[] {
             }),
             readOnly: true,
             run: async ({ format, bodies, path }) => {
-                const chosen = model.list().filter((b) => !bodies || bodies.includes(b.name)).filter((b) => kernelQuery(b.mesh).counts().faces > 0);
+                const chosen = model.list().filter((b) => !bodies || bodies.includes(b.name)).filter((b) => kernelQuery(b.mesh).counts().faceCount > 0);
                 if (chosen.length === 0) return errorResult('There are no faces to export.', { code: 'empty' });
                 if (format === 'step') {
                     const name = session.path.replace(/^.*[\\/]/, '').replace(/\.json$/i, '');

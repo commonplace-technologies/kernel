@@ -49,6 +49,7 @@
     "../src/core/ToleranceContext.ts",
     "../src/core/ToleranceModel.ts",
     "../src/core/toleranceSettings.ts",
+    "../src/core/deprecatedNames.ts",
     "../src/core/analysis/AnalysisLines.ts",
     "../src/core/analysis/Arap.ts",
     "../src/core/analysis/Buildability.ts",

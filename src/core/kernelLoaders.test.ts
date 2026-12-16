@@ -50,18 +50,31 @@ describe('per-capability loaders', () => {
 
 describe('tolerance settings', () => {
     it('defaults are the kernel\'s own, frozen', () => {
-        expect(KERNEL_TOLERANCES.linearRel).toBe(LINEAR_REL);
-        expect(KERNEL_TOLERANCES.planarityRel).toBe(PLANARITY_REL);
+        expect(KERNEL_TOLERANCES.linearRatio).toBe(LINEAR_REL);
+        expect(KERNEL_TOLERANCES.planarityRatio).toBe(PLANARITY_REL);
         expect(Object.isFrozen(KERNEL_TOLERANCES)).toBe(true);
     });
 
     it('configures the named multipliers, ignores bad values, and restores', () => {
         const before = toleranceSettings();
         try {
-            expect(configureTolerances({ linearRel: 2e-6 })).toEqual({ linearRel: 2e-6, planarityRel: before.planarityRel });
-            expect(configureTolerances({ planarityRel: 0.02, linearRel: Number.NaN })).toEqual({ linearRel: 2e-6, planarityRel: 0.02 });
-            expect(configureTolerances({ linearRel: -1, planarityRel: 0 })).toEqual({ linearRel: 2e-6, planarityRel: 0.02 });
-            expect(configureTolerances(KERNEL_TOLERANCES)).toEqual({ linearRel: LINEAR_REL, planarityRel: PLANARITY_REL });
+            expect(configureTolerances({ linearRatio: 2e-6 })).toEqual({ linearRatio: 2e-6, planarityRatio: before.planarityRatio });
+            expect(configureTolerances({ planarityRatio: 0.02, linearRatio: Number.NaN })).toEqual({ linearRatio: 2e-6, planarityRatio: 0.02 });
+            expect(configureTolerances({ linearRatio: -1, planarityRatio: 0 })).toEqual({ linearRatio: 2e-6, planarityRatio: 0.02 });
+            expect(configureTolerances(KERNEL_TOLERANCES)).toEqual({ linearRatio: LINEAR_REL, planarityRatio: PLANARITY_REL });
+        } finally {
+            configureTolerances(before);
+        }
+    });
+
+    it('still reads and takes the earlier …Rel names, hidden from keys', () => {
+        const before = toleranceSettings();
+        try {
+            const now = configureTolerances({ linearRel: 3e-6 });
+            expect(now.linearRatio).toBe(3e-6);
+            expect(now.linearRel).toBe(3e-6);
+            expect(KERNEL_TOLERANCES.resolutionRel).toBe(KERNEL_TOLERANCES.resolutionRatio);
+            expect(Object.keys(now)).toEqual(['linearRatio', 'planarityRatio']);
         } finally {
             configureTolerances(before);
         }

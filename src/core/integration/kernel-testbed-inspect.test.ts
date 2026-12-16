@@ -30,7 +30,7 @@ describe('kernel testbed drawing and Inspector', () => {
         const { shown, labels } = await runScript(BOX);
         const d = drawing(shown[0], labels[0]);
         const mesh = inspect(shown, labels, { kind: 'mesh', mesh: 0 })!;
-        expect(mesh.blocks[0]).toEqual({ call: 'kernelQuery(theBox).counts()', value: { faces: 6, edges: 12, vertices: 8 } });
+        expect(mesh.blocks[0]).toEqual({ call: 'kernelQuery(theBox).counts()', value: { faceCount: 6, edgeCount: 12, vertexCount: 8 } });
         const face = inspect(shown, labels, { kind: 'face', mesh: 0, id: d.faceIds[0] })!;
         expect(face.blocks[0].call).toBe(`kernelQuery(theBox).face('${d.faceIds[0]}')`);
         expect((face.blocks[1].value as string[]).length).toBe(4);

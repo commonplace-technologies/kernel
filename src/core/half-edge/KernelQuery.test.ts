@@ -25,12 +25,13 @@ describe('KernelQuery', () => {
     it('reads nothing but a kernel instance', () => {
         expect(kernelQuery(null)).toBeNull();
         expect(kernelQuery({})).toBeNull();
-        expect(kernelQuery(new HalfEdgeMesh())?.counts()).toEqual({ faces: 0, edges: 0, vertices: 0 });
+        expect(kernelQuery(new HalfEdgeMesh())?.counts()).toEqual({ faceCount: 0, edgeCount: 0, vertexCount: 0 });
     });
 
     it('lists a cube by id: 6 faces, 12 edges, 8 vertices', () => {
         const { mesh, q } = unitCube();
-        expect(q.counts()).toEqual({ faces: 6, edges: 12, vertices: 8 });
+        expect(q.counts()).toEqual({ faceCount: 6, edgeCount: 12, vertexCount: 8 });
+        expect(q.counts().faces).toBe(6);
         expect(new Set(q.faceIds())).toEqual(new Set(mesh.faces.keys()));
         expect(q.edgeIds()).toHaveLength(12);
         for (const id of q.faceIds()) expect(q.kindOf(id)).toBe('face');

@@ -57,8 +57,8 @@ function makeFlatNurbs4x4(): NurbsSurfaceBicubic {
         degreeV: 3,
         controls,
         weights,
-        countU: 4,
-        countV: 4,
+        uCount: 4,
+        vCount: 4,
         knotsU: [0, 0, 0, 0, 1, 1, 1, 1],
         knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };
@@ -85,8 +85,8 @@ function makeFlatNurbs5x4(): NurbsSurfaceBicubic {
         degreeV: 3,
         controls,
         weights,
-        countU: 5,
-        countV: 4,
+        uCount: 5,
+        vCount: 4,
         knotsU: [0, 0, 0, 0, 0.5, 1, 1, 1, 1],
         knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };

@@ -154,7 +154,7 @@ function mirrorSurface(s: FaceSurface): FaceSurface {
             return { ...s, controls: flip(s.controls), weights: flip(s.weights) };
         }
         case 'nurbs-surface-bicubic': {
-            const n = s.surface.countV;
+            const n = s.surface.vCount;
             const flip = <T>(net: readonly T[]): T[] => net.map((_, k) => net[(k - (k % n)) + n - 1 - (k % n)]);
             const knots = s.surface.knotsV;
             const lo = knots[0], hi = knots[knots.length - 1];

@@ -32,7 +32,7 @@ and `q.edgeIdOf(id)` gives the canonical one.
 
 | Call | Returns |
 |---|---|
-| `q.counts()` | `{ faces, edges, vertices }` |
+| `q.counts()` | `{ faceCount, edgeCount, vertexCount }` |
 | `q.faceIds()`, `q.edgeIds()`, `q.vertexIds()` | Every id of that kind |
 | `q.kindOf(id)` | `'face'`, `'edge'`, `'vertex'` or `null` |
 | `q.edgeIdOf(id)` | The canonical id of the edge either half names |
@@ -143,7 +143,7 @@ own solvers, so a host snaps where the kernel would cut.
 ```ts
 q.edgeCurve(edgeId);                 // CurveDef: line | arc | ellipse | bezier | on-surface
 q.faceSurface(faceId);               // SurfaceDef: plane | cylinder | cone | sphere | torus | ruled | nurbs | other
-q.intersectEdges(edgeA, edgeB);      // { crossings: [{ point, tA, tB, tangent }], overlaps: [{ tA, tB }] }
+q.intersectEdges(edgeA, edgeB);      // { crossings: [{ point, firstParameter, secondParameter, tangent }], overlaps: [{ firstParameter, secondParameter }] }
 q.intersectEdgeFace(edgeId, faceId); // { points: [{ point, t, tangent, inside }], overlaps: [{ t, inside }] }
 q.tangentPlane(faceId, [x, y, z]);   // { point, normal, u, v, distance }
 ```
@@ -179,7 +179,7 @@ two circular rails), recognized to rounding and never approximated.
 | `sphere` | `center`, `radius` |
 | `torus` | `center`, `axis`, `majorRadius`, `minorRadius` |
 | `ruled` | `railA`, `railB` (curve definitions): `S(u, v) = (1 − v)·A(u) + v·B(u)`, the face's own `(u, v)` |
-| `nurbs` | `degreeU`, `degreeV`, `countU`, `countV`, `controls` (row-major, `i` along `u`), `weights`, `knotsU`, `knotsV` |
+| `nurbs` | `degreeU`, `degreeV`, `uCount`, `vCount`, `controls` (row-major, `i` along `u`), `weights`, `knotsU`, `knotsV` |
 | `other` | `surface` (the kind): exact but no definition to hand out (a tangent developable, an offset); use `facePointAt` |
 
 `intersectEdges` and `intersectEdgeFace` solve on the curves' and

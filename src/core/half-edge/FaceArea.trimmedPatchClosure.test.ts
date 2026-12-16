@@ -55,7 +55,7 @@ function halfBand(a: number): NurbsSurfaceBicubic {
     }
     const controls: Vector3[] = [], weights: number[] = [];
     for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { controls.push(rows[j].controls[i]); weights.push(rows[j].weights[i]); }
-    return { degreeU: 3, degreeV: 3, countU: 7, countV: 4, controls, weights, knotsU: [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
+    return { degreeU: 3, degreeV: 3, uCount: 7, vCount: 4, controls, weights, knotsU: [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
 }
 
 /** The cylinder, its top rim and cap at radius `R(1 + eps)`. */
@@ -123,7 +123,7 @@ describe('trimmed-patch moments close on the edges', () => {
         const r = 0.37;
         const controls: Vector3[] = [], weights: number[] = [];
         for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { controls.push(new Vector3(-1 + (2 * i) / 3, -1 + (2 * j) / 3, 0)); weights.push(1); }
-        const patch: NurbsSurfaceBicubic = { degreeU: 3, degreeV: 3, countU: 4, countV: 4, controls, weights, knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
+        const patch: NurbsSurfaceBicubic = { degreeU: 3, degreeV: 3, uCount: 4, vCount: 4, controls, weights, knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
         const vertices = [0, 1, 2, 3].map((k) => new Vector3(r * Math.cos((k * Math.PI) / 2), r * Math.sin((k * Math.PI) / 2), 0));
         const edges = [0, 1, 2, 3].map((k) => ({ from: k, to: (k + 1) % 4, curve: arc((k * Math.PI) / 2, 0, r) }));
         const mesh = new HalfEdgeMesh();

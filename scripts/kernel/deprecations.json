@@ -41,6 +41,11 @@
     },
     {
       "entry": "src/kernel/experimental.ts",
+      "names": ["paperPageSVG", "paperPDF", "paperPagesPDF"],
+      "use": "Use `paperPageSvg`, `paperPdf` and `paperPagesPdf`: the same writers, with acronyms cased as words."
+    },
+    {
+      "entry": "src/kernel/experimental.ts",
       "names": ["faceSurfaceAreaOrNull"],
       "use": "Read a face's area with `kernelQuery(mesh).massProperties({ faceIds: [faceId] })`, measured on its own surface; it is `null` while the measuring module loads, as this was."
     },

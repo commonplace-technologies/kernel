@@ -52,6 +52,7 @@ import { faceSurfaceAreaOrNull } from './FaceAreaCore';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
 import { canonical, pickEdgeNearRay, pickFaceAlongRay, type EdgeHit, type FaceHit } from './KernelQueryPick';
 import type { Writable } from '../math/Writable';
+import { withDeprecatedNames } from '../deprecatedNames';
 
 export type { EdgeHit, FaceHit } from './KernelQueryPick';
 export type {
@@ -302,11 +303,17 @@ export interface KernelQuery {
 
     /** How many faces, edges and vertices the model has. */
     counts(): {
-        /** The number of faces. */
+        /** How many faces the model has. */
+        readonly faceCount: number;
+        /** How many edges, each counted once. */
+        readonly edgeCount: number;
+        /** How many vertices. */
+        readonly vertexCount: number;
+        /** The earlier name of `faceCount`, kept until 0.2.0. @deprecated Use `faceCount`. */
         readonly faces: number;
-        /** The number of edges, each counted once. */
+        /** The earlier name of `edgeCount`, kept until 0.2.0. @deprecated Use `edgeCount`. */
         readonly edges: number;
-        /** The number of vertices. */
+        /** The earlier name of `vertexCount`, kept until 0.2.0. @deprecated Use `vertexCount`. */
         readonly vertices: number;
     };
     /**
@@ -485,8 +492,9 @@ class HalfEdgeQuery implements KernelQuery {
     private readonly mesh: HalfEdgeMesh;
     constructor(mesh: HalfEdgeMesh) { this.mesh = mesh; }
 
-    counts() {
-        return { faces: this.mesh.faces.size, edges: this.edgeHalves().length, vertices: this.mesh.vertices.size };
+    counts(): ReturnType<KernelQuery['counts']> {
+        const counts = { faceCount: this.mesh.faces.size, edgeCount: this.edgeHalves().length, vertexCount: this.mesh.vertices.size } as ReturnType<KernelQuery['counts']>;
+        return withDeprecatedNames(counts, { faces: 'faceCount', edges: 'edgeCount', vertices: 'vertexCount' });
     }
     bounds() {
         const box = meshBoundingBox(this.mesh);

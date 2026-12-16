@@ -397,9 +397,9 @@ describe('SpatialIndex.raycast — wide radius: occupied-box clamp + probe budge
 
     it('getOccupiedBounds covers every inserted item; null when empty', () => {
         const empty = new SpatialIndex(1.0);
-        expect(empty.getOccupiedBounds()).toBeNull();
+        expect(empty.occupiedBounds()).toBeNull();
         const { idx, items } = scatter(100, new Vector3(30, 20, 10), 23);
-        const b = idx.getOccupiedBounds()!;
+        const b = idx.occupiedBounds()!;
         for (const it of items) {
             expect(it.position.x).toBeGreaterThanOrEqual(b.min.x);
             expect(it.position.x).toBeLessThanOrEqual(b.max.x);

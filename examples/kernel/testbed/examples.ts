@@ -41,7 +41,7 @@ await offset(ctx, { mode: 'push', faceIds: [made.value.faceId], distance: 0.05 }
 // that would have to stretch is refused, not approximated.
 const pattern = unfold(panel, undefined, { exactOnly: true, connect: false });
 const pieces = pattern.islands.flatMap((i) => i.pieces);
-print(pieces.filter((p) => p.exact).length + ' of ' + kernelQuery(panel).counts().faces + ' faces lay flat exactly'
+print(pieces.filter((p) => p.exact).length + ' of ' + kernelQuery(panel).counts().faceCount + ' faces lay flat exactly'
     + (pattern.refused.length > 0 ? '; ' + pattern.refused.length + ' refused' : ''));
 show(panel, 'panel');
 showFlat(pattern, 'panel, every face flat');
@@ -109,7 +109,7 @@ showFlat(pattern, 'conic strip, rulings in gray');
         id: 'net',
         group: 'Paper',
         title: 'A box as a net, and a paper model to print',
-        source: `const { HalfEdgeMesh, draw, foldUpNet, layOutNet, meshVerbContext, paperModel, paperPageSVG, paperPDF } = kernel;
+        source: `const { HalfEdgeMesh, draw, foldUpNet, layOutNet, meshVerbContext, paperModel, paperPageSvg, paperPdf } = kernel;
 
 const box = new HalfEdgeMesh();
 const ctx = meshVerbContext(box);
@@ -122,8 +122,8 @@ await draw.cuboid(ctx, {
 const model = paperModel(box);
 print('paper model:', model.pages.length, model.pages.length === 1 ? 'page' : 'pages');
 showFlat(model, 'paper model, page 1');
-download('box-page-1.svg', paperPageSVG(model.pages[0]));
-download('box.pdf', paperPDF(model, 'Box'));
+download('box-page-1.svg', paperPageSvg(model.pages[0]));
+download('box.pdf', paperPdf(model, 'Box'));
 
 // The same box laid out as a net in the model, then folded back up.
 const net = await layOutNet(ctx, { faceIds: [...box.faces.keys()] });
@@ -246,7 +246,7 @@ for (const [name, vertices] of Object.entries(SOLIDS)) {
     for (const face of faces) {
         await draw.line(ctx, { points: face.map(([a, b, c]) => [a - xMin + x, b, c - zMin]), closed: true });
     }
-    const made = kernelQuery(solid).counts().faces;
+    const made = kernelQuery(solid).counts().faceCount;
     const net = unfold(solid, undefined, { connect: true });
     print(name + ': ' + made + ' of ' + faces.length + ' faces, net in ' + net.islands.length + ' piece'
         + (net.islands.length === 1 ? '' : 's') + ', closed: ' + validate(solid, { expectClosed: true }).ok);
@@ -521,7 +521,7 @@ const drag = { ids: [corner], matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
 const plan = planTransform(part, drag);
 // The three faces at the corner follow it and become ruled (bend: 'twist').
 print('the plan:', 'preview' in plan ? 'faces bend by ' + plan.bend + ', the preview has '
-    + kernelQuery(plan.preview).counts().faces + ' faces' : 'refused, ' + plan.code);
+    + kernelQuery(plan.preview).counts().faceCount + ' faces' : 'refused, ' + plan.code);
 await transformEntities(ctx, drag);
 print('volume after the drag:', computeMassProperties(part).volume.toFixed(4));
 

@@ -35,6 +35,7 @@ import {
 } from './FlatPattern';
 import { hypot2 } from '../math/hypot';
 import type { Writable } from '../math/Writable';
+import { withDeprecatedNames } from '../deprecatedNames';
 
 /** A piece while it is laid out: its edges are filled in after it is made. */
 type BuiltPiece = Omit<Writable<PatternPiece>, 'edges'> & { edges: Writable<PatternEdge>[] };
@@ -126,9 +127,11 @@ export interface PatternPiece {
     readonly edges: readonly PatternEdge[];
     /** Set on a gore: which of how many. */
     readonly gore?: {
-        /** Which gore, from 0. */
+        /** Which gore this is, from 0. */
         readonly index: number;
         /** How many gores the face was cut into. */
+        readonly goreCount: number;
+        /** The earlier name of `goreCount`, kept until 0.2.0. @deprecated Use `goreCount`. */
         readonly of: number;
     };
 }
@@ -406,7 +409,7 @@ function patternPiece(
         rulings: piece.rulings.map(([a, b]) => [pt(a), pt(b)]),
         edges: [],
     };
-    if (piece.gore) { out.gore = { ...piece.gore }; return out; }
+    if (piece.gore) { out.gore = withDeprecatedNames({ ...piece.gore } as NonNullable<PatternPiece['gore']>, { of: 'goreCount' }); return out; }
     if (!face) return out;
     out.edges = pieceEdges(mesh, face, piece, hinged, island);
     if (piece.exact && curves.read) {

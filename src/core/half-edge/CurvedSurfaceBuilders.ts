@@ -113,12 +113,12 @@ const COINCIDENT_CONTROLS_TOL2 = TOLERANCES.coincidentPathVertexLengthSq;
  * (varying `i`) at a fixed `j` from a bicubic NURBS surface. Used by
  * `makeNurbsSurfaceBicubicFace` to derive the v=0 and v=1 boundary
  * NURBS curves (each is a cubic NURBS in u at the fixed j-column of
- * the surface's `countU × countV` net).
+ * the surface's `uCount × vCount` net).
  *
  * The returned curve uses `surface.knotsU` directly (NURBS curves along
  * the u-direction share the surface's u-knot vector — the tensor-
  * product property) and pulls controls + weights from the
- * `surface.controls[i * countV + j]` strided column. Caller can pass
+ * `surface.controls[i * vCount + j]` strided column. Caller can pass
  * the result straight to `decomposeNurbsToRationalBeziers`.
  */
 function boundaryNurbsAlongU(
@@ -127,8 +127,8 @@ function boundaryNurbsAlongU(
 ): NurbsCurveCubic {
     const controls: Vector3[] = [];
     const weights: number[] = [];
-    for (let i = 0; i < surface.countU; i++) {
-        const idx = i * surface.countV + j;
+    for (let i = 0; i < surface.uCount; i++) {
+        const idx = i * surface.vCount + j;
         controls.push(surface.controls[idx]);
         weights.push(surface.weights[idx]);
     }
@@ -146,7 +146,7 @@ function boundaryNurbsAlongU(
  * `makeNurbsSurfaceBicubicFace` to derive the u=0 and u=1 boundary
  * NURBS curves.
  *
- * Pulls controls + weights from the `surface.controls[i * countV + j]`
+ * Pulls controls + weights from the `surface.controls[i * vCount + j]`
  * contiguous row for the fixed `i`, with `j` varying. Uses
  * `surface.knotsV` directly.
  */
@@ -156,8 +156,8 @@ function boundaryNurbsAlongV(
 ): NurbsCurveCubic {
     const controls: Vector3[] = [];
     const weights: number[] = [];
-    for (let j = 0; j < surface.countV; j++) {
-        const idx = i * surface.countV + j;
+    for (let j = 0; j < surface.vCount; j++) {
+        const idx = i * surface.vCount + j;
         controls.push(surface.controls[idx]);
         weights.push(surface.weights[idx]);
     }
@@ -426,7 +426,7 @@ export function extrudeFace(
     }
 
     // ADR-035 Phase 1 — extrudeFace on a NURBS surface face would
-    // require translating the entire countU × countV control net by
+    // require translating the entire uCount × vCount control net by
     // the extrude vector and rederiving the boundary NURBS curves'
     // sub-edge decomposition for the top face. Same family of
     // deferral as the developable-bezier / tangent-developable /
@@ -3069,9 +3069,9 @@ export function makeRationalBezierBicubicPatchFace(
  * the mesh is left untouched.
  *
  *   - `surface.degreeU !== 3` or `surface.degreeV !== 3`.
- *   - `surface.countU < 4` or `surface.countV < 4`.
+ *   - `surface.uCount < 4` or `surface.vCount < 4`.
  *   - Mismatched array lengths (`controls`, `weights`, `knotsU`,
- *     `knotsV` against `countU` and `countV`).
+ *     `knotsV` against `uCount` and `vCount`).
  *   - Any weight `<= 0` or non-finite.
  *   - Any control component non-finite.
  *   - Non-clamped or non-monotonic knot vectors (degenerate
@@ -3093,8 +3093,8 @@ export function makeRationalBezierBicubicPatchFace(
 export function makeNurbsSurfaceBicubicFace(mesh: HalfEdgeMesh, surface: NurbsSurfaceBicubic): Face | null {
     // 1. Validate degrees and counts up-front.
     if (surface.degreeU !== 3 || surface.degreeV !== 3) return null;
-    if (surface.countU < 4 || surface.countV < 4) return null;
-    const expectedNetSize = surface.countU * surface.countV;
+    if (surface.uCount < 4 || surface.vCount < 4) return null;
+    const expectedNetSize = surface.uCount * surface.vCount;
     if (
         !Array.isArray(surface.controls) ||
         surface.controls.length !== expectedNetSize
@@ -3130,8 +3130,8 @@ export function makeNurbsSurfaceBicubicFace(mesh: HalfEdgeMesh, surface: NurbsSu
     // 4. Knot vectors: length, non-decreasing, clamped (multiplicity
     //    p+1 at both ends), non-degenerate parameter range.
     const p = 3;
-    const expectedKnotsULen = surface.countU + p + 1;
-    const expectedKnotsVLen = surface.countV + p + 1;
+    const expectedKnotsULen = surface.uCount + p + 1;
+    const expectedKnotsVLen = surface.vCount + p + 1;
     if (
         !Array.isArray(surface.knotsU) ||
         surface.knotsU.length !== expectedKnotsULen
@@ -3148,10 +3148,10 @@ export function makeNurbsSurfaceBicubicFace(mesh: HalfEdgeMesh, surface: NurbsSu
     if (!isValidClampedKnotVector(surface.knotsV, p)) return null;
 
     // 5. Reject fully-collapsed corner case (zero-area patch).
-    const cornerI0J0 = 0 * surface.countV + 0;
-    const cornerI3J0 = (surface.countU - 1) * surface.countV + 0;
-    const cornerI0J3 = 0 * surface.countV + (surface.countV - 1);
-    const cornerI3J3 = (surface.countU - 1) * surface.countV + (surface.countV - 1);
+    const cornerI0J0 = 0 * surface.vCount + 0;
+    const cornerI3J0 = (surface.uCount - 1) * surface.vCount + 0;
+    const cornerI0J3 = 0 * surface.vCount + (surface.vCount - 1);
+    const cornerI3J3 = (surface.uCount - 1) * surface.vCount + (surface.vCount - 1);
     const c00 = surface.controls[cornerI0J0];
     const c10 = surface.controls[cornerI3J0];
     const c01 = surface.controls[cornerI0J3];
@@ -3180,8 +3180,8 @@ export function makeNurbsSurfaceBicubicFace(mesh: HalfEdgeMesh, surface: NurbsSu
         degreeV: 3,
         controls: ownedControls,
         weights: ownedWeights,
-        countU: surface.countU,
-        countV: surface.countV,
+        uCount: surface.uCount,
+        vCount: surface.vCount,
         knotsU: ownedKnotsU,
         knotsV: ownedKnotsV,
     };
@@ -3205,10 +3205,10 @@ export function makeNurbsSurfaceBicubicFace(mesh: HalfEdgeMesh, surface: NurbsSu
             boundaryNurbsAlongU(ownedSurface, 0), // j = 0, varying i
         );
         rightPieces = decomposeNurbsToRationalBeziers(
-            boundaryNurbsAlongV(ownedSurface, ownedSurface.countU - 1), // i = countU-1, varying j
+            boundaryNurbsAlongV(ownedSurface, ownedSurface.uCount - 1), // i = uCount-1, varying j
         );
         topPieces = decomposeNurbsToRationalBeziers(
-            boundaryNurbsAlongU(ownedSurface, ownedSurface.countV - 1), // j = countV-1
+            boundaryNurbsAlongU(ownedSurface, ownedSurface.vCount - 1), // j = vCount-1
         );
         leftPieces = decomposeNurbsToRationalBeziers(
             boundaryNurbsAlongV(ownedSurface, 0), // i = 0

@@ -65,7 +65,7 @@ export function ownGridParts(g: object): void {
     }
 }
 
-interface NurbsLike { degreeU: number; degreeV: number; countU: number; countV: number; controls: Vector3[]; weights: number[]; knotsU: number[]; knotsV: number[] }
+interface NurbsLike { degreeU: number; degreeV: number; uCount: number; vCount: number; controls: Vector3[]; weights: number[]; knotsU: number[]; knotsV: number[] }
 
 /** Each shared set of arrays' JSON, by the array that holds its control points ({@link sharedGridJSON}). */
 const JSON_OF = new WeakMap<object, { kind: string; json: unknown }>();
@@ -106,7 +106,7 @@ interface GridLike {
     kind: string;
     controls?: readonly Vec[];
     weights?: readonly number[];
-    surface?: { degreeU: number; degreeV: number; countU: number; countV: number; controls: readonly Vec[]; weights: readonly number[]; knotsU: readonly number[]; knotsV: readonly number[] };
+    surface?: { degreeU: number; degreeV: number; uCount: number; vCount: number; controls: readonly Vec[]; weights: readonly number[]; knotsU: readonly number[]; knotsV: readonly number[] };
     directrix?: { controls: readonly Vec[]; weights?: readonly number[]; knots?: readonly number[] };
     sRange?: readonly number[];
 }
@@ -119,7 +119,7 @@ function numbersOf(g: GridLike): number[] {
     const nums = (xs: readonly number[] | undefined) => { out.push(xs?.length ?? -1); for (const x of xs ?? []) out.push(x); };
     if (g.surface) {
         const s = g.surface;
-        out.push(s.degreeU, s.degreeV, s.countU, s.countV);
+        out.push(s.degreeU, s.degreeV, s.uCount, s.vCount);
         pts(s.controls); nums(s.weights); nums(s.knotsU); nums(s.knotsV);
     } else if (g.directrix) {
         pts(g.directrix.controls); nums(g.directrix.weights); nums(g.directrix.knots); nums(g.sRange);

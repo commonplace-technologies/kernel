@@ -8,8 +8,8 @@ import {
     loadMesh,
     meshVerbContext,
     paperModel,
-    paperPageSVG,
-    paperPDF,
+    paperPageSvg,
+    paperPdf,
     saveMesh,
     transformEntities,
     type HalfEdgeMesh,
@@ -173,6 +173,6 @@ export async function exportPaper(
         };
     });
     const common = { pages: model.pages.length, parts: model.pattern.islands.length, pieces, refused, ratio: model.scale };
-    if (options.format === 'pdf') return { ...common, pdf: paperPDF(model, body.name) };
-    return { ...common, svgPages: model.pages.map((p) => paperPageSVG(p)) };
+    if (options.format === 'pdf') return { ...common, pdf: paperPdf(model, body.name) };
+    return { ...common, svgPages: model.pages.map((p) => paperPageSvg(p)) };
 }

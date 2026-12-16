@@ -47,7 +47,7 @@ const nurbsFace = (surface: NurbsSurfaceBicubic): FaceSurface => ({ kind: 'nurbs
 
 /** The rational Bézier pieces of row `j` (u-direction) or column `i` (v-direction) of a NURBS net. */
 function sidePieces(s: NurbsSurfaceBicubic, dir: 'u' | 'v', at: number): RationalBezierCubic[] {
-    const idx = dir === 'u' ? [...Array(s.countU).keys()].map((i) => i * s.countV + at) : [...Array(s.countV).keys()].map((j) => at * s.countV + j);
+    const idx = dir === 'u' ? [...Array(s.uCount).keys()].map((i) => i * s.vCount + at) : [...Array(s.vCount).keys()].map((j) => at * s.vCount + j);
     return decomposeNurbsToRationalBeziers({
         degree: 3, controls: idx.map((k) => s.controls[k]), weights: idx.map((k) => s.weights[k]),
         knots: [...(dir === 'u' ? s.knotsU : s.knotsV)],
@@ -88,7 +88,7 @@ describe('buildBrepShell — a shell from a B-rep table', () => {
             const inner = i > 0 && i < 4 && j > 0 && j < 3;
             controls.push(new Vector3(L * greville[i], (W * j) / 3, H + (inner ? 0.6 + 0.1 * i : 0)));
         }
-        const top: NurbsSurfaceBicubic = { degreeU: 3, degreeV: 3, countU: 5, countV: 4, controls, weights: controls.map(() => 1), knotsU, knotsV };
+        const top: NurbsSurfaceBicubic = { degreeU: 3, degreeV: 3, uCount: 5, vCount: 4, controls, weights: controls.map(() => 1), knotsU, knotsV };
         const t = new Table();
         const T00 = t.v(0, 0, H), Ts = t.v(L / 2, 0, H), T10 = t.v(L, 0, H), T11 = t.v(L, W, H), Tn = t.v(L / 2, W, H), T01 = t.v(0, W, H);
         const B = [t.v(0, 0, 0), t.v(L, 0, 0), t.v(L, W, 0), t.v(0, W, 0)];
@@ -128,7 +128,7 @@ describe('buildBrepShell — a shell from a B-rep table', () => {
         const band = (profile: Vector3[]): NurbsSurfaceBicubic => {
             const controls: Vector3[] = [];
             for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) controls.push(profile[i].clone().setZ((h * j) / 3));
-            return { degreeU: 3, degreeV: 3, countU: 4, countV: 4, controls, weights: controls.map(() => 1), knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
+            return { degreeU: 3, degreeV: 3, uCount: 4, vCount: 4, controls, weights: controls.map(() => 1), knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
         };
         const A = band(halfA), Bs = band(halfB);
         const t = new Table();
@@ -160,7 +160,7 @@ describe('buildBrepShell — a shell from a B-rep table', () => {
         const band = (profile: Vector3[]): NurbsSurfaceBicubic => {
             const controls: Vector3[] = [];
             for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) controls.push(profile[i].clone().setZ((h * j) / 3));
-            return { degreeU: 3, degreeV: 3, countU: 4, countV: 4, controls, weights: controls.map(() => 1), knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
+            return { degreeU: 3, degreeV: 3, uCount: 4, vCount: 4, controls, weights: controls.map(() => 1), knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
         };
         const A = band(halfA), Bs = band(halfB);
         const t = new Table();
@@ -187,7 +187,7 @@ describe('buildBrepShell — a shell from a B-rep table', () => {
         const patch = (x0: number): NurbsSurfaceBicubic => {
             const controls: Vector3[] = [];
             for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) controls.push(new Vector3(x0 + i / 3, j / 3, (i % 3 && j % 3) ? 0.3 : 0));
-            return { degreeU: 3, degreeV: 3, countU: 4, countV: 4, controls, weights: controls.map(() => 1), knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
+            return { degreeU: 3, degreeV: 3, uCount: 4, vCount: 4, controls, weights: controls.map(() => 1), knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] };
         };
         const P = patch(0), Q = patch(1);
         const t = new Table();

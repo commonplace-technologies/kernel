@@ -84,7 +84,7 @@ function walkSignature(g: GridSurfaceValue, emit: (x: number) => boolean): boole
     if (g.kind === 'rational-bezier-bicubic-patch') return emit(0) && pts(g.controls) && nums(g.weights);
     if (g.kind === 'nurbs-surface-bicubic' || g.kind === 'nurbs-surface') {
         const s = g.surface;
-        return emit(1) && emit(s.degreeU) && emit(s.degreeV) && emit(s.countU) && emit(s.countV)
+        return emit(1) && emit(s.degreeU) && emit(s.degreeV) && emit(s.uCount) && emit(s.vCount)
             && pts(s.controls) && nums(s.weights) && nums(s.knotsU) && nums(s.knotsV);
     }
     const d = g.directrix;
@@ -129,7 +129,7 @@ function holdsSignature(g: GridSurfaceValue, sig: readonly number[]): boolean {
     if (g.kind === 'rational-bezier-bicubic-patch') whole = same(0) && pts(g.controls) && nums(g.weights);
     else if (g.kind === 'nurbs-surface-bicubic' || g.kind === 'nurbs-surface') {
         const s = g.surface;
-        whole = same(1) && same(s.degreeU) && same(s.degreeV) && same(s.countU) && same(s.countV)
+        whole = same(1) && same(s.degreeU) && same(s.degreeV) && same(s.uCount) && same(s.vCount)
             && pts(s.controls) && nums(s.weights) && nums(s.knotsU) && nums(s.knotsV);
     } else {
         const d = g.directrix;
@@ -262,7 +262,7 @@ export function gridSurfaceEval(g: GridSurfaceValue): SurfaceEval {
     } else if (g.kind === 'nurbs-surface') {
         const nurbs = g.surface;
         const pieces = cachedNurbsPieces<typeof g.cachedPatches>(g) ?? decomposeNurbsSurfaceToBezierPatches(nurbs);
-        const bu = knotBreaks(nurbs.knotsU, nurbs.countU, nurbs.degreeU), bv = knotBreaks(nurbs.knotsV, nurbs.countV, nurbs.degreeV);
+        const bu = knotBreaks(nurbs.knotsU, nurbs.uCount, nurbs.degreeU), bv = knotBreaks(nurbs.knotsV, nurbs.vCount, nurbs.degreeV);
         surf = patchSurface(pieces.flatMap((row, i) => row.map((p, j) => ({
             controls: p.controls, weights: p.weights, degreeU: p.degreeU, degreeV: p.degreeV,
             u0: bu[i], u1: bu[i + 1], v0: bv[j], v1: bv[j + 1],
@@ -270,7 +270,7 @@ export function gridSurfaceEval(g: GridSurfaceValue): SurfaceEval {
     } else {
         const nurbs = g.surface;
         const pieces = cachedNurbsPieces<typeof g.cachedPatches>(g) ?? decomposeNurbsSurfaceToRationalBezierPatches(nurbs);
-        const bu = knotBreaks(nurbs.knotsU, nurbs.countU), bv = knotBreaks(nurbs.knotsV, nurbs.countV);
+        const bu = knotBreaks(nurbs.knotsU, nurbs.uCount), bv = knotBreaks(nurbs.knotsV, nurbs.vCount);
         surf = patchSurface(pieces.flatMap((row, i) => row.map((p, j) => ({
             controls: p.controls, weights: p.weights, u0: bu[i], u1: bu[i + 1], v0: bv[j], v1: bv[j + 1],
         }))));
@@ -296,8 +296,8 @@ export function gridPieceLines(g: GridSurfaceValue): { u: number[]; v: number[] 
         return b.slice(1, -1).map((x) => (x - lo) / (hi - lo));
     };
     return {
-        u: unit(knotBreaks(n.knotsU, n.countU, n.degreeU)),
-        v: unit(knotBreaks(n.knotsV, n.countV, n.degreeV)),
+        u: unit(knotBreaks(n.knotsU, n.uCount, n.degreeU)),
+        v: unit(knotBreaks(n.knotsV, n.vCount, n.degreeV)),
     };
 }
 
@@ -483,7 +483,7 @@ export function cloneGridSurface(g: GridSurfaceValue): GridSurfaceValue {
         return {
             kind: 'nurbs-surface',
             surface: {
-                degreeU: s.degreeU, degreeV: s.degreeV, countU: s.countU, countV: s.countV,
+                degreeU: s.degreeU, degreeV: s.degreeV, uCount: s.uCount, vCount: s.vCount,
                 controls: s.controls.map((p) => p.clone()), weights: [...s.weights],
                 knotsU: [...s.knotsU], knotsV: [...s.knotsV],
             },
@@ -492,7 +492,7 @@ export function cloneGridSurface(g: GridSurfaceValue): GridSurfaceValue {
     return {
         kind: 'nurbs-surface-bicubic',
         surface: {
-            degreeU: 3, degreeV: 3, countU: s.countU, countV: s.countV,
+            degreeU: 3, degreeV: 3, uCount: s.uCount, vCount: s.vCount,
             controls: s.controls.map((p) => p.clone()), weights: [...s.weights],
             knotsU: [...s.knotsU], knotsV: [...s.knotsV],
         },

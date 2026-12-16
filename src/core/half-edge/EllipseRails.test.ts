@@ -330,11 +330,11 @@ describe('ADR-107 slice 2 — an elliptic cylinder is a cylinder carried through
                 // Under the re-fit the wall comes back as ONE face on its
                 // surface, its by-value rails ellipses (the sections between
                 // the rails stay chords until slice 3).
-                const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+                const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
                 const refit = meshIntersection(e.mesh, slab, { refitCurvedFaces: true, refitReport: report });
                 expect(refit.ok).toBe(true);
                 if (!refit.ok) return;
-                expect(report.leftFaceted).toBe(0);
+                expect(report.stillFacetedCount).toBe(0);
                 expect(validateMesh(refit.mesh, '+1', { expectClosed: true })).toEqual([]);
                 const walls = [...refit.mesh.faces.values()].filter((x) => x.surface.kind === 'trimmed-rail');
                 expect(walls.length).toBe(1);

@@ -313,7 +313,7 @@ export function nurbsPoint(s: NurbsSurfaceBicubic, u: number, v: number): Vector
         for (let i = 3; i <= count; i++) if (out.length === 0 || knots[i] > out[out.length - 1]) out.push(knots[i]);
         return out;
     };
-    const bu = breaks(s.knotsU, s.countU), bv = breaks(s.knotsV, s.countV);
+    const bu = breaks(s.knotsU, s.uCount), bv = breaks(s.knotsV, s.vCount);
     const find = (b: number[], x: number) => Math.max(0, Math.min(b.length - 2, b.findIndex((_, i) => i + 1 < b.length && x <= b[i + 1])));
     const i = find(bu, u), j = find(bv, v);
     const lu = (u - bu[i]) / (bu[i + 1] - bu[i]), lv = (v - bv[j]) / (bv[j + 1] - bv[j]);
@@ -335,7 +335,7 @@ export function nurbs(f: Frame): Fixture {
         }
     }
     const surface: NurbsSurfaceBicubic = {
-        degreeU: 3, degreeV: 3, controls, weights, countU: 5, countV: 4,
+        degreeU: 3, degreeV: 3, controls, weights, uCount: 5, vCount: 4,
         knotsU: [0, 0, 0, 0, 0.5, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };
     const face = mesh.makeNurbsSurfaceBicubicFace(surface);

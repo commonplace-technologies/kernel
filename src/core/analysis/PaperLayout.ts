@@ -18,6 +18,7 @@
 import { PAPER_LAYOUT_SLACK } from '../math/tolerances/folding';
 import type { Point2 } from './Unfolding';
 import type { Writable } from '../math/Writable';
+import { withDeprecatedNames } from '../deprecatedNames';
 
 /**
  * A named paper size.
@@ -124,15 +125,23 @@ export interface FixedPlacement {
 export interface PageTile {
     /** The part tiled, by index. */
     readonly part: number;
-    /** This tile's column, from 0 at the left. */
-    readonly col: number;
-    /** This tile's row, from 0 at the top. */
+    /** The tile's column, from 0 at the left. */
+    readonly column: number;
+    /** The tile's row, from 0 at the top. */
     readonly row: number;
     /** How many columns of tiles the part takes. */
+    readonly columnCount: number;
+    /** How many rows of tiles. */
+    readonly rowCount: number;
+    /** The earlier name of `column`, kept until 0.2.0. @deprecated Use `column`. */
+    readonly col: number;
+    /** The earlier name of `columnCount`, kept until 0.2.0. @deprecated Use `columnCount`. */
     readonly cols: number;
-    /** How many rows of tiles the part takes. */
+    /** The earlier name of `rowCount`, kept until 0.2.0. @deprecated Use `rowCount`. */
     readonly rows: number;
 }
+
+const TILE_NAMES = { col: 'column', cols: 'columnCount', rows: 'rowCount' } as const;
 
 /**
  * One page of the layout.
@@ -446,7 +455,7 @@ export function layoutPages(
                         offset: [margin - b.minX - col * stepW, paper.height - margin - b.maxY + row * stepH],
                         mmPerUnit,
                     }],
-                    tile: { part: s.part, col, row, cols, rows },
+                    tile: withDeprecatedNames({ part: s.part, column: col, row, columnCount: cols, rowCount: rows } as PageTile, TILE_NAMES),
                 });
             }
         }
