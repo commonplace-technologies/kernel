@@ -32,6 +32,7 @@ import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { pointInLoop2D, type Point2D } from '../half-edge/PointInLoop2D';
 import { Arrangement2D, type ArrangementStructure, type CellDiff, type DartRec } from './Arrangement2D';
+import { splitSourceFace } from './SplitSourceFace';
 import { relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { orient2d, signedAreaSign, type Pt } from './predicates';
 import { arcRunsCounterClockwise, liftCurve, SKETCH_FRAME } from './CurveFrame';
@@ -658,11 +659,16 @@ function reconcile(
         // uncapped.
         if (plan.voidAfter.has(rec.cell.id)) continue;
         const existing = survivedFace.get(rec.cell.id) ?? null;
+        const source = existing === null ? splitSourceFace(ctx.beforeStructure, ctx.cellFace, rec.cell) : null;
         const face: Face = existing ?? newFace({
             id: newEntityId(),
             outerLoop: null,
             innerLoops: [],
             surface: { kind: 'planar' },
+            // ADR-128 D2: a split face's parts keep its tags.
+            ...(source?.tags ? { tags: source.tags } : {}),
+            // Hide and Show: every part of a hidden face stays hidden.
+            ...(source?.hidden ? { hidden: true as const } : {}),
         });
         keptFaceIds.add(face.id);
         assignments.push({ rec, face, isNew: existing === null });
