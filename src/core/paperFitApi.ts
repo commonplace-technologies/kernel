@@ -6,7 +6,7 @@
  */
 import { runPaperFit, type PaperFitRun } from './io/stl/paper/paperFit';
 import { runPaperFitOnWorkers, servePaperFitsOn } from './io/stl/paper/paperFitWorkers';
-import type { ReadWorkers, ReadWorkerScope } from './stlApi';
+import type { Workers, WorkerScope } from './stlApi';
 import type { Developable } from './io/stl/paper/paperSurface';
 import { cross, perpendicular, scale } from './io/stl/stlMath';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
@@ -44,7 +44,7 @@ export interface PaperFitOptions {
      * Workers to share the chart fits with (each made to run `servePaperFits()`): the fit then
      * returns a Promise of the same result it gives without them.
      */
-    readonly workers?: ReadWorkers;
+    readonly workers?: Workers;
 }
 
 /**
@@ -144,7 +144,7 @@ export type PaperFitResult =
  */
 export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions & {
     /** Workers to share the chart fits with: the fit returns a Promise. */
-    readonly workers: ReadWorkers;
+    readonly workers: Workers;
 }): Promise<PaperFitResult>;
 export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions & {
     /** No workers: the fit runs in place and returns its result. */
@@ -187,7 +187,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
 }
 
 /**
- * Serve `paperFit`'s chart fits on a worker (see `ReadWorkers`). Run in a
+ * Serve `paperFit`'s chart fits on a worker (see `Workers`). Run in a
  * worker script, it answers the fits a `paperFit` given `workers` sends
  * it: one script, `servePaperFits()` and nothing else, and
  * `workers: { count, create: () => new Worker(url, { type: 'module' }) }`
@@ -200,7 +200,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function servePaperFits(scope: ReadWorkerScope = globalThis as unknown as ReadWorkerScope): void {
+export function servePaperFits(scope: WorkerScope = globalThis as unknown as WorkerScope): void {
     servePaperFitsOn(scope);
 }
 
