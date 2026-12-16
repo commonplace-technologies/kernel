@@ -502,9 +502,12 @@ export function dropCoveredPieces(
                 for (const y of list) {
                     if (y === x || y.reseat || ((CHARTED.has(y.curve.type) || conic) && !edges.has(y)) || y.start.distanceTo(y.end) <= chord) continue;
                     const py = polyline(y);
-                    if (!py || ![x.start, x.end].every((p) => offPolyline(p, py) <= tol)) continue;
+                    if (!py) continue;
+                    // Off the cover's polyline past the band: read again finer there, past the chords' sag.
+                    const on = (p: Vector3): boolean => offPolyline(p, py) <= tol || offCurveNear(p, y, py, mesh) <= tol;
+                    if (![x.start, x.end].every(on)) continue;
                     const px = imprintCurveSamples(x, mesh, COVER_SAMPLES);
-                    if (px && px.every((p) => offPolyline(p, py) <= tol)) { covered.set(x, (covered.get(x) ?? 0) + 1); break; }
+                    if (px && px.every(on)) { covered.set(x, (covered.get(x) ?? 0) + 1); break; }
                 }
             }
         }
@@ -518,6 +521,29 @@ export function dropCoveredPieces(
         }
     }
     return gone.size;
+}
+
+/** Samples of the covering piece between two of its polyline's, read where a point lies off the polyline's chord. */
+const COVER_REFINE_SAMPLES = 65;
+
+/**
+ * Distance from `p` to the piece `ic`, read finer than its polyline `pts`
+ * (`imprintCurveSamples(ic, mesh, pts.length)`) about the chords nearest
+ * `p`: a chord's sag can pass the band where the piece bends sharply (the
+ * section of two cylinders near a point where they touch: fuzz hunt
+ * 2af00a2824, a piece of that section 4.9e-6 off a 257-point polyline of
+ * the whole, on it to 1e-8).
+ */
+function offCurveNear(p: Vector3, ic: ImprintCurve, pts: readonly Vector3[], mesh: HalfEdgeMesh): number {
+    let best = Infinity, at = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+        const d = offPolyline(p, [pts[i], pts[i + 1]]);
+        if (d < best) { best = d; at = i; }
+    }
+    const n = pts.length - 1;
+    if (n < 1) return best;
+    const fine = imprintCurveSamples(ic, mesh, COVER_REFINE_SAMPLES, Math.max(0, at - 1) / n, Math.min(n, at + 2) / n);
+    return fine ? Math.min(best, offPolyline(p, fine)) : best;
 }
 
 /** Distance from `p` to the polyline `pts`. */
