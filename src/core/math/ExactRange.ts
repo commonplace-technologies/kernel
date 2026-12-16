@@ -17,13 +17,13 @@
  *     the static error bounds assume. Knuth's TwoSum stays exact there.
  *
  * Inside the range below, nothing overflows or underflows. Every nonzero
- * coordinate has `2^-200 ≤ |x| ≤ 2^200`, so a coordinate difference or its
- * rounding error is a nonzero multiple of `2^-252` or zero, and lies below
- * `2^201`. The deepest product any predicate forms is of degree three
+ * coordinate has `2^-212 ≤ |x| ≤ 2^212`, so a coordinate difference or its
+ * rounding error is a nonzero multiple of `2^-264` or zero, and lies below
+ * `2^213`. The deepest product any predicate forms is of degree three
  * (`orient3d`'s exact stage: tail × tail × tail, then its error bound
  * `ORIENT3D_ERROR_C ≈ 2^-100` times the permanent), whose least bit is at
- * least `2^-756` and its error bound at least `2^-856`: both normal. The
- * largest is below `2^603`, far from splitting's `2^996`. The polygon area
+ * least `2^-792` and its error bound at least `2^-892`: both normal. The
+ * largest is below `2^639`, far from splitting's `2^996`. The polygon area
  * sign and `planeSide` form degree-two products of coordinates, inside
  * the same margins.
  *
@@ -36,20 +36,9 @@
  * @module
  */
 
-/**
- * The least nonzero coordinate magnitude the floating-point predicates
- * take: `2^-200 ≈ 6.2e-61`. Unbased: a bound of the double format, not a
- * tolerance (see the module comment for the derivation).
- * @internal
- */
-export const EXACT_RANGE_MIN = 2 ** -200;
+import { EXACT_RANGE_MAX, EXACT_RANGE_MIN } from './tolerances/math';
 
-/**
- * The greatest coordinate magnitude the floating-point predicates take:
- * `2^200 ≈ 1.6e60`. Unbased, as {@link EXACT_RANGE_MIN}.
- * @internal
- */
-export const EXACT_RANGE_MAX = 2 ** 200;
+export { EXACT_RANGE_MAX, EXACT_RANGE_MIN };
 
 /**
  * Whether `x` is zero or inside the range where the floating-point

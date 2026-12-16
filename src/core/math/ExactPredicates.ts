@@ -51,6 +51,13 @@ import {
     planeSideExact,
 } from './ExactRange';
 import { UNIT_ROUNDOFF } from './tolerances/basis';
+import {
+    EXACT_PERMANENT_MAX,
+    EXACT_PERMANENT_MIN,
+    EXACT_PRODUCT_MAX,
+    EXACT_PRODUCT_MIN,
+    EXACT_Z_DIFFERENCE_MAX,
+} from './tolerances/math';
 
 /**
  * The exact sign of `(p − anchor) · normal`: which side of the plane
@@ -104,26 +111,6 @@ export interface Point2 {
  * derived with this exact value.
  */
 const EPSILON = UNIT_ROUNDOFF;
-
-/**
- * The fast stages' guard (`orient2dFrom`, `orient3dFrom`): a product of
- * two coordinate differences in `[2^-960, 2^960]` is normal with room for
- * its error bound (`≈ 2^-52` times it) to be normal too. Unbased: bounds
- * of the double format, not tolerances.
- */
-const PRODUCT_MIN = 2 ** -960;
-const PRODUCT_MAX = 2 ** 960;
-
-/**
- * `orient3d`'s fast stage needs its permanent in `[2^-700, 2^700]` and
- * each `z` difference at most `2^250`: then nothing overflows, and the
- * bound's second-order term, `56·ε²·permanent ≥ 2^-794`, covers the
- * absolute error of any product that falls below the normal range
- * (`≤ 2^-1075`, scaled by at most `2^250`). Unbased, as {@link PRODUCT_MIN}.
- */
-const PERMANENT_MIN = 2 ** -700;
-const PERMANENT_MAX = 2 ** 700;
-const Z_DIFFERENCE_MAX = 2 ** 250;
 
 /**
  * Static error bound for `orient2d`. Shewchuk §4.3, formula (3).
@@ -206,9 +193,9 @@ function orient2dFrom(
         const l = Math.abs(detLeft);
         const r = Math.abs(detRight);
         if (
-            !(l <= PRODUCT_MAX && r <= PRODUCT_MAX) ||
-            (l < PRODUCT_MIN && acx !== 0 && bcy !== 0) ||
-            (r < PRODUCT_MIN && acy !== 0 && bcx !== 0)
+            !(l <= EXACT_PRODUCT_MAX && r <= EXACT_PRODUCT_MAX) ||
+            (l < EXACT_PRODUCT_MIN && acx !== 0 && bcy !== 0) ||
+            (r < EXACT_PRODUCT_MIN && acy !== 0 && bcx !== 0)
         ) {
             return orient2dOutOfRange(ax, ay, bx, by, cx, cy);
         }
@@ -383,13 +370,12 @@ function orient3dFrom(a: Vector3, b: Vector3, c: Vector3, d: Vector3, inRange: b
         (Math.abs(adxbdy) + Math.abs(bdxady)) * cdzAbs;
 
     // The bound holds while nothing overflows and any product that falls
-    // below the normal range (absolute error `≤ 2^-1075`, times a `z`
-    // difference of at most `2^250`, nine at most: `< 2^-821`) sits inside
-    // the bound's second-order term, `56·ε²·permanent ≥ 2^-794`.
+    // below the normal range sits inside the bound's second-order term
+    // (EXACT_PERMANENT_MIN says why).
     if (
         !inRange &&
-        !(permanent >= PERMANENT_MIN && permanent <= PERMANENT_MAX &&
-          adzAbs <= Z_DIFFERENCE_MAX && bdzAbs <= Z_DIFFERENCE_MAX && cdzAbs <= Z_DIFFERENCE_MAX)
+        !(permanent >= EXACT_PERMANENT_MIN && permanent <= EXACT_PERMANENT_MAX &&
+          adzAbs <= EXACT_Z_DIFFERENCE_MAX && bdzAbs <= EXACT_Z_DIFFERENCE_MAX && cdzAbs <= EXACT_Z_DIFFERENCE_MAX)
     ) {
         return orient3dOutOfRange(a, b, c, d);
     }
