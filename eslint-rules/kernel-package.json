@@ -7,7 +7,8 @@
     "src/core/arrangement",
     "src/core/spatial",
     "src/core/folding",
-    "src/core/civil"
+    "src/core/civil",
+    "src/core/messages"
   ],
   "memberFiles": [
     "src/api/kernel.ts",

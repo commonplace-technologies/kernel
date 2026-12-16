@@ -22,11 +22,12 @@
 // for programmers (`new Error(…)`), the MCP package's tool descriptions and
 // test files are left out: they stay in English.
 //
-// The catalog work (the strings design of 15 Dec 2026) moves these into one
-// English catalog keyed by refusal code, so the counts only go down: a
-// file's count above its baseline (message-literals.json beside this
-// script) fails `--check`, and a count below it asks for `--write` in the
-// same change.
+// These move into the English message catalog (`src/core/messages/`,
+// keyed by refusal code; a sentence is raised with `say(code, params)`),
+// which this count leaves out. So the counts only go down: a file's count
+// above its baseline (message-literals.json beside this script) fails
+// `--check` (run by `npm run check:ratchets`), and a count below it asks
+// for `--write` in the same change.
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +37,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
 const BASELINE = join(HERE, 'message-literals.json');
 const SCOPE = 'src';
-const LEFT_OUT_DIRS = new Set(['tests', 'test-setup', 'kernel-mcp', 'node_modules', 'assets']);
+// `src/core/messages` is the catalog itself: its sentences are where they belong.
+const LEFT_OUT_DIRS = new Set(['tests', 'test-setup', 'kernel-mcp', 'node_modules', 'assets', 'messages']);
 const PROPERTIES = new Set(['message', 'detail', 'reason', 'why']);
 const SENTENCE_FUNCTION = /[Ss]entence|[Mm]essage|^sayWhy$|^describe|Said$/;
 const args = new Set(process.argv.slice(2));

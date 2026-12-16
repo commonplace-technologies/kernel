@@ -1,0 +1,124 @@
+/**
+ * Raising a refusal or notice by its code and values instead of a
+ * sentence (`say`), and writing the sentence from a catalog when a person
+ * is about to read it (`renderSaid`). The sentence is written at the
+ * public boundary, where the host's locale and length writer are known,
+ * so code deep in the kernel holds numbers, not text.
+ * @internal
+ */
+import { formatMessage, type FormatOptions, type MessageValue } from './MessageFormat';
+import { MESSAGES_EN } from './messagesEn';
+
+/**
+ * The kind of a value a message reads: `text` (a name or word, written as
+ * it is), `id` (an entity id), `number`, `distance` (a length, written by
+ * the host's `formatDistance`) or `list` (strings, joined as the language
+ * joins a list).
+ * @internal
+ */
+export type ParamKind = 'text' | 'id' | 'number' | 'distance' | 'list';
+
+/**
+ * One catalog entry.
+ * @internal
+ */
+export interface MessageEntry {
+    /** One sentence: what was refused and why. */
+    readonly message: string;
+    /** What would work instead, when there is something to say. */
+    readonly detail?: string;
+    /** For translators: where the text shows and what each value is. Never shown. */
+    readonly note?: string;
+    /** The values the text reads, by name, with their kinds. */
+    readonly params?: Readonly<Record<string, ParamKind>>;
+}
+
+/**
+ * A catalog: entries by code, or by `verb/code` for one verb's own
+ * sentence for a shared code.
+ * @internal
+ */
+export type MessageCatalog = Readonly<Record<string, MessageEntry>>;
+
+type English = typeof MESSAGES_EN;
+
+/**
+ * A key of the English catalog.
+ * @internal
+ */
+export type MessageKey = keyof English & string;
+
+type ValueOf<K> = K extends 'number' | 'distance' ? number : K extends 'list' ? readonly string[] : string;
+
+/**
+ * The values the entry `K` reads, typed by their kinds.
+ * @internal
+ */
+export type MessageParams<K extends MessageKey> = English[K] extends { readonly params: infer P }
+    ? { readonly [N in keyof P]: ValueOf<P[N]> }
+    : Record<string, never>;
+
+/**
+ * A refusal or notice as raised: its code, the catalog key it reads, and
+ * its values. Its sentence is written by {@link renderSaid}.
+ * @internal
+ */
+export interface Said<C extends string = string> {
+    readonly code: C;
+    readonly key: string;
+    readonly params: Readonly<Record<string, MessageValue>>;
+}
+
+type CodeOf<K extends string> = K extends `${string}/${infer C}` ? C : K;
+
+/**
+ * Raise `key` with its values: `say('offset.face-too-far', { limit })`.
+ * The key is a code, or `verb/code` for one verb's own sentence (the code
+ * is then the part after the slash). TypeScript holds the values to the
+ * entry: a missing, extra or misnamed one does not compile.
+ * @internal
+ */
+export function say<K extends MessageKey>(
+    key: K,
+    ...params: English[K] extends { readonly params: object } ? [MessageParams<K>] : []
+): Said<CodeOf<K>> {
+    const slash = key.lastIndexOf('/');
+    const code = (slash < 0 ? key : key.slice(slash + 1)) as CodeOf<K>;
+    return { code, key, params: (params[0] ?? {}) as Readonly<Record<string, MessageValue>> };
+}
+
+/**
+ * Where a sentence is written: the locale, the host's length writer, and
+ * a catalog to read before English (a code it lacks falls back to
+ * English, one entry at a time).
+ * @internal
+ */
+export interface RenderOptions extends FormatOptions {
+    readonly catalog?: MessageCatalog;
+}
+
+function entryFor(said: Said, catalog: MessageCatalog | undefined): MessageEntry | null {
+    const english = MESSAGES_EN as MessageCatalog;
+    return catalog?.[said.key] ?? catalog?.[said.code] ?? english[said.key] ?? english[said.code] ?? null;
+}
+
+/**
+ * The sentences of `said`: its `message`, and its `detail` when the entry
+ * has one. A key no catalog holds (which the catalog's tests rule out)
+ * reads as its code.
+ * @internal
+ */
+export function renderSaid(said: Said, opts: RenderOptions = {}): { message: string; detail?: string } {
+    const entry = entryFor(said, opts.catalog);
+    if (!entry) return { message: said.code };
+    const message = formatMessage(entry.message, said.params, opts);
+    return entry.detail ? { message, detail: formatMessage(entry.detail, said.params, opts) } : { message };
+}
+
+/**
+ * Whether `x` is a {@link Said}.
+ * @internal
+ */
+export function isSaid(x: unknown): x is Said {
+    return typeof x === 'object' && x !== null && typeof (x as Said).code === 'string' && typeof (x as Said).key === 'string' && typeof (x as Said).params === 'object';
+}

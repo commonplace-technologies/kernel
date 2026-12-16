@@ -44,6 +44,7 @@ describe('postcondition-skipped notice', () => {
         for (const r of [first, second]) {
             const n = r.notices.find((x) => x.code === 'postcondition-skipped');
             expect(n?.level).toBe('warning');
+            expect(n?.message).toBe('The model is too large to check after each edit, so this edit was not checked.');
         }
     });
 });

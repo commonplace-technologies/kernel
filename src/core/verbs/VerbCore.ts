@@ -23,6 +23,7 @@ import { addedSince, markPresence, type PresenceMark } from '../half-edge/Presen
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import type { VerbNotice } from './VerbNotice';
 import type { Refusal } from '../kernelShapes';
+import { isSaid, renderSaid, say, type RenderOptions, type Said } from '../messages/say';
 
 /**
  * What a verb runs on, besides its mesh: the executor its step goes
@@ -189,8 +190,9 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
     /** The validator rules the gate found broken, for `postcondition-refused`. */
     readonly violations?: readonly string[];
     /**
-     * For `threw`: the tag of what threw inside the kernel, when it had one.
-     * For bug reports; not a refusal code, and it may change in any release.
+     * For `threw`: the tag of what threw inside the kernel, or its internal
+     * text when it had no tag. For bug reports; not a refusal code and not
+     * for people to read, and it may change in any release.
      */
     readonly cause?: string;
 }
@@ -237,10 +239,13 @@ export interface VerbResult<T = undefined, C extends string = string> {
  */
 export class VerbOperandError extends Error {
     readonly code: string;
-    constructor(message: string, code: string = 'invalid-operands') {
-        super(message);
+    /** The refusal as raised from the catalog (`say`), when it was: its sentence is written at the boundary. */
+    readonly said: Said | null;
+    constructor(message: string | Said, code: string = 'invalid-operands') {
+        super(isSaid(message) ? renderSaid(message).message : message);
         this.name = 'VerbOperandError';
-        this.code = code;
+        this.code = isSaid(message) ? message.code : code;
+        this.said = isSaid(message) ? message : null;
     }
 }
 
@@ -315,32 +320,40 @@ function diff(
  * The typed error for an `execute` that did not commit.
  * @internal
  */
-export function errorOfRefusal(name: string, refusal: CommandRefusal | null): VerbError {
-    if (!refusal) return { code: 'not-committed', message: `${name} did not change the model.` };
+export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opts: RenderOptions = {}): VerbError {
+    if (!refusal) return errorOfSaid(say('not-committed', { verb: name }), opts);
     switch (refusal.kind) {
         case 'postcondition':
-            return {
-                code: 'postcondition-refused',
-                message: `${name} would have left the model invalid, so nothing was changed.`,
-                violations: refusal.refusal.freshViolations,
-            };
+            return { ...errorOfSaid(say('postcondition-refused', { verb: name }), opts), violations: refusal.refusal.freshViolations };
         case 'read-only':
-            return { code: 'read-only-context', message: `${name} would change a read-only mesh.` };
+            return errorOfSaid(say('read-only-context', { verb: name }), opts);
         case 'threw':
-            return errorOfThrow(refusal.error);
+            return errorOfThrow(refusal.error, opts);
     }
 }
 
-function errorOfThrow(error: unknown): VerbError {
-    if (error instanceof VerbOperandError) return { code: error.code, message: error.message };
+/** A refusal raised from the catalog, its sentence written as `opts` asks. */
+function errorOfSaid(said: Said, opts: RenderOptions): VerbError {
+    return { code: said.code, ...renderSaid(said, opts) };
+}
+
+/** What a throw says in its own words: internal text, for bug reports and notices. */
+function thrownText(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
+
+function errorOfThrow(error: unknown, opts: RenderOptions = {}): VerbError {
+    if (error instanceof VerbOperandError) return error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
     // The non-manifold policy's refusal (ADR-034): one public code; the
     // policy's own tag (`manifold-edge`, …) stays in `cause`.
     if (error instanceof NonManifoldRejection) {
         return { code: 'non-manifold', message: error.message, ...(error.result.tag ? { cause: error.result.tag } : {}) };
     }
     const reason = (error as { reason?: unknown } | null)?.reason;
-    const message = error instanceof Error ? error.message : String(error);
-    return { code: typeof reason === 'string' ? reason : 'threw', message };
+    if (typeof reason === 'string') return { code: reason, message: thrownText(error) };
+    // A failure no refusal names: the person reads the catalog's sentence,
+    // and the internal text goes to `cause`, for bug reports.
+    return { ...errorOfSaid(say('threw'), opts), cause: thrownText(error) };
 }
 
 /** A verb's own refusal: one it states itself, rather than a kernel throw it did not catch. */
@@ -349,6 +362,9 @@ function isOwnRefusal(error: unknown): boolean {
 }
 
 const GENERAL = new Set<string>(GENERAL_REFUSALS);
+
+/** How the host writes what a person reads. */
+const rendering = (ctx: VerbHost): RenderOptions => ({ formatDistance: ctx.formatDistance });
 
 /**
  * `error` as the verb's contract states it: a code
@@ -464,7 +480,7 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         // the spec says: nothing may load after `enter`.
         if ((spec.imprint || run.sandbox) && !run.checkOnly) await loadCommitImprint();
     } catch (error) {
-        return fail({ code: 'load-failed', message: errorOfThrow(error).message });
+        return fail({ code: 'load-failed', message: thrownText(error) });
     }
     if (run.checkOnly) {
         // A check may build on a scratch mesh (Offset's wall reading), and
@@ -475,7 +491,7 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         try {
             spec.check?.();
         } catch (error) {
-            return fail(errorOfThrow(error), isOwnRefusal(error));
+            return fail(errorOfThrow(error, rendering(ctx)), isOwnRefusal(error));
         } finally {
             rewindEntityIds(mark);
         }
@@ -499,13 +515,7 @@ function noteUncheckedCommit(mesh: HalfEdgeMesh, notify: (n: VerbNotice) => void
     if (isMeshPostconditionQuiet(mesh)) return;
     const status = getMeshPostconditionStatus(mesh);
     if (status.reason !== 'vertex-cap' && status.reason !== 'cost-budget') return;
-    notify({
-        level: 'warning',
-        code: 'postcondition-skipped',
-        message: status.reason === 'vertex-cap'
-            ? 'The model is too large to check after each edit, so this edit was not checked.'
-            : 'Checking the model after each edit takes too long at its size, so this edit was not checked.',
-    });
+    notify({ level: 'warning', ...errorOfSaid(say('postcondition-skipped', { reason: status.reason }), {}) });
 }
 
 /** Synchronous: everything it can need was loaded before it runs. */
@@ -522,11 +532,11 @@ function runVerbBody<T, C extends string, P>(
         const checked = (spec.check ? spec.check() : undefined) as P;
         outcome = spec.body(notify, checked);
     } catch (error) {
-        return fail(errorOfThrow(error), isOwnRefusal(error));
+        return fail(errorOfThrow(error, rendering(ctx)), isOwnRefusal(error));
     }
     if (!outcome.committed) {
         const refusal = ctx.commandManager.lastRefusal();
-        return fail(errorOfRefusal(spec.name, refusal), refusal?.kind === 'threw' && isOwnRefusal(refusal.error));
+        return fail(errorOfRefusal(spec.name, refusal, rendering(ctx)), refusal?.kind === 'threw' && isOwnRefusal(refusal.error));
     }
     // `outcome.imprint` replaces the spec's; a body may not imprint when
     // its spec does not, since the code would load after the commit.
@@ -558,7 +568,7 @@ function runVerbBody<T, C extends string, P>(
                 formatDistance: ctx.formatDistance ?? ((n) => String(n)),
             });
         } catch (error) {
-            notify(imprintNotRun(spec.name, 'imprint.failed', errorOfThrow(error).message));
+            notify(imprintNotRun(spec.name, 'imprint.failed', thrownText(error)));
         }
     }
     return done();
