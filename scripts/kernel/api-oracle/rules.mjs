@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '7';
+export const RULESET = '8';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },
@@ -39,10 +39,11 @@ export const CONFLICTS = [
 // (`owners`, `entry`) or by the exact finding (`names`). Each one says who
 // fixes the name instead.
 export const EXEMPTIONS = [
-    { rules: ['C3', 'C5', 'C6', 'C7', 'C8', 'H4'], owners: ['Box3', 'Euler', 'Line3', 'Matrix3', 'Matrix4', 'Plane', 'Quaternion', 'Ray', 'Sphere', 'Vector2', 'Vector3', 'SphericalLike', 'CylindricalLike', 'BufferAttributeLike'], reason: 'The ./math entry ports three.js math on purpose (the 12-09 vector and matrix ruling): its names and signatures follow three.js, so code moves between the two unchanged.' },
+    { rules: ['C3', 'C5', 'C6', 'C7', 'C8', 'H3', 'H4'], owners: ['Box3', 'Euler', 'Line3', 'Matrix3', 'Matrix4', 'Plane', 'Quaternion', 'Ray', 'Sphere', 'Vector2', 'Vector3', 'SphericalLike', 'CylindricalLike', 'BufferAttributeLike'], reason: 'The ./math entry ports three.js math on purpose (the 12-09 vector and matrix ruling): its names and signatures follow three.js, so code moves between the two unchanged.' },
     { rules: ['C2'], names: ['setFromSphericalCoords', 'setFromCylindricalCoords', 'minVal', 'maxVal'], reason: 'The same three.js names, as C2 lists them (by name, not owner).' },
     { rules: ['C2'], names: ['kFactor'], reason: 'The sheet-metal trade word (DIN 6935), kept by the 12-15 word review (row k2).' },
     { rules: ['C2'], names: ['startDistAlong'], reason: 'The IFC 4.3 attribute name (StartDistAlong), kept by the 12-15 word review (row k3).' },
+    { rules: ['H3'], owners: ['ArcCurveJSON', 'DevelopedArcJSON', 'EllipseCurveJSON', 'GeodesicCircleJSON', 'UVArcJSON'], reason: 'The saved file format keeps its field names and radians: changing them is a format version, not a rename (the 12-15 word review left the *JSON types as they are).' },
     { rules: ['C8'], owners: ['ReadWorkerLike', 'ReadWorkerScope'], reason: 'These mirror the platform Worker: the kernel assigns their onmessage and onerror handlers, so those slots stay writable.' },
     { rules: ['H5'], owners: ['ToolContent'], reason: 'kernel-mcp ToolContent is fixed by the Model Context Protocol, which names its discriminant type.' },
 ];

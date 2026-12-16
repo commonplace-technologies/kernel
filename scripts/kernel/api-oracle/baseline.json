@@ -1,6 +1,6 @@
 {
   "$comment": "API oracle violations the kernel still has. Shrink-only: scripts/kernel/api-oracle/ratchet.mjs fails on a new violation, and on a listed one that is fixed (--write takes it off).",
-  "ruleset": "7",
+  "ruleset": "8",
   "rules": {
     "C1": [
       "paperPDF",
@@ -368,28 +368,15 @@
       "(draw.arcCenterRadius).sweep (radians)",
       "ArcCurve.startAngle (radians)",
       "ArcCurve.sweepAngle (radians)",
-      "ArcCurveJSON.startAngle (radians)",
-      "ArcCurveJSON.sweepAngle (radians)",
       "CantPoint.angle (radians)",
-      "CylindricalLike.theta (radians)",
-      "DevelopedArcJSON.startAngle (radians)",
-      "DevelopedArcJSON.sweepAngle (radians)",
-      "EllipseCurveJSON.startAngle (radians)",
-      "EllipseCurveJSON.sweepAngle (radians)",
       "FaceBendCheck.axisAngleToGrain (radians)",
-      "GeodesicCircleJSON.startAngle (radians)",
-      "GeodesicCircleJSON.sweepAngle (radians)",
       "PageText.angle (radians)",
       "PartPlacement.rotation (radians)",
       "PlanePoint.heading (radians)",
       "RegrainAllValue.misalignmentAfter (radians)",
       "RegrainAllValue.misalignmentBefore (radians)",
-      "SphericalLike.phi (radians)",
-      "SphericalLike.theta (radians)",
       "UVArc.startAngle (radians)",
-      "UVArc.sweepAngle (radians)",
-      "UVArcJSON.startAngle (radians)",
-      "UVArcJSON.sweepAngle (radians)"
+      "UVArc.sweepAngle (radians)"
     ],
     "H4": [
       "(HalfEdgeMesh.makeDevelopableBezierFaceFromRail).apex: Vector3",
