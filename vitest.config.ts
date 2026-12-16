@@ -1,6 +1,7 @@
 // The kernel repository's test run (`npm test`).
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
+import { DurationSequencer } from './config/vitestSequencer';
 
 // The kernel's self-checks (src/core/hostEnvironment.ts `KERNEL_SELF_CHECKS`):
 // shadow copies, replay checks, rethrown errors, and the postcondition gate
@@ -31,6 +32,9 @@ export default defineConfig({
         environment: 'node',
         globals: true,
         include: ['src/**/*.test.ts'],
+        // CI shards split by recorded run time, longest files first
+        // (config/vitestSequencer.ts).
+        sequence: { sequencer: DurationSequencer },
         execArgv: nodeMajor >= 24 ? ['--no-maglev-osr'] : [],
         // Each setup file loads a part of the kernel every test expects
         // loaded, in a fresh module graph per test file.

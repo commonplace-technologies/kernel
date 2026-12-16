@@ -10,6 +10,7 @@
   },
   "scripts": {
     "test": "vitest run",
+    "test:durations": "node scripts/test-durations/write.mjs",
     "fuzz": "vitest run src/core/tests/fuzz/fuzz.test.ts src/core/tests/fuzz/corpus.test.ts",
     "corpus": "node scripts/corpus/run.mjs",
     "corpus:fetch": "node scripts/corpus/fetch.mjs",
