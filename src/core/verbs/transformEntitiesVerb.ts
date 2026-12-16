@@ -29,6 +29,7 @@
  *   untouched.
  * @internal
  */
+import { say } from '../messages/say';
 import { Matrix3, Matrix4, Vector3 } from '../math/linear';
 import type { ArcRule } from '../commands/CurveReconciler';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -544,7 +545,7 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
 function withOptions(params: TransformParams, options: TransformOptions | undefined): TransformParams {
     if (!options) return params;
     const twice = TRANSFORM_OPTION_KEYS.find((k) => options[k] !== undefined && params.options?.[k] !== undefined);
-    if (twice) throw new VerbOperandError(`planTransform: ${twice} is given twice, in the operands and in the options; give it in the options.`);
+    if (twice) throw new VerbOperandError(say('given-twice/invalid-operands', { verb: 'planTransform', word: twice }));
     return { ...params, options: { ...params.options, ...options } };
 }
 

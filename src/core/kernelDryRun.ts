@@ -4,6 +4,7 @@
  * verb with {@link publicVerb}; the dry run itself is `verbs/DryRun.ts`.
  * @internal
  */
+import { renderSaid, say } from './messages/say';
 import {
     dryRunVerb,
     type DryRunResult as DryRunResultImpl,
@@ -103,7 +104,7 @@ function placeAdjuncts(name: KernelVerbName, params: unknown, options: object | 
         const held = under === undefined ? out : out[under];
         const into = held !== null && typeof held === 'object' && !Array.isArray(held) ? (held as Record<string, unknown>) : {};
         const twice = Object.keys(moved).find((k) => into[k] !== undefined);
-        if (twice) return { fault: `${name}: ${twice} is given twice, in the operands and in the options; give it in the options.` };
+        if (twice) return { fault: renderSaid(say('given-twice/invalid-operands', { verb: name, word: twice })).message };
         out = under === undefined ? { ...out, ...moved } : { ...out, [under]: { ...into, ...moved } };
     }
     return { params: out };
