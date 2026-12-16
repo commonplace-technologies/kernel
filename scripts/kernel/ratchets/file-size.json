@@ -22,7 +22,7 @@
     "src/core/half-edge/SubRegionExtrude.ts": 1055,
     "src/core/half-edge/Sweep.ts": 1248,
     "src/core/half-edge/TrimmedPatch.ts": 1313,
-    "src/core/half-edge/TrimmedRail.ts": 1320,
+    "src/core/half-edge/TrimmedRail.ts": 1312,
     "src/core/half-edge/TrimmedRailOffset.ts": 1772,
     "src/core/io/generated-import/readers/stepBrep.ts": 1809,
     "src/core/math/CurveIntersectionSolver.ts": 1605,

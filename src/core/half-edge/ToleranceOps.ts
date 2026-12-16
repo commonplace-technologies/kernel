@@ -15,7 +15,6 @@ import { closestPointOnLine } from '../math/PinnedThreeMath';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { usable } from './EntityTolerance';
-import { RingLap } from './VertexRingWalk';
 import { LINEAR_MAP_REL } from '../math/tolerances/scene';
 import { largestStretch } from '../math/LargestStretch';
 import { isEffectivelyPlanar } from './RuledSurface';
@@ -43,55 +42,10 @@ export function scaleTolerances(mesh: HalfEdgeMesh, m: Matrix4, moved?: Readonly
 
 // ─── Reading and writing a tolerance (D2) ─────────────────────────────
 
-/**
- * The largest edge tolerance at a vertex, 0 where every edge is exact.
- * Walks the stored ring to its end, and stops where it circles without
- * coming back (`RingLap`), so a ring that does not close (the
- * validator's business) cannot hang a read.
- * @internal
- */
-export function largestEdgeTolerance(v: Vertex): number {
-    const start = v.halfEdge;
-    let tol = 0;
-    if (!start) return tol;
-    const lap = new RingLap(start);
-    let h: HalfEdge | null = start;
-    while (h) {
-        if (h.tol !== undefined && h.tol > tol) tol = h.tol;
-        h = h.rotationNext;
-        if (h === start || (h && lap.circled(h))) break;
-    }
-    return tol;
-}
-
-/**
- * This edge's tolerance; 0 when it is exact.
- * @internal
- */
-export function edgeTolerance(h: HalfEdge): number {
-    return h.tol ?? 0;
-}
-
-/**
- * This vertex's tolerance: its own where it stores one, else the largest
- * of its edges'; 0 when it and they are exact.
- * @internal
- */
-export function vertexTolerance(v: Vertex): number {
-    return Math.max(v.tol ?? 0, largestEdgeTolerance(v));
-}
-
-/**
- * How far a boundary vertex may stand off its face beyond the face's own
- * band (ADR-126 D8): its tolerance, or the full width of the tube its seam
- * partner on the other solid lent it (`lendSeamTubes`), whichever is wider.
- * Validator rule 21(b) reads a trimmed-rail face's vertices so, as rule
- * 27(b) reads a trimmed-patch face's.
- * @internal
- */
-export function seamVertexTolerance(v: Vertex, lentVertexTubes?: ReadonlyMap<Vertex, number>): number {
-    return Math.max(vertexTolerance(v), 2 * (lentVertexTubes?.get(v) ?? 0));
-}
+// The readers (`largestEdgeTolerance`, `edgeTolerance`, `vertexTolerance`)
+// are in `TouchBand.ts`, with the bands every touching decision reads.
+import { largestEdgeTolerance } from './TouchBand';
+export { edgeTolerance, largestEdgeTolerance, vertexTolerance } from './TouchBand';
 
 /**
  * Whether any edge or vertex of the mesh carries a tolerance.

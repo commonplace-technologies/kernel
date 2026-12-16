@@ -59,9 +59,7 @@ import { edgeOf } from './RadialRingCore';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { ringIsSimple } from './UvRingSimple';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
-import { seamVertexTolerance } from './ToleranceOps';
-import { chordCornerGlue, vertexGlueGap } from './GluedSeamRule';
-import { vertexTubes } from './ParametricTrim';
+import { chordCheckBand, vertexCheckBand } from './TouchBand';
 import { footOnWalkSide } from './SeamSideFoot';
 
 // ─── Tolerances ──────────────────────────────────────────────────
@@ -625,7 +623,7 @@ function loopPoints(
  * @internal
  */
 export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVertexTubes?: ReadonlyMap<Vertex, number>): string[] {
-    const errors: string[] = []; let tubes: Map<Vertex, number> | undefined; // each vertex's trim tube (ADR-041(b)), read once
+    const errors: string[] = [];
     for (const [fid, face] of mesh.faces) {
         const s = face.surface;
         if (s.kind !== 'trimmed-rail') continue;
@@ -650,7 +648,7 @@ export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVe
         for (const loop of loops) {
             for (const he of loop) {
                 const d = projectToRailPair(rails, he.vertex.position).dist;
-                const tol = onTol + Math.max(seamVertexTolerance(he.vertex, tubes ??= vertexTubes(mesh, lentVertexTubes)), vertexGlueGap(he.vertex)); // ADR-126 D8; as wide as its widest trim tube, as rule 27 reads; ADR-308: or its glued seams' gap
+                const tol = onTol + vertexCheckBand(he.vertex, lentVertexTubes); // its band (`TouchBand`: tolerance, trim tube, glue gap), as rule 27 reads
                 if (!(d <= tol)) {
                     errors.push(`Face ${fid}: trimmed-rail boundary vertex ${he.vertex.id} is ${d.toExponential(2)} off the face's surface (tol ${tol.toExponential(2)})`);
                     broken = true;
@@ -659,12 +657,12 @@ export function validateTrimmedRailFaces(mesh: HalfEdgeMesh, only?: Face, lentVe
             // Tessellated at the edge's own render deviation, and never coarser than half the sag tolerance, so a curve lying exactly
             // on the surface is judged, not its chords' sagitta (found by the tool fuzzer, `line-trimmed-rail-off-surface`, when the
             // render deviation was an absolute 0.005: 4.56e-3 against 4.27e-3 on a wall under 2.5 across). A chord
-            // at a glued corner (ADR-308) may stand off by the corner's gap, as the corner itself may.
+            // may stand off by its edge's band, and at a corner by the corner's (`TouchBand`), as the corner itself may.
             const { pts, starts } = loopPoints(loop, (he) => tessellateHalfEdge(he, Math.min(deviationOf(he), sagTol / 2), mesh));
             for (let i = 0; i < pts.length && !broken; i++) {
                 const mid = new Vector3().addVectors(pts[i], pts[(i + 1) % pts.length]).multiplyScalar(0.5);
                 const d = projectToRailPair(rails, mid).dist;
-                if (!(d <= sagTol) && !(d <= sagTol + chordCornerGlue(loop, starts, i, pts.length))) {
+                if (!(d <= sagTol) && !(d <= sagTol + chordCheckBand(loop, starts, i, pts.length, lentVertexTubes))) {
                     errors.push(
                         `Face ${fid}: trimmed-rail boundary leaves the face's surface by ` +
                         `${d.toExponential(2)} (tol ${sagTol.toExponential(2)})`,

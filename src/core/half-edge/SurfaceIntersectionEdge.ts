@@ -25,7 +25,7 @@ import { type RailPairValue, cloneRailPair, projectToRailPair, railPairPoint } f
 import { TOLERANCES } from '../math/KernelTolerances';
 import { type SurfaceIntersectionImpl, surfaceIntersectionCache } from './SurfaceIntersectionCore';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
-import { vertexTolerance } from './ToleranceOps';
+import { vertexCheckBand } from './TouchBand';
 
 /** A span is halved at most this many times when it is refined. */
 const MAX_REFINE_DEPTH = 10;
@@ -295,8 +295,8 @@ function validate(mesh: HalfEdgeMesh): string[] {
         }
         const first = branch.nodes[0].point, last = branch.nodes[n - 1].point;
         const origin = h.twin.vertex.position, dest = h.vertex.position;
-        // A tolerant vertex (ADR-126 D8: its own, or its widest edge's) widens its end, as for `patch-intersection`.
-        const to = vertexTolerance(h.twin.vertex), td = vertexTolerance(h.vertex);
+        // Each end widens by its vertex's band (`TouchBand`), as for `patch-intersection`.
+        const to = vertexCheckBand(h.twin.vertex), td = vertexCheckBand(h.vertex);
         const ends = Math.min(
             Math.max(first.distanceTo(origin) - to, last.distanceTo(dest) - td),
             Math.max(first.distanceTo(dest) - td, last.distanceTo(origin) - to),

@@ -10,7 +10,7 @@
  * the half-edge whose origin is the `t = 0` end walks it forward.
  * @internal
  */
-import { edgeGlueGap, vertexGlueGap } from './GluedSeam';
+import { vertexCheckBand } from './TouchBand';
 import { Vector3 } from '../math/linear';
 import type { RailTrimRim } from '../math/RailPairEval';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
@@ -153,8 +153,9 @@ export function checkRowEdges(mesh: HalfEdgeMesh): string[] {
         const ends = rowEdgePointsAt(c, [0, 1]);
         const scale = rowEdgeScale(c);
         if (!ends || scale === null) continue;
-        // ADR-308: a row on a face at a glued corner ends on that face, within the corner's gap of it.
-        const band = TOLERANCES.railSurfaceIncidenceRel * scale + Math.max(edgeGlueGap(h) ?? 0, vertexGlueGap(origin), vertexGlueGap(h.vertex));
+        // Each end widens by its vertex's band (`TouchBand`): a row on a face at a glued corner (ADR-308) ends on that
+        // face within the corner's gap of it; at a tolerant corner, within its tolerance.
+        const band = TOLERANCES.railSurfaceIncidenceRel * scale + Math.max(vertexCheckBand(origin), vertexCheckBand(h.vertex));
         const a = origin.position, b = h.vertex.position;
         const off = Math.min(
             Math.max(ends[0].distanceTo(a), ends[1].distanceTo(b)),

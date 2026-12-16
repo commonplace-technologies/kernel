@@ -1,9 +1,11 @@
 /**
- * Validator rule 26 (ADR-107 ellipse edges) and the curve-end band rules 26
- * and 31 share. Moved out of `MeshValidator.ts` (file-size cap).
+ * Validator rule 39 (ADR-107 ellipse edges; rule 26 until 2026-11-24) and
+ * the curve-end band rules 39 and 31 share. Moved out of
+ * `MeshValidator.ts` (file-size cap).
  */
 import type { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import { vertexCheckBand } from './TouchBand';
 import { ellipseMajorRadius, isEllipseCollapsed, pointOnEllipse } from '../math/EllipseMath';
 import { relativeCoincidenceTolerance, scaleFor } from '../math/ScaleRelativeTolerance';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
@@ -13,7 +15,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
  * The band within which a curve's own end and its vertex are one point:
  * the scale-relative coincidence tolerance over the points in play, with
  * a floor of a few ulps of the coordinates (a vertex on its circle's
- * center would otherwise measure a scale of zero). Rules 26 and 31 read
+ * center would otherwise measure a scale of zero). Rules 39 and 31 read
  * it, and `CurveReconciler.consistentArcs` uses the same deriver, so an
  * arc the validator passes is one the reconciler counts as consistent.
  * @internal
@@ -73,14 +75,12 @@ export function checkEllipseEdges(mesh: HalfEdgeMesh): string[] {
         const r = ellipseMajorRadius(c);
         const tol = curveEndTolerance([a, b, c.center.clone().addScalar(r), c.center.clone().subScalar(r)]);
         const gap = Math.min(p0.distanceTo(a) + p1.distanceTo(b), p0.distanceTo(b) + p1.distanceTo(a));
-        // ADR-126 D4/D8, as rule 31 reads an arc: at a tolerant end the
-        // band widens by the tolerance there (the vertex's own, or its
-        // edge's). The imprint gives a vertex where two conics end, solved
-        // a hair off one of them, the gap as its own tolerance
-        // (`ConicSeamEnds`); without this an ellipse there failed where an
-        // arc passed (fuzz hunt 21fbaa7d0a).
-        const edgeTol = h.tol ?? 0;
-        const band = 2 * tol + Math.max(edgeTol, h.twin.vertex.tol ?? 0) + Math.max(edgeTol, h.vertex.tol ?? 0);
+        // ADR-126 D4/D8, as rule 31 reads an arc: each end's band widens
+        // by its vertex's (`TouchBand.vertexCheckBand`). The imprint gives
+        // a vertex where two conics end, solved a hair off one of them,
+        // the gap as its own tolerance (`ConicSeamEnds`); without this an
+        // ellipse there failed where an arc passed (fuzz hunt 21fbaa7d0a).
+        const band = 2 * tol + vertexCheckBand(h.twin.vertex) + vertexCheckBand(h.vertex);
         if (gap > band) {
             errors.push(`HalfEdge ${id}: ellipse ends are not at its vertices (gap ${gap}, tol ${band})`);
         }

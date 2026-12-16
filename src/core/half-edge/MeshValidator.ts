@@ -41,6 +41,7 @@ import { getCollinearOverlap, getSegmentIntersection, segmentPairWeld } from '..
 import { selfCrossingOuterLoops } from './SelfCrossingLoop';
 import { foldedBackFaces } from './FoldedBackLoop';
 import { checkEllipseEdges, curveEndTolerance } from './CurveEndChecks';
+import { vertexCheckBand } from './TouchBand';
 export { checkEllipseEdges };
 import { pointInBoundedLoop2D, bounds2D, type Point2D } from './PointInLoop2D';
 import { conicCrossing, conicLoopTest } from './ConicLoopContainment';
@@ -2302,13 +2303,13 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     errors.push(...checkEllipseEdges(mesh));
 
     // 31. A curve ends at its own vertices. The arc and Bezier analog of
-    //     rule 26's end check: an arc's `P(0)` / `P(1)` (a self-loop
+    //     rule 39's end check: an arc's `P(0)` / `P(1)` (a self-loop
     //     circle's both at its one vertex), a Bezier's first and last
     //     control point (a rational one's only when that weight is
     //     positive), read the way the half-edge walks the curve.
     //     `surface-trim`, `surface-intersection` and `patch-intersection`
     //     edges already have this check in rules 15, 37 and 28. At a
-    //     tolerant end the band widens by its tolerance (ADR-126 D4).
+    //     tolerant end the band widens by the vertex's (`TouchBand`).
     errors.push(...checkCurveEnds(mesh));
     // 41. A whole circle or ellipse stores its walk, its halves opposite (curve-sense plan C5). 42. Glued seams (ADR-308, `GluedSeamRule.ts`).
     errors.push(...checkStoredSenses(mesh.halfEdges), ...checkGluedSeams(mesh));
@@ -2424,10 +2425,9 @@ export function checkCurveEnds(mesh: HalfEdgeMesh): string[] {
             ? start.distanceTo(origin) + end.distanceTo(dest)
             : start.distanceTo(dest) + end.distanceTo(origin);
         box.push(origin, dest, start, end);
-        // ADR-126 D4/D8: at a tolerant end the band widens by the
-        // tolerance there (the vertex's own, or its edge's).
-        const edgeTol = h.tol ?? 0;
-        const band = 2 * curveEndTolerance(box) + Math.max(edgeTol, h.twin.vertex.tol ?? 0) + Math.max(edgeTol, h.vertex.tol ?? 0);
+        // ADR-126 D4/D8: each end's band widens by its vertex's
+        // (`TouchBand.vertexCheckBand`), as rule 39 reads an ellipse's.
+        const band = 2 * curveEndTolerance(box) + vertexCheckBand(h.twin.vertex) + vertexCheckBand(h.vertex);
         if (gap > band) {
             errors.push(`HalfEdge ${id}: ${c.type} does not end at its vertices (gap ${gap}, tol ${band})`);
         }

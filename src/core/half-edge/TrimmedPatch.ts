@@ -51,8 +51,8 @@ import { ringArea, uvInRing } from './UvRing';
 import { uvBentPolyline } from './TrimmedPatchUvChords';
 import { nearLoopsOf } from './TrimmedPatchNearLoops';
 import { edgeReader, newEdgeReads, unitIn, type EdgeReads } from './TrimmedPatchEdgeReads';
-import { vertexTubes, type ParametricTrimCurve } from './ParametricTrim';
-import { edgeTolerance, vertexTolerance } from './ToleranceOps';
+import type { ParametricTrimCurve } from './ParametricTrim';
+import { edgeCheckBand, edgeTolerance, vertexCheckBand, vertexTube } from './TouchBand';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { RESIDUAL_REL, scaleFor } from '../math/ScaleRelativeTolerance';
 import type { GridPatchImpl, RegionMeasure } from './TrimmedPatchCore';
@@ -1032,7 +1032,6 @@ function prepareContains(face: Face): (point: Vector3) => 'inside' | 'outside' |
  */
 function validateTrimmedPatchFaces(mesh: HalfEdgeMesh, lentVertexTubes?: ReadonlyMap<Vertex, number>): string[] {
     const errors: string[] = [];
-    const tubes = vertexTubes(mesh, lentVertexTubes);
     for (const [fid, face] of mesh.faces) {
         const s = face.surface;
         if (s.kind !== 'trimmed-patch') continue;
@@ -1051,11 +1050,12 @@ function validateTrimmedPatchFaces(mesh: HalfEdgeMesh, lentVertexTubes?: Readonl
             const trimErrors = validateLoopTrims(fid, s.patch, loop, sagTol, mesh);
             if (trimErrors.length) { errors.push(...trimErrors); broken = true; break; }
             const trimTol = (he: HalfEdge | null | undefined) => (he?.paramTrim ? trimEndTolerance(he.paramTrim, scale) : 0);
-            const tubeTol = (t: number | undefined) => (t ? 2 * t + TOLERANCES.paramTrimEndRel * scale : 0);
             for (const he of loop) {
                 const d = vertexDistanceToGrid(s.patch, he, onTol);
-                // ADR-126 D8: a tolerant vertex lies within its tolerance of the face.
-                const tol = Math.max(onTol, trimTol(he), trimTol(he.next), tubeTol(tubes.get(he.vertex)), onTol + vertexTolerance(he.vertex));
+                // A vertex lies within its band of the face (`TouchBand`), beyond the
+                // trim end's band where it stands in a tube (ADR-041(b)), else the on-surface band.
+                const own = vertexTube(he.vertex, lentVertexTubes) > 0 ? TOLERANCES.paramTrimEndRel * scale : onTol;
+                const tol = Math.max(onTol, trimTol(he), trimTol(he.next), own + vertexCheckBand(he.vertex, lentVertexTubes));
                 if (!(d <= tol)) {
                     errors.push(
                         `Face ${fid}: trimmed-patch boundary vertex ${he.vertex.id} is ` +
@@ -1069,8 +1069,8 @@ function validateTrimmedPatchFaces(mesh: HalfEdgeMesh, lentVertexTubes?: Readonl
                 const own = deviationOf(he);
                 const smp = tessellateHalfEdge(he, own, mesh);
                 per.push(smp);
-                // ADR-126 D8: a tolerant edge's curve, within its tolerance of the face.
-                const tol = sagTol + Math.max(he.paramTrim ? he.paramTrim.tolerance : 0, edgeTolerance(he));
+                // ADR-126 D8: an edge's curve, within its band of the face (`TouchBand`).
+                const tol = sagTol + edgeCheckBand(he);
                 // The curve is checked at chords whose own sagitta is well
                 // inside the allowance: the render deviation is the curve's
                 // own, the allowance relative to the patch, so on a patch
