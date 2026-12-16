@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '6';
+export const RULESET = '7';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },
@@ -35,10 +35,14 @@ export const CONFLICTS = [
     { topic: 'Compatibility', sides: 'Semver allows breaking changes in a major version; Wolfram Language almost never breaks a released name.', taken: 'Deprecated names still shipped are reported as debt, not scored.' },
 ];
 
-// Names the kernel does not choose, left out of the rules named. Each one
-// says who fixes the name instead.
+// Names the kernel does not choose, left out of the rules named: by owner
+// (`owners`, `entry`) or by the exact finding (`names`). Each one says who
+// fixes the name instead.
 export const EXEMPTIONS = [
-    { rules: ['C3', 'C6', 'C7', 'C8', 'H4'], owners: ['Box3', 'Euler', 'Line3', 'Matrix3', 'Matrix4', 'Plane', 'Quaternion', 'Ray', 'Sphere', 'Vector2', 'Vector3'], reason: 'The ./math entry ports three.js math on purpose (the 12-09 vector and matrix ruling): its names and signatures follow three.js, so code moves between the two unchanged.' },
+    { rules: ['C3', 'C5', 'C6', 'C7', 'C8', 'H4'], owners: ['Box3', 'Euler', 'Line3', 'Matrix3', 'Matrix4', 'Plane', 'Quaternion', 'Ray', 'Sphere', 'Vector2', 'Vector3', 'SphericalLike', 'CylindricalLike', 'BufferAttributeLike'], reason: 'The ./math entry ports three.js math on purpose (the 12-09 vector and matrix ruling): its names and signatures follow three.js, so code moves between the two unchanged.' },
+    { rules: ['C2'], names: ['setFromSphericalCoords', 'setFromCylindricalCoords', 'minVal', 'maxVal'], reason: 'The same three.js names, as C2 lists them (by name, not owner).' },
+    { rules: ['C2'], names: ['kFactor'], reason: 'The sheet-metal trade word (DIN 6935), kept by the 12-15 word review (row k2).' },
+    { rules: ['C2'], names: ['startDistAlong'], reason: 'The IFC 4.3 attribute name (StartDistAlong), kept by the 12-15 word review (row k3).' },
     { rules: ['C8'], owners: ['ReadWorkerLike', 'ReadWorkerScope'], reason: 'These mirror the platform Worker: the kernel assigns their onmessage and onerror handlers, so those slots stay writable.' },
     { rules: ['H5'], owners: ['ToolContent'], reason: 'kernel-mcp ToolContent is fixed by the Model Context Protocol, which names its discriminant type.' },
 ];
@@ -224,13 +228,13 @@ export function parseCodes(markdown) {
 
 export function score(surface) {
     const results = [];
-    const owners = (x) => new Set(x.owners ?? surface.names.filter((n) => n.entry === x.entry).map((n) => n.name));
-    const exempt = EXEMPTIONS.map((x) => ({ rules: new Set(x.rules), owners: owners(x) }));
+    const owners = (x) => new Set(x.names ? [] : x.owners ?? surface.names.filter((n) => n.entry === x.entry).map((n) => n.name));
+    const exempt = EXEMPTIONS.map((x) => ({ rules: new Set(x.rules), owners: owners(x), names: new Set(x.names ?? []) }));
     const head = (v) => (typeof v === 'string' ? v.split(/[.:( ]/)[0] : '');
     for (const r of RULES) {
         const res = r.check(surface);
         const skip = exempt.filter((x) => x.rules.has(r.id));
-        if (res && skip.length) res.violations = res.violations.filter((v) => !skip.some((x) => x.owners.has(head(v))));
+        if (res && skip.length) res.violations = res.violations.filter((v) => !skip.some((x) => x.owners.has(head(v)) || x.names.has(v)));
         if (!res) { results.push({ id: r.id, layer: r.layer, title: r.title, sources: r.sources, skipped: true }); continue; }
         const s = res.score ?? (res.items ? 1 - res.violations.length / res.items : 1);
         results.push({ id: r.id, layer: r.layer, title: r.title, sources: r.sources, items: res.items, violationCount: res.violations.length, score: Math.max(0, s), violations: res.violations, detail: res.detail });
