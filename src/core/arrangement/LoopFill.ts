@@ -36,6 +36,7 @@ import { cellCutsThroughSolid } from './CrossSection';
 import { clearThreading, setHalfEdgeFace, setInnerLoops } from '../half-edge/LinkSplice';
 import { edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
+import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
 
 /**
  * Each loop a legacy draw closed, filled from the arrangement of a plane
@@ -111,8 +112,11 @@ function fillFreeLoop(mesh: HalfEdgeMesh, side: HalfEdge, alone = false): Face |
     // A loop that crosses itself (a corner drawn past the side it came
     // from, back across it) bounds no one region: the quick case would
     // make a figure-eight face (validator rule 8g, fuzz hunt bucket
-    // 2f372b6604). It stays lines, as a loop of no area does.
-    if (loopSelfCrossing(mesh, loop)) return null;
+    // 2f372b6604). It stays lines, as a loop of no area does. So does a
+    // loop that runs back along itself (a corner drawn on a side it then
+    // runs back over: two regions joined by a bridge of no width, rule 43,
+    // fuzz hunt bucket b0bbe82b7a).
+    if (loopSelfCrossing(mesh, loop) || candidateLoopFoldsBack(loop)) return null;
     // (A loop inside a face is its hole; the pane winds with the face, on
     // whichever side of the loop that is, as detection puts it.)
     const nest = holeRoutingHostOf(mesh, loop);
