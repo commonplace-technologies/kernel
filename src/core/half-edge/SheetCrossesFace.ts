@@ -25,6 +25,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { pointOnArc } from '../math/ArcMath';
 import { pointInLoopDropAxis } from './PointInLoop2D';
+import { segDistance as distanceToSegment } from '../math/CurveExtent';
 
 const origin = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -52,13 +53,6 @@ export function loopPolygon(loop: readonly HalfEdge[]): Vector3[] {
 function dropAxisOf(n: Vector3): 0 | 1 | 2 {
     const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
     return ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
-}
-
-function distanceToSegment(q: Vector3, a: Vector3, b: Vector3): number {
-    const ab = b.clone().sub(a);
-    const l2 = ab.lengthSq();
-    const t = l2 > 0 ? Math.min(1, Math.max(0, q.clone().sub(a).dot(ab) / l2)) : 0;
-    return q.distanceTo(a.clone().addScaledVector(ab, t));
 }
 
 /** Is `q` (on the plane) inside `poly` and farther than `margin` from its outline? */

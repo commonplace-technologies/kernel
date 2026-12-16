@@ -47,7 +47,7 @@ import {
     triangulateGridRegion,
 } from '../math/GridRegionTrim';
 import type { UvPoint, UvTriangle } from '../math/RuledStripTrim';
-import { ringArea, uvInRing } from './UvRing';
+import { insideRingUv as uvInRing, shoelaceAreaUv as ringArea } from '../math/PlanarPolygon';
 import { uvBentPolyline } from './TrimmedPatchUvChords';
 import { nearLoopsOf } from './TrimmedPatchNearLoops';
 import { edgeReader, newEdgeReads, unitIn, type EdgeReads } from './TrimmedPatchEdgeReads';

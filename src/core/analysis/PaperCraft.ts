@@ -29,7 +29,7 @@ import { transformPageCurve, type PageSimilarity } from './PageCurveDraw';
 import { PAPER_PROBE_REL } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';
 import type { Writable } from '../math/Writable';
-import { shoelaceAreaUv as ringArea } from '../math/PlanarPolygon';
+import { insideRingUv, shoelaceAreaUv as ringArea } from '../math/PlanarPolygon';
 
 /**
  * The layers a page's lines are drawn on: one per action a cutting
@@ -630,14 +630,7 @@ function insideSign(piece: PatternPiece, path: readonly Point2[]): number {
 }
 
 function inLoops(loops: readonly (readonly Point2[])[], p: Point2): boolean {
-    let inside = false;
-    for (const ring of loops) {
-        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-            const a = ring[i], b = ring[j];
-            if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
-        }
-    }
-    return inside;
+    return loops.reduce((inside, ring) => inside !== insideRingUv(p[0], p[1], ring), false);
 }
 
 /** The part's number, in its largest piece, upright. */

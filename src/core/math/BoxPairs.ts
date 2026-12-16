@@ -15,11 +15,14 @@
  */
 import type { Box3 } from './CurveSurfaceSolve';
 
+/** A box as its low and high corners, read only. */
+type BoxLike = { readonly lo: readonly number[]; readonly hi: readonly number[] };
+
 /**
  * Do two boxes overlap, each grown by `pad`?
  * @internal
  */
-export function boxesOverlap(a: Box3, b: Box3, pad: number): boolean {
+export function boxesOverlap(a: BoxLike, b: BoxLike, pad: number): boolean {
     for (let k = 0; k < 3; k++) {
         if (a.lo[k] > b.hi[k] + pad || b.lo[k] > a.hi[k] + pad) return false;
     }
