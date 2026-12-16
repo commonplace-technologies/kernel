@@ -40,6 +40,12 @@ export const MESSAGES_EN = {
         message: 'The kernel failed in a way it does not yet explain. Nothing was changed.',
         note: 'An internal failure no refusal names. The internal text goes to bug reports, never to this sentence.',
     },
+    // Operand refusals.
+    'given-twice/invalid-operands': {
+        message: '{$verb}: {$word} is given twice, in the operands and in the options; give it in the options.',
+        note: 'A how-word (such as contact or imprint) was given both as an operand and as an option. verb: the verb\'s name; word: the operand name, as written in code.',
+        params: { verb: 'text', word: 'text' },
+    },
     // Notices.
     'postcondition-skipped': {
         message: '.input {$reason :string} .match $reason vertex-cap {{The model is too large to check after each edit, so this edit was not checked.}} * {{Checking the model after each edit takes too long at its size, so this edit was not checked.}}',

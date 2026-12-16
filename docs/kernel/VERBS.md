@@ -162,7 +162,7 @@ await skin(ctx, { firstRailEdgeId: a.created.halfEdges[0], secondRailEdgeId: b.c
 
 `revolve` also takes an open chain of loose edges (`kind: 'wire'`) for a
 dome or a shell. `loft` takes several targets, and guide rails in
-`railEdgeIds`. `sweep` with `orientation: 'keep'` moves the profile
+`railEdgeIds`. `sweep` with the option `orientation: 'keep'` moves the profile
 without turning it.
 
 ## Round, fill, cut and join
@@ -200,7 +200,7 @@ const joined = await unite(ctx, { other: tower });
 joined.value!.engine; // 'exact', or 'bsp' where the exact engine refused
 
 // Refuse instead of taking the BSP engine's answer:
-const strict = await subtract(ctx, { other: tower, exactOnly: true });
+const strict = await subtract(ctx, { other: tower }, { exactOnly: true });
 if (!strict.ok && strict.error.code === 'exact-refused') {
     // strict.error.message names the exact engine's refusal
 }

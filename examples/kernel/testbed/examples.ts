@@ -403,7 +403,7 @@ for (let x = 1; x < 6; x++) {
 }
 // Fold every crease 70°, mountain and valley in turn, the sheet held as one.
 const angles = creases.map((edgeId, i) => ({ edgeId, degrees: i % 2 ? -70 : 70 }));
-const folded = await fold(ctx, { faceIds: [...screen.faces.keys()], angles, whole: true });
+const folded = await fold(ctx, { faceIds: [...screen.faces.keys()], angles }, { whole: true });
 if (folded.ok === false) throw new Error(folded.error.message);
 print('folded:', folded.value.outcome);
 show(screen, 'folding screen');
