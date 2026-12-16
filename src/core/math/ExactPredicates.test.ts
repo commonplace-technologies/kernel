@@ -2,15 +2,14 @@
  * ADR-036 Phase 1 — geometric-correctness tests for the exact
  * predicates substrate.
  *
- * The four exports — `orient2d`, `orient3d`, `incircle`, `insphere` —
- * are the building blocks the BSP-tree Booleans (Phase 2+) will use
- * for plane-side classification and circumsphere checks. Each
- * predicate must:
+ * The two orientation predicates — `orient2d` and `orient3d` — are
+ * the building blocks the BSP-tree Booleans (Phase 2+) use for
+ * plane-side classification. Each predicate must:
  *
  *   1. Agree with the obvious naive double-precision formula on
  *      non-degenerate inputs.
  *   2. Return exactly `0` on true degeneracies — collinear / coplanar /
- *      cocircular / cospherical points — *not* "small magnitude".
+ *      points — *not* "small magnitude".
  *   3. Survive near-degenerate inputs where naive FP gives a wrong
  *      sign at ~1e-12 magnitude.
  *
@@ -18,7 +17,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector2, Vector3 } from './linear';
-import { incircle, insphere, orient2d, orient3d } from './ExactPredicates';
+import { orient2d, orient3d } from './ExactPredicates';
 
 // ─── helpers ────────────────────────────────────────────────────────
 
@@ -38,8 +37,7 @@ function sign(x: number): -1 | 0 | 1 {
  * Why a helper instead of `toBe(0)`? Vitest's `toBe` uses
  * `Object.is`, which distinguishes `+0` from `-0`. The predicates
  * here use sign-flipping internally (Shewchuk's convention is the
- * opposite of the kernel's outward-normal convention for orient3d /
- * insphere), so a final `0 * -1 = -0` is a routine outcome on
+ * opposite of the kernel's outward-normal convention for orient3d), so a final `0 * -1 = -0` is a routine outcome on
  * degenerate inputs — semantically equivalent to `+0` but bit-distinct.
  */
 function expectZero(x: number): void {
@@ -367,189 +365,6 @@ describe('orient3d', () => {
     });
 });
 
-// ─── incircle ───────────────────────────────────────────────────────
-
-describe('incircle', () => {
-    it('returns positive when d is inside the circumcircle (CCW abc)', () => {
-        // abc forms a unit-radius circumcircle centered at origin.
-        const a = new Vector2(1, 0);
-        const b = new Vector2(0, 1);
-        const c = new Vector2(-1, 0);
-        // d = (0, 0) is inside the circle.
-        const d = new Vector2(0, 0);
-        expect(incircle(a, b, c, d)).toBeGreaterThan(0);
-    });
-
-    it('returns negative when d is outside the circumcircle', () => {
-        const a = new Vector2(1, 0);
-        const b = new Vector2(0, 1);
-        const c = new Vector2(-1, 0);
-        const d = new Vector2(2, 0);
-        expect(incircle(a, b, c, d)).toBeLessThan(0);
-    });
-
-    it('returns exactly 0 for four cocircular points', () => {
-        // Unit circle at origin. abc CCW (positive area).
-        const a = new Vector2(1, 0);
-        const b = new Vector2(0, 1);
-        const c = new Vector2(-1, 0);
-        // d on the circle, at the bottom.
-        const d = new Vector2(0, -1);
-        expectZero(incircle(a, b, c, d));
-    });
-
-    it('returns 0 for four points on a unit circle at exact rational angles', () => {
-        // (1,0), (0,1), (-1,0), (0,-1) are all exactly representable.
-        // Their cocircularity is preserved exactly under FP.
-        const a = new Vector2(1, 0);
-        const b = new Vector2(0, 1);
-        const c = new Vector2(-1, 0);
-        const d = new Vector2(0, -1);
-        expectZero(incircle(a, b, c, d));
-    });
-
-    it('handles a translated circle: cocircularity preserved', () => {
-        // Circle centered at (10, 20) with radius 5. All four points
-        // on the circle, axis-aligned.
-        const a = new Vector2(15, 20);
-        const b = new Vector2(10, 25);
-        const c = new Vector2(5, 20);
-        const d = new Vector2(10, 15);
-        expectZero(incircle(a, b, c, d));
-    });
-
-    it('inside-vs-outside split on a non-trivial circle', () => {
-        // Three points on a circle of radius √2 centered at origin.
-        const a = new Vector2(1, 1);
-        const b = new Vector2(-1, 1);
-        const c = new Vector2(-1, -1);
-        // d = (0, 0) is inside.
-        expect(incircle(a, b, c, new Vector2(0, 0))).toBeGreaterThan(0);
-        // d = (5, 5) is outside.
-        expect(incircle(a, b, c, new Vector2(5, 5))).toBeLessThan(0);
-        // d = (1, -1) is on the circle (radius √2).
-        expect(incircle(a, b, c, new Vector2(1, -1))).toBe(0);
-    });
-
-    it('CCW orientation matters: same points, different abc order, flipped sign', () => {
-        // Reversing abc order flips the sign convention for the
-        // 4×4 lifting determinant.
-        const a = new Vector2(1, 0);
-        const b = new Vector2(0, 1);
-        const c = new Vector2(-1, 0);
-        const dInside = new Vector2(0, 0);
-        const o1 = incircle(a, b, c, dInside);
-        const o2 = incircle(c, b, a, dInside);
-        expect(sign(o1)).toBe(-sign(o2));
-    });
-});
-
-// ─── insphere ───────────────────────────────────────────────────────
-
-describe('insphere', () => {
-    /**
-     * Build a tetrahedron `abcd` with `orient3d > 0` so the insphere
-     * sign convention is "inside ↔ positive".
-     */
-    function positivelyOrientedTet(): [Vector3, Vector3, Vector3, Vector3] {
-        // a, b, c CCW on the xy-plane; d above. orient3d > 0.
-        const a = new Vector3(1, 0, 0);
-        const b = new Vector3(0, 1, 0);
-        const c = new Vector3(0, 0, 0);
-        const d = new Vector3(0, 0, 1);
-        return [a, b, c, d];
-    }
-
-    it('positively oriented tet has orient3d > 0 (precondition check)', () => {
-        const [a, b, c, d] = positivelyOrientedTet();
-        expect(orient3d(a, b, c, d)).toBeGreaterThan(0);
-    });
-
-    it('returns positive when e is inside the circumsphere', () => {
-        // Tetrahedron with vertices on the unit sphere — the
-        // circumsphere is the unit sphere itself. Origin is inside.
-        const a = new Vector3(1, 0, 0);
-        const b = new Vector3(-1, 0, 0);
-        const c = new Vector3(0, 1, 0);
-        const d = new Vector3(0, 0, 1);
-        // Ensure orient3d > 0 — if it's < 0 we swap and the sign
-        // convention follows. Quick check:
-        const o = orient3d(a, b, c, d);
-        const e = new Vector3(0.1, 0.1, 0.1); // clearly inside
-        if (o > 0) {
-            expect(insphere(a, b, c, d, e)).toBeGreaterThan(0);
-        } else {
-            expect(insphere(a, b, c, d, e)).toBeLessThan(0);
-        }
-    });
-
-    it('returns negative when e is outside the circumsphere', () => {
-        const a = new Vector3(1, 0, 0);
-        const b = new Vector3(-1, 0, 0);
-        const c = new Vector3(0, 1, 0);
-        const d = new Vector3(0, 0, 1);
-        const o = orient3d(a, b, c, d);
-        const e = new Vector3(5, 0, 0);
-        if (o > 0) {
-            expect(insphere(a, b, c, d, e)).toBeLessThan(0);
-        } else {
-            expect(insphere(a, b, c, d, e)).toBeGreaterThan(0);
-        }
-    });
-
-    it('returns 0 for five cospherical points', () => {
-        // Six axis-cardinal unit vectors; any five are cospherical
-        // on the unit sphere.
-        const a = new Vector3(1, 0, 0);
-        const b = new Vector3(-1, 0, 0);
-        const c = new Vector3(0, 1, 0);
-        const d = new Vector3(0, 0, 1);
-        const e = new Vector3(0, -1, 0);
-        expectZero(insphere(a, b, c, d, e));
-    });
-
-    it('returns 0 for a translated cospherical configuration', () => {
-        // Unit sphere translated by (10, 20, 30). Same axis-cardinal
-        // points but offset — still cospherical.
-        const t = new Vector3(10, 20, 30);
-        const offset = (v: Vector3) => new Vector3(v.x + t.x, v.y + t.y, v.z + t.z);
-        const a = offset(new Vector3(1, 0, 0));
-        const b = offset(new Vector3(-1, 0, 0));
-        const c = offset(new Vector3(0, 1, 0));
-        const d = offset(new Vector3(0, 0, 1));
-        const e = offset(new Vector3(0, -1, 0));
-        expectZero(insphere(a, b, c, d, e));
-    });
-
-    it('returns 0 when e equals one of a, b, c, d', () => {
-        // If e coincides with a vertex of the tetrahedron, e is
-        // trivially on the circumsphere (which passes through that
-        // vertex by construction).
-        const a = new Vector3(1, 0, 0);
-        const b = new Vector3(-1, 0, 0);
-        const c = new Vector3(0, 1, 0);
-        const d = new Vector3(0, 0, 1);
-        expectZero(insphere(a, b, c, d, a));
-        expectZero(insphere(a, b, c, d, b));
-        expectZero(insphere(a, b, c, d, c));
-        expectZero(insphere(a, b, c, d, d));
-    });
-
-    it('larger-sphere case: cospherical at radius √2', () => {
-        // Eight corners of a cube of side 2 lie on a sphere of
-        // radius √3; any five among them are cospherical.
-        const corners = [
-            new Vector3(1, 1, 1),
-            new Vector3(-1, 1, 1),
-            new Vector3(1, -1, 1),
-            new Vector3(1, 1, -1),
-            new Vector3(-1, -1, 1),
-        ];
-        const [a, b, c, d, e] = corners;
-        expectZero(insphere(a, b, c, d, e));
-    });
-});
-
 // ─── property: sign-convention sanity ──────────────────────────────
 
 describe('predicate sign-convention sanity', () => {
@@ -571,16 +386,5 @@ describe('predicate sign-convention sanity', () => {
         const dBelow = new Vector3(0, 0, -1);
         expect(orient3d(a, b, c, dAbove)).toBeGreaterThan(0);
         expect(orient3d(a, b, c, dBelow)).toBeLessThan(0);
-    });
-
-    it('incircle on the canonical unit-circle setup', () => {
-        // abc = (1,0), (0,1), (-1,0) — CCW on the unit circle.
-        // origin is inside → positive.
-        const a = new Vector2(1, 0);
-        const b = new Vector2(0, 1);
-        const c = new Vector2(-1, 0);
-        expect(incircle(a, b, c, new Vector2(0, 0))).toBeGreaterThan(0);
-        // far outside → negative.
-        expect(incircle(a, b, c, new Vector2(10, 10))).toBeLessThan(0);
     });
 });

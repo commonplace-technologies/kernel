@@ -1,5 +1,6 @@
 import { expansionSum, twoProduct, twoTwoDiff } from '../math/ExactArithmetic';
 import { orient2d } from '../math/ExactPredicates';
+import { allFinite, inExactRange, shoelaceSignExact } from '../math/ExactRange';
 import { UNIT_ROUNDOFF } from '../math/tolerances/basis';
 
 /**
@@ -8,8 +9,9 @@ import { UNIT_ROUNDOFF } from '../math/tolerances/basis';
  * `orient2d` is the kernel's one adaptive-precision orientation predicate
  * (`math/ExactPredicates.ts`, Shewchuk's), re-exported here; the signed
  * area's exact fallback uses the same expansion arithmetic
- * (`math/ExactArithmetic.ts`). The returned SIGN is exact for any IEEE-754
- * double inputs; the magnitude is approximate.
+ * (`math/ExactArithmetic.ts`). The returned SIGN is exact for any finite
+ * IEEE-754 double inputs (outside the range of `math/ExactRange.ts` it is
+ * computed with integers); the magnitude is approximate.
  *
  * ADR-080 D2 discipline: no float epsilon participates in a topological
  * decision. All topology inside `Arrangement2D` (turn direction, cycle
@@ -49,6 +51,10 @@ export { orient2d };
 export function signedAreaSign(pts: readonly Pt[]): -1 | 0 | 1 {
     const n = pts.length;
     if (n < 3) return 0;
+    if (!pts.every((p) => inExactRange(p.x) && inExactRange(p.y))) {
+        const xs = pts.flatMap((p) => [p.x, p.y]);
+        if (allFinite(xs)) return shoelaceSignExact(pts);
+    }
     let sum = 0;
     let mag = 0;
     for (let i = 0; i < n; i++) {

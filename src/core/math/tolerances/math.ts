@@ -198,3 +198,63 @@ export const UV_SLIVER_AREA_MIN = decades(PARAM_RESOLUTION ** 2, 4); // 1e-14
  * @internal
  */
 export const ELLIPSE_SKEW_SIN = decades(ANGULAR_RESOLUTION, 3); // 1e-3
+
+/**
+ * The least nonzero coordinate magnitude the floating-point exact
+ * predicates take, `2^-212 ≈ 1.5e-64` (`ExactRange.ts` derives why nothing
+ * overflows or underflows inside it; coordinates outside get their sign
+ * from integers). A bound of the double format, not a tolerance. Basis:
+ * `UNIT_ROUNDOFF ** 4`.
+ * @internal
+ */
+export const EXACT_RANGE_MIN = UNIT_ROUNDOFF ** 4;
+
+/**
+ * The greatest coordinate magnitude the floating-point exact predicates
+ * take, `2^212 ≈ 6.6e63`. Basis: `1 / UNIT_ROUNDOFF ** 4`.
+ * @internal
+ */
+export const EXACT_RANGE_MAX = 1 / EXACT_RANGE_MIN;
+
+/**
+ * The fast stages of `orient2d` and `orient3d` trust a product of two
+ * coordinate differences while its magnitude is in
+ * `[2^-954, 2^954]` (or it is an exact zero): normal, with its error bound
+ * (`≈ 2^-52` times it) normal too. A bound of the double format. Basis:
+ * `UNIT_ROUNDOFF ** 18`.
+ * @internal
+ */
+export const EXACT_PRODUCT_MIN = UNIT_ROUNDOFF ** 18;
+
+/**
+ * Upper end of {@link EXACT_PRODUCT_MIN}'s range, `2^954`. Basis:
+ * `1 / UNIT_ROUNDOFF ** 18`.
+ * @internal
+ */
+export const EXACT_PRODUCT_MAX = 1 / EXACT_PRODUCT_MIN;
+
+/**
+ * `orient3d`'s fast stage needs its permanent in `[2^-689, 2^689]` and
+ * each `z` difference at most {@link EXACT_Z_DIFFERENCE_MAX}: then nothing
+ * overflows, and the bound's second-order term,
+ * `56·ε²·permanent ≥ 2^-789`, covers the absolute error of up to nine
+ * products that fall below the normal range (`≤ 2^-1075` each, scaled by
+ * at most `2^265`: `< 2^-806`). A bound of the double format. Basis:
+ * `UNIT_ROUNDOFF ** 13`.
+ * @internal
+ */
+export const EXACT_PERMANENT_MIN = UNIT_ROUNDOFF ** 13;
+
+/**
+ * Upper end of {@link EXACT_PERMANENT_MIN}'s range, `2^689`. Basis:
+ * `1 / UNIT_ROUNDOFF ** 13`.
+ * @internal
+ */
+export const EXACT_PERMANENT_MAX = 1 / EXACT_PERMANENT_MIN;
+
+/**
+ * The greatest `z` difference `orient3d`'s fast stage takes, `2^265`
+ * ({@link EXACT_PERMANENT_MIN} says why). Basis: `1 / UNIT_ROUNDOFF ** 5`.
+ * @internal
+ */
+export const EXACT_Z_DIFFERENCE_MAX = 1 / UNIT_ROUNDOFF ** 5;

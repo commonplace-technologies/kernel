@@ -15,9 +15,9 @@
  * with the error-free transformations below.
  *
  * The operations in this module are the building blocks used by
- * {@link ./ExactPredicates.ts} to evaluate `orient2d`, `orient3d`,
- * `incircle`, and `insphere` to the correct sign even on inputs that
- * lie on, or arbitrarily close to, the geometric degeneracy locus.
+ * {@link ./ExactPredicates.ts} to evaluate `orient2d` and `orient3d`
+ * to the correct sign even on inputs that lie on, or arbitrarily close
+ * to, the geometric degeneracy locus.
  *
  * ## IEEE-754 assumptions
  *
@@ -30,10 +30,15 @@
  * registers — is automatic in JS because `Number` is specified to be
  * IEEE-754 double; engines spill / round at each statement boundary.
  *
- * Subnormal handling is identical to the C reference: subnormals
- * propagate through `twoSum` / `twoProduct` correctly because the
- * error-free decompositions hold for any IEEE-754 operand, subnormals
- * included.
+ * Range: `twoSum` and `twoDiff` are exact for any finite operands,
+ * subnormals included. `twoProduct` is not: Veltkamp splitting (`split`)
+ * overflows for magnitudes above about `2^996` and returns `NaN` parts,
+ * and Dekker's product loses its low part once the product's rounding
+ * error falls below the smallest subnormal (operand exponents summing
+ * below about `-970`). Shewchuk's analysis assumes neither happens. The
+ * predicates keep their inputs inside a range where it cannot
+ * ({@link ./ExactRange.ts}); other callers of `twoProduct` must do the
+ * same.
  *
  * @see {@link ./ExactPredicates.ts} for the geometric-predicate consumers.
  */

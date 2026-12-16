@@ -2,7 +2,7 @@
 
 ## What does not work yet
 
-Each entry below is something the kernel is known not to do, or to do only in part. Most are refusals: the edit is refused with a code and a sentence, and the model is left as it was. A few give a valid model that is coarser than asked for, such as a sweep that follows a curve's chords. One, the range of the exact arithmetic, is not checked while the kernel runs. Each links to its full entry, which names the regression test that pins it.
+Each entry below is something the kernel is known not to do, or to do only in part. Most are refusals: the edit is refused with a code and a sentence, and the model is left as it was. A few give a valid model that is coarser than asked for, such as a sweep that follows a curve's chords. Each links to its full entry, which names the regression test that pins it.
 
 - [A sheet developed between two rails that no developable surface joins](live/a-rail-pair-with-no-developable-chain-makes-one-ruled-face.md) becomes one twisted ruled face, and the kernel says it will not lay flat exactly.
 - [Offsetting a sphere or torus](live/a-revolved-sphere-or-torus-offsets-only-whole-and-only-where-it-meets-its-neighbors-smoothly.md) works only on the whole solid, and only where its curved pieces meet their neighbors smoothly.
@@ -13,7 +13,6 @@ Each entry below is something the kernel is known not to do, or to do only in pa
 - [The faceted Boolean on curved faces with holes](live/bsp-boolean-inner-loops-on-curved-faces-ruled-strips-trim-h.md), the fallback behind the exact one, refuses a few holed curved walls it cannot trim.
 - [Offsetting a curved wall left by a cut through a rim](live/offset-of-a-trimmed-rail-wall-refuses-what-it-cannot-carry.md) refuses some walls by what they carry, such as a circle drawn on a circle.
 - [Pushing a curved wall far beside another curved face](live/offset-sweep-beside-a-curved-neighbor-refuses-what-it-cannot-close.md) is refused in two narrow cases.
-- [The exact arithmetic](live/the-exact-predicates-hold-only-within-a-range-of-magnitudes.md) holds for coordinate differences from about 1e-50 to 1e50; nothing checks that range yet.
 - [Two solids touching only at a corner](live/two-solids-touching-only-at-a-vertex-stay-apart.md) stay two solids, by design.
 
 The entries themselves are engineering notes, written for whoever fixes them. Those that have been fixed are kept in [`retired/`](retired/), each with the date and the test that shows the fix.

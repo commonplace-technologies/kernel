@@ -1,13 +1,12 @@
 /**
  * ADR-036 Phase 1 — Exact geometric predicates.
  *
- * Adaptive-precision implementations of the four canonical predicates
+ * Adaptive-precision implementations of the orientation predicates
  * used by robust geometric algorithms:
  *
  *   - `orient2d(a, b, c)`   — signed area of triangle `abc`
  *   - `orient3d(a, b, c, d)` — signed volume of tetrahedron `abcd`
- *   - `incircle(a, b, c, d)` — `d` in/out the circumcircle of `abc`
- *   - `insphere(a, b, c, d, e)` — `e` in/out the circumsphere of `abcd`
+ *   - `planeSide(p, anchor, normal)` — side of a plane given by value
  *
  * Each predicate first tries a fast double-precision approximation. A
  * statically-precomputed error bound (Shewchuk §4-5) tells us whether
@@ -20,15 +19,21 @@
  * leading constants `(7 + 56·ε) · ε` etc. — the `ε` floor accounts for
  * the rounding error in the bound evaluation itself.
  *
- * Reference: Shewchuk 1997, §4 (orient2d, incircle) and §5 (orient3d,
- * insphere). The C reference implementation in `predicates.c` is the
- * checked port target; the TS here matches its structure operation-
- * for-operation for the static-error / adaptive split.
+ * Shewchuk's analysis assumes no overflow or underflow. Every predicate
+ * checks its coordinates against the range where that holds
+ * ({@link ./ExactRange.ts}) and computes the sign with integers for
+ * finite coordinates outside it, so the sign is exact for any finite
+ * input.
+ *
+ * Reference: Shewchuk 1997, §4 (orient2d) and §5 (orient3d). The C
+ * reference implementation in `predicates.c` is the checked port
+ * target; the TS here matches its structure operation-for-operation
+ * for the static-error / adaptive split.
  *
  * @see {@link ./ExactArithmetic.ts}
  */
 
-import type { Vector2, Vector3 } from './linear';
+import type { Vector3 } from './linear';
 import {
     estimate,
     expansionDiff,
@@ -38,7 +43,21 @@ import {
     twoProduct,
     twoTwoDiff,
 } from './ExactArithmetic';
+import {
+    allFinite,
+    inExactRange,
+    orient2dSignExact,
+    orient3dSignExact,
+    planeSideExact,
+} from './ExactRange';
 import { UNIT_ROUNDOFF } from './tolerances/basis';
+import {
+    EXACT_PERMANENT_MAX,
+    EXACT_PERMANENT_MIN,
+    EXACT_PRODUCT_MAX,
+    EXACT_PRODUCT_MIN,
+    EXACT_Z_DIFFERENCE_MAX,
+} from './tolerances/math';
 
 /**
  * The exact sign of `(p − anchor) · normal`: which side of the plane
@@ -55,6 +74,8 @@ import { UNIT_ROUNDOFF } from './tolerances/basis';
  * @internal
  */
 export function planeSide(p: Vector3, anchor: Vector3, normal: Vector3): -1 | 0 | 1 {
+    const xs = [p.x, p.y, p.z, anchor.x, anchor.y, anchor.z, normal.x, normal.y, normal.z];
+    if (!xs.every(inExactRange) && allFinite(xs)) return planeSideExact(p, anchor, normal);
     const term = (pc: number, ac: number, nc: number): number[] => {
         const [lo, hi] = twoDiff(pc, ac);
         return scaleExpansion(lo === 0 ? [hi] : [lo, hi], nc);
@@ -112,21 +133,6 @@ const ORIENT3D_ERROR_A = (7 + 56 * EPSILON) * EPSILON;
 const ORIENT3D_ERROR_B = (3 + 28 * EPSILON) * EPSILON;
 const ORIENT3D_ERROR_C = (26 + 288 * EPSILON) * EPSILON * EPSILON;
 
-const INCIRCLE_ERROR_A = (10 + 96 * EPSILON) * EPSILON;
-const INCIRCLE_ERROR_B = (4 + 48 * EPSILON) * EPSILON;
-const INCIRCLE_ERROR_C = (44 + 576 * EPSILON) * EPSILON * EPSILON;
-
-const INSPHERE_ERROR_A = (16 + 224 * EPSILON) * EPSILON;
-const INSPHERE_ERROR_B = (5 + 72 * EPSILON) * EPSILON;
-// The `C`-level error bound for `insphere` (Shewchuk §5.4) is not
-// used: this implementation falls back from `B` (adaptive expansion)
-// directly to the fully-exact computation rather than refining
-// through a tail-correction step like `orient3d` does. Adding the
-// `C`-level bound would gain a constant-factor speedup on the
-// near-degenerate path; it is omitted here because the rare-event
-// frequency on real BSP-Boolean workloads doesn't justify the
-// implementation cost of hand-unrolling the tail-correction formula.
-
 // ─── orient2d ───────────────────────────────────────────────────────
 
 /**
@@ -138,8 +144,10 @@ const INSPHERE_ERROR_B = (5 + 72 * EPSILON) * EPSILON;
  *
  * Exact under adaptive precision: a return of exactly `0` means the
  * three points are *truly* collinear in real arithmetic, not merely
- * close to collinear. This is the key property the BSP-tree Booleans
- * in Phase 2+ of ADR-036 will depend on.
+ * close to collinear, for any finite coordinates. This is the key
+ * property the BSP-tree Booleans in Phase 2+ of ADR-036 depend on.
+ * Outside the range of {@link ./ExactRange.ts} the result is only the
+ * sign (`-1`, `0` or `1`), computed with integers.
  *
  * Implementation: fast double-precision determinant
  *
@@ -160,12 +168,38 @@ export function orient2d(a: Point2, b: Point2, c: Point2): number {
  * @internal
  */
 export function orient2dXY(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
+    return orient2dFrom(ax, ay, bx, by, cx, cy, false);
+}
+
+/**
+ * {@link orient2dXY}'s body. `inRange` says the caller has checked that
+ * every coordinate is in the range of {@link ./ExactRange.ts}; until then
+ * a product outside the normal range, or the adaptive stage, sends the
+ * call to {@link orient2dOutOfRange} (the hot path pays two comparisons).
+ */
+function orient2dFrom(
+    ax: number, ay: number, bx: number, by: number, cx: number, cy: number, inRange: boolean,
+): number {
     const acx = ax - cx;
     const bcx = bx - cx;
     const acy = ay - cy;
     const bcy = by - cy;
     const detLeft = acx * bcy;
     const detRight = acy * bcx;
+    // Shewchuk's bound holds while each product is finite and normal, or
+    // an exact zero: an overflow, or an underflow below the normal range,
+    // has no relative error bound.
+    if (!inRange) {
+        const l = Math.abs(detLeft);
+        const r = Math.abs(detRight);
+        if (
+            !(l <= EXACT_PRODUCT_MAX && r <= EXACT_PRODUCT_MAX) ||
+            (l < EXACT_PRODUCT_MIN && acx !== 0 && bcy !== 0) ||
+            (r < EXACT_PRODUCT_MIN && acy !== 0 && bcx !== 0)
+        ) {
+            return orient2dOutOfRange(ax, ay, bx, by, cx, cy);
+        }
+    }
     const det = detLeft - detRight;
 
     // L1-norm of the two product terms — the geometric scale factor
@@ -184,8 +218,21 @@ export function orient2dXY(ax: number, ay: number, bx: number, by: number, cx: n
     const errBound = ORIENT2D_ERROR_A * detSum;
     if (det >= errBound || -det >= errBound) return det;
 
-    // Fast path failed — full adaptive evaluation in expansion arithmetic.
+    // Fast path failed — full adaptive evaluation in expansion arithmetic,
+    // which is exact only for coordinates in range.
+    if (!inRange) return orient2dOutOfRange(ax, ay, bx, by, cx, cy);
     return orient2dAdapt(ax, ay, bx, by, cx, cy, detSum);
+}
+
+/**
+ * {@link orient2dXY} where the floating-point path may not be exact: in
+ * range, that path after all; finite, the sign by integers; otherwise the
+ * floating-point answer (`NaN` or an infinity).
+ */
+function orient2dOutOfRange(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
+    const xs = [ax, ay, bx, by, cx, cy];
+    if (xs.every(inExactRange) || !allFinite(xs)) return orient2dFrom(ax, ay, bx, by, cx, cy, true);
+    return orient2dSignExact(ax, ay, bx, by, cx, cy);
 }
 
 /**
@@ -285,6 +332,11 @@ function orient2dAdapt(
  * @internal
  */
 export function orient3d(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number {
+    return orient3dFrom(a, b, c, d, false);
+}
+
+/** {@link orient3d}'s body; `inRange` as in {@link orient2dFrom}. */
+function orient3dFrom(a: Vector3, b: Vector3, c: Vector3, d: Vector3, inRange: boolean): number {
     const adx = a.x - d.x;
     const bdx = b.x - d.x;
     const cdx = c.x - d.x;
@@ -309,15 +361,37 @@ export function orient3d(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number
         bdz * (cdxady - adxcdy) +
         cdz * (adxbdy - bdxady);
 
+    const adzAbs = Math.abs(adz);
+    const bdzAbs = Math.abs(bdz);
+    const cdzAbs = Math.abs(cdz);
     const permanent =
-        (Math.abs(bdxcdy) + Math.abs(cdxbdy)) * Math.abs(adz) +
-        (Math.abs(cdxady) + Math.abs(adxcdy)) * Math.abs(bdz) +
-        (Math.abs(adxbdy) + Math.abs(bdxady)) * Math.abs(cdz);
+        (Math.abs(bdxcdy) + Math.abs(cdxbdy)) * adzAbs +
+        (Math.abs(cdxady) + Math.abs(adxcdy)) * bdzAbs +
+        (Math.abs(adxbdy) + Math.abs(bdxady)) * cdzAbs;
+
+    // The bound holds while nothing overflows and any product that falls
+    // below the normal range sits inside the bound's second-order term
+    // (EXACT_PERMANENT_MIN says why).
+    if (
+        !inRange &&
+        !(permanent >= EXACT_PERMANENT_MIN && permanent <= EXACT_PERMANENT_MAX &&
+          adzAbs <= EXACT_Z_DIFFERENCE_MAX && bdzAbs <= EXACT_Z_DIFFERENCE_MAX && cdzAbs <= EXACT_Z_DIFFERENCE_MAX)
+    ) {
+        return orient3dOutOfRange(a, b, c, d);
+    }
 
     const errBound = ORIENT3D_ERROR_A * permanent;
     if (detShewchuk > errBound || -detShewchuk > errBound) return -detShewchuk;
 
+    if (!inRange) return orient3dOutOfRange(a, b, c, d);
     return -orient3dAdapt(a, b, c, d, permanent);
+}
+
+/** {@link orient3d} where the floating-point path may not be exact; as {@link orient2dOutOfRange}. */
+function orient3dOutOfRange(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number {
+    const xs = [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z];
+    if (xs.every(inExactRange) || !allFinite(xs)) return orient3dFrom(a, b, c, d, true);
+    return orient3dSignExact(a, b, c, d);
 }
 
 /**
@@ -469,21 +543,9 @@ function orient3dExact(
 }
 
 /**
- * Negate every component of an expansion in place-of-a-fresh-array.
- * Used by the slow-path predicate evaluations as a clean alternative
- * to `expansionDiff([], e)`.
- */
-function negateExpansion(e: readonly number[]): number[] {
-    const out: number[] = new Array(e.length);
-    for (let i = 0; i < e.length; i++) out[i] = -e[i];
-    return out;
-}
-
-/**
  * Multiply two expansions component-wise via repeated scaling.
  *
- * Used by the fully-exact `orient3d` / `incircle` / `insphere`
- * fallbacks. Complexity `O(|e| · |f|)` — slow but rarely invoked.
+ * Used by the fully-exact `orient3d` fallback. Complexity `O(|e| · |f|)` — slow but rarely invoked.
  */
 function multiplyExpansions(e: readonly number[], f: readonly number[]): number[] {
     if (e.length === 0 || f.length === 0) return [];
@@ -493,504 +555,5 @@ function multiplyExpansions(e: readonly number[], f: readonly number[]): number[
         result = expansionSum(result, scaled);
     }
     return result;
-}
-
-/** `Σ xᵢ²` as an exact expansion (each square by `twoProduct`). */
-function sumOfSquares(...xs: number[]): number[] {
-    let out: number[] = [];
-    for (const x of xs) out = expansionSum(out, twoProduct(x, x));
-    return out;
-}
-
-// ─── incircle ───────────────────────────────────────────────────────
-
-/**
- * Sign of `d`'s position relative to the circumcircle of triangle
- * `abc` in 2D.
- *
- *   Positive → `d` strictly inside circle (when `abc` is CCW)
- *   Negative → `d` strictly outside
- *   Exactly 0 → `d` on the circle
- *
- * If `abc` is *CW*, the sign convention flips.
- *
- * Computed as the 4×4 lifting determinant:
- *
- *   det |a.x-d.x  a.y-d.y  (a.x-d.x)²+(a.y-d.y)²|
- *       |b.x-d.x  b.y-d.y  (b.x-d.x)²+(b.y-d.y)²|
- *       |c.x-d.x  c.y-d.y  (c.x-d.x)²+(c.y-d.y)²|
- * @internal
- */
-export function incircle(a: Vector2, b: Vector2, c: Vector2, d: Vector2): number {
-    const adx = a.x - d.x;
-    const bdx = b.x - d.x;
-    const cdx = c.x - d.x;
-    const ady = a.y - d.y;
-    const bdy = b.y - d.y;
-    const cdy = c.y - d.y;
-
-    const bdxcdy = bdx * cdy;
-    const cdxbdy = cdx * bdy;
-    const alift = adx * adx + ady * ady;
-
-    const cdxady = cdx * ady;
-    const adxcdy = adx * cdy;
-    const blift = bdx * bdx + bdy * bdy;
-
-    const adxbdy = adx * bdy;
-    const bdxady = bdx * ady;
-    const clift = cdx * cdx + cdy * cdy;
-
-    const det =
-        alift * (bdxcdy - cdxbdy) +
-        blift * (cdxady - adxcdy) +
-        clift * (adxbdy - bdxady);
-
-    const permanent =
-        (Math.abs(bdxcdy) + Math.abs(cdxbdy)) * alift +
-        (Math.abs(cdxady) + Math.abs(adxcdy)) * blift +
-        (Math.abs(adxbdy) + Math.abs(bdxady)) * clift;
-
-    const errBound = INCIRCLE_ERROR_A * permanent;
-    if (det > errBound || -det > errBound) return det;
-
-    return incircleAdapt(a, b, c, d, permanent);
-}
-
-/**
- * Adaptive fallback for {@link incircle}. The structure mirrors the
- * `orient3d` adaptive path: build 4-component expansions for each
- * 2x2 minor, scale by the lifted squared lengths, and sum.
- */
-function incircleAdapt(
-    a: Vector2,
-    b: Vector2,
-    c: Vector2,
-    d: Vector2,
-    permanent: number,
-): number {
-    const adx = a.x - d.x;
-    const bdx = b.x - d.x;
-    const cdx = c.x - d.x;
-    const ady = a.y - d.y;
-    const bdy = b.y - d.y;
-    const cdy = c.y - d.y;
-
-    // (bdx*cdy - cdx*bdy) as a 4-component expansion.
-    const [bdxcdyErr, bdxcdy] = twoProduct(bdx, cdy);
-    const [cdxbdyErr, cdxbdy] = twoProduct(cdx, bdy);
-    const bc = twoTwoDiff(bdxcdy, bdxcdyErr, cdxbdy, cdxbdyErr);
-
-    const [cdxadyErr, cdxady] = twoProduct(cdx, ady);
-    const [adxcdyErr, adxcdy] = twoProduct(adx, cdy);
-    const ca = twoTwoDiff(cdxady, cdxadyErr, adxcdy, adxcdyErr);
-
-    const [adxbdyErr, adxbdy] = twoProduct(adx, bdy);
-    const [bdxadyErr, bdxady] = twoProduct(bdx, ady);
-    const ab = twoTwoDiff(adxbdy, adxbdyErr, bdxady, bdxadyErr);
-
-    // Lifted squared lengths, exact: with them rounded, the sum below is
-    // not the determinant of the rounded differences, and neither the
-    // bound nor the zero-tail return after it holds (a wrong sign within
-    // a few ulps of the circle, found against Wolfram; see
-    // `oracle/ExactPredicates.wolfram.test.ts`).
-    const alift = sumOfSquares(adx, ady);
-    const blift = sumOfSquares(bdx, bdy);
-    const clift = sumOfSquares(cdx, cdy);
-
-    const adetBc = multiplyExpansions(bc, alift);
-    const bdetCa = multiplyExpansions(ca, blift);
-    const cdetAb = multiplyExpansions(ab, clift);
-
-    const finalExp = expansionSum(expansionSum(adetBc, bdetCa), cdetAb);
-    let det = estimate(finalExp);
-    const errBound = INCIRCLE_ERROR_B * permanent;
-    if (det >= errBound || -det >= errBound) return det;
-
-    // Tail-correction step.
-    const [adxTail] = twoDiff(a.x, d.x);
-    const [bdxTail] = twoDiff(b.x, d.x);
-    const [cdxTail] = twoDiff(c.x, d.x);
-    const [adyTail] = twoDiff(a.y, d.y);
-    const [bdyTail] = twoDiff(b.y, d.y);
-    const [cdyTail] = twoDiff(c.y, d.y);
-
-    if (
-        adxTail === 0 && bdxTail === 0 && cdxTail === 0 &&
-        adyTail === 0 && bdyTail === 0 && cdyTail === 0
-    ) {
-        return det;
-    }
-
-    const errBound2 = INCIRCLE_ERROR_C * permanent + RESULT_ERROR_BOUND * Math.abs(det);
-    det +=
-        (adx * adx + ady * ady) *
-            (bdx * cdyTail + cdy * bdxTail - (bdy * cdxTail + cdx * bdyTail)) +
-        2 * (adx * adxTail + ady * adyTail) * (bdx * cdy - bdy * cdx) +
-        (bdx * bdx + bdy * bdy) *
-            (cdx * adyTail + ady * cdxTail - (cdy * adxTail + adx * cdyTail)) +
-        2 * (bdx * bdxTail + bdy * bdyTail) * (cdx * ady - cdy * adx) +
-        (cdx * cdx + cdy * cdy) *
-            (adx * bdyTail + bdy * adxTail - (ady * bdxTail + bdx * adyTail)) +
-        2 * (cdx * cdxTail + cdy * cdyTail) * (adx * bdy - ady * bdx);
-    if (det >= errBound2 || -det >= errBound2) return det;
-
-    return incircleExact(
-        adx, bdx, cdx, ady, bdy, cdy,
-        adxTail, bdxTail, cdxTail, adyTail, bdyTail, cdyTail,
-    );
-}
-
-/**
- * Fully-exact `incircle` — invoked only when both error bounds fail.
- *
- * Builds the lifted squared lengths as exact expansions:
- * `(adx_head + adx_tail)² + (ady_head + ady_tail)²` = an 8-component
- * expansion. Then computes the determinant entirely in expansion
- * arithmetic.
- */
-function incircleExact(
-    adx: number, bdx: number, cdx: number,
-    ady: number, bdy: number, cdy: number,
-    adxT: number, bdxT: number, cdxT: number,
-    adyT: number, bdyT: number, cdyT: number,
-): number {
-    const ax = [adxT, adx];
-    const bx = [bdxT, bdx];
-    const cx = [cdxT, cdx];
-    const ay = [adyT, ady];
-    const by = [bdyT, bdy];
-    const cy = [cdyT, cdy];
-
-    // (bx * cy - cx * by)
-    const bx_cy = multiplyExpansions(bx, cy);
-    const cx_by = multiplyExpansions(cx, by);
-    const bcDiff = expansionDiff(bx_cy, cx_by);
-
-    const cx_ay = multiplyExpansions(cx, ay);
-    const ax_cy = multiplyExpansions(ax, cy);
-    const caDiff = expansionDiff(cx_ay, ax_cy);
-
-    const ax_by = multiplyExpansions(ax, by);
-    const bx_ay = multiplyExpansions(bx, ay);
-    const abDiff = expansionDiff(ax_by, bx_ay);
-
-    // Lifted squared lengths as expansions.
-    const ax2 = multiplyExpansions(ax, ax);
-    const ay2 = multiplyExpansions(ay, ay);
-    const alift = expansionSum(ax2, ay2);
-
-    const bx2 = multiplyExpansions(bx, bx);
-    const by2 = multiplyExpansions(by, by);
-    const blift = expansionSum(bx2, by2);
-
-    const cx2 = multiplyExpansions(cx, cx);
-    const cy2 = multiplyExpansions(cy, cy);
-    const clift = expansionSum(cx2, cy2);
-
-    const adet = multiplyExpansions(alift, bcDiff);
-    const bdet = multiplyExpansions(blift, caDiff);
-    const cdet = multiplyExpansions(clift, abDiff);
-
-    const finalExp = expansionSum(expansionSum(adet, bdet), cdet);
-    return estimate(finalExp);
-}
-
-// ─── insphere ───────────────────────────────────────────────────────
-
-/**
- * Sign of `e`'s position relative to the circumsphere of tetrahedron
- * `abcd` in 3D.
- *
- *   Positive → `e` strictly inside sphere (when `orient3d(a,b,c,d) > 0`)
- *   Negative → `e` strictly outside
- *   Exactly 0 → `e` on the sphere
- *
- * If `orient3d(a,b,c,d) < 0`, the sign convention flips.
- *
- * Computed as the 5×5 lifting determinant:
- *
- *   det |a.x-e.x  a.y-e.y  a.z-e.z  Σᵢ(aᵢ-eᵢ)²|
- *       |b.x-e.x  b.y-e.y  b.z-e.z  Σᵢ(bᵢ-eᵢ)²|
- *       |c.x-e.x  c.y-e.y  c.z-e.z  Σᵢ(cᵢ-eᵢ)²|
- *       |d.x-e.x  d.y-e.y  d.z-e.z  Σᵢ(dᵢ-eᵢ)²|
- * @internal
- */
-export function insphere(
-    a: Vector3,
-    b: Vector3,
-    c: Vector3,
-    d: Vector3,
-    e: Vector3,
-): number {
-    const aex = a.x - e.x, aey = a.y - e.y, aez = a.z - e.z;
-    const bex = b.x - e.x, bey = b.y - e.y, bez = b.z - e.z;
-    const cex = c.x - e.x, cey = c.y - e.y, cez = c.z - e.z;
-    const dex = d.x - e.x, dey = d.y - e.y, dez = d.z - e.z;
-
-    const aexbey = aex * bey, bexaey = bex * aey;
-    const ab = aexbey - bexaey;
-    const bexcey = bex * cey, cexbey = cex * bey;
-    const bc = bexcey - cexbey;
-    const cexdey = cex * dey, dexcey = dex * cey;
-    const cd = cexdey - dexcey;
-    const dexaey = dex * aey, aexdey = aex * dey;
-    const da = dexaey - aexdey;
-
-    const aexcey = aex * cey, cexaey = cex * aey;
-    const ac = aexcey - cexaey;
-    const bexdey = bex * dey, dexbey = dex * bey;
-    const bd = bexdey - dexbey;
-
-    const abc = aez * bc - bez * ac + cez * ab;
-    const bcd = bez * cd - cez * bd + dez * bc;
-    const cda = cez * da + dez * ac + aez * cd;
-    const dab = dez * ab + aez * bd + bez * da;
-
-    const alift = aex * aex + aey * aey + aez * aez;
-    const blift = bex * bex + bey * bey + bez * bez;
-    const clift = cex * cex + cey * cey + cez * cez;
-    const dlift = dex * dex + dey * dey + dez * dez;
-
-    const det = (dlift * abc - clift * dab) + (blift * cda - alift * bcd);
-
-    const aezAbs = Math.abs(aez);
-    const bezAbs = Math.abs(bez);
-    const cezAbs = Math.abs(cez);
-    const dezAbs = Math.abs(dez);
-
-    const aezbezAbs = aezAbs + bezAbs;
-    const bezcezAbs = bezAbs + cezAbs;
-    const cezdezAbs = cezAbs + dezAbs;
-    const dezaezAbs = dezAbs + aezAbs;
-    const aezcezAbs = aezAbs + cezAbs;
-    const bezdezAbs = bezAbs + dezAbs;
-
-    const permanent =
-        ((Math.abs(bexcey) + Math.abs(cexbey)) * dezaezAbs +
-            (Math.abs(cexdey) + Math.abs(dexcey)) * aezbezAbs +
-            (Math.abs(bexdey) + Math.abs(dexbey)) * aezcezAbs) *
-            alift +
-        ((Math.abs(cexdey) + Math.abs(dexcey)) * aezbezAbs +
-            (Math.abs(dexaey) + Math.abs(aexdey)) * cezAbs +
-            (Math.abs(aexcey) + Math.abs(cexaey)) * bezdezAbs) *
-            blift +
-        ((Math.abs(dexaey) + Math.abs(aexdey)) * bezcezAbs +
-            (Math.abs(aexbey) + Math.abs(bexaey)) * cezdezAbs +
-            (Math.abs(bexdey) + Math.abs(dexbey)) * aezcezAbs) *
-            clift +
-        ((Math.abs(aexbey) + Math.abs(bexaey)) * cezdezAbs +
-            (Math.abs(bexcey) + Math.abs(cexbey)) * dezaezAbs +
-            (Math.abs(aexcey) + Math.abs(cexaey)) * bezdezAbs) *
-            dlift;
-
-    const errBound = INSPHERE_ERROR_A * permanent;
-    // Sign flip mirrors the `orient3d` convention switch above:
-    // Shewchuk's `insphere > 0` ↔ "inside, assuming Shewchuk-orient3d
-    // is positive". Our `orient3d` flipped the sign convention, so we
-    // mirror the flip here to keep "insphere > 0 ↔ e inside the sphere
-    // when this kernel's `orient3d(a,b,c,d)` is positive".
-    if (det > errBound || -det > errBound) return -det;
-
-    return -insphereAdapt(a, b, c, d, e, permanent);
-}
-
-/**
- * Adaptive `insphere` fallback. Falls all the way through to the
- * fully-exact computation if the static-error and tail-refinement
- * bounds both fail.
- *
- * The structure parallels `incircleAdapt`/`incircleExact` but with
- * one extra dimension: the determinant is the sum of four 4×4
- * sub-determinants, each scaled by a lifted squared length.
- */
-function insphereAdapt(
-    a: Vector3,
-    b: Vector3,
-    c: Vector3,
-    d: Vector3,
-    e: Vector3,
-    permanent: number,
-): number {
-    // For the adaptive path, we re-evaluate the determinant by
-    // computing each minor as a 4-component expansion, scaling, and
-    // summing. The static-error bound is the slack.
-    const aex = a.x - e.x, aey = a.y - e.y, aez = a.z - e.z;
-    const bex = b.x - e.x, bey = b.y - e.y, bez = b.z - e.z;
-    const cex = c.x - e.x, cey = c.y - e.y, cez = c.z - e.z;
-    const dex = d.x - e.x, dey = d.y - e.y, dez = d.z - e.z;
-
-    // 4-component expansion for each 2×2 minor in the xy-plane.
-    const [abErr, ab] = twoProduct(aex, bey);
-    const [baErr, ba] = twoProduct(bex, aey);
-    const abMinor = twoTwoDiff(ab, abErr, ba, baErr);
-
-    const [bcErr, bc] = twoProduct(bex, cey);
-    const [cbErr, cb] = twoProduct(cex, bey);
-    const bcMinor = twoTwoDiff(bc, bcErr, cb, cbErr);
-
-    const [cdErr, cd] = twoProduct(cex, dey);
-    const [dcErr, dc] = twoProduct(dex, cey);
-    const cdMinor = twoTwoDiff(cd, cdErr, dc, dcErr);
-
-    const [daErr, da] = twoProduct(dex, aey);
-    const [adErr, ad] = twoProduct(aex, dey);
-    const daMinor = twoTwoDiff(da, daErr, ad, adErr);
-
-    const [acErr, ac] = twoProduct(aex, cey);
-    const [caErr, ca] = twoProduct(cex, aey);
-    const acMinor = twoTwoDiff(ac, acErr, ca, caErr);
-
-    const [bdErr, bd] = twoProduct(bex, dey);
-    const [dbErr, db] = twoProduct(dex, bey);
-    const bdMinor = twoTwoDiff(bd, bdErr, db, dbErr);
-
-    // 3×3 minors (each a sum of three scaled 4-expansions).
-    const negAc = scaleExpansion(acMinor, -bez);
-    const abcMinor = expansionSum(
-        expansionSum(scaleExpansion(bcMinor, aez), negAc),
-        scaleExpansion(abMinor, cez),
-    );
-    const bcdMinor = expansionSum(
-        expansionSum(scaleExpansion(cdMinor, bez), scaleExpansion(bdMinor, -cez)),
-        scaleExpansion(bcMinor, dez),
-    );
-    const cdaMinor = expansionSum(
-        expansionSum(scaleExpansion(daMinor, cez), scaleExpansion(acMinor, dez)),
-        scaleExpansion(cdMinor, aez),
-    );
-    const dabMinor = expansionSum(
-        expansionSum(scaleExpansion(abMinor, dez), scaleExpansion(bdMinor, aez)),
-        scaleExpansion(daMinor, bez),
-    );
-
-    // Lifted squared lengths, exact (as in `incircleAdapt`: rounded, they
-    // break the bound and the zero-tail return below).
-    const alift = sumOfSquares(aex, aey, aez);
-    const blift = sumOfSquares(bex, bey, bez);
-    const clift = sumOfSquares(cex, cey, cez);
-    const dlift = sumOfSquares(dex, dey, dez);
-
-    const adet = negateExpansion(multiplyExpansions(bcdMinor, alift));
-    const bdet = multiplyExpansions(cdaMinor, blift);
-    const cdet = negateExpansion(multiplyExpansions(dabMinor, clift));
-    const ddet = multiplyExpansions(abcMinor, dlift);
-
-    const finalExp = expansionSum(expansionSum(adet, bdet), expansionSum(cdet, ddet));
-    const det = estimate(finalExp);
-    const errBound = INSPHERE_ERROR_B * permanent;
-    if (det >= errBound || -det >= errBound) return det;
-
-    // Coordinate-difference tails.
-    const [aexT] = twoDiff(a.x, e.x);
-    const [aeyT] = twoDiff(a.y, e.y);
-    const [aezT] = twoDiff(a.z, e.z);
-    const [bexT] = twoDiff(b.x, e.x);
-    const [beyT] = twoDiff(b.y, e.y);
-    const [bezT] = twoDiff(b.z, e.z);
-    const [cexT] = twoDiff(c.x, e.x);
-    const [ceyT] = twoDiff(c.y, e.y);
-    const [cezT] = twoDiff(c.z, e.z);
-    const [dexT] = twoDiff(d.x, e.x);
-    const [deyT] = twoDiff(d.y, e.y);
-    const [dezT] = twoDiff(d.z, e.z);
-
-    const allTailsZero =
-        aexT === 0 && aeyT === 0 && aezT === 0 &&
-        bexT === 0 && beyT === 0 && bezT === 0 &&
-        cexT === 0 && ceyT === 0 && cezT === 0 &&
-        dexT === 0 && deyT === 0 && dezT === 0;
-
-    if (allTailsZero) return det;
-
-    // Tail correction. The C reference is several hundred lines of
-    // hand-unrolled multiplication; we use the explicit `*Exact`
-    // path to handle this rather than encoding the unrolled formula
-    // here. The trade-off is a slightly larger constant factor on
-    // the slow path; the fast and adaptive paths above still cover
-    // the overwhelming majority of inputs.
-    return insphereExact(
-        aex, aey, aez, bex, bey, bez, cex, cey, cez, dex, dey, dez,
-        aexT, aeyT, aezT, bexT, beyT, bezT, cexT, ceyT, cezT, dexT, deyT, dezT,
-    );
-}
-
-/**
- * Fully-exact `insphere` fallback.
- *
- * Builds every coordinate difference as a 2-component expansion
- * `[tail, head]` and evaluates the 5×5 lifting determinant entirely
- * in expansion arithmetic.
- */
-function insphereExact(
-    aex: number, aey: number, aez: number,
-    bex: number, bey: number, bez: number,
-    cex: number, cey: number, cez: number,
-    dex: number, dey: number, dez: number,
-    aexT: number, aeyT: number, aezT: number,
-    bexT: number, beyT: number, bezT: number,
-    cexT: number, ceyT: number, cezT: number,
-    dexT: number, deyT: number, dezT: number,
-): number {
-    const ax = [aexT, aex], ay = [aeyT, aey], az = [aezT, aez];
-    const bx = [bexT, bex], by = [beyT, bey], bz = [bezT, bez];
-    const cx = [cexT, cex], cy = [ceyT, cey], cz = [cezT, cez];
-    const dx = [dexT, dex], dy = [deyT, dey], dz = [dezT, dez];
-
-    // 2×2 minors in xy.
-    const abXY = expansionDiff(multiplyExpansions(ax, by), multiplyExpansions(bx, ay));
-    const bcXY = expansionDiff(multiplyExpansions(bx, cy), multiplyExpansions(cx, by));
-    const cdXY = expansionDiff(multiplyExpansions(cx, dy), multiplyExpansions(dx, cy));
-    const daXY = expansionDiff(multiplyExpansions(dx, ay), multiplyExpansions(ax, dy));
-    const acXY = expansionDiff(multiplyExpansions(ax, cy), multiplyExpansions(cx, ay));
-    const bdXY = expansionDiff(multiplyExpansions(bx, dy), multiplyExpansions(dx, by));
-
-    // 3×3 minors (xy-z).
-    const abc = expansionSum(
-        expansionSum(multiplyExpansions(az, bcXY), negateExpansion(multiplyExpansions(bz, acXY))),
-        multiplyExpansions(cz, abXY),
-    );
-    const bcd = expansionSum(
-        expansionSum(multiplyExpansions(bz, cdXY), negateExpansion(multiplyExpansions(cz, bdXY))),
-        multiplyExpansions(dz, bcXY),
-    );
-    const cda = expansionSum(
-        expansionSum(multiplyExpansions(cz, daXY), multiplyExpansions(dz, acXY)),
-        multiplyExpansions(az, cdXY),
-    );
-    const dab = expansionSum(
-        expansionSum(multiplyExpansions(dz, abXY), multiplyExpansions(az, bdXY)),
-        multiplyExpansions(bz, daXY),
-    );
-
-    // Lifted squared lengths in exact arithmetic.
-    const alift = expansionSum(
-        expansionSum(multiplyExpansions(ax, ax), multiplyExpansions(ay, ay)),
-        multiplyExpansions(az, az),
-    );
-    const blift = expansionSum(
-        expansionSum(multiplyExpansions(bx, bx), multiplyExpansions(by, by)),
-        multiplyExpansions(bz, bz),
-    );
-    const clift = expansionSum(
-        expansionSum(multiplyExpansions(cx, cx), multiplyExpansions(cy, cy)),
-        multiplyExpansions(cz, cz),
-    );
-    const dlift = expansionSum(
-        expansionSum(multiplyExpansions(dx, dx), multiplyExpansions(dy, dy)),
-        multiplyExpansions(dz, dz),
-    );
-
-    const adet = multiplyExpansions(alift, bcd);
-    const bdet = multiplyExpansions(blift, cda);
-    const cdet = multiplyExpansions(clift, dab);
-    const ddet = multiplyExpansions(dlift, abc);
-
-    // det = (dlift * abc - clift * dab) + (blift * cda - alift * bcd)
-    const sumDC = expansionDiff(ddet, cdet);
-    const sumBA = expansionDiff(bdet, adet);
-    const finalExp = expansionSum(sumDC, sumBA);
-
-    return estimate(finalExp);
 }
 
