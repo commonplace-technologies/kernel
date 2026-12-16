@@ -34,15 +34,60 @@ export class StepParseError extends Error {
  * @internal
  */
 export type StepValue =
-    | { k: 'null' }
-    | { k: 'derived' }
-    | { k: 'ref'; id: number }
-    | { k: 'str'; v: string }
-    | { k: 'num'; v: number; int: boolean }
-    | { k: 'enum'; v: string }
-    | { k: 'bin'; v: string }
-    | { k: 'typed'; type: string; args: StepValue[] }
-    | { k: 'list'; items: StepValue[] };
+    | {
+        /** Left unset (`$`). */
+        readonly k: 'null';
+    }
+    | {
+        /** Derived from other values (`*`). */
+        readonly k: 'derived';
+    }
+    | {
+        /** A reference to another entity instance, by its instance number. */
+        readonly k: 'ref';
+        /** The referenced instance's number. */
+        readonly id: number;
+    }
+    | {
+        /** A string. */
+        readonly k: 'str';
+        /** The string, with its escapes decoded. */
+        readonly v: string;
+    }
+    | {
+        /** A number. */
+        readonly k: 'num';
+        /** The number. */
+        readonly v: number;
+        /** Whether the file wrote it as an integer. */
+        readonly int: boolean;
+    }
+    | {
+        /** An enumeration value (`.T.`, `.UNSPECIFIED.`). */
+        readonly k: 'enum';
+        /** The value's name, without its dots. */
+        readonly v: string;
+    }
+    | {
+        /** A binary value. */
+        readonly k: 'bin';
+        /** The value's hexadecimal digits, as written. */
+        readonly v: string;
+    }
+    | {
+        /** A value wrapped in its type (`IFCLENGTHMEASURE(2.5)`). */
+        readonly k: 'typed';
+        /** The type name, upper case. */
+        readonly type: string;
+        /** The wrapped values. */
+        readonly args: readonly StepValue[];
+    }
+    | {
+        /** A list. */
+        readonly k: 'list';
+        /** The list's values, in order. */
+        readonly items: readonly StepValue[];
+    };
 
 /**
  * One entity instance.
@@ -53,13 +98,13 @@ export interface StepEntity {
     /** The type name, upper case (`IFCSPACE`); a complex instance's first partial type. */
     type: string;
     /** Its parameters, parsed on first use; a complex instance's first partial type's. */
-    readonly args: StepValue[];
+    readonly args: readonly StepValue[];
     /**
      * A complex instance's partial types and each one's parameters, in
      * file order (`#7 = (BOUNDED_CURVE() B_SPLINE_CURVE(…) …)`), parsed on
      * first use; `undefined` for a simple instance.
      */
-    readonly parts?: { type: string; args: StepValue[] }[];
+    readonly parts?: { type: string; args: readonly StepValue[] }[];
 }
 
 /**
@@ -77,7 +122,7 @@ export interface StepFile {
     /** Every instance's id, in file order (an id written twice counts once, as its last instance). */
     ids(): number[];
     /** The header's entries (`FILE_DESCRIPTION`, `FILE_NAME`, `FILE_SCHEMA`, …) and their parameters, in file order. */
-    header(): { type: string; args: StepValue[] }[];
+    header(): { type: string; args: readonly StepValue[] }[];
 }
 
 /**
@@ -85,7 +130,7 @@ export interface StepFile {
  * it is simple and of that type; `undefined` when it has no such part.
  * @internal
  */
-export function partArgs(e: StepEntity, type: string): StepValue[] | undefined {
+export function partArgs(e: StepEntity, type: string): readonly StepValue[] | undefined {
     if (!e.parts) return e.type === type ? e.args : undefined;
     return e.parts.find((p) => p.type === type)?.args;
 }
@@ -348,13 +393,13 @@ export function readStepFile(text: string, options: { keep?: boolean } = {}): St
         if (hit) return hit;
         const span = spans.get(id);
         if (!span) return undefined;
-        let parsed: StepValue[] | null = null;
-        let parts: { type: string; args: StepValue[] }[] | null = null;
+        let parsed: readonly StepValue[] | null = null;
+        let parts: { type: string; args: readonly StepValue[] }[] | null = null;
         const readParts = () => {
             // `A(…) B(…) …)`: typed values with no separator, to the outer close.
             const p = new ParamParser(text);
             p.pos = span.outer!;
-            const out: { type: string; args: StepValue[] }[] = [];
+            const out: { type: string; args: readonly StepValue[] }[] = [];
             for (;;) {
                 while (p.pos < text.length && /\s/.test(text[p.pos])) p.pos++;
                 if (p.pos >= text.length) throw new StepParseError(`#${id} cut off by the end of the file`, p.pos);
@@ -387,9 +432,9 @@ export function readStepFile(text: string, options: { keep?: boolean } = {}): St
         if (keep) cache.set(id, entity);
         return entity;
     };
-    let headerEntries: { type: string; args: StepValue[] }[] | null = null;
+    let headerEntries: { type: string; args: readonly StepValue[] }[] | null = null;
     const readHeader = () => {
-        const out: { type: string; args: StepValue[] }[] = [];
+        const out: { type: string; args: readonly StepValue[] }[] = [];
         const start = header.search(/\bHEADER\s*;/);
         if (start < 0) return out;
         const p = new ParamParser(header);

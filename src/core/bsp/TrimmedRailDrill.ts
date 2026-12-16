@@ -24,7 +24,7 @@ import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import type { CarveRefusal } from '../half-edge/ExactCarve';
 import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
 import { isRefittableRailWall } from '../half-edge/OffsetPlan';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
@@ -82,9 +82,9 @@ function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshD
     const exactOnly = beyondRefit(mesh) || beyondRefit(tool);
     const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly });
     if (!cut.ok) return { emptied: cut.reason === 'empty-result', detail: cut.detail };
-    if (report.leftFaceted > 0) {
+    if (report.stillFacetedCount > 0) {
         const exact = cut.engine?.exactRefusal ? ` (exact Boolean: ${cut.engine.exactRefusal})` : '';
-        return { emptied: false, detail: `${report.leftFaceted} faces of curved surfaces would be left as facets${exact}` };
+        return { emptied: false, detail: `${report.stillFacetedCount} faces of curved surfaces would be left as facets${exact}` };
     }
     mesh.fromJSON(cut.mesh.toJSON());
     return null;

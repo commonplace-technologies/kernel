@@ -20,6 +20,8 @@
 import { CivilRefusal, finite } from './refusal';
 
 /**
+ * The kinds of cant transition `IfcAlignmentCantSegment` names.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
@@ -27,35 +29,58 @@ import { CivilRefusal, finite } from './refusal';
 export type CantKind = 'CONSTANTCANT' | 'LINEARTRANSITION' | 'HELMERTCURVE' | 'BLOSSCURVE' | 'COSINECURVE' | 'SINECURVE' | 'VIENNESEBEND';
 
 /**
+ * `IfcAlignmentCantSegment`'s design parameters, in meters.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export interface CantSegment {
-    kind: CantKind;
-    startDistAlong: number;
-    horizontalLength: number;
-    startCantLeft: number;
+    /** The kind of cant transition. */
+    readonly kind: CantKind;
+    /** Where the segment starts, in meters along the alignment. */
+    readonly startDistAlong: number;
+    /** The segment's length measured along the horizontal layout, in meters. */
+    readonly horizontalLength: number;
+    /** The height of the left rail or edge at the segment's start, in meters. */
+    readonly startCantLeft: number;
     /** Absent: the start value (a constant cant). */
-    endCantLeft?: number | null;
+    readonly endCantLeft?: number | null;
     /** Absent: the same as the left (IFC: StartCantRight is optional for a single value). */
-    startCantRight?: number | null;
-    endCantRight?: number | null;
+    readonly startCantRight?: number | null;
+    /** The height of the right rail or edge at the segment's end, in meters. Absent: the start value. */
+    readonly endCantRight?: number | null;
 }
 
 /**
+ * An alignment's cant: the rail head distance and the cant segments.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface CantInput { railHeadDistance: number; segments: readonly CantSegment[] }
+export interface CantInput {
+    /** The distance between the rail heads, in meters, which turns a difference in cant into an angle. */
+    readonly railHeadDistance: number;
+    /** The cant segments, in order. */
+    readonly segments: readonly CantSegment[];
+}
 
 /**
+ * The cant at a point of the alignment: the heights of the left and right rails or edges, and the angle between them.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface CantPoint { left: number; right: number; angle: number }
+export interface CantPoint {
+    /** The height of the left rail or edge, in meters. */
+    readonly left: number;
+    /** The height of the right rail or edge, in meters. */
+    readonly right: number;
+    /** The cant angle, in radians: asin((right − left) / railHeadDistance). Positive raises the right side. */
+    readonly angle: number;
+}
 
 /**
  * @internal

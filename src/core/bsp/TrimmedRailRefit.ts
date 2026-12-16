@@ -94,14 +94,10 @@ import {
 } from '../half-edge/TrimmedRail';
 import type { SourceFaceRegistry } from './FaceRetag';
 import {
-    type RuledIntersectionBranch,
-    type RuledPair,
-    evaluateRuledIntersectionSpan,
-    prepareRuledPair,
-    projectToRuledIntersection,
-    projectToRuledIntersectionOnPlane,
-    ruledIntersectionMeetingSine,
-    ruledIntersectionRunsPastPatch,
+    type RuledIntersectionBranch, type RuledPair,
+    evaluateRuledIntersectionSpan, prepareRuledPair,
+    projectToRuledIntersection, projectToRuledIntersectionOnPlane,
+    ruledIntersectionMeetingSine, ruledIntersectionRunsPastPatch,
 } from '../math/RuledRuledIntersection';
 import { sharedCurveCrossing } from './SharedCurveCrossing';
 import { solveOnSharedRuling } from './RulingSnap';
@@ -115,26 +111,27 @@ import { newFace } from '../half-edge/KernelJournal';
 import { collapsePointFaces } from './PointFaceCollapse';
 import { rerootLoops, setHalfEdgeFace, setLoopRoot, setOutgoing, threadBetween, threadLoops } from '../half-edge/LinkSplice';
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
+import type { Writable } from '../math/Writable';
+import { emptyRefitReport } from './RefitReportStart';
 
 /** What the pass did, for tests and telemetry.
  * @internal */
 export interface TrimmedRailRefitReport {
     /** New faces, by id, and the kind each came back as. */
-    refitted: Array<{
-        faceId: string;
-        kind: 'ruled' | 'developable-bezier' | 'trimmed-rail' | 'trimmed-patch'
+    readonly refitted: ReadonlyArray<{
+        /** The new face's id. */ readonly faceId: string;
+        /** The kind of surface the face came back as. */ readonly kind: 'ruled' | 'developable-bezier' | 'trimmed-rail' | 'trimmed-patch'
             | 'rational-bezier-bicubic-patch' | 'nurbs-surface-bicubic';
-        source: string;
+        /** The curved source the face was re-fitted to. */ readonly source: string;
     }>;
     /** Groups left faceted, with the reason. */
-    bailed: Array<{ source: string; reason: string }>;
+    readonly bailed: ReadonlyArray<{
+        /** The curved source of the group. */ readonly source: string;
+        /** Why the group was left faceted. */ readonly reason: string }>;
     /** The farthest any vertex was moved to reach its surface. */
-    maxSnap: number;
-    /**
-     * How many faces of the merged result were facets of a curved source
-     * before the pass ran ({@link countCurvedFacets}).
-     */
-    curvedFacets: number;
+    readonly maxSnap: number;
+    /** How many faces of the merged result were facets of a curved source before the pass ran ({@link countCurvedFacets}). */
+    readonly curvedFacetCount: number;
     /**
      * How many faces of the mesh the Boolean RETURNS are still flat facets
      * of a curved source. Zero means every curved surface that survived
@@ -144,7 +141,9 @@ export interface TrimmedRailRefitReport {
      * ADR-090 ruling 5): `refitted` and `bailed` both empty is what a
      * polyhedral result reports too.
      */
-    leftFaceted: number;
+    readonly stillFacetedCount: number;
+    /** The earlier name of `curvedFacetCount`, kept until 0.2.0. @deprecated Use `curvedFacetCount`. */ readonly curvedFacets: number;
+    /** The earlier name of `stillFacetedCount`, kept until 0.2.0. @deprecated Use `stillFacetedCount`. */ readonly leftFaceted: number;
     /**
      * Runs of a re-fitted face's boundary that stayed a chain of chords
      * although the face across is flat (ADR-106 Q4: the plane's section
@@ -152,13 +151,9 @@ export interface TrimmedRailRefitReport {
      * restore bailed (`restore-curves: …`), with the reason. The face is
      * still one curved face; only that rim is chorded. Absent if none.
      */
-    chords?: Array<{ source: string; reason: string }>;
-}
-
-/** A report with nothing in it.
- * @internal */
-export function emptyRefitReport(): TrimmedRailRefitReport {
-    return { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+    readonly chords?: ReadonlyArray<{
+        /** The curved source of the face. */ readonly source: string;
+        /** Why the run stayed chords. */ readonly reason: string }>;
 }
 
 /** A cut vertex may sit a chord's sagitta off the surface; anything
@@ -336,7 +331,7 @@ export function refitTrimmedCurvedFaces(
 
     // ── 1. Group ────────────────────────────────────────────────────
     const { curvedFacet, groupOf, ungrouped } = classifyCurvedFacets(mesh, faceSources, registry);
-    report.curvedFacets = curvedFacet.size;
+    report.curvedFacetCount = curvedFacet.size;
     report.bailed.push(...ungrouped);
     const bySource = new Map<number, Face[]>();
     // ADR-108 K4 — a source carried as a grid surface (no rail pair).
@@ -507,7 +502,7 @@ export function refitTrimmedCurvedFaces(
     }
     // A re-fitted region's facets are gone (one new face replaces them);
     // a facet still in the mesh was left as the Boolean made it.
-    for (const fid of curvedFacet) if (mesh.faces.has(fid)) report.leftFaceted++;
+    for (const fid of curvedFacet) if (mesh.faces.has(fid)) report.stillFacetedCount++;
     if (lineage) for (const [fid, id] of madeBy) if (mesh.faces.has(fid)) lineage.set(fid, new Set([id]));
     return report;
 }
@@ -619,7 +614,7 @@ function refitRegion(
     source: string,
     curvedFacet: ReadonlySet<string>,
     cap: number,
-    report: TrimmedRailRefitReport,
+    report: Writable<TrimmedRailRefitReport>,
     otherSurface: (f: Face) => { id: number; rails: RailPairValue } | null,
     otherPatch: (f: Face) => { id: number; projector: SurfaceProjector; onSurface: (p: Vector3) => boolean } | null = () => null,
 ): NewFace {
@@ -930,6 +925,9 @@ function refitRegion(
     // along the curve by a second-order amount). The loop would then turn
     // back on itself (ADR-108 K4: three crossing walls in a turned frame).
     // Such a vertex is put on the curve half-way between its neighbors.
+    // Only where both loop edges have one other surface across: where the loop
+    // leaves the curve, its end is a corner, not a step back (fuzz hunt d51db0e2ea).
+    const across = (h: HalfEdge): number | undefined => (h.twin?.face ? otherSurface(h.twin.face)?.id : undefined);
     if (alongShared.size > 0) {
         for (const loop of loops) {
             const n = loop.length;
@@ -939,6 +937,7 @@ function refitRegion(
                 const v = at(i);
                 const pair = alongShared.get(v);
                 if (!pair) continue;
+                if (across(loop[i]) === undefined || across(loop[i]) !== across(loop[(i + 1) % n])) continue;
                 const a = at(i - 1), b = at(i + 1);
                 const pa = positionOf(a), pv = positionOf(v), pb = positionOf(b);
                 const back = new Vector3().subVectors(pv, pa).dot(new Vector3().subVectors(pb, pv));
@@ -1221,7 +1220,7 @@ function restoreCurves(
     cap: number,
     byFace: ReadonlyMap<Face, NewFace>,
     curvedFacet: ReadonlySet<string>,
-    report: TrimmedRailRefitReport,
+    report: Writable<TrimmedRailRefitReport>,
     patchFaces: ReadonlySet<Face> = new Set(),
 ): void {
     // Another re-fitted face may have replaced a run this face shares

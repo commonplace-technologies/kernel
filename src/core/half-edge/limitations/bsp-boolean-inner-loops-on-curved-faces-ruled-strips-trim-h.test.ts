@@ -227,7 +227,7 @@ describe('regression: holed curved faces — ruled strips trim, residual sub-cas
         if (!result.ok) throw new Error(result.detail);
         expect(validateMesh(result.mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         // The box's part: x from 3 to the wall, |y| ≤ 1, 4 tall.
         const bite = 4 * (Math.sqrt(R * R - 1) + R * R * Math.asin(1 / R) - 6);
         expect(Math.abs(momentSignedVolume(result.mesh) - (Math.PI * R * R * H - bite)) / bite).toBeLessThan(1e-6);

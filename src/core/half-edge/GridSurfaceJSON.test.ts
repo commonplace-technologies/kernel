@@ -38,7 +38,7 @@ const surfaces: GridFaceSurface[] = [
     { kind: 'rational-bezier-bicubic-patch', controls: grid(16), weights: grid(16).map((_, i) => 1 + i / 16) },
     {
         kind: 'nurbs-surface-bicubic',
-        surface: { degreeU: 3, degreeV: 3, countU: 5, countV: 4, controls: grid(20), weights: grid(20).map(() => 1), knotsU: clamped(5), knotsV: clamped(4) },
+        surface: { degreeU: 3, degreeV: 3, uCount: 5, vCount: 4, controls: grid(20), weights: grid(20).map(() => 1), knotsU: clamped(5), knotsV: clamped(4) },
     },
 ];
 

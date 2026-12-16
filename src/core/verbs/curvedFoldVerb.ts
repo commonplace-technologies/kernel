@@ -57,9 +57,9 @@ export const foldCurvedCreaseParams = z.object({
  * @internal
  */
 export interface FoldCurvedCreaseParams {
-    creaseEdgeId: string;
-    degrees: number;
-    groundFaceId?: string | undefined;
+    /** The curved crease (an arc or a cubic Bézier edge, either half); the faces on its two sides are the sheet. */ readonly creaseEdgeId: string;
+    /** The fold: positive a mountain, negative a valley; for a cubic crease, the angle at its middle. */ readonly degrees: number;
+    /** The panel held still at the crease. Default: the larger. */ readonly groundFaceId?: string | undefined;
 }
 
 /**
@@ -68,15 +68,15 @@ export interface FoldCurvedCreaseParams {
  */
 export interface FoldCurvedCreaseValue {
     /** `cones` for an arc crease, `cylinders` for a cubic one. */
-    family: 'cones' | 'cylinders';
+    readonly family: 'cones' | 'cylinders';
     /** The fold along the crease, degrees, least and most. */
-    foldRange: [number, number];
+    readonly foldRange: readonly [number, number];
     /** How far the folded crease, unfolded, lies from the drawn one (0 for an arc). */
-    deviation: number;
+    readonly deviation: number;
     /** The sheet's faces after the fold. */
-    faceIds: string[];
+    readonly faceIds: readonly string[];
     /** The crease's edges after the fold (several where the fit has pieces). */
-    creaseEdgeIds: string[];
+    readonly creaseEdgeIds: readonly string[];
 }
 
 /**
@@ -329,7 +329,7 @@ function foldCubic(mesh: HalfEdgeMesh, s: Sheet, degrees: number): { plan: Graph
     place(groundVs, (k) => plan.crossRail(k, yGround, 1));
     place(otherVs, (k) => plan.crossRail(k, yOther, 2));
     const creaseEdges: HalfEdge[] = [];
-    const bez = (c: { controls: readonly Vector3[] }): BezierCurve => ({ type: 'bezier-cubic', controls: c.controls.map(W) as BezierCurve['controls'] });
+    const bez = (c: { controls: readonly Vector3[] }): BezierCurve => ({ type: 'bezier-cubic', controls: c.controls.map(W) as [Vector3, Vector3, Vector3, Vector3] });
     for (let k = 0; k < m; k++) {
         creaseEdges.push(writeCurve(mesh, creaseVs[k], creaseVs[k + 1], bez(plan.creasePiece(k))));
         writeCurve(mesh, groundVs[k], groundVs[k + 1], bez(plan.crossRail(k, yGround, 1)));
@@ -739,7 +739,7 @@ function recordOf(mesh: HalfEdgeMesh, s: Sheet, degrees: number): Omit<CurvedFol
         plan = { kind: 'arc', center: [a.c2[0], a.c2[1]], radius: a.r, startAngle: a.startAngle, sweepAngle: a.sweep, ground: a.ground };
     } else {
         const c = readCubicShape(mesh, s);
-        plan = { kind: 'cubic', crease: c.cubic.map((p) => [p[0], p[1]]) as Extract<CurvedFoldRecord['plan'], { kind: 'cubic' }>['crease'], rulingDirection: [c.d[0], c.d[1]], tolerance: APPROXIMATION_REL * s.scale };
+        plan = { kind: 'cubic', crease: c.cubic.map((p): [number, number] => [p[0], p[1]]) as [[number, number], [number, number], [number, number], [number, number]], rulingDirection: [c.d[0], c.d[1]], tolerance: APPROXIMATION_REL * s.scale };
     }
     const kind = (f: Face): 'planar' | 'ruled' => (f.surface.kind === 'ruled' ? 'ruled' : 'planar');
     return {

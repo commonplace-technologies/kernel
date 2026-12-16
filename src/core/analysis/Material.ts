@@ -27,7 +27,9 @@ import type { SheetStock } from './SheetStock';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StrainLimit {
+    /** The largest stretch, as a fraction. */
     readonly tension: number;
+    /** The largest squeeze, as a fraction. */
     readonly compression: number;
 }
 
@@ -47,7 +49,9 @@ export type SeamType = 'butt' | 'lap' | 'flap' | 'sewn' | 'welded';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface SeamSpec {
+    /** How the pieces are joined. */
     readonly type: SeamType;
+    /** The material the seam takes beyond the seam line, in model units; 0 for a butt joint. */
     readonly allowance: number;
 }
 
@@ -60,8 +64,22 @@ export interface SeamSpec {
  * @experimental — stable-by target: 2027-Q2
  */
 export type StockForm =
-    | { readonly form: 'sheet'; readonly length: number; readonly width: number }
-    | { readonly form: 'roll'; readonly width: number; readonly length?: number };
+    | {
+        /** Sold in sheets. */
+        readonly form: 'sheet';
+        /** The sheet's length, along the main direction. */
+        readonly length: number;
+        /** The sheet's width. */
+        readonly width: number;
+    }
+    | {
+        /** Sold on a roll. */
+        readonly form: 'roll';
+        /** The roll's width. */
+        readonly width: number;
+        /** The roll's length, when known. */
+        readonly length?: number;
+    };
 
 /**
  * One material, by its properties.
@@ -77,12 +95,20 @@ export interface MaterialSpec {
     /** The material's main direction: a sheet's face grain, a fabric's warp, or none (isotropic). */
     readonly direction: 'grain' | 'warp' | 'none';
     /** In-plane strain limits along and across the main direction. */
-    readonly stretch: { readonly along: StrainLimit; readonly across: StrainLimit };
+    readonly stretch: {
+        /** The limits along the main direction. */
+        readonly along: StrainLimit;
+        /** The limits across the main direction. */
+        readonly across: StrainLimit;
+    };
     /**
      * The largest shear (bias) angle between the two directions, radians.
      * Absent: shear is limited only through `stretch`, as in a sheet.
      */
-    readonly bias?: { readonly maxShear: number };
+    readonly bias?: {
+        /** The largest shear angle, in radians. */
+        readonly maxShear: number;
+    };
     /**
      * Strain along the fibers themselves (woven cloth, laths): about 0
      * for a material that shears rather than stretches. Absent: not a
@@ -94,16 +120,30 @@ export interface MaterialSpec {
      * main direction and across it. Absent: limp (cloth, membrane), no
      * bend limit.
      */
-    readonly bend?: { readonly axisAlong: number; readonly axisAcross: number };
+    readonly bend?: {
+        /** The smallest bend radius about an axis along the main direction. */
+        readonly axisAlong: number;
+        /** The smallest bend radius about an axis across the main direction. */
+        readonly axisAcross: number;
+    };
     /**
      * Pre-stress compensation: the fraction a flat piece is cut short
      * along and across, so it is in tension once installed; and whether
      * edges fixed to rigid hardware keep their true length.
      */
-    readonly compensation?: { readonly along: number; readonly across: number; readonly decompensateFixedEdges: boolean };
+    readonly compensation?: {
+        /** The fraction a piece is cut short along the main direction. */
+        readonly along: number;
+        /** The fraction a piece is cut short across the main direction. */
+        readonly across: number;
+        /** Whether edges fixed to rigid hardware keep their true length. */
+        readonly decompensateFixedEdges: boolean;
+    };
     /** The seams the material may be joined with; at least one. */
     readonly seams: readonly SeamSpec[];
+    /** The form the material is bought in. */
     readonly stock: StockForm;
+    /** The material's thickness, in model units. */
     readonly thickness: number;
     /** The width of material the cut removes. */
     readonly kerf: number;
@@ -364,7 +404,17 @@ export function validateMaterial(value: unknown): MaterialSpec | string {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readMaterialLibrary(json: unknown): { materials: MaterialSpec[]; errors: { index: number; reason: string }[] } {
+export function readMaterialLibrary(json: unknown): {
+    /** The entries that validated, in order. */
+    readonly materials: readonly MaterialSpec[];
+    /** The entries that did not, each with why. */
+    readonly errors: readonly {
+        /** The entry's index in the library. */
+        readonly index: number;
+        /** Why it did not validate, in a sentence. */
+        readonly reason: string;
+    }[];
+} {
     const list = Array.isArray(json) ? json : isObject(json) && Array.isArray(json.materials) ? json.materials : null;
     if (!list) return { materials: [], errors: [{ index: -1, reason: 'A material library is an array, or an object with a materials array.' }] };
     const materials: MaterialSpec[] = [];

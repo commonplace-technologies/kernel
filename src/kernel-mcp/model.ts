@@ -24,6 +24,7 @@ import {
 
 /** The file format this server saves: the bodies, by name, and the units. */
 export const MODEL_FORMAT = 'commonplace-kernel-model';
+/** The version of the model file format this server writes. A file of a later version is refused. */
 export const MODEL_FORMAT_VERSION = 1;
 
 /** The length units a model can be read in. Positions are numbers in these units. */
@@ -34,17 +35,29 @@ export type Units = LengthUnit;
 /** Meters in one unit, for STEP export: the kernel's `METERS_PER_LENGTH_UNIT`. */
 export const METERS_PER_UNIT: Readonly<Record<Units, number>> = METERS_PER_LENGTH_UNIT;
 
+/** A saved model: its bodies by name, and the unit its positions are in. */
 export interface ModelFile {
-    format: typeof MODEL_FORMAT;
-    version: number;
-    units: Units;
-    bodies: { name: string; mesh: MeshDocument }[];
+    /** Marks the file as this server's model format. */
+    readonly format: typeof MODEL_FORMAT;
+    /** The format version the file was written in. */
+    readonly version: number;
+    /** The length unit of every position in the file. */
+    readonly units: Units;
+    /** The bodies, in the order they were made. */
+    readonly bodies: readonly {
+        /** The body's name. */
+        readonly name: string;
+        /** The body's geometry, as `saveMesh` writes it. */
+        readonly mesh: MeshDocument;
+    }[];
 }
 
 /** A body of the model: the kernel's `Body` (placed where it is), its name, and the context its verbs run in. */
 export interface Body extends KernelBody {
+    /** The body's name, unique in its model. */
     readonly name: string;
     readonly mesh: HalfEdgeMesh;
+    /** The edit context the kernel's verbs run in when they change this body. */
     readonly ctx: MeshVerbContext;
 }
 
@@ -61,10 +74,12 @@ const UNDO_LIMIT = 100;
 /** Body names: short, and safe in a file name. */
 export const BODY_NAME = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$/;
 
+/** The model a session edits: named bodies, one undo history across all of them, and the unit positions are in. */
 export class Model {
     private readonly bodies = new Map<string, Body>();
     private readonly undoStack: Step[] = [];
     private readonly redoStack: Step[] = [];
+    /** The length unit positions are read in. Defaults to meters. */
     units: Units = 'm';
     /** Changed since the last save or load. */
     dirty = false;
@@ -74,10 +89,12 @@ export class Model {
         return [...this.bodies.values()];
     }
 
+    /** The body named `name`, or `undefined` when there is none. */
     get(name: string): Body | undefined {
         return this.bodies.get(name);
     }
 
+    /** Whether the model has a body named `name`. */
     has(name: string): boolean {
         return this.bodies.has(name);
     }
@@ -142,11 +159,14 @@ export class Model {
         return body;
     }
 
+    /** Whether there is a step to undo. */
     canUndo(): boolean { return this.undoStack.length > 0; }
+    /** Whether there is an undone step to redo. */
     canRedo(): boolean { return this.redoStack.length > 0; }
     /** The labels of the steps undo would take back, most recent first. */
     history(): string[] { return this.undoStack.map((s) => s.label).reverse(); }
 
+    /** Take back the most recent step. Returns its label, or `null` when there was nothing to undo. */
     undo(): string | null {
         const s = this.undoStack.pop();
         if (!s) return null;
@@ -157,6 +177,7 @@ export class Model {
         return s.label;
     }
 
+    /** Redo the step most recently undone. Returns its label, or `null` when there was nothing to redo. */
     redo(): string | null {
         const s = this.redoStack.pop();
         if (!s) return null;
@@ -194,12 +215,13 @@ export class Model {
         for (const [n, b] of entries) this.bodies.set(n, b);
     }
 
+    /** The model as it would be saved. Empty bodies are left out. */
     toFile(): ModelFile {
         return {
             format: MODEL_FORMAT,
             version: MODEL_FORMAT_VERSION,
             units: this.units,
-            bodies: this.list().filter((b) => { const n = kernelQuery(b.mesh).counts(); return n.faces + n.edges + n.vertices > 0; })
+            bodies: this.list().filter((b) => { const n = kernelQuery(b.mesh).counts(); return n.faceCount + n.edgeCount + n.vertexCount > 0; })
                 .map((b) => ({ name: b.name, mesh: saveMesh(b.mesh) })),
         };
     }

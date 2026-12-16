@@ -53,12 +53,12 @@ import { decomposeSurface, toHomogeneous } from './nurbs/NurbsCore';
  * clamped non-uniform knot vectors in both `u` and `v`.
  *
  * **Storage.** `controls` and `weights` are flat row-major arrays of
- * length `countU * countV`:
+ * length `uCount * vCount`:
  *
- *     controls[i * countV + j] = P_{i, j}
- *     weights[i * countV + j]  = w_{i, j}
+ *     controls[i * vCount + j] = P_{i, j}
+ *     weights[i * vCount + j]  = w_{i, j}
  *
- * with `i ∈ [0, countU)` indexing the u-direction and `j ∈ [0, countV)`
+ * with `i ∈ [0, uCount)` indexing the u-direction and `j ∈ [0, vCount)`
  * indexing the v-direction. Matches the curve-side `NurbsCurveCubic`
  * (1D analog) and `RationalBezierBicubicPatch` (single-patch
  * analog).
@@ -66,13 +66,13 @@ import { decomposeSurface, toHomogeneous } from './nurbs/NurbsCore';
  * **Invariants** (validated by `decomposeNurbsSurfaceToRationalBezierPatches`):
  *
  * - `degreeU === 3 && degreeV === 3`. Bicubic-only for Phase 3d.
- * - `countU >= 4 && countV >= 4` (need at least `p + 1` controls per
+ * - `uCount >= 4 && vCount >= 4` (need at least `p + 1` controls per
  *   direction for a non-degenerate cubic).
- * - `controls.length === countU * countV`.
- * - `weights.length === countU * countV`; each weight is a positive
+ * - `controls.length === uCount * vCount`.
+ * - `weights.length === uCount * vCount`; each weight is a positive
  *   finite number.
- * - `knotsU.length === countU + degreeU + 1` (so `n_u + p + 2`).
- * - `knotsV.length === countV + degreeV + 1`.
+ * - `knotsU.length === uCount + degreeU + 1` (so `n_u + p + 2`).
+ * - `knotsV.length === vCount + degreeV + 1`.
  * - `knotsU` and `knotsV` are non-decreasing and clamped at both ends.
  *
  * **Evaluation** (not implemented here — provided in the test file
@@ -88,26 +88,28 @@ import { decomposeSurface, toHomogeneous } from './nurbs/NurbsCore';
  * @experimental — stable-by target: 2027-Q1
  */
 export interface NurbsSurfaceBicubic {
-    degreeU: 3;
-    degreeV: 3;
+    /** The degree in u: always 3. */
+    readonly degreeU: 3;
+    /** The degree in v: always 3. */
+    readonly degreeV: 3;
     /**
-     * `countU × countV` control net, row-major:
-     * `controls[i * countV + j] = P_{i,j}`.
+     * `uCount × vCount` control net, row-major:
+     * `controls[i * vCount + j] = P_{i,j}`.
      */
-    controls: readonly Vec3Out[];
+    readonly controls: readonly Vec3Out[];
     /**
-     * `countU × countV` weight net, row-major. Each weight must be
+     * `uCount × vCount` weight net, row-major. Each weight must be
      * a positive finite number.
      */
-    weights: readonly number[];
+    readonly weights: readonly number[];
     /** Number of control points in the u-direction (= n_u + 1). */
-    countU: number;
+    readonly uCount: number;
     /** Number of control points in the v-direction (= n_v + 1). */
-    countV: number;
-    /** Clamped knot vector in u (length `countU + degreeU + 1`). */
-    knotsU: readonly number[];
+    readonly vCount: number;
+    /** Clamped knot vector in u (length `uCount + degreeU + 1`). */
+    readonly knotsU: readonly number[];
     /** Clamped knot vector in v (length `countV + degreeV + 1`). */
-    knotsV: readonly number[];
+    readonly knotsV: readonly number[];
 }
 
 /**
@@ -118,14 +120,22 @@ export interface NurbsSurfaceBicubic {
  * @internal
  */
 export interface NurbsSurface {
-    degreeU: number;
-    degreeV: number;
-    controls: readonly Vector3[];
-    weights: readonly number[];
-    countU: number;
-    countV: number;
-    knotsU: readonly number[];
-    knotsV: readonly number[];
+    /** The degree in u, from 1 to 11. */
+    readonly degreeU: number;
+    /** The degree in v, from 1 to 11. */
+    readonly degreeV: number;
+    /** The `countU × countV` control net, row-major: `controls[i * countV + j]` is P(i, j). */
+    readonly controls: readonly Vector3[];
+    /** One positive weight for each control point, in the same order. */
+    readonly weights: readonly number[];
+    /** Number of control points in the u-direction. */
+    readonly uCount: number;
+    /** Number of control points in the v-direction. */
+    readonly vCount: number;
+    /** The clamped knot vector in u, of length `uCount + degreeU + 1`. */
+    readonly knotsU: readonly number[];
+    /** The clamped knot vector in v, of length `countV + degreeV + 1`. */
+    readonly knotsV: readonly number[];
 }
 
 /** The highest degree a {@link NurbsSurface} may have (Rhino's limit).
@@ -139,10 +149,14 @@ export const MAX_NURBS_DEGREE = 11;
  * @internal
  */
 export interface RationalBezierPatchGeneral {
-    degreeU: number;
-    degreeV: number;
-    controls: Vector3[];
-    weights: number[];
+    /** The degree in u. */
+    readonly degreeU: number;
+    /** The degree in v. */
+    readonly degreeV: number;
+    /** The `(degreeU + 1) × (degreeV + 1)` control points, row-major along u. */
+    readonly controls: readonly Vector3[];
+    /** One positive weight for each control point, in the same order. */
+    readonly weights: readonly number[];
 }
 
 // ─── Decomposition ──────────────────────────────────────────────────
@@ -219,7 +233,7 @@ export function decomposeNurbsSurfaceToBezierPatches(
     const xyz = new Float64Array(3 * nurbs.controls.length);
     nurbs.controls.forEach((c, i) => { xyz[3 * i] = c.x; xyz[3 * i + 1] = c.y; xyz[3 * i + 2] = c.z; });
     const { patches } = decomposeSurface({
-        degreeU: p, degreeV: q, countU: nurbs.countU, countV: nurbs.countV,
+        degreeU: p, degreeV: q, countU: nurbs.uCount, countV: nurbs.vCount,
         knotsU: nurbs.knotsU, knotsV: nurbs.knotsV, hom: toHomogeneous(xyz, nurbs.weights),
     });
     return patches.map((strip) => strip.map((H) => {
@@ -252,29 +266,29 @@ function validateNurbsSurface(nurbs: NurbsSurface): void {
             );
         }
     }
-    if (nurbs.countU < p + 1) {
+    if (nurbs.uCount < p + 1) {
         throw new Error(
-            `decomposeNurbsSurfaceToRationalBezierPatches: countU must be at ` +
-            `least ${p + 1} for degree ${p} (got ${nurbs.countU}).`,
+            `decomposeNurbsSurfaceToRationalBezierPatches: uCount must be at ` +
+            `least ${p + 1} for degree ${p} (got ${nurbs.uCount}).`,
         );
     }
-    if (nurbs.countV < q + 1) {
+    if (nurbs.vCount < q + 1) {
         throw new Error(
-            `decomposeNurbsSurfaceToRationalBezierPatches: countV must be at ` +
-            `least ${q + 1} for degree ${q} (got ${nurbs.countV}).`,
+            `decomposeNurbsSurfaceToRationalBezierPatches: vCount must be at ` +
+            `least ${q + 1} for degree ${q} (got ${nurbs.vCount}).`,
         );
     }
-    const expectedSize = nurbs.countU * nurbs.countV;
+    const expectedSize = nurbs.uCount * nurbs.vCount;
     if (nurbs.controls.length !== expectedSize) {
         throw new Error(
             `decomposeNurbsSurfaceToRationalBezierPatches: controls length ` +
-            `(${nurbs.controls.length}) must equal countU * countV = ${expectedSize}.`,
+            `(${nurbs.controls.length}) must equal uCount * vCount = ${expectedSize}.`,
         );
     }
     if (nurbs.weights.length !== expectedSize) {
         throw new Error(
             `decomposeNurbsSurfaceToRationalBezierPatches: weights length ` +
-            `(${nurbs.weights.length}) must equal countU * countV = ${expectedSize}.`,
+            `(${nurbs.weights.length}) must equal uCount * vCount = ${expectedSize}.`,
         );
     }
     for (let i = 0; i < expectedSize; i++) {
@@ -286,8 +300,8 @@ function validateNurbsSurface(nurbs: NurbsSurface): void {
             );
         }
     }
-    validateKnotVector(nurbs.knotsU, nurbs.countU, p, 'knotsU');
-    validateKnotVector(nurbs.knotsV, nurbs.countV, q, 'knotsV');
+    validateKnotVector(nurbs.knotsU, nurbs.uCount, p, 'knotsU');
+    validateKnotVector(nurbs.knotsV, nurbs.vCount, q, 'knotsV');
 }
 
 /**

@@ -16,10 +16,13 @@ import { Vector3 } from './Vector3';
  * @experimental — stable-by target: 2027-Q2
  */
 export class Box3 {
+    /** Always `true`: marks the value as a `Box3`. */
     declare readonly isBox3: true;
 
+    /** The lowest corner. */
     declare min: Vector3;
 
+    /** The highest corner. */
     declare max: Vector3;
 
     /**
@@ -526,8 +529,10 @@ export class Box3 {
      */
 
     toJSON(): {
-        min: number[];
-        max: number[];
+        /** The lowest corner, as `[x, y, z]`. */
+        readonly min: readonly number[];
+        /** The highest corner, as `[x, y, z]`. */
+        readonly max: readonly number[];
     } {
         return {
             min: this.min.toArray(),
@@ -542,8 +547,10 @@ export class Box3 {
      * @return A reference to this bounding box.
      */
     fromJSON(json: {
-        min: number[];
-        max: number[];
+        /** The lowest corner, as `[x, y, z]`. */
+        readonly min: readonly number[];
+        /** The highest corner, as `[x, y, z]`. */
+        readonly max: readonly number[];
     }): this {
         this.min.fromArray(json.min);
         this.max.fromArray(json.max);

@@ -43,6 +43,6 @@ export function sweepConsistent(rec: SweepRecord, pos: readonly (readonly Vector
  */
 export function curveImage(c: ProfileCurve, m: Matrix4): ProfileCurve | null {
     if (isConicCurve(c)) return conicImage(c, m);
-    const controls = c.controls.map((p) => p.clone().applyMatrix4(m)) as typeof c.controls;
+    const controls = c.controls.map((p) => p.clone().applyMatrix4(m)) as [Vector3, Vector3, Vector3, Vector3];
     return { ...c, controls } as ProfileCurve;
 }

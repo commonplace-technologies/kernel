@@ -59,9 +59,11 @@ export type LedgerStage = 'gate' | 'adapter' | 'oracle' | 'build' | 'profile';
  */
 export interface LedgerChoice {
     /** Stable id, so a replay can apply the same decision. */
-    id: string;
-    options: string[];
-    chosen: string;
+    readonly id: string;
+    /** The options the person could choose from. */
+    readonly options: readonly string[];
+    /** The option taken. */
+    readonly chosen: string;
 }
 
 /**
@@ -73,15 +75,20 @@ export interface LedgerChoice {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface LedgerEntry {
-    stage: LedgerStage;
-    effect: LedgerEffect;
+    /** The stage of the import that wrote the entry. */
+    readonly stage: LedgerStage;
+    /** What the stage did: kept, changed, lost, assumed or gained. */
+    readonly effect: LedgerEffect;
     /** What it is about, in the person's nouns: "faces", "materials", "units". */
-    subject: string;
-    count?: number;
+    readonly subject: string;
+    /** How many of `subject` the entry is about, when it counts them. */
+    readonly count?: number;
     /** One plain sentence. Shown to the person as written. */
-    detail: string;
-    reversible: Reversibility;
-    choice?: LedgerChoice;
+    readonly detail: string;
+    /** Whether the change can be undone, and how. */
+    readonly reversible: Reversibility;
+    /** The decision taken, when a person could have chosen differently. */
+    readonly choice?: LedgerChoice;
 }
 
 /**

@@ -44,6 +44,7 @@ import { dashedPattern, endFlare, PAPER_FACE_FLOOR, VIEW_STYLES, wobbleLine, typ
 import { hypot2, hypot3 } from '../math/hypot';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
 import type { Body } from '../kernelShapes';
+import type { Writable } from '../math/Writable';
 
 export type { ViewVec } from './ViewGeometry';
 
@@ -53,13 +54,13 @@ export type { ViewVec } from './ViewGeometry';
  */
 export interface ViewBody extends Body {
     /** Faces drawn; every face when omitted (and `ghostFaceIds` is too). Faces not listed are left out and hide nothing. */
-    faceIds?: readonly string[];
+    readonly faceIds?: readonly string[];
     /** Faces drawn muted (gray lines, a gray fill) that still hide what is behind them. */
-    ghostFaceIds?: readonly string[];
+    readonly ghostFaceIds?: readonly string[];
     /** Every face of this body drawn muted. */
-    ghost?: boolean;
+    readonly ghost?: boolean;
     /** The body's color as `#rrggbb`: its lines' ink under a style that inks each body its own color (CAD). */
-    color?: string;
+    readonly color?: string;
 }
 
 /**
@@ -68,23 +69,30 @@ export interface ViewBody extends Body {
  */
 export interface ViewDrawingOptions {
     /** The direction the camera looks (Z up), as the kernel MCP server's named views: `[-1, 1, -0.8]` is its `iso`. */
-    direction: Point3;
+    readonly direction: Point3;
     /** One mesh's faces to draw (with a single mesh); see {@link ViewBody.faceIds}. */
-    faceIds?: readonly string[];
+    readonly faceIds?: readonly string[];
     /** One mesh's muted faces (with a single mesh); see {@link ViewBody.ghostFaceIds}. */
-    ghostFaceIds?: readonly string[];
+    readonly ghostFaceIds?: readonly string[];
     /** The page, millimeters; the drawing is fitted into it inside `margin` (default 10). Default A4 landscape. */
-    page?: { width: number; height: number; margin?: number };
+    readonly page?: {
+        /** The page's width, in millimeters. */
+        readonly width: number;
+        /** The page's height, in millimeters. */
+        readonly height: number;
+        /** The unprinted border, in millimeters. Default 10. */
+        readonly margin?: number;
+    };
     /** Millimeters on the paper per model unit, in place of fitting; centered on the page. */
-    scale?: number;
+    readonly scale?: number;
     /** How it looks: a built-in style's name (default `'technical'`), or a style of your own (`ViewStyles.ts`). */
-    style?: ViewStyleName | ViewStyle;
+    readonly style?: ViewStyleName | ViewStyle;
     /** Hidden edges left out, or drawn dashed on the `hidden` layer; default the style's. */
-    hidden?: 'omit' | 'dashed';
+    readonly hidden?: 'omit' | 'dashed';
     /** A face's own color as `#rrggbb`, or `null` for none (paper): what a style with `faces: 'authored'` fills it with. */
-    faceColors?: (faceId: string, body: number) => string | null;
+    readonly faceColors?: (faceId: string, body: number) => string | null;
     /** Largest chord deviation of curves and curved faces on the paper, millimeters. Default 0.05. */
-    deviation?: number;
+    readonly deviation?: number;
 }
 
 /**
@@ -92,15 +100,18 @@ export interface ViewDrawingOptions {
  * @internal
  */
 export interface ViewFace {
-    body: number;
-    faceId: string;
-    ghost: boolean;
+    /** The index of the body the face is on. */
+    readonly body: number;
+    /** The face's id. */
+    readonly faceId: string;
+    /** Whether the face is drawn muted. */
+    readonly ghost: boolean;
     /** The point of its largest visible region farthest from that region's edge: where a label fits best. */
-    at: Point2;
+    readonly at: Point2;
     /** That distance, millimeters: how large a label fits there. */
-    clearance: number;
+    readonly clearance: number;
     /** Visible area, square millimeters. */
-    area: number;
+    readonly area: number;
 }
 
 /**
@@ -108,9 +119,21 @@ export interface ViewFace {
  * @internal
  */
 export interface ViewDrawing extends PageDrawing {
-    faces: ViewFace[];
+    /** Where each face shows. */
+    readonly faces: readonly ViewFace[];
     /** A model point `p` lands on the page at `origin + scale · (p · right, p · up)`; `forward` is the depth. */
-    view: { right: Point3; up: Point3; forward: Point3; scale: number; origin: Point2 };
+    readonly view: {
+        /** The unit model direction that is right on the page. */
+        readonly right: Point3;
+        /** The unit model direction that is up on the page. */
+        readonly up: Point3;
+        /** The unit direction the view looks along. */
+        readonly forward: Point3;
+        /** Millimeters on the page per model unit. */
+        readonly scale: number;
+        /** Where the model origin lands on the page, in millimeters. */
+        readonly origin: Point2;
+    };
 }
 
 const DEFAULT_PAGE = { width: 297, height: 210, margin: 10 };
@@ -452,11 +475,9 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
         const ref = Number(chained.chain.slice(1));
         const body = isEdge ? edges[ref].body : faces[ref].body;
         const ink = line.layer === 'ghost' ? null : bodyInk[body];
-        const out: PageLine = { ...line, ...(ink && ink !== style.ink ? { color: ink } : {}) };
-        if (style.wobble) {
-            delete out.curve;
-            out.points = wobbleLine(line.points, style.wobble, line.layer === 'silhouette');
-        }
+        const { curve: _curve, ...uncurved } = line;
+        const drawn: PageLine = style.wobble ? { ...uncurved, points: wobbleLine(line.points, style.wobble, line.layer === 'silhouette') } : line;
+        const out: PageLine = { ...drawn, ...(ink && ink !== style.ink ? { color: ink } : {}) };
         styledLines.push(out);
         // A visible edge widens where it truly ends (an occlusion's break is no end, a closed curve has none).
         if (style.vertexEmphasis && isEdge && line.layer === 'visible' && !style.wobble) {
@@ -497,7 +518,7 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
     const regions = dissolve(arr, fragments, structure, regionKey);
     const fillCells = fillsOn ? dissolve(arr, fragments, structure, fillKey) : [];
 
-    const fills = new Map<string, PageFill>();
+    const fills = new Map<string, Writable<PageFill>>();
     for (const r of fillCells) {
         const t = r.tri;
         const face = faces[triFace[t]];
@@ -516,7 +537,7 @@ export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: 
         byFace.set(fi, list);
     }
     const viewFaces: ViewFace[] = [];
-    const pageRegions: PageDrawing['regions'] = [];
+    const pageRegions: Writable<PageDrawing['regions']> = [];
     for (const [fi, list] of byFace) {
         const face = faces[fi];
         const area = list.reduce((s, r) => s + r.area, 0);

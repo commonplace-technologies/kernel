@@ -71,7 +71,7 @@
  */
 import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { LINE_CURVE, normalizeArcBasis, type ArcCurve, type BezierCurve, type EdgeCurve, type EllipseCurve, type RationalBezierCubic } from './EdgeCurve';
+import { LINE_CURVE, normalizeArcBasis, type ArcCurve, type EdgeCurve, type EllipseCurve, type RationalBezierCubic } from './EdgeCurve';
 import { pointOnRationalBezier } from '../math/RationalBezierMath';
 import type { FaceSurface, RationalBezierBicubicPatchFaceSurface } from './FaceSurface';
 import { patchMidNormal, reversePatchU } from './PatchNetOps';
@@ -281,7 +281,7 @@ export function trackCurve(
         });
         controls[0] = a.clone();
         controls[3] = b.clone();
-        return { type: 'bezier-cubic', controls: controls as BezierCurve['controls'] };
+        return { type: 'bezier-cubic', controls: controls as [Vector3, Vector3, Vector3, Vector3] };
     }
     const first = contrib[0].piece.curve;
     const angTol = TOLERANCES.derivedFollowRel;

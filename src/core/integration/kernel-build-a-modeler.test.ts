@@ -123,7 +123,7 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         const erased = await erase(ctx, { ids: [hit.faceId] });
         expect(erased.ok).toBe(true);
         expect(erased.removed.faces).toEqual([hit.faceId]);
-        expect(kernelQuery(mesh).counts().faces).toBe(5);
+        expect(kernelQuery(mesh).counts().faceCount).toBe(5);
         expect(ctx.commandManager.undo()).toBe(true);
         expect(JSON.stringify(saveMesh(mesh))).toBe(start);
     });

@@ -104,7 +104,7 @@ export async function run(): Promise<RunSummary> {
     //    sheet's own surfaces, so they still lie flat exactly.
     const cutter = new HalfEdgeMesh();
     await draw.cuboid(meshVerbContext(cutter), {
-        base: { shape: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
+        base: { kind: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
         height: 0.8,
     });
     const cut = await subtract(ctx, { other: cutter });
@@ -117,7 +117,7 @@ export async function run(): Promise<RunSummary> {
     const pieces = panel.islands.flatMap((i) => i.pieces);
     // A face split into gores comes back as several pieces, `<face id>#gore…`.
     const exactPieces = new Set(pieces.filter((p) => p.exact).map((p) => p.faceId.split('#gore')[0])).size;
-    console.log(`  panel: ${kernelQuery(mesh).counts().faces} faces, ${exactPieces} laid flat exactly, ${panel.refused.length} refused`
+    console.log(`  panel: ${kernelQuery(mesh).counts().faceCount} faces, ${exactPieces} laid flat exactly, ${panel.refused.length} refused`
         + (panel.refused.length > 0 ? ` (first: ${panel.refused[0].code})` : ''));
 
     const { problems } = validate(mesh, { expectClosed: thickened });
@@ -125,7 +125,7 @@ export async function run(): Promise<RunSummary> {
 
     return {
         developed, sheetArea, flatArea, sheetStrain: piece?.strain ?? Number.NaN,
-        thickened, windowCut, engine, panelFaces: kernelQuery(mesh).counts().faces, exactPieces, refused: panel.refused.length, problems: problems.length,
+        thickened, windowCut, engine, panelFaces: kernelQuery(mesh).counts().faceCount, exactPieces, refused: panel.refused.length, problems: problems.length,
     };
 }
 

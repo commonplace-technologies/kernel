@@ -256,7 +256,7 @@ async function halfSpaceBox(at: V3, n: V3, size: number): Promise<HalfEdgeMesh |
     const corner = (a: number, b: number): [number, number, number] => [at[0] + u[0] * a + v[0] * b, at[1] + u[1] * a + v[1] * b, at[2] + u[2] * a + v[2] * b];
     const mesh = new HalfEdgeMesh();
     // (c1 − c0) × (c3 − c0) = u × v = n: the box rises on n's side.
-    const made = await cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners: [corner(-h, -h), corner(h, -h), corner(h, h), corner(-h, h)] }, height: size });
+    const made = await cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners: [corner(-h, -h), corner(h, -h), corner(h, h), corner(-h, h)] }, height: size });
     if (!made.ok) return `a corner's cutting box was not made (${made.error?.code ?? 'refused'})`;
     return mesh;
 }

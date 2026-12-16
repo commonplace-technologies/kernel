@@ -350,7 +350,7 @@ describe('kernel-dxf: drawn into a model', () => {
         const r = await drawDxf(meshVerbContext(mesh), read.drawing);
         expect(r.refusals).toEqual([]);
         expect(r.notDrawn).toEqual({});
-        expect(r.drawn).toBe(4);
+        expect(r.drawnCount).toBe(4);
         // The plate, the hole's disc and the slot's face; the plate has the two as holes.
         expect(mesh.faces.size).toBe(3);
         const plateFace = [...mesh.faces.values()].sort((a, b) => b.innerLoops.length - a.innerLoops.length)[0];
@@ -374,7 +374,7 @@ describe('kernel-dxf: drawn into a model', () => {
             ],
         });
         expect(r.refusals).toEqual([]);
-        expect(r.drawn).toBe(1);
+        expect(r.drawnCount).toBe(1);
     });
 
     it('draws polylines a tenth of a millimeter apart in an empty model', async () => {
@@ -409,6 +409,7 @@ describe('kernel-dxf: drawn into a model', () => {
             ],
         });
         expect(r.notDrawn).toEqual({ 'elliptic arc': 1, 'spline (rational or above degree 3)': 1 });
+        expect(r.drawnCount).toBe(0);
         expect(r.drawn).toBe(0);
     });
 });

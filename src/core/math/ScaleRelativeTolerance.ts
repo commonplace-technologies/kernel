@@ -96,7 +96,14 @@ export function magnitudeFor(points: Iterable<{ x: number; y: number; z?: number
  * @experimental — stable-by target: 2027-Q2
  */
 export function scaleFor(
-    points: Iterable<{ x: number; y: number; z?: number }>,
+    points: Iterable<{
+        /** The x coordinate. */
+        readonly x: number;
+        /** The y coordinate. */
+        readonly y: number;
+        /** The z coordinate. Left out for a point in the plane. */
+        readonly z?: number;
+    }>,
 ): number {
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -170,9 +177,9 @@ export const LINEAR_REL = APPROXIMATION_REL; // 1e-6
 export function contextLinearTolerance(
     scale: number,
     fallback: number,
-    rel: number = LINEAR_REL,
+    ratio: number = LINEAR_REL,
 ): number {
-    return scale > 0 ? rel * scale : fallback;
+    return scale > 0 ? ratio * scale : fallback;
 }
 
 /**

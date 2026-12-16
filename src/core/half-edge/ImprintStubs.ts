@@ -8,6 +8,8 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { edgeHolds, edgesOf } from './ImprintTubes';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 
+export { zipLoopSpikes } from './ImprintSpikes';
+
 /**
  * A stub: a detached wire whose ends lie within {@link STUB_TOLS} of the
  * imprint's tolerance of each other. A cut that ends that close to an

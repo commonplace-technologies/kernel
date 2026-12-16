@@ -504,9 +504,9 @@ function rulingsConcurrent(P: BezierCurve, Q: BezierCurve): boolean {
 export function fitTangentDevelopable(P: BezierCurve, Q: BezierCurve): { directrix: BezierCurve; sA: number; sB: number } | null {
     const p = P.controls, q = Q.controls;
     const D = p.map((pi, i) => new Vector3().subVectors(q[i], pi));
-    const dif = (v: Vector3[], i: number) => new Vector3().subVectors(v[i + 1], v[i]);
+    const dif = (v: readonly Vector3[], i: number) => new Vector3().subVectors(v[i + 1], v[i]);
     // E_i(c) = G-terms in m, H-terms from P (see the module notes on §6).
-    const comb = (v: Vector3[]): Vector3[] => [
+    const comb = (v: readonly Vector3[]): Vector3[] => [
         dif(v, 0).multiplyScalar(3),
         dif(v, 0).addScaledVector(dif(v, 1), 2),
         dif(v, 1).multiplyScalar(2).add(dif(v, 2)),
@@ -531,7 +531,7 @@ export function fitTangentDevelopable(P: BezierCurve, Q: BezierCurve): { directr
         const res = D[i].clone().multiplyScalar(k).addScaledVector(G[i], m).sub(H[i]).length();
         if (res > TOLERANCES.railSurfaceIncidenceRel * scale) return null;
     }
-    const controls = p.map((pi, i) => pi.clone().addScaledVector(D[i], -m)) as BezierCurve['controls'];
+    const controls = p.map((pi, i) => pi.clone().addScaledVector(D[i], -m)) as [Vector3, Vector3, Vector3, Vector3];
     const sA = m / k;
     return { directrix: { type: 'bezier-cubic', controls }, sA, sB: sA + 1 / k };
 }

@@ -20,7 +20,8 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { railPairPoint, railPoint } from '../math/RailPairSurface';
 import { meshDifference, meshIntersection, meshUnion } from './MeshBoolean';
-import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { frameBox } from './GridSolids.testutil';
 import {
     FRAMES,
@@ -95,7 +96,7 @@ describe.each(FRAMES)('ADR-108 K4 — a Bézier wall comes back on its surface t
             expect(r.ok).toBe(true);
             if (!r.ok) return;
             expect(report.bailed).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
             expect(r.mesh.faces.size).toBe(FACES[name]);
 

@@ -21,7 +21,7 @@ snippets run on an empty mesh made like this:
 ```ts
 import {
     HalfEdgeMesh, checkFlatFold, develop, draw, fold, foldCurvedCrease, foldLayers, foldUpNet, kernelQuery, layOutNet, loadKernel,
-    markCrease, meshVerbContext, offset, paperModel, paperPDF, paperPageSVG, paperPagesPDF, regrain, revolve, skin,
+    markCrease, meshVerbContext, offset, paperModel, paperPdf, paperPageSvg, paperPagesPdf, regrain, revolve, skin,
     subtract, unfold, viewDrawing,
 } from '@commonplace-technologies/kernel';
 
@@ -136,7 +136,7 @@ await offset(ctx, { mode: 'push', faceIds: [sheet.value!.faceId], distance: 0.05
 
 const cutter = new HalfEdgeMesh();
 await draw.cuboid(meshVerbContext(cutter), {
-    base: { shape: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
+    base: { kind: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
     height: 0.8,
 });
 await subtract(ctx, { other: cutter });
@@ -156,7 +156,7 @@ with the faces held (`heldFaceIds`).
 const railA = await draw.line(ctx, { points: [[0, 0, 0], [3, 0, 1]] });
 const railB = await draw.line(ctx, { points: [[0, 2, 1], [3, 2, 0]] });
 const ruled = await skin(ctx, { railAId: railA.value!.halfEdgeIds[0], railBId: railB.value!.halfEdgeIds[0] });
-await regrain(ctx, { faceIds: [ruled.value!.faceId] }); // { flippedFaceCount: 1 }
+await regrain(ctx, { faceIds: [ruled.value!.faceId] }); // { kind: 'flip', flippedFaceCount: 1 }
 ```
 
 ## Crease and fold a sheet
@@ -291,7 +291,7 @@ its seams.
 
 ```ts
 const box = await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1.5,
 });
 const net = await layOutNet(ctx, { faceIds: box.created.faces, at: [4, 0, 0] });
@@ -312,18 +312,18 @@ the part.
 parts, numbered seams, glue flaps, fold lines with their angles. Sizes
 on the page are millimeters; at `scale: 1` a model unit is a meter, and
 the default `'fit'` picks the largest standard scale at which every part
-fits a page. `paperPageSVG` writes one page as SVG, with each line type
-on its own layer; `paperPDF` writes every page into one PDF.
+fits a page. `paperPageSvg` writes one page as SVG, with each line type
+on its own layer; `paperPdf` writes every page into one PDF.
 
 ```ts
 const block = await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1.5,
 });
 const model = paperModel(mesh, block.created.faces, { paper: { size: 'A4', orientation: 'portrait' } });
 model.scale;                           // 0.04: 1:25
-const svg = paperPageSVG(model.pages[0]); // '<svg … width="210mm" …'
-const pdf = paperPDF(model, 'Block');      // '%PDF-1.4 …'
+const svg = paperPageSvg(model.pages[0]); // '<svg … width="210mm" …'
+const pdf = paperPdf(model, 'Block');      // '%PDF-1.4 …'
 ```
 
 ## Draw a view
@@ -343,7 +343,7 @@ already built. `faces` says where each face shows, for its label.
 
 ```ts
 await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1,
 });
 const view = viewDrawing(mesh, {
@@ -354,8 +354,8 @@ const view = viewDrawing(mesh, {
     faceColors: () => '#c8968c',
 });
 view.faces.length;                          // 3: the faces that show, each with a point for its label
-const svg = paperPageSVG(view);             // layers: color, hidden, visible
-const pdf = paperPagesPDF([view], 'Block');  // '%PDF-1.4 …'
+const svg = paperPageSvg(view);             // layers: color, hidden, visible
+const pdf = paperPagesPdf([view], 'Block');  // '%PDF-1.4 …'
 ```
 
 To draw an assembly, pass its bodies, each with the matrix that places
@@ -396,7 +396,7 @@ result (`npm run testbed:kernel`), with `showFlat()` drawing a pattern
 beside the model. Open a preset at `http://localhost:3310/?example=<id>`:
 `panel` (a curved panel made, thickened and laid flat), `fold`
 (`markCrease`, `checkFlatFold`, `fold`), `strip` (a conic sheet and its
-annular sector), `net` (`paperModel`, `paperPageSVG`, `paperPDF`,
+annular sector), `net` (`paperModel`, `paperPageSvg`, `paperPdf`,
 `layOutNet`, `foldUpNet`) and `opening` (a window cut through a curved
 wall, laid flat with the hole in place). Under Showcase, the paper forms
 are worked end to end: `durer-nets` (eight convex solids, each unfolded in

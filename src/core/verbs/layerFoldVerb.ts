@@ -4,6 +4,7 @@
  * `Fold Layers`. A refusal leaves the model unchanged.
  * @internal
  */
+import type { Point3 } from '../half-edge/KernelQuery';
 import { z } from 'zod';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { cloneMeshInto } from '../half-edge/MeshClone';
@@ -35,13 +36,25 @@ export const foldLayersParams = z.object({
  * @internal
  */
 export interface FoldLayersParams {
-    faceIds: string[];
-    layerFaceIds: string[];
-    from: [number, number, number];
-    to: [number, number, number];
-    moving: [number, number, number];
-    kind: 'to-front' | 'to-back' | 'inside-reverse' | 'outside-reverse';
-    groundFaceId?: string | undefined;
+    /** The sheet: face ids of the mesh, folded flat (every crease flat or shut, every panel in one plane). */
+    readonly faceIds: readonly string[];
+    /** Faces of the layers to fold. Every face joined to their moving part past the line moves with them. */
+    readonly layerFaceIds: readonly string[];
+    /** A point of the fold line, in the mesh's frame, on the stack's plane (it is projected onto it). */
+    readonly from: Point3;
+    /** A second point of the fold line. */
+    readonly to: Point3;
+    /** A point on the side of the line that moves. */
+    readonly moving: Point3;
+    /**
+     * Where the moving part goes: over onto the stack's front (`'to-front'`)
+     * or back (`'to-back'`), seen from the ground face's front; or turned
+     * over inside the layers it hangs from (`'inside-reverse'`) or outside
+     * them (`'outside-reverse'`).
+     */
+    readonly kind: 'to-front' | 'to-back' | 'inside-reverse' | 'outside-reverse';
+    /** The face whose front is the stack's front. Default: the largest. */
+    readonly groundFaceId?: string | undefined;
 }
 
 /**

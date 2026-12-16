@@ -24,6 +24,7 @@ const point = z.tuple([z.number(), z.number(), z.number()]);
  * @internal
  */
 export const bicubicPatchParams = z.object({
+    kind: z.literal('bicubic').optional().describe('Which form of `patch`: `bicubic`, one patch from its control net. Inferred from the fields when left out; required from 0.2.0.'),
     controls: z
         .array(point)
         .length(16)

@@ -27,13 +27,14 @@ import { hypot2 } from '../math/hypot';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternMaterial {
-    thickness: number;
+    /** The plate's thickness. */
+    readonly thickness: number;
     /** Where the faces sit in the plate; `front` puts the plate behind them (a solid's outside). */
-    side: SheetSide;
+    readonly side: SheetSide;
     /** Inside bend radius. */
-    radius: number;
+    readonly radius: number;
     /** Neutral layer depth over `thickness`; DIN 6935 when absent. */
-    kFactor?: number;
+    readonly kFactor?: number;
 }
 
 /**
@@ -45,8 +46,10 @@ export interface PatternMaterial {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FoldDeduction {
-    halfEdgeId: string;
-    deduction: number;
+    /** The fold's half-edge. */
+    readonly halfEdgeId: string;
+    /** The length taken off the pattern at the fold. */
+    readonly deduction: number;
 }
 
 /**
@@ -56,8 +59,24 @@ export interface FoldDeduction {
  * @experimental — stable-by target: 2027-Q2
  */
 export type ThickPatternResult =
-    | { ok: true; pattern: Pattern; folds: FoldDeduction[] }
-    | { ok: false; code: 'hem-mold-line' | 'curved-fold'; halfEdgeId: string; message: string };
+    | {
+        /** The pattern was thickened. */
+        readonly ok: true;
+        /** The thickened pattern. */
+        readonly pattern: Pattern;
+        /** The deduction taken at each fold. */
+        readonly folds: readonly FoldDeduction[];
+    }
+    | {
+        /** The pattern could not be thickened. */
+        readonly ok: false;
+        /** Why, as a code: a hem's mold line, or a curved fold. */
+        readonly code: 'hem-mold-line' | 'curved-fold';
+        /** The fold that could not be thickened. */
+        readonly halfEdgeId: string;
+        /** Why, in a sentence. */
+        readonly message: string;
+    };
 
 const MESSAGES = {
     'hem-mold-line': 'A closed hem has no mold line; draw the part as a sheet and fold it.',

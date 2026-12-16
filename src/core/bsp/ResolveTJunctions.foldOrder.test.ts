@@ -15,7 +15,7 @@ import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { monogonHost } from './TrimmedRailRefit.testutil';
 import { meshDifference, meshUnion } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import type { BspPolygon } from './BspTree';
 import type { ReconciledPolygon } from './ResolveTJunctions';
 import type { VertexWeld } from './VertexWeld';

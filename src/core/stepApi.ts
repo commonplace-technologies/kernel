@@ -153,11 +153,16 @@ export type StepReadOptions = StepReadControl;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StepWriteOptions {
-    name?: string;
-    author?: string;
-    timestamp?: Date;
-    schema?: StepSchema;
-    units?: LengthUnit;
+    /** The product's name, also written as the file's name. Default `'Model'`. */
+    readonly name?: string;
+    /** The author written in the header. Default: none. */
+    readonly author?: string;
+    /** The time written in the header. Default: now. */
+    readonly timestamp?: Date;
+    /** The schema to write. Default AP242. */
+    readonly schema?: StepSchema;
+    /** The unit lengths are written in. Default meters. */
+    readonly units?: LengthUnit;
 }
 
 /**
@@ -170,8 +175,10 @@ export interface StepWriteOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StepWriteResult {
-    text: string;
-    summary: StepExportSummary;
+    /** The file's text. */
+    readonly text: string;
+    /** What was written, and how. */
+    readonly summary: StepExportSummary;
 }
 
 /**

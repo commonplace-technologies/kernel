@@ -190,7 +190,7 @@ function tangentDevelopableDirectrixToJSON(
 export function nurbsSurfaceToJSON(g: NurbsSurfaceFaceSurface): NurbsSurfaceFaceSurfaceJSON {
     const f = g.surface;
     return {
-        kind: 'nurbs-surface', degreeU: f.degreeU, degreeV: f.degreeV, countU: f.countU, countV: f.countV,
+        kind: 'nurbs-surface', degreeU: f.degreeU, degreeV: f.degreeV, countU: f.uCount, countV: f.vCount,
         controls: f.controls.map((c) => c.toArray() as [number, number, number]),
         weights: [...f.weights], knotsU: [...f.knotsU], knotsV: [...f.knotsV],
     };
@@ -212,7 +212,7 @@ export function nurbsSurfaceFromJSON(d: NurbsSurfaceFaceSurfaceJSON): NurbsSurfa
     return {
         kind: 'nurbs-surface',
         surface: {
-            degreeU: p, degreeV: q, countU, countV,
+            degreeU: p, degreeV: q, uCount: countU, vCount: countV,
             controls: d.controls.map((c) => new Vector3().fromArray(c)),
             weights: [...d.weights], knotsU: [...d.knotsU], knotsV: [...d.knotsV],
         },
@@ -263,8 +263,8 @@ export function gridSurfaceToJSON(s: GridFaceSurface): GridFaceSurfaceJSON {
         for (const w of surf.weights) weightsJSON.push(w);
         return {
             kind: 'nurbs-surface-bicubic',
-            countU: surf.countU,
-            countV: surf.countV,
+            countU: surf.uCount,
+            countV: surf.vCount,
             controls: controlsJSON,
             weights: weightsJSON,
             knotsU: [...surf.knotsU],
@@ -356,8 +356,8 @@ export function gridSurfaceFromJSON(data: GridFaceSurfaceJSON): GridFaceSurface 
                 degreeV: 3,
                 controls,
                 weights,
-                countU,
-                countV,
+                uCount: countU,
+                vCount: countV,
                 knotsU,
                 knotsV,
             },

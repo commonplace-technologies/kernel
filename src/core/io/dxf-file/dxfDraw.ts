@@ -19,6 +19,8 @@ import { hypot2 } from '../../math/hypot';
 import { RESOLUTION_REL } from '../../math/tolerances/basis';
 import { bulgeArc } from './dxfRead';
 import type { DxfDrawing, DxfEntity, DxfPoint, DxfUnits } from './dxfTypes';
+import type { Writable } from '../../math/Writable';
+import { withDeprecatedNames } from '../../deprecatedNames';
 
 /** Meters per drawing unit. */
 const METERS_PER: Record<Exclude<DxfUnits, 'unitless'>, number> = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, ft: 0.3048 };
@@ -32,9 +34,19 @@ const TURN = 2 * Math.PI;
  * @internal
  */
 export interface DxfDrawOutcome {
-    drawn: number;
-    notDrawn: Record<string, number>;
-    refusals: { entity: number; message: string }[];
+    /** How many entities were drawn. */
+    readonly drawnCount: number;
+    /** The earlier name of `drawnCount`, kept until 0.2.0. @deprecated Use `drawnCount`. */
+    readonly drawn: number;
+    /** Entities that could not be drawn exactly, counted by type. Text is not drawn either, and is not counted. */
+    readonly notDrawn: Record<string, number>;
+    /** Entities a drawing verb refused. */
+    readonly refusals: readonly {
+        /** The entity's index in the drawing's `entities`. */
+        readonly entity: number;
+        /** The verb's sentence saying why it refused. */
+        readonly message: string;
+    }[];
 }
 
 type Point3 = [number, number, number];
@@ -113,7 +125,7 @@ export function drawableCubics(cubics: readonly (readonly [DxfPoint, DxfPoint, D
 export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, options: { units?: Exclude<DxfUnits, 'unitless'> } = {}): Promise<DxfDrawOutcome> {
     const k = METERS_PER[drawing.units === 'unitless' ? options.units ?? 'mm' : drawing.units];
     const at = (p: DxfPoint): Point3 => [p[0] * k, p[1] * k, 0];
-    const out: DxfDrawOutcome = { drawn: 0, notDrawn: {}, refusals: [] };
+    const out: Omit<Writable<DxfDrawOutcome>, 'drawn'> = { drawnCount: 0, notDrawn: {}, refusals: [] };
     const skip = (what: string) => { out.notDrawn[what] = (out.notDrawn[what] ?? 0) + 1; };
 
     const arc = (center: DxfPoint, radius: number, start: number, sweep: number) => drawCenterRadiusArc(ctx, drawCenterRadiusArcParams.parse({
@@ -177,7 +189,7 @@ export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, 
             const r = await step();
             if (!r.ok) { ok = false; out.refusals.push({ entity: i, message: r.error?.message ?? 'refused' }); }
         }
-        if (ok) out.drawn++;
+        if (ok) out.drawnCount++;
     }
-    return out;
+    return withDeprecatedNames(out, { drawn: 'drawnCount' });
 }

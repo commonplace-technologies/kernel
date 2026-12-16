@@ -50,7 +50,7 @@ function piecesOf(g: GridSurfaceValue): Pieces | null {
         try {
             out = {
                 pieces: decomposeNurbsSurfaceToBezierPatches(s),
-                bu: breaks(s.knotsU, s.countU, s.degreeU), bv: breaks(s.knotsV, s.countV, s.degreeV),
+                bu: breaks(s.knotsU, s.uCount, s.degreeU), bv: breaks(s.knotsV, s.vCount, s.degreeV),
             };
         } catch { out = null; }
     }

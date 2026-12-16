@@ -104,17 +104,34 @@ export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number, ski
     }
     const pad = band ?? FOLDED_BACK_REL * scaleFor((loops[0] ?? []).map((h) => h.vertex.position));
     for (const all of loops) {
-        const loop = all.filter((h) => !h.curve || h.curve.type === 'line');
-        // A loop no wider than the band anywhere (a needle triangle, a strip closed to nothing) is all fold:
-        // whether it has area is rule 34's to read. A fold is a spike of a face that has area.
-        if (skipNoWidth && loop.length === all.length) {
-            const corners = loop.map((h) => h.vertex.position);
-            if (newellNormal(corners).length() <= pad * scaleFor(corners)) continue;
-        }
-        const pair = sweepPairs(loop, pad);
+        const pair = loopRunsBack(all, pad, skipNoWidth);
         if (pair) return pair;
     }
     return null;
+}
+
+/** The two straight edges of `all` (one loop) that run back along each other by more than `pad`, or `null`. */
+function loopRunsBack(all: readonly HalfEdge[], pad: number, skipNoWidth: boolean): [HalfEdge, HalfEdge] | null {
+    const loop = all.filter((h) => !h.curve || h.curve.type === 'line');
+    // A loop no wider than the band anywhere (a needle triangle, a strip closed to nothing) is all fold:
+    // whether it has area is rule 34's to read. A fold is a spike of a face that has area.
+    if (skipNoWidth && loop.length === all.length) {
+        const corners = loop.map((h) => h.vertex.position);
+        if (newellNormal(corners).length() <= pad * scaleFor(corners)) return null;
+    }
+    return sweepPairs(loop, pad);
+}
+
+/**
+ * Would a new face whose loop is `path` (straight edges, in order) run
+ * back along itself, as rule 43 reads a face: at resolution of its
+ * corners' extent, a loop no wider than that anywhere left to the
+ * degenerate-face rules. Read by the quick fill of a free loop
+ * (`LoopFill.fillFreeLoop`) before it makes a face: the loop stays lines.
+ * @internal
+ */
+export function candidateLoopFoldsBack(path: readonly HalfEdge[]): boolean {
+    return loopRunsBack(path, FOLDED_BACK_REL * scaleFor(path.map((h) => h.vertex.position)), true) !== null;
 }
 
 /**

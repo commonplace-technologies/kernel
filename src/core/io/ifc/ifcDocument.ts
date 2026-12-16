@@ -39,15 +39,59 @@ export type IfcValue = StepValue;
  * One entity: its number in the file (the `n` of `#n=`), its type as the file writes
  * it (upper case: `IFCWALL`), and its attributes by position. A complex
  * instance (`#7=(A() B())`) also has `parts`, each partial type and its
- * attributes; its `type` and `args` are the first part's.
+ * attributes; its `type` and `attributes` are the first part's.
  * @internal
  */
 export interface IfcEntity {
+    /** The entity's number in the file (the `n` of `#n=`). */
+    readonly id: number;
+    /** The entity's type as the file writes it, upper case (`IFCWALL`). */
+    readonly type: string;
+    /** Its attributes, by position. */
+    readonly attributes: readonly IfcValue[];
+    /** A complex instance's partial types, each with its attributes. Absent on a simple instance. */
+    readonly parts?: readonly {
+        /** The partial type, upper case. */
+        readonly type: string;
+        /** The part's attributes, by position. */
+        readonly attributes: readonly IfcValue[];
+        /** The earlier name of `attributes`, kept until 0.2.0. @deprecated Use `attributes`. */
+        readonly args: readonly IfcValue[];
+    }[];
+    /** The earlier name of `attributes`, kept until 0.2.0. @deprecated Use `attributes`. */
+    readonly args: readonly IfcValue[];
+}
+
+type IfcPart = NonNullable<IfcEntity['parts']>[number];
+
+/** A partial type or header entry, still answering to `args` (until 0.2.0) from its class, not as a key. */
+class PartRecord implements IfcPart {
+    readonly type: string;
+    readonly attributes: readonly IfcValue[];
+    constructor(type: string, attributes: readonly IfcValue[]) {
+        this.type = type;
+        this.attributes = attributes;
+    }
+    get args(): readonly IfcValue[] { return this.attributes; }
+}
+
+/** An entity, still answering to `args` (until 0.2.0) from its class, not as a key. */
+class EntityRecord implements IfcEntity {
     readonly id: number;
     readonly type: string;
-    readonly args: readonly IfcValue[];
-    readonly parts?: readonly { readonly type: string; readonly args: readonly IfcValue[] }[];
+    readonly attributes: readonly IfcValue[];
+    declare readonly parts?: readonly IfcPart[];
+    constructor(id: number, type: string, attributes: readonly IfcValue[], parts?: readonly IfcPart[]) {
+        this.id = id;
+        this.type = type;
+        this.attributes = attributes;
+        if (parts) this.parts = parts;
+    }
+    get args(): readonly IfcValue[] { return this.attributes; }
 }
+
+type PlainPart = { readonly type: string; readonly attributes: readonly IfcValue[] };
+const partRecord = (p: PlainPart): IfcPart => new PartRecord(p.type, p.attributes);
 
 /**
  * The file's header: `FILE_DESCRIPTION`, `FILE_NAME` and `FILE_SCHEMA` as
@@ -56,17 +100,35 @@ export interface IfcEntity {
  * @internal
  */
 export interface IfcHeader {
-    description: string[];
-    implementationLevel: string;
-    name: string;
-    timeStamp: string;
-    author: string[];
-    organization: string[];
-    preprocessorVersion: string;
-    originatingSystem: string;
-    authorization: string;
-    schemas: string[];
-    entries: { type: string; args: IfcValue[] }[];
+    /** `FILE_DESCRIPTION`'s description strings. */
+    readonly description: readonly string[];
+    /** `FILE_DESCRIPTION`'s implementation level. */
+    readonly implementationLevel: string;
+    /** `FILE_NAME`'s name. */
+    readonly name: string;
+    /** When the file was written, as `FILE_NAME` states it. */
+    readonly timeStamp: string;
+    /** `FILE_NAME`'s authors. */
+    readonly author: readonly string[];
+    /** `FILE_NAME`'s organizations. */
+    readonly organization: readonly string[];
+    /** `FILE_NAME`'s preprocessor version. */
+    readonly preprocessorVersion: string;
+    /** The program that wrote the file, as `FILE_NAME` states it. */
+    readonly originatingSystem: string;
+    /** `FILE_NAME`'s authorization. */
+    readonly authorization: string;
+    /** The schemas `FILE_SCHEMA` names. */
+    readonly schemas: readonly string[];
+    /** Every header entry as parsed, these three included. */
+    readonly entries: readonly {
+        /** The entry's type, upper case (`FILE_NAME`). */
+        readonly type: string;
+        /** The entry's attributes, by position. */
+        readonly attributes: readonly IfcValue[];
+        /** The earlier name of `attributes`, kept until 0.2.0. @deprecated Use `attributes`. */
+        readonly args: readonly IfcValue[];
+    }[];
 }
 
 const strOf = (v: IfcValue | undefined): string => (v?.k === 'str' ? v.v : '');
@@ -141,16 +203,19 @@ class Values {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface IfcDocumentParts {
-    schema: string;
-    header: IfcHeader;
-    entities: IfcEntity[];
+    /** The schema the file names (`IFC4`), upper case. */
+    readonly schema: string;
+    /** The file's header. */
+    readonly header: IfcHeader;
+    /** Every entity of the file. */
+    readonly entities: readonly IfcEntity[];
 }
 
 /** GlobalIds: the first attribute of every rooted entity (an IfcRoot's GlobalId is a 22-character string). */
 function guidsOf(entities: Map<number, IfcEntity>): Map<string, number> {
     const guids = new Map<string, number>();
     for (const e of entities.values()) {
-        const g = e.args[0];
+        const g = e.attributes[0];
         if (g?.k === 'str' && g.v.length === 22 && !guids.has(g.v)) guids.set(g.v, e.id);
     }
     return guids;
@@ -163,6 +228,7 @@ function guidsOf(entities: Map<number, IfcEntity>): Map<string, number> {
 export class IfcDocument {
     /** The schema the file names (`IFC4`), upper case. */
     readonly schema: string;
+    /** The file's header. */
     readonly header: IfcHeader;
     private readonly entities: Map<number, IfcEntity>;
     private readonly classes: Map<string, number[]>;
@@ -178,7 +244,8 @@ export class IfcDocument {
     constructor(file: StepFile | IfcDocumentParts) {
         this.entities = new Map();
         this.classes = new Map();
-        const add = (entity: IfcEntity) => {
+        const add = (e: { readonly id: number; readonly type: string; readonly attributes: readonly IfcValue[]; readonly parts?: readonly PlainPart[] }) => {
+            const entity = new EntityRecord(e.id, e.type, e.attributes, e.parts?.map(partRecord));
             this.entities.set(entity.id, entity);
             for (const t of entity.parts ? entity.parts.map((p) => p.type) : [entity.type]) {
                 const list = this.classes.get(t);
@@ -189,7 +256,7 @@ export class IfcDocument {
         if (!('ids' in file)) {
             for (const e of file.entities) add(e);
             this.guids = guidsOf(this.entities);
-            this.header = file.header;
+            this.header = { ...file.header, entries: file.header.entries.map(partRecord) };
             this.schema = file.schema;
             return;
         }
@@ -198,12 +265,12 @@ export class IfcDocument {
         for (const id of file.ids()) {
             const e = file.get(id)!;
             add(e.parts
-                ? { id, type: name(e.type), args: e.args.map((a) => values.value(a)), parts: e.parts.map((p) => ({ type: name(p.type), args: p.args.map((a) => values.value(a)) })) }
-                : { id, type: name(e.type), args: e.args.map((a) => values.value(a)) });
+                ? { id, type: name(e.type), attributes: e.args.map((a) => values.value(a)), parts: e.parts.map((p) => ({ type: name(p.type), attributes: p.args.map((a) => values.value(a)) })) }
+                : { id, type: name(e.type), attributes: e.args.map((a) => values.value(a)) });
         }
         this.guids = guidsOf(this.entities);
-        const entries = file.header().map((h) => ({ type: name(h.type), args: h.args.map((a) => values.value(a)) }));
-        const of = (type: string) => entries.find((h) => h.type === type)?.args ?? [];
+        const entries = file.header().map((h) => new PartRecord(name(h.type), h.args.map((a) => values.value(a))));
+        const of = (type: string) => entries.find((h) => h.type === type)?.attributes ?? [];
         const [description, level] = of('FILE_DESCRIPTION');
         const [fname, stamp, author, org, pre, origin, auth] = of('FILE_NAME');
         this.header = {
@@ -221,8 +288,13 @@ export class IfcDocument {
     }
 
     /** How many entities the file has. */
-    get size(): number {
+    get entityCount(): number {
         return this.entities.size;
+    }
+
+    /** The earlier name of `entityCount`, kept until 0.2.0. @deprecated Use `entityCount`. */
+    get size(): number {
+        return this.entityCount;
     }
 
     /** The entity numbered `id` (`#id` in the file), or undefined. */
@@ -269,7 +341,7 @@ export class IfcDocument {
             };
             for (const id of this.ids()) {
                 const e = this.entities.get(id)!;
-                for (const part of e.parts ?? [e]) for (const a of part.args) visit(id, a);
+                for (const part of e.parts ?? [e]) for (const a of part.attributes) visit(id, a);
             }
             this.inverse = inv;
         }
@@ -322,13 +394,13 @@ export class IfcDocument {
      */
     toPart21(): string {
         const out: string[] = ['ISO-10303-21;', 'HEADER;'];
-        for (const h of this.header.entries) out.push(`${h.type}(${h.args.map(writeValue).join(',')});`);
+        for (const h of this.header.entries) out.push(`${h.type}(${h.attributes.map(writeValue).join(',')});`);
         out.push('ENDSEC;', 'DATA;');
         for (const id of this.ids()) {
             const e = this.entities.get(id)!;
             out.push(e.parts
-                ? `#${id}=(${e.parts.map((p) => `${p.type}(${p.args.map(writeValue).join(',')})`).join('')});`
-                : `#${id}=${e.type}(${e.args.map(writeValue).join(',')});`);
+                ? `#${id}=(${e.parts.map((p) => `${p.type}(${p.attributes.map(writeValue).join(',')})`).join('')});`
+                : `#${id}=${e.type}(${e.attributes.map(writeValue).join(',')});`);
         }
         out.push('ENDSEC;', 'END-ISO-10303-21;', '');
         return out.join('\n');
@@ -399,14 +471,19 @@ function writeValue(v: IfcValue): string {
  * not an ISO 10303-21 file.
  * @internal
  */
-export type IfcDocumentResult = { ok: true; document: IfcDocument } | {
+export type IfcDocumentResult = {
+    /** The file was read. */
+    readonly ok: true;
+    /** The source document. */
+    readonly document: IfcDocument;
+} | {
       ok: false;
       /** Why: its code and the sentence a host may show. */
-      error: Refusal<'unreadable'>;
-      /** @deprecated Read `error.code`; this field goes in 0.2.0. */
-      code: 'unreadable';
-      /** @deprecated Read `error.message`; this field goes in 0.2.0. */
-      message: string;
+      readonly error: Refusal<'unreadable'>;
+      /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
+      readonly code: 'unreadable';
+      /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
+      readonly message: string;
   };
 
 /**

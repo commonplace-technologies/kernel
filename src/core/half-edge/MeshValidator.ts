@@ -6,13 +6,7 @@ export { isMeshClosed };
 import type { HalfEdgeMesh, HalfEdge, Vertex, Face } from './HalfEdgeMesh';
 import { countConnectedComponents } from './MeshComponents';
 import {
-    isRuledSurface,
-    isDevelopableBezier,
-    isTangentDevelopable,
-    isRationalBezierBicubicPatchFace,
-    isNurbsSurfaceBicubicFace,
-    faceSurfaceToMathSurface,
-    hasRails,
+    isRuledSurface, isDevelopableBezier, isTangentDevelopable, isRationalBezierBicubicPatchFace, isNurbsSurfaceBicubicFace, faceSurfaceToMathSurface, hasRails,
 } from './FaceSurface';
 import {
     isArc,
@@ -1380,8 +1374,8 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
         }
 
         // 7.8b. Counts.
-        const countU = surf.countU;
-        const countV = surf.countV;
+        const countU = surf.uCount;
+        const countV = surf.vCount;
         if (!Number.isInteger(countU) || countU < 4) {
             errors.push(
                 `Face ${faceId}: nurbs-surface-bicubic has countU=${countU} ` +
@@ -2526,7 +2520,13 @@ function densifyOrNull(edges: readonly HalfEdge[]): Vector3[] | null {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface EulerPoincareCounts { V: number; E: number; F: number; H: number; C: number; G: number }
+export interface EulerPoincareCounts {
+    /** Vertices. */ readonly V: number;
+    /** Edges. */ readonly E: number;
+    /** Faces. */ readonly F: number;
+    /** Inner loops (holes and rings), over all faces. */ readonly H: number;
+    /** Connected components. */ readonly C: number;
+    /** Genus, derived: `C − (V − E + F − H) / 2`. */ readonly G: number }
 
 /**
  * Rule 10 alone: a closed mesh's signed volume against its sign, the

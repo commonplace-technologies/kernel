@@ -24,10 +24,8 @@ import type { HalfEdge } from './HalfEdgeMesh';
 import type { BezierCurve, RailCurveValueJSON, RationalBezierCubic } from './EdgeCurve';
 import { isSurfaceTrim, railValueFromJSON, railValueToJSON } from './EdgeCurve';
 import { gridSurfaceFromJSON, gridSurfaceToJSON, isGridSurface, isGridSurfaceJSON, nurbsSurfaceFromJSON, nurbsSurfaceToJSON, readNested } from './GridSurfaceJSON';
-// The grid kinds' JSON moved to `GridSurfaceJSON.ts` (the edge curves read it
-// too, and importing it from here made a cycle); re-exported for its importers.
+// The grid kinds' JSON lives in `GridSurfaceJSON.ts` (shared with the edge curves); re-exported for its importers.
 export { nurbsSurfaceFromJSON, nurbsSurfaceToJSON } from './GridSurfaceJSON';
-
 export type { RailCurveValueJSON };
 import type { RailPairValue } from '../math/RailPairSurface';
 import type { NurbsCurveCubic } from '../math/NurbsMath';
@@ -41,7 +39,8 @@ import { isByValueSurfaceBorne } from './CurveCarrier';
  * @internal
  */
 export type FaceSurface =
-    | { kind: 'planar' }
+    | {
+        /** Marks a flat face. */ readonly kind: 'planar' }
     | RuledFaceSurface
     | RuledChainFaceSurface
     | DevelopableBezierSurface
@@ -73,11 +72,11 @@ export type FaceSurfaceKind = FaceSurface['kind'];
  * @internal
  */
 export interface RuledFaceSurface {
-    kind: 'ruled';
+    /** Marks a ruled surface: straight rulings joining two rails on the face's boundary. */ readonly kind: 'ruled';
     /** One of the face's boundary half-edges — "bottom" rail. */
-    railA: HalfEdge;
+    readonly railA: HalfEdge;
     /** Another of the face's boundary half-edges — "top" rail. */
-    railB: HalfEdge;
+    readonly railB: HalfEdge;
 }
 
 /**
@@ -101,11 +100,11 @@ export interface RuledFaceSurface {
  * @internal
  */
 export interface RuledChainFaceSurface {
-    kind: 'ruled-chain';
+    /** Marks a ruled face of many straight sides, read off its boundary between two rulings. */ readonly kind: 'ruled-chain';
     /** The ruling at `u = 0`, from `A(0)` to `B(0)`. */
-    rulingA: HalfEdge;
+    readonly rulingA: HalfEdge;
     /** The ruling at `u = 1`, from `B(1)` to `A(1)`. */
-    rulingB: HalfEdge;
+    readonly rulingB: HalfEdge;
 }
 
 /**
@@ -137,11 +136,11 @@ export interface RuledChainFaceSurface {
  * @internal
  */
 export interface DevelopableBezierSurface {
-    kind: 'developable-bezier';
+    /** Marks a developable surface between two Bézier rails. */ readonly kind: 'developable-bezier';
     /** Boundary half-edge whose curve is α — walks `u = 0 → 1` in the loop. */
-    railA: HalfEdge;
+    readonly railA: HalfEdge;
     /** Boundary half-edge whose curve is β — walks `u = 1 → 0` in the loop. */
-    railB: HalfEdge;
+    readonly railB: HalfEdge;
 }
 
 /**
@@ -192,7 +191,7 @@ export interface DevelopableBezierSurface {
  * @internal
  */
 export interface TangentDevelopableFaceSurface {
-    kind: 'tangent-developable';
+    /** Marks a tangent developable: the surface swept by the tangent lines of a curve. */ readonly kind: 'tangent-developable';
     /**
      * The directrix curve. Three admitted shapes — all of which carry
      * the same `c(t)`, `c'(t)` evaluation contract to the math
@@ -206,13 +205,13 @@ export interface TangentDevelopableFaceSurface {
      * when `s_min > 0`, the directrix is the edge of regression and
      * lies between the patch and `s = 0`).
      */
-    directrix: BezierCurve | RationalBezierCubic | NurbsCurveCubic;
+    readonly directrix: BezierCurve | RationalBezierCubic | NurbsCurveCubic;
     /**
      * Ruling parameter range `[s_min, s_max]` with `s_min < s_max`.
      * Constant across `t` for v1. Future slice may admit `sRange` as
      * a function of `t` for trim along the rulings.
      */
-    sRange: readonly [number, number];
+    readonly sRange: readonly [number, number];
 }
 
 /**
@@ -282,24 +281,24 @@ export interface TangentDevelopableFaceSurface {
  * @internal
  */
 export interface RationalBezierBicubicPatchFaceSurface {
-    kind: 'rational-bezier-bicubic-patch';
+    /** Marks a rational bicubic Bézier patch. */ readonly kind: 'rational-bezier-bicubic-patch';
     /**
      * 4×4 control net, row-major: `controls[i * 4 + j] = P_{i,j}`,
      * with `i` indexing the u-direction and `j` indexing the
      * v-direction. Length 16.
      */
-    controls: readonly Vector3[];
+    readonly controls: readonly Vector3[];
     /**
      * 4×4 weight net, row-major: `weights[i * 4 + j] = w_{i,j}`.
      * Length 16. Each weight must be a positive finite number.
      */
-    weights: readonly number[];
+    readonly weights: readonly number[];
 }
 
 /**
  * ADR-035 — single-source NURBS surface face kind.
  *
- * The face owns the entire NURBS surface — its full `(countU × countV)`
+ * The face owns the entire NURBS surface — its full `(uCount × vCount)`
  * control net, weights, and clamped knot vectors `knotsU` / `knotsV` —
  * as the geometric source of truth. The surface is generally
  * non-developable (Gaussian curvature varies across the patch);
@@ -324,15 +323,15 @@ export interface RationalBezierBicubicPatchFaceSurface {
  * cubic NURBS curves in one parameter:
  *
  *   - `u = 0`: rational cubic NURBS in `v` with controls
- *              `surface.controls[0 * countV + j]` for j = 0..countV-1
+ *              `surface.controls[0 * vCount + j]` for j = 0..vCount-1
  *              and knots `surface.knotsV`.
  *   - `u = 1`: same in `v` with controls
- *              `surface.controls[(countU - 1) * countV + j]`.
+ *              `surface.controls[(uCount - 1) * vCount + j]`.
  *   - `v = 0`: rational cubic NURBS in `u` with controls
- *              `surface.controls[i * countV + 0]` for i = 0..countU-1
+ *              `surface.controls[i * vCount + 0]` for i = 0..uCount-1
  *              and knots `surface.knotsU`.
  *   - `v = 1`: same in `u` with controls
- *              `surface.controls[i * countV + (countV - 1)]`.
+ *              `surface.controls[i * vCount + (vCount - 1)]`.
  *
  * Each boundary NURBS curve is decomposed (Phase 3a math via
  * `decomposeNurbsToRationalBeziers`) into one rational cubic Bezier
@@ -372,7 +371,7 @@ export interface RationalBezierBicubicPatchFaceSurface {
  * - No exact raycast — picking falls back to tessellation of the
  *   decomposed patch grid.
  * - No extrude / offset support — the operation would require
- *   translating all `countU × countV` controls in lockstep with the
+ *   translating all `uCount × vCount` controls in lockstep with the
  *   corner vertices and rederiving the four boundary curves' sub-edges.
  *   Reject explicitly in those dispatch arms.
  * - No NURBS curve admission to `EdgeCurve` (Phase 3b of the ADR).
@@ -384,14 +383,14 @@ export interface RationalBezierBicubicPatchFaceSurface {
  * @internal
  */
 export interface NurbsSurfaceBicubicFaceSurface {
-    kind: 'nurbs-surface-bicubic';
+    /** Marks a bicubic NURBS surface. */ readonly kind: 'nurbs-surface-bicubic';
     /**
-     * The full NURBS surface — entire `(countU × countV)` control /
+     * The full NURBS surface — entire `(uCount × vCount)` control /
      * weight net plus clamped `knotsU` / `knotsV`. Single source of
      * truth for the face's geometry. Decomposition for tessellation /
      * raycast / bbox happens lazily through `cachedPatches`.
      */
-    surface: NurbsSurfaceBicubic;
+    readonly surface: NurbsSurfaceBicubic;
     /**
      * Lazy cache: the surface decomposed into a 2D grid of rational
      * bicubic Bezier patches via `decomposeNurbsSurfaceToRationalBezier
@@ -399,7 +398,7 @@ export interface NurbsSurfaceBicubicFaceSurface {
      * patch grid; `undefined` until then. Phase 1: the surface is
      * immutable after construction, so the cache is set-once.
      */
-    cachedPatches?: readonly (readonly RationalBezierBicubicPatch[])[];
+    readonly cachedPatches?: readonly (readonly RationalBezierBicubicPatch[])[];
 }
 
 /**
@@ -411,10 +410,10 @@ export interface NurbsSurfaceBicubicFaceSurface {
  * @internal
  */
 export interface NurbsSurfaceFaceSurface {
-    kind: 'nurbs-surface';
-    surface: NurbsSurface;
+    /** Marks a NURBS surface of any degree. */ readonly kind: 'nurbs-surface';
+    /** The surface, by value. */ readonly surface: NurbsSurface;
     /** Lazy cache: the Bézier decomposition at the surface's own degrees. */
-    cachedPatches?: readonly (readonly RationalBezierPatchGeneral[])[];
+    readonly cachedPatches?: readonly (readonly RationalBezierPatchGeneral[])[];
 }
 
 /**
@@ -441,11 +440,11 @@ export interface NurbsSurfaceFaceSurface {
  * @internal
  */
 export interface HostPatchFaceSurface {
-    kind: 'host-patch';
+    /** Marks a patch of another face's surface. */ readonly kind: 'host-patch';
     /** The rail-pair host whose surface this face lies on (never itself a `host-patch`). */
-    hostFaceId: string;
+    readonly hostFaceId: string;
     /** Normal offset of the patch from the host surface; 0 for an imprint or a pane. */
-    offset: number;
+    readonly offset: number;
 }
 
 /**
@@ -473,11 +472,11 @@ export interface HostPatchFaceSurface {
  * @internal
  */
 export interface TrimmedRailFaceSurface {
-    kind: 'trimmed-rail';
+    /** Marks a surface given by two rails, by value. */ readonly kind: 'trimmed-rail';
     /** The surface, by value. */
-    rails: RailPairValue;
+    readonly rails: RailPairValue;
     /** The kind of the face this surface came from. */
-    sourceKind: 'ruled' | 'developable-bezier';
+    readonly sourceKind: 'ruled' | 'developable-bezier';
 }
 
 /**
@@ -499,12 +498,12 @@ export interface TrimmedRailFaceSurface {
  * @internal
  */
 export interface TrimmedPatchFaceSurface {
-    kind: 'trimmed-patch';
+    /** Marks a trimmed patch of a surface. */ readonly kind: 'trimmed-patch';
     /** The surface, by value. */
-    patch: TangentDevelopableFaceSurface | RationalBezierBicubicPatchFaceSurface | NurbsSurfaceBicubicFaceSurface
+    readonly patch: TangentDevelopableFaceSurface | RationalBezierBicubicPatchFaceSurface | NurbsSurfaceBicubicFaceSurface
         | NurbsSurfaceFaceSurface;
     /** The face's front is `−(S_u × S_v)` (its outer loop clockwise in `(u, v)`). */
-    reversed: boolean;
+    readonly reversed: boolean;
 }
 
 /**
@@ -848,8 +847,8 @@ function computeTwistMetric(railA: HalfEdge, railB: HalfEdge): number | null {
  */
 export type TangentDevelopableDirectrixJSON =
     | {
-        type: 'bezier-cubic';
-        controls: [
+        /** Marks a cubic Bézier directrix. */ readonly type: 'bezier-cubic';
+        /** The four control points, as `[x, y, z]`. */ readonly controls: readonly [
             [number, number, number],
             [number, number, number],
             [number, number, number],
@@ -857,20 +856,20 @@ export type TangentDevelopableDirectrixJSON =
         ];
     }
     | {
-        type: 'rational-bezier-cubic';
-        controls: [
+        /** Marks a rational cubic Bézier directrix. */ type: 'rational-bezier-cubic';
+        /** The four control points, as `[x, y, z]`. */ controls: [
             [number, number, number],
             [number, number, number],
             [number, number, number],
             [number, number, number],
         ];
-        weights: [number, number, number, number];
+        /** One positive weight for each control point. */ readonly weights: readonly [number, number, number, number];
     }
     | {
-        type: 'nurbs-cubic';
-        controls: [number, number, number][];
-        weights: number[];
-        knots: number[];
+        /** Marks a cubic NURBS directrix. */ type: 'nurbs-cubic';
+        /** The control points, as `[x, y, z]`. */ controls: [number, number, number][];
+        /** One positive weight for each control point. */ readonly weights: readonly number[];
+        /** The clamped knot vector. */ readonly knots: readonly number[];
     };
 
 /**
@@ -879,15 +878,15 @@ export type TangentDevelopableDirectrixJSON =
  * @internal
  */
 export interface TangentDevelopableFaceSurfaceJSON {
-    kind: 'tangent-developable';
+    /** Marks a tangent developable. */ readonly kind: 'tangent-developable';
     /**
      * Directrix descriptor with explicit `type` discriminator. The
      * three admitted directrix types each have a distinct JSON shape
      * mirroring their kernel-side representation.
      */
-    directrix: TangentDevelopableDirectrixJSON;
+    readonly directrix: TangentDevelopableDirectrixJSON;
     /** Ruling parameter range `[s_min, s_max]`. */
-    sRange: [number, number];
+    readonly sRange: readonly [number, number];
 }
 
 /** JSON shape for the rational bicubic Bezier patch face surface
@@ -898,11 +897,11 @@ export interface TangentDevelopableFaceSurfaceJSON {
  * @internal
  */
 export interface RationalBezierBicubicPatchFaceSurfaceJSON {
-    kind: 'rational-bezier-bicubic-patch';
+    /** Marks a rational bicubic Bézier patch. */ readonly kind: 'rational-bezier-bicubic-patch';
     /** 16 control points as `[x, y, z]` triples (row-major). */
-    controls: [number, number, number][];
+    readonly controls: readonly [number, number, number][];
     /** 16 weight scalars (row-major). */
-    weights: number[];
+    readonly weights: readonly number[];
 }
 
 /**
@@ -918,19 +917,19 @@ export interface RationalBezierBicubicPatchFaceSurfaceJSON {
  * @internal
  */
 export interface NurbsSurfaceBicubicFaceSurfaceJSON {
-    kind: 'nurbs-surface-bicubic';
+    /** Marks a bicubic NURBS surface. */ readonly kind: 'nurbs-surface-bicubic';
     /** Number of control points in the u-direction (>= 4). */
-    countU: number;
+    readonly countU: number;
     /** Number of control points in the v-direction (>= 4). */
-    countV: number;
+    readonly countV: number;
     /** `countU * countV` controls as `[x, y, z]` triples (row-major). */
-    controls: [number, number, number][];
+    readonly controls: readonly [number, number, number][];
     /** `countU * countV` weight scalars (row-major). */
-    weights: number[];
+    readonly weights: readonly number[];
     /** Clamped knot vector in u (length `countU + 4`). */
-    knotsU: number[];
+    readonly knotsU: readonly number[];
     /** Clamped knot vector in v (length `countV + 4`). */
-    knotsV: number[];
+    readonly knotsV: readonly number[];
 }
 
 /**
@@ -940,15 +939,15 @@ export interface NurbsSurfaceBicubicFaceSurfaceJSON {
  * @internal
  */
 export interface NurbsSurfaceFaceSurfaceJSON {
-    kind: 'nurbs-surface';
-    degreeU: number;
-    degreeV: number;
-    countU: number;
-    countV: number;
-    controls: [number, number, number][];
-    weights: number[];
-    knotsU: number[];
-    knotsV: number[];
+    /** Marks a NURBS surface of any degree. */ readonly kind: 'nurbs-surface';
+    /** The degree in u, from 1 to 11. */ readonly degreeU: number;
+    /** The degree in v, from 1 to 11. */ readonly degreeV: number;
+    /** The number of control points in u. */ readonly countU: number;
+    /** The number of control points in v. */ readonly countV: number;
+    /** `countU * countV` control points as `[x, y, z]`, row-major. */ readonly controls: readonly [number, number, number][];
+    /** `countU * countV` weights, row-major. */ readonly weights: readonly number[];
+    /** The clamped knot vector in u, of length `countU + degreeU + 1`. */ readonly knotsU: readonly number[];
+    /** The clamped knot vector in v, of length `countV + degreeV + 1`. */ readonly knotsV: readonly number[];
 }
 
 /**
@@ -957,21 +956,22 @@ export interface NurbsSurfaceFaceSurfaceJSON {
  * @internal
  */
 export type FaceSurfaceJSON =
-    | { kind: 'planar' }
     | {
-        kind: 'ruled';
-        railA: string;
-        railB: string;
+        /** Marks a flat face. */ readonly kind: 'planar' }
+    | {
+        /** Marks a ruled surface. */ kind: 'ruled';
+        /** The id of the boundary half-edge that is the first rail. */ readonly railA: string;
+        /** The id of the boundary half-edge that is the second rail. */ readonly railB: string;
     }
     | {
-        kind: 'developable-bezier';
-        railA: string;
-        railB: string;
+        /** Marks a developable surface between two Bézier rails. */ kind: 'developable-bezier';
+        /** The id of the boundary half-edge that is the first rail. */ railA: string;
+        /** The id of the boundary half-edge that is the second rail. */ railB: string;
     }
     | {
-        kind: 'ruled-chain';
-        rulingA: string;
-        rulingB: string;
+        /** Marks a ruled face of many straight sides. */ kind: 'ruled-chain';
+        /** The id of the boundary half-edge that is the first ruling. */ readonly rulingA: string;
+        /** The id of the boundary half-edge that is the second ruling. */ readonly rulingB: string;
     }
     | TangentDevelopableFaceSurfaceJSON
     | RationalBezierBicubicPatchFaceSurfaceJSON
@@ -986,10 +986,10 @@ export type FaceSurfaceJSON =
  * @internal
  */
 export interface TrimmedPatchFaceSurfaceJSON {
-    kind: 'trimmed-patch';
-    patch: TangentDevelopableFaceSurfaceJSON | RationalBezierBicubicPatchFaceSurfaceJSON | NurbsSurfaceBicubicFaceSurfaceJSON
+    /** Marks a trimmed patch of a surface. */ readonly kind: 'trimmed-patch';
+    /** The patch's surface, in its own serialized form. */ readonly patch: TangentDevelopableFaceSurfaceJSON | RationalBezierBicubicPatchFaceSurfaceJSON | NurbsSurfaceBicubicFaceSurfaceJSON
         | NurbsSurfaceFaceSurfaceJSON;
-    reversed: boolean;
+    /** Whether the face's front is the back of the surface (`S_v × S_u`) and its outer loop runs clockwise in `(u, v)`. */ readonly reversed: boolean;
 }
 
 /**
@@ -997,10 +997,10 @@ export interface TrimmedPatchFaceSurfaceJSON {
  * @internal
  */
 export interface TrimmedRailFaceSurfaceJSON {
-    kind: 'trimmed-rail';
-    railA: RailCurveValueJSON;
-    railB: RailCurveValueJSON;
-    sourceKind: 'ruled' | 'developable-bezier';
+    /** Marks a surface given by two rails, by value. */ readonly kind: 'trimmed-rail';
+    /** The first rail, by value. */ readonly railA: RailCurveValueJSON;
+    /** The second rail, by value. */ readonly railB: RailCurveValueJSON;
+    /** The kind of surface the rails were cut from. */ readonly sourceKind: 'ruled' | 'developable-bezier';
 }
 
 /**
@@ -1009,9 +1009,9 @@ export interface TrimmedRailFaceSurfaceJSON {
  * @internal
  */
 export interface HostPatchFaceSurfaceJSON {
-    kind: 'host-patch';
-    hostFaceId: string;
-    offset: number;
+    /** Marks a patch of another face's surface. */ readonly kind: 'host-patch';
+    /** The id of the face whose surface the patch lies on. */ readonly hostFaceId: string;
+    /** How far the patch stands off the host surface along its normal. */ readonly offset: number;
 }
 
 /** @internal */

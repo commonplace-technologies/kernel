@@ -86,6 +86,7 @@ import { TINY } from '../math/tolerances/basis';
 import { deviationOf, renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { copyCurveRecord } from './EdgeCurveCopy';
+import type { WritableRecord } from '../math/Writable';
 
 /**
  * Candidate rulings for the pillar. A power of two, so `Δu = k₀/cells` is
@@ -481,7 +482,7 @@ function angleOnArc(arc: ArcCurve | EllipseCurve, p: Vector3): number {
 }
 
 /** A hosted `(u, v)` curve with `u ← u − Δu`, canonical on the band. */
-function shiftedUV(uv: SurfaceTrim['uvCurve'], du: number): SurfaceTrim['uvCurve'] {
+function shiftedUV(uv: SurfaceTrim['uvCurve'], du: number): WritableRecord<SurfaceTrim['uvCurve']> {
     if (uv.type === 'uv-line') {
         // Shift both ends by the SAME whole turn, so a line stays the
         // run it was (short way, continuous) — only its origin moves.

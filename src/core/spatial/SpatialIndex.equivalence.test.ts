@@ -8,7 +8,7 @@
  * edges long enough to span hundreds of cells, the occasional `clear`,
  * and now and then the flat index's `trim`. After every step each query
  * (`query`, `queryBox`, `raycast` with and without a radius and a budget,
- * `getOccupiedBounds`) must return the same item objects in the same
+ * `occupiedBounds`) must return the same item objects in the same
  * order, with the same work counters. Wide boxes and radii (more cells
  * than the cell table holds) take the occupied-cell path of `collectBox`. With an `itemSource` (ADR-122 P1 slice 2) the index keeps
  * the items it can make again as ids, and must still answer the same.
@@ -128,7 +128,7 @@ function run(seed: number, steps: number, cellSize: number, withSource = false):
         expect(flat.raycast(o, d, 0, far, radius, budget), `raycast, step ${step}`)
             .toEqual(ref.raycast(o, d, 0, far, radius, budget));
         expect(flat.lastRaycastStats).toEqual(ref.lastRaycastStats);
-        expect(flat.getOccupiedBounds()).toEqual(ref.getOccupiedBounds());
+        expect(flat.occupiedBounds()).toEqual(ref.occupiedBounds());
     }
 }
 

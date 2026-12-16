@@ -64,12 +64,12 @@ async function oneStep(
     check: () => void,
 ): Promise<void> {
     const before = json(d.mesh);
-    const depth = d.cm.getUndoStackSize();
+    const depth = d.cm.undoCount();
     const r = await op();
     expect(r.error).toBeUndefined();
     expect(r.ok).toBe(true);
-    expect(d.cm.getUndoStackSize()).toBe(depth + 1);
-    expect(d.cm.peekLastCommand()?.name).toBe(name);
+    expect(d.cm.undoCount()).toBe(depth + 1);
+    expect(d.cm.lastStep()?.name).toBe(name);
     expect(validateMesh(d.mesh)).toEqual([]);
     check();
     d.cm.undo();
@@ -83,11 +83,11 @@ async function refused(
     code: string,
 ): Promise<void> {
     const before = json(d.mesh);
-    const depth = d.cm.getUndoStackSize();
+    const depth = d.cm.undoCount();
     const r = await op();
     expect(r.ok).toBe(false);
     expect(r.error?.code).toBe(code);
-    expect(d.cm.getUndoStackSize()).toBe(depth);
+    expect(d.cm.undoCount()).toBe(depth);
     expect(json(d.mesh)).toBe(before);
 }
 

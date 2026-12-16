@@ -23,10 +23,13 @@ const _normalMatrix = /*@__PURE__*/ new Matrix3();
  * @experimental — stable-by target: 2027-Q2
  */
 export class Plane {
+    /** Always `true`: marks the value as a `Plane`. */
     declare readonly isPlane: true;
 
+    /** The plane's unit normal. */
     declare normal: Vector3;
 
+    /** The signed distance from the origin to the plane, against the normal: a point `p` is on the plane when `normal · p + constant = 0`. */
     declare constant: number;
 
     /**

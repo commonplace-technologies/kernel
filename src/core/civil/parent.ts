@@ -30,7 +30,12 @@ import { FLOAT64_EPSILON, UNIT_ZERO } from '../math/tolerances/basis';
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface Placement2 { location: Point2; direction: number }
+export interface Placement2 {
+    /** Where the parent curve's origin is, in meters. */
+    readonly location: Point2;
+    /** The angle of the parent curve's x axis, in radians counterclockwise. */
+    readonly direction: number;
+}
 
 /**
  * A parent curve as IFC 4.3 states it (lengths already in meters, angles in radians).
@@ -40,14 +45,70 @@ export interface Placement2 { location: Point2; direction: number }
  * @experimental — stable-by target: 2027-Q2
  */
 export type ParentSpec =
-    | { kind: 'line'; point: Point2; direction: Point2 } // IfcLine: Pnt, and Dir as a vector (its magnitude counts for parameter values)
-    | { kind: 'circle'; position?: Placement2; radius: number }
-    | { kind: 'clothoid'; position?: Placement2; clothoidConstant: number }
-    /** IfcSecond/Third/SeventhOrderPolynomialSpiral: `terms[i]` is A_i (constant, linear, quadratic…); absent or 0 terms add nothing. */
-    | { kind: 'polynomialSpiral'; position?: Placement2; terms: readonly (number | null | undefined)[] }
-    | { kind: 'cosineSpiral'; position?: Placement2; cosineTerm: number; constantTerm?: number | null }
-    | { kind: 'sineSpiral'; position?: Placement2; sineTerm: number; linearTerm?: number | null; constantTerm?: number | null }
-    | { kind: 'polynomialCurve'; position?: Placement2; coefficientsX: readonly number[]; coefficientsY: readonly number[] };
+    | {
+        /** `IfcLine`. */
+        readonly kind: 'line';
+        /** A point the line passes through, at parameter 0. */
+        readonly point: Point2;
+        /** The line's direction as a vector. Its magnitude counts for parameter values. */
+        readonly direction: Point2;
+    }
+    | {
+        /** `IfcCircle`. */
+        readonly kind: 'circle';
+        /** Where the circle's center is, and the direction of its parameter 0. */
+        readonly position?: Placement2;
+        /** The radius, in meters. */
+        readonly radius: number;
+    }
+    | {
+        /** `IfcClothoid`. */
+        readonly kind: 'clothoid';
+        /** Where the clothoid's origin is, and its direction there. */
+        readonly position?: Placement2;
+        /** The clothoid constant A, in meters: the curvature at arc length s is s / (A·|A|). */
+        readonly clothoidConstant: number;
+    }
+    | {
+        /** `IfcSecondOrderPolynomialSpiral`, `IfcThirdOrderPolynomialSpiral` or `IfcSeventhOrderPolynomialSpiral`. */
+        readonly kind: 'polynomialSpiral';
+        /** Where the spiral's origin is, and its direction there. */
+        readonly position?: Placement2;
+        /** `terms[i]` is the term A_i (constant, linear, quadratic…), in meters. An absent or 0 term adds nothing. */
+        readonly terms: readonly (number | null | undefined)[];
+    }
+    | {
+        /** `IfcCosineSpiral`. */
+        readonly kind: 'cosineSpiral';
+        /** Where the spiral's origin is, and its direction there. */
+        readonly position?: Placement2;
+        /** The cosine term A1, in meters. */
+        readonly cosineTerm: number;
+        /** The constant term A0, in meters. Absent or null adds nothing. */
+        readonly constantTerm?: number | null;
+    }
+    | {
+        /** `IfcSineSpiral`. */
+        readonly kind: 'sineSpiral';
+        /** Where the spiral's origin is, and its direction there. */
+        readonly position?: Placement2;
+        /** The sine term A2, in meters. */
+        readonly sineTerm: number;
+        /** The linear term A1, in meters. Absent or null adds nothing. */
+        readonly linearTerm?: number | null;
+        /** The constant term A0, in meters. Absent or null adds nothing. */
+        readonly constantTerm?: number | null;
+    }
+    | {
+        /** `IfcPolynomialCurve` in the plane. */
+        readonly kind: 'polynomialCurve';
+        /** Where the curve's origin is, and its x axis. */
+        readonly position?: Placement2;
+        /** The coefficients of x as a polynomial in the parameter, constant first. */
+        readonly coefficientsX: readonly number[];
+        /** The coefficients of y as a polynomial in the parameter, constant first. */
+        readonly coefficientsY: readonly number[];
+    };
 
 /**
  * A parent curve ready to evaluate by arc length from its origin.
@@ -57,9 +118,13 @@ export type ParentSpec =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Parent {
+    /** The kind of curve. */
     readonly kind: ParentSpec['kind'];
+    /** The direction the curve runs at arc length `s`, in radians counterclockwise from +x. */
     heading(s: number): number;
+    /** The signed curvature at arc length `s`, in 1/meters, positive turning left. */
     curvature(s: number): number;
+    /** The point at arc length `s`. */
     point(s: number): Point2;
     /** p(b) − p(a), cheaper and more exact than two points when the curve is integrated. */
     span(a: number, b: number): Point2;

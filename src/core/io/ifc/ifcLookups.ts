@@ -26,7 +26,10 @@ import { ifcClassName } from './ifcClasses';
  * its value; its type is given beside it where it matters.
  * @internal
  */
-export type IfcPlainValue = number | string | boolean | null | { entity: number } | IfcPlainValue[];
+export type IfcPlainValue = number | string | boolean | null | {
+    /** The file's instance number for the entity referenced. */
+    readonly entity: number;
+} | IfcPlainValue[];
 
 /**
  * One property: its name, its value or values, and its kind
@@ -36,21 +39,30 @@ export type IfcPlainValue = number | string | boolean | null | { entity: number 
  * @internal
  */
 export interface IfcProperty {
-    name: string;
-    kind: 'single' | 'enumerated' | 'bounded' | 'list' | 'table' | 'reference' | 'complex' | 'other';
-    value: IfcPlainValue;
-    valueType?: string;
+    /** The property's name, as the file spells it. */
+    readonly name: string;
+    /** Which kind of property it is: `single` for `IfcPropertySingleValue`, `enumerated` for `IfcPropertyEnumeratedValue`, and so on. */
+    readonly kind: 'single' | 'enumerated' | 'bounded' | 'list' | 'table' | 'reference' | 'complex' | 'other';
+    /** The property's value or values, in the file's units. Null for a bounded value or a table, whose values are in their own fields. */
+    readonly value: IfcPlainValue;
+    /** The measure a single value is written in (`IfcLengthMeasure`), when it is typed. */
+    readonly valueType?: string;
     /** The unit entity the property names, when it names one. */
-    unit?: number;
-    /** A bounded value's bounds and set point (its `value` is null). */
-    lower?: IfcPlainValue;
-    upper?: IfcPlainValue;
-    setPoint?: IfcPlainValue;
-    /** A table's defining and defined values (its `value` is null). */
-    defining?: IfcPlainValue;
-    defined?: IfcPlainValue;
-    properties?: IfcProperty[];
-    entity: number;
+    readonly unit?: number;
+    /** A bounded value's lower bound. */
+    readonly lower?: IfcPlainValue;
+    /** A bounded value's upper bound. */
+    readonly upper?: IfcPlainValue;
+    /** A bounded value's set point. */
+    readonly setPoint?: IfcPlainValue;
+    /** A table's defining values. */
+    readonly defining?: IfcPlainValue;
+    /** A table's defined values. */
+    readonly defined?: IfcPlainValue;
+    /** A complex property's own properties. */
+    readonly properties?: readonly IfcProperty[];
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
+    readonly entity: number;
 }
 
 /**
@@ -58,11 +70,16 @@ export interface IfcProperty {
  * @internal
  */
 export interface IfcPropertySetInfo {
-    name: string;
-    globalId: string;
-    source: 'occurrence' | 'type';
-    properties: IfcProperty[];
-    entity: number;
+    /** The property set's name (`Pset_WallCommon`). */
+    readonly name: string;
+    /** The property set's GlobalId. */
+    readonly globalId: string;
+    /** Whether it was found on the element itself (`occurrence`) or on the element's type (`type`). */
+    readonly source: 'occurrence' | 'type';
+    /** The set's properties. */
+    readonly properties: readonly IfcProperty[];
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
+    readonly entity: number;
 }
 
 /**
@@ -72,12 +89,18 @@ export interface IfcPropertySetInfo {
  * @internal
  */
 export interface IfcQuantity {
-    name: string;
-    kind: 'length' | 'area' | 'volume' | 'count' | 'weight' | 'time' | 'number' | 'complex' | 'other';
-    value: number | null;
-    unit?: number;
-    quantities?: IfcQuantity[];
-    entity: number;
+    /** The quantity's name, as the file spells it. */
+    readonly name: string;
+    /** Which kind of quantity it is. */
+    readonly kind: 'length' | 'area' | 'volume' | 'count' | 'weight' | 'time' | 'number' | 'complex' | 'other';
+    /** The quantity's value in the file's units, or null when it has none. */
+    readonly value: number | null;
+    /** The file's instance number for the unit entity the quantity names, when it names one. */
+    readonly unit?: number;
+    /** A complex quantity's own quantities. */
+    readonly quantities?: readonly IfcQuantity[];
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
+    readonly entity: number;
 }
 
 /**
@@ -85,12 +108,18 @@ export interface IfcQuantity {
  * @internal
  */
 export interface IfcQuantitySetInfo {
-    name: string;
-    globalId: string;
-    source: 'occurrence' | 'type';
-    methodOfMeasurement: string | null;
-    quantities: IfcQuantity[];
-    entity: number;
+    /** The quantity set's name (`Qto_WallBaseQuantities`). */
+    readonly name: string;
+    /** The quantity set's GlobalId. */
+    readonly globalId: string;
+    /** Whether it was found on the element itself (`occurrence`) or on the element's type (`type`). */
+    readonly source: 'occurrence' | 'type';
+    /** How the quantities were measured, as the file states it, or null. */
+    readonly methodOfMeasurement: string | null;
+    /** The set's quantities. */
+    readonly quantities: readonly IfcQuantity[];
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
+    readonly entity: number;
 }
 
 /**
@@ -100,14 +129,22 @@ export interface IfcQuantitySetInfo {
  * @internal
  */
 export interface IfcMaterialItem {
-    material: string | null;
-    materialEntity: number | null;
-    name?: string;
-    thickness?: number;
-    fraction?: number;
-    profile?: number;
-    category?: string;
-    entity: number;
+    /** The material's name, or null when it has none. */
+    readonly material: string | null;
+    /** The file's instance number for the material's entity, or null when there is none. */
+    readonly materialEntity: number | null;
+    /** The name of the layer, profile or constituent, when it has one. */
+    readonly name?: string;
+    /** A layer's thickness, in the file's length unit. */
+    readonly thickness?: number;
+    /** A constituent's share of the whole, from 0 to 1. */
+    readonly fraction?: number;
+    /** The file's instance number for a profile's entity. */
+    readonly profile?: number;
+    /** The category the file gives the layer, profile or constituent. */
+    readonly category?: string;
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
+    readonly entity: number;
 }
 
 /**
@@ -117,12 +154,18 @@ export interface IfcMaterialItem {
  * @internal
  */
 export interface IfcMaterialInfo {
-    kind: 'material' | 'list' | 'layers' | 'profiles' | 'constituents' | 'other';
-    name: string | null;
-    source: 'occurrence' | 'type';
-    items: IfcMaterialItem[];
-    usage?: number;
-    entity: number;
+    /** Which kind of association it is: a single material, a list, a layer set, a profile set or a constituent set. */
+    readonly kind: 'material' | 'list' | 'layers' | 'profiles' | 'constituents' | 'other';
+    /** The set's name, or null when it has none. */
+    readonly name: string | null;
+    /** Whether it was found on the element itself (`occurrence`) or on the element's type (`type`). */
+    readonly source: 'occurrence' | 'type';
+    /** The materials, in the file's order. */
+    readonly items: readonly IfcMaterialItem[];
+    /** The file's instance number for the usage entity the association was read through, when there was one. */
+    readonly usage?: number;
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
+    readonly entity: number;
 }
 
 /**
@@ -130,10 +173,14 @@ export interface IfcMaterialInfo {
  * @internal
  */
 export interface IfcRootInfo {
-    globalId: string;
-    ifcClass: string;
-    name: string | null;
-    entity: number;
+    /** The entity's GlobalId. */
+    readonly globalId: string;
+    /** The entity's IFC class, as the schema spells it (`IfcWall`). */
+    readonly ifcClass: string;
+    /** The entity's name, or null when it has none. */
+    readonly name: string | null;
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
+    readonly entity: number;
 }
 
 /**
@@ -142,7 +189,8 @@ export interface IfcRootInfo {
  * @internal
  */
 export interface IfcPlace extends IfcRootInfo {
-    via: 'contained' | 'aggregated' | 'nested';
+    /** How the step below is linked to this one: contained in it, aggregated into it, or nested in it. */
+    readonly via: 'contained' | 'aggregated' | 'nested';
 }
 
 /**
@@ -152,12 +200,18 @@ export interface IfcPlace extends IfcRootInfo {
  * @internal
  */
 export interface IfcClassificationInfo {
-    identification: string | null;
-    name: string | null;
-    location: string | null;
-    system: string | null;
-    source: 'occurrence' | 'type';
-    entity: number;
+    /** The classification code, or null when the file gives none. */
+    readonly identification: string | null;
+    /** The reference's name, or null. */
+    readonly name: string | null;
+    /** Where the classification is published, or null. */
+    readonly location: string | null;
+    /** The name of the classification system the reference belongs to, or null. */
+    readonly system: string | null;
+    /** Whether it was found on the element itself (`occurrence`) or on the element's type (`type`). */
+    readonly source: 'occurrence' | 'type';
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
+    readonly entity: number;
 }
 
 /**
@@ -220,8 +274,8 @@ export class IfcLookups {
             const rel = this.doc.entity(r);
             if (!rel || !(rels as readonly string[]).includes(rel.type)) continue;
             const [objects, relating] = RELATED[rel.type as RelType];
-            if (!refsOf(rel.args[objects]).includes(id)) continue;
-            out.push({ rel, to: refsOf(rel.args[relating]) });
+            if (!refsOf(rel.attributes[objects]).includes(id)) continue;
+            out.push({ rel, to: refsOf(rel.attributes[relating]) });
         }
         return out;
     }
@@ -240,7 +294,7 @@ export class IfcLookups {
     }
 
     private root(e: IfcEntity): IfcRootInfo {
-        return { globalId: text(e.args[0]) ?? '', ifcClass: ifcClassName(e.type), name: text(e.args[2]), entity: e.id };
+        return { globalId: text(e.attributes[0]) ?? '', ifcClass: ifcClassName(e.type), name: text(e.attributes[2]), entity: e.id };
     }
 
     /** The element's type (`IfcRelDefinesByType`), or null. */
@@ -265,7 +319,7 @@ export class IfcLookups {
         };
         for (const { to } of this.related(id, ['IFCRELDEFINESBYPROPERTIES'])) for (const n of to) add(n, 'occurrence');
         const t = this.typeEntity(id);
-        if (t) for (const n of refsOf(t.args[5])) add(n, 'type');
+        if (t) for (const n of refsOf(t.attributes[5])) add(n, 'type');
         return out;
     }
 
@@ -277,8 +331,8 @@ export class IfcLookups {
             .filter(({ set }) => set.type === 'IFCPROPERTYSET')
             // IfcPropertySet(GlobalId, OwnerHistory, Name, Description, HasProperties)
             .map(({ set, source }) => ({
-                name: text(set.args[2]) ?? '', globalId: text(set.args[0]) ?? '', source,
-                properties: refsOf(set.args[4]).map((n) => this.property(n)).filter((p): p is IfcProperty => !!p),
+                name: text(set.attributes[2]) ?? '', globalId: text(set.attributes[0]) ?? '', source,
+                properties: refsOf(set.attributes[4]).map((n) => this.property(n)).filter((p): p is IfcProperty => !!p),
                 entity: set.id,
             }));
     }
@@ -286,7 +340,7 @@ export class IfcLookups {
     private property(id: number, depth = 0): IfcProperty | null {
         const p = this.doc.entity(id);
         if (!p) return null;
-        const a = p.args;
+        const a = p.attributes;
         const name = text(a[0]) ?? '';
         const base = { name, entity: id };
         const unit = (v: IfcValue | undefined) => { const u = refOf(v); return u === null ? {} : { unit: u }; };
@@ -333,9 +387,9 @@ export class IfcLookups {
             .filter(({ set }) => set.type === 'IFCELEMENTQUANTITY')
             // IfcElementQuantity(GlobalId, OwnerHistory, Name, Description, MethodOfMeasurement, Quantities)
             .map(({ set, source }) => ({
-                name: text(set.args[2]) ?? '', globalId: text(set.args[0]) ?? '', source,
-                methodOfMeasurement: text(set.args[4]),
-                quantities: refsOf(set.args[5]).map((n) => this.quantity(n)).filter((q): q is IfcQuantity => !!q),
+                name: text(set.attributes[2]) ?? '', globalId: text(set.attributes[0]) ?? '', source,
+                methodOfMeasurement: text(set.attributes[4]),
+                quantities: refsOf(set.attributes[5]).map((n) => this.quantity(n)).filter((q): q is IfcQuantity => !!q),
                 entity: set.id,
             }));
     }
@@ -343,7 +397,7 @@ export class IfcLookups {
     private quantity(id: number, depth = 0): IfcQuantity | null {
         const q = this.doc.entity(id);
         if (!q) return null;
-        const a = q.args;
+        const a = q.attributes;
         const name = text(a[0]) ?? '';
         const kinds: Record<string, IfcQuantity['kind']> = {
             IFCQUANTITYLENGTH: 'length', IFCQUANTITYAREA: 'area', IFCQUANTITYVOLUME: 'volume',
@@ -381,13 +435,13 @@ export class IfcLookups {
     private materialName(id: number | null): { material: string | null; materialEntity: number | null } {
         const m = id === null ? undefined : this.doc.entity(id);
         // IfcMaterial(Name, Description [IFC4], Category [IFC4])
-        return { material: m?.type === 'IFCMATERIAL' ? text(m.args[0]) : null, materialEntity: m ? m.id : null };
+        return { material: m?.type === 'IFCMATERIAL' ? text(m.attributes[0]) : null, materialEntity: m ? m.id : null };
     }
 
     private material(id: number, source: 'occurrence' | 'type', usage?: number): IfcMaterialInfo | null {
         const m = this.doc.entity(id);
         if (!m) return null;
-        const a = m.args;
+        const a = m.attributes;
         const opt = <T>(k: string, v: T | null | undefined) => (v === null || v === undefined ? {} : { [k]: v });
         const withUsage = usage === undefined ? {} : { usage };
         switch (m.type) {
@@ -410,7 +464,7 @@ export class IfcLookups {
                     items: refsOf(a[0]).map((n) => {
                         // IfcMaterialLayer(Material, LayerThickness, IsVentilated, Name [IFC4], Description, Category, Priority)
                         const l = this.doc.entity(n);
-                        const la = l?.args ?? [];
+                        const la = l?.attributes ?? [];
                         return { ...this.materialName(refOf(la[0])), ...opt('thickness', number(la[1])), ...opt('name', text(la[3])), ...opt('category', text(la[5])), entity: n };
                     }),
                 };
@@ -420,7 +474,7 @@ export class IfcLookups {
                     kind: 'profiles', name: text(a[0]), source, ...withUsage, entity: id,
                     items: refsOf(a[2]).map((n) => {
                         // IfcMaterialProfile(Name, Description, Material, Profile, Priority, Category)
-                        const pa = this.doc.entity(n)?.args ?? [];
+                        const pa = this.doc.entity(n)?.attributes ?? [];
                         return { ...this.materialName(refOf(pa[2])), ...opt('name', text(pa[0])), ...opt('profile', refOf(pa[3])), ...opt('category', text(pa[5])), entity: n };
                     }),
                 };
@@ -430,7 +484,7 @@ export class IfcLookups {
                     kind: 'constituents', name: text(a[0]), source, ...withUsage, entity: id,
                     items: refsOf(a[2]).map((n) => {
                         // IfcMaterialConstituent(Name, Description, Material, Fraction, Category)
-                        const ca = this.doc.entity(n)?.args ?? [];
+                        const ca = this.doc.entity(n)?.attributes ?? [];
                         return { ...this.materialName(refOf(ca[2])), ...opt('name', text(ca[0])), ...opt('fraction', number(ca[3])), ...opt('category', text(ca[4])), entity: n };
                     }),
                 };
@@ -488,19 +542,19 @@ export class IfcLookups {
         if (!c) return null;
         if (c.type === 'IFCCLASSIFICATION') {
             // A system named on its own: (Source, Edition, EditionDate, Name, …)
-            return { identification: null, name: null, location: null, system: text(c.args[3]), source, entity: id };
+            return { identification: null, name: null, location: null, system: text(c.attributes[3]), source, entity: id };
         }
         if (c.type !== 'IFCCLASSIFICATIONREFERENCE') return { identification: null, name: null, location: null, system: null, source, entity: id };
         // IfcClassificationReference(Location, Identification | ItemReference, Name, ReferencedSource, …)
         let system: string | null = null;
         const seen = new Set<number>([id]);
-        for (let src = refOf(c.args[3]); src !== null && !seen.has(src);) {
+        for (let src = refOf(c.attributes[3]); src !== null && !seen.has(src);) {
             seen.add(src);
             const s = this.doc.entity(src);
             if (!s) break;
-            if (s.type === 'IFCCLASSIFICATION') { system = text(s.args[3]); break; }
-            src = s.type === 'IFCCLASSIFICATIONREFERENCE' ? refOf(s.args[3]) : null;
+            if (s.type === 'IFCCLASSIFICATION') { system = text(s.attributes[3]); break; }
+            src = s.type === 'IFCCLASSIFICATIONREFERENCE' ? refOf(s.attributes[3]) : null;
         }
-        return { identification: text(c.args[1]), name: text(c.args[2]), location: text(c.args[0]), system, source, entity: id };
+        return { identification: text(c.attributes[1]), name: text(c.attributes[2]), location: text(c.attributes[0]), system, source, entity: id };
     }
 }

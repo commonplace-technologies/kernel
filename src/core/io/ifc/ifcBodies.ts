@@ -7,7 +7,7 @@
  * @internal
  */
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '../../bsp/MeshBoolean';
-import { emptyRefitReport } from '../../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../../bsp/RefitReportStart';
 import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../../half-edge/DisjointShells';
 import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import type { CurveSet } from './ifcSweptDisk';
@@ -27,6 +27,7 @@ import type { LengthUnit } from '../../kernelShapes';
 import type { Body } from '../../kernelShapes';
 import type { Refusal } from '../../kernelShapes';
 import { refusalFields } from '../../kernelShapes';
+import type { Writable } from '../../math/Writable';
 
 /**
  * How to read: `document: false` reads the bodies alone; `select` builds
@@ -34,14 +35,16 @@ import { refusalFields } from '../../kernelShapes';
  * @internal
  */
 export interface IfcReadOptions extends ReadControl {
-    document?: boolean;
-    select?: IfcSelect;
+    /** Whether to keep the source document in the result. `false` reads the bodies alone. */
+    readonly document?: boolean;
+    /** Which elements to build. Every element when left out. */
+    readonly select?: IfcSelect;
     /**
      * Each body, with its element, once the element is final (built, its
      * swept disks joined, its openings cut), before the read ends. The
      * element is the one the result lists.
      */
-    onBody?: (body: IfcBody, element: IfcElement) => void;
+    readonly onBody?: (body: IfcBody, element: IfcElement) => void;
 }
 
 /**
@@ -51,15 +54,18 @@ export interface IfcReadOptions extends ReadControl {
  * @internal
  */
 export interface IfcBody extends Body {
-    id: string;
-    open: boolean;
-    matrix: number[];
+    /** The body's id. */
+    readonly id: string;
+    /** True when the body is a sheet that does not close. */
+    readonly open: boolean;
+    /** Where the body stands: a column-major 4×4 matrix, its translation in meters. */
+    readonly matrix: readonly number[];
     /**
      * A body of curves and points (`IfcGeometricSet`, `IfcGeometricCurveSet`):
      * the number of the IFC entity each wire edge (by one of its half-edge
      * ids) and each point mark (by vertex id) came from.
      */
-    sources?: Record<string, number>;
+    readonly sources?: Record<string, number>;
 }
 
 /**
@@ -72,13 +78,25 @@ export interface IfcBody extends Body {
  * @internal
  */
 export interface IfcElement {
-    globalId: string;
-    ifcClass: string;
-    name: string;
-    entity: number;
-    bodies: IfcBody[];
-    cuts: { made: number; refused: number };
-    refused: string[];
+    /** The element's GlobalId. */
+    readonly globalId: string;
+    /** The element's IFC class, as the schema spells it (`IfcWall`). */
+    readonly ifcClass: string;
+    /** The element's name. */
+    readonly name: string;
+    /** The element's number in the file (the `n` of `#n=`). */
+    readonly entity: number;
+    /** The element's bodies. Empty when none of its body could be read. */
+    readonly bodies: readonly IfcBody[];
+    /** The openings and clippings cut in the element. */
+    readonly cuts: {
+        /** Cuts made. */
+        readonly made: number;
+        /** Cuts the Boolean refused. The body is left uncut there. */
+        readonly refused: number;
+    };
+    /** Why parts of the element's body were not read or not built. */
+    readonly refused: readonly string[];
 }
 
 /**
@@ -86,14 +104,16 @@ export interface IfcElement {
  * @internal
  */
 export interface IfcCutStats {
-    made: number;
+    /** Cuts made. */
+    readonly made: number;
     /** Cutting solids that did not reach the body (nothing to cut). */
-    missed: number;
+    readonly missed: number;
     /** Refused, by the Boolean's reason (or the reason the cutter was not built). */
-    refused: Record<string, number>;
+    readonly refused: Record<string, number>;
     /** Results the exact engine did not make (the BSP engine's, re-fitted). */
-    bsp: number;
-    milliseconds: number;
+    readonly bsp: number;
+    /** The time the cuts took, in milliseconds. */
+    readonly milliseconds: number;
 }
 
 /**
@@ -103,26 +123,34 @@ export interface IfcCutStats {
  */
 export type IfcBodiesResult =
     | {
-        ok: true;
-        schema: string;
-        elements: IfcElement[];
-        /** The file's length unit, and its precision in that unit (0 when it states none). */
-        unit: LengthUnit;
-        precision: number;
-        stats: IfcStats;
-        cuts: IfcCutStats;
-        ledger: LedgerEntry[];
+        /** The file was read. */
+        readonly ok: true;
+        /** The schema the file names (`IFC4`). */
+        readonly schema: string;
+        /** The building elements read, each with its bodies. */
+        readonly elements: readonly IfcElement[];
+        /** The file's length unit. */
+        readonly unit: LengthUnit;
+        /** The file's stated precision, in `unit`, or 0 when it states none. */
+        readonly precision: number;
+        /** What the reader found and did, by kind. */
+        readonly stats: IfcStats;
+        /** What the openings and clippings came to, over the whole file. */
+        readonly cuts: IfcCutStats;
+        /** The import ledger: what reading kept, changed or left out of the file. */
+        readonly ledger: readonly LedgerEntry[];
         /** Every entity of the file and its header, read-only (absent when the read was asked not to keep it). */
-        document?: IfcDocument;
+        readonly document?: IfcDocument;
     }
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
-          error: Refusal<'unreadable' | 'rejected'>;
-          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
-          code: 'unreadable' | 'rejected';
-          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
-          message: string;
+          readonly error: Refusal<'unreadable' | 'rejected'>;
+          /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
+          readonly code: 'unreadable' | 'rejected';
+          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
+          readonly message: string;
+          /** The import ledger up to where reading stopped. */
           ledger: LedgerEntry[];
       };
 
@@ -370,7 +398,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     }
 
     // Each opening and clipping, cut by `cutOne` (the order is below).
-    const cutStats: IfcCutStats = { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 };
+    const cutStats: Writable<IfcCutStats> = { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 };
     const perHost = new Map<string, { made: number; refused: number }>();
     if (cuts.length) await loadExactBooleanEngine();
     const t0 = Date.now();

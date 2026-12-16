@@ -55,7 +55,7 @@ function halfBand(a: number): NurbsSurfaceBicubic {
     // Index i * countV + j, i along u.
     for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { controls.push(rows[j].controls[i]); weights.push(rows[j].weights[i]); }
     return {
-        degreeU: 3, degreeV: 3, countU: 7, countV: 4, controls, weights,
+        degreeU: 3, degreeV: 3, uCount: 7, vCount: 4, controls, weights,
         knotsU: [0, 0, 0, 0, 1, 1, 1, K, K, K, K], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };
 }

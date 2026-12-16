@@ -103,10 +103,13 @@ export type { DryRunResult, DryRunValue, VerbOptions } from './kernelDryRun';
 export const draw = {
     /** A polyline through points; closed, it makes a face where its loop is flat. */
     line: namedVerb<DrawLineParams, DrawLineValue, RefusalCode<'draw.line'>>('draw.line', drawPolyline),
+    /** A rectangle, from four corners or from a corner, two directions and two side lengths; it makes a face. */
     rectangle: namedVerb<DrawRectangleParams, undefined, RefusalCode<'draw.rectangle'>>('draw.rectangle', drawRectangle),
     /** Free points. */
     points: namedVerb<DrawPointsParams, DrawPointsValue, RefusalCode<'draw.points'>>('draw.points', plotPoints),
+    /** A circle from its center and radius; it makes a disc, or imprints on the face it is drawn on. */
     circle: namedVerb<DrawCircleParams, DrawCircleValue, RefusalCode<'draw.circle'>>('draw.circle', drawCircle),
+    /** An ellipse from its center and two semi-axes; it makes a face, or imprints on the face it is drawn on. */
     ellipse: namedVerb<DrawEllipseParams, DrawEllipseValue, RefusalCode<'draw.ellipse'>>('draw.ellipse', drawEllipse),
     /** An arc through three points. */
     arc: namedVerb<DrawArcParams, DrawArcValue, RefusalCode<'draw.arc'>>('draw.arc', drawArc),
@@ -253,8 +256,9 @@ export const transformEntities = namedVerb<TransformEntitiesParams, TransformVal
  * every moved vertex goes, the welds, splits and creases, the ids the
  * commit removes, and a detached preview mesh to draw (welds left open,
  * so the corner under the cursor stays). A pure function of the mesh and
- * the operands: rebuild it from the gesture's start every frame. Returns
- * the commit's refusal as a `VerbError` instead.
+ * the operands: rebuild it from the gesture's start every frame. A plan
+ * has `ok` true; the commit's refusal comes back instead as a `VerbError`
+ * with `ok` false.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -555,7 +559,10 @@ export type FlatFoldProblem = FoldVertexProblem;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function unfold(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: UnfoldOptionsImpl & { connect?: boolean } = {}): PatternImpl {
+export function unfold(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: UnfoldOptionsImpl & {
+    /** When `false`, each face is its own island. Defaults to `true`. */
+    readonly connect?: boolean;
+} = {}): PatternImpl {
     return unfoldFaces(mesh, faceIds, options);
 }
 
@@ -584,8 +591,8 @@ export type UnfoldOptions = UnfoldOptionsImpl;
  * flaps on straight seams, the parts laid out on pages of real paper at a
  * real scale (`scale: 'fit'` by default: the largest standard scale at
  * which every part fits a page), and each page drawn as lines and text in
- * millimeters. Write the pages with {@link paperPageSVG} and
- * {@link paperPDF}. Pass `previous` (a model's `numbering.seamIds` and
+ * millimeters. Write the pages with {@link paperPageSvg} and
+ * {@link paperPdf}. Pass `previous` (a model's `numbering.seamIds` and
  * `partIds`) to keep numbers across a re-derivation. Reads the mesh;
  * changes nothing.
  *
@@ -624,7 +631,7 @@ export type PaperOptions = PaperOptionsImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperPageSVG(page: PaperModelImpl['pages'][number]): string {
+export function paperPageSvg(page: PaperModelImpl['pages'][number]): string {
     return pageSVG(page);
 }
 
@@ -636,9 +643,27 @@ export function paperPageSVG(page: PaperModelImpl['pages'][number]): string {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperPDF(model: PaperModelImpl, title?: string): string {
+export function paperPdf(model: PaperModelImpl, title?: string): string {
     return pagesPDF(model.pages, title);
 }
+
+/**
+ * {@link paperPageSvg}'s earlier name, kept until 0.2.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const paperPageSVG = paperPageSvg;
+
+/**
+ * {@link paperPdf}'s earlier name, kept until 0.2.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const paperPDF = paperPdf;
 
 /**
  * Round a corner. With `edgeId`, the edge between two flat faces of a solid;
@@ -779,8 +804,14 @@ export type CommandRefusal = CommandRefusalImpl;
  */
 export interface ValidationProblem {
     /** The entity the problem is on, when the validator names one. */
-    entity?: { kind: 'vertex' | 'half-edge' | 'face'; id: string };
-    message: string;
+    readonly entity?: {
+        /** What kind of entity it is. */
+        readonly kind: 'vertex' | 'half-edge' | 'face';
+        /** The entity's id. */
+        readonly id: string;
+    };
+    /** What is wrong, in a sentence. */
+    readonly message: string;
 }
 
 /**
@@ -794,7 +825,17 @@ export interface ValidationProblem {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function validate(mesh: HalfEdgeMesh, options: { expectClosed?: boolean; sign?: '+1' | '-1' } = {}): { ok: boolean; problems: ValidationProblem[] } {
+export function validate(mesh: HalfEdgeMesh, options: {
+    /** Also require every shell to be closed. */
+    readonly expectClosed?: boolean;
+    /** `'-1'` checks a void, wound inward; `'+1'` (the default) a solid, facing outward. */
+    readonly sign?: '+1' | '-1';
+} = {}): {
+    /** Whether the mesh passed every check. */
+    readonly ok: boolean;
+    /** What the checks found; empty when `ok`. */
+    readonly problems: readonly ValidationProblem[];
+} {
     const KINDS = { Vertex: 'vertex', HalfEdge: 'half-edge', Face: 'face' } as const;
     // A mesh given out by the kernel's verbs has been through the history's
     // orientation pass, so a closed solid is checked as one facing outward

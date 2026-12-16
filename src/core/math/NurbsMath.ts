@@ -73,13 +73,13 @@ import { decomposeCurve, toHomogeneous } from './nurbs/NurbsCore';
  */
 export interface NurbsCurveCubic {
     /** Curve degree — locked to 3 for Phase 3a. */
-    degree: 3;
+    readonly degree: 3;
     /** Control points `P_0..P_n`. */
-    controls: readonly Vector3[];
+    readonly controls: readonly Vector3[];
     /** Per-control-point positive weights. */
-    weights: readonly number[];
+    readonly weights: readonly number[];
     /** Clamped non-decreasing knot vector of length `n + degree + 2`. */
-    knots: readonly number[];
+    readonly knots: readonly number[];
 }
 
 /**

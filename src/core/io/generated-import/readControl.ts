@@ -18,9 +18,12 @@ import type { ReadWorkers } from './readWorker';
  * @internal
  */
 export interface ReadProgress {
-    stage: 'parse' | 'fit' | 'build' | 'sweep' | 'cut' | 'check';
-    done: number;
-    total: number;
+    /** The step the read is on. */
+    readonly stage: 'parse' | 'fit' | 'build' | 'sweep' | 'cut' | 'check';
+    /** Units of the step done so far. */
+    readonly done: number;
+    /** Units of the step in all. `done === total` closes the step. */
+    readonly total: number;
 }
 
 /**
@@ -32,9 +35,13 @@ export interface ReadProgress {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface ReadSignal {
+    /** Whether the read has been asked to stop. */
     readonly aborted: boolean;
+    /** Why the read was asked to stop. */
     readonly reason?: unknown;
+    /** Listen for the request to stop. */
     addEventListener?(type: 'abort', listener: () => void): void;
+    /** Stop listening for the request to stop. */
     removeEventListener?(type: 'abort', listener: () => void): void;
 }
 
@@ -44,11 +51,11 @@ export interface ReadSignal {
  */
 export interface ReadControl {
     /** Stops the read between steps: the reader's promise rejects with the signal's reason (an `AbortError` by default). */
-    signal?: ReadSignal;
+    readonly signal?: ReadSignal;
     /** Called at most about every 100 ms, and always when a stage closes. */
-    onProgress?: (progress: ReadProgress) => void;
+    readonly onProgress?: (progress: ReadProgress) => void;
     /** Run the read on a worker these make (see `readOnWorker`); none runs it where it is called. */
-    workers?: ReadWorkers;
+    readonly workers?: ReadWorkers;
 }
 
 /** Progress at most this often, in milliseconds. */

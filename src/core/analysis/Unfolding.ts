@@ -34,6 +34,11 @@ import {
     patternDeviation, flatPieceOfFace, halfOfFaceOnEdge, unwrapNet, type FlatPiece, type HingeKind, type NetOptions,
 } from './FlatPattern';
 import { hypot2 } from '../math/hypot';
+import type { Writable } from '../math/Writable';
+import { withDeprecatedNames } from '../deprecatedNames';
+
+/** A piece while it is laid out: its edges are filled in after it is made. */
+type BuiltPiece = Omit<Writable<PatternPiece>, 'edges'> & { edges: Writable<PatternEdge>[] };
 
 /**
  * A point or vector in a plane as plain numbers: on a flat pattern or a
@@ -65,9 +70,9 @@ export type PatternMethod = 'planar' | 'developed' | 'strips' | 'stretch' | 'gor
  */
 export interface PatternEdge {
     /** The half-edge of the piece's face this is (its loop's own half). */
-    halfEdgeId: string;
+    readonly halfEdgeId: string;
     /** The faces on the other side of the edge (none on an open boundary). */
-    mateFaceIds: string[];
+    readonly mateFaceIds: readonly string[];
     /**
      * `fold`: the island is hinged on this edge (straight or curved), and
      * its mate is in the same island. `touch`: the mate is in the island,
@@ -75,15 +80,15 @@ export interface PatternEdge {
      * cannot fold, such as a cylinder's rail and its cap): a seam to join.
      * `cut`: the island's boundary here.
      */
-    role: 'fold' | 'touch' | 'cut';
+    readonly role: 'fold' | 'touch' | 'cut';
     /** The edge on the page, from its start to its end along the face's loop. */
-    path: Point2[];
+    readonly path: readonly Point2[];
     /**
      * For a fold: the dihedral angle in degrees of the mate relative to
      * this face about the edge (ADR-123's reading: positive is a mountain
      * seen from the faces' front, negative a valley, 0 flat).
      */
-    foldDegrees?: number;
+    readonly foldDegrees?: number;
     /**
      * The edge's curve on the page (set on the edges of exact pieces):
      * a line, arc, ellipse or Bézier that is the edge's own curve, or a
@@ -91,7 +96,7 @@ export interface PatternEdge {
      * edge. `path` is the same edge as chords within the part's chord
      * budget.
      */
-    curve?: PageCurveReading;
+    readonly curve?: PageCurveReading;
 }
 
 /**
@@ -102,24 +107,33 @@ export interface PatternEdge {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternPiece {
-    faceId: string;
-    method: PatternMethod;
+    /** The face the piece is laid from. */
+    readonly faceId: string;
+    /** How the piece was laid flat. */
+    readonly method: PatternMethod;
     /** `true` for an isometry: every length on the page is the length on the face. */
-    exact: boolean;
+    readonly exact: boolean;
     /** Largest relative edge-length strain measured on the piece (0 when exact). */
-    strain: number;
+    readonly strain: number;
     /** `false` when an approximate piece could not meet the tolerance asked. */
-    withinTolerance: boolean;
+    readonly withinTolerance: boolean;
     /** `loops[0]` is the outer boundary; the rest are holes. */
-    loops: Point2[][];
+    readonly loops: readonly Point2[][];
     /** Score lines inside the piece: the folds between the strips of a split face. */
-    scores: [Point2, Point2][];
+    readonly scores: readonly [Point2, Point2][];
     /** Rulings of a developed piece, as guides. */
-    rulings: [Point2, Point2][];
+    readonly rulings: readonly [Point2, Point2][];
     /** The face's boundary edges. A self-closed edge whose vertex has no place on the page is left out. */
-    edges: PatternEdge[];
+    readonly edges: readonly PatternEdge[];
     /** Set on a gore: which of how many. */
-    gore?: { index: number; of: number };
+    readonly gore?: {
+        /** Which gore this is, from 0. */
+        readonly index: number;
+        /** How many gores the face was cut into. */
+        readonly goreCount: number;
+        /** The earlier name of `goreCount`, kept until 0.2.0. @deprecated Use `goreCount`. */
+        readonly of: number;
+    };
 }
 
 /**
@@ -130,7 +144,8 @@ export interface PatternPiece {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternIsland {
-    pieces: PatternPiece[];
+    /** The island's pieces; the first is the one the island was laid from. */
+    readonly pieces: readonly PatternPiece[];
 }
 
 /**
@@ -150,9 +165,12 @@ export type PatternRefusalCode = 'unknown-face' | 'not-developable' | 'not-exact
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternRefusal {
-    faceId: string;
-    code: PatternRefusalCode;
-    message: string;
+    /** The face left off. */
+    readonly faceId: string;
+    /** Why, as a code to branch on. */
+    readonly code: PatternRefusalCode;
+    /** Why, in a sentence. */
+    readonly message: string;
 }
 
 /**
@@ -164,21 +182,21 @@ export interface UnfoldOptions extends NetOptions {
      * Refuse a face that has no exact development (`not-exact`) instead of
      * flattening it approximately. Default `false`.
      */
-    exactOnly?: boolean;
+    readonly exactOnly?: boolean;
     /**
      * Unfold for a plate (ADR-135 D4, reading 2): the faces are the plate's
      * mold lines on `material.side`, and each fold's bend deduction comes
      * off the pattern ({@link thickenPattern}). Absent, or of thickness 0,
      * the faces are unfolded as they are.
      */
-    material?: PatternMaterial;
+    readonly material?: PatternMaterial;
     /**
      * Read each edge's curve on the page (`PatternEdge.curve`). Default
      * `true`. A curve with no exact plane form is fitted to a dense run of
      * the edge, which can cost several times the unfold itself; `false`
      * leaves every edge its chords only.
      */
-    curves?: boolean;
+    readonly curves?: boolean;
 }
 
 /**
@@ -186,15 +204,35 @@ export interface UnfoldOptions extends NetOptions {
  * @internal
  */
 export interface Pattern {
-    islands: PatternIsland[];
-    refused: PatternRefusal[];
+    /** The connected nets. */
+    readonly islands: readonly PatternIsland[];
+    /** The faces left off, each with why. */
+    readonly refused: readonly PatternRefusal[];
     /**
-     * Set when a `material` was asked: the deduction taken at each fold, or
-     * why none could be (the pattern is then the faces as drawn).
+     * Set when a `material` was asked: the deduction taken at each fold
+     * (`ok` true), or why none could be (`ok` false; the pattern is then the
+     * faces as drawn).
      */
-    thickness?:
-        | { deductions: FoldDeduction[] }
-        | { refused: { code: 'hem-mold-line' | 'curved-fold'; halfEdgeId: string; message: string } };
+    readonly thickness?:
+        | {
+            /** True: the deductions were taken. */
+            readonly ok: true;
+            /** The deduction taken at each fold. */
+            readonly deductions: readonly FoldDeduction[];
+        }
+        | {
+            /** False: no deduction could be taken; `refused` says why. */
+            readonly ok: false;
+            /** Why no deduction could be taken. */
+            readonly refused: {
+                /** Why, as a code: a hem's mold line, or a curved fold. */
+                readonly code: 'hem-mold-line' | 'curved-fold';
+                /** The fold that could not be thickened. */
+                readonly halfEdgeId: string;
+                /** Why, in a sentence. */
+                readonly message: string;
+            };
+        };
 }
 
 /**
@@ -202,8 +240,20 @@ export interface Pattern {
  * @internal
  */
 export type DevelopResult =
-    | { ok: true; piece: PatternPiece; pieces: PatternPiece[] }
-    | { ok: false; refusal: PatternRefusal };
+    | {
+        /** The face was laid flat. */
+        readonly ok: true;
+        /** The face's piece; the first of `pieces`. */
+        readonly piece: PatternPiece;
+        /** Every piece: more than one when the face was split into strips or gores. */
+        readonly pieces: readonly PatternPiece[];
+    }
+    | {
+        /** The face has no piece. */
+        readonly ok: false;
+        /** Why. */
+        readonly refusal: PatternRefusal;
+    };
 
 const MESSAGES: Record<PatternRefusalCode, string> = {
     'unknown-face': 'No face has this id.',
@@ -313,9 +363,9 @@ function unfoldFacesIn(mesh: HalfEdgeMesh, faceIds: readonly string[] | undefine
     const thick = thickenPattern(pattern, material);
     if (!thick.ok) {
         const { code, halfEdgeId, message } = thick;
-        return { ...pattern, thickness: { refused: { code, halfEdgeId, message } } };
+        return { ...pattern, thickness: { ok: false, refused: { code, halfEdgeId, message } } };
     }
-    return { ...thick.pattern, thickness: { deductions: thick.folds } };
+    return { ...thick.pattern, thickness: { ok: true, deductions: thick.folds } };
 }
 
 /** A gore's piece id (`face#goreN`) names its face. */
@@ -345,10 +395,10 @@ function patternPiece(
     hinged: ReadonlyMap<string, Hinged>,
     island: ReadonlySet<string>,
     curves: CurveContext,
-): PatternPiece {
+): BuiltPiece {
     const faceId = baseFaceId(piece.faceId);
     const face = mesh.faces.get(faceId);
-    const out: PatternPiece = {
+    const out: BuiltPiece = {
         faceId,
         method: methodOf(piece),
         exact: piece.exact,
@@ -359,7 +409,7 @@ function patternPiece(
         rulings: piece.rulings.map(([a, b]) => [pt(a), pt(b)]),
         edges: [],
     };
-    if (piece.gore) { out.gore = { ...piece.gore }; return out; }
+    if (piece.gore) { out.gore = withDeprecatedNames({ ...piece.gore } as NonNullable<PatternPiece['gore']>, { of: 'goreCount' }); return out; }
     if (!face) return out;
     out.edges = pieceEdges(mesh, face, piece, hinged, island);
     if (piece.exact && curves.read) {
@@ -379,8 +429,8 @@ function patternPiece(
  * not parted there: it is a fold of the island, not a cut. Each such pair
  * of halves becomes `fold`, with its angle.
  */
-function foldClosingEdges(mesh: HalfEdgeMesh, pieces: PatternPiece[]): void {
-    const byHalf = new Map<string, PatternEdge>();
+function foldClosingEdges(mesh: HalfEdgeMesh, pieces: BuiltPiece[]): void {
+    const byHalf = new Map<string, Writable<PatternEdge>>();
     let scale = 0;
     for (const p of pieces) {
         for (const e of p.edges) byHalf.set(e.halfEdgeId, e);
@@ -422,8 +472,8 @@ function pieceEdges(
     piece: FlatPiece,
     hinged: ReadonlyMap<string, Hinged>,
     island: ReadonlySet<string>,
-): PatternEdge[] {
-    const out: PatternEdge[] = [];
+): Writable<PatternEdge>[] {
+    const out: Writable<PatternEdge>[] = [];
     let scale = 0;
     for (const ring of piece.loops) for (const p of ring) scale = Math.max(scale, Math.abs(p.x), Math.abs(p.y));
     const eps = Math.max(scale, TOLERANCES.zeroVectorLength) * RESIDUAL_REL * 16;
@@ -439,7 +489,7 @@ function pieceEdges(
                 const mates = matesOf(face, h);
                 const hinge = hinged.get(h.id);
                 const role = hinge && island.has(hinge.to) ? hinge.kind : 'cut';
-                const edge: PatternEdge = { halfEdgeId: h.id, mateFaceIds: mates, role, path };
+                const edge: Writable<PatternEdge> = { halfEdgeId: h.id, mateFaceIds: mates, role, path };
                 if (role === 'fold') {
                     const deg = foldDegreesAt(mesh, h, mesh.faces.get(hinge!.to)!, patternDeviation(mesh, face));
                     if (deg !== null) edge.foldDegrees = deg;

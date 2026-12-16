@@ -24,7 +24,7 @@ function dome(): GridSurfaceValue {
     }
     return {
         kind: 'nurbs-surface-bicubic',
-        surface: { degreeU: 3, degreeV: 3, controls, weights, countU: 4, countV: 4, knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] },
+        surface: { degreeU: 3, degreeV: 3, controls, weights, uCount: 4, vCount: 4, knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1] },
     };
 }
 

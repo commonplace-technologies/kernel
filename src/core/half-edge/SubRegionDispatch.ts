@@ -41,7 +41,9 @@ import { isAdmissibleLoopLength } from './ShortCurvedLoop';
  * @experimental — stable-by target: 2027-Q1
  */
 export interface SubRegionDispatch {
+    /** The face that carries the inner loop bounding the region. */
     hostFace: Face;
+    /** A half-edge on the host's inner loop. */
     innerLoopHalfEdge: HalfEdge;
 }
 

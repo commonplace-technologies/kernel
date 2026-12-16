@@ -24,7 +24,8 @@ import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import type { SurfaceEval } from '../math/CurveSurfaceSolve';
 import { projectToSurface } from '../math/SurfaceProjection';
-import { toVector3, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
+import { toVector3, type Vec3Like } from '../math/Vec3Like';
+import type { Point3 } from '../half-edge/KernelQuery';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL } from '../math/tolerances/basis';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { bendAt } from './CurvatureField';
@@ -48,6 +49,7 @@ export interface SheetStock {
     readonly length: number;
     /** The sheet's short side. */
     readonly width: number;
+    /** The sheet's thickness. */
     readonly thickness: number;
     /** `'length'`: the face grain runs along the sheet's length. `'none'`: the stock bends alike every way. */
     readonly grain: 'length' | 'none';
@@ -57,7 +59,12 @@ export interface SheetStock {
      * it. Plywood bends tighter about an axis along its face grain. For
      * `grain: 'none'` the two are equal.
      */
-    readonly minBendRadius: { readonly axisAlongGrain: number; readonly axisAcrossGrain: number };
+    readonly minBendRadius: {
+        /** With the bend axis along the face grain. */
+        readonly axisAlongGrain: number;
+        /** With the bend axis across the face grain. */
+        readonly axisAcrossGrain: number;
+    };
     /** The width of material the cut removes (saw blade or CNC tool). */
     readonly kerf: number;
     /**
@@ -146,9 +153,13 @@ export function requiredBendRadius(stock: SheetStock, axisAngleToGrain: number |
  * @experimental — stable-by target: 2027-Q2
  */
 export interface BendMargin {
+    /** The bend's radius; `Infinity` for a flat sheet. */
     readonly radius: number;
+    /** The smallest radius the stock bends to about this axis. */
     readonly required: number;
+    /** `radius / required − 1`: 0 at the limit, negative past it. */
     readonly margin: number;
+    /** Whether the margin is 0 or more, to rounding. */
     readonly ok: boolean;
 }
 
@@ -200,10 +211,14 @@ export function maxCourseSize(
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceBendCheck extends BendMargin {
+    /** The face checked. */
     readonly faceId: string;
+    /** The smallest bend radius anywhere on the face. */
     readonly tightestRadius: number;
-    readonly at: Vec3Out | null;
-    readonly bendAxis: Vec3Out | null;
+    /** Where the worst margin is, or `null` on a flat face. */
+    readonly at: Point3 | null;
+    /** The bend axis there, a unit vector along the ruling, or `null` on a flat face. */
+    readonly bendAxis: Point3 | null;
     /** The angle of the bend axis to the grain there, radians; `null` when the grain is not known. */
     readonly axisAngleToGrain: number | null;
 }
@@ -307,7 +322,7 @@ export function checkMaterialBend(
             if (!worst || m.margin < worst.margin) {
                 worst = {
                     faceId: face.id, ...m, tightestRadius: 0,
-                    at: surf.point(u, v), bendAxis: b.axis, axisAngleToGrain: angle,
+                    at: pointOf(surf.point(u, v)), bendAxis: pointOf(b.axis), axisAngleToGrain: angle,
                 };
             }
         }
@@ -316,6 +331,9 @@ export function checkMaterialBend(
     if (worst.radius === Infinity) return flat;
     return { ...worst, tightestRadius: tightest };
 }
+
+/** A kernel vector as a read-only `[x, y, z]` a host keeps. */
+const pointOf = (v: Vector3): Point3 => [v.x, v.y, v.z];
 
 /**
  * The part of `surf`'s domain the face covers: the whole domain, or for a
@@ -386,12 +404,17 @@ export function checkCourseBend(
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceTwistCheck {
+    /** The face checked. */
     readonly faceId: string;
+    /** How the face is cut: `strips` along its rulings, or `gores` of a doubly curved patch. */
     readonly route: 'strips' | 'gores';
+    /** The fewest pieces; 1 is one panel pulled onto the face. */
     readonly pieces: number;
     /** The worst relative strain of any piece. */
     readonly strain: number;
+    /** The strain the stock allows. */
     readonly allowed: number;
+    /** Whether every piece is within `allowed`. */
     readonly ok: boolean;
 }
 
@@ -449,8 +472,11 @@ export const DEFAULT_TWIST_FLOOR = TOLERANCES.facePlanarity;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface SheetBuildCheck {
+    /** How the face is built. */
     readonly buildClass: BuildClass;
+    /** The face's bend against the stock, or `null` where its surface cannot be read. */
     readonly bend: FaceBendCheck | null;
+    /** The twist check of a face that does not develop, or `null` on a planar or developable face. */
     readonly twist: FaceTwistCheck | null;
 }
 

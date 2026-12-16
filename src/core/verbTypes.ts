@@ -49,9 +49,9 @@ export interface DrawLineParams {
  */
 export interface DrawLineValue {
     /** The polyline's vertex ids in order (a closed polyline's first is not repeated). */
-    vertexIds: string[];
+    readonly vertexIds: readonly string[];
     /** The half-edges the segments made, one per edge piece. */
-    halfEdgeIds: string[];
+    readonly halfEdgeIds: readonly string[];
 }
 
 /**
@@ -99,7 +99,7 @@ export interface DrawPointsParams {
  */
 export interface DrawPointsValue {
     /** The new point vertices' ids, in the order given. */
-    vertexIds: string[];
+    readonly vertexIds: readonly string[];
 }
 
 /**
@@ -129,11 +129,11 @@ export interface DrawCircleParams {
  */
 export interface DrawCircleValue {
     /** What was drawn: an ellipse with equal semi-axes is a circle. */
-    shape: 'circle' | 'ellipse';
+    readonly shape: 'circle' | 'ellipse';
     /** The half-edges drawn. */
-    edgeIds: string[];
+    readonly edgeIds: readonly string[];
     /** Drawn on a curved wall (an on-surface circle). */
-    onCurvedWall: boolean;
+    readonly onCurvedWall: boolean;
 }
 
 /**
@@ -190,9 +190,9 @@ export interface DrawArcParams {
  */
 export interface DrawArcValue {
     /** The half-edges drawn, one per piece between crossings. */
-    edgeIds: string[];
+    readonly edgeIds: readonly string[];
     /** Drawn on a curved wall (a surface trim), not as a 3D arc. */
-    onCurvedWall: boolean;
+    readonly onCurvedWall: boolean;
 }
 
 /**
@@ -252,7 +252,7 @@ export interface DrawCurveParams {
  */
 export interface DrawCurveValue {
     /** The half-edges the curve made (more than one where it crossed an edge). */
-    edgeIds: string[];
+    readonly edgeIds: readonly string[];
 }
 
 /**
@@ -263,7 +263,11 @@ export interface DrawCurveValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface CuboidRectangleBase {
-    readonly shape: 'rectangle';
+    /** Which base this is. Give `kind` (or the deprecated `shape`); required from 0.2.0. */
+    readonly kind?: 'rectangle';
+    /** The same name as `kind`. @deprecated Use `kind`. Removed in 0.2.0. */
+    readonly shape?: 'rectangle';
+    /** The four corners in order around the rectangle. */
     readonly corners: readonly [Point3, Point3, Point3, Point3];
 }
 
@@ -275,7 +279,10 @@ export interface CuboidRectangleBase {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface CuboidSectorBase {
-    readonly shape: 'sector';
+    /** Which base this is. Give `kind` (or the deprecated `shape`); required from 0.2.0. */
+    readonly kind?: 'sector';
+    /** The same name as `kind`. @deprecated Use `kind`. Removed in 0.2.0. */
+    readonly shape?: 'sector';
     /** The disc's center. */
     readonly center: Point3;
     /** Where the arc starts; its distance from `center` is the radius. It lies in the base plane. */
@@ -294,6 +301,7 @@ export interface CuboidSectorBase {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface DrawCuboidParams {
+    /** The outline the prism is raised from. */
     readonly base: CuboidRectangleBase | CuboidSectorBase;
     /** How far the base is raised, signed: positive along the base's normal. */
     readonly height: number;
@@ -332,8 +340,18 @@ export interface LoftParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export type RevolveProfile =
-    | { readonly kind: 'face'; readonly faceId: string }
-    | { readonly kind: 'wire'; readonly edgeIds: readonly string[] };
+    | {
+        /** The profile is a face. */
+        readonly kind: 'face';
+        /** The face to turn. */
+        readonly faceId: string;
+    }
+    | {
+        /** The profile is an open chain of free wire edges. */
+        readonly kind: 'wire';
+        /** The chain's edges, in order. */
+        readonly edgeIds: readonly string[];
+    };
 
 /**
  * The operands of `revolve`.
@@ -343,9 +361,15 @@ export type RevolveProfile =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface RevolveParams {
+    /** What to turn: a face, or a chain of wire edges. */
     readonly profile: RevolveProfile;
     /** The axis, through two distinct points; the sweep turns right-handed about `from` → `to`. */
-    readonly axis: { readonly from: Point3; readonly to: Point3 };
+    readonly axis: {
+        /** A point on the axis. */
+        readonly from: Point3;
+        /** A second point on the axis, which gives its direction from `from`. */
+        readonly to: Point3;
+    };
     /** The sweep angle in degrees, in (0, 360]; 360 is a full turn. */
     readonly degrees: number;
 }
@@ -373,7 +397,7 @@ export interface SkinParams {
  */
 export interface SkinValue {
     /** The ruled face. */
-    faceId: string;
+    readonly faceId: string;
 }
 
 /**
@@ -400,6 +424,7 @@ export interface SweepParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface ImprintParams {
+    /** One of the two faces. */
     readonly faceA: string;
     /** A face other than `faceA`. */
     readonly faceB: string;
@@ -414,13 +439,20 @@ export interface ImprintParams {
  */
 export interface ImprintValue {
     /** Faces divided by the curve. */
-    cut: number;
+    readonly cut: number;
     /** Faces the curve stops inside, where it is drawn as a line. */
-    drawn: number;
+    readonly drawn: number;
     /** The pieces of the divided faces. */
-    pieces: string[];
+    readonly pieces: readonly string[];
     /** Why a face was not cut, when one was not. */
-    notCut: { faceId: string; reason: string; message: string }[];
+    readonly notCut: readonly {
+        /** The face not cut. */
+        readonly faceId: string;
+        /** Why, as a code. */
+        readonly reason: string;
+        /** Why, in a sentence. */
+        readonly message: string;
+    }[];
 }
 
 /**
@@ -444,11 +476,12 @@ export interface MergeParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface MergeValue {
-    dissolvedEdgeCount: number;
+    /** How many edges were dissolved. */
+    readonly dissolvedEdgeCount: number;
     /** The ruled quads made. */
-    mergedFaceIds: string[];
+    readonly mergedFaceIds: readonly string[];
     /** Of those, the ones that are not developable. */
-    nonDevelopableFaceIds: string[];
+    readonly nonDevelopableFaceIds: readonly string[];
 }
 
 /**
@@ -472,6 +505,7 @@ export interface MoveParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface TransformEntitiesParams extends TransformParams {
+    /** Whether what moved imprints where it now crosses other faces. Default `true`. */
     readonly imprint?: boolean;
 }
 
@@ -487,23 +521,23 @@ export interface TransformEntitiesParams extends TransformParams {
  */
 export interface OffsetParams {
     /** What to offset, and how. */
-    mode: 'push' | 'move' | 'wall' | 'inset' | 'chain' | 'group' | 'ladder';
+    readonly mode: 'push' | 'move' | 'wall' | 'inset' | 'chain' | 'group' | 'ladder';
     /** `push` and `inset`: exactly one face; `move` and `wall`: the faces (one or more). */
-    faceIds?: string[];
+    readonly faceIds?: readonly string[];
     /** `chain`: the chain's edges, in any order; `group`: loose edges; `ladder`: one edge. Either half-edge id. */
-    edgeIds?: string[];
+    readonly edgeIds?: readonly string[];
     /** `group`: loose vertices; `ladder`: one vertex. */
-    vertexIds?: string[];
+    readonly vertexIds?: readonly string[];
     /** Model units, for `push`, `move`, `wall`, `inset` and `chain`. */
-    distance?: number;
+    readonly distance?: number;
     /** `group` and `ladder`: the offset, in the edited mesh's frame and units. */
-    vector?: [number, number, number];
+    readonly vector?: Point3;
     /** `push` only: a slant; the moved face is also translated by this vector in its own plane. */
-    shear?: [number, number, number];
+    readonly shear?: Point3;
     /** `chain` only: a point on the side to offset to, in the chain's plane. */
-    toward?: [number, number, number];
+    readonly toward?: Point3;
     /** `ladder` on an arc moved in its own plane: the concentric distance. */
-    arcDistance?: number;
+    readonly arcDistance?: number;
 }
 
 /**
@@ -547,7 +581,7 @@ export type CombineValue = CombineValueImpl;
  */
 export interface OffsetValue {
     /** The ids it made or moved: faces, or for `group` and `ladder` what the group or rung made. */
-    ids: string[];
+    readonly ids: readonly string[];
 }
 
 /**
@@ -559,12 +593,26 @@ export interface OffsetValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface DevelopRailParams {
+    /** Which form of `develop` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'rail';
     /** The rail's four cubic Bézier control points. */
     readonly rail: readonly [Point3, Point3, Point3, Point3];
     /** Parallel rulings (`cylindrical`, the partner rail moved by `offset`) or rulings through `apex` (`conic`). */
     readonly family:
-        | { readonly kind: 'cylindrical'; readonly offset: Point3 }
-        | { readonly kind: 'conic'; readonly apex: Point3; readonly scale: number };
+        | {
+            /** Parallel rulings. */
+            readonly kind: 'cylindrical';
+            /** The move that takes the rail to its partner. */
+            readonly offset: Point3;
+        }
+        | {
+            /** Rulings through one apex. */
+            readonly kind: 'conic';
+            /** The apex, not on a control point of the rail. */
+            readonly apex: Point3;
+            /** The scale about `apex` that takes the rail to its partner; not 0 or 1. */
+            readonly scale: number;
+        };
 }
 
 /**
@@ -576,6 +624,8 @@ export interface DevelopRailParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface DevelopTangentParams {
+    /** Which form of `develop` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'tangent';
     /** The directrix's four cubic Bézier control points. */
     readonly directrix: readonly [Point3, Point3, Point3, Point3];
     /** How far the strip runs along each tangent; positive. */
@@ -602,21 +652,38 @@ export type DevelopParams = DevelopRailParams | DevelopTangentParams;
  */
 export interface DevelopValue {
     /** The developable face. */
-    faceId: string;
+    readonly faceId: string;
 }
 
 /**
- * The operands of `regrain`: flip `faceIds`; carry `faceId`'s grain across
- * its neighbors; or make every ruled quad agree with `heldFaceIds`.
+ * The operands of `regrain`: flip `faceIds` (`kind: 'flip'`); carry
+ * `faceId`'s grain across its neighbors (`'propagate'`); or make every
+ * ruled quad agree with `heldFaceIds` (`'all'`). `kind` is inferred from
+ * the fields when left out, and required from 0.2.0.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export type RegrainParams =
-    | { readonly faceIds: readonly string[] }
-    | { readonly faceId: string }
-    | { readonly heldFaceIds?: readonly string[] };
+    | {
+        /** Which form: flip the faces given. */
+        readonly kind?: 'flip';
+        /** The faces whose grain to flip. */
+        readonly faceIds: readonly string[];
+    }
+    | {
+        /** Which form: carry one face's grain across its neighbors. */
+        readonly kind?: 'propagate';
+        /** The face whose grain to carry across its neighbors. */
+        readonly faceId: string;
+    }
+    | {
+        /** Which form: make every ruled quad agree with the held faces. */
+        readonly kind?: 'all';
+        /** The faces whose grain the other ruled quads are made to agree with. */
+        readonly heldFaceIds?: readonly string[];
+    };
 
 /**
  * What `regrain` with `faceIds` did.
@@ -626,7 +693,10 @@ export type RegrainParams =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface RegrainFlipValue {
-    flippedFaceCount: number;
+    /** Which form of `regrain` ran. */
+    readonly kind: 'flip';
+    /** How many faces were flipped. */
+    readonly flippedFaceCount: number;
 }
 
 /**
@@ -637,14 +707,16 @@ export interface RegrainFlipValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface RegrainPropagateValue {
+    /** Which form of `regrain` ran. */
+    readonly kind: 'propagate';
     /** The aligned region around the seed, the seed included. */
-    propagatedFaceIds: string[];
+    readonly propagatedFaceIds: readonly string[];
     /** Of those, the faces this call flipped. */
-    flippedFaceIds: string[];
+    readonly flippedFaceIds: readonly string[];
     /** Faces reached whose grain was too ambiguous to classify; not flipped. */
-    singularityFaceIds: string[];
+    readonly singularityFaceIds: readonly string[];
     /** Faces reached that are not ruled quads; not flipped. */
-    skippedFaceIds: string[];
+    readonly skippedFaceIds: readonly string[];
 }
 
 /**
@@ -655,20 +727,22 @@ export interface RegrainPropagateValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface RegrainAllValue {
+    /** Which form of `regrain` ran. */
+    readonly kind: 'all';
     /** Ruled quads the labeling covered. */
-    faceIds: string[];
+    readonly faceIds: readonly string[];
     /** Of those, the ones held at their grain. */
-    heldFaceIds: string[];
+    readonly heldFaceIds: readonly string[];
     /** Faces this call flipped. */
-    flippedFaceIds: string[];
+    readonly flippedFaceIds: readonly string[];
     /** Shared edges between two of the faces. */
-    sharedEdgeCount: number;
+    readonly sharedEdgeCount: number;
     /** Σ misalignment (radians) over shared edges, before. */
-    misalignmentBefore: number;
+    readonly misalignmentBefore: number;
     /** Σ misalignment (radians) over shared edges, after. */
-    misalignmentAfter: number;
+    readonly misalignmentAfter: number;
     /** Whether the solver proved the result least. */
-    optimal: boolean;
+    readonly optimal: boolean;
 }
 
 /**
@@ -688,7 +762,8 @@ export type RegrainValue = RegrainFlipValue | RegrainPropagateValue | RegrainAll
  * @experimental — stable-by target: 2027-Q2
  */
 export interface MarkCreaseValue {
-    markedEdgeCount: number;
+    /** How many edges were marked. */
+    readonly markedEdgeCount: number;
 }
 
 /**
@@ -700,6 +775,8 @@ export interface MarkCreaseValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FilletEdgeParams {
+    /** Which form of `fillet` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'edge';
     /** A half-edge id (either half); each end a corner where three edges meet. */
     readonly edgeId: string;
     /** The radius; it must fit on the faces beside the edge. */
@@ -715,6 +792,9 @@ export interface FilletEdgeParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FilletCornerParams {
+    /** Which form of `fillet` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'corner';
+    /** The first edge. */
     readonly firstEdgeId: string;
     /** The second edge; the two lines meet and are not parallel. */
     readonly secondEdgeId: string;
@@ -743,8 +823,10 @@ export type FilletParams = FilletEdgeParams | FilletCornerParams;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FilletValue {
-    faceId?: string;
-    arcIds?: string[];
+    /** An edge fillet: the round face. */
+    readonly faceId?: string;
+    /** A corner fillet: the arcs. */
+    readonly arcIds?: readonly string[];
 }
 
 /**
@@ -756,6 +838,8 @@ export interface FilletValue {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatchFrameParams {
+    /** Which form of `patch` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'frame';
     /** Four half-edge ids, the whole boundary of one opening, no face on that side. */
     readonly edgeIds: readonly string[];
     /** Divide a frame too deep for one patch into two. Default false. */
@@ -772,6 +856,8 @@ export interface PatchFrameParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatchBicubicParams {
+    /** Which form of `patch` this is; inferred from the fields when left out, required from 0.2.0. */
+    readonly kind?: 'bicubic';
     /** The 4×4 control net, row-major: entry i·4 + j is P(i, j). */
     readonly controls: readonly Point3[];
     /** The 16 weights, positive, in the order of `controls`. */
@@ -796,16 +882,28 @@ export type PatchParams = PatchFrameParams | PatchBicubicParams;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatchFrameValue {
-    faceId: string;
-    fill: 'planar' | 'ruled' | 'translation' | 'doubly-curved';
+    /** The new face. */
+    readonly faceId: string;
+    /** The class of surface the opening was filled as. */
+    readonly fill: 'planar' | 'ruled' | 'translation' | 'doubly-curved';
     /** How the face is built: a `ruled` fill is `developable` (one bent sheet) or `twisted-ruled` (strips). */
-    build: 'planar' | 'developable' | 'twisted-ruled' | 'doubly-curved' | null;
+    readonly build: 'planar' | 'developable' | 'twisted-ruled' | 'doubly-curved' | null;
     /** A `doubly-curved` fill: the fewest gores within the default 0.1 % strain, and whether that count reaches it. */
-    gores?: { count: number; withinTolerance: boolean };
+    readonly gores?: {
+        /** The fewest gores. */
+        readonly count: number;
+        /** Whether that many gores keep within the strain. */
+        readonly withinTolerance: boolean;
+    };
     /** A divided fill: every piece, the first of which is also `faceId`, `fill` and `gores`. */
-    pieces?: Array<Omit<PatchFrameValue, 'pieces'>>;
+    readonly pieces?: ReadonlyArray<Omit<PatchFrameValue, 'pieces'>>;
     /** With `nudge`: the row it made exact, and the edges whose curves changed. */
-    nudged?: { row: 'ruled' | 'translation'; edgeIds: string[] };
+    readonly nudged?: {
+        /** The row the frame was made exact for. */
+        readonly row: 'ruled' | 'translation';
+        /** The edges whose curves changed. */
+        readonly edgeIds: readonly string[];
+    };
 }
 
 /**

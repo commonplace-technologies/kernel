@@ -66,7 +66,7 @@ function describe(label: string, mesh: HalfEdgeMesh): void {
     const { problems } = validate(mesh, { expectClosed: true });
     // Area and volume are integrated on the faces' own surfaces, not on facets.
     const mass = computeMassProperties(mesh);
-    console.log(`  ${label}: ${kernelQuery(mesh).counts().faces} faces (${faceKinds(mesh)}), area ${mass.area.toPrecision(10)}, `
+    console.log(`  ${label}: ${kernelQuery(mesh).counts().faceCount} faces (${faceKinds(mesh)}), area ${mass.area.toPrecision(10)}, `
         + `volume ${mass.volume === null ? 'open' : Math.abs(mass.volume).toPrecision(10)}, `
         + (problems.length === 0 ? 'validator clean' : `${problems.length} validator problems: ${problems[0].message}`));
 }
@@ -141,7 +141,7 @@ export async function run(input: string, output?: string): Promise<RunSummary> {
         [min[0] + fx * size.x, min[1] + fy * size.y, min[2] + fz * size.z];
     const cutter = new HalfEdgeMesh();
     const drawn = await draw.cuboid(meshVerbContext(cutter), {
-        base: { shape: 'rectangle', corners: [at(0.4, 0.8, 0.7), at(0.6, 0.8, 0.7), at(0.6, 1.1, 0.7), at(0.4, 1.1, 0.7)] },
+        base: { kind: 'rectangle', corners: [at(0.4, 0.8, 0.7), at(0.6, 0.8, 0.7), at(0.6, 1.1, 0.7), at(0.4, 1.1, 0.7)] },
         height: 0.4 * size.z,
     });
     if (!report('draw the cutter', drawn)) return summary;
@@ -152,7 +152,7 @@ export async function run(input: string, output?: string): Promise<RunSummary> {
         // its fallback could not put a cut curved wall back on its surface.
         console.log(`  engine: ${cut.value?.engine}, faces left faceted: ${cut.value?.faceted}`);
         summary.engine = cut.value?.engine;
-        summary.facesAfterSubtract = kernelQuery(part).counts().faces;
+        summary.facesAfterSubtract = kernelQuery(part).counts().faceCount;
         describe('after subtract', part);
     }
 

@@ -54,6 +54,7 @@ import {
     applyBendTopology, bendEditNote, displaceVertices, hasBendTopology, mergeAfterMove, placeVertices, type BendTopology,
 } from './VertexPlacement';
 import { hypot3 } from '../math/hypot';
+import { withDeprecatedNames } from '../deprecatedNames';
 
 /** The largest displacement or scale accepted (beyond it the spatial index would rasterize ~1e9 cells). */
 const MAX_TRANSFORM_MAGNITUDE = 1e7;
@@ -95,19 +96,19 @@ export interface TransformOptions {
      * neighbors so every face stays flat (splitting or welding corners
      * where it must), `fold` creases it so each piece stays flat.
      */
-    bend?: BendMode;
+    readonly bend?: BendMode;
     /** Under `fold`, which of the equally good first creases each bent face takes (0, the default, is the dog-ear). */
-    foldVariant?: number;
+    readonly foldVariant?: number;
     /**
      * ADR-124: a rotation or scale that tilts a flat face on a cylinder
      * `hold`s the cylinder (the default; the rim becomes an ellipse) or
      * makes it `follow` the face. A translation tilts nothing.
      */
-    curved?: 'hold' | 'follow';
+    readonly curved?: 'hold' | 'follow';
     /** ADR-124 Q3: how an arc with one end moved follows: keep its `angle` (default), its `radius`, or its `tangent`. */
-    arcRule?: ArcRule;
+    readonly arcRule?: ArcRule;
     /** ADR-043: let a developable curved wall twist into a non-developable ruled surface. Default: refused (`face-kind-invariant`). */
-    twistCurved?: boolean;
+    readonly twistCurved?: boolean;
 }
 
 /**
@@ -116,10 +117,11 @@ export interface TransformOptions {
  */
 export interface TransformParams {
     /** Vertex, edge (either half) and face ids. An edge moves both its ends; a face every corner, its holes' too. */
-    ids: readonly string[];
+    readonly ids: readonly string[];
     /** The affine map, in the mesh's frame: a translation, a rotation, a scale, or any product of them with a positive determinant. */
-    matrix: Mat4Like;
-    options?: TransformOptions;
+    readonly matrix: Mat4Like;
+    /** How faces that bend, arcs and curved walls answer the map. */
+    readonly options?: TransformOptions;
 }
 
 /**
@@ -154,6 +156,8 @@ export interface TransformSplit {
  * @internal
  */
 export interface TransformPlan {
+    /** Always true: a plan, where {@link planTransform}'s refusal has `ok` false. */
+    readonly ok: true;
     /** True when the map moves nothing (an identity): every other field is empty and `preview` is a copy of the mesh. */
     readonly unchanged: boolean;
     /** Where every vertex the transform moves goes, re-solved neighbors included, by id on the mesh as it is. */
@@ -164,7 +168,9 @@ export interface TransformPlan {
      * cylinder held, ADR-124).
      */
     readonly bend: 'none' | 'twist' | 'flat' | 'fold' | 'hold';
+    /** The edges the transform closes up, each becoming one corner. */
     readonly welds: readonly TransformWeld[];
+    /** The corners that cannot stay one point, each becoming two. */
     readonly splits: readonly TransformSplit[];
     /** A fold's creases, each a new soft edge between two existing corners. */
     readonly creases: readonly (readonly [string, string])[];
@@ -173,7 +179,14 @@ export interface TransformPlan {
     /** Existing ids the commit removes (welds, the merge after a translation); the commit's imprint may remove more. */
     readonly removed: VerbEntityIds;
     /** How many new vertices, half-edges and faces the commit makes, before its imprint. */
-    readonly createdCounts: { readonly vertices: number; readonly halfEdges: number; readonly faces: number };
+    readonly createdCounts: {
+        /** New vertices. */
+        readonly vertices: number;
+        /** New half-edges. */
+        readonly halfEdges: number;
+        /** New faces. */
+        readonly faces: number;
+    };
     /**
      * The result to draw while the gesture runs: the commit's, with every
      * weld left open (the edge squeezed to zero length, both corners
@@ -182,7 +195,16 @@ export interface TransformPlan {
      */
     readonly preview: HalfEdgeMesh;
     /** The readings a host may offer (ADR-100, ADR-124): whether flat faces bend, whether a cylinder could be held, how many crease choices a fold has. */
-    readonly readings: { readonly bends: boolean; readonly holds: boolean; readonly foldVariants: number };
+    readonly readings: {
+        /** Whether a flat face bends. */
+        readonly bends: boolean;
+        /** Whether a cylinder could be held. */
+        readonly holds: boolean;
+        /** How many crease choices a fold has (`foldVariant` picks one). */
+        readonly foldVariantCount: number;
+        /** The earlier name of `foldVariantCount`, kept until 0.2.0. @deprecated Use `foldVariantCount`. */
+        readonly foldVariants: number;
+    };
     /** A sentence for the cursor when a corner splits or an edge welds, else `null`. */
     readonly note: string | null;
 }
@@ -192,9 +214,13 @@ export interface TransformPlan {
  * @internal
  */
 export interface TransformValue {
+    /** The edges the transform closed up, each now one corner. */
     readonly welds: readonly TransformWeld[];
+    /** The corners split in two. */
     readonly splits: readonly TransformSplit[];
+    /** How a bend was answered, as {@link TransformPlan.bend}. */
     readonly bend: TransformPlan['bend'];
+    /** A sentence about a split or a weld, else `null`. */
     readonly note: string | null;
 }
 
@@ -458,9 +484,9 @@ function idDiff(before: HalfEdgeMesh, after: HalfEdgeMesh): { removed: VerbEntit
 
 function emptyPlan(mesh: HalfEdgeMesh): TransformPlan {
     return {
-        unchanged: true, positions: new Map(), bend: 'none', welds: [], splits: [], creases: [], reshapedFaceIds: [],
+        ok: true, unchanged: true, positions: new Map(), bend: 'none', welds: [], splits: [], creases: [], reshapedFaceIds: [],
         removed: { vertices: [], halfEdges: [], faces: [] }, createdCounts: { vertices: 0, halfEdges: 0, faces: 0 },
-        preview: copyOf(mesh), readings: { bends: false, holds: false, foldVariants: 0 }, note: null,
+        preview: copyOf(mesh), readings: planReadings(false, false, 0), note: null,
     };
 }
 
@@ -481,6 +507,7 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
         ? b.twistedFaceIds.length > 0 || (b.chords?.length ?? 0) > 0
         : b.kind === 'resolved' ? b.bentFaceIds.length > 0 : true;
     return {
+        ok: true,
         unchanged: false,
         positions,
         bend: bendOf(s),
@@ -491,7 +518,7 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
         removed,
         createdCounts: created,
         preview,
-        readings: { bends, holds: b.holds === true, foldVariants: b.kind === 'folded' ? b.variants : 0 },
+        readings: planReadings(bends, b.holds === true, b.kind === 'folded' ? b.variants : 0),
         note: bendEditNote(s.topology),
     };
 }
@@ -504,14 +531,17 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
  * commit would return. Deterministic in (mesh, ids, matrix, options).
  * @internal
  */
-export function planTransform(mesh: HalfEdgeMesh, params: TransformParams): TransformPlan | VerbError {
+export function planTransform(mesh: HalfEdgeMesh, params: TransformParams): TransformPlan | (VerbError & {
+    /** False: the commit would refuse, with this code and message. */
+    readonly ok: false;
+}) {
     try {
         const s = solve(mesh, params);
         return s ? planOf(mesh, s) : emptyPlan(mesh);
     } catch (error) {
-        if (error instanceof VerbOperandError) return { code: error.code, message: error.message };
+        if (error instanceof VerbOperandError) return { ok: false, code: error.code, message: error.message };
         const reason = (error as { reason?: unknown } | null)?.reason;
-        return { code: typeof reason === 'string' ? reason : 'threw', message: error instanceof Error ? error.message : String(error) };
+        return { ok: false, code: typeof reason === 'string' ? reason : 'threw', message: error instanceof Error ? error.message : String(error) };
     }
 }
 
@@ -596,4 +626,9 @@ function nameOf(mesh: HalfEdgeMesh, params: TransformParams): string {
     } catch {
         return 'Move';
     }
+}
+
+/** A plan's readings, still answering to `foldVariants` (until 0.2.0) without listing it. */
+function planReadings(bends: boolean, holds: boolean, foldVariantCount: number): TransformPlan['readings'] {
+    return withDeprecatedNames({ bends, holds, foldVariantCount } as TransformPlan['readings'], { foldVariants: 'foldVariantCount' });
 }

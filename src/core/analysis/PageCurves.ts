@@ -46,8 +46,10 @@ export type PagePoint = Point2;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageBezier {
-    controls: Point2[];
-    weights?: number[];
+    /** The control points, in order; the degree is one less than their count. */
+    readonly controls: readonly Point2[];
+    /** One weight per control point, when the segment is rational. */
+    readonly weights?: readonly number[];
 }
 
 /**
@@ -59,12 +61,48 @@ export interface PageBezier {
  * @experimental — stable-by target: 2027-Q2
  */
 export type PageCurve =
-    | { kind: 'line'; from: Point2; to: Point2 }
-    | { kind: 'arc'; center: Point2; radius: number; startAngle: number; sweepAngle: number }
+    | {
+        /** A straight segment. */
+        readonly kind: 'line';
+        /** Where the segment starts. */
+        readonly from: Point2;
+        /** Where the segment ends. */
+        readonly to: Point2;
+    }
+    | {
+        /** A circular arc. */
+        readonly kind: 'arc';
+        /** The circle's center. */
+        readonly center: Point2;
+        /** The circle's radius. */
+        readonly radius: number;
+        /** The angle the arc starts at. */
+        readonly startAngle: number;
+        /** The angle the arc turns through, signed. */
+        readonly sweepAngle: number;
+    }
     /** `center + cos θ · axisU + sin θ · axisV` for `θ` from `startAngle` through `sweepAngle` (conjugate semi-diameters). */
-    | { kind: 'ellipse'; center: Point2; axisU: Point2; axisV: Point2; startAngle: number; sweepAngle: number }
+    | {
+        /** An elliptic arc. */
+        readonly kind: 'ellipse';
+        /** The ellipse's center. */
+        readonly center: Point2;
+        /** The conjugate semi-diameter at `θ = 0`. */
+        readonly axisU: Point2;
+        /** The conjugate semi-diameter at `θ = π/2`. */
+        readonly axisV: Point2;
+        /** The angle the arc starts at. */
+        readonly startAngle: number;
+        /** The angle the arc turns through, signed. */
+        readonly sweepAngle: number;
+    }
     /** Joined end to end. */
-    | { kind: 'bezier'; segments: PageBezier[] };
+    | {
+        /** A Bézier spline. */
+        readonly kind: 'bezier';
+        /** The spline's segments, joined end to end. */
+        readonly segments: readonly PageBezier[];
+    };
 
 /**
  * An edge's curve, and how far it may be from the edge.
@@ -74,15 +112,16 @@ export type PageCurve =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageCurveReading {
-    shape: PageCurve;
+    /** The curve on the page. */
+    readonly shape: PageCurve;
     /** `true` when `shape` is the edge's own curve (a line, arc, ellipse or Bézier); `false` when fitted. */
-    exact: boolean;
+    readonly exact: boolean;
     /**
      * Largest distance between `shape` and the edge on the page, model
      * units: the residual of reading it (rounding) when exact, the fit's
      * error measured on a dense run of the edge when fitted.
      */
-    error: number;
+    readonly error: number;
 }
 
 const sub = (a: Point2, b: Point2): [number, number] => [a[0] - b[0], a[1] - b[1]];

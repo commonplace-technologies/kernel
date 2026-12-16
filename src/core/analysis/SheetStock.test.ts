@@ -106,7 +106,7 @@ describe('checkFaceBend', () => {
             const c = checkFaceBend(mesh, w, ply6, { grain: { x: 0, y: 0, z: 1 } })!;
             expect(c).not.toBeNull();
             expect(c.tightestRadius).toBeCloseTo(1, 2);
-            expect(Math.abs(c.bendAxis!.z)).toBeCloseTo(1, 6);
+            expect(Math.abs(c.bendAxis![2])).toBeCloseTo(1, 6);
             expect(c.axisAngleToGrain).toBeCloseTo(0, 6);
             expect(c.required).toBeCloseTo(ply6.minBendRadius.axisAlongGrain, 6);
             expect(c.ok).toBe(true);

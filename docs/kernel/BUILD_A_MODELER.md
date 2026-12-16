@@ -43,7 +43,7 @@ points, in one frame, Z up, unitless.
 > mesh is unitless: the host says what a unit is. Where a unit has to be
 > named, the kernel says which: STEP reads and writes meters, so a mesh
 > read from STEP is in meters and one written to STEP is taken to be;
-> paper output (`paperModel`, `paperPageSVG`, `paperPDF`) treats a model
+> paper output (`paperModel`, `paperPageSvg`, `paperPdf`) treats a model
 > unit as a meter at `scale: 1` and sizes the page in millimeters.
 
 `meshVerbContext(mesh)` pairs the mesh with a `MeshHistory`, the undo
@@ -53,7 +53,7 @@ stack every verb on that context commits to. Keep one per open model.
 
 ```ts
 const box = await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
     height: 2.5,
 });
 if (!box.ok) console.log(box.error?.code, box.error?.message);

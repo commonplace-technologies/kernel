@@ -31,8 +31,11 @@ import { collectVertexRing } from './VertexRing';
  * @internal
  */
 export interface LoftResample {
+    /** The id of the corner the point starts from. */
     readonly a: string;
+    /** The id of the corner the point runs toward. */
     readonly b: string;
+    /** Where the point is between the two corners, from 0 at `a` to 1 at `b`. */
     readonly t: number;
 }
 
@@ -158,10 +161,15 @@ export function loftResamplesFromJSON(mesh: HalfEdgeMesh, data: unknown): void {
  * @internal
  */
 export interface LoftRailRecord {
+    /** The vertex ids of each station, corner by corner. Station 0 is the source profile. */
     readonly rings: readonly (readonly string[])[];
+    /** The indices of the stations that are profiles: the first is 0, the last the top. */
     readonly profiles: readonly number[];
+    /** Each station's blend between the profiles on either side of it, from 0 to 1. */
     readonly s: readonly number[];
+    /** The corners that are guide rails. */
     readonly rails: readonly number[];
+    /** For each corner, `[a, b, f]`: it moves by `1 − f` of rail `a`'s move and `f` of rail `b`'s. */
     readonly weights: readonly (readonly [number, number, number])[];
     /** The rail corners' wall edges (half-edge ids, station by station, the
      * rails in order): an edit of their curves alone re-fits too. */

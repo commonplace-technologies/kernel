@@ -131,7 +131,7 @@ function verticesNearDrawLocal(
     readBox: (min: Vector3, max: Vector3) => readonly Vertex[] | null = (min, max) => verticesNearBox(mesh, min, max),
 ): NearDraw | undefined {
     if (!alongAxis(frame.normal) || !alongAxis(frame.u) || !alongAxis(frame.v)) return undefined;
-    const bounds = mesh.spatialIndex.getOccupiedBounds();
+    const bounds = mesh.spatialIndex.occupiedBounds();
     if (!bounds) return undefined;
     // The occupied bounds in the plane's coordinates.
     const ext: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];

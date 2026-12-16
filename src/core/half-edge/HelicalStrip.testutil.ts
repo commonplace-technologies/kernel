@@ -51,7 +51,7 @@ export function addHelicalStrip(mesh: HalfEdgeMesh, spec: HelicalStripSpec): Fac
     for (let k = 1; k < pieces; k++) knotsU.push(k, k, k);
     knotsU.push(pieces, pieces, pieces, pieces);
     const surface: NurbsSurfaceBicubic = {
-        degreeU: 3, degreeV: 3, countU, countV: 4, controls, weights: controls.map(() => 1), knotsU, knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
+        degreeU: 3, degreeV: 3, uCount: countU, vCount: 4, controls, weights: controls.map(() => 1), knotsU, knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };
     const vertices: Vector3[] = [];
     for (let k = 0; k <= pieces; k++) vertices.push(helix((k * 2 * Math.PI) / PER_TURN, r0));

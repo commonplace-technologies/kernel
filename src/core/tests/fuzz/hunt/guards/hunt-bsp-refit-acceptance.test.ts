@@ -37,7 +37,7 @@ it('hunt issue bsp-refit-acceptance: the fallback re-fits the cut frustum exactl
         const report = emptyRefitReport();
         const r = meshDifference(p, q, { refitCurvedFaces: true, refitReport: report });
         if (!r.ok) throw new Error(r.reason);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect(Math.abs(computeSignedVolume(r.mesh) - want)).toBeLessThan(1e-8 * want);
     }
 }, 120_000);

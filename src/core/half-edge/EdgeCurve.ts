@@ -4,14 +4,7 @@ import type { Face } from './HalfEdgeMesh';
 import type { RailCurveValue, RailPairValue, RailTrimRim } from '../math/RailPairSurface';
 import { gridSurfaceFromJSON, gridSurfaceToJSON, isGridSurfaceJSON, nurbsSurfaceFromJSON, nurbsSurfaceToJSON, readNested } from './GridSurfaceJSON';
 import { sharedGridJSON } from './GridSurfaceTwins';
-import type {
-    FaceSurfaceJSON,
-    NurbsSurfaceFaceSurfaceJSON,
-    NurbsSurfaceBicubicFaceSurface,
-    NurbsSurfaceFaceSurface,
-    RationalBezierBicubicPatchFaceSurface,
-    TangentDevelopableFaceSurface,
-} from './FaceSurface';
+import type { FaceSurfaceJSON, NurbsSurfaceFaceSurfaceJSON, NurbsSurfaceBicubicFaceSurface, NurbsSurfaceFaceSurface, RationalBezierBicubicPatchFaceSurface, TangentDevelopableFaceSurface } from './FaceSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 // The arc basis helpers moved to `ArcBasis.ts`; re-exported for their importers.
 export { ARC_BASIS_FIXED_POINT_EPS, isArcBasisOrthonormal, normalizeArcBasis } from './ArcBasis';
@@ -47,13 +40,13 @@ export { ARC_BASIS_FIXED_POINT_EPS, isArcBasisOrthonormal, normalizeArcBasis } f
  * @internal
  */
 export interface ArcCurve {
-    type: 'arc';
-    center: Vector3;
-    normal: Vector3;       // unit normal to arc plane
-    radius: number;
-    startAngle: number;    // radians, angle at t=0
-    sweepAngle: number;    // signed angular sweep; t=1 is at startAngle + sweepAngle
-    refAxis: Vector3;      // unit vector from center toward t=0 point
+    /** Marks a circular arc. */ readonly type: 'arc';
+    /** The center of the arc's circle. */ readonly center: Vector3;
+    /** The unit normal to the arc's plane. */ readonly normal: Vector3;
+    /** The radius. */ readonly radius: number;
+    /** The angle at `t = 0`, in radians, measured from `refAxis`. */ readonly startAngle: number;
+    /** The signed angle swept, in radians. `t = 1` is at `startAngle + sweepAngle`. */ readonly sweepAngle: number;
+    /** The unit vector from the center toward the arc's start. */ readonly refAxis: Vector3;
 }
 
 
@@ -88,16 +81,16 @@ export interface ArcCurve {
  * @internal
  */
 export interface EllipseCurve {
-    type: 'ellipse';
-    center: Vector3;
+    /** Marks an elliptic arc. */ readonly type: 'ellipse';
+    /** The center of the ellipse. */ readonly center: Vector3;
     /** `P(θ = 0) − center`. */
-    axisU: Vector3;
+    readonly axisU: Vector3;
     /** `P(θ = π/2) − center`. */
-    axisV: Vector3;
+    readonly axisV: Vector3;
     /** `θ` at `t = 0`. */
-    startAngle: number;
+    readonly startAngle: number;
     /** Signed; `t = 1` is at `startAngle + sweepAngle`, `±2π` is a closed ellipse. */
-    sweepAngle: number;
+    readonly sweepAngle: number;
 }
 
 /**
@@ -110,7 +103,7 @@ export interface EllipseCurve {
  * @internal
  */
 export interface LineCurve {
-    type: 'line';
+    /** Marks a straight line between the edge's two vertices. */ readonly type: 'line';
 }
 
 /**
@@ -143,8 +136,8 @@ export const LINE_CURVE: LineCurve = { type: 'line' } as const;
  * @internal
  */
 export interface BezierCurve {
-    type: 'bezier-cubic';
-    controls: [Vector3, Vector3, Vector3, Vector3];
+    /** Marks a cubic Bézier curve. */ readonly type: 'bezier-cubic';
+    /** The four control points: the ends P0 and P3, and the handles P1 and P2 between them. */ readonly controls: readonly [Vector3, Vector3, Vector3, Vector3];
 }
 
 /**
@@ -172,9 +165,9 @@ export interface BezierCurve {
  * @internal
  */
 export interface RationalBezierCubic {
-    type: 'rational-bezier-cubic';
-    controls: readonly [Vector3, Vector3, Vector3, Vector3];
-    weights: readonly [number, number, number, number];
+    /** Marks a rational cubic Bézier curve. */ readonly type: 'rational-bezier-cubic';
+    /** The four control points: the ends P0 and P3, and the handles P1 and P2 between them. */ readonly controls: readonly [Vector3, Vector3, Vector3, Vector3];
+    /** One positive weight for each control point. */ readonly weights: readonly [number, number, number, number];
 }
 
 /**
@@ -187,15 +180,10 @@ export interface RationalBezierCubic {
  * Evaluation (de Casteljau form):
  *   `B(t) = Σ_{i=0}^{n} C(n, i) · (1−t)^{n−i} · t^i · P_i` for `t ∈ [0, 1]`.
  *
- * **ADR-009 §11 (D2 reversal F5b):** the math substrate
- * (`BezierGeneralMath.ts`) shipped in an earlier change; this admission lifts
- * the curves into the kernel `EdgeCurve` union additively — the cubic
- * variants ({@link BezierCurve}, {@link RationalBezierCubic}) stay
- * unchanged, and a curve that happens to be cubic can be carried
- * either as the cubic variant or as the general variant with no
- * behavioral difference at evaluation time. Math callers that know
- * the degree is 3 can convert via `bezierGeneralToCubic` /
- * `rationalBezierGeneralToCubic`.
+ * The cubic variants ({@link BezierCurve}, {@link RationalBezierCubic})
+ * stay: a curve that happens to be cubic may be carried as either, and
+ * evaluates the same. Math callers that know the degree is 3 can convert
+ * via `bezierGeneralToCubic` / `rationalBezierGeneralToCubic`.
  *
  * Convention: The half-edge from origin vertex to destination vertex
  * traverses `t` from `0 → 1` (P0 → Pn). The twin traverses `1 → 0`.
@@ -213,9 +201,9 @@ export interface RationalBezierCubic {
  * @internal
  */
 export interface BezierGeneralEdgeCurve {
-    type: 'bezier-general';
+    /** Marks a Bézier curve of any degree. */ readonly type: 'bezier-general';
     /** Control points P0..Pn. Degree `n = controls.length - 1 ≥ 1`. */
-    controls: readonly Vector3[];
+    readonly controls: readonly Vector3[];
 }
 
 /**
@@ -239,9 +227,9 @@ export interface BezierGeneralEdgeCurve {
  * @internal
  */
 export interface RationalBezierGeneralEdgeCurve {
-    type: 'rational-bezier-general';
-    controls: readonly Vector3[];
-    weights: readonly number[];
+    /** Marks a rational Bézier curve of any degree. */ readonly type: 'rational-bezier-general';
+    /** The control points P0 to Pn. The degree is `controls.length − 1`. */ readonly controls: readonly Vector3[];
+    /** One positive weight for each control point. */ readonly weights: readonly number[];
 }
 
 /**
@@ -258,11 +246,11 @@ export interface RationalBezierGeneralEdgeCurve {
  * @internal
  */
 export interface UVLine {
-    type: 'uv-line';
+    /** Marks a straight line in a surface's `(u, v)` parameters. */ readonly type: 'uv-line';
     /** `(u_start, v_start)` — both in `[0, 1]` for an interior trim. */
-    start: [number, number];
+    readonly start: readonly [number, number];
     /** `(u_end, v_end)`. */
-    end: [number, number];
+    readonly end: readonly [number, number];
 }
 
 /**
@@ -283,11 +271,11 @@ export interface UVLine {
  * @internal
  */
 export interface UVArc {
-    type: 'uv-arc';
-    center: [number, number];
-    radius: number;
-    startAngle: number;
-    sweepAngle: number;
+    /** Marks a circular arc in a surface's `(u, v)` parameters. */ readonly type: 'uv-arc';
+    /** The center, as `(u, v)`. */ readonly center: readonly [number, number];
+    /** The radius, in `(u, v)` units. */ readonly radius: number;
+    /** The angle at `t = 0`, in radians. */ readonly startAngle: number;
+    /** The signed angle swept, in radians. `t = 1` is at `startAngle + sweepAngle`. */ readonly sweepAngle: number;
 }
 
 /**
@@ -322,15 +310,15 @@ export interface UVArc {
  * @internal
  */
 export interface DevelopedArc {
-    type: 'developed-arc';
+    /** Marks a circle drawn on a surface as it lies unrolled flat. */ readonly type: 'developed-arc';
     /** Center in the host's `(u, v)` domain; `u` canonical in `[0, 1)` on a closed band. */
-    center: [number, number];
+    readonly center: readonly [number, number];
     /** Radius in WORLD units, measured on the surface (arc length in the development). */
-    radius: number;
+    readonly radius: number;
     /** Angle of `t = 0`, from the developed direction of `+∂S/∂u` at the center. */
-    startAngle: number;
+    readonly startAngle: number;
     /** Signed sweep; exactly `±2π` for the closed circle (a self-loop edge). */
-    sweepAngle: number;
+    readonly sweepAngle: number;
 }
 
 /**
@@ -358,15 +346,15 @@ export interface DevelopedArc {
  * @internal
  */
 export interface GeodesicCircle {
-    type: 'geodesic-circle';
+    /** Marks a geodesic circle: the points at one distance from a center, measured on the surface. */ readonly type: 'geodesic-circle';
     /** Center in the host's `(u, v)` domain; `u` canonical in `[0, 1)` on a closed band. */
-    center: [number, number];
+    readonly center: readonly [number, number];
     /** Geodesic radius in WORLD units, measured on the surface. */
-    radius: number;
+    readonly radius: number;
     /** Polar angle of `t = 0`, from `+∂S/∂u` at the center. */
-    startAngle: number;
+    readonly startAngle: number;
     /** Signed sweep; exactly `±2π` (a self-loop edge). */
-    sweepAngle: number;
+    readonly sweepAngle: number;
 }
 
 /**
@@ -423,19 +411,19 @@ export function isIntrinsicCircleUV(uv: UVLine | UVArc | IntrinsicCircle): uv is
  * @internal
  */
 export interface SurfaceTrim {
-    type: 'surface-trim';
+    /** Marks an edge drawn in a surface's `(u, v)` parameters. */ readonly type: 'surface-trim';
     /**
      * The id of the face whose surface this edge lies on. Resolved by
      * the kernel via `mesh.faces.get(hostFaceId)`. The host must expose
      * a rail pair (`surface.kind === 'ruled' | 'developable-bezier'`)
      * for tessellation to evaluate `S(u, v)`.
      */
-    hostFaceId: string;
+    readonly hostFaceId: string;
     /**
      * The 2D curve in the host face's `(u, v)` parameter space — a
      * discriminated union mirroring the 3D `EdgeCurve` taxonomy.
      */
-    uvCurve: UVLine | UVArc | DevelopedArc | GeodesicCircle;
+    readonly uvCurve: UVLine | UVArc | DevelopedArc | GeodesicCircle;
     /**
      * ADR-026 §4c.3 — normal offset in world units: the edge is
      * `S(uv(t)) + offset·N(uv(t))`, `N` the host's unit FRONT normal
@@ -443,7 +431,7 @@ export interface SurfaceTrim {
      * `developed-arc` variant only (validator rule 15); the Offset bump's
      * top rim (4c-7) is its first producer.
      */
-    offset?: number;
+    readonly offset?: number;
 }
 
 /**
@@ -486,13 +474,13 @@ export type SurfaceIntersectionHold = 'u' | 's' | 'seam' | 'ruling';
  * @internal
  */
 export interface SurfaceIntersectionCurve {
-    type: 'surface-intersection';
+    /** Marks an edge where two surfaces given by rails meet. */ readonly type: 'surface-intersection';
     /** The two surfaces, by value. */
-    surfaces: [RailPairValue, RailPairValue];
+    readonly surfaces: readonly [RailPairValue, RailPairValue];
     /** `[u, v, s, t]` per node, in order along the edge. */
-    nodes: Array<[number, number, number, number]>;
+    readonly nodes: ReadonlyArray<[number, number, number, number]>;
     /** `hold.length === nodes.length − 1`. */
-    hold: SurfaceIntersectionHold[];
+    readonly hold: readonly SurfaceIntersectionHold[];
 }
 
 /**
@@ -502,8 +490,10 @@ export interface SurfaceIntersectionCurve {
  * @internal
  */
 export type PatchIntersectionSurface =
-    | { grid: TangentDevelopableFaceSurface | RationalBezierBicubicPatchFaceSurface | NurbsSurfaceBicubicFaceSurface | NurbsSurfaceFaceSurface }
-    | { rails: RailPairValue };
+    | {
+        /** A patch surface, by value. */ readonly grid: TangentDevelopableFaceSurface | RationalBezierBicubicPatchFaceSurface | NurbsSurfaceBicubicFaceSurface | NurbsSurfaceFaceSurface }
+    | {
+        /** A surface given by two rails, by value. */ readonly rails: RailPairValue };
 
 /**
  * ADR-108 K4 (D6) — an edge that IS the intersection of a grid-kind
@@ -523,13 +513,13 @@ export type PatchIntersectionSurface =
  * @internal
  */
 export interface PatchIntersectionCurve {
-    type: 'patch-intersection';
+    /** Marks an edge where a patch surface meets another surface. */ readonly type: 'patch-intersection';
     /** The two surfaces, by value. */
-    surfaces: [PatchIntersectionSurface, PatchIntersectionSurface];
+    readonly surfaces: readonly [PatchIntersectionSurface, PatchIntersectionSurface];
     /** `[u, v, s, t]` per node, in order along the edge. */
-    nodes: Array<[number, number, number, number]>;
+    readonly nodes: ReadonlyArray<[number, number, number, number]>;
     /** The nodes' points (`S₀(u, v) = S₁(s, t)`), `points[0]` the `t = 0` end. */
-    points: Vector3[];
+    readonly points: readonly Vector3[];
 }
 
 /**
@@ -897,13 +887,13 @@ export class EllipseUnsupported extends Error {
 
 /** @internal */
 export interface ArcCurveJSON {
-    type: 'arc';
-    center: [number, number, number];
-    normal: [number, number, number];
-    radius: number;
-    startAngle: number;
-    sweepAngle: number;
-    refAxis: [number, number, number];
+    /** Marks a circular arc. */ readonly type: 'arc';
+    /** The center of the arc's circle, as `[x, y, z]`. */ readonly center: readonly [number, number, number];
+    /** The unit normal to the arc's plane, as `[x, y, z]`. */ readonly normal: readonly [number, number, number];
+    /** The radius. */ readonly radius: number;
+    /** The angle at `t = 0`, in radians, measured from `refAxis`. */ readonly startAngle: number;
+    /** The signed angle swept, in radians. */ readonly sweepAngle: number;
+    /** The unit vector from the center toward the arc's start, as `[x, y, z]`. */ readonly refAxis: readonly [number, number, number];
 }
 
 /**
@@ -913,23 +903,23 @@ export interface ArcCurveJSON {
  * @internal
  */
 export interface EllipseCurveJSON {
-    type: 'ellipse';
-    center: [number, number, number];
-    axisU: [number, number, number];
-    axisV: [number, number, number];
-    startAngle: number;
-    sweepAngle: number;
+    /** Marks an elliptic arc. */ readonly type: 'ellipse';
+    /** The center of the ellipse, as `[x, y, z]`. */ readonly center: readonly [number, number, number];
+    /** The vector from the center to the point at `θ = 0`, as `[x, y, z]`. */ readonly axisU: readonly [number, number, number];
+    /** The vector from the center to the point at `θ = π/2`, as `[x, y, z]`. */ readonly axisV: readonly [number, number, number];
+    /** `θ` at `t = 0`, in radians. */ readonly startAngle: number;
+    /** The signed sweep of `θ`, in radians. `±2π` is a closed ellipse. */ readonly sweepAngle: number;
 }
 
 /** @internal */
 export interface LineCurveJSON {
-    type: 'line';
+    /** Marks a straight line between the edge's two vertices. */ readonly type: 'line';
 }
 
 /** @internal */
 export interface BezierCurveJSON {
-    type: 'bezier-cubic';
-    controls: [
+    /** Marks a cubic Bézier curve. */ readonly type: 'bezier-cubic';
+    /** The four control points, as `[x, y, z]`. */ readonly controls: readonly [
         [number, number, number],
         [number, number, number],
         [number, number, number],
@@ -939,14 +929,14 @@ export interface BezierCurveJSON {
 
 /** @internal */
 export interface RationalBezierCubicJSON {
-    type: 'rational-bezier-cubic';
-    controls: [
+    /** Marks a rational cubic Bézier curve. */ readonly type: 'rational-bezier-cubic';
+    /** The four control points, as `[x, y, z]`. */ readonly controls: readonly [
         [number, number, number],
         [number, number, number],
         [number, number, number],
         [number, number, number],
     ];
-    weights: [number, number, number, number];
+    /** One positive weight for each control point. */ readonly weights: readonly [number, number, number, number];
 }
 
 /**
@@ -955,8 +945,8 @@ export interface RationalBezierCubicJSON {
  * @internal
  */
 export interface BezierGeneralJSON {
-    type: 'bezier-general';
-    controls: [number, number, number][];
+    /** Marks a Bézier curve of any degree. */ readonly type: 'bezier-general';
+    /** The control points P0 to Pn, as `[x, y, z]`. */ readonly controls: readonly [number, number, number][];
 }
 
 /**
@@ -965,9 +955,9 @@ export interface BezierGeneralJSON {
  * @internal
  */
 export interface RationalBezierGeneralJSON {
-    type: 'rational-bezier-general';
-    controls: [number, number, number][];
-    weights: number[];
+    /** Marks a rational Bézier curve of any degree. */ readonly type: 'rational-bezier-general';
+    /** The control points P0 to Pn, as `[x, y, z]`. */ readonly controls: readonly [number, number, number][];
+    /** One positive weight for each control point. */ readonly weights: readonly number[];
 }
 
 /**
@@ -978,9 +968,9 @@ export interface RationalBezierGeneralJSON {
  * @internal
  */
 export interface UVLineJSON {
-    type: 'uv-line';
-    start: [number, number];
-    end: [number, number];
+    /** Marks a straight line in a surface's `(u, v)` parameters. */ readonly type: 'uv-line';
+    /** The start, as `(u, v)`. */ readonly start: readonly [number, number];
+    /** The end, as `(u, v)`. */ readonly end: readonly [number, number];
 }
 
 /**
@@ -989,11 +979,11 @@ export interface UVLineJSON {
  * @internal
  */
 export interface UVArcJSON {
-    type: 'uv-arc';
-    center: [number, number];
-    radius: number;
-    startAngle: number;
-    sweepAngle: number;
+    /** Marks a circular arc in a surface's `(u, v)` parameters. */ readonly type: 'uv-arc';
+    /** The center, as `(u, v)`. */ readonly center: readonly [number, number];
+    /** The radius, in `(u, v)` units. */ readonly radius: number;
+    /** The angle at `t = 0`, in radians. */ readonly startAngle: number;
+    /** The signed angle swept, in radians. */ readonly sweepAngle: number;
 }
 
 /**
@@ -1002,11 +992,11 @@ export interface UVArcJSON {
  * @internal
  */
 export interface DevelopedArcJSON {
-    type: 'developed-arc';
-    center: [number, number];
-    radius: number;
-    startAngle: number;
-    sweepAngle: number;
+    /** Marks a circle drawn on a surface as it lies unrolled flat. */ readonly type: 'developed-arc';
+    /** The center, in the host's `(u, v)` parameters. */ readonly center: readonly [number, number];
+    /** The radius, measured on the surface. */ readonly radius: number;
+    /** The angle at `t = 0`, in radians. */ readonly startAngle: number;
+    /** The signed angle swept, in radians. */ readonly sweepAngle: number;
 }
 
 /**
@@ -1015,11 +1005,11 @@ export interface DevelopedArcJSON {
  * @internal
  */
 export interface GeodesicCircleJSON {
-    type: 'geodesic-circle';
-    center: [number, number];
-    radius: number;
-    startAngle: number;
-    sweepAngle: number;
+    /** Marks a geodesic circle. */ readonly type: 'geodesic-circle';
+    /** The center, in the host's `(u, v)` parameters. */ readonly center: readonly [number, number];
+    /** The radius, measured on the surface. */ readonly radius: number;
+    /** The angle at `t = 0`, in radians. */ readonly startAngle: number;
+    /** The signed angle swept, in radians. Always `±2π`. */ readonly sweepAngle: number;
 }
 
 /**
@@ -1030,11 +1020,11 @@ export interface GeodesicCircleJSON {
  * @internal
  */
 export interface SurfaceTrimJSON {
-    type: 'surface-trim';
-    hostFaceId: string;
-    uvCurve: UVLineJSON | UVArcJSON | DevelopedArcJSON | GeodesicCircleJSON;
+    /** Marks an edge drawn in a surface's `(u, v)` parameters. */ readonly type: 'surface-trim';
+    /** The id of the face whose surface the edge lies on. */ readonly hostFaceId: string;
+    /** The curve in the host face's `(u, v)` parameters. */ readonly uvCurve: UVLineJSON | UVArcJSON | DevelopedArcJSON | GeodesicCircleJSON;
     /** Omitted when the in-memory trim has no `offset`. */
-    offset?: number;
+    readonly offset?: number;
 }
 
 /** JSON for one by-value rail (a `trimmed-rail` face's, or a
@@ -1049,7 +1039,10 @@ export type RailCurveValueJSON =
     | RationalBezierGeneralJSON
     | RailTrimRimJSON
     | PatchIntersectionJSON
-    | { type: 'segment'; a: [number, number, number]; b: [number, number, number] };
+    | {
+        /** Marks a straight segment. */ readonly type: 'segment';
+        /** Where the segment starts, as `[x, y, z]`. */ readonly a: readonly [number, number, number];
+        /** Where the segment ends, as `[x, y, z]`. */ readonly b: readonly [number, number, number] };
 
 /**
  * ADR-108 K4 — a by-value trim rim (`RailTrimRim`): the host surface by
@@ -1057,10 +1050,12 @@ export type RailCurveValueJSON =
  * @internal
  */
 export interface RailTrimRimJSON {
-    type: 'trim-rim';
-    host: { railA: RailCurveValueJSON; railB: RailCurveValueJSON };
-    uvCurve: UVLineJSON | UVArcJSON | DevelopedArcJSON;
-    offset: number;
+    /** Marks a rim drawn on a surface given by rails. */ readonly type: 'trim-rim';
+    /** The host surface, as its two rails, by value. */ readonly host: {
+        /** The host's first rail. */ readonly railA: RailCurveValueJSON;
+        /** The host's second rail. */ readonly railB: RailCurveValueJSON };
+    /** The curve in the host's `(u, v)` parameters. */ readonly uvCurve: UVLineJSON | UVArcJSON | DevelopedArcJSON;
+    /** How far the rim stands off the host along its front normal. */ readonly offset: number;
 }
 
 /**
@@ -1068,13 +1063,15 @@ export interface RailTrimRimJSON {
  * @internal
  */
 export interface SurfaceIntersectionJSON {
-    type: 'surface-intersection';
-    surfaces: [
-        { railA: RailCurveValueJSON; railB: RailCurveValueJSON },
-        { railA: RailCurveValueJSON; railB: RailCurveValueJSON },
+    /** Marks an edge where two surfaces given by rails meet. */ readonly type: 'surface-intersection';
+    /** The two surfaces, each as its two rails, by value. */ readonly surfaces: readonly [
+        {
+            /** The surface's first rail. */ readonly railA: RailCurveValueJSON;
+            /** The surface's second rail. */ readonly railB: RailCurveValueJSON },
+        { /** The surface's first rail. */ railA: RailCurveValueJSON; /** The surface's second rail. */ railB: RailCurveValueJSON },
     ];
-    nodes: Array<[number, number, number, number]>;
-    hold: SurfaceIntersectionHold[];
+    /** `[u, v, s, t]` for each node, in order along the edge. */ readonly nodes: ReadonlyArray<[number, number, number, number]>;
+    /** How each span between two nodes is followed. */ readonly hold: readonly SurfaceIntersectionHold[];
 }
 
 /**
@@ -1082,16 +1079,19 @@ export interface SurfaceIntersectionJSON {
  * @internal
  */
 export interface PatchIntersectionJSON {
-    type: 'patch-intersection';
-    surfaces: [PatchIntersectionSurfaceJSON, PatchIntersectionSurfaceJSON];
-    nodes: Array<[number, number, number, number]>;
-    points: Array<[number, number, number]>;
+    /** Marks an edge where a patch surface meets another surface. */ readonly type: 'patch-intersection';
+    /** The two surfaces, by value. */ readonly surfaces: readonly [PatchIntersectionSurfaceJSON, PatchIntersectionSurfaceJSON];
+    /** `[u, v, s, t]` for each node, in order along the edge. */ readonly nodes: ReadonlyArray<[number, number, number, number]>;
+    /** The nodes' points, as `[x, y, z]`. */ readonly points: ReadonlyArray<[number, number, number]>;
 }
 
 /** @internal */
 export type PatchIntersectionSurfaceJSON =
-    | { grid: FaceSurfaceJSON | NurbsSurfaceFaceSurfaceJSON }
-    | { railA: RailCurveValueJSON; railB: RailCurveValueJSON };
+    | {
+        /** A patch surface, by value. */ readonly grid: FaceSurfaceJSON | NurbsSurfaceFaceSurfaceJSON }
+    | {
+        /** The surface's first rail. */ readonly railA: RailCurveValueJSON;
+        /** The surface's second rail. */ readonly railB: RailCurveValueJSON };
 
 /** @internal */
 export type EdgeCurveJSON =

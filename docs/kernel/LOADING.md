@@ -109,7 +109,7 @@ Two multipliers can be tuned at run time:
 ```ts
 import { KERNEL_TOLERANCES, configureTolerances, toleranceSettings } from '@commonplace-technologies/kernel/core';
 
-configureTolerances({ linearRel: 2e-6 });   // { linearRel: 2e-6, planarityRel: 0.01 }
+configureTolerances({ linearRatio: 2e-6 }); // { linearRatio: 2e-6, planarityRatio: 0.01 }
 toleranceSettings();                         // the same
 configureTolerances(KERNEL_TOLERANCES);      // back to the defaults
 ```

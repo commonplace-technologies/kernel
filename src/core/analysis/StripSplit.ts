@@ -46,16 +46,26 @@ import { PARAM_RESOLUTION } from '../math/tolerances/basis';
  * the largest absolute length mismatch in world units.
  * @internal
  */
-export type FlatTolerance = ({ mode: 'strain'; value: number } | { mode: 'gap'; value: number }) & {
+export type FlatTolerance = ({
+    /** Measure by the largest relative strain. */
+    readonly mode: 'strain';
+    /** The largest strain, as a fraction. */
+    readonly value: number;
+} | {
+    /** Measure by the largest length mismatch. */
+    readonly mode: 'gap';
+    /** The largest mismatch, in world units. */
+    readonly value: number;
+}) & {
     /** ADR-112 D10.3 — split along the face's own rulings (its stored grain) only. */
-    followGrain?: boolean;
+    readonly followGrain?: boolean;
     /**
      * The ruling family to cut along: `'u'`, the face's own rulings (as
      * `followGrain`); `'v'`, the second family of a bilinear quad (a face
      * without one falls back to `'u'`). Absent: the family needing fewer
      * strips. The caller decides; the kernel only follows.
      */
-    ruling?: 'u' | 'v';
+    readonly ruling?: 'u' | 'v';
     /**
      * How the strips are sized. `'equal'` (the default; decision
      * 2026-12-01, fewest equal strips): the fewest equal strips, at any
@@ -64,7 +74,7 @@ export type FlatTolerance = ({ mode: 'strain'; value: number } | { mode: 'gap'; 
      * the first ruling on, as wide as the tolerance allows, so a face
      * whose twist varies is cut into the fewest strips of unequal width.
      */
-    plan?: StripPlan;
+    readonly plan?: StripPlan;
 };
 
 /**
@@ -227,8 +237,8 @@ export function patchSurfaceMap(face: Face): Param | null {
     }
     if (s.kind === 'nurbs-surface-bicubic') {
         const pieces = s.cachedPatches ?? decomposeNurbsSurfaceToRationalBezierPatches(s.surface);
-        const bu = breakpoints(s.surface.knotsU, s.surface.countU);
-        const bv = breakpoints(s.surface.knotsV, s.surface.countV);
+        const bu = breakpoints(s.surface.knotsU, s.surface.uCount);
+        const bv = breakpoints(s.surface.knotsV, s.surface.vCount);
         if (bu.length !== pieces.length + 1 || bv.length !== (pieces[0]?.length ?? 0) + 1) return null;
         return (u, v) => {
             const [i, x] = locate(bu, u);

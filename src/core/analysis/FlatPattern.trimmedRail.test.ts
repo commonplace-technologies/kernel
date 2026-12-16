@@ -19,7 +19,7 @@ import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { imprintIntersections } from '../half-edge/SurfaceIntersectionImprint';
 import { TRIMMED_RAIL_IMPL } from '../half-edge/TrimmedRail';
 import { IDENTITY_PLACE, tiltedPlace, type Place } from '../half-edge/SurfaceIntersectionEdge.testutil';
-import { emptyRefitReport } from '../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../bsp/RefitReportStart';
 import { meshDifference } from '../bsp/MeshBoolean';
 import { localBox, monogonHost } from '../bsp/TrimmedRailRefit.testutil';
 import { flatPieceOfFace, modelStrain } from './FlatPattern';

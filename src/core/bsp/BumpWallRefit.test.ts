@@ -24,7 +24,7 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { railPairPoint, type RailPairValue } from '../math/RailPairSurface';
 import { meshDifference, meshIntersection } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import {
     BUMP_FRAMES,
     bumpedCylinder,
@@ -92,7 +92,7 @@ describe.each(BUMP_FRAMES.map((f, k) => ({ ...f, k })))('ADR-108 K4 — a bump c
         expect(r.ok).toBe(true);
         if (!r.ok) return;
         expect(JSON.stringify(report.bailed)).toBe('[]');
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
         // Base disc, cylinder wall, slab face, bump side, bump cap.
         expect(r.mesh.faces.size).toBe(5);

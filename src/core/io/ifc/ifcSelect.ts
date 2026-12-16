@@ -18,9 +18,12 @@ import { listOf, refId, str } from './ifcModel';
  * @internal
  */
 export interface IfcSelectPlace {
-    globalId: string;
-    ifcClass: string;
-    name: string;
+    /** The place's GlobalId. */
+    readonly globalId: string;
+    /** The place's IFC class, as the schema spells it (`IfcBuildingStorey`). */
+    readonly ifcClass: string;
+    /** The place's name. */
+    readonly name: string;
 }
 
 /**
@@ -28,11 +31,14 @@ export interface IfcSelectPlace {
  * @internal
  */
 export interface IfcSelectCandidate {
-    globalId: string;
-    ifcClass: string;
-    name: string;
+    /** The element's GlobalId. */
+    readonly globalId: string;
+    /** The element's IFC class, as the schema spells it (`IfcWall`). */
+    readonly ifcClass: string;
+    /** The element's name. */
+    readonly name: string;
     /** Where it stands, nearest first: its story, then the building, the site, the project. */
-    within: IfcSelectPlace[];
+    readonly within: readonly IfcSelectPlace[];
 }
 
 /**
@@ -46,14 +52,14 @@ export interface IfcSelect {
      * class also takes its standard-case and elemented-case forms
      * (`IfcWall` takes `IfcWallStandardCase`), and no other subtype.
      */
-    classes?: readonly string[];
+    readonly classes?: readonly string[];
     /** GlobalIds of the elements to build. */
-    globalIds?: readonly string[];
+    readonly globalIds?: readonly string[];
     /**
      * The GlobalId or name of a story, space, building, site or whole
      * element: an element is chosen when any place it stands in matches.
      */
-    within?: readonly string[];
+    readonly within?: readonly string[];
     /**
      * A box in model coordinates, in meters: an element is chosen when the
      * box of its body (read from the file, before the kernel builds it)
@@ -61,9 +67,14 @@ export interface IfcSelect {
      * element the box reaches is left out. A body swept along a path,
      * whose box is not read before the build, is always chosen.
      */
-    box?: { min: readonly [number, number, number]; max: readonly [number, number, number] };
+    readonly box?: {
+        /** The box's lowest corner. */
+        readonly min: readonly [number, number, number];
+        /** The box's highest corner. */
+        readonly max: readonly [number, number, number];
+    };
     /** The caller's own test, after the others. */
-    where?: (candidate: IfcSelectCandidate) => boolean;
+    readonly where?: (candidate: IfcSelectCandidate) => boolean;
 }
 
 /** Forms of an element class that differ only in how the file states the body. */

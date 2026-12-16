@@ -38,9 +38,13 @@ import { Quaternion } from './Quaternion';
  * @experimental — stable-by target: 2027-Q2
  */
 export class Vector3 {
+    /** Always `true`: marks the value as a `Vector3`. */
     declare readonly isVector3: true;
+    /** The x coordinate. */
     declare x: number;
+    /** The y coordinate. */
     declare y: number;
+    /** The z coordinate. */
     declare z: number;
     /**
      * Constructs a new 3D vector.

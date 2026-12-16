@@ -84,6 +84,7 @@ import { forgetSurfaceIntersection } from './SurfaceIntersectionCore';
 import { gridControlPoints } from './TrimmedPatchCore';
 import { scaleTolerances } from './EntityTolerance';
 import { editLane } from './EditLane';
+import type { Writable } from '../math/Writable';
 
 // The one-conic image lives in `ConicCarry.ts` (the reconciler's eager half).
 
@@ -279,7 +280,7 @@ function carryCurves(
     // itself): a rail shared by several holders is moved once.
     const carriedRails = new Map<RailCurveValue, RailCurveValue>();
     const held = holdWalls.size > 0 ? heldRails(mesh, holdWalls, moved, matrix) : new Set<EdgeCurve>();
-    const carryPoints = (pts: Vector3[] | undefined): boolean => {
+    const carryPoints = (pts: readonly Vector3[] | undefined): boolean => {
         if (!pts || seen.has(pts)) return false;
         seen.add(pts);
         if (!probe) for (const p of pts) p.applyMatrix4(matrix);
@@ -518,7 +519,7 @@ function bezierImage<T extends { controls: readonly Vector3[] }>(r: T, matrix: M
  * already made (an image maps to itself), so it is never moved twice.
  */
 function carryRailPairs(
-    pairs: readonly RailPairValue[],
+    pairs: readonly Writable<RailPairValue>[],
     matrix: Matrix4,
     probe: boolean,
     hostsDevelopedCircle: boolean,

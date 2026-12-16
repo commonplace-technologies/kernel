@@ -33,7 +33,7 @@ export function generalBump(): NurbsSurface {
         controls.push(new Vector3((SIZE * i) / P, (SIZE * j) / Q, 2 * hu * hv + 0.3 * i * (1 - j / Q)));
     }
     const k = (d: number) => [...Array(d + 1).fill(0), ...Array(d + 1).fill(1)];
-    return { degreeU: P, degreeV: Q, countU: P + 1, countV: Q + 1, controls, weights: controls.map(() => 1), knotsU: k(P), knotsV: k(Q) };
+    return { degreeU: P, degreeV: Q, uCount: P + 1, vCount: Q + 1, controls, weights: controls.map(() => 1), knotsU: k(P), knotsV: k(Q) };
 }
 
 function casteljau(pts: readonly Vector3[], t: number): Vector3 {

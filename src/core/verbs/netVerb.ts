@@ -22,6 +22,7 @@
  * Each is one undo step.
  * @internal
  */
+import type { Point3 } from '../half-edge/KernelQuery';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
@@ -84,10 +85,25 @@ export const layOutNetParams = z.object({
  * @internal
  */
 export interface LayOutNetParams {
-    faceIds: string[];
-    at?: [number, number, number] | undefined;
-    mark?: boolean | undefined;
-    material?: { thickness: number; radius?: number | undefined; kFactor?: number | undefined } | undefined;
+    /** Face ids of the mesh to unfold into one net: flat, straight-edged, without holes. */
+    readonly faceIds: readonly string[];
+    /** Where the net's lower-left corner goes, flat in the plane `z = at[2]`. Default: beside the faces, on their lowest level. */
+    readonly at?: Point3 | undefined;
+    /** Mark each crease mountain or valley with the angle it had on the faces. Default `true`. */
+    readonly mark?: boolean | undefined;
+    /**
+     * Lay out for a plate of this material: the faces are the part's
+     * outside, each fold gives up its bend deduction, and the value carries
+     * the material to set on the net.
+     */
+    readonly material?: {
+        /** The plate's thickness, in model units. */
+        readonly thickness: number;
+        /** The inside bend radius. Default 0. */
+        readonly radius?: number | undefined;
+        /** The depth of the neutral layer over the thickness. Default: DIN 6935. */
+        readonly kFactor?: number | undefined;
+    } | undefined;
 }
 
 /**
@@ -99,9 +115,9 @@ export interface LayOutNetParams {
  */
 export interface NetCrease {
     /** The crease's edge id. */
-    edgeId: string;
+    readonly edgeId: string;
     /** Its dihedral on the faces, degrees: positive a mountain seen from the faces' front. */
-    degrees: number;
+    readonly degrees: number;
 }
 
 /**
@@ -110,17 +126,17 @@ export interface NetCrease {
  */
 export interface LayOutNetValue {
     /** The net's faces, one per face unfolded. */
-    faceIds: string[];
+    readonly faceIds: readonly string[];
     /** Which face of the net each unfolded face became, by unfolded face id. */
-    faceOf: Record<string, string>;
+    readonly faceOf: Record<string, string>;
     /** Its creases, with the angle each folds back to. */
-    creases: NetCrease[];
+    readonly creases: readonly NetCrease[];
     /**
      * Laid out for a plate: the material to set on the net (Sheet
      * Material), its plate behind the faces, so the folded plate's
      * outside skin is the part (ADR-135 D5).
      */
-    material?: PlainSheetMaterial;
+    readonly material?: PlainSheetMaterial;
 }
 
 /** Why a set of faces does not lay out as one net. */
@@ -341,12 +357,23 @@ export const foldUpNetParams = z.object({
  * @internal
  */
 export interface FoldUpNetParams {
-    faceIds: string[];
-    groundFaceId?: string | undefined;
-    angles?: { edgeId: string; degrees: number }[] | undefined;
-    contact?: 'stop' | 'pass' | undefined;
-    requireClosed?: boolean | undefined;
-    material?: Omit<PlainSheetMaterial, 'creases'> | undefined;
+    /** The net: face ids of the mesh, a flat, straight-edged sheet in one piece with no holes. */
+    readonly faceIds: readonly string[];
+    /** The panel that stays still. Default: the largest. */
+    readonly groundFaceId?: string | undefined;
+    /** Creases to fold to these angles. Default: every marked crease to its mark. */
+    readonly angles?: readonly {
+        /** A crease of the net (either half). */
+        readonly edgeId: string;
+        /** Its fold angle: positive a mountain, negative a valley. */
+        readonly degrees: number;
+    }[] | undefined;
+    /** Panels that would pass through each other on the way: `'stop'` (default; refused as `contact`) or `'pass'` through. */
+    readonly contact?: 'stop' | 'pass' | undefined;
+    /** Refuse a net that folds and joins but leaves edges open. Default `true`. */
+    readonly requireClosed?: boolean | undefined;
+    /** The net's plate material: its plates stop the fold, and the seams are left to the plate, which is the part. */
+    readonly material?: Omit<PlainSheetMaterial, 'creases'> | undefined;
 }
 
 /**
@@ -354,17 +381,18 @@ export interface FoldUpNetParams {
  * @internal
  */
 export interface FoldUpNetValue {
-    outcome: FoldDriveOutcome;
+    /** How the fold ended. */
+    readonly outcome: FoldDriveOutcome;
     /** Every crease's fold angle after the fold, degrees, by edge id. */
-    angles: Record<string, number>;
+    readonly angles: Record<string, number>;
     /** Seam edge pairs joined into one edge. */
-    joinedEdgeCount: number;
+    readonly joinedEdgeCount: number;
     /** Every edge of the folded faces has a face on both sides. */
-    closed: boolean;
+    readonly closed: boolean;
     /** The folded faces. */
-    faceIds: string[];
+    readonly faceIds: readonly string[];
     /** Edges left open (only with `requireClosed: false`). */
-    open: OpenSeam[];
+    readonly open: readonly OpenSeam[];
 }
 
 /** A refusal found after the mesh changed: thrown past `stateChangeStep` so it puts the mesh back. */

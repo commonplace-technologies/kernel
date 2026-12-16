@@ -45,6 +45,7 @@ export type {
     EdgeFaceIntersection,
     EdgeFacePoint,
     EdgeIntersection,
+   
     SurfaceDef,
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
@@ -95,8 +96,8 @@ export {
     move,
     offset,
     paperModel,
-    paperPageSVG,
-    paperPDF,
+    paperPageSvg,
+    paperPdf,
     patch,
     regrain,
     revolve,
@@ -203,7 +204,10 @@ export type {
     SweepParams,
     TransformEntitiesParams,
 } from '../core/verbTypes';
-export { paperPagesPDF, viewDrawing, viewStyles } from '../core/viewApi';
+export { paperPagesPdf, viewDrawing, viewStyles } from '../core/viewApi';
+// Earlier spellings of the paper writers, deprecated (scripts/kernel/deprecations.json).
+export { paperPagesPDF } from '../core/viewApi';
+export { paperPageSVG, paperPDF } from '../core/kernelApi';
 export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, ViewStyle, ViewStyleName } from '../core/viewApi';
 export { canRun, refusalCodes } from '../core/kernelCanRun';
 export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode, VerbParamsMap } from '../core/kernelCanRun';
@@ -226,17 +230,15 @@ export {
     validateMaterial,
 } from '../core/analysis/Material';
 export type { MaterialSpec, SeamSpec, SeamType, StockForm, StrainLimit } from '../core/analysis/Material';
+export { bendMargin, requiredBendRadius, validateSheetStock } from '../core/analysis/SheetStock';
 export {
-    bendMargin,
     checkFaceBend,
     checkFaceTwist,
     checkMaterialBend,
     checkMaterialBuild,
     checkMaterialTwist,
     checkSheetBuild,
-    requiredBendRadius,
-    validateSheetStock,
-} from '../core/analysis/SheetStock';
+} from '../core/kernelFaceChecks';
 export type {
     BendMargin,
     FaceBendCheck,

@@ -33,59 +33,70 @@ import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse
 import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
 import { hypot2, hypot3 } from '../../math/hypot';
+import type { Writable } from '../../math/Writable';
 
 /**
  * What the reader found and did, for the ledger and the corpus.
  * @internal
  */
 export interface IfcStats {
-    /** Elements with a body read, and those with none the reader could read. */
-    elements: number;
-    elementsWithoutBody: number;
-    /** Body items read, by how. */
-    extrusions: number;
-    extrusionArcs: number;
-    revolutions: number;
+    /** Elements with a body read. */
+    readonly elements: number;
+    /** Elements with a body the reader could not read. */
+    readonly elementsWithoutBody: number;
+    /** Areas extruded along a direction. */
+    readonly extrusions: number;
+    /** Extrusions whose profile has arcs. */
+    readonly extrusionArcs: number;
+    /** Areas revolved about an axis. */
+    readonly revolutions: number;
     /** Swept disks (bars, pipes): read here, swept by the kernel after the build. */
-    sweptDisks: number;
+    readonly sweptDisks: number;
     /** Areas swept along a directrix (`IfcFixedReferenceSweptAreaSolid`, `IfcSurfaceCurveSweptAreaSolid`). */
-    areaSweeps: number;
+    readonly areaSweeps: number;
     /** CSG primitives (block, pyramid, cylinder, cone, sphere); a cone and a sphere are turned by the kernel after the build. */
-    csgPrimitives: number;
+    readonly csgPrimitives: number;
     /** Advanced B-reps, read by the STEP reader's B-rep code. */
-    advancedBreps: number;
-    facetedBreps: number;
-    surfaceModels: number;
-    faceSets: number;
-    /** Terrain triangles the file marks as holes or voids, left out as it says, and breakline edges kept. */
-    terrainHoles: number;
+    readonly advancedBreps: number;
+    /** Faceted B-reps. */
+    readonly facetedBreps: number;
+    /** Surface models (shell-based and face-based). */
+    readonly surfaceModels: number;
+    /** Triangulated and polygonal face sets. */
+    readonly faceSets: number;
+    /** Terrain triangles the file marks as holes or voids, left out as it says. */
+    readonly terrainHoles: number;
     /** Triangles of face sets and terrains left out because they name points the file does not hold. */
-    trianglesMissingPoints: number;
-    breaklines: number;
+    readonly trianglesMissingPoints: number;
+    /** Breakline edges of terrains, kept. */
+    readonly breaklines: number;
     /** Curve sets read as wires and points (`IfcGeometricSet`, `IfcGeometricCurveSet`). */
-    curveSets: number;
-    /** Alignments whose axis was read as a wire, and the cubic pieces fitted to spirals and graded runs in them. */
-    alignments: number;
+    readonly curveSets: number;
+    /** Alignments whose axis was read as a wire. */
+    readonly alignments: number;
     /** Sectioned solids and surfaces read (`IfcSectionedSolidHorizontal`, `IfcSectionedSurface`). */
-    sectioned: number;
-    fittedCurvePieces: number;
+    readonly sectioned: number;
+    /** Cubic pieces fitted to spirals and graded runs in alignments. */
+    readonly fittedCurvePieces: number;
     /** Alignment segments whose start the file leaves out, worked out from the curvature of the segment before. */
-    inferredSegmentStarts: number;
-    mappedItems: number;
+    readonly inferredSegmentStarts: number;
+    /** Mapped items: shared representations placed again. */
+    readonly mappedItems: number;
     /** Items not read, by entity and reason. */
-    refused: Record<string, number>;
-    /** Openings and clippings found (each cut is attempted after the build). */
-    openings: number;
-    clippings: number;
+    readonly refused: Record<string, number>;
+    /** Openings found. Each is cut after the build. */
+    readonly openings: number;
+    /** Clippings found. Each is cut after the build. */
+    readonly clippings: number;
     /** Elements left out by class (spaces, openings themselves, annotations…). */
-    skipped: Record<string, number>;
+    readonly skipped: Record<string, number>;
     /** Elements left out because the caller's selection did not choose them. */
-    unselected: number;
+    readonly unselected: number;
     /**
      * Breaks of buildingSMART's normative rules met while reading, by rule
      * code (`GEM111`…), each read as `IFC_RULES[code].taken` says.
      */
-    rules: Partial<Record<IfcRuleCode, number>>;
+    readonly rules: Partial<Record<IfcRuleCode, number>>;
 }
 
 /**
@@ -218,7 +229,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const alignmentCurves = new IfcAlignmentCurves(g, (e) => directrices.pieces(e));
     const linear = new IfcLinearPlacements(g, alignmentCurves);
     g.linear = (e, placement) => linear.placement(e, placement);
-    const stats: IfcStats = {
+    const stats: Writable<IfcStats> = {
         elements: 0, elementsWithoutBody: 0, extrusions: 0, extrusionArcs: 0, revolutions: 0, sweptDisks: 0, areaSweeps: 0, csgPrimitives: 0, advancedBreps: 0, facetedBreps: 0, surfaceModels: 0, faceSets: 0, terrainHoles: 0, trianglesMissingPoints: 0, breaklines: 0, curveSets: 0, alignments: 0, sectioned: 0, fittedCurvePieces: 0, inferredSegmentStarts: 0, mappedItems: 0,
         refused: {}, openings: 0, clippings: 0, skipped: {}, unselected: 0, rules: rules.counts,
     };

@@ -14,7 +14,8 @@ import { validateMesh, computeSignedVolume } from '../half-edge/MeshValidator';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { meshDifference, meshIntersection, meshUnion, type BooleanResult } from './MeshBoolean';
-import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { localBox, monogonHost, type RefitHost } from './TrimmedRailRefit.testutil';
 import { halfEdgeToMeshGL } from '../half-edge/MeshGLConverter';
 
@@ -91,8 +92,8 @@ describe.each(SETUPS)('two crossed cylinders keep both walls curved — $name', 
         const { mesh, report } = run(meshDifference, big, small);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
-        expect(report.curvedFacets).toBeGreaterThan(50);
+        expect(report.stillFacetedCount).toBe(0);
+        expect(report.curvedFacetCount).toBeGreaterThan(50);
         // Two caps, the wall with two holes in it, and the tunnel.
         expect(mesh.faces.size).toBe(4);
         // Both walls are `trimmed-rail`: a wall that meets another curved
@@ -132,7 +133,7 @@ describe.each(SETUPS)('two crossed cylinders keep both walls curved — $name', 
             const big = setup.big(), small = setup.small();
             const { mesh, report } = run(op, big, small);
             expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             expect(curveEdges(mesh).length).toBeGreaterThanOrEqual(8);
             expect(Object.keys(kinds(mesh)).every((k) => ['planar', 'ruled', 'trimmed-rail'].includes(k))).toBe(true);
             expectOnBothWalls(mesh, big, small, 1e-9 * setup.scale);
@@ -167,7 +168,7 @@ describe.each(SETUPS)('two crossed cylinders keep both walls curved — $name', 
         const r = meshDifference(first, box, { refitCurvedFaces: true, refitReport: report });
         if (!r.ok) throw new Error(`second Boolean failed: ${r.reason}`);
         expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect(curveEdges(r.mesh)).toHaveLength(8);
         expectOnBothWalls(r.mesh, big, small, 1e-9 * setup.scale);
     }, T);
@@ -206,7 +207,7 @@ describe('two curved walls — the awkward placements', () => {
         const { mesh, report } = run(meshUnion, a, b);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect(mesh.faces.size).toBe(7);
         expect(curveEdges(mesh)).toHaveLength(8);
         expectOnBothWalls(mesh, a, b, 1e-9 * a.scale);
@@ -218,7 +219,7 @@ describe('two curved walls — the awkward placements', () => {
         const { mesh, report } = run(meshDifference, big, bore);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect(mesh.faces.size).toBeLessThanOrEqual(6);
         const edges = curveEdges(mesh);
         expect(edges.length).toBeGreaterThanOrEqual(4);
@@ -250,7 +251,7 @@ describe('two curved walls — where their curve crosses itself (ADR-106 D6)', (
         const { mesh, report } = run(meshUnion, a, b);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(report.bailed).toEqual([]);
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect(curveEdges(mesh).length).toBeGreaterThan(0);
         const volume = 2 * Math.PI * 25 * 16 - (16 / 3) * 125;
         expect(Math.abs(computeSignedVolume(mesh) - volume) / volume).toBeLessThan(1e-3);

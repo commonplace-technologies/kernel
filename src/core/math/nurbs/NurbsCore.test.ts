@@ -101,7 +101,7 @@ describe('NURBS core (plan N1)', () => {
     it('NurbsSurfaceMath’s decomposition is the core’s', () => {
         for (const seed of SEEDS.slice(0, 20)) {
             const s = randomSurface(seed);
-            const got = decomposeNurbsSurfaceToBezierPatches({ ...s, controls: s.controls.map((c) => new Vector3(...c)) });
+            const got = decomposeNurbsSurfaceToBezierPatches({ ...s, uCount: s.countU, vCount: s.countV, controls: s.controls.map((c) => new Vector3(...c)) });
             const ref = decomposeReference(s);
             for (let i = 0; i < ref.length; i++) for (let j = 0; j < ref[0].length; j++) {
                 const flat: number[] = [];

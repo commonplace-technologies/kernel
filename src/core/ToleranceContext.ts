@@ -61,15 +61,15 @@ import { getLinearRel } from './half-edge/useExactTopology';
  */
 export interface ToleranceConfig {
   /** Point coincidence tolerance in model units (default: 1e-6) */
-  linearTolerance: number;
+  readonly linearTolerance: number;
   /** Angular tolerance in radians for coplanarity/collinearity (default: 1e-4) */
-  angularTolerance: number;
+  readonly angularTolerance: number;
   /** Screen-space pick aperture in pixels for vertex snapping (default: 20) */
-  vertexAperture: number;
+  readonly vertexAperture: number;
   /** Screen-space pick aperture in pixels for edge snapping (default: 20) */
-  edgeAperture: number;
+  readonly edgeAperture: number;
   /** Screen-space pick aperture in pixels for intersection snapping (default: 15) */
-  intersectionAperture: number;
+  readonly intersectionAperture: number;
 }
 
 /** @internal */
@@ -88,14 +88,23 @@ export const DEFAULT_TOLERANCES: ToleranceConfig = {
  * @internal
  */
 export const SCALE_RELATIVE_TOLERANCES = Object.freeze({
+  /** Two points closer than this times an operand's size are one point. */
   WELD_REL,
+  /** The default linear tolerance, as a share of an operand's size. */
   LINEAR_REL,
+  /** How far a point may lie off a plane and still be on it, as a share of the face's size. */
   PLANARITY_REL,
+  /** How far a flat face's vertices may lie off its plane, as a share of the face's size. */
   FACE_PLANARITY_REL,
+  /** A loop whose area is under this share of its size squared is degenerate. */
   AREA_REL,
+  /** How far a chord may stand off the curve it stands for, as a share of the size. */
   CHORD_DEV_REL,
+  /** How far a fitted point may lie off its fit, as a share of the size. */
   RESIDUAL_REL,
+  /** Two points closer than this share of the size are copies of one point. */
   COPY_MATCH_REL,
+  /** A move or offset shorter than this share of the size is too short to build. */
   DEGENERATE_DISTANCE_REL,
 } as const);
 
@@ -124,6 +133,7 @@ export class ToleranceContext {
     this.linearIsSet = config.linearTolerance !== undefined;
   }
 
+  /** The linear tolerance in force: the distance within which two points are one point. */
   get linear(): number {
     const base = this.modelLinear;
     // Only the host's weld is lowered: unset, it is the default; an
@@ -140,9 +150,9 @@ export class ToleranceContext {
    * on a smaller operand, so a millimeter detail on a site plan welds at
    * a millionth of a millimeter, not of the site.
    */
-  private ownOperandWeld(rel: number): number | null {
+  private ownOperandWeld(ratio: number): number | null {
     const extent = this.operandExtents[this.operandExtents.length - 1];
-    return extent !== undefined && extent > 0 ? (this.operandRel ?? rel) * extent : null;
+    return extent !== undefined && extent > 0 ? (this.operandRel ?? ratio) * extent : null;
   }
   /**
    * Whether `linear` was set (by the auto-scale from a model's size, or by
@@ -156,18 +166,18 @@ export class ToleranceContext {
    */
   get linearScoped(): boolean { return this.scopedWelds.length > 0; }
   /**
-   * Run `fn` with `weld` as `linear`, for one operation on operands of
+   * Run `callback` with `weld` as `linear`, for one operation on operands of
    * their own size (`withOperandWeld`), and the weld before it back
-   * however `fn` ends. Nests; the innermost wins. Nothing is written to
+   * however `callback` ends. Nests; the innermost wins. Nothing is written to
    * the Context's settings: the Context's weld, whether it was set, and
    * {@link armOperandFirst} are as they were, and no one reading them
    * after the call sees the operation's weld (the weld is the call's, as the Boolean's band is).
    */
-  withLinear<T>(weld: number, fn: () => T): T {
+  withLinear<T>(weld: number, callback: () => T): T {
     if (!(weld > 0 && weld < Infinity)) throw new RangeError(`withLinear: the weld must be a finite positive length, not ${weld}.`);
     this.scopedWelds.push(weld);
     try {
-      return synchronous('withLinear', fn());
+      return synchronous('withLinear', callback());
     } finally {
       this.scopedWelds.pop();
     }
@@ -191,7 +201,7 @@ export class ToleranceContext {
    * ADR-083 decision B, operand first (decision 2026-11-11): with no
    * model size to scale the weld from, an operation takes it from its own
    * operand. A draw states its operand's extent with {@link withOperand},
-   * and while `linear` is unset the weld inside is `rel` × that extent
+   * and while `linear` is unset the weld inside is `ratio` × that extent
    * ({@link operandLinear}); with no operand in scope an unset weld stays
    * 1e-4 (decision 2026-10-17). The host's tolerance auto-scale arms this for
    * an empty Context with the runtime ratio it scales a Context by (else
@@ -199,18 +209,18 @@ export class ToleranceContext {
    * then only the sketch, as its operand. Setting `linear` (the Context
    * has a size) or {@link resetLinear} disarms it.
    */
-  armOperandFirst(rel: number): void { this.operandRel = rel; }
+  armOperandFirst(ratio: number): void { this.operandRel = ratio; }
   /** Whether an empty Context has armed {@link armOperandFirst} and `linear` is still unset. */
   get operandFirstArmed(): boolean { return !this.linearSet && this.operandRel !== null; }
   /**
-   * Run `fn` with an operand of `extent` (its bounding-box diagonal, model
+   * Run `callback` with an operand of `extent` (its bounding-box diagonal, model
    * units) in scope: while `linear` is unset, the weld and the
    * `linearTimes` minima inside follow it. Nests; the innermost wins.
    */
-  withOperand<T>(extent: number, fn: () => T): T {
+  withOperand<T>(extent: number, callback: () => T): T {
     this.operandExtents.push(extent);
     try {
-      return synchronous('withOperand', fn());
+      return synchronous('withOperand', callback());
     } finally {
       this.operandExtents.pop();
     }
@@ -247,12 +257,19 @@ export class ToleranceContext {
     if (size === Infinity) return base;
     return Math.min(base, Math.max(getLinearRel() * size, coordinateFloor(magnitude)));
   }
+  /** The angular tolerance, in radians, for telling parallel and coplanar. */
   get angular(): number { return this.config.angularTolerance; }
+  /** The screen-space aperture, in pixels, for picking a vertex. */
   get vertexAperture(): number { return this.config.vertexAperture; }
+  /** The screen-space aperture, in pixels, for picking an edge. */
   get edgeAperture(): number { return this.config.edgeAperture; }
+  /** The screen-space aperture, in pixels, for picking an intersection. */
   get intersectionAperture(): number { return this.config.intersectionAperture; }
+  /** `vertexAperture` squared. */
   get vertexApertureSq(): number { return this.config.vertexAperture ** 2; }
+  /** `edgeAperture` squared. */
   get edgeApertureSq(): number { return this.config.edgeAperture ** 2; }
+  /** `intersectionAperture` squared. */
   get intersectionApertureSq(): number { return this.config.intersectionAperture ** 2; }
 
   /** Check if two points are coincident within linear tolerance */

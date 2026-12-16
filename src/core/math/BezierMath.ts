@@ -402,8 +402,20 @@ export { isLangRoschelDevelopable, LANG_ROSCHEL_MIN_RULING, LANG_ROSCHEL_TOLERAN
  * @internal
  */
 export type RulingFamily =
-    | { kind: 'cylindrical'; offset: Vector3 }
-    | { kind: 'conic'; apex: Vector3; scale: number };
+    | {
+        /** The second rail is the first moved by one offset: a cylinder. */
+        kind: 'cylindrical';
+        /** The move from each control point of the first rail to the second's. */
+        offset: Vector3;
+    }
+    | {
+        /** The second rail is the first scaled toward an apex: a cone. */
+        kind: 'conic';
+        /** The cone's apex. */
+        apex: Vector3;
+        /** The scale toward the apex from the first rail to the second. */
+        scale: number;
+    };
 
 /**
  * Cylindrical partner: `β(j) = α(j) + offset` for each control `j`.

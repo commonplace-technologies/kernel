@@ -15,7 +15,7 @@ import { addCuboidShell } from './CuboidBuilder';
 import { bakeRigidTransform } from '../scene/bakeRigidTransform';
 import { monogonHost } from '../bsp/TrimmedRailRefit.testutil';
 import { meshDifference } from '../bsp/MeshBoolean';
-import { emptyRefitReport } from '../bsp/TrimmedRailRefit';
+import { emptyRefitReport } from '../bsp/RefitReportStart';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });
 

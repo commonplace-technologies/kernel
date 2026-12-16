@@ -36,14 +36,96 @@ export type DxfUnits = 'unitless' | LengthUnit;
  * @internal
  */
 export type DxfEntity =
-    | { kind: 'line'; layer: string; from: DxfPoint; to: DxfPoint }
-    | { kind: 'circle'; layer: string; center: DxfPoint; radius: number }
-    | { kind: 'arc'; layer: string; center: DxfPoint; radius: number; startAngle: number; endAngle: number }
-    | { kind: 'ellipse'; layer: string; center: DxfPoint; majorAxis: DxfPoint; ratio: number; startParam: number; endParam: number }
-    | { kind: 'spline'; layer: string; degree: number; knots: readonly number[]; controls: readonly DxfPoint[]; weights?: readonly number[] }
-    | { kind: 'polyline'; layer: string; points: readonly DxfPoint[]; bulges?: readonly number[]; closed: boolean }
-    | { kind: 'text'; layer: string; at: DxfPoint; height: number; angle: number; text: string };
-
+    | {
+        /** A straight line. */
+        readonly kind: 'line';
+        /** The name of the layer the entity is on. */
+        readonly layer: string;
+        /** Where the line starts. */
+        readonly from: DxfPoint;
+        /** Where the line ends. */
+        readonly to: DxfPoint;
+    }
+    | {
+        /** A whole circle. */
+        readonly kind: 'circle';
+        /** The name of the layer the entity is on. */
+        readonly layer: string;
+        /** The center. */
+        readonly center: DxfPoint;
+        /** The radius. */
+        readonly radius: number;
+    }
+    | {
+        /** An arc of a circle. */
+        readonly kind: 'arc';
+        /** The name of the layer the entity is on. */
+        readonly layer: string;
+        /** The center. */
+        readonly center: DxfPoint;
+        /** The radius. */
+        readonly radius: number;
+        /** Where the arc starts, in radians counterclockwise from +x. */
+        readonly startAngle: number;
+        /** Where the arc ends, in radians counterclockwise from +x. The arc runs counterclockwise from `startAngle` to here. */
+        readonly endAngle: number;
+    }
+    | {
+        /** An elliptic arc, or a whole ellipse. */
+        readonly kind: 'ellipse';
+        /** The name of the layer the entity is on. */
+        readonly layer: string;
+        /** The center. */
+        readonly center: DxfPoint;
+        /** The vector from the center to the end of the major axis. */
+        readonly majorAxis: DxfPoint;
+        /** The minor axis's length over the major axis's. */
+        readonly ratio: number;
+        /** The parameter, in radians, where the arc starts. */
+        readonly startParam: number;
+        /** The parameter, in radians, where the arc ends. The arc runs counterclockwise from `startParam` to here. */
+        readonly endParam: number;
+    }
+    | {
+        /** A NURBS curve. */
+        readonly kind: 'spline';
+        /** The name of the layer the entity is on. */
+        readonly layer: string;
+        /** The degree of the curve's pieces. */
+        readonly degree: number;
+        /** The clamped knot vector. */
+        readonly knots: readonly number[];
+        /** The control points. */
+        readonly controls: readonly DxfPoint[];
+        /** One weight for each control point. All 1 when left out. */
+        readonly weights?: readonly number[];
+    }
+    | {
+        /** A chain of straight pieces and arcs through points. */
+        readonly kind: 'polyline';
+        /** The name of the layer the entity is on. */
+        readonly layer: string;
+        /** The points, in order. */
+        readonly points: readonly DxfPoint[];
+        /** The bulge of the piece from each point to the next: the tangent of a quarter of its arc's turn, positive counterclockwise. Left out or 0, the piece is straight. */
+        readonly bulges?: readonly number[];
+        /** Whether a last piece joins the last point back to the first. */
+        readonly closed: boolean;
+    }
+    | {
+        /** A line of text. */
+        readonly kind: 'text';
+        /** The name of the layer the entity is on. */
+        readonly layer: string;
+        /** The point the text is centered on. */
+        readonly at: DxfPoint;
+        /** The height of the letters. */
+        readonly height: number;
+        /** How far the text is turned, in radians counterclockwise from +x. */
+        readonly angle: number;
+        /** The text. */
+        readonly text: string;
+    };
 /**
  * A layer: its name, its AutoCAD color index (1 red … 7 white/black; 7
  * when left out), the name of its line type (`Continuous`, `DASHED`,
@@ -54,11 +136,16 @@ export type DxfEntity =
  * @internal
  */
 export interface DxfLayer {
-    name: string;
-    color?: number;
-    lineType?: 'Continuous' | 'DASHED' | 'DASHDOT' | 'DOT';
-    lineWeight?: number;
-    plot?: false;
+    /** The layer's name, which entities give as their `layer`. */
+    readonly name: string;
+    /** The AutoCAD color index: 1 red … 7 white or black. 7 when left out. */
+    readonly color?: number;
+    /** The line type. `Continuous` when left out. */
+    readonly lineType?: 'Continuous' | 'DASHED' | 'DASHDOT' | 'DOT';
+    /** The line weight in millimeters, written as the nearest of DXF's standard weights. The reader's default when left out. */
+    readonly lineWeight?: number;
+    /** `false` for a layer that shows but does not print, such as guides and construction lines. */
+    readonly plot?: false;
 }
 
 /**
@@ -67,7 +154,10 @@ export interface DxfLayer {
  * @internal
  */
 export interface DxfDrawing {
-    units: DxfUnits;
-    layers: DxfLayer[];
-    entities: DxfEntity[];
+    /** The length unit the drawing is in. */
+    readonly units: DxfUnits;
+    /** The layers. A layer an entity names that is not listed here is written with the defaults. */
+    readonly layers: readonly DxfLayer[];
+    /** The lines, arcs, curves and text of the drawing. */
+    readonly entities: readonly DxfEntity[];
 }

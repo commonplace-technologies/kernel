@@ -3,11 +3,11 @@ import { walkRay } from './rayWalk';
 
 /** @internal */
 export interface SpatialItem {
-    id: string;
-    position: Vector3;
-    type: 'vertex' | 'edge' | 'face';
-    start?: Vector3; // For edges
-    end?: Vector3;   // For edges
+    /** The entity's id. */ id: string;
+    /** Where the item is: a vertex's position, or a point of an edge or face. */ position: Vector3;
+    /** Which kind of entity the item is. */ type: 'vertex' | 'edge' | 'face';
+    /** An edge's start. */ start?: Vector3;
+    /** An edge's end. */ end?: Vector3;
 }
 
 /**
@@ -87,8 +87,8 @@ const EDGE = 2;
  * @internal
  */
 export interface SpatialItemSource {
-    holds(item: SpatialItem): boolean;
-    make(id: string, type: 'vertex' | 'edge'): SpatialItem | undefined;
+    /** Whether the owner can make `item` again, so the index may keep only its id. */ holds(item: SpatialItem): boolean;
+    /** Make the item with this id again, or `undefined` when its entity is gone. */ make(id: string, type: 'vertex' | 'edge'): SpatialItem | undefined;
 }
 
 /** `a` with room for index `need`, half as large again when it grows. */
@@ -185,10 +185,8 @@ export class SpatialIndex {
 
     // Occupied-cell bounding box (cell coordinates, inclusive). Grown on
     // insert, never shrunk on remove (conservative), reset on clear() and
-    // when the grid empties. `raycast` clips the ray to this box so a
-    // query no longer walks 1000 units of empty cells past the model —
-    // the pre-2026-09-14 hover cost at building scale (~80 ms/move at
-    // 12k faces on a 12 m field was ALL empty-cell walking).
+    // when the grid empties. `raycast` clips the ray to this box, so a
+    // query never walks the empty cells past the model.
     private minCx = Infinity; private minCy = Infinity; private minCz = Infinity;
     private maxCx = -Infinity; private maxCy = -Infinity; private maxCz = -Infinity;
 
@@ -201,9 +199,7 @@ export class SpatialIndex {
      * `insertEdge`'s DDA rasterizes every cell a segment crosses; a
      * vertex dragged to ~1e9 (cellSize ≈ 1) used to span ~1e9 cells —
      * each a `Map` insert — which froze the app for ~5s and ballooned
-     * memory (the gizmo prompt makes such magnitudes trivially typeable, so
-     * a single `mesh.spatialIndex.update` after a typed Move/Scale would
-     * trigger it). Mirrors the `raycast` `ABSOLUTE_MAX_DIST = 100_000`
+     * memory. Mirrors the `raycast` `ABSOLUTE_MAX_DIST = 100_000`
      * defense: an edge longer than this many cells falls back to BOUNDED
      * sampling (endpoint cells + evenly-spaced waypoints) instead of an
      * exhaustive walk, so the index stays correct-enough for queries
@@ -490,13 +486,13 @@ export class SpatialIndex {
      * snap is asked for there, a whole radius from the arc). `null`, or no
      * resolver, keeps the straight walk.
      *
-     * The owner of the edges installs it (`HalfEdgeMesh`), so every site
-     * that inserts or updates an edge item is covered without each having
-     * to know the curve. Without it a curved edge is indexed along its
-     * chord: a query beside the curve, away from the chord's cells, does
-     * not find it.
+     * The owner of the edges (`HalfEdgeMesh`) installs it, so every edge
+     * insert and update is covered. Without it a curved edge is indexed
+     * along its chord, and a query beside the curve does not find it.
      */
-    edgeShape: ((id: string) => { path: readonly Vector3[]; also?: readonly Vector3[] } | null) | null = null;
+    edgeShape: ((id: string) => {
+        /** The polyline the edge item is rasterized along. */ path: readonly Vector3[];
+        /** Extra points whose cells the item is put in. */ also?: readonly Vector3[] } | null) | null = null;
 
     /**
      * While `true`, `insert`, `remove` and `update` do nothing. A batch
@@ -534,7 +530,7 @@ export class SpatialIndex {
         rebuild();
     }
 
-    insert(item: SpatialItem) {
+    /** Add an item. An edge item is filed in the cells its segment or curve crosses. */ insert(item: SpatialItem) {
         this._edits++;
         if (this.suspended || this.pendingRebuild) return;
         const slot = this.newSlot(item);
@@ -691,7 +687,7 @@ export class SpatialIndex {
         }
     }
 
-    remove(id: string) {
+    /** Take out the item with this id. */ remove(id: string) {
         this._edits++;
         if (this.suspended || this.pendingRebuild) return;
         if (this.idCount === 0) return;
@@ -766,7 +762,7 @@ export class SpatialIndex {
         }
     }
 
-    update(item: SpatialItem) {
+    /** Move an item to where it is now. */ update(item: SpatialItem) {
         this.remove(item.id);
         this.insert(item);
     }
@@ -830,7 +826,6 @@ export class SpatialIndex {
         return out;
     }
 
-
     /** The item type a slot holds. */
     private typeOf(slot: number): SpatialItem['type'] {
         const kind = this.slotKind[slot];
@@ -867,7 +862,7 @@ export class SpatialIndex {
         this.cellTail[cell] = prev;
     }
 
-    query(position: Vector3, radius: number): SpatialItem[] {
+    /** Every item in the cells within `radius` of `position`. The caller measures the distances itself. */ query(position: Vector3, radius: number): SpatialItem[] {
         this.settle();
         this.nextGather();
         const min = new Vector3(position.x - radius, position.y - radius, position.z - radius);
@@ -885,7 +880,7 @@ export class SpatialIndex {
         return this.collectBox(minCx, minCy, minCz, maxCx, maxCy, maxCz);
     }
 
-    queryBox(min: Vector3, max: Vector3): SpatialItem[] {
+    /** Every item in the cells the box from `min` to `max` meets. */ queryBox(min: Vector3, max: Vector3): SpatialItem[] {
         const results: SpatialItem[] = [];
         this.visitBox(min, max, (cell, visited) => this.collectInto(cell, results, visited));
         return results;
@@ -982,14 +977,16 @@ export class SpatialIndex {
      * index. Conservative in the same way as the cell bounds it is built
      * from: grown on insert, never shrunk on remove.
      */
-    getOccupiedBounds(): { min: Vector3; max: Vector3 } | null {
+    occupiedBounds(): {
+        /** The box's lowest corner. */ min: Vector3;
+        /** The box's highest corner. */ max: Vector3 } | null {
         this.settle();
         if (this.cellCount === 0) return null;
-        return {
-            min: new Vector3(this.minCx, this.minCy, this.minCz).multiplyScalar(this._cellSize),
-            max: new Vector3(this.maxCx + 1, this.maxCy + 1, this.maxCz + 1).multiplyScalar(this._cellSize),
-        };
+        const s = this._cellSize, min = new Vector3(this.minCx, this.minCy, this.minCz).multiplyScalar(s);
+        return { min, max: new Vector3(this.maxCx + 1, this.maxCy + 1, this.maxCz + 1).multiplyScalar(s) };
     }
+
+    /** The earlier name of `occupiedBounds`, kept until 0.2.0. @deprecated Use `occupiedBounds`. */ getOccupiedBounds(): ReturnType<SpatialIndex['occupiedBounds']> { return this.occupiedBounds(); }
 
     /**
      * 3D DDA ray traversal with radius (thick ray): every item in a cell
@@ -1017,7 +1014,10 @@ export class SpatialIndex {
      */
     raycastSteps(
         rayOrigin: Vector3, rayDirection: Vector3,
-        pieces: readonly { near: number; far: number; radius: number }[], budget?: RaycastBudget,
+        pieces: readonly {
+            /** Where the piece starts, as a distance along the ray. */ near: number;
+            /** Where the piece ends, as a distance along the ray. */ far: number;
+            /** How far either side of the ray the piece reaches, in model units. */ radius: number }[], budget?: RaycastBudget,
     ): SpatialItem[] {
         this.settle();
         this.nextGather();
@@ -1069,7 +1069,7 @@ export class SpatialIndex {
         this.entryItemNext = cut(this.entryItemNext, this.entryTop);
     }
 
-    clear() {
+    /** Take out every item. */ clear() {
         this._edits++;
         this.pendingRebuild = null;
         this.slotItem = [];

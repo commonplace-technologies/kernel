@@ -8,7 +8,7 @@
  * its path) stays in the app.
  * @internal
  */
-import type { Command, CommandExecutor, CommandRefusal } from '../commands/Command';
+import { lastStepOf, type Command, type CommandExecutor, type CommandRefusal } from '../commands/Command';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { getMeshPostconditionStatus, isMeshPostconditionQuiet } from '../commands/MeshPostconditionGate';
 import {
@@ -23,6 +23,7 @@ import { addedSince, markPresence, type PresenceMark } from '../half-edge/Presen
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import type { VerbNotice } from './VerbNotice';
 import type { Refusal } from '../kernelShapes';
+import { isSaid, renderSaid, say, type RenderOptions, type Said } from '../messages/say';
 
 /**
  * What a verb runs on, besides its mesh: the executor its step goes
@@ -31,9 +32,9 @@ import type { Refusal } from '../kernelShapes';
  */
 export interface VerbHost {
     /** Runs the verb's step: the app's command manager, or a headless executor. */
-    commandManager: CommandExecutor;
+    readonly commandManager: CommandExecutor;
     /** How a distance reads in a message (the app's units). Default: the number. */
-    formatDistance?: (n: number) => string;
+    readonly formatDistance?: (n: number) => string;
 }
 
 /**
@@ -45,8 +46,10 @@ export interface VerbHost {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDefinition {
-    geometry: unknown;
-    sign?: string;
+    /** The definition's geometry: the mesh a verb edits. */
+    readonly geometry: unknown;
+    /** `'-1'` when the definition is a void; absent or `'+1'` for a solid. */
+    readonly sign?: string;
 }
 
 /**
@@ -61,9 +64,44 @@ export interface VerbDefinition {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDocument {
-    getRoot(): VerbDefinition;
-    getDefinitionFromPath(path: unknown[]): VerbDefinition | undefined;
-    getActiveCamera(): { id: string; persistence?: string } | undefined;
+    /** The root definition. Optional only until 0.2.0, while a document may still answer to {@link getRoot}. */
+    root?(): VerbDefinition;
+    /** The definition at `path` from the root. Optional only until 0.2.0 (earlier name {@link getDefinitionFromPath}). */
+    definitionAt?(path: unknown[]): VerbDefinition | undefined;
+    /** The active camera a drawn entity's lineage records. Optional only until 0.2.0 (earlier name {@link getActiveCamera}). */
+    activeCamera?(): {
+        /** The camera's id. */
+        readonly id: string;
+        /** `'saved'` for a camera saved in the document. A drawn entity records only a saved camera. */
+        readonly persistence?: string;
+    } | undefined;
+    /** The earlier name of `root`, read until 0.2.0. @deprecated Use `root`. */
+    getRoot?(): VerbDefinition;
+    /** The earlier name of `definitionAt`, read until 0.2.0. @deprecated Use `definitionAt`. */
+    getDefinitionFromPath?(path: unknown[]): VerbDefinition | undefined;
+    /** The earlier name of `activeCamera`, read until 0.2.0. @deprecated Use `activeCamera`. */
+    getActiveCamera?(): ReturnType<NonNullable<VerbDocument['activeCamera']>>;
+}
+
+/**
+ * The definition a verb in `doc` edits at `path`: the one there, else the
+ * root, read by the current names or the earlier ones.
+ * @internal
+ */
+export function definitionToEdit(doc: VerbDocument, path: readonly unknown[]): VerbDefinition {
+    const at = doc.definitionAt ? doc.definitionAt([...path]) : doc.getDefinitionFromPath?.([...path]);
+    if (at) return at;
+    const root = doc.root ? doc.root() : doc.getRoot?.();
+    if (!root) throw new TypeError('The verb document has no root().');
+    return root;
+}
+
+/**
+ * The document's active camera, by its current name or its earlier one.
+ * @internal
+ */
+export function activeCameraOf(doc: VerbDocument): { readonly id: string; readonly persistence?: string } | undefined {
+    return doc.activeCamera ? doc.activeCamera() : doc.getActiveCamera?.();
 }
 
 /**
@@ -73,9 +111,10 @@ export interface VerbDocument {
  * @internal
  */
 export interface MeshVerbContext extends VerbHost {
-    sceneGraph: VerbDocument;
+    /** The document the verb edits. */
+    readonly sceneGraph: VerbDocument;
     /** The open Contexts from the root down; empty edits the root. */
-    activePath: readonly unknown[];
+    readonly activePath: readonly unknown[];
 }
 
 /**
@@ -84,7 +123,7 @@ export interface MeshVerbContext extends VerbHost {
  * @internal
  */
 export function activeMesh(ctx: MeshVerbContext): HalfEdgeMesh {
-    const geometry = (ctx.sceneGraph.getDefinitionFromPath([...ctx.activePath]) ?? ctx.sceneGraph.getRoot()).geometry;
+    const geometry = definitionToEdit(ctx.sceneGraph, ctx.activePath).geometry;
     if (!(geometry instanceof HalfEdgeMesh)) {
         throw new VerbOperandError('This context has no mesh to edit.', 'unsupported-geometry');
     }
@@ -144,15 +183,18 @@ export type VerbOutcome<T, Codes extends readonly string[]> = Promise<VerbResult
  * @internal
  */
 export interface VerbError<C extends string = string> extends Refusal<C> {
-    code: C;
-    message: string;
+    /** The reason, as a stable code to branch on. */
+    readonly code: C;
+    /** The reason, in one plain sentence a host may show. */
+    readonly message: string;
     /** The validator rules the gate found broken, for `postcondition-refused`. */
-    violations?: readonly string[];
+    readonly violations?: readonly string[];
     /**
-     * For `threw`: the tag of what threw inside the kernel, when it had one.
-     * For bug reports; not a refusal code, and it may change in any release.
+     * For `threw`: the tag of what threw inside the kernel, or its internal
+     * text when it had no tag. For bug reports; not a refusal code and not
+     * for people to read, and it may change in any release.
      */
-    cause?: string;
+    readonly cause?: string;
 }
 
 /**
@@ -163,9 +205,12 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbEntityIds {
-    vertices: string[];
-    halfEdges: string[];
-    faces: string[];
+    /** Vertex ids. */
+    readonly vertices: readonly string[];
+    /** Half-edge ids. */
+    readonly halfEdges: readonly string[];
+    /** Face ids. */
+    readonly faces: readonly string[];
 }
 
 /**
@@ -174,13 +219,18 @@ export interface VerbEntityIds {
  * @internal
  */
 export interface VerbResult<T = undefined, C extends string = string> {
-    ok: boolean;
+    /** Whether the verb changed the model. */
+    readonly ok: boolean;
     /** The verb's own answer (e.g. counts), when it committed. */
-    value?: T;
-    error?: VerbError<C>;
-    notices: VerbNotice[];
-    created: VerbEntityIds;
-    removed: VerbEntityIds;
+    readonly value?: T;
+    /** Why the verb did not change the model, when `ok` is `false`. */
+    readonly error?: VerbError<C>;
+    /** What the verb has to say about what it did, in order. */
+    readonly notices: readonly VerbNotice[];
+    /** The ids the change made. */
+    readonly created: VerbEntityIds;
+    /** The ids the change removed. */
+    readonly removed: VerbEntityIds;
 }
 
 /**
@@ -189,10 +239,13 @@ export interface VerbResult<T = undefined, C extends string = string> {
  */
 export class VerbOperandError extends Error {
     readonly code: string;
-    constructor(message: string, code: string = 'invalid-operands') {
-        super(message);
+    /** The refusal as raised from the catalog (`say`), when it was: its sentence is written at the boundary. */
+    readonly said: Said | null;
+    constructor(message: string | Said, code: string = 'invalid-operands') {
+        super(isSaid(message) ? renderSaid(message).message : message);
         this.name = 'VerbOperandError';
-        this.code = code;
+        this.code = isSaid(message) ? message.code : code;
+        this.said = isSaid(message) ? message : null;
     }
 }
 
@@ -267,32 +320,40 @@ function diff(
  * The typed error for an `execute` that did not commit.
  * @internal
  */
-export function errorOfRefusal(name: string, refusal: CommandRefusal | null): VerbError {
-    if (!refusal) return { code: 'not-committed', message: `${name} did not change the model.` };
+export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opts: RenderOptions = {}): VerbError {
+    if (!refusal) return errorOfSaid(say('not-committed', { verb: name }), opts);
     switch (refusal.kind) {
         case 'postcondition':
-            return {
-                code: 'postcondition-refused',
-                message: `${name} would have left the model invalid, so nothing was changed.`,
-                violations: refusal.refusal.freshViolations,
-            };
+            return { ...errorOfSaid(say('postcondition-refused', { verb: name }), opts), violations: refusal.refusal.freshViolations };
         case 'read-only':
-            return { code: 'read-only-context', message: `${name} would change a read-only mesh.` };
+            return errorOfSaid(say('read-only-context', { verb: name }), opts);
         case 'threw':
-            return errorOfThrow(refusal.error);
+            return errorOfThrow(refusal.error, opts);
     }
 }
 
-function errorOfThrow(error: unknown): VerbError {
-    if (error instanceof VerbOperandError) return { code: error.code, message: error.message };
+/** A refusal raised from the catalog, its sentence written as `opts` asks. */
+function errorOfSaid(said: Said, opts: RenderOptions): VerbError {
+    return { code: said.code, ...renderSaid(said, opts) };
+}
+
+/** What a throw says in its own words: internal text, for bug reports and notices. */
+function thrownText(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
+
+function errorOfThrow(error: unknown, opts: RenderOptions = {}): VerbError {
+    if (error instanceof VerbOperandError) return error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
     // The non-manifold policy's refusal (ADR-034): one public code; the
     // policy's own tag (`manifold-edge`, …) stays in `cause`.
     if (error instanceof NonManifoldRejection) {
         return { code: 'non-manifold', message: error.message, ...(error.result.tag ? { cause: error.result.tag } : {}) };
     }
     const reason = (error as { reason?: unknown } | null)?.reason;
-    const message = error instanceof Error ? error.message : String(error);
-    return { code: typeof reason === 'string' ? reason : 'threw', message };
+    if (typeof reason === 'string') return { code: reason, message: thrownText(error) };
+    // A failure no refusal names: the person reads the catalog's sentence,
+    // and the internal text goes to `cause`, for bug reports.
+    return { ...errorOfSaid(say('threw'), opts), cause: thrownText(error) };
 }
 
 /** A verb's own refusal: one it states itself, rather than a kernel throw it did not catch. */
@@ -301,6 +362,9 @@ function isOwnRefusal(error: unknown): boolean {
 }
 
 const GENERAL = new Set<string>(GENERAL_REFUSALS);
+
+/** How the host writes what a person reads. */
+const rendering = (ctx: VerbHost): RenderOptions => ({ formatDistance: ctx.formatDistance });
 
 /**
  * `error` as the verb's contract states it: a code
@@ -416,7 +480,7 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         // the spec says: nothing may load after `enter`.
         if ((spec.imprint || run.sandbox) && !run.checkOnly) await loadCommitImprint();
     } catch (error) {
-        return fail({ code: 'load-failed', message: errorOfThrow(error).message });
+        return fail({ code: 'load-failed', message: thrownText(error) });
     }
     if (run.checkOnly) {
         // A check may build on a scratch mesh (Offset's wall reading), and
@@ -427,7 +491,7 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         try {
             spec.check?.();
         } catch (error) {
-            return fail(errorOfThrow(error), isOwnRefusal(error));
+            return fail(errorOfThrow(error, rendering(ctx)), isOwnRefusal(error));
         } finally {
             rewindEntityIds(mark);
         }
@@ -451,13 +515,7 @@ function noteUncheckedCommit(mesh: HalfEdgeMesh, notify: (n: VerbNotice) => void
     if (isMeshPostconditionQuiet(mesh)) return;
     const status = getMeshPostconditionStatus(mesh);
     if (status.reason !== 'vertex-cap' && status.reason !== 'cost-budget') return;
-    notify({
-        level: 'warning',
-        code: 'postcondition-skipped',
-        message: status.reason === 'vertex-cap'
-            ? 'The model is too large to check after each edit, so this edit was not checked.'
-            : 'Checking the model after each edit takes too long at its size, so this edit was not checked.',
-    });
+    notify({ level: 'warning', ...errorOfSaid(say('postcondition-skipped', { reason: status.reason }), {}) });
 }
 
 /** Synchronous: everything it can need was loaded before it runs. */
@@ -474,11 +532,11 @@ function runVerbBody<T, C extends string, P>(
         const checked = (spec.check ? spec.check() : undefined) as P;
         outcome = spec.body(notify, checked);
     } catch (error) {
-        return fail(errorOfThrow(error), isOwnRefusal(error));
+        return fail(errorOfThrow(error, rendering(ctx)), isOwnRefusal(error));
     }
     if (!outcome.committed) {
         const refusal = ctx.commandManager.lastRefusal();
-        return fail(errorOfRefusal(spec.name, refusal), refusal?.kind === 'threw' && isOwnRefusal(refusal.error));
+        return fail(errorOfRefusal(spec.name, refusal, rendering(ctx)), refusal?.kind === 'threw' && isOwnRefusal(refusal.error));
     }
     // `outcome.imprint` replaces the spec's; a body may not imprint when
     // its spec does not, since the code would load after the commit.
@@ -492,7 +550,7 @@ function runVerbBody<T, C extends string, P>(
         return { ok: true, value: outcome.value, notices, ...diff(before, mesh) };
     };
     if (!imprint || !mesh) return done();
-    const committed: Command | null = ctx.commandManager.peekLastCommand();
+    const committed: Command | null = lastStepOf(ctx.commandManager);
     // The step has committed: from here on nothing may load, and nothing
     // may throw out of the runner. The imprint is a step of its own,
     // merged into the verb's undo entry only when it commits; when it
@@ -510,7 +568,7 @@ function runVerbBody<T, C extends string, P>(
                 formatDistance: ctx.formatDistance ?? ((n) => String(n)),
             });
         } catch (error) {
-            notify(imprintNotRun(spec.name, 'imprint.failed', errorOfThrow(error).message));
+            notify(imprintNotRun(spec.name, 'imprint.failed', thrownText(error)));
         }
     }
     return done();

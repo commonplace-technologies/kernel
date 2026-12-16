@@ -54,6 +54,7 @@ import { FLOAT64_EPSILON } from './tolerances/basis';
 import { RESIDUAL_REL } from './ScaleRelativeTolerance';
 import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { sliceRowEdge } from '../half-edge/RowEdge';
+import type { WritableRecord } from './Writable';
 
 // Evaluation and projection live in `RailPairEval.ts` (eager, see its
 // header); re-exported so this module's callers are unchanged.
@@ -802,7 +803,7 @@ export function shiftTrimRim(c: RailTrimRim, shift: number): RailTrimRim | null 
         };
     }
     if (!(Math.abs(Math.abs(uv.sweepAngle) - 2 * Math.PI) < TOLERANCES.retagFullCircleSweep)) return null;
-    const turned = cloneTrimRimUV(uv) as typeof uv;
+    const turned = cloneTrimRimUV(uv) as WritableRecord<typeof uv>;
     turned.startAngle = uv.startAngle + shift * uv.sweepAngle;
     return { type: 'trim-rim', host: cloneRailPair(c.host), uvCurve: turned, offset: c.offset };
 }

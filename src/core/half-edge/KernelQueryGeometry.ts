@@ -30,6 +30,7 @@ import { sphereTorusOf } from '../math/SphereTorusForm';
 import type { GridSurfaceValue } from '../math/GridSurface';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import type { Point3 } from './KernelQuery';
+import { withDeprecatedNames } from '../deprecatedNames';
 
 /** The rounding band `RailPairCircular` recognizes a cylinder or cone to, relative to its size. */
 const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
@@ -60,35 +61,66 @@ const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
  * @experimental — stable-by target: 2027-Q2
  */
 export type CurveDef =
-    | { kind: 'line'; start: Point3; end: Point3 }
     | {
-        kind: 'arc';
-        center: Point3;
-        /** Unit normal of the arc's plane; the sweep turns about it. */
-        normal: Point3;
-        radius: number;
-        /** Unit, from the center toward `θ = 0`. */
-        refAxis: Point3;
-        startAngle: number;
-        sweepAngle: number;
+        /** A straight segment. */
+        readonly kind: 'line';
+        /** Where the segment starts. */
+        readonly start: Point3;
+        /** Where the segment ends. */
+        readonly end: Point3;
     }
     | {
+        /** A circular arc. */
+        kind: 'arc';
+        /** The circle's center. */
+        readonly center: Point3;
+        /** Unit normal of the arc's plane; the sweep turns about it. */
+        readonly normal: Point3;
+        /** The circle's radius. */
+        readonly radius: number;
+        /** Unit, from the center toward `θ = 0`. */
+        readonly refAxis: Point3;
+        /** The angle at `t = 0`, in radians. */
+        readonly startAngle: number;
+        /** The angle swept from `t = 0` to `t = 1`, in radians, signed about `normal`. */
+        readonly sweepAngle: number;
+    }
+    | {
+        /** An elliptical arc. */
         kind: 'ellipse';
+        /** The ellipse's center. */
         center: Point3;
-        axisU: Point3;
-        axisV: Point3;
+        /** The conjugate semi-diameter at `θ = 0`. */
+        readonly axisU: Point3;
+        /** The conjugate semi-diameter at `θ = π/2`. */
+        readonly axisV: Point3;
+        /** The angle at `t = 0`, in radians. */
         startAngle: number;
+        /** The angle swept from `t = 0` to `t = 1`, in radians. */
         sweepAngle: number;
         /** Unit normal of the ellipse's plane, `axisU × axisV` normalized. */
         normal: Point3;
         /** The principal semi-major axis (length = semi-major radius). */
-        major: Point3;
+        readonly major: Point3;
         /** The principal semi-minor axis (length = semi-minor radius). */
-        minor: Point3;
-        phase: number;
+        readonly minor: Point3;
+        /** `θ` less the principal angle, in radians: how far `axisU` is turned from `major`. */
+        readonly phase: number;
     }
-    | { kind: 'bezier'; controls: Point3[]; weights?: number[] }
-    | { kind: 'on-surface'; curve: string };
+    | {
+        /** A Bézier curve. */
+        kind: 'bezier';
+        /** The control points, in order; the degree is one less than their count. */
+        readonly controls: readonly Point3[];
+        /** One weight per control point, when the curve is rational. */
+        readonly weights?: readonly number[];
+    }
+    | {
+        /** A curve held on a surface, with no closed form here. */
+        kind: 'on-surface';
+        /** The kernel's kind for the curve. */
+        readonly curve: string;
+    };
 
 /**
  * A face's surface, as plain values: what the face lies on, untrimmed.
@@ -110,8 +142,8 @@ export type CurveDef =
  *   `A` (`railA`) and `B` (`railB`) on their own parameter, a ruling the
  *   segment from `A(u)` to `B(u)`. The face's `(u, v)` (`faceDomain`,
  *   `facePointAt`) is this one.
- * - `nurbs`: a NURBS surface, its `countU × countV` control net
- *   row-major (`controls[i * countV + j]`, `i` along `u`), with weights and
+ * - `nurbs`: a NURBS surface, its `uCount × vCount` control net
+ *   row-major (`controls[i * vCount + j]`, `i` along `u`), with weights and
  *   clamped knot vectors. The face's `(u, v)` is the knots' parameter.
  * - `other`: a surface the kernel evaluates exactly but has no
  *   definition here to hand out (a tangent developable, a wall's offset
@@ -128,24 +160,96 @@ export type CurveDef =
  * @experimental — stable-by target: 2027-Q2
  */
 export type SurfaceDef =
-    | { kind: 'plane'; origin: Point3; normal: Point3; uAxis: Point3; vAxis: Point3 }
-    | { kind: 'cylinder'; origin: Point3; axis: Point3; radius: number }
-    | { kind: 'cone'; apex: Point3; axis: Point3; halfAngle: number }
-    | { kind: 'sphere'; center: Point3; radius: number }
-    | { kind: 'torus'; center: Point3; axis: Point3; majorRadius: number; minorRadius: number }
-    | { kind: 'ruled'; railA: CurveDef; railB: CurveDef }
     | {
-        kind: 'nurbs';
-        degreeU: number;
-        degreeV: number;
-        countU: number;
-        countV: number;
-        controls: Point3[];
-        weights: number[];
-        knotsU: number[];
-        knotsV: number[];
+        /** A plane. */
+        readonly kind: 'plane';
+        /** A point on the plane: where `(u, v)` is `(0, 0)`. */
+        readonly origin: Point3;
+        /** The unit normal, on the face's front side. */
+        readonly normal: Point3;
+        /** The unit direction `u` runs along. */
+        readonly uAxis: Point3;
+        /** The unit direction `v` runs along. */
+        readonly vAxis: Point3;
     }
-    | { kind: 'other'; surface: string };
+    | {
+        /** A right circular cylinder. */
+        kind: 'cylinder';
+        /** A point on the cylinder's axis. */
+        origin: Point3;
+        /** The unit direction of the axis. */
+        readonly axis: Point3;
+        /** The cylinder's radius. */
+        readonly radius: number;
+    }
+    | {
+        /** A right circular cone. */
+        kind: 'cone';
+        /** The cone's apex. */
+        readonly apex: Point3;
+        /** The unit direction the cone opens along. */
+        axis: Point3;
+        /** The angle between the axis and the cone's side, in radians. */
+        readonly halfAngle: number;
+    }
+    | {
+        /** A sphere. */
+        kind: 'sphere';
+        /** The sphere's center. */
+        readonly center: Point3;
+        /** The sphere's radius. */
+        radius: number;
+    }
+    | {
+        /** A torus. */
+        kind: 'torus';
+        /** The torus's center. */
+        center: Point3;
+        /** The unit axis the torus turns about. */
+        axis: Point3;
+        /** The radius of the circle the tube's center follows. */
+        readonly majorRadius: number;
+        /** The radius of the tube. */
+        readonly minorRadius: number;
+    }
+    | {
+        /** A ruled surface between two rails. */
+        kind: 'ruled';
+        /** The rail at `v = 0`. */
+        readonly railA: CurveDef;
+        /** The rail at `v = 1`. */
+        readonly railB: CurveDef;
+    }
+    | {
+        /** A NURBS surface. */
+        kind: 'nurbs';
+        /** The degree along `u`. */
+        readonly degreeU: number;
+        /** The degree along `v`. */
+        readonly degreeV: number;
+        /** Number of control points along `u`. */
+        readonly uCount: number;
+        /** Number of control points along `v`. */
+        readonly vCount: number;
+        /** The earlier name of `uCount`, kept until 0.2.0. @deprecated Use `uCount`. */
+        readonly countU: number;
+        /** The earlier name of `vCount`, kept until 0.2.0. @deprecated Use `vCount`. */
+        readonly countV: number;
+        /** The control net, row-major: `controls[i * countV + j]`, `i` along `u`. */
+        readonly controls: readonly Point3[];
+        /** One weight per control point, in the same order. */
+        readonly weights: readonly number[];
+        /** The clamped knot vector along `u`. */
+        readonly knotsU: readonly number[];
+        /** The clamped knot vector along `v`. */
+        readonly knotsV: readonly number[];
+    }
+    | {
+        /** A surface evaluated exactly, with no definition here. */
+        kind: 'other';
+        /** The face's surface kind. */
+        readonly surface: string;
+    };
 
 /**
  * One place where two edges meet ({@link KernelQuery.intersectEdges}).
@@ -156,13 +260,17 @@ export type SurfaceDef =
  */
 export interface EdgeCrossing {
     /** The point, on the first edge. */
-    point: Point3;
+    readonly point: Point3;
     /** The parameter on the first edge, as `edgePointAt` takes it. */
-    tA: number;
+    readonly firstParameter: number;
     /** The parameter on the second edge. */
-    tB: number;
+    readonly secondParameter: number;
+    /** The earlier name of `firstParameter`, kept until 0.2.0. @deprecated Use `firstParameter`. */
+    readonly tA: number;
+    /** The earlier name of `secondParameter`, kept until 0.2.0. @deprecated Use `secondParameter`. */
+    readonly tB: number;
     /** The edges touch here with parallel tangents rather than cross at an angle. */
-    tangent: boolean;
+    readonly tangent: boolean;
 }
 
 /**
@@ -175,9 +283,18 @@ export interface EdgeCrossing {
  */
 export interface EdgeIntersection {
     /** Ordered along the first edge. */
-    crossings: EdgeCrossing[];
-    /** Each stretch's ends on the first edge (`tA`, ascending) and the second (`tB`, either order). */
-    overlaps: Array<{ tA: [number, number]; tB: [number, number] }>;
+    readonly crossings: readonly EdgeCrossing[];
+    /** Each stretch's ends on the first edge (`firstParameter`, ascending) and the second (`secondParameter`, either order). */
+    readonly overlaps: ReadonlyArray<{
+        /** The stretch's ends on the first edge, ascending. */
+        readonly firstParameter: readonly [number, number];
+        /** The stretch's ends on the second edge, in either order. */
+        readonly secondParameter: readonly [number, number];
+        /** The earlier name of `firstParameter`, kept until 0.2.0. @deprecated Use `firstParameter`. */
+        readonly tA: readonly [number, number];
+        /** The earlier name of `secondParameter`, kept until 0.2.0. @deprecated Use `secondParameter`. */
+        readonly tB: readonly [number, number];
+    }>;
 }
 
 /**
@@ -189,13 +306,14 @@ export interface EdgeIntersection {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface EdgeFacePoint {
-    point: Point3;
+    /** The point, on the edge. */
+    readonly point: Point3;
     /** The parameter on the edge, as `edgePointAt` takes it. */
-    t: number;
+    readonly t: number;
     /** The edge touches the surface here rather than crossing it. */
-    tangent: boolean;
+    readonly tangent: boolean;
     /** The point is on the face itself, inside its trim (outline less holes). */
-    inside: boolean;
+    readonly inside: boolean;
 }
 
 /**
@@ -208,9 +326,14 @@ export interface EdgeFacePoint {
  */
 export interface EdgeFaceIntersection {
     /** Ordered along the edge. */
-    points: EdgeFacePoint[];
+    readonly points: readonly EdgeFacePoint[];
     /** Each stretch's `t` range on the edge, ascending, and whether it is inside the face's trim. */
-    overlaps: Array<{ t: [number, number]; inside: boolean }>;
+    readonly overlaps: ReadonlyArray<{
+        /** The stretch's ends on the edge, ascending. */
+        readonly t: readonly [number, number];
+        /** Whether the stretch is inside the face's trim. */
+        readonly inside: boolean;
+    }>;
 }
 
 /**
@@ -223,14 +346,15 @@ export interface EdgeFaceIntersection {
  */
 export interface TangentPlane {
     /** The point of the (untrimmed) surface nearest the one asked about. */
-    point: Point3;
+    readonly point: Point3;
     /** The surface's unit normal there, on the face's front side. */
-    normal: Point3;
-    /** Its `(u, v)` in the face's domain. */
-    u: number;
-    v: number;
+    readonly normal: Point3;
+    /** Its `u` in the face's domain. */
+    readonly u: number;
+    /** Its `v` in the face's domain. */
+    readonly v: number;
     /** How far the point asked about is from the surface. */
-    distance: number;
+    readonly distance: number;
 }
 
 // `+ 0` turns a negative zero into zero, so a record reads the same after a JSON round trip.
@@ -351,6 +475,8 @@ function edgeParam(h: HalfEdge, t: number, p: Vector3): number {
     return a.distanceToSquared(p) <= b.distanceToSquared(p) ? t : 1 - t;
 }
 
+const PARAMETER_NAMES = { tA: 'firstParameter', tB: 'secondParameter' } as const;
+
 /**
  * Where the edges `a` and `b` (half-edges of one mesh) meet, on the
  * kernel's K1 solver and its tolerance; `null` when the solver has no
@@ -367,16 +493,17 @@ export function intersectEdgePair(mesh: HalfEdgeMesh, a: HalfEdge, b: HalfEdge):
         { hostOf: (id) => mesh.faces.get(id) ?? null },
     );
     if (res.kind !== 'ok') return null;
-    const crossings = res.crossings.map((c) => ({
-        point: tuple(c.point), tA: edgeParam(a, c.tA, c.point), tB: edgeParam(b, c.tB, c.point), tangent: c.tangent,
-    })).sort((x, y) => x.tA - y.tA);
+    const crossings = res.crossings.map((c) => withDeprecatedNames({
+        point: tuple(c.point), firstParameter: edgeParam(a, c.tA, c.point), secondParameter: edgeParam(b, c.tB, c.point), tangent: c.tangent,
+    } as EdgeCrossing, PARAMETER_NAMES)).sort((x, y) => x.firstParameter - y.firstParameter);
     const overlaps = res.overlaps.map((o) => {
         const a0 = edgeParam(a, o.a[0], o.points[0]), a1 = edgeParam(a, o.a[1], o.points[1]);
         const b0 = edgeParam(b, o.b[0], o.points[0]), b1 = edgeParam(b, o.b[1], o.points[1]);
-        return a0 <= a1
-            ? { tA: [a0, a1] as [number, number], tB: [b0, b1] as [number, number] }
-            : { tA: [a1, a0] as [number, number], tB: [b1, b0] as [number, number] };
-    }).sort((x, y) => x.tA[0] - y.tA[0]);
+        const o2 = a0 <= a1
+            ? { firstParameter: [a0, a1] as const, secondParameter: [b0, b1] as const }
+            : { firstParameter: [a1, a0] as const, secondParameter: [b1, b0] as const };
+        return withDeprecatedNames(o2 as EdgeIntersection['overlaps'][number], PARAMETER_NAMES);
+    }).sort((x, y) => x.firstParameter[0] - y.firstParameter[0]);
     return { crossings, overlaps };
 }
 
@@ -453,18 +580,25 @@ function circularDef(c: NonNullable<ReturnType<typeof circularRailPair>>): Surfa
 
 function nurbsDef(g: GridSurfaceValue): SurfaceDef | null {
     if (g.kind === 'rational-bezier-bicubic-patch') {
-        return {
-            kind: 'nurbs', degreeU: 3, degreeV: 3, countU: 4, countV: 4,
+        return nurbsWithEarlierNames({
+            kind: 'nurbs', degreeU: 3, degreeV: 3, uCount: 4, vCount: 4,
             controls: g.controls.map(tuple), weights: [...g.weights],
             knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
-        };
+        });
     }
     if (g.kind === 'nurbs-surface-bicubic' || g.kind === 'nurbs-surface') {
         const s = g.surface;
-        return {
-            kind: 'nurbs', degreeU: s.degreeU, degreeV: s.degreeV, countU: s.countU, countV: s.countV,
+        return nurbsWithEarlierNames({
+            kind: 'nurbs', degreeU: s.degreeU, degreeV: s.degreeV, uCount: s.uCount, vCount: s.vCount,
             controls: s.controls.map(tuple), weights: [...s.weights], knotsU: [...s.knotsU], knotsV: [...s.knotsV],
-        };
+        });
     }
     return null;
+}
+
+type NurbsDef = Extract<SurfaceDef, { kind: 'nurbs' }>;
+
+/** A `nurbs` definition that still answers to `countU` / `countV` (until 0.2.0), not listed among its keys. */
+function nurbsWithEarlierNames(def: Omit<NurbsDef, 'countU' | 'countV'>): NurbsDef {
+    return withDeprecatedNames(def as NurbsDef, { countU: 'uCount', countV: 'vCount' });
 }

@@ -12,7 +12,7 @@ import type { StepGeometry } from './stepGeometry';
 import { hypot3 } from '../../../math/hypot';
 
 const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
-const listOf = (v: StepValue | undefined): StepValue[] => (v?.k === 'list' ? v.items : []);
+const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
 
 /**
  * Each vertex entity of a hair edge of the faces `faces`, by the vertex it

@@ -182,9 +182,10 @@ describe('PaperLayout — paper, pages and auto layout (ADR-112 P0)', () => {
         // 4000 × 3000 mm on A4 (190 × 277 printable, 10 mm overlap).
         const pages = model.layout.pages;
         const tile = pages[0].tile!;
-        expect(tile.cols * tile.rows).toBe(pages.length);
-        expect(tile.cols).toBe(Math.ceil((3000 - 10) / 180));
-        expect(tile.rows).toBe(Math.ceil((4000 - 10) / 267));
+        expect(tile.columnCount * tile.rowCount).toBe(pages.length);
+        expect(tile.columnCount).toBe(Math.ceil((3000 - 10) / 180));
+        expect(tile.rowCount).toBe(Math.ceil((4000 - 10) / 267));
+        expect([tile.col, tile.cols, tile.rows]).toEqual([tile.column, tile.columnCount, tile.rowCount]);
         for (const p of model.pages) expect(p.clip).toEqual({ x: 10, y: 10, width: 190, height: 277 });
     });
 

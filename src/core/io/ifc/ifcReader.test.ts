@@ -8,7 +8,7 @@ import { validateMesh } from '../../half-edge/MeshValidator';
 import { readIfcBodies, type IfcElement } from './ifcBodies';
 
 /** Every element is kept, with no body and the reasons none was read. */
-function expectNoBodies(elements: readonly ({ bodies: unknown[]; refused: string[] } | { definitions: unknown[]; refused: string[] })[]): void {
+function expectNoBodies(elements: readonly ({ readonly bodies: readonly unknown[]; readonly refused: readonly string[] } | { readonly definitions: readonly unknown[]; readonly refused: readonly string[] })[]): void {
     for (const e of elements) {
         expect('bodies' in e ? e.bodies : e.definitions).toEqual([]);
         expect(e.refused.length).toBeGreaterThan(0);
@@ -81,7 +81,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
         expect(by.get('IfcSlab')!.bodies[0].matrix.slice(12, 15)).toEqual([-0.5, -1.5, -0.2]);
         // Its wall is the kernel's curved face, not facets.
         const column = kernelQuery(by.get('IfcColumn')!.bodies[0].mesh);
-        expect(column.counts().faces).toBe(3);
+        expect(column.counts().faceCount).toBe(3);
         expect(read.stats.extrusionArcs).toBe(2);
         expect(read.stats.skipped).toEqual({ IfcOpeningElement: 1 });
         expect(read.cuts.made).toBe(1);
@@ -268,7 +268,7 @@ ${quarter(150, 1000, 0)}
         const body = read.elements[0].bodies[0];
         expect(body.open).toBe(false);
         expect(computeMassProperties(body.mesh).volume).toBeCloseTo(0.3048 ** 3, 12);
-        expect(kernelQuery(body.mesh).counts().faces).toBe(6);
+        expect(kernelQuery(body.mesh).counts().faceCount).toBe(6);
     });
 
     it('places a mapped item through a mirroring operator and keeps it facing out', async () => {

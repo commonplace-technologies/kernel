@@ -25,7 +25,7 @@ export function bumpNurbs(size = 10, height = 3): NurbsSurfaceBicubic {
         controls.push(new Vector3((size * i) / 3, (size * j) / 3, height * h[i] * h[j] + 0.4 * height * (i / 3) * (1 - j / 3)));
     }
     return {
-        degreeU: 3, degreeV: 3, countU: 4, countV: 4, controls, weights: controls.map(() => 1),
+        degreeU: 3, degreeV: 3, uCount: 4, vCount: 4, controls, weights: controls.map(() => 1),
         knotsU: [0, 0, 0, 0, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };
 }

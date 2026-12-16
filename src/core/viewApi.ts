@@ -1,7 +1,7 @@
 /**
  * View drawings (https://github.com/commonplace-technologies/kernel/issues/345): a model, or some of its faces, drawn from a
  * view direction as a vector page with hidden surfaces removed, in the
- * shape of a paper model's page, so `paperPageSVG`, `paperPagesPDF` and
+ * shape of a paper model's page, so `paperPageSvg`, `paperPagesPdf` and
  * the DXF package's `paperPageDxf` write it.
  */
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
@@ -75,7 +75,7 @@ export type ViewDrawing = ViewDrawingImpl;
  * ({@link viewStyles}) or a style of your own. Fills never overlap, so
  * they need no painting order. Pass one mesh, or
  * several bodies for an assembly view. Write the page with
- * {@link paperPageSVG}, {@link paperPagesPDF} or the DXF package's
+ * {@link paperPageSvg}, {@link paperPagesPdf} or the DXF package's
  * `paperPageDxf`. Reads the meshes; changes nothing.
  *
  * @since 2026-Q4
@@ -129,6 +129,15 @@ export const viewStyles: Readonly<Record<ViewStyleNameImpl, ViewStyleImpl>> = VI
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperPagesPDF(pages: readonly PageDrawingImpl[], title?: string): string {
+export function paperPagesPdf(pages: readonly PageDrawingImpl[], title?: string): string {
     return pagesPDF(pages, title);
 }
+
+/**
+ * {@link paperPagesPdf}'s earlier name, kept until 0.2.0.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const paperPagesPDF = paperPagesPdf;

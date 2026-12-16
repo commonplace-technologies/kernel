@@ -100,7 +100,8 @@ import { lazyBspTree, reachBoxOf } from './LazyBspTree';
 import { recombine, type BooleanOp } from './Recombine';
 import { bspWithOperandRepair, SUB_TOLERANCE_DETAIL, subToleranceEdgeOn } from './OperandRepair';
 import { assembleBrep, weldBooleanSoup } from './AssembleBrep';
-import { emptyRefitReport, type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { type TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { carrySheetsOntoResult, type CarriedSheets } from './SheetImprint';
 import { kernelPart } from '../kernelPart';
 import type * as ExactBooleanModule from './ExactBoolean';
@@ -116,7 +117,7 @@ import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 // What a caller of the curved re-fit needs beside the three entry points
 // (the hooks reach this module through one lazy import).
 export { carriesCurvature, facetedReason } from './CurvedOperand';
-export { emptyRefitReport } from './TrimmedRailRefit';
+export { emptyRefitReport } from './RefitReportStart';
 
 /**
  * Result of a Boolean operation, or a structured failure. Matches the
@@ -129,15 +130,22 @@ export { emptyRefitReport } from './TrimmedRailRefit';
  */
 export type BooleanResult =
     | {
-          ok: true;
-          mesh: HalfEdgeMesh;
+          /** The Boolean was made. */
+          readonly ok: true;
+          /** The result. */
+          readonly mesh: HalfEdgeMesh;
           /**
            * ADR-110 Q6 — the operands' attached sheets (a fin on a solid's
            * edge) carried onto the result: how many of their edges were
            * joined to a result edge again, and how many were left free (the
            * Boolean cut their edge away). Absent when no operand had one.
            */
-          sheets?: { attached: number; loose: number };
+          readonly sheets?: {
+              /** Edges of the operands' attached sheets joined to a result edge again. */
+              readonly attached: number;
+              /** Edges of the operands' attached sheets left free, because the Boolean cut away the edge they were on. */
+              readonly loose: number;
+          };
           /**
            * ADR-118 slice 4 — which engine made the result, present when
            * the caller asked for the exact one first
@@ -147,11 +155,12 @@ export type BooleanResult =
            * an upfront skip (`skip:<reason>`, nothing was tried) or its
            * refusal (`<stage>:<reason>`).
            */
-          engine?: BooleanEngineReport;
+          readonly engine?: BooleanEngineReport;
       }
     | {
           ok: false;
-          reason:
+          /** Why the Boolean was not made: a class a program can branch on. */
+          readonly reason:
               | 'empty-result'
               | 'disjoint'
               | 'numerical-failure'
@@ -166,7 +175,8 @@ export type BooleanResult =
               | 'inverted-operand'
               // `exactOnly`: the exact engine refused, and the BSP fallback was not run. The detail names the exact refusal.
               | 'exact-refused';
-          detail: string;
+          /** A sentence saying why, for a person. */
+          readonly detail: string;
       };
 
 /**
@@ -174,11 +184,12 @@ export type BooleanResult =
  * @internal
  */
 export interface BooleanEngineReport {
-    used: 'exact' | 'bsp';
+    /** Which engine made the result: the exact one, or the BSP tree's. */
+    readonly used: 'exact' | 'bsp';
     /** Why the exact engine did not return the result (`used: 'bsp'`). */
-    exactRefusal?: string;
+    readonly exactRefusal?: string;
     /** Milliseconds the exact engine spent, skip or refusal included. */
-    exactMs: number;
+    readonly exactMs: number;
 }
 
 /**
@@ -197,14 +208,14 @@ export interface BooleanOptions {
      * implementation is lazy; `await loadDevelopedArcEvaluator()` first,
      * or the re-fit cannot be validated and the faceted result is kept.
      */
-    refitCurvedFaces?: boolean;
+    readonly refitCurvedFaces?: boolean;
     /**
      * Filled with what the re-fit did. `leftFaceted` is the number of
      * faces of the RETURNED mesh that are still flat facets of a curved
      * source, whichever assembly was returned: zero is the only value
      * that means "nothing curved was faceted".
      */
-    refitReport?: TrimmedRailRefitReport;
+    readonly refitReport?: TrimmedRailRefitReport;
     /**
      * ADR-118 D1 — run the exact classify-and-select engine
      * (`ExactBoolean.exactBoolean`) on the closed shells first, and the BSP
@@ -224,7 +235,7 @@ export interface BooleanOptions {
      * empty report (`leftFaceted: 0`). Operands the engine is known not to
      * take skip it without its cost (`exactBooleanSkipReason`).
      */
-    exactFirst?: boolean;
+    readonly exactFirst?: boolean;
     /**
      * With `exactFirst`: when the exact engine refuses, refuse too instead
      * of running the BSP engine (a caller that would reject the BSP's
@@ -234,7 +245,7 @@ export interface BooleanOptions {
      * A verdict on the result (`empty-result`, `non-manifold-result`,
      * `tolerance-over-cap`) keeps its own reason.
      */
-    exactOnly?: boolean;
+    readonly exactOnly?: boolean;
 }
 
 /**
@@ -350,10 +361,10 @@ function meshBoolean(
         // walls faceted. The soup is cut again finer, and the finer result
         // kept when it re-fits more.
         for (const density of REFIT_RETRY_DENSITIES) {
-            if (!best.ok || report.leftFaceted === 0 || !report.bailed.some((x) => NECK_BAILS.has(x.reason))) break;
+            if (!best.ok || report.stillFacetedCount === 0 || !report.bailed.some((x) => NECK_BAILS.has(x.reason))) break;
             const finer = emptyRefitReport();
             const r = run({ ...options, refitReport: finer }, density);
-            if (r.ok && finer.leftFaceted < report.leftFaceted) { best = r; report = finer; }
+            if (r.ok && finer.stillFacetedCount < report.stillFacetedCount) { best = r; report = finer; }
         }
         if (options.refitReport) Object.assign(options.refitReport, report);
         return best;
@@ -561,8 +572,8 @@ function assembleBoolean(
                             ? [{ source: '*', reason: 'refit-result-failed-validation' }] : []),
                     ],
                     maxSnap: 0,
-                    curvedFacets: facets.count,
-                    leftFaceted: facets.count,
+                    curvedFacetCount: facets.count,
+                    stillFacetedCount: facets.count,
                 });
             }
         }
@@ -842,7 +853,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // (`sew:line-contact`): a result left faceted there is refused below.
         const report = options.refitCurvedFaces && exact.engine.exactRefusal === 'sew:line-contact' ? options.refitReport ?? emptyRefitReport() : undefined;
         const r = orContained(bsp(a, b, report ? { ...options, refitReport: report } : options), a, b, op);
-        if (r.ok && report && report.leftFaceted > 0) return lineContactFaceted(exact.engine.exactRefusal);
+        if (r.ok && report && report.stillFacetedCount > 0) return lineContactFaceted(exact.engine.exactRefusal);
         // The policy is the result's, whichever engine made it: pieces of a
         // fallback result touching at one point they share become separate
         // solids, each with its own vertex there, as on the exact engine
@@ -880,8 +891,8 @@ function orContained(r: BooleanResult, a: HalfEdgeMesh, b: HalfEdgeMesh, op: Boo
 function repairUnionRefitted(p: HalfEdgeMesh, q: HalfEdgeMesh, op: BooleanOp, band?: BooleanBand, reversed?: boolean): BooleanResult {
     const report = emptyRefitReport();
     const r = meshBoolean(p, q, op, { refitCurvedFaces: true, refitReport: report }, band, reversed);
-    if (!r.ok || report.leftFaceted === 0) return r;
-    return { ok: false, reason: 'numerical-failure', detail: `${report.leftFaceted} faces of curved surfaces would be left as facets by the shells' union` };
+    if (!r.ok || report.stillFacetedCount === 0) return r;
+    return { ok: false, reason: 'numerical-failure', detail: `${report.stillFacetedCount} faces of curved surfaces would be left as facets by the shells' union` };
 }
 
 /**

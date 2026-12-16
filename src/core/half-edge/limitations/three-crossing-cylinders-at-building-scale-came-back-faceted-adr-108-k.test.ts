@@ -27,7 +27,7 @@ describe('regression: three crossing cylinders at building scale come back facet
         const z = monogonHost('z', { radius: 5 * k, height: 20 * k, center: P(0, 0, -10), axis: D(0, 0, 1) });
         const x = monogonHost('x', { radius: 4.5 * k, height: 20 * k, center: P(-10, 0, 0), axis: D(1, 0, 0) });
         const y = monogonHost('y', { radius: 4 * k, height: 20 * k, center: P(0, -10, 0), axis: D(0, 1, 0) });
-        const empty = (): TrimmedRailRefitReport => ({ refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 });
+        const empty = (): TrimmedRailRefitReport => ({ refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 });
         const first = meshUnion(z.mesh, x.mesh, { refitCurvedFaces: true, refitReport: empty() });
         if (!first.ok) throw new Error('first Boolean failed');
         const report = empty();
@@ -38,7 +38,7 @@ describe('regression: three crossing cylinders at building scale come back facet
 
     it('every wall is re-fitted, and the result is a valid closed solid', () => {
         const { mesh, report } = union3();
-        expect(report.leftFaceted).toBe(0);
+        expect(report.stillFacetedCount).toBe(0);
         expect(report.bailed).toEqual([]);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     }, 300_000);

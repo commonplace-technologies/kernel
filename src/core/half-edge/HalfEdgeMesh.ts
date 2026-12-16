@@ -77,11 +77,11 @@ import { markCarried } from './CreationTags';
  * @public
  */
 export interface HalfEdge {
-    id: string;
-    vertex: Vertex;       // The vertex this half-edge points TO
-    twin: HalfEdge | null; // The opposite half-edge
-    next: HalfEdge | null; // The next half-edge in the loop
-    prev: HalfEdge | null; // The previous half-edge in the loop
+    /** The half-edge's id. Never reused within a mesh. */ id: string;
+    /** The vertex this half-edge points to. */ vertex: Vertex;
+    /** The opposite half-edge of the same edge, running the other way. */ twin: HalfEdge | null;
+    /** The next half-edge around this half-edge's face loop, or `null` on a wire. */ next: HalfEdge | null;
+    /** The previous half-edge around this half-edge's face loop, or `null` on a wire. */ prev: HalfEdge | null;
     /**
      * ADR-109 — the vertex ring, stored apart from the face loops.
      *
@@ -119,9 +119,9 @@ export interface HalfEdge {
      * non-null (ADR-110 D9); validator rule 29 checks a stored ring.
      */
     radialNext: HalfEdge | null;
-    face: Face | null;    // The face this half-edge borders
-    isSoft?: boolean;     // Whether this edge is a "soft" fold line
-    curve: EdgeCurve;     // Every edge has a curve; LINE_CURVE for straight lines
+    /** The face this half-edge bounds, or `null` when no face lies on this side. */ face: Face | null;
+    /** Whether the edge is soft: drawn as a smooth fold between its faces rather than as a crease. */ isSoft?: boolean;
+    /** The edge's curve. A straight edge carries the shared line curve. */ curve: EdgeCurve;
     /**
      * Authoring provenance.
      * Stamped by the modeling tools' commit path: the authoring camera
@@ -164,8 +164,8 @@ export interface HalfEdge {
      * Fold's strain from the flat sheet (`FlexFoldSolver`). Both halves, saved omit-when-absent.
      */
     crease?: CreaseMark;
-    foldSteps?: number[];
-    foldStrain?: number;
+    /** The crease's fold angle after each step of its sheet's fold sequence, in degrees, positive for a mountain. Absent when the crease stayed flat at every step. */ foldSteps?: number[];
+    /** The strain a flexible fold left at this crease, measured from the flat sheet. Absent on a rigid fold. */ foldStrain?: number;
     /**
      * ADR-123 D10 (C4b) — on each piece of a folded curved
      * crease, the sheet's exact flat state (`CurvedFoldRecord.ts`), which
@@ -202,9 +202,9 @@ export interface HalfEdge {
  * @public
  */
 export interface Vertex {
-    id: string;
-    position: Vec3Out;
-    halfEdge: HalfEdge | null; // One of the outgoing half-edges
+    /** The vertex's id. Never reused within a mesh. */ id: string;
+    /** Where the vertex is, in world space. */ position: Vec3Out;
+    /** One half-edge leaving this vertex, or `null` when the vertex has no edges. */ halfEdge: HalfEdge | null;
     /**
      * A **plotted point mark** — the zero-dimensional authored entity
      * (AutoCAD's `POINT`, the first mark in a drafting app's
@@ -327,7 +327,7 @@ export type ContainmentResult = 'inside' | 'outside' | 'indeterminate';
  * @public
  */
 export interface Face {
-    id: string;
+    /** The face's id. Never reused within a mesh. */ id: string;
     /**
      * One half-edge on the face's outer boundary loop. Walk `next` from
      * here to traverse the full outer boundary. Every face has exactly
@@ -351,8 +351,8 @@ export interface Face {
      * inner loops on one face.
      */
     innerLoops: HalfEdge[];
-    semanticType?: 'wall' | 'floor' | 'roof' | 'undefined';
-    color?: string; // CSS color string, e.g., '#ff0000'
+    /** What the face is in a building, when the host has said: a wall, a floor or a roof. */ semanticType?: 'wall' | 'floor' | 'roof' | 'undefined';
+    /** The face's color, as a CSS color string such as `'#ff0000'`. Absent when the face has none of its own. */ color?: string;
     /**
      * ADR-007 — face role after solid/void composition.
      *
@@ -452,8 +452,8 @@ export interface Face {
  * @public
  */
 export class HalfEdgeMesh implements IGeometryKernel {
-    readonly type = 'half-edge' as const;
-    id: string = randomUuid();
+    /** Always `'half-edge'`: names the kind of mesh. */ readonly type = 'half-edge' as const;
+    /** The mesh's id. */ id: string = randomUuid();
 
     /**
      * ADR-120 — what was written to this mesh's entities, for the readers
@@ -461,36 +461,20 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @internal
      */
     readonly journal: KernelJournal = new KernelJournal();
-    vertices: Map<string, Vertex> = entityMap<Vertex>(this.journal);
-    halfEdges: Map<string, HalfEdge> = entityMap<HalfEdge>(this.journal);
-    faces: Map<string, Face> = entityMap<Face>(this.journal);
+    /** Every vertex in the mesh, by id. */ vertices: Map<string, Vertex> = entityMap<Vertex>(this.journal);
+    /** Every half-edge in the mesh, by id. Each edge appears twice, once for each half. */ halfEdges: Map<string, HalfEdge> = entityMap<HalfEdge>(this.journal);
+    /** Every face in the mesh, by id. */ faces: Map<string, Face> = entityMap<Face>(this.journal);
     /** Plan 122 H3 — the feature history (revolve, loft, sweep, patch fill records). Saved. */
     readonly records: MeshHistoryRecords = new MeshHistoryRecords();
 
-    spatialIndex: SpatialIndex = new SpatialIndex(1.0);
+    /** The index the mesh's picks and nearness queries read. Kept up to date by every edit. */ spatialIndex: SpatialIndex = new SpatialIndex(1.0);
 
-    // Compatibility / Configuration
     /**
      * Runtime configuration knobs.
      *
-     * Loop walks are NOT configured here. Every `.next` walk is bounded
-     * by {@link loopWalkBound} (the half-edge count), which only a
-     * corrupt chain can exceed — an earlier change retired the old fixed
-     * `maxFaceDetectionDepth` (50), which capped legitimate loop LENGTH
-     * and so refused every face of more than 50 edges.
-     *
-     * ADR-058 Path Y's two flags (`useInnerLoopRegistry`,
-     * `enablePathYPromotion`) retired with Path Y (ADR-109 phase 4): a
-     * slit or bridge inside a face is a wire in the vertex rings and in
-     * no face loop, and the face it lies in is read off the rings
-     * (`FaceRegion.ts`).
-     *
-     * Note: the ADR-053 `useSectorCycleSort` flag was retired in step 4
-     * (2026-05-15). `sortEdgesAtVertex` now always uses the face-loop-
-     * direction-canonical sector-cycle splice; the legacy tangent-plane
-     * sort survives only as a fallback for all-wire fans and transient
-     * mid-construction states (see `sortEdgesAtVertex` and
-     * `sectorCycleSortAndRelink`).
+     * Loop walks are not configured here: every `.next` walk is bounded by
+     * {@link loopWalkBound} (the half-edge count), which only a corrupt
+     * chain can exceed.
      *
      * - `routeInscribedLoopsAsHoles` — ADR-006 H2. When `true` (the
      *   default), a closed loop drawn inside a face becomes a pane plus
@@ -501,9 +485,9 @@ export class HalfEdgeMesh implements IGeometryKernel {
      *   whatever face it happens to lie on.
      */
     config = {
-        routeInscribedLoopsAsHoles: true,
+        /** Whether a closed loop drawn inside a face becomes a new face and a hole in the old one. On by default. */ routeInscribedLoopsAsHoles: true,
     };
-    onWarning: ((msg: string) => void) | null = null;
+    /** Called with a sentence when an edit does less than was asked and goes on, or `null` for no warnings. */ onWarning: ((msg: string) => void) | null = null;
 
     /**
      * Debug postcondition hook for the edge-construction
@@ -874,7 +858,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         }
     }
 
-    get edges(): Map<string, HalfEdge> {
+    /** Every half-edge in the mesh, by id: the same map as `halfEdges`. */ get edges(): Map<string, HalfEdge> {
         return this.halfEdges;
     }
 
@@ -923,12 +907,9 @@ export class HalfEdgeMesh implements IGeometryKernel {
      *
      * @param position - World position (stored by reference; callers that
      *   reuse the vector should pass a clone).
-     * @param opts.point - `true` marks the vertex as a **plotted point**
-     *   ({@link Vertex.isPoint}) so the renderer draws its cross. Omitted
-     *   or `false` adds the plain construction vertex every kernel
-     *   operator has always added, with no own `isPoint` key.
      */
-    addVertex(positionIn: Vec3Like, opts?: { point?: boolean }): Vertex {
+    addVertex(positionIn: Vec3Like, opts?: {
+        /** `true` marks the vertex as a plotted point ({@link Vertex.isPoint}), drawn as a cross; left out or `false`, a plain construction vertex. */ point?: boolean }): Vertex {
         const position = toVector3(positionIn);
         const vertex: Vertex = newVertex({
             id: newEntityId(),
@@ -1014,7 +995,9 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @returns The newly created half-edge (startVertex -> new) and the new vertex.
      * @throws ZeroLengthEdge when `position` is `startVertex`'s own.
      */
-    makeEdgeVertex(startVertex: Vertex, positionIn: Vec3Like): { edge: HalfEdge, vertex: Vertex } {
+    makeEdgeVertex(startVertex: Vertex, positionIn: Vec3Like): {
+        /** The new half-edge, running from `startVertex` to the new vertex. */ edge: HalfEdge,
+        /** The new vertex. */ vertex: Vertex } {
         const position = toVector3(positionIn);
         refuseZeroLengthEdge('makeEdgeVertex', startVertex, position);
         const newVertex = this.addVertex(position);
@@ -1149,7 +1132,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         return editLane().makeRationalBezierGeneralEdge(this, v1, v2, curve, skipFaceDetection, allowDigon);
     }
 
-    makeArcEdge(
+    /** Joins `v1` to `v2` with an edge along `curve`, and makes a face where it closes a loop (none with `skipFaceDetection`; a loop of two edges only with `allowDigon`). Returns the half-edge from `v1` to `v2`. */ makeArcEdge(
         v1: Vertex,
         v2: Vertex,
         curve: EdgeCurve,
@@ -1252,7 +1235,10 @@ export class HalfEdgeMesh implements IGeometryKernel {
         radius: number,
         normalIn: Vec3Like,
         seamAxisIn?: Vec3Like,
-    ): { vertex: Vertex; edge: HalfEdge; face: Face } {
+    ): {
+        /** The circle's one vertex, at its start. */ vertex: Vertex;
+        /** The circle's one edge, starting and ending at `vertex`. */ edge: HalfEdge;
+        /** The disc the circle bounds. */ face: Face } {
         const center = toVector3(centerIn);
         const normal = toVector3(normalIn);
         const seamAxis = seamAxisIn === undefined ? undefined : toVector3(seamAxisIn);
@@ -1403,10 +1389,9 @@ export class HalfEdgeMesh implements IGeometryKernel {
         detachWire(h, this.loopWalkBound(), 'detachIfFree');
     }
 
-
     // --- Topological Queries ---
 
-    findHalfEdge(v1: Vertex, v2: Vertex): HalfEdge | null {
+    /** The half-edge running from `v1` to `v2`, or `null` when no edge joins them. */ findHalfEdge(v1: Vertex, v2: Vertex): HalfEdge | null {
         if (!v1.halfEdge) return null;
         // Bound the vertex-circulation walker. The standard
         // DCEL rotation (`h = h.twin.next`) only closes back to
@@ -1415,10 +1400,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         // path through `sortEdgesAtVertex` after `splitEdgesByCutter`
         // partitions an existing arc) can leave the rotation chasing a
         // chain that never returns to `v1.halfEdge`, spinning forever.
-        // An earlier repro: the second `makeArcEdgeWithCrossings` call
-        // in `ArcCompositionIntegration.test.ts` hangs at 99.9% CPU on
-        // Linux x64 (passes in ~7s on macOS ARM64, a floating-point
-        // sort-order difference). This is the same family as the bounded
+        // This is the same family as the bounded
         // `getFaceHalfEdges` and `getFaceVertices`;
         // identical defense applies — bound by `halfEdges.size + 1`.
         //
@@ -1438,7 +1420,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         return null;
     }
 
-    findCommonFace(v1: Vertex, v2: Vertex): Face | null {
+    /** A face both vertices lie on, on its outer boundary or on a wire inside it, or `null` when they share none. */ findCommonFace(v1: Vertex, v2: Vertex): Face | null {
         // The faces around v1 — those of its ring, then (ADR-109 phase 4)
         // those the wires at v1 lie in — and the first whose outer region
         // also holds v2. A ring that does not close throws
@@ -1970,7 +1952,10 @@ export class HalfEdgeMesh implements IGeometryKernel {
     projectPointToRuledUV(
         pointIn: Vec3Like,
         face: Face,
-    ): { u: number; v: number; distSq: number } | null {
+    ): {
+        /** The parameter along the face's rails. Not clamped. */ u: number;
+        /** The parameter across the face, from one rail to the other, clamped to [0, 1]. */ v: number;
+        /** The squared distance from the point to the surface point at `(u, v)`. */ distSq: number } | null {
         const point = toVector3(pointIn);
         // Implementation extracted to PointLocation.ts — this facade delegate is the public API. The
         // implementation reads only its arguments, so no mesh
@@ -2041,7 +2026,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         return editLane().splitEdge(this, edge, position);
     }
 
-    getFaceVertices(face: Face, loop: FaceLoopSelector = 'outer'): Vertex[] {
+    /** The vertices around a face, in loop order: its outline (`'outer'`, the default), its outline then every hole (`'all'`), or the hole at an index. */ getFaceVertices(face: Face, loop: FaceLoopSelector = 'outer'): Vertex[] {
         // A face loop is its boundary (ADR-109 phase 4: no threaded
         // slits), so this is a simple polygon's corners.
         //
@@ -2065,7 +2050,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
      *
      * @returns A JSON-serializable snapshot of the mesh.
      */
-    toJSON(): any {
+    toJSON(): unknown {
         // Implementation extracted to HalfEdgeMeshIO.ts — this facade delegate is the public API.
         return meshToJSON(this);
     }
@@ -2079,12 +2064,12 @@ export class HalfEdgeMesh implements IGeometryKernel {
      *
      * @param data - The JSON object produced by toJSON().
      */
-    fromJSON(data: any): void {
+    fromJSON(data: unknown): void {
         // Implementation extracted to HalfEdgeMeshIO.ts — this facade delegate is the public API.
         meshFromJSON(this, data);
     }
 
-    findEdgeAtPoint(pointIn: Vec3Like, tolerance: number = 0.1): HalfEdge | null {
+    /** The edge nearest a point, measured to its true curve, when it lies within `tolerance` (default 0.1); otherwise `null`. */ findEdgeAtPoint(pointIn: Vec3Like, tolerance: number = 0.1): HalfEdge | null {
         return findEdgeAtPoint(this, pointIn, tolerance);
     }
 
@@ -2104,7 +2089,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         return nearestPointOnEdge(this, edge, pointIn);
     }
 
-    getFaceEdges(face: Face, loop: FaceLoopSelector = 'outer'): HalfEdge[] {
+    /** The half-edges around a face, in loop order: its outline (`'outer'`, the default), its outline then every hole (`'all'`), or the hole at an index. */ getFaceEdges(face: Face, loop: FaceLoopSelector = 'outer'): HalfEdge[] {
         // Mirrors `getFaceVertices` so callers receive parallel arrays:
         // `extrudeFace` and other downstream consumers index into both
         // expecting same-length results.
@@ -2142,7 +2127,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         return editLane().reverseFaceWinding(this, face);
     }
 
-    getConnectedComponent(startId: string): Set<string> {
+    /** The ids of every vertex, half-edge and face connected to the entity with id `startId`, that entity included. */ getConnectedComponent(startId: string): Set<string> {
         return getConnectedComponent(this, startId);
     }
 
@@ -2200,7 +2185,13 @@ export class HalfEdgeMesh implements IGeometryKernel {
     extrudeFace(
         face: Face,
         distance: number,
-        out?: { topFace?: Face; topArcCurves?: Array<ArcCurve | EllipseCurve>; topBezierCurves?: BezierKindCurve[]; apexVertex?: Vertex; carriedVertices?: Vertex[]; carriedPoints?: Vec3Out[] },
+        out?: {
+            /** The face at the top of the extrusion. Absent when the top closes to a point. */ topFace?: Face;
+            /** The arc and ellipse curves of the top's loops, so a caller can move them with the top. */ topArcCurves?: Array<ArcCurve | EllipseCurve>;
+            /** The Bezier curves of the top's loops, so a caller can move their control points with the top. */ topBezierCurves?: BezierKindCurve[];
+            /** The vertex the top closes to when `scale` is 0. */ apexVertex?: Vertex;
+            /** The vertices of wires inside the face that were carried up to the top. */ carriedVertices?: Vertex[];
+            /** The positions the top's copied surface-crossing curves pass through, so a caller can move them with the top. */ carriedPoints?: Vec3Out[] },
         scale: number = 1,
     ): Vertex[] {
         // Lineage carry-forward. When the source face
@@ -2334,7 +2325,10 @@ export class HalfEdgeMesh implements IGeometryKernel {
         segments: number,
         fullRevolve: boolean,
         caps = true,
-    ): { sideFaces: Face[]; capFaces: Face[]; apexVertices: Vertex[] } {
+    ): {
+        /** The faces the profile swept out. */ sideFaces: Face[];
+        /** The two end caps of a partial revolve, or none for a full one. */ capFaces: Face[];
+        /** The vertices made where the profile touches the axis: none, one or two. */ apexVertices: Vertex[] } {
         const rotate = (position: Vector3, station: number): Vector3 => toVector3(rotateIn(position, station));
         return requireCurvedSurfaceBuilders().revolveOpenProfileRings(this, profileVerts, poleFlags, rotate, segments, fullRevolve, caps);
     }
@@ -2466,7 +2460,9 @@ export class HalfEdgeMesh implements IGeometryKernel {
      * @param distance - Positive = inset, negative = outset.
      * @returns The newly created inner face and its vertices, or null on failure.
      */
-    offsetFace(face: Face, distance: number): { face: Face, vertices: Vertex[] } | null {
+    offsetFace(face: Face, distance: number): {
+        /** The new inner face. */ face: Face,
+        /** The new inner face's vertices. */ vertices: Vertex[] } | null {
         return requireCurvedSurfaceBuilders().offsetFace(this, face, distance);
     }
     /**

@@ -9,6 +9,7 @@ import type { Developable } from './io/stl/paper/paperSurface';
 import { cross, perpendicular, scale } from './io/stl/stlMath';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { Refusal } from './kernelShapes';
+import { withDeprecatedNames } from './deprecatedNames';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
 
 /**
@@ -27,10 +28,14 @@ import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFitOptions {
-    gap: number;
-    kinds?: readonly ('plane' | 'cylinder' | 'cone')[];
-    sharpAngle?: number;
-    seamCost?: ArrayLike<number>;
+    /** The largest distance a piece may stand from the mesh, in the points' unit. */
+    readonly gap: number;
+    /** The surfaces a piece may be. Default: all three. */
+    readonly kinds?: readonly ('plane' | 'cylinder' | 'cone')[];
+    /** The angle between two triangles' normals, in degrees, past which an edge is always a seam. Default 30. */
+    readonly sharpAngle?: number;
+    /** A factor on the cost of a seam along each triangle side, three per triangle; 1 where left out. */
+    readonly seamCost?: ArrayLike<number>;
 }
 
 /**
@@ -52,10 +57,14 @@ export interface PaperFitOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFitPiece {
-    surface: Extract<FittedSurface, { kind: 'plane' | 'cylinder' | 'cone' }>;
-    triangles: number[];
-    largestDistance: number;
-    asTriangles?: string;
+    /** The piece's surface. */
+    readonly surface: Extract<FittedSurface, { kind: 'plane' | 'cylinder' | 'cone' }>;
+    /** The mesh triangles the piece stands for, as indices into the input's `triangles`. */
+    readonly triangles: readonly number[];
+    /** The largest distance of those triangles' corners from the sheet. */
+    readonly largestDistance: number;
+    /** Why the piece is drawn as its own triangles rather than one face, when it is. */
+    readonly asTriangles?: string;
 }
 
 /**
@@ -79,8 +88,33 @@ export interface PaperFitPiece {
  * @experimental — stable-by target: 2027-Q2
  */
 export type PaperFitResult =
-    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPiece[]; faces: number; largestDistance: number; leftOff?: { triangles: number[]; area: number } }
-    | { ok: false; error: Refusal<'invalid-mesh' | 'failed'> };
+    | {
+        /** The mesh was fitted. */
+        readonly ok: true;
+        /** The sheet. */
+        readonly mesh: HalfEdgeMesh;
+        /** The pieces, each with its surface and triangles. */
+        readonly pieces: readonly PaperFitPiece[];
+        /** How many faces the sheet has. */
+        readonly faceCount: number;
+        /** The earlier name of `faceCount`, kept until 0.2.0. @deprecated Use `faceCount`. */
+        readonly faces: number;
+        /** The largest distance over the pieces. */
+        readonly largestDistance: number;
+        /** What was left off, when anything was. */
+        readonly leftOff?: {
+            /** The input triangles in the pieces left off. */
+            readonly triangles: readonly number[];
+            /** Those pieces' share of the mesh's area, 0 to 1. */
+            readonly area: number;
+        };
+    }
+    | {
+        /** The mesh could not be fitted. */
+        readonly ok: false;
+        /** Why: its code and the sentence a host may show. */
+        readonly error: Refusal<'invalid-mesh' | 'failed'>;
+    };
 
 /**
  * Fit a triangle mesh with the fewest paper pieces (planes, cylinders and
@@ -126,14 +160,15 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
         seamCost,
     });
     if (!run.ok) return { ok: false, error: { code: run.message.startsWith('The mesh') ? 'invalid-mesh' : 'failed', message: run.message } };
-    return {
-        ok: true, mesh: run.mesh, faces: run.faces, largestDistance: run.largestDistance,
+    const fit = {
+        ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance,
         ...(run.leftOff ? { leftOff: run.leftOff } : {}),
         pieces: run.pieces.map((p) => ({
             surface: toFitted(p.surface), triangles: p.triangles, largestDistance: p.largestDistance,
             ...(p.asTriangles ? { asTriangles: p.asTriangles } : {}),
         })),
     };
+    return withDeprecatedNames(fit, { faces: 'faceCount' });
 }
 
 function toFitted(s: Developable): PaperFitPiece['surface'] {

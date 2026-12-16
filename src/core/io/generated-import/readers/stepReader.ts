@@ -47,6 +47,7 @@ import { hairVertices } from './stepHairEdges';
 import { StepBrep } from './stepBrep';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
+import type { Writable } from '../../../math/Writable';
 
 /**
  * The most body placements one file may expand to. A large real assembly
@@ -74,48 +75,56 @@ export const STEP_OBJECTS = 'STEP bodies';
  */
 export interface StepStats {
     /** B-rep bodies read: closed shells (solids) and open ones (sheets). */
-    solids: number;
-    sheets: number;
+    readonly solids: number;
+    /** B-rep bodies read as open shells (sheets). */
+    readonly sheets: number;
     /** Faces read, and of them on a plane and on a cylinder, cone, sphere or torus. */
-    faces: number;
-    planarFaces: number;
-    curvedFaces: number;
+    readonly faces: number;
+    /** Faces read on a plane. */
+    readonly planarFaces: number;
+    /** Faces read on a cylinder, cone, sphere or torus. */
+    readonly curvedFaces: number;
     /** Of the curved faces, cylinder and cone walls built as the kernel's own ruled faces (ADR-131 D4). */
-    ruledFaces: number;
+    readonly ruledFaces: number;
     /** ADR-134 S0: cylinder and cone faces by outcome (`StepBrep.cylinderCone`). */
-    cylinderCone: Record<string, number>;
+    readonly cylinderCone: Record<string, number>;
     /** Cone points read as the kernel's cone tips (ADR-131 D4). */
-    coneTips: number;
+    readonly coneTips: number;
     /** Shells read as a whole sphere or torus (ADR-131 D4). */
-    revolvedShells: number;
+    readonly revolvedShells: number;
     /**
      * AP242 tessellated bodies (S5): read as triangles; of them, those
      * standing in for a B-rep that was refused; and those left out beside
      * the B-rep they were made from, which was read.
      */
-    tessellated: number;
-    tessellatedStandIns: number;
-    tessellatedBesideBrep: number;
-    triangles: number;
+    readonly tessellated: number;
+    /** Tessellated bodies standing in for a B-rep that was refused. */
+    readonly tessellatedStandIns: number;
+    /** Tessellated bodies left out because the B-rep they were made from was read. */
+    readonly tessellatedBesideBrep: number;
+    /** Triangles read from tessellated bodies. */
+    readonly triangles: number;
     /** Bodies not read, by the first entity that stopped each (`CYLINDRICAL_SURFACE`, …). */
-    refused: Record<string, number>;
+    readonly refused: Record<string, number>;
     /** The first reason given for each kind of refusal. */
-    why: Record<string, string>;
+    readonly why: Record<string, string>;
     /**
      * Bodies the reader's caps refuse that came in as their
      * own facets instead, by the entity that stopped each, and the first
      * reason for each.
      */
-    facetedBodies: Record<string, number>;
-    facetedWhy: Record<string, string>;
+    readonly facetedBodies: Record<string, number>;
+    /** The first reason given for each entry of `facetedBodies`. */
+    readonly facetedWhy: Record<string, string>;
     /** Placements written into the IR. */
-    placements: number;
+    readonly placements: number;
     /** Bodies and faces the file colors (`STYLED_ITEM`), which the kernel does not carry (it colors by tag). */
-    coloredBodies: number;
-    coloredFaces: number;
-    /** @deprecated Use `coloredBodies`; the earlier spelling, kept until 0.2. */
+    readonly coloredBodies: number;
+    /** Faces the file colors. The kernel does not carry colors. */
+    readonly coloredFaces: number;
+    /** The same count as `coloredBodies`. @deprecated Use `coloredBodies`; the earlier spelling, kept until 0.2. */
     readonly colouredBodies: number;
-    /** @deprecated Use `coloredFaces`; the earlier spelling, kept until 0.2. */
+    /** The same count as `coloredFaces`. @deprecated Use `coloredFaces`; the earlier spelling, kept until 0.2. */
     readonly colouredFaces: number;
 }
 
@@ -179,7 +188,7 @@ function inverseRigid(m: number[]): number[] {
 
 const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
 const bool = (v: StepValue | undefined): boolean => !(v?.k === 'enum' && v.v === 'F');
-const listOf = (v: StepValue | undefined): StepValue[] => (v?.k === 'list' ? v.items : []);
+const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
 const str = (v: StepValue | undefined): string => (v?.k === 'str' ? v.v : '');
 /** A measure's number, bare or typed (`VOLUME_MEASURE(1.E3)`). */
 const measure = (v: StepValue | undefined): number | null =>
@@ -421,9 +430,9 @@ export function readStep(bytes: Uint8Array): StepRead {
     const scale = named ? 1 : meters;
     const g = new StepGeometry(file, scale);
     const tol = uncertainty * scale;
-    const stats: StepStats = {
+    const stats: Writable<StepStats> = {
         solids: 0, sheets: 0, faces: 0, planarFaces: 0, curvedFaces: 0, ruledFaces: 0, cylinderCone: {}, coneTips: 0, revolvedShells: 0, tessellated: 0, tessellatedStandIns: 0, tessellatedBesideBrep: 0, triangles: 0, refused: {}, why: {}, facetedBodies: {}, facetedWhy: {}, placements: 0, coloredBodies: 0, coloredFaces: 0,
-    } as Omit<StepStats, 'colouredBodies' | 'colouredFaces'> as StepStats;
+    } as Omit<Writable<StepStats>, 'colouredBodies' | 'colouredFaces'> as Writable<StepStats>;
     // The earlier spellings, read through to the counts and left out of a
     // copy or JSON of the stats (not enumerable).
     Object.defineProperties(stats, {

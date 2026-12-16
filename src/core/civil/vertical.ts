@@ -16,6 +16,8 @@
 import { CivilRefusal, finite } from './refusal';
 
 /**
+ * The kinds of profile curve `IfcAlignmentVerticalSegment` names.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
@@ -30,14 +32,20 @@ export type VerticalKind = 'CONSTANTGRADIENT' | 'PARABOLICARC' | 'CIRCULARARC' |
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerticalSegment {
-    kind: VerticalKind;
-    startDistAlong: number;
-    horizontalLength: number;
-    startHeight: number;
-    startGradient: number;
-    endGradient: number;
+    /** The kind of profile curve. */
+    readonly kind: VerticalKind;
+    /** Where the segment starts, in meters along the alignment. */
+    readonly startDistAlong: number;
+    /** The segment's length measured along the horizontal layout, in meters. */
+    readonly horizontalLength: number;
+    /** The height at the segment's start, in meters. */
+    readonly startHeight: number;
+    /** The grade at the segment's start, as rise over run. */
+    readonly startGradient: number;
+    /** The grade at the segment's end, as rise over run. */
+    readonly endGradient: number;
     /** As stated in the file; the arc's radius is computed from the grades and length, and this is not needed. */
-    radiusOfCurvature?: number | null;
+    readonly radiusOfCurvature?: number | null;
 }
 
 /**
@@ -47,7 +55,14 @@ export interface VerticalSegment {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface ProfilePoint { height: number; grade: number; curvature: number }
+export interface ProfilePoint {
+    /** The height, in meters. */
+    readonly height: number;
+    /** The grade, as rise over run. */
+    readonly grade: number;
+    /** The profile's signed curvature, in 1/meters, positive in a sag. */
+    readonly curvature: number;
+}
 
 /**
  * @internal

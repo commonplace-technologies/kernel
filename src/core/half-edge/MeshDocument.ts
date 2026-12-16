@@ -14,6 +14,7 @@
  */
 import { EditLaneNotLoaded } from './EditLane';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
+import { meshToJSON } from './HalfEdgeMeshIO';
 
 /**
  * What a mesh document's `format` says.
@@ -42,10 +43,20 @@ export const MESH_FORMAT_VERSION = '2026-05-06' as const;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface MeshDocument {
-    format: typeof MESH_DOCUMENT_FORMAT;
-    formatVersion: string;
+    /** Always {@link MESH_DOCUMENT_FORMAT}: names the kind of file. */
+    readonly format: typeof MESH_DOCUMENT_FORMAT;
+    /** The version of the format the document was saved in, such as {@link MESH_FORMAT_VERSION}. */
+    readonly formatVersion: string;
     /** `HalfEdgeMesh.toJSON()`: vertices, half-edges and faces by id. */
-    mesh: { vertices: unknown[]; halfEdges: unknown[]; faces: unknown[]; [key: string]: unknown };
+    readonly mesh: {
+        /** The saved vertices. */
+        readonly vertices: readonly unknown[];
+        /** The saved half-edges. */
+        readonly halfEdges: readonly unknown[];
+        /** The saved faces. */
+        readonly faces: readonly unknown[];
+        [key: string]: unknown;
+    };
 }
 
 /**
@@ -71,8 +82,23 @@ export type MeshLoadRefusal =
  * @experimental — stable-by target: 2027-Q2
  */
 export type MeshLoadResult =
-    | { ok: true; mesh: HalfEdgeMesh }
-    | { ok: false; error: { code: MeshLoadRefusal; message: string } };
+    | {
+        /** The document loaded. */
+        readonly ok: true;
+        /** The loaded mesh. */
+        readonly mesh: HalfEdgeMesh;
+    }
+    | {
+        /** The document did not load. */
+        readonly ok: false;
+        /** Why not. */
+        readonly error: {
+            /** The reason, as a code to branch on. */
+            readonly code: MeshLoadRefusal;
+            /** The reason, in a sentence. */
+            readonly message: string;
+        };
+    };
 
 /**
  * Save a mesh as a {@link MeshDocument}: plain JSON, every entity under the
@@ -83,7 +109,7 @@ export type MeshLoadResult =
  * @experimental — stable-by target: 2027-Q2
  */
 export function saveMesh(mesh: HalfEdgeMesh): MeshDocument {
-    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, mesh: mesh.toJSON() };
+    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, mesh: meshToJSON(mesh) };
 }
 
 function isPayload(x: unknown): x is MeshDocument['mesh'] {

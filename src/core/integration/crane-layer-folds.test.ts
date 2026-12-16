@@ -97,7 +97,7 @@ describe('the crane, folded from the bird base by layer folds', () => {
             }
             const o = layerOrder(s.sheet, pos, ang, 0, { up: [up.x, up.y, up.z] });
             if (o.verdict !== 'order') throw new Error(o.verdict);
-            const inside = (loop: string[]) => {
+            const inside = (loop: readonly string[]) => {
                 const pts = loop.map((id) => to2(cur().vertices.get(id)!.position));
                 let w = false;
                 for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {

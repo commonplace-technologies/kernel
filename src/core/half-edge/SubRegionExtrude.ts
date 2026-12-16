@@ -350,7 +350,8 @@ export function extrudeFaceSubRegionBump(
     hostFace: Face,
     innerLoopHalfEdge: HalfEdge,
     distance: number,
-): { translatedFace: Face } {
+): {
+    /** The face moved out to the top of the bump. */ readonly translatedFace: Face } {
     const bumpFloor = degenerateDistanceFloor(subRegionLoopScale(innerLoopHalfEdge));
     if (!(Math.abs(distance) > bumpFloor)) {
         throw new Error(
@@ -436,17 +437,12 @@ export function extrudeFaceSubRegionBump(
         return { translatedFace: out.topFace };
     }
 
-    // Planar-vs-curved dispatch (ADR-026 Phase 2 a / a-curved). The
-    // host face's geometry decides the path: a faceted-prism wall is
-    // effectively planar (straight rails, coplanar corners) and the
-    // single Newell normal is exact; a genuinely-curved ruled host
-    // needs per-vertex surface normals. We capture the curved path's
-    // per-vertex host (u, v) + base positions BEFORE the delegated
-    // extrude, since the extrude migrates the inscribed face away from
-    // the host surface (the host's own rails — which the projection
-    // reads — are never mutated by the bump).
-    // ADR-026 §G slice 4 — a `trimmed-rail` host is curved by construction
-    // and carries its surface by value: it is read through its rail view.
+    // Planar-vs-curved dispatch: the host face's geometry decides the
+    // path. A faceted-prism wall is effectively planar and its Newell
+    // normal is exact; a curved host needs per-vertex surface normals,
+    // read from each vertex's host (u, v) captured BEFORE the extrude
+    // moves the inscribed face off the surface. A `trimmed-rail` host is
+    // curved by construction and is read through its rail view.
     const railFace = railHostOf(hostFace) ?? hostFace;
     const hostIsCurved = hostFace.surface.kind === 'trimmed-rail' || !isEffectivelyPlanar(host, hostFace);
 
@@ -855,9 +851,13 @@ export function subRegionOffset(
     hostFace: Face,
     innerLoopHalfEdge: HalfEdge,
     distance: number,
-):
-    | { path: 'bump'; translatedFace: Face; wallDepth: number }
-    | { path: 'through-cut' | 'carve'; carved: boolean; wallDepth: number } {
+): {
+        /** The region was raised as a bump. */ readonly path: 'bump';
+        /** The face moved out to the top of the bump. */ readonly translatedFace: Face;
+        /** How deep the wall of the host is under the region, as measured. */ readonly wallDepth: number } | {
+        /** The region was cut through or carved in. */ readonly path: 'through-cut' | 'carve';
+        /** Whether the cut was made. `false` when the cutting engine was not ready; the host is left as it was. */ readonly carved: boolean;
+        /** How deep the wall of the host is under the region, as measured. */ readonly wallDepth: number } {
     const offsetFloor = degenerateDistanceFloor(subRegionLoopScale(innerLoopHalfEdge));
     if (!(Math.abs(distance) > offsetFloor)) {
         throw new Error(

@@ -35,7 +35,7 @@ import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { exactBoolean } from './ExactBoolean';
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { monogonHost } from './TrimmedRailRefit.testutil';
 import fixture from './OcctSimpleVolumes.fixture.json';
 
@@ -69,7 +69,7 @@ describe('OCCT bop*_simple ZE2: two equal cylinders crossing', () => {
             const r = op(a(), b(), { refitCurvedFaces: true, refitReport: report });
             expect(r.ok).toBe(true);
             if (!r.ok) return;
-            expect(report.leftFaceted).toBe(0);
+            expect(report.stillFacetedCount).toBe(0);
             // Both points where the walls touch are vertices of the result.
             for (const x of [new Vector3(0.5, -Math.sqrt(3) / 2, 2), new Vector3(-0.5, Math.sqrt(3) / 2, 2)]) {
                 const d = Math.min(...[...r.mesh.vertices.values()].map((v) => v.position.distanceTo(x)));

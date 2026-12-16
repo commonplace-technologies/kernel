@@ -94,8 +94,8 @@ export type FlatRoute = 'rigid' | 'stretch';
  * @internal
  */
 export interface FlatOptions {
-    tolerance?: FlatTolerance;
-    route?: FlatRoute;
+    /** The largest strain, or length gap, a flattened face may have. Default: 0.1 % strain. */ readonly tolerance?: FlatTolerance;
+    /** How a face that cannot lie flat is flattened: `rigid` strips or one `stretch`ed piece. */ readonly route?: FlatRoute;
 }
 
 /**
@@ -107,16 +107,18 @@ export interface NetOptions extends FlatOptions {
      * Edges (either half's id) the net must cut: never hinged, whether
      * fold or touch. A closed band's own seam is cut whatever is asked.
      */
-    seams?: readonly string[];
+    readonly seams?: readonly string[];
     /** Edges (either half's id) hinged first, where they do not overlap (ADR-112 D2). */
-    joins?: readonly string[];
+    readonly joins?: readonly string[];
     /**
      * Let a run of glued edges between two faces fold where both sides lay
      * flat alike (ADR-308): `within`, the largest distance (model units)
      * between the run's two flat images once one is moved onto the other;
      * `shortest`, the shortest run that may fold. Absent: glued seams are cut.
      */
-    foldGlued?: { within: number; shortest?: number };
+    readonly foldGlued?: {
+        /** The largest distance, in model units, between the run's two flat images. */ readonly within: number;
+        /** The shortest run that may fold. */ readonly shortest?: number };
 }
 import { collectEdgePaths, developFace } from './FaceDevelopment';
 import { developTangentDevelopableFace } from './FlatTangentDevelopable';
@@ -201,7 +203,7 @@ export interface FlatPiece {
      */
     gores?: FlatPiece[];
     /** Set on a gore: which of how many. */
-    gore?: { index: number; of: number };
+    gore?: { index: number; goreCount: number };
 }
 
 /**
@@ -302,7 +304,7 @@ function approximatePiece(face: Face, options: FlatOptions): FlatPiece | FlatPie
     if (options.route !== 'stretch' && patchSurfaceMap(face)) {
         const g = goreSplit(face, tolerance);
         if (!g) return 'failed';
-        const of = g.gores.length;
+        const goreCount = g.gores.length;
         return {
             faceId: face.id,
             loops: [],
@@ -323,7 +325,7 @@ function approximatePiece(face: Face, options: FlatOptions): FlatPiece | FlatPie
                 exact: false,
                 strain: gore.strain,
                 withinTolerance: g.withinTolerance,
-                gore: { index, of },
+                gore: { index, goreCount },
             })),
         };
     }

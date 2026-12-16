@@ -28,7 +28,7 @@ function finePatch(map: (p: Vector3) => Vector3): { mesh: HalfEdgeMesh; surface:
         }
     }
     const surface: NurbsSurfaceBicubic = {
-        degreeU: 3, degreeV: 3, controls, weights, countU: 5, countV: 4,
+        degreeU: 3, degreeV: 3, controls, weights, uCount: 5, vCount: 4,
         knotsU: [0, 0, 0, 0, 0.5, 1, 1, 1, 1], knotsV: [0, 0, 0, 0, 0.00001, 0.00001, 0.00001, 0.00001],
     };
     return { mesh: new HalfEdgeMesh(), surface };

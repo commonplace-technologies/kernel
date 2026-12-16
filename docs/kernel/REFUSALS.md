@@ -17,7 +17,7 @@ interface VerbError<C extends string> {
     code: C;           // a stable tag to branch on
     message: string;   // a sentence to show the user
     violations?: readonly string[]; // postcondition-refused: the validator rules broken
-    cause?: string;    // threw, non-manifold: the kernel's internal tag, for bug reports
+    cause?: string;    // threw, non-manifold: the internal tag or text, for bug reports
 }
 ```
 
@@ -52,7 +52,7 @@ Every verb may return these:
 | `not-committed` | The history did not keep the step and gave no reason. |
 | `load-failed` | A part of the kernel the verb needs did not load. |
 | `unsupported-geometry` | The context has no mesh to edit. |
-| `threw` | The kernel failed in a way no rule of the verb names; `cause` carries its tag. |
+| `threw` | The kernel failed in a way no rule of the verb names. `message` says so plainly; `cause` carries the internal tag or text, for bug reports. |
 
 A draw verb that makes edges also returns `non-manifold`: the edge it
 would draw breaks the non-manifold policy (ADR-034), for example a line

@@ -47,11 +47,12 @@ export function canonical(h: HalfEdge): HalfEdge {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceHit {
-    faceId: string;
+    /** The id of the face the ray meets. */
+    readonly faceId: string;
     /** The point of the face's surface the ray meets. */
-    point: Point3;
+    readonly point: Point3;
     /** How far along the (unit) ray `point` is. */
-    distance: number;
+    readonly distance: number;
 }
 
 /**
@@ -63,13 +64,13 @@ export interface FaceHit {
  */
 export interface EdgeHit {
     /** The edge's canonical id. */
-    edgeId: string;
+    readonly edgeId: string;
     /** The point of the edge nearest the ray. */
-    point: Point3;
+    readonly point: Point3;
     /** How far along the (unit) ray the closest approach is. */
-    distance: number;
+    readonly distance: number;
     /** How far `point` is from the ray. */
-    gap: number;
+    readonly gap: number;
 }
 
 function toRay(origin: Point3, direction: Point3): Ray | null {

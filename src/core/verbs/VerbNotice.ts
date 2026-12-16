@@ -13,10 +13,12 @@
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbNotice {
-    level: 'status' | 'warning' | 'error';
+    /** How much the notice matters: `status`, `warning` or `error`, as above. */
+    readonly level: 'status' | 'warning' | 'error';
     /** Stable tag, e.g. `imprint.no-crossing` or `selfCrossing.touch`. */
-    code: string;
-    message: string;
+    readonly code: string;
+    /** The notice, in one plain sentence a host may show. */
+    readonly message: string;
 }
 
 /**

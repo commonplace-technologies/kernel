@@ -697,7 +697,7 @@ function kernelTrim(t: ImportShellTrim, scale: number): ParametricTrimCurve {
 
 function kernelNurbs(n: ImportSurfaceFace['nurbs'], scale: number): NurbsSurface {
     return {
-        degreeU: n.degreeU, degreeV: n.degreeV, countU: n.countU, countV: n.countV,
+        degreeU: n.degreeU, degreeV: n.degreeV, uCount: n.countU, vCount: n.countV,
         controls: n.controls.map((c) => new Vector3(c[0] * scale, c[1] * scale, c[2] * scale)),
         weights: [...n.weights], knotsU: [...n.knotsU], knotsV: [...n.knotsV],
     };
@@ -794,7 +794,7 @@ function withShells(b: BuiltDefinition, shells: TriedShell[], facetedShells: num
 function withSurfaces(b: BuiltDefinition, surfaces: ImportSurfaceFace[], scale: number): BuiltDefinition {
     if (!surfaces.length || b.status !== 'built' || !b.mesh) return b;
     const toKernel = (f: ImportSurfaceFace) => ({
-        degreeU: 3 as const, degreeV: 3 as const, countU: f.nurbs.countU, countV: f.nurbs.countV,
+        degreeU: 3 as const, degreeV: 3 as const, uCount: f.nurbs.countU, vCount: f.nurbs.countV,
         controls: f.nurbs.controls.map((c) => new Vector3(c[0] * scale, c[1] * scale, c[2] * scale)),
         weights: [...f.nurbs.weights], knotsU: [...f.nurbs.knotsU], knotsV: [...f.nurbs.knotsV],
     });

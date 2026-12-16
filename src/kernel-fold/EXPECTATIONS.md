@@ -36,7 +36,7 @@ And these jobs it is not meant for:
 `readFold(text)` returns:
 
 - **The sheet**, as a kernel mesh in meters, laid flat.
-- **The fold sequence**: one step for each further frame in the file that gives fold angles or folded coordinates. `foldSteps` counts them, and `stepFrames` names the frame each came from.
+- **The fold sequence**: one step for each further frame in the file that gives fold angles or folded coordinates. `foldStepCount` counts them, and `stepFrames` names the frame each came from.
 - **`vertexIds`**: the mesh vertex each of the file's vertices became, so you can carry your own data across.
 - **The ledger**, in plain sentences: how the file was scaled, how far any fold angle was moved to make the sheet rigid, and what was joined or left out.
 

@@ -173,7 +173,7 @@ export function uvCurveAt(uv: PlainUVCurve, t: number): [number, number] {
  */
 export function sliceUVCurve<T extends PlainUVCurve>(uv: T, t0: number, t1: number): T {
     if (uv.type === 'uv-line') {
-        return { type: 'uv-line', start: uvCurveAt(uv, t0), end: uvCurveAt(uv, t1) } as T;
+        return { type: 'uv-line', start: uvCurveAt(uv, t0), end: uvCurveAt(uv, t1) } as PlainUVCurve as T;
     }
     const arc = uv as UVArc;
     return {
@@ -181,7 +181,7 @@ export function sliceUVCurve<T extends PlainUVCurve>(uv: T, t0: number, t1: numb
         center: [arc.center[0], arc.center[1]],
         startAngle: arc.startAngle + t0 * arc.sweepAngle,
         sweepAngle: (t1 - t0) * arc.sweepAngle,
-    } as T;
+    } as PlainUVCurve as T;
 }
 
 /**
@@ -194,13 +194,13 @@ export function splitUVCurve<T extends PlainUVCurve>(uv: T, t: number): [T, T] {
     if (uv.type === 'uv-line') {
         const mid = uvCurveAt(uv, t);
         return [
-            { type: 'uv-line', start: [uv.start[0], uv.start[1]], end: [mid[0], mid[1]] } as T,
-            { type: 'uv-line', start: [mid[0], mid[1]], end: [uv.end[0], uv.end[1]] } as T,
+            { type: 'uv-line', start: [uv.start[0], uv.start[1]], end: [mid[0], mid[1]] } as PlainUVCurve as T,
+            { type: 'uv-line', start: [mid[0], mid[1]], end: [uv.end[0], uv.end[1]] } as PlainUVCurve as T,
         ];
     }
     const arc = uv as UVArc;
     const piece = (startAngle: number, sweepAngle: number): T => ({
         type: 'uv-arc', center: [arc.center[0], arc.center[1]], radius: arc.radius, startAngle, sweepAngle,
-    } as T);
+    } as PlainUVCurve as T);
     return [piece(arc.startAngle, arc.sweepAngle * t), piece(arc.startAngle + arc.sweepAngle * t, arc.sweepAngle * (1 - t))];
 }

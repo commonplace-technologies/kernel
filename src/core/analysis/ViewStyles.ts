@@ -36,11 +36,11 @@ import { hypot2 } from '../math/hypot';
  */
 export interface ViewPens {
     /** Hidden edges, muted lines. */
-    hair: number;
+    readonly hair: number;
     /** Visible edges and silhouettes: the work itself. */
-    object: number;
+    readonly object: number;
     /** Reserved for frames and borders; a view draws none yet. */
-    frame: number;
+    readonly frame: number;
 }
 
 /**
@@ -52,13 +52,13 @@ export interface ViewPens {
  */
 export interface ViewWobble {
     /** How far a line strays from its path: up to half this either way. */
-    roughness: number;
+    readonly roughness: number;
     /** Wobbles per millimeter: the jitter field's lattice is `1 / resolution` apart. */
-    resolution: number;
+    readonly resolution: number;
     /** How far a line runs past each open end, as a fraction of its length (0.5 to 1 times this), capped at twice `roughness`. */
-    overshoot: number;
+    readonly overshoot: number;
     /** A line's bow, as a fraction of `roughness`, capped at 1% of its length. */
-    bow: number;
+    readonly bow: number;
 }
 
 /**
@@ -66,30 +66,31 @@ export interface ViewWobble {
  * @internal
  */
 export interface ViewStyle {
-    name: string;
+    /** The style's name. */
+    readonly name: string;
     /** Lines' ink as `#rrggbb`. */
-    ink: string;
+    readonly ink: string;
     /** `'mono'`: every line in `ink`. `'entity'`: each body's lines in its own color (`ViewBody.color`, else `entityColors` by the body's index). */
-    inkPolicy: 'mono' | 'entity';
+    readonly inkPolicy: 'mono' | 'entity';
     /** Body colors by index under `'entity'`, repeated past the last. */
-    entityColors: readonly string[];
+    readonly entityColors: readonly string[];
     /** The pens, millimeters; `null`: every line a hairline (the thinnest line the output device draws). */
-    pen: ViewPens | null;
+    readonly pen: ViewPens | null;
     /** Hand-drawn lines, or `null` for exact ones. */
-    wobble: ViewWobble | null;
+    readonly wobble: ViewWobble | null;
     /** Visible edges widened toward their ends (House Display Style Contract §6): to 1.35 times the pen over six pen widths, at most 30% of the line. */
-    vertexEmphasis: boolean;
+    readonly vertexEmphasis: boolean;
     /**
      * Faces: `'paper'` (`paper` lit evenly from a fixed light, whatever color the face has), `'authored'` (the
      * face's own color, unlit), or `'none'` (no fills).
      */
-    faces: 'paper' | 'authored' | 'none';
+    readonly faces: 'paper' | 'authored' | 'none';
     /** The paper, `#rrggbb`: a paper face's color, and an authored face's when it has none. */
-    paper: string;
+    readonly paper: string;
     /** Muted (ghost) lines' ink. */
-    muted: string;
+    readonly muted: string;
     /** Hidden edges left out, or drawn dashed with the hair pen. */
-    hidden: 'omit' | 'dashed';
+    readonly hidden: 'omit' | 'dashed';
 }
 
 /** The House pens (ISO 128-23 line group 0.35). */

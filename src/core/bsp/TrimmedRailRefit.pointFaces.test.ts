@@ -21,7 +21,7 @@ import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { bakeRigidTransform } from '../scene/bakeRigidTransform';
 import { meshUnion } from './MeshBoolean';
-import { emptyRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 import { monogonHost } from './TrimmedRailRefit.testutil';
 
 beforeAll(async () => { await loadDevelopedArcEvaluator(); });

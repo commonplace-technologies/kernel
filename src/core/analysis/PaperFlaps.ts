@@ -65,27 +65,28 @@ export type FlapSide = 0 | 1 | 'none' | 'auto';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFlap {
-    seamKey: string;
+    /** The key of the seam the flap is on. */
+    readonly seamKey: string;
     /** The side of the seam it is on. */
-    side: EdgeRef;
+    readonly side: EdgeRef;
     /**
      * The flap's outline: the seam's start and end on the piece, then the
      * two far corners (end side first). The first segment is the fold.
      */
-    outline: [Point2, Point2, Point2, Point2];
+    readonly outline: readonly [Point2, Point2, Point2, Point2];
     /**
      * Every tab, each shaped like `outline` (whose first tab it is): one on
      * a straight seam, a row along a curved one.
      */
-    tabs: [Point2, Point2, Point2, Point2][];
+    readonly tabs: readonly [Point2, Point2, Point2, Point2][];
     /** `true` when it was made shallower than asked to clear the part. */
-    shrunk: boolean;
+    readonly shrunk: boolean;
     /**
      * On a run of glued edges (ADR-308), the stretches of the seam where a
      * tab found no room: cut along the seam itself, as on a seam with no
      * flap.
      */
-    cuts?: Point2[][];
+    readonly cuts?: readonly Point2[][];
 }
 
 /**
@@ -96,9 +97,10 @@ export interface PaperFlap {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFlaps {
-    flaps: PaperFlap[];
+    /** Every flap on the pattern. */
+    readonly flaps: readonly PaperFlap[];
     /** Seams (by key) asked for a flap that found no room on either side. */
-    dropped: string[];
+    readonly dropped: readonly string[];
 }
 
 /** Depth factors tried in turn when a flap crosses its part. */

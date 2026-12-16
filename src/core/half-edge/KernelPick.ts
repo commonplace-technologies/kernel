@@ -268,7 +268,7 @@ class HalfEdgePick implements KernelPick {
     }
 
     itemBounds(): PickBox | null {
-        return this.mesh.spatialIndex.getOccupiedBounds();
+        return this.mesh.spatialIndex.occupiedBounds();
     }
 
     vertexPosition(vertexId: string): Vector3 | null {

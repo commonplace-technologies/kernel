@@ -128,7 +128,7 @@ describe('ADR-026 §G — a trimmed-rail face downstream', () => {
             expect(q.normal.dot(new Vector3(c.x, c.y, 0).normalize())).toBeGreaterThan(0);
         }
         const second = localBox(host, new Vector3(-1.5, -10, 5), new Vector3(1.5, -2, 10.4));
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const r = meshDifference(mesh, second, { refitCurvedFaces: true, refitReport: report });
         if (!r.ok) throw new Error(`second Boolean failed: ${r.detail}`);
         expect(report.bailed).toEqual([]);
@@ -140,7 +140,7 @@ describe('ADR-026 §G — a trimmed-rail face downstream', () => {
     it('a second Boolean takes the trimmed-rail wall as an operand and re-fits it again', () => {
         const { host, mesh } = build();
         const second = localBox(host, new Vector3(-7, -1.2, 1), new Vector3(-3, 1.2, 3.5));
-        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacets: 0, leftFaceted: 0 };
+        const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
         const r = meshDifference(mesh, second, { refitCurvedFaces: true, refitReport: report });
         const faceted = meshDifference(mesh, second);
         if (!r.ok || !faceted.ok) throw new Error('second Boolean failed');

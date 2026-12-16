@@ -67,8 +67,8 @@ function makeFlatNurbs4x4(): NurbsSurfaceBicubic {
         degreeV: 3,
         controls,
         weights,
-        countU: 4,
-        countV: 4,
+        uCount: 4,
+        vCount: 4,
         knotsU: [0, 0, 0, 0, 1, 1, 1, 1],
         knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };
@@ -95,8 +95,8 @@ function makeDomeNurbs4x4(): NurbsSurfaceBicubic {
         degreeV: 3,
         controls,
         weights,
-        countU: 4,
-        countV: 4,
+        uCount: 4,
+        vCount: 4,
         knotsU: [0, 0, 0, 0, 1, 1, 1, 1],
         knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };
@@ -126,8 +126,8 @@ function makeFlatNurbs5x4(): NurbsSurfaceBicubic {
         degreeV: 3,
         controls,
         weights,
-        countU: 5,
-        countV: 4,
+        uCount: 5,
+        vCount: 4,
         // knotsU = `[0, 0, 0, 0, 0.5, 1, 1, 1, 1]` — internal knot at 0.5.
         knotsU: [0, 0, 0, 0, 0.5, 1, 1, 1, 1],
         knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
@@ -160,8 +160,8 @@ function makeRationalDomeNurbs4x4(): NurbsSurfaceBicubic {
         degreeV: 3,
         controls,
         weights,
-        countU: 4,
-        countV: 4,
+        uCount: 4,
+        vCount: 4,
         knotsU: [0, 0, 0, 0, 1, 1, 1, 1],
         knotsV: [0, 0, 0, 0, 1, 1, 1, 1],
     };
@@ -177,8 +177,8 @@ describe('makeNurbsSurfaceBicubicFace (ADR-035 Phase 1) — construction', () =>
         expect(isNurbsSurfaceBicubicFace(face!.surface)).toBe(true);
         if (isNurbsSurfaceBicubicFace(face!.surface)) {
             const stored = faceSurfaceToMathNurbsSurface(face!.surface);
-            expect(stored.countU).toBe(4);
-            expect(stored.countV).toBe(4);
+            expect(stored.uCount).toBe(4);
+            expect(stored.vCount).toBe(4);
             expect(stored.controls.length).toBe(16);
             expect(stored.weights.length).toBe(16);
             expect(stored.knotsU.length).toBe(8);
@@ -266,7 +266,7 @@ describe('makeNurbsSurfaceBicubicFace — rejection paths', () => {
         const surface = makeFlatNurbs4x4();
         const wrongCountU: NurbsSurfaceBicubic = {
             ...surface,
-            countU: 3,
+            uCount: 3,
         };
         expect(mesh.makeNurbsSurfaceBicubicFace(wrongCountU)).toBeNull();
         expect(mesh.faces.size).toBe(0);
@@ -486,8 +486,8 @@ describe('nurbs-surface-bicubic face JSON round-trip', () => {
         if (!isNurbsSurfaceBicubicFace(rf.surface)) throw new Error('type narrow');
 
         const restoredSurface = rf.surface.surface;
-        expect(restoredSurface.countU).toBe(surface.countU);
-        expect(restoredSurface.countV).toBe(surface.countV);
+        expect(restoredSurface.uCount).toBe(surface.uCount);
+        expect(restoredSurface.vCount).toBe(surface.vCount);
         expect(restoredSurface.controls.length).toBe(16);
         for (let i = 0; i < 16; i++) {
             expect(restoredSurface.controls[i].x).toBeCloseTo(surface.controls[i].x, 10);
@@ -524,8 +524,8 @@ describe('nurbs-surface-bicubic face JSON round-trip', () => {
         if (!isNurbsSurfaceBicubicFace(rf.surface)) throw new Error('type narrow');
 
         const restoredSurface = rf.surface.surface;
-        expect(restoredSurface.countU).toBe(5);
-        expect(restoredSurface.countV).toBe(4);
+        expect(restoredSurface.uCount).toBe(5);
+        expect(restoredSurface.vCount).toBe(4);
         // Critical: the internal knot at 0.5 in knotsU must round-trip
         // exactly.
         expect(restoredSurface.knotsU).toEqual([0, 0, 0, 0, 0.5, 1, 1, 1, 1]);

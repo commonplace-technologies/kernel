@@ -29,13 +29,13 @@ import { weldFaces } from './FaceWeld';
  */
 export interface OpenSeam {
     /** The open edge's half on its face. */
-    halfEdgeId: string;
+    readonly halfEdgeId: string;
     /** The face it bounds. */
-    faceId: string;
+    readonly faceId: string;
     /** The boundary half most likely to have been its mate, if any. */
-    mateHalfEdgeId: string | null;
+    readonly mateHalfEdgeId: string | null;
     /** The larger of the two end-to-end distances to that mate. */
-    gap: number | null;
+    readonly gap: number | null;
 }
 
 /**

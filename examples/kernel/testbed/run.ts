@@ -166,7 +166,7 @@ const MEDIA_TYPES: Record<string, string> = {
 
 /**
  * The file `download(name, data)` offers. A string is written as UTF-8,
- * except for a `.pdf`, which `paperPDF` returns as single-byte characters.
+ * except for a `.pdf`, which `paperPdf` returns as single-byte characters.
  */
 export function downloadOf(name: unknown, data: unknown): Download {
     if (typeof name !== 'string' || !/^[^/\\]{1,120}$/.test(name)) throw new Error('download(name, data): name must be a file name.');
@@ -241,7 +241,7 @@ export function describe(mesh: kernel.HalfEdgeMesh): string {
     const mass = kernel.computeMassProperties(mesh);
     const { problems } = kernel.validate(mesh);
     const byKind = [...kinds].sort().map(([k, n]) => `${n} ${k}`).join(', ');
-    return `${q.counts().faces} faces (${byKind || 'none'}), area ${mass.area.toPrecision(6)}, `
+    return `${q.counts().faceCount} faces (${byKind || 'none'}), area ${mass.area.toPrecision(6)}, `
         + `volume ${mass.volume === null ? 'open' : Math.abs(mass.volume).toPrecision(6)}, `
         + (problems.length === 0 ? 'validator clean' : `${problems.length} validator problems: ${problems[0].message}`);
 }
