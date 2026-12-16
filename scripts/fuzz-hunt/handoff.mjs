@@ -6,6 +6,10 @@
 //
 // Lists the open `fuzz-hunt` issues still labeled `needs-thread`, worst
 // first, each with the brief its fix thread starts from, as JSON on stdout.
+// It also lists, with `again: true`, open issues labeled `thread-started`
+// that the latest completed hunt run hit: their fix merged (or its thread
+// ended) and the bucket came back without reopening, so triage left the
+// label as it was. Check that no thread is still on one before starting it.
 // `--severity` keeps only those severities (default: all but `refusal`,
 // which waits for a batch). `--mark` swaps `needs-thread` for
 // `thread-started` on the issues named, once a thread has taken them, so
@@ -47,6 +51,23 @@ export function brief(issue, severity, bucket) {
     ].join('\n');
 }
 
+/** The id of the latest completed scheduled hunt run, as a string, or ''. */
+function latestHuntRun(repo) {
+    const runs = ghJSON(`repos/${repo}/actions/workflows/fuzz-hunt.yml/runs?event=schedule&status=completed&per_page=1`);
+    return String(runs?.workflow_runs?.[0]?.id ?? '');
+}
+
+/** Whether the issue's run history (triage's stats-data comment) lists that run. */
+export function hitIn(issue, runId) {
+    const m = /<!-- stats-data (\{.*?\}) -->/.exec(issue.body ?? '');
+    if (!m) return false;
+    try {
+        return (JSON.parse(m[1]).runs ?? []).some((r) => String(r.run) === runId && r.hits > 0);
+    } catch {
+        return false;
+    }
+}
+
 function main() {
     const args = parseArgs(process.argv.slice(2));
     if (args.mark.length) {
@@ -60,16 +81,22 @@ function main() {
         return;
     }
     const out = [];
-    for (let page = 1; ; page++) {
-        const items = ghJSON(`repos/${args.repo}/issues?labels=fuzz-hunt,needs-thread&state=open&per_page=100&page=${page}`);
-        for (const it of items) {
-            if (it.pull_request) continue;
-            const severity = it.labels.map((l) => l.name).find((n) => n.startsWith('hunt:'))?.slice(5) ?? 'crash';
-            if (!args.severity.includes(severity)) continue;
-            const bucket = /<!-- fuzz-hunt-bucket: ([\w-]+) -->/.exec(it.body ?? '')?.[1] ?? '?';
-            out.push({ number: it.number, url: it.html_url, title: it.title, severity, bucket, brief: brief(it, severity, bucket) });
+    const lastRun = latestHuntRun(args.repo);
+    for (const label of ['needs-thread', 'thread-started']) {
+        for (let page = 1; ; page++) {
+            const items = ghJSON(`repos/${args.repo}/issues?labels=fuzz-hunt,${label}&state=open&per_page=100&page=${page}`);
+            for (const it of items) {
+                if (it.pull_request) continue;
+                const names = it.labels.map((l) => l.name);
+                const again = label === 'thread-started';
+                if (again && (names.includes('needs-thread') || !lastRun || !hitIn(it, lastRun))) continue;
+                const severity = names.find((n) => n.startsWith('hunt:'))?.slice(5) ?? 'crash';
+                if (!args.severity.includes(severity)) continue;
+                const bucket = /<!-- fuzz-hunt-bucket: ([\w-]+) -->/.exec(it.body ?? '')?.[1] ?? '?';
+                out.push({ number: it.number, url: it.html_url, title: it.title, severity, bucket, ...(again ? { again: true } : {}), brief: brief(it, severity, bucket) });
+            }
+            if (items.length < 100) break;
         }
-        if (items.length < 100) break;
     }
     out.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || a.number - b.number);
     process.stdout.write(JSON.stringify(out, null, 2) + '\n');
