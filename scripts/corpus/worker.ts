@@ -31,6 +31,7 @@ import {
 } from '@commonplace-technologies/kernel';
 import { readStep } from '@commonplace-technologies/kernel-step';
 import { readIfc, type IfcReadResult } from '@commonplace-technologies/kernel-ifc';
+import { takeBspEngineTally } from '../../src/core/bsp/MeshBoolean';
 import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference, unusableReference } from './measure';
 import { replayDeepcad } from './deepcad';
 import { type IfcRead, compareElements, comparePlacement, ifcElementsOf } from './ifc';
@@ -360,6 +361,7 @@ async function main(): Promise<void> {
         if (!id) continue;
         const entry = entries.get(id);
         let out: CaseOutcome;
+        takeBspEngineTally();
         if (!entry) out = { id, steps: { read: { status: 'threw', detail: 'not in the manifest' } }, ms: 0 };
         else {
             try {
@@ -368,6 +370,8 @@ async function main(): Promise<void> {
                 out = { id, steps: { run: { status: 'threw', detail: String(error instanceof Error ? error.message : error).split('\n')[0] } }, ms: 0 };
             }
         }
+        const bsp = takeBspEngineTally();
+        if (bsp.alone > 0 || Object.keys(bsp.fallback).length > 0) out.bsp = bsp;
         process.stdout.write(`@@corpus ${JSON.stringify(out)}\n`);
     }
 }

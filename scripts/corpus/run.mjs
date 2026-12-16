@@ -158,6 +158,26 @@ function compare(run, record) {
     return { regressed, improved, held };
 }
 
+/**
+ * The BSP engine's calls over a suite's cases (the worker's `bsp`), with
+ * the exact engine's refusals that sent it there, most first.
+ */
+function bspCount(outcomes) {
+    let cases = 0, alone = 0, fallback = 0;
+    const by = new Map();
+    for (const c of outcomes) {
+        if (!c.bsp) continue;
+        cases++;
+        alone += c.bsp.alone;
+        for (const [why, n] of Object.entries(c.bsp.fallback)) {
+            fallback += n;
+            by.set(why, (by.get(why) ?? 0) + n);
+        }
+    }
+    const why = [...by].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).map(([w, n]) => `${w} ${n}`).join(', ');
+    return { calls: alone + fallback, cases, alone, fallback, why };
+}
+
 function writeRecord(suite, run, record) {
     const cases = { ...record };
     for (const c of run.outcomes.values()) cases[c.id] = c.steps;
@@ -180,6 +200,8 @@ for (const suite of suites) {
     const steps = [...run.outcomes.values()].flatMap((c) => Object.values(c.steps));
     const stepsOk = steps.filter((o) => o.status === 'ok').length;
     console.log(`${suite}: ${cases} cases in ${run.secs} s, ${passing} with every step ok; ${stepsOk} of ${steps.length} steps ok; ${regressed.length} regressed, ${improved.length} improved`);
+    const bsp = bspCount(run.outcomes.values());
+    if (bsp.calls) console.log(`  BSP engine: ${bsp.calls} calls in ${bsp.cases} cases, ${bsp.alone} on its own, ${bsp.fallback} after the exact engine refused${bsp.why ? ` (${bsp.why})` : ''}`);
     for (const [at, why] of regressed) console.log(`  REGRESSED ${at}: ${why}`);
     for (const [at, why] of improved) console.log(`  improved ${at}: ${why}`);
     // A case the record does not hold yet prints its outcomes, so a record can be written from a hosted run's log.
@@ -194,6 +216,7 @@ for (const suite of suites) {
     md += `## ${run.manifest.title ?? suite}\n\n${cases} cases in ${run.secs} s: ${passing} with every step passing; ${stepsOk} of ${steps.length} steps pass.`;
     if (run.missing.length) md += ` ${run.missing.length} cases were not run: their models were not in the cache.`;
     md += ` ${regressed.length} steps regressed against the record, ${improved.length} improved.\n`;
+    if (bsp.calls) md += `\nThe BSP engine answered ${bsp.calls} Booleans in ${bsp.cases} cases: ${bsp.alone} on its own, ${bsp.fallback} after the exact engine refused${bsp.why ? ` (${bsp.why})` : ''}.\n`;
     if (regressed.length) md += `\n### Regressed\n\n| Step | |\n|---|---|\n${rows(regressed)}\n`;
     if (improved.length) md += `\n### Improved\n\n| Step | |\n|---|---|\n${rows(improved)}\n`;
     if (held.length) md += `\n<details><summary>${held.length} steps do not pass, as recorded</summary>\n\n| Step | |\n|---|---|\n${rows(held)}\n\n</details>\n`;

@@ -815,6 +815,32 @@ function hasSheetBesideSolid(mesh: HalfEdgeMesh): boolean {
 }
 
 /**
+ * The calls that reached the BSP engine since the tally was last taken:
+ * on their own (`exactFirst` not set) and, by the exact engine's refusal,
+ * after it refused. The corpus run takes it a case at a time
+ * (`scripts/corpus/worker.ts`), so a call an Offset makes inside counts
+ * as well as the Boolean verbs'.
+ * @internal
+ */
+export interface BspEngineTally {
+    alone: number;
+    fallback: Record<string, number>;
+}
+
+let bspTally: BspEngineTally = { alone: 0, fallback: {} };
+
+/**
+ * The BSP engine's calls since the last time this was called, and a fresh
+ * count from here.
+ * @internal
+ */
+export function takeBspEngineTally(): BspEngineTally {
+    const t = bspTally;
+    bspTally = { alone: 0, fallback: {} };
+    return t;
+}
+
+/**
  * The Boolean of two closed shells (no attached sheets): ADR-118 D1, the
  * exact engine first when the caller asks (`exactFirst`), the BSP engine
  * otherwise or when it refuses, unchanged, unless its refusal is a
@@ -831,7 +857,10 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // A numerical failure on operands that are not one clean solid each is retried or explained (`OperandRepair.ts`).
         const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh, opts = options) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => (
             asked || !opts?.refitCurvedFaces ? meshBoolean(p, q, o, asked ? opts : {}, band, reversed) : repairUnionRefitted(p, q, o, band, reversed)));
-        if (!options?.exactFirst) return orContained(bsp(a, b), a, b, op);
+        if (!options?.exactFirst) {
+            bspTally.alone++;
+            return orContained(bsp(a, b), a, b, op);
+        }
         const exact = tryExact(a, b, op, options);
         if (exact.mesh) return { ok: true, mesh: exact.mesh, engine: exact.engine };
         // Nothing kept is an answer, not a refusal (a push past a part's far
@@ -859,6 +888,8 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // The fallback's re-fit is read for a line the solids touch along
         // (`sew:line-contact`): a result left faceted there is refused below.
         const report = options.refitCurvedFaces && exact.engine.exactRefusal === 'sew:line-contact' ? options.refitReport ?? emptyRefitReport() : undefined;
+        const why = exact.engine.exactRefusal ?? 'unknown';
+        bspTally.fallback[why] = (bspTally.fallback[why] ?? 0) + 1;
         const r = orContained(bsp(a, b, report ? { ...options, refitReport: report } : options), a, b, op);
         if (r.ok && report && report.stillFacetedCount > 0) return lineContactFaceted(exact.engine.exactRefusal);
         // The policy is the result's, whichever engine made it: pieces of a
