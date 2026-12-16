@@ -10,7 +10,11 @@
  * pieces no rail pair carries, which are not paper (verb fuzzer, Bake
  * Union seed 2: the Boolean's other routes unite those operands). A
  * straight seam along one of its rulings is imprinted: each piece keeps
- * its own stretch of the rails.
+ * its own stretch of the rails. So is a straight seam across a
+ * cylinder's rulings that is a chord of one of its circles within the band
+ * (a box's edge across a strip the box's side cuts off the wall, 7e-7 deep:
+ * fuzz hunt 4293349a53, run 57): the wall takes that circle's arc, parallel
+ * to its rails, which the chord pairs with.
  *
  * @module
  */
@@ -23,6 +27,9 @@ import { cachedFaceModel } from '../math/FaceModelCache';
 import { type RailPairValue, projectToRailPair } from '../math/RailPairEval';
 import type { Vector3 } from '../math/linear';
 import { ON_ONE_RULING_PARAM } from '../math/tolerances/halfEdge';
+import { Vector3 as V3 } from '../math/linear';
+import type { ArcCurve } from './EdgeCurve';
+import type { ImprintCurve } from './Imprint';
 
 const RAIL_KINDS: ReadonlySet<string> = new Set(['ruled', 'developable-bezier', 'host-patch', 'trimmed-rail']);
 
@@ -64,9 +71,42 @@ export function imprintSeamsAcrossFaces(
         const k = loopEdges({ mesh: other, face: from }).findIndex((e) => e === h || e === h.twin);
         const ic = k < 0 ? undefined : loopCurves(other, from)?.[k];
         if (!ic) continue;
-        const hosts = [...mesh.faces.values()].filter((f) => !curvedRails(f, faces, h) && edgeOnSurfaceOf(other, h, { mesh, face: f }, faces, Math.max(tol, tubeOf(h))));
-        if (hosts.length === 0) continue;
-        if (imprint(mesh, [ic], hosts).faces.some((r) => r.edges.length > 0)) n++;
+        const band = Math.max(tol, tubeOf(h));
+        const onSurface = [...mesh.faces.values()].filter((f) => edgeOnSurfaceOf(other, h, { mesh, face: f }, faces, band));
+        const hosts = onSurface.filter((f) => !curvedRails(f, faces, h));
+        if (hosts.length > 0) { if (imprint(mesh, [ic], hosts).faces.some((r) => r.edges.length > 0)) n++; continue; }
+        // A straight seam across a cylinder's rulings, within the band of
+        // its wall (a chord of a section whose sag the band hides): the
+        // wall's own circle through its ends, parallel to its rails.
+        for (const f of onSurface) {
+            const arc = coaxialArcUnder(f, faces, ic, band);
+            if (arc && imprint(mesh, [arc], [f]).faces.some((r) => r.edges.length > 0)) { n++; break; }
+        }
     }
     return n;
+}
+
+/**
+ * The arc of a cylinder face's circle through a straight seam's ends, the
+ * short way: where the face's rails are coaxial arcs of one radius and
+ * both ends lie on one section of it (to `band`). Null otherwise.
+ */
+function coaxialArcUnder(f: Face, faces: ReadonlyMap<string, Face>, ic: ImprintCurve, band: number): ImprintCurve | null {
+    if (ic.curve.type !== 'line') return null;
+    const m = cachedFaceModel(f, { faces }, faceModel);
+    if (typeof m === 'string' || m.plane || !m.railValue) return null;
+    const { railA: a, railB: b } = m.railValue;
+    if (a.type !== 'arc' || b.type !== 'arc' || Math.abs(a.radius - b.radius) > band) return null;
+    const n = a.normal.clone().normalize();
+    const along = b.center.clone().sub(a.center);
+    if (along.clone().addScaledVector(n, -along.dot(n)).length() > band) return null;
+    const hs = ic.start.clone().sub(a.center).dot(n), he = ic.end.clone().sub(a.center).dot(n);
+    if (Math.abs(hs - he) > band) return null;
+    const center = a.center.clone().addScaledVector(n, (hs + he) / 2);
+    const rs = ic.start.clone().sub(center).addScaledVector(n, -(hs - he) / 2), re = ic.end.clone().sub(center).addScaledVector(n, (hs - he) / 2);
+    if (Math.abs(rs.length() - a.radius) > band || Math.abs(re.length() - a.radius) > band) return null;
+    const ref = rs.clone().normalize();
+    const sweep = Math.atan2(new V3().crossVectors(rs, re).dot(n), rs.dot(re));
+    const curve: ArcCurve = { type: 'arc', center, normal: n, radius: a.radius, startAngle: 0, sweepAngle: sweep, refAxis: ref };
+    return { curve, start: ic.start.clone(), end: ic.end.clone() };
 }

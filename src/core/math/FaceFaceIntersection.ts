@@ -115,16 +115,16 @@ import {
 import { faceModel, splitStretch, toFrame, type FaceModel, type PlaneModel } from './CurveSurfaceIntersection';
 import { cachedFaceModel } from './FaceModelCache';
 import {
-    pieceBox, piecePoint, regionContains, regionLineClip, regionLineCrossings, type P2, type PieceBounds, type Region,
+    piecePoint, regionContains, regionLineClip, regionLineCrossings, type P2,
 } from './FaceTrimRegion';
 import { pointLike, segDistance, segDistance2 } from './CurveExtent';
 import { intersectPlaneFaceModel } from './PlaneFaceIntersection';
 import { circleCornerEnds } from './SphereTorusSection';
 import { coaxialParallels, offSection, offSurfaceTracks, revolutionCoords } from './CoaxialRevolution';
 import { equalCylinderPlanes } from './EqualCylinders';
-import { newtonStep, signChanges, solveLinear } from './FaceFaceRoots';
+import { newtonStep, solveLinear } from './FaceFaceRoots';
 import { keepsClearOf } from './OverlapCurveReach';
-import { pieceReach, trackReaches } from './TrackCutReach';
+import { trackCuts, trigTrackOf, type Track } from './TrackCuts';
 import { countedFaceModel, withEvaluationCounter, type EvaluationCounter } from './CountedFaceModel';
 import { FINE_CROSSING_SIN, FINE_MEETING_FRACTION, meetingDiagonal, seedLeaves } from './MarchSeeds';
 import { absorbAlong, keptBoundaryNear, wholeAlong } from './BoundaryAlong';
@@ -227,71 +227,9 @@ function makeSide(m: FaceModel, kind: Face['surface']['kind'], base: FaceModel =
 
 // ─── The clip ────────────────────────────────────────────────────────
 
-/** A curve's coordinates in one face's domain, to clip it to that face. */
-interface Track {
-    region: Region;
-    q: (s: number) => P2;
-    /** Cuts known in closed form: the track's own crossings are not searched. */
-    exact?: number[];
-    /** Also on the face (a stretch along its boundary, `regionLineClip`). */
-    along?: (s: number) => boolean;
-    /** The curve's point at `s` lies within the solve's tolerance of the face's boundary (`regionBoundaryNear`). */
-    near?: (s: number) => boolean;
-    /**
-     * Can the clip be inside anywhere between `lo` and `hi`? A crossing
-     * of the region's boundary there that cannot is not narrowed: a cut
-     * between two stretches that both classify outside changes nothing.
-     */
-    mayBeInside?: (lo: number, hi: number) => boolean;
-}
-
 /** {@link keptBoundaryNear} for a face, kept per face model (`base`), whose region and map to world it reads. */
 function nearBoundary(X: Side, tol: number): (P: Vector3) => boolean {
     return keptBoundaryNear(X.base, X.m.region, X.at, tol);
-}
-
-/** The track's crossings of its region's boundary: closed-form implicit pieces, plus whether sampling is needed. */
-function trackCuts(t: Track, s0: number, s1: number): { cuts: number[]; sampled: boolean } {
-    if (t.exact) return { cuts: t.exact, sampled: false };
-    // The bounds of the pieces only a sampled split finds crossings of (`null`: anywhere).
-    const unsolved: Array<PieceBounds | null> = [];
-    const r = t.region;
-    const fns: Array<{ h: (s: number) => number; reach?: (lo: number, hi: number) => boolean }> = [];
-    const shifts = r.period === null ? [0] : [-r.period, 0, r.period];
-    for (const loop of [...(r.outer ? [r.outer] : []), ...r.holes]) {
-        if (loop.kind === 'disc') { unsolved.push(null); continue; }
-        for (const p of loop.pieces) {
-            if (p.kind === 'seg') {
-                const ex = p.b[0] - p.a[0], ey = p.b[1] - p.a[1];
-                for (const sh of shifts) {
-                    fns.push({ h: (s) => { const q = t.q(s); return ex * (q[1] - p.a[1]) - ey * (q[0] - p.a[0] - sh); }, reach: pieceReach(p, sh, t.q) });
-                }
-            } else if (p.kind === 'arc') {
-                for (const sh of shifts) {
-                    fns.push({
-                        h: (s) => {
-                            const q = t.q(s);
-                            const dx = q[0] - p.c[0] - sh, dy = q[1] - p.c[1];
-                            return dx * dx + dy * dy - p.r * p.r;
-                        },
-                        reach: pieceReach(p, sh, t.q),
-                    });
-                }
-            } else unsolved.push(pieceBox(p));
-        }
-    }
-    const d = r.domain;
-    if (d) {
-        fns.push({ h: (s) => t.q(s)[1] - d.y0 }, { h: (s) => t.q(s)[1] - d.y1 });
-        if (r.period === null) fns.push({ h: (s) => t.q(s)[0] - d.x0 }, { h: (s) => t.q(s)[0] - d.x1 });
-    }
-    const cuts: number[] = [];
-    const may = t.mayBeInside;
-    for (const { h, reach } of fns) {
-        const keep = reach && may ? (lo: number, hi: number) => reach(lo, hi) && may(lo, hi) : reach ?? may;
-        cuts.push(...signChanges(h, s0, s1, keep));
-    }
-    return { cuts, sampled: unsolved.length > 0 && trackReaches(t.q, s0, s1, unsolved, shifts) };
 }
 
 /**
@@ -539,6 +477,7 @@ function solveFlat(A: Side, B: Side, flatIsA: boolean, tol: number): Answer {
         const qOther = other.plane ? memo((s: number) => toFrame(other.plane!, point(s))) : (s: number) => rec.uv(s);
         const near = nearBoundary(flat, tol);
         const track: Track = { region: flat.m.region, q: qFlat, near: (s) => near(point(s)) };
+        if (rec.kind === 'circle' || rec.kind === 'ellipse') track.trig = trigTrackOf(f, rec);
         if (rec.kind === 'segment' || rec.kind === 'ruling') {
             const p0 = qFlat(0), p1 = qFlat(1);
             // Along an edge of the flat face, the segment is on it (see

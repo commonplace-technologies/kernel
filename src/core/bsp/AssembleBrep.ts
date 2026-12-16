@@ -74,6 +74,7 @@ import {
     type SourceFaceRegistry,
 } from './FaceRetag';
 import { CRACK_WIDTH_IN_BANDS, resolveTJunctions, triangulateReconciled, type ReconciledPolygon } from './ResolveTJunctions';
+import { splitTouchingLoops } from './TouchingLoopSplit';
 import { createVertexWeld } from './VertexWeld';
 import { flatFinFragments } from './FlatFins';
 import { separateSharedEdges } from './SharedEdgeSoup';
@@ -432,7 +433,7 @@ export function assembleBrep(
 
     if (!retagSurfaces) {
         const mesh = meshGLToHalfEdge(soup, { mergeCoplanar });
-        if (mergeCoplanar) finalizeMergedBoolean(mesh);
+        if (mergeCoplanar) finalizeMergedBoolean(mesh, weldEpsilon);
         return mesh;
     }
 
@@ -446,7 +447,7 @@ export function assembleBrep(
         composedFaceToInputFaceIds,
     });
     retagBooleanResultFaces(mesh, composedFaceToInputFaceIds, registry);
-    if (mergeCoplanar) finalizeMergedBoolean(mesh);
+    if (mergeCoplanar) finalizeMergedBoolean(mesh, weldEpsilon, composedFaceToInputFaceIds);
     if (options.curvedFacets && !refitCurved) {
         options.curvedFacets.count = countCurvedFacets(mesh, composedFaceToInputFaceIds, registry);
     }
@@ -617,7 +618,10 @@ export function cancelFlatShells(
 /**
  * Post-merge cleanup for the BSP Boolean result — run only when the
  * coplanar merge coalesced the triangle soup into n-gon faces. Two passes,
- * each removing a class of non-minimal vertex the merge can leave behind:
+ * each removing a class of non-minimal vertex the merge can leave behind,
+ * then a third that cuts a flat face whose outline touches itself at a
+ * corner on its own edge into the regions either side of the touch
+ * ({@link splitTouchingLoops}):
  *
  *  1. **Collapse redundant degree-2 collinear vertices**
  *     ({@link MergeController.mergeCollinearEdges}). The BSP fragments one
@@ -636,11 +640,15 @@ export function cancelFlatShells(
  *     quad's rails are never severed.
  *  2. **Prune orphaned (degree-0) vertices** the coplanar merge left
  *     isolated — see {@link pruneOrphanVertices}.
+ *  3. **Cut touching outlines** ({@link splitTouchingLoops}), last, so
+ *     the edge it splits is the whole edge the first pass left.
  *
  * Order is independent: (1) only removes degree-2 vertices and orphans
  * nothing (`killVertex` deletes the merged-away vertex itself); (2) only
  * removes degree-0 vertices, which (1) skips (they have no `halfEdge`).
- * Collinear-merge runs first so the final state is fully swept.
+ * Collinear-merge runs first so the final state is fully swept. The cut
+ * puts a corner on the split edge that has more than two edges, which the
+ * first pass would keep anyway.
  *
  * Kept here in the BSP assembler — NOT in the shared
  * {@link meshGLToHalfEdge} merge orchestration — so the production
@@ -654,9 +662,10 @@ export function cancelFlatShells(
  * `KillVertex.spatialIndex.audit.test.ts`), so the edge index is exact
  * straight out of this pass, with no round-trip needed.
  */
-function finalizeMergedBoolean(mesh: HalfEdgeMesh): void {
+function finalizeMergedBoolean(mesh: HalfEdgeMesh, weldEpsilon: number, lineage?: Map<string, Set<number>>): void {
     new MergeController(mesh).mergeCollinearEdges();
     pruneOrphanVertices(mesh);
+    splitTouchingLoops(mesh, weldEpsilon, lineage);
 }
 
 /**

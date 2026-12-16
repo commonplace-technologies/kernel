@@ -80,6 +80,12 @@ export function drawRectangleAsSheet(mesh: HalfEdgeMesh, rect: RectangleCorners)
         throw e;
     }
     if (!sheet || !trial.faces.has(sheet.face.id) || trial.faces.size !== mesh.faces.size + 1) return null;
+    // A sheet with a side on another face's edge (a rectangle drawn over a
+    // smaller sheet already standing on the edge, which it wraps) is not a
+    // separate sheet: its template would redraw that side as a wire, and
+    // it has a face. It is drawn as before (fuzz hunt, rectangle over the
+    // profile left beside a revolve's start cap).
+    if (trial.getFaceHalfEdges(sheet.face).some((h) => h.twin?.face)) return null;
     return drawSheetFromTemplate(mesh, sheetTemplateOf(trial, sheet), (p) => resolveDrawVertex(mesh, p));
 }
 

@@ -193,6 +193,7 @@
     "../src/core/scene/OffsetPlanExecution.ts",
     "../src/core/scene/OffsetCarvePocket.ts",
     "../src/core/scene/CornerOnlyNeighbors.ts",
+    "../src/core/scene/FineLoopCrossing.ts",
     "../src/core/scene/RuledStanding.ts",
     "../src/core/scene/OffsetFaceSet.ts",
     "../src/core/io/generated-import/foldedTriangles.ts",
