@@ -16,7 +16,6 @@ import {
     type RuledIntersectionBranch,
     type RuledIntersectionNode,
     type RuledIntersectionResult,
-    evaluateRuledIntersectionSpan,
     meetRulings,
     prepareRuledPair,
     projectToRuledIntersection,
@@ -24,6 +23,7 @@ import {
     ruledPairResidual,
     traceRuledIntersection,
 } from './RuledRuledIntersection';
+import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
 
 interface Frame {
     name: string;

@@ -20,9 +20,9 @@ import { Vector3 } from './linear';
 import {
     type RuledIntersectionBranch,
     type RuledIntersectionHold,
-    evaluateRuledIntersectionSpan,
     prepareRuledPair,
 } from './RuledRuledIntersection';
+import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
 import { ruledIntersectionChart } from './RuledIntersectionChart';
 import { type RailPairValue, projectToRailPair, railPairPoint } from './RailPairSurface';
 import fixtures from './RuledIntersectionChart.fixture.json' with { type: 'json' };

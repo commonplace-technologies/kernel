@@ -128,10 +128,8 @@ import { trackCuts, trigTrackOf, type Track } from './TrackCuts';
 import { countedFaceModel, withEvaluationCounter, type EvaluationCounter } from './CountedFaceModel';
 import { FINE_CROSSING_SIN, FINE_MEETING_FRACTION, meetingDiagonal, seedLeaves } from './MarchSeeds';
 import { absorbAlong, keptBoundaryNear, wholeAlong } from './BoundaryAlong';
-import {
-    evaluateRuledIntersectionSpan, prepareRuledPair, traceRuledIntersection,
-    type RuledIntersectionBranch, type RuledPair,
-} from './RuledRuledIntersection';
+import { prepareRuledPair, traceRuledIntersection, type RuledIntersectionBranch, type RuledPair } from './RuledRuledIntersection';
+import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
 import { railDerivative, railPairPoint, type RailPairValue } from './RailPairSurface';
 import { railPoint } from './RailPairScale';
 import {

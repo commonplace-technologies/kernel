@@ -22,7 +22,7 @@
  *    holds one exact point, found by bisection along that edge; points
  *    are chained cell by cell, clipped, and joined across the seam of a
  *    closed band. The trace runs at two resolutions and must agree.
- *  - {@link evaluateRuledIntersectionSpan} — a point between two nodes:
+ *  - `evaluateRuledIntersectionSpan` (`RuledIntersectionSpan.ts`) — a point between two nodes:
  *    one parameter is held, the other solved from the nodes' own values.
  *    Deterministic, with no state.
  *  - {@link projectToRuledIntersection} — a point of the curve near a
@@ -74,7 +74,6 @@ import { TOLERANCES } from './KernelTolerances';
 import { FLOAT64_EPSILON } from './tolerances/basis';
 import { commonApex, overlapPoint, traceParallel } from './RuledRuledParallel';
 import { circularHeldRoot, circularRailPair, type CircularRailPair } from './RailPairCircular';
-import { alongSharedRail, onSharedRail, spanAlongSharedRuling } from './RuledSharedRail';
 
 /** Rulings are parallel under this `sin²`. */
 const PARALLEL_SINSQ = TOLERANCES.ruledIntersectionParallelSinSq;
@@ -430,7 +429,11 @@ function solveHeld(
     return solveHeldWith(pair, hold, held, guess, lo, hi)?.x ?? null;
 }
 
-type HeldRoot = { x: number; r1: Ruling; r2: Ruling };
+/**
+ * A root with one ruling held, and the two rulings at it.
+ * @internal
+ */
+export type HeldRoot = { x: number; r1: Ruling; r2: Ruling };
 
 /** `g` with one ruling held, its derivative in the free parameter, and the root record at `x`. */
 function heldSolver(pair: RuledPair, hold: 'u' | 's', held: number): {
@@ -465,8 +468,9 @@ function heldSolver(pair: RuledPair, hold: 'u' | 's', held: number): {
 /**
  * {@link solveHeld}, with the two rulings at the root (the first
  * surface's, then the second's) for the node built there.
+ * @internal
  */
-function solveHeldWith(
+export function solveHeldWith(
     pair: RuledPair, hold: 'u' | 's', held: number, guess: number, lo: number, hi: number,
 ): HeldRoot | null {
     const { f, df, out } = heldSolver(pair, hold, held);
@@ -492,8 +496,11 @@ function solveHeldWith(
     return null;
 }
 
-/** The root in `[lo, hi]` with one ruling held, when `g` changes sign there ({@link solveBracketed}). */
-function solveHeldBracketed(
+/**
+ * The root in `[lo, hi]` with one ruling held, when `g` changes sign there ({@link solveBracketed}).
+ * @internal
+ */
+export function solveHeldBracketed(
     pair: RuledPair, hold: 'u' | 's', held: number, guess: number, lo: number, hi: number,
 ): HeldRoot | null {
     const { f, df, out, H } = heldSolver(pair, hold, held);
@@ -505,8 +512,11 @@ function solveHeldBracketed(
 
 // ── Nodes ────────────────────────────────────────────────────────────
 
-/** A curve point before clipping: `v`, `t` unclamped (possibly `NaN`). */
-interface RawNode {
+/**
+ * A curve point before clipping: `v`, `t` unclamped (possibly `NaN`).
+ * @internal
+ */
+export interface RawNode {
     u: number;
     s: number;
     v: number;
@@ -527,8 +537,11 @@ function rawNode(pair: RuledPair, u: number, s: number, uEval = u, sEval = s): R
     return { u, s, v: m.v, t: m.t, sinSq: m.sinSq, side: null };
 }
 
-/** {@link rawNode} on the rulings at `u` and `s` already read (`meetRulings`, value for value). */
-function rawNodeOn(u: number, s: number, r1: Ruling, r2: Ruling): RawNode {
+/**
+ * {@link rawNode} on the rulings at `u` and `s` already read (`meetRulings`, value for value).
+ * @internal
+ */
+export function rawNodeOn(u: number, s: number, r1: Ruling, r2: Ruling): RawNode {
     const m = meetOf(r1, r2);
     return { u, s, v: m.v, t: m.t, sinSq: m.sinSq, side: null, rul: { u, s, r1, r2 } };
 }
@@ -545,14 +558,21 @@ const isInside = (n: RawNode): boolean => within(n.v, 0) && within(n.t, 0);
 const isLive = (n: RawNode): boolean => within(n.v, LIVE_PAD) && within(n.t, LIVE_PAD);
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 
-function finish(pair: RuledPair, n: RawNode): RuledIntersectionNode {
+/**
+ * The node of a raw point, `v` and `t` clamped onto the patches.
+ * @internal
+ */
+export function finish(pair: RuledPair, n: RawNode): RuledIntersectionNode {
     const v = clamp01(n.v), t = clamp01(n.t);
     const r = rulingsOf(n);
     return { u: n.u, v, s: n.s, t, point: r ? pointOnRuling(r.r1, v) : railPairPoint(pair.s1, n.u, v) };
 }
 
-/** The two surfaces agree at this raw node, to the on-surface band. */
-function agrees(pair: RuledPair, n: RawNode): boolean {
+/**
+ * The two surfaces agree at this raw node, to the on-surface band.
+ * @internal
+ */
+export function agrees(pair: RuledPair, n: RawNode): boolean {
     if (!Number.isFinite(n.v) || !Number.isFinite(n.t)) return false;
     const r = rulingsOf(n);
     const p1 = r ? pointOnRuling(r.r1, n.v) : railPairPoint(pair.s1, n.u, n.v);
@@ -577,8 +597,9 @@ function holdFor(a: { u: number; s: number }, b: { u: number; s: number }): 'u' 
  * in the free parameter (a hair past a side of a patch included), and
  * only where `g` changes sign there; otherwise Newton from the linear
  * guess, inside the span's reach.
+ * @internal
  */
-function rawOnSpan(
+export function rawOnSpan(
     pair: RuledPair,
     a: { u: number; s: number },
     b: { u: number; s: number },
@@ -608,48 +629,6 @@ function rawOnSpan(
     return hold === 'u' ? rawNodeOn(held, sol.x, sol.r1, sol.r2) : rawNodeOn(sol.x, held, sol.r1, sol.r2);
 }
 
-/** Steps {@link followSpan} tries, coarse to fine. */
-const FOLLOW_STEPS = [8, 64] as const;
-
-/**
- * {@link rawOnSpan} by continuation, for a span the one-shot solve
- * misses: the held parameter is walked from the nearer end of the span
- * to `lambda` in small steps, each solved from the root before it inside
- * a window a few steps wide. Each root is then the span's own branch,
- * where the one-shot solve may see no sign change (the free parameter
- * turns inside the span, so the held line crosses the curve twice, or
- * the span's end sits on a patch side and `g` there is rounding) or land
- * on another root. `null` when no step count follows it.
- */
-function followSpan(
-    pair: RuledPair,
-    a: { u: number; s: number },
-    b: { u: number; s: number },
-    hold: 'u' | 's',
-    lambda: number,
-): RawNode | null {
-    const other = hold === 'u' ? 's' : 'u';
-    const [from, to, mu] = lambda <= 0.5 ? [a, b, lambda] : [b, a, 1 - lambda];
-    const dHeld = to[hold] - from[hold], dOther = to[other] - from[other];
-    for (const m of FOLLOW_STEPS) {
-        const w = 8 * mu * Math.max(Math.abs(dHeld), Math.abs(dOther)) / m + 64 * FLOAT64_EPSILON;
-        let x = from[other];
-        let sol: HeldRoot | null = null;
-        let held = from[hold];
-        for (let j = 1; j <= m; j++) {
-            held = from[hold] + (mu * j / m) * dHeld;
-            const lo = Math.max(-PARAM_EPS, x - w), hi = Math.min(1 + PARAM_EPS, x + w);
-            sol = solveHeldBracketed(pair, hold, held, x, lo, hi) ?? solveHeldWith(pair, hold, held, x, lo, hi);
-            if (!sol) break;
-            x = sol.x;
-        }
-        if (!sol) continue;
-        const node = hold === 'u' ? rawNodeOn(held, sol.x, sol.r1, sol.r2) : rawNodeOn(sol.x, held, sol.r1, sol.r2);
-        if (agrees(pair, node)) return node;
-    }
-    return null;
-}
-
 /**
  * The point of the shared curve on one ruling: `hold` names the surface
  * whose ruling parameter is held at `held` (`'u'`: the first surface's,
@@ -667,41 +646,6 @@ export function solveRuledIntersectionHeld(
     const raw = hold === 'u' ? rawNode(pair, held, root) : rawNode(pair, root, held);
     if (!within(raw.v, PARAM_EPS) || !within(raw.t, PARAM_EPS) || !agrees(pair, raw)) return null;
     return finish(pair, raw);
-}
-
-/**
- * The point of a branch at `lambda ∈ [0, 1]` of the span from `nodes[k]`
- * to `nodes[k + 1]`. It lies on both surfaces to rounding. The answer
- * depends only on the branch and the arguments. Returns `null` when the
- * span cannot be solved there (a branch from {@link traceRuledIntersection}
- * has every span checked at its middle).
- * @internal
- */
-export function evaluateRuledIntersectionSpan(
-    pair: RuledPair,
-    branch: RuledIntersectionBranch,
-    k: number,
-    lambda: number,
-): RuledIntersectionNode | null {
-    const a = branch.nodes[k], b = branch.nodes[k + 1];
-    const hold = branch.hold[k];
-    if (!a || !b || !hold) return null;
-    if (lambda <= 0) return { ...a, point: a.point.clone() };
-    if (lambda >= 1) return { ...b, point: b.point.clone() };
-    if (hold === 'seam') return lambda < 0.5 ? { ...a, point: a.point.clone() } : { ...b, point: b.point.clone() };
-    const straight = spanAlongSharedRuling(pair, a, b, lambda, hold === 'ruling'); // a shared ruling is straight: held at a ruling, its point is ill-posed
-    if (straight || hold === 'ruling') return straight;
-    // Between the span's ends first (where the held parameter turns at an end, the held line meets the curve on both sides of it); then the span's reach; then by continuation from the nearer end. Never a shared rail's root.
-    const ok = (n: RawNode | null): n is RawNode => !!n && agrees(pair, n) && !(onSharedRail(pair, n) && !alongSharedRail(pair, a, b));
-    let raw = rawOnSpan(pair, a, b, hold, lambda, true);
-    if (!ok(raw)) raw = rawOnSpan(pair, a, b, hold, lambda);
-    if (!ok(raw)) raw = followSpan(pair, a, b, hold, lambda);
-    if (!ok(raw)) return null;
-    const node = finish(pair, raw);
-    // A root a hair past a side of a patch (see `rawOnSpan`) is on that side.
-    node.u = clamp01(node.u);
-    node.s = clamp01(node.s);
-    return node;
 }
 
 // ── The trace at one resolution ──────────────────────────────────────
