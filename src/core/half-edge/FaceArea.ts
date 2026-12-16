@@ -72,7 +72,7 @@ import { Vector3 } from '../math/linear';
 import { conicEdgeDerivatives } from './ConicEdgeDerivative';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
-import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessellation';
+import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform, selfLoopArcForward } from './EdgeTessellation';
 import { normalAt, resolveRailBFlip } from './RuledSurface';
 import { projectPointToRuledUV } from './PointLocation';
 import { faceFillTriangles } from './FaceFillTriangles';
@@ -733,6 +733,24 @@ function developedDiscRadius(edges: readonly HalfEdge[], offset: number): number
  * (`density` × the base count per edge) and inverted, continuous across a
  * closed band's seam. `curved` reports whether any edge was sampled as a
  * curve in `(u, v)` (so the polygon only approximates the pre-image). */
+/**
+ * Whether `projectPointToRuledUV`'s `u` runs against this module's on a
+ * wall between two whole circles (or ellipses): the inversion reads a
+ * self-loop rail in its curve's own sense, the measure in the sense its
+ * half-edge walks (`selfLoopArcForward`). Where rail A walks against its
+ * curve, the inversion's `u` is the measure's `1 − u`: read unchanged,
+ * a hole in the wall was measured at its mirror image across the seam
+ * (right area, wrong vector area and volume; OCCT boolean ZC5, ZC7).
+ */
+function inversionWalksRailAReversed(hostFace: Face): boolean {
+    const s = hostFace.surface;
+    if (!hasRails(s)) return false;
+    const a = s.railA;
+    if (!isSelfLoop(a) || !isSelfLoop(s.railB)) return false;
+    if (a.curve.type !== 'arc' && a.curve.type !== 'ellipse') return false;
+    return !selfLoopArcForward(a);
+}
+
 function loopUV(
     mesh: HalfEdgeMesh, hostFace: Face, host: RailHost, edges: readonly HalfEdge[],
 ): { poly: UV[]; coarse: UV[]; curved: boolean } | null {
@@ -756,10 +774,11 @@ function loopUV(
     // twice, `S(u, v) = S(1 − u, v)`, would then trace the other sheet
     // from where the search picks this one: OCCT ZC6.)
     const raw: UV[] = [];
+    const mirrorU = inversionWalksRailAReversed(hostFace);
     for (const p of pts) {
         const r = projectPointToRuledUV(p, hostFace);
         if (!r) return null;
-        raw.push([r.u, r.v]);
+        raw.push([mirrorU ? 1 - r.u : r.u, r.v]);
     }
     const unwrap = (uv: readonly UV[]): UV[] => {
         const out: UV[] = [];
