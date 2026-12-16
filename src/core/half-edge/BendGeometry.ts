@@ -11,6 +11,7 @@ import type { BendPlane as Plane } from './BendPlaneFit';
 import { solvePlaneVertex } from './PlaneResolve';
 import { collectVertexFans, edgeStoresRadialRing, isRingCorruption } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
 
 /** `sin²` between two planes under which their line of meeting has no stable direction. */
 const MIN_SIN_SQ = TOLERANCES.planeResolveMinSinSq;
@@ -73,12 +74,9 @@ export function loopNormal(loop: readonly Vector3[]): Vector3 {
 /** The largest distance between two corners of `faces`: the region's size. */
 /** @internal */
 export function faceExtent(mesh: HalfEdgeMesh, faces: Iterable<Face>): number {
-    const min = new Vector3(Infinity, Infinity, Infinity);
-    const max = new Vector3(-Infinity, -Infinity, -Infinity);
-    for (const face of faces) {
-        for (const v of mesh.getFaceVertices(face, 'outer')) { min.min(v.position); max.max(v.position); }
-    }
-    return Number.isFinite(min.x) ? max.distanceTo(min) : 0;
+    const pts: Vector3[] = [];
+    for (const face of faces) for (const v of mesh.getFaceVertices(face, 'outer')) pts.push(v.position);
+    return scaleFor(pts);
 }
 
 /**

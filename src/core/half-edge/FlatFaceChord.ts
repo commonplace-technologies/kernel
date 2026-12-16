@@ -5,7 +5,7 @@
  * (`chordLeavesTwistedRailFace`). `makeFaceEdge` refuses or draws as a
  * line a chord these say leaves its face.
  */
-import { Box3, Vector3 } from '../math/linear';
+import { Vector3 } from '../math/linear';
 import { projectToRailPair } from '../math/RailPairEval';
 import { bandScale, planarityBand } from '../math/ScaleRelativeTolerance';
 import { hasRails } from './FaceSurface';
@@ -15,6 +15,7 @@ import { distanceToRailSurface } from './RailSurfaceDistance';
 import { deviationOf } from './RenderDeviation';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { getLinearRel, getPlanarityRel } from './useExactTopology';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
 
 /**
  * The curved form of {@link chordLeavesFlatFace}, for a face on a rail
@@ -28,9 +29,7 @@ export function chordEndOffRailSurface(mesh: HalfEdgeMesh, face: Face, v1: Verte
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
     const verts = mesh.getFaceVertices(face, 'outer');
     if (verts.length < 2) return false;
-    const box = new Box3();
-    for (const v of verts) box.expandByPoint(v.position);
-    const band = planarityBand(box.max.distanceTo(box.min), getPlanarityRel());
+    const band = planarityBand(scaleFor(verts.map((v) => v.position)), getPlanarityRel());
     for (const v of [v1, v2]) {
         if (onLoops.has(v)) continue;
         const s = face.surface;
@@ -108,11 +107,8 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
     const normal = mesh.computePathNormal(verts);
     if (normal.lengthSq() === 0) return false;
     normal.normalize();
-    const box = new Box3();
-    for (const v of verts) box.expandByPoint(v.position);
-    box.expandByPoint(v1.position);
-    box.expandByPoint(v2.position);
-    const band = planarityBand(box.max.distanceTo(box.min), getPlanarityRel());
+    const extent = scaleFor([...verts, v1, v2].map((v) => v.position));
+    const band = planarityBand(extent, getPlanarityRel());
     const origin = verts[0].position;
     const offPlane = (p: Vector3): number => Math.abs(normal.x * (p.x - origin.x)
         + normal.y * (p.y - origin.y) + normal.z * (p.z - origin.z));
@@ -122,7 +118,7 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
     // not at the planarity band: that band is 1% of the extent, so with it
     // a wire's tip well inside the face, a hundredth of the sheet from a
     // side, read as on that side and its closing line was refused.
-    const onSide = getLinearRel() * bandScale(box.max.distanceTo(box.min));
+    const onSide = getLinearRel() * bandScale(extent);
     for (const v of [v1, v2]) {
         if (onLoops.has(v)) continue;
         if (offPlane(v.position) > band) return true;
@@ -156,9 +152,7 @@ export function chordLeavesTwistedRailFace(mesh: HalfEdgeMesh, face: Face, v1: V
     const normal = mesh.computePathNormal(verts);
     if (normal.lengthSq() === 0) return false;
     normal.normalize();
-    const box = new Box3();
-    for (const v of verts) box.expandByPoint(v.position);
-    const band = planarityBand(box.max.distanceTo(box.min), getPlanarityRel());
+    const band = planarityBand(scaleFor(verts.map((v) => v.position)), getPlanarityRel());
     const origin = verts[0].position;
     const flat = verts.every((v) => Math.abs(v.position.clone().sub(origin).dot(normal)) <= band);
     return !flat && chordEndOffRailSurface(mesh, face, v1, v2);
@@ -207,8 +201,7 @@ export function chordFoldsFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v
     };
     const all = ok.flatMap((r) => r.pts);
     const n = newellOf(all);
-    const box = new Box3().setFromPoints(all);
-    const extent = box.max.distanceTo(box.min);
+    const extent = scaleFor(all);
     if (!(n.length() > 0) || !(extent > 0)) return false;
     n.normalize();
     const band = planarityBand(extent, getPlanarityRel());

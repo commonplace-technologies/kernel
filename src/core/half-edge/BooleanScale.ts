@@ -227,18 +227,14 @@ export function approximationBandFor(meshes: readonly HalfEdgeMesh[]): BooleanBa
  */
 export function planarLoopNormal(points: readonly Vector3[]): Vector3 | null {
     const n = new Vector3();
-    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     for (let i = 0; i < points.length; i++) {
         const a = points[i];
         const b = points[(i + 1) % points.length];
         n.x += (a.y - b.y) * (a.z + b.z);
         n.y += (a.z - b.z) * (a.x + b.x);
         n.z += (a.x - b.x) * (a.y + b.y);
-        if (a.x < minX) minX = a.x; if (a.x > maxX) maxX = a.x;
-        if (a.y < minY) minY = a.y; if (a.y > maxY) maxY = a.y;
-        if (a.z < minZ) minZ = a.z; if (a.z > maxZ) maxZ = a.z;
     }
-    const extent = Math.max(maxX - minX, maxY - minY, maxZ - minZ);
+    const extent = pointSetDiameter(points);
     return n.length() > booleanChord() * extent ? n.normalize() : null;
 }
 

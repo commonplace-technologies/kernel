@@ -31,7 +31,7 @@
  * sentences.
  * @internal
  */
-import { Box3, Vector3 } from '../math/linear';
+import { Vector3 } from '../math/linear';
 import { ExtrudeStateChangeCommand, StateChangeCommand, type OffsetGestureMetadata } from '../commands/MeshCommands';
 import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } from '../half-edge/CurvedSurfaceBuilders';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
@@ -54,6 +54,7 @@ import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
 
 // The modes split out of this file, re-exported for its callers.
 export { ladderInPlaneTol, offsetMinDistance, ladderMinDistance } from './OffsetStepEnv';
@@ -126,8 +127,7 @@ export function canOffsetRhombically(mesh: HalfEdgeMesh, face: Face): boolean {
         } while (h && h !== start && ++steps < 100_000);
     }
     const verts = mesh.getFaceVertices(face, 'outer');
-    const box = new Box3().setFromPoints(verts.map((v) => v.position));
-    const probe = box.getSize(new Vector3()).length() * FACE_PROBE_REL;
+    const probe = scaleFor(verts.map((v) => v.position)) * FACE_PROBE_REL;
     return RHOMBIC_PLAN_KINDS.has(planOffset(mesh, face, probe).kind)
         && RHOMBIC_PLAN_KINDS.has(planOffset(mesh, face, -probe).kind);
 }
