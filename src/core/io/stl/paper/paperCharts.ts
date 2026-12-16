@@ -16,6 +16,7 @@
  * Clusters never merge across a sharp or open edge.
  */
 import { hypot3 } from '../../../math/hypot';
+import { APPROXIMATION_REL } from '../../../math/tolerances/basis';
 import { liesFlat } from './paperDevelop';
 import { distanceTo, fitDevelopable, misfacing, type Developable, type Fit, type Patch } from './paperSurface';
 import { triNormal, vtx, type MeshTopology } from './paperMesh';
@@ -321,6 +322,6 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
 }
 
 /** A gap this small a share of the allowed gap is the fit's rounding, not a worse fit: such pairs rank as equal, smaller unions first. */
-const FIT_NOISE = 1e-6;
+const FIT_NOISE = APPROXIMATION_REL;
 /** Points (and triangles) each chart's sample for a merge offer holds: offers only rank the pairs, the merge itself is fit on more. */
 const OFFER_SAMPLE = 256;
