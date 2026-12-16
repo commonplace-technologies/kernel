@@ -17,6 +17,7 @@ import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { sliceUVCurve } from './CurveCarrier';
+import { segDistance as distanceToSegment } from '../math/CurveExtent';
 
 /** A span is halved at most this many times. */
 const MAX_REFINE_DEPTH = 10;
@@ -46,13 +47,6 @@ export function rowEdgePointsAt(curve: RailTrimRim, ts: readonly number[]): Vect
  */
 export function rowEdgeScale(curve: RailTrimRim): number | null {
     return developedArcImplOrNull()?.trimRim.scale(curve.host) ?? null;
-}
-
-function distanceToSegment(p: Vector3, a: Vector3, b: Vector3): number {
-    const ab = new Vector3().subVectors(b, a);
-    const len = ab.lengthSq();
-    const t = len > 0 ? Math.min(1, Math.max(0, new Vector3().subVectors(p, a).dot(ab) / len)) : 0;
-    return p.distanceTo(ab.multiplyScalar(t).add(a));
 }
 
 /**

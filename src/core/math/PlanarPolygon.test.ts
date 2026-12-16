@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from './linear';
-import { newellUnitIndexed, newellVector, shoelaceArea, shoelaceAreaUv } from './PlanarPolygon';
+import { insideRingUv, newellUnitIndexed, newellVector, shoelaceArea, shoelaceAreaUv } from './PlanarPolygon';
 
 describe('PlanarPolygon', () => {
     const square = [new Vector3(0, 0, 0), new Vector3(2, 0, 0), new Vector3(2, 2, 0), new Vector3(0, 2, 0)];
@@ -36,5 +36,14 @@ describe('PlanarPolygon', () => {
         expect(shoelaceAreaUv(uv)).toBe(4);
         expect(shoelaceAreaUv([...uv].reverse())).toBe(-4);
         expect(shoelaceAreaUv([])).toBe(0);
+    });
+
+    it('tells inside from outside by the crossing-number test', () => {
+        const ring = [[0, 0], [2, 0], [2, 2], [0, 2]] as const;
+        expect(insideRingUv(1, 1, ring)).toBe(true);
+        expect(insideRingUv(3, 1, ring)).toBe(false);
+        expect(insideRingUv(1, -1, ring)).toBe(false);
+        expect(insideRingUv(1, 1, [...ring].reverse())).toBe(true);
+        expect(insideRingUv(1, 1, [])).toBe(false);
     });
 });

@@ -11,6 +11,8 @@
  * - {@link shoelaceArea} / {@link shoelaceAreaUv}: the shoelace formula
  *   (Gauss's area formula) in the plane, positive for a counter-clockwise
  *   polygon.
+ * - {@link insideRingUv}: the crossing-number test (the even-odd rule) for
+ *   a point in a polygon in the plane.
  *
  * Every function sums in the same order as the copies it replaced, so a
  * caller gets the same value to the bit.
@@ -89,4 +91,20 @@ export function shoelaceAreaUv(ring: readonly Pair[]): number {
         a += p[0] * q[1] - q[0] * p[1];
     }
     return a / 2;
+}
+
+/**
+ * Is `(u, v)` inside `ring` by the crossing-number test (the even-odd
+ * rule)? A ray from the point toward +u crosses the ring an odd number of
+ * times when the point is inside.
+ * @internal
+ */
+export function insideRingUv(u: number, v: number, ring: readonly Pair[]): boolean {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ui, vi] = ring[i];
+        const [uj, vj] = ring[j];
+        if ((vi > v) !== (vj > v) && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) inside = !inside;
+    }
+    return inside;
 }
