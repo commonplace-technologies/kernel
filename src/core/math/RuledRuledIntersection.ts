@@ -608,6 +608,41 @@ function rawOnSpan(
     return hold === 'u' ? rawNodeOn(held, sol.x, sol.r1, sol.r2) : rawNodeOn(sol.x, held, sol.r1, sol.r2);
 }
 
+/** The narrowest window {@link nearestOnSpan} tries, as a fraction of the span's reach. */
+const NEAREST_FIRST_WINDOW = 1 / 256;
+
+/**
+ * {@link rawOnSpan} by the root nearest the linear guess: a window round
+ * the guess, doubled until `g` changes sign across it. Where a ruling of
+ * one surface lies in the other (a twisted wall's end ruling on a box
+ * face), `g` is zero along that whole ruling, so the span's free
+ * parameter has a second root at its end: a bracket between the ends
+ * holds both roots and sees no sign change, and Newton's method from the
+ * guess can fall onto that ruling. The window finds the span's own root
+ * before it reaches the other. Each window's root is offered to `keep`.
+ */
+function nearestOnSpan(
+    pair: RuledPair,
+    a: { u: number; s: number },
+    b: { u: number; s: number },
+    hold: 'u' | 's',
+    lambda: number,
+    keep: (n: RawNode) => boolean,
+): RawNode | null {
+    const other = hold === 'u' ? 's' : 'u';
+    const held = a[hold] + lambda * (b[hold] - a[hold]);
+    const guess = a[other] + lambda * (b[other] - a[other]);
+    const reach = Math.max(Math.abs(b[other] - a[other]), Math.abs(b[hold] - a[hold]));
+    for (let w = NEAREST_FIRST_WINDOW * reach; w <= reach; w *= 2) {
+        const lo = Math.max(-PARAM_EPS, guess - w), hi = Math.min(1 + PARAM_EPS, guess + w);
+        const sol = solveHeldBracketed(pair, hold, held, guess, lo, hi);
+        if (!sol) continue;
+        const node = hold === 'u' ? rawNodeOn(held, sol.x, sol.r1, sol.r2) : rawNodeOn(sol.x, held, sol.r1, sol.r2);
+        if (keep(node)) return node;
+    }
+    return null;
+}
+
 /** Steps {@link followSpan} tries, coarse to fine. */
 const FOLLOW_STEPS = [8, 64] as const;
 
@@ -691,11 +726,21 @@ export function evaluateRuledIntersectionSpan(
     if (hold === 'seam') return lambda < 0.5 ? { ...a, point: a.point.clone() } : { ...b, point: b.point.clone() };
     const straight = spanAlongSharedRuling(pair, a, b, lambda, hold === 'ruling'); // a shared ruling is straight: held at a ruling, its point is ill-posed
     if (straight || hold === 'ruling') return straight;
-    // Between the span's ends first (where the held parameter turns at an end, the held line meets the curve on both sides of it); then the span's reach; then by continuation from the nearer end. Never a shared rail's root.
-    const ok = (n: RawNode | null): n is RawNode => !!n && agrees(pair, n) && !(onSharedRail(pair, n) && !alongSharedRail(pair, a, b));
+    // Between the span's ends first (where the held parameter turns at an end, the held line meets the curve on both sides of it); then the span's reach; then by continuation from the nearer end; then the root nearest the guess. Never a shared rail's root.
+    // Near a node where two branches cross, the held line meets the other
+    // branch too, and a solve can land there. The span's own point stays
+    // near its nearer end: where the held parameter turns, the point moves
+    // like a root of `lambda` (square root at a fold, cube root at an
+    // inflection), so a root farther than that is another branch's.
+    const near = lambda <= 0.5 ? a : b;
+    const reachFromEnd = 4 * a.point.distanceTo(b.point) * Math.cbrt(Math.min(lambda, 1 - lambda)) + ON_SURFACE_REL * pair.scale;
+    const onSpan = (n: RawNode): boolean => finish(pair, n).point.distanceTo(near.point) <= reachFromEnd;
+    const ok = (n: RawNode | null): n is RawNode =>
+        !!n && agrees(pair, n) && !(onSharedRail(pair, n) && !alongSharedRail(pair, a, b)) && onSpan(n);
     let raw = rawOnSpan(pair, a, b, hold, lambda, true);
     if (!ok(raw)) raw = rawOnSpan(pair, a, b, hold, lambda);
     if (!ok(raw)) raw = followSpan(pair, a, b, hold, lambda);
+    if (!ok(raw)) raw = nearestOnSpan(pair, a, b, hold, lambda, ok);
     if (!ok(raw)) return null;
     const node = finish(pair, raw);
     // A root a hair past a side of a patch (see `rawOnSpan`) is on that side.
