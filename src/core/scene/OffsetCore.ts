@@ -53,6 +53,7 @@ import { stateThicknessLoss } from './OffsetFaceSet';
 import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
+import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 
 // The modes split out of this file, re-exported for its callers.
 export { ladderInPlaneTol, offsetMinDistance, ladderMinDistance } from './OffsetStepEnv';
@@ -244,6 +245,12 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
             refuse(env, why.code, why.message, `(${errors[0]})`);
             return { applied: false, executed: true, top: result.top };
         }
+    }
+    // The face that stands for the operand keeps its id: the floor of a
+    // pocket and the cap of a boss are the pushed face, moved, as a whole
+    // face pushed is.
+    if (result.top && result.top.id !== input.faceId && !mesh.faces.has(input.faceId)) {
+        giveFaceIds(mesh, new Map([[result.top, input.faceId]]), faceIdsNamedInMesh(mesh));
     }
     return { applied: true, executed: true, top: result.top };
 }

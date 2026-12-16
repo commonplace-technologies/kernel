@@ -29,7 +29,7 @@ import { railHostOf } from './RailHostView';
 import { newFace, newHalfEdge } from './KernelJournal';
 import { newEntityId } from './EntityId';
 import { writeRingFromThreading } from './VertexRing';
-import { markCarried } from './CreationTags';
+import { markCarried, markSplitFrom } from './CreationTags';
 import { linkNext, linkTwins, retargetEnd, setHalfEdgeFace, setOuterLoop, setOutgoing } from './LinkSplice';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 
@@ -180,7 +180,7 @@ export function cutBumpWallAt(mesh: HalfEdgeMesh, wall: Face, m: Vertex): Face |
         ...(wall.semanticType ? { semanticType: wall.semanticType } : {}),
     });
     mesh.faces.set(piece.id, piece);
-    markCarried(piece);
+    markSplitFrom(piece, wall);
     const pieceLoop: HalfEdge[] = [];
     for (let h: HalfEdge | null = down; h && pieceLoop.length < 8; h = h.next) {
         pieceLoop.push(h);

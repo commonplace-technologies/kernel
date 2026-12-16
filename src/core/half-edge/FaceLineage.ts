@@ -1,0 +1,116 @@
+/**
+ * Where a face came from, recorded where the kernel makes it.
+ *
+ * A direct modeler replays nothing, so naming a face across an edit needs
+ * only what the edit itself knows: the face it cut a piece from, the
+ * faces it merged, the faces it built a new one from. The kernel knows
+ * each of these at the moment it acts, and nowhere later: read after the
+ * fact, the correspondence between two models is the matching problem,
+ * ill-posed in general and, posed as matching faces by their adjacency,
+ * NP-hard (maximum common subgraph). So the places that cut, merge or
+ * build a face say so here, while someone listens.
+ *
+ * A reader opens a log with {@link recordFaceLineage}, runs the work
+ * inside it, and reads what was noted. Logs nest: a note goes to every
+ * open log. With no log open a note costs one length check, so the
+ * places that note pay nothing in the work nobody is asking about.
+ *
+ * Notes are by id, as the tag marks in `CreationTags.ts` are: a face
+ * object can be rebuilt (a command commits by restoring its after-state),
+ * and ids are what survive. A log is never saved.
+ * @internal
+ */
+
+/**
+ * What one log holds.
+ * @internal
+ */
+export interface FaceLineageLog {
+    /** A piece cut from a face: the piece's id, then the id of the face it was cut from. */
+    readonly splitFrom: Map<string, string>;
+    /** A face merged into another: its id, then the id of the face it went into. */
+    readonly mergedInto: Map<string, string>;
+    /** A face built from others (not a piece of any one): its id, then theirs. */
+    readonly madeFrom: Map<string, readonly string[]>;
+}
+
+const open: FaceLineageLog[] = [];
+
+/**
+ * A log with nothing in it.
+ * @internal
+ */
+export function emptyFaceLineageLog(): FaceLineageLog {
+    return { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map() };
+}
+
+/**
+ * Note that `piece` was cut from `from`. A piece cut from itself, or
+ * noted again, keeps its first note: the first cut is where it began.
+ * @internal
+ */
+export function noteFaceSplit(piece: { readonly id: string }, from: { readonly id: string }): void {
+    if (open.length === 0 || piece.id === from.id) return;
+    for (const log of open) if (!log.splitFrom.has(piece.id)) log.splitFrom.set(piece.id, from.id);
+}
+
+/**
+ * Note that `absorbed` was merged into `into`.
+ * @internal
+ */
+export function noteFaceMerged(absorbed: { readonly id: string }, into: { readonly id: string }): void {
+    if (open.length === 0 || absorbed.id === into.id) return;
+    for (const log of open) log.mergedInto.set(absorbed.id, into.id);
+}
+
+/**
+ * Note that `face` was built from the faces `from` (ids), and is a piece
+ * of none of them.
+ * @internal
+ */
+export function noteFaceMade(face: { readonly id: string }, from: Iterable<string>): void {
+    if (open.length === 0) return;
+    const ids = [...new Set(from)].filter((id) => id !== face.id);
+    for (const log of open) if (!log.madeFrom.has(face.id)) log.madeFrom.set(face.id, ids);
+}
+
+/**
+ * Whether any reader listens: a place whose note costs work to make asks first.
+ * @internal
+ */
+export function faceLineageListening(): boolean {
+    return open.length > 0;
+}
+
+/**
+ * Run `work` with a log open, and return what it noted. The log closes
+ * whether `work` returns or throws.
+ * @internal
+ */
+export function recordFaceLineage<T>(work: () => T): { value: T; log: FaceLineageLog } {
+    const log = emptyFaceLineageLog();
+    open.push(log);
+    try {
+        return { value: work(), log };
+    } finally {
+        const at = open.lastIndexOf(log);
+        if (at >= 0) open.splice(at, 1);
+    }
+}
+
+/**
+ * The face `id` was first cut from, following pieces of pieces back to
+ * one that was not cut from anything in `log`: `id` itself when it was
+ * never cut.
+ * @internal
+ */
+export function splitRoot(log: FaceLineageLog, id: string): string {
+    let at = id;
+    // A chain, never a cycle: each piece is noted once, after the face it came from existed.
+    for (let i = 0; i <= log.splitFrom.size; i++) {
+        const up = log.splitFrom.get(at);
+        if (up === undefined) return at;
+        at = up;
+    }
+    return at;
+}

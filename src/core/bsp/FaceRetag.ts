@@ -70,6 +70,8 @@ import { isArc, isBezier } from '../half-edge/EdgeCurve';
 import type { SourceFaceTag } from './BspTree';
 import { internTagSet } from '../tags/TagSet';
 import { markCarried } from '../half-edge/CreationTags';
+import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
+import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { Vector3 } from '../math/linear';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
@@ -170,6 +172,64 @@ export function retagBooleanResultFaces(
         // tessellated geometry, coarsen the descriptor to planar.
         face.surface = { kind: 'planar' };
     }
+}
+
+/**
+ * Give each result face of a Boolean the id of a source face its
+ * triangles came from, so faces the operation did not touch keep their
+ * ids, and a face it cut keeps its id on one piece.
+ *
+ * Each source face's id goes to one result face at most. Faces claim
+ * ids in order of area, largest first, each the best-ranked of its own
+ * sources not yet claimed: so a face cut in pieces keeps its id on its
+ * largest piece, and a face merged from faces of both operands keeps the
+ * first operand's id (`rank`, lower first; `null` takes no id). A result
+ * face with no source left keeps the id the assembly gave it. Equal areas
+ * go to the face whose lineage key sorts first, so the answer does not
+ * depend on the order the assembly built faces in. Returns each face
+ * given an id: its id before, then after.
+ * @internal
+ */
+export function keepBooleanFaceIds(
+    mesh: HalfEdgeMesh,
+    composedFaceToInputFaceIds: Map<string, Set<number>>,
+    registry: SourceFaceRegistry,
+    rank: (meshId: string) => number | null,
+): Map<string, string> {
+    const renamed = new Map<string, string>();
+    const wants: Array<{ face: Face; sources: SourceFaceTag[]; area: number; key: string }> = [];
+    for (const face of mesh.faces.values()) {
+        const ids = composedFaceToInputFaceIds.get(face.id);
+        if (!ids) continue;
+        const sources: SourceFaceTag[] = [];
+        for (const n of ids) {
+            const tag = registry.byId.get(n);
+            if (tag && rank(tag.meshId) !== null) sources.push(tag);
+        }
+        if (sources.length === 0) continue;
+        sources.sort((x, y) => (rank(x.meshId)! - rank(y.meshId)!) || (x.faceId < y.faceId ? -1 : x.faceId > y.faceId ? 1 : 0));
+        wants.push({ face, sources, area: computeFaceSurfaceArea(mesh, face), key: `${sources[0].meshId}|${sources[0].faceId}` });
+    }
+    if (wants.length === 0) return renamed;
+    wants.sort((x, y) => (y.area - x.area) || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
+    const named = faceIdsNamedInMesh(mesh);
+    const claimed = new Set<string>();
+    const wanted = new Map<Face, string>();
+    for (const w of wants) {
+        const take = w.sources.find((s) => !claimed.has(s.faceId));
+        if (!take) continue;
+        claimed.add(take.faceId);
+        wanted.set(w.face, take.faceId);
+    }
+    for (const [face, was] of giveFaceIds(mesh, wanted, named)) {
+        renamed.set(was, face.id);
+        const lineage = composedFaceToInputFaceIds.get(was);
+        if (lineage) {
+            composedFaceToInputFaceIds.delete(was);
+            composedFaceToInputFaceIds.set(face.id, lineage);
+        }
+    }
+    return renamed;
 }
 
 /**
