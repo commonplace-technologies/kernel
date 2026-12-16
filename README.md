@@ -47,6 +47,14 @@ an AI agent use them:
     export for flat drawings. A paper pattern or a drawn view goes to a
     laser cutter or CNC router with its true arcs, ellipses and splines;
     a drawing read in becomes faces to push into solids.
+
+  Each add-on has a "What to expect" page that says, in plain terms, what
+  it reads and writes, what it changes or refuses, and how it is tested:
+  [STEP](src/kernel-step/EXPECTATIONS.md),
+  [IFC](src/kernel-ifc/EXPECTATIONS.md),
+  [FOLD](src/kernel-fold/EXPECTATIONS.md),
+  [STL](src/kernel-stl/EXPECTATIONS.md) and
+  [DXF](src/kernel-dxf/EXPECTATIONS.md).
 - `@commonplace-technologies/kernel-civil`
   ([`src/kernel-civil/`](src/kernel-civil/README.md)): road, rail and
   path alignments as IFC 4.3 states them (straights, arcs and transition

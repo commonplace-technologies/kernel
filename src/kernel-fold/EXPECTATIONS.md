@@ -66,7 +66,7 @@ And these jobs it is not meant for:
 ## Where it may disagree with other origami tools
 
 - **Folding.** Origami Simulator and the kernel can disagree about whether a pattern folds. The simulator lets paper flex. The kernel's Fold is rigid, and it stops when panels collide or the creases lock, with the reason. A crane, for example, does not fold rigidly from flat.
-- **Folded states.** Where a file records a folded state, the reader keeps its fold angles as a step on the creases. In the test corpus, the angles read for 37 of 38 recorded states reproduce the file's own coordinates.
+- **Folded states.** Where a file records a folded state, the reader keeps its fold angles as a step on the creases. In the test corpus, the angles read for 38 of the 40 recorded states reproduce the file's own coordinates. One more misses them by less than a thousandth of the sheet, where the file's own faces stretch, and one file's stored steps don't read back.
 - **Fold from flat.** Driving the flat sheet to a recorded state is harder than placing it there. The kernel's Fold reaches 24 of the 40 states recorded in the test corpus today. The rest stop short where panels meet or the creases lock, and say so.
 
 ### Why some classic models are refused

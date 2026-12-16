@@ -19,6 +19,10 @@ package reads.
   `test-models/corpus/thingi10k/manifest.json` names for it (CC BY, CC BY-SA,
   public domain or BSD).
 
+- `ifc-signature.png`, `ifc-select.png`: Clinic_Architectural.ifc from
+  buildingSMART's community sample files (BSI (2020) Medical-Dental Test
+  Files, CC BY 4.0).
+
 - `dxf-signature.png`: flat patterns of four models made with the kernel,
   written by kernel-dxf and drawn from the files by ezdxf (MIT).
 
