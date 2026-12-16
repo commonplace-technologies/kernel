@@ -11,7 +11,7 @@
  *
  * @module
  */
-import { Box3, Vector3 } from '../math/linear';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { hasRails, isRuledChain } from './FaceSurface';
 import { addPolygonPrismShell } from './CuboidBuilder';
@@ -25,6 +25,7 @@ import { grownWallOnCurvedFace } from './GrownWallOnCurvedFace';
 import { densifiedLoop } from './FaceRegionLoop';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { extrudedWallPrism, flatFacePrism, innerLoopShaft, type CarverOrLoading, type ExactCarver } from './ExactCarve';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
 
 /**
  * Rule 36c's first report that names a face not in `before` (one the
@@ -241,7 +242,7 @@ function flatNormal(mesh: HalfEdgeMesh, face: Face): Vector3 | null {
     if (corners.length < 3) return null;
     const newell = newellNormal(corners);
     if (!newell) return null;
-    const band = APPROXIMATION_REL * new Box3().setFromPoints([...corners, ...pts]).getSize(new Vector3()).length();
+    const band = APPROXIMATION_REL * scaleFor([...corners, ...pts]);
     return pts.every((p) => Math.abs(p.clone().sub(corners[0]).dot(newell)) <= band) ? newell : null;
 }
 

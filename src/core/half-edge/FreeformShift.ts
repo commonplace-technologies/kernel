@@ -14,7 +14,7 @@
  *
  * Refusals are thrown before anything changes.
  */
-import { Box3, Vector3 } from '../math/linear';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { edgeCurveFromJSON, edgeCurveToJSON, type EdgeCurveJSON, type RailCurveValueJSON } from './EdgeCurve';
 import { railIsPoint } from '../math/RailPairSurface';
@@ -37,6 +37,7 @@ import { SHIFT_FOLD_AREA_REL, SHIFT_WALL_PLANE_ANGLE, TOLERANCE_CAP_REL } from '
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import './CurvedSurfaceBuilders';
 import { isNurbsGridKind } from './GridCarrier';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
 
 /**
  * A refused shift: why, in a sentence.
@@ -189,12 +190,12 @@ function endsPatchIntersection(mesh: HalfEdgeMesh, v: Vertex): boolean {
     return collectVertexRing(v, mesh.loopWalkBound(), 'FreeformShift.endsPatchIntersection').some((h) => h.curve.type === 'patch-intersection');
 }
 
-/** {@link TOLERANCE_CAP_REL} of the box of `mesh` less the copy's corners `tops`: the solid's own, which any shift only widens. */
+/** {@link TOLERANCE_CAP_REL} of the diameter of `mesh` less the copy's corners `tops` (the same in every frame): the solid's own, which any shift only widens. */
 function capBeside(mesh: HalfEdgeMesh, tops: readonly Vertex[]): number {
     const moved = new Set(tops);
-    const box = new Box3();
-    for (const v of mesh.vertices.values()) if (!moved.has(v)) box.expandByPoint(v.position);
-    return TOLERANCE_CAP_REL * box.getSize(new Vector3()).length();
+    const kept: Vector3[] = [];
+    for (const v of mesh.vertices.values()) if (!moved.has(v)) kept.push(v.position);
+    return TOLERANCE_CAP_REL * scaleFor(kept);
 }
 
 /**

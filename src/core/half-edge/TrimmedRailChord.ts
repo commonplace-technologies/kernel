@@ -1,7 +1,6 @@
 import { projectToRailPair } from '../math/RailPairEval';
 import { railPairScale } from '../math/RailPairScale';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
-import { Box3 } from '../math/linear';
 import { planarityBand } from '../math/ScaleRelativeTolerance';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
@@ -9,6 +8,7 @@ import { computeNewellNormal } from './PlanarProjection';
 import { getPlanarityRel } from './useExactTopology';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { distanceToRailSurface } from './RailSurfaceDistance';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
 
 /**
  * Does the straight chord between `v1` and `v2` leave the surface of the
@@ -65,8 +65,7 @@ export function chordLeavesCurvedRailFace(mesh: HalfEdgeMesh, face: Face, v1: Ve
     const rails = [surface.railA, surface.railB].map((h) => (h.twin ? sampleHalfEdgeUniform(h, RAIL_SAMPLES, mesh) : null));
     if (!rails[0] || !rails[1]) return false;
     const pts = [...rails[0], ...rails[1]];
-    const box = new Box3().setFromPoints(pts);
-    const extent = box.max.distanceTo(box.min);
+    const extent = scaleFor(pts);
     const n = computeNewellNormal(pts);
     if (n.lengthSq() > 0) {
         n.normalize();
