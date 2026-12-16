@@ -287,7 +287,7 @@ describe('kernel-dxf', () => {
         if (!r.ok) throw new Error(r.message);
         const [t] = r.drawing.entities;
         expect(t.kind === 'text' && t.text).toBe('HEAD\nLeft {braced} 11/2\na b \\ small');
-        const several: DxfDrawing = { units: 'mm', layers: [], entities: [{ kind: 'text', layer: '0', at: [3, 4], height: 2.5, angle: 0.5, text: `two {lines} \\\n90° ${'long '.repeat(80)}` }] };
+        const several: DxfDrawing = { units: 'mm', layers: [], entities: [{ kind: 'text', layer: '0', at: [3, 4], height: 2.5, degrees: 30, text: `two {lines} \\\n90° ${'long '.repeat(80)}` }] };
         const written = writeDxf(several);
         expect(written).toMatch(/\r\nMTEXT\r\n/);
         leave('mtext', written, several);
@@ -295,7 +295,7 @@ describe('kernel-dxf', () => {
         if (!back.ok) throw new Error(back.message);
         const [u] = back.drawing.entities;
         expect(u.kind === 'text' && u.text).toBe(several.entities[0].kind === 'text' && several.entities[0].text);
-        expect(u.kind === 'text' && u.angle).toBeCloseTo(0.5, 12);
+        expect(u.kind === 'text' && u.degrees).toBeCloseTo(30, 9);
     });
 
     it('refuses what is not a text DXF file, with a sentence', () => {
@@ -408,7 +408,7 @@ describe('kernel-dxf: drawn into a model', () => {
             units: 'mm', layers: [], entities: [
                 { kind: 'ellipse', layer: '0', center: [0, 0], majorAxis: [10, 0], ratio: 0.5, startParam: 0, endParam: 1 },
                 { kind: 'spline', layer: '0', degree: 2, knots: [0, 0, 0, 1, 1, 1], controls: [[0, 0], [1, 1], [2, 0]], weights: [1, 0.5, 1] },
-                { kind: 'text', layer: '0', at: [0, 0], height: 1, angle: 0, text: 'x' },
+                { kind: 'text', layer: '0', at: [0, 0], height: 1, degrees: 0, text: 'x' },
             ],
         });
         expect(r.notDrawn).toEqual({ 'elliptic arc': 1, 'spline (rational or above degree 3)': 1 });
