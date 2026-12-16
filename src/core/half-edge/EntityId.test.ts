@@ -21,7 +21,7 @@ const KERNEL_DIRS = ['src/core/half-edge', 'src/core/bsp', 'src/core/arrangement
 /** The mesh's own id and an operation stamp are not entity ids; `randomUuid` mints them. */
 const ALLOWED = new Set([
     'src/core/half-edge/EntityId.ts:export function randomUuid(): string {',
-    'src/core/half-edge/HalfEdgeMesh.ts:id: string = randomUuid();',
+    "src/core/half-edge/HalfEdgeMesh.ts:/** The mesh's id. */ id: string = randomUuid();",
     'src/core/half-edge/TracedTopologyStamp.ts:operationId: randomUuid(),',
 ]);
 
