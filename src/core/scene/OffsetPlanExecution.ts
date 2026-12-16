@@ -167,6 +167,22 @@ export function moveBendsNeighbor(mesh: HalfEdgeMesh, moved: readonly Vertex[], 
 }
 
 /**
+ * Whether a flat face beside `face` (one of `planar`) leans from the
+ * line of `face`'s normal, so moving `face` along its normal would tilt
+ * it. Walls square to the face only stretch.
+ * @internal
+ */
+export function leansFromMove(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<string>): boolean {
+    const n = offsetFaceNormal(mesh, face);
+    for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) {
+        if (f === face || !planar.has(f.id)) continue;
+        const m = flatFaceNormal(mesh, f);
+        if (m && Math.abs(m.dot(n)) > TOLERANCES.planeResolveAgreement) return true;
+    }
+    return false;
+}
+
+/**
  * Is a face offset a straight push: no in-plane part beyond rounding?
  * (A point picked on the face's normal leaves a shear of ~1e-17.)
  * @internal
@@ -439,8 +455,13 @@ export function executeOffsetPlan(
             }
             // A flat face meeting this one at a corner only is no wall: the move must not tilt it.
             const cornerOnly = cornerOnlyPlanes(mesh, face);
-            const beforeTranslate = sheared || cornerOnly.length > 0 ? mesh.toJSON() : null;
-            const wasPlanar = sheared ? planarFacesAround(mesh, mesh.getFaceVertices(face, 'outer')) : new Set<string>();
+            const wasPlanar = planarFacesAround(mesh, mesh.getFaceVertices(face, 'outer'));
+            // Nor may a flat wall that does not stand square to the face
+            // (fuzz hunt bucket d288001ffe, run 57): the move is along the
+            // face's normal, so it tilts such a wall, within the validator's
+            // flatness band, and the kernel's volume and the drawn surface part.
+            const tilts = !sheared && leansFromMove(mesh, face, wasPlanar);
+            const beforeTranslate = sheared || tilts || cornerOnly.length > 0 ? mesh.toJSON() : null;
             const carveInstead = (): FaceOffsetExecution => {
                 mesh.fromJSON(beforeTranslate!);
                 const restored = mesh.faces.get(face.id);
@@ -467,7 +488,10 @@ export function executeOffsetPlan(
                 }
                 return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
             }
-            if (!sheared) return cornerOnlyFaceTilted(mesh, cornerOnly) ? carveInstead() : keptPaper({ committed: true, validated: true });
+            if (!sheared) {
+                const bent = cornerOnlyFaceTilted(mesh, cornerOnly) || (tilts && moveBendsNeighbor(mesh, mesh.getFaceVertices(face, 'outer'), wasPlanar));
+                return bent ? carveInstead() : keptPaper({ committed: true, validated: true });
+            }
             {
                 // The face of a solid slants: its neighbors shear with
                 // it. A neighbor that would leave its plane (one not
