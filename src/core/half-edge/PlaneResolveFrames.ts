@@ -70,6 +70,7 @@ import { deviationOf } from './RenderDeviation';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
 import { hypot2 } from '../math/hypot';
+import { newellVector } from '../math/PlanarPolygon';
 
 /** Two unit directions closer than this (`1 − |cos|`) are one direction. */
 const SAME_DIRECTION = TOLERANCES.planeResolveAgreement;
@@ -344,14 +345,7 @@ function loopNormal(mesh: HalfEdgeMesh, face: Face): Vector3 {
         // Each run ends at `he.vertex`; the next starts there.
         for (let k = 1; k < run.length; k++) pts.push(run[k]);
     }
-    const n = new Vector3();
-    for (let i = 0; i < pts.length; i++) {
-        const p = pts[i], q = pts[(i + 1) % pts.length];
-        n.x += (p.y - q.y) * (p.z + q.z);
-        n.y += (p.z - q.z) * (p.x + q.x);
-        n.z += (p.x - q.x) * (p.y + q.y);
-    }
-    return n;
+    return newellVector(pts);
 }
 
 /**

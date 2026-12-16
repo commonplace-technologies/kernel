@@ -70,6 +70,7 @@ import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
 import { UNIT_ZERO, UNIT_ZERO_SQ } from '../math/tolerances/basis';
 import { LEGACY_LOOP_AREA_FLOOR_SQ, UNIT_NORMAL_LENGTH_SQ_BAND } from '../math/tolerances/halfEdge';
 import { newFace as mintFace } from './KernelJournal';
+import { newellVector as newellOfPoints } from '../math/PlanarPolygon';
 
 // The loop-area floor lives in its own module so `PointLocation` can read it
 // without importing this one (plan 132 W1: no runtime import cycles).
@@ -313,19 +314,6 @@ function freeCurvesLeavePlane(path: readonly HalfEdge[], kinds?: readonly string
     const plane = OutlinePlane.of(corners, newellOfPoints(corners).normalize());
     if (!plane) return true;
     return !plane.holds(curves.flatMap((e) => sampleHalfEdgeAtParameters(e, [0.25, 0.5, 0.75])), FACE_PLANARITY_REL);
-}
-
-/** The (unnormalized) Newell vector of a closed polygon. */
-function newellOfPoints(points: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    for (let i = 0; i < points.length; i++) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        n.x += (a.y - b.y) * (a.z + b.z);
-        n.y += (a.z - b.z) * (a.x + b.x);
-        n.z += (a.x - b.x) * (a.y + b.y);
-    }
-    return n;
 }
 
 /**

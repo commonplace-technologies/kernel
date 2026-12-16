@@ -18,6 +18,7 @@ import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { tangentDevelopmentMap, type TangentDevelopmentMap } from '../math/TangentDevelopableUnfold';
+import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 
 /** Rulings drawn across the piece, as guides. */
 const GUIDE_RULINGS = 17;
@@ -122,11 +123,3 @@ export function developTangentDevelopableFace(
     return { loops, edgePaths, anchors, rulings };
 }
 
-function signedArea(loop: readonly Vector2[]): number {
-    let a = 0;
-    for (let i = 0; i < loop.length; i++) {
-        const p = loop[i], q = loop[(i + 1) % loop.length];
-        a += p.x * q.y - q.x * p.y;
-    }
-    return a / 2;
-}

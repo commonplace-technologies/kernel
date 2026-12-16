@@ -34,6 +34,7 @@ import type { MaterialSpec, SeamType } from './Material';
 import { pieceMaterialStrain, relaxedBand, type PieceMaterialStrain } from './MaterialStrain';
 import { goreSeams, seamOptionsFor, type PieceSeams, type SeamOptions } from './PieceSeams';
 import { bandSurfaceMap, layBand } from './StripSplit';
+import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 
 /**
  * Options of {@link membranePattern}: the caller's choices.
@@ -146,15 +147,6 @@ function panelEdges(S: Param, usable: number): number[] | null {
 /** A blend from 0 at a fixed edge to 1 a ramp's width inside it. */
 function fade(x: number): number {
     return Math.min(1, Math.max(0, x) / DECOMPENSATION_RAMP);
-}
-
-function signedArea(loop: readonly Vector2[]): number {
-    let a = 0;
-    for (let i = 0; i < loop.length; i++) {
-        const p = loop[i], q = loop[(i + 1) % loop.length];
-        a += p.x * q.y - q.x * p.y;
-    }
-    return a / 2;
 }
 
 function extent(loop: readonly Vector2[], angle: number): { along: number; across: number } {

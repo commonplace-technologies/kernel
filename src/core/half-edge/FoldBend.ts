@@ -43,6 +43,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { facePlanarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { collectVertexRing } from './VertexRing';
 import { drawFilledFromArrangement } from './FaceDetection';
+import { newellVector as newell } from '../math/PlanarPolygon';
 
 /** One crease: the ids of the two corners it joins.
  * @internal */
@@ -175,18 +176,6 @@ function isFlat(points: readonly Vector3[]): boolean {
     const c = n.dot(points[0]);
     for (const p of points) if (Math.abs(n.dot(p) - c) > band) return false;
     return true;
-}
-
-function newell(points: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    for (let i = 0; i < points.length; i++) {
-        const p = points[i];
-        const q = points[(i + 1) % points.length];
-        n.x += (p.y - q.y) * (p.z + q.z);
-        n.y += (p.z - q.z) * (p.x + q.x);
-        n.z += (p.x - q.x) * (p.y + q.y);
-    }
-    return n;
 }
 
 /** The loop in 2D coordinates of the plane with unit normal `n`, wound counter-clockwise. */

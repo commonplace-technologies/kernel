@@ -64,6 +64,7 @@ import {
 } from './DevelopedArcHost';
 import { geodesicCircleSampleCount, geodesicCircleUVAt } from './GeodesicCircleTrim';
 import { renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
+import { newellVector as newellNormal } from '../math/PlanarPolygon';
 
 /**
  * The chord ring a developed-arc disc promotes to: `K` points in the
@@ -142,18 +143,6 @@ function geodesicChordRing(
     let foldStart = 0;
     for (let i = 1; i < uvs.length; i++) if (uvs[i][0] < uvs[foldStart][0]) foldStart = i;
     return { points, foldStart };
-}
-
-function newellNormal(points: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    for (let i = 0; i < points.length; i++) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        n.x += (a.y - b.y) * (a.z + b.z);
-        n.y += (a.z - b.z) * (a.x + b.x);
-        n.z += (a.x - b.x) * (a.y + b.y);
-    }
-    return n;
 }
 
 /** Strict convexity of the ring projected onto the plane normal to `n`. */

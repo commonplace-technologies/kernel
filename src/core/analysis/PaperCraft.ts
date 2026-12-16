@@ -29,6 +29,7 @@ import { transformPageCurve, type PageSimilarity } from './PageCurveDraw';
 import { PAPER_PROBE_REL } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';
 import type { Writable } from '../math/Writable';
+import { shoelaceAreaUv as ringArea } from '../math/PlanarPolygon';
 
 /**
  * The layers a page's lines are drawn on: one per action a cutting
@@ -663,11 +664,3 @@ function partLabel(pieces: readonly PatternPiece[], at: PartPlacement, n: number
     return { kind: 'part', text: String(n), at: toPage(center, at), size, angle: 0 };
 }
 
-function ringArea(ring: readonly Point2[]): number {
-    let a = 0;
-    for (let i = 0; i < ring.length; i++) {
-        const p = ring[i], q = ring[(i + 1) % ring.length];
-        a += p[0] * q[1] - q[0] * p[1];
-    }
-    return a / 2;
-}

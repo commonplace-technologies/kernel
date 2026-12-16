@@ -11,6 +11,7 @@ import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { FlatPiece } from './FlatPattern';
 import { hypot2 } from '../math/hypot';
+import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 
 /** Points per run when comparing two runs. */
 const RUN_PROBES = 64;
@@ -183,19 +184,6 @@ export function bounds(ring: readonly Vector2[]): Box {
         if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
     }
     return { minX, minY, maxX, maxY };
-}
-
-/**
- * Signed area of a ring (positive counter-clockwise).
- * @internal
- */
-export function signedArea(ring: readonly Vector2[]): number {
-    let a = 0;
-    for (let i = 0; i < ring.length; i++) {
-        const p = ring[i], q = ring[(i + 1) % ring.length];
-        a += p.x * q.y - q.x * p.y;
-    }
-    return a / 2;
 }
 
 /**

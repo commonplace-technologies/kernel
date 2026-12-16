@@ -6,17 +6,10 @@
 import type { UvPoint } from '../math/RuledStripTrim';
 
 /**
- * The signed area of `r`: positive when it runs counter-clockwise.
+ * The signed area of a ring: positive when it runs counter-clockwise.
  * @internal
  */
-export function ringArea(r: readonly UvPoint[]): number {
-    let a = 0;
-    for (let i = 0; i < r.length; i++) {
-        const p = r[i], q = r[(i + 1) % r.length];
-        a += p[0] * q[1] - q[0] * p[1];
-    }
-    return a / 2;
-}
+export { shoelaceAreaUv as ringArea } from '../math/PlanarPolygon';
 
 /**
  * Is `(u, v)` inside `ring` (even-odd)?

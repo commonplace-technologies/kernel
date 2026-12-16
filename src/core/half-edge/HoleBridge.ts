@@ -73,6 +73,7 @@ import { planarityBand } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
 import { linkEdgePairAtVertex } from './VertexFanSort';
+import { newellVector as newell } from '../math/PlanarPolygon';
 
 /**
  * Where a line across an opening goes: the face, the loop both ends are on
@@ -137,19 +138,6 @@ function densified(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): Vector3[] {
         for (let i = 0; i < dense.length - 1; i++) out.push(dense[i]);
     }
     return out;
-}
-
-/** Newell vector (twice the vector area) of a closed polyline. */
-function newell(points: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    for (let i = 0; i < points.length; i++) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        n.x += (a.y - b.y) * (a.z + b.z);
-        n.y += (a.z - b.z) * (a.x + b.x);
-        n.z += (a.x - b.x) * (a.y + b.y);
-    }
-    return n;
 }
 
 function extentOf(points: readonly Vector3[]): number {

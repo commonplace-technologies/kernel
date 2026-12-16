@@ -41,6 +41,7 @@ import type { Face } from '../half-edge/HalfEdgeMesh';
 import type { MaterialSpec } from './Material';
 import { pieceMaterialStrain, relaxedBand, type GrainPlacement, type MaterialStrainUse } from './MaterialStrain';
 import { bandSurfaceMap, layBand } from './StripSplit';
+import { shoelaceArea as polygonArea } from '../math/PlanarPolygon';
 
 /**
  * Options of {@link reliefSlit}.
@@ -256,11 +257,3 @@ function outlineOf(band: Band, column: number, k: number, from: 'start' | 'end')
     return out.map((v) => flat[v].clone());
 }
 
-function polygonArea(p: readonly Vector2[]): number {
-    let a = 0;
-    for (let i = 0; i < p.length; i++) {
-        const q = p[(i + 1) % p.length];
-        a += p[i].x * q.y - q.x * p[i].y;
-    }
-    return a / 2;
-}

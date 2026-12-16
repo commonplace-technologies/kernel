@@ -37,6 +37,7 @@ import type { MaterialSpec, SeamType } from './Material';
 import { goreSeams, seamOptionsFor, type PieceSeams } from './PieceSeams';
 import { bandSurfaceMap } from './StripSplit';
 import { CENTRAL_DIFFERENCE_STEP, PARAM_RESOLUTION, RESOLUTION_REL } from '../math/tolerances/basis';
+import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 
 /**
  * Options of {@link fabricNet}: the caller's choices.
@@ -297,15 +298,6 @@ function inverseBilinear(p: Vector2, q00: Vector2, q10: Vector2, q01: Vector2, q
         if (Math.abs(s) > 4 || Math.abs(t) > 4) return null;
     }
     return new Vector2(s, t);
-}
-
-function signedArea(loop: readonly Vector2[]): number {
-    let a = 0;
-    for (let i = 0; i < loop.length; i++) {
-        const p = loop[i], q = loop[(i + 1) % loop.length];
-        a += p.x * q.y - q.x * p.y;
-    }
-    return a / 2;
 }
 
 /** One panel's net and pattern, or `null` when its net does not cover it within the lock. */
