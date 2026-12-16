@@ -12,7 +12,7 @@ the two run the same code, and erase the same ids to the same result.
 import { erase, meshVerbContext } from '@commonplace-technologies/kernel';
 
 const ctx = meshVerbContext(mesh);
-const done = await erase(ctx, { ids: [faceId, edgeId, cornerId] });
+const done = await erase(ctx, { entityIds: [faceId, edgeId, cornerId] });
 done.ok;      // true
 done.value;   // { edgesErased, verticesErased, verticesHealed, facesMerged, facesDeleted }
 done.removed; // the ids the step removed: drop them from the selection
@@ -51,7 +51,7 @@ refuses with one of its own:
 |---|---|
 | `unknown-entity` | An id names no vertex, edge or face of the mesh. The message names the first. |
 
-`ids: []` is `invalid-operands`. A result the validator would reject is
-`postcondition-refused`, the mesh as it was. `canRun(ctx, 'erase', { ids })`
+`entityIds: []` is `invalid-operands`. A result the validator would reject is
+`postcondition-refused`, the mesh as it was. `canRun(ctx, 'erase', { entityIds })`
 answers the same checks without erasing anything, and
-`erase(ctx, { ids }, { dryRun: true })` reports what the step would remove.
+`erase(ctx, { entityIds }, { dryRun: true })` reports what the step would remove.

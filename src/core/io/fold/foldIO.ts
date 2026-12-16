@@ -92,7 +92,7 @@ export function buildFold(text: string, label: string) {
  * a face of the file's vertex `i`.
  */
 function vertexIdsAt(mesh: HalfEdgeMesh, points: readonly Vec3[], inside: readonly (Vec3 | null)[], scale: number): (string | null)[] {
-    const box = mesh.getBoundingBox();
+    const box = mesh.boundingBox();
     const size = box ? hypot3(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) : 0;
     const band = Math.max(FOLD_FILE_PLACE_REL * size, Number.MIN_VALUE);
     const cell = (x: number) => Math.floor(x / band);

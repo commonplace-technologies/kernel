@@ -75,7 +75,7 @@ export async function checkStepValidation(
                 volume += vol;
                 if (sh.centroid) at(sh.centroid).forEach((x, r) => (c[r] += x * vol));
             }
-            const bb = mesh.getBoundingBox();
+            const bb = mesh.boundingBox();
             if (bb) for (const q of [bb.min, bb.max]) at([q.x, q.y, q.z]).forEach((x, r) => { lo[r] = Math.min(lo[r], x); hi[r] = Math.max(hi[r], x); });
         }
         const size = hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;

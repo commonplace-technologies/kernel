@@ -13,3 +13,16 @@ export function withDeprecatedNames<T extends object, const N extends { readonly
     }
     return value as T & { readonly [K in keyof N]: T[N[K]] };
 }
+
+/**
+ * The value of operand `name`, or of `earlier`, its name before, when the
+ * caller used that one (read until 0.2.0).
+ * @internal
+ */
+export function operand<V, N extends string, E extends string>(
+    params: { readonly [K in N]: V } | { readonly [K in E]: V },
+    name: N,
+    earlier: E,
+): V {
+    return name in params ? (params as { readonly [K in N]: V })[name] : (params as { readonly [K in E]: V })[earlier];
+}

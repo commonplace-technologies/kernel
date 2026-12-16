@@ -879,15 +879,12 @@ export class HalfEdgeMesh implements IGeometryKernel {
         }
     }
 
-    /**
-     * Computes the axis-aligned bounding box of all vertices in the mesh.
-     *
-     * @returns A Box3-like object with min/max corners and helper methods,
-     *          or null if the mesh has no vertices.
-     */
-    getBoundingBox(): KernelBoundingBox | null {
+    /** The axis-aligned box of all vertices in the mesh, or null if it has none. */
+    boundingBox(): KernelBoundingBox | null {
         return meshBoundingBox(this);
     }
+    /** The earlier name of `boundingBox`, kept until 0.2.0. @deprecated Use `boundingBox`. */
+    getBoundingBox(): KernelBoundingBox | null { return this.boundingBox(); }
 
     /**
      * Deletes a set of entities (faces, edges, and/or vertices) from the mesh.

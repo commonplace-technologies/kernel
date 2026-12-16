@@ -87,7 +87,7 @@ one?.ok; // true: this face lies flat exactly
 // it cannot lie flat without stretching.
 const a = await draw.line(ctx, { points: [[5, 0, 0], [8, 0, 1]] });
 const b = await draw.line(ctx, { points: [[5, 2, 1], [8, 2, 0]] });
-const band = await skin(ctx, { railAId: a.value!.halfEdgeIds[0], railBId: b.value!.halfEdgeIds[0] });
+const band = await skin(ctx, { firstRailEdgeId: a.value!.halfEdgeIds[0], secondRailEdgeId: b.value!.halfEdgeIds[0] });
 unfold(mesh, [band.value!.faceId], { exactOnly: true }).refused[0].code; // 'not-exact'
 unfold(mesh, [band.value!.faceId]).islands[0].pieces[0].method;           // 'strips': an approximation, marked so
 ```
@@ -155,7 +155,7 @@ with the faces held (`heldFaceIds`).
 ```ts
 const railA = await draw.line(ctx, { points: [[0, 0, 0], [3, 0, 1]] });
 const railB = await draw.line(ctx, { points: [[0, 2, 1], [3, 2, 0]] });
-const ruled = await skin(ctx, { railAId: railA.value!.halfEdgeIds[0], railBId: railB.value!.halfEdgeIds[0] });
+const ruled = await skin(ctx, { firstRailEdgeId: railA.value!.halfEdgeIds[0], secondRailEdgeId: railB.value!.halfEdgeIds[0] });
 await regrain(ctx, { faceIds: [ruled.value!.faceId] }); // { kind: 'flip', flippedFaceCount: 1 }
 ```
 

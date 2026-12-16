@@ -181,7 +181,7 @@ To drag what was picked, plan the move from the drag's start on every
 pointer move and commit it on release:
 
 ```ts
-const drag = { ids: [hit!.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
+const drag = { entityIds: [hit!.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
 const plan = planTransform(mesh, drag);  // the mesh is not touched
 // draw kernelTessellation(plan.preview).frame(...) while dragging
 await transformEntities(ctx, drag);      // one undo step, the same result
@@ -193,7 +193,7 @@ split, which ids survive, and the refusals.
 To delete what was picked, erase it by id:
 
 ```ts
-const erased = await erase(ctx, { ids: [hit!.faceId] }); // one undo step
+const erased = await erase(ctx, { entityIds: [hit!.faceId] }); // one undo step
 erased.removed; // the ids it removed: drop them from the selection
 ```
 

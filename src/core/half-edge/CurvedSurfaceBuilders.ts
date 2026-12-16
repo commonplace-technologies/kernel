@@ -1443,8 +1443,8 @@ function extrudeFaceTangentDevelopable(
         );
     }
     const sourceSurface: TangentDevelopableFaceSurface = face.surface;
-    const sMin = sourceSurface.sRange[0];
-    const sMax = sourceSurface.sRange[1];
+    const sMin = sourceSurface.rulingRange[0];
+    const sMax = sourceSurface.rulingRange[1];
     const sMid = 0.5 * (sMin + sMax);
 
     // Zero-distance no-op (ADR-014 §4 zero state — no top face is
@@ -1656,7 +1656,7 @@ function extrudeFaceTangentDevelopable(
         surface: {
             kind: 'tangent-developable',
             directrix: ownedDirectrix,
-            sRange: [sMin, sMax],
+            rulingRange: [sMin, sMax],
         },
     });
     mesh.faces.set(topFace.id, topFace);
@@ -2683,7 +2683,7 @@ function makeTangentDevelopableFaceBezier(
         surface: {
             kind: 'tangent-developable',
             directrix: ownedDirectrix,
-            sRange: [sMin, sMax],
+            rulingRange: [sMin, sMax],
         },
     });
     mesh.faces.set(face.id, face);
@@ -3537,7 +3537,7 @@ function makeTangentDevelopableFaceRationalOrNurbs(
         surface: {
             kind: 'tangent-developable',
             directrix: ownedDirectrix,
-            sRange: [sMin, sMax],
+            rulingRange: [sMin, sMax],
         },
     });
     mesh.faces.set(face.id, face);

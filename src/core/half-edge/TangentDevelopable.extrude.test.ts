@@ -157,8 +157,8 @@ describe('extrudeFace on tangent-developable (positive distance)', () => {
         }
 
         // sRange unchanged.
-        expect(out.topFace!.surface.sRange[0]).toBeCloseTo(sRange[0], 10);
-        expect(out.topFace!.surface.sRange[1]).toBeCloseTo(sRange[1], 10);
+        expect(out.topFace!.surface.rulingRange[0]).toBeCloseTo(sRange[0], 10);
+        expect(out.topFace!.surface.rulingRange[1]).toBeCloseTo(sRange[1], 10);
     });
 
     it('produces 1 top face + 4 side faces + (source consumed) on §7 path', () => {

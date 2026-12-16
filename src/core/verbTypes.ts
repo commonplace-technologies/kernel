@@ -381,12 +381,19 @@ export interface RevolveParams {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface SkinParams {
-    /** A half-edge id of the first rail; its direction is the skin's. */
-    readonly railAId: string;
-    /** A half-edge id of a different edge: the second rail. */
-    readonly railBId: string;
-}
+export type SkinParams =
+    | {
+        /** A half-edge id of the first rail; its direction is the skin's. */
+        readonly firstRailEdgeId: string;
+        /** A half-edge id of a different edge: the second rail. */
+        readonly secondRailEdgeId: string;
+    }
+    | {
+        /** The earlier name of `firstRailEdgeId`, read until 0.2.0. @deprecated Use `firstRailEdgeId`. */
+        readonly railAId: string;
+        /** The earlier name of `secondRailEdgeId`, read until 0.2.0. @deprecated Use `secondRailEdgeId`. */
+        readonly railBId: string;
+    };
 
 /**
  * What `skin` made.
@@ -423,12 +430,19 @@ export interface SweepParams {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface ImprintParams {
-    /** One of the two faces. */
-    readonly faceA: string;
-    /** A face other than `faceA`. */
-    readonly faceB: string;
-}
+export type ImprintParams =
+    | {
+        /** One of the two faces. */
+        readonly firstFaceId: string;
+        /** A face other than `firstFaceId`. */
+        readonly secondFaceId: string;
+    }
+    | {
+        /** The earlier name of `firstFaceId`, read until 0.2.0. @deprecated Use `firstFaceId`. */
+        readonly faceA: string;
+        /** The earlier name of `secondFaceId`, read until 0.2.0. @deprecated Use `secondFaceId`. */
+        readonly faceB: string;
+    };
 
 /**
  * What `imprint` did.
@@ -456,17 +470,22 @@ export interface ImprintValue {
 }
 
 /**
- * The operands of `merge`: every edge between two triangles among `ids`
- * is dissolved.
+ * The operands of `merge`: every edge between two triangles among
+ * `entityIds` is dissolved.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface MergeParams {
-    /** Face or edge ids; an edge id counts both its faces. */
-    readonly ids: readonly string[];
-}
+export type MergeParams =
+    | {
+        /** Face or edge ids; an edge id counts both its faces. */
+        readonly entityIds: readonly string[];
+    }
+    | {
+        /** The earlier name of `entityIds`, read until 0.2.0. @deprecated Use `entityIds`. */
+        readonly ids: readonly string[];
+    };
 
 /**
  * What `merge` did.
@@ -504,10 +523,10 @@ export interface MoveParams {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface TransformEntitiesParams extends TransformParams {
+export type TransformEntitiesParams = TransformParams & {
     /** Whether what moved imprints where it now crosses other faces. Default `true`. */
     readonly imprint?: boolean;
-}
+};
 
 /**
  * The operands of `offset`: what `mode` it is, the ids it works on and
@@ -617,22 +636,34 @@ export interface DevelopRailParams {
 
 /**
  * The operands of `develop` with `directrix`: the tangent developable of a
- * cubic curve, `c(t) + s·c′(t)` for `s` in [`sMin`, `sMax`].
+ * cubic curve, `c(t) + s·c′(t)` for `s` from `nearDistance` to
+ * `farDistance`.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface DevelopTangentParams {
-    /** Which form of `develop` this is; inferred from the fields when left out, required from 0.2.0. */
-    readonly kind?: 'tangent';
-    /** The directrix's four cubic Bézier control points. */
-    readonly directrix: readonly [Point3, Point3, Point3, Point3];
-    /** How far the strip runs along each tangent; positive. */
-    readonly sMax: number;
-    /** Where the strip starts along each tangent; below `sMax`. Default 0. */
-    readonly sMin?: number;
-}
+export type DevelopTangentParams =
+    | {
+        /** Which form of `develop` this is; inferred from the fields when left out, required from 0.2.0. */
+        readonly kind?: 'tangent';
+        /** The directrix's four cubic Bézier control points. */
+        readonly directrix: readonly [Point3, Point3, Point3, Point3];
+        /** How far the strip runs along each tangent; positive. */
+        readonly farDistance: number;
+        /** Where the strip starts along each tangent; below `farDistance`. Default 0. */
+        readonly nearDistance?: number;
+    }
+    | {
+        /** Which form of `develop` this is; inferred from the fields when left out, required from 0.2.0. */
+        readonly kind?: 'tangent';
+        /** The directrix's four cubic Bézier control points. */
+        readonly directrix: readonly [Point3, Point3, Point3, Point3];
+        /** The earlier name of `farDistance`, read until 0.2.0. @deprecated Use `farDistance`. */
+        readonly sMax: number;
+        /** The earlier name of `nearDistance`, read until 0.2.0. @deprecated Use `nearDistance`. */
+        readonly sMin?: number;
+    };
 
 /**
  * The operands of `develop`.

@@ -228,7 +228,7 @@ export function gridSurfaceToJSON(s: GridFaceSurface): GridFaceSurfaceJSON {
         return {
             kind: 'tangent-developable',
             directrix: tangentDevelopableDirectrixToJSON(s.directrix),
-            sRange: [s.sRange[0], s.sRange[1]],
+            sRange: [s.rulingRange[0], s.rulingRange[1]],
         };
     }
     if (s.kind === 'rational-bezier-bicubic-patch') {
@@ -299,7 +299,7 @@ export function gridSurfaceFromJSON(data: GridFaceSurfaceJSON): GridFaceSurface 
         return {
             kind: 'tangent-developable',
             directrix,
-            sRange: [data.sRange[0], data.sRange[1]],
+            rulingRange: [data.sRange[0], data.sRange[1]],
         };
     }
     if (data.kind === 'rational-bezier-bicubic-patch') {

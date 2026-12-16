@@ -84,8 +84,8 @@ describe('makeTangentDevelopableFace (ADR-031 F5c-kernel)', () => {
                 expect(face!.surface.directrix.controls[i].y).toBeCloseTo(directrix.controls[i].y, 10);
                 expect(face!.surface.directrix.controls[i].z).toBeCloseTo(directrix.controls[i].z, 10);
             }
-            expect(face!.surface.sRange[0]).toBeCloseTo(0.2, 10);
-            expect(face!.surface.sRange[1]).toBeCloseTo(1.0, 10);
+            expect(face!.surface.rulingRange[0]).toBeCloseTo(0.2, 10);
+            expect(face!.surface.rulingRange[1]).toBeCloseTo(1.0, 10);
         }
     });
 
@@ -272,8 +272,8 @@ describe('tangent-developable JSON round-trip', () => {
             expect(rf.surface.directrix.controls[i].z).toBeCloseTo(directrix.controls[i].z, 10);
         }
         // sRange preserved.
-        expect(rf.surface.sRange[0]).toBeCloseTo(sRange[0], 10);
-        expect(rf.surface.sRange[1]).toBeCloseTo(sRange[1], 10);
+        expect(rf.surface.rulingRange[0]).toBeCloseTo(sRange[0], 10);
+        expect(rf.surface.rulingRange[1]).toBeCloseTo(sRange[1], 10);
 
         // Boundary topology preserved.
         const halfEdges = restored.getFaceHalfEdges(rf, 'outer');
@@ -338,7 +338,7 @@ describe('MeshValidator tangent-developable rule (7.6)', () => {
 
         // Cast away the readonly to simulate mutation; `validateMesh`
         // should refuse the result.
-        rewriteFaceSurface(face!, (x) => { (x as unknown as { sRange: [number, number] }).sRange = [0.9, 0.1]; });
+        rewriteFaceSurface(face!, (x) => { (x as unknown as { rulingRange: [number, number] }).rulingRange = [0.9, 0.1]; });
 
         const errors = validateMesh(mesh);
         const tdErrors = errors.filter((e) => e.includes('tangent-developable'));
@@ -360,7 +360,7 @@ describe('MeshValidator tangent-developable rule (7.6)', () => {
         const mathSurface = {
             type: 'tangent-developable' as const,
             directrix: face!.surface.directrix,
-            sRange: face!.surface.sRange,
+            sRange: face!.surface.rulingRange,
         };
         const samples: Array<[number, number]> = [
             [0, 0.1], [0, 0.9], [1, 0.1], [1, 0.9],

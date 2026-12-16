@@ -144,7 +144,7 @@ export async function exportPaper(
         mesh = copied.mesh;
         const ids = kernelQuery(mesh)!.faceIds();
         const scaled = await transformEntities(meshVerbContext(mesh), {
-            ids: [...ids],
+            entityIds: [...ids],
             matrix: { elements: [perUnit, 0, 0, 0, 0, perUnit, 0, 0, 0, 0, perUnit, 0, 0, 0, 0, 1] },
         });
         if (!scaled.ok) throw new Error(`Could not scale "${body.name}" to meters for the pattern: ${scaled.error?.message ?? scaled.error?.code ?? 'refused'}.`);

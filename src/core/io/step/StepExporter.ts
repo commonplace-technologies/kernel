@@ -259,7 +259,7 @@ function meshOf(def: StepContext): HalfEdgeMesh | null {
 export function stepTolerance(placements: readonly Placement[]): number {
     const box = new Box3();
     for (const p of placements) {
-        const bb = p.mesh.getBoundingBox();
+        const bb = p.mesh.boundingBox();
         if (!bb) continue;
         box.union(new Box3(bb.min.clone(), bb.max.clone()).applyMatrix4(p.world));
     }

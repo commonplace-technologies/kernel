@@ -207,7 +207,7 @@ function surfaceOf(mesh: HalfEdgeMesh, face: Face, p: ChainPiece): FaceSurface {
             return {
                 kind: 'tangent-developable',
                 directrix: { type: 'bezier-cubic', controls: [c[0].clone(), c[1].clone(), c[2].clone(), c[3].clone()] },
-                sRange: [td.sRange[0], td.sRange[1]],
+                rulingRange: [td.sRange[0], td.sRange[1]],
             };
         }
     }

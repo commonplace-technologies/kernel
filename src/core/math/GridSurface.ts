@@ -93,7 +93,7 @@ function walkSignature(g: GridSurfaceValue, emit: (x: number) => boolean): boole
         ? emit(d.type === 'rational-bezier-cubic' ? 1 : d.type === 'bezier-cubic' ? 0 : 2) && pts(d.controls)
             && nums(d.type === 'rational-bezier-cubic' ? d.weights : [])
         : emit(3) && pts(d.controls) && nums(d.weights) && nums(d.knots);
-    return directrix && emit(g.sRange[0]) && emit(g.sRange[1]);
+    return directrix && emit(g.rulingRange[0]) && emit(g.rulingRange[1]);
 }
 
 /** {@link walkSignature}'s numbers as a list. */
@@ -137,7 +137,7 @@ function holdsSignature(g: GridSurfaceValue, sig: readonly number[]): boolean {
             ? same(d.type === 'rational-bezier-cubic' ? 1 : d.type === 'bezier-cubic' ? 0 : 2) && pts(d.controls)
                 && nums(d.type === 'rational-bezier-cubic' ? d.weights : [])
             : same(3) && pts(d.controls) && nums(d.weights) && nums(d.knots))
-            && same(g.sRange[0]) && same(g.sRange[1]);
+            && same(g.rulingRange[0]) && same(g.rulingRange[1]);
     }
     return whole && i === sig.length;
 }
@@ -245,7 +245,7 @@ export function gridSurfaceEval(g: GridSurfaceValue): SurfaceEval {
     let surf: SurfaceEval;
     if (g.kind === 'tangent-developable') {
         const m = faceSurfaceToMathSurface(g);
-        const [s0, s1] = g.sRange;
+        const [s0, s1] = g.rulingRange;
         surf = sampledSurface(
             (t, sv) => pointOnTangentDevelopable(m, Math.min(1, Math.max(0, t)), sv),
             { u0: 0, u1: 1, v0: s0, v1: s1 },
@@ -473,7 +473,7 @@ function cloneDirectrix(d: BezierCurve | RationalBezierCubic | NurbsCurveCubic):
  */
 export function cloneGridSurface(g: GridSurfaceValue): GridSurfaceValue {
     if (g.kind === 'tangent-developable') {
-        return { kind: 'tangent-developable', directrix: cloneDirectrix(g.directrix), sRange: [g.sRange[0], g.sRange[1]] };
+        return { kind: 'tangent-developable', directrix: cloneDirectrix(g.directrix), rulingRange: [g.rulingRange[0], g.rulingRange[1]] };
     }
     if (g.kind === 'rational-bezier-bicubic-patch') {
         return { kind: 'rational-bezier-bicubic-patch', controls: g.controls.map((p) => p.clone()), weights: [...g.weights] };
@@ -543,5 +543,5 @@ export function tangentDevelopableRails(g: TangentDevelopableFaceSurface): RailP
         type: 'bezier-cubic',
         controls: [0, 1, 2, 3].map((i) => P[i].clone().addScaledVector(E[i], s)) as unknown as BezierCurve['controls'],
     });
-    return { railA: rail(g.sRange[0]), railB: rail(g.sRange[1]) };
+    return { railA: rail(g.rulingRange[0]), railB: rail(g.rulingRange[1]) };
 }

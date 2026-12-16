@@ -124,7 +124,7 @@ function minDirectrixTangentMagnitude(surface: TangentDevelopableFaceSurface): n
         const t = i / (DIRECTRIX_SAMPLE_COUNT - 1);
         // `S(t, 0) = c(t)`, `S(t, 1) = c(t) + c'(t)`. Their difference
         // is `c'(t)` exactly.
-        const surfaceForMath = { type: 'tangent-developable' as const, directrix: surface.directrix, sRange: surface.sRange };
+        const surfaceForMath = { type: 'tangent-developable' as const, directrix: surface.directrix, sRange: surface.rulingRange };
         const at0 = pointOnTangentDevelopable(surfaceForMath, t, 0);
         const at1 = pointOnTangentDevelopable(surfaceForMath, t, 1);
         const mag = new Vector3().subVectors(at1, at0).length();
@@ -166,7 +166,7 @@ function minDirectrixTangentAfterControlTranslate(
         return minDirectrixTangentMagnitude({
             kind: 'tangent-developable',
             directrix: { type: 'bezier-cubic', controls: newControls },
-            sRange: surface.sRange,
+            rulingRange: surface.rulingRange,
         });
     }
     if ('type' in dir && dir.type === 'rational-bezier-cubic') {
@@ -188,7 +188,7 @@ function minDirectrixTangentAfterControlTranslate(
                 controls: newControls,
                 weights: [dir.weights[0], dir.weights[1], dir.weights[2], dir.weights[3]],
             },
-            sRange: surface.sRange,
+            rulingRange: surface.rulingRange,
         });
     }
     // NURBS cubic. `directrix.controls` is variable-length; clone each.
@@ -205,7 +205,7 @@ function minDirectrixTangentAfterControlTranslate(
             weights: [...dir.weights],
             knots: [...dir.knots],
         },
-        sRange: surface.sRange,
+        rulingRange: surface.rulingRange,
     });
 }
 

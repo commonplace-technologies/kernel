@@ -122,7 +122,7 @@ export function rulingPolynomialOfRails(rails: RailPairValue): RulingPolynomial 
 export function rulingPolynomialOfTangentDevelopable(s: TangentDevelopableFaceSurface): RulingPolynomial | null {
     const d = s.directrix;
     if (!('type' in d) || d.type !== 'bezier-cubic') return null;
-    const [s0, s1] = s.sRange;
+    const [s0, s1] = s.rulingRange;
     const P = coeffsOf(d.controls);
     // c′ = 3·Σ (P_{i+1} − P_i)·B_{i,2}, elevated to degree 3.
     const dP = P.map((c) => elevate([0, 1, 2].map((i) => 3 * (c[i + 1] - c[i])))) as Coeffs3;
