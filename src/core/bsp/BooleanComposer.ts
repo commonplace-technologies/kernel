@@ -21,9 +21,13 @@ import { meshDifference, meshUnion } from './MeshBoolean';
 
 type Op = typeof meshDifference;
 
-/** `op(a, b)`, re-fitted onto curved sources; the empty mesh when a difference leaves nothing. */
+/**
+ * `op(a, b)`: the exact engine first (ADR-118 D1, ruling R2), the BSP
+ * engine re-fitted onto curved sources where it refuses; the empty mesh
+ * when a difference leaves nothing.
+ */
 function apply(op: Op, a: HalfEdgeMesh, b: HalfEdgeMesh): HalfEdgeMesh {
-    const r = op(a, b, { refitCurvedFaces: true });
+    const r = op(a, b, { exactFirst: true, refitCurvedFaces: true });
     if (r.ok) return r.mesh;
     if (r.reason === 'empty-result' && op === meshDifference) return new HalfEdgeMesh();
     throw new Error(r.detail);
