@@ -35,6 +35,10 @@
  */
 
 import { hypot2, hypot3 } from './hypot';
+import { FLOAT64_EPSILON } from './tolerances/basis';
+
+/** The relative slack on the pruning bounds, so that rounding never drops an end of the diameter. */
+const SLACK = 64 * FLOAT64_EPSILON;
 
 /**
  * At most this many points: every pair is measured.
@@ -156,7 +160,7 @@ function farthestPairPruned(b: Float64Array, n: number): [number, number] {
     // Candidates: |p − c| ≥ d0 − r, loosened by a relative hair so that
     // rounding never drops an end of the diameter. A pair is measured only
     // when the bound |p − q| ≤ |p − c| + |q − c| says it could beat `best`.
-    const floor = (Math.sqrt(best) - r) * (1 - 1e-9) - 1e-9 * r;
+    const floor = (Math.sqrt(best) - r) * (1 - SLACK) - SLACK * r;
     const cand: number[] = [];
     const radius: number[] = [];
     for (let k = 0; k < n; k++) {
@@ -169,7 +173,7 @@ function farthestPairPruned(b: Float64Array, n: number): [number, number] {
     for (let x = 1; x < cand.length; x++) {
         const rx = radius[x];
         for (let y = 0; y < x; y++) {
-            if ((rx + radius[y]) * (1 + 1e-9) < bestLen) continue;
+            if ((rx + radius[y]) * (1 + SLACK) < bestLen) continue;
             const d = d2(b, cand[x], cand[y]);
             if (d > best) { best = d; bestLen = Math.sqrt(d); bi = cand[x]; bj = cand[y]; }
             if (--budget === 0) return [bi, bj];
