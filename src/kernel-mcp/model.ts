@@ -205,7 +205,7 @@ export class Model {
                 this.bodies.delete(name);
                 continue;
             }
-            const loaded = loadMesh(doc);
+            const loaded = loadMesh(doc, { tolerances: 'keep' });
             if (!loaded.ok) throw new Error(`Could not restore body "${name}": ${loaded.error.message}`);
             this.bodies.set(name, { name, mesh: loaded.mesh, ctx: meshVerbContext(loaded.mesh) });
             if (!order.includes(name)) order.push(name);

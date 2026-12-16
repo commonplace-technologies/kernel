@@ -139,7 +139,7 @@ export async function exportPaper(
     const perUnit = METERS_PER_UNIT[units];
     let mesh = body.mesh;
     if (perUnit !== 1) {
-        const copied = loadMesh(saveMesh(body.mesh));
+        const copied = loadMesh(saveMesh(body.mesh), { tolerances: 'keep' });
         if (!copied.ok) throw new Error(`Could not copy "${body.name}" for the pattern: ${copied.error.message}`);
         mesh = copied.mesh;
         const ids = kernelQuery(mesh)!.faceIds();

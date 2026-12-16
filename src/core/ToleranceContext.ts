@@ -161,6 +161,14 @@ export class ToleranceContext {
    */
   get linearSet(): boolean { return this.linearIsSet || this.scopedWelds.length > 0; }
   /**
+   * The weld the host set on the Context (by hand or by the auto-scale from
+   * a model's size), or `null` while it is unset. No operation's own weld
+   * and no operand in scope changes it: it is what a saved model records
+   * (`saveMesh`).
+   * @internal
+   */
+  get hostLinear(): number | null { return this.linearIsSet ? this.config.linearTolerance : null; }
+  /**
    * Whether `linear` is an operation's own weld ({@link withLinear}), not
    * the Context's (set by the auto-scale or by hand).
    */

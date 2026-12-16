@@ -15,6 +15,8 @@
 import { EditLaneNotLoaded } from './EditLane';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { meshToJSON } from './HalfEdgeMeshIO';
+import { toleranceContext } from '../ToleranceContext';
+import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './useExactTopology';
 
 /**
  * What a mesh document's `format` says.
@@ -47,6 +49,12 @@ export interface MeshDocument {
     readonly format: typeof MESH_DOCUMENT_FORMAT;
     /** The version of the format the document was saved in, such as {@link MESH_FORMAT_VERSION}. */
     readonly formatVersion: string;
+    /**
+     * The tolerances the model was made under, which {@link loadMesh} puts
+     * back. Absent in a document saved before 2026-12-16, which loads
+     * under whatever tolerances are in force, as it always did.
+     */
+    readonly tolerances?: MeshTolerances;
     /** `HalfEdgeMesh.toJSON()`: vertices, half-edges and faces by id. */
     readonly mesh: {
         /** The saved vertices. */
@@ -57,6 +65,48 @@ export interface MeshDocument {
         readonly faces: readonly unknown[];
         [key: string]: unknown;
     };
+}
+
+/**
+ * The tolerances a {@link MeshDocument} records: the weld the host set and
+ * the two ratios a host may tune (`ToleranceSettings`). A model welded at
+ * 0.4 mm on a 300 m site reopens welded at 0.4 mm, not at whatever the
+ * opening session would derive.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MeshTolerances {
+    /**
+     * The weld the host set (`toleranceContext.linear`, by hand or scaled
+     * from the model's size), in model units. Absent when the host left it
+     * unset, so each operation welds at its own operand's size; a load then
+     * leaves the weld as it finds it.
+     */
+    readonly weld?: number;
+    /** Weld ratio (`ToleranceSettings.linearRatio`). */
+    readonly linearRatio: number;
+    /** Face-planarity ratio (`ToleranceSettings.planarityRatio`). */
+    readonly planarityRatio: number;
+}
+
+/**
+ * How {@link loadMesh} reads a document.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MeshLoadOptions {
+    /**
+     * The tolerances to load under. Left out, the document's own
+     * ({@link MeshDocument.tolerances}) are put in force. A value given
+     * here wins over the document's, one setting at a time. `'keep'`
+     * leaves every tolerance as it is, whatever the document says (a copy
+     * or an undo inside one session).
+     */
+    readonly tolerances?: Partial<MeshTolerances> | 'keep';
 }
 
 /**
@@ -109,7 +159,36 @@ export type MeshLoadResult =
  * @experimental — stable-by target: 2027-Q2
  */
 export function saveMesh(mesh: HalfEdgeMesh): MeshDocument {
-    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, mesh: meshToJSON(mesh) };
+    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, tolerances: tolerancesInForce(), mesh: meshToJSON(mesh) };
+}
+
+/** The tolerances a save records: the host's weld, when set, and the two ratios. */
+function tolerancesInForce(): MeshTolerances {
+    const weld = toleranceContext.hostLinear;
+    return { ...(weld !== null ? { weld } : {}), linearRatio: getLinearRel(), planarityRatio: getPlanarityRel() };
+}
+
+/** A finite positive number, or `undefined`: a hand-edited file's other values are not tolerances. */
+function positive(x: unknown): number | undefined {
+    return typeof x === 'number' && x > 0 && x < Infinity ? x : undefined;
+}
+
+/**
+ * Put in force what a loaded document's tolerances say, each setting the
+ * host gave in `override` taking its place. A document with no
+ * `tolerances` (saved before they were recorded, or a bare payload)
+ * changes nothing unless the host gave a value. A value that is not a
+ * finite positive number is ignored, as `configureTolerances` ignores one.
+ */
+function applyTolerances(saved: unknown, override: MeshLoadOptions['tolerances']): void {
+    if (override === 'keep') return;
+    const s = saved && typeof saved === 'object' ? saved as Record<string, unknown> : {};
+    const o: Record<string, unknown> = override ?? {};
+    const pick = (key: keyof MeshTolerances) => positive(o[key]) ?? positive(s[key]);
+    const weld = pick('weld'), linearRatio = pick('linearRatio'), planarityRatio = pick('planarityRatio');
+    if (linearRatio !== undefined) setLinearRel(linearRatio);
+    if (planarityRatio !== undefined) setPlanarityRel(planarityRatio);
+    if (weld !== undefined) toleranceContext.update({ linearTolerance: weld });
 }
 
 function isPayload(x: unknown): x is MeshDocument['mesh'] {
@@ -175,13 +254,20 @@ function recordProblem(payload: MeshDocument['mesh']): string | null {
  * record names is in the document), not that the model is valid: call
  * `validate` for that.
  *
+ * A document that records its tolerances ({@link MeshTolerances}) puts
+ * them in force once it has loaded, so the next edit welds as the model
+ * was made; `options.tolerances` overrides them one setting at a time, or
+ * keeps the current ones (`'keep'`). A document without them, and a
+ * refused one, changes no tolerance.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function loadMesh(doc: unknown): MeshLoadResult {
+export function loadMesh(doc: unknown, options: MeshLoadOptions = {}): MeshLoadResult {
     const refuse = (code: MeshLoadRefusal, message: string): MeshLoadResult => ({ ok: false, error: { code, message } });
     let payload: unknown = doc;
+    let saved: unknown;
     if (doc && typeof doc === 'object' && 'format' in doc) {
         const d = doc as Partial<MeshDocument>;
         if (d.format !== MESH_DOCUMENT_FORMAT) return refuse('not-a-mesh', `The document's format is ${JSON.stringify(d.format)}, not ${MESH_DOCUMENT_FORMAT}.`);
@@ -193,6 +279,7 @@ export function loadMesh(doc: unknown): MeshLoadResult {
             return refuse('newer-format', `The document was saved in format ${d.formatVersion}; this kernel reads up to ${MESH_FORMAT_VERSION}.`);
         }
         payload = d.mesh;
+        saved = d.tolerances;
     }
     if (!isPayload(payload)) return refuse('not-a-mesh', 'A mesh needs vertices, halfEdges and faces arrays.');
     // The records are checked as written, before they are read into a
@@ -255,5 +342,6 @@ export function loadMesh(doc: unknown): MeshLoadResult {
             return refuse('unreadable', `Vertex ${v.id} is at (${p.x}, ${p.y}, ${p.z}), not a finite point.`);
         }
     }
+    applyTolerances(saved, options.tolerances);
     return { ok: true, mesh };
 }
