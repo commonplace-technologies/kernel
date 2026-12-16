@@ -85,7 +85,7 @@ The file itself still reads: its crease pattern and the fold angles of every rec
 
 ## Size and speed
 
-Reading is quick: crease patterns of about 2,500 faces read in well under a second. Folding is slower, because each step solves the whole sheet. On a four-core cloud machine, a pleat pattern of that size takes 80 to 90 seconds to fold as far as it rigidly goes.
+Reading is quick: crease patterns of about 2,500 faces read in well under a second. Folding is slower, because each step solves the whole sheet. On a four-core cloud machine, a pleat pattern of that size takes about 90 seconds to fold as far as it rigidly goes: about 30 seconds to take every crease 30% of the way, and 60 seconds for 60%.
 
 ## How it's tested, and how to report a file
 
