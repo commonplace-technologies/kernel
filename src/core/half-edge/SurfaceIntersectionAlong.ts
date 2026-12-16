@@ -219,7 +219,7 @@ export function surfaceIntersectionAlong(
         const { su, sv } = railPairPartials(rails, 0, v);
         const n = sv.lengthSq() > 0 ? su.clone().addScaledVector(sv, -su.dot(sv) / sv.lengthSq()) : su.clone();
         if (!(n.lengthSq() > 0)) return null;
-        const side = (s: number): number => Math.sign(point(s).sub(origin).dot(n));
+        const side = (s: number): number => Math.sign(point(s).clone().sub(origin).dot(n));
         const span = y.s - x.s;
         if (!(span > 0)) return null;
         const at = side(jump.s);
