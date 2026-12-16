@@ -36,7 +36,7 @@ import { replayDeepcad } from './deepcad';
 import { type IfcRead, compareElements, comparePlacement, ifcElementsOf } from './ifc';
 import { type AttributeReference, attributesStep, documentStep } from './ifc-document';
 import { type FoldCase, foldImportStep, foldStatesSteps, foldWriteStep, readFoldCase } from './fold';
-import { type StlCase, readStlCase, stlFitStep } from './stl';
+import { type StlCase, readStlCase, stlFitStep, stlRoundTripStep } from './stl';
 import { type DxfCase, type DxfReference, dxfDrawStep, dxfImportStep, dxfWriteStep, readDxfCase } from './dxf';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
@@ -337,6 +337,7 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
             else if (step.op === 'document' || step.op === 'attributes') steps[step.op] = ifcDocumentStep(entry, model, step.op);
             else if (step.op === 'fold-states') Object.assign(steps, model.fold ? await foldStatesSteps(model.fold) : {});
             else if (step.op === 'stl-fit') steps['stl-fit'] = model.stl ? await stlFitStep(model.stl) : { status: 'unchecked', detail: 'not an STL file' };
+            else if (step.op === 'stl-roundtrip') steps['stl-roundtrip'] = await stlRoundTripStep(model.solids);
             else if (step.op === 'dxf-draw') steps['dxf-draw'] = model.dxf ? await dxfDrawStep(model.dxf) : { status: 'unchecked', detail: 'not a DXF file' };
             else if (step.op === 'write') steps.write = model.fold ? foldWriteStep(model.fold) : model.dxf ? dxfWriteStep(model.dxf) : { status: 'unchecked', detail: 'not a FOLD or DXF file' };
             else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));

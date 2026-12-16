@@ -27,6 +27,7 @@ export type Step =
     | { op: 'fold-states' }
     | { op: 'write' }
     | { op: 'stl-fit' }
+    | { op: 'stl-roundtrip' }
     | { op: 'dxf-draw' }
     | { op: 'subtract-box'; size?: number }
     | { op: 'push-faces'; faces?: number; distance?: number }

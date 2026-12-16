@@ -130,7 +130,11 @@ export function indexStl(corners: Float64Array, name?: string): StlMesh {
         if (ids[0] === ids[1] || ids[1] === ids[2] || ids[2] === ids[0]) { degenerate++; continue; }
         tri.push(...ids);
     }
-    const P = Float64Array.from(pos), T = Uint32Array.from(tri);
+    return meshOf(Float64Array.from(pos), Uint32Array.from(tri), degenerate, name);
+}
+
+/** The mesh of vertices `P` and triangles `T`: normals, areas, twins and components. */
+function meshOf(P: Float64Array, T: Uint32Array, degenerate: number, name?: string): StlMesh {
     const nT = T.length / 3;
     const normal = new Float64Array(3 * nT), area = new Float64Array(nT);
     const at = (v: number): V3 => [P[3 * v], P[3 * v + 1], P[3 * v + 2]];
@@ -183,6 +187,62 @@ export function indexStl(corners: Float64Array, name?: string): StlMesh {
         degenerate, nonManifoldEdges, misorientedEdges, ...(name ? { name } : {}),
     };
 }
+
+/**
+ * The mesh with its caps taken out by edge flips (Botsch & Kobbelt 2001, "A
+ * robust procedure to eliminate degenerate faces from triangle meshes"). A
+ * cap is a triangle whose corner lies on its opposite side, within `band`
+ * of it and clear of both its ends: an exporter's fill of a T-junction,
+ * three corners in a row along one crease. Whichever region a cap joins, its
+ * outline runs out along the crease and back, a fold no face may have
+ * (validator rule 43). Flipping the cap's long side joins its corner to the
+ * corner of the triangle across, which splits that triangle at the corner:
+ * the surface does not move by more than `band`, and the twins, components
+ * and closure stay as they were. A flip that would make an edge the mesh
+ * already has is not made.
+ * @internal
+ */
+export function flipCaps(m: StlMesh, band: number): StlMesh {
+    const T = Uint32Array.from(m.tri);
+    const key = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
+    const at = (v: number): V3 => [m.pos[3 * v], m.pos[3 * v + 1], m.pos[3 * v + 2]];
+    let flipped = 0;
+    for (let pass = 0; pass < MAX_CAP_PASSES; pass++) {
+        const mesh = flipped ? meshOf(m.pos, T, m.degenerate) : m;
+        const edges = new Set<string>();
+        for (let h = 0; h < 3 * mesh.nT; h++) edges.add(key(T[h], T[heNext(h)]));
+        const touched = new Set<number>();
+        for (let t = 0; t < mesh.nT; t++) for (let k = 0; k < 3 && !touched.has(t); k++) {
+            const h = 3 * t + k, tw = mesh.twin[h];
+            if (tw < 0 || touched.has(Math.floor(tw / 3))) continue;
+            const a = T[h], b = T[heNext(h)], c = T[heNext(heNext(h))], d = T[heNext(heNext(tw))];
+            if (d === c || edges.has(key(c, d))) continue;
+            const pa = at(a), ab = sub(at(b), pa), ac = sub(at(c), pa);
+            const l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+            const s = (ab[0] * ac[0] + ab[1] * ac[1] + ab[2] * ac[2]) / l2;
+            const l = Math.sqrt(l2);
+            // A corner a hair from one end is a needle's, not a cap's: flipping there would make another needle.
+            if (!(Math.min(s, 1 - s) > CAP_CORNER_INSIDE && Math.min(s, 1 - s) * l > band)) continue;
+            if (len(sub(ac, scale(ab, s))) > band) continue;
+            // The cap (a, b, c) and the triangle across, (b, a, d), become (c, a, d) and (b, c, d).
+            const u = Math.floor(tw / 3);
+            T.set([c, a, d], 3 * t);
+            T.set([b, c, d], 3 * u);
+            edges.add(key(c, d));
+            touched.add(t).add(u);
+        }
+        // A triangle changed this pass is read again on the next, with its twins found afresh.
+        if (!touched.size) break;
+        flipped += touched.size;
+    }
+    return flipped ? meshOf(m.pos, T, m.degenerate, m.name) : m;
+}
+
+/** How far inside its long side a cap's corner stands, as a fraction of the side. */
+const CAP_CORNER_INSIDE = 0.01;
+
+/** How many times the caps are looked for again after a pass that flipped some (a cap beside a cap). */
+const MAX_CAP_PASSES = 8;
 
 /**
 
