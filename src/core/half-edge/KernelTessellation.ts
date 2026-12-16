@@ -88,8 +88,11 @@ export interface TessellationOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceAttributes {
+    /** The face's id. */
     readonly id: string;
+    /** The face's color, as a CSS color string, when it has one of its own. */
     readonly color?: string;
+    /** After solids and voids are composed: `'exterior'` for a face of a solid facing out, `'interior'` for one facing into a void. Absent on a face never composed. */
     readonly kind?: 'exterior' | 'interior';
 }
 
@@ -101,6 +104,7 @@ export interface FaceAttributes {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceTriangles {
+    /** The face the triangles fill. */
     readonly face: FaceAttributes;
     /** Vertices in {@link positions} (three per triangle). */
     readonly triangleVertexCount: number;
@@ -139,8 +143,11 @@ export interface FaceTriangles {
 export interface EdgePolyline {
     /** The edge's id (its canonical half's). */
     readonly id: string;
+    /** The id of the vertex the edge starts at. */
     readonly startId: string;
+    /** The id of the vertex the edge ends at. */
     readonly endId: string;
+    /** Whether the edge is soft: drawn as a smooth fold between its faces rather than as a crease. */
     readonly soft: boolean;
     /** A crease's mark (ADR-123), which the viewport draws: valley dashed, mountain dash-dot. */
     readonly crease?: 'mountain' | 'valley';
@@ -183,6 +190,7 @@ export interface TessellationFrame {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FrameSplice {
+    /** The frame before this one. */
     readonly from: TessellationFrame;
     /** `edges[i]`: the index in `from.edges` of this frame's edge `i`, or −1. */
     readonly edges: Int32Array;
@@ -198,7 +206,9 @@ export interface FrameSplice {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface IdPoints {
+    /** The entity ids, one per point. */
     readonly ids: readonly string[];
+    /** `x, y, z` per point, in the order of `ids`. */
     readonly positions: Float64Array;
 }
 
@@ -208,6 +218,7 @@ export interface IdPoints {
  * @internal
  */
 export interface KernelTessellation {
+    /** Always `'half-edge'`: names the kind of model drawn. */
     readonly kind: 'half-edge';
     /** The model's triangles and edge polylines, re-emitting only what changed. */
     frame(options: TessellationOptions): TessellationFrame;

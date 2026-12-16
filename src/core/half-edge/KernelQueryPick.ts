@@ -47,6 +47,7 @@ export function canonical(h: HalfEdge): HalfEdge {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceHit {
+    /** The id of the face the ray meets. */
     readonly faceId: string;
     /** The point of the face's surface the ray meets. */
     readonly point: Point3;

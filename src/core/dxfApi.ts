@@ -133,7 +133,12 @@ export const PAGE_DXF_TEXT_BY_KIND: PageDxfLayers = PAGE_DXF_TEXT_BY_KIND_IMPL;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperPageDxf(page: PaperModel['pages'][number], options: { readonly texts?: boolean; readonly layers?: PageDxfLayers } = {}): DxfDrawing {
+export function paperPageDxf(page: PaperModel['pages'][number], options: {
+    /** When `false`, the numbers and angles are left out. */
+    readonly texts?: boolean;
+    /** The layers each kind of line goes on. */
+    readonly layers?: PageDxfLayers;
+} = {}): DxfDrawing {
     return paperPageDrawing(page, options);
 }
 
@@ -147,14 +152,23 @@ export function paperPageDxf(page: PaperModel['pages'][number], options: { reado
  * @experimental — stable-by target: 2027-Q2
  */
 export type DxfReadResult =
-    | { readonly ok: true; readonly drawing: DxfDrawing; readonly version: string; readonly skipped: Record<string, number> }
+    | {
+          /** The file was read. */
+          readonly ok: true;
+          /** The drawing read. */
+          readonly drawing: DxfDrawing;
+          /** The file's version, as it states it. */
+          readonly version: string;
+          /** How many entities of each type were left out, by type. */
+          readonly skipped: Record<string, number>;
+      }
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
           readonly error: Refusal<'unreadable'>;
-          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
           readonly code: 'unreadable';
-          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
           readonly message: string;
       };
 
@@ -212,6 +226,9 @@ export type DxfDrawResult = DxfDrawOutcome;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function drawDxf(ctx: MeshVerbContext, drawing: DxfDrawing, options: { readonly units?: Exclude<DxfUnits, 'unitless'> } = {}): Promise<DxfDrawResult> {
+export function drawDxf(ctx: MeshVerbContext, drawing: DxfDrawing, options: {
+    /** What a unitless drawing is in. Default millimeters. */
+    readonly units?: Exclude<DxfUnits, 'unitless'>;
+} = {}): Promise<DxfDrawResult> {
     return drawDxfDrawing(ctx, drawing, options);
 }

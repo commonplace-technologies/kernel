@@ -20,10 +20,13 @@ const _v2 = /*@__PURE__*/ new Vector3();
  * @experimental — stable-by target: 2027-Q2
  */
 export class Sphere {
+    /** Always `true`: marks the value as a `Sphere`. */
     declare readonly isSphere: true;
 
+    /** The center. */
     declare center: Vector3;
 
+    /** The radius. Negative for an empty sphere. */
     declare radius: number;
 
     /**
@@ -333,7 +336,9 @@ export class Sphere {
      */
 
     toJSON(): {
+        /** The radius. */
         readonly radius: number;
+        /** The center, as `[x, y, z]`. */
         readonly center: readonly number[];
     } {
         return {
@@ -349,7 +354,9 @@ export class Sphere {
      * @return A reference to this bounding sphere.
      */
     fromJSON(json: {
+        /** The radius. */
         readonly radius: number;
+        /** The center, as `[x, y, z]`. */
         readonly center: readonly number[];
     }): this {
         this.radius = json.radius;

@@ -37,7 +37,9 @@ import { Vector3 } from './Vector3';
  * @experimental — stable-by target: 2027-Q2
  */
 export class Matrix4 {
+    /** Always `true`: marks the value as a `Matrix4`. */
     declare readonly isMatrix4: true;
+    /** The sixteen entries, column-major. */
     declare elements: Matrix4Tuple;
     /**
      * Constructs a new 4x4 matrix. The arguments are supposed to be

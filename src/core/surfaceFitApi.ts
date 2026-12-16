@@ -36,7 +36,9 @@ export type FittedSurface = Extract<SurfaceDef, { kind: 'plane' | 'cylinder' | '
  * @experimental — stable-by target: 2027-Q2
  */
 export interface SurfaceFitPatch {
+    /** The patch's corners. */
     readonly points: readonly Vec3Like[];
+    /** The patch's triangles, three indices into `points` each, counterclockwise seen from the front. */
     readonly triangles: readonly (readonly [number, number, number])[];
 }
 
@@ -57,8 +59,11 @@ export interface SurfaceFitPatch {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface SurfaceFitOptions {
+    /** The kind of surface to fit. */
     readonly kind: FittedSurface['kind'];
+    /** What the fit makes least. Default `'least-squares'`. */
     readonly objective?: 'least-squares' | 'minimax' | 'estimate';
+    /** A surface of the same kind to refine from. */
     readonly start?: FittedSurface;
 }
 
@@ -73,10 +78,15 @@ export interface SurfaceFitOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface SurfaceFit {
+    /** The fitted surface. */
     readonly surface: FittedSurface;
+    /** The objective it was fitted to. */
     readonly objective: 'least-squares' | 'minimax' | 'estimate';
+    /** The largest distance of a patch corner from the surface. */
     readonly largestDistance: number;
+    /** The root-mean-square distance of the patch corners from the surface. */
     readonly rmsDistance: number;
+    /** Always `true`: the surface was fitted to samples, not read from a model. */
     readonly fitted: true;
 }
 

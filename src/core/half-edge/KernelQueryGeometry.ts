@@ -60,24 +60,42 @@ const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
  * @experimental — stable-by target: 2027-Q2
  */
 export type CurveDef =
-    | { readonly kind: 'line'; readonly start: Point3; readonly end: Point3 }
     | {
+        /** A straight segment. */
+        readonly kind: 'line';
+        /** Where the segment starts. */
+        readonly start: Point3;
+        /** Where the segment ends. */
+        readonly end: Point3;
+    }
+    | {
+        /** A circular arc. */
         kind: 'arc';
+        /** The circle's center. */
         readonly center: Point3;
         /** Unit normal of the arc's plane; the sweep turns about it. */
         readonly normal: Point3;
+        /** The circle's radius. */
         readonly radius: number;
         /** Unit, from the center toward `θ = 0`. */
         readonly refAxis: Point3;
+        /** The angle at `t = 0`, in radians. */
         readonly startAngle: number;
+        /** The angle swept from `t = 0` to `t = 1`, in radians, signed about `normal`. */
         readonly sweepAngle: number;
     }
     | {
+        /** An elliptical arc. */
         kind: 'ellipse';
+        /** The ellipse's center. */
         center: Point3;
+        /** The conjugate semi-diameter at `θ = 0`. */
         readonly axisU: Point3;
+        /** The conjugate semi-diameter at `θ = π/2`. */
         readonly axisV: Point3;
+        /** The angle at `t = 0`, in radians. */
         startAngle: number;
+        /** The angle swept from `t = 0` to `t = 1`, in radians. */
         sweepAngle: number;
         /** Unit normal of the ellipse's plane, `axisU × axisV` normalized. */
         normal: Point3;
@@ -85,10 +103,23 @@ export type CurveDef =
         readonly major: Point3;
         /** The principal semi-minor axis (length = semi-minor radius). */
         readonly minor: Point3;
+        /** `θ` less the principal angle, in radians: how far `axisU` is turned from `major`. */
         readonly phase: number;
     }
-    | { kind: 'bezier'; readonly controls: readonly Point3[]; readonly weights?: readonly number[] }
-    | { kind: 'on-surface'; readonly curve: string };
+    | {
+        /** A Bézier curve. */
+        kind: 'bezier';
+        /** The control points, in order; the degree is one less than their count. */
+        readonly controls: readonly Point3[];
+        /** One weight per control point, when the curve is rational. */
+        readonly weights?: readonly number[];
+    }
+    | {
+        /** A curve held on a surface, with no closed form here. */
+        kind: 'on-surface';
+        /** The kernel's kind for the curve. */
+        readonly curve: string;
+    };
 
 /**
  * A face's surface, as plain values: what the face lies on, untrimmed.
@@ -128,24 +159,92 @@ export type CurveDef =
  * @experimental — stable-by target: 2027-Q2
  */
 export type SurfaceDef =
-    | { readonly kind: 'plane'; readonly origin: Point3; readonly normal: Point3; readonly uAxis: Point3; readonly vAxis: Point3 }
-    | { kind: 'cylinder'; origin: Point3; readonly axis: Point3; readonly radius: number }
-    | { kind: 'cone'; readonly apex: Point3; axis: Point3; readonly halfAngle: number }
-    | { kind: 'sphere'; readonly center: Point3; radius: number }
-    | { kind: 'torus'; center: Point3; axis: Point3; readonly majorRadius: number; readonly minorRadius: number }
-    | { kind: 'ruled'; readonly railA: CurveDef; readonly railB: CurveDef }
     | {
+        /** A plane. */
+        readonly kind: 'plane';
+        /** A point on the plane: where `(u, v)` is `(0, 0)`. */
+        readonly origin: Point3;
+        /** The unit normal, on the face's front side. */
+        readonly normal: Point3;
+        /** The unit direction `u` runs along. */
+        readonly uAxis: Point3;
+        /** The unit direction `v` runs along. */
+        readonly vAxis: Point3;
+    }
+    | {
+        /** A right circular cylinder. */
+        kind: 'cylinder';
+        /** A point on the cylinder's axis. */
+        origin: Point3;
+        /** The unit direction of the axis. */
+        readonly axis: Point3;
+        /** The cylinder's radius. */
+        readonly radius: number;
+    }
+    | {
+        /** A right circular cone. */
+        kind: 'cone';
+        /** The cone's apex. */
+        readonly apex: Point3;
+        /** The unit direction the cone opens along. */
+        axis: Point3;
+        /** The angle between the axis and the cone's side, in radians. */
+        readonly halfAngle: number;
+    }
+    | {
+        /** A sphere. */
+        kind: 'sphere';
+        /** The sphere's center. */
+        readonly center: Point3;
+        /** The sphere's radius. */
+        radius: number;
+    }
+    | {
+        /** A torus. */
+        kind: 'torus';
+        /** The torus's center. */
+        center: Point3;
+        /** The unit axis the torus turns about. */
+        axis: Point3;
+        /** The radius of the circle the tube's center follows. */
+        readonly majorRadius: number;
+        /** The radius of the tube. */
+        readonly minorRadius: number;
+    }
+    | {
+        /** A ruled surface between two rails. */
+        kind: 'ruled';
+        /** The rail at `v = 0`. */
+        readonly railA: CurveDef;
+        /** The rail at `v = 1`. */
+        readonly railB: CurveDef;
+    }
+    | {
+        /** A NURBS surface. */
         kind: 'nurbs';
+        /** The degree along `u`. */
         readonly degreeU: number;
+        /** The degree along `v`. */
         readonly degreeV: number;
+        /** How many control points the net has along `u`. */
         readonly countU: number;
+        /** How many control points the net has along `v`. */
         readonly countV: number;
+        /** The control net, row-major: `controls[i * countV + j]`, `i` along `u`. */
         readonly controls: readonly Point3[];
+        /** One weight per control point, in the same order. */
         readonly weights: readonly number[];
+        /** The clamped knot vector along `u`. */
         readonly knotsU: readonly number[];
+        /** The clamped knot vector along `v`. */
         readonly knotsV: readonly number[];
     }
-    | { kind: 'other'; readonly surface: string };
+    | {
+        /** A surface evaluated exactly, with no definition here. */
+        kind: 'other';
+        /** The face's surface kind. */
+        readonly surface: string;
+    };
 
 /**
  * One place where two edges meet ({@link KernelQuery.intersectEdges}).
@@ -177,7 +276,12 @@ export interface EdgeIntersection {
     /** Ordered along the first edge. */
     readonly crossings: readonly EdgeCrossing[];
     /** Each stretch's ends on the first edge (`tA`, ascending) and the second (`tB`, either order). */
-    readonly overlaps: ReadonlyArray<{ readonly tA: readonly [number, number]; readonly tB: readonly [number, number] }>;
+    readonly overlaps: ReadonlyArray<{
+        /** The stretch's ends on the first edge, ascending. */
+        readonly tA: readonly [number, number];
+        /** The stretch's ends on the second edge, matching `tA`'s, in either order. */
+        readonly tB: readonly [number, number];
+    }>;
 }
 
 /**
@@ -189,6 +293,7 @@ export interface EdgeIntersection {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface EdgeFacePoint {
+    /** The point, on the edge. */
     readonly point: Point3;
     /** The parameter on the edge, as `edgePointAt` takes it. */
     readonly t: number;
@@ -210,7 +315,12 @@ export interface EdgeFaceIntersection {
     /** Ordered along the edge. */
     readonly points: readonly EdgeFacePoint[];
     /** Each stretch's `t` range on the edge, ascending, and whether it is inside the face's trim. */
-    readonly overlaps: ReadonlyArray<{ readonly t: readonly [number, number]; readonly inside: boolean }>;
+    readonly overlaps: ReadonlyArray<{
+        /** The stretch's ends on the edge, ascending. */
+        readonly t: readonly [number, number];
+        /** Whether the stretch is inside the face's trim. */
+        readonly inside: boolean;
+    }>;
 }
 
 /**
@@ -226,8 +336,9 @@ export interface TangentPlane {
     readonly point: Point3;
     /** The surface's unit normal there, on the face's front side. */
     readonly normal: Point3;
-    /** Its `(u, v)` in the face's domain. */
+    /** Its `u` in the face's domain. */
     readonly u: number;
+    /** Its `v` in the face's domain. */
     readonly v: number;
     /** How far the point asked about is from the surface. */
     readonly distance: number;

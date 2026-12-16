@@ -38,6 +38,7 @@ export class Euler {
 
     static DEFAULT_ORDER: EulerOrder = 'XYZ';
 
+    /** Always `true`: marks the value as an `Euler`. */
     declare readonly isEuler: true;
 
     declare _x: number;

@@ -25,8 +25,10 @@ const _normal = /*@__PURE__*/ new Vector3();
  * @experimental — stable-by target: 2027-Q2
  */
 export class Ray {
+    /** Where the ray starts. */
     declare origin: Vector3;
 
+    /** The ray's unit direction. */
     declare direction: Vector3;
 
     /**

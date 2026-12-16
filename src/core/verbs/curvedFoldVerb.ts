@@ -57,9 +57,9 @@ export const foldCurvedCreaseParams = z.object({
  * @internal
  */
 export interface FoldCurvedCreaseParams {
-    readonly creaseEdgeId: string;
-    readonly degrees: number;
-    readonly groundFaceId?: string | undefined;
+    /** The curved crease (an arc or a cubic Bézier edge, either half); the faces on its two sides are the sheet. */ readonly creaseEdgeId: string;
+    /** The fold: positive a mountain, negative a valley; for a cubic crease, the angle at its middle. */ readonly degrees: number;
+    /** The panel held still at the crease. Default: the larger. */ readonly groundFaceId?: string | undefined;
 }
 
 /**

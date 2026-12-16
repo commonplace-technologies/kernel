@@ -112,10 +112,13 @@ export interface StepExportOptions {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StepExportSummary {
+    /** Closed bodies written. */
     readonly solids: number;
+    /** Open bodies written. */
     readonly sheets: number;
     /** Parts (products with geometry), and the occurrences placing them (D6). */
     readonly parts: number;
+    /** Occurrences placing the parts. */
     readonly occurrences: number;
     /** Instances scaled or mirrored, each written as a part of its own. */
     readonly baked: number;
@@ -130,8 +133,23 @@ export interface StepExportSummary {
     /** The unit lengths are written in. */
     readonly units: StepUnits;
     /** `fitted`: on a surface fitted within the tolerance (D4). */
-    readonly faces: { readonly exact: number; readonly fitted: number; readonly skipped: number };
-    readonly edges: { readonly exact: number; readonly fitted: number; readonly sampled: number };
+    readonly faces: {
+        /** Faces written on their exact surfaces. */
+        readonly exact: number;
+        /** Faces written on a surface fitted within the tolerance. */
+        readonly fitted: number;
+        /** Faces left out. `skipped` gives the reasons. */
+        readonly skipped: number;
+    };
+    /** Edges written, by how their curves were written. */
+    readonly edges: {
+        /** Edges written on their exact curves. */
+        readonly exact: number;
+        /** Edges written on a curve fitted within the tolerance. */
+        readonly fitted: number;
+        /** Edges written as a curve through points sampled along them. */
+        readonly sampled: number;
+    };
     /** The export tolerance, in meters. */
     readonly tolerance: number;
     /** Largest error of a fitted edge or surface, in meters. */

@@ -103,10 +103,13 @@ export type { DryRunResult, DryRunValue, VerbOptions } from './kernelDryRun';
 export const draw = {
     /** A polyline through points; closed, it makes a face where its loop is flat. */
     line: namedVerb<DrawLineParams, DrawLineValue, RefusalCode<'draw.line'>>('draw.line', drawPolyline),
+    /** A rectangle, from four corners or from a corner, two directions and two side lengths; it makes a face. */
     rectangle: namedVerb<DrawRectangleParams, undefined, RefusalCode<'draw.rectangle'>>('draw.rectangle', drawRectangle),
     /** Free points. */
     points: namedVerb<DrawPointsParams, DrawPointsValue, RefusalCode<'draw.points'>>('draw.points', plotPoints),
+    /** A circle from its center and radius; it makes a disc, or imprints on the face it is drawn on. */
     circle: namedVerb<DrawCircleParams, DrawCircleValue, RefusalCode<'draw.circle'>>('draw.circle', drawCircle),
+    /** An ellipse from its center and two semi-axes; it makes a face, or imprints on the face it is drawn on. */
     ellipse: namedVerb<DrawEllipseParams, DrawEllipseValue, RefusalCode<'draw.ellipse'>>('draw.ellipse', drawEllipse),
     /** An arc through three points. */
     arc: namedVerb<DrawArcParams, DrawArcValue, RefusalCode<'draw.arc'>>('draw.arc', drawArc),
@@ -556,7 +559,10 @@ export type FlatFoldProblem = FoldVertexProblem;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function unfold(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: UnfoldOptionsImpl & { readonly connect?: boolean } = {}): PatternImpl {
+export function unfold(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: UnfoldOptionsImpl & {
+    /** When `false`, each face is its own island. Defaults to `true`. */
+    readonly connect?: boolean;
+} = {}): PatternImpl {
     return unfoldFaces(mesh, faceIds, options);
 }
 
@@ -780,7 +786,13 @@ export type CommandRefusal = CommandRefusalImpl;
  */
 export interface ValidationProblem {
     /** The entity the problem is on, when the validator names one. */
-    readonly entity?: { readonly kind: 'vertex' | 'half-edge' | 'face'; readonly id: string };
+    readonly entity?: {
+        /** What kind of entity it is. */
+        readonly kind: 'vertex' | 'half-edge' | 'face';
+        /** The entity's id. */
+        readonly id: string;
+    };
+    /** What is wrong, in a sentence. */
     readonly message: string;
 }
 
@@ -795,7 +807,17 @@ export interface ValidationProblem {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function validate(mesh: HalfEdgeMesh, options: { readonly expectClosed?: boolean; readonly sign?: '+1' | '-1' } = {}): { readonly ok: boolean; readonly problems: readonly ValidationProblem[] } {
+export function validate(mesh: HalfEdgeMesh, options: {
+    /** Also require every shell to be closed. */
+    readonly expectClosed?: boolean;
+    /** `'-1'` checks a void, wound inward; `'+1'` (the default) a solid, facing outward. */
+    readonly sign?: '+1' | '-1';
+} = {}): {
+    /** Whether the mesh passed every check. */
+    readonly ok: boolean;
+    /** What the checks found; empty when `ok`. */
+    readonly problems: readonly ValidationProblem[];
+} {
     const KINDS = { Vertex: 'vertex', HalfEdge: 'half-edge', Face: 'face' } as const;
     // A mesh given out by the kernel's verbs has been through the history's
     // orientation pass, so a closed solid is checked as one facing outward

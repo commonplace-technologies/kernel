@@ -22,23 +22,31 @@ export type Measure =
     | {
         /** Which measure this is. */
         readonly kind?: 'length';
+        /** An arc length, in meters. */
         readonly length: number;
     }
     | {
         /** Which measure this is. */
         readonly kind?: 'parameter';
+        /** A parameter value, as IFC defines the parameter for the parent curve's kind. */
         readonly parameter: number;
     };
 
 /**
+ * An `IfcCurveSegment` in the plane: a piece cut from a parent curve and placed.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export interface CurveSegmentSpec {
+    /** Where the segment's start lands, and the direction it runs there. */
     readonly placement: Placement2;
+    /** Where on the parent curve the segment starts. */
     readonly segmentStart: Measure;
+    /** How far along the parent curve the segment runs. Negative runs the parent backward. */
     readonly segmentLength: Measure;
+    /** The curve the segment is cut from. */
     readonly parentCurve: ParentSpec;
 }
 
@@ -49,7 +57,14 @@ export interface CurveSegmentSpec {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface PlanePoint { readonly point: Point2; readonly heading: number; readonly curvature: number }
+export interface PlanePoint {
+    /** Where the point is. */
+    readonly point: Point2;
+    /** The direction the curve runs there, in radians counterclockwise from +x. */
+    readonly heading: number;
+    /** The signed curvature there, in 1/meters, positive turning left. */
+    readonly curvature: number;
+}
 
 /**
  * A segment ready to evaluate at a distance `d` from its start, 0 ≤ d ≤ length.
@@ -59,8 +74,11 @@ export interface PlanePoint { readonly point: Point2; readonly heading: number; 
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Segment {
+    /** The segment's length, in meters. */
     readonly length: number;
+    /** The kind of curve the segment is cut from. */
     readonly parentKind: ParentSpec['kind'];
+    /** The point at distance `d` from the segment's start. */
     at(d: number): PlanePoint;
 }
 

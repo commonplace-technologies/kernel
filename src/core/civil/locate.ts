@@ -15,11 +15,14 @@ import type { Point2 } from '../analysis/Unfolding';
 import { RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
 
 /**
+ * Where a point lies relative to an alignment: the distance along, the station and the offset across.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Located {
+    /** The distance along the alignment of the nearest point on it, in meters. */
     readonly distanceAlong: number;
     /** Station at that distance (filled by the alignment). */
     readonly station: number;

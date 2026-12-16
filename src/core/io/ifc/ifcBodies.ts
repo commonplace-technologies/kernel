@@ -35,7 +35,9 @@ import type { Writable } from '../../math/Writable';
  * @internal
  */
 export interface IfcReadOptions extends ReadControl {
+    /** Whether to keep the source document in the result. `false` reads the bodies alone. */
     readonly document?: boolean;
+    /** Which elements to build. Every element when left out. */
     readonly select?: IfcSelect;
     /**
      * Each body, with its element, once the element is final (built, its
@@ -52,8 +54,11 @@ export interface IfcReadOptions extends ReadControl {
  * @internal
  */
 export interface IfcBody extends Body {
+    /** The body's id. */
     readonly id: string;
+    /** True when the body is a sheet that does not close. */
     readonly open: boolean;
+    /** Where the body stands: a column-major 4×4 matrix, its translation in meters. */
     readonly matrix: readonly number[];
     /**
      * A body of curves and points (`IfcGeometricSet`, `IfcGeometricCurveSet`):
@@ -73,12 +78,24 @@ export interface IfcBody extends Body {
  * @internal
  */
 export interface IfcElement {
+    /** The element's GlobalId. */
     readonly globalId: string;
+    /** The element's IFC class, as the schema spells it (`IfcWall`). */
     readonly ifcClass: string;
+    /** The element's name. */
     readonly name: string;
+    /** The element's number in the file (the `n` of `#n=`). */
     readonly entity: number;
+    /** The element's bodies. Empty when none of its body could be read. */
     readonly bodies: readonly IfcBody[];
-    readonly cuts: { readonly made: number; readonly refused: number };
+    /** The openings and clippings cut in the element. */
+    readonly cuts: {
+        /** Cuts made. */
+        readonly made: number;
+        /** Cuts the Boolean refused. The body is left uncut there. */
+        readonly refused: number;
+    };
+    /** Why parts of the element's body were not read or not built. */
     readonly refused: readonly string[];
 }
 
@@ -87,6 +104,7 @@ export interface IfcElement {
  * @internal
  */
 export interface IfcCutStats {
+    /** Cuts made. */
     readonly made: number;
     /** Cutting solids that did not reach the body (nothing to cut). */
     readonly missed: number;
@@ -94,6 +112,7 @@ export interface IfcCutStats {
     readonly refused: Record<string, number>;
     /** Results the exact engine did not make (the BSP engine's, re-fitted). */
     readonly bsp: number;
+    /** The time the cuts took, in milliseconds. */
     readonly milliseconds: number;
 }
 
@@ -104,14 +123,21 @@ export interface IfcCutStats {
  */
 export type IfcBodiesResult =
     | {
+        /** The file was read. */
         readonly ok: true;
+        /** The schema the file names (`IFC4`). */
         readonly schema: string;
+        /** The building elements read, each with its bodies. */
         readonly elements: readonly IfcElement[];
-        /** The file's length unit, and its precision in that unit (0 when it states none). */
+        /** The file's length unit. */
         readonly unit: LengthUnit;
+        /** The file's stated precision, in `unit`, or 0 when it states none. */
         readonly precision: number;
+        /** What the reader found and did, by kind. */
         readonly stats: IfcStats;
+        /** What the openings and clippings came to, over the whole file. */
         readonly cuts: IfcCutStats;
+        /** The import ledger: what reading kept, changed or left out of the file. */
         readonly ledger: readonly LedgerEntry[];
         /** Every entity of the file and its header, read-only (absent when the read was asked not to keep it). */
         readonly document?: IfcDocument;
@@ -120,10 +146,11 @@ export type IfcBodiesResult =
           ok: false;
           /** Why: its code and the sentence a host may show. */
           readonly error: Refusal<'unreadable' | 'rejected'>;
-          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
           readonly code: 'unreadable' | 'rejected';
-          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
           readonly message: string;
+          /** The import ledger up to where reading stopped. */
           ledger: LedgerEntry[];
       };
 

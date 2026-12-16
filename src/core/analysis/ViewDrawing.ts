@@ -75,7 +75,14 @@ export interface ViewDrawingOptions {
     /** One mesh's muted faces (with a single mesh); see {@link ViewBody.ghostFaceIds}. */
     readonly ghostFaceIds?: readonly string[];
     /** The page, millimeters; the drawing is fitted into it inside `margin` (default 10). Default A4 landscape. */
-    readonly page?: { readonly width: number; readonly height: number; readonly margin?: number };
+    readonly page?: {
+        /** The page's width, in millimeters. */
+        readonly width: number;
+        /** The page's height, in millimeters. */
+        readonly height: number;
+        /** The unprinted border, in millimeters. Default 10. */
+        readonly margin?: number;
+    };
     /** Millimeters on the paper per model unit, in place of fitting; centered on the page. */
     readonly scale?: number;
     /** How it looks: a built-in style's name (default `'technical'`), or a style of your own (`ViewStyles.ts`). */
@@ -93,8 +100,11 @@ export interface ViewDrawingOptions {
  * @internal
  */
 export interface ViewFace {
+    /** The index of the body the face is on. */
     readonly body: number;
+    /** The face's id. */
     readonly faceId: string;
+    /** Whether the face is drawn muted. */
     readonly ghost: boolean;
     /** The point of its largest visible region farthest from that region's edge: where a label fits best. */
     readonly at: Point2;
@@ -109,9 +119,21 @@ export interface ViewFace {
  * @internal
  */
 export interface ViewDrawing extends PageDrawing {
+    /** Where each face shows. */
     readonly faces: readonly ViewFace[];
     /** A model point `p` lands on the page at `origin + scale · (p · right, p · up)`; `forward` is the depth. */
-    readonly view: { readonly right: Point3; readonly up: Point3; readonly forward: Point3; readonly scale: number; readonly origin: Point2 };
+    readonly view: {
+        /** The unit model direction that is right on the page. */
+        readonly right: Point3;
+        /** The unit model direction that is up on the page. */
+        readonly up: Point3;
+        /** The unit direction the view looks along. */
+        readonly forward: Point3;
+        /** Millimeters on the page per model unit. */
+        readonly scale: number;
+        /** Where the model origin lands on the page, in millimeters. */
+        readonly origin: Point2;
+    };
 }
 
 const DEFAULT_PAGE = { width: 297, height: 210, margin: 10 };

@@ -76,10 +76,13 @@ export const STEP_OBJECTS = 'STEP bodies';
 export interface StepStats {
     /** B-rep bodies read: closed shells (solids) and open ones (sheets). */
     readonly solids: number;
+    /** B-rep bodies read as open shells (sheets). */
     readonly sheets: number;
     /** Faces read, and of them on a plane and on a cylinder, cone, sphere or torus. */
     readonly faces: number;
+    /** Faces read on a plane. */
     readonly planarFaces: number;
+    /** Faces read on a cylinder, cone, sphere or torus. */
     readonly curvedFaces: number;
     /** Of the curved faces, cylinder and cone walls built as the kernel's own ruled faces (ADR-131 D4). */
     readonly ruledFaces: number;
@@ -95,8 +98,11 @@ export interface StepStats {
      * the B-rep they were made from, which was read.
      */
     readonly tessellated: number;
+    /** Tessellated bodies standing in for a B-rep that was refused. */
     readonly tessellatedStandIns: number;
+    /** Tessellated bodies left out because the B-rep they were made from was read. */
     readonly tessellatedBesideBrep: number;
+    /** Triangles read from tessellated bodies. */
     readonly triangles: number;
     /** Bodies not read, by the first entity that stopped each (`CYLINDRICAL_SURFACE`, …). */
     readonly refused: Record<string, number>;
@@ -108,15 +114,17 @@ export interface StepStats {
      * reason for each.
      */
     readonly facetedBodies: Record<string, number>;
+    /** The first reason given for each entry of `facetedBodies`. */
     readonly facetedWhy: Record<string, string>;
     /** Placements written into the IR. */
     readonly placements: number;
     /** Bodies and faces the file colors (`STYLED_ITEM`), which the kernel does not carry (it colors by tag). */
     readonly coloredBodies: number;
+    /** Faces the file colors. The kernel does not carry colors. */
     readonly coloredFaces: number;
-    /** @deprecated Use `coloredBodies`; the earlier spelling, kept until 0.2. */
+    /** The same count as `coloredBodies`. @deprecated Use `coloredBodies`; the earlier spelling, kept until 0.2. */
     readonly colouredBodies: number;
-    /** @deprecated Use `coloredFaces`; the earlier spelling, kept until 0.2. */
+    /** The same count as `coloredFaces`. @deprecated Use `coloredFaces`; the earlier spelling, kept until 0.2. */
     readonly colouredFaces: number;
 }
 

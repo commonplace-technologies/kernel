@@ -96,7 +96,14 @@ export function magnitudeFor(points: Iterable<{ x: number; y: number; z?: number
  * @experimental — stable-by target: 2027-Q2
  */
 export function scaleFor(
-    points: Iterable<{ readonly x: number; readonly y: number; readonly z?: number }>,
+    points: Iterable<{
+        /** The x coordinate. */
+        readonly x: number;
+        /** The y coordinate. */
+        readonly y: number;
+        /** The z coordinate. Left out for a point in the plane. */
+        readonly z?: number;
+    }>,
 ): number {
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;

@@ -27,6 +27,8 @@ import { makeSegment, type CurveSegmentSpec, type Segment } from './segment';
 import type { Point2 } from '../analysis/Unfolding';
 
 /**
+ * The kinds of horizontal curve `IfcAlignmentHorizontalSegment` names.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
@@ -41,14 +43,19 @@ export type HorizontalKind = 'LINE' | 'CIRCULARARC' | 'CLOTHOID' | 'CUBIC' | 'HE
  * @experimental — stable-by target: 2027-Q2
  */
 export interface HorizontalSegment {
+    /** The kind of horizontal curve. */
     readonly kind: HorizontalKind;
+    /** Where the segment starts, in meters. */
     readonly start: Point2;
     /** Radians, counterclockwise from +x (east). */
     readonly startDirection: number;
     /** Signed, + turning left; 0, null or absent is infinite (a straight). */
     readonly startRadius?: number | null;
+    /** The radius at the segment's end, signed as `startRadius`. */
     readonly endRadius?: number | null;
+    /** The segment's length, in meters. */
     readonly length: number;
+    /** For a Viennese bend, the height of the vehicle's center of gravity above the rails, in meters. Absent or null is 0. */
     readonly gravityCenterLineHeight?: number | null;
 }
 
@@ -59,7 +66,12 @@ export interface HorizontalSegment {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface CantAngles { readonly start: number; readonly end: number }
+export interface CantAngles {
+    /** The cant angle at the bend's start, in radians. */
+    readonly start: number;
+    /** The cant angle at the bend's end, in radians. */
+    readonly end: number;
+}
 
 const radius = (r: number | null | undefined, what: string, i: number): number => (r === null || r === undefined ? 0 : finite(r, what, i));
 /** The IFC term for coefficient a of t^i: L·|a|^(−1/n)·sign(a), with n = i + 1 (n = 1 for the trigonometric terms); null for 0. */

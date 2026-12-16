@@ -27,8 +27,30 @@ type P2 = [number, number];
  * @internal
  */
 export type CurvedFoldRecordPlan =
-    | { readonly kind: 'cubic'; readonly crease: readonly [P2, P2, P2, P2]; readonly rulingDirection: Readonly<P2>; readonly tolerance: number }
-    | { readonly kind: 'arc'; readonly center: Readonly<P2>; readonly radius: number; readonly startAngle: number; readonly sweepAngle: number; readonly ground: 'inside' | 'outside' };
+    | {
+        /** A crease drawn as a cubic Bézier curve. */
+        readonly kind: 'cubic';
+        /** The crease's four Bézier control points, in the sheet's frame. */
+        readonly crease: readonly [P2, P2, P2, P2];
+        /** The direction of the rulings, in the sheet's frame. */
+        readonly rulingDirection: Readonly<P2>;
+        /** The distance within which the folded pieces were fitted. */
+        readonly tolerance: number;
+    }
+    | {
+        /** A crease drawn as a circular arc. */
+        readonly kind: 'arc';
+        /** The arc's center, in the sheet's frame. */
+        readonly center: Readonly<P2>;
+        /** The arc's radius. */
+        readonly radius: number;
+        /** The angle at the arc's start, in radians. */
+        readonly startAngle: number;
+        /** The signed angle the arc sweeps, in radians. */
+        readonly sweepAngle: number;
+        /** Which side of the arc is held still: inside or outside. */
+        readonly ground: 'inside' | 'outside';
+    };
 
 /**
  * A folded curved sheet's flat state.
@@ -39,6 +61,7 @@ export interface CurvedFoldRecord {
     readonly degrees: number;
     /** Whether this half lies on the held panel's side (the record is otherwise the same on both). */
     readonly ground: boolean;
+    /** The planner's request, kept whole so folding back re-plans exactly the fold that was made. */
     readonly plan: CurvedFoldRecordPlan;
     /**
      * The flat corners: the crease's start and end (as the held half runs),
@@ -47,9 +70,21 @@ export interface CurvedFoldRecord {
      */
     readonly corners: readonly [P2, P2, P2, P2, P2, P2];
     /** The drawn crease, and each panel's edge across (when curved), lifted to z = 0 of the frame. */
-    readonly curves: { readonly crease: EdgeCurveJSON; readonly groundEdge?: EdgeCurveJSON; readonly otherEdge?: EdgeCurveJSON };
+    readonly curves: {
+        /** The drawn crease. */
+        readonly crease: EdgeCurveJSON;
+        /** The held panel's edge across the sheet, when it is curved. */
+        readonly groundEdge?: EdgeCurveJSON;
+        /** The other panel's edge across the sheet, when it is curved. */
+        readonly otherEdge?: EdgeCurveJSON;
+    };
     /** What each panel's face was before the fold. */
-    readonly surfaces: { readonly ground: 'planar' | 'ruled'; readonly other: 'planar' | 'ruled' };
+    readonly surfaces: {
+        /** The held panel's face before the fold. */
+        readonly ground: 'planar' | 'ruled';
+        /** The other panel's face before the fold. */
+        readonly other: 'planar' | 'ruled';
+    };
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);

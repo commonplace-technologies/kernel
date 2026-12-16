@@ -23,7 +23,9 @@ import { beginMeshStep, finishMeshStep, gateMeshStep } from './MeshStep';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface MeshHistoryEditGuard {
+    /** Called before the step runs; what it returns is handed to `check`. */
     before?(): unknown;
+    /** Called after the step runs: a truthy answer refuses the step, which is put back. */
     check(command: Command, before: unknown): unknown;
 }
 
@@ -49,6 +51,7 @@ export class MeshHistory implements CommandExecutor {
         this.editGuard = opts.editGuard ?? null;
     }
 
+    /** Run a step and keep it for undo; `false`, with {@link lastRefusal} saying why, when it was refused and put back. */
     execute(command: Command): boolean {
         this.refusal = null;
         try {
@@ -92,14 +95,17 @@ export class MeshHistory implements CommandExecutor {
         return true;
     }
 
+    /** Why the last {@link execute} refused its step, or `null` when it committed. */
     lastRefusal(): CommandRefusal | null {
         return this.refusal;
     }
 
+    /** The newest undoable step, or `null` when there is none. */
     peekLastCommand(): Command | null {
         return this.undoStack[this.undoStack.length - 1] ?? null;
     }
 
+    /** Join the newest `count` steps into one named step that undoes as one; `null` when there are fewer. */
     groupTop(count: number, name: string): Command | null {
         if (count < 1 || this.undoStack.length < count) return null;
         const run = this.undoStack.splice(this.undoStack.length - count, count);
@@ -116,6 +122,7 @@ export class MeshHistory implements CommandExecutor {
         return merged;
     }
 
+    /** Whether there is a step to undo. */
     canUndo(): boolean { return this.undoStack.length > 0; }
     /** Steps that can be undone (as the app's command manager). */
     getUndoStackSize(): number { return this.undoStack.length; }
@@ -124,6 +131,7 @@ export class MeshHistory implements CommandExecutor {
     getRecentHistory(count: number): string[] {
         return this.undoStack.slice(Math.max(0, this.undoStack.length - count)).map((c) => c.name ?? 'unknown');
     }
+    /** Whether there is a step to redo. */
     canRedo(): boolean { return this.redoStack.length > 0; }
 
     /** Undo the newest step; `false` when there is none. */
@@ -202,7 +210,10 @@ export class MeshHistory implements CommandExecutor {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type MeshHostContext = MeshVerbContext & { readonly commandManager: MeshHistory };
+export type MeshHostContext = MeshVerbContext & {
+    /** The history each verb's step runs through. */
+    readonly commandManager: MeshHistory;
+};
 
 /**
  * A host for one mesh and no app (plan 132): the mesh is the document's
