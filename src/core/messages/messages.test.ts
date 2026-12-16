@@ -78,11 +78,7 @@ describe('the English catalog', () => {
         expect(inCatalog).toEqual(['postcondition-refused', 'read-only-context', 'not-committed', 'threw']);
     });
 
-    it('keeps each sentence in American English, one sentence a message', () => {
-        for (const [key, entry] of entries) {
-            expect(entry.message, key).not.toMatch(/\b(colour|behaviour|modelling|centre|round the)\b/);
-        }
-    });
+    // American spelling in the catalog is held by `npm run check:docs`.
 });
 
 describe('say and renderSaid', () => {
