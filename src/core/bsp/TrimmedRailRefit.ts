@@ -95,10 +95,10 @@ import {
 import type { SourceFaceRegistry } from './FaceRetag';
 import {
     type RuledIntersectionBranch, type RuledPair,
-    evaluateRuledIntersectionSpan, prepareRuledPair,
-    projectToRuledIntersection, projectToRuledIntersectionOnPlane,
+    prepareRuledPair, projectToRuledIntersection, projectToRuledIntersectionOnPlane,
     ruledIntersectionMeetingSine, ruledIntersectionRunsPastPatch,
 } from '../math/RuledRuledIntersection';
+import { evaluateRuledIntersectionSpan } from '../math/RuledIntersectionSpan';
 import { sharedCurveCrossing } from './SharedCurveCrossing';
 import { solveOnSharedRuling } from './RulingSnap';
 import { TOLERANCES } from '../math/KernelTolerances';

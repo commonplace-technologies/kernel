@@ -10,9 +10,9 @@ import { Vector3 } from '../math/linear';
 import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import {
     type RuledIntersectionBranch,
-    evaluateRuledIntersectionSpan,
     prepareRuledPair,
 } from '../math/RuledRuledIntersection';
+import { evaluateRuledIntersectionSpan } from '../math/RuledIntersectionSpan';
 import { type RailPairValue, cloneRailPair, projectToRailPair, railPairPartials, railPairPoint } from '../math/RailPairSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { APPROXIMATION_REL, PARAM_RESOLUTION } from '../math/tolerances/basis';

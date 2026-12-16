@@ -13,9 +13,9 @@ import {
     type RuledIntersectionHold,
     type RuledIntersectionNode,
     type RuledPair,
-    evaluateRuledIntersectionSpan,
     solveRuledIntersectionHeld,
 } from './RuledRuledIntersection';
+import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
 
 /** `(u, v)` agreement on `[0, 1]²`. */
 const PARAM_EPS = TOLERANCES.railSurfaceParam;

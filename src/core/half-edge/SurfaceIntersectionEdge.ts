@@ -7,7 +7,7 @@
  *
  * The edge stores two rail pairs by value and a chart of nodes
  * (`EdgeCurve.SurfaceIntersectionCurve`). Everything here goes through
- * `math/RuledRuledIntersection.evaluateRuledIntersectionSpan`: a point
+ * `math/RuledIntersectionSpan.evaluateRuledIntersectionSpan`: a point
  * between two nodes is found by holding one ruling parameter and solving
  * for the other, so it is on both surfaces to rounding.
  * @internal
@@ -18,9 +18,9 @@ import type { SurfaceIntersectionCurve } from './EdgeCurve';
 import {
     type RuledIntersectionBranch,
     type RuledPair,
-    evaluateRuledIntersectionSpan,
     prepareRuledPair,
 } from '../math/RuledRuledIntersection';
+import { evaluateRuledIntersectionSpan } from '../math/RuledIntersectionSpan';
 import { type RailPairValue, cloneRailPair, projectToRailPair, railPairPoint } from '../math/RailPairSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { type SurfaceIntersectionImpl, surfaceIntersectionCache } from './SurfaceIntersectionCore';

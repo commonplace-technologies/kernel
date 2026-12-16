@@ -20,9 +20,9 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from './linear';
 import {
     type RuledIntersectionBranch,
-    evaluateRuledIntersectionSpan,
     prepareRuledPair,
 } from './RuledRuledIntersection';
+import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
 import { type RailPairValue, projectToRailPair, railPairPoint } from './RailPairSurface';
 import fixtures from './RuledIntersectionSpans.fixture.json' with { type: 'json' };
 

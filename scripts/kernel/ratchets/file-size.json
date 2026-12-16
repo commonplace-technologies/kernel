@@ -28,10 +28,10 @@
     "src/core/math/CurveIntersectionSolver.ts": 1605,
     "src/core/math/CurveSurfaceIntersection.ts": 1308,
     "src/core/math/CurveSurfaceSolve.ts": 1393,
-    "src/core/math/FaceFaceIntersection.ts": 1208,
+    "src/core/math/FaceFaceIntersection.ts": 1206,
     "src/core/math/KernelTolerances.ts": 1682,
     "src/core/math/PlaneFaceIntersection.ts": 1156,
-    "src/core/math/RuledRuledIntersection.ts": 1202,
+    "src/core/math/RuledRuledIntersection.ts": 1146,
     "src/core/spatial/SpatialIndex.ts": 1106,
     "src/core/tests/fuzz/operations/L3-surfaces.ts": 1068
   }
