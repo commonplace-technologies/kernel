@@ -1,39 +1,61 @@
 #!/usr/bin/env node
 // Write config/test-durations.json (seconds per test file, which the CI
-// shards are split by: config/vitestSequencer.ts) from the JSON report of a
-// full test run:
+// shards are split by: config/vitestSequencer.ts).
+//
+// Best from the CI logs of one run's four `test shard` jobs, since a
+// runner's times are what the shards are balanced on:
+//
+//   npm run test:durations -- shard-1.log shard-2.log shard-3.log shard-4.log
+//
+// Each log line `✓ src/… (N tests) 1234ms` gives a file's test time; each
+// shard's `Duration … (transform …, setup …, import …)` line gives the time
+// spent loading files, spread evenly over them as `perFileSeconds`.
+//
+// Or from the JSON report of a full local run (its file times cover the
+// tests only; the run's remaining worker time, elapsed × workers − the
+// files' sum, is spread evenly):
 //
 //   npx vitest run --maxWorkers=4 --reporter=json --outputFile=/tmp/vitest.json
-//   npm run test:durations -- /tmp/vitest.json [workers, default 4]
-//
-// A report's file times cover the tests only, not loading the file and its
-// setup, so the run's remaining worker time (elapsed × workers − the files'
-// sum) is spread evenly over the files as `perFileSeconds`.
-import { readFileSync, writeFileSync } from 'node:fs';
+//   npm run test:durations -- /tmp/vitest.json
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const report = process.argv[2];
-if (!report) {
-    console.error('usage: npm run test:durations -- <vitest JSON report>');
+const inputs = process.argv.slice(2);
+if (inputs.length === 0) {
+    console.error('usage: npm run test:durations -- <CI shard logs… | vitest JSON report>');
     process.exit(1);
 }
-const workers = Number(process.argv[3] ?? 4);
-const { startTime, testResults } = JSON.parse(readFileSync(report, 'utf8'));
+
 const files = {};
-for (const r of testResults) {
-    const file = relative(ROOT, r.name).split('\\').join('/');
-    files[file] = Math.round((r.endTime - r.startTime) / 100) / 10;
+let perFileSeconds;
+if (inputs.length === 1 && inputs[0].endsWith('.json')) {
+    const { startTime, testResults } = JSON.parse(readFileSync(inputs[0], 'utf8'));
+    for (const r of testResults) files[relative(ROOT, r.name).split('\\').join('/')] = (r.endTime - r.startTime) / 1000;
+    const elapsed = Math.max(...testResults.map((r) => r.endTime)) - startTime;
+    const sum = testResults.reduce((t, r) => t + (r.endTime - r.startTime), 0);
+    perFileSeconds = Math.max(0, (elapsed * 4 - sum) / testResults.length) / 1000;
+} else {
+    let loading = 0;
+    for (const log of inputs) {
+        const text = readFileSync(log, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
+        for (const m of text.matchAll(/[✓×❯↓] (src\/\S+\.test\.ts) \([^)]*\)(?: (\d+)ms)?/g)) files[m[1]] = Number(m[2] ?? 0) / 1000;
+        for (const m of text.matchAll(/Duration\s+[\d.]+s\s+\(transform ([\d.]+)(m?s), setup ([\d.]+)(m?s), import ([\d.]+)(m?s)/g)) {
+            for (const [v, u] of [[m[1], m[2]], [m[3], m[4]], [m[5], m[6]]]) loading += u === 'ms' ? Number(v) / 1000 : Number(v);
+        }
+    }
+    perFileSeconds = loading / Math.max(1, Object.keys(files).length);
 }
-const elapsed = Math.max(...testResults.map((r) => r.endTime)) - startTime;
-const sum = testResults.reduce((t, r) => t + (r.endTime - r.startTime), 0);
-const perFileSeconds = Math.round(Math.max(0, (elapsed * workers - sum) / testResults.length) / 100) / 10;
-const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)));
+// Only files this checkout has (a log of a merge run can name a file that
+// a later change removed).
+for (const f of Object.keys(files)) if (!existsSync(resolve(ROOT, f))) delete files[f];
+const round = (s) => Math.round(s * 10) / 10;
+const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)).map(([f, s]) => [f, round(s)]));
 const out = {
-    $comment: 'Seconds per test file from one full run; config/vitestSequencer.ts splits the CI shards by them. Refresh with `npm run test:durations -- <vitest JSON report>`.',
-    perFileSeconds,
+    $comment: 'Seconds per test file from one full run; config/vitestSequencer.ts splits the CI shards by them. Refresh with `npm run test:durations` (see scripts/test-durations/write.mjs).',
+    perFileSeconds: round(perFileSeconds),
     files: sorted,
 };
 writeFileSync(resolve(ROOT, 'config/test-durations.json'), `${JSON.stringify(out, null, 1)}\n`);
-console.log(`test-durations: ${Object.keys(files).length} files, ${perFileSeconds} s each to load`);
+console.log(`test-durations: ${Object.keys(files).length} files, ${round(perFileSeconds)} s each to load`);

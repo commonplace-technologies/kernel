@@ -14,7 +14,8 @@
  * run, plus the time every file takes to load. A file missing from it (a
  * new test) counts as the median file. When
  * the shards drift apart, refresh the file:
- * `npm run test:durations -- <a vitest JSON report of a full run>`.
+ * `npm run test:durations` with the CI logs of one run's four test shards
+ * (scripts/test-durations/write.mjs).
  */
 import { readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
