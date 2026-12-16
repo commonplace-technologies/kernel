@@ -104,7 +104,7 @@ export async function run(): Promise<RunSummary> {
     //    sheet's own surfaces, so they still lie flat exactly.
     const cutter = new HalfEdgeMesh();
     await draw.cuboid(meshVerbContext(cutter), {
-        base: { shape: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
+        base: { kind: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
         height: 0.8,
     });
     const cut = await subtract(ctx, { other: cutter });

@@ -385,7 +385,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 size: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]).describe('[width along x, depth along y, height along z].'),
             }),
             run: ({ body, corner: c, size: [w, d, h] }) => runVerb(session, 'Box', body, true, (ctx) => draw.cuboid(ctx, {
-                base: { shape: 'rectangle', corners: [c, [c[0] + w, c[1], c[2]], [c[0] + w, c[1] + d, c[2]], [c[0], c[1] + d, c[2]]] },
+                base: { kind: 'rectangle', corners: [c, [c[0] + w, c[1], c[2]], [c[0] + w, c[1] + d, c[2]], [c[0], c[1] + d, c[2]]] },
                 height: h,
             })),
         }),
@@ -412,7 +412,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 u = [u[0] / ul, u[1] / ul, u[2] / ul];
                 const rim: Vec3 = [center[0] + radius * u[0], center[1] + radius * u[1], center[2] + radius * u[2]];
                 return runVerb(session, 'Cylinder', body, true, (ctx) => draw.cuboid(ctx, {
-                    base: { shape: 'sector', center, rim, normal: n, sweep: (sweepDegrees * Math.PI) / 180 },
+                    base: { kind: 'sector', center, rim, normal: n, sweep: (sweepDegrees * Math.PI) / 180 },
                     height,
                 }));
             },

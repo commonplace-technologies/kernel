@@ -193,12 +193,21 @@ export interface Pattern {
     readonly islands: readonly PatternIsland[];
     readonly refused: readonly PatternRefusal[];
     /**
-     * Set when a `material` was asked: the deduction taken at each fold, or
-     * why none could be (the pattern is then the faces as drawn).
+     * Set when a `material` was asked: the deduction taken at each fold
+     * (`ok` true), or why none could be (`ok` false; the pattern is then the
+     * faces as drawn).
      */
     readonly thickness?:
-        | { readonly deductions: readonly FoldDeduction[] }
-        | { readonly refused: { readonly code: 'hem-mold-line' | 'curved-fold'; readonly halfEdgeId: string; readonly message: string } };
+        | {
+            /** True: the deductions were taken. */
+            readonly ok: true;
+            readonly deductions: readonly FoldDeduction[];
+        }
+        | {
+            /** False: no deduction could be taken; `refused` says why. */
+            readonly ok: false;
+            readonly refused: { readonly code: 'hem-mold-line' | 'curved-fold'; readonly halfEdgeId: string; readonly message: string };
+        };
 }
 
 /**
@@ -317,9 +326,9 @@ function unfoldFacesIn(mesh: HalfEdgeMesh, faceIds: readonly string[] | undefine
     const thick = thickenPattern(pattern, material);
     if (!thick.ok) {
         const { code, halfEdgeId, message } = thick;
-        return { ...pattern, thickness: { refused: { code, halfEdgeId, message } } };
+        return { ...pattern, thickness: { ok: false, refused: { code, halfEdgeId, message } } };
     }
-    return { ...thick.pattern, thickness: { deductions: thick.folds } };
+    return { ...thick.pattern, thickness: { ok: true, deductions: thick.folds } };
 }
 
 /** A gore's piece id (`face#goreN`) names its face. */

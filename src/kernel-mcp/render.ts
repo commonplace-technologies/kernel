@@ -4,7 +4,7 @@
  * from the viewer) with the edges on top, written as a PNG. No GPU and no
  * dependency beyond Node's zlib, so it runs wherever the server does.
  */
-import { kernelTessellation, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
+import { kernelTessellation, type HalfEdgeMesh, type Point3 } from '@commonplace-technologies/kernel';
 
 export type Vec3 = [number, number, number];
 
@@ -33,21 +33,21 @@ export interface RenderBody {
 
 export interface RenderOptions {
     /** The direction the camera looks along. */
-    readonly direction: Readonly<Vec3>;
+    readonly direction: Point3;
     /** Width and height in pixels. */
     readonly size: number;
 }
 
-const sub = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Readonly<Vec3>, b: Readonly<Vec3>): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Readonly<Vec3>, b: Readonly<Vec3>): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Readonly<Vec3>): Vec3 => {
+const sub = (a: Point3, b: Point3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: Point3, b: Point3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Point3, b: Point3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: Point3): Vec3 => {
     const l = Math.hypot(a[0], a[1], a[2]) || 1;
     return [a[0] / l, a[1] / l, a[2] / l];
 };
 
 /** The camera's right, up and forward axes for a view direction, keeping Z up on screen where it can. */
-export function cameraBasis(direction: Readonly<Vec3>): { readonly right: Vec3; readonly up: Vec3; readonly forward: Vec3 } {
+export function cameraBasis(direction: Point3): { readonly right: Vec3; readonly up: Vec3; readonly forward: Vec3 } {
     const forward = unit(direction);
     const worldUp: Vec3 = Math.abs(forward[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1];
     const right = unit(cross(forward, worldUp));

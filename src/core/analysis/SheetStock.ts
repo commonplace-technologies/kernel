@@ -24,7 +24,8 @@ import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import type { SurfaceEval } from '../math/CurveSurfaceSolve';
 import { projectToSurface } from '../math/SurfaceProjection';
-import { toVector3, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
+import { toVector3, type Vec3Like } from '../math/Vec3Like';
+import type { Point3 } from '../half-edge/KernelQuery';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL } from '../math/tolerances/basis';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { bendAt } from './CurvatureField';
@@ -202,8 +203,8 @@ export function maxCourseSize(
 export interface FaceBendCheck extends BendMargin {
     readonly faceId: string;
     readonly tightestRadius: number;
-    readonly at: Vec3Out | null;
-    readonly bendAxis: Vec3Out | null;
+    readonly at: Point3 | null;
+    readonly bendAxis: Point3 | null;
     /** The angle of the bend axis to the grain there, radians; `null` when the grain is not known. */
     readonly axisAngleToGrain: number | null;
 }
@@ -307,7 +308,7 @@ export function checkMaterialBend(
             if (!worst || m.margin < worst.margin) {
                 worst = {
                     faceId: face.id, ...m, tightestRadius: 0,
-                    at: surf.point(u, v), bendAxis: b.axis, axisAngleToGrain: angle,
+                    at: pointOf(surf.point(u, v)), bendAxis: pointOf(b.axis), axisAngleToGrain: angle,
                 };
             }
         }
@@ -316,6 +317,9 @@ export function checkMaterialBend(
     if (worst.radius === Infinity) return flat;
     return { ...worst, tightestRadius: tightest };
 }
+
+/** A kernel vector as a read-only `[x, y, z]` a host keeps. */
+const pointOf = (v: Vector3): Point3 => [v.x, v.y, v.z];
 
 /**
  * The part of `surf`'s domain the face covers: the whole domain, or for a

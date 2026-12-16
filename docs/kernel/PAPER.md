@@ -136,7 +136,7 @@ await offset(ctx, { mode: 'push', faceIds: [sheet.value!.faceId], distance: 0.05
 
 const cutter = new HalfEdgeMesh();
 await draw.cuboid(meshVerbContext(cutter), {
-    base: { shape: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
+    base: { kind: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
     height: 0.8,
 });
 await subtract(ctx, { other: cutter });
@@ -156,7 +156,7 @@ with the faces held (`heldFaceIds`).
 const railA = await draw.line(ctx, { points: [[0, 0, 0], [3, 0, 1]] });
 const railB = await draw.line(ctx, { points: [[0, 2, 1], [3, 2, 0]] });
 const ruled = await skin(ctx, { railAId: railA.value!.halfEdgeIds[0], railBId: railB.value!.halfEdgeIds[0] });
-await regrain(ctx, { faceIds: [ruled.value!.faceId] }); // { flippedFaceCount: 1 }
+await regrain(ctx, { faceIds: [ruled.value!.faceId] }); // { kind: 'flip', flippedFaceCount: 1 }
 ```
 
 ## Crease and fold a sheet
@@ -291,7 +291,7 @@ its seams.
 
 ```ts
 const box = await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1.5,
 });
 const net = await layOutNet(ctx, { faceIds: box.created.faces, at: [4, 0, 0] });
@@ -317,7 +317,7 @@ on its own layer; `paperPDF` writes every page into one PDF.
 
 ```ts
 const block = await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1.5,
 });
 const model = paperModel(mesh, block.created.faces, { paper: { size: 'A4', orientation: 'portrait' } });
@@ -343,7 +343,7 @@ already built. `faces` says where each face shows, for its label.
 
 ```ts
 await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1,
 });
 const view = viewDrawing(mesh, {

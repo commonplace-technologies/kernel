@@ -33,6 +33,7 @@
     "../src/kernel/threeAdapter.ts",
     "../src/core/kernelApi.ts",
     "../src/core/kernelBooleans.ts",
+    "../src/core/kernelFaceChecks.ts",
     "../src/core/viewApi.ts",
     "../src/core/verbTypes.ts",
     "../src/core/kernelShapes.ts",

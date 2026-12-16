@@ -38,6 +38,13 @@ describe('KernelQuery', () => {
         expect(q.kindOf('nope')).toBeNull();
     });
 
+    it('bounds a cube as [x, y, z] points, and nothing for an empty model', () => {
+        const { mesh, q } = unitCube();
+        const box = mesh.getBoundingBox()!;
+        expect(q.bounds()).toEqual({ min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] });
+        expect(kernelQuery(new HalfEdgeMesh())!.bounds()).toBeNull();
+    });
+
     it('names an edge by either half', () => {
         const { mesh, q } = unitCube();
         for (const h of mesh.halfEdges.values()) {

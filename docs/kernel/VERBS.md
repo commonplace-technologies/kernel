@@ -67,11 +67,11 @@ box, a `sector` base a cylinder (`sweep: 2π`) or a wedge of one.
 
 ```ts
 await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 10, 0], [4, 10, 0], [4, 13, 0], [0, 13, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 10, 0], [4, 10, 0], [4, 13, 0], [0, 13, 0]] },
     height: 1,
 });
 await draw.cuboid(ctx, {
-    base: { shape: 'sector', center: [8, 11, 0], rim: [9, 11, 0], normal: [0, 0, 1], sweep: 2 * Math.PI },
+    base: { kind: 'sector', center: [8, 11, 0], rim: [9, 11, 0], normal: [0, 0, 1], sweep: 2 * Math.PI },
     height: 2,
 });
 ```
@@ -84,7 +84,7 @@ new face is in `created.faces`.
 
 ```ts
 const box = await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
     height: 1,
 });
 const top = q.pickFace([2, 1.5, 10], [0, 0, -1])!.faceId;
@@ -121,7 +121,7 @@ table names; `push`, `move`, `wall`, `inset` and `chain` take a
 
 ```ts
 const block = await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] },
     height: 2,
 });
 const lid = q.pickFace([1, 1, 10], [0, 0, -1])!.faceId;
@@ -169,7 +169,7 @@ without turning it.
 
 ```ts
 const cube = await draw.cuboid(ctx, {
-    base: { shape: 'rectangle', corners: [[0, 20, 0], [2, 20, 0], [2, 22, 0], [0, 22, 0]] },
+    base: { kind: 'rectangle', corners: [[0, 20, 0], [2, 20, 0], [2, 22, 0], [0, 22, 0]] },
     height: 1,
 });
 // Round one edge of a solid: the edge nearest a ray.
@@ -193,7 +193,7 @@ The Booleans combine the edited mesh with another mesh:
 ```ts
 const tower = new HalfEdgeMesh();
 await draw.cuboid(meshVerbContext(tower), {
-    base: { shape: 'sector', center: [2, 22, 0], rim: [2.8, 22, 0], normal: [0, 0, 1], sweep: 2 * Math.PI },
+    base: { kind: 'sector', center: [2, 22, 0], rim: [2.8, 22, 0], normal: [0, 0, 1], sweep: 2 * Math.PI },
     height: 3,
 });
 const joined = await unite(ctx, { other: tower });

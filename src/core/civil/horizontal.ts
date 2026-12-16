@@ -81,13 +81,13 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
     const placement = { location: start, direction: dir };
     const k0L = r0 === 0 ? 0 : L / r0;
     const f = (r1 === 0 ? 0 : L / r1) - k0L;
-    const zero = { length: 0 };
+    const zero = { kind: 'length' as const, length: 0 };
     switch (h.kind) {
         case 'LINE':
-            return [{ placement, segmentStart: zero, segmentLength: { length: L }, parentCurve: { kind: 'line', point: [0, 0], direction: [1, 0] } }];
+            return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'line', point: [0, 0], direction: [1, 0] } }];
         case 'CIRCULARARC':
             if (r0 === 0) throw new CivilRefusal('bad-input', 'a circular arc with no radius', i);
-            return [{ placement, segmentStart: zero, segmentLength: { length: L * Math.sign(r0) }, parentCurve: { kind: 'circle', radius: Math.abs(r0) } }];
+            return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L * Math.sign(r0) }, parentCurve: { kind: 'circle', radius: Math.abs(r0) } }];
         case 'CLOTHOID': {
             if (f === 0) throw new CivilRefusal('bad-input', 'a clothoid whose radius does not change', i);
             const a = (L / Math.sqrt(Math.abs(f))) * Math.sign(f);
@@ -95,7 +95,7 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
             let offset: number;
             if ((Math.abs(r0) < Math.abs(r1) && r0 !== 0) || r1 === 0) offset = -L - (r1 !== 0 ? (L * r0) / (r1 - r0) : 0);
             else offset = r0 !== 0 ? (L * r1) / (r0 - r1) : 0;
-            return [{ placement, segmentStart: { length: offset }, segmentLength: { length: L }, parentCurve: { kind: 'clothoid', clothoidConstant: a } }];
+            return [{ placement, segmentStart: { kind: 'length' as const, length: offset }, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'clothoid', clothoidConstant: a } }];
         }
         case 'CUBIC': {
             // The cubic parabola y = A3·x³ (IfcOpenShell 0.9's mapping, its `f` differing from the others').
@@ -106,7 +106,7 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
                 offset = L / g;
             } else if (r1 !== 0) a3 = 1 / (6 * r1 * L);
             else if (r0 !== 0) { a3 = -1 / (6 * r0 * L); offset = -L; }
-            return [{ placement, segmentStart: { length: offset }, segmentLength: { length: L }, parentCurve: { kind: 'polynomialCurve', coefficientsX: [0, 1], coefficientsY: [0, 0, 0, a3] } }];
+            return [{ placement, segmentStart: { kind: 'length' as const, length: offset }, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'polynomialCurve', coefficientsX: [0, 1], coefficientsY: [0, 0, 0, a3] } }];
         }
         case 'HELMERTCURVE': {
             // Two halves of second-order spirals: κL = a0 + 2f·t² for t ≤ ½, then a0 − f + 4f·t − 2f·t².
@@ -120,31 +120,31 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
             const xp = x1 - x2 * Math.cos(ap) + y2 * Math.sin(ap), yp = y1 - x2 * Math.sin(ap) - y2 * Math.cos(ap);
             const c = Math.cos(dir), s = Math.sin(dir);
             return [
-                { placement, segmentStart: zero, segmentLength: { length: L / 2 }, parentCurve: first },
+                { placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L / 2 }, parentCurve: first },
                 {
                     placement: { location: [start[0] + x1 * c - y1 * s, start[1] + x1 * s + y1 * c], direction: dir + a1 },
-                    segmentStart: { length: L / 2 },
-                    segmentLength: { length: L / 2 },
+                    segmentStart: { kind: 'length' as const, length: L / 2 },
+                    segmentLength: { kind: 'length' as const, length: L / 2 },
                     parentCurve: { ...second, position: { location: [xp, yp], direction: ap } },
                 },
             ];
         }
         case 'BLOSSCURVE':
             // κL = a0 + f·(3t² − 2t³).
-            return [{ placement, segmentStart: zero, segmentLength: { length: L }, parentCurve: { kind: 'polynomialSpiral', terms: [A(L, k0L, 1), null, A(L, 3 * f, 3), A(L, -2 * f, 4)] } }];
+            return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'polynomialSpiral', terms: [A(L, k0L, 1), null, A(L, 3 * f, 3), A(L, -2 * f, 4)] } }];
         case 'COSINECURVE':
             // κL = a0 + f·(1 − cos πt)/2.
-            return [{ placement, segmentStart: zero, segmentLength: { length: L }, parentCurve: { kind: 'cosineSpiral', constantTerm: A(L, k0L + 0.5 * f, 1), cosineTerm: A(L, -0.5 * f, 1) ?? 0 } }];
+            return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'cosineSpiral', constantTerm: A(L, k0L + 0.5 * f, 1), cosineTerm: A(L, -0.5 * f, 1) ?? 0 } }];
         case 'SINECURVE':
             // κL = a0 + f·(t − sin(2πt)/2π).
-            return [{ placement, segmentStart: zero, segmentLength: { length: L }, parentCurve: { kind: 'sineSpiral', constantTerm: A(L, k0L, 1), linearTerm: A(L, f, 2), sineTerm: A(L, -f / (2 * Math.PI), 1) ?? 0 } }];
+            return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'sineSpiral', constantTerm: A(L, k0L, 1), linearTerm: A(L, f, 2), sineTerm: A(L, -f / (2 * Math.PI), 1) ?? 0 } }];
         case 'VIENNESEBEND': {
             // κL = a0 + f·(35t⁴ − 84t⁵ + 70t⁶ − 20t⁷) + cant term c·(t² − 4t³ + 5t⁴ − 2t⁵),
             // c = −420·(h/L)·(cant angle at end − at start), h the gravity center line height.
             const hg = h.gravityCenterLineHeight === null || h.gravityCenterLineHeight === undefined ? 0 : finite(h.gravityCenterLineHeight, 'gravityCenterLineHeight', i);
             const cf = cant ? -420 * (hg / L) * (cant.end - cant.start) : 0;
             const a = [k0L, 0, cf, -4 * cf, 5 * cf + 35 * f, -2 * cf - 84 * f, 70 * f, -20 * f];
-            return [{ placement, segmentStart: zero, segmentLength: { length: L }, parentCurve: { kind: 'polynomialSpiral', terms: a.map((ai, n) => A(L, ai, n + 1)) } }];
+            return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'polynomialSpiral', terms: a.map((ai, n) => A(L, ai, n + 1)) } }];
         }
         default:
             throw new CivilRefusal('unknown-kind', `horizontal segment kind ${(h as { kind: string }).kind}`, i);

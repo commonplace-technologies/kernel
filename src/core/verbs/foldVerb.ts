@@ -13,6 +13,7 @@
  * solver is deterministic from the same start.
  * @internal
  */
+import type { Point3 } from '../half-edge/KernelQuery';
 import { z } from 'zod';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../half-edge/KernelQuery';
@@ -240,10 +241,10 @@ export interface FoldParams {
     readonly step?: number | undefined;
     readonly contact?: 'stop' | 'pass' | undefined;
     readonly bend?: boolean | undefined;
-    readonly reshape?: { readonly vertexId: string; readonly to: readonly [number, number, number]; readonly flatFoldable?: boolean | undefined } | undefined;
+    readonly reshape?: { readonly vertexId: string; readonly to: Point3; readonly flatFoldable?: boolean | undefined } | undefined;
     readonly material?: PlainSheetMaterial | undefined;
     readonly allowedStrain?: number | { readonly along: { readonly tension: number; readonly compression: number }; readonly across: { readonly tension: number; readonly compression: number } } | undefined;
-    readonly grain?: readonly [number, number, number] | undefined;
+    readonly grain?: Point3 | undefined;
 }
 
 /**
