@@ -13,6 +13,7 @@ import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { projectToRailPair, railPairPoint, railPairScale } from '../math/RailPairSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { edgeTolerance } from './TouchBand';
 
 /** Samples of the edge, ends included. */
 const ON_RAIL_SAMPLES = 9;
@@ -27,7 +28,7 @@ export function liesOnRail(face: Face, h: HalfEdge): boolean {
     if (s.kind !== 'trimmed-rail') return false;
     // The edge is tolerant: it lies on the rail within its tube (a piece re-ended on a
     // cut's vertex off the rail by a hair, ABC 0007 00070288: 8.7e-10 at a tube of 1.3e-9).
-    const onTol = TOLERANCES.railSurfaceIncidenceRel * railPairScale(s.rails) + (h.tol ?? 0);
+    const onTol = TOLERANCES.railSurfaceIncidenceRel * railPairScale(s.rails) + edgeTolerance(h);
     const pts = sampleHalfEdgeUniform(h, ON_RAIL_SAMPLES);
     return ([0, 1] as const).some((side) => pts.every((p) => {
         const { u } = projectToRailPair(s.rails, p);

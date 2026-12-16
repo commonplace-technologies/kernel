@@ -8,6 +8,7 @@ import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';
 import { segDistance } from '../math/CurveExtent';
+import { edgeCheckBand } from './TouchBand';
 
 /**
  * How many render sags of a loop edge a point may lie from it and be read
@@ -29,7 +30,7 @@ export function nearLoopsOf(face: Face): (p: Vector3) => boolean {
         let h: HalfEdge | null = head;
         for (let i = 0; h && i < 100000; i++) {
             const pts = tessellateHalfEdge(h, deviationOf(h));
-            const band = NEAR_SAGS * deviationOf(h) + Math.max(h.paramTrim?.tolerance ?? 0, h.tol ?? 0);
+            const band = NEAR_SAGS * deviationOf(h) + edgeCheckBand(h);
             const lo = [0, 1, 2].map((k) => Math.min(...pts.map((p) => p.getComponent(k))) - band);
             const hi = [0, 1, 2].map((k) => Math.max(...pts.map((p) => p.getComponent(k))) + band);
             edges.push({ pts, band, lo, hi });

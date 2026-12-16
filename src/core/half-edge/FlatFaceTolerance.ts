@@ -17,7 +17,7 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { newellNormal } from './ShortCurvedLoop';
 import { FACE_PLANARITY_REL, scaleFor } from '../math/ScaleRelativeTolerance';
 import { isEffectivelyPlanar } from './RuledSurface';
-import { edgeTolerance, vertexTolerance } from './ToleranceOps';
+import { loopTolerance } from './TouchBand';
 
 /**
  * Rule 35, on-surface half, for flat faces (ADR-126 D8). A flat face's
@@ -78,7 +78,7 @@ function tolerantFacePlane(mesh: HalfEdgeMesh, face: Face, extra = 0): { n: Vect
     if (face.surface.kind !== 'planar' && !isEffectivelyPlanar(mesh, face)) return null;
     const hes: HalfEdge[] = mesh.getFaceHalfEdges(face, 'all');
     let faceTol = extra;
-    for (const h of hes) faceTol = Math.max(faceTol, edgeTolerance(h), vertexTolerance(h.vertex));
+    faceTol = Math.max(faceTol, loopTolerance(hes));
     if (faceTol === 0) return null;
     // [point, its own allowance, what it is]
     const probes: [Vector3, number, string][] = [];

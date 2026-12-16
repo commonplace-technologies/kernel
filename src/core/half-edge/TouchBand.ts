@@ -24,9 +24,10 @@
  * Three families of question read them, each through its own readers:
  *
  * - is this one with that? (two vertices one point, rule 36; two faces
- *   lying on each other, rules 20 and 36; a tolerance an entity keeps,
- *   rule 35): the entity tolerance alone, {@link vertexTolerance} and
- *   {@link edgeTolerance}. A trim tube or a glue gap never makes two
+ *   lying on each other, rules 20 and 36, and the imprint's coplanar and
+ *   cosurface bands; a tolerance an entity keeps, rule 35): the entity
+ *   tolerance alone, {@link vertexTolerance}, {@link edgeTolerance},
+ *   {@link loopTolerance}. A trim tube or a glue gap never makes two
  *   things one;
  * - is this end at its vertex, is this vertex on its face? (rules 21(b),
  *   24, 27(b), 28, 31, 37, 38, 39): {@link vertexCheckBand}; the imprint,
@@ -34,7 +35,8 @@
  *   band without the glue gap;
  * - is this curve on its face? (rules 21(c), 24, 27(c)):
  *   {@link edgeCheckBand}, and {@link chordCheckBand} for a chord of a
- *   loop's points.
+ *   loop's points; is this point on that edge? (the imprint, a point from
+ *   either face): {@link edgeTube}.
  *
  * Before this module each rule combined these on its own, and two rules
  * answered one question two ways (rule 39 read an ellipse's end without
@@ -49,7 +51,7 @@
  * @see ADR-126, ADR-041, ADR-308
  * @internal
  */
-import type { HalfEdge, Vertex } from './HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { RingLap } from './VertexRingWalk';
 
 /** What the edges at a vertex carry: their widest tolerance, trim tube and glue gap. */
@@ -108,6 +110,42 @@ export function vertexTolerance(v: Vertex): number {
     return Math.max(v.tol ?? 0, ringRecords(v).tol);
 }
 
+/**
+ * The widest tolerance of the half-edges `hes` and of the vertices they
+ * end at ({@link vertexTolerance}): how far a face (or loop) of them is
+ * placed only to within. 0 when all are exact.
+ * @internal
+ */
+export function loopTolerance(hes: Iterable<HalfEdge>): number {
+    let tol = 0;
+    for (const h of hes) tol = Math.max(tol, h.tol ?? 0, vertexTolerance(h.vertex));
+    return tol;
+}
+
+/**
+ * Whether any edge or vertex of the mesh carries a tolerance.
+ * @internal
+ */
+export function meshHasTolerance(mesh: HalfEdgeMesh): boolean {
+    for (const h of mesh.halfEdges.values()) if (h.tol !== undefined) return true;
+    for (const v of mesh.vertices.values()) if (v.tol !== undefined) return true;
+    return false;
+}
+
+/**
+ * The largest tolerance of any edge or vertex of `meshes`; 0 when all are
+ * exact. ADR-126 D7: the BSP fallback welds at it.
+ * @internal
+ */
+export function largestTolerance(meshes: readonly HalfEdgeMesh[]): number {
+    let tol = 0;
+    for (const m of meshes) {
+        for (const h of m.halfEdges.values()) if (h.tol !== undefined && h.tol > tol) tol = h.tol;
+        for (const v of m.vertices.values()) if (v.tol !== undefined && v.tol > tol) tol = v.tol;
+    }
+    return tol;
+}
+
 // ─── Trim tube (ADR-041(b)) ───────────────────────────────────────────
 
 /**
@@ -119,6 +157,17 @@ export function vertexTolerance(v: Vertex): number {
  */
 export function vertexTube(v: Vertex, lent?: ReadonlyMap<Vertex, number>): number {
     return Math.max(ringRecords(v).tube, lent?.get(v) ?? 0);
+}
+
+/**
+ * The tube about an edge, for a point that may come from either face at
+ * it: its tolerance, or the wider trim tube of its two halves (an imported
+ * trimmed face's, ADR-041(b) 2026-10-20); 0 for an exact edge. The
+ * imprint's on-edge tests widen by it (`ImprintTubes.tubeOf`).
+ * @internal
+ */
+export function edgeTube(h: HalfEdge): number {
+    return Math.max(h.tol ?? 0, h.paramTrim?.tolerance ?? 0, h.twin?.paramTrim?.tolerance ?? 0);
 }
 
 // ─── The bands ────────────────────────────────────────────────────────

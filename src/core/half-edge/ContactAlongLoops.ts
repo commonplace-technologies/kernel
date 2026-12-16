@@ -9,6 +9,7 @@ import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { preparedContainment } from './FaceContainment';
 import { onImprintEdgeInterior } from './Imprint';
 import { paddedCurveBox } from './FaceBounds';
+import { edgeTube } from './TouchBand';
 
 /** A face and the mesh it is in. */
 type OnFace = { mesh: HalfEdgeMesh; face: Face };
@@ -17,7 +18,7 @@ type OnFace = { mesh: HalfEdgeMesh; face: Face };
 function preparedOnLoops(mesh: HalfEdgeMesh, face: Face, tol: number): (p: Vector3) => boolean {
     const loops = [mesh.getFaceHalfEdges(face), ...face.innerLoops.map((_, i) => mesh.getFaceHalfEdges(face, i))];
     const edges = loops.flat().map((h: HalfEdge) => {
-        const band = tol + Math.max(h.tol ?? 0, h.paramTrim?.tolerance ?? 0, h.twin?.paramTrim?.tolerance ?? 0);
+        const band = tol + edgeTube(h);
         return { h, band, box: paddedCurveBox(h, band) };
     });
     return (p) => edges.some(({ h, band, box }) => {

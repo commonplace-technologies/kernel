@@ -19,6 +19,7 @@ import { edgeHolds, tubeOf } from './ImprintTubes';
 import { linkNext, linkTwins, rerootLoops, retargetEnd, setOutgoing } from './LinkSplice';
 import { edgeStoresRadialRing } from './RadialRingCore';
 import { collectVertexRing, writeRingFromThreading } from './VertexRing';
+import { vertexTolerance } from './TouchBand';
 
 /** Samples of each edge read against the other. */
 const SPIKE_SAMPLES = 7;
@@ -73,7 +74,7 @@ function isSpike(mesh: HalfEdgeMesh, face: Face, p: HalfEdge, q: HalfEdge, tol: 
  */
 function baseToJoin(mesh: HalfEdgeMesh, p: HalfEdge, q: HalfEdge, tol: number): { drop: Vertex; keep: Vertex } | null {
     const v1 = p.twin!.vertex, v2 = q.vertex;
-    if (v1.position.distanceTo(v2.position) > tol + Math.max(tubeOf(p), tubeOf(q), v1.tol ?? 0, v2.tol ?? 0)) return null;
+    if (v1.position.distanceTo(v2.position) > tol + Math.max(tubeOf(p), tubeOf(q), vertexTolerance(v1), vertexTolerance(v2))) return null;
     const bound = mesh.halfEdges.size + 1;
     const two = (v: Vertex, a: HalfEdge, b: HalfEdge | null | undefined) => {
         const ring = collectVertexRing(v, bound, 'ImprintSpikes');

@@ -20,6 +20,7 @@ import type { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { nearestPointOnArc } from '../math/ArcMath';
 import { nearestPointOnEllipse } from '../math/EllipseMath';
+import { edgeTolerance } from './TouchBand';
 
 /**
  * `p` on the curve of exact edge `he` (a line, arc or ellipse); `p`
@@ -27,7 +28,7 @@ import { nearestPointOnEllipse } from '../math/EllipseMath';
  * @internal
  */
 export function splitPointOnEdgeCurve(he: HalfEdge, a: Vector3, b: Vector3, p: Vector3): Vector3 {
-    if (he.tol !== undefined || he.twin?.tol !== undefined) return p.clone();
+    if (edgeTolerance(he) > 0 || (he.twin && edgeTolerance(he.twin) > 0)) return p.clone();
     const c = he.curve;
     if (c.type === 'line') {
         const ab = b.clone().sub(a);

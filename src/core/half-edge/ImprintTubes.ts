@@ -24,6 +24,7 @@ import { flatFacePlane } from './ToleranceTighten';
 import { isEffectivelyPlanar } from './RuledSurface';
 import { distanceToRailSurface } from './RailSurfaceDistance';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
+import { edgeTube } from './TouchBand';
 
 /**
  * One half-edge per edge of the mesh.
@@ -44,12 +45,11 @@ export function edgesOf(mesh: HalfEdgeMesh): HalfEdge[] {
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
 /**
- * The tube about an edge: its tolerance (ADR-126 D2), or the larger trim
- * tolerance of its two halves (an imported trimmed face's, ADR-041
- * 2026-10-20) where that is wider; `0` for an exact edge. The on-edge tests widen by it; it never grows.
+ * The tube about an edge (`TouchBand.edgeTube`): its tolerance, or the
+ * wider trim tube of its two halves. The on-edge tests widen by it; it never grows.
  * @internal
  */
-export const tubeOf = (h: HalfEdge): number => Math.max(h.tol ?? 0, h.paramTrim?.tolerance ?? 0, h.twin?.paramTrim?.tolerance ?? 0);
+export const tubeOf = edgeTube;
 
 /**
  * Does the edge of `h` (in `mesh`) hold `p` within `r`, at an end or on its interior?

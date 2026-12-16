@@ -45,31 +45,7 @@ export function scaleTolerances(mesh: HalfEdgeMesh, m: Matrix4, moved?: Readonly
 // The readers (`largestEdgeTolerance`, `edgeTolerance`, `vertexTolerance`)
 // are in `TouchBand.ts`, with the bands every touching decision reads.
 import { largestEdgeTolerance } from './TouchBand';
-export { edgeTolerance, largestEdgeTolerance, vertexTolerance } from './TouchBand';
-
-/**
- * Whether any edge or vertex of the mesh carries a tolerance.
- * @internal
- */
-export function meshHasTolerance(mesh: HalfEdgeMesh): boolean {
-    for (const h of mesh.halfEdges.values()) if (h.tol !== undefined) return true;
-    for (const v of mesh.vertices.values()) if (v.tol !== undefined) return true;
-    return false;
-}
-
-/**
- * The largest tolerance of any edge or vertex of `meshes`; 0 when all are
- * exact. ADR-126 D7: the BSP fallback welds at it.
- * @internal
- */
-export function largestTolerance(meshes: readonly HalfEdgeMesh[]): number {
-    let tol = 0;
-    for (const m of meshes) {
-        for (const h of m.halfEdges.values()) if (h.tol !== undefined && h.tol > tol) tol = h.tol;
-        for (const v of m.vertices.values()) if (v.tol !== undefined && v.tol > tol) tol = v.tol;
-    }
-    return tol;
-}
+export { edgeTolerance, largestEdgeTolerance, largestTolerance, meshHasTolerance, vertexTolerance } from './TouchBand';
 
 /**
  * Set an edge's tolerance on both of its halves, or clear it with
