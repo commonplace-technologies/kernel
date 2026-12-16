@@ -419,7 +419,7 @@ export interface SweepParams {
     readonly profileFaceId: string;
     /** Half-edge ids of one open chain of free wire edges, in any order; consumed. */
     readonly pathEdgeIds: readonly string[];
-    /** `'follow'` (the default) turns the profile with the path; `'keep'` keeps its orientation. */
+    /** `'follow'` (the default) turns the profile with the path; `'keep'` keeps its orientation. @deprecated Give it in the options, the third argument; read here until 0.2.0. */
     readonly orientation?: 'follow' | 'keep';
 }
 
@@ -524,7 +524,7 @@ export interface MoveParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export type TransformEntitiesParams = TransformParams & {
-    /** Whether what moved imprints where it now crosses other faces. Default `true`. */
+    /** Whether what moved imprints where it now crosses other faces. Default `true`. @deprecated Give it in the options, the third argument; read here until 0.2.0. */
     readonly imprint?: boolean;
 };
 

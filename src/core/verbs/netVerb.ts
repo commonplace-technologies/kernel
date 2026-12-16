@@ -368,7 +368,7 @@ export interface FoldUpNetParams {
         /** Its fold angle: positive a mountain, negative a valley. */
         readonly degrees: number;
     }[] | undefined;
-    /** Panels that would pass through each other on the way: `'stop'` (default; refused as `contact`) or `'pass'` through. */
+    /** Panels that would pass through each other on the way: `'stop'` (default; refused as `contact`) or `'pass'` through. @deprecated Give it in the options, the third argument; read here until 0.2.0. */
     readonly contact?: 'stop' | 'pass' | undefined;
     /** Refuse a net that folds and joins but leaves edges open. Default `true`. */
     readonly requireClosed?: boolean | undefined;

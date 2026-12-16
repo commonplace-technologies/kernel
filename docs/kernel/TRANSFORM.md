@@ -40,7 +40,7 @@ id moves every corner of the face, its holes' too.
 
 A transform takes each selected corner where the matrix says. Faces with
 every corner selected go along rigidly. A flat face with only some of its
-corners selected would bend, and `options.bend` says how that is answered:
+corners selected would bend, and the `bend` option (in the third argument) says how that is answered:
 
 | `bend` | What happens to a face that would bend |
 |---|---|
@@ -110,8 +110,8 @@ counts, not their ids: the commit's `created` lists them.
 
 The commit then imprints what moved where it now crosses other faces, as
 every edit does, which can split faces and edges the plan did not touch.
-Its `created` and `removed` include that. Pass `imprint: false` beside
-`ids` and `matrix` in `transformEntities`'s operands to skip it; the
+Its `created` and `removed` include that. Pass `{ imprint: false }` as
+`transformEntities`'s options, the third argument, to skip it; the
 commit's `removed` then equals the plan's exactly.
 
 ## The preview and welds

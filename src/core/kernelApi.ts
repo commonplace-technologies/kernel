@@ -62,6 +62,7 @@ import { drawRectangle } from './verbs/rectangleVerb';
 import { revolveVerb } from './verbs/revolveVerb';
 import { skin as skinImpl } from './verbs/skinVerb';
 import {
+    TRANSFORM_OPTION_KEYS,
     TRANSFORM_REFUSAL_CODES as TRANSFORM_REFUSAL_CODES_IMPL,
     planTransform as planTransformImpl,
     transformEntities as transformEntitiesImpl,
@@ -160,7 +161,9 @@ export const skin = namedVerb<SkinParams, SkinValue, RefusalCode<'skin'>>('skin'
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>>('sweep', pathSweep);
+export const sweep = namedVerb<SweepParams, undefined, RefusalCode<'sweep'>, {
+    /** `'follow'` (the default) turns the profile with the path; `'keep'` keeps its orientation. */ readonly orientation?: 'follow' | 'keep';
+}>('sweep', pathSweep, [{ keys: ['orientation'] }]);
 
 /**
  * Imprint the curves where faces cross onto those faces.
@@ -204,7 +207,9 @@ export type { EraseParams, EraseValue } from './verbs/eraseEntitiesVerb';
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'>>('unite', uniteImpl);
+export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'>, {
+    /** Refuse with `exact-refused` where the exact engine refuses, instead of the BSP fallback (default `false`). */ readonly exactOnly?: boolean;
+}>('unite', uniteImpl, [{ keys: ['exactOnly'] }]);
 
 /**
  * Replace the edited mesh with itself less another solid.
@@ -213,7 +218,9 @@ export const unite = publicVerb<CombineParams, CombineValue, RefusalCode<'unite'
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'subtract'>>('subtract', subtractImpl);
+export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'subtract'>, {
+    /** Refuse with `exact-refused` where the exact engine refuses, instead of the BSP fallback (default `false`). */ readonly exactOnly?: boolean;
+}>('subtract', subtractImpl, [{ keys: ['exactOnly'] }]);
 
 /**
  * Replace the edited mesh with what it shares with another solid.
@@ -222,7 +229,9 @@ export const subtract = publicVerb<CombineParams, CombineValue, RefusalCode<'sub
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const intersect = publicVerb<CombineParams, CombineValue, RefusalCode<'intersect'>>('intersect', intersectImpl);
+export const intersect = publicVerb<CombineParams, CombineValue, RefusalCode<'intersect'>, {
+    /** Refuse with `exact-refused` where the exact engine refuses, instead of the BSP fallback (default `false`). */ readonly exactOnly?: boolean;
+}>('intersect', intersectImpl, [{ keys: ['exactOnly'] }]);
 
 /**
  * Move the whole edited mesh by a rotation and a translation. A scale, a
@@ -249,7 +258,9 @@ export const move = namedVerb<MoveParams, undefined, RefusalCode<'move'>>('move'
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const transformEntities = namedVerb<TransformEntitiesParams, TransformValue, RefusalCode<'transformEntities'>>('transformEntities', transformEntitiesImpl);
+export const transformEntities = namedVerb<TransformEntitiesParams, TransformValue, RefusalCode<'transformEntities'>, TransformOptionsImpl & {
+    /** Whether what moved imprints where it now crosses other faces. Default `true`. */ readonly imprint?: boolean;
+}>('transformEntities', transformEntitiesImpl, [{ keys: ['imprint'] }, { keys: TRANSFORM_OPTION_KEYS, under: 'options' }]);
 
 /**
  * What {@link transformEntities} would make, with the mesh untouched: where
@@ -408,10 +419,16 @@ export type MarkCreaseParams = MarkCreaseParamsImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const fold = publicVerb('fold', (ctx: MeshVerbContextImpl, params: FoldParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldValueImpl, RefusalCode<'fold'>>> => {
+export const fold = publicVerb<FoldParamsImpl, FoldValueImpl, RefusalCode<'fold'>, {
+    /** With `angles`: whether marked creases choose the branch as the sheet leaves flat (default `true`). */ readonly followMarks?: boolean;
+    /** With `angles`: they are a whole state of the sheet, every crease listed reaching its angle (default `false`). */ readonly whole?: boolean;
+    /** Panels that would pass through each other: `'stop'` short of them (default), or `'pass'` through. */ readonly contact?: 'stop' | 'pass';
+    /** Let panels of four corners or more bend along their diagonals (default `false`: every panel rigid). */ readonly bend?: boolean;
+    /** How far the sheet may stretch or squeeze as it folds, one fraction or a material's limits (default 0: rigid). */ readonly allowedStrain?: FoldParamsImpl['allowedStrain'];
+}>('fold', (ctx: MeshVerbContextImpl, params: FoldParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldValueImpl, RefusalCode<'fold'>>> => {
     const parsed = foldParams.safeParse(params);
     return parsed.success ? foldImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-});
+}, [{ keys: ['followMarks', 'whole', 'contact', 'bend', 'allowedStrain'] }]);
 
 /**
  * The operands of {@link fold}.
@@ -478,10 +495,13 @@ export type LayOutNetValue = LayOutNetValueImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const foldUpNet = publicVerb('foldUpNet', (ctx: MeshVerbContextImpl, params: FoldUpNetParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldUpNetValueImpl, RefusalCode<'foldUpNet'>>> => {
+export const foldUpNet = publicVerb<FoldUpNetParamsImpl, FoldUpNetValueImpl, RefusalCode<'foldUpNet'>, {
+    /** Panels that would pass through each other on the way: `'stop'` (default; refused as `contact`) or `'pass'` through. */
+    readonly contact?: 'stop' | 'pass';
+}>('foldUpNet', (ctx: MeshVerbContextImpl, params: FoldUpNetParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldUpNetValueImpl, RefusalCode<'foldUpNet'>>> => {
     const parsed = foldUpNetParams.safeParse(params);
     return parsed.success ? foldUpNetImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-});
+}, [{ keys: ['contact'] }]);
 
 /**
  * The operands of {@link foldUpNet}.
@@ -837,10 +857,8 @@ export function validate(mesh: HalfEdgeMesh, options: {
     readonly problems: readonly ValidationProblem[];
 } {
     const KINDS = { Vertex: 'vertex', HalfEdge: 'half-edge', Face: 'face' } as const;
-    // A mesh given out by the kernel's verbs has been through the history's
-    // orientation pass, so a closed solid is checked as one facing outward
-    // unless the caller says it is a void (a void's
-    // mesh is wound outward too in the host, whose sign is the Context's).
+    // A mesh the verbs give out has been through the orientation pass: a closed solid is checked
+    // as facing outward unless the caller says it is a void (wound outward too; the Context signs it).
     const problems = validateMesh(mesh, options.sign ?? '+1', { expectClosed: options.expectClosed }).map((message): ValidationProblem => {
         const m = /^(Vertex|HalfEdge|Face) ([^\s:]+):/.exec(message);
         return m ? { entity: { kind: KINDS[m[1] as keyof typeof KINDS], id: m[2] }, message } : { message };
@@ -893,9 +911,7 @@ export const computeMassProperties = computeMassPropertiesImpl;
  */
 export type MassPropertiesResult = MassPropertiesResultImpl;
 
-// --- Boolean -----------------------------------------------------------------
-
-// `meshUnion`, `meshIntersection`, `meshDifference`: `kernelBooleans.ts`.
+// --- Boolean (`meshUnion`, `meshIntersection`, `meshDifference`: `kernelBooleans.ts`) ---
 
 /**
  * A Boolean's result: the mesh and which engine answered, or the reason.

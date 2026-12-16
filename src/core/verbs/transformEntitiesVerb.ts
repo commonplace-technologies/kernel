@@ -112,6 +112,14 @@ export interface TransformOptions {
 }
 
 /**
+ * Every {@link TransformOptions} word: the public verb reads them from its
+ * options and puts them under the operands' `options` (until 0.2.0, where
+ * they may still be given).
+ * @internal
+ */
+export const TRANSFORM_OPTION_KEYS = ['bend', 'foldVariant', 'curved', 'arcRule', 'twistCurved'] as const satisfies readonly (keyof TransformOptions)[];
+
+/**
  * The operands of {@link planTransform} and {@link transformEntities}.
  * @internal
  */
@@ -127,7 +135,7 @@ export type TransformParams = (
 ) & {
     /** The affine map, in the mesh's frame: a translation, a rotation, a scale, or any product of them with a positive determinant. */
     readonly matrix: Mat4Like;
-    /** How faces that bend, arcs and curved walls answer the map. */
+    /** How faces that bend, arcs and curved walls answer the map. @deprecated Give these words in the options, the third argument; read here until 0.2.0. */
     readonly options?: TransformOptions;
 };
 
@@ -532,18 +540,26 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
 
 // ── The verbs ─────────────────────────────────────────────────────────
 
+/** `params` with `options` (the third argument) under `options`; a word given in both is refused. */
+function withOptions(params: TransformParams, options: TransformOptions | undefined): TransformParams {
+    if (!options) return params;
+    const twice = TRANSFORM_OPTION_KEYS.find((k) => options[k] !== undefined && params.options?.[k] !== undefined);
+    if (twice) throw new VerbOperandError(`planTransform: ${twice} is given twice, in the operands and in the options; give it in the options.`);
+    return { ...params, options: { ...params.options, ...options } };
+}
+
 /**
  * What transforming `params.entityIds` of `mesh` by `params.matrix` would make,
  * without changing `mesh`: a {@link TransformPlan}, or the refusal the
  * commit would return. Deterministic in (mesh, ids, matrix, options).
  * @internal
  */
-export function planTransform(mesh: HalfEdgeMesh, params: TransformParams): TransformPlan | (VerbError & {
+export function planTransform(mesh: HalfEdgeMesh, params: TransformParams, options?: TransformOptions): TransformPlan | (VerbError & {
     /** False: the commit would refuse, with this code and message. */
     readonly ok: false;
 }) {
     try {
-        const s = solve(mesh, params);
+        const s = solve(mesh, withOptions(params, options));
         return s ? planOf(mesh, s) : emptyPlan(mesh);
     } catch (error) {
         if (error instanceof VerbOperandError) return { ok: false, code: error.code, message: error.message };

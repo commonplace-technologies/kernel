@@ -26,6 +26,7 @@ export interface CombineParams {
      * of running the BSP fallback, whose result can hold flat facets of a
      * curved wall (`CombineValue.faceted`). Default `false`: the fallback
      * runs. With it the result is always the exact engine's (`engine: 'exact'`).
+     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly exactOnly?: boolean;
 }

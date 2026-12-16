@@ -187,13 +187,13 @@ await fold(ctx, { faceIds: q.faceIds(), angles: [{ edgeId: valley, degrees: -45 
 ```
 
 A fold stops short where panels would pass through each other
-(`contact: 'stop'`, the default) and commits where it stopped, with
-`outcome: 'contact'`. `bend: true` lets a panel of four corners or more
+(the option `contact: 'stop'`, the default) and commits where it stopped, with
+`outcome: 'contact'`. The option `bend: true` lets a panel of four corners or more
 bend along a diagonal. `material` folds a sheet of a given thickness,
 with bends of a given radius, and tests contact on the plates.
 
 Real sheets give a little as they fold, and paper gives more than sheet
-metal. `allowedStrain` lets a fold use that give. It is either one
+metal. The option `allowedStrain` lets a fold use that give. It is either one
 fraction, the same in every direction, such as 0.002 for sheet metal or
 0.02 to 0.05 for paper, or a material's stretch limits: tension and
 compression along its grain and across it, the shape of a material's
@@ -211,7 +211,7 @@ or more stay rigid, and `allowedStrain` does not combine with `bend` or
 `material`. At 0, the default, `fold` works with rigid panels as before.
 
 ```ts
-const flat = await fold(ctx, { faceIds: q.faceIds(), progress: 0, allowedStrain: 0.03 });
+const flat = await fold(ctx, { faceIds: q.faceIds(), progress: 0 }, { allowedStrain: 0.03 });
 flat.value!.strain;      // the largest stretch or squeeze anywhere in the sheet, at most 0.03 (here 0)
 flat.value!.edgeStrains; // each strained edge's strain, by edge id
 ```

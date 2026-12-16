@@ -259,6 +259,7 @@ export interface FoldParams {
      * leaves flat (default `true`). `false` lets the mechanism take its own.
      * It names no motion: alone it is refused (`nothing-to-fold`); to fold
      * every marked crease to its mark, give `progress` 1.
+     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly followMarks?: boolean | undefined;
     /**
@@ -267,6 +268,7 @@ export interface FoldParams {
      * rest move as the mechanism makes them). Marks are not followed. A
      * state Fold finds no way to with stiff panels is refused
      * (`no-rigid-path`), not left partway.
+     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly whole?: boolean | undefined;
     /**
@@ -278,11 +280,13 @@ export interface FoldParams {
     /**
      * Panels that would pass through each other: `'stop'` short of them
      * (default; the outcome is then `'contact'`), or `'pass'` through.
+     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly contact?: 'stop' | 'pass' | undefined;
     /**
      * Let panels of four corners or more bend along their diagonals; each
      * diagonal that bends becomes an edge (default `false`: every panel rigid).
+     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly bend?: boolean | undefined;
     /**
@@ -311,6 +315,7 @@ export interface FoldParams {
      * and four-sided panels may change shape, and four-sided panels may
      * also twist; never past the limits, and only as much as the fold
      * needs. Panels of five sides or more stay rigid.
+     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly allowedStrain?: number | {
         /** The limits along the grain. */

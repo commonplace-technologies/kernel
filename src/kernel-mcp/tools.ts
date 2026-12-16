@@ -543,7 +543,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 pathEdgeIds: z.array(id).min(1).describe("The path's edges, any order."),
                 orientation: z.enum(['follow', 'keep']).default('follow').describe('follow turns the profile with the path; keep does not.'),
             }),
-            run: ({ body, ...params }) => runVerb(session, 'Sweep', body, false, (ctx) => sweep(ctx, params)),
+            run: ({ body, orientation, ...params }) => runVerb(session, 'Sweep', body, false, (ctx) => sweep(ctx, params, { orientation })),
         }),
         defineTool({
             name: 'skin',
@@ -683,7 +683,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: ({ body, ids, translate, rotate, scale, about, bend }) => {
                 const s: Vec3 | undefined = scale === undefined ? undefined : typeof scale === 'number' ? [scale, scale, scale] : scale;
                 const m = placement({ translate, rotate, scale: s, about });
-                return runVerb(session, 'Transform', body, false, (ctx) => transformEntities(ctx, { entityIds: ids, matrix: matrixOf(m), options: { bend } }));
+                return runVerb(session, 'Transform', body, false, (ctx) => transformEntities(ctx, { entityIds: ids, matrix: matrixOf(m) }, { bend }));
             },
         }),
         defineTool({
@@ -712,9 +712,9 @@ export function buildTools(session: Session): ToolDefinition[] {
                 progress: z.number().min(0).max(1).optional().describe('How far through the fold, 0 to 1. Default 1.'),
             }),
             // Following the marks needs a progress to fold to: all the way, unless asked otherwise.
-            run: ({ body, ...params }) => runVerb(session, 'Fold', body, false, (ctx) => fold(ctx, {
+            run: ({ body, followMarks, ...params }) => runVerb(session, 'Fold', body, false, (ctx) => fold(ctx, {
                 ...params, ...(params.progress === undefined && !params.angles ? { progress: 1 } : {}),
-            })),
+            }, { followMarks })),
         }),
         defineTool({
             name: 'delete_body',

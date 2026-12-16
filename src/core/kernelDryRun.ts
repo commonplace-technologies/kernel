@@ -64,16 +64,49 @@ export type DryRunResult<T, C extends string = string> = DryRunResultImpl<T, C>;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface Verb<P, T, C extends string> {
-    (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl & {
+export interface Verb<P, T, C extends string, O = unknown> {
+    (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl & O & {
         /** Leave out, or `false`, to commit the change. */
         readonly dryRun?: false;
     }): Promise<VerbResult<T, C>>;
-    (ctx: MeshVerbContext, params: P, options: VerbOptionsImpl & {
+    (ctx: MeshVerbContext, params: P, options: VerbOptionsImpl & O & {
         /** `true` reports what the verb would do and leaves the model as it was. */
         readonly dryRun: true;
     }): Promise<DryRunResultImpl<T, C>>;
-    (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl): Promise<VerbResult<T, C> | DryRunResultImpl<T, C>>;
+    (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl & O): Promise<VerbResult<T, C> | DryRunResultImpl<T, C>>;
+}
+
+/**
+ * How-words a verb takes in its options (the third argument), and where
+ * its operands held them before: at the top (`under` left out) or in one
+ * nested object. Until 0.2.0 the operands may still hold them; given in
+ * both places, the verb refuses.
+ * @internal
+ */
+export interface Adjuncts {
+    /** The words, as the options name them. */
+    readonly keys: readonly string[];
+    /** The operand object that held them, when not the operands themselves. */
+    readonly under?: string;
+}
+
+/** `params` with the how-words of `options` put where the verb reads them, or why they cannot be. */
+function placeAdjuncts(name: KernelVerbName, params: unknown, options: object | undefined, adjuncts: readonly Adjuncts[]): { params: unknown } | { fault: string } {
+    if (!options || params === null || typeof params !== 'object' || Array.isArray(params)) return { params };
+    let out = params as Record<string, unknown>;
+    for (const { keys, under } of adjuncts) {
+        const moved = Object.fromEntries(keys.flatMap((k) => {
+            const v = (options as Record<string, unknown>)[k];
+            return v === undefined ? [] : [[k, v]];
+        }));
+        if (Object.keys(moved).length === 0) continue;
+        const held = under === undefined ? out : out[under];
+        const into = held !== null && typeof held === 'object' && !Array.isArray(held) ? (held as Record<string, unknown>) : {};
+        const twice = Object.keys(moved).find((k) => into[k] !== undefined);
+        if (twice) return { fault: `${name}: ${twice} is given twice, in the operands and in the options; give it in the options.` };
+        out = under === undefined ? { ...out, ...moved } : { ...out, [under]: { ...into, ...moved } };
+    }
+    return { params: out };
 }
 
 /**
@@ -82,11 +115,15 @@ export interface Verb<P, T, C extends string> {
  * `name`'s refuse with `invalid-operands` before the verb runs.
  * @internal
  */
-export function publicVerb<P, T, C extends string>(
+export function publicVerb<P, T, C extends string, O = unknown>(
     name: KernelVerbName,
     verb: (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>,
-): Verb<P, T, C> {
-    return ((ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl) => {
+    adjuncts: readonly Adjuncts[] = [],
+): Verb<P, T, C, O> {
+    return ((ctx: MeshVerbContext, given: P, options?: VerbOptionsImpl) => {
+        const placed = placeAdjuncts(name, given, options, adjuncts);
+        if ('fault' in placed) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', placed.fault));
+        const params = placed.params as P;
         const bad = operandFault(name, params);
         if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', bad));
         try {
@@ -99,7 +136,7 @@ export function publicVerb<P, T, C extends string>(
             const code = e instanceof VerbOperandError ? e.code : 'threw';
             return Promise.resolve(refusedAtBoundary<T, C>(code, e instanceof Error ? e.message : String(e)));
         }
-    }) as Verb<P, T, C>;
+    }) as Verb<P, T, C, O>;
 }
 
 function refusedAtBoundary<T, C extends string>(code: string, message: string): VerbResult<T, C> {
@@ -130,9 +167,10 @@ export type Mutable<T> = T extends (...args: never[]) => unknown
  * drift from the verb. The verb reads its operands and never writes them.
  * @internal
  */
-export function namedVerb<P, T, C extends string>(
+export function namedVerb<P, T, C extends string, O = unknown>(
     name: KernelVerbName,
     verb: (ctx: MeshVerbContext, params: Mutable<P>, run?: VerbRunOptions) => Promise<VerbResult<T, C>>,
-): Verb<P, T, C> {
-    return publicVerb(name, verb as (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>);
+    adjuncts: readonly Adjuncts[] = [],
+): Verb<P, T, C, O> {
+    return publicVerb<P, T, C, O>(name, verb as (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>, adjuncts);
 }
