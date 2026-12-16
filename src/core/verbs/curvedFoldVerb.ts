@@ -41,6 +41,7 @@ import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
 import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { FOLD_CURVED_CREASE_CODES } from './verbCodes';
+import { newellVector as newell } from '../math/PlanarPolygon';
 
 /**
  * The operands of {@link foldCurvedCrease}.
@@ -126,17 +127,6 @@ const dir3 = (f: Frame, d: Vector3): Vector3 =>
 /** @internal */
 export function loopOf(mesh: HalfEdgeMesh, face: Face): HalfEdge[] {
     return mesh.getFaceHalfEdges(face, 'outer');
-}
-
-function newell(points: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    for (let i = 0; i < points.length; i++) {
-        const a = points[i], b = points[(i + 1) % points.length];
-        n.x += (a.y - b.y) * (a.z + b.z);
-        n.y += (a.z - b.z) * (a.x + b.x);
-        n.z += (a.x - b.x) * (a.y + b.y);
-    }
-    return n;
 }
 
 /** The face's boundary sampled (curved edges at a few points), for its normal and area. */

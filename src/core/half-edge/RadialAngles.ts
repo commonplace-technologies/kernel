@@ -17,6 +17,7 @@ import { normalAt } from './RuledSurface';
 import { projectToRailPair, railPairNormal } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { RADIAL_CROSS_ANGLE, RADIAL_TANGENT_PROBE_REL } from '../math/tolerances/halfEdge';
+import { newellVector as newell } from '../math/PlanarPolygon';
 
 /**
  * A point on an edge and the edge's unit tangent there, in `h`'s direction.
@@ -107,18 +108,6 @@ export function memberSign(mesh: HalfEdgeMesh, m: HalfEdge, h: HalfEdge, frame: 
         if (dist < best) { best = dist; dir = ab; }
     }
     return dir && dir.dot(frame.d) < 0 ? -1 : 1;
-}
-
-/** Newell vector of a closed polyline. */
-function newell(points: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    for (let i = 0; i < points.length; i++) {
-        const a = points[i], b = points[(i + 1) % points.length];
-        n.x += (a.y - b.y) * (a.z + b.z);
-        n.y += (a.z - b.z) * (a.x + b.x);
-        n.z += (a.x - b.x) * (a.y + b.y);
-    }
-    return n;
 }
 
 /**

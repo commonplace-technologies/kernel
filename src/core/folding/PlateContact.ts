@@ -24,6 +24,7 @@ import type { FoldSheet } from './FoldSheet';
 import { FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
 import { creaseJoint, sheetPlate, type PlateBand, type PlatePanel, type SheetMaterial, type SheetPlateResult } from './SheetPlate';
 import { hypot3 } from '../math/hypot';
+import { shoelaceAreaUv as polygonArea } from '../math/PlanarPolygon';
 
 /**
  * Chords a band is drawn in for contact. A count, not a tolerance: a 90°
@@ -237,15 +238,6 @@ function slabsOverlap(A: Slab, B: Slab, gap: number, size: number): boolean {
 
 /** Normals within the solver's flat angle of parallel put two plates in one layer. */
 const FLAT_COS = 1 - Math.cos(FOLD_FLAT_ANGLE);
-
-function polygonArea(poly: readonly (readonly [number, number])[]): number {
-    let s = 0;
-    for (let k = 0; k < poly.length; k++) {
-        const a = poly[k], b = poly[(k + 1) % poly.length];
-        s += a[0] * b[1] - b[0] * a[1];
-    }
-    return s / 2;
-}
 
 /** Sutherland–Hodgman: `subject` clipped to the convex, counter-clockwise `clip`. */
 function clipConvex(subject: readonly [number, number][], clip: readonly [number, number][]): [number, number][] {

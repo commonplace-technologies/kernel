@@ -111,17 +111,3 @@ export function loopTrace(mesh: HalfEdgeMesh, edges: readonly HalfEdge[]): Vecto
     return out;
 }
 
-/**
- * Newell's vector of a closed walk: twice its vector area.
- * @internal
- */
-export function newellOf(walk: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    for (let i = 0; i < walk.length; i++) {
-        const p = walk[i], q = walk[(i + 1) % walk.length];
-        n.x += (p.y - q.y) * (p.z + q.z);
-        n.y += (p.z - q.z) * (p.x + q.x);
-        n.z += (p.x - q.x) * (p.y + q.y);
-    }
-    return n;
-}

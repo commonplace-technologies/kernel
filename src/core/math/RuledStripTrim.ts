@@ -74,6 +74,7 @@ import { TOLERANCES } from './KernelTolerances';
 import { FLOAT64_EPSILON, PARAM_RESOLUTION, UNIT_ZERO } from './tolerances/basis';
 import { UV_SLIVER_AREA_MIN } from './tolerances/math';
 import { hypot2, hypot3 } from './hypot';
+import { shoelaceAreaUv as signedArea } from './PlanarPolygon';
 
 /** A point in the face's `(u, v)` parameter domain.
  * @internal */
@@ -533,15 +534,7 @@ function canonicalOrder(p: UvPoint, q: UvPoint): [UvPoint, UvPoint] {
 
 /** Shoelace signed area of a `(u, v)` ring.
  * @internal */
-export function signedArea(ring: readonly UvPoint[]): number {
-    let sum = 0;
-    for (let i = 0; i < ring.length; i++) {
-        const [x0, y0] = ring[i];
-        const [x1, y1] = ring[(i + 1) % ring.length];
-        sum += x0 * y1 - x1 * y0;
-    }
-    return sum / 2;
-}
+export { signedArea };
 
 /** Are two `(u, v)` points the same within {@link UV_SAME_POINT}?
  * @internal

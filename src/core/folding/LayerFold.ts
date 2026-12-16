@@ -47,6 +47,7 @@ import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
 import { FOLD_STEP_ANGLE, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { hypot2, hypot3 } from '../math/hypot';
+import { newellUnitIndexed as newell } from '../math/PlanarPolygon';
 
 /**
  * Where a layer fold puts its moving part.
@@ -589,18 +590,6 @@ function flattened(positions: Float64Array, origin: V3, up: V3): Float64Array {
 }
 
 const span = (p: Float64Array, i: number, j: number) => hypot3(p[i * 3] - p[j * 3], p[i * 3 + 1] - p[j * 3 + 1], p[i * 3 + 2] - p[j * 3 + 2]);
-
-function newell(p: Float64Array, loop: readonly number[]): V3 {
-    let x = 0, y = 0, z = 0;
-    for (let k = 0; k < loop.length; k++) {
-        const a = loop[k] * 3, b = loop[(k + 1) % loop.length] * 3;
-        x += (p[a + 1] - p[b + 1]) * (p[a + 2] + p[b + 2]);
-        y += (p[a + 2] - p[b + 2]) * (p[a] + p[b]);
-        z += (p[a] - p[b]) * (p[a + 1] + p[b + 1]);
-    }
-    const l = hypot3(x, y, z) || 1;
-    return [x / l, y / l, z / l];
-}
 
 /** A unit axis across `n` (the same as `LayerOrder`'s, so the two frames agree). */
 function axisAcross(n: readonly number[]): V3 {

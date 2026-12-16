@@ -23,6 +23,7 @@ import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
 import type { GoreSplit, StripSplit } from './StripSplit';
 import type { MaterialSpec, SeamType } from './Material';
 import { RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
+import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 
 /**
  * Where a run sits: on an edge of the model face (`edge`), on the fold
@@ -117,15 +118,6 @@ function polylineLength(path: readonly Vector2[]): number {
     let len = 0;
     for (let i = 1; i < path.length; i++) len += path[i].distanceTo(path[i - 1]);
     return len;
-}
-
-function signedArea(loop: readonly Vector2[]): number {
-    let a = 0;
-    for (let i = 0; i < loop.length; i++) {
-        const p = loop[i], q = loop[(i + 1) % loop.length];
-        a += p.x * q.y - q.x * p.y;
-    }
-    return a / 2;
 }
 
 /** The outward normal of segment `a → b` on a counter-clockwise loop. */

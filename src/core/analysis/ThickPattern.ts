@@ -18,6 +18,7 @@ import { shiftPageCurve } from './PageCurves';
 import { bendDeduction, dinKFactor, HEM_DEGREES, insideDepth, type SheetSide } from '../folding/BendAllowance';
 import type { Pattern, PatternEdge, PatternIsland, PatternPiece, Point2 } from './Unfolding';
 import { hypot2 } from '../math/hypot';
+import { shoelaceAreaUv as signedArea } from '../math/PlanarPolygon';
 
 /**
  * The plate a pattern is thickened for.
@@ -91,16 +92,6 @@ function refuse(code: Refusal['code'], halfEdgeId: string): Refusal {
 
 const add = (p: Point2, v: Point2): Point2 => [p[0] + v[0], p[1] + v[1]];
 const same = (p: Point2, q: Point2) => p[0] === q[0] && p[1] === q[1];
-
-function signedArea(ring: readonly Point2[]): number {
-    let s = 0;
-    for (let i = 0; i < ring.length; i++) {
-        const p = ring[i];
-        const q = ring[(i + 1) % ring.length];
-        s += p[0] * q[1] - q[0] * p[1];
-    }
-    return s / 2;
-}
 
 /** Where the line through `a`, `b` meets the line through `c` along `dir`. */
 function meet(a: Point2, b: Point2, c: Point2, dir: Point2): Point2 {

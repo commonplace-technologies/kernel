@@ -22,6 +22,7 @@ import { circularRailPair, type CircularRailPair } from '../math/RailPairCircula
 import type { RailPairValue } from '../math/RailPairEval';
 import type { RegionMeasure } from './TrimmedPatchCore';
 import { addMomentVectors, type SurfaceMoments } from './SurfaceMoments';
+import { shoelaceAreaUv as signedArea } from '../math/PlanarPolygon';
 
 type UV = readonly [number, number];
 
@@ -103,12 +104,3 @@ export function circularRegion(
     return m && ((rings, origin, sink) => circularRegionMeasure(m, rings, origin, sink));
 }
 
-function signedArea(ring: readonly UV[]): number {
-    let a = 0;
-    for (let i = 0; i < ring.length; i++) {
-        const [u0, v0] = ring[i];
-        const [u1, v1] = ring[(i + 1) % ring.length];
-        a += u0 * v1 - u1 * v0;
-    }
-    return a / 2;
-}

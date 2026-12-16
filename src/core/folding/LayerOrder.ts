@@ -38,6 +38,7 @@ import { MOUNTAIN_SIGN } from './FoldSheet';
 import { FOLD_CONTACT_GAP, FOLD_CONTACT_SHRINK, FOLD_OVERLAP_REL, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { TINY } from '../math/tolerances/basis';
 import { hypot2, hypot3 } from '../math/hypot';
+import { newellUnitIndexed as newell } from '../math/PlanarPolygon';
 
 /**
  * A layer order, or why there is none.
@@ -337,18 +338,6 @@ function solve(pairOf: readonly [number, number][], constraints: readonly Constr
 }
 
 // ── Plane geometry ──────────────────────────────────────────────────────
-
-function newell(p: Float64Array, loop: readonly number[]): [number, number, number] {
-    let x = 0, y = 0, z = 0;
-    for (let k = 0; k < loop.length; k++) {
-        const a = loop[k] * 3, b = loop[(k + 1) % loop.length] * 3;
-        x += (p[a + 1] - p[b + 1]) * (p[a + 2] + p[b + 2]);
-        y += (p[a + 2] - p[b + 2]) * (p[a] + p[b]);
-        z += (p[a] - p[b]) * (p[a + 1] + p[b + 1]);
-    }
-    const l = hypot3(x, y, z) || 1;
-    return [x / l, y / l, z / l];
-}
 
 /** A unit axis across `n`. */
 function axisAcross(n: readonly number[]): [number, number, number] {

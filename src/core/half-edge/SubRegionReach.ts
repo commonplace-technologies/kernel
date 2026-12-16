@@ -39,6 +39,7 @@ import { deviationOf, deviationOfSurface } from './RenderDeviation';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { ANGULAR_RESOLUTION_SQ, RESOLUTION_REL } from '../math/tolerances/basis';
 import { RAY_ORIGIN_NUDGE_REL, WINDOW_RAY_NUDGE_REL } from '../math/tolerances/halfEdge';
+import { newellVector as newell } from '../math/PlanarPolygon';
 
 /** At most this many outline points are cast from (corners always kept). */
 const MAX_OUTLINE_SAMPLES = 64;
@@ -85,18 +86,6 @@ function windowOutline(mesh: HalfEdgeMesh, pane: Face): Vector3[] {
         }
     }
     return out;
-}
-
-function newell(points: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    for (let i = 0; i < points.length; i++) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        n.x += (a.y - b.y) * (a.z + b.z);
-        n.y += (a.z - b.z) * (a.x + b.x);
-        n.z += (a.x - b.x) * (a.y + b.y);
-    }
-    return n;
 }
 
 /**

@@ -49,6 +49,7 @@ import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
 import { pointInLoop2D, type Point2D } from './PointInLoop2D';
 import { registerPinchedLoopsImpl, type PinchedLoopsImpl } from './PinchedLoopsCore';
+import { vectorArea2 } from './FaceRegionLoop';
 
 /**
  * Why a loop through a vertex twice is a pinched face.
@@ -71,22 +72,6 @@ export interface PinchFinding {
     vertexId: string;
     loop: 'outer' | 'inner';
     reason: PinchReason;
-}
-
-/** Twice the vector area of a closed polygon. */
-function vectorArea2(points: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    const p0 = points[0];
-    for (let i = 0; i < points.length; i++) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        const ax = a.x - p0.x, ay = a.y - p0.y, az = a.z - p0.z;
-        const bx = b.x - p0.x, by = b.y - p0.y, bz = b.z - p0.z;
-        n.x += ay * bz - az * by;
-        n.y += az * bx - ax * bz;
-        n.z += ax * by - ay * bx;
-    }
-    return n;
 }
 
 /**

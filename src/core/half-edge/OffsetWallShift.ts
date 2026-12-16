@@ -37,6 +37,7 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { normalAt } from './RuledSurface';
 import { ruledChainRails, ruledChainStrips } from './RuledChain';
 import { DevelopableWallRefusal, planDevelopableSheetWall } from './OffsetWallDevelopable';
+import { newellVector as newell } from '../math/PlanarPolygon';
 
 const SHIFTABLE = new Set(['planar', 'ruled', 'ruled-chain']);
 /** Edge curves whose translate is the same kind of curve (`carryCurve`). */
@@ -47,17 +48,6 @@ const EDGE_SAMPLES = 16;
 const GRID = 9;
 /** Finer, where a curved rail lets the normal turn between corners. */
 const CURVED_GRID = 17;
-
-/** Newell's vector of a loop: twice its vector area. */
-function newell(points: readonly Vector3[], out: Vector3): Vector3 {
-    for (let i = 0; i < points.length; i++) {
-        const p = points[i], q = points[(i + 1) % points.length];
-        out.x += (p.y - q.y) * (p.z + q.z);
-        out.y += (p.z - q.z) * (p.x + q.x);
-        out.z += (p.x - q.x) * (p.y + q.y);
-    }
-    return out;
-}
 
 const isCurved = (he: HalfEdge): boolean => he.curve.type !== 'line';
 
@@ -132,7 +122,7 @@ export function planShiftedSheetWall(mesh: HalfEdgeMesh, faces: readonly Face[])
             if (!other) boundary.push(he);
             vertices.add(he.vertex);
         }
-        const n = newell(outline(mesh, face), new Vector3());
+        const n = newell(outline(mesh, face));
         own.set(face, n);
         shift.add(n);
     }
@@ -204,7 +194,7 @@ export function planShiftedSheetWall(mesh: HalfEdgeMesh, faces: readonly Face[])
 export function loneSheetLean(mesh: HalfEdgeMesh, face: Face): { min: number; max: number } | null {
     if (face.surface.kind !== 'ruled' && face.surface.kind !== 'ruled-chain') return null;
     if (mesh.getFaceHalfEdges(face, 'all').some((he) => !he.twin || he.twin.face)) return null;
-    const own = newell(outline(mesh, face), new Vector3());
+    const own = newell(outline(mesh, face));
     if (!(own.lengthSq() > 0)) return null;
     const shift = own.clone().normalize();
     let min = Infinity, max = -Infinity;
@@ -215,7 +205,6 @@ export function loneSheetLean(mesh: HalfEdgeMesh, face: Face): { min: number; ma
     }
     return min < max ? { min: Math.max(0, min), max: Math.min(1, max) } : null;
 }
-
 
 /**
  * An open sheet's wall: paper pieces their exact slab

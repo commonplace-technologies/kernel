@@ -25,6 +25,7 @@ import {
 import { goreSeams, seamOptionsFor, stripSplitSeams, type PieceSeams, type SeamRunKind } from './PieceSeams';
 import { checkMaterialBend, DEFAULT_TWIST_FLOOR, type FaceBendCheck } from './SheetStock';
 import { goreSplit, splitToTolerance, type FlatStrain, type FlatTolerance, type StripPlan } from './StripSplit';
+import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 
 /**
  * Options of {@link faceCutReport}: the caller's choices.
@@ -121,15 +122,6 @@ export interface CutReport {
      */
     withinLimits: boolean;
     totals: { pieces: number; area: number; cutLength: number; seamLength: number; marks: number };
-}
-
-function signedArea(loop: readonly Vector2[]): number {
-    let a = 0;
-    for (let i = 0; i < loop.length; i++) {
-        const p = loop[i], q = loop[(i + 1) % loop.length];
-        a += p.x * q.y - q.x * p.y;
-    }
-    return a / 2;
 }
 
 function perimeter(loop: readonly Vector2[]): number {

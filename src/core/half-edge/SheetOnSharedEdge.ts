@@ -89,6 +89,7 @@ import { faceMeetsSheetInside, loopPolygon } from './SheetCrossesFace';
 import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge, radialEdgeOpsOrNull } from './RadialRingCore';
 import { calculateNewellVector } from './MeshNormals';
 import { fuseOntoFreeSide, weldOpenCorners } from './FaceWeld';
+import { newellVector as newellOf } from '../math/PlanarPolygon';
 
 /**
  * What {@link closeSheetOnSharedEdges} made.
@@ -222,18 +223,6 @@ function curveInPlane(h: HalfEdge, pl: Plane): boolean {
     if (h.curve.type !== 'arc') return true;
     const arc = h.curve as ArcCurve;
     return Math.abs(Math.abs(arc.normal.clone().normalize().dot(pl.n)) - 1) < PAR;
-}
-
-/** The Newell vector of the closed polygon `poly` (twice its vector area). */
-function newellOf(poly: readonly Vector3[]): Vector3 {
-    const n = new Vector3();
-    for (let i = 0; i < poly.length; i++) {
-        const a = poly[i], b = poly[(i + 1) % poly.length];
-        n.x += (a.y - b.y) * (a.z + b.z);
-        n.y += (a.z - b.z) * (a.x + b.x);
-        n.z += (a.x - b.x) * (a.y + b.y);
-    }
-    return n;
 }
 
 function dropAxisOf(n: Vector3): 0 | 1 | 2 {
