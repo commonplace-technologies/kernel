@@ -227,8 +227,10 @@ export interface BooleanOptions {
      * (`ExactBooleanFlag.ts`, on by default); Solidify and the Bake tools
      * themselves take it off again (`ExactRefineTrace`) and run the exact
      * engine in a worker first, this engine its fallback. The Offset
-     * rail sweep and drill do not pass it, and no live or preview path
-     * calls this module. The
+     * rail sweep and the kernel composer a committed push carves with
+     * (`BooleanComposer.ts`) pass it too; the drill does not
+     * (`carveCutterRefitted`). No live or preview path calls this
+     * module. The
      * engine is lazy: until `loadExactBooleanEngine()` has resolved the
      * call is the BSP engine (`skip:not-loaded`). An
      * exact result has nothing faceted, so `refitReport` is filled with an
