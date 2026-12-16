@@ -27,6 +27,7 @@
  * @see ./AssembleBrep.ts
  */
 import { Vector3 } from '../math/linear';
+import { RESOLUTION_REL } from '../math/tolerances/basis';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { newEntityId } from '../half-edge/EntityId';
 import { newFace } from '../half-edge/KernelJournal';
@@ -117,7 +118,7 @@ function splitOneTouch(mesh: HalfEdgeMesh, face: Face, tol: number): Face | null
             for (let s = (i + 1) % loop.length; s !== k; s = (s + 1) % loop.length) first.push(loop[s].vertex.position);
             const second: Vector3[] = [e.vertex.position];
             for (let s = (k + 1) % loop.length; s !== (i + 1) % loop.length; s = (s + 1) % loop.length) second.push(loop[s].vertex.position);
-            const floor = area2 * 1e-9;
+            const floor = area2 * RESOLUTION_REL;
             if (first.length < 3 || second.length < 3) continue;
             if (!(vectorArea2(first).dot(normal) > floor) || !(vectorArea2(second).dot(normal) > floor)) continue;
             return cut(mesh, face, e, hIn, v);
