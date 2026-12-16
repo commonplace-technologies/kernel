@@ -88,14 +88,23 @@ export const DEFAULT_TOLERANCES: ToleranceConfig = {
  * @internal
  */
 export const SCALE_RELATIVE_TOLERANCES = Object.freeze({
+  /** Two points closer than this times an operand's size are one point. */
   WELD_REL,
+  /** The default linear tolerance, as a share of an operand's size. */
   LINEAR_REL,
+  /** How far a point may lie off a plane and still be on it, as a share of the face's size. */
   PLANARITY_REL,
+  /** How far a flat face's vertices may lie off its plane, as a share of the face's size. */
   FACE_PLANARITY_REL,
+  /** A loop whose area is under this share of its size squared is degenerate. */
   AREA_REL,
+  /** How far a chord may stand off the curve it stands for, as a share of the size. */
   CHORD_DEV_REL,
+  /** How far a fitted point may lie off its fit, as a share of the size. */
   RESIDUAL_REL,
+  /** Two points closer than this share of the size are copies of one point. */
   COPY_MATCH_REL,
+  /** A move or offset shorter than this share of the size is too short to build. */
   DEGENERATE_DISTANCE_REL,
 } as const);
 
@@ -124,6 +133,7 @@ export class ToleranceContext {
     this.linearIsSet = config.linearTolerance !== undefined;
   }
 
+  /** The linear tolerance in force: the distance within which two points are one point. */
   get linear(): number {
     const base = this.modelLinear;
     // Only the host's weld is lowered: unset, it is the default; an
@@ -247,12 +257,19 @@ export class ToleranceContext {
     if (size === Infinity) return base;
     return Math.min(base, Math.max(getLinearRel() * size, coordinateFloor(magnitude)));
   }
+  /** The angular tolerance, in radians, for telling parallel and coplanar. */
   get angular(): number { return this.config.angularTolerance; }
+  /** The screen-space aperture, in pixels, for picking a vertex. */
   get vertexAperture(): number { return this.config.vertexAperture; }
+  /** The screen-space aperture, in pixels, for picking an edge. */
   get edgeAperture(): number { return this.config.edgeAperture; }
+  /** The screen-space aperture, in pixels, for picking an intersection. */
   get intersectionAperture(): number { return this.config.intersectionAperture; }
+  /** `vertexAperture` squared. */
   get vertexApertureSq(): number { return this.config.vertexAperture ** 2; }
+  /** `edgeAperture` squared. */
   get edgeApertureSq(): number { return this.config.edgeAperture ** 2; }
+  /** `intersectionAperture` squared. */
   get intersectionApertureSq(): number { return this.config.intersectionAperture ** 2; }
 
   /** Check if two points are coincident within linear tolerance */

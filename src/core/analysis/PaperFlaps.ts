@@ -65,6 +65,7 @@ export type FlapSide = 0 | 1 | 'none' | 'auto';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFlap {
+    /** The key of the seam the flap is on. */
     readonly seamKey: string;
     /** The side of the seam it is on. */
     readonly side: EdgeRef;
@@ -96,6 +97,7 @@ export interface PaperFlap {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperFlaps {
+    /** Every flap on the pattern. */
     readonly flaps: readonly PaperFlap[];
     /** Seams (by key) asked for a flap that found no room on either side. */
     readonly dropped: readonly string[];

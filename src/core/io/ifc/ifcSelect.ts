@@ -18,8 +18,11 @@ import { listOf, refId, str } from './ifcModel';
  * @internal
  */
 export interface IfcSelectPlace {
+    /** The place's GlobalId. */
     readonly globalId: string;
+    /** The place's IFC class, as the schema spells it (`IfcBuildingStorey`). */
     readonly ifcClass: string;
+    /** The place's name. */
     readonly name: string;
 }
 
@@ -28,8 +31,11 @@ export interface IfcSelectPlace {
  * @internal
  */
 export interface IfcSelectCandidate {
+    /** The element's GlobalId. */
     readonly globalId: string;
+    /** The element's IFC class, as the schema spells it (`IfcWall`). */
     readonly ifcClass: string;
+    /** The element's name. */
     readonly name: string;
     /** Where it stands, nearest first: its story, then the building, the site, the project. */
     readonly within: readonly IfcSelectPlace[];
@@ -61,7 +67,12 @@ export interface IfcSelect {
      * element the box reaches is left out. A body swept along a path,
      * whose box is not read before the build, is always chosen.
      */
-    readonly box?: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
+    readonly box?: {
+        /** The box's lowest corner. */
+        readonly min: readonly [number, number, number];
+        /** The box's highest corner. */
+        readonly max: readonly [number, number, number];
+    };
     /** The caller's own test, after the others. */
     readonly where?: (candidate: IfcSelectCandidate) => boolean;
 }

@@ -6,13 +6,7 @@ export { isMeshClosed };
 import type { HalfEdgeMesh, HalfEdge, Vertex, Face } from './HalfEdgeMesh';
 import { countConnectedComponents } from './MeshComponents';
 import {
-    isRuledSurface,
-    isDevelopableBezier,
-    isTangentDevelopable,
-    isRationalBezierBicubicPatchFace,
-    isNurbsSurfaceBicubicFace,
-    faceSurfaceToMathSurface,
-    hasRails,
+    isRuledSurface, isDevelopableBezier, isTangentDevelopable, isRationalBezierBicubicPatchFace, isNurbsSurfaceBicubicFace, faceSurfaceToMathSurface, hasRails,
 } from './FaceSurface';
 import {
     isArc,
@@ -2526,7 +2520,13 @@ function densifyOrNull(edges: readonly HalfEdge[]): Vector3[] | null {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface EulerPoincareCounts { readonly V: number; readonly E: number; readonly F: number; readonly H: number; readonly C: number; readonly G: number }
+export interface EulerPoincareCounts {
+    /** Vertices. */ readonly V: number;
+    /** Edges. */ readonly E: number;
+    /** Faces. */ readonly F: number;
+    /** Inner loops (holes and rings), over all faces. */ readonly H: number;
+    /** Connected components. */ readonly C: number;
+    /** Genus, derived: `C − (V − E + F − H) / 2`. */ readonly G: number }
 
 /**
  * Rule 10 alone: a closed mesh's signed volume against its sign, the

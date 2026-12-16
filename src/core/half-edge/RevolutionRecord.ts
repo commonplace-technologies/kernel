@@ -50,7 +50,12 @@ import { developedArcImplOrNull } from './DevelopedArcCore';
  */
 export interface RevolutionRecord {
     /** The axis: a point on it and a unit direction. */
-    readonly axis: { readonly origin: Vector3; readonly direction: Vector3 };
+    readonly axis: {
+        /** A point on the axis. */
+        readonly origin: Vector3;
+        /** The axis's unit direction. */
+        readonly direction: Vector3;
+    };
     /** The turn of each ring from ring 0, radians; `angles[0] === 0`. */
     readonly angles: readonly number[];
     /** `rings[k][i]`: profile vertex `i` turned by `angles[k]`. */

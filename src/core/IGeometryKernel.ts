@@ -8,6 +8,7 @@ import type { Vec3Out } from './math/Vec3Like';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Vec3Target {
+    /** Set the three coordinates. */
     set(x: number, y: number, z: number): unknown;
 }
 
@@ -21,9 +22,13 @@ export interface Vec3Target {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface KernelBoundingBox {
+    /** The lowest corner. */
     readonly min: Vec3Out;
+    /** The highest corner. */
     readonly max: Vec3Out;
+    /** Write the box's center into `target`, and return it. */
     getCenter<T extends Vec3Target>(target: T): T;
+    /** Write the box's size along x, y and z into `target`, and return it. */
     getSize<T extends Vec3Target>(target: T): T;
 }
 

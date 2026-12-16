@@ -88,7 +88,9 @@ import { decomposeSurface, toHomogeneous } from './nurbs/NurbsCore';
  * @experimental — stable-by target: 2027-Q1
  */
 export interface NurbsSurfaceBicubic {
+    /** The degree in u: always 3. */
     readonly degreeU: 3;
+    /** The degree in v: always 3. */
     readonly degreeV: 3;
     /**
      * `uCount × vCount` control net, row-major:
@@ -118,15 +120,21 @@ export interface NurbsSurfaceBicubic {
  * @internal
  */
 export interface NurbsSurface {
+    /** The degree in u, from 1 to 11. */
     readonly degreeU: number;
+    /** The degree in v, from 1 to 11. */
     readonly degreeV: number;
+    /** The `countU × countV` control net, row-major: `controls[i * countV + j]` is P(i, j). */
     readonly controls: readonly Vector3[];
+    /** One positive weight for each control point, in the same order. */
     readonly weights: readonly number[];
     /** Number of control points in the u-direction. */
     readonly uCount: number;
     /** Number of control points in the v-direction. */
     readonly vCount: number;
+    /** The clamped knot vector in u, of length `uCount + degreeU + 1`. */
     readonly knotsU: readonly number[];
+    /** The clamped knot vector in v, of length `countV + degreeV + 1`. */
     readonly knotsV: readonly number[];
 }
 
@@ -141,9 +149,13 @@ export const MAX_NURBS_DEGREE = 11;
  * @internal
  */
 export interface RationalBezierPatchGeneral {
+    /** The degree in u. */
     readonly degreeU: number;
+    /** The degree in v. */
     readonly degreeV: number;
+    /** The `(degreeU + 1) × (degreeV + 1)` control points, row-major along u. */
     readonly controls: readonly Vector3[];
+    /** One positive weight for each control point, in the same order. */
     readonly weights: readonly number[];
 }
 

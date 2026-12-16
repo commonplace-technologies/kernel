@@ -19,16 +19,21 @@ import type { IfcDocument, IfcEntity, IfcValue } from './ifcDocument';
  * @internal
  */
 export interface IfcMapConversionInfo {
+    /** The map easting of the model's origin, in the map's unit. */
     readonly eastings: number;
+    /** The map northing of the model's origin, in the map's unit. */
     readonly northings: number;
+    /** The height of the model's origin above the vertical datum, in the map's unit. */
     readonly orthogonalHeight: number;
-    /** The map direction of the model's x axis, as stated (1, 0 when not given). */
+    /** The first component of the map direction of the model's x axis, as stated (1 when not given). */
     readonly xAxisAbscissa: number;
+    /** The second component of the map direction of the model's x axis, as stated (0 when not given). */
     readonly xAxisOrdinate: number;
     /** 1 when not given. */
     readonly scale: number;
     /** `IfcMapConversionScaled`'s factors along x, y and z, where given. */
     readonly factors?: readonly [number, number, number];
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 
@@ -39,13 +44,21 @@ export interface IfcMapConversionInfo {
  * @internal
  */
 export interface IfcCrsInfo {
+    /** The system's name, often an EPSG code such as `EPSG:7856`, or null. */
     readonly name: string | null;
+    /** The system's description, or null. */
     readonly description: string | null;
+    /** The geodetic datum, or null. */
     readonly geodeticDatum: string | null;
+    /** The vertical datum, or null. */
     readonly verticalDatum: string | null;
+    /** The map projection, or null. */
     readonly mapProjection: string | null;
+    /** The map zone, or null. */
     readonly mapZone: string | null;
+    /** The file's instance number for the map unit's entity, or null. */
     readonly mapUnit: number | null;
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 
@@ -54,17 +67,35 @@ export interface IfcCrsInfo {
  * @internal
  */
 export interface IfcGeoreference {
+    /** The map conversion, or null when the file states none. */
     readonly mapConversion: IfcMapConversionInfo | null;
+    /** The coordinate reference system the map conversion targets, or null. */
     readonly crs: IfcCrsInfo | null;
     /** The first site's reference latitude and longitude in decimal degrees, and its elevation in the model's length unit. */
-    readonly site: { readonly latitude: number | null; readonly longitude: number | null; readonly elevation: number | null; readonly entity: number } | null;
+    readonly site: {
+        /** The site's reference latitude in decimal degrees, or null. */
+        readonly latitude: number | null;
+        /** The site's reference longitude in decimal degrees, or null. */
+        readonly longitude: number | null;
+        /** The site's reference elevation in the model's length unit, or null. */
+        readonly elevation: number | null;
+        /** The file's instance number for the site's entity. */
+        readonly entity: number;
+    } | null;
     /**
      * The 3D model context's world coordinate system: its origin (model
      * length unit), z and x axes. Every corpus file sets it to the
      * identity; the reader, like other readers, places bodies in the
      * model's own coordinates and does not apply it.
      */
-    readonly worldCoordinateSystem: { readonly origin: readonly number[]; readonly axis: readonly number[] | null; readonly refDirection: readonly number[] | null } | null;
+    readonly worldCoordinateSystem: {
+        /** The origin, in the model's length unit. */
+        readonly origin: readonly number[];
+        /** The z axis, or null when not given. */
+        readonly axis: readonly number[] | null;
+        /** The x axis, or null when not given. */
+        readonly refDirection: readonly number[] | null;
+    } | null;
     /** The model context's true north: the direction of north in the model's x–y plane, where given. */
     readonly trueNorth: readonly number[] | null;
 }

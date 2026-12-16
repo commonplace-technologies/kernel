@@ -39,8 +39,10 @@ import type { Vector3 } from './Vector3';
  * @experimental — stable-by target: 2027-Q2
  */
 export class Matrix3 {
+    /** Always `true`: marks the value as a `Matrix3`. */
     declare readonly isMatrix3: true;
 
+    /** The nine entries, column-major. */
     declare elements: Matrix3Tuple;
 
     /**

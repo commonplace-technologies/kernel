@@ -85,7 +85,7 @@ writeFileSync(vec3, vec3Out);
 // consumer reads it, so the package declares it read-only.
 const mesh = join(OUT, 'types/core/half-edge/HalfEdgeMesh.d.ts');
 const meshText = readFileSync(mesh, 'utf8');
-const meshOut = meshText.replace(/(export interface Vertex \{\n    id: string;\n)    position: Vec3Out;/, '$1    readonly position: Vec3Out;');
+const meshOut = meshText.replace(/(export interface Vertex \{\n    (?:\/\*\*[^\n]*?\*\/ )?id: string;\n    (?:\/\*\*[^\n]*?\*\/ )?)position: Vec3Out;/, '$1readonly position: Vec3Out;');
 if (meshOut === meshText) throw new Error('build-kernel-package: HalfEdgeMesh.d.ts no longer declares `Vertex.position: Vec3Out` where expected');
 writeFileSync(mesh, meshOut);
 // The names on their way out (scripts/kernel/deprecations.json), marked

@@ -86,9 +86,22 @@ export interface Command {
  * @internal
  */
 export type CommandRefusal =
-    | { readonly kind: 'postcondition'; readonly refusal: MeshPostconditionRefusal }
-    | { kind: 'read-only' }
-    | { kind: 'threw'; readonly error: Error };
+    | {
+        /** The step left the mesh broken, and was put back. */
+        readonly kind: 'postcondition';
+        /** What the check found. */
+        readonly refusal: MeshPostconditionRefusal;
+    }
+    | {
+        /** The step would have edited a read-only Context. */
+        readonly kind: 'read-only';
+    }
+    | {
+        /** The step threw, and was put back as far as it could be. */
+        readonly kind: 'threw';
+        /** What it threw. */
+        readonly error: Error;
+    };
 
 /**
  * What runs a kernel edit step: the part of a history the core verbs and

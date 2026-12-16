@@ -66,8 +66,11 @@ export const markCreaseParams = z.object({
  * @internal
  */
 export interface MarkCreaseParams {
+    /** Edge ids of the mesh (either half). Edges without a face on each side are skipped. */
     readonly edgeIds: readonly string[];
+    /** Mountain or valley seen from the faces' front; `none` clears the mark. */
     readonly kind: 'mountain' | 'valley' | 'none';
+    /** The fold angle the mark asks for, 0 (flat) to 180 (folded shut). Default 180. */
     readonly degrees?: number | undefined;
 }
 
@@ -232,18 +235,104 @@ export const foldParams = z.object({
  * @internal
  */
 export interface FoldParams {
+    /** The sheet: face ids of the mesh, flat, straight-edged, connected, one piece with no holes. */
     readonly faceIds: readonly string[];
+    /** The panel that stays still. Default: the largest. */
     readonly groundFaceId?: string | undefined;
-    readonly angles?: readonly { readonly edgeId: string; readonly degrees: number }[] | undefined;
+    /**
+     * Creases to drive to a fold angle; the rest move as the mechanism
+     * makes them. Marked creases choose the branch when the sheet leaves flat.
+     */
+    readonly angles?: readonly {
+        /** A crease of the sheet (either half). */
+        readonly edgeId: string;
+        /** Its fold angle: positive a mountain, negative a valley, 0 flat. */
+        readonly degrees: number;
+    }[] | undefined;
+    /**
+     * Instead of `angles`: fold every marked crease together until they are
+     * this far to their marks (0 flat, 1 every mark at its angle).
+     */
     readonly progress?: number | undefined;
+    /**
+     * With `angles`: whether marked creases choose the branch as the sheet
+     * leaves flat (default `true`). `false` lets the mechanism take its own.
+     * It names no motion: alone it is refused (`nothing-to-fold`); to fold
+     * every marked crease to its mark, give `progress` 1.
+     */
     readonly followMarks?: boolean | undefined;
+    /**
+     * With `angles`: they are a whole state of the sheet, a step of a fold
+     * sequence; every crease listed reaches its angle (default `false`: the
+     * rest move as the mechanism makes them). Marks are not followed. A
+     * state Fold finds no way to with stiff panels is refused
+     * (`no-rigid-path`), not left partway.
+     */
     readonly whole?: boolean | undefined;
+    /**
+     * Instead of `angles`: go to this step of the sheet's stored fold
+     * sequence (0 the sheet laid flat), as a whole state. The stored steps
+     * are not changed.
+     */
     readonly step?: number | undefined;
+    /**
+     * Panels that would pass through each other: `'stop'` short of them
+     * (default; the outcome is then `'contact'`), or `'pass'` through.
+     */
     readonly contact?: 'stop' | 'pass' | undefined;
+    /**
+     * Let panels of four corners or more bend along their diagonals; each
+     * diagonal that bends becomes an edge (default `false`: every panel rigid).
+     */
     readonly bend?: boolean | undefined;
-    readonly reshape?: { readonly vertexId: string; readonly to: Point3; readonly flatFoldable?: boolean | undefined } | undefined;
+    /**
+     * Instead of `angles`: reshape the folded sheet by moving one vertex;
+     * the crease pattern changes so every panel stays flat and every
+     * interior vertex still unfolds flat. The stored fold steps are dropped.
+     */
+    readonly reshape?: {
+        /** A vertex of the sheet, not on the ground panel. */
+        readonly vertexId: string;
+        /** Where to move it, in the mesh's frame. */
+        readonly to: Point3;
+        /** Keep every interior vertex flat-foldable (Kawasaki's theorem) too. Default `false`. */
+        readonly flatFoldable?: boolean | undefined;
+    } | undefined;
+    /**
+     * The sheet's material: contact then tests its plates, not its faces,
+     * and a sheet the material cannot be plated in is refused (`plate`).
+     */
     readonly material?: PlainSheetMaterial | undefined;
-    readonly allowedStrain?: number | { readonly along: { readonly tension: number; readonly compression: number }; readonly across: { readonly tension: number; readonly compression: number } } | undefined;
+    /**
+     * How far the sheet may stretch or squeeze as it folds, from its flat
+     * shape: one fraction every way (about 0.002 for sheet metal, 0.02 to
+     * 0.05 for paper), or a material's stretch limits along its grain and
+     * across it (give `grain`). Default 0: panels rigid. Otherwise triangles
+     * and four-sided panels may change shape, and four-sided panels may
+     * also twist; never past the limits, and only as much as the fold
+     * needs. Panels of five sides or more stay rigid.
+     */
+    readonly allowedStrain?: number | {
+        /** The limits along the grain. */
+        readonly along: {
+            /** The largest stretch, as a fraction. */
+            readonly tension: number;
+            /** The largest squeeze, as a fraction. */
+            readonly compression: number;
+        };
+        /** The limits across the grain. */
+        readonly across: {
+            /** The largest stretch, as a fraction. */
+            readonly tension: number;
+            /** The largest squeeze, as a fraction. */
+            readonly compression: number;
+        };
+    } | undefined;
+    /**
+     * With `allowedStrain` limits that differ along and across: the grain's
+     * direction, read in the ground panel's plane and carried across the
+     * sheet as it lies flat.
+     */
     readonly grain?: Point3 | undefined;
 }
 

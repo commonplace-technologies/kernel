@@ -29,10 +29,15 @@ import { refusalFields } from '../../kernelShapes';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StepValidationCheck {
+    /** The name of the product the file's figure describes. */
     readonly of: string;
+    /** Which property the file states. */
     readonly property: 'volume' | 'area' | 'centroid';
+    /** The figure the file states: a number for a volume or area, a point for a centroid. */
     readonly stated: number | [number, number, number];
+    /** The same property measured on the bodies built, or `null` when it could not be measured. */
     readonly measured: number | [number, number, number] | null;
+    /** Whether the measured figure agrees with the stated one. */
     readonly pass: boolean;
 }
 
@@ -95,8 +100,11 @@ export async function checkStepValidation(
  * @internal
  */
 export interface StepBody extends Body {
+    /** The body's id, which its placements name. */
     readonly id: string;
+    /** The body's name, from the file. */
     readonly name: string;
+    /** True when the body is a sheet that does not close. */
     readonly open: boolean;
 }
 
@@ -106,8 +114,11 @@ export interface StepBody extends Body {
  * @internal
  */
 export interface StepBodyPlacement {
+    /** The id of the body placed. */
     readonly bodyId: string;
+    /** The occurrence's name, from the file, when it has one. */
     readonly name?: string;
+    /** The placement as a column-major 4×4 matrix, its translation in meters. */
     readonly matrix: readonly number[];
 }
 
@@ -118,25 +129,32 @@ export interface StepBodyPlacement {
  */
 export type StepBodiesResult =
     | {
+        /** The file was read. */
         readonly ok: true;
+        /** The bodies read, ready to load into a model. */
         readonly bodies: readonly StepBody[];
+        /** Where each body stands. A body may stand in several places. */
         readonly placements: readonly StepBodyPlacement[];
         /** The file's length unit, and its uncertainty in that unit. */
         readonly unit: LengthUnit;
+        /** The file's stated uncertainty, in `unit`: the distance within which two points are the same point. */
         readonly uncertainty: number;
+        /** What the reader found, by kind. */
         readonly stats: StepStats;
         /** The file's own volume, area and centroid figures against the bodies built. */
         readonly validation: readonly StepValidationCheck[];
+        /** The import ledger: what reading kept, changed or left out of the file. */
         readonly ledger: readonly LedgerEntry[];
     }
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
           readonly error: Refusal<'unreadable' | 'rejected'>;
-          /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+          /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
           readonly code: 'unreadable' | 'rejected';
-          /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
           readonly message: string;
+          /** The import ledger up to where reading stopped. */
           ledger: LedgerEntry[];
       };
 
@@ -147,6 +165,7 @@ export type StepBodiesResult =
  * @internal
  */
 export interface StepReadControl extends ReadControl {
+    /** Called with each body once it is final, and where it stands, before the read ends. */
     readonly onBody?: (body: StepBody, placements: StepBodyPlacement[]) => void;
 }
 

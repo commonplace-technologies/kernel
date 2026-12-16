@@ -43,11 +43,15 @@ export type IfcValue = StepValue;
  * @internal
  */
 export interface IfcEntity {
+    /** The entity's number in the file (the `n` of `#n=`). */
     readonly id: number;
+    /** The entity's type as the file writes it, upper case (`IFCWALL`). */
     readonly type: string;
     /** Its attributes, by position. */
     readonly attributes: readonly IfcValue[];
+    /** A complex instance's partial types, each with its attributes. Absent on a simple instance. */
     readonly parts?: readonly {
+        /** The partial type, upper case. */
         readonly type: string;
         /** The part's attributes, by position. */
         readonly attributes: readonly IfcValue[];
@@ -96,17 +100,29 @@ const partRecord = (p: PlainPart): IfcPart => new PartRecord(p.type, p.attribute
  * @internal
  */
 export interface IfcHeader {
+    /** `FILE_DESCRIPTION`'s description strings. */
     readonly description: readonly string[];
+    /** `FILE_DESCRIPTION`'s implementation level. */
     readonly implementationLevel: string;
+    /** `FILE_NAME`'s name. */
     readonly name: string;
+    /** When the file was written, as `FILE_NAME` states it. */
     readonly timeStamp: string;
+    /** `FILE_NAME`'s authors. */
     readonly author: readonly string[];
+    /** `FILE_NAME`'s organizations. */
     readonly organization: readonly string[];
+    /** `FILE_NAME`'s preprocessor version. */
     readonly preprocessorVersion: string;
+    /** The program that wrote the file, as `FILE_NAME` states it. */
     readonly originatingSystem: string;
+    /** `FILE_NAME`'s authorization. */
     readonly authorization: string;
+    /** The schemas `FILE_SCHEMA` names. */
     readonly schemas: readonly string[];
+    /** Every header entry as parsed, these three included. */
     readonly entries: readonly {
+        /** The entry's type, upper case (`FILE_NAME`). */
         readonly type: string;
         /** The entry's attributes, by position. */
         readonly attributes: readonly IfcValue[];
@@ -187,8 +203,11 @@ class Values {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface IfcDocumentParts {
+    /** The schema the file names (`IFC4`), upper case. */
     readonly schema: string;
+    /** The file's header. */
     readonly header: IfcHeader;
+    /** Every entity of the file. */
     readonly entities: readonly IfcEntity[];
 }
 
@@ -209,6 +228,7 @@ function guidsOf(entities: Map<number, IfcEntity>): Map<string, number> {
 export class IfcDocument {
     /** The schema the file names (`IFC4`), upper case. */
     readonly schema: string;
+    /** The file's header. */
     readonly header: IfcHeader;
     private readonly entities: Map<number, IfcEntity>;
     private readonly classes: Map<string, number[]>;
@@ -451,13 +471,18 @@ function writeValue(v: IfcValue): string {
  * not an ISO 10303-21 file.
  * @internal
  */
-export type IfcDocumentResult = { readonly ok: true; readonly document: IfcDocument } | {
+export type IfcDocumentResult = {
+    /** The file was read. */
+    readonly ok: true;
+    /** The source document. */
+    readonly document: IfcDocument;
+} | {
       ok: false;
       /** Why: its code and the sentence a host may show. */
       readonly error: Refusal<'unreadable'>;
-      /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+      /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
       readonly code: 'unreadable';
-      /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+      /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
       readonly message: string;
   };
 

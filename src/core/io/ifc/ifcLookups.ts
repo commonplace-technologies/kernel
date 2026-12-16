@@ -26,7 +26,10 @@ import { ifcClassName } from './ifcClasses';
  * its value; its type is given beside it where it matters.
  * @internal
  */
-export type IfcPlainValue = number | string | boolean | null | { readonly entity: number } | IfcPlainValue[];
+export type IfcPlainValue = number | string | boolean | null | {
+    /** The file's instance number for the entity referenced. */
+    readonly entity: number;
+} | IfcPlainValue[];
 
 /**
  * One property: its name, its value or values, and its kind
@@ -36,20 +39,29 @@ export type IfcPlainValue = number | string | boolean | null | { readonly entity
  * @internal
  */
 export interface IfcProperty {
+    /** The property's name, as the file spells it. */
     readonly name: string;
+    /** Which kind of property it is: `single` for `IfcPropertySingleValue`, `enumerated` for `IfcPropertyEnumeratedValue`, and so on. */
     readonly kind: 'single' | 'enumerated' | 'bounded' | 'list' | 'table' | 'reference' | 'complex' | 'other';
+    /** The property's value or values, in the file's units. Null for a bounded value or a table, whose values are in their own fields. */
     readonly value: IfcPlainValue;
+    /** The measure a single value is written in (`IfcLengthMeasure`), when it is typed. */
     readonly valueType?: string;
     /** The unit entity the property names, when it names one. */
     readonly unit?: number;
-    /** A bounded value's bounds and set point (its `value` is null). */
+    /** A bounded value's lower bound. */
     readonly lower?: IfcPlainValue;
+    /** A bounded value's upper bound. */
     readonly upper?: IfcPlainValue;
+    /** A bounded value's set point. */
     readonly setPoint?: IfcPlainValue;
-    /** A table's defining and defined values (its `value` is null). */
+    /** A table's defining values. */
     readonly defining?: IfcPlainValue;
+    /** A table's defined values. */
     readonly defined?: IfcPlainValue;
+    /** A complex property's own properties. */
     readonly properties?: readonly IfcProperty[];
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 
@@ -58,10 +70,15 @@ export interface IfcProperty {
  * @internal
  */
 export interface IfcPropertySetInfo {
+    /** The property set's name (`Pset_WallCommon`). */
     readonly name: string;
+    /** The property set's GlobalId. */
     readonly globalId: string;
+    /** Whether it was found on the element itself (`occurrence`) or on the element's type (`type`). */
     readonly source: 'occurrence' | 'type';
+    /** The set's properties. */
     readonly properties: readonly IfcProperty[];
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 
@@ -72,11 +89,17 @@ export interface IfcPropertySetInfo {
  * @internal
  */
 export interface IfcQuantity {
+    /** The quantity's name, as the file spells it. */
     readonly name: string;
+    /** Which kind of quantity it is. */
     readonly kind: 'length' | 'area' | 'volume' | 'count' | 'weight' | 'time' | 'number' | 'complex' | 'other';
+    /** The quantity's value in the file's units, or null when it has none. */
     readonly value: number | null;
+    /** The file's instance number for the unit entity the quantity names, when it names one. */
     readonly unit?: number;
+    /** A complex quantity's own quantities. */
     readonly quantities?: readonly IfcQuantity[];
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 
@@ -85,11 +108,17 @@ export interface IfcQuantity {
  * @internal
  */
 export interface IfcQuantitySetInfo {
+    /** The quantity set's name (`Qto_WallBaseQuantities`). */
     readonly name: string;
+    /** The quantity set's GlobalId. */
     readonly globalId: string;
+    /** Whether it was found on the element itself (`occurrence`) or on the element's type (`type`). */
     readonly source: 'occurrence' | 'type';
+    /** How the quantities were measured, as the file states it, or null. */
     readonly methodOfMeasurement: string | null;
+    /** The set's quantities. */
     readonly quantities: readonly IfcQuantity[];
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 
@@ -100,13 +129,21 @@ export interface IfcQuantitySetInfo {
  * @internal
  */
 export interface IfcMaterialItem {
+    /** The material's name, or null when it has none. */
     readonly material: string | null;
+    /** The file's instance number for the material's entity, or null when there is none. */
     readonly materialEntity: number | null;
+    /** The name of the layer, profile or constituent, when it has one. */
     readonly name?: string;
+    /** A layer's thickness, in the file's length unit. */
     readonly thickness?: number;
+    /** A constituent's share of the whole, from 0 to 1. */
     readonly fraction?: number;
+    /** The file's instance number for a profile's entity. */
     readonly profile?: number;
+    /** The category the file gives the layer, profile or constituent. */
     readonly category?: string;
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 
@@ -117,11 +154,17 @@ export interface IfcMaterialItem {
  * @internal
  */
 export interface IfcMaterialInfo {
+    /** Which kind of association it is: a single material, a list, a layer set, a profile set or a constituent set. */
     readonly kind: 'material' | 'list' | 'layers' | 'profiles' | 'constituents' | 'other';
+    /** The set's name, or null when it has none. */
     readonly name: string | null;
+    /** Whether it was found on the element itself (`occurrence`) or on the element's type (`type`). */
     readonly source: 'occurrence' | 'type';
+    /** The materials, in the file's order. */
     readonly items: readonly IfcMaterialItem[];
+    /** The file's instance number for the usage entity the association was read through, when there was one. */
     readonly usage?: number;
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 
@@ -130,9 +173,13 @@ export interface IfcMaterialInfo {
  * @internal
  */
 export interface IfcRootInfo {
+    /** The entity's GlobalId. */
     readonly globalId: string;
+    /** The entity's IFC class, as the schema spells it (`IfcWall`). */
     readonly ifcClass: string;
+    /** The entity's name, or null when it has none. */
     readonly name: string | null;
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 
@@ -142,6 +189,7 @@ export interface IfcRootInfo {
  * @internal
  */
 export interface IfcPlace extends IfcRootInfo {
+    /** How the step below is linked to this one: contained in it, aggregated into it, or nested in it. */
     readonly via: 'contained' | 'aggregated' | 'nested';
 }
 
@@ -152,11 +200,17 @@ export interface IfcPlace extends IfcRootInfo {
  * @internal
  */
 export interface IfcClassificationInfo {
+    /** The classification code, or null when the file gives none. */
     readonly identification: string | null;
+    /** The reference's name, or null. */
     readonly name: string | null;
+    /** Where the classification is published, or null. */
     readonly location: string | null;
+    /** The name of the classification system the reference belongs to, or null. */
     readonly system: string | null;
+    /** Whether it was found on the element itself (`occurrence`) or on the element's type (`type`). */
     readonly source: 'occurrence' | 'type';
+    /** The file's instance number for the entity it was read from (the `n` of `#n=`). */
     readonly entity: number;
 }
 

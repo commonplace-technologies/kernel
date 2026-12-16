@@ -48,7 +48,9 @@ export type TrimUV = readonly [number, number];
 /** One rational cubic Bézier in `(u, v)`.
  * @internal */
 export interface ParametricTrimPiece {
+    /** The four control points, in the surface's `(u, v)`. */
     readonly controls: readonly [TrimUV, TrimUV, TrimUV, TrimUV];
+    /** One positive weight for each control point. */
     readonly weights: readonly [number, number, number, number];
 }
 
@@ -57,6 +59,7 @@ export interface ParametricTrimPiece {
  * @internal
  */
 export interface ParametricTrimCurve {
+    /** Marks a trim curve made of rational cubic Bézier pieces in `(u, v)`. */
     readonly type: 'parametric-rational-bezier-cubic';
     /** End to end, in the half-edge's direction; at least one. */
     readonly pieces: readonly ParametricTrimPiece[];

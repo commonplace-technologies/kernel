@@ -107,7 +107,9 @@ export interface PatternEdge {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternPiece {
+    /** The face the piece is laid from. */
     readonly faceId: string;
+    /** How the piece was laid flat. */
     readonly method: PatternMethod;
     /** `true` for an isometry: every length on the page is the length on the face. */
     readonly exact: boolean;
@@ -142,6 +144,7 @@ export interface PatternPiece {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternIsland {
+    /** The island's pieces; the first is the one the island was laid from. */
     readonly pieces: readonly PatternPiece[];
 }
 
@@ -162,8 +165,11 @@ export type PatternRefusalCode = 'unknown-face' | 'not-developable' | 'not-exact
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatternRefusal {
+    /** The face left off. */
     readonly faceId: string;
+    /** Why, as a code to branch on. */
     readonly code: PatternRefusalCode;
+    /** Why, in a sentence. */
     readonly message: string;
 }
 
@@ -198,7 +204,9 @@ export interface UnfoldOptions extends NetOptions {
  * @internal
  */
 export interface Pattern {
+    /** The connected nets. */
     readonly islands: readonly PatternIsland[];
+    /** The faces left off, each with why. */
     readonly refused: readonly PatternRefusal[];
     /**
      * Set when a `material` was asked: the deduction taken at each fold
@@ -209,12 +217,21 @@ export interface Pattern {
         | {
             /** True: the deductions were taken. */
             readonly ok: true;
+            /** The deduction taken at each fold. */
             readonly deductions: readonly FoldDeduction[];
         }
         | {
             /** False: no deduction could be taken; `refused` says why. */
             readonly ok: false;
-            readonly refused: { readonly code: 'hem-mold-line' | 'curved-fold'; readonly halfEdgeId: string; readonly message: string };
+            /** Why no deduction could be taken. */
+            readonly refused: {
+                /** Why, as a code: a hem's mold line, or a curved fold. */
+                readonly code: 'hem-mold-line' | 'curved-fold';
+                /** The fold that could not be thickened. */
+                readonly halfEdgeId: string;
+                /** Why, in a sentence. */
+                readonly message: string;
+            };
         };
 }
 
@@ -223,8 +240,20 @@ export interface Pattern {
  * @internal
  */
 export type DevelopResult =
-    | { readonly ok: true; readonly piece: PatternPiece; readonly pieces: readonly PatternPiece[] }
-    | { ok: false; readonly refusal: PatternRefusal };
+    | {
+        /** The face was laid flat. */
+        readonly ok: true;
+        /** The face's piece; the first of `pieces`. */
+        readonly piece: PatternPiece;
+        /** Every piece: more than one when the face was split into strips or gores. */
+        readonly pieces: readonly PatternPiece[];
+    }
+    | {
+        /** The face has no piece. */
+        readonly ok: false;
+        /** Why. */
+        readonly refusal: PatternRefusal;
+    };
 
 const MESSAGES: Record<PatternRefusalCode, string> = {
     'unknown-face': 'No face has this id.',

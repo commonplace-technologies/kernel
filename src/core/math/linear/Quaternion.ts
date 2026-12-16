@@ -28,6 +28,7 @@ import { warn } from './scalar';
  * @experimental — stable-by target: 2027-Q2
  */
 export class Quaternion {
+    /** Always `true`: marks the value as a `Quaternion`. */
     declare readonly isQuaternion: true;
 
     declare _x: number;

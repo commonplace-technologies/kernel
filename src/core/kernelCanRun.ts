@@ -247,38 +247,71 @@ export type CanRunOperands<V extends KernelVerbName> =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbParamsMap {
+    /** The operands of `draw.line`. */
     'draw.line': DrawLineParams;
+    /** The operands of `draw.rectangle`. */
     'draw.rectangle': DrawRectangleParams;
+    /** The operands of `draw.points`. */
     'draw.points': DrawPointsParams;
+    /** The operands of `draw.circle`. */
     'draw.circle': DrawCircleParams;
+    /** The operands of `draw.ellipse`. */
     'draw.ellipse': DrawEllipseParams;
+    /** The operands of `draw.arc`. */
     'draw.arc': DrawArcParams;
+    /** The operands of `draw.arcTwoPoint`. */
     'draw.arcTwoPoint': DrawArcTwoPointParams;
+    /** The operands of `draw.arcCenterRadius`. */
     'draw.arcCenterRadius': DrawArcCenterRadiusParams;
+    /** The operands of `draw.curve`. */
     'draw.curve': DrawCurveParams;
+    /** The operands of `draw.cuboid`. */
     'draw.cuboid': DrawCuboidParams;
+    /** The operands of `loft`. */
     loft: LoftParams;
+    /** The operands of `revolve`. */
     revolve: RevolveParams;
+    /** The operands of `skin`. */
     skin: SkinParams;
+    /** The operands of `sweep`. */
     sweep: SweepParams;
+    /** The operands of `imprint`. */
     imprint: ImprintParams;
+    /** The operands of `merge`. */
     merge: MergeParams;
+    /** The operands of `erase`. */
     erase: EraseParams;
+    /** The operands of `unite`. */
     unite: CombineParams;
+    /** The operands of `subtract`. */
     subtract: CombineParams;
+    /** The operands of `intersect`. */
     intersect: CombineParams;
+    /** The operands of `move`. */
     move: MoveParams;
+    /** The operands of `transformEntities`. */
     transformEntities: TransformEntitiesParams;
+    /** The operands of `offset`. */
     offset: OffsetParams;
+    /** The operands of `develop`. */
     develop: DevelopParams;
+    /** The operands of `regrain`. */
     regrain: RegrainParams;
+    /** The operands of `markCrease`. */
     markCrease: MarkCreaseParams;
+    /** The operands of `fold`. */
     fold: FoldParams;
+    /** The operands of `foldCurvedCrease`. */
     foldCurvedCrease: FoldCurvedCreaseParams;
+    /** The operands of `foldLayers`. */
     foldLayers: FoldLayersParams;
+    /** The operands of `layOutNet`. */
     layOutNet: LayOutNetParams;
+    /** The operands of `foldUpNet`. */
     foldUpNet: FoldUpNetParams;
+    /** The operands of `fillet`. */
     fillet: FilletParams;
+    /** The operands of `patch`. */
     patch: PatchParams;
 }
 
@@ -290,13 +323,17 @@ export interface VerbParamsMap {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type CanRunResult<C extends string = string> = { readonly ok: true } | {
+export type CanRunResult<C extends string = string> = {
+      /** The verb would accept the operands. */
+      readonly ok: true;
+  } | {
+      /** The verb would refuse. */
       readonly ok: false;
       /** Why: its code and the sentence a host may show. */
       readonly error: Refusal<C>;
-      /** @deprecated Read `error.code`; this field goes in 0.2.0. */
+      /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
       readonly code: C;
-      /** @deprecated Read `error.message`; this field goes in 0.2.0. */
+      /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
       readonly message: string;
   };
 

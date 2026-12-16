@@ -66,6 +66,7 @@ export interface ViewWobble {
  * @internal
  */
 export interface ViewStyle {
+    /** The style's name. */
     readonly name: string;
     /** Lines' ink as `#rrggbb`. */
     readonly ink: string;

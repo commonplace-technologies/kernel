@@ -48,6 +48,7 @@ export interface VerbOptions {
  * @internal
  */
 export interface DryRunValue<T> {
+    /** The verb's own answer, as a commit would give it. */
     readonly value: T | undefined;
     /** The frame, tessellated when first read. */
     readonly frame: TessellationFrame;

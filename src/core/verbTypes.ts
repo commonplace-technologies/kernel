@@ -265,8 +265,9 @@ export interface DrawCurveValue {
 export interface CuboidRectangleBase {
     /** Which base this is. Give `kind` (or the deprecated `shape`); required from 0.2.0. */
     readonly kind?: 'rectangle';
-    /** @deprecated Use `kind`. Removed in 0.2.0. */
+    /** The same name as `kind`. @deprecated Use `kind`. Removed in 0.2.0. */
     readonly shape?: 'rectangle';
+    /** The four corners in order around the rectangle. */
     readonly corners: readonly [Point3, Point3, Point3, Point3];
 }
 
@@ -280,7 +281,7 @@ export interface CuboidRectangleBase {
 export interface CuboidSectorBase {
     /** Which base this is. Give `kind` (or the deprecated `shape`); required from 0.2.0. */
     readonly kind?: 'sector';
-    /** @deprecated Use `kind`. Removed in 0.2.0. */
+    /** The same name as `kind`. @deprecated Use `kind`. Removed in 0.2.0. */
     readonly shape?: 'sector';
     /** The disc's center. */
     readonly center: Point3;
@@ -300,6 +301,7 @@ export interface CuboidSectorBase {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface DrawCuboidParams {
+    /** The outline the prism is raised from. */
     readonly base: CuboidRectangleBase | CuboidSectorBase;
     /** How far the base is raised, signed: positive along the base's normal. */
     readonly height: number;
@@ -338,8 +340,18 @@ export interface LoftParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export type RevolveProfile =
-    | { readonly kind: 'face'; readonly faceId: string }
-    | { readonly kind: 'wire'; readonly edgeIds: readonly string[] };
+    | {
+        /** The profile is a face. */
+        readonly kind: 'face';
+        /** The face to turn. */
+        readonly faceId: string;
+    }
+    | {
+        /** The profile is an open chain of free wire edges. */
+        readonly kind: 'wire';
+        /** The chain's edges, in order. */
+        readonly edgeIds: readonly string[];
+    };
 
 /**
  * The operands of `revolve`.
@@ -349,9 +361,15 @@ export type RevolveProfile =
  * @experimental — stable-by target: 2027-Q2
  */
 export interface RevolveParams {
+    /** What to turn: a face, or a chain of wire edges. */
     readonly profile: RevolveProfile;
     /** The axis, through two distinct points; the sweep turns right-handed about `from` → `to`. */
-    readonly axis: { readonly from: Point3; readonly to: Point3 };
+    readonly axis: {
+        /** A point on the axis. */
+        readonly from: Point3;
+        /** A second point on the axis, which gives its direction from `from`. */
+        readonly to: Point3;
+    };
     /** The sweep angle in degrees, in (0, 360]; 360 is a full turn. */
     readonly degrees: number;
 }
@@ -406,6 +424,7 @@ export interface SweepParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface ImprintParams {
+    /** One of the two faces. */
     readonly faceA: string;
     /** A face other than `faceA`. */
     readonly faceB: string;
@@ -426,7 +445,14 @@ export interface ImprintValue {
     /** The pieces of the divided faces. */
     readonly pieces: readonly string[];
     /** Why a face was not cut, when one was not. */
-    readonly notCut: readonly { readonly faceId: string; readonly reason: string; readonly message: string }[];
+    readonly notCut: readonly {
+        /** The face not cut. */
+        readonly faceId: string;
+        /** Why, as a code. */
+        readonly reason: string;
+        /** Why, in a sentence. */
+        readonly message: string;
+    }[];
 }
 
 /**
@@ -450,6 +476,7 @@ export interface MergeParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface MergeValue {
+    /** How many edges were dissolved. */
     readonly dissolvedEdgeCount: number;
     /** The ruled quads made. */
     readonly mergedFaceIds: readonly string[];
@@ -478,6 +505,7 @@ export interface MoveParams {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface TransformEntitiesParams extends TransformParams {
+    /** Whether what moved imprints where it now crosses other faces. Default `true`. */
     readonly imprint?: boolean;
 }
 
@@ -571,8 +599,20 @@ export interface DevelopRailParams {
     readonly rail: readonly [Point3, Point3, Point3, Point3];
     /** Parallel rulings (`cylindrical`, the partner rail moved by `offset`) or rulings through `apex` (`conic`). */
     readonly family:
-        | { readonly kind: 'cylindrical'; readonly offset: Point3 }
-        | { readonly kind: 'conic'; readonly apex: Point3; readonly scale: number };
+        | {
+            /** Parallel rulings. */
+            readonly kind: 'cylindrical';
+            /** The move that takes the rail to its partner. */
+            readonly offset: Point3;
+        }
+        | {
+            /** Rulings through one apex. */
+            readonly kind: 'conic';
+            /** The apex, not on a control point of the rail. */
+            readonly apex: Point3;
+            /** The scale about `apex` that takes the rail to its partner; not 0 or 1. */
+            readonly scale: number;
+        };
 }
 
 /**
@@ -629,16 +669,19 @@ export type RegrainParams =
     | {
         /** Which form: flip the faces given. */
         readonly kind?: 'flip';
+        /** The faces whose grain to flip. */
         readonly faceIds: readonly string[];
     }
     | {
         /** Which form: carry one face's grain across its neighbors. */
         readonly kind?: 'propagate';
+        /** The face whose grain to carry across its neighbors. */
         readonly faceId: string;
     }
     | {
         /** Which form: make every ruled quad agree with the held faces. */
         readonly kind?: 'all';
+        /** The faces whose grain the other ruled quads are made to agree with. */
         readonly heldFaceIds?: readonly string[];
     };
 
@@ -652,6 +695,7 @@ export type RegrainParams =
 export interface RegrainFlipValue {
     /** Which form of `regrain` ran. */
     readonly kind: 'flip';
+    /** How many faces were flipped. */
     readonly flippedFaceCount: number;
 }
 
@@ -718,6 +762,7 @@ export type RegrainValue = RegrainFlipValue | RegrainPropagateValue | RegrainAll
  * @experimental — stable-by target: 2027-Q2
  */
 export interface MarkCreaseValue {
+    /** How many edges were marked. */
     readonly markedEdgeCount: number;
 }
 
@@ -749,6 +794,7 @@ export interface FilletEdgeParams {
 export interface FilletCornerParams {
     /** Which form of `fillet` this is; inferred from the fields when left out, required from 0.2.0. */
     readonly kind?: 'corner';
+    /** The first edge. */
     readonly firstEdgeId: string;
     /** The second edge; the two lines meet and are not parallel. */
     readonly secondEdgeId: string;
@@ -777,7 +823,9 @@ export type FilletParams = FilletEdgeParams | FilletCornerParams;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FilletValue {
+    /** An edge fillet: the round face. */
     readonly faceId?: string;
+    /** A corner fillet: the arcs. */
     readonly arcIds?: readonly string[];
 }
 
@@ -834,16 +882,28 @@ export type PatchParams = PatchFrameParams | PatchBicubicParams;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PatchFrameValue {
+    /** The new face. */
     readonly faceId: string;
+    /** The class of surface the opening was filled as. */
     readonly fill: 'planar' | 'ruled' | 'translation' | 'doubly-curved';
     /** How the face is built: a `ruled` fill is `developable` (one bent sheet) or `twisted-ruled` (strips). */
     readonly build: 'planar' | 'developable' | 'twisted-ruled' | 'doubly-curved' | null;
     /** A `doubly-curved` fill: the fewest gores within the default 0.1 % strain, and whether that count reaches it. */
-    readonly gores?: { readonly count: number; readonly withinTolerance: boolean };
+    readonly gores?: {
+        /** The fewest gores. */
+        readonly count: number;
+        /** Whether that many gores keep within the strain. */
+        readonly withinTolerance: boolean;
+    };
     /** A divided fill: every piece, the first of which is also `faceId`, `fill` and `gores`. */
     readonly pieces?: ReadonlyArray<Omit<PatchFrameValue, 'pieces'>>;
     /** With `nudge`: the row it made exact, and the edges whose curves changed. */
-    readonly nudged?: { readonly row: 'ruled' | 'translation'; readonly edgeIds: readonly string[] };
+    readonly nudged?: {
+        /** The row the frame was made exact for. */
+        readonly row: 'ruled' | 'translation';
+        /** The edges whose curves changed. */
+        readonly edgeIds: readonly string[];
+    };
 }
 
 /**

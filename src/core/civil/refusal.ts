@@ -23,7 +23,9 @@ export type CivilRefusalCode =
  * @experimental — stable-by target: 2027-Q2
  */
 export class CivilRefusal extends Error implements Refusal<CivilRefusalCode> {
+    /** Why: a stable code a program can branch on. */
     readonly code: CivilRefusalCode;
+    /** The index of the segment at fault, when one is. */
     readonly segmentIndex: number | undefined;
     constructor(code: CivilRefusalCode, message: string, segmentIndex?: number) {
         super(segmentIndex === undefined ? message : `segment ${segmentIndex}: ${message}`);

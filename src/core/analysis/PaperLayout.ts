@@ -52,7 +52,13 @@ export const PAPER_SIZES: Readonly<Record<PaperName, { width: number; height: nu
  */
 export interface PaperSpec {
     /** A named size, or a custom one in millimeters. */
-    readonly size: PaperName | { readonly width: number; readonly height: number };
+    readonly size: PaperName | {
+        /** The paper's width, in millimeters. */
+        readonly width: number;
+        /** The paper's height, in millimeters. */
+        readonly height: number;
+    };
+    /** Which way the paper is turned. Default: portrait for a named size, as given for a custom one. */
     readonly orientation?: 'portrait' | 'landscape';
     /** Unprinted border, millimeters. Default 10. */
     readonly margin?: number;
@@ -79,8 +85,11 @@ export type PagePoint = Point2;
 export interface PartPlacement {
     /** Index of the part (island) in the input. */
     readonly part: number;
+    /** The page the part is on, from 0. */
     readonly page: number;
+    /** The part's turn, in radians, about the pattern's origin. */
     readonly rotation: number;
+    /** The move after the turn, in millimeters. */
     readonly offset: Point2;
     /** Millimeters per pattern unit. */
     readonly mmPerUnit: number;
@@ -95,9 +104,13 @@ export interface PartPlacement {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FixedPlacement {
+    /** The page the part is on, from 0. */
     readonly page: number;
+    /** The offset's `x`, in millimeters. */
     readonly x: number;
+    /** The offset's `y`, in millimeters. */
     readonly y: number;
+    /** The part's turn, in radians. */
     readonly rotation: number;
 }
 
@@ -110,6 +123,7 @@ export interface FixedPlacement {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PageTile {
+    /** The part tiled, by index. */
     readonly part: number;
     /** The tile's column, from 0 at the left. */
     readonly column: number;
@@ -137,12 +151,15 @@ const TILE_NAMES = { col: 'column', cols: 'columnCount', rows: 'rowCount' } as c
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperPage {
+    /** The page's number, from 0. */
     readonly index: number;
-    /** Paper size, millimeters. */
+    /** The paper's width, in millimeters. */
     readonly width: number;
+    /** The paper's height, in millimeters. */
     readonly height: number;
     /** The parts on this page. A tile page has one, offset to show its window. */
     readonly parts: readonly PartPlacement[];
+    /** On a tile page, the window of the part it shows. */
     readonly tile?: PageTile;
 }
 
@@ -154,6 +171,7 @@ export interface PaperPage {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface PaperLayout {
+    /** The pages, in order. */
     readonly pages: readonly PaperPage[];
     /** Parts (by index) too big for a page, tiled over several. */
     readonly tiled: readonly number[];

@@ -106,6 +106,7 @@ export type EntityKind = 'face' | 'edge' | 'vertex';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceRecord {
+    /** The face's id. */
     readonly id: string;
     /** The surface kind (`'planar'`, `'ruled'`, `'nurbs-surface-bicubic'`, …). */
     readonly surface: string;
@@ -135,6 +136,7 @@ export interface FaceRecord {
     readonly holes: readonly string[][];
     /** The ids of every edge on the face's boundary, holes included. */
     readonly edgeIds: readonly string[];
+    /** The face's color, as a CSS color string, when it has one of its own. */
     readonly color?: string;
     /** Its tag ids (ADR-128 D2), when it has any. */
     readonly tags?: readonly string[];
@@ -148,9 +150,11 @@ export interface FaceRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface EdgeRecord {
+    /** The edge's canonical id: the id of one of its halves, always the same one. */
     readonly id: string;
     /** The vertex the edge leaves, or `null` for a dangling half. */
     readonly start: string | null;
+    /** The vertex the edge reaches. */
     readonly end: string;
     /** The curve kind (`'line'`, `'arc'`, `'bezier'`, …). */
     readonly curve: string;
@@ -158,6 +162,7 @@ export interface EdgeRecord {
     readonly faceIds: readonly string[];
     /** A detached wire: no face on either side and in no face loop. */
     readonly wire: boolean;
+    /** Whether the edge is soft: drawn as a smooth fold between its faces rather than as a crease. */
     readonly soft: boolean;
     /** Its crease mark (ADR-123 D2), when it has one. */
     readonly crease?: CreaseMark;
@@ -168,7 +173,10 @@ export interface EdgeRecord {
     /** Its tag ids (ADR-128 D2), when it has any. */
     readonly tags?: readonly string[];
     /** A glued seam (ADR-308): the gap within which its two sides match, when it is one. */
-    readonly glued?: { readonly gap: number };
+    readonly glued?: {
+        /** The gap within which the seam's two sides match. */
+        readonly gap: number;
+    };
 }
 
 /**
@@ -202,9 +210,13 @@ export interface RingMemberRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VertexRecord {
+    /** The vertex's id. */
     readonly id: string;
+    /** Where the vertex is. */
     readonly position: Point3;
+    /** The canonical ids of the edges that meet at the vertex. */
     readonly edgeIds: readonly string[];
+    /** The ids of the faces that meet at the vertex. */
     readonly faceIds: readonly string[];
 }
 
@@ -216,8 +228,11 @@ export interface VertexRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface BodyRecord {
+    /** The ids of the body's faces. */
     readonly faceIds: readonly string[];
+    /** The canonical ids of the body's edges. */
     readonly edgeIds: readonly string[];
+    /** The ids of the body's vertices. */
     readonly vertexIds: readonly string[];
     /** Every edge has a face on both sides, so the faces bound a volume. */
     readonly closed: boolean;
@@ -231,8 +246,11 @@ export interface BodyRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceDomain {
+    /** `'plane'` when the parameters are distances in the face's plane frame, `'uv'` when they are its surface's own. */
     readonly space: 'plane' | 'uv';
+    /** The smallest and largest `u` the face spans. */
     readonly u: readonly [number, number];
+    /** The smallest and largest `v` the face spans. */
     readonly v: readonly [number, number];
 }
 
@@ -244,9 +262,13 @@ export interface FaceDomain {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceProjection {
+    /** The projected point's `u` in the face's domain. */
     readonly u: number;
+    /** The projected point's `v` in the face's domain. */
     readonly v: number;
+    /** The point of the face's untrimmed surface nearest the one asked about. */
     readonly point: Point3;
+    /** How far the point asked about is from `point`. */
     readonly distance: number;
 }
 
@@ -276,12 +298,14 @@ export type BodyPointClass = 'in' | 'out' | 'on' | 'unknown';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface KernelQuery {
+    /** Always `'half-edge'`: names the kind of model read. */
     readonly kind: 'half-edge';
 
+    /** How many faces, edges and vertices the model has. */
     counts(): {
         /** How many faces the model has. */
         readonly faceCount: number;
-        /** How many edges. */
+        /** How many edges, each counted once. */
         readonly edgeCount: number;
         /** How many vertices. */
         readonly vertexCount: number;
@@ -302,16 +326,22 @@ export interface KernelQuery {
         /** The highest x, y and z. */
         readonly max: Point3;
     } | null;
+    /** The ids of every face. */
     faceIds(): string[];
+    /** The canonical ids of every edge, one per edge. */
     edgeIds(): string[];
+    /** The ids of every vertex. */
     vertexIds(): string[];
     /** What an id names, or `null`. Either half of an edge reads as `'edge'`. */
     kindOf(id: string): EntityKind | null;
     /** The canonical id of the edge `id` names (either half), or `null`. */
     edgeIdOf(id: string): string | null;
 
+    /** The face with this id, as plain values, or `null` when there is none. */
     face(id: string): FaceRecord | null;
+    /** The edge with this id (either half's), as plain values, or `null` when there is none. */
     edge(id: string): EdgeRecord | null;
+    /** The vertex with this id, as plain values with the edges and faces that meet there, or `null` when there is none. */
     vertex(id: string): VertexRecord | null;
     /** A vertex's position, without the scan {@link vertex} makes for what meets there. */
     position(vertexId: string): Point3 | null;
@@ -434,7 +464,10 @@ export interface KernelQuery {
      * `connect: false` gives one island per face. `null` while the unfold
      * module loads.
      */
-    unfold(faceIds?: readonly string[], options?: UnfoldOptions & { readonly connect?: boolean }): Pattern | null;
+    unfold(faceIds?: readonly string[], options?: UnfoldOptions & {
+        /** When `false`, each face is its own island. Defaults to `true`. */
+        readonly connect?: boolean;
+    }): Pattern | null;
 }
 
 const tuple = (v: Vector3): Point3 => [v.x, v.y, v.z];

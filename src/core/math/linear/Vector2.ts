@@ -36,10 +36,13 @@ import { clamp } from './scalar';
  * @experimental — stable-by target: 2027-Q2
  */
 export class Vector2 {
+    /** Always `true`: marks the value as a `Vector2`. */
     declare readonly isVector2: true;
 
+    /** The x coordinate. */
     declare x: number;
 
+    /** The y coordinate. */
     declare y: number;
 
     /**

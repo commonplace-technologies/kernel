@@ -45,7 +45,9 @@ export interface VerbHost {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDefinition {
+    /** The definition's geometry: the mesh a verb edits. */
     readonly geometry: unknown;
+    /** `'-1'` when the definition is a void; absent or `'+1'` for a solid. */
     readonly sign?: string;
 }
 
@@ -69,7 +71,7 @@ export interface VerbDocument {
     activeCamera?(): {
         /** The camera's id. */
         readonly id: string;
-        /** How the host keeps it, when it says. */
+        /** `'saved'` for a camera saved in the document. A drawn entity records only a saved camera. */
         readonly persistence?: string;
     } | undefined;
     /** The earlier name of `root`, read until 0.2.0. @deprecated Use `root`. */
@@ -77,7 +79,7 @@ export interface VerbDocument {
     /** The earlier name of `definitionAt`, read until 0.2.0. @deprecated Use `definitionAt`. */
     getDefinitionFromPath?(path: unknown[]): VerbDefinition | undefined;
     /** The earlier name of `activeCamera`, read until 0.2.0. @deprecated Use `activeCamera`. */
-    getActiveCamera?(): { readonly id: string; readonly persistence?: string } | undefined;
+    getActiveCamera?(): ReturnType<NonNullable<VerbDocument['activeCamera']>>;
 }
 
 /**
@@ -108,6 +110,7 @@ export function activeCameraOf(doc: VerbDocument): { readonly id: string; readon
  * @internal
  */
 export interface MeshVerbContext extends VerbHost {
+    /** The document the verb edits. */
     readonly sceneGraph: VerbDocument;
     /** The open Contexts from the root down; empty edits the root. */
     readonly activePath: readonly unknown[];
@@ -179,7 +182,9 @@ export type VerbOutcome<T, Codes extends readonly string[]> = Promise<VerbResult
  * @internal
  */
 export interface VerbError<C extends string = string> extends Refusal<C> {
+    /** The reason, as a stable code to branch on. */
     readonly code: C;
+    /** The reason, in one plain sentence a host may show. */
     readonly message: string;
     /** The validator rules the gate found broken, for `postcondition-refused`. */
     readonly violations?: readonly string[];
@@ -198,8 +203,11 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbEntityIds {
+    /** Vertex ids. */
     readonly vertices: readonly string[];
+    /** Half-edge ids. */
     readonly halfEdges: readonly string[];
+    /** Face ids. */
     readonly faces: readonly string[];
 }
 
@@ -209,12 +217,17 @@ export interface VerbEntityIds {
  * @internal
  */
 export interface VerbResult<T = undefined, C extends string = string> {
+    /** Whether the verb changed the model. */
     readonly ok: boolean;
     /** The verb's own answer (e.g. counts), when it committed. */
     readonly value?: T;
+    /** Why the verb did not change the model, when `ok` is `false`. */
     readonly error?: VerbError<C>;
+    /** What the verb has to say about what it did, in order. */
     readonly notices: readonly VerbNotice[];
+    /** The ids the change made. */
     readonly created: VerbEntityIds;
+    /** The ids the change removed. */
     readonly removed: VerbEntityIds;
 }
 

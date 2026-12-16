@@ -130,7 +130,9 @@ export { emptyRefitReport } from './RefitReportStart';
  */
 export type BooleanResult =
     | {
+          /** The Boolean was made. */
           readonly ok: true;
+          /** The result. */
           readonly mesh: HalfEdgeMesh;
           /**
            * ADR-110 Q6 — the operands' attached sheets (a fin on a solid's
@@ -138,7 +140,12 @@ export type BooleanResult =
            * joined to a result edge again, and how many were left free (the
            * Boolean cut their edge away). Absent when no operand had one.
            */
-          readonly sheets?: { readonly attached: number; readonly loose: number };
+          readonly sheets?: {
+              /** Edges of the operands' attached sheets joined to a result edge again. */
+              readonly attached: number;
+              /** Edges of the operands' attached sheets left free, because the Boolean cut away the edge they were on. */
+              readonly loose: number;
+          };
           /**
            * ADR-118 slice 4 — which engine made the result, present when
            * the caller asked for the exact one first
@@ -152,6 +159,7 @@ export type BooleanResult =
       }
     | {
           ok: false;
+          /** Why the Boolean was not made: a class a program can branch on. */
           readonly reason:
               | 'empty-result'
               | 'disjoint'
@@ -167,6 +175,7 @@ export type BooleanResult =
               | 'inverted-operand'
               // `exactOnly`: the exact engine refused, and the BSP fallback was not run. The detail names the exact refusal.
               | 'exact-refused';
+          /** A sentence saying why, for a person. */
           readonly detail: string;
       };
 
@@ -175,6 +184,7 @@ export type BooleanResult =
  * @internal
  */
 export interface BooleanEngineReport {
+    /** Which engine made the result: the exact one, or the BSP tree's. */
     readonly used: 'exact' | 'bsp';
     /** Why the exact engine did not return the result (`used: 'bsp'`). */
     readonly exactRefusal?: string;

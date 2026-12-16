@@ -19,9 +19,16 @@ import type { ReadProgress, ReadSignal } from './readControl';
  * @internal
  */
 export interface ReadWorkerLike {
+    /** Send a message to the worker. */
     postMessage(message: unknown): void;
+    /** Stop the worker at once. */
     terminate(): unknown;
-    onmessage: ((event: { readonly data: unknown }) => void) | null;
+    /** Called with each message the worker sends back. */
+    onmessage: ((event: {
+        /** The message. */
+        readonly data: unknown;
+    }) => void) | null;
+    /** Called when the worker fails. */
     onerror?: ((event: unknown) => void) | null;
 }
 
@@ -32,7 +39,9 @@ export interface ReadWorkerLike {
  * @internal
  */
 export interface ReadWorkers {
+    /** How many workers a read may make. */
     readonly count: number;
+    /** Make one worker that runs the package's read server. */
     create: () => ReadWorkerLike;
 }
 
@@ -41,8 +50,13 @@ export interface ReadWorkers {
  * @internal
  */
 export interface ReadWorkerScope {
+    /** Send a message back to the page that asked. */
     postMessage(message: unknown): void;
-    onmessage: ((event: { readonly data: unknown }) => void) | null;
+    /** Called with each message from the page that asked. */
+    onmessage: ((event: {
+        /** The message. */
+        readonly data: unknown;
+    }) => void) | null;
 }
 
 /**

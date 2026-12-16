@@ -120,6 +120,7 @@ export interface TransformParams {
     readonly ids: readonly string[];
     /** The affine map, in the mesh's frame: a translation, a rotation, a scale, or any product of them with a positive determinant. */
     readonly matrix: Mat4Like;
+    /** How faces that bend, arcs and curved walls answer the map. */
     readonly options?: TransformOptions;
 }
 
@@ -167,7 +168,9 @@ export interface TransformPlan {
      * cylinder held, ADR-124).
      */
     readonly bend: 'none' | 'twist' | 'flat' | 'fold' | 'hold';
+    /** The edges the transform closes up, each becoming one corner. */
     readonly welds: readonly TransformWeld[];
+    /** The corners that cannot stay one point, each becoming two. */
     readonly splits: readonly TransformSplit[];
     /** A fold's creases, each a new soft edge between two existing corners. */
     readonly creases: readonly (readonly [string, string])[];
@@ -176,7 +179,14 @@ export interface TransformPlan {
     /** Existing ids the commit removes (welds, the merge after a translation); the commit's imprint may remove more. */
     readonly removed: VerbEntityIds;
     /** How many new vertices, half-edges and faces the commit makes, before its imprint. */
-    readonly createdCounts: { readonly vertices: number; readonly halfEdges: number; readonly faces: number };
+    readonly createdCounts: {
+        /** New vertices. */
+        readonly vertices: number;
+        /** New half-edges. */
+        readonly halfEdges: number;
+        /** New faces. */
+        readonly faces: number;
+    };
     /**
      * The result to draw while the gesture runs: the commit's, with every
      * weld left open (the edge squeezed to zero length, both corners
@@ -186,7 +196,9 @@ export interface TransformPlan {
     readonly preview: HalfEdgeMesh;
     /** The readings a host may offer (ADR-100, ADR-124): whether flat faces bend, whether a cylinder could be held, how many crease choices a fold has. */
     readonly readings: {
+        /** Whether a flat face bends. */
         readonly bends: boolean;
+        /** Whether a cylinder could be held. */
         readonly holds: boolean;
         /** How many crease choices a fold has (`foldVariant` picks one). */
         readonly foldVariantCount: number;
@@ -202,9 +214,13 @@ export interface TransformPlan {
  * @internal
  */
 export interface TransformValue {
+    /** The edges the transform closed up, each now one corner. */
     readonly welds: readonly TransformWeld[];
+    /** The corners split in two. */
     readonly splits: readonly TransformSplit[];
+    /** How a bend was answered, as {@link TransformPlan.bend}. */
     readonly bend: TransformPlan['bend'];
+    /** A sentence about a split or a weld, else `null`. */
     readonly note: string | null;
 }
 

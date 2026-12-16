@@ -46,7 +46,17 @@ import { PARAM_RESOLUTION } from '../math/tolerances/basis';
  * the largest absolute length mismatch in world units.
  * @internal
  */
-export type FlatTolerance = ({ readonly mode: 'strain'; readonly value: number } | { mode: 'gap'; value: number }) & {
+export type FlatTolerance = ({
+    /** Measure by the largest relative strain. */
+    readonly mode: 'strain';
+    /** The largest strain, as a fraction. */
+    readonly value: number;
+} | {
+    /** Measure by the largest length mismatch. */
+    readonly mode: 'gap';
+    /** The largest mismatch, in world units. */
+    readonly value: number;
+}) & {
     /** ADR-112 D10.3 — split along the face's own rulings (its stored grain) only. */
     readonly followGrain?: boolean;
     /**

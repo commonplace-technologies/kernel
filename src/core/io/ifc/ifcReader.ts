@@ -40,12 +40,15 @@ import type { Writable } from '../../math/Writable';
  * @internal
  */
 export interface IfcStats {
-    /** Elements with a body read, and those with none the reader could read. */
+    /** Elements with a body read. */
     readonly elements: number;
+    /** Elements with a body the reader could not read. */
     readonly elementsWithoutBody: number;
-    /** Body items read, by how. */
+    /** Areas extruded along a direction. */
     readonly extrusions: number;
+    /** Extrusions whose profile has arcs. */
     readonly extrusionArcs: number;
+    /** Areas revolved about an axis. */
     readonly revolutions: number;
     /** Swept disks (bars, pipes): read here, swept by the kernel after the build. */
     readonly sweptDisks: number;
@@ -55,28 +58,35 @@ export interface IfcStats {
     readonly csgPrimitives: number;
     /** Advanced B-reps, read by the STEP reader's B-rep code. */
     readonly advancedBreps: number;
+    /** Faceted B-reps. */
     readonly facetedBreps: number;
+    /** Surface models (shell-based and face-based). */
     readonly surfaceModels: number;
+    /** Triangulated and polygonal face sets. */
     readonly faceSets: number;
-    /** Terrain triangles the file marks as holes or voids, left out as it says, and breakline edges kept. */
+    /** Terrain triangles the file marks as holes or voids, left out as it says. */
     readonly terrainHoles: number;
     /** Triangles of face sets and terrains left out because they name points the file does not hold. */
     readonly trianglesMissingPoints: number;
+    /** Breakline edges of terrains, kept. */
     readonly breaklines: number;
     /** Curve sets read as wires and points (`IfcGeometricSet`, `IfcGeometricCurveSet`). */
     readonly curveSets: number;
-    /** Alignments whose axis was read as a wire, and the cubic pieces fitted to spirals and graded runs in them. */
+    /** Alignments whose axis was read as a wire. */
     readonly alignments: number;
     /** Sectioned solids and surfaces read (`IfcSectionedSolidHorizontal`, `IfcSectionedSurface`). */
     readonly sectioned: number;
+    /** Cubic pieces fitted to spirals and graded runs in alignments. */
     readonly fittedCurvePieces: number;
     /** Alignment segments whose start the file leaves out, worked out from the curvature of the segment before. */
     readonly inferredSegmentStarts: number;
+    /** Mapped items: shared representations placed again. */
     readonly mappedItems: number;
     /** Items not read, by entity and reason. */
     readonly refused: Record<string, number>;
-    /** Openings and clippings found (each cut is attempted after the build). */
+    /** Openings found. Each is cut after the build. */
     readonly openings: number;
+    /** Clippings found. Each is cut after the build. */
     readonly clippings: number;
     /** Elements left out by class (spaces, openings themselves, annotations…). */
     readonly skipped: Record<string, number>;
