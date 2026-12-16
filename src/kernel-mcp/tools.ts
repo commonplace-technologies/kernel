@@ -654,7 +654,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 const m = placement({ translate, rotate, about });
                 if (!copyTo) return runVerb(session, 'Move body', body, false, (ctx) => move(ctx, { matrix: matrixOf(m) }));
                 if (model.has(copyTo)) return errorResult(`There is already a body "${copyTo}".`, { code: 'body-exists' });
-                const copied = loadMesh(saveMesh(model.get(body)!.mesh));
+                const copied = loadMesh(saveMesh(model.get(body)!.mesh), { tolerances: 'keep' });
                 if (!copied.ok) return errorResult(`Could not copy: ${copied.error.message}`, { code: 'failed' });
                 const r = await model.step('Copy body', [copyTo], async () => {
                     const made = model.adopt(copyTo, copied.mesh);
