@@ -16,7 +16,8 @@
  *     boss) as a convex polyhedron: the intersection of one large box per
  *     plane. The shell is cut by each.
  *  3. The result is `solid ∪ shell` (a push out) or `solid ∖ shell` (a
- *     push in), with the curved re-fit on, so the new wall is ONE face on
+ *     push in), the exact Boolean first and, where it refuses, the BSP
+ *     Boolean with the curved re-fit on, so the new wall is ONE face on
  *     the offset surface and every flat neighbor keeps its plane.
  *
  * Validate-or-refuse: the caller gets a new mesh only if it is a clean
@@ -174,7 +175,7 @@ export function buildRegionSolid(region: SweepRegion, size: number): HalfEdgeMes
             solid = box;
             continue;
         }
-        const cut: BooleanResult = meshIntersection(solid, box);
+        const cut: BooleanResult = meshIntersection(solid, box, { exactFirst: true });
         if (!cut.ok) return null;
         solid = cut.mesh;
     }
@@ -265,7 +266,7 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
     for (const region of regions) {
         const solid = buildRegionSolid(region, size);
         if (!solid) return { ok: false, reason: 'tool-not-built', detail: 'a protected region could not be built' };
-        const cut = meshDifference(tool, solid, { refitCurvedFaces: true });
+        const cut = meshDifference(tool, solid, { refitCurvedFaces: true, exactFirst: true });
         if (!cut.ok) {
             return { ok: false, reason: 'boolean-failed', detail: `shell minus a protected region: ${cut.detail}` };
         }
@@ -274,8 +275,8 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
     const report: TrimmedRailRefitReport = emptyRefitReport();
     const before = computeEulerPoincareCounts(mesh);
     const result = distance > 0
-        ? meshUnion(mesh, tool, { refitCurvedFaces: true, refitReport: report })
-        : meshDifference(mesh, tool, { refitCurvedFaces: true, refitReport: report });
+        ? meshUnion(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true })
+        : meshDifference(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true });
     if (!result.ok) return { ok: false, reason: 'boolean-failed', detail: result.detail };
     let swept: HalfEdgeMesh | null = result.mesh;
     let failed = '';
