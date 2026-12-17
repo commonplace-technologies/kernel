@@ -153,6 +153,22 @@ describe('writeStl', () => {
         expect(fine).toBeGreaterThan(coarse);
     });
 
+    it('writes a body placed by a mirror right side out', async () => {
+        // Found by the STL round-trip property (src/core/tests/fuzz/format-round-trip): a mirroring placement wrote
+        // every triangle inside out, and the file enclosed a negative volume.
+        const first = await volumeOf(binaryStl(box([0, 0, 0], [1, 2, 3])));
+        const bodies = first.r.ok ? first.r.bodies : [];
+        const mirrored = writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] })), { unit: 'mm' });
+        const view = new DataView(mirrored.bytes.buffer);
+        let volume = 0;
+        for (let t = 0; t < mirrored.triangles; t++) {
+            const p = [0, 1, 2].map((k) => [0, 1, 2].map((i) => view.getFloat32(84 + 50 * t + 12 + 12 * k + 4 * i, true)));
+            volume += (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0])) / 6;
+        }
+        expect(volume).toBeCloseTo(6, 4);
+        expect((await volumeOf(mirrored.bytes)).volume / first.volume).toBeCloseTo(1, 6);
+    });
+
     it('writes a file that closes where the body does, curved edges included', async () => {
         // Each face drawn on its own samples a curved edge its own way: the two faces of the edge part, and the
         // file has cracks. Drawn over one sampling of the edges, the faces meet on the same points.

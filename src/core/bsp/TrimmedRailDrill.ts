@@ -17,6 +17,7 @@
  * Offset tool reaches it through the host's rail-sweep loader.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import type { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
@@ -83,8 +84,7 @@ function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshD
     const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly });
     if (!cut.ok) return { emptied: cut.reason === 'empty-result', detail: cut.detail };
     if (report.stillFacetedCount > 0) {
-        const exact = cut.engine?.exactRefusal ? ` (exact Boolean: ${cut.engine.exactRefusal})` : '';
-        return { emptied: false, detail: `${report.stillFacetedCount} faces of curved surfaces would be left as facets${exact}` };
+        return { emptied: false, detail: sentences(say('boolean.still-faceted', { count: report.stillFacetedCount })) };
     }
     mesh.fromJSON(cut.mesh.toJSON());
     return null;
@@ -124,7 +124,7 @@ export function drillDiscOnTrimmedRail(mesh: HalfEdgeMesh, disc: Face): { carved
     if (!impl) {
         throw new DevelopedTrimRejection(
             'through-cut-unsupported',
-            'The curved-wall tools are still loading. Try again in a moment.',
+            sentences(say('curved-wall.loading')),
         );
     }
     // A piece of a split circle (a lens, a crescent) is drilled with the circles beside it drawn back.

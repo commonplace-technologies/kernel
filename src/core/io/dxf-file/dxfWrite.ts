@@ -39,12 +39,20 @@ function num(v: number): string {
 /** AutoCAD's control codes for the symbols drawings use most: every reader since R12 knows them. */
 const CONTROL_CODES: Record<string, string> = { '°': '%%d', '±': '%%p', 'Ø': '%%c', '%': '%%%' };
 
-/** A string as an AutoCAD 2000 file holds it: ASCII, a control code, or `\U+XXXX`. */
-function text(s: string): string {
+/**
+ * A string as an AutoCAD 2000 file holds it: ASCII, a control code, or `\U+XXXX`. A backslash that a reader would
+ * take for the start of `\U+XXXX` is written as one itself, except in MTEXT (`mtext`), which has escaped every
+ * backslash as `\\` before this.
+ */
+function text(s: string, mtext = false): string {
     let out = '';
+    let i = 0;
     for (const ch of s) {
         const c = ch.codePointAt(0)!;
-        if (CONTROL_CODES[ch] !== undefined) out += CONTROL_CODES[ch];
+        const at = i;
+        i += ch.length;
+        if (ch === '\\' && !mtext && /^U\+[0-9A-Fa-f]{4}/.test(s.slice(at + 1, at + 7))) out += '\\U+005C';
+        else if (CONTROL_CODES[ch] !== undefined) out += CONTROL_CODES[ch];
         else if (c === 0x0a || c === 0x0d) out += ' ';
         else if (c < 0x80) out += ch;
         else if (c <= 0xffff) out += `\\U+${c.toString(16).toUpperCase().padStart(4, '0')}`;
@@ -259,7 +267,7 @@ function writeEntity(g: Groups, e: DxfEntity, h: string, owner: string): void {
                 // Text of more than one line is MTEXT (TEXT holds one), attached by its middle center (71 = 5) at `at`,
                 // its lines `\P` apart, a backslash or brace written as MTEXT's own escape. A value past 250 characters
                 // goes in 3 groups before the last 1 (AutoCAD's limit for one group).
-                const body = e.text.split(/\r\n|\r|\n/).map((l) => text(l.replace(/[\\{}]/g, (c) => `\\${c}`))).join('\\P');
+                const body = e.text.split(/\r\n|\r|\n/).map((l) => text(l.replace(/[\\{}]/g, (c) => `\\${c}`), true)).join('\\P');
                 start('MTEXT').add(100, 'AcDbMText').point(10, e.at).add(40, e.height).add(71, 5).add(72, 1)
                     .point(11, [Math.cos(radiansOperand(e, 'degrees', 'angle')!), Math.sin(radiansOperand(e, 'degrees', 'angle')!)]);
                 let rest = body;

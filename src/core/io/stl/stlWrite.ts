@@ -60,7 +60,12 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
         const drawn = new Set(soup.faceID ?? []);
         for (const k of ids.values()) if (!drawn.has(k)) skippedFaces++;
         const m = b.matrix;
-        for (const v of soup.triVerts) {
+        // A placement that mirrors turns each triangle inside out: its corners are written the other way round, so
+        // the file's triangles still run counterclockwise seen from outside.
+        const mirrors = m !== undefined && m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]) < 0;
+        const tri = soup.triVerts;
+        for (let i = 0; i < tri.length; i++) {
+            const v = mirrors && i % 3 !== 0 ? tri[i % 3 === 1 ? i + 1 : i - 1] : tri[i];
             const x = pos[3 * v], y = pos[3 * v + 1], z = pos[3 * v + 2];
             if (m) corners.push((m[0] * x + m[4] * y + m[8] * z + m[12]) * toFile, (m[1] * x + m[5] * y + m[9] * z + m[13]) * toFile, (m[2] * x + m[6] * y + m[10] * z + m[14]) * toFile);
             else corners.push(x * toFile, y * toFile, z * toFile);
