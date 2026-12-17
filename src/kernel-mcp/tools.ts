@@ -806,7 +806,7 @@ function buildExportTools(session: Session): ToolDefinition[] {
                     const file = await session.writeExport(path, 'step', out.text);
                     return okResult(`Wrote ${file}.`, { file, summary: out.summary as Record<string, unknown> });
                 }
-                const file = await session.writeExport(path, format, format === 'stl' ? exportStl(chosen) : exportObj(chosen));
+                const file = await session.writeExport(path, format, format === 'stl' ? exportStl(chosen, model.units) : exportObj(chosen));
                 return okResult(`Wrote ${file}.`, { file });
             },
         }),

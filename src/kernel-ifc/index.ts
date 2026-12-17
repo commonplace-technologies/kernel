@@ -7,6 +7,8 @@ export { readIfc, readIfcDocument, serveIfcReads } from '../core/ifcApi';
 export type {
     IfcBody, IfcClassificationInfo, IfcCrsInfo, IfcCutStats, IfcDocument, IfcDocumentResult, IfcElement, IfcEntity, IfcGeoreference, IfcHeader, IfcMapConversionInfo, IfcMaterialInfo, IfcMaterialItem,
     IfcPlace, IfcPlainValue, IfcProperty, IfcPropertySetInfo, IfcQuantity, IfcQuantitySetInfo, IfcReadOptions, IfcReadResult, IfcRootInfo, IfcSelect, IfcSelectCandidate, IfcSelectPlace, IfcStats,
-    IfcValue, ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope,
+    IfcValue,
 } from '../core/ifcApi';
+// The worker types are written once, beside readStep.
+export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope } from '../core/stepApi';
 export type { IfcDocumentParts } from '../core/io/ifc/ifcDocument';
