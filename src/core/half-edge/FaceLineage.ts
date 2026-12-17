@@ -35,6 +35,21 @@ export interface FaceLineageLog {
     readonly mergedInto: Map<string, string>;
     /** A face built from others (not a piece of any one): its id, then theirs. */
     readonly madeFrom: Map<string, readonly string[]>;
+    /** The same three records for half-edges: a piece of a split edge's half, a half joined into the one it extended. */
+    readonly halfEdges: LineageRecords;
+}
+
+/**
+ * Pieces, merges and builds of one kind of entity, by id.
+ * @internal
+ */
+export interface LineageRecords {
+    /** A piece: its id, then the id of what it was cut from. */
+    readonly splitFrom: Map<string, string>;
+    /** An entity joined into another: its id, then the id of the one it went into. */
+    readonly mergedInto: Map<string, string>;
+    /** An entity built from others: its id, then theirs. */
+    readonly madeFrom: Map<string, readonly string[]>;
 }
 
 const open: FaceLineageLog[] = [];
@@ -44,7 +59,7 @@ const open: FaceLineageLog[] = [];
  * @internal
  */
 export function emptyFaceLineageLog(): FaceLineageLog {
-    return { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map() };
+    return { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map(), halfEdges: { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map() } };
 }
 
 /**
@@ -133,9 +148,46 @@ export function holdFaceLineage<T>(work: () => T, keep: (value: T) => boolean): 
 }
 
 function passOn(from: FaceLineageLog, to: FaceLineageLog): void {
+    passRecords(from, to);
+    passRecords(from.halfEdges, to.halfEdges);
+}
+
+function passRecords(from: LineageRecords, to: LineageRecords): void {
     for (const [k, v] of from.splitFrom) if (!to.splitFrom.has(k)) to.splitFrom.set(k, v);
     for (const [k, v] of from.mergedInto) to.mergedInto.set(k, v);
     for (const [k, v] of from.madeFrom) if (!to.madeFrom.has(k)) to.madeFrom.set(k, v);
+}
+
+/**
+ * Note that the half-edge `piece` was cut from the half-edge `from` (an
+ * edge split at a new vertex: each half's far part is a piece of it).
+ * @internal
+ */
+export function noteHalfEdgeSplit(piece: { readonly id: string }, from: { readonly id: string }): void {
+    if (open.length === 0 || piece.id === from.id) return;
+    const log = open[open.length - 1].halfEdges;
+    if (!log.splitFrom.has(piece.id)) log.splitFrom.set(piece.id, from.id);
+}
+
+/**
+ * Note that the half-edge `absorbed` was joined into `into` (a vertex
+ * between two edges in line removed: the survivor runs over both).
+ * @internal
+ */
+export function noteHalfEdgeMerged(absorbed: { readonly id: string }, into: { readonly id: string }): void {
+    if (open.length === 0 || absorbed.id === into.id) return;
+    open[open.length - 1].halfEdges.mergedInto.set(absorbed.id, into.id);
+}
+
+/**
+ * Note that the half-edge `h` was built from the half-edges `from` (ids).
+ * @internal
+ */
+export function noteHalfEdgeMade(h: { readonly id: string }, from: Iterable<string>): void {
+    if (open.length === 0) return;
+    const ids = [...new Set(from)].filter((id) => id !== h.id);
+    const log = open[open.length - 1].halfEdges;
+    if (!log.madeFrom.has(h.id)) log.madeFrom.set(h.id, ids);
 }
 
 /**

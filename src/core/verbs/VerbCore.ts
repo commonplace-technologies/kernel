@@ -512,10 +512,13 @@ export async function runVerb<T, C extends string = string, P = undefined>(
     try {
         // Every cut, merge and build the step and its imprint make is noted
         // while it runs (`FaceLineage.ts`), and read into `became` after.
-        const operandFaces = new Set((spec.others ?? []).flatMap((m) => [...m.faces.keys()]));
+        const operands = {
+            faces: new Set((spec.others ?? []).flatMap((m) => [...m.faces.keys()])),
+            halfEdges: new Set((spec.others ?? []).flatMap((m) => [...m.halfEdges.keys()])),
+        };
         const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail));
         if (!result.ok || !spec.mesh) return result;
-        return { ...result, became: readBecame(spec.mesh, log, result.created.faces, result.removed.faces, operandFaces) };
+        return { ...result, became: readBecame(spec.mesh, log, result.created, result.removed, operands) };
     } finally {
         release(before);
         run.sandbox?.exit();

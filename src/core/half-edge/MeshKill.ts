@@ -10,7 +10,7 @@ import { collectRadialRing, edgeStoresRadialRing, requireRadialEdgeOps } from '.
 import { isDetachedWire, releaseFromRing, ringNext, writeRingFromThreading } from './VertexRing';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { invalidateFaceSimpleCache, invalidateFaceSimpleCacheAtVertex } from './MeshFaceSimple';
-import { noteFaceMerged } from './FaceLineage';
+import { noteFaceMerged, noteHalfEdgeMerged } from './FaceLineage';
 
 /**
  * Inverse Euler Operator: Kill Vertex (KEV-like).
@@ -215,6 +215,7 @@ export function killVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
         mesh.halfEdges.delete(oldInTwin.id);
         mesh.spatialIndex.remove(h_out.id);
         mesh.halfEdges.delete(h_out.id);
+        noteHalfEdgeMerged(h_out, h_in); noteHalfEdgeMerged(oldInTwin, h_out.twin);
 
         // Both survivors EXTENDED across the killed vertex:
         //   h_in       now spans v_prev -> v_next (was v_prev -> v)
@@ -227,6 +228,7 @@ export function killVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
         // Proceeding with assumption that we are cleaning up standard edges.
         mesh.spatialIndex.remove(h_out.id);
         mesh.halfEdges.delete(h_out.id);
+        noteHalfEdgeMerged(h_out, h_in);
 
         // Single-sided survivor: `h_in` still extended from v_prev -> v to
         // v_prev -> v_next (the `h_in.vertex = v_next` assignment above),
