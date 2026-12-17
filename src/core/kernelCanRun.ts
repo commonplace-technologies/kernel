@@ -61,7 +61,7 @@ import {
 } from './verbs/verbCodes';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
-import { operandFault } from './kernelOperands';
+import { operandFault, operandFaultText } from './kernelOperands';
 
 // --- Verbs -------------------------------------------------------------------
 
@@ -361,7 +361,7 @@ export async function canRun<V extends KernelVerbName>(
     operands: CanRunOperands<V>,
 ): Promise<CanRunResult<RefusalCode<V>>> {
     const bad = operandFault(verb, operands, { canRun: true });
-    if (bad) return { ok: false, ...refusalFields('invalid-operands' as RefusalCode<V>, bad) };
+    if (bad) return { ok: false, ...refusalFields('invalid-operands' as RefusalCode<V>, operandFaultText(bad, { formatDistance: ctx.formatDistance })) };
     const check = VERB_CHECKS[verb] as (ctx: MeshVerbContextImpl, params: CanRunOperands<V>, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>>;
     const result = await check(ctx, operands, { checkOnly: true });
     if (result.ok || !result.error) return { ok: true };

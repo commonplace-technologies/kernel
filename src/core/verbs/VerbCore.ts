@@ -23,7 +23,7 @@ import { addedSince, markPresence, type PresenceMark } from '../half-edge/Presen
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import type { VerbNotice } from './VerbNotice';
 import type { Refusal } from '../kernelShapes';
-import { isSaid, renderSaid, say, type RenderOptions, type Said } from '../messages/say';
+import { isSaid, say, sentences, type RenderOptions, type Said } from '../messages/say';
 import { recordFaceLineage } from '../half-edge/FaceLineage';
 import { becameNothing, readBecame, type VerbBecame } from './VerbBecame';
 
@@ -127,7 +127,7 @@ export interface MeshVerbContext extends VerbHost {
 export function activeMesh(ctx: MeshVerbContext): HalfEdgeMesh {
     const geometry = definitionToEdit(ctx.sceneGraph, ctx.activePath).geometry;
     if (!(geometry instanceof HalfEdgeMesh)) {
-        throw new VerbOperandError('This context has no mesh to edit.', 'unsupported-geometry');
+        throw new VerbOperandError(say('unsupported-geometry'));
     }
     return geometry;
 }
@@ -245,11 +245,14 @@ export class VerbOperandError extends Error {
     readonly code: string;
     /** The refusal as raised from the catalog (`say`), when it was: its sentence is written at the boundary. */
     readonly said: Said | null;
-    constructor(message: string | Said, code: string = 'invalid-operands') {
-        super(isSaid(message) ? renderSaid(message).message : message);
+    /** Internal text behind the refusal, for bug reports; the result carries it as `cause`. */
+    readonly internal: string | undefined;
+    constructor(message: string | Said, code: string = 'invalid-operands', internal?: string) {
+        super(isSaid(message) ? sentences(message) : message);
         this.name = 'VerbOperandError';
         this.code = isSaid(message) ? message.code : code;
         this.said = isSaid(message) ? message : null;
+        this.internal = internal;
     }
 }
 
@@ -338,7 +341,7 @@ export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opt
 
 /** A refusal raised from the catalog, its sentence written as `opts` asks. */
 function errorOfSaid(said: Said, opts: RenderOptions): VerbError {
-    return { code: said.code, ...renderSaid(said, opts) };
+    return { code: said.code, message: sentences(said, opts) };
 }
 
 /** What a throw says in its own words: internal text, for bug reports and notices. */
@@ -347,7 +350,10 @@ function thrownText(error: unknown): string {
 }
 
 function errorOfThrow(error: unknown, opts: RenderOptions = {}): VerbError {
-    if (error instanceof VerbOperandError) return error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
+    if (error instanceof VerbOperandError) {
+        const said = error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
+        return error.internal === undefined ? said : { ...said, cause: error.internal };
+    }
     // The non-manifold policy's refusal (ADR-034): one public code; the
     // policy's own tag (`manifold-edge`, …) stays in `cause`.
     if (error instanceof NonManifoldRejection) {
@@ -560,7 +566,7 @@ function runVerbBody<T, C extends string, P>(
     // its spec does not, since the code would load after the commit.
     const imprint = spec.imprint ? outcome.imprint ?? spec.imprint : undefined;
     if (outcome.imprint && !spec.imprint) {
-        notify(imprintNotRun(spec.name, 'imprint.undeclared', 'the verb names an imprint its spec does not declare'));
+        notify(imprintNotRun(spec.name, 'imprint.undeclared'));
     }
     const mesh = spec.mesh;
     const done = (): VerbResult<T, C | GeneralRefusalCode> => {
@@ -576,7 +582,7 @@ function runVerbBody<T, C extends string, P>(
     // says the crossings were not cut.
     const impl = commitImprintImplOrNull();
     if (!impl) {
-        notify(imprintNotRun(spec.name, 'imprint.not-loaded', 'its imprint code was not loaded before the step'));
+        notify(imprintNotRun(spec.name, 'imprint.not-loaded'));
         return done();
     }
     if (committed) {
@@ -585,15 +591,16 @@ function runVerbBody<T, C extends string, P>(
                 notify,
                 formatDistance: ctx.formatDistance ?? ((n) => String(n)),
             });
-        } catch (error) {
-            notify(imprintNotRun(spec.name, 'imprint.failed', thrownText(error)));
+        } catch {
+            notify(imprintNotRun(spec.name, 'imprint.failed'));
         }
     }
     return done();
 }
 
-function imprintNotRun(name: string, code: string, why: string): VerbNotice {
-    return { level: 'error', code, message: `${name}: kept, but where it crosses the model was not cut (${why}).` };
+/** The notice for an imprint that did not run; its code says why (`imprint.failed`, …). */
+function imprintNotRun(name: string, code: string): VerbNotice {
+    return { level: 'error', code, message: sentences(say('imprint.not-run', { verb: name })) };
 }
 
 /**

@@ -42,7 +42,7 @@ describe('Fit Courses with a sheet stock', () => {
         const res = await fitCoursesVerb(meshVerbContext(mesh), { faceIds: [skin.id], bound: 0.01, stock: { ...presetMaterial('ply-birch-18') } });
         expect(res.ok).toBe(false);
         expect(res.error?.code).toBe('course-fit.stock');
-        expect(res.error?.message).toMatch(/course 1\).*bends to a radius of 19\d\d mm, tighter than the 6096 mm/);
+        expect(res.error?.message).toMatch(/^Course 1 bends to a radius of 1\.9\d*, tighter than the 6\.096 that /);
         expect([...mesh.faces.keys()]).toEqual([skin.id]);
     }, 60_000);
 

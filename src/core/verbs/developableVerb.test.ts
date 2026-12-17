@@ -127,7 +127,7 @@ describe('developableBrush', () => {
         expect(r.value?.kind).toBe('chain');
         expect(r.value!.faceIds.map((id) => mesh.faces.get(id)?.surface.kind)).toEqual(['developable-bezier', 'trimmed-rail']);
         expect(r.notices).toEqual([expect.objectContaining({ level: 'status', code: 'developableBrush.chain' })]);
-        expect(r.notices[0].message).toMatch(/2 developable faces .*cylinder, cone/);
+        expect(r.notices[0].message).toMatch(/2 developable faces .*cylinder and cone/);
         const { V, E, F } = counts(mesh);
         expect(V - E + F).toBe(1);
         expect(validateMesh(mesh)).toEqual([]);
@@ -141,7 +141,7 @@ describe('developableBrush', () => {
         expect(r.ok).toBe(true);
         expect(r.value?.kind).toBe('ruled');
         expect(r.notices).toEqual([expect.objectContaining({ level: 'warning', code: 'developableBrush.ruled-fallback' })]);
-        expect(r.notices[0].message).toMatch(/No chain of plane, cylinder, cone and tangent-developable pieces spans these rails/);
+        expect(r.notices[0].message).toMatch(/no chain of plane, cylinder, cone and tangent-developable pieces spans them/);
         expect(validateMesh(mesh)).toEqual([]);
     });
 
@@ -153,7 +153,7 @@ describe('developableBrush', () => {
         expect(r.ok).toBe(true);
         expect(r.value?.kind).toBe('fitted');
         expect(r.notices).toEqual([expect.objectContaining({ level: 'status', code: 'developableBrush.fitted' })]);
-        expect(r.notices[0].message).toMatch(/rail B moved by at most/);
+        expect(r.notices[0].message).toMatch(/second rail moved by at most/);
         const { developabilityCertificate, isPaperCertificate } = await import('../analysis/DevelopabilityCertificate');
         expect(r.value!.faceIds.length).toBeGreaterThan(1);
         for (const id of r.value!.faceIds) expect(isPaperCertificate(developabilityCertificate(mesh, mesh.faces.get(id)!))).toBe(true);
@@ -167,7 +167,7 @@ describe('developableBrush', () => {
         const r = await developableBrush(ctx, { railA: controls(railA), railB: controls(railB) });
         expect(r.ok).toBe(true);
         expect(r.value?.kind).toBe('ruled');
-        expect(r.notices[0].message).toMatch(/a fitted chain would move rail B by .*more than the tolerance/);
+        expect(r.notices[0].message).toMatch(/a fitted chain would move the second rail by .*more than the tolerance/);
     });
 
     it('a rail whose ends coincide: refused `degenerate-rail`, nothing changed', async () => {

@@ -243,7 +243,7 @@ describe('loft verb', () => {
                 const target = polygon(mesh, 4, 20, 0, 5, 0.35);
                 return { sourceFaceId: source.id, targetFaceIds: [target.face.id] };
             }, 'uncorrespondable-profiles');
-            expect(r.error?.message).toMatch(/can't be auto-corresponded/);
+            expect(r.error?.message).toMatch(/fall on the same point of the target/);
         });
     });
 

@@ -20,6 +20,7 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbO
 import type { SweepPlacement } from '../half-edge/SweepExact';
 import { SWEEP_CODES } from './verbCodes';
 import { loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
+import { say } from '../messages/say';
 
 /**
  * The operands of {@link pathSweep}.
@@ -88,24 +89,18 @@ function sweepAlong(ctx: MeshVerbContext, params: PathSweepParams, placed: Sweep
             const m = target ?? activeMesh(ctx);
             const profileFace = m.faces.get(params.profileFaceId);
             if (!profileFace) {
-                throw new VerbOperandError(`There is no face ${params.profileFaceId} in the mesh.`, 'unknown-face');
+                throw new VerbOperandError(say('unknown-face', { face: params.profileFaceId }));
             }
             for (const id of params.pathEdgeIds) {
                 const he = m.halfEdges.get(id);
-                if (!he) throw new VerbOperandError(`There is no edge ${id} in the mesh.`, 'unknown-edge');
+                if (!he) throw new VerbOperandError(say('unknown-edge', { edge: id }));
                 if (he.face !== null || (he.twin && he.twin.face !== null)) {
-                    throw new VerbOperandError(
-                        `Edge ${id} bounds a face; the path must be free wire edges.`,
-                        'path-not-a-wire',
-                    );
+                    throw new VerbOperandError(say('path-not-a-wire', { edge: id }));
                 }
             }
             const path = resolveOpenPathChainFromSelection(m, new Set(params.pathEdgeIds));
             if (!path) {
-                throw new VerbOperandError(
-                    'The path edges must form one open chain (two ends, no branches or loops).',
-                    'path-not-open-chain',
-                );
+                throw new VerbOperandError(say('path-not-open-chain'));
             }
             return { m, profileFace, path };
         },
@@ -122,7 +117,7 @@ function sweepAlong(ctx: MeshVerbContext, params: PathSweepParams, placed: Sweep
             // profile edge carried without turning makes a translational
             // patch (§6 rule 1: say so).
             const lost = notPaper(m, [...m.faces.values()].filter((f) => !before.has(f.id) || f === profileFace)).length;
-            if (lost > 0) notify(notPaperNotice('sweep.not-developable', 'Sweep along path', lost));
+            if (lost > 0) notify(notPaperNotice('sweep.not-developable', lost));
             return { committed: true };
         },
     }, run);

@@ -28,6 +28,6 @@ describe('operands renamed before 0.2.0', () => {
         expect(operandFault(verb, { ...rest, ...earlier })).toBeNull();
     });
     it.each(CASES)('%s refuses both at once', (verb, rest, now, earlier) => {
-        expect(operandFault(verb, { ...rest, ...now, ...earlier })).toMatch(/is not an operand/);
+        expect(operandFault(verb, { ...rest, ...now, ...earlier })?.said.key).toBe('invalid-operands#extra');
     });
 });

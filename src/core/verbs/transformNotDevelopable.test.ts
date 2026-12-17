@@ -38,7 +38,7 @@ describe('transform.not-developable', () => {
         expect(twisted(r)).toEqual([{
             level: 'warning',
             code: 'transform.not-developable',
-            message: 'Move made a face that is not developable: it will not unfold flat.',
+            message: 'One face is not developable: it will not unfold flat.',
         }]);
     });
 
@@ -51,7 +51,7 @@ describe('transform.not-developable', () => {
         expect(r.ok).toBe(true);
         const notices = twisted(r);
         expect(notices).toHaveLength(1);
-        expect(notices[0].message).toMatch(/^Rotate made (a face that is|\d+ faces that are) not developable: it will not unfold flat\.$/);
+        expect(notices[0].message).toMatch(/^(One face is|\d+ faces are) not developable: (it|they) will not unfold flat\.$/);
     });
 
     it('bend: flat and bend: fold make no twisted face and stay silent', async () => {
