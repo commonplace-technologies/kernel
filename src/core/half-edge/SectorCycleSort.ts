@@ -472,9 +472,11 @@ export function sectorCycleSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
         // solid can project to one angle on it. A wire lying in a
         // face's plane, inside its wedge, goes in that face's sector.
         const onEdge = atCorner || wireOnly.length === 0 ? null : faceSectorsOfFan(mesh, v, ordered, true);
+        const byFace = new Set<HalfEdge>();
         for (const w of atCorner ? [] : wireOnly) {
             const inFace = onEdge ? wireFaceSector(mesh, v, w, onEdge) : null;
             if (inFace) {
+                byFace.add(w);
                 buckets[inFace.at].push({ wire: w, angle: 0 });
                 continue;
             }
@@ -499,10 +501,16 @@ export function sectorCycleSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
             buckets[at].push({ wire: w, angle: 0 });
         }
         // Within each sector, sort wires CCW from the sector's start
-        // boundary.
+        // boundary: in the sector face's own plane where every wire in it
+        // was placed by that plane (the tangent plane of a fan on a
+        // solid's edge need not turn the face's way: a cap's two arcs
+        // leaving a hole's edge along it, bent apart by 3.5e-7, were
+        // swapped, fuzz hunt 2af00a2824), else in the tangent plane.
         for (let i = 0; i < N; i++) {
-            const p0 = projected(ordered[i]);
-            buckets[i].sort((p, q) => compareCcwFrom(p0, projected(p.wire), projected(q.wire)));
+            const sec = onEdge && buckets[i].every((b) => byFace.has(b.wire)) ? onEdge[i] : null;
+            const along = sec ? fanProjector(mesh, v, sec.a, new Vector3().crossVectors(sec.normal, sec.a)) : projected;
+            const p0 = along(ordered[i]);
+            buckets[i].sort((p, q) => compareCcwFrom(p0, along(p.wire), along(q.wire)));
         }
         // Interleave.
         if (!atCorner) {
