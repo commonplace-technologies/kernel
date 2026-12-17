@@ -153,6 +153,6 @@ describe('validateMaterialLibrary', () => {
     });
 
     it('is still read under its earlier name', () => {
-        expect(readMaterialLibrary).toBe(validateMaterialLibrary);
+        expect(readMaterialLibrary([cloth])).toEqual(validateMaterialLibrary([cloth]));
     });
 });

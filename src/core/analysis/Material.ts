@@ -471,4 +471,6 @@ export function validateMaterialLibrary(json: unknown): {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const readMaterialLibrary = validateMaterialLibrary;
+export function readMaterialLibrary(json: unknown): ReturnType<typeof validateMaterialLibrary> {
+    return validateMaterialLibrary(json);
+}
