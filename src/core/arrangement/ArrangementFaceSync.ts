@@ -218,7 +218,10 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     const along = edgeChainAlongSegment(mesh, v1, v2);
     if (along) return along;
     const through =vertexOnSegment(mesh, v1, v2) ?? (crossingSplitRoutes(mesh, v1, v2, session) ? splitEdgeCrossingSegment(mesh, v1, v2) : null);
-    if (through) return [...drawSegmentOnRoute(mesh, v1, through, session), ...drawSegmentOnRoute(mesh, through, v2, session)];
+    if (through) {
+        const first = drawSegmentOnRoute(mesh, v1, through, session);
+        return [...first, ...drawSegmentOnRoute(mesh, liveEndAt(mesh, through, first), v2, session)];
+    }
     // A loop the segment closes that a sheet's winding or a provisional
     // lid blocks: the sheet turned over, or the lid taken out, as the
     // kernel's cutter does before face detection (`SheetReorientation`).
@@ -229,6 +232,24 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     if (reoriented) return reoriented;
     session.legacyDraws++;
     return legacyRoute.draw(mesh, v1, v2, session);
+}
+
+/**
+ * The vertex the second half of a draw split at `through` starts from.
+ * The first half may have moved its end off `through`: a point splitting
+ * an edge a sheet shares with a solid is healed away and split on the
+ * other edge instead (`resolveCoincidentEdgeEndpoints`), so `through` is
+ * gone and the drawn half ends at its replacement, at the same point.
+ */
+function liveEndAt(mesh: HalfEdgeMesh, through: Vertex, drawn: readonly HalfEdge[]): Vertex {
+    if (mesh.vertices.get(through.id) === through) return through;
+    const tol = activeWeldTolerance();
+    for (const h of drawn) {
+        for (const v of [h.vertex, h.twin?.vertex]) {
+            if (v && mesh.vertices.get(v.id) === v && v.position.distanceTo(through.position) <= tol) return v;
+        }
+    }
+    return through;
 }
 
 /**
