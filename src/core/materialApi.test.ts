@@ -21,7 +21,6 @@ import {
     checkSheetBuild,
     loadUnfolding,
     materialFromSheetStock,
-    validateMaterialLibrary,
     requiredBendRadius,
     sheetStockFromMaterial,
     thickenPattern,
@@ -32,6 +31,7 @@ import {
     type SheetBuildCheck,
     type SheetStock,
 } from '../kernel/core';
+import { validateMaterialLibrary } from '../kernel/fabrication';
 import { closeBottomFromNullFaceLoop, addPolygonPrismShell } from './half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from './half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from './half-edge/HostPatchCore';
