@@ -4,9 +4,7 @@
  * cones) joined by glued seams, for `unfold` and `paperModel`. Declared
  * here under the names the package gives them.
  */
-import { runPaperFit, type PaperFitRun } from './io/stl/paper/paperFit';
-import { runPaperFitOnWorkers, servePaperFitsOn } from './io/stl/paper/paperFitWorkers';
-import type { Workers, WorkerScope } from './stlApi';
+import { runPaperFit } from './io/stl/paper/paperFit';
 import type { Developable } from './io/stl/paper/paperSurface';
 import { cross, perpendicular, scale } from './io/stl/stlMath';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
@@ -40,11 +38,6 @@ export interface PaperFitOptions {
     readonly sharpAngle?: number;
     /** A factor on the cost of a seam along each triangle side, three per triangle; 1 where left out. */
     readonly seamCost?: ArrayLike<number>;
-    /**
-     * Workers to share the chart fits with (each made to run `servePaperFits()`): the fit then
-     * returns a Promise of the same result it gives without them.
-     */
-    readonly workers?: Workers;
 }
 
 /**
@@ -142,27 +135,15 @@ export type PaperFitResult =
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions & {
-    /** Workers to share the chart fits with: the fit returns a Promise. */
-    readonly workers: Workers;
-}): Promise<PaperFitResult>;
-export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions & {
-    /** No workers: the fit runs in place and returns its result. */
-    readonly workers?: undefined;
-}): PaperFitResult;
-export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): PaperFitResult | Promise<PaperFitResult>;
-export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): PaperFitResult | Promise<PaperFitResult> {
+export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): PaperFitResult {
     const refuse = (message: string): PaperFitResult => ({ ok: false, error: { code: 'invalid-mesh', message } });
-    const settle = options.workers
-        ? (r: PaperFitResult): Promise<PaperFitResult> => Promise.resolve(r)
-        : (r: PaperFitResult): PaperFitResult => r;
     if (!(options.gap > 0) || !Number.isFinite(options.gap)) throw new RangeError('paperFit: gap must be a positive number');
     if (options.sharpDegrees !== undefined && options.sharpAngle !== undefined) throw new RangeError('paperFit: give sharpDegrees, not also its earlier name sharpAngle');
     // Weld equal corners, so a soup reads as one surface.
     const index = new Map<string, number>(), at: number[] = [], pos: number[] = [];
     for (let i = 0; i < patch.points.length; i++) {
         const p = patch.points[i];
-        if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return settle(refuse(`Point ${i} is not finite.`));
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return refuse(`Point ${i} is not finite.`);
         const key = `${p.x},${p.y},${p.z}`;
         let j = index.get(key);
         if (j === undefined) { j = pos.length / 3; index.set(key, j); pos.push(p.x, p.y, p.z); }
@@ -170,42 +151,17 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     }
     const tri: number[] = [];
     for (const t of patch.triangles) {
-        for (const k of t) if (!(Number.isInteger(k) && k >= 0 && k < at.length)) return settle(refuse(`Triangle index ${k} is outside the points.`));
+        for (const k of t) if (!(Number.isInteger(k) && k >= 0 && k < at.length)) return refuse(`Triangle index ${k} is outside the points.`);
         tri.push(at[t[0]], at[t[1]], at[t[2]]);
     }
     const seamCost = options.seamCost ? Float64Array.from(options.seamCost) : undefined;
-    if (seamCost && seamCost.length !== tri.length) return settle(refuse(`seamCost has ${seamCost.length} entries; the mesh has ${tri.length} triangle sides.`));
-    const input = { pos: Float64Array.from(pos), tri: Uint32Array.from(tri) };
-    const settings = {
+    if (seamCost && seamCost.length !== tri.length) return refuse(`seamCost has ${seamCost.length} entries; the mesh has ${tri.length} triangle sides.`);
+    const run = runPaperFit({ pos: Float64Array.from(pos), tri: Uint32Array.from(tri) }, {
         gap: options.gap,
         sharpAngle: options.sharpDegrees ?? options.sharpAngle ?? 30,
-        kinds: options.kinds ?? ['plane', 'cylinder', 'cone'] as const,
+        kinds: options.kinds ?? ['plane', 'cylinder', 'cone'],
         seamCost,
-    };
-    if (options.workers) return runPaperFitOnWorkers(input, settings, options.workers).then(toResult);
-    return toResult(runPaperFit(input, settings));
-}
-
-/**
- * Serve `paperFit`'s chart fits on a worker (see `Workers`). Run in a
- * worker script, it answers the fits a `paperFit` given `workers` sends
- * it: one script, `servePaperFits()` and nothing else, and
- * `workers: { count, create: () => new Worker(url, { type: 'module' }) }`
- * on the page, `url` the script's own (your bundler resolves it). `scope`
- * is where it listens and answers: the worker's own global scope unless
- * given (a Node `worker_threads` worker passes one around its
- * `parentPort`).
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export function servePaperFits(scope: WorkerScope = globalThis as unknown as WorkerScope): void {
-    servePaperFitsOn(scope);
-}
-
-/** The fit's run as `paperFit` returns it. */
-function toResult(run: PaperFitRun): PaperFitResult {
+    });
     if (!run.ok) return { ok: false, error: { code: run.message.startsWith('The mesh') ? 'invalid-mesh' : 'failed', message: run.message } };
     const fit = {
         ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance,
