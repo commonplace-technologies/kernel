@@ -6,13 +6,11 @@
  * (`stepBrep.ts`): kept, it is an edge of no length, which the kernel's
  * edits leave unpartnered.
  */
-import type { StepValue } from '../../StepFile';
+import { listOf, refId, type StepValue } from '../../StepFile';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import type { StepGeometry } from './stepGeometry';
 import { hypot3 } from '../../../math/hypot';
 
-const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
-const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
 
 /**
  * Each vertex entity of a hair edge of the faces `faces`, by the vertex it
