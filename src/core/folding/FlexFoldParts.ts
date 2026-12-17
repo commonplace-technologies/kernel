@@ -69,7 +69,7 @@ export function principalStretch(x: Float64Array, corner: number, next: number, 
  * `(b − a) × (c − a)` for vertices `a`, `b`, `c` of `x`.
  * @internal
  */
-export function normalAt(x: Float64Array, a: number, b: number, c: number): [number, number, number] {
+function normalAt(x: Float64Array, a: number, b: number, c: number): [number, number, number] {
     const ux = x[b * 3] - x[a * 3], uy = x[b * 3 + 1] - x[a * 3 + 1], uz = x[b * 3 + 2] - x[a * 3 + 2];
     const wx = x[c * 3] - x[a * 3], wy = x[c * 3 + 1] - x[a * 3 + 1], wz = x[c * 3 + 2] - x[a * 3 + 2];
     return [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];

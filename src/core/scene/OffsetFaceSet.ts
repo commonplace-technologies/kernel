@@ -168,7 +168,7 @@ export const THICKNESS_VARIES = 'offset.thickness-varies';
  * The warning a wall states when it ends against an unselected twisted face.
  * @internal
  */
-export const END_REFIT = 'offset.end-refit';
+const END_REFIT = 'offset.end-refit';
 
 /**
  * Decision 2026-11-19: a twisted sheet's wall (or a lone twisted face's

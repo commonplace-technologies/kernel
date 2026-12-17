@@ -44,7 +44,7 @@ export interface BucketKey {
  * that hit the same check read the same.
  * @internal
  */
-export function normalizeMessage(message: string): string {
+function normalizeMessage(message: string): string {
     return message
         .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>')
         .replace(ENTITY_ID_PATTERN, '<id>')
@@ -135,7 +135,7 @@ export function topKernelFrame(stack: string | undefined): string {
  * @internal
 
  */
-export function engineOfStack(stack: string | undefined): HuntEngine | '' {
+function engineOfStack(stack: string | undefined): HuntEngine | '' {
     if (!stack) return '';
     if (/ExactBoolean|exactBoolean/.test(stack)) return 'exact';
     if (/MeshBoolean|BspTree|LazyBspTree|ClipToHalfSpaces/.test(stack)) return 'bsp';

@@ -298,7 +298,7 @@ export function planEllipses(
  * The curve of a planned ellipse at `t`.
  * @internal
  */
-export function ellipseAt(e: PlaneMoveEllipse, t: number): EllipseCurve {
+function ellipseAt(e: PlaneMoveEllipse, t: number): EllipseCurve {
     if (t === 0) return e.curve;
     const s = 1 + e.scaleRate * t;
     return { ...e.curve, center: e.curve.center.clone().addScaledVector(e.centerRate, t), axisU: e.curve.axisU.clone().multiplyScalar(s), axisV: e.curve.axisV.clone().multiplyScalar(s) };

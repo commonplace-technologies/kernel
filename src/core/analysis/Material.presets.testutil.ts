@@ -14,7 +14,7 @@ const LIBRARIES = ['plywood', 'sheet-metal', 'membrane', 'fabric'] as const;
  * Every entry of the library `materials/<name>.json`; throws on an unreadable entry.
  * @internal
  */
-export function libraryMaterials(name: string): readonly MaterialSpec[] {
+function libraryMaterials(name: string): readonly MaterialSpec[] {
     let json: unknown;
     try {
         json = JSON.parse(readFileSync(resolve(__dirname, `../../../materials/${name}.json`), 'utf8'));

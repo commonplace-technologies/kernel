@@ -230,7 +230,7 @@ function scaleCircles(mesh: HalfEdgeMesh, s: number, hostId: string | null, sign
  * by host id, with why. The caller runs it on a copy first.
  * @internal
  */
-export function replaceHostedCircles(
+function replaceHostedCircles(
     mesh: HalfEdgeMesh,
     hosts: readonly HostedCircleHost[],
     moved: ReadonlySet<string>,
@@ -310,7 +310,7 @@ function circleHostsChangedBy(mesh: HalfEdgeMesh, moved: ReadonlySet<string>, ma
  * rails), and its circles are counted in `stretched` with the reason.
  * @internal
  */
-export function carryWithHostedCircles(
+function carryWithHostedCircles(
     mesh: HalfEdgeMesh,
     moved: ReadonlySet<string>,
     matrix: Matrix4,

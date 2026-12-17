@@ -79,49 +79,6 @@ function radial(q: V3, axis: V3): V3 {
 
 /**
 
- * The point of `s` nearest `p`.
-
- * @internal
-
- */
-export function projectOnto(s: FitSurface, p: V3): V3 {
-    return sub(p, scale(surfaceNormal(s, p), signedDistance(s, p)));
-}
-
-/**
-
- * The surface's axis (a plane's normal; a sphere has none).
-
- * @internal
-
- */
-export function axisOf(s: FitSurface): V3 | null {
-    switch (s.type) {
-        case 'plane': return s.normal;
-        case 'sphere': return null;
-        default: return s.axis;
-    }
-}
-
-/**
-
- * A point on the axis (a plane's origin, a sphere's center).
-
- * @internal
-
- */
-export function centerOf(s: FitSurface): V3 {
-    switch (s.type) {
-        case 'plane': return s.origin;
-        case 'sphere': return s.center;
-        case 'cylinder': return s.origin;
-        case 'cone': return s.apex;
-        case 'torus': return s.center;
-    }
-}
-
-/**
-
  * Whether `a` and `b` are the same surface to within `tol` at the size `size` (used to join regions).
 
  * @internal

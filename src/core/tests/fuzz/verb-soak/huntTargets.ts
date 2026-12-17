@@ -40,7 +40,7 @@ const SEVERITY: Record<VerbFailureKind, HuntFailure['severity']> = {
  * validator rule a problem names, and the stack of a throw.
  * @internal
  */
-export function huntFailureOfVerb(f: VerbFailure): HuntFailure {
+function huntFailureOfVerb(f: VerbFailure): HuntFailure {
     const out: HuntFailure = { kind: f.kind, step: f.index, op: f.step.op, errors: f.messages, severity: SEVERITY[f.kind] };
     if (f.kind === 'suspect-refusal') out.code = `${f.step.op}/${f.messages[0]?.split(':')[0] ?? ''}`;
     if (f.kind === 'frame') out.code = `${f.step.op}/frame:${f.messages[0]?.split(':')[0] ?? ''}`;

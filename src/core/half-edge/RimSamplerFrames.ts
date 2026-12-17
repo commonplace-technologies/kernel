@@ -95,7 +95,7 @@ export const degenerateCrossLengthSq = (): number => booleanZeroCross() ** 2;
  * endpoint) live at the `u` extremes.
  * @internal
  */
-export function midOutOrder(count: number): number[] {
+function midOutOrder(count: number): number[] {
     const order: number[] = [];
     const mid = Math.floor(count / 2);
     for (let d = 0; d < count; d++) {
@@ -213,7 +213,7 @@ export function isBumpWallOn(wall: Face, host: Face): boolean {
  * the same vertex — the signature of a closed (full-circle) band, where
  * the `u` domain wraps at the seam.
  * @internal */
-export function isSelfLoop(rail: HalfEdge): boolean {
+function isSelfLoop(rail: HalfEdge): boolean {
     return rail.twin?.vertex === rail.vertex;
 }
 

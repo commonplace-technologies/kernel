@@ -77,7 +77,7 @@ const undo = fc.constant({ op: 'undo' as const });
  * Booleans, which place a result in a scene, are the application's to fuzz.
  * @internal
  */
-export const arbVerbStep: fc.Arbitrary<VerbStep> = fc.oneof(
+const arbVerbStep: fc.Arbitrary<VerbStep> = fc.oneof(
     { weight: 4, arbitrary: box },
     { weight: 2, arbitrary: cylinder },
     { weight: 1, arbitrary: revolve },

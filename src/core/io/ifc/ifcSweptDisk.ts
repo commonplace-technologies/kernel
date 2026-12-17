@@ -496,7 +496,7 @@ function reversed(path: PathPiece3[]): PathPiece3[] {
  * roundings would overlap on one piece.
  * @internal
  */
-export function filleted(points: V3[], fillet: number, what: string, eps: number): PathPiece3[] {
+function filleted(points: V3[], fillet: number, what: string, eps: number): PathPiece3[] {
     let pts = points.filter((p, k) => k === 0 || dist(p, points[k - 1]) > eps);
     if (pts.length < 2) throw new IfcUnsupported(what, 'a directrix of no length');
     // A closed one has a corner where it closes too: it is run from the middle of its first side round to there, so
@@ -533,8 +533,3 @@ export function filleted(points: V3[], fillet: number, what: string, eps: number
     return out;
 }
 
-/**
- * A directrix's length, its arcs measured along the circle.
- * @internal
- */
-export const directrixLength = (path: readonly PathPiece3[]): number => path.reduce((sum, p) => sum + (p.arc ? p.arc.sweep * dist(p.from, p.arc.center) : dist(p.from, p.to)), 0);

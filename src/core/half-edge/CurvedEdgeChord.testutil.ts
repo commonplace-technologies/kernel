@@ -29,11 +29,6 @@ export const FRAMES: Array<[string, Matrix4]> = [
 export type BezierKind = BezierKindCurve['type'];
 /** @internal */
 export const BEZIER_KINDS: BezierKind[] = ['bezier-cubic', 'rational-bezier-cubic', 'bezier-general', 'rational-bezier-general'];
-/**
- * The kinds every fork used to send down the straight branch along with the trim.
- * @internal
- */
-export const NEWLY_COVERED: BezierKind[] = ['rational-bezier-cubic', 'bezier-general', 'rational-bezier-general'];
 
 /**
  * An arch from (0,0,0) to (4,0,0), apex well above its chord, in frame `M`.

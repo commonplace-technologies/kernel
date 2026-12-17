@@ -134,7 +134,7 @@ export function booleanZeroCross(): number {
  * `min(1, L)`; 1 for an empty or degenerate set.
  * @internal
  */
-export function booleanScaleFactor(diagonal: number): number {
+function booleanScaleFactor(diagonal: number): number {
     return diagonal > 0 && Number.isFinite(diagonal) ? Math.min(1, diagonal) : 1;
 }
 
@@ -145,7 +145,7 @@ export function booleanScaleFactor(diagonal: number): number {
  * for an empty or degenerate set.
  * @internal
  */
-export function coordinateFloorFactor(magnitude: number): number {
+function coordinateFloorFactor(magnitude: number): number {
     return magnitude > 0 && Number.isFinite(magnitude)
         ? (BOOLEAN_BAND_COORDINATE_REL * magnitude) / TOLERANCES.booleanTessellationChord
         : 0;

@@ -328,7 +328,7 @@ export function makeFaceEdge(
  * mesh's. Refused before anything changes.
  * @internal
  */
-export class ForeignVertex extends Error {
+class ForeignVertex extends Error {
     readonly vertexId: string;
 
     constructor(site: string, vertexId: string) {

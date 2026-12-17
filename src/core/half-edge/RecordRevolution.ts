@@ -52,7 +52,7 @@ function vertexFinder(mesh: HalfEdgeMesh, tol: number): (p: Vector3) => Vertex |
  * a revolve this module does not understand stays ordinary geometry.
  * @internal
  */
-export function recordRevolution(
+function recordRevolution(
     mesh: HalfEdgeMesh,
     profile: readonly Vector3[],
     axis: { origin: Vector3; direction: Vector3 },

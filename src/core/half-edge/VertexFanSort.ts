@@ -221,7 +221,7 @@ export function linkEdgePairAtVertex(mesh: HalfEdgeMesh, v: Vertex, hOut: HalfEd
  *
  * @internal
  */
-export function sortEdgesAtVertex(mesh: HalfEdgeMesh, v: Vertex, edges: HalfEdge[], detachedIn?: ReadonlySet<HalfEdge>, added?: AddedEdge) {
+function sortEdgesAtVertex(mesh: HalfEdgeMesh, v: Vertex, edges: HalfEdge[], detachedIn?: ReadonlySet<HalfEdge>, added?: AddedEdge) {
     // ADR-109 phase 4 — the detached wires in the fan: ordered with
     // the rest, threaded into nothing (see `writeFanOrder`).
     const detached = detachedIn ?? new Set(edges.filter(isDetachedWire));
