@@ -79,6 +79,7 @@ export { getLinearRel } from '../core/half-edge/useExactTopology';
 export type { IGeometryKernel } from '../core/IGeometryKernel';
 export { mendFoldedEdges, unfoldFlatPatches } from '../core/io/generated-import/foldedTriangles';
 export { triangulateRings } from '../core/io/generated-import/ringTriangulation';
+export { Part21Data, stepBool, stepList, stepReal, stepString } from '../core/io/Part21';
 export { loadKernel } from '../core/kernelLoad';
 export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, refusalFields } from '../core/kernelShapes';
 export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
