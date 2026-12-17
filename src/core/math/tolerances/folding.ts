@@ -287,3 +287,22 @@ export const FOLD_FILE_SETTLE_DEGREES = decades(ANGULAR_RESOLUTION, 6); // 1
  * @internal
  */
 export const FOLD_FILE_STATE_REL = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
+ * The step a FOLD file's lengths are written to, as a part of the leading
+ * decade of the sheet's size: twelve significant digits of the size, the
+ * same step for every coordinate (a coordinate near zero gets no digits of
+ * rounding noise of its own). A sheet read and written again lands on the
+ * same steps, so it is written the same. Basis: `decades(UNIT_ZERO, 1)`.
+ * @internal
+ */
+export const FOLD_FILE_LENGTH_REL = decades(UNIT_ZERO, 1); // 1e-11
+
+/**
+ * The step, degrees, a FOLD file's fold angles are written to. Angles read
+ * back off a written step's coordinates come back within about 1e-12° of
+ * it, far inside half a step, so they round to the same angle. Basis:
+ * `decades(ANGULAR_RESOLUTION, -3)`, read in degrees.
+ * @internal
+ */
+export const FOLD_FILE_ANGLE_DEGREES = decades(ANGULAR_RESOLUTION, -3); // 1e-9
