@@ -272,7 +272,7 @@
   "src/core/folding/FreeformSolver.test.ts": 1.2,
   "src/core/folding/LayerOrder.test.ts": 2.8,
   "src/core/folding/ModelObstacles.test.ts": 0.2,
-  "src/core/folding/NormalSolve.test.ts": 0.7,
+  "src/core/solve/SparseNormalSolver.test.ts": 0.7,
   "src/core/folding/PanelContact.broadPhase.test.ts": 0.7,
   "src/core/folding/PanelContact.model.test.ts": 1.5,
   "src/core/folding/PanelContact.test.ts": 0.8,

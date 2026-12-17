@@ -4,7 +4,17 @@
 # sequences the pull request run (50 sequences, one fixed seed) never
 # does. Each property stops at its first failure, and the log prints the
 # minimized sequence as a corpus entry ready to commit
-# (src/core/tests/fuzz/corpus/README.md).
+# (src/core/tests/fuzz/corpus/README.md). The same run reads each clean
+# sequence again on a copy moved by a seeded rigid motion
+# (src/core/tests/fuzz/fuzzFrame.test.ts): the validator, the face
+# kinds, the areas and the volume must agree in both frames.
+#
+# A second job, report-only for now, runs the verb fuzzer's frame checks
+# (`npm run fuzz:verbs:frames`): every Boolean of 1,000 random verb
+# sequences run again on its operands moved by a rigid motion and
+# swapped. It never turns the night red and files nothing; its classes
+# go to the job summary. It becomes a gate (drop the step's continue-on-error)
+# once the frame buckets the hunt still finds run clean for a few nights.
 #
 # A failure is a finding, not a broken build: the job goes red and adds
 # its output to the one open `fuzz-soak` issue (opening one if there is
@@ -81,3 +91,45 @@ jobs:
       - name: Fail the job when the soak failed
         if: steps.kernel.outcome == 'failure'
         run: exit 1
+
+  verb-frames:
+    # Report-only: see the header.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Verb frame checks (1,000 sequences, seed = run number)
+        continue-on-error: true
+        env:
+          FUZZ_VERB_SOAK: '1000'
+          FUZZ_VERB_SEED: ${{ github.run_number }}
+        run: npm run fuzz:verbs:frames 2>&1 | tee fuzz-verb-frames.log; exit "${PIPESTATUS[0]}"
+
+      - name: Summarize the frame classes
+        if: always()
+        run: |
+          {
+            echo "## Verb frame checks (report-only), seed ${{ github.run_number }}"
+            if grep -q '^FUZZ_CLASS' fuzz-verb-frames.log 2>/dev/null; then
+              echo; echo '```'; grep '^FUZZ_CLASS' fuzz-verb-frames.log | cut -c1-2000; echo '```'
+            else
+              echo; echo 'No frame class found.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-verb-frames-log
+          path: fuzz-verb-frames.log
+          retention-days: 30
+          if-no-files-found: ignore

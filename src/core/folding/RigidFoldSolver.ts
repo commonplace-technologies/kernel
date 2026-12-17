@@ -36,7 +36,8 @@
  */
 import { creaseTargetDegrees, type CreaseMark } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldRingEntry, type FoldSheet } from './FoldSheet';
-import { SparseNormalSolver } from './NormalSolve';
+import { SparseNormalSolver } from '../solve/SparseNormalSolver';
+import { denseRank } from '../solve/DenseRank';
 import { CreepWatch, StepSize } from './DriveSteps';
 import { FOLD_CLOSURE, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
@@ -635,7 +636,7 @@ export class RigidFoldSolver {
                 for (let d = 0; d < w; d++) m[(this.rowOffset[k] + d) * cols + entry.crease] += this.jacobian[e + d];
             });
         });
-        return cols - rankOf(m, rows, cols);
+        return cols - denseRank(m, rows, cols);
     }
 
     /** The rigid motion of panel `p` since read time, row-major rotation then translation. */
@@ -880,30 +881,6 @@ function multiply(a: Float64Array, b: Float64Array, out: Float64Array): void {
             out[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
         }
     }
-}
-
-/** Rank of a dense row-major matrix, by elimination with partial pivoting. */
-function rankOf(m: Float64Array, rows: number, cols: number): number {
-    let rank = 0;
-    for (let col = 0; col < cols && rank < rows; col++) {
-        let pivot = rank;
-        for (let r = rank + 1; r < rows; r++) if (Math.abs(m[r * cols + col]) > Math.abs(m[pivot * cols + col])) pivot = r;
-        if (Math.abs(m[pivot * cols + col]) < PARAM_RESOLUTION) continue;
-        if (pivot !== rank) {
-            for (let k = 0; k < cols; k++) {
-                const t = m[rank * cols + k];
-                m[rank * cols + k] = m[pivot * cols + k];
-                m[pivot * cols + k] = t;
-            }
-        }
-        for (let r = rank + 1; r < rows; r++) {
-            const f = m[r * cols + col] / m[rank * cols + col];
-            if (f === 0) continue;
-            for (let k = col; k < cols; k++) m[r * cols + k] -= f * m[rank * cols + k];
-        }
-        rank++;
-    }
-    return rank;
 }
 
 /**
