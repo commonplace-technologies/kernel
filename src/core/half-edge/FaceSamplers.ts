@@ -28,7 +28,7 @@ import { railPairNormal } from '../math/RailPairSurface';
 import { fanWayPoints, reduceCollinearRuns, type WayPoints } from './CollinearRuns';
 import { isFlatTrimmedRail } from './FlatRailPair';
 import { chooseDominantAxisProjector } from './PlanarProjection';
-import { gridTrianglesWithoutRimChords } from './RimChordFlip';
+import { gridTrianglesWithoutRimChords, trianglesWithoutRimChords } from './RimChordFlip';
 import { booleanChord, planarLoopNormal } from './BooleanScale';
 import { BooleanTessellationRejection } from './TessellationRejection';
 import { railParams, zipRails } from './StripRailZip';
@@ -116,6 +116,9 @@ export function faceRoute(mesh: HalfEdgeMesh, face: Face, sampler: RimSampler): 
 }
 
 const PLANAR: FaceRoute = { kind: 'planar' };
+
+/** A frame with no rows: one cell across the whole `v` range. */
+const ANY_ROW: readonly number[] = [-Infinity, Infinity];
 
 /**
  * `face` sampled the way `route` says ({@link faceRoute}), or `null` when
@@ -670,9 +673,24 @@ function sampleTrimmedRailFace(
     // on a cone a thin triangle that is counter-clockwise in `(u, v)` can be
     // clockwise in space, and a facet facing into the solid is an unsound
     // BSP splitter (ADR-026 §G slice 4). In cells where the frame has rows.
+    // An ear of three samples of one rim lies along that rim in space,
+    // in the plane of a flat face across it: there it folds back over
+    // that face (a zero-volume fin, and a corner a reader of the soup
+    // rightly drops). Flipped to fan the rim from a point off it, as a
+    // grid face's are, where the flip keeps both triangles facing as
+    // the two they replace.
+    const normal = ([a, b, c]: readonly UvPoint[]): Vector3 => {
+        const pa = pointAt(a);
+        return new Vector3().subVectors(pointAt(b), pa).cross(new Vector3().subVectors(pointAt(c), pa));
+    };
+    const facing = (was: readonly (readonly UvPoint[])[], next: readonly (readonly UvPoint[])[]): boolean => {
+        const n = normal(was[0]).add(normal(was[1]));
+        return next.every((t) => normal(t).dot(n) > 0);
+    };
+    const tris = triangulateOnFrame(frame, holes, outer).map((t): [UvPoint, UvPoint, UvPoint] => [t.a, t.b, t.c]);
     const out = new SampledFaceBuilder();
-    for (const t of triangulateOnFrame(frame, holes, outer)) {
-        addUnlessSliver(out, out.at(t.a, pointAt), out.at(t.b, pointAt), out.at(t.c, pointAt), 1, sampler.rule.dropSlivers);
+    for (const [a, b, c] of trianglesWithoutRimChords(tris, placed.sampleAt, loops, (he) => sampler.polylineOf(he), frame.uGrid, frame.vGrid ?? ANY_ROW, facing)) {
+        addUnlessSliver(out, out.at(a, pointAt), out.at(b, pointAt), out.at(c, pointAt), 1, sampler.rule.dropSlivers);
     }
     return out.build(OWN_PLANES);
 }
