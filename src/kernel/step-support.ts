@@ -10,6 +10,7 @@
 // name is @internal, or @experimental where a package re-exports it).
 import '../core/half-edge/CurvedSurfaceBuilders';
 export { principalAxes } from '../core/analysis/PageCurveDraw';
+export { pageArc, pageEllipse, pageRadians } from '../core/analysis/PageCurves';
 export type { PageBezier, PageCurve, PagePoint } from '../core/analysis/PageCurves';
 export type { PageDrawing, PageLine, PageText, PaperLayer, PaperModel } from '../core/analysis/PaperCraft';
 export { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from '../core/bsp/MeshBoolean';

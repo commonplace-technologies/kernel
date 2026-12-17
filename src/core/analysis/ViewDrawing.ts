@@ -35,7 +35,7 @@ import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelTessellation, type TessellationFrame } from '../half-edge/KernelTessellation';
 import { Arrangement2D, interiorPoint, type Cell } from '../arrangement/Arrangement2D';
 import type { PageDrawing, PageFill, PageLine, PagePen, PaperLayer } from './PaperCraft';
-import type { PageCurve, PagePoint } from './PageCurves';
+import { pageEllipse, type PageCurve, type PagePoint } from './PageCurves';
 import type { Point3 } from '../half-edge/KernelQuery';
 import type { Point2 } from './Unfolding';
 import { FrontGrid, Placement, poleOfInaccessibility, viewBasis, viewDot, type ViewVec } from './ViewGeometry';
@@ -779,7 +779,7 @@ function exactCurve(
     let sweepAngle = theta[theta.length - 1] - theta[0];
     const p0 = line.points[0], pn = line.points[line.points.length - 1];
     if (p0[0] === pn[0] && p0[1] === pn[1] && Math.abs(Math.abs(sweepAngle) - 2 * Math.PI) < Math.PI) sweepAngle = Math.sign(sweepAngle || 1) * 2 * Math.PI;
-    const curve: PageCurve = { kind: 'ellipse', center: cp, axisU: pu, axisV: pv, startAngle, sweepAngle };
+    const curve: PageCurve = pageEllipse(cp, pu, pv, startAngle, sweepAngle);
     return { layer: line.layer, points: line.points, curve };
 }
 

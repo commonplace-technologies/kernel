@@ -12,7 +12,7 @@
  * @internal
  */
 import { toDegrees, withEarlierValues } from '../../deprecatedNames';
-import type { PageCurve } from '../../analysis/PageCurves';
+import { pageArc, pageEllipse, type PageCurve } from '../../analysis/PageCurves';
 import { curveEntities } from './paperDxf';
 import { RESOLUTION_REL } from '../../math/tolerances/basis';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
@@ -127,9 +127,9 @@ function placedArc(m: Placement, layer: string, center: DxfPoint, r: number, sta
         // A point at angle θ goes to angle turn ± θ.
         const at = (th: number) => (mirror ? turn - th : turn + th);
         const a0 = mirror ? at(start + sweep) : at(start);
-        return curveEntities({ kind: 'arc', center: c, radius: r * s, startAngle: a0, sweepAngle: sweep }, layer) ?? [];
+        return curveEntities(pageArc(c, r * s, a0, sweep), layer) ?? [];
     }
-    const curve: PageCurve = { kind: 'ellipse', center: apply(m, center), axisU: applyVector(m, [r, 0]), axisV: applyVector(m, [0, r]), startAngle: start, sweepAngle: sweep };
+    const curve: PageCurve = pageEllipse(apply(m, center), applyVector(m, [r, 0]), applyVector(m, [0, r]), start, sweep);
     return curveEntities(curve, layer) ?? [];
 }
 
@@ -224,7 +224,7 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
             }
             let sweep = ((t - s) % TURN + TURN) % TURN;
             if (sweep === 0) sweep = TURN;
-            const curve: PageCurve = { kind: 'ellipse', center: apply(m, center), axisU: applyVector(m, major), axisV: applyVector(m, minor), startAngle: s, sweepAngle: sweep };
+            const curve: PageCurve = pageEllipse(apply(m, center), applyVector(m, major), applyVector(m, minor), s, sweep);
             return curveEntities(curve, layer) ?? [];
         }
         case 'SPLINE': {

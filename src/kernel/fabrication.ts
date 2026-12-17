@@ -41,6 +41,7 @@ export {
     sheetStockFromMaterial,
     strainLimitAt,
     validateMaterial,
+    validateMaterialLibrary,
 } from '../core/analysis/Material';
 export type { MaterialSpec, SeamSpec, SeamType, StockForm, StrainLimit } from '../core/analysis/Material';
 export { bendMargin, requiredBendRadius, validateSheetStock } from '../core/analysis/SheetStock';
