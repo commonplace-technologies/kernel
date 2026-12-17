@@ -33,7 +33,7 @@ export function stepKernelNames(root = ROOT) {
         if (!out.has(file)) out.set(file, { values: new Set(), types: new Set() });
         return out.get(file);
     };
-    // The IFC, FOLD and STL packages bundle the STEP members they use and import the kernel through this entry too; so does the DXF package.
+    // The IFC, FOLD, STL, DXF and civil packages import the kernel through this entry too, the import code they share with the STEP package included.
     for (const from of [...memberFiles(root, config.stepPackage), ...memberFiles(root, config.ifcPackage), ...memberFiles(root, config.foldPackage), ...memberFiles(root, config.stlPackage), ...memberFiles(root, config.dxfPackage), ...memberFiles(root, config.civilPackage)]) {
         const sf = ts.createSourceFile(from, readFileSync(join(root, from), 'utf8'), ts.ScriptTarget.ES2022, true);
         const kernelFile = (spec) => {
