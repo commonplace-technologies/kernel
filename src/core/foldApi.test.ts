@@ -73,6 +73,16 @@ describe('readFold / writeFold', () => {
         expect(back.file_frames?.map((f) => f.edges_foldAngle?.find((a) => a !== 0 && a !== null))).toEqual([45, 90]);
     });
 
+    it('stops when its signal is aborted, and reports the parse and build stages', async () => {
+        const stop = new AbortController();
+        stop.abort(new Error('stop'));
+        await expect(readFold(JSON.stringify(square()), { signal: stop.signal })).rejects.toThrow('stop');
+        const stages: string[] = [];
+        const r = await readFold(JSON.stringify(square()), { onProgress: (p) => stages.push(`${p.stage} ${p.done}/${p.total}`) });
+        expect(r.ok).toBe(true);
+        expect(stages.filter((x) => x.endsWith('1/1'))).toEqual(['parse 1/1', 'build 1/1']);
+    });
+
     it('refuses what is not a FOLD file, and an empty mesh, in sentences', async () => {
         const bad = await readFold('not json');
         expect(bad).toMatchObject({ ok: false, code: 'unreadable' });

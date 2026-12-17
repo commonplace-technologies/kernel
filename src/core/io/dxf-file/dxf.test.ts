@@ -190,6 +190,16 @@ describe('kernel-dxf', () => {
         expect(r.version).toBe('AC1009');
         expect(r.drawing.units).toBe('in');
         expect(r.skipped).toEqual({ HATCH: 1, '3DFACE': 1 });
+        expect(r.ledger).toEqual(['HATCH', '3DFACE'].map((subject) => ({
+            stage: 'adapter', effect: 'lost', subject, count: 1, reversible: 'from-source', detail: 'Present in the file, not read by this importer.',
+        })));
+        // Canceled before it starts: the promise rejects with the signal's reason, and progress closes the parse when it runs.
+        const stop = new AbortController();
+        stop.abort(new Error('stop'));
+        await expect(readDxf(file, { signal: stop.signal })).rejects.toThrow('stop');
+        const stages: string[] = [];
+        await readDxf(file, { onProgress: (p) => stages.push(`${p.stage} ${p.done}/${p.total}`) });
+        expect(stages.at(-1)).toBe('parse 1/1');
         const byLayer = (l: string) => r.drawing.entities.filter((e) => e.layer === l);
 
         const [ellipse, line] = byLayer('parts').concat(byLayer('own').slice(0, 1));

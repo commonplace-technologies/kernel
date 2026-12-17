@@ -128,7 +128,7 @@
     "src/kernel-step/index.ts LedgerEntry": "experimental src/core/io/generated-import/ledger.ts",
     "src/kernel-step/index.ts LedgerStage": "experimental src/core/io/generated-import/ledger.ts",
     "src/kernel-step/index.ts ReadProgress": "experimental src/core/stepApi.ts",
-    "src/kernel-step/index.ts ReadSignal": "experimental src/core/io/generated-import/readControl.ts",
+    "src/kernel-step/index.ts ReadSignal": "experimental src/core/io/readTicker.ts",
     "src/kernel-step/index.ts ReadWorkerLike": "experimental src/core/stepApi.ts",
     "src/kernel-step/index.ts ReadWorkerScope": "experimental src/core/stepApi.ts",
     "src/kernel-step/index.ts ReadWorkers": "experimental src/core/stepApi.ts",

@@ -6,7 +6,7 @@
 export { readStep, serveStepReads, writeStep } from '../core/stepApi';
 export type { ReadProgress, ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope, StepBody, StepBodyPlacement, StepReadOptions, StepReadResult, StepWriteOptions, StepWriteResult } from '../core/stepApi';
 export type { LedgerChoice, LedgerEffect, LedgerEntry, LedgerStage, Reversibility } from '../core/io/generated-import/ledger';
-export type { ReadSignal } from '../core/io/generated-import/readControl';
+export type { ReadSignal } from '../core/io/readTicker';
 export type { StepStats } from '../core/io/generated-import/readers/stepReader';
 export type { StepValidationCheck } from '../core/io/generated-import/stepBodies';
 export type { StepExportSummary } from '../core/io/step/StepExporter';

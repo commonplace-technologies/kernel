@@ -20,6 +20,7 @@ import type { MessageCatalog } from './say';
 import { DRAW_EN } from './en/draw';
 import { SOLIDS_EN } from './en/solids';
 import { EDIT_EN } from './en/edit';
+import { READERS_EN } from './en/readers';
 import { OPERANDS_EN } from './en/operands';
 import { OFFSET_EN } from './en/offset';
 
@@ -31,6 +32,7 @@ export const MESSAGES_EN = {
     ...DRAW_EN,
     ...SOLIDS_EN,
     ...EDIT_EN,
+    ...READERS_EN,
     ...OPERANDS_EN,
     ...OFFSET_EN,
     // The general refusals (GENERAL_REFUSALS in verbs/VerbCore.ts).
