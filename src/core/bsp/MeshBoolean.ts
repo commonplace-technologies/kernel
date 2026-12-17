@@ -861,7 +861,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
     return withOperandWeld([a, b], () => {
         // A numerical failure on operands that are not one clean solid each is retried or explained (`OperandRepair.ts`).
         const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh, opts = options) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => (
-            asked || !opts?.refitCurvedFaces ? meshBoolean(p, q, o, asked ? opts : {}, band, reversed) : repairUnionRefitted(p, q, o, band, reversed)));
+            asked || !opts?.refitCurvedFaces ? meshBoolean(p, q, o, asked ? opts : {}, band, reversed) : repairUnionRefitted(p, q, o, band, reversed)), opts?.refitReport);
         if (!options?.exactFirst) {
             bspTally.alone++;
             return orContained(bsp(a, b), a, b, op);

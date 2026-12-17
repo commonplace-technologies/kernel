@@ -18,6 +18,7 @@ import { findSolidShells } from '../half-edge/DisjointShells';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { meshDifference, meshIntersection } from './MeshBoolean';
 import { bspWithOperandRepair, type BspRun } from './OperandRepair';
+import { emptyRefitReport } from './RefitReportStart';
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const boxes = (...bs: [Vector3, Vector3][]) => {
@@ -47,6 +48,25 @@ describe('a cut on crossing shells the unions cannot unite', () => {
         // The bar along x loses 3 × 1 × 0.75 and stays one shell; the bar along y loses 1 × 9 × 0.25; the block is whole.
         expect(shells(r.mesh)).toBe(3);
         expect(computeSignedVolume(r.mesh)).toBeCloseTo((10 - 2.25) + (9 - 2.25) + 1, 9);
+    });
+
+    it('the re-fit report holds what every shell\'s run left faceted, not the last run\'s alone', () => {
+        // Each run overwrites the report, as the engine does; the first shell cut leaves 3 facets, the second none.
+        const report = emptyRefitReport();
+        let cuts = 0;
+        const reporting: BspRun = (p, q, op, asked, band, reversed) => {
+            const r = run(p, q, op, asked, band, reversed);
+            if (r.ok) {
+                const left = cuts++ === 0 ? 3 : 0;
+                Object.assign(report, { ...emptyRefitReport(), curvedFacetCount: left, stillFacetedCount: left, bailed: left ? [{ source: 'A|wall', reason: 'region-covers-every-ruling' }] : [] });
+            }
+            return r;
+        };
+        const r = bspWithOperandRepair(crossing(), cutter(), 'difference', reporting, report);
+        expect(r.ok).toBe(true);
+        expect(cuts).toBe(2);
+        expect(report.stillFacetedCount).toBe(3);
+        expect(report.bailed).toEqual([{ source: 'A|wall', reason: 'region-covers-every-ruling' }]);
     });
 
     it('an intersection drops the shell out of reach', () => {

@@ -8,6 +8,7 @@
 import { Box3, Vector3 } from '../../../math/linear';
 import { developabilityCertificate, isPaperCertificate } from '../../../analysis/DevelopabilityCertificate';
 import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
+import type { VerbBecame } from '../../../verbs/VerbBecame';
 
 /**
  * The warning codes a verb says it made a face that is not paper with: a
@@ -61,12 +62,15 @@ export function paperByFace(meshes: ReadonlyMap<string, HalfEdgeMesh>): PaperMap
  * The faces not paper in `now` that were paper in `was`, or not there. A
  * new face that is not paper is taken for a piece of one that already was
  * not (a cut, a Bake or a push trimming or shifting a loss already
- * stated), and not counted, when it lies inside that face's box (grown by
- * half its diagonal, for a curved face's bulge), or when the step removed
- * such a face from the same mesh.
+ * stated), and not counted, when the step's `became` names it a piece cut
+ * from such a face (`split`), when it lies inside that face's box (grown
+ * by half its diagonal, for a curved face's bulge), or when the step
+ * removed such a face from the same mesh. The box alone missed a torus
+ * face pushed out farther than that: its offset is a torus, and a piece
+ * of it the push cut off lay past the box (fuzz hunt b13963747a).
  * @internal
  */
-export function paperLosses(was: PaperMap, now: PaperMap): string[] {
+export function paperLosses(was: PaperMap, now: PaperMap, became?: VerbBecame): string[] {
     const meshOf = (key: string) => key.slice(0, key.indexOf('/'));
     const parents: Box3[] = [];
     const replaced = new Set<string>();
@@ -75,12 +79,20 @@ export function paperLosses(was: PaperMap, now: PaperMap): string[] {
         parents.push(n.box.clone().expandByScalar(0.5 * n.box.getSize(new Vector3()).length() + 1e-6));
         if (!now.has(key)) replaced.add(meshOf(key));
     }
+    // Face ids are the kernel's, one per face whatever mesh holds it.
+    const lostBefore = new Set<string>();
+    for (const [key, n] of was) if (n) lostBefore.add(key.slice(key.indexOf('/') + 1));
+    const pieceOfLoss = new Set<string>();
+    for (const f of became?.faces ?? []) {
+        if (f.kind === 'split' && f.from.some((id) => lostBefore.has(id))) pieceOfLoss.add(f.face);
+    }
     const out: string[] = [];
     for (const [key, n] of now) {
         if (!n) continue;
         if (was.has(key)) {
             if (was.get(key) !== null) continue;
-        } else if (replaced.has(meshOf(key)) || parents.some((b) => b.containsBox(n.box))) continue;
+        } else if (pieceOfLoss.has(key.slice(key.indexOf('/') + 1))
+            || replaced.has(meshOf(key)) || parents.some((b) => b.containsBox(n.box))) continue;
         out.push(`${was.has(key) ? 'a paper face became' : 'a new face is'} not paper: ${n.what}`);
     }
     return out.sort();
