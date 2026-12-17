@@ -14,7 +14,11 @@
  * cylinder's rulings that is a chord of one of its circles within the band
  * (a box's edge across a strip the box's side cuts off the wall, 7e-7 deep:
  * fuzz hunt 4293349a53, run 57): the wall takes that circle's arc, parallel
- * to its rails, which the chord pairs with.
+ * to its rails, which the chord pairs with. So is any seam lying on the face
+ * from one of its corners to another: the cut closes off a piece between
+ * edges the face already has (a half-cylinder's end arc 1e-3 long on a
+ * tube's wall, where the two walls are tangent at the half-cylinder's
+ * corner: fuzz hunt fb9ff3ce53, run 66).
  *
  * @module
  */
@@ -78,12 +82,26 @@ export function imprintSeamsAcrossFaces(
         // A straight seam across a cylinder's rulings, within the band of
         // its wall (a chord of a section whose sag the band hides): the
         // wall's own circle through its ends, parallel to its rails.
+        let done = false;
         for (const f of onSurface) {
             const arc = coaxialArcUnder(f, faces, ic, band);
-            if (arc && imprint(mesh, [arc], [f]).faces.some((r) => r.edges.length > 0)) { n++; break; }
+            if (arc && imprint(mesh, [arc], [f]).faces.some((r) => r.edges.length > 0)) { n++; done = true; break; }
+        }
+        if (done) continue;
+        // A seam from one corner of a rail face to another, lying on it:
+        // the cut closes off a piece between edges the face already has.
+        for (const f of onSurface) {
+            if (!endsOnCorners(mesh, f, ic, band)) continue;
+            if (imprint(mesh, [ic], [f]).faces.some((r) => r.edges.length > 0)) { n++; break; }
         }
     }
     return n;
+}
+
+/** Both ends of `ic` on vertices of `f`'s outer loop, to `band`. */
+function endsOnCorners(mesh: HalfEdgeMesh, f: Face, ic: ImprintCurve, band: number): boolean {
+    const corners = mesh.getFaceHalfEdges(f, 'outer').map((h) => h.vertex.position);
+    return [ic.start, ic.end].every((p) => corners.some((v) => v.distanceTo(p) <= band));
 }
 
 /**
