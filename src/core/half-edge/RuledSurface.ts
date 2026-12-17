@@ -35,6 +35,7 @@ import {
     sampleHalfEdgeAtParameters,
     selfLoopArcForward,
     selfLoopSenseIsAnchored } from './EdgeTessellation';
+import { MIN_RULED_RAIL_SAMPLES as MIN_RULED_SUBDIVISIONS, straightRailsFlat } from './StraightRails';
 import { closedArcRailsSameSense } from './ClosedRailSense';
 import { ruledChainRails, sampleRuledChain } from './RuledChain';
 import {
@@ -677,15 +678,6 @@ function ruledVertexNormal(
     return nrm.dot(cell) < 0 ? nrm.negate() : nrm;
 }
 
-/**
- * Minimum number of samples along each rail when tessellating a ruled
- * face. Straight-line rails produce only 2 adaptive samples (start +
- * end), which yields a single flat quad — far too coarse for twisted
- * or non-planar faces. Eight subdivisions (7 quads, 14 triangles)
- * captures moderate twist at negligible cost.
- */
-const MIN_RULED_SUBDIVISIONS = 8;
-
 /** @internal */
 export function tessellateRuledFace(
     face: Face,
@@ -724,7 +716,7 @@ export function tessellateRuledFace(
         const adaptiveSamplesB = tessellateHalfEdge(railB, maxDeviation);
         if (adaptiveSamplesB.length < 2) return null;
 
-        N = Math.max(adaptiveSamplesA.length, adaptiveSamplesB.length, MIN_RULED_SUBDIVISIONS);
+        N = Math.max(adaptiveSamplesA.length, adaptiveSamplesB.length, straightRailsFlat(railA, railB) ? 2 : MIN_RULED_SUBDIVISIONS);
         sample = (count) => {
             const a = sampleHalfEdgeUniform(railA, count);
             const b = sampleHalfEdgeUniform(railB, count).slice().reverse();
