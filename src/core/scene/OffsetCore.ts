@@ -246,9 +246,10 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
             return { applied: false, executed: true, top: result.top };
         }
     }
-    // The face that stands for the operand keeps its id: the floor of a
-    // pocket and the cap of a boss are the pushed face, moved, as a whole
-    // face pushed is.
+    // The face that stands for the operand keeps its id and its color: the
+    // floor of a pocket and the cap of a boss are the pushed face, moved,
+    // as a whole face pushed is.
+    if (result.top && face.color !== undefined && result.top.color === undefined) result.top.color = face.color;
     if (result.top && result.top.id !== input.faceId && !mesh.faces.has(input.faceId)) {
         giveFaceIds(mesh, new Map([[result.top, input.faceId]]), faceIdsNamedInMesh(mesh));
     }

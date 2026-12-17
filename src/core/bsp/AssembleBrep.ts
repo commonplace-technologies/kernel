@@ -148,6 +148,8 @@ export interface AssembleBrepOptions {
      * as carried, not new (`CreationTags.markCarried`).
      */
     sourceTags?: (meshId: string, faceId: string) => readonly string[] | undefined;
+    /** With `sourceTags`: each operand face's color, carried to the result faces it became (`carryBooleanFaceTags`). */
+    sourceColor?: (meshId: string, faceId: string) => string | undefined;
     /**
      * With `retagSurfaces`: give result faces the ids of the source faces
      * their triangles came from (`keepBooleanFaceIds`), instead of the
@@ -465,7 +467,7 @@ export function assembleBrep(
         const report = refitTrimmedCurvedFaces(mesh, composedFaceToInputFaceIds, registry, options.sourceTags ? composedFaceToInputFaceIds : undefined);
         if (options.refitReport) Object.assign(options.refitReport, report);
     }
-    if (options.sourceTags) carryBooleanFaceTags(mesh, composedFaceToInputFaceIds, registry, options.sourceTags);
+    if (options.sourceTags) carryBooleanFaceTags(mesh, composedFaceToInputFaceIds, registry, options.sourceTags, options.sourceColor);
     if (options.keepIds) {
         const renamed = keepBooleanFaceIds(mesh, composedFaceToInputFaceIds, registry, options.keepIds.rank);
         // The re-fit's report names faces by id: by the ids they now have.
