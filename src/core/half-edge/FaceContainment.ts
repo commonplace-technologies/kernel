@@ -40,16 +40,19 @@ export function preparedContainment(mesh: HalfEdgeMesh, f: Face): (p: Vector3) =
  * refuses a point off that plane by more than its band, and an imported
  * face's corners can lie on a plane tilted off the face's own surface
  * (ABC 0007 00077510: a cut's middle on the surface read as outside 3.6e-7
- * off the corners' plane, and skipped). `p` itself where the loop spans no
- * plane.
+ * off the corners' plane, and skipped). `p` itself where the loop's
+ * corners span no plane.
  * @internal
  */
 export function ontoLoopPlane(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vector3 {
     const verts = mesh.getFaceVertices(face, 'outer');
     if (verts.length < 3) return p;
+    // `computePathNormal` gives a unit normal, or its raw Newell vector
+    // where the corners span no area: corners all on one line (a half
+    // ring's flat end, its arcs ending on that line: DeepCAD 0047-00473397),
+    // whose Newell vector is rounding noise pointing anywhere.
     const n = new Vector3().copy(mesh.computePathNormal(verts));
-    if (!(n.lengthSq() > 0)) return p;
-    n.normalize();
+    if (!(Math.abs(n.lengthSq() - 1) < 1e-6)) return p;
     return p.clone().addScaledVector(n, -p.clone().sub(verts[0].position).dot(n));
 }
 
