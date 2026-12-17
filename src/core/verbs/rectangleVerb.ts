@@ -19,6 +19,7 @@ import { activeAuthoringCamera, makeTracedLineage } from '../half-edge/TracedTop
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { RECTANGLE_CODES } from './verbCodes';
 import { VERB_OPERAND_REL } from '../math/tolerances/other';
+import { say } from '../messages/say';
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -61,30 +62,30 @@ export type DrawRectangleParams = z.infer<typeof drawRectangleParams>;
 const REL_TOL = VERB_OPERAND_REL;
 
 /** The four corners `params` name, checked to be a rectangle. */
-function cornersOf(name: string, params: DrawRectangleParams): RectangleCorners {
+function cornersOf(params: DrawRectangleParams): RectangleCorners {
     const { corners, origin, xAxis, normal, width, depth } = params;
     const byFrame = origin !== undefined || xAxis !== undefined || normal !== undefined || width !== undefined || depth !== undefined;
     const numbers = [...(corners?.flat() ?? []), ...(origin ?? []), ...(xAxis ?? []), ...(normal ?? []), width ?? 0, depth ?? 0];
-    if (!numbers.every(Number.isFinite)) throw new VerbOperandError(`${name}: every number must be finite.`);
+    if (!numbers.every(Number.isFinite)) throw new VerbOperandError(say('draw.rectangle/invalid-operands', { why: 'not-finite' }));
     if (corners) {
-        if (byFrame) throw new VerbOperandError(`${name}: give corners, or origin, xAxis, normal, width and depth, not both.`);
+        if (byFrame) throw new VerbOperandError(say('draw.rectangle/invalid-operands', { why: 'both' }));
         const c: RectangleCorners = [
             new Vector3(...corners[0]), new Vector3(...corners[1]), new Vector3(...corners[2]), new Vector3(...corners[3]),
         ];
-        checkRectangle(name, c);
+        checkRectangle(c);
         return c;
     }
     if (!origin || !xAxis || !normal || width === undefined || depth === undefined) {
-        throw new VerbOperandError(`${name}: give corners, or all of origin, xAxis, normal, width and depth.`);
+        throw new VerbOperandError(say('draw.rectangle/invalid-operands', { why: 'frame' }));
     }
-    if (width === 0 || depth === 0) throw new VerbOperandError(`${name}: a side has no length.`, 'degenerate-rectangle');
+    if (width === 0 || depth === 0) throw new VerbOperandError(say('degenerate-rectangle', { why: 'side' }));
     const n = new Vector3(...normal);
-    if (n.lengthSq() === 0) throw new VerbOperandError(`${name}: the normal has no length.`, 'degenerate-rectangle');
+    if (n.lengthSq() === 0) throw new VerbOperandError(say('degenerate-rectangle', { why: 'normal' }));
     n.normalize();
     const u = new Vector3(...xAxis);
     u.addScaledVector(n, -u.dot(n));
     if (u.length() <= REL_TOL * new Vector3(...xAxis).length()) {
-        throw new VerbOperandError(`${name}: xAxis runs along the normal.`, 'degenerate-rectangle');
+        throw new VerbOperandError(say('degenerate-rectangle', { why: 'axis' }));
     }
     u.normalize();
     const v = new Vector3().crossVectors(n, u);
@@ -96,16 +97,16 @@ function cornersOf(name: string, params: DrawRectangleParams): RectangleCorners 
 }
 
 /** Refuse four corners that are not a rectangle (the tool only ever commits one). */
-function checkRectangle(name: string, [p0, p1, p2, p3]: RectangleCorners): void {
+function checkRectangle([p0, p1, p2, p3]: RectangleCorners): void {
     const a = p1.clone().sub(p0);
     const b = p3.clone().sub(p0);
     const size = Math.max(a.length(), b.length());
     if (!(a.length() > REL_TOL * size) || !(b.length() > REL_TOL * size)) {
-        throw new VerbOperandError(`${name}: a side has no length.`, 'degenerate-rectangle');
+        throw new VerbOperandError(say('degenerate-rectangle', { why: 'side' }));
     }
     const fourth = p1.clone().add(b);
     if (fourth.distanceTo(p2) > REL_TOL * size || Math.abs(a.dot(b)) > REL_TOL * a.length() * b.length()) {
-        throw new VerbOperandError(`${name}: the corners are not a rectangle (opposite sides equal, right angles, one plane).`, 'not-a-rectangle');
+        throw new VerbOperandError(say('not-a-rectangle'));
     }
 }
 
@@ -132,7 +133,7 @@ export function drawRectangle(ctx: MeshVerbContext, params: DrawRectangleParams,
         load: [loadRadialRing],
         mesh: editedMesh(ctx),
         imprint: { kind: 'drawn' },
-        check: () => ({ mesh: activeMesh(ctx), corners: cornersOf('Rectangle', params) }),
+        check: () => ({ mesh: activeMesh(ctx), corners: cornersOf(params) }),
         body: (_notify, { mesh, corners }) => {
             const lineage = makeTracedLineage(activeAuthoringCamera(ctx.sceneGraph), []);
             return { committed: ctx.commandManager.execute(rectangleCommand(mesh, corners, lineage)) };

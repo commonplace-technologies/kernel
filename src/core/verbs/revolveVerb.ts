@@ -41,6 +41,7 @@ import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { loadPaperCheck, newFacesNotPaper, notPaperNotice } from './paperNotice';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { REVOLVE_CODES } from './verbCodes';
+import { say } from '../messages/say';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -177,33 +178,25 @@ export function revolvePlannedStep(
 function profileOf(mesh: HalfEdgeMesh, params: RevolveParams['profile']): RevolveProfile {
     if (params.kind === 'face') {
         const face = mesh.faces.get(params.faceId);
-        if (!face) throw new VerbOperandError(`There is no face ${params.faceId} in the mesh.`, 'unknown-face');
+        if (!face) throw new VerbOperandError(say('unknown-face', { face: params.faceId }));
         const rejection = revolveProfileRejection(mesh, face);
         if (rejection) {
-            const why = {
-                'face-has-holes': 'has holes',
-                'face-too-few-corners': 'has fewer than three corners',
-                'face-curved-edges': 'has an edge that is not a line, arc, ellipse or cubic Bézier',
-            }[rejection];
-            throw new VerbOperandError(`Face ${params.faceId} ${why}, so it cannot be a Revolve profile.`, rejection);
+            throw new VerbOperandError(say(rejection, { face: params.faceId }));
         }
         return { kind: 'face', face };
     }
     const edges: HalfEdge[] = [];
     for (const id of params.edgeIds) {
         const he = mesh.halfEdges.get(id);
-        if (!he) throw new VerbOperandError(`There is no edge ${id} in the mesh.`, 'unknown-edge');
+        if (!he) throw new VerbOperandError(say('unknown-edge', { edge: id }));
         if (he.face !== null || (he.twin && he.twin.face !== null)) {
-            throw new VerbOperandError(`Edge ${id} bounds a face; a wire profile must be free wire edges.`, 'profile-not-a-wire');
+            throw new VerbOperandError(say('profile-not-a-wire', { edge: id }));
         }
         edges.push(he);
     }
     const chain = resolveOpenWireChain(edges);
     if (!chain) {
-        throw new VerbOperandError(
-            'The profile edges must form one open chain (two ends, no branches or loops).',
-            'profile-not-open-chain',
-        );
+        throw new VerbOperandError(say('profile-not-open-chain'));
     }
     return { kind: 'wire', chain };
 }
@@ -242,7 +235,7 @@ export function revolveVerb(
             // no volume whose end faces lie on each other.
             const d = params.degrees;
             if (d !== undefined && !(d > 0 && d <= 360)) {
-                throw new VerbOperandError(`Revolve turns through more than 0° and at most 360°, not ${d}°.`, 'invalid-operands');
+                throw new VerbOperandError(say('revolve/invalid-operands', { why: 'range', degrees: d }));
             }
             const m = mesh ?? activeMesh(ctx);
             const profile = profileOf(m, params.profile);
@@ -253,12 +246,12 @@ export function revolveVerb(
             return { m, plan: planned.plan };
         },
         body: (notify, { m, plan }) => {
-            if (params.degrees === undefined) throw new VerbOperandError('Revolve takes `degrees`.', 'invalid-operands');
+            if (params.degrees === undefined) throw new VerbOperandError(say('revolve/invalid-operands', { why: 'missing', degrees: 0 }));
             const facesBefore = new Set(m.faces.keys());
             const step = revolvePlannedStep(ctx.commandManager, m, plan, revolveSweepOfDegrees(params.degrees));
             // A curved profile turned about the axis makes doubly curved walls (§6 rule 1: say so).
             const curved = step.committed ? newFacesNotPaper(m, facesBefore).length : 0;
-            if (curved > 0) notify(notPaperNotice('revolve.not-developable', REVOLVE_NAME, curved));
+            if (curved > 0) notify(notPaperNotice('revolve.not-developable', curved));
             // A simple meridian cannot cross itself: imprint without the check.
             return step.simple ? { committed: step.committed, imprint: { kind: 'drawn' as const } } : { committed: step.committed };
         },

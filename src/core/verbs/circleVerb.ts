@@ -40,6 +40,7 @@ import { CIRCLE_CODES, ELLIPSE_CODES } from './verbCodes';
 import { CIRCLE_MIN_RADIUS_LINEAR, VERB_OPERAND_REL, VERB_PARALLEL_SIN, ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
 import { toleranceContext } from '../ToleranceContext';
 import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
+import { say } from '../messages/say';
 
 type CurvedCircleModule = typeof import('../controller/CircleCurvedHost');
 type EllipseDrawModule = typeof import('../half-edge/EllipseDraw');
@@ -262,21 +263,21 @@ function placement(
     params: { hostFaceId?: string; normal?: readonly [number, number, number] },
 ): Placement {
     const given = params.normal ? vec(params.normal) : null;
-    if (given && given.length() < ZERO_VECTOR_LENGTH) throw new VerbOperandError('The normal has no length.', 'zero-normal');
+    if (given && given.length() < ZERO_VECTOR_LENGTH) throw new VerbOperandError(say('zero-normal'));
     if (params.hostFaceId === undefined) return { kind: 'plane', host: null, normal: (given ?? new Vector3(0, 0, 1)).normalize() };
     const face = mesh.faces.get(params.hostFaceId);
-    if (!face) throw new VerbOperandError(`There is no face ${params.hostFaceId} in the mesh.`, 'unknown-face');
+    if (!face) throw new VerbOperandError(say('unknown-face', { face: params.hostFaceId }));
     if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) return { kind: 'curved', face };
     const n = offsetFaceNormal(mesh, face);
-    if (n.lengthSq() < ZERO_NORMAL_LENGTH_SQ) throw new VerbOperandError('That face has no plane to draw in.', 'degenerate-face');
+    if (n.lengthSq() < ZERO_NORMAL_LENGTH_SQ) throw new VerbOperandError(say('degenerate-face'));
     n.normalize();
     if (given && given.clone().normalize().cross(n).length() > VERB_PARALLEL_SIN) {
-        throw new VerbOperandError("The normal is not the host face's normal.", 'normal-off-host');
+        throw new VerbOperandError(say('normal-off-host'));
     }
     const anchor = mesh.getFaceVertices(face, 'outer')[0]?.position;
     const tol = VERB_OPERAND_REL * Math.max(1, center.length(), anchor?.length() ?? 0);
     if (!anchor || Math.abs(center.clone().sub(anchor).dot(n)) > tol) {
-        throw new VerbOperandError("The center is not in the host face's plane.", 'center-off-host');
+        throw new VerbOperandError(say('center-off-host'));
     }
     return { kind: 'plane', host: face, normal: n };
 }
@@ -300,7 +301,7 @@ export function drawCircle(ctx: MeshVerbContext, params: DrawCircleParams, run?:
             const mesh = activeMesh(ctx);
             const minRadius = circleMinRadius(params.radius);
             if (!(params.radius >= minRadius)) {
-                throw new VerbOperandError(`The radius must be at least ${minRadius}.`, 'radius-too-small');
+                throw new VerbOperandError(say('radius-too-small', { which: 'radius', min: minRadius }));
             }
             const center = vec(params.center);
             const where = placement(mesh, center, params);
@@ -308,10 +309,10 @@ export function drawCircle(ctx: MeshVerbContext, params: DrawCircleParams, run?:
             const mod = curvedModule;
             if (!mod) throw new Error('The curved-wall circle did not load.');
             if (!mod.isCurvedCircleCandidate(where.face)) {
-                throw new VerbOperandError('A circle cannot be drawn on that curved face.', 'unsupported-host');
+                throw new VerbOperandError(say('unsupported-host'));
             }
             const resolved = mod.resolveCurvedCenter(mesh, where.face, center, center);
-            if (!resolved) throw new VerbOperandError('A circle cannot be drawn on that curved face.', 'unsupported-host');
+            if (!resolved) throw new VerbOperandError(say('unsupported-host'));
             if (!resolved.ok) throw new VerbOperandError(resolved.refusal.message, resolved.refusal.reason);
             const refusal = mod.checkCurvedCircle(mesh, resolved.host, params.radius);
             if (refusal) throw new VerbOperandError(refusal.message, refusal.reason);
@@ -342,20 +343,17 @@ function planEllipse(
     const center = vec(params.center);
     const where = placement(mesh, center, params);
     if (where.kind === 'curved') {
-        throw new VerbOperandError(
-            'An ellipse cannot be drawn on a curved wall yet. Draw a circle there, or the ellipse on a flat face.',
-            'ellipse-on-curved-wall',
-        );
+        throw new VerbOperandError(say('ellipse-on-curved-wall'));
     }
     const n = where.normal;
     const a = vec(params.axis);
     const U = a.addScaledVector(n, -a.dot(n));
     const minRadius = circleMinRadius(Math.max(U.length(), params.secondRadius));
     if (!(U.length() >= minRadius)) {
-        throw new VerbOperandError(`The first semi-axis must be at least ${minRadius} long in the ellipse's plane.`, 'radius-too-small');
+        throw new VerbOperandError(say('radius-too-small', { which: 'first', min: minRadius }));
     }
     if (!(params.secondRadius >= minRadius)) {
-        throw new VerbOperandError(`The second semi-axis must be at least ${minRadius}.`, 'radius-too-small');
+        throw new VerbOperandError(say('radius-too-small', { which: 'second', min: minRadius }));
     }
     const V = new Vector3().crossVectors(n, U).normalize().multiplyScalar(params.secondRadius);
     // ADR-107 D5: a round ellipse is the circle it is.

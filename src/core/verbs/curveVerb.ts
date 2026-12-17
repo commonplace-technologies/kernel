@@ -26,6 +26,7 @@ import { VERB_MIN_EXTENT_LINEAR } from '../math/tolerances/other';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { CURVE_CODES } from './verbCodes';
+import { say } from '../messages/say';
 
 /**
  * The undo step's name.
@@ -134,18 +135,18 @@ export function drawCurve(ctx: MeshVerbContext, params: DrawCurveParams, run?: V
         check: () => {
             const mesh = activeMesh(ctx);
             if (params.controls.some((p) => !p.every(Number.isFinite))) {
-                throw new VerbOperandError('Curve: every coordinate must be a finite number.');
+                throw new VerbOperandError(say('invalid-operands#not-finite'));
             }
             const controls = params.controls.map((p) => new Vector3(...p)) as [Vector3, Vector3, Vector3, Vector3];
             if (controls[0].distanceTo(controls[3]) < toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR)) {
-                throw new VerbOperandError("Curve: the curve's ends are the same point.", 'zero-chord');
+                throw new VerbOperandError(say('zero-chord'));
             }
             return { mesh, controls };
         },
         body: (_notify, { mesh, controls }) => {
             const lineage = makeTracedLineage(activeAuthoringCamera(ctx.sceneGraph), []);
             const step = drawCurveStep(ctx.commandManager, mesh, controls, lineage);
-            if (!step) throw new VerbOperandError("Curve: the curve's ends are the same point.", 'zero-chord');
+            if (!step) throw new VerbOperandError(say('zero-chord'));
             const value: DrawCurveValue = { edgeIds: step.produced.map((h) => h.id) };
             return { committed: step.committed, value };
         },

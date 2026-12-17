@@ -15,6 +15,7 @@ import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { MERGE_CODES } from './verbCodes';
 import { operand } from '../deprecatedNames';
+import { say, sentences } from '../messages/say';
 
 /**
  * The operands of {@link mergeTriangles}.
@@ -79,13 +80,12 @@ export function mergeTriangles(
                     nonDevelopableFaceIds: result.mergedFaces.filter((f) => !isDevelopable(f)).map((f) => f.id),
                 };
             });
-            const total = step.value.mergedFaceIds.length;
             const nonDev = step.value.nonDevelopableFaceIds.length;
             if (step.committed && nonDev > 0) {
                 notify({
                     level: 'warning',
                     code: 'merge.not-developable',
-                    message: `Merged ${total} ${total === 1 ? 'face' : 'faces'}; ${nonDev} ${nonDev === 1 ? 'is' : 'are'} not developable.`,
+                    message: sentences(say('merge.not-developable', { count: nonDev })),
                 });
             }
             return step;
@@ -149,7 +149,7 @@ export function mergeTrianglePair(
                 notify({
                     level: 'warning',
                     code: 'merge.not-developable',
-                    message: 'Merged triangle pair into a quad that is not developable.',
+                    message: sentences(say('merge.not-developable', { count: 1 })),
                 });
             }
             return step;

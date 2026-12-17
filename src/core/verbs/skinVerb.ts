@@ -25,6 +25,7 @@ import { loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
 import { operand } from '../deprecatedNames';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
+import { say } from '../messages/say';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -224,13 +225,13 @@ export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOpti
             const rail = (id: string): HalfEdge => {
                 const he = m.halfEdges.get(id);
                 const side = he ? boundarySideOf(he) : null;
-                if (!side) throw new VerbOperandError(`There is no edge ${id} in the mesh.`, 'unknown-edge');
+                if (!side) throw new VerbOperandError(say('unknown-edge', { edge: id }));
                 return side;
             };
             const railA = rail(operand(params, 'firstRailEdgeId', 'railAId'));
             const railB = rail(operand(params, 'secondRailEdgeId', 'railBId'));
             if (edgeOf(railA) === edgeOf(railB)) {
-                throw new VerbOperandError('Skin: the two rails are the same edge; pick two different edges.', 'same-edge');
+                throw new VerbOperandError(say('skin/same-edge'));
             }
             return { m, railA, railB };
         },
@@ -238,7 +239,7 @@ export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOpti
             const step = skinStep(ctx.commandManager, m, railA, railB);
             if (!step.committed || !step.face) return { committed: false };
             // Two skew rails make a twisted face on purpose (§6 rule 1: say so).
-            if (notPaper(m, [step.face]).length > 0) notify(notPaperNotice('skin.not-developable', 'Skin', 1));
+            if (notPaper(m, [step.face]).length > 0) notify(notPaperNotice('skin.not-developable', 1));
             return { committed: true, value: { faceId: step.face.id } };
         },
     }, run);

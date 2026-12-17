@@ -24,6 +24,7 @@ import { FILLET_CODES } from './verbCodes';
 import { loadExactBooleanEngine } from '../bsp/MeshBoolean';
 import { planCreaseFillet } from './filletCrease';
 import { editLane, editLaneOpsLoaded } from '../half-edge/EditLane';
+import { say, sentences } from '../messages/say';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -114,7 +115,7 @@ export function filletSolidEdgeStep(
 /** ADR-125 D7 — the creased round, as one `Fillet` command (`filletCrease.ts`). */
 function creaseStep(commandManager: CommandExecutor, mesh: HalfEdgeMesh, edge: HalfEdge, radius: number): SolidFilletStepResult {
     if (!(radius > 0) || !Number.isFinite(radius)) {
-        return { committed: false, refusal: { ok: false, reason: 'invalid-radius', message: `A radius of ${radius} rounds nothing.` } };
+        return { committed: false, refusal: { ok: false, reason: 'invalid-radius', message: sentences(say('invalid-radius', { radius })) } };
     }
     const crease = planCreaseFillet(mesh, edge, radius);
     if (!crease.ok) return { committed: false, refusal: crease };
@@ -157,12 +158,12 @@ export function filletSolidEdgeVerb(
         check: () => {
             const m = mesh ?? activeMesh(ctx);
             if (!m.halfEdges.has(params.edgeId)) {
-                throw new VerbOperandError(`There is no edge ${params.edgeId} in the mesh.`, 'unknown-edge');
+                throw new VerbOperandError(say('unknown-edge', { edge: params.edgeId }));
             }
             return m;
         },
         body: (_notify, m) => {
-            if (params.radius === undefined) throw new VerbOperandError('Fillet takes a `radius`.', 'invalid-operands');
+            if (params.radius === undefined) throw new VerbOperandError(say('fillet/invalid-operands'));
             const step = filletSolidEdgeStep(ctx.commandManager, m, params.edgeId, params.radius);
             if (step.refusal) {
                 const { maxRadius, message, reason } = step.refusal;

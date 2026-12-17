@@ -4,7 +4,7 @@
  * verb with {@link publicVerb}; the dry run itself is `verbs/DryRun.ts`.
  * @internal
  */
-import { renderSaid, say } from './messages/say';
+import { say, sentences } from './messages/say';
 import {
     dryRunVerb,
     type DryRunResult as DryRunResultImpl,
@@ -13,7 +13,7 @@ import {
 } from './verbs/DryRun';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { KernelVerbName } from './kernelCanRun';
-import { operandFault } from './kernelOperands';
+import { operandFault, operandFaultText } from './kernelOperands';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
 
 /**
@@ -104,7 +104,7 @@ function placeAdjuncts(name: KernelVerbName, params: unknown, options: object | 
         const held = under === undefined ? out : out[under];
         const into = held !== null && typeof held === 'object' && !Array.isArray(held) ? (held as Record<string, unknown>) : {};
         const twice = Object.keys(moved).find((k) => into[k] !== undefined);
-        if (twice) return { fault: renderSaid(say('given-twice/invalid-operands', { verb: name, word: twice })).message };
+        if (twice) return { fault: sentences(say('given-twice/invalid-operands', { verb: name, word: twice })) };
         out = under === undefined ? { ...out, ...moved } : { ...out, [under]: { ...into, ...moved } };
     }
     return { params: out };
@@ -126,7 +126,7 @@ export function publicVerb<P, T, C extends string, O = unknown>(
         if ('fault' in placed) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', placed.fault));
         const params = placed.params as P;
         const bad = operandFault(name, params);
-        if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', bad));
+        if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', operandFaultText(bad, { formatDistance: ctx.formatDistance })));
         try {
             return options?.dryRun
                 ? dryRunVerb(ctx, options, (host, run) => verb(host, params, run))

@@ -89,7 +89,7 @@ describe('mergeTrianglePair', () => {
         expect(r.notices).toEqual([{
             level: 'warning',
             code: 'merge.not-developable',
-            message: 'Merged triangle pair into a quad that is not developable.',
+            message: 'The merged face is not developable.',
         }]);
         expect(validateMesh(mesh)).toEqual([]);
         expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Merge Triangle Pair']);

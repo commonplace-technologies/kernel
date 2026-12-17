@@ -28,6 +28,7 @@ import type { VerbNotice } from './VerbNotice';
 import { DEVELOPABLE_BRUSH_NAME } from './developableVerb';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
+import { say, sentences } from '../messages/say';
 
 export { DEVELOPABLE_BRUSH_NAME, DEVELOPABLE_BRUSH_SELF_CROSSING_HINT } from './developableVerb';
 
@@ -218,46 +219,40 @@ export function developableBrushStep(
 export function developableBrushNotice(step: DevelopableBrushStepResult): VerbNotice | null {
     const { chain } = step;
     if (step.kind === 'ruled') {
-        const why = chain.ok
-            ? ''
-            : chain.reason === 'degenerate'
-                ? ' A corner ruling has no length.'
-                : ' No chain of plane, cylinder, cone and tangent-developable pieces spans these rails' + fitWhy(step) + '.';
+        const why = chain.ok ? 'none' : chain.reason === 'degenerate' ? 'degenerate' : fitWhy(step);
+        const f = step.fit;
         return {
             level: 'warning',
             code: 'developableBrush.ruled-fallback',
-            message: 'Developable Brush: rail pair is not Lang–Röschel ' +
-                `developable (worst ratio ${step.worstRatio.toExponential(2)});${why} ` +
-                'Created a general ruled face instead.',
+            message: sentences(say('developableBrush.ruled-fallback', {
+                why,
+                ratio: step.worstRatio,
+                deviation: f && !f.ok && f.deviation !== undefined ? f.deviation : 0,
+                tolerance: step.fitTolerance,
+            })),
         };
     }
     if (step.kind === 'fitted' && step.fit?.ok) {
         return {
             level: 'status',
             code: 'developableBrush.fitted',
-            message: `Developable Brush: fitted ${step.fit.pieces} cone and cylinder faces along the rails; `
-                + `rail B moved by at most ${step.fit.deviation.toPrecision(2)} (tolerance ${step.fitTolerance.toPrecision(2)}).`,
+            message: sentences(say('developableBrush.fitted', { count: step.fit.pieces, deviation: step.fit.deviation, tolerance: step.fitTolerance })),
         };
     }
     if (step.kind === 'chain' && chain.ok) {
-        const names = chain.pieces.map((p) => p.pieceClass).join(', ');
         return {
             level: 'status',
             code: 'developableBrush.chain',
-            message: chain.pieces.length === 1
-                ? `Developable Brush: made one ${names} face.`
-                : `Developable Brush: made ${chain.pieces.length} developable faces along shared rulings (${names}).`,
+            message: sentences(say('developableBrush.chain', { count: chain.pieces.length, pieces: chain.pieces.map((p) => `term.piece-${p.pieceClass}`) })),
         };
     }
     return null;
 }
 
 /** Why the fit did not stand in for an exact chain, for the fallback's message. */
-function fitWhy(step: DevelopableBrushStepResult): string {
+function fitWhy(step: DevelopableBrushStepResult): 'bound' | 'crossing' | 'no-chain' {
     const f = step.fit;
-    if (!f || f.ok) return '';
-    if (f.reason === 'bound' && f.deviation !== undefined) {
-        return `, and a fitted chain would move rail B by ${f.deviation.toPrecision(2)}, more than the tolerance ${step.fitTolerance.toPrecision(2)}`;
-    }
-    return f.reason === 'edge-of-regression' ? ', and a fitted chain\'s rulings would cross between the rails' : '';
+    if (!f || f.ok) return 'no-chain';
+    if (f.reason === 'bound' && f.deviation !== undefined) return 'bound';
+    return f.reason === 'edge-of-regression' ? 'crossing' : 'no-chain';
 }

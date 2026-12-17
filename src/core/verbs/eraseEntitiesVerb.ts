@@ -29,6 +29,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { ERASE_CODES } from './verbCodes';
 import { operand } from '../deprecatedNames';
+import { say } from '../messages/say';
 
 /**
  * The operands of {@link eraseEntities}.
@@ -92,8 +93,7 @@ export function eraseEntities(ctx: MeshVerbContext, params: EraseParams, run?: V
             const m = activeMesh(ctx);
             const unknown = unknownId(m, operand(params, 'entityIds', 'ids'));
             if (unknown) {
-                const more = unknown.more > 0 ? ` (and ${unknown.more} more)` : '';
-                throw new VerbOperandError(`Erase: no vertex, edge or face has the id ${unknown.id}${more}.`, 'unknown-entity');
+                throw new VerbOperandError(say('erase/unknown-entity', { id: unknown.id, more: unknown.more }));
             }
             return m;
         },

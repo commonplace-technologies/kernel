@@ -63,6 +63,16 @@ describe('the English catalog', () => {
             for (const text of [entry.message, entry.detail].filter((t): t is string => !!t)) {
                 for (const [name, fn] of messageVariables(text)) read.set(name, fn);
             }
+            // A `:term` phrase reads the message's values too: a value only
+            // a phrase reads is declared by the message all the same.
+            if ([...read.values()].includes('term')) {
+                const phrases = entries.filter(([k]) => k.startsWith('term.'));
+                for (const [, phrase] of phrases) {
+                    for (const name of Object.keys(phrase.params ?? {})) {
+                        if (entry.params && name in entry.params) read.set(name, read.get(name) ?? null);
+                    }
+                }
+            }
             expect([...read.keys()].sort(), key).toEqual(Object.keys(entry.params ?? {}).sort());
             for (const [name, kind] of Object.entries(entry.params ?? {})) {
                 // A length must be written by the host's writer.
@@ -72,16 +82,25 @@ describe('the English catalog', () => {
     });
 
     it('has a sentence for every general refusal the catalog speaks for', () => {
-        // load-failed, invalid-operands and unsupported-geometry still carry
-        // sentences written in place; they move here with the rest.
+        // load-failed still carries a sentence written in place, and
+        // invalid-operands speaks only through its variants (`#missing`, …).
         const inCatalog = GENERAL_REFUSALS.filter((c) => c in MESSAGES_EN);
-        expect(inCatalog).toEqual(['postcondition-refused', 'read-only-context', 'not-committed', 'threw']);
+        expect(inCatalog).toEqual(['postcondition-refused', 'read-only-context', 'not-committed', 'unsupported-geometry', 'threw']);
     });
 
     // American spelling in the catalog is held by `npm run check:docs`.
 });
 
 describe('say and renderSaid', () => {
+    it('writes a :term value as the phrase it names, in the same catalog', () => {
+        const said = say('invalid-operands#type', {
+            field: 'operands.radius', expected: 'term.number', got: 'term.got-string', value: '"1"', gotCount: 0, expectedCount: 0, type: '',
+        });
+        expect(renderSaid(said).message).toBe('operands.radius must be a number, not the string "1".');
+        const greek = { 'term.number': { message: 'ἀριθμός' } };
+        expect(renderSaid(said, { catalog: greek }).message).toBe('operands.radius must be ἀριθμός, not the string "1".');
+    });
+
     it('raises a code with its values and writes it from the catalog', () => {
         const said = say('not-committed', { verb: 'Offset' });
         expect(said).toEqual({ code: 'not-committed', key: 'not-committed', params: { verb: 'Offset' } });

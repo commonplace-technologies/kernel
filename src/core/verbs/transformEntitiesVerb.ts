@@ -260,13 +260,13 @@ interface Solve {
 
 /** The vertices a transform of `ids` moves: each vertex, both ends of each edge, every vertex of each face (holes too). */
 function vertexIdsOf(mesh: HalfEdgeMesh, ids: readonly string[]): Set<string> {
-    if (ids.length === 0) throw new VerbOperandError('Transform: nothing to transform.', 'nothing-to-transform');
+    if (ids.length === 0) throw new VerbOperandError(say('nothing-to-transform'));
     const out = new Set<string>();
     for (const id of ids) {
         const vertex = mesh.vertices.get(id);
         const edge = mesh.halfEdges.get(id);
         const face = mesh.faces.get(id);
-        if (!vertex && !edge && !face) throw new VerbOperandError(`Transform: there is no vertex, edge or face ${id}.`, 'unknown-entity');
+        if (!vertex && !edge && !face) throw new VerbOperandError(say('unknown-entity', { id }));
         if (vertex) out.add(id);
         if (edge) {
             out.add(edge.vertex.id);
@@ -279,14 +279,14 @@ function vertexIdsOf(mesh: HalfEdgeMesh, ids: readonly string[]): Set<string> {
 
 function checkMatrix(m: Matrix4): { linear: Matrix3; translation: boolean } {
     const e = m.elements;
-    if (!e.every(Number.isFinite)) throw new VerbOperandError('Transform: the matrix has a coordinate that is not a finite number.', 'invalid-operands');
+    if (!e.every(Number.isFinite)) throw new VerbOperandError(say('transformEntities/invalid-operands'));
     if (Math.abs(e[3]) > LINEAR_MAP_REL || Math.abs(e[7]) > LINEAR_MAP_REL || Math.abs(e[11]) > LINEAR_MAP_REL || Math.abs(e[15] - 1) > LINEAR_MAP_REL) {
-        throw new VerbOperandError('Transform: the matrix is not affine (its last row is not 0 0 0 1).', 'not-affine');
+        throw new VerbOperandError(say('not-affine'));
     }
     const linear = new Matrix3().setFromMatrix4(m);
     const det = linear.determinant();
-    if (det < 0) throw new VerbOperandError('Transform: the matrix reflects. A mirror turns faces over and is not this verb.', 'reflects');
-    if (det <= SCALE_MIN_FACTOR ** 3) throw new VerbOperandError('Transform: the matrix collapses the selection (its determinant is about zero).', 'degenerate-matrix');
+    if (det < 0) throw new VerbOperandError(say('reflects'));
+    if (det <= SCALE_MIN_FACTOR ** 3) throw new VerbOperandError(say('degenerate-matrix', { why: 'volume' }));
     const l = linear.elements;
     // A map can keep a unit volume and still flatten one direction (scale
     // 1e-14 one way, 1e7 the other two): each column's height off the
@@ -295,12 +295,12 @@ function checkMatrix(m: Matrix4): { linear: Matrix3; translation: boolean } {
     for (let c = 0; c < 3; c++) {
         const across = col((c + 1) % 3).cross(col((c + 2) % 3)).length();
         if (!(det / across > SCALE_MIN_FACTOR)) {
-            throw new VerbOperandError('Transform: the matrix collapses the selection along one direction.', 'degenerate-matrix');
+            throw new VerbOperandError(say('degenerate-matrix', { why: 'direction' }));
         }
     }
     for (let c = 0; c < 3; c++) {
         if (hypot3(l[3 * c], l[3 * c + 1], l[3 * c + 2]) > MAX_TRANSFORM_MAGNITUDE) {
-            throw new VerbOperandError(`Transform: the matrix scales by more than ${MAX_TRANSFORM_MAGNITUDE}.`, 'too-far');
+            throw new VerbOperandError(say('transformEntities/too-far', { why: 'scale', factor: MAX_TRANSFORM_MAGNITUDE, limit: MAX_TRANSFORM_MAGNITUDE }));
         }
     }
     const translation = l.every((x, i) => Math.abs(x - ((i % 4) === 0 ? 1 : 0)) <= LINEAR_MAP_REL);
@@ -347,7 +347,7 @@ function solve(mesh: HalfEdgeMesh, params: TransformParams): Solve | null {
         reach = Math.max(reach, p.distanceTo(v.position));
         targets.set(id, p);
     }
-    if (!(reach <= MAX_TRANSFORM_MAGNITUDE)) throw new VerbOperandError(`Transform: a vertex would move more than ${MAX_TRANSFORM_MAGNITUDE}.`, 'too-far');
+    if (!(reach <= MAX_TRANSFORM_MAGNITUDE)) throw new VerbOperandError(say('transformEntities/too-far', { why: 'move', factor: MAX_TRANSFORM_MAGNITUDE, limit: MAX_TRANSFORM_MAGNITUDE }));
     if (reach < toleranceContext.linearTimes(VERB_ZERO_LENGTH_LINEAR)) return null;
     const delta = translation && movesAsTranslation(mesh, matrix, targets)
         ? new Vector3(matrix.elements[12], matrix.elements[13], matrix.elements[14])
@@ -356,12 +356,7 @@ function solve(mesh: HalfEdgeMesh, params: TransformParams): Solve | null {
     if (!delta && !isRotation(linear)) {
         const probe = carryProbe(mesh, vertices, matrix);
         if (probe.stretched > 0) {
-            throw new VerbOperandError(
-                probe.refusal
-                    ? `A circle drawn on this wall would not fit on the scaled wall: ${probe.refusal}`
-                    : 'This scale would flatten a circle or arc of the selection. Scale it along another direction, or leave it out of the selection.',
-                'would-stretch',
-            );
+            throw new VerbOperandError(say('would-stretch', { why: probe.refusal ? 'circle' : 'curve' }), undefined, probe.refusal);
         }
     }
     const mode = options.bend ?? 'twist';
@@ -371,7 +366,7 @@ function solve(mesh: HalfEdgeMesh, params: TransformParams): Solve | null {
         foldVariant: options.foldVariant,
         ...(delta ? {} : { curved: options.curved ?? 'hold', matrix }),
     });
-    if (bend.kind === 'refused') throw new VerbOperandError(`Transform refused. ${bend.rejection.message}`, bend.rejection.reason);
+    if (bend.kind === 'refused') throw new VerbOperandError(bend.rejection.message, bend.rejection.reason);
     let topology: BendTopology = {};
     let solved: Map<string, Vector3> | null = null;
     let heldCurves: readonly HeldCurve[] | undefined;
@@ -599,7 +594,7 @@ export function transformEntities(
         check: () => {
             const target = mesh ?? activeMesh(ctx);
             const s = solve(target, params);
-            if (!s) throw new VerbOperandError('Transform: the matrix moves nothing.', 'no-change');
+            if (!s) throw new VerbOperandError(say('transformEntities/no-change'));
             return s;
         },
         body: (notify, run) => {
@@ -619,7 +614,7 @@ export function transformEntities(
             const committed = ctx.commandManager.execute(new SnapshotCommand(target, () => make(target, run, true), name));
             if (committed) {
                 const twisted = notPaper(target, bentFaces(target, moved)).filter((f) => !was.has(f.id)).length;
-                if (twisted > 0) notify(notPaperNotice('transform.not-developable', name, twisted));
+                if (twisted > 0) notify(notPaperNotice('transform.not-developable', twisted));
             }
             return { committed, value };
         },

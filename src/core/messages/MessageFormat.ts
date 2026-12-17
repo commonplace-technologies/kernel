@@ -8,9 +8,13 @@
  *
  * - text, with `\{`, `\}` and `\\` for the literal characters;
  * - a placeholder `{$name}` or `{$name :function option=value …}`, where the
- *   function is `:string`, `:number`, `:integer` or `:distance` (a length,
- *   written by the host's `formatDistance`), and an option value is a bare
- *   word or a `|quoted|` literal;
+ *   function is `:string`, `:number`, `:integer`, `:distance` (a length,
+ *   written by the host's `formatDistance`) or `:term` (the value names
+ *   another entry of the same catalog, a phrase such as `term.number`,
+ *   written in with the same values; a list of such keys is written as a
+ *   list of phrases; the kernel's own function, as the
+ *   specification lets an implementation add), and an option value is a
+ *   bare word or a `|quoted|` literal;
  * - a matcher: `.input {$n :number}` declarations, then `.match $n`, then
  *   variants `key … {{pattern}}`. A key is a number (`2` matches the value
  *   2 exactly), a plural category (`zero`, `one`, `two`, `few`, `many`,
@@ -36,6 +40,8 @@ export type MessageValue = number | string | readonly string[];
 export interface FormatOptions {
     readonly locale?: string;
     readonly formatDistance?: (distance: number) => string;
+    /** Writes the phrase a `:term` value names, with the message's values; `null` when no catalog has it. */
+    readonly term?: (key: string, params: Readonly<Record<string, MessageValue>>) => string | null;
 }
 
 /**
@@ -61,7 +67,7 @@ export type Parsed =
     | { readonly kind: 'simple'; readonly pattern: readonly Part[] }
     | { readonly kind: 'match'; readonly inputs: Readonly<Record<string, Expression>>; readonly selectors: readonly string[]; readonly variants: readonly Variant[] };
 
-const FUNCTIONS = new Set(['string', 'number', 'integer', 'distance']);
+const FUNCTIONS = new Set(['string', 'number', 'integer', 'distance', 'term']);
 const NAME = /^[A-Za-z_][A-Za-z0-9_-]*/;
 
 /**
@@ -275,7 +281,9 @@ function formatExpression(e: Expression, params: Readonly<Record<string, Message
     if (value === undefined) return shown(e.name);
     const fn = e.fn ?? inputs?.[e.name]?.fn ?? null;
     const declared = e.fn ? e : inputs?.[e.name] ?? e;
-    if (Array.isArray(value)) return new Intl.ListFormat(opts.locale, { type: 'conjunction' }).format(value);
+    const term = (key: string) => (fn === 'term' ? opts.term?.(key, params) ?? key : key);
+    if (Array.isArray(value)) return new Intl.ListFormat(opts.locale, { type: 'conjunction' }).format(value.map(term));
+    if (typeof value === 'string') return term(value);
     if (typeof value === 'number') {
         if (fn === 'distance') return opts.formatDistance ? opts.formatDistance(value) : new Intl.NumberFormat(opts.locale, { maximumSignificantDigits: 6 }).format(value);
         if (fn === 'string') return String(value);

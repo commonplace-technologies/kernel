@@ -34,6 +34,7 @@ import { PARAM_RESOLUTION, RESOLUTION_REL } from '../math/tolerances/basis';
 import { ARC_COLLINEAR_SIN_SQ, VERB_MIN_EXTENT_LINEAR, VERB_ZERO_ANGLE, VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
 import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
+import { say } from '../messages/say';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 const vector = z.tuple([z.number(), z.number(), z.number()]);
@@ -264,19 +265,19 @@ function runArc(
         body: (notify, { mesh, what }) => {
             const lineage = makeTracedLineage(activeAuthoringCamera(ctx.sceneGraph), []);
             const step = drawArcStep(ctx.commandManager, mesh, what, { name, toolName, lineage, notify });
-            if (!step) throw new VerbOperandError(`${toolName}: the three points are in a line, so they make no arc.`, 'collinear-points');
+            if (!step) throw new VerbOperandError(say('collinear-points'));
             const value: DrawArcValue = { edgeIds: step.produced.map((h) => h.id), onCurvedWall: step.onCurvedWall };
             return { committed: step.committed, value };
         },
     }, run);
 }
 
-function throughPoints(toolName: string, s: Vector3, t: Vector3, e: Vector3): ArcStepInput {
-    if (s.distanceTo(e) < toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR)) throw new VerbOperandError(`${toolName}: the arc's ends are the same point.`, 'zero-chord');
+function throughPoints(s: Vector3, t: Vector3, e: Vector3): ArcStepInput {
+    if (s.distanceTo(e) < toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR)) throw new VerbOperandError(say('zero-chord'));
     const ab = t.clone().sub(s);
     const ac = e.clone().sub(s);
     if (!(ab.clone().cross(ac).lengthSq() > COLLINEAR_SIN_SQ * ab.lengthSq() * ac.lengthSq())) {
-        throw new VerbOperandError(`${toolName}: the three points are in a line, so they make no arc.`, 'collinear-points');
+        throw new VerbOperandError(say('collinear-points'));
     }
     return { kind: 'through', start: s, through: t, end: e };
 }
@@ -288,7 +289,7 @@ function throughPoints(toolName: string, s: Vector3, t: Vector3, e: Vector3): Ar
  * @internal
  */
 export function drawArc(ctx: MeshVerbContext, params: DrawArcParams, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
-    return runArc(ctx, 'Draw Arc', 'Arc', () => throughPoints('Arc', vec(params.start), vec(params.through), vec(params.end)), run);
+    return runArc(ctx, 'Draw Arc', 'Arc', () => throughPoints(vec(params.start), vec(params.through), vec(params.end)), run);
 }
 
 /**
@@ -299,7 +300,7 @@ export function drawArc(ctx: MeshVerbContext, params: DrawArcParams, run?: VerbR
  */
 export function drawTwoPointArc(ctx: MeshVerbContext, params: DrawTwoPointArcParams, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
     return runArc(ctx, 'Draw 2-Point Arc', '2-Point Arc', () =>
-        throughPoints('2-Point Arc', vec(params.start), vec(params.bulge), vec(params.end)), run);
+        throughPoints(vec(params.start), vec(params.bulge), vec(params.end)), run);
 }
 
 /**
@@ -315,20 +316,20 @@ export function drawCenterRadiusArc(ctx: MeshVerbContext, params: DrawCenterRadi
         const center = vec(params.center);
         const start = vec(params.start);
         const normal = vec(params.normal);
-        if (normal.length() < ZERO_VECTOR_LENGTH) throw new VerbOperandError(`${toolName}: the normal has no length.`, 'zero-normal');
+        if (normal.length() < ZERO_VECTOR_LENGTH) throw new VerbOperandError(say('zero-normal'));
         normal.normalize();
         const radial = start.clone().sub(center);
-        if (radial.length() < toleranceContext.linearTimes(VERB_ZERO_LENGTH_LINEAR)) throw new VerbOperandError(`${toolName}: the start is on the center.`, 'zero-radius');
+        if (radial.length() < toleranceContext.linearTimes(VERB_ZERO_LENGTH_LINEAR)) throw new VerbOperandError(say('zero-radius'));
         if (Math.abs(radial.dot(normal)) > RESOLUTION_REL * Math.max(1, radial.length())) {
-            throw new VerbOperandError(`${toolName}: the start is not in the arc's plane (square to the normal through the center).`, 'start-off-plane');
+            throw new VerbOperandError(say('start-off-plane'));
         }
         const sweep = radiansOperand(params, 'sweepDegrees', 'sweep')!;
-        if (Math.abs(sweep) < VERB_ZERO_ANGLE) throw new VerbOperandError(`${toolName}: the sweep is zero.`, 'zero-sweep');
+        if (Math.abs(sweep) < VERB_ZERO_ANGLE) throw new VerbOperandError(say('zero-sweep'));
         if (Math.abs(sweep) >= 2 * Math.PI - PARAM_RESOLUTION) {
-            throw new VerbOperandError(`${toolName}: a whole turn is a circle; draw it with Circle.`, 'full-turn');
+            throw new VerbOperandError(say('full-turn'));
         }
         const arc = centerRadiusArc(center, start, normal, sweep);
-        if (!arc) throw new VerbOperandError(`${toolName}: the start is on the center.`, 'zero-radius');
+        if (!arc) throw new VerbOperandError(say('zero-radius'));
         return { kind: 'curve', arc };
     }, run);
 }

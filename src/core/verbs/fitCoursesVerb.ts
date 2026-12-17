@@ -22,6 +22,7 @@ import { checkCourseBend, maxCourseSize, type BendMargin, type SheetStock } from
 import { sheetStockFromMaterial, validateMaterial } from '../analysis/Material';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbResult } from './VerbCore';
+import { say } from '../messages/say';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -68,9 +69,6 @@ export interface FitCoursesOutcome {
     courses: Array<{ faceIds: string[]; report: CourseReport; bend?: BendMargin }>;
 }
 
-/** Meters, in a refusal's words. */
-const mm = (x: number) => `${Math.round(x * 1000)} mm`;
-
 /**
  * Each course's tightest bend against `stock`, the courses built into a
  * scratch mesh and read by the sheet stock's bend check (the bend of a
@@ -102,10 +100,9 @@ function checkStockBend(fit: CourseFitResult, stock: SheetStock, grain: 'along-c
         const check = checkCourseBend(scratch, faces, stock, grainOf);
         const worst = check.worst;
         if (!check.ok) {
-            const why = worst
-                ? `it bends to a radius of ${mm(worst.radius)}, tighter than the ${mm(worst.required)} ${stock.name} takes there.`
-                : 'its bend could not be read.';
-            throw new VerbOperandError(`Fit Courses (course ${k + 1}): ${why}`, 'course-fit.stock');
+            throw new VerbOperandError(worst
+                ? say('course-fit.stock#bend', { course: k + 1, radius: worst.radius, required: worst.required, stock: stock.name })
+                : say('course-fit.stock#unread', { course: k + 1 }));
         }
         return worst ? { radius: worst.radius, required: worst.required, margin: worst.margin, ok: worst.ok } : { radius: Infinity, required: Infinity, margin: Infinity, ok: true };
     });
@@ -131,7 +128,7 @@ export function fitCoursesInMesh(
 ): FitCoursesOutcome | null {
     const faces: Face[] = params.faceIds.map((id) => {
         const f = mesh.faces.get(id);
-        if (!f) throw new VerbOperandError(`Fit Courses: no face ${id} in the mesh.`, 'unknown-face');
+        if (!f) throw new VerbOperandError(say('unknown-face', { face: id }));
         return f;
     });
     const stock = params.stock === undefined ? undefined : readStock(params.stock);
