@@ -100,13 +100,13 @@ describe.each(SCALES)('Offset wall on a twisted sheet (scale $s)', ({ s, o }) =>
         expect(faces.map((f) => f.surface.kind)).toEqual(['ruled', 'ruled']);
         const area = vectorArea(mesh, faces);
         const before = json(mesh);
-        const depth = cm.getUndoStackSize();
+        const depth = cm.undoCount();
 
         const r = await offsetVerb(ctx, offsetParams.parse({ mode: 'wall', faceIds: faces.map((f) => f.id), distance: 0.2 * s }));
         expect(r.error).toBeUndefined();
         // The loss is stated: thinner than 0.2 where the roof leans.
         expect(r.notices.map((n) => n.code)).toContain('offset.thickness-varies');
-        expect(cm.getUndoStackSize()).toBe(depth + 1);
+        expect(cm.undoCount()).toBe(depth + 1);
         expect(validateMesh(mesh, '+1')).toEqual([]);
         // Two roofs and six rims.
         expect(mesh.faces.size).toBe(2 + 2 + 6);
@@ -249,7 +249,7 @@ async function skinOfArcs(d: Doc): Promise<void> {
     await d.run('tool.arc', { start: [0, 0, 0], through: [1, 0.5, 0], end: [2, 0, 0] });
     await d.run('tool.arc', { start: [0, 2, 1], through: [1, 2.5, 0], end: [2, 2, -1] });
     const arcs = [...d.mesh.halfEdges.values()].filter((h) => h.curve.type === 'arc' && h.twin && h.id < h.twin.id);
-    await d.run('tool.skin', { railAId: arcs[0].id, railBId: arcs[1].id });
+    await d.run('tool.skin', { firstRailEdgeId: arcs[0].id, secondRailEdgeId: arcs[1].id });
     await toScale(d);
 }
 
@@ -286,11 +286,11 @@ describe.each(SCALES)('Offset of a twisted sheet with curved rails (scale $s)', 
             const fittedSheet = exportOf().faces.fitted;
             const before = json(mesh);
             const curvesBefore = mesh.getFaceHalfEdges(sheet, 'outer').filter((h) => h.curve.type !== 'line').map((h) => JSON.stringify(h.curve));
-            const depth = d.ctx.commandManager.getUndoStackSize();
+            const depth = d.ctx.commandManager.undoCount();
             const t = 0.2 * s;
 
             const notices = await d.run('tool.offset', { mode: 'wall', faceIds: [sheet.id], distance: t });
-            expect(d.ctx.commandManager.getUndoStackSize()).toBe(depth + 1);
+            expect(d.ctx.commandManager.undoCount()).toBe(depth + 1);
             expect(validateMesh(mesh, '+1')).toEqual([]);
             expect(mesh.faces.size).toBe(6);
             // The original keeps its curves.
@@ -443,7 +443,7 @@ describe.each(SCALES)('Offset wall on a solid with twisted faces (scale $s)', ({
     const at = (x: number, y: number, z: number): P => [x * s + o.x, y * s + o.y, z * s + o.z];
     async function twistedBox() {
         const d = new Doc(s, o);
-        await d.run('tool.cuboid', { base: { shape: 'rectangle', corners: [at(0, 0, 0), at(2, 0, 0), at(2, 2, 0), at(0, 2, 0)] }, height: 2 * s });
+        await d.run('tool.cuboid', { base: { kind: 'rectangle', corners: [at(0, 0, 0), at(2, 0, 0), at(2, 2, 0), at(0, 2, 0)] }, height: 2 * s });
         const mesh = d.mesh;
         const corner = [...mesh.vertices.values()].find((v) => v.position.distanceTo(new Vector3(...at(2, 2, 2))) < 1e-9 * s)!;
         // The top corner lifted, its faces twisting (the Move verb's kernel steps).

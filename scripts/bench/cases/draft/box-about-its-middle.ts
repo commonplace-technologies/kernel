@@ -9,7 +9,7 @@ export default async function build() {
     const scaleAbout = (z: number, s: number) => new Matrix4().makeTranslation(10, 6, z)
         .multiply(new Matrix4().makeScale((20 + 2 * s) / 20, (12 + 2 * s) / 12, 1))
         .multiply(new Matrix4().makeTranslation(-10, -6, -z));
-    ok('draft the top', await transformEntities(m.ctx, { ids: [faceAt(m, [10, 6, 10])], matrix: scaleAbout(10, -d) }));
-    ok('draft the floor', await transformEntities(m.ctx, { ids: [faceAt(m, [10, 6, 0])], matrix: scaleAbout(0, d) }));
+    ok('draft the top', await transformEntities(m.ctx, { entityIds: [faceAt(m, [10, 6, 10])], matrix: scaleAbout(10, -d) }));
+    ok('draft the floor', await transformEntities(m.ctx, { entityIds: [faceAt(m, [10, 6, 0])], matrix: scaleAbout(0, d) }));
     return m.mesh;
 }

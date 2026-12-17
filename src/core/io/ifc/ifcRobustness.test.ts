@@ -76,14 +76,14 @@ describe('readIfcBodies on broken and odd files', () => {
 
     it('leaves out a body whose item is a missing reference, and says why', async () => {
         const r = await read(bytes(element(99)));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expectNoBodies(r.elements);
         expect(Object.keys(r.stats.refused).length + r.stats.elementsWithoutBody).toBeGreaterThan(0);
     });
 
     it('keeps an element whose placement the file does not hold, with no body and the reason', async () => {
         const r = await read(bytes(element(71, 39) + box(70)));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.elements.length).toBe(1);
         expectNoBodies(r.elements);
         expect(r.elements[0].refused.join()).toContain('a missing reference');
@@ -91,7 +91,7 @@ describe('readIfcBodies on broken and odd files', () => {
 
     it('leaves out an element whose placement is its own parent', async () => {
         const r = await read(bytes(element(71, 31) + box(70) + '#31=IFCLOCALPLACEMENT(#31,#11);\n'));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expectNoBodies(r.elements);
     });
 
@@ -101,27 +101,27 @@ describe('readIfcBodies on broken and odd files', () => {
 #82=IFCSHAPEREPRESENTATION(#13,'Body','MappedRepresentation',(#80));
 #83=IFCCARTESIANTRANSFORMATIONOPERATOR3D($,$,#12,$,$);
 `));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expectNoBodies(r.elements);
     });
 
     it('leaves out a Boolean whose operand is itself', async () => {
         const r = await read(bytes(element(80) + box(70) + '#80=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#80,#71);\n'));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expectNoBodies(r.elements);
     });
 
     it('leaves out an extrusion of no depth, of negative depth, or of a profile with no area', async () => {
         for (const items of [box(70, '0.'), box(70, '-1.'), '#70=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,0.,1.);\n' + '#71=IFCEXTRUDEDAREASOLID(#70,$,#40,1.);\n']) {
             const r = await read(bytes(element(71) + items));
-            if (!r.ok) throw new Error(r.message);
+            if (!r.ok) throw new Error(r.error.message);
             expectNoBodies(r.elements);
         }
     });
 
     it('leaves out an extrusion along its own profile plane', async () => {
         const r = await read(bytes(element(71) + '#70=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1.,1.);\n' + '#71=IFCEXTRUDEDAREASOLID(#70,$,#41,1.);\n' + '#41=IFCDIRECTION((1.,0.,0.));\n'));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expectNoBodies(r.elements);
     });
 
@@ -134,7 +134,7 @@ describe('readIfcBodies on broken and odd files', () => {
 #70=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#64);
 #71=IFCEXTRUDEDAREASOLID(#70,$,#40,1.);
 `));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expectNoBodies(r.elements);
     });
 
@@ -151,7 +151,7 @@ describe('readIfcBodies on broken and odd files', () => {
             data += `#${100000 + i}=IFCBUILDINGELEMENTPROXY('${String(i).padStart(22, '0')}',$,'E',$,$,#${n + 1},#51,$,$);\n`;
         }
         const r = await read(bytes(data), 30000);
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.elements).toHaveLength(2000);
     }, 60000);
 });

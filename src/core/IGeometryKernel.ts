@@ -30,10 +30,6 @@ export interface KernelBoundingBox {
     center<T extends Vec3Target>(target: T): T;
     /** Write the box's size along x, y and z into `target`, and return it. */
     size<T extends Vec3Target>(target: T): T;
-    /** The earlier name of `center`, kept until 0.2.0. @deprecated Use `center`. */
-    getCenter<T extends Vec3Target>(target: T): T;
-    /** The earlier name of `size`, kept until 0.2.0. @deprecated Use `size`. */
-    getSize<T extends Vec3Target>(target: T): T;
 }
 
 /**
@@ -94,8 +90,6 @@ export interface IGeometryKernel {
      */
     boundingBox(): KernelBoundingBox | null;
 
-    /** The earlier name of `boundingBox`, kept until 0.2.0. @deprecated Use `boundingBox`. */
-    getBoundingBox(): KernelBoundingBox | null;
 
     /**
      * Deletes a set of entities (vertices, edges, and/or faces) by their IDs.

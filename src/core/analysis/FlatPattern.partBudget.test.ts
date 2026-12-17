@@ -80,6 +80,7 @@ describe('flat pattern chord budget per part', () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         const made = await makeDevelopable(ctx, makeDevelopableParams.parse({
+            kind: 'rail',
             rail: [[-0.175, 0, 0], [-0.175, 0.7, 0.2], [-0.175, -0.5, 0.6], [-0.175, -0.1, 0.85]],
             family: { kind: 'cylindrical', offset: [0.35, 0, 0] },
         }));

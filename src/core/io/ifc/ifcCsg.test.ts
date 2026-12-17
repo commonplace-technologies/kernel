@@ -52,7 +52,7 @@ const at = (x: number, y: number, z: number): [number, number, number] => [5 + x
 
 async function readOne(bytes: Uint8Array) {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     expect(read.stats.csgPrimitives).toBe(1);
     const [b] = read.elements[0].bodies;
@@ -117,7 +117,7 @@ describe('readIfcBodies: CSG primitives, exact', () => {
         const bytes = csg('IFCBOOLEANRESULT(.DIFFERENCE.,#77,#78);' + NL + '#77=IFCBLOCK(#11,4.,4.,2.);' + NL
             + '#78=IFCRIGHTCIRCULARCYLINDER(#79,2.,1.);' + NL + '#79=IFCAXIS2PLACEMENT3D(#80,$,$);' + NL + '#80=IFCCARTESIANPOINT((2.,2.,0.))');
         const read = await readIfcBodies(bytes);
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.stats.refused).toEqual({});
         expect(read.elements[0].cuts).toEqual({ made: 1, refused: 0 });
         closeTo(computeMassProperties(read.elements[0].bodies[0].mesh).volume!, 32 - 2 * Math.PI);
@@ -129,7 +129,7 @@ describe('readIfcBodies: CSG primitives, exact', () => {
             + '#81=IFCBOOLEANRESULT(.DIFFERENCE.,#82,#78);' + NL + '#82=IFCBLOCK(#83,2.,2.,2.);' + NL + '#83=IFCAXIS2PLACEMENT3D(#84,$,$);' + NL + '#84=IFCCARTESIANPOINT((1.,1.,0.));' + NL
             + '#78=IFCRIGHTCIRCULARCYLINDER(#79,2.,1.);' + NL + '#79=IFCAXIS2PLACEMENT3D(#80,$,$);' + NL + '#80=IFCCARTESIANPOINT((2.,2.,0.))');
         const read = await readIfcBodies(bytes);
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.stats.refused).toEqual({});
         expect(read.elements[0].bodies).toHaveLength(1);
         closeTo(computeMassProperties(read.elements[0].bodies[0].mesh).volume!, 32 - (8 - 2 * Math.PI));
@@ -138,7 +138,7 @@ describe('readIfcBodies: CSG primitives, exact', () => {
     it('refuses a sphere under a nonuniform map, by name', async () => {
         const uneven = 'IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM($,$,#12,1.,$,2.,1.)';
         const read = await readIfcBodies(csg('IFCSPHERE(#63,1.5)', uneven));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(Object.keys(read.stats.refused)).toEqual(['IfcSphere: a primitive under a nonuniform map']);
     });
 });

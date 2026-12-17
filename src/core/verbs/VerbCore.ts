@@ -66,44 +66,34 @@ export interface VerbDefinition {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDocument {
-    /** The root definition. Optional only until 0.2.0, while a document may still answer to {@link getRoot}. */
-    root?(): VerbDefinition;
-    /** The definition at `path` from the root. Optional only until 0.2.0 (earlier name {@link getDefinitionFromPath}). */
-    definitionAt?(path: unknown[]): VerbDefinition | undefined;
-    /** The active camera a drawn entity's lineage records. Optional only until 0.2.0 (earlier name {@link getActiveCamera}). */
-    activeCamera?(): {
+    /** The root definition. */
+    root(): VerbDefinition;
+    /** The definition at `path` from the root. */
+    definitionAt(path: unknown[]): VerbDefinition | undefined;
+    /** The active camera a drawn entity's lineage records. */
+    activeCamera(): {
         /** The camera's id. */
         readonly id: string;
         /** `'saved'` for a camera saved in the document. A drawn entity records only a saved camera. */
         readonly persistence?: string;
     } | undefined;
-    /** The earlier name of `root`, read until 0.2.0. @deprecated Use `root`. */
-    getRoot?(): VerbDefinition;
-    /** The earlier name of `definitionAt`, read until 0.2.0. @deprecated Use `definitionAt`. */
-    getDefinitionFromPath?(path: unknown[]): VerbDefinition | undefined;
-    /** The earlier name of `activeCamera`, read until 0.2.0. @deprecated Use `activeCamera`. */
-    getActiveCamera?(): ReturnType<NonNullable<VerbDocument['activeCamera']>>;
 }
 
 /**
  * The definition a verb in `doc` edits at `path`: the one there, else the
- * root, read by the current names or the earlier ones.
+ * root.
  * @internal
  */
 export function definitionToEdit(doc: VerbDocument, path: readonly unknown[]): VerbDefinition {
-    const at = doc.definitionAt ? doc.definitionAt([...path]) : doc.getDefinitionFromPath?.([...path]);
-    if (at) return at;
-    const root = doc.root ? doc.root() : doc.getRoot?.();
-    if (!root) throw new TypeError('The verb document has no root().');
-    return root;
+    return doc.definitionAt([...path]) ?? doc.root();
 }
 
 /**
- * The document's active camera, by its current name or its earlier one.
+ * The document's active camera.
  * @internal
  */
 export function activeCameraOf(doc: VerbDocument): { readonly id: string; readonly persistence?: string } | undefined {
-    return doc.activeCamera ? doc.activeCamera() : doc.getActiveCamera?.();
+    return doc.activeCamera();
 }
 
 /**

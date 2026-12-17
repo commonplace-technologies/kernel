@@ -46,7 +46,10 @@ export { markMayHide } from './MayHide';
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VisibilityContext {
-    /** Whether something other than its own flag hides this face, edge half or point. */
+    /**
+     * Whether something other than its own flag hides this face, edge half or point.
+     * @internal
+     */
     readonly hides?: (entity: Face | HalfEdge | Vertex) => boolean;
 }
 

@@ -55,16 +55,12 @@ export interface IfcEntity {
         readonly type: string;
         /** The part's attributes, by position. */
         readonly attributes: readonly IfcValue[];
-        /** The earlier name of `attributes`, kept until 0.2.0. @deprecated Use `attributes`. */
-        readonly args: readonly IfcValue[];
     }[];
-    /** The earlier name of `attributes`, kept until 0.2.0. @deprecated Use `attributes`. */
-    readonly args: readonly IfcValue[];
 }
 
 type IfcPart = NonNullable<IfcEntity['parts']>[number];
 
-/** A partial type or header entry, still answering to `args` (until 0.2.0) from its class, not as a key. */
+/** A partial type or header entry. */
 class PartRecord implements IfcPart {
     readonly type: string;
     readonly attributes: readonly IfcValue[];
@@ -72,10 +68,9 @@ class PartRecord implements IfcPart {
         this.type = type;
         this.attributes = attributes;
     }
-    get args(): readonly IfcValue[] { return this.attributes; }
 }
 
-/** An entity, still answering to `args` (until 0.2.0) from its class, not as a key. */
+/** An entity. */
 class EntityRecord implements IfcEntity {
     readonly id: number;
     readonly type: string;
@@ -87,7 +82,6 @@ class EntityRecord implements IfcEntity {
         this.attributes = attributes;
         if (parts) this.parts = parts;
     }
-    get args(): readonly IfcValue[] { return this.attributes; }
 }
 
 type PlainPart = { readonly type: string; readonly attributes: readonly IfcValue[] };
@@ -126,8 +120,6 @@ export interface IfcHeader {
         readonly type: string;
         /** The entry's attributes, by position. */
         readonly attributes: readonly IfcValue[];
-        /** The earlier name of `attributes`, kept until 0.2.0. @deprecated Use `attributes`. */
-        readonly args: readonly IfcValue[];
     }[];
 }
 
@@ -290,11 +282,6 @@ export class IfcDocument {
     /** How many entities the file has. */
     get entityCount(): number {
         return this.entities.size;
-    }
-
-    /** The earlier name of `entityCount`, kept until 0.2.0. @deprecated Use `entityCount`. */
-    get size(): number {
-        return this.entityCount;
     }
 
     /** The entity numbered `id` (`#id` in the file), or undefined. */
@@ -480,10 +467,6 @@ export type IfcDocumentResult = {
       ok: false;
       /** Why: its code and the sentence a host may show. */
       readonly error: Refusal<'unreadable'>;
-      /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
-      readonly code: 'unreadable';
-      /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
-      readonly message: string;
   };
 
 /**

@@ -28,6 +28,7 @@ export const EXAMPLES: Example[] = [
 const panel = new HalfEdgeMesh();
 const ctx = meshVerbContext(panel);
 const made = await develop(ctx, {
+    kind: 'rail',
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
@@ -91,6 +92,7 @@ showFlat(unfold(sheet), 'the sheet, valley dashed, mountain dash-dot');
 const strip = new HalfEdgeMesh();
 const ctx = meshVerbContext(strip);
 const made = await develop(ctx, {
+    kind: 'rail',
     rail: [[2, 0, 0], [2, 1.2, 0], [1.2, 2, 0], [0, 2, 0]],
     family: { kind: 'conic', apex: [0, 0, 3], scale: 0.6 },
 });
@@ -455,6 +457,7 @@ showFlat(pattern, 'the shade, every face flat');
 const chair = new HalfEdgeMesh();
 const ctx = meshVerbContext(chair);
 const made = await develop(ctx, {
+    kind: 'rail',
     rail: [[-0.175, 0, 0], [-0.175, 0.7, 0.2], [-0.175, -0.5, 0.6], [-0.175, -0.1, 0.85]],
     family: { kind: 'cylindrical', offset: [0.35, 0, 0] },
 });
@@ -475,7 +478,7 @@ show(chair, 'chair');
 // the surface its tangent lines sweep. It unrolls flat exactly.
 const canopy = new HalfEdgeMesh();
 const ctx = meshVerbContext(canopy);
-const blade = await develop(ctx, { directrix: [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]], nearDistance: 0, farDistance: 0.3 });
+const blade = await develop(ctx, { kind: 'tangent', directrix: [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]], nearDistance: 0, farDistance: 0.3 });
 if (blade.ok === false) throw new Error(blade.error.message);
 // Four posts.
 const posts = new HalfEdgeMesh();
@@ -570,6 +573,7 @@ show(part, 'part');
 
 const sheet = new HalfEdgeMesh();
 await develop(meshVerbContext(sheet), {
+    kind: 'rail',
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });

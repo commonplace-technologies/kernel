@@ -7,6 +7,6 @@ export default async function build() {
     const m = await box([0, 0, 0], [20, 12, 10]);
     const d = 10 * Math.tan((5 * Math.PI) / 180);
     const about = new Matrix4().makeTranslation(10, 6, 10).multiply(new Matrix4().makeScale((20 - 2 * d) / 20, (12 - 2 * d) / 12, 1)).multiply(new Matrix4().makeTranslation(-10, -6, -10));
-    ok('draft', await transformEntities(m.ctx, { ids: [faceAt(m, [10, 6, 10])], matrix: about }));
+    ok('draft', await transformEntities(m.ctx, { entityIds: [faceAt(m, [10, 6, 10])], matrix: about }));
     return m.mesh;
 }

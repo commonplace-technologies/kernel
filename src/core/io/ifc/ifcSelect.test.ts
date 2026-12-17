@@ -15,7 +15,7 @@ const FIXTURE = new Uint8Array(readFileSync(join(__dirname, '../../../../test-mo
 
 async function chosen(select: IfcSelect) {
     const read = await readIfcBodies(FIXTURE, { document: false, select });
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     return read;
 }
 const classes = (r: Awaited<ReturnType<typeof chosen>>) => r.elements.map((e) => e.ifcClass).sort();

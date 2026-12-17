@@ -17,7 +17,7 @@
  */
 import { Vector2 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { strainLimitAt, type MaterialSpec, type SeamType } from './Material';
+import { strainLimitAtRadians, type MaterialSpec, type SeamType } from './Material';
 import {
     goreMaterialStrain, stripSplitMaterialStrain,
     type AxisStrain, type GrainPlacement, type MaterialStrainUse, type PieceMaterialStrain,
@@ -197,7 +197,7 @@ export function neighbors(keys: readonly string[], seams: readonly PieceSeams[])
 export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: MaterialSpec, options: CutReportOptions): CutReport | FabricationRefusal {
     const seamOptions = seamOptionsFor(material, options.markSpacing, options.seamType);
     if (isRefusal(seamOptions)) return seamOptions;
-    const limit = strainLimitAt(material, null);
+    const limit = strainLimitAtRadians(material, null);
     const allowed = Math.min(limit.tension, limit.compression);
     const tolerance: FlatTolerance = {
         mode: 'strain', value: allowed > 0 ? allowed : DEFAULT_TWIST_FLOOR,

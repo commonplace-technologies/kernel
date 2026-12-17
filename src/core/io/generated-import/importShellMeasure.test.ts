@@ -31,7 +31,7 @@ describe('importShellMeasure: an imported shell measured on its fill where that 
 
     it('gives a curved part read from STEP the sign and, within its fill\'s deviation, the size of its exact volume', async () => {
         const read = await readStepBodies(new Uint8Array(readFileSync(FIXTURE)));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const { mesh } = read.bodies[0];
         const exact = momentVolumeAndArea(mesh);
         const m = importShellMeasure(mesh);

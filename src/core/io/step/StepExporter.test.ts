@@ -515,7 +515,7 @@ describe('an Offset wall on a lone developable sheet: its cap an OFFSET_SURFACE 
             const volume = kernelVolume(mesh) * 8;
             corpus(`offset-wall-${name}`, r, { solids: 1, volume, points: capPoints(mesh, d).map((p) => p.applyMatrix4(world)) });
             const back = await readStep(new TextEncoder().encode(r.text));
-            if (!back.ok) throw new Error(`${name}: ${back.message}`);
+            if (!back.ok) throw new Error(`${name}: ${back.error.message}`);
             expect(back.bodies).toHaveLength(1);
             // Read back in meters, as the kernel's lengths are. Our reader
             // re-fits the offset as a cubic within its own tolerance

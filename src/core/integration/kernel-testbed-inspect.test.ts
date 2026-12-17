@@ -8,7 +8,7 @@ import { runScript } from '../../../examples/kernel/testbed/run';
 const BOX = [
     'const { HalfEdgeMesh, draw, meshVerbContext } = kernel;',
     'const box = new HalfEdgeMesh();',
-    "await draw.cuboid(meshVerbContext(box), { base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] }, height: 1 });",
+    "await draw.cuboid(meshVerbContext(box), { base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] }, height: 1 });",
     "show(box, 'the box');",
 ].join('\n');
 

@@ -22,7 +22,7 @@ describe('a line across a face', () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         const corners: [P, P, P, P] = [[0, 0, 0], [4, 0, 0], [4, 2, 0], [0, 2, 0]];
-        expect((await draw.cuboid(ctx, { base: { shape: 'rectangle', corners }, height: 2 })).ok).toBe(true);
+        expect((await draw.cuboid(ctx, { base: { kind: 'rectangle', corners }, height: 2 })).ok).toBe(true);
         const [top] = facesAt(mesh, 2);
         top.tags = internTagSet(['roof']);
         top.hidden = true;

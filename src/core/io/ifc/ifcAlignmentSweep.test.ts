@@ -66,7 +66,7 @@ const fixed = (directrix: number, start: number, end: number, reference = ref(40
 
 async function read(bytes: Uint8Array) {
     const got = await readIfcBodies(bytes);
-    if (!got.ok) throw new Error(got.message);
+    if (!got.ok) throw new Error(got.error.message);
     expect(got.stats.refused).toEqual({});
     expect(got.stats.areaSweeps).toBe(1);
     const [el] = got.elements;
@@ -157,7 +157,7 @@ ${segment(250, '0.,0.', '1.,0.', 0, 100, 203)}
 #41=IFCDIRECTION((1.,0.,0.));`;
         const refused = async (sweep: string) => {
             const got = await readIfcBodies(file(curve, sweep));
-            if (!got.ok) throw new Error(got.message);
+            if (!got.ok) throw new Error(got.error.message);
             return Object.keys(got.stats.refused).join('; ');
         };
         expect(await refused(fixed(270, 0, 50, ref(41)))).toMatch(/fixed reference along the directrix/);

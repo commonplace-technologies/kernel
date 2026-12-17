@@ -34,7 +34,7 @@ async function cylinder(cm: MeshHistory, z0: number, radius: number, height: num
     const mesh = new HalfEdgeMesh();
     const center: P = [1, 1, z0];
     const r = await cuboid(meshVerbContext(mesh, cm), {
-        base: { shape: 'sector', center, rim: [1 + radius, 1, z0], normal: [0, 0, 1], sweep: 2 * Math.PI },
+        base: { kind: 'sector', center, rim: [1 + radius, 1, z0], normal: [0, 0, 1], sweepDegrees: 360 },
         height,
     });
     expect(r.ok).toBe(true);
@@ -48,7 +48,7 @@ async function box(cm: MeshHistory, origin: [number, number], turn: number): Pro
     const ay = [-2 * Math.sin(turn), 2 * Math.cos(turn)];
     const r = await cuboid(meshVerbContext(mesh, cm), {
         base: {
-            shape: 'rectangle',
+            kind: 'rectangle',
             corners: [[ox, oy, 0], [ox + ax[0], oy + ax[1], 0], [ox + ax[0] + ay[0], oy + ax[1] + ay[1], 0], [ox + ay[0], oy + ay[1], 0]],
         },
         height: 2,

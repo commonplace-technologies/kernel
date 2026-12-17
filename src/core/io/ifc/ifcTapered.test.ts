@@ -50,7 +50,7 @@ const frustum = (h: number, a0: number, k: number) => (h / 3) * (a0 + a0 * k * k
 
 async function volumeOf(bytes: Uint8Array): Promise<number> {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     const [b] = read.elements[0].bodies;
     expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
@@ -80,7 +80,7 @@ describe('readIfcBodies: tapered extrusions, exact', () => {
 
     it('refuses an end profile that is not the start one scaled, by name', async () => {
         const read = await readIfcBodies(tapered('IFCRECTANGLEPROFILEDEF(.AREA.,$,#14,3.,2.)', 'IFCCIRCLEPROFILEDEF(.AREA.,$,#14,1.)'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(Object.keys(read.stats.refused)).toEqual(['IfcExtrudedAreaSolidTapered: an end profile that is not the start profile scaled']);
     });
 });

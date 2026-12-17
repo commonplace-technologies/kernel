@@ -6,7 +6,7 @@ import { computeMassProperties, develop, draw, fillet, fold, markCrease, meshVer
 // (Loads the arrangement: a loop an edge closes is filled from it, ADR-080 W23.)
 import './arrangement/ArrangementFaceSync';
 
-const BOX = { base: { shape: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [[number, number, number], [number, number, number], [number, number, number], [number, number, number]] }, height: 3 };
+const BOX = { base: { kind: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [[number, number, number], [number, number, number], [number, number, number], [number, number, number]] }, height: 3 };
 
 describe('the kernel 0.1 surface (plan 132 step 5)', () => {
     it('draw.cuboid commits a valid closed solid, and validate says so', async () => {
@@ -52,6 +52,7 @@ describe('the kernel 0.1 surface (plan 132 step 5)', () => {
     it('develop makes a developable face from a rail and its ruling family', async () => {
         const mesh = new HalfEdgeMesh();
         const made = await develop(meshVerbContext(mesh), {
+            kind: 'rail',
             rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
             family: { kind: 'cylindrical', offset: [0, 0, 2] },
         });

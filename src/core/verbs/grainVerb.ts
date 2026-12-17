@@ -7,7 +7,7 @@
  * The kernels load on first use, off a host's first paint.
  * @internal
  */
-import { toDegrees, withEarlierValues } from '../deprecatedNames';
+import { toDegrees } from '../math/Degrees';
 import { z } from 'zod';
 import { kernelPart } from '../kernelPart';
 import {
@@ -49,7 +49,7 @@ function editedMesh(ctx: MeshVerbContext): ReturnType<typeof activeMesh> | undef
  * @internal
  */
 export const flipGrainParams = z.object({
-    kind: z.literal('flip').optional().describe('Which form of `regrain`: `flip` the faces given. Inferred from the fields when left out; required from 0.2.0.'),
+    kind: z.literal('flip').describe('Which form of `regrain`: `flip` the faces given.'),
     faceIds: z
         .array(z.string().min(1))
         .min(1)
@@ -99,7 +99,7 @@ export function flipGrain(
  * @internal
  */
 export const propagateGrainParams = z.object({
-    kind: z.literal('propagate').optional().describe("Which form of `regrain`: `propagate` one face's grain across its neighbors. Inferred from the fields when left out; required from 0.2.0."),
+    kind: z.literal('propagate').describe("Which form of `regrain`: `propagate` one face's grain across its neighbors."),
     faceId: z
         .string()
         .min(1)
@@ -174,7 +174,7 @@ export function propagateGrain(
  * @internal
  */
 export const rationalizeGrainParams = z.object({
-    kind: z.literal('all').optional().describe('Which form of `regrain`: `all`, make every ruled face agree with the held ones. Inferred from the fields when left out; required from 0.2.0.'),
+    kind: z.literal('all').describe('Which form of `regrain`: `all`, make every ruled face agree with the held ones.'),
     heldFaceIds: z
         .array(z.string().min(1))
         .default([])
@@ -206,10 +206,6 @@ export interface RationalizeGrainValue {
     misalignmentBeforeDegrees: number;
     /** Σ misalignment, in degrees, over shared edges, after. */
     misalignmentAfterDegrees: number;
-    /** The earlier name of `misalignmentBeforeDegrees`, in radians, kept until 0.2.0. @deprecated Use `misalignmentBeforeDegrees`. */
-    readonly misalignmentBefore: number;
-    /** The earlier name of `misalignmentAfterDegrees`, in radians, kept until 0.2.0. @deprecated Use `misalignmentAfterDegrees`. */
-    readonly misalignmentAfter: number;
     /** Whether the solver proved the result least. */
     optimal: boolean;
 }
@@ -257,7 +253,7 @@ export function rationalizeGrain(
                 const result = rationalize(mesh, { pinnedFaceIds: new Set(params.heldFaceIds ?? []) });
                 if (result.faceIds.length === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_REASON, 'no-ruled-quads');
                 if (result.flippedFaceIds.size === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_NOTHING, 'nothing-to-flip');
-                return withEarlierValues({
+                return {
                     kind: 'all' as const,
                     faceIds: [...result.faceIds],
                     heldFaceIds: [...result.pinnedFaceIds],
@@ -266,7 +262,7 @@ export function rationalizeGrain(
                     misalignmentBeforeDegrees: toDegrees(result.misalignmentBefore),
                     misalignmentAfterDegrees: toDegrees(result.misalignmentAfter),
                     optimal: result.optimal,
-                }, { misalignmentBefore: result.misalignmentBefore, misalignmentAfter: result.misalignmentAfter });
+                };
             });
             if (step.committed) {
                 const { message, detail } = rationalizeGrainSummary(step.value);

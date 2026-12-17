@@ -883,8 +883,6 @@ export class HalfEdgeMesh implements IGeometryKernel {
     boundingBox(): KernelBoundingBox | null {
         return meshBoundingBox(this);
     }
-    /** The earlier name of `boundingBox`, kept until 0.2.0. @deprecated Use `boundingBox`. */
-    getBoundingBox(): KernelBoundingBox | null { return this.boundingBox(); }
 
     /**
      * Deletes a set of entities (faces, edges, and/or vertices) from the mesh.

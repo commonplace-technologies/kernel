@@ -4,4 +4,4 @@
 // copy. Each name is also in host code, which `npm run check:api` keeps
 // equal to the tags.
 export { readFold, writeFold } from '../core/foldApi';
-export type { FoldReadResult, FoldUnits, FoldWriteOptions, FoldWriteResult } from '../core/foldApi';
+export type { FoldReadResult, FoldWriteOptions, FoldWriteResult } from '../core/foldApi';

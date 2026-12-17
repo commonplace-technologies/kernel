@@ -47,7 +47,7 @@ END-ISO-10303-21;`);
 
 async function volumeOf(profile: string, extra = '', direction?: string, operator?: string): Promise<number> {
     const read = await readIfcBodies(extruded(profile, extra, direction, operator));
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     const [b] = read.elements[0].bodies;
     expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
@@ -177,7 +177,7 @@ describe('IFC offset curves as profile outlines', () => {
     it('refuses an offset of a curve with a corner', async () => {
         const square = "#80=IFCOFFSETCURVE2D(#81,100.,.F.);\n #81=IFCPOLYLINE((#82,#83,#84,#85,#82));\n #82=IFCCARTESIANPOINT((0.,0.));\n #83=IFCCARTESIANPOINT((1000.,0.));\n #84=IFCCARTESIANPOINT((1000.,1000.));\n #85=IFCCARTESIANPOINT((0.,1000.));";
         const read = await readIfcBodies(extruded(profile, square));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(Object.keys(read.stats.refused).join()).toMatch(/IFCOFFSETCURVE2D|IfcOffsetCurve2D/);
     });
 });

@@ -28,7 +28,7 @@ import './arrangement/ArrangementFaceSync';
 vi.setConfig({ testTimeout: 60_000 });
 
 type P = [number, number, number];
-const BOX = { base: { shape: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [P, P, P, P] }, height: 3 };
+const BOX = { base: { kind: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [P, P, P, P] }, height: 3 };
 /** A trapezoid in XZ beside the Z axis (the Revolve tests' profile). */
 const TRAPEZOID: P[] = [[2, 0, 0], [4, 0, 0], [3, 0, 2], [2, 0, 2]];
 
@@ -59,7 +59,7 @@ async function unchanged<T>(mesh: HalfEdgeMesh, ctx: ReturnType<typeof meshVerbC
     const answer = await ask();
     expect(idCounter()).toBe(count + 1);
     expect(json(mesh)).toBe(before);
-    expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+    expect(ctx.commandManager.undoCount()).toBe(0);
     return answer;
 }
 
@@ -92,7 +92,7 @@ describe('canRun', () => {
         expect(asked.ok).toBe(false);
         const committed = await revolve(ctx, { ...across, degrees: 90 });
         const refusal = { code: committed.error?.code, message: committed.error?.message };
-        expect(asked).toEqual({ ok: false, error: refusal, ...refusal });
+        expect(asked).toEqual({ ok: false, error: refusal });
         expect(committed.error?.code).toBe('axis-pierces-face');
     });
 
@@ -108,7 +108,7 @@ describe('canRun', () => {
         const faceId = [...mesh.faces.keys()][0];
         expect(await unchanged(mesh, ctx, () => canRun(ctx, 'offset', { mode: 'push', faceIds: [faceId] }))).toEqual({ ok: true });
         const missing = await unchanged(mesh, ctx, () => canRun(ctx, 'offset', { mode: 'push', faceIds: ['no-such-face'] }));
-        expect(missing).toMatchObject({ ok: false, code: 'unknown-face' });
+        expect(missing).toMatchObject({ ok: false, error: { code: 'unknown-face' } });
         // The commit still needs its amount.
         expect((await offset(ctx, { mode: 'push', faceIds: [faceId] })).error?.code).toBe('invalid-operands');
     });
@@ -116,20 +116,20 @@ describe('canRun', () => {
     it('offset: operands that do not parse are invalid-operands', async () => {
         const { mesh, ctx } = await box();
         const asked = await canRun(ctx, 'offset', { mode: 'push', faceIds: [] });
-        expect(asked).toMatchObject({ ok: false, code: 'invalid-operands' });
+        expect(asked).toMatchObject({ ok: false, error: { code: 'invalid-operands' } });
         expect(mesh.faces.size).toBe(6);
     });
 
     it('merge and regrain: nothing to do is refused up front, with the commit\'s code and sentence', async () => {
         const { mesh, ctx } = await box();
         const ids = [...mesh.faces.keys()];
-        const mergeAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'merge', { ids }));
-        const merged = await merge(ctx, { ids });
+        const mergeAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'merge', { entityIds: ids }));
+        const merged = await merge(ctx, { entityIds: ids });
         const mergeRefusal = { code: 'nothing-to-merge', message: merged.error?.message };
-        expect(mergeAsked).toEqual({ ok: false, error: mergeRefusal, ...mergeRefusal });
+        expect(mergeAsked).toEqual({ ok: false, error: mergeRefusal });
         // A box's faces are flat, not ruled quads: nothing to flip.
-        const flipAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'regrain', { faceIds: ids.slice(0, 1) }));
-        const flipped = await regrain(ctx, { faceIds: ids.slice(0, 1) });
+        const flipAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'regrain', { kind: 'flip', faceIds: ids.slice(0, 1) }));
+        const flipped = await regrain(ctx, { kind: 'flip', faceIds: ids.slice(0, 1) });
         expect(flipped.error?.code).toBe(flipAsked.ok ? undefined : flipAsked.error.code);
     });
 
@@ -137,14 +137,14 @@ describe('canRun', () => {
         const { mesh, ctx } = await box();
         const faceId = [...mesh.faces.keys()][0];
         const asked = await unchanged(mesh, ctx, () => canRun(ctx, 'loft', { sourceFaceId: faceId, targetFaceIds: [faceId] }));
-        expect(asked).toMatchObject({ ok: false, code: 'same-face' });
+        expect(asked).toMatchObject({ ok: false, error: { code: 'same-face' } });
     });
 
     it('a draw verb is checked with all its operands', async () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         const asked = await unchanged(mesh, ctx, () => canRun(ctx, 'draw.line', { points: [[0, 0, 0], [0, 0, 0]] }));
-        expect(asked).toMatchObject({ ok: false, code: 'zero-length-segment' });
+        expect(asked).toMatchObject({ ok: false, error: { code: 'zero-length-segment' } });
         expect(await canRun(ctx, 'draw.line', { points: [[0, 0, 0], [1, 0, 0]] })).toEqual({ ok: true });
         expect(mesh.halfEdges.size).toBe(0);
     });
@@ -154,6 +154,7 @@ describe('canRun', () => {
         // which draws ids; asking put none of them back.
         const mesh = new HalfEdgeMesh();
         const made = await makeDevelopable(meshVerbContext(mesh), makeDevelopableParams.parse({
+            kind: 'rail',
             rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0.5], [3, 0, 1]], family: { kind: 'cylindrical', offset: [0, 0, 2] },
         }));
         expect(made.ok).toBe(true);
@@ -165,18 +166,18 @@ describe('canRun', () => {
     it('transformEntities: the matrix rules, as the commit refuses them', async () => {
         const { mesh, ctx } = await box();
         const ids = [...mesh.vertices.keys()].slice(0, 1);
-        const mirror = await unchanged(mesh, ctx, () => canRun(ctx, 'transformEntities', { ids, matrix: new Matrix4().makeScale(-1, 1, 1) }));
-        expect(mirror).toMatchObject({ ok: false, code: 'reflects' });
-        expect(await canRun(ctx, 'transformEntities', { ids, matrix: new Matrix4().makeTranslation(1, 0, 0) })).toEqual({ ok: true });
-        expect(await canRun(ctx, 'transformEntities', { ids: ['nope'], matrix: new Matrix4() })).toMatchObject({ ok: false, code: 'unknown-entity' });
+        const mirror = await unchanged(mesh, ctx, () => canRun(ctx, 'transformEntities', { entityIds: ids, matrix: new Matrix4().makeScale(-1, 1, 1) }));
+        expect(mirror).toMatchObject({ ok: false, error: { code: 'reflects' } });
+        expect(await canRun(ctx, 'transformEntities', { entityIds: ids, matrix: new Matrix4().makeTranslation(1, 0, 0) })).toEqual({ ok: true });
+        expect(await canRun(ctx, 'transformEntities', { entityIds: ['nope'], matrix: new Matrix4() })).toMatchObject({ ok: false, error: { code: 'unknown-entity' } });
     });
 
     it('every code canRun returns is one its verb declares', async () => {
         const { ctx } = await box();
         const asks: [KernelVerbName, unknown][] = [
-            ['skin', { railAId: 'x', railBId: 'y' }],
+            ['skin', { firstRailEdgeId: 'x', secondRailEdgeId: 'y' }],
             ['sweep', { profileFaceId: 'x', pathEdgeIds: ['y'] }],
-            ['imprint', { faceA: 'x', faceB: 'x' }],
+            ['imprint', { firstFaceId: 'x', secondFaceId: 'x' }],
             ['fillet', { edgeId: 'x' }],
             ['patch', { edgeIds: ['x'] }],
             ['fold', { faceIds: ['x'] }],
@@ -189,7 +190,7 @@ describe('canRun', () => {
         for (const [verb, operands] of asks) {
             const asked = await canRun(ctx, verb, operands as never);
             expect(asked.ok, verb).toBe(false);
-            if (!asked.ok) expect(refusalCodes(verb), `${verb}: ${asked.code}`).toContain(asked.code);
+            if (!asked.ok) expect(refusalCodes(verb), `${verb}: ${asked.error.code}`).toContain(asked.error.code);
         }
     });
 });

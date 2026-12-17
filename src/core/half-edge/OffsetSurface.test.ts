@@ -59,7 +59,7 @@ describe('offsetSurface — SHORTEN happy path', () => {
         // Same 6 faces, valid manifold, shrunk bbox.
         expect(mesh.faces.size).toBe(6);
         expect(validateMesh(mesh)).toEqual([]);
-        const bbox = mesh.getBoundingBox()!;
+        const bbox = mesh.boundingBox()!;
         expect(bbox.max.z).toBeCloseTo(1.5, 5);
         expect(bbox.min.z).toBeCloseTo(0, 5);
     });
@@ -72,7 +72,7 @@ describe('offsetSurface — SHORTEN happy path', () => {
 
         expect(mesh.faces.size).toBe(6);
         expect(validateMesh(mesh)).toEqual([]);
-        const bbox = mesh.getBoundingBox()!;
+        const bbox = mesh.boundingBox()!;
         expect(bbox.max.z).toBeCloseTo(2.5, 5);
         expect(bbox.min.z).toBeCloseTo(0, 5);
     });
@@ -379,7 +379,7 @@ describe('offsetSurface — expectClosed option (ADR-078 fast-follow)', () => {
         offsetSurface(mesh, top, -0.5, { expectClosed: true });
         expect(mesh.faces.size).toBe(6);
         expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
-        const bbox = mesh.getBoundingBox()!;
+        const bbox = mesh.boundingBox()!;
         expect(bbox.max.z).toBeCloseTo(1.5, 5);
     });
 

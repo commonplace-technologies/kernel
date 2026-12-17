@@ -52,7 +52,7 @@ const every: DxfDrawing = {
 /** Where an arc, ellipse or spline starts and ends. */
 function endsOf(e: DxfEntity): [readonly number[], readonly number[]] {
     switch (e.kind) {
-        case 'arc': return [0, 1].map((i) => { const a = i ? e.endAngle : e.startAngle; return [e.center[0] + e.radius * Math.cos(a), e.center[1] + e.radius * Math.sin(a)]; }) as [number[], number[]];
+        case 'arc': return [0, 1].map((i) => { const a = (i ? e.endDegrees : e.startDegrees) / 180 * Math.PI; return [e.center[0] + e.radius * Math.cos(a), e.center[1] + e.radius * Math.sin(a)]; }) as [number[], number[]];
         case 'ellipse': {
             const m = e.majorAxis, r = e.ratio;
             return [e.startParam, e.endParam].map((t) => [e.center[0] + Math.cos(t) * m[0] - Math.sin(t) * m[1] * r, e.center[1] + Math.cos(t) * m[1] + Math.sin(t) * m[0] * r]) as [number[], number[]];
@@ -67,16 +67,13 @@ describe('kernel-dxf', () => {
         const text = writeDxf(every);
         leave('every-entity', text, every);
         const back = readDxf(text);
-        if (!back.ok) throw new Error(back.message);
+        if (!back.ok) throw new Error(back.error.message);
         expect(back.version).toBe('AC1015');
         expect(back.skipped).toEqual({});
         expect(back.drawing.units).toBe('mm');
         expect(back.drawing.entities).toEqual(every.entities.map((e) =>
             // Arcs come back with their angles through radians; within rounding.
-            e.kind === 'arc' && 'startDegrees' in e ? { ...e, startDegrees: expect.closeTo(e.startDegrees, 10), endDegrees: expect.closeTo(e.endDegrees, 10) } : e));
-        // The earlier radian names still read, until 0.2.0.
-        const arc = back.drawing.entities.find((e) => e.kind === 'arc');
-        expect(arc && 'startAngle' in arc ? [arc.startAngle, arc.endAngle] : null).toEqual([expect.closeTo(1.75 * Math.PI, 12), expect.closeTo(0.25 * Math.PI, 12)]);
+            e.kind === 'arc' ? { ...e, startDegrees: expect.closeTo(e.startDegrees, 10), endDegrees: expect.closeTo(e.endDegrees, 10) } : e));
         const layers = new Map(back.drawing.layers.map((l) => [l.name, l]));
         expect(layers.get('valley')).toEqual({ name: 'valley', color: 3, lineType: 'DASHED' });
         expect(layers.has('text')).toBe(true);
@@ -96,7 +93,7 @@ describe('kernel-dxf', () => {
         const text = writeDxf(drawing);
         leave('paper-can', text, drawing);
         const back = readDxf(text);
-        if (!back.ok) throw new Error(back.message);
+        if (!back.ok) throw new Error(back.error.message);
         const circles = back.drawing.entities.filter((e): e is Extract<DxfEntity, { kind: 'circle' }> => e.kind === 'circle');
         expect(circles).toHaveLength(2);
         for (const c of circles) { expect(c.layer).toBe('cut'); expect(c.radius).toBeCloseTo(20, 9); }
@@ -130,7 +127,7 @@ describe('kernel-dxf', () => {
             const text = writeDxf(drawing);
             leave(name, text, drawing);
             const back = readDxf(text);
-            if (!back.ok) throw new Error(back.message);
+            if (!back.ok) throw new Error(back.error.message);
             expect(back.drawing.entities.length).toBe(drawing.entities.length);
             // Each curved line's entity ends where its sampled points do.
             for (const l of page.lines.filter((x) => x.curve)) {
@@ -186,7 +183,7 @@ describe('kernel-dxf', () => {
             0, 'ENDSEC', 0, 'EOF',
         ]);
         const r = readDxf(file);
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.version).toBe('AC1009');
         expect(r.drawing.units).toBe('in');
         expect(r.skipped).toEqual({ HATCH: 1, '3DFACE': 1 });
@@ -221,7 +218,7 @@ describe('kernel-dxf', () => {
         if (m.kind === 'arc') {
             // Center (5, 0) in the downward system is (−5, 0); the quarter from 0° to 90° there runs from 90° to 180° here.
             expect(m.center).toEqual([-5, 0]);
-            expect(m.startAngle).toBeCloseTo(Math.PI / 2, 12); expect(m.endAngle).toBeCloseTo(Math.PI, 12);
+            expect(m.startDegrees).toBeCloseTo(90, 10); expect(m.endDegrees).toBeCloseTo(180, 10);
         }
         expect(byLayer('old')).toEqual([{ kind: 'polyline', layer: 'old', points: [[0, 0], [2, 0]], bulges: [1, 0], closed: true }]);
     });
@@ -236,7 +233,7 @@ describe('kernel-dxf', () => {
             0, 'EOF',
         ]) + 'what a program left after the end\n';
         const r = readDxf(file);
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.drawing.entities.map((e) => e.layer)).toEqual(['a', 'b']);
         expect(r.skipped).toEqual({ 'LINE (no length)': 1 });
     });
@@ -262,15 +259,15 @@ describe('kernel-dxf', () => {
             return new Uint8Array(out);
         };
         const text = readDxf(ascii);
-        if (!text.ok) throw new Error(text.message);
+        if (!text.ok) throw new Error(text.error.message);
         for (const twoByte of [false, true]) {
             const bytes = binary(twoByte);
             const r = readDxf(bytes);
-            if (!r.ok) throw new Error(r.message);
+            if (!r.ok) throw new Error(r.error.message);
             expect(r.drawing).toEqual(text.drawing);
             expect(r.drawing.units).toBe('mm');
             const cut = readDxf(bytes.subarray(0, bytes.length - 2));
-            expect(cut.ok ? '' : cut.message).toContain('ends inside a value');
+            expect(cut.ok ? '' : cut.error.message).toContain('ends inside a value');
         }
     });
 
@@ -284,7 +281,7 @@ describe('kernel-dxf', () => {
             0, 'ENDSEC', 0, 'EOF',
         ]);
         const r = readDxf(file);
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         const [t] = r.drawing.entities;
         expect(t.kind === 'text' && t.text).toBe('HEAD\nLeft {braced} 11/2\na b \\ small');
         const several: DxfDrawing = { units: 'mm', layers: [], entities: [{ kind: 'text', layer: '0', at: [3, 4], height: 2.5, degrees: 30, text: `two {lines} \\\n90° ${'long '.repeat(80)}` }] };
@@ -292,7 +289,7 @@ describe('kernel-dxf', () => {
         expect(written).toMatch(/\r\nMTEXT\r\n/);
         leave('mtext', written, several);
         const back = readDxf(written);
-        if (!back.ok) throw new Error(back.message);
+        if (!back.ok) throw new Error(back.error.message);
         const [u] = back.drawing.entities;
         expect(u.kind === 'text' && u.text).toBe(several.entities[0].kind === 'text' && several.entities[0].text);
         expect(u.kind === 'text' && u.degrees).toBeCloseTo(30, 9);
@@ -301,7 +298,7 @@ describe('kernel-dxf', () => {
     it('refuses what is not a text DXF file, with a sentence', () => {
         const binary = readDxf('AutoCAD Binary DXF\r\n\x1a\0');
         expect(binary.ok).toBe(false);
-        if (!binary.ok) expect(binary.message).toMatch(/binary/);
+        if (!binary.ok) expect(binary.error.message).toMatch(/binary/);
         const notDxf = readDxf('hello\nworld\n');
         expect(notDxf.ok).toBe(false);
     });
@@ -348,7 +345,7 @@ describe('kernel-dxf: drawn into a model', () => {
             ],
         };
         const read = readDxf(writeDxf(plate));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const mesh = new HalfEdgeMesh();
         const r = await drawDxf(meshVerbContext(mesh), read.drawing);
         expect(r.refusals).toEqual([]);
@@ -413,14 +410,14 @@ describe('kernel-dxf: drawn into a model', () => {
         });
         expect(r.notDrawn).toEqual({ 'elliptic arc': 1, 'spline (rational or above degree 3)': 1 });
         expect(r.drawnCount).toBe(0);
-        expect(r.drawn).toBe(0);
+        expect(r.drawnCount).toBe(0);
     });
 });
 
 describe('kernel-dxf: a view drawing', () => {
     it('writes a view as a page: its layers, and a cylinder\'s rim as an ellipse', async () => {
         const mesh = new HalfEdgeMesh();
-        const made = await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweep: 2 * Math.PI }, height: 2 });
+        const made = await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweepDegrees: 360 }, height: 2 });
         expect(made.ok).toBe(true);
         const dxf = paperPageDxf(viewDrawing(mesh, { direction: [-1, 1, -0.8], hidden: 'dashed' }));
         expect(dxf.layers.map((l) => l.name).sort()).toEqual(['hidden', 'silhouette', 'visible']);
@@ -434,7 +431,7 @@ describe('kernel-dxf: layers chosen by the caller', () => {
     /** A box's paper model: cut, folds, flaps, part and seam numbers. */
     async function boxPage() {
         const mesh = new HalfEdgeMesh();
-        const made = await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners: [[0, 0, 0], [0.06, 0, 0], [0.06, 0.04, 0], [0, 0.04, 0]] }, height: 0.03 });
+        const made = await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners: [[0, 0, 0], [0.06, 0, 0], [0.06, 0.04, 0], [0, 0.04, 0]] }, height: 0.03 });
         expect(made.ok).toBe(true);
         const model = paperModel(mesh, undefined, { scale: 1 });
         return model.pages[0];
@@ -476,7 +473,7 @@ describe('kernel-dxf: layers chosen by the caller', () => {
         expect(page.lines.some((l) => l.flap)).toBe(true);
         expect(layerOf.has('FLAP')).toBe(true);
         const back = readDxf(writeDxf(d));
-        if (!back.ok) throw new Error(back.message);
+        if (!back.ok) throw new Error(back.error.message);
         expect(back.drawing.layers.find((l) => l.name === 'CUT')).toMatchObject({ color: 1, lineWeight: 0.09 });
         expect(back.drawing.layers.find((l) => l.name === 'CREASE')).toMatchObject({ color: 3, lineWeight: 0.3 });
         expect(back.drawing.layers.find((l) => l.name === 'FLAP')).toMatchObject({ plot: false });
@@ -491,14 +488,14 @@ describe('kernel-dxf: layers chosen by the caller', () => {
 
     it('writes a view on a drafting standard\'s layer names and weights', async () => {
         const mesh = new HalfEdgeMesh();
-        const made = await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweep: 2 * Math.PI }, height: 2 });
+        const made = await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweepDegrees: 360 }, height: 2 });
         expect(made.ok).toBe(true);
         const names = { visible: { name: 'A-DETL-OTLN', color: 7, lineWeight: 0.5 }, silhouette: { name: 'A-DETL-OTLN', color: 7, lineWeight: 0.5 }, hidden: { name: 'A-DETL-HIDN', color: 8, lineType: 'DASHED' as const, lineWeight: 0.18 } };
         const d = paperPageDxf(viewDrawing(mesh, { direction: [-1, 1, -0.8], hidden: 'dashed' }), { layers: { line: (l) => names[l.layer as keyof typeof names] ?? l.layer } });
         expect(d.layers.map((l) => l.name).sort()).toEqual(['A-DETL-HIDN', 'A-DETL-OTLN']);
         expect(d.entities.some((e) => e.kind === 'ellipse' && e.layer === 'A-DETL-OTLN')).toBe(true);
         const back = readDxf(writeDxf(d));
-        if (!back.ok) throw new Error(back.message);
+        if (!back.ok) throw new Error(back.error.message);
         expect(back.drawing.layers.find((l) => l.name === 'A-DETL-HIDN')).toEqual({ name: 'A-DETL-HIDN', color: 8, lineType: 'DASHED', lineWeight: 0.18 });
     });
 });
@@ -507,7 +504,7 @@ describe('kernel-dxf: line weights and layers that do not plot', () => {
     it('writes the nearest standard weight and reads it back; refuses a weight below zero', () => {
         const d: DxfDrawing = { units: 'mm', layers: [{ name: 'a', lineWeight: 0.27 }, { name: 'b', lineWeight: 0 }, { name: 'c', plot: false }], entities: [{ kind: 'line', layer: 'a', from: [0, 0], to: [1, 0] }] };
         const back = readDxf(writeDxf(d));
-        if (!back.ok) throw new Error(back.message);
+        if (!back.ok) throw new Error(back.error.message);
         expect(back.drawing.layers.find((l) => l.name === 'a')).toEqual({ name: 'a', color: 7, lineType: 'Continuous', lineWeight: 0.25 });
         expect(back.drawing.layers.find((l) => l.name === 'b')).toEqual({ name: 'b', color: 7, lineType: 'Continuous', lineWeight: 0 });
         expect(back.drawing.layers.find((l) => l.name === 'c')).toEqual({ name: 'c', color: 7, lineType: 'Continuous', plot: false });

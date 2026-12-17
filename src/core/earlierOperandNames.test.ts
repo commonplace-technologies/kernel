@@ -1,7 +1,7 @@
 /**
- * Operands renamed before 0.2.0 are read under either name, and refused
- * when given under both (the earlier one is then an operand the verb
- * does not take).
+ * Operands renamed before 0.2.0 are read under the new names only; the
+ * earlier names were removed in 0.2.0 and are refused as operands the
+ * verb does not take.
  */
 import { describe, expect, it } from 'vitest';
 import { operandFault } from './kernelOperands';
@@ -17,17 +17,14 @@ const CASES: readonly [KernelVerbName, Record<string, unknown>, Record<string, u
     ['transformEntities', { matrix: IDENTITY }, { entityIds: ['a'] }, { ids: ['a'] }],
     ['imprint', {}, { firstFaceId: 'a', secondFaceId: 'b' }, { faceA: 'a', faceB: 'b' }],
     ['skin', {}, { firstRailEdgeId: 'a', secondRailEdgeId: 'b' }, { railAId: 'a', railBId: 'b' }],
-    ['develop', { directrix: DIRECTRIX }, { farDistance: 1, nearDistance: 0.2 }, { sMax: 1, sMin: 0.2 }],
+    ['develop', { kind: 'tangent', directrix: DIRECTRIX }, { farDistance: 1, nearDistance: 0.2 }, { sMax: 1, sMin: 0.2 }],
 ];
 
 describe('operands renamed before 0.2.0', () => {
     it.each(CASES)('%s reads the new names', (verb, rest, now) => {
         expect(operandFault(verb, { ...rest, ...now })).toBeNull();
     });
-    it.each(CASES)('%s still reads the earlier names', (verb, rest, _now, earlier) => {
-        expect(operandFault(verb, { ...rest, ...earlier })).toBeNull();
-    });
-    it.each(CASES)('%s refuses both at once', (verb, rest, now, earlier) => {
-        expect(operandFault(verb, { ...rest, ...now, ...earlier })).toMatch(/is not an operand/);
+    it.each(CASES)('%s refuses the earlier names', (verb, rest, _now, earlier) => {
+        expect(operandFault(verb, { ...rest, ...earlier })).not.toBeNull();
     });
 });

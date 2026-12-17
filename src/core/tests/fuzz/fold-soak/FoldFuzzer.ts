@@ -219,12 +219,9 @@ export async function runFoldSequence(sequence: FoldSequence): Promise<FoldRun> 
                 result = await fold(ctx, {
                     faceIds: [...mesh.faces.keys()],
                     angles: [{ edgeId: driven, degrees: step.degrees }],
-                    followMarks: step.followMarks,
-                    contact: step.contact,
-                    bend: step.bend,
-                });
+                }, { followMarks: step.followMarks, contact: step.contact, bend: step.bend });
             } else {
-                result = await fold(ctx, { faceIds: [...mesh.faces.keys()], progress: step.progress, contact: step.contact, bend: step.bend });
+                result = await fold(ctx, { faceIds: [...mesh.faces.keys()], progress: step.progress }, { contact: step.contact, bend: step.bend });
             }
         } catch (e) {
             return fail('threw', index, step, [`${step.op} threw: ${(e as Error).message}`]);

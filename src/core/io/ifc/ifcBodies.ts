@@ -146,10 +146,6 @@ export type IfcBodiesResult =
           ok: false;
           /** Why: its code and the sentence a host may show. */
           readonly error: Refusal<'unreadable' | 'rejected'>;
-          /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
-          readonly code: 'unreadable' | 'rejected';
-          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
-          readonly message: string;
           /** The import ledger up to where reading stopped. */
           ledger: LedgerEntry[];
       };

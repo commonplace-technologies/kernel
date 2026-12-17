@@ -76,7 +76,7 @@ describe('a field the verb does not take refuses', () => {
         expect(await refused((ctx) => revolve(ctx, {
             profile: { kind: 'face', faceId: 'f', extra: true }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 90,
         } as never))).toBe('revolve: operands.profile.extra is not an operand revolve takes.');
-        expect(await refused((ctx) => fillet(ctx, { edgeId: 'e', radius: 1, bogus: 2 } as never)))
+        expect(await refused((ctx) => fillet(ctx, { kind: 'edge', edgeId: 'e', radius: 1, bogus: 2 } as never)))
             .toBe('fillet: operands.bogus is not an operand fillet takes.');
     });
 
@@ -98,7 +98,7 @@ describe('canRun parses the same operands', () => {
 
     it('still lets the amount be left out', () => {
         expect(operandFault('revolve', { profile: { kind: 'face', faceId: 'f' }, axis: { from: [0, 0, 0], to: [0, 0, 1] } }, { canRun: true })).toBeNull();
-        expect(operandFault('fillet', { edgeId: 'e' }, { canRun: true })).toBeNull();
+        expect(operandFault('fillet', { kind: 'edge', edgeId: 'e' }, { canRun: true })).toBeNull();
         expect(operandFault('offset', { mode: 'push', faceIds: ['f'] }, { canRun: true })).toBeNull();
         expect(operandFault('revolve', { profile: { kind: 'face', faceId: 'f' }, axis: { from: [0, 0, 0], to: [0, 0, 1] } }))
             .toBe('revolve: operands.degrees is missing.');
@@ -109,14 +109,14 @@ describe('the shapes each verb took before still pass', () => {
     it('a three.js Matrix4, a plain { elements } and a typed array (move, transformEntities)', () => {
         expect(operandFault('move', { matrix: new Matrix4().makeTranslation(1, 0, 0) })).toBeNull();
         expect(operandFault('move', { matrix: { elements: new Float64Array(new Matrix4().elements) } })).toBeNull();
-        expect(operandFault('transformEntities', { ids: ['v'], matrix: { elements: [...new Matrix4().elements] }, options: { bend: 'flat' } })).toBeNull();
+        expect(operandFault('transformEntities', { entityIds: ['v'], matrix: { elements: [...new Matrix4().elements] }, options: { bend: 'flat' } })).toBeNull();
         expect(operandFault('move', { matrix: { elements: [1, 0, 0] } })).toMatch(/^move: operands\.matrix\.elements: Expected the matrix's 16 numbers/);
-        expect(operandFault('transformEntities', { ids: ['v'], matrix: new Matrix4(), options: { bend: 'bent' } })).toMatch(/^transformEntities: operands\.options\.bend/);
+        expect(operandFault('transformEntities', { entityIds: ['v'], matrix: new Matrix4(), options: { bend: 'bent' } })).toMatch(/^transformEntities: operands\.options\.bend/);
     });
 
     it('fillet\'s { x, y, z } sides, a Vector3 among them', () => {
-        expect(operandFault('fillet', { firstEdgeId: 'a', secondEdgeId: 'b', radius: 1, firstSide: P(1, 0, 0), secondSide: new Vector3(0, 1, 0) })).toBeNull();
-        expect(operandFault('fillet', { firstEdgeId: 'a', secondEdgeId: 'b', radius: 1, firstSide: [1, 0, 0] })).toMatch(/^fillet: operands\.firstSide/);
+        expect(operandFault('fillet', { kind: 'corner', firstEdgeId: 'a', secondEdgeId: 'b', radius: 1, firstSide: P(1, 0, 0), secondSide: new Vector3(0, 1, 0) })).toBeNull();
+        expect(operandFault('fillet', { kind: 'corner', firstEdgeId: 'a', secondEdgeId: 'b', radius: 1, firstSide: [1, 0, 0] })).toMatch(/^fillet: operands\.firstSide/);
     });
 
     it('a Boolean\'s other solid is a mesh', async () => {
@@ -125,15 +125,15 @@ describe('the shapes each verb took before still pass', () => {
     });
 
     it('transformEntities refuses with its own typed codes', async () => {
-        const r = await transformEntities(meshVerbContext(new HalfEdgeMesh()), { ids: [], matrix: new Matrix4() });
+        const r = await transformEntities(meshVerbContext(new HalfEdgeMesh()), { entityIds: [], matrix: new Matrix4() });
         expect(r.ok).toBe(false);
     });
 });
 
 describe('kind names the form of a verb whose operands come in several', () => {
-    it('is accepted when it agrees with the fields, refused when it does not', () => {
+    it('is required, and accepted when it agrees with the fields, refused when it does not', () => {
         expect(operandFault('fillet', { kind: 'edge', edgeId: 'h1', radius: 1 })).toBeNull();
-        expect(operandFault('fillet', { edgeId: 'h1', radius: 1 })).toBeNull();
+        expect(operandFault('fillet', { edgeId: 'h1', radius: 1 })).not.toBeNull();
         expect(operandFault('fillet', { kind: 'corner', edgeId: 'h1', radius: 1 })).not.toBeNull();
         expect(operandFault('regrain', { kind: 'flip', faceIds: ['f1'] })).toBeNull();
         expect(operandFault('regrain', { kind: 'all' })).toBeNull();
@@ -143,10 +143,10 @@ describe('kind names the form of a verb whose operands come in several', () => {
         expect(operandFault('patch', { kind: 'bicubic', edgeIds: ['a', 'b', 'c', 'd'] })).not.toBeNull();
     });
 
-    it('draw.cuboid takes its base by kind, or by the deprecated shape, but not by neither', async () => {
+    it('draw.cuboid takes its base by kind', async () => {
         const corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] as const;
         expect(operandFault('draw.cuboid', { base: { kind: 'rectangle', corners }, height: 1 })).toBeNull();
-        expect(operandFault('draw.cuboid', { base: { shape: 'rectangle', corners }, height: 1 })).toBeNull();
+        expect(operandFault('draw.cuboid', { base: { shape: 'rectangle', corners }, height: 1 })).not.toBeNull();
         expect(operandFault('draw.cuboid', { base: { corners }, height: 1 })).not.toBeNull();
         expect(operandFault('draw.cuboid', { base: { kind: 'sector', corners }, height: 1 })).not.toBeNull();
         const mesh = new HalfEdgeMesh();

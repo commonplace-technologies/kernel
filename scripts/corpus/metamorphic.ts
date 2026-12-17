@@ -173,7 +173,7 @@ async function pairOf(entry: Entry): Promise<[HalfEdgeMesh, HalfEdgeMesh] | stri
     const a = c.clone().addScaledVector(ext, -0.2), b = c.clone().addScaledVector(ext, 0.2);
     const cutter = new HalfEdgeMesh();
     const drawn = await draw.cuboid(meshVerbContext(cutter), {
-        base: { shape: 'rectangle', corners: [[a.x, a.y, a.z], [b.x, a.y, a.z], [b.x, b.y, a.z], [a.x, b.y, a.z]] },
+        base: { kind: 'rectangle', corners: [[a.x, a.y, a.z], [b.x, a.y, a.z], [b.x, b.y, a.z], [a.x, b.y, a.z]] },
         height: b.z - a.z,
     });
     return drawn.ok ? [host, cutter] : `cutter: ${drawn.error?.code}`;

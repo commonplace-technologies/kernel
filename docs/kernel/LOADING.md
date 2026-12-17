@@ -74,7 +74,7 @@ whether that load has landed.
 | `loadUnfolding()` | | `kernelQuery(mesh).develop()` and `.unfold()`. | The reads return `null` and start the load. |
 | `loadReplayStep()` | | In-place undo and redo, started by the first history. | Undo and redo restore a step's state whole: the same result, slower on a large mesh. |
 | `loadGeometryClass()` | `geometryClassLoaded()` | The surface analysis: surface and edge type, and the curvature map's samples. | The tessellation's `surfaceClass`, `edgeClass` and `curvatureSamples` read `null`. |
-| `loadSurfaceArea()` | `surfaceAreaLoaded()` | The true area of a face, integrated on its surface. | `faceSurfaceAreaOrNull(mesh, face)` reads `null` and starts the load. |
+| `loadSurfaceArea()` | `surfaceAreaLoaded()` | The true area of a face, integrated on its surface. | `kernelQuery(mesh).massProperties({ faceIds })` reads a face's area on its own surface once it has loaded. |
 
 ## The check after each edit
 
@@ -85,10 +85,7 @@ model as it was. The check is on by default.
 
 On a model too large to check within its time budget, a step is not
 checked; it commits, and its result carries the warning notice
-`postcondition-skipped`. The refusal and skip handlers
-(`setMeshPostconditionRefusalHandler`, `setMeshPostconditionSkipHandler`)
-and `setMeshPostconditionGate` are deprecated: read the verb's result
-instead. They leave the published types in 0.2.0.
+`postcondition-skipped`. Read both from the verb's result.
 
 ## Tolerances
 

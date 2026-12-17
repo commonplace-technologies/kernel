@@ -21,12 +21,19 @@ import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
 export interface CombineParams {
     /** The other solid. It is read, never changed. */
     readonly other: HalfEdgeMesh;
+}
+
+/**
+ * {@link CombineParams} with the option (the third argument) the verb
+ * reads beside them.
+ * @internal
+ */
+export interface CombineRun extends CombineParams {
     /**
      * Refuse with `exact-refused` where the exact engine refuses, instead
      * of running the BSP fallback, whose result can hold flat facets of a
      * curved wall (`CombineValue.faceted`). Default `false`: the fallback
      * runs. With it the result is always the exact engine's (`engine: 'exact'`).
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly exactOnly?: boolean;
 }
@@ -63,7 +70,7 @@ function combine(
     ctx: MeshVerbContext,
     name: string,
     op: (a: HalfEdgeMesh, b: HalfEdgeMesh, options?: BooleanOptions) => BooleanResult,
-    params: CombineParams,
+    params: CombineRun,
     run: VerbRunOptions | undefined,
 ): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
     let mesh: HalfEdgeMesh;
@@ -103,7 +110,7 @@ function combine(
  * Replace the edited mesh with its union with another solid.
  * @internal
  */
-export function unite(ctx: MeshVerbContext, params: CombineParams, run?: VerbRunOptions): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
+export function unite(ctx: MeshVerbContext, params: CombineRun, run?: VerbRunOptions): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
     return combine(ctx, 'Unite', meshUnion, params, run);
 }
 
@@ -111,7 +118,7 @@ export function unite(ctx: MeshVerbContext, params: CombineParams, run?: VerbRun
  * Replace the edited mesh with itself less another solid.
  * @internal
  */
-export function subtract(ctx: MeshVerbContext, params: CombineParams, run?: VerbRunOptions): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
+export function subtract(ctx: MeshVerbContext, params: CombineRun, run?: VerbRunOptions): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
     return combine(ctx, 'Subtract', meshDifference, params, run);
 }
 
@@ -119,7 +126,7 @@ export function subtract(ctx: MeshVerbContext, params: CombineParams, run?: Verb
  * Replace the edited mesh with what it shares with another solid.
  * @internal
  */
-export function intersect(ctx: MeshVerbContext, params: CombineParams, run?: VerbRunOptions): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
+export function intersect(ctx: MeshVerbContext, params: CombineRun, run?: VerbRunOptions): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
     return combine(ctx, 'Intersect', meshIntersection, params, run);
 }
 

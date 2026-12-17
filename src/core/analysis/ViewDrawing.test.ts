@@ -22,13 +22,13 @@ beforeAll(async () => {
 });
 
 async function box(corners: readonly [V3, V3, V3, V3] = [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]], height = 1, mesh = new HalfEdgeMesh()): Promise<HalfEdgeMesh> {
-    expect((await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners }, height })).ok).toBe(true);
+    expect((await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners }, height })).ok).toBe(true);
     return mesh;
 }
 
 async function cylinder(center: V3 = [0, 0, 0], radius = 1, height = 2, mesh = new HalfEdgeMesh()): Promise<HalfEdgeMesh> {
     const rim: V3 = [center[0] + radius, center[1], center[2]];
-    expect((await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'sector', center, rim, normal: [0, 0, 1], sweep: 2 * Math.PI }, height })).ok).toBe(true);
+    expect((await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'sector', center, rim, normal: [0, 0, 1], sweepDegrees: 360 }, height })).ok).toBe(true);
     return mesh;
 }
 

@@ -46,8 +46,7 @@ const q = kernelQuery(mesh);
 - **Angles.** Every angle is in degrees, and its name says so:
   `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
   `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
-  base). The earlier radian names (`sweep`, `startAngle`, …) are read
-  until 0.2.0.
+  base).
 - **Results.** Every verb resolves to a `VerbResult`: `ok`, `value`,
   `created`, `removed`, `became`, `notices`, or `ok: false` with `error.code` and a
   sentence in `error.message`, and the mesh unchanged
@@ -184,13 +183,13 @@ const cube = await draw.cuboid(ctx, {
 });
 // Round one edge of a solid: the edge nearest a ray.
 const edge = q.pickEdge([1, 15, 1], [0, 1, 0], 0.01)!.edgeId;
-await fillet(ctx, { edgeId: edge, radius: 0.2 });
+await fillet(ctx, { kind: 'edge', edgeId: edge, radius: 0.2 });
 
 // Erase a face, then fill the opening it left.
 const roof = q.pickFace([1, 21, 10], [0, 0, -1])!.faceId;
 const frame = q.face(roof)!.edgeIds;
 await erase(ctx, { entityIds: [roof] });
-await patch(ctx, { edgeIds: frame });
+await patch(ctx, { kind: 'frame', edgeIds: frame });
 ```
 
 `fillet` with `firstEdgeId`, `secondEdgeId` and `radius` rounds the corner

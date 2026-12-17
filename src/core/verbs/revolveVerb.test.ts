@@ -81,7 +81,7 @@ describe('revolve verb', () => {
             }
         }
         expect(r.created.faces.length).toBeGreaterThan(0);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -95,7 +95,7 @@ describe('revolve verb', () => {
         expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
         expect(arcHalves(mesh)).toBe(2 * 4 * revolveStations(2 * Math.PI));
         expect(mesh.vertices.size - mesh.halfEdges.size / 2 + mesh.faces.size).toBe(0);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
     });
 
     it('an open wire with both ends on the axis: the wire is consumed, the cone tips exact', async () => {
@@ -109,7 +109,7 @@ describe('revolve verb', () => {
         expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
         expect([...mesh.faces.values()].filter((f) => f.surface?.kind === 'trimmed-rail').length).toBeGreaterThan(0);
         expect(arcHalves(mesh)).toBeGreaterThan(0);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
     });
 
     // Verb fuzz 2026-11-27: off the origin the facets fanning onto the

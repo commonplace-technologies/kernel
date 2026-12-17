@@ -78,11 +78,9 @@ export interface Refusal<C extends string = string> {
 }
 
 /**
- * A failure's fields while the 0.1 releases keep the old ones: the
- * {@link Refusal} under `error`, and the same code and message at the top
- * level, where readers before 0.1.5 read them.
+ * A failure's fields: the {@link Refusal} under `error`.
  * @internal
  */
-export function refusalFields<C extends string>(code: C, message: string): { code: C; message: string; error: Refusal<C> } {
-    return { code, message, error: { code, message } };
+export function refusalFields<C extends string>(code: C, message: string): { error: Refusal<C> } {
+    return { error: { code, message } };
 }

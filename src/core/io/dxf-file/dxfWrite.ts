@@ -9,7 +9,6 @@
  * bulges.
  * @internal
  */
-import { radiansOperand, toDegrees } from '../../deprecatedNames';
 import { hypot2 } from '../../math/hypot';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
 
@@ -52,12 +51,6 @@ function text(s: string): string {
     }
     return out;
 }
-
-/** An entity's angle in degrees, given under `name`, or in radians under `earlier` (read until 0.2.0). */
-const degreesOf = (e: object, name: string, earlier: string): number => {
-    const v = (e as Record<string, number>)[name];
-    return typeof v === 'number' ? v : toDegrees((e as Record<string, number>)[earlier]);
-};
 
 /** Group-code pairs, one per two lines. */
 class Groups {
@@ -229,7 +222,7 @@ function writeEntity(g: Groups, e: DxfEntity, h: string, owner: string): void {
             return;
         case 'arc':
             start('ARC').add(100, 'AcDbCircle').point(10, e.center).add(40, e.radius)
-                .add(100, 'AcDbArc').add(50, degreesOf(e, 'startDegrees', 'startAngle')).add(51, degreesOf(e, 'endDegrees', 'endAngle'));
+                .add(100, 'AcDbArc').add(50, e.startDegrees).add(51, e.endDegrees);
             return;
         case 'ellipse':
             start('ELLIPSE').add(100, 'AcDbEllipse').point(10, e.center).point(11, e.majorAxis)
@@ -261,14 +254,14 @@ function writeEntity(g: Groups, e: DxfEntity, h: string, owner: string): void {
                 // goes in 3 groups before the last 1 (AutoCAD's limit for one group).
                 const body = e.text.split(/\r\n|\r|\n/).map((l) => text(l.replace(/[\\{}]/g, (c) => `\\${c}`))).join('\\P');
                 start('MTEXT').add(100, 'AcDbMText').point(10, e.at).add(40, e.height).add(71, 5).add(72, 1)
-                    .point(11, [Math.cos(radiansOperand(e, 'degrees', 'angle')!), Math.sin(radiansOperand(e, 'degrees', 'angle')!)]);
+                    .point(11, [Math.cos(e.degrees / 180 * Math.PI), Math.sin(e.degrees / 180 * Math.PI)]);
                 let rest = body;
                 while (rest.length > 250) { g.add(3, rest.slice(0, 250)); rest = rest.slice(250); }
                 g.add(1, rest);
                 return;
             }
             // Centered on `at` (horizontal 1 center, vertical 2 middle): the alignment point is the one that counts.
-            start('TEXT').add(100, 'AcDbText').point(10, e.at).add(40, e.height).add(1, text(e.text)).add(50, degreesOf(e, 'degrees', 'angle'))
+            start('TEXT').add(100, 'AcDbText').point(10, e.at).add(40, e.height).add(1, text(e.text)).add(50, e.degrees)
                 .add(72, 1).point(11, e.at).add(100, 'AcDbText').add(73, 2);
             return;
     }

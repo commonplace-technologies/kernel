@@ -1,8 +1,6 @@
 /**
  * The public face checks against a stock or a material, the face named by
- * its id: `checkFaceBend(mesh, { faceId, stock }, { grain })`. Each still
- * takes the deprecated form with a `Face` object, until 0.2.0 removes it.
- * The checks themselves are in `analysis/SheetStock.ts`.
+ * its id: `checkFaceBend(mesh, { faceId, stock }, { grain })`. The checks themselves are in `analysis/SheetStock.ts`.
  */
 import type { Face, HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { MaterialSpec } from './analysis/Material';
@@ -18,9 +16,9 @@ import {
     type SheetStock,
 } from './analysis/SheetStock';
 
-/** The face an id form names, or the face a deprecated form passed; `null` for an unknown id. */
-function faceOf(mesh: HalfEdgeMesh, operand: Face | { readonly faceId: string }): Face | null {
-    return 'faceId' in operand ? mesh.faces.get(operand.faceId) ?? null : operand;
+/** The face an id names; `null` for an unknown id. */
+function faceOf(mesh: HalfEdgeMesh, operand: { readonly faceId: string }): Face | null {
+    return mesh.faces.get(operand.faceId) ?? null;
 }
 
 /**
@@ -39,19 +37,10 @@ export function checkFaceBend(mesh: HalfEdgeMesh, params: {
     readonly faceId: string;
     /** The stock it is cut from. */
     readonly stock: SheetStock;
-}, options?: FaceBendOptions): FaceBendCheck | null;
-/** @deprecated Name the face by its id: `checkFaceBend(mesh, { faceId, stock }, options)`. Removed in 0.2.0. */
-export function checkFaceBend(mesh: HalfEdgeMesh, face: Face, stock: SheetStock, options?: FaceBendOptions): FaceBendCheck | null;
-export function checkFaceBend(mesh: HalfEdgeMesh, a: Face | {
-    /** The face to check, by id. */
-    readonly faceId: string;
-    /** The stock it is cut from. */
-    readonly stock: SheetStock;
-}, b?: SheetStock | FaceBendOptions, c?: FaceBendOptions): FaceBendCheck | null {
-    const face = faceOf(mesh, a);
+}, options?: FaceBendOptions): FaceBendCheck | null {
+    const face = faceOf(mesh, params);
     if (!face) return null;
-    const [stock, options] = 'faceId' in a ? [a.stock, b as FaceBendOptions | undefined] : [b as SheetStock, c];
-    return materialBend(mesh, face, materialFromSheetStock(stock), options);
+    return materialBend(mesh, face, materialFromSheetStock(params.stock), options);
 }
 
 /**
@@ -68,19 +57,10 @@ export function checkMaterialBend(mesh: HalfEdgeMesh, params: {
     readonly faceId: string;
     /** The material it is made of. */
     readonly material: MaterialSpec;
-}, options?: FaceBendOptions): FaceBendCheck | null;
-/** @deprecated Name the face by its id: `checkMaterialBend(mesh, { faceId, material }, options)`. Removed in 0.2.0. */
-export function checkMaterialBend(mesh: HalfEdgeMesh, face: Face, material: MaterialSpec, options?: FaceBendOptions): FaceBendCheck | null;
-export function checkMaterialBend(mesh: HalfEdgeMesh, a: Face | {
-    /** The face to check, by id. */
-    readonly faceId: string;
-    /** The material it is made of. */
-    readonly material: MaterialSpec;
-}, b?: MaterialSpec | FaceBendOptions, c?: FaceBendOptions): FaceBendCheck | null {
-    const face = faceOf(mesh, a);
+}, options?: FaceBendOptions): FaceBendCheck | null {
+    const face = faceOf(mesh, params);
     if (!face) return null;
-    const [material, options] = 'faceId' in a ? [a.material, b as FaceBendOptions | undefined] : [b as MaterialSpec, c];
-    return materialBend(mesh, face, material, options);
+    return materialBend(mesh, face, params.material, options);
 }
 
 /**
@@ -97,20 +77,9 @@ export function checkFaceTwist(mesh: HalfEdgeMesh, params: {
     readonly faceId: string;
     /** The stock it is cut from. */
     readonly stock: SheetStock;
-}): FaceTwistCheck | null;
-/** @deprecated Name the face by its id: `checkFaceTwist(mesh, { faceId, stock })`. Removed in 0.2.0. */
-export function checkFaceTwist(face: Face, stock: SheetStock): FaceTwistCheck | null;
-export function checkFaceTwist(a: HalfEdgeMesh | Face, b: SheetStock | {
-    /** The face to check, by id. */
-    readonly faceId: string;
-    /** The stock it is cut from. */
-    readonly stock: SheetStock;
 }): FaceTwistCheck | null {
-    if ('faceId' in b) {
-        const face = faceOf(a as HalfEdgeMesh, b);
-        return face ? materialTwist(face, materialFromSheetStock(b.stock)) : null;
-    }
-    return materialTwist(a as Face, materialFromSheetStock(b));
+    const face = faceOf(mesh, params);
+    return face ? materialTwist(face, materialFromSheetStock(params.stock)) : null;
 }
 
 /**
@@ -125,20 +94,9 @@ export function checkMaterialTwist(mesh: HalfEdgeMesh, params: {
     readonly faceId: string;
     /** The material it is made of. */
     readonly material: MaterialSpec;
-}): FaceTwistCheck | null;
-/** @deprecated Name the face by its id: `checkMaterialTwist(mesh, { faceId, material })`. Removed in 0.2.0. */
-export function checkMaterialTwist(face: Face, material: MaterialSpec): FaceTwistCheck | null;
-export function checkMaterialTwist(a: HalfEdgeMesh | Face, b: MaterialSpec | {
-    /** The face to check, by id. */
-    readonly faceId: string;
-    /** The material it is made of. */
-    readonly material: MaterialSpec;
 }): FaceTwistCheck | null {
-    if ('faceId' in b) {
-        const face = faceOf(a as HalfEdgeMesh, b);
-        return face ? materialTwist(face, b.material) : null;
-    }
-    return materialTwist(a as Face, b);
+    const face = faceOf(mesh, params);
+    return face ? materialTwist(face, params.material) : null;
 }
 
 /**
@@ -155,19 +113,10 @@ export function checkSheetBuild(mesh: HalfEdgeMesh, params: {
     readonly faceId: string;
     /** The stock it is cut from. */
     readonly stock: SheetStock;
-}, options?: FaceBendOptions): SheetBuildCheck | null;
-/** @deprecated Name the face by its id: `checkSheetBuild(mesh, { faceId, stock }, options)`. Removed in 0.2.0. */
-export function checkSheetBuild(mesh: HalfEdgeMesh, face: Face, stock: SheetStock, options?: FaceBendOptions): SheetBuildCheck | null;
-export function checkSheetBuild(mesh: HalfEdgeMesh, a: Face | {
-    /** The face to check, by id. */
-    readonly faceId: string;
-    /** The stock it is cut from. */
-    readonly stock: SheetStock;
-}, b?: SheetStock | FaceBendOptions, c?: FaceBendOptions): SheetBuildCheck | null {
-    const face = faceOf(mesh, a);
+}, options?: FaceBendOptions): SheetBuildCheck | null {
+    const face = faceOf(mesh, params);
     if (!face) return null;
-    const [stock, options] = 'faceId' in a ? [a.stock, b as FaceBendOptions | undefined] : [b as SheetStock, c];
-    return materialBuild(mesh, face, materialFromSheetStock(stock), options);
+    return materialBuild(mesh, face, materialFromSheetStock(params.stock), options);
 }
 
 /**
@@ -181,17 +130,8 @@ export function checkMaterialBuild(mesh: HalfEdgeMesh, params: {
     readonly faceId: string;
     /** The material it is made of. */
     readonly material: MaterialSpec;
-}, options?: FaceBendOptions): SheetBuildCheck | null;
-/** @deprecated Name the face by its id: `checkMaterialBuild(mesh, { faceId, material }, options)`. Removed in 0.2.0. */
-export function checkMaterialBuild(mesh: HalfEdgeMesh, face: Face, material: MaterialSpec, options?: FaceBendOptions): SheetBuildCheck | null;
-export function checkMaterialBuild(mesh: HalfEdgeMesh, a: Face | {
-    /** The face to check, by id. */
-    readonly faceId: string;
-    /** The material it is made of. */
-    readonly material: MaterialSpec;
-}, b?: MaterialSpec | FaceBendOptions, c?: FaceBendOptions): SheetBuildCheck | null {
-    const face = faceOf(mesh, a);
+}, options?: FaceBendOptions): SheetBuildCheck | null {
+    const face = faceOf(mesh, params);
     if (!face) return null;
-    const [material, options] = 'faceId' in a ? [a.material, b as FaceBendOptions | undefined] : [b as MaterialSpec, c];
-    return materialBuild(mesh, face, material, options);
+    return materialBuild(mesh, face, params.material, options);
 }

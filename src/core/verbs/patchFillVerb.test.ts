@@ -58,7 +58,7 @@ describe('patch fill verb', () => {
         const before = json(mesh);
         // The edges in any order, two of them named by their face-bound half.
         const ids = [frame[2].twin!.id, frame[0].id, frame[3].id, frame[1].twin!.id];
-        const r = await patchFill(ctx, patchFillParams.parse({ edgeIds: ids }));
+        const r = await patchFill(ctx, patchFillParams.parse({ kind: 'frame', edgeIds: ids }));
         expect(r.ok).toBe(true);
         expect(r.value?.fill).toBe('planar');
         expect(r.value?.build).toBe('planar');
@@ -66,7 +66,7 @@ describe('patch fill verb', () => {
         const face = mesh.faces.get(r.value!.faceId)!;
         expect(isRationalBezierBicubicPatchFace(face.surface)).toBe(false);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Patch']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Patch']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -74,7 +74,7 @@ describe('patch fill verb', () => {
     it('a doubly curved frame: a patch, with the gores it takes to build', async () => {
         const { ctx, mesh, frame } = openBox();
         [60, 40, 30, 50].forEach((deg, k) => bow(frame[k], (deg * Math.PI) / 180));
-        const r = await patchFill(ctx, patchFillParams.parse({ edgeIds: frame.map((h) => h.id) }));
+        const r = await patchFill(ctx, patchFillParams.parse({ kind: 'frame', edgeIds: frame.map((h) => h.id) }));
         expect(r.ok).toBe(true);
         expect(r.value?.fill).toBe('doubly-curved');
         expect(r.value?.build).toBe('doubly-curved');
@@ -88,12 +88,12 @@ describe('patch fill verb', () => {
         const before = json(mesh);
         const wall = frame[0].twin!.face!;
         const wallEdges = mesh.getFaceHalfEdges(wall, 'outer').map((h) => h.id);
-        const r = await patchFill(ctx, patchFillParams.parse({ edgeIds: wallEdges }));
+        const r = await patchFill(ctx, patchFillParams.parse({ kind: 'frame', edgeIds: wallEdges }));
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('not-a-frame');
-        const twice = await patchFill(ctx, patchFillParams.parse({ edgeIds: [frame[0].id, frame[0].twin!.id, frame[1].id, frame[2].id] }));
+        const twice = await patchFill(ctx, patchFillParams.parse({ kind: 'frame', edgeIds: [frame[0].id, frame[0].twin!.id, frame[1].id, frame[2].id] }));
         expect(twice.error?.code).toBe('not-a-frame');
-        const unknown = await patchFill(ctx, patchFillParams.parse({ edgeIds: ['nope', frame[1].id, frame[2].id, frame[3].id] }));
+        const unknown = await patchFill(ctx, patchFillParams.parse({ kind: 'frame', edgeIds: ['nope', frame[1].id, frame[2].id, frame[3].id] }));
         expect(unknown.error?.code).toBe('unknown-edge');
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -104,18 +104,18 @@ describe('patch fill verb', () => {
         [160, 150, 140, 165].forEach((deg, k) => bow(frame[k], (deg * Math.PI) / 180));
         const before = json(mesh);
         const edgeIds = frame.map((h) => h.id);
-        const refused = await patchFill(ctx, patchFillParams.parse({ edgeIds }));
+        const refused = await patchFill(ctx, patchFillParams.parse({ kind: 'frame', edgeIds }));
         expect(refused.error?.code).toBe('weight-not-positive');
         expect(json(mesh)).toBe(before);
 
-        const r = await patchFill(ctx, patchFillParams.parse({ edgeIds, divide: true }));
+        const r = await patchFill(ctx, patchFillParams.parse({ kind: 'frame', edgeIds, divide: true }));
         expect(r.ok).toBe(true);
         expect(r.value?.pieces?.map((p) => p.fill)).toEqual(['doubly-curved', 'doubly-curved']);
         expect(r.value?.faceId).toBe(r.value?.pieces?.[0].faceId);
         expect([...r.created.faces].sort()).toEqual(r.value!.pieces!.map((p) => p.faceId).sort());
         for (const p of r.value!.pieces!) expect(p.gores?.withinTolerance).toBe(true);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Patch']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Patch']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -126,20 +126,20 @@ describe('patch fill verb', () => {
         [60 * Math.PI / 180, slight, 30 * Math.PI / 180, slight * 0.7].forEach((sweep, k) => bow(frame[k], sweep));
         const before = json(mesh);
         const edgeIds = frame.map((h) => h.id);
-        const r = await patchFill(ctx, patchFillParams.parse({ edgeIds, nudge: true }));
+        const r = await patchFill(ctx, patchFillParams.parse({ kind: 'frame', edgeIds, nudge: true }));
         expect(r.ok).toBe(true);
         expect(r.value?.fill).toBe('ruled');
         expect(r.value?.nudged).toEqual({ row: 'ruled', edgeIds: [frame[1].id, frame[3].id] });
         expect(frame[1].curve.type).toBe('line');
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Patch']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Patch']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
 
         const far = openBox();
         [60, 40, 30, 50].forEach((deg, k) => bow(far.frame[k], (deg * Math.PI) / 180));
         const farBefore = json(far.mesh);
-        const refused = await patchFill(far.ctx, patchFillParams.parse({ edgeIds: far.frame.map((h) => h.id), nudge: true }));
+        const refused = await patchFill(far.ctx, patchFillParams.parse({ kind: 'frame', edgeIds: far.frame.map((h) => h.id), nudge: true }));
         expect(refused.error?.code).toBe('no-nudge');
         expect(json(far.mesh)).toBe(farBefore);
     });
@@ -147,7 +147,7 @@ describe('patch fill verb', () => {
     it('`divide` on a frame that fills as one patch fills it as one', async () => {
         const { ctx, frame } = openBox();
         [60, 40, 30, 50].forEach((deg, k) => bow(frame[k], (deg * Math.PI) / 180));
-        const r = await patchFill(ctx, patchFillParams.parse({ edgeIds: frame.map((h) => h.id), divide: true }));
+        const r = await patchFill(ctx, patchFillParams.parse({ kind: 'frame', edgeIds: frame.map((h) => h.id), divide: true }));
         expect(r.value?.fill).toBe('doubly-curved');
         expect(r.value?.pieces).toBeUndefined();
     });

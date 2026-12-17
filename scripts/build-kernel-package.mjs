@@ -91,7 +91,7 @@ writeFileSync(mesh, meshOut);
 // The names on their way out (scripts/kernel/deprecations.json), marked
 // `@deprecated` with their replacements in the shipped declarations.
 const deprecated = deprecateDeclarations(join(OUT, 'types'));
-console.log(`build-kernel-package: ${deprecated.names} names and ${deprecated.members} mesh members marked deprecated`);
+console.log(`build-kernel-package: ${deprecated.names} names marked deprecated, ${deprecated.members} mesh members left out of the types`);
 
 /**
  * Fail when a built file imports one of the package's own files only for

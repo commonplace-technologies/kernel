@@ -18,7 +18,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 type P = [number, number, number];
 type Ctx = ReturnType<typeof meshVerbContext>;
-const BOX = { base: { shape: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [P, P, P, P] }, height: 3 };
+const BOX = { base: { kind: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [P, P, P, P] }, height: 3 };
 const TRAPEZOID: P[] = [[2, 0, 0], [4, 0, 0], [3, 0, 2], [2, 0, 2]];
 
 const json = (m: HalfEdgeMesh) => JSON.stringify(m.toJSON());
@@ -52,7 +52,7 @@ async function sameAsCommit<T>(
     const preview = await dry();
     expect(entityIdMark()).toBe(count);
     expect(json(mesh)).toBe(before);
-    expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+    expect(ctx.commandManager.undoCount()).toBe(0);
     const committed = await commit();
     expect(preview.ok).toBe(committed.ok);
     expect(preview.error).toEqual(committed.error);
@@ -76,7 +76,7 @@ describe('dryRun', () => {
         const params = { mode: 'push' as const, faceIds: [top.id], distance: 1 };
         const preview = await sameAsCommit(mesh, ctx, () => offset(ctx, params, { dryRun: true }), () => offset(ctx, params));
         expect(preview.ok).toBe(true);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
     });
 
     it('a refusal is the commit\'s refusal (revolve, the axis through the profile)', async () => {
@@ -136,7 +136,7 @@ describe('dryRun', () => {
         // A whole frame of the pushed box, the top at the last distance.
         expect(last.faces.length).toBe(6);
         expect(Math.max(...last.faces.flatMap((f) => [...f.positions].filter((_, i) => i % 3 === 2)))).toBeCloseTo(3.9);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+        expect(ctx.commandManager.undoCount()).toBe(0);
     });
 
     it('two dry runs of one mesh at once each answer for their own operands', async () => {

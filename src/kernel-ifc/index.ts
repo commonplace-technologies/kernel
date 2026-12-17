@@ -7,6 +7,6 @@ export { readIfc, readIfcDocument, serveIfcReads } from '../core/ifcApi';
 export type {
     IfcBody, IfcClassificationInfo, IfcCrsInfo, IfcCutStats, IfcDocument, IfcDocumentResult, IfcElement, IfcEntity, IfcGeoreference, IfcHeader, IfcMapConversionInfo, IfcMaterialInfo, IfcMaterialItem,
     IfcPlace, IfcPlainValue, IfcProperty, IfcPropertySetInfo, IfcQuantity, IfcQuantitySetInfo, IfcReadOptions, IfcReadResult, IfcRootInfo, IfcSelect, IfcSelectCandidate, IfcSelectPlace, IfcStats,
-    IfcValue, ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope,
+    IfcValue, WorkerLike, Workers, WorkerScope,
 } from '../core/ifcApi';
 export type { IfcDocumentParts } from '../core/io/ifc/ifcDocument';

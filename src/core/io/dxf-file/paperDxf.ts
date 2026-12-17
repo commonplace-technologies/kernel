@@ -8,7 +8,7 @@
  * line as an LWPOLYLINE.
  * @internal
  */
-import { toDegrees, withEarlierValues } from '../../deprecatedNames';
+import { toDegrees } from '../../math/Degrees';
 import type { PageDrawing, PageLine, PageText, PaperLayer } from '../../analysis/PaperCraft';
 import type { PageBezier, PageCurve, PagePoint } from '../../analysis/PageCurves';
 import { principalAxes } from '../../analysis/PageCurveDraw';
@@ -55,7 +55,7 @@ export function curveEntities(c: PageCurve, layer: string): DxfEntity[] | null {
             if (Math.abs(c.sweepAngle) >= TURN) return [{ kind: 'circle', layer, center: c.center, radius: c.radius }];
             const a = c.sweepAngle > 0 ? c.startAngle : c.startAngle + c.sweepAngle;
             const start = wrapFrom(a, 0), end = wrapFrom(a + Math.abs(c.sweepAngle), 0);
-            return [withEarlierValues({ kind: 'arc' as const, layer, center: c.center, radius: c.radius, startDegrees: toDegrees(start), endDegrees: toDegrees(end) }, { startAngle: start, endAngle: end })];
+            return [{ kind: 'arc' as const, layer, center: c.center, radius: c.radius, startDegrees: toDegrees(start), endDegrees: toDegrees(end) }];
         }
         case 'ellipse': {
             const ax = principalAxes(c);
@@ -192,7 +192,7 @@ export function paperPageDrawing(page: PageDrawing, options: { texts?: boolean; 
     if (options.texts ?? true) {
         for (const t of page.texts) {
             const layer = place(options.layers?.text ? options.layers.text({ kind: t.kind, text: t.text }) : 'text');
-            if (layer !== null) entities.push(withEarlierValues({ kind: 'text' as const, layer, at: t.at, height: t.size * CAP_HEIGHT, degrees: t.degrees, text: t.text }, { angle: t.degrees / 180 * Math.PI }));
+            if (layer !== null) entities.push({ kind: 'text' as const, layer, at: t.at, height: t.size * CAP_HEIGHT, degrees: t.degrees, text: t.text });
         }
     }
     const used = new Set(entities.map((e) => e.layer));

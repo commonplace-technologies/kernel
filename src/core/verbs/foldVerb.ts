@@ -255,40 +255,11 @@ export interface FoldParams {
      */
     readonly progress?: number | undefined;
     /**
-     * With `angles`: whether marked creases choose the branch as the sheet
-     * leaves flat (default `true`). `false` lets the mechanism take its own.
-     * It names no motion: alone it is refused (`nothing-to-fold`); to fold
-     * every marked crease to its mark, give `progress` 1.
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
-     */
-    readonly followMarks?: boolean | undefined;
-    /**
-     * With `angles`: they are a whole state of the sheet, a step of a fold
-     * sequence; every crease listed reaches its angle (default `false`: the
-     * rest move as the mechanism makes them). Marks are not followed. A
-     * state Fold finds no way to with stiff panels is refused
-     * (`no-rigid-path`), not left partway.
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
-     */
-    readonly whole?: boolean | undefined;
-    /**
      * Instead of `angles`: go to this step of the sheet's stored fold
      * sequence (0 the sheet laid flat), as a whole state. The stored steps
      * are not changed.
      */
     readonly step?: number | undefined;
-    /**
-     * Panels that would pass through each other: `'stop'` short of them
-     * (default; the outcome is then `'contact'`), or `'pass'` through.
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
-     */
-    readonly contact?: 'stop' | 'pass' | undefined;
-    /**
-     * Let panels of four corners or more bend along their diagonals; each
-     * diagonal that bends becomes an edge (default `false`: every panel rigid).
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
-     */
-    readonly bend?: boolean | undefined;
     /**
      * Instead of `angles`: reshape the folded sheet by moving one vertex;
      * the crease pattern changes so every panel stays flat and every
@@ -308,6 +279,45 @@ export interface FoldParams {
      */
     readonly material?: PlainSheetMaterial | undefined;
     /**
+     * With `allowedStrain` limits that differ along and across: the grain's
+     * direction, read in the ground panel's plane and carried across the
+     * sheet as it lies flat.
+     */
+    readonly grain?: Point3 | undefined;
+}
+
+/**
+ * The how-words of {@link fold}, given in its options (the third
+ * argument); the public verb puts them beside the operands.
+ * @internal
+ */
+export interface FoldHow {
+    /**
+     * With `angles`: whether marked creases choose the branch as the sheet
+     * leaves flat (default `true`). `false` lets the mechanism take its own.
+     * It names no motion: alone it is refused (`nothing-to-fold`); to fold
+     * every marked crease to its mark, give `progress` 1.
+     */
+    readonly followMarks?: boolean | undefined;
+    /**
+     * With `angles`: they are a whole state of the sheet, a step of a fold
+     * sequence; every crease listed reaches its angle (default `false`: the
+     * rest move as the mechanism makes them). Marks are not followed. A
+     * state Fold finds no way to with stiff panels is refused
+     * (`no-rigid-path`), not left partway.
+     */
+    readonly whole?: boolean | undefined;
+    /**
+     * Panels that would pass through each other: `'stop'` short of them
+     * (default; the outcome is then `'contact'`), or `'pass'` through.
+     */
+    readonly contact?: 'stop' | 'pass' | undefined;
+    /**
+     * Let panels of four corners or more bend along their diagonals; each
+     * diagonal that bends becomes an edge (default `false`: every panel rigid).
+     */
+    readonly bend?: boolean | undefined;
+    /**
      * How far the sheet may stretch or squeeze as it folds, from its flat
      * shape: one fraction every way (about 0.002 for sheet metal, 0.02 to
      * 0.05 for paper), or a material's stretch limits along its grain and
@@ -315,7 +325,6 @@ export interface FoldParams {
      * and four-sided panels may change shape, and four-sided panels may
      * also twist; never past the limits, and only as much as the fold
      * needs. Panels of five sides or more stay rigid.
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly allowedStrain?: number | {
         /** The limits along the grain. */
@@ -333,12 +342,6 @@ export interface FoldParams {
             readonly compression: number;
         };
     } | undefined;
-    /**
-     * With `allowedStrain` limits that differ along and across: the grain's
-     * direction, read in the ground panel's plane and carried across the
-     * sheet as it lies flat.
-     */
-    readonly grain?: Point3 | undefined;
 }
 
 /**
@@ -442,7 +445,7 @@ const IDENTITY = new Matrix4();
  * in its `material`.
  * @internal
  */
-export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOptions): VerbOutcome<FoldValue, typeof FOLD_CODES> {
+export function fold(ctx: MeshVerbContext, params: FoldParams & FoldHow, run?: VerbRunOptions): VerbOutcome<FoldValue, typeof FOLD_CODES> {
     return runVerb(ctx, {
         name: params.reshape ? 'Reshape Fold' : 'Fold',
         codes: FOLD_CODES,
@@ -544,7 +547,7 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
  * `Reshape Fold`. The sheet's stored fold steps are dropped: they folded a
  * pattern the sheet no longer has.
  */
-function reshape(ctx: MeshVerbContext, mesh: HalfEdgeMesh, params: FoldParams, op: NonNullable<FoldParams['reshape']>): { committed: boolean; value: FoldValue } {
+function reshape(ctx: MeshVerbContext, mesh: HalfEdgeMesh, params: FoldParams & FoldHow, op: NonNullable<FoldParams['reshape']>): { committed: boolean; value: FoldValue } {
     const plan = planReshape(kernelQuery(mesh)!, { faceIds: params.faceIds, groundFaceId: params.groundFaceId, vertexId: op.vertexId, to: op.to, flatFoldable: op.flatFoldable, contact: params.contact });
     if (!plan.ok) throw new VerbOperandError(plan.message, plan.code);
     const { sheet, positions } = plan;

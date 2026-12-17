@@ -254,7 +254,6 @@
   "src/core/controller/MergeController.tolerantEdge.test.ts": 0.5,
   "src/core/controller/RectangleDraw.healedCorner.test.ts": 0.3,
   "src/core/controller/RectangleDraw.soakFinds.test.ts": 2,
-  "src/core/deprecatedNames.test.ts": 0.8,
   "src/core/earlierOperandNames.test.ts": 0,
   "src/core/foldApi.test.ts": 0.3,
   "src/core/folding/BendAllowance.test.ts": 0.9,

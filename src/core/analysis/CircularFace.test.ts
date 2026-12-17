@@ -23,7 +23,7 @@ import { unfoldFace } from './Unfold';
 
 async function circularFaces(path: string): Promise<{ mesh: HalfEdgeMesh; faces: Face[] }> {
     const r = await readStep(new Uint8Array(readFileSync(path)));
-    if (!r.ok) throw new Error(`${path}: ${r.message}`);
+    if (!r.ok) throw new Error(`${path}: ${r.error.message}`);
     const mesh = r.bodies[0].mesh;
     return { mesh, faces: [...mesh.faces.values()].filter((f) => circularFace(f) !== null) };
 }

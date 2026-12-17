@@ -194,7 +194,7 @@ async function subtractBoxStep(model: Model, size: number): Promise<Record<strin
         const hi = c.map((v, k) => v + (size / 2) * ext[k]) as Vec;
         const cutter = new HalfEdgeMesh();
         const drawn = await draw.cuboid(meshVerbContext(cutter), {
-            base: { shape: 'rectangle', corners: [[lo[0], lo[1], lo[2]], [hi[0], lo[1], lo[2]], [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]]] },
+            base: { kind: 'rectangle', corners: [[lo[0], lo[1], lo[2]], [hi[0], lo[1], lo[2]], [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]]] },
             height: hi[2] - lo[2],
         });
         if (!drawn.ok) { out[key] = { status: 'threw', detail: `cutter: ${drawn.error?.code}` }; continue; }

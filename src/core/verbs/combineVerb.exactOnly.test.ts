@@ -28,7 +28,7 @@ type P = [number, number, number];
 async function box(x: number, size: number): Promise<HalfEdgeMesh> {
     const mesh = new HalfEdgeMesh();
     const corners: [P, P, P, P] = [[x, 0, 0], [x + size, 0, 0], [x + size, size, 0], [x, size, 0]];
-    expect((await cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners }, height: size })).ok).toBe(true);
+    expect((await cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners }, height: size })).ok).toBe(true);
     return mesh;
 }
 

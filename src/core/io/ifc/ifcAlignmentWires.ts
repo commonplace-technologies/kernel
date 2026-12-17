@@ -10,6 +10,7 @@
  * of the curve at seven points inside it, and counted as fitted.
  * @internal
  */
+import { headingRadians } from '../../civil/segment';
 import type { StepEntity } from '../StepFile';
 import type { AlignmentCurve } from './ifcAlignmentCurve';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';
@@ -85,7 +86,7 @@ export function alignmentPath(curve: AlignmentCurve, tolerance: number): { path:
             if (s.parentKind === 'line') { path.push({ from, to }); continue; }
             if (s.parentKind === 'circle' && a.curvature !== 0) {
                 const r = 1 / a.curvature;
-                const center: V3 = [a.point[0] - Math.sin(a.heading) * r, a.point[1] + Math.cos(a.heading) * r, 0];
+                const center: V3 = [a.point[0] - Math.sin(headingRadians(a)) * r, a.point[1] + Math.cos(headingRadians(a)) * r, 0];
                 path.push({ from, to, arc: { center, normal: [0, 0, Math.sign(r)], sweep: piece.length / Math.abs(r) } });
                 continue;
             }

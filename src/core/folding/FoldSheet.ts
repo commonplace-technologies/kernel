@@ -239,7 +239,7 @@ export function readFoldSheet(q: KernelQuery, faceIds: readonly string[]): FoldS
             out,
             in: inn,
             angle0: foldAngleOf(positions, panelNormals, out, inn, start, end),
-            ...(edge.crease ? { mark: edge.crease } : {}),
+            ...(edge.crease ? { mark: edge.crease.degrees === undefined ? { kind: edge.crease.kind } : { kind: edge.crease.kind, angle: edge.crease.degrees } } : {}),
         });
         creaseByEdge.set(edge.id, index);
         adjacency[out].push(index);

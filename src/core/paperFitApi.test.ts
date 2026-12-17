@@ -46,7 +46,7 @@ describe('paperFit', () => {
         expect(r.pieces[0].asTriangles).toBeUndefined();
         expect(r.pieces[0].triangles).toHaveLength(half.triangles.length);
         expect(r.faceCount).toBe(1);
-        expect(r.faces).toBe(1);
+        expect(r.faceCount).toBe(1);
         expect(r.largestDistance).toBeLessThanOrEqual(0.01);
         laysFlat(r.mesh);
     });
@@ -55,7 +55,7 @@ describe('paperFit', () => {
         const r = paperFit(boxSoup(2, 3, 1), { gap: 0.001 });
         if (!r.ok) throw new Error(r.error.message);
         expect(r.pieces.map((p) => p.surface.kind)).toEqual(Array(6).fill('plane'));
-        expect(r.faces).toBe(6);
+        expect(r.faceCount).toBe(6);
         expect(r.largestDistance).toBeLessThan(1e-9);
         expect(r.leftOff).toBeUndefined();
         let glued = 0;
@@ -112,7 +112,7 @@ describe('paperFit', () => {
         if (!r.ok) throw new Error(r.error.message);
         expect(r.pieces.map((p) => p.surface.kind)).toEqual(Array(6).fill('plane'));
         expect(r.pieces.filter((p) => p.asTriangles)).toEqual([]);
-        expect(r.faces).toBe(6);
+        expect(r.faceCount).toBe(6);
         // The chamfer's two triangles (the last) are in no piece.
         expect(new Set(r.pieces.flatMap((p) => p.triangles))).toEqual(new Set(triangles.slice(0, -2).map((_, i) => i)));
         // `leftOff` lists them, and their share of the area.
@@ -138,7 +138,7 @@ describe('paperFit', () => {
         expect(r.pieces.filter((p) => p.asTriangles)).toEqual([]);
         const holed = [...r.mesh.faces.values()].filter((f) => f.innerLoops.length > 0);
         expect(holed).toHaveLength(1);
-        expect(r.faces).toBe(r.pieces.length);
+        expect(r.faceCount).toBe(r.pieces.length);
         laysFlat(r.mesh);
     });
 
@@ -175,7 +175,7 @@ describe('paperFit', () => {
         expect(r.pieces).toHaveLength(1);
         expect(r.pieces[0].surface.kind).toBe('cone');
         expect(r.pieces[0].asTriangles).toBeUndefined();
-        expect(r.faces).toBe(1);
+        expect(r.faceCount).toBe(1);
         laysFlat(r.mesh);
     });
 

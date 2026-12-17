@@ -36,7 +36,7 @@ export async function revolved(points: P3[], from: P3, to: P3, degrees: number):
 export async function box(min: P3, max: P3): Promise<Model> {
     const m = model();
     const [x0, y0, z0] = min, [x1, y1, z1] = max;
-    ok('cuboid', await draw.cuboid(m.ctx, { base: { shape: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }, height: z1 - z0 }));
+    ok('cuboid', await draw.cuboid(m.ctx, { base: { kind: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }, height: z1 - z0 }));
     return m;
 }
 
@@ -57,7 +57,7 @@ export async function cylinder(from: P3, to: P3, radius: number): Promise<Model>
     const m = model();
     const axis = sub(to, from);
     ok('cuboid', await draw.cuboid(m.ctx, {
-        base: { shape: 'sector', center: from, rim: add(from, scale(across(axis), radius)), normal: axis, sweep: 2 * Math.PI },
+        base: { kind: 'sector', center: from, rim: add(from, scale(across(axis), radius)), normal: axis, sweepDegrees: 360 },
         height: len(axis),
     }));
     return m;
@@ -86,7 +86,7 @@ export async function cone(r0: number, z0: number, r1: number, z1: number): Prom
 
 /** `m` with every face moved by `matrix`, as one move. */
 export async function moved(m: Model, matrix: Matrix4): Promise<Model> {
-    ok('move', await transformEntities(m.ctx, { ids: [...m.mesh.faces.keys()], matrix }));
+    ok('move', await transformEntities(m.ctx, { entityIds: [...m.mesh.faces.keys()], matrix }));
     return m;
 }
 
@@ -144,7 +144,7 @@ export async function turnPlusXHalf(m: Model): Promise<Model> {
     const half = faces.filter((f) => f.center[0] > 1e-9);
     if (half.length !== 1) throw new Error(`${half.length} faces on the +x side`);
     const rest = faces.filter((f) => f !== half[0]).map((f) => f.id);
-    if (rest.length) ok('erase the other half', await erase(m.ctx, { ids: rest }));
+    if (rest.length) ok('erase the other half', await erase(m.ctx, { entityIds: rest }));
     ok('revolve', await revolve(m.ctx, { profile: { kind: 'face', faceId: half[0].id }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 360 }));
     return m;
 }

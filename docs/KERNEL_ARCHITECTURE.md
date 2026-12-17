@@ -104,10 +104,7 @@ Two rules follow for a host of the package:
 
 - Await `loadKernel()` once before the first edit. It loads the parts that
   register themselves when loaded.
-- Use the verbs. A verb awaits what it needs before it runs. The bare
-  functions (`meshUnion`, `meshDifference`, `meshIntersection`, deprecated)
-  do not: called before the exact engine has loaded they run on the BSP
-  engine alone.
+- Use the verbs. A verb awaits what it needs before it runs.
 
 The test setup under vitest preloads several of these, so a test can pass
 where a bare host would take a different path. The clean-consumer check
@@ -121,12 +118,6 @@ re-fitted to the surface it came from. The verb's value says which engine
 answered (`engine`) and how many faces were left as flat facets (`faceted`).
 With `exactOnly: true` the verb refuses (`exact-refused`) where the exact
 engine refuses, and the BSP engine does not run.
-
-The functions `meshUnion`, `meshDifference` and `meshIntersection` run the
-same way: the exact engine first, then the BSP engine with the re-fit. They
-take the same `exactOnly`, and `exactFirst: false` for the BSP engine
-alone. They are deprecated in favor of the verbs and leave the package in
-0.2.0.
 
 
 ## How the boundary is kept

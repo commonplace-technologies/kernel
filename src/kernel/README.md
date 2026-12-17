@@ -99,6 +99,7 @@ const ctx = meshVerbContext(panel); // the mesh and its undo history
 
 // A sheet swept from a curved rail along a straight direction.
 const sheet = await develop(ctx, {
+    kind: 'rail',
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
@@ -132,7 +133,7 @@ panel above and every face of the result still lays flat exactly
 | Verbs on existing geometry | `loft`, `revolve`, `skin`, `sweep`, `imprint`, `merge`, `fillet`, `patch`, `offset`, `move`, `erase` |
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
 | Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |
-| Booleans | `unite`, `subtract`, `intersect` as edits, exact engine first (`exactOnly` to refuse rather than fall back); `meshUnion`, `meshDifference`, `meshIntersection` as functions, the same way (deprecated, removed in 0.2.0) |
+| Booleans | `unite`, `subtract`, `intersect` as edits, exact engine first (`exactOnly` to refuse rather than fall back) |
 | History | `meshVerbContext`, `MeshHistory` |
 | Queries | `kernelQuery` (faces, edges and vertices by id, surface and curve evaluation, neighbors, picking), `validate`, `computeMassProperties`, `computeSignedVolume`, `isMeshClosed`, `computeEulerPoincareCounts` |
 | Display | `kernelTessellation` |
@@ -149,10 +150,10 @@ Every point the kernel holds is its own `Vector3`. The signatures name the struc
 
 A `HalfEdgeMesh` is a handle: make one with `new HalfEdgeMesh()`, copy it
 with `clone()`, read it with `kernelQuery(mesh)`, change it with the verbs,
-and save it with `saveMesh`. Its other members are the kernel's own and are
-deprecated in the published types; they leave them in 0.2.0. So do the
-names listed in `scripts/kernel/deprecations.json`, each with what to use
-instead.
+and save it with `saveMesh`. Its other members are the kernel's own, and
+the published types leave them out. The names listed in
+`scripts/kernel/deprecations.json` are deprecated, each with what to use
+instead and the release that removes it.
 
 The package ships one file per module, and its `"sideEffects"` lists only the
 few files that register parts of the kernel. The main entry holds the whole

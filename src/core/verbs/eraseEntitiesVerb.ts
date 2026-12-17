@@ -28,7 +28,6 @@ import { eraseKernelEntities, type EraseCounts } from '../controller/eraseEntiti
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { ERASE_CODES } from './verbCodes';
-import { operand } from '../deprecatedNames';
 
 /**
  * The operands of {@link eraseEntities}.
@@ -39,7 +38,7 @@ export const eraseEntitiesParams = (() => {
         .array(z.string().min(1))
         .min(1)
         .describe("Vertex, edge (either half) and face ids of the edited Context's mesh. Duplicates are allowed.");
-    return z.union([z.object({ entityIds }), z.object({ ids: entityIds.describe('The earlier name of entityIds, read until 0.2.0.') })]);
+    return z.object({ entityIds });
 })();
 
 /**
@@ -49,15 +48,10 @@ export const eraseEntitiesParams = (() => {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type EraseParams =
-    | {
-        /** Vertex, edge (either half) and face ids of the mesh. At least one; each must name something in the mesh. */
-        readonly entityIds: readonly string[];
-    }
-    | {
-        /** The earlier name of `entityIds`, read until 0.2.0. @deprecated Use `entityIds`. */
-        readonly ids: readonly string[];
-    };
+export interface EraseParams {
+    /** Vertex, edge (either half) and face ids of the mesh. At least one; each must name something in the mesh. */
+    readonly entityIds: readonly string[];
+}
 
 /**
  * What the kernel's `erase` did, counted. The ids it removed are the
@@ -90,7 +84,7 @@ export function eraseEntities(ctx: MeshVerbContext, params: EraseParams, run?: V
         mesh,
         check: () => {
             const m = activeMesh(ctx);
-            const unknown = unknownId(m, operand(params, 'entityIds', 'ids'));
+            const unknown = unknownId(m, params.entityIds);
             if (unknown) {
                 const more = unknown.more > 0 ? ` (and ${unknown.more} more)` : '';
                 throw new VerbOperandError(`Erase: no vertex, edge or face has the id ${unknown.id}${more}.`, 'unknown-entity');
@@ -100,7 +94,7 @@ export function eraseEntities(ctx: MeshVerbContext, params: EraseParams, run?: V
         body: (_notify, m) => {
             let value: EraseValue | undefined;
             const committed = ctx.commandManager.execute(new SnapshotCommand(m, () => {
-                value = eraseKernelEntities(m, new Set(operand(params, 'entityIds', 'ids')), OPERATORS);
+                value = eraseKernelEntities(m, new Set(params.entityIds), OPERATORS);
             }, 'Erase'));
             return { committed, value };
         },

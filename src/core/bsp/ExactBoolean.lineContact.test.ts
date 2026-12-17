@@ -15,7 +15,7 @@ type P3 = [number, number, number];
 
 async function box(): Promise<HalfEdgeMesh> {
     const m = new HalfEdgeMesh();
-    const r = await draw.cuboid(meshVerbContext(m), { base: { shape: 'rectangle', corners: [[0, 0, 1], [1.5, 0, 1], [1.5, 1.5, 1], [0, 1.5, 1]] }, height: 0.5 });
+    const r = await draw.cuboid(meshVerbContext(m), { base: { kind: 'rectangle', corners: [[0, 0, 1], [1.5, 0, 1], [1.5, 1.5, 1], [0, 1.5, 1]] }, height: 0.5 });
     expect(r.ok).toBe(true);
     return m;
 }
@@ -24,7 +24,7 @@ async function box(): Promise<HalfEdgeMesh> {
 async function quarterCylinder(): Promise<HalfEdgeMesh> {
     const m = new HalfEdgeMesh();
     const center: P3 = [0.5, 0.5, 1];
-    const r = await draw.cuboid(meshVerbContext(m), { base: { shape: 'sector', center, rim: [0.5, 0.5, 1.5], normal: [0, 1, 0], sweep: Math.PI / 2 }, height: 0.5 });
+    const r = await draw.cuboid(meshVerbContext(m), { base: { kind: 'sector', center, rim: [0.5, 0.5, 1.5], normal: [0, 1, 0], sweepDegrees: 90 }, height: 0.5 });
     expect(r.ok).toBe(true);
     return m;
 }

@@ -3,10 +3,3 @@
 // with the tags.
 export type { IGeometryKernel } from '../core/IGeometryKernel';
 export { HalfEdgeMesh } from '../core/half-edge/HalfEdgeMesh';
-export type {
-    ContainmentResult,
-    Face,
-    FaceLoopSelector,
-    HalfEdge,
-    Vertex,
-} from '../core/half-edge/HalfEdgeMesh';

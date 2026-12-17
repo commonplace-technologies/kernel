@@ -9,6 +9,6 @@ export default async function build() {
         const a = h.vertex.position, b = h.twin!.vertex.position;
         return Math.abs(a.x - 20) < 1e-9 && Math.abs(b.x - 20) < 1e-9 && Math.abs(a.z - 10) < 1e-9 && Math.abs(b.z - 10) < 1e-9;
     })!;
-    ok('draft', await transformEntities(m.ctx, { ids: [edge.id], matrix: new Matrix4().makeTranslation(-10 * Math.tan((10 * Math.PI) / 180), 0, 0) }));
+    ok('draft', await transformEntities(m.ctx, { entityIds: [edge.id], matrix: new Matrix4().makeTranslation(-10 * Math.tan((10 * Math.PI) / 180), 0, 0) }));
     return m.mesh;
 }

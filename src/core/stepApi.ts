@@ -118,35 +118,8 @@ export type WorkerLike = ReadWorkerLikeImpl;
  */
 export type WorkerScope = ReadWorkerScopeImpl;
 
-/**
- * The earlier name of `Workers`.
- *
- * @deprecated Use `Workers`; this name goes in 0.2.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type ReadWorkers = Workers;
 
-/**
- * The earlier name of `WorkerLike`.
- *
- * @deprecated Use `WorkerLike`; this name goes in 0.2.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type ReadWorkerLike = WorkerLike;
 
-/**
- * The earlier name of `WorkerScope`.
- *
- * @deprecated Use `WorkerScope`; this name goes in 0.2.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type ReadWorkerScope = WorkerScope;
 
 
 /**

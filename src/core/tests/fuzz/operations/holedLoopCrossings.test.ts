@@ -52,7 +52,7 @@ describe('moveVertex fuzz op: a corner dragged across its holed face (hunt bucke
     it('is refused by the kernel Move, so the op skips it', async () => {
         const { mesh, corner } = notched();
         setMeshPostconditionGate(true);
-        const r = await transformEntities(meshVerbContext(mesh), { ids: [corner.id], matrix: translation(2.6, 0, 0) });
+        const r = await transformEntities(meshVerbContext(mesh), { entityIds: [corner.id], matrix: translation(2.6, 0, 0) });
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('postcondition-refused');
         // Rolled back: the corner is where it was and the model is valid.

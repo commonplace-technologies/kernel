@@ -79,7 +79,7 @@ describe('pathSweep verb', () => {
         expect(r.created.faces.length).toBeGreaterThan(0);
         for (const id of r.created.faces) expect(mesh.faces.has(id)).toBe(true);
         expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
