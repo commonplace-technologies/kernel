@@ -35,11 +35,11 @@ import {
     loadKernel,
     meshVerbContext,
     move,
-    setMeshPostconditionGate,
     subtract,
     unite,
     validate,
 } from '@commonplace-technologies/kernel';
+import { setMeshPostconditionGate } from '../../src/core/commands/MeshPostconditionGate';
 import { readStep } from '@commonplace-technologies/kernel-step';
 import type { Entry, Manifest } from './measure';
 import { replayDeepcad } from './deepcad';
@@ -148,7 +148,7 @@ async function pairOf(entry: Entry): Promise<[HalfEdgeMesh, HalfEdgeMesh] | stri
         solids = r.solids;
     } else {
         const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
-        if (!read.ok) return `read: ${read.code}`;
+        if (!read.ok) return `read: ${read.error.code}`;
         solids = [];
         for (const body of read.bodies.filter((x) => !x.open)) {
             const placed = read.placements.filter((p) => p.bodyId === body.id);

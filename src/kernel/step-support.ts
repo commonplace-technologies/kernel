@@ -111,7 +111,7 @@ export { BAND_SEAM_END_REL, IFC_LENGTH_FLOOR, IFC_MAX_EXTENT_METERS, IFC_UNIT_FA
 export type { Vec3Like } from '../core/math/Vec3Like';
 export type { Writable } from '../core/math/Writable';
 export { placeMeshForCompose } from '../core/scene/PlaceMesh';
-export { drawCenterRadiusArc, drawCenterRadiusArcParams } from '../core/verbs/arcVerb';
+export { arcInRadians, drawCenterRadiusArc } from '../core/verbs/arcVerb';
 export { drawCircle, drawEllipse } from '../core/verbs/circleVerb';
 export { cuboid } from '../core/verbs/cuboidVerb';
 export { curvedSheetPattern, foldedCreaseAmong } from '../core/verbs/curvedFoldVerb';

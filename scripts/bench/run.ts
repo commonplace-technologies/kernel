@@ -30,7 +30,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { homedir, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HalfEdgeMesh, computeMassProperties, loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
+import { HalfEdgeMesh, computeMassProperties, loadKernel } from '@commonplace-technologies/kernel';
+import { setMeshPostconditionGate } from '../../src/core/commands/MeshPostconditionGate';
 import { writeStep } from '@commonplace-technologies/kernel-step';
 import { BREP_BENCH_COMMIT } from '../step-measure.mjs';
 import { Refused } from './refuse';

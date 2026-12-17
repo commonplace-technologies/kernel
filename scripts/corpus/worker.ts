@@ -24,11 +24,11 @@ import {
     meshVerbContext,
     move,
     offset,
-    setMeshPostconditionGate,
     subtract,
     unite,
     validate,
 } from '@commonplace-technologies/kernel';
+import { setMeshPostconditionGate } from '../../src/core/commands/MeshPostconditionGate';
 import { readStep } from '@commonplace-technologies/kernel-step';
 import { readIfc, type IfcReadResult } from '@commonplace-technologies/kernel-ifc';
 import { takeBspEngineTally } from '../../src/core/bsp/MeshBoolean';
@@ -92,13 +92,13 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         // Bodies stay in their element's frame: the steps measure volumes and cut boxes, which a placement does not change.
         const bytes = new Uint8Array(readFileSync(join(cache, entry.file)));
         const read = await readIfc(bytes);
-        if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
+        if (!read.ok) return { status: 'read-failed', detail: `${read.error.code}: ${read.error.message}` };
         const model: Model = { solids: [], sheets: [], lost: Object.values(read.stats.refused).reduce((a, b) => a + b, 0), ifc: ifcElementsOf(read), ifcRead: { read, bytes } };
         for (const e of read.elements) for (const b of e.bodies) (b.open ? model.sheets : model.solids).push(b.mesh);
         return model;
     }
     const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
-    if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
+    if (!read.ok) return { status: 'read-failed', detail: `${read.error.code}: ${read.error.message}` };
     const model: Model = { solids: [], sheets: [], lost: read.ledger.filter((l) => l.effect === 'lost').length };
     for (const body of read.bodies) {
         const placed = read.placements.filter((p) => p.bodyId === body.id);

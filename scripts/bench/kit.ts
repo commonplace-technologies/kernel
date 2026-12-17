@@ -4,7 +4,8 @@
  * still reads as a caller's use of the kernel.
  * @internal
  */
-import { HalfEdgeMesh, Matrix4, computeMassProperties, transformEntities, draw, erase, fillet, intersect, loft, meshVerbContext, offset, revolve, subtract, sweep, unite, type MeshVerbContext } from '@commonplace-technologies/kernel';
+import { HalfEdgeMesh, computeMassProperties, transformEntities, draw, erase, fillet, intersect, loft, meshVerbContext, offset, revolve, subtract, sweep, unite, type MeshVerbContext } from '@commonplace-technologies/kernel';
+import { Matrix4 } from '@commonplace-technologies/kernel/math';
 import { ok } from './refuse';
 
 export type P3 = [number, number, number];
@@ -71,7 +72,7 @@ export async function cylinder(from: P3, to: P3, radius: number): Promise<Model>
 export async function ball(center: P3, radius: number, poles: P3 = [0, 0, 1]): Promise<Model> {
     const m = model();
     const p = scale(poles, 1 / len(poles));
-    const arc = ok<{ edgeIds: string[] }>('arc', await draw.arcCenterRadius(m.ctx, { center, start: add(center, scale(p, -radius)), sweep: Math.PI, normal: across(p) }));
+    const arc = ok<{ edgeIds: string[] }>('arc', await draw.arcCenterRadius(m.ctx, { center, start: add(center, scale(p, -radius)), sweepDegrees: 180, normal: across(p) }));
     ok('revolve', await revolve(m.ctx, { profile: { kind: 'wire', edgeIds: arc.edgeIds }, axis: { from: center, to: add(center, p) }, degrees: 360 }));
     return m;
 }

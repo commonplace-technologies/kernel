@@ -1,4 +1,5 @@
-import { Matrix4, transformEntities } from '@commonplace-technologies/kernel';
+import { transformEntities } from '@commonplace-technologies/kernel';
+import { Matrix4 } from '@commonplace-technologies/kernel/math';
 import { box, faceAt } from '../../kit';
 import { ok } from '../../refuse';
 
