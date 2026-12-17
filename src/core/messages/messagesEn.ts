@@ -62,6 +62,12 @@ export const MESSAGES_EN = {
         note: 'A how-word (such as contact or imprint) was given both as an operand and as an option. verb: the verb\'s name; word: the operand name, as written in code.',
         params: { verb: 'text', word: 'text' },
     },
+    // Boolean refusals.
+    'coincidence-contradicts': {
+        message: 'The two solids meet here in a way the kernel judged both as one point and as two points apart, so the model was left unchanged.',
+        detail: 'Move one solid so the two either meet exactly or stand clearly apart here.',
+        note: 'ADR-309: the answer would depend on how the solids are turned, so the Boolean refuses in every orientation.',
+    },
     // Notices.
     'imprint.not-run': {
         message: '{$verb} kept its change, but did not cut it where it crosses the model.',

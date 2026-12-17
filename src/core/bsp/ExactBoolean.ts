@@ -90,7 +90,7 @@ import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge
 import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { noteFaceMade, recordFaceLineage, splitRoot, type FaceLineageLog } from '../half-edge/FaceLineage';
-import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamLine, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
+import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamContradiction, seamEndBand, seamLine, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
 import { vertexTolerance } from '../half-edge/TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
@@ -142,7 +142,7 @@ export type ExactBooleanRefusal =
     | { stage: 'select'; reason: 'empty-result' }
     | {
         stage: 'sew';
-        reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'more-than-two-uses' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap'
+        reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'more-than-two-uses' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap' | 'coincidence-contradicts'
             | 'touches-itself' | 'seams-cross' | 'line-contact';
     }
     | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
@@ -515,7 +515,11 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             // OCCT bfuse_complex J1 moved).
             for (const [vb, va] of [[b0, straight ? a0 : a1], [b1, straight ? a1 : a0]] as const) {
                 const gap = vb.position.distanceTo(va.position);
-                if (gap > activeWeldTolerance()) continue;
+                if (gap > activeWeldTolerance()) {
+                    // ADR-309 D3: the imprint made these one seam, so its ends one point each.
+                    if (gap > seamEndBand(p.tol, va, vb)) return refused(...seamContradiction(pr.a, va, vb, gap));
+                    continue;
+                }
                 vb.position.copy(va.position);
                 // B's curves and faces there now miss the point by the gap
                 // (a half-cylinder's top line 1e-6 off a box's edge: its arc
@@ -547,6 +551,12 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
                 // the imprint split one vertex of A in two: the BSP
                 // engine is asked.
                 const was = vmap.get(vb);
+                // ADR-309 D3: one vertex of B is one point: the imprint made it the end of
+                // seams whose ends on A lie apart, or the end of a seam whose other end is
+                // apart from it. Either way the decisions contradict each other.
+                const gap = vb.position.distanceTo(va.position);
+                if (gap > seamEndBand(p.tol, va, vb)) return refused(...seamContradiction(pr.a, va, vb, gap));
+                if (was && was !== va && was.position.distanceTo(va.position) > seamEndBand(p.tol, va, was)) return refused(...seamContradiction(pr.a, va, was, was.position.distanceTo(va.position)));
                 if (was && was !== va && was.position.distanceTo(va.position) <= activeWeldTolerance()) {
                     return refused({ stage: 'sew', reason: 'seams-cross' },
                         `Seams cross at a point where the solids' surfaces touch (seam ${pr.a}): a face of the result would touch itself there.`);
@@ -973,3 +983,4 @@ function resolutionAt(h: HalfEdge, diagonal: number): number {
     const pair = RESOLUTION_REL * diagonal;
     return s?.kind === 'trimmed-rail' ? Math.min(pair, TRIMMED_RAIL_ON_SURFACE_REL * railPairScale(s.rails)) : pair;
 }
+

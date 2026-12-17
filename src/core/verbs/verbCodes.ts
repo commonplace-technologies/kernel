@@ -169,7 +169,7 @@ type BooleanRefusal = Extract<BooleanResult, { ok: false }>['reason'];
  */
 export const COMBINE_CODES = refusalsCovering<BooleanRefusal>()([
     'same-operand', 'empty-result', 'disjoint', 'numerical-failure', 'unsupported-input', 'non-manifold-result',
-    'tolerance-over-cap', 'invalid-operand', 'inverted-operand', 'exact-refused',
+    'tolerance-over-cap', 'coincidence-contradicts', 'invalid-operand', 'inverted-operand', 'exact-refused',
 ] as const);
 
 /**
