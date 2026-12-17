@@ -16,7 +16,7 @@ import { hasRails } from './FaceSurface';
 import { normalAt } from './RuledSurface';
 import { projectToRailPair, railPairNormal } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { RADIAL_CROSS_ANGLE, RADIAL_TANGENT_PROBE_REL } from '../math/tolerances/halfEdge';
+import { RADIAL_CROSS_ANGLE, RADIAL_TANGENT_PROBE_REL, RADIAL_TANGENT_TIE } from '../math/tolerances/halfEdge';
 import { newellVector as newell } from '../math/PlanarPolygon';
 
 /**
@@ -207,8 +207,8 @@ export function memberAngles(mesh: HalfEdgeMesh, members: readonly HalfEdge[]): 
     // ordered by how each turns away from that tangent a short step either
     // side of the edge (a probe past the end of a face's parameter range
     // reads the edge's own normal, so the two are averaged). Faces that
-    // turn alike (an overlap) stay tied.
-    const tie = TOLERANCES.radialAngleTie;
+    // turn alike (an overlap) stay tied. Tangent is read to
+    // `RADIAL_TANGENT_TIE`: a weld's rounding tilts one by more than the tie.
     const step = RADIAL_TANGENT_PROBE_REL * frame.length;
     const turnAt = (t: Vector3, i: number, s: number): number => {
         const tq = memberTangent(mesh, members[i], h, frame, frame.p.clone().addScaledVector(t, s));
@@ -217,7 +217,7 @@ export function memberAngles(mesh: HalfEdgeMesh, members: readonly HalfEdge[]): 
     const turn = ts.map((t, i) => {
         const tied = angles.some((a, j) => {
             const gap = Math.abs(a - angles[i]) % (2 * Math.PI);
-            return j !== i && Math.min(gap, 2 * Math.PI - gap) <= tie;
+            return j !== i && Math.min(gap, 2 * Math.PI - gap) <= RADIAL_TANGENT_TIE;
         });
         if (!tied) return 0;
         return (turnAt(t, i, step) - turnAt(t, i, -step)) / 2;

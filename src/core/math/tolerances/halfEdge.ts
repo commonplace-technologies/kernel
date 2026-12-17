@@ -772,6 +772,20 @@ export const RADIAL_TANGENT_PROBE_REL = decades(APPROXIMATION_REL, 3); // 1e-3
 export const RADIAL_CROSS_ANGLE = ANGULAR_RESOLUTION; // 1e-6
 
 /**
+ * ADR-110 D2 — two faces on an edge whose first-order angles about it are
+ * this close are ordered by how each turns away a short step off the edge
+ * (`RadialAngles.memberAngles`), not by that difference. Faces tangent
+ * along an edge within the weld (a cylinder's wall on a box's bottom,
+ * its top 3e-7 into the box) read apart by the rounding of a vertex the
+ * weld moved, 1e-7 rad, past `TOLERANCES.radialAngleTie`; their order then
+ * came from that rounding and changed with the frame (fuzz hunt
+ * 4293349a53, run 66). Faces that turn alike keep their angles.
+ * Radians. Basis: `ANGULAR_RESOLUTION`.
+ * @internal
+ */
+export const RADIAL_TANGENT_TIE = ANGULAR_RESOLUTION; // 1e-6
+
+/**
  * ADR-108 K7 (1) — the margin round a decal's `(u, v)` box on a closed
  * band, in the unit domain, inside which a cut all the way round the band
  * is read as running through the decal (`BandFeatures.cutClearOfFeatures`).

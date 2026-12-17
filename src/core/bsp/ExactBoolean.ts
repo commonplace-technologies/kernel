@@ -514,7 +514,14 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             // half turn, 1e-15 off its axis plane; the metamorphic check,
             // OCCT bfuse_complex J1 moved).
             for (const [vb, va] of [[b0, straight ? a0 : a1], [b1, straight ? a1 : a0]] as const) {
-                if (vb.position.distanceTo(va.position) <= activeWeldTolerance()) vb.position.copy(va.position);
+                const gap = vb.position.distanceTo(va.position);
+                if (gap > activeWeldTolerance()) continue;
+                vb.position.copy(va.position);
+                // B's curves and faces there now miss the point by the gap
+                // (a half-cylinder's top line 1e-6 off a box's edge: its arc
+                // 1.3e-6 off its end, fuzz hunt 4293349a53): the point takes
+                // it as its tolerance, on whichever vertex the join keeps (ADR-126 D8).
+                if (gap > resolutionAt(hb, rigidSpan([ca, cb]))) for (const v of [vb, va]) v.tol = Math.max(v.tol ?? 0, (vb.tol ?? 0) + gap);
             }
             // The join reads two edges on one curve: a line and the arc
             // tangent to it within the weld (fuzz hunt fb9ff3ce53) take one.
