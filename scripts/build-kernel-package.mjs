@@ -275,9 +275,10 @@ console.log(`build-kernel-package: ${STEP_PACKAGE_NAME}@${stepManifest.version} 
 
 // --- The IFC package -----------------------------------------------------------
 // Built as the STEP package is: an import of a kernel member goes to the
-// kernel's `./step-support` entry. The STEP members it uses (the Part 21
-// parser, the import builder and its checks) are bundled into it, so it does
-// not depend on the STEP package; their declarations ship with it.
+// kernel's `./step-support` entry. That includes the import code it shares
+// with the STEP, FOLD and STL packages (the Part 21 parser, the STEP B-rep
+// reader, the import builder and its checks): kernel members, so it ships
+// once, in the kernel package, and no reader package carries a copy.
 const IFC_OUT = join(ROOT, 'dist-kernel-ifc');
 /** The working name, beside the STEP package's. */
 export const IFC_PACKAGE_NAME = '@commonplace-technologies/kernel-ifc';
@@ -290,7 +291,7 @@ const IFC_TYPES = join(IFC_OUT, 'types');
 for (const abs of walk(IFC_TYPES)) {
     const rel = relative(IFC_TYPES, abs).split(sep).join('/');
     if (!rel.endsWith('.d.ts')) continue;
-    const own = (source) => isIfcMember(source) || isStepMember(source);
+    const own = (source) => isIfcMember(source);
     // tsc emits the kernel files the members import too: those ship in the kernel package.
     if (!own(sourceOf(rel))) { rmSync(abs); continue; }
     const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
@@ -324,9 +325,8 @@ copyNotices(IFC_OUT);
 console.log(`build-kernel-package: ${IFC_PACKAGE_NAME}@${ifcManifest.version} in dist-kernel-ifc/`);
 
 // --- The FOLD package ----------------------------------------------------------
-// Built as the IFC package is: an import of a kernel member goes to the
-// kernel's `./step-support` entry, and the STEP members it uses (the import
-// builder and its checks) are bundled into it with their declarations.
+// Built as the IFC package is: an import of a kernel member (the import
+// builder and its checks among them) goes to the kernel's `./step-support` entry.
 const FOLD_OUT = join(ROOT, 'dist-kernel-fold');
 /** The working name, beside the STEP and IFC packages'. */
 export const FOLD_PACKAGE_NAME = '@commonplace-technologies/kernel-fold';
@@ -339,7 +339,7 @@ const FOLD_TYPES = join(FOLD_OUT, 'types');
 for (const abs of walk(FOLD_TYPES)) {
     const rel = relative(FOLD_TYPES, abs).split(sep).join('/');
     if (!rel.endsWith('.d.ts')) continue;
-    const own = (source) => isFoldMember(source) || isStepMember(source);
+    const own = (source) => isFoldMember(source);
     // tsc emits the kernel files the members import too: those ship in the kernel package.
     if (!own(sourceOf(rel))) { rmSync(abs); continue; }
     const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
@@ -374,10 +374,9 @@ copyNotices(FOLD_OUT);
 console.log(`build-kernel-package: ${FOLD_PACKAGE_NAME}@${foldManifest.version} in dist-kernel-fold/`);
 
 // --- The STL package -----------------------------------------------------------
-// Built as the IFC package is: an import of a kernel member goes to the
-// kernel's `./step-support` entry, and the STEP members it uses (the STEP
-// reader, the import builder and its checks) are bundled into it with their
-// declarations.
+// Built as the IFC package is: an import of a kernel member (the STEP
+// reader, the import builder and its checks among them) goes to the
+// kernel's `./step-support` entry.
 const STL_OUT = join(ROOT, 'dist-kernel-stl');
 /** The working name, beside the STEP and IFC packages'. */
 export const STL_PACKAGE_NAME = '@commonplace-technologies/kernel-stl';
@@ -390,7 +389,7 @@ const STL_TYPES = join(STL_OUT, 'types');
 for (const abs of walk(STL_TYPES)) {
     const rel = relative(STL_TYPES, abs).split(sep).join('/');
     if (!rel.endsWith('.d.ts')) continue;
-    const own = (source) => isStlMember(source) || isStepMember(source);
+    const own = (source) => isStlMember(source);
     // tsc emits the kernel files the members import too: those ship in the kernel package.
     if (!own(sourceOf(rel))) { rmSync(abs); continue; }
     const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
@@ -426,7 +425,7 @@ console.log(`build-kernel-package: ${STL_PACKAGE_NAME}@${stlManifest.version} in
 
 // --- The DXF package -----------------------------------------------------------
 // An import of a kernel member goes to the kernel's `./step-support` entry;
-// it bundles no STEP member.
+// it bundles nothing but its own members.
 const DXF_OUT = join(ROOT, 'dist-kernel-dxf');
 /** The working name, beside the other packages'. */
 export const DXF_PACKAGE_NAME = '@commonplace-technologies/kernel-dxf';

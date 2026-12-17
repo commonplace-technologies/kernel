@@ -61,8 +61,9 @@ export function isStepMember(file) {
 
 /**
  * Is `file` a member of the IFC package? Its members may import each
- * other, the STEP package's members (bundled into it) and the kernel
- * package's members.
+ * other and the kernel package's members, never the STEP package's: the
+ * import code they share with it is kernel members, so no package carries
+ * a copy.
  * @param {string} file repo-relative posix path
  */
 export function isIfcMember(file) {
@@ -72,8 +73,9 @@ export function isIfcMember(file) {
 
 /**
  * Is `file` a member of the FOLD package? Its members may import each
- * other, the STEP package's members (bundled into it) and the kernel
- * package's members.
+ * other and the kernel package's members, never the STEP package's: the
+ * import code they share with it is kernel members, so no package carries
+ * a copy.
  * @param {string} file repo-relative posix path
  */
 export function isFoldMember(file) {
@@ -83,8 +85,9 @@ export function isFoldMember(file) {
 
 /**
  * Is `file` a member of the STL package? Its members may import each
- * other, the STEP package's members (bundled into it) and the kernel
- * package's members.
+ * other and the kernel package's members, never the STEP package's: the
+ * import code they share with it is kernel members, so no package carries
+ * a copy.
  * @param {string} file repo-relative posix path
  */
 export function isStlMember(file) {
@@ -206,11 +209,11 @@ export function scanStepPackage(repoRoot) {
 
 /**
  * Every leak of the IFC package, sorted: an import of a file that is in
- * none of the three packages, or of an npm package it does not list.
+ * neither it nor the kernel package, or of an npm package it does not list.
  * @param {string} repoRoot
  */
 export function scanIfcPackage(repoRoot) {
-    const world = { packages: config.ifcPackage.packages, isMember: (f) => isIfcMember(f) || isStepMember(f) || isMember(f) };
+    const world = { packages: config.ifcPackage.packages, isMember: (f) => isIfcMember(f) || isMember(f) };
     return memberFiles(repoRoot, config.ifcPackage)
         .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
         .sort();
@@ -218,11 +221,11 @@ export function scanIfcPackage(repoRoot) {
 
 /**
  * Every leak of the FOLD package, sorted: an import of a file that is in
- * none of the three packages, or of an npm package it does not list.
+ * neither it nor the kernel package, or of an npm package it does not list.
  * @param {string} repoRoot
  */
 export function scanFoldPackage(repoRoot) {
-    const world = { packages: config.foldPackage.packages, isMember: (f) => isFoldMember(f) || isStepMember(f) || isMember(f) };
+    const world = { packages: config.foldPackage.packages, isMember: (f) => isFoldMember(f) || isMember(f) };
     return memberFiles(repoRoot, config.foldPackage)
         .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
         .sort();
@@ -230,11 +233,11 @@ export function scanFoldPackage(repoRoot) {
 
 /**
  * Every leak of the STL package, sorted: an import of a file that is in
- * none of the three packages, or of an npm package it does not list.
+ * neither it nor the kernel package, or of an npm package it does not list.
  * @param {string} repoRoot
  */
 export function scanStlPackage(repoRoot) {
-    const world = { packages: config.stlPackage.packages, isMember: (f) => isStlMember(f) || isStepMember(f) || isMember(f) };
+    const world = { packages: config.stlPackage.packages, isMember: (f) => isStlMember(f) || isMember(f) };
     return memberFiles(repoRoot, config.stlPackage)
         .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
         .sort();

@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '9';
+export const RULESET = '10';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },
@@ -76,6 +76,12 @@ function failureConvention(f) {
     return null;
 }
 
+// C11's model: a result union on `ok` for what can be refused, and null for a lookup that finds nothing.
+const ERROR_MODEL = new Set(['result', 'null']);
+// The command pattern's execute answers whether the command ran (false: it changed nothing),
+// which is that pattern's contract, not a failure convention.
+const COMMAND_EXECUTE = new Set(['MeshHistory.execute', 'CommandExecutor.execute']);
+
 const rule = (o) => o;
 
 export const RULES = [
@@ -126,10 +132,16 @@ export const RULES = [
     rule({ id: 'C11', layer: 'consensus', title: 'One error model', sources: ['aip193', 'bloch'], metric: 'conventions',
         check: ({ functions }) => {
             const by = new Map();
-            for (const f of functions) { const c = failureConvention(f); if (c) by.set(c, [...(by.get(c) ?? []), f.name]); }
-            // Two conventions are the floor: a result union for what can be refused, null for a lookup.
+            for (const f of functions) {
+                if (COMMAND_EXECUTE.has(f.name)) continue;
+                const c = failureConvention(f);
+                if (c) by.set(c, [...(by.get(c) ?? []), f.name]);
+            }
+            // Two conventions are the model: a result union for what can be refused, null for a
+            // lookup that finds nothing (not a failure). Any other convention is a violation.
             const n = by.size;
-            return { items: n, score: n <= 2 ? 1 : 2 / n, violations: [...by].map(([c, fs]) => `${c}: ${fs.length} (${fs.slice(0, 3).join(', ')}${fs.length > 3 ? ', …' : ''})`), detail: Object.fromEntries([...by].map(([c, fs]) => [c, fs.length])) };
+            const others = [...by].filter(([c]) => !ERROR_MODEL.has(c));
+            return { items: n, score: others.length ? 2 / Math.max(n, 3) : 1, violations: others.map(([c, fs]) => `${c}: ${fs.length} (${fs.slice(0, 3).join(', ')}${fs.length > 3 ? ', …' : ''})`), detail: Object.fromEntries([...by].map(([c, fs]) => [c, fs.length])) };
         } }),
     rule({ id: 'C12', layer: 'consensus', title: 'Error codes in one format', sources: ['aip193'],
         check: ({ codes }) => {
