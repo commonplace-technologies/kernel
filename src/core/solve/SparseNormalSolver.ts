@@ -47,6 +47,10 @@ export class SparseNormalSolver {
     private readonly rowColumn: Int32Array;
     private readonly lower: Float64Array;
     private readonly diagonal: Float64Array;
+    /** The last solve's `μ`, and each row's `J Jᵀ` diagonal and pivot (before its square root), in the factor's order. */
+    private mu = 0;
+    private readonly gram: Float64Array;
+    private readonly pivot: Float64Array;
     /**
      * How `J Jᵀ` is assembled: for each column of `J` (`pairStart`), the
      * products of two of its values (`pairA`, `pairB`, indices into the
@@ -120,6 +124,8 @@ export class SparseNormalSolver {
         }
         this.lower = new Float64Array(this.colStart[rows]);
         this.diagonal = new Float64Array(rows);
+        this.gram = new Float64Array(rows);
+        this.pivot = new Float64Array(rows);
         this.work = new Float64Array(rows);
 
         // Where each product of two values in one column of J adds.
@@ -165,6 +171,8 @@ export class SparseNormalSolver {
                 else l[t] += va * values[pairB[k]];
             }
         }
+        this.mu = mu;
+        for (let j = 0; j < n; j++) this.gram[j] = diag[j] - mu;
         // Left-looking Cholesky, column by column: L Lᵀ = J Jᵀ + μI.
         for (let j = 0; j < n; j++) {
             const end = colStart[j + 1];
@@ -178,6 +186,7 @@ export class SparseNormalSolver {
                 const stop = colStart[rowColumn[q] + 1];
                 for (let p = at + 1; p < stop; p++) w[rowIndex[p]] -= l[p] * ljk;
             }
+            this.pivot[j] = d;
             // μ keeps the matrix positive; rounding past it on a row that
             // vanishes is still that row's μ.
             const djj = Math.sqrt(d > mu ? d : mu > 0 ? mu : 1);
@@ -189,6 +198,25 @@ export class SparseNormalSolver {
             }
         }
         return this.substitute(b);
+    }
+
+    /**
+     * The rows of `J` (by index) the last {@link solve} found dependent on
+     * rows factored before them. A Cholesky pivot of `J Jᵀ` is the squared
+     * distance of its row from the span of the rows before it, so a row
+     * whose pivot (less `μ`) is at most `floor` times its own squared
+     * length lies in that span, to `√floor` relative. The count is `J`'s
+     * rank deficiency, read off the factor with no dense copy (the
+     * full-rank test of Light and Gossard, "Modification of geometric
+     * models through variational geometry", Computer-Aided Design 14(4),
+     * 1982). A row of zeros is dependent.
+     */
+    dependentRows(floor: number): number[] {
+        const out: number[] = [];
+        for (let j = 0; j < this.rows; j++) {
+            if (this.pivot[j] - this.mu <= floor * this.gram[j]) out.push(this.perm[j]);
+        }
+        return out.sort((a, b) => a - b);
     }
 
     /**
