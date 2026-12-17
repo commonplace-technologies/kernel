@@ -15,6 +15,7 @@
  * reads this class. The Patch tool shows this class before commit
  * (ADR-117 D6); the Flat Pattern panel shows it for the selection.
  */
+import { say, sentences } from '../messages/say';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { FaceSurface } from '../half-edge/FaceSurface';
 import { railHostOf } from '../half-edge/RailHostView';
@@ -39,10 +40,10 @@ export type BuildClass = 'planar' | 'developable' | 'twisted-ruled' | 'doubly-cu
  * @internal
  */
 export const BUILD_ROUTE: Record<BuildClass, string> = {
-    'planar': 'a flat sheet',
-    'developable': 'one bent sheet',
-    'twisted-ruled': 'strips, with members along the rulings',
-    'doubly-curved': 'gores or strips, framed by ribs',
+    'planar': sentences(say('term.build-planar')),
+    'developable': sentences(say('term.build-developable')),
+    'twisted-ruled': sentences(say('term.build-twisted-ruled')),
+    'doubly-curved': sentences(say('term.build-doubly-curved')),
 };
 
 /**

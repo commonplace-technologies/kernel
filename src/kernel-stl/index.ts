@@ -6,7 +6,7 @@
 // equal to the tags.
 export { readStl, serveStlReads, writeStl } from '../core/stlApi';
 // The worker types are written once, beside readStep.
-export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope } from '../core/stepApi';
+export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope } from '../core/workerApi';
 export type { StlFitReport, StlReadOptions, StlReadResult, StlWriteBody, StlWriteOptions, StlWriteResult } from '../core/stlApi';
 export { fitSurface, largestSurfaceDistance } from '../core/surfaceFitApi';
 export type { FittedSurface, SurfaceFit, SurfaceFitOptions, SurfaceFitPatch } from '../core/surfaceFitApi';

@@ -1,14 +1,9 @@
 {
     "$comment": "Refusal and notice sentences written in place, per file, counted by node scripts/kernel/ratchets/message-literals.mjs. They only go down as sentences move into the message catalog. `--check` fails when one rises; `--write` lowers them.",
-    "total": 489,
+    "total": 416,
     "files": {
-        "src/core/analysis/Buildability.ts": 4,
         "src/core/analysis/Material.ts": 2,
         "src/core/analysis/PaperOutput.ts": 6,
-        "src/core/analysis/ThickPattern.ts": 2,
-        "src/core/analysis/Unfolding.ts": 4,
-        "src/core/analysis/courses/CourseDevelopable.ts": 8,
-        "src/core/analysis/courses/CourseFit.ts": 6,
         "src/core/arrangement/ArrangementFaceSync.ts": 1,
         "src/core/arrangement/ArrangementRejection.ts": 10,
         "src/core/bsp/ExactBoolean.ts": 1,
@@ -25,10 +20,7 @@
         "src/core/commands/KernelCheckpoint.ts": 2,
         "src/core/commands/ReplayStep.ts": 2,
         "src/core/folding/CurvedFold.ts": 12,
-        "src/core/folding/LayerFold.ts": 8,
         "src/core/folding/SheetIsometry.ts": 3,
-        "src/core/folding/SheetPlate.ts": 4,
-        "src/core/folding/planFold.ts": 23,
         "src/core/half-edge/BrepShellBuilder.ts": 13,
         "src/core/half-edge/CirclePieceBump.ts": 2,
         "src/core/half-edge/DevelopedArcHost.ts": 9,
@@ -84,9 +76,8 @@
         "src/core/math/GeodesicCircle.ts": 13,
         "src/core/math/LangRoschel.ts": 9,
         "src/core/math/TorsalDevelopment.ts": 6,
-        "src/core/verbs/curvedFoldVerb.ts": 13,
         "src/core/verbs/developableVerb.ts": 1,
-        "src/core/verbs/fitCoursesVerb.ts": 2,
+        "src/core/verbs/fitCoursesVerb.ts": 1,
         "src/core/verbs/predictVertexTranslate.ts": 1,
         "src/core/verbs/transformEntitiesVerb.ts": 1
     }

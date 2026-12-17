@@ -23,6 +23,8 @@ import { EDIT_EN } from './en/edit';
 import { OPERANDS_EN } from './en/operands';
 import { OFFSET_EN } from './en/offset';
 import { BOOLEANS_EN } from './en/booleans';
+import { FOLD_EN } from './en/fold';
+import { COURSES_EN } from './en/courses';
 import { WALLS_EN } from './en/walls';
 
 /**
@@ -36,6 +38,8 @@ export const MESSAGES_EN = {
     ...OPERANDS_EN,
     ...OFFSET_EN,
     ...BOOLEANS_EN,
+    ...FOLD_EN,
+    ...COURSES_EN,
     ...WALLS_EN,
     // The general refusals (GENERAL_REFUSALS in verbs/VerbCore.ts).
     'unsupported-geometry': {
