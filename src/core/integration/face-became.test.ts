@@ -128,7 +128,7 @@ describe('became: what happened to each face an edit touched', () => {
         const read = (m: HalfEdgeMesh, log: Parameters<typeof readBecame>[1]) => {
             const created = ids(m).filter((id) => !ids(a).includes(id));
             const removed = ids(a).filter((id) => !m.faces.has(id));
-            return readBecame(m, log, created, removed, new Set(ids(b))).faces;
+            return readBecame(m, log, { faces: created, halfEdges: [] }, { faces: removed, halfEdges: [] }, { faces: new Set(ids(b)), halfEdges: new Set() }).faces;
         };
         const u = recordFaceLineage(() => meshUnion(a, b, { exactFirst: false }));
         if (!u.value.ok) throw new Error(u.value.detail);
@@ -151,5 +151,57 @@ describe('became: what happened to each face an edit touched', () => {
         const r = await subtract(meshVerbContext(a), { other: a });
         expect(r.ok).toBe(false);
         expect(r.became.faces).toEqual([]);
+    });
+});
+
+describe('became: what happened to each half-edge an edit touched', () => {
+    it('a line across the top splits the two edges it ends on, half by half; erasing it joins them back', async () => {
+        const a = await box([0, 0, 0], [4, 4, 4]);
+        const before = new Set(a.halfEdges.keys());
+        const line = await draw.line(meshVerbContext(a), { points: [[2, 0, 4], [2, 4, 4]] });
+        const lines = line.became.halfEdges;
+        const of = (kind: string) => lines.filter((l) => l.kind === kind);
+        // Two edges split at the line's ends: four halves keep their ids, four pieces are new.
+        expect(of('kept')).toHaveLength(4);
+        expect(of('split')).toHaveLength(4);
+        const kept = new Set(of('kept').map((l) => l.halfEdge));
+        for (const l of of('split')) {
+            expect(before.has(l.halfEdge)).toBe(false);
+            expect(l.from).toHaveLength(1);
+            expect(kept.has(l.from[0])).toBe(true);
+        }
+        // The line itself: two new halves, made from nothing.
+        expect(of('made').map((l) => l.from)).toEqual([[], []]);
+        expect(lines).toHaveLength(10);
+
+        const onLine = (p: Vector3) => p.x === 2 && p.z === 4;
+        const edge = [...a.halfEdges.values()].find((h) => onLine(h.vertex.position) && h.twin !== null && onLine(h.twin.vertex.position))!;
+        const erased = await erase(meshVerbContext(a), { entityIds: [edge.id] });
+        const joined = erased.became.halfEdges.filter((l) => l.kind === 'merged');
+        expect(joined).toHaveLength(4);
+        // Each kept half takes back the piece cut from it.
+        const pieceOf = new Map(of('split').map((l) => [l.halfEdge, l.from[0]]));
+        for (const l of joined) {
+            expect(l.from).toHaveLength(2);
+            expect(l.from[0]).toBe(l.halfEdge);
+            expect(pieceOf.get(l.from[1])).toBe(l.halfEdge);
+        }
+        expect(erased.became.halfEdges.filter((l) => l.kind === 'removed').map((l) => l.halfEdge).sort())
+            .toEqual([edge.id, edge.twin!.id].sort());
+    });
+
+    it('subtracting a notch removes the edge it cuts away and splits the edges it cuts', async () => {
+        const a = await box([0, 0, 0], [4, 4, 4]);
+        // The box's edge along y at x = 4, z = 4: the notch takes all of it.
+        const at = (p: Vector3) => p.x === 4 && p.z === 4;
+        const gone = [...a.halfEdges.values()].filter((h) => at(h.vertex.position) && h.twin !== null && at(h.twin.vertex.position)).map((h) => h.id);
+        expect(gone).toHaveLength(2);
+        const r = await subtract(meshVerbContext(a), { other: await box([3, -1, 3], [5, 5, 5]) });
+        expect(r.ok && r.value?.engine).toBe('exact');
+        const lines = r.became.halfEdges;
+        expect(lines.filter((l) => l.kind === 'removed').map((l) => l.halfEdge).sort()).toEqual(gone.sort());
+        for (const l of lines.filter((x) => x.kind === 'split')) expect(a.halfEdges.has(l.halfEdge)).toBe(true);
+        for (const l of lines) for (const id of l.from) expect(typeof id).toBe('string');
+        expect(lines.filter((l) => l.kind === 'split').length).toBeGreaterThan(0);
     });
 });

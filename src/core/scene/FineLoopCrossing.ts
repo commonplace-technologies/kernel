@@ -16,6 +16,7 @@ import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import type { Face, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
+import { distanceToEdgeCurve } from '../half-edge/SplitPiece';
 import { facesAround } from './RuledStanding';
 
 type P2 = readonly [number, number];
@@ -72,5 +73,43 @@ export function straightLoopCrossesFinely(mesh: HalfEdgeMesh, face: Face): boole
 export function finelyCrossingAround(mesh: HalfEdgeMesh, corners: readonly Vertex[]): Set<string> {
     const out = new Set<string>();
     for (const f of facesAround(corners)) if (straightLoopCrossesFinely(mesh, f)) out.add(f.id);
+    return out;
+}
+
+/**
+ * Whether the outer loop of flat `face` touches itself: a corner of the
+ * loop lies, to resolution of the loop's extent, on one of its edges that
+ * does not end there. Rule 8g reads a crossing only away from the loop's
+ * corners, so a loop whose arc passes through a corner of its own is no
+ * crossing to it; it is still no face, two lobes pinched at a point, and
+ * its triangulation fills across the pinch. An Offset slide makes one
+ * where it carries a corner exactly onto the arc beside it (fuzz hunt
+ * bucket d288001ffe, run 66: a three-quarter cylinder's two sides
+ * pushed in until their meeting corner lies on the rim).
+ * @internal
+ */
+export function loopTouchesItself(mesh: HalfEdgeMesh, face: Face): boolean {
+    if (face.innerLoops.length > 0 || face.surface.kind !== 'planar') return false;
+    const loop = mesh.getFaceHalfEdges(face, 'outer');
+    if (loop.length < 3 || loop.some((h) => !h.twin)) return false;
+    const corners = loop.map((h) => h.vertex);
+    const pad = RESOLUTION_REL * scaleFor(corners.map((v) => v.position));
+    for (const h of loop) {
+        for (const v of corners) {
+            if (v === h.vertex || v === h.twin!.vertex) continue;
+            if (distanceToEdgeCurve(mesh, h, v.position) <= pad) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * The faces around `corners` whose outlines touch themselves
+ * ({@link loopTouchesItself}).
+ * @internal
+ */
+export function selfTouchingAround(mesh: HalfEdgeMesh, corners: readonly Vertex[]): Set<string> {
+    const out = new Set<string>();
+    for (const f of facesAround(corners)) if (loopTouchesItself(mesh, f)) out.add(f.id);
     return out;
 }

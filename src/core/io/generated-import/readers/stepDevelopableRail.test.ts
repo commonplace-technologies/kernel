@@ -43,7 +43,7 @@ async function roundTrip(make: (ctx: Ctx) => Promise<{ ok: boolean }>) {
 const SAME_AREA = 1e-3;
 
 const RAIL: P3[] = [[0, 0, 0], [1, 1, 0], [2, 1, 0.5], [3, 0, 1]];
-const DIRECTRIX: P3[] = [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]];
+const DIRECTRIX: [P3, P3, P3, P3] = [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]];
 
 describe('a paper face through STEP', () => {
     it('reads a cut paper face back from a Developable Brush face (rails meeting at a point past the patch)', async () => {

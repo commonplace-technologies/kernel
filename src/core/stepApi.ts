@@ -82,16 +82,15 @@ export function serveStepReads(scope: ReadWorkerScopeImpl = globalThis as unknow
 }
 
 /**
- * Workers a call may share its work with (the `workers` setting of the
- * readers and of `paperFit`): `create` makes a worker whose script calls
- * the package's server (`serveStlReads`, `servePaperFits` and their kin),
- * and `count` is how many it may make. A read keeps the page live through
- * the whole read, parse included, and a cancel ends the workers at once.
- * An IFC read is spread over up to `count` workers, each parsing the file
- * and building and cutting its share of the elements; a STEP or STL read
- * runs on one; `paperFit` shares its chart fits among all of them. Every
- * other option must cross to the worker, so a function among them (an
- * `IfcSelect`'s `where`) is refused there.
+ * Workers a call may share its work with (the readers' `workers`
+ * setting): `create` makes a worker whose script calls the package's
+ * server (`serveStlReads` and its kin), and `count` is how many it may
+ * make. A read keeps the page live through the whole read, parse
+ * included, and a cancel ends the workers at once. An IFC read is spread
+ * over up to `count` workers, each parsing the file and building and
+ * cutting its share of the elements; a STEP or STL read runs on one.
+ * Every other option must cross to the worker, so a function among them
+ * (an `IfcSelect`'s `where`) is refused there.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -109,8 +108,8 @@ export type Workers = ReadWorkersImpl;
 export type WorkerLike = ReadWorkerLikeImpl;
 
 /**
- * Where a worker's server listens and answers (`serveStepReads`,
- * `servePaperFits` and their kin): a worker's global scope is one.
+ * Where a worker's server listens and answers (`serveStepReads` and
+ * its kin): a worker's global scope is one.
  *
  * @since 2026-Q4
  * @stability experimental

@@ -239,7 +239,7 @@ export type { VisibilityContext } from '../core/half-edge/KernelVisibility';
 export type { MassPropertiesOptions, MassPropertiesRecord, PrincipalMoments, Tensor3 } from '../core/half-edge/MassProperties';
 export type { EulerPoincareCounts } from '../core/half-edge/MeshValidator';
 export type { VerbDefinition, VerbDocument, VerbEntityIds } from '../core/verbs/VerbCore';
-export type { FaceBecame, FaceBecameKind, VerbBecame } from '../core/verbs/VerbBecame';
+export type { FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from '../core/verbs/VerbBecame';
 export type { VerbNotice } from '../core/verbs/VerbNotice';
 export type { NetCrease } from '../core/verbs/netVerb';
 export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT } from '../core/kernelShapes';

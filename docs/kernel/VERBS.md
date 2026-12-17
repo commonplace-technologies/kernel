@@ -41,8 +41,10 @@ const q = kernelQuery(mesh);
   it came from in `from`. A line across a box's top gives the top
   `kept` and the new part `split` from the top; erasing the line gives
   the top `merged` from both. A face the step left alone or only moved
-  has no line. A host that holds face ids follows them through an edit
-  with it; it is not saved in the model.
+  has no line. `became.halfEdges` does the same for half-edges: where a
+  line ends on an edge, that edge's two halves are `kept` and each gains
+  a `split` piece. A host that holds face or edge ids follows them
+  through an edit with it; it is not saved in the model.
 - **Angles.** Every angle is in degrees, and its name says so:
   `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
   `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
