@@ -267,7 +267,7 @@
     "C11": [
       "boolean-check: 2 (MeshHistory.execute, CommandExecutor.execute)",
       "null: 82 (IGeometryKernel.boundingBox, IGeometryKernel.getBoundingBox, SpatialIndex.edgeShape, …)",
-      "result: 72 (KernelQuery.develop, loadMesh, checkFlatFold, …)",
+      "result: 74 (KernelQuery.develop, loadMesh, checkFlatFold, …)",
       "string: 6 (sheetStockFromMaterial, validateMaterial, validateSheetStock, …)"
     ],
     "C12": [

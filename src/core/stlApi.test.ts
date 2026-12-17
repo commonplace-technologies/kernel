@@ -115,6 +115,11 @@ describe('writeStl', () => {
             const w = writeStl(first.r.ok ? first.r.bodies : [], { ascii });
             expect(w.skippedFaces).toBe(0);
             expect(w.triangles).toBeGreaterThan(32);
+            // The ledger says what STL could not hold, and leaves out no face.
+            expect(w.ok).toBe(true);
+            expect(w.ledger.map((e) => [e.effect, e.subject])).toEqual([['changed', 'faces'], ['lost', 'surfaces'], ['kept', 'units']]);
+            expect(w.ledger[0].detail).toBe(`Written as ${w.triangles} triangles; curved faces lie within the chord tolerance of their surfaces.`);
+            expect(w.ledger[2].detail).toBe('Lengths are written in millimeters.');
             if (ascii) expect(new TextDecoder().decode(w.bytes.slice(0, 6))).toBe('solid ');
             const again = await volumeOf(w.bytes);
             expect(again.r.report.faces).toMatchObject({ plane: 2, cylinder: 1, facet: 0 });

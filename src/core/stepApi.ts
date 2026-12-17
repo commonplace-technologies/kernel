@@ -17,6 +17,8 @@ import type { ReadProgress as ReadProgressImpl } from './io/generated-import/rea
 import { readOnWorker, serveReadsOn, type ReadWorkerLike as ReadWorkerLikeImpl, type ReadWorkers as ReadWorkersImpl, type ReadWorkerScope as ReadWorkerScopeImpl } from './io/generated-import/readWorker';
 import { exportPlacements, type StepExportSummary, type StepSchema } from './io/step/StepExporter';
 import type { Body, LengthUnit } from './kernelShapes';
+import type { LedgerEntry } from './io/generated-import/ledger';
+import { stepWriteLedger } from './io/writeLedger';
 
 /**
  * One body read from a STEP file: its mesh, in meters.
@@ -197,18 +199,25 @@ export interface StepWriteOptions {
 }
 
 /**
- * What `writeStep` wrote: the file's text, and a summary (solids and
- * sheets, faces and edges written exactly, fitted or left out, the
- * tolerance stated).
+ * What `writeStep` wrote: the file's text, and a ledger of what went in
+ * exactly, what was fitted and what was left out, the same record the
+ * readers return.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export interface StepWriteResult {
+    /** The file was written. A STEP write always is. */
+    readonly ok: true;
     /** The file's text. */
     readonly text: string;
-    /** What was written, and how. */
+    /** What went into the file exactly, what changed on the way out, and what was left out. */
+    readonly ledger: readonly LedgerEntry[];
+    /**
+     * What was written, and how, in counts.
+     * @deprecated Read `ledger`; this field goes in 0.3.0.
+     */
     readonly summary: StepExportSummary;
 }
 
@@ -226,7 +235,7 @@ export function writeStep(
     options: StepWriteOptions = {},
 ): StepWriteResult {
     const placements = bodies.map((b) => ({ mesh: b.mesh, world: b.matrix ? new Matrix4().fromArray(b.matrix) : new Matrix4() }));
-    return exportPlacements(placements, {
+    const { text, summary } = exportPlacements(placements, {
         projectName: options.name ?? 'Model',
         author: options.author ?? '',
         timestamp: options.timestamp ?? new Date(),
@@ -234,4 +243,5 @@ export function writeStep(
         units: options.units,
         structure: 'flat',
     });
+    return { ok: true, text, ledger: stepWriteLedger(summary), summary };
 }

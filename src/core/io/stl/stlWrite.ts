@@ -8,6 +8,8 @@ import { METERS_PER_UNIT } from '../generated-import/ImportIR';
 import type { LengthUnit } from '../../kernelShapes';
 import { hypot3 } from '../../math/hypot';
 import type { Body } from '../../kernelShapes';
+import type { LedgerEntry } from '../generated-import/ledger';
+import { stlWriteLedger } from '../writeLedger';
 
 /** @internal */
 export interface StlWriteOptions {
@@ -34,17 +36,28 @@ export type StlWriteBody = Body;
 
 /** @internal */
 export interface StlWriteResult {
+    /** The file was written. An STL write always is. */
+    readonly ok: true;
     /** The STL file, binary. */
     readonly bytes: Uint8Array;
-    /** Triangles written. */
+    /** What went into the file, what changed on the way out, and what STL could not hold. */
+    readonly ledger: readonly LedgerEntry[];
+    /**
+     * Triangles written.
+     * @deprecated Read `ledger`; this field goes in 0.3.0.
+     */
     readonly triangles: number;
-    /** Faces that gave no triangles (a face that does not tessellate). */
+    /**
+     * Faces that gave no triangles (a face that does not tessellate).
+     * @deprecated Read `ledger`; this field goes in 0.3.0.
+     */
     readonly skippedFaces: number;
 }
 
 /** @internal */
 export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
-    const toFile = 1 / METERS_PER_UNIT[options.units ?? options.unit ?? 'mm'];
+    const unit = options.units ?? options.unit ?? 'mm';
+    const toFile = 1 / METERS_PER_UNIT[unit];
     const deviation = options.maxDeviation !== undefined ? options.maxDeviation / toFile : undefined;
     const corners: number[] = [];
     let skippedFaces = 0;
@@ -84,7 +97,7 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
             lines.push('    endloop', '  endfacet');
         }
         lines.push(`endsolid ${name}`, '');
-        return { bytes: new TextEncoder().encode(lines.join('\n')), triangles: count, skippedFaces };
+        return { ok: true, bytes: new TextEncoder().encode(lines.join('\n')), ledger: stlWriteLedger(count, skippedFaces, unit), triangles: count, skippedFaces };
     }
     const bytes = new Uint8Array(84 + 50 * count);
     const view = new DataView(bytes.buffer);
@@ -98,5 +111,5 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
         for (let k = 0; k < 3; k++) view.setFloat32(base + 4 * k, n[k], true);
         for (let k = 0; k < 9; k++) view.setFloat32(base + 12 + 4 * k, corners[9 * t + k], true);
     }
-    return { bytes, triangles: count, skippedFaces };
+    return { ok: true, bytes, ledger: stlWriteLedger(count, skippedFaces, unit), triangles: count, skippedFaces };
 }

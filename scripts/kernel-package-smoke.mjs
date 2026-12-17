@@ -187,7 +187,7 @@ check(typeof decomposeNurbsSurfaceToRationalBezierPatches === 'function', 'exper
 // The STEP package: write the box, read it back, and edit what was read with
 // a kernel verb. The body it returns is this kernel's HalfEdgeMesh, not a copy's.
 const file = writeStep([{ mesh }], { name: 'box', units: 'mm', timestamp: new Date(0) });
-check(file.summary.solids === 1, 'writeStep wrote ' + file.summary.solids + ' solids');
+check(file.ok && file.ledger.every((e) => e.stage === 'write' && e.effect === 'kept'), 'writeStep wrote the box inexactly: ' + JSON.stringify(file.ledger));
 const back = await readStep(new TextEncoder().encode(file.text));
 if (!back.ok) throw new Error('readStep refused its own file: ' + back.message);
 check(back.unit === 'mm' && back.bodies.length === 1, 'readStep read ' + back.bodies.length + ' bodies in ' + back.unit);
@@ -279,7 +279,7 @@ facets.forEach((t, i) => t.forEach((p, k) => p.forEach((x, a) => view.setFloat32
 const stlRead = await readStl(stlBytes);
 check(stlRead.ok && stlRead.report.faces.cylinder === 1 && stlRead.bodies.length === 1, 'readStl did not fit the cylinder');
 const stlWritten = writeStl(stlRead.bodies);
-check(stlWritten.triangles > 32 && stlWritten.skippedFaces === 0 && stlWritten.bytes.length === 84 + 50 * stlWritten.triangles, 'writeStl did not write the cylinder');
+check(stlWritten.ok && !stlWritten.ledger.some((e) => e.effect === 'lost' && e.subject === 'faces') && (stlWritten.bytes.length - 84) / 50 > 32, 'writeStl did not write the cylinder');
 const stlVolume = computeMassProperties(stlRead.bodies[0].mesh).volume ?? NaN;
 check(Math.abs(stlVolume / (Math.PI * 0.01 * 0.01 * 0.05) - 1) < 1e-6, 'the fitted cylinder has the volume ' + stlVolume);
 console.log('kernel-package-smoke: an STL mesh read into an exact cylinder and written back through', '${stlManifest.name}');

@@ -13,6 +13,12 @@ describe('the STEP package surface (plan 132 step 6b)', () => {
         const shift = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1];
         const file = writeStep([{ mesh: box }, { mesh: box, matrix: shift }], { name: 'two boxes', timestamp: new Date(0) });
         expect(file.summary.solids).toBe(2);
+        // The ledger: every face on its exact plane, every edge on its exact line, in meters.
+        expect(file.ok).toBe(true);
+        expect(file.ledger.every((e) => e.stage === 'write')).toBe(true);
+        expect(file.ledger.filter((e) => e.effect !== 'kept')).toEqual([]);
+        expect(file.ledger.find((e) => e.subject === 'faces')).toMatchObject({ count: 12, detail: 'Written on their exact surfaces.' });
+        expect(file.ledger.find((e) => e.subject === 'units')?.detail).toBe('Lengths are written in meters.');
         expect(file.text).toContain('two boxes');
         // The same options write the same file.
         expect(writeStep([{ mesh: box }, { mesh: box, matrix: shift }], { name: 'two boxes', timestamp: new Date(0) }).text).toBe(file.text);

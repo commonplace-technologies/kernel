@@ -40,6 +40,7 @@ describe('readFold / writeFold', () => {
         if (!r.ok) throw new Error(r.message);
         const w = writeFold(r.mesh, { units: 'mm', title: 'square' });
         if (!w.ok) throw new Error(w.message);
+        expect(w.ledger).toEqual([{ stage: 'write', effect: 'kept', subject: 'units', reversible: 'exact', detail: 'Lengths are written in millimeters.' }]);
         const doc = JSON.parse(w.text) as FoldDocument;
         expect(doc.file_title).toBe('square');
         expect(doc.frame_unit).toBe('mm');
