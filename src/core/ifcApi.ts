@@ -17,7 +17,8 @@ import type { IfcStats as IfcStatsImpl } from './io/ifc/ifcReader';
 import type { IfcCrsInfo as IfcCrsInfoImpl, IfcGeoreference as IfcGeoreferenceImpl, IfcMapConversionInfo as IfcMapConversionInfoImpl } from './io/ifc/ifcGeoreference';
 import type { IfcSelect as IfcSelectImpl, IfcSelectCandidate as IfcSelectCandidateImpl, IfcSelectPlace as IfcSelectPlaceImpl } from './io/ifc/ifcSelect';
 import { loadKernel } from './kernelLoad';
-import { readOnWorker, serveReadsOn, type ReadSpread, type ReadWorkerScope as ReadWorkerScopeImpl } from './io/generated-import/readWorker';
+import { readOnWorker, serveReadsOn, type ReadSpread } from './io/generated-import/readWorker';
+import type { WorkerScope } from './workerApi';
 import {
     IfcDocument as IfcDocumentClass,
     readIfcDocument as readIfcDocumentImpl,
@@ -399,7 +400,7 @@ const IFC_DOCUMENT_CODEC = {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function serveIfcReads(scope: ReadWorkerScopeImpl = globalThis as unknown as ReadWorkerScopeImpl): void {
+export function serveIfcReads(scope: WorkerScope = globalThis as unknown as WorkerScope): void {
     serveReadsOn(scope, { ifc: (bytes, options, share) => readIfcBodies(bytes, options, share) }, [IFC_DOCUMENT_CODEC]);
 }
 

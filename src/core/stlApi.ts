@@ -6,7 +6,8 @@
  * surface fits comes in as its triangles. The bodies are the kernel
  * package's `HalfEdgeMesh`. The host's own import does not load this file.
  */
-import { readOnWorker, serveReadsOn, type ReadWorkerScope as ReadWorkerScopeImpl } from './io/generated-import/readWorker';
+import { readOnWorker, serveReadsOn } from './io/generated-import/readWorker';
+import type { WorkerScope } from './workerApi';
 import {
     readStlBodies,
     type StlFitReport as StlFitReportImpl,
@@ -93,7 +94,7 @@ export function readStl(bytes: Uint8Array, options: StlReadOptions = {}): Promis
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function serveStlReads(scope: ReadWorkerScopeImpl = globalThis as unknown as ReadWorkerScopeImpl): void {
+export function serveStlReads(scope: WorkerScope = globalThis as unknown as WorkerScope): void {
     serveReadsOn(scope, { stl: (bytes, options) => readStlBodies(bytes, options) });
 }
 

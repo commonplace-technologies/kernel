@@ -11,7 +11,7 @@ import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { LedgerEntry } from './io/generated-import/ledger';
 import type { LengthUnit } from './kernelShapes';
 import { buildFold, foldTextFor } from './io/fold/foldIO';
-import { ReadTicker, type ReadProgress, type ReadSignal } from './io/readTicker';
+import { ReadTicker, type ReadProgress, type ReadSignal } from './io/generated-import/readControl';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
 import { withDeprecatedNames } from './deprecatedNames';

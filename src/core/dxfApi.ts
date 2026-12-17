@@ -22,7 +22,7 @@ import { PAGE_DXF_TEXT_BY_KIND as PAGE_DXF_TEXT_BY_KIND_IMPL, paperPageDrawing, 
 import { drawDxfDrawing, type DxfDrawOutcome } from './io/dxf-file/dxfDraw';
 import type { Refusal } from './kernelShapes';
 import type { LedgerEntry } from './io/generated-import/ledger';
-import { ReadTicker, type ReadProgress, type ReadSignal } from './io/readTicker';
+import { ReadTicker, type ReadProgress, type ReadSignal } from './io/generated-import/readControl';
 import { say, sentences } from './messages/say';
 import { refusalFields } from './kernelShapes';
 
