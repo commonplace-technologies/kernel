@@ -74,7 +74,7 @@ describe('validateMaterial', () => {
         expect(why({ ...sheet, seams: [] })).toMatch(/has no seams/);
         expect(why({ ...sheet, seams: [{ type: 'staple', allowance: 0 }] })).toMatch(/seams\.type must be/);
         expect(why({ ...sheet, stock: { form: 'sheet', length: 1, width: 2 } })).toMatch(/short side/);
-        expect(why({ ...sheet, kerf: 0.7 })).toMatch(/kerf leaves no stock/);
+        expect(why({ ...sheet, kerf: 0.7 })).toMatch(/nothing is left to cut/);
         expect(why({ ...sheet, thickness: 0 })).toMatch(/thickness/);
     });
 
