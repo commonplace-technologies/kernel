@@ -207,7 +207,7 @@ export function selfCrossingOuterLoops(mesh: HalfEdgeMesh, options: { flatRuled?
  * through the hole's rim).
  * @internal
  */
-export function flatFaceSelfCrossing(mesh: HalfEdgeMesh, face: Face): { first: HalfEdge; second: HalfEdge; at: Vector3 } | null {
+function flatFaceSelfCrossing(mesh: HalfEdgeMesh, face: Face): { first: HalfEdge; second: HalfEdge; at: Vector3 } | null {
     if (face.innerLoops.length > 0) return null;
     const kind = face.surface.kind;
     if (kind !== 'planar' && !(kind === 'ruled' && isFlatRuledFace(mesh, face))) return null;

@@ -17,7 +17,7 @@ import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfT
  * `$INSUNITS` codes.
  * @internal
  */
-export const DXF_INSUNITS: Record<DxfUnits, number> = { unitless: 0, in: 1, ft: 2, mm: 4, cm: 5, m: 6 };
+const DXF_INSUNITS: Record<DxfUnits, number> = { unitless: 0, in: 1, ft: 2, mm: 4, cm: 5, m: 6 };
 
 /** Line type patterns (dash positive, gap negative, dot 0), in millimeters, scaled to the drawing's unit. */
 const LINE_TYPES: Record<Exclude<DxfLayer['lineType'], undefined>, { description: string; pattern: number[] }> = {

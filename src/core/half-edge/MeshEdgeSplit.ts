@@ -355,7 +355,7 @@ export function pointIsOnEdgeInterior(mesh: HalfEdgeMesh, edge: HalfEdge, point:
  *
  * @internal
  */
-export function findEdgeContaining(mesh: HalfEdgeMesh, point: Vector3, preferredCurve?: EdgeCurve): HalfEdge | null {
+function findEdgeContaining(mesh: HalfEdgeMesh, point: Vector3, preferredCurve?: EdgeCurve): HalfEdge | null {
     // First pass: edges on the same underlying circle as the caller's
     // arc (post-split arc halves are structurally co-circular even
     // though they are distinct objects with distinct sweep intervals).

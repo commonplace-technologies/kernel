@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    bendRadiusAt, materialFromSheetStock, materialRoutes, readMaterialLibrary, strainLimitAt, validateMaterial,
+    bendRadiusAt, materialFromSheetStock, materialRoutes, readMaterialLibrary, strainLimitAt, validateMaterialLibrary, validateMaterial,
     type MaterialSpec,
 } from './Material';
 import { presetStock } from './Material.presets.testutil';
@@ -146,16 +146,20 @@ describe('materialFromSheetStock', () => {
     });
 });
 
-describe('readMaterialLibrary', () => {
+describe('validateMaterialLibrary', () => {
     it('keeps good entries, reports bad and repeated ones', () => {
-        const r = readMaterialLibrary({ materials: [sheet, { ...cloth, kerf: -1 }, membrane, sheet] });
+        const r = validateMaterialLibrary({ materials: [sheet, { ...cloth, kerf: -1 }, membrane, sheet] });
         expect(r.materials.map((m) => m.id)).toEqual(['sheet', 'membrane']);
         expect(r.errors.map((e) => e.index)).toEqual([1, 3]);
         expect(r.errors[1].reason).toMatch(/listed more than once/);
     });
 
     it('takes a bare array, and refuses anything else', () => {
-        expect(readMaterialLibrary([cloth]).materials).toHaveLength(1);
-        expect(readMaterialLibrary({ items: [] }).errors[0].index).toBe(-1);
+        expect(validateMaterialLibrary([cloth]).materials).toHaveLength(1);
+        expect(validateMaterialLibrary({ items: [] }).errors[0].index).toBe(-1);
+    });
+
+    it('is still read under its earlier name', () => {
+        expect(readMaterialLibrary([cloth])).toEqual(validateMaterialLibrary([cloth]));
     });
 });

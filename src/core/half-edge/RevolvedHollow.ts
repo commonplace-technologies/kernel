@@ -315,7 +315,7 @@ const nearest = (pts: V2[], to: V2): V2 | null =>
  * element would collapse or turn over, or a corner leave its half-plane.
  * @internal
  */
-export function offsetProfile(plan: Pick<RevolvedHollowPlan, 'elements' | 'closed' | 'inside'>, d: number): Element[] | null {
+function offsetProfile(plan: Pick<RevolvedHollowPlan, 'elements' | 'closed' | 'inside'>, d: number): Element[] | null {
     const els = plan.elements;
     const n = els.length;
     const carriers = els.map((el) => carrierOf(plan, el, d));

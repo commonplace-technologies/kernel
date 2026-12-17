@@ -71,7 +71,7 @@ export interface StlBrep {
  * Why a component's shell could not be made, and the regions at the fault.
  * @internal
  */
-export class BrepRefusal extends Error {
+class BrepRefusal extends Error {
     readonly regions: readonly number[];
     constructor(message: string, regions: readonly number[] = []) { super(message); this.regions = regions; }
 }
@@ -334,7 +334,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
  * slides a little each time, and the slides add up).
  * @internal
  */
-export function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number, anchored = false): V3 | null {
+function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number, anchored = false): V3 | null {
     let x = p;
     const k = surfs.length;
     // The point met nearest all the surfaces: where two meet at a tangent (a fillet running into a plane) the

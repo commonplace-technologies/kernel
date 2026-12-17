@@ -78,7 +78,7 @@ type SpanNode = { point: Vector3; x: [number, number, number, number] };
  * afresh.
  * @internal
  */
-export const SPAN_MEMO_POINTS = 2048;
+const SPAN_MEMO_POINTS = 2048;
 
 /** Solves a prepared curve keeps past its memo, the oldest dropped first (see `Prepared.recent`). */
 const RECENT_SPAN_POINTS = 32;
@@ -139,12 +139,6 @@ function prepare(c: PatchIntersectionCurve): Prepared {
 /** Is `s` a closed band (both rails whole loops), read as {@link railPairIsClosed} on the surface's scale? */
 function closedBand(s: PatchIntersectionSurface, e: SurfaceEval): boolean {
     return 'rails' in s && railPairIsClosed(s.rails, TOLERANCES.railSurfaceIncidenceRel * e.scale);
-}
-
-/** Drop what was worked out for a curve whose surfaces were moved in place.
- * @internal */
-export function forgetPatchIntersection(c: PatchIntersectionCurve): void {
-    prepared.delete(c);
 }
 
 /**

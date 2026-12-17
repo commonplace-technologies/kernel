@@ -108,7 +108,7 @@ const NAMED_MODULES: readonly (readonly [Readonly<Record<string, unknown>>, stri
  * number is not yet derived from the basis, it says so.
  * @internal
  */
-export const BODY_PRECISION_STATEMENT =
+const BODY_PRECISION_STATEMENT =
   'Positions are float64, in the kernel and in the polyhedral composer. ' +
   `Two points closer than ${sci(basis.RESOLUTION_REL)} of their operands' bounding-box diagonal are one point (RESOLUTION_REL). ` +
   'Orientation and inside/outside decisions of the Booleans, point location and the validator use exact predicates (Shewchuk). ' +

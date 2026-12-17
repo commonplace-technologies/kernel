@@ -75,7 +75,7 @@ export interface AddedEdge {
  *
  * @internal
  */
-export function sortNonCoplanarOpenFan(
+function sortNonCoplanarOpenFan(
     mesh: HalfEdgeMesh,
     v: Vertex,
     faceBound: HalfEdge[],

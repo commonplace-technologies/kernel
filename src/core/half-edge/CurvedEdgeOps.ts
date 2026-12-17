@@ -172,7 +172,7 @@ const LENGTH_SAMPLES = 256;
  * Does `he` walk `at` from `t = 0` to `t = 1`? The start nearer its origin decides.
  * @internal
  */
-export function curveWalksForward(at: ParametricCurve, he: HalfEdge): boolean {
+function curveWalksForward(at: ParametricCurve, he: HalfEdge): boolean {
     const origin = (he.twin as HalfEdge).vertex.position;
     const p0 = at(0);
     return p0.distanceToSquared(origin) <= p0.distanceToSquared(he.vertex.position);
@@ -185,7 +185,7 @@ export function curveWalksForward(at: ParametricCurve, he: HalfEdge): boolean {
  * ring, with `mesh`), else — a trim that cannot be resolved — `null`.
  * @internal
  */
-export function measuringPolyline(he: HalfEdge, mesh?: HalfEdgeMesh): Vector3[] | null {
+function measuringPolyline(he: HalfEdge, mesh?: HalfEdgeMesh): Vector3[] | null {
     if (!he.twin) return null;
     const at = parametricCurveOf(he.curve, mesh);
     if (at) {
@@ -216,7 +216,7 @@ export function measuringPolyline(he: HalfEdge, mesh?: HalfEdgeMesh): Vector3[] 
  * there is to give.
  * @internal
  */
-export function halfEdgeCurveLength(he: HalfEdge, mesh?: HalfEdgeMesh): number {
+function halfEdgeCurveLength(he: HalfEdge, mesh?: HalfEdgeMesh): number {
     if (!he.twin) return 0;
     const curve = he.curve;
     if (curve.type === 'arc') return curve.radius * Math.abs(curve.sweepAngle);
@@ -317,7 +317,7 @@ export function nearestOnCurve(
  * is a line or an arc, or cannot be evaluated.
  * @internal
  */
-export function nearestOnHalfEdgeCurveToRay(
+function nearestOnHalfEdgeCurveToRay(
     he: HalfEdge,
     rayOrigin: Vector3,
     rayDirection: Vector3,
@@ -465,7 +465,7 @@ export function pointOnFreeformEdgeInterior(
  * the caller converts each to its own cutter parameter.
  * @internal
  */
-export function cutCurveByChords(
+function cutCurveByChords(
     at: ParametricCurve,
     chordHits: (a: Vector3, b: Vector3) => Vector3[],
     signedSide: (p: Vector3, chordDir: Vector3) => number,
@@ -701,7 +701,7 @@ function splitDevelopedRingAt(he: HalfEdge, ring: DevelopedArcTrim, position: Ve
  * the cutter.
  * @internal
  */
-export function cutterHitsOnCurve(
+function cutterHitsOnCurve(
 cutter: Cutter,
 at: ParametricCurve,
 tol: number,
@@ -842,7 +842,7 @@ function measureCurveMidpoint(he: HalfEdge, mesh?: HalfEdgeMesh): Vector3 | null
  * evaluated here.
  * @internal
  */
-export function cutterHitsOnEdge(
+function cutterHitsOnEdge(
     cutter: Cutter,
     he: HalfEdge,
     mesh: HalfEdgeMesh,

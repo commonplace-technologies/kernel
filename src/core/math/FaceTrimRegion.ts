@@ -359,7 +359,7 @@ function fnTransitions(p: Piece2, q: Implicit2): P2[] {
  * Queries whose transitions a kept piece remembers ({@link keepPieceTransitions}).
  * @internal
  */
-export const PIECE_TRANSITION_QUERIES = 512;
+const PIECE_TRANSITION_QUERIES = 512;
 
 const KEPT_TRANSITIONS = new WeakMap<Piece2, Map<string, P2[]>>();
 
@@ -876,7 +876,7 @@ export function regionLineCrossings(r: Region, p0: P2, d: P2, lam0: number, lam1
  * its boundary is on it; {@link regionLineClip} reads it so.
  * @internal
  */
-export function regionLineAlong(r: Region, p0: P2, d: P2, tol: number): Array<[number, number]> {
+function regionLineAlong(r: Region, p0: P2, d: P2, tol: number): Array<[number, number]> {
     const dd = d[0] * d[0] + d[1] * d[1];
     if (!(dd > 0)) return [];
     const len = Math.sqrt(dd);
@@ -967,7 +967,7 @@ export function regionCircleCrossings(r: Region, c: P2, radius: number): P2[] {
  * {@link regionLineAlong} does for a segment.
  * @internal
  */
-export function regionArcsAlong(r: Region, q: (s: number) => P2, tol: number): Array<Extract<Piece2, { kind: 'arc' }>> {
+function regionArcsAlong(r: Region, q: (s: number) => P2, tol: number): Array<Extract<Piece2, { kind: 'arc' }>> {
     if (r.period !== null) return [];
     const pts: P2[] = [];
     for (let i = 0; i <= ALONG_SAMPLES; i++) pts.push(q(i / ALONG_SAMPLES));
@@ -984,16 +984,3 @@ export function regionArcsAlong(r: Region, q: (s: number) => P2, tol: number): A
 
 /** Samples of a curve for {@link regionArcsAlong}. */
 const ALONG_SAMPLES = 16;
-
-/**
- * Is `x` on the arc piece `p` (within its sweep, `tol` of slack at its
- * ends)? The point is taken to lie on the piece's circle.
- * @internal
- */
-export function onArcPiece(p: Extract<Piece2, { kind: 'arc' }>, x: P2, tol: number): boolean {
-    if (hypot2(x[0] - p.a[0], x[1] - p.a[1]) <= tol || hypot2(x[0] - p.b[0], x[1] - p.b[1]) <= tol) return true;
-    const th = Math.atan2(x[1] - p.c[1], x[0] - p.c[0]);
-    let d = (((th - p.a0) % TWO_PI) + TWO_PI) % TWO_PI;
-    if (p.sweep < 0) d = d === 0 ? 0 : TWO_PI - d;
-    return d <= Math.abs(p.sweep);
-}

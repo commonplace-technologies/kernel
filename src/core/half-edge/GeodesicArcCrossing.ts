@@ -111,7 +111,7 @@ function segmentParams(
  * be read. See the module header.
  * @internal
  */
-export function crossGeodesicArcWithPath(
+function crossGeodesicArcWithPath(
     trim: GeodesicCircleTrim,
     host: Face,
     access: RailAccess,

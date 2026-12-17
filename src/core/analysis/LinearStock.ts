@@ -235,7 +235,7 @@ export interface MemberTwistCheck {
  * Rulings across a face the member-twist check reads.
  * @internal
  */
-export const MEMBER_TWIST_RULINGS = 17;
+const MEMBER_TWIST_RULINGS = 17;
 
 /**
  * {@link MemberTwistCheck} of members laid along the rulings of `face`, a

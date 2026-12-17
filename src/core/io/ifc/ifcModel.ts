@@ -47,8 +47,6 @@ export const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k 
 /** @internal */
 export const str = (v: StepValue | undefined): string => (v?.k === 'str' ? v.v : '');
 /** @internal */
-export const isTrue = (v: StepValue | undefined): boolean => v?.k === 'enum' && v.v === 'T';
-/** @internal */
 export const isFalse = (v: StepValue | undefined): boolean => v?.k === 'enum' && v.v === 'F';
 /**
  * A number, bare or typed (`IFCPARAMETERVALUE(1.5)`, `IFCLENGTHMEASURE(3.)`), or null.

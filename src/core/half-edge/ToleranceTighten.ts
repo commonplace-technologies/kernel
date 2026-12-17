@@ -120,7 +120,7 @@ function distanceFromFace(mesh: HalfEdgeMesh, side: HalfEdge, pts: readonly Vect
  * edge is exact afterwards (an edge with no tolerance is).
  * @internal
  */
-export function tightenEdge(mesh: HalfEdgeMesh, h: HalfEdge, diagonal: number, key?: object, iso?: NearOf): boolean {
+function tightenEdge(mesh: HalfEdgeMesh, h: HalfEdge, diagonal: number, key?: object, iso?: NearOf): boolean {
     if (h.tol === undefined && h.twin?.tol === undefined) return true;
     const band = RESOLUTION_REL * diagonal;
     const pts = sampleHalfEdgeUniform(h, TIGHTEN_SAMPLES, mesh);

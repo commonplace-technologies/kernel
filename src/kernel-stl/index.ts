@@ -5,7 +5,9 @@
 // copy. Each name is also in host code, which `npm run check:api` keeps
 // equal to the tags.
 export { readStl, serveStlReads, writeStl } from '../core/stlApi';
-export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope, StlFitReport, StlReadOptions, StlReadResult, StlWriteBody, StlWriteOptions, StlWriteResult } from '../core/stlApi';
+// The worker types are written once, beside readStep.
+export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope } from '../core/stepApi';
+export type { StlFitReport, StlReadOptions, StlReadResult, StlWriteBody, StlWriteOptions, StlWriteResult } from '../core/stlApi';
 export { fitSurface, largestSurfaceDistance } from '../core/surfaceFitApi';
 export type { FittedSurface, SurfaceFit, SurfaceFitOptions, SurfaceFitPatch } from '../core/surfaceFitApi';
 export { paperFit } from '../core/paperFitApi';

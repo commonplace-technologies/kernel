@@ -61,7 +61,7 @@ const unit = (a: Point3): Vec3 => {
 };
 
 /** The camera's right, up and forward axes for a view direction, keeping Z up on screen where it can. */
-export function cameraBasis(direction: Point3): { readonly right: Vec3; readonly up: Vec3; readonly forward: Vec3 } {
+function cameraBasis(direction: Point3): { readonly right: Vec3; readonly up: Vec3; readonly forward: Vec3 } {
     const forward = unit(direction);
     const worldUp: Vec3 = Math.abs(forward[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1];
     const right = unit(cross(forward, worldUp));

@@ -46,7 +46,7 @@ import { faceSectorsOfFan, placeWiresAtSolidCorner, wireFaceSector } from './Sol
  *
  * @internal
  */
-export function legacyTangentPlaneSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: HalfEdge[]): void {
+function legacyTangentPlaneSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: HalfEdge[]): void {
     // Step A: compute a reference normal for the tangent plane.
     // Try face normals first (most accurate when at least one
     // incident face exists); fall back to edge-pair cross products

@@ -87,7 +87,7 @@ export function patchIntersectionRail(): PatchIntersectionImpl {
  * end's tangent (the chart holds `[0, 1]` only, and a solve stepping past
  * an end must not meet a surface frozen there).
  * @internal */
-export function patchIntersectionRailPoint(c: PatchIntersectionCurve, u: number): Vector3 {
+function patchIntersectionRailPoint(c: PatchIntersectionCurve, u: number): Vector3 {
     const impl = patchIntersectionRail();
     if (u >= 0 && u <= 1) return impl.pointsAt(c, [u])[0];
     const end = u < 0 ? 0 : 1;

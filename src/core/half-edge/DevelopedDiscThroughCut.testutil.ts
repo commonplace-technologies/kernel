@@ -39,15 +39,6 @@ export function cylinderWithCavity(R: number, H: number, min: Vector3, max: Vect
 }
 
 /**
- * Distance from `p` to the line through `o` along unit `a`.
- * @internal
- */
-export function distanceToLine(p: Vector3, o: Vector3, a: Vector3): number {
-    const d = p.clone().sub(o);
-    return d.addScaledVector(a, -d.dot(a)).length();
-}
-
-/**
  * Is `p` strictly inside the prism swept from the convex-or-not polygon
  * `corners` (on a plane ⟂ `a`) along `a` to `depth`, by more than `tol`?
  * Even-odd test in the corner plane's 2D frame, plus the depth slab.
@@ -87,7 +78,7 @@ export function projectAlong(pts: readonly Vector3[], o: Vector3, a: Vector3): V
  * Distance from `p` to the closed polyline `poly`.
  * @internal
  */
-export function distanceToClosedPolyline(p: Vector3, poly: readonly Vector3[]): number {
+function distanceToClosedPolyline(p: Vector3, poly: readonly Vector3[]): number {
     let best = Infinity;
     for (let i = 0; i < poly.length; i++) {
         const a = poly[i], b = poly[(i + 1) % poly.length];

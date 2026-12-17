@@ -21,7 +21,6 @@ import {
     checkSheetBuild,
     loadUnfolding,
     materialFromSheetStock,
-    readMaterialLibrary,
     requiredBendRadius,
     sheetStockFromMaterial,
     thickenPattern,
@@ -31,6 +30,7 @@ import {
     type MaterialSpec,
     type SheetBuildCheck,
 } from '../kernel/core';
+import { validateMaterialLibrary } from '../kernel/fabrication';
 import { closeBottomFromNullFaceLoop, addPolygonPrismShell } from './half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from './half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from './half-edge/HostPatchCore';
@@ -45,7 +45,7 @@ const LIBRARIES = ['plywood', 'sheet-metal', 'fabric', 'membrane'];
 const library = (name: string): unknown => JSON.parse(readFileSync(resolve(__dirname, `../../materials/${name}.json`), 'utf8'));
 
 function ply6(): MaterialSpec {
-    const m = readMaterialLibrary(library('plywood')).materials.find((x) => x.id === 'ply-birch-6');
+    const m = validateMaterialLibrary(library('plywood')).materials.find((x) => x.id === 'ply-birch-6');
     if (!m) throw new Error('plywood.json has no ply-birch-6');
     return m;
 }
@@ -64,7 +64,7 @@ describe('starter material libraries, read as data', () => {
     it('every library the package ships reads with no errors, each entry citing its source', () => {
         const ids = new Set<string>();
         for (const name of LIBRARIES) {
-            const { materials, errors } = readMaterialLibrary(library(name));
+            const { materials, errors } = validateMaterialLibrary(library(name));
             expect(errors, name).toEqual([]);
             expect(materials.length, name).toBeGreaterThan(0);
             for (const m of materials) {

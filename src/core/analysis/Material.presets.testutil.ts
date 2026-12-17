@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { readMaterialLibrary, sheetStockFromMaterial, type MaterialSpec } from './Material';
+import { validateMaterialLibrary, sheetStockFromMaterial, type MaterialSpec } from './Material';
 import type { SheetStock } from './SheetStock';
 
 const LIBRARIES = ['plywood', 'sheet-metal', 'membrane', 'fabric'] as const;
@@ -14,14 +14,14 @@ const LIBRARIES = ['plywood', 'sheet-metal', 'membrane', 'fabric'] as const;
  * Every entry of the library `materials/<name>.json`; throws on an unreadable entry.
  * @internal
  */
-export function libraryMaterials(name: string): readonly MaterialSpec[] {
+function libraryMaterials(name: string): readonly MaterialSpec[] {
     let json: unknown;
     try {
         json = JSON.parse(readFileSync(resolve(__dirname, `../../../materials/${name}.json`), 'utf8'));
     } catch {
         return [];
     }
-    const { materials, errors } = readMaterialLibrary(json);
+    const { materials, errors } = validateMaterialLibrary(json);
     if (errors.length > 0) throw new Error(`materials/${name}.json: ${JSON.stringify(errors)}`);
     return materials;
 }

@@ -31,7 +31,7 @@ import { hypot3 } from '../../math/hypot';
  * refused, as for a `.3dm`.
  * @internal
  */
-export const FOLD_MAX_BAD_FACE_FRACTION = 0.01;
+const FOLD_MAX_BAD_FACE_FRACTION = 0.01;
 
 /**
  * Read, check and build a FOLD file's text: the import IR, what was built
@@ -262,7 +262,7 @@ function piecesText(
  * What the note says of a curved crease written in `pieces` straight pieces.
  * @internal
  */
-export function curvedCreaseNote(pieces: number): string {
+function curvedCreaseNote(pieces: number): string {
     return `A FOLD file has straight edges only: the curved crease is written as ${pieces} straight pieces, with a flat crease along each ruling between them.`;
 }
 
@@ -271,7 +271,7 @@ export function curvedCreaseNote(pieces: number): string {
  * corners have faces that add to other than 360°, by up to `degrees`.
  * @internal
  */
-export function notFlatMessage(corners: number, degrees: number): string {
+function notFlatMessage(corners: number, degrees: number): string {
     return `A FOLD file's crease pattern is the sheet laid flat, and this sheet does not lie flat: the faces round ${corners === 1 ? 'one corner' : `${corners} corners`} add to other than 360° (by up to ${Number(degrees.toPrecision(3))}°).`;
 }
 
@@ -280,7 +280,7 @@ export function notFlatMessage(corners: number, degrees: number): string {
  * `faces` of its faces come out turned over.
  * @internal
  */
-export function turnedOverMessage(faces: number): string {
+function turnedOverMessage(faces: number): string {
     return `A FOLD file's crease pattern is the sheet laid flat, and this sheet closes on itself: laid flat, ${faces === 1 ? 'one face comes' : `${faces} faces come`} out turned over. Cut it open first.`;
 }
 

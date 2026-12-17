@@ -7,12 +7,8 @@
  */
 import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Face } from './HalfEdgeMesh';
-import { validateMesh } from './MeshValidator';
 import {
     _resetMeshPostconditionGate,
-    setMeshPostconditionGate,
-    setMeshPostconditionRefusalHandler,
-    type MeshPostconditionRefusal,
 } from '../commands/MeshPostconditionGate';
 import { handFace, type Frame } from '../math/CurveSurfaceIntersection.testutil';
 
@@ -24,17 +20,6 @@ import { handFace, type Frame } from '../math/CurveSurfaceIntersection.testutil'
 
  */
 export const OPTS = { checkCoplanarFold: true, checkLoopMembership: true, checkFaceLiveness: true } as const;
-
-/**
-
- * The mesh's errors with every opt-in rule this work touches.
-
- * @internal
-
- */
-export function errorsOf(mesh: HalfEdgeMesh): string[] {
-    return validateMesh(mesh, undefined, OPTS);
-}
 
 /**
 
@@ -74,30 +59,6 @@ export function topo(mesh: HalfEdgeMesh): { V: number; E: number; F: number; H: 
 
  */
 export const bytes = (m: HalfEdgeMesh): string => JSON.stringify(m.toJSON());
-
-/**
-
- * Arm the W13 gate; returns the refusals it raises. Call {@link disarmGate} after.
-
- * @internal
-
- */
-export function armGate(): MeshPostconditionRefusal[] {
-    const refusals: MeshPostconditionRefusal[] = [];
-    setMeshPostconditionGate(true);
-    setMeshPostconditionRefusalHandler((r) => { refusals.push(r); });
-    return refusals;
-}
-
-/**
-
- * @internal
-
- */
-export function disarmGate(): void {
-    setMeshPostconditionRefusalHandler(null);
-    _resetMeshPostconditionGate();
-}
 
 /**
 

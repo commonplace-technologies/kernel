@@ -180,7 +180,7 @@ function growByOuterLoop(box: Float64Array, start: HalfEdge | null): boolean {
  * origin; `Infinity` when it misses the box or the box is behind it.
  * @internal
  */
-export function rayEntersBox(ray: Ray, box: Float64Array): number {
+function rayEntersBox(ray: Ray, box: Float64Array): number {
     const o = ray.origin, d = ray.direction;
     let lo = 0, hi = Infinity;
     for (let i = 0; i < 3; i++) {

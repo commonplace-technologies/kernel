@@ -15,6 +15,7 @@ import {
     type HalfEdgeMesh,
 } from '@commonplace-technologies/kernel';
 import { writeStep } from '@commonplace-technologies/kernel-step';
+import { writeStl } from '@commonplace-technologies/kernel-stl';
 import { METERS_PER_UNIT, type Units } from './model';
 
 export interface ExportBody {
@@ -47,27 +48,16 @@ export function exportStep(bodies: readonly ExportBody[], units: Units, name: st
     return { text: result.text, summary: result.summary };
 }
 
-/** Binary STL of every body's triangles. */
-export function exportStl(bodies: readonly ExportBody[]): Uint8Array {
-    const all = bodies.flatMap((b) => triangles(b).positions);
-    const count = all.length / 9;
-    const out = new Uint8Array(84 + 50 * count);
-    const view = new DataView(out.buffer);
-    const header = 'Commonplace kernel STL';
-    for (let i = 0; i < header.length; i++) out[i] = header.charCodeAt(i);
-    view.setUint32(80, count, true);
-    for (let t = 0; t < count; t++) {
-        const p = all.slice(9 * t, 9 * t + 9);
-        const ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2];
-        const vx = p[6] - p[0], vy = p[7] - p[1], vz = p[8] - p[2];
-        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        const l = Math.hypot(nx, ny, nz) || 1;
-        nx /= l; ny /= l; nz /= l;
-        const base = 84 + 50 * t;
-        [nx, ny, nz, ...p].forEach((v, k) => view.setFloat32(base + 4 * k, v, true));
-        view.setUint16(base + 48, 0, true);
-    }
-    return out;
+/**
+ * Binary STL, in the model's units: the kernel's print tessellation
+ * (`writeStl`), every face over one shared sampling of its edges, so curved
+ * faces meet without cracks.
+ */
+export function exportStl(bodies: readonly ExportBody[], units: Units): Uint8Array {
+    const s = METERS_PER_UNIT[units];
+    // writeStl reads each mesh in meters: scale the model's numbers to meters, and write the file in its units.
+    const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
+    return writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix })), { units, name: 'Commonplace kernel STL' }).bytes;
 }
 
 /** Wavefront OBJ: one object per body, its triangles welded by position. */

@@ -5,7 +5,7 @@
  *
  * The kernel holds no materials. A {@link MaterialSpec} is data: presets
  * live in external material libraries (JSON) and reach the kernel through
- * {@link validateMaterial} or {@link readMaterialLibrary}. The kernel
+ * {@link validateMaterial} or {@link validateMaterialLibrary}. The kernel
  * never names a material; it reads the limits a spec states and picks
  * the way a face is cut from them ({@link materialRoutes}).
  *
@@ -499,15 +499,15 @@ export function validateMaterial(value: unknown):
 }
 
 /**
- * A material library read from JSON: `{ "materials": [ … ] }` or a bare
- * array. Each entry that validates is kept; each that does not is
- * reported with its index and reason, so one bad preset does not hide
+ * A material library validated from parsed JSON: `{ "materials": [ … ] }`
+ * or a bare array. Each entry that validates is kept; each that does not
+ * is reported with its index and reason, so one bad preset does not hide
  * the rest. A repeated id keeps the first and reports the others.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readMaterialLibrary(json: unknown): {
+export function validateMaterialLibrary(json: unknown): {
     /** The entries that validated, in order. */
     readonly materials: readonly MaterialSpec[];
     /** The entries that did not, each with why. */
@@ -534,4 +534,18 @@ export function readMaterialLibrary(json: unknown): {
         materials.push(m);
     });
     return { materials, errors };
+}
+
+/**
+ * {@link validateMaterialLibrary}'s earlier name, kept until 0.3.0 (as
+ * `./experimental` keeps the material names).
+ * @deprecated Use {@link validateMaterialLibrary}: the same check, named for
+ * what it does (it takes parsed JSON, not a file).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function readMaterialLibrary(json: unknown): ReturnType<typeof validateMaterialLibrary> {
+    return validateMaterialLibrary(json);
 }

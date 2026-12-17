@@ -229,7 +229,7 @@ function splitHoleRingEdgesAtCells(
  * (`normalizeRing`'s clamp) and put on the cell lines it lies near.
  * @internal
  */
-export function cellRingPoint(frame: TrimFrame, u: number, v: number): UvPoint {
+function cellRingPoint(frame: TrimFrame, u: number, v: number): UvPoint {
     const clamp = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
     return snapPointToCells([clamp(frame.toDomain(u)), clamp(v)], frame.uGrid, frame.vGrid ?? []);
 }

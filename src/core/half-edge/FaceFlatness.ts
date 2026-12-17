@@ -25,7 +25,7 @@ export const FLATNESS_CAP_WELDS = 64;
  * record may stand off flat and still be read as flat to that much.
  * @internal
  */
-export const UNFLAT_CAP_BANDS = 16;
+const UNFLAT_CAP_BANDS = 16;
 
 /**
  * The containment band of a flat face with a tolerant edge or vertex: the
