@@ -523,7 +523,7 @@ console.log(`build-kernel-package: ${CIVIL_PACKAGE_NAME}@${civilManifest.version
 // --- The MCP server package ----------------------------------------------------
 // A command an MCP host starts (Claude Code, Claude Desktop, …) so an agent
 // can build a model with the kernel: src/kernel-mcp/. One bundled file that
-// imports the kernel and STEP packages by name, at this exact version, so it
+// imports the kernel, STEP and STL packages by name, at this exact version, so it
 // runs on the kernel it was tested with and never carries a second copy.
 const MCP_OUT = join(ROOT, 'dist-kernel-mcp');
 /** The working name; plan 132 step 8 settles it. */
@@ -540,6 +540,7 @@ run(bin('esbuild'), [
     '--log-level=warning',
     `--external:${KERNEL_PACKAGE_NAME}`,
     `--external:${STEP_PACKAGE_NAME}`,
+    `--external:${STL_PACKAGE_NAME}`,
     '--external:zod',
 ]);
 // The library entry (src/kernel-mcp/index.ts): the same server for a host
@@ -555,6 +556,7 @@ run(bin('esbuild'), [
     '--log-level=warning',
     `--external:${KERNEL_PACKAGE_NAME}`,
     `--external:${STEP_PACKAGE_NAME}`,
+    `--external:${STL_PACKAGE_NAME}`,
     '--external:zod',
 ]);
 run(bin('tsc'), ['-p', 'config/tsconfig.kernel-mcp.build.json']);
@@ -586,6 +588,7 @@ const mcpManifest = {
     dependencies: {
         [KERNEL_PACKAGE_NAME]: root.version,
         [STEP_PACKAGE_NAME]: root.version,
+        [STL_PACKAGE_NAME]: root.version,
         ...pick(['zod']),
     },
 };
