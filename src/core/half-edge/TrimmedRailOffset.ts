@@ -102,6 +102,7 @@ import { sliceRowEdge } from './RowEdge';
 import { journalFaceMemo } from './JournalFaceMemo';
 import { asTrimmedRail, baseRows, offsetDevelopableSheet, placeRows, railRowOf, type RigRow } from './DevelopableSheetOffset';
 import { deviationOf, deviationOfSurface } from './RenderDeviation';
+import { say, sentences } from '../messages/say';
 
 /** Why an offset of a `trimmed-rail` face was refused.
  * @internal */
@@ -124,17 +125,11 @@ export class TrimmedRailOffsetRejection extends Error {
 }
 
 const MESSAGES: Record<TrimmedRailOffsetRejectionReason, string> = {
-    'offset-surface-not-a-rail-pair':
-        'This curved face cannot be offset: pushed along its normals it is no longer a surface between two rails. '
-        + 'Cylinder and cone walls can.',
-    'offset-past-focal':
-        'That is deeper than the curve of this wall allows. Try a smaller distance.',
-    'reaches-far-wall':
-        'That push runs into another face. Try a smaller distance.',
-    'boundary-would-change':
-        'At that distance the outline of this face would have to change shape. Try a smaller distance.',
-    'boundary-unsupported':
-        'This curved face has something an offset cannot carry yet (a raised circle, a circle inside a circle, an opening, or a freeform edge).',
+    'offset-surface-not-a-rail-pair': sentences(say('offset-surface-not-a-rail-pair')),
+    'offset-past-focal': sentences(say('offset-past-focal')),
+    'reaches-far-wall': sentences(say('reaches-far-wall')),
+    'boundary-would-change': sentences(say('boundary-would-change')),
+    'boundary-unsupported': sentences(say('boundary-unsupported')),
 };
 
 const refuse = (reason: TrimmedRailOffsetRejectionReason): never => {

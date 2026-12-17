@@ -49,6 +49,9 @@ import {
     railPairScale, railPoint, type RailPairValue, type RailTrimRim,
 } from '../math/RailPairSurface';
 import type { PlaneMoveVertex } from './PlaneResolve';
+import { offsetSaid } from './OffsetSaid';
+import type { MessageKey } from '../messages/say';
+import type { MessageValue } from '../messages/MessageFormat';
 
 /**
  * Why a wall on joined developable pieces is refused: the short sentence
@@ -62,6 +65,12 @@ export class JoinedSheetWallRefusal extends Error {
         this.short = short;
         this.name = 'JoinedSheetWallRefusal';
     }
+}
+
+/** The refusal `key` from the catalog: its short sentence and the full one. */
+function refusal(key: MessageKey, params: Readonly<Record<string, MessageValue>> = {}): JoinedSheetWallRefusal {
+    const said = offsetSaid(key, params, String);
+    return new JoinedSheetWallRefusal(said.message, said.detail);
 }
 
 /** One selected piece: its surface facing its loop, and how its edges lie on it. */
@@ -210,22 +219,18 @@ export function planJoinedSheetWall(mesh: HalfEdgeMesh, faces: readonly Face[]):
     for (const face of faces) {
         for (const h of mesh.getFaceHalfEdges(face, 'all')) {
             if (!h.twin || edgeStoresRadialRing(h) || (h.twin.face && !selected.has(h.twin.face))) {
-                throw new JoinedSheetWallRefusal('Joined to unselected faces.',
-                    'a sheet of curved paper pieces takes a wall when the whole sheet is selected: select every piece of it.');
+                throw refusal('sheet.unselected');
             }
         }
         const rails = pieceRails(mesh, face);
         const edges = rails ? pieceEdges(mesh, face, rails) : null;
         if (!rails || !edges) {
-            throw new JoinedSheetWallRefusal('A piece is not paper the wall can follow.',
-                'every piece of the sheet must be a curved paper piece (or a flat one between its rails) whose edges run '
-                + 'along its rails and rulings; one of these is not.');
+            throw refusal('sheet.not-paper');
         }
         // Paper: a twisted piece has no exact offset (its normal turns along its rulings).
         const probe = TOLERANCES.flatPatternProbeRel * scaleOf(rails);
         if (offsetRailPairOrRefusal(rails, probe, TOLERANCES.railSurfaceIncidenceRel * scaleOf(rails), { throughApex: true }) === 'not-developable') {
-            throw new JoinedSheetWallRefusal('A piece is twisted.',
-                'a piece of the sheet is twisted, not paper: its normal turns along its lines, so it has no exact offset to make a wall of.');
+            throw refusal('sheet.twisted');
         }
         pieces.push({ face, rails, edges });
     }
@@ -255,9 +260,7 @@ export function planJoinedSheetWall(mesh: HalfEdgeMesh, faces: readonly Face[]):
             for (const [a, b, ra, rb] of pairs) {
                 const na = normalAt(ra, a[0], a[1]), nb = normalAt(rb, b[0], b[1]);
                 if (na.dot(nb) < 1 - TOLERANCES.normalParallelism) {
-                    throw new JoinedSheetWallRefusal('Pieces meet at a crease.',
-                        'two pieces of the sheet meet at a crease, not smoothly, so their offsets would have to be mitered '
-                        + 'along it; a wall follows pieces that meet smoothly, as a Developable Brush builds them.');
+                    throw refusal('sheet.crease');
                 }
             }
         }
@@ -282,15 +285,12 @@ function liftPiece(p: Piece, d: number): RailPairValue {
     const r = offsetRailPairOrRefusal(p.rails, d, tol, { throughApex: true });
     if (typeof r !== 'string' && r.railA.type === 'trim-rim' && r.railB.type === 'trim-rim') return r;
     if (r === 'past-focal' && apexRow(p.rails) !== null) {
-        throw new JoinedSheetWallRefusal('The wall would fold at a cone\'s point.',
-            'on this side of the sheet a cone piece\'s offset folds over itself next to the point its rulings meet at, '
-            + 'at any thickness. Make the wall on the other side of the sheet.');
+        throw refusal('sheet.cone-point-fold');
     }
     if (r === 'past-focal') {
-        throw new JoinedSheetWallRefusal('The wall is too thick.',
-            `the wall is too thick: at ${Math.abs(d)} its far side would fold over itself where the sheet bends tightest.`);
+        throw refusal('sheet.too-thick', { distance: Math.abs(d) });
     }
-    throw new JoinedSheetWallRefusal('A piece cannot be offset.', `a piece of the sheet cannot be offset exactly (${typeof r === 'string' ? r : 'not rows'}).`);
+    throw refusal('sheet.piece');
 }
 
 /** A copy point of an original vertex, as one piece sees it. */
@@ -348,8 +348,7 @@ function buildGroup(mesh: HalfEdgeMesh, group: Face[], d: number): { copies: Fac
             return a !== null && railPoint(a === 0 ? p.rails.railA : p.rails.railB, 0).distanceTo(v.position) <= bandOf(p.rails);
         });
         if (!onApex) {
-            throw new JoinedSheetWallRefusal('Pieces meet at a crease.',
-                'two pieces of the sheet meet at a crease, not smoothly, so their offsets would have to be mitered along it.');
+            throw refusal('sheet.crease');
         }
         apexes.add(v);
     }
@@ -366,14 +365,12 @@ function buildGroup(mesh: HalfEdgeMesh, group: Face[], d: number): { copies: Fac
     }
     for (const c of inOut.values()) {
         if (c.into !== 1 || c.out !== 1) {
-            throw new JoinedSheetWallRefusal('The sheet touches itself at a corner.',
-                'the sheet meets itself at a corner, so the wall there has no one side to follow.');
+            throw refusal('sheet.touches');
         }
     }
     for (const v of apexes) {
         if (!inOut.has(v)) {
-            throw new JoinedSheetWallRefusal('A cone\'s point is inside the sheet.',
-                'the point a cone piece\'s rulings meet at is inside the sheet, not on its edge; its offset would be a ring with no wall to close it.');
+            throw refusal('sheet.cone-point-inside');
         }
     }
 
@@ -393,7 +390,7 @@ function buildGroup(mesh: HalfEdgeMesh, group: Face[], d: number): { copies: Fac
     };
     const slice = (rail: RailTrimRim, u0: number, u1: number): RailTrimRim => {
         const s = sliceRowEdge(rail, u0, u1);
-        if (!s) throw new JoinedSheetWallRefusal('A piece cannot be offset.', 'a row of a piece could not be cut.');
+        if (!s) throw refusal('sheet.piece');
         return s;
     };
     const liftedRow = (i: number, v: 0 | 1): RailTrimRim => (v === 0 ? lifted[i].railA : lifted[i].railB) as RailTrimRim;
@@ -477,7 +474,7 @@ function buildGroup(mesh: HalfEdgeMesh, group: Face[], d: number): { copies: Fac
     // ── Surfaces, each facing its loop ──────────────────────────────
     const facing = (f: Face, rails: RailPairValue): RailPairValue => {
         const r = railsFacingLoop(mesh, f, rails);
-        if (!r) throw new JoinedSheetWallRefusal('The wall could not be built.', 'a face of the wall has no side to face.');
+        if (!r) throw refusal('wall.failed');
         return r;
     };
     pieces.forEach((p, i) => {

@@ -27,7 +27,9 @@ import { orientRailB } from '../verbs/skinVerb';
 import { edgeEndpoints } from './OffsetOperands';
 import { offsetCircleOrNull } from '../half-edge/OffsetCircleCore';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
-import { ladderInPlaneTol, type OffsetStepEnv, ladderMinDistance, refuse, wrapped, run, say } from './OffsetStepEnv';
+import { ladderInPlaneTol, ladderMinDistance, refuse, run, sayPair, wrapped, type OffsetStepEnv } from './OffsetStepEnv';
+import { offsetSaid } from '../half-edge/OffsetSaid';
+import { renderSaid, say as raise, sentences } from '../messages/say';
 
 /**
  * The vertex at `p`: an existing one within the weld tolerance, else a
@@ -82,14 +84,12 @@ export function makeMovedCurveEdge(mesh: HalfEdgeMesh, he: HalfEdge, offset: Vec
  * The refusal for an edge operand {@link ladderCopiesCurve} rejects: the toast, and the reason inside a command.
  * @internal
  */
-export const LADDER_CURVE_KIND_MESSAGE =
-    'Offset: only a straight edge, an arc, an ellipse or a cubic Bézier can be offset on its own. Offset the face this curve bounds instead.';
+export const LADDER_CURVE_KIND_MESSAGE = sentences(raise('ladder.curve-kind'));
 /**
  * The same refusal, as the reason inside a command.
  * @internal
  */
-export const LADDER_CURVE_KIND_REASON =
-    'only a straight edge, an arc, an ellipse or a cubic Bézier can be offset on its own.';
+export const LADDER_CURVE_KIND_REASON = renderSaid(raise('ladder.curve-kind')).message;
 
 /**
  * The half-edge of `he`'s edge with NO face — the rail a fin is raised
@@ -196,7 +196,7 @@ export function groupOffsetStep(
 ): { committed: boolean; made: string[] } {
     const { offset } = input;
     if (offset.length() < ladderMinDistance()) {
-        refuse(env, 'offset-group-zero', 'Offset: nothing to offset — the offset is zero.');
+        refuse(env, 'offset-group-zero', sentences(raise('ladder.zero', { what: 'offset' })));
         return { committed: false, made: [] };
     }
     const failure: { error: unknown } = { error: null };
@@ -217,7 +217,7 @@ export function groupOffsetStep(
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
-        refuse(env, 'offset-group-refused', `Offset: ${err instanceof Error ? err.message : String(err)}`);
+        refuse(env, 'offset-group-refused', err instanceof Error ? err.message : String(err));
     }
     return { committed, made: committed ? made : [] };
 }
@@ -238,7 +238,7 @@ export function ladderVertexStep(
 ): { committed: boolean; made: string[] } {
     const { vertex, offset } = input;
     if (offset.length() < ladderMinDistance()) {
-        refuse(env, 'offset-ladder-zero', 'Offset: nothing to offset — the offset is zero.');
+        refuse(env, 'offset-ladder-zero', sentences(raise('ladder.zero', { what: 'offset' })));
         return { committed: false, made: [] };
     }
     const failure: { error: unknown } = { error: null };
@@ -261,7 +261,7 @@ export function ladderVertexStep(
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
-        refuse(env, 'offset-ladder-refused', `Offset: ${err instanceof Error ? err.message : String(err)}`);
+        refuse(env, 'offset-ladder-refused', err instanceof Error ? err.message : String(err));
     }
     return { committed, made: committed ? made : [] };
 }
@@ -430,18 +430,13 @@ export function ladderEdgeStep(
     const concentric = arcPlan ? (input.concentric ?? offset.dot(arcPlan.sides[0])) : 0;
     const sweep = arcPlan ? Math.abs(concentric) : ladderTranslateSweep(he, offset);
     if (sweep < ladderMinDistance()) {
-        refuse(env, 'offset-ladder-zero', 'Offset: nothing to offset — the depth is zero.');
+        refuse(env, 'offset-ladder-zero', sentences(raise('ladder.zero', { what: 'depth' })));
         return { committed: false, made: null };
     }
     if (arcPlan && !edgeChainOffsetFeasible(arcPlan, concentric)) {
         const format = env.formatDistance;
         const limit = concentric > 0 ? arcPlan.max! : arcPlan.min!;
-        say(
-            env,
-            'offset-ladder-refused',
-            `Too far: under ${format(Math.abs(limit))}.`,
-            `Offset: at that distance the arc's copy would shrink to nothing — it must be under ${format(Math.abs(limit))} toward its center.`,
-        );
+        sayPair(env, 'offset-ladder-refused', offsetSaid('chain.too-far', { what: 'arc', limit: Math.abs(limit) }, format));
         return { committed: false, made: null };
     }
     const inPlane = ladderOffsetInPlane(plan, offset);
@@ -469,7 +464,7 @@ export function ladderEdgeStep(
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
-        refuse(env, 'offset-ladder-refused', `Offset: ${err instanceof Error ? err.message : String(err)}`);
+        refuse(env, 'offset-ladder-refused', err instanceof Error ? err.message : String(err));
     }
     // Not committed with no captured error: the W13 postcondition gate
     // refused and has already reported it.
@@ -497,22 +492,17 @@ function ladderCircleStep(
     const distance = inPlane ? (input.concentric ?? ladderCircleDistance(circle, null, offset, he.vertex.position)) : 0;
     const sweep = inPlane ? Math.abs(distance) : offset.length();
     if (sweep < ladderMinDistance()) {
-        refuse(env, 'offset-ladder-zero', 'Offset: nothing to offset — the depth is zero.');
+        refuse(env, 'offset-ladder-zero', sentences(raise('ladder.zero', { what: 'depth' })));
         return { committed: false, made: null };
     }
     if (inPlane && circle.radius + distance <= circle.radius * TOLERANCES.planeResolveCollapse) {
         const format = env.formatDistance;
-        say(
-            env,
-            'offset-ladder-refused',
-            `Too far: under ${format(circle.radius)}.`,
-            `Offset: at that distance the circle's copy would shrink to nothing — it must be under ${format(circle.radius)} toward its center.`,
-        );
+        sayPair(env, 'offset-ladder-refused', offsetSaid('chain.too-far', { what: 'circle', limit: circle.radius }, format));
         return { committed: false, made: null };
     }
     const builders = offsetCircleOrNull();
     if (!builders) {
-        refuse(env, 'offset-ladder-loading', 'Offset: the circle offset is still loading — try again in a moment.');
+        refuse(env, 'offset-ladder-loading', sentences(raise('ladder.loading')));
         return { committed: false, made: null };
     }
     const failure: { error: unknown } = { error: null };
@@ -537,7 +527,7 @@ function ladderCircleStep(
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
-        refuse(env, 'offset-ladder-refused', `Offset: ${err instanceof Error ? err.message : String(err)}`);
+        refuse(env, 'offset-ladder-refused', err instanceof Error ? err.message : String(err));
     }
     return { committed, made: committed ? made : null };
 }

@@ -60,6 +60,7 @@ import { deviationOf, deviationOfSurface } from './RenderDeviation';
 import { ellipticWallOf, isRoundWall } from './PlaneResolveEllipse';
 import { holdingFaceModels } from '../math/FaceModelHold';
 import { hasCurvedEdges, offsetFaceNormal, planarCurvedBoundary, usableNormal } from './OffsetFaceBoundary';
+import { say, sentences } from '../messages/say';
 
 /**
  * Back-off from the measured wall depth at which an inward offset stops
@@ -708,7 +709,7 @@ export function planOffset(
         return {
             kind: 'reject',
             code: 'degenerate-distance',
-            reason: `Offset distance ${distance} is too small to apply.`,
+            reason: sentences(say('plan.distance-too-small', { distance })),
         };
     }
 
@@ -737,7 +738,7 @@ export function planOffset(
             return {
                 kind: 'reject',
                 code: 'patch-unsupported',
-                reason: 'A circle carrying another circle cannot be raised or recessed yet.',
+                reason: sentences(say('plan.circle-on-circle')),
             };
         }
         if (disc.kind === 'reject') {
@@ -762,7 +763,7 @@ export function planOffset(
     }
 
     // The side wall of a raised or recessed circle, or a piece of one (it used to fail in the extrude).
-    if (isTrimRailWall(face)) return { kind: 'reject', code: 'patch-unsupported', reason: 'The side of a raised or recessed circle cannot be offset on its own. Offset its top instead.' };
+    if (isTrimRailWall(face)) return { kind: 'reject', code: 'patch-unsupported', reason: sentences(say('plan.circle-side')) };
 
     // 1b′ — ADR-028 R4 slice 6: a patch that is no sphere or torus piece (a
     // swept Bézier). Pushed on its own its neighbors would
@@ -781,7 +782,7 @@ export function planOffset(
     const tube = pushablePatchFrame(mesh, face);
     if (tube) {
         if (distance <= -patchPushLimit(tube) * (1 - TOLERANCES.revolvedHollowRel)) {
-            return { kind: 'reject', code: 'offset-past-focal', reason: 'That curved face cannot be pushed in past its center.' };
+            return { kind: 'reject', code: 'offset-past-focal', reason: sentences(say('plan.past-center')) };
         }
         return { kind: 'patch-push', distance };
     }
@@ -798,7 +799,7 @@ export function planOffset(
             return {
                 kind: 'reject',
                 code: 'patch-unsupported',
-                reason: 'This curved face is still loading. Try the offset again in a moment.',
+                reason: sentences(say('plan.loading')),
             };
         }
         if (rail.kind === 'reject') return { kind: 'reject', code: rail.code, reason: rail.reason };
@@ -830,7 +831,7 @@ export function planOffset(
             return {
                 kind: 'reject',
                 code: 'offset-past-focal',
-                reason: 'That is further than the curve of this wall allows. Try a smaller distance.',
+                reason: sentences(say('plan.past-curve')),
             };
         }
     } else if (dispatch) {
@@ -927,7 +928,7 @@ export function planOffset(
         return {
             kind: 'reject',
             code: 'face-degenerate',
-            reason: 'Face is degenerate (zero-area or collinear corners).',
+            reason: sentences(say('plan.degenerate-face')),
         };
     }
 

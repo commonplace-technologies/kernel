@@ -12,6 +12,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edg
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { closedBandReach } from '../half-edge/ClosedBandReach';
 import { moveRefusal } from '../half-edge/OffsetRefusalText';
+import { OUT_OF_RANGE } from '../half-edge/OffsetSaid';
 import { isIntrinsicDiscFace, isIntrinsicPatchFace } from '../half-edge/HostPatchCore';
 import { offsetFaceNormal, type OffsetPlan } from '../half-edge/OffsetPlan';
 import { isOffsetSurgeryFallback, offsetSurface, removeSlabPushedThrough, type FaceTranslation } from '../half-edge/OffsetSurface';
@@ -808,7 +809,7 @@ function slideFace(
     if (limit?.curvedEdge) {
         const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
         if (pushed !== 'unused') return pushed ? 'done' : 'refused';
-    } else if (limit) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, 'out of range.'), env.formatDistance, limit.t), env);
+    } else if (limit) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t), env);
     let valid = false;
     // A face around already crossing itself under the band is the model's, not this slide's.
     const crossedBefore = finelyCrossingAround(mesh, mesh.getFaceVertices(face, 'outer'));
@@ -823,7 +824,7 @@ function slideFace(
         // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
         if (reach === 0) return 'unavailable';
-        return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection('walls-meet', 'out of range.'), env.formatDistance, reach), env);
+        return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection('walls-meet', OUT_OF_RANGE), env.formatDistance, reach), env);
     }
     // A corner slid round an arc can swing a flat cap's straight seam
     // through the cap's other arc (rule 8g does not read a flat `ruled`
