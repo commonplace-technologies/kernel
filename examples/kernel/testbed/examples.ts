@@ -552,7 +552,7 @@ await draw.cuboid(ctx, {
 // canRun runs a verb's checks without building anything: a host grays
 // out a command with it.
 const asked = await canRun(ctx, 'offset', { mode: 'push', faceIds: ['no-such-face'] });
-print('canRun offset on a missing face:', asked.ok === false ? asked.code + ': ' + asked.message : 'yes');
+print('canRun offset on a missing face:', asked.ok === false ? asked.error.code + ': ' + asked.error.message : 'yes');
 
 // Every code a verb can refuse with, at run time.
 print('subtract can refuse with:', refusalCodes('subtract').join(', '));
@@ -618,7 +618,7 @@ download('notched-block.step', written.text);
 
 // Press Open file above to read a .step or .stp of your own instead.
 const read = await readStep(file ? file.bytes : new TextEncoder().encode(written.text));
-if (read.ok === false) throw new Error(read.code + ': ' + read.message);
+if (read.ok === false) throw new Error(read.error.code + ': ' + read.error.message);
 print(file ? file.name : 'read back', '-', read.bodies.length, read.bodies.length === 1 ? 'body' : 'bodies', 'in', read.unit);
 // Each body where the file places it; a body placed more than once shows once per placement.
 const byId = new Map(read.bodies.map((b) => [b.id, b]));
@@ -640,7 +640,7 @@ for (const p of placed) {
 // longer time limit for a large one), or run as is to read the small
 // building at the end of this script.
 const read = await readIfc(file ? file.bytes : new TextEncoder().encode(sample()));
-if (read.ok === false) throw new Error(read.code + ': ' + read.message);
+if (read.ok === false) throw new Error(read.error.code + ': ' + read.error.message);
 
 print(file ? file.name : 'the sample', '-', read.schema, 'in', read.unit + ':', read.elements.length, 'elements');
 print('read', read.stats.extrusions, 'extrusions (' + read.stats.extrusionArcs, 'with arcs),', read.stats.facetedBreps, 'faceted B-reps,', read.stats.surfaceModels, 'surface models,', read.stats.faceSets, 'face sets');

@@ -163,7 +163,7 @@ describe('Fold Curved Crease — canRun agrees with the commit', () => {
         const { ctx, mesh, crease } = fresh();
         const before = JSON.stringify(mesh.toJSON());
         const checked = await canRun(ctx, 'foldCurvedCrease', { creaseEdgeId: crease.id, degrees });
-        expect(checked).toMatchObject({ ok: false, code });
+        expect(checked).toMatchObject({ ok: false, error: { code } });
         const done = await foldCurvedCrease(ctx, { creaseEdgeId: crease.id, degrees });
         expect(done.ok).toBe(false);
         expect(done.error?.code).toBe(code);
