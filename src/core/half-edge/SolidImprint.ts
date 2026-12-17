@@ -122,7 +122,7 @@ import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { bridgesOnto } from './ImprintEndBridge';
 import { shapeSpan } from './BooleanScale';
 import { missedOverlap } from './ImprintMissedOverlap';
-import { edgeTolerance, vertexTolerance } from './TouchBand';
+import { clearOfEnds, edgeTolerance, vertexTolerance } from './TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -354,7 +354,8 @@ function refineSeams(
         if (!mesh.halfEdges.has(h.id)) continue;
         const near = tol + tubeOf(h);
         const box = paddedCurveBox(h, near);
-        const k = points.findIndex(([q, t]) => (t > 0 || inBox(box, q)) && onImprintEdgeInterior(mesh, h, q, near + t));
+        // ADR-309 D2: a point within an end's band plus the end's own is that end, as the sew joins it.
+        const k = points.findIndex(([q, t]) => (t > 0 || inBox(box, q)) && clearOfEnds(h, q, near + t) && onImprintEdgeInterior(mesh, h, q, near + t));
         if (k < 0) { out.push(h); continue; }
         const [p] = points.splice(k, 1)[0];
         const twinBefore = h.twin;

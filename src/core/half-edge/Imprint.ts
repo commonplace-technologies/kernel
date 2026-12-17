@@ -136,7 +136,7 @@ import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { OWN_SIZE_DEVIATION, deviationOf } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkEdgePairAtVertex } from './VertexFanSort';
-import { edgeTolerance, edgeTube, vertexBand } from './TouchBand';
+import { clearOfEnds, edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
 import { say, sentences } from '../messages/say';
 
@@ -570,8 +570,8 @@ const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
 /** Is `p` on the interior of `he`, within `tol`? */
 function onEdgeInterior(mesh: HalfEdgeMesh, he: HalfEdge, p: Vector3, band: number, tube = 0): boolean {
-    const a = originOf(he).position, b = he.vertex.position; // ADR-309 D2: an end's own band adds, as in the sew.
-    if (a.distanceTo(p) <= band + vertexBand(originOf(he)) || b.distanceTo(p) <= band + vertexBand(he.vertex)) return false;
+    const a = originOf(he).position, b = he.vertex.position;
+    if (a.distanceTo(p) <= band || b.distanceTo(p) <= band) return false;
     const tol = band + tube;
     const c = he.curve;
     if (c.type === 'line') {
@@ -603,7 +603,7 @@ function vertexOnBoundary(
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
                 const d = h.vertex.position.distanceTo(p); // ADR-309 D2: the vertex's own band adds, as in the sew.
-                if (d <= Math.max(bestD, tol + vertexBand(h.vertex)) && (!bestV || d < bestV.position.distanceTo(p))) { bestV = h.vertex; }
+                if (d <= Math.max(bestD, tol + vertexBand(h.vertex)) && (!bestV || d < bestV.position.distanceTo(p))) bestV = h.vertex;
             }
         }
     }
@@ -611,7 +611,7 @@ function vertexOnBoundary(
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
-                // An imported edge holds what lies in its tube (ADR-041(b), amended 2026-11-13).
+                if (!clearOfEnds(h, p, tol)) continue; // ADR-309 D2: the end, as the sew reads it. An imported edge holds what lies in its tube (ADR-041(b)).
                 if (!onEdgeInterior(mesh, h, p, tol, edgeTube(h)) && !(edgeTolerance(h) > 0 && onEdgeInterior(mesh, h, p, tol, Math.max(edgeTube(h), outlineFlatness(mesh, f, tol))))) continue;
                 protectNeighbor(mesh, h, own);
                 const v = mesh.splitEdge(h, splitPointOnEdgeCurve(h, originOf(h).position, h.vertex.position, p));
