@@ -370,7 +370,7 @@ export interface DiscThroughCutResult {
  *   result did not validate). The document is untouched.
  * @internal
  */
-export function throughCutDevelopedDisc(mesh: HalfEdgeMesh, face: Face, carve: PrismCarve): DiscThroughCutResult {
+function throughCutDevelopedDisc(mesh: HalfEdgeMesh, face: Face, carve: PrismCarve): DiscThroughCutResult {
     const frame = discDrillFrame(mesh, face);
     if (!frame) {
         throw new DevelopedTrimRejection('through-cut-unsupported', 'That face is not a circle drawn on a curved wall.');

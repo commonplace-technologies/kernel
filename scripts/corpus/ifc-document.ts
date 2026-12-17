@@ -89,8 +89,8 @@ export function documentStep(bytes: Uint8Array, read: Read): StepOutcome {
     const shaped = new Set<number>();
     for (const id of doc.ids()) {
         const e = doc.entity(id)!;
-        const shape = e.args[6];
-        if (e.args.length >= 7 && shape?.k === 'ref' && doc.entity(shape.id)?.type === 'IFCPRODUCTDEFINITIONSHAPE' && !skipped.has(e.type)) shaped.add(id);
+        const shape = e.attributes[6];
+        if (e.attributes.length >= 7 && shape?.kind === 'ref' && doc.entity(shape.id)?.type === 'IFCPRODUCTDEFINITIONSHAPE' && !skipped.has(e.type)) shaped.add(id);
     }
     const listed = new Set(read.elements.map((e) => e.entity));
     const unlisted = [...shaped].filter((id) => !listed.has(id));

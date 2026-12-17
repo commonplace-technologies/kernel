@@ -41,7 +41,7 @@ import { ruledDevelopmentVerdict } from '../half-edge/DevelopedArcTrim';
  * 10⁴ times too flat.
  * @internal
  */
-export const DEVELOPABILITY_KL2 = DEVELOPABLE_KL2_BAND;
+const DEVELOPABILITY_KL2 = DEVELOPABLE_KL2_BAND;
 
 /**
  * Default sample count for the developability test. Matches the

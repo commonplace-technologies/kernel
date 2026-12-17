@@ -16,7 +16,7 @@
  * The bytes a binary DXF file starts with.
  * @internal
  */
-export const BINARY_DXF_SENTINEL = 'AutoCAD Binary DXF\r\n\x1a\0';
+const BINARY_DXF_SENTINEL = 'AutoCAD Binary DXF\r\n\x1a\0';
 
 /**
  * True when `bytes` start with the binary DXF sentinel.

@@ -95,7 +95,7 @@ export type LayerFoldRefusal =
  * A refused layer fold: the code, and a sentence for the person.
  * @internal
  */
-export class LayerFoldError extends Error {
+class LayerFoldError extends Error {
     readonly code: LayerFoldRefusal;
     constructor(code: LayerFoldRefusal, message: string) {
         super(message);

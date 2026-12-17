@@ -117,7 +117,7 @@ export function trackCurvePoint(c: TrackCurve, t: number): Vector3 {
 }
 
 /** @internal */
-export function isRailCurve(c: EdgeCurve): c is RailCurve {
+function isRailCurve(c: EdgeCurve): c is RailCurve {
     return c.type === 'arc' || c.type === 'ellipse' || isBezierKind(c);
 }
 
@@ -164,7 +164,7 @@ function blossom(p: readonly Vector3[], u: readonly number[]): Vector3 {
  * The piece of `p` over its own `[t0, t1]`: the same curve, cut.
  * @internal
  */
-export function subPiece(p: RailPiece, t0: number, t1: number): RailPiece {
+function subPiece(p: RailPiece, t0: number, t1: number): RailPiece {
     const at = (t: number) => (t === 0 ? p.a.clone() : t === 1 ? p.b.clone()
         : p.curve ? railCurvePoint(p.curve, t) : p.a.clone().lerp(p.b, t));
     const a = at(t0), b = at(t1);
@@ -216,7 +216,7 @@ function lengthOf(p: RailPiece): number {
  * Cut each arc or ellipse piece into pieces of at most a quarter-turn.
  * @internal
  */
-export function quarterTurnPieces(pieces: readonly RailPiece[]): RailPiece[] {
+function quarterTurnPieces(pieces: readonly RailPiece[]): RailPiece[] {
     const out: RailPiece[] = [];
     for (const p of pieces) {
         const n = Math.max(1, Math.ceil(turnOf(p) / (Math.PI / 2) - TOLERANCES.derivedFollowRel));
@@ -263,7 +263,7 @@ function cubicControls(p: RailPiece): Vector3[] | null {
  * `undefined` when none does.
  * @internal
  */
-export function trackCurve(
+function trackCurve(
     contrib: readonly { w: number; piece: RailPiece }[],
     lin0: Vector3,
     lin1: Vector3,
@@ -469,7 +469,7 @@ function rationalWall(
  * loop). A rail corner is `[c, c, 0]`.
  * @internal
  */
-export function railWeights(source: readonly Vector3[], rails: readonly number[]): [number, number, number][] {
+function railWeights(source: readonly Vector3[], rails: readonly number[]): [number, number, number][] {
     const n = source.length;
     const isRail = new Set(rails);
     const out: [number, number, number][] = [];

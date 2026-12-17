@@ -77,7 +77,7 @@ export const TRIMMED_RAIL_ON_SURFACE_REL = TOLERANCES.railSurfaceIncidenceRel;
  * far outside it.
  * @internal
  */
-export const TRIMMED_RAIL_EDGE_SAG_REL = TRIM_EDGE_SAG_REL;
+const TRIMMED_RAIL_EDGE_SAG_REL = TRIM_EDGE_SAG_REL;
 
 /** Parameter-space slack for "the same point" and for column crossings. */
 const UV_EPS = TOLERANCES.railSurfaceParam;
@@ -121,7 +121,7 @@ export interface RailFrame {
  * (1 on a cylinder). Feeds `triangulateTrimmedByColumnFacing`.
  * @internal
  */
-export function frameTaper(frame: RailFrame): (k: number) => number {
+function frameTaper(frame: RailFrame): (k: number) => number {
     return (k) => {
         const bottom = frame.a[k].distanceTo(frame.a[k + 1]);
         return bottom > 0 ? frame.b[k].distanceTo(frame.b[k + 1]) / bottom : 1;
@@ -137,7 +137,7 @@ const RAIL_SIZE_SAMPLES = 8;
  * its points.
  * @internal
  */
-export function railValueSize(c: RailCurveValue): number {
+function railValueSize(c: RailCurveValue): number {
     if (c.type === 'arc') return Math.abs(c.radius);
     if (c.type === 'ellipse') return Math.max(c.axisU.length(), c.axisV.length());
     const pts: Vector3[] = [];
@@ -150,7 +150,7 @@ export function railValueSize(c: RailCurveValue): number {
  * points (`RenderDeviation.surfaceSize`'s measure, on the pair).
  * @internal
  */
-export function railPairSize(rails: RailPairValue): number {
+function railPairSize(rails: RailPairValue): number {
     const pts: Vector3[] = [];
     for (const c of [rails.railA, rails.railB]) {
         for (let i = 0; i <= RAIL_SIZE_SAMPLES; i++) pts.push(railPoint(c, i / RAIL_SIZE_SAMPLES));
@@ -508,7 +508,7 @@ export function uvInRing(u: number, v: number, ring: readonly UvPoint[]): boolea
  * only). Returns the dense list; the inputs are kept as they are.
  * @internal
  */
-export function splitAtColumns(uvs: readonly UvPoint[], N: number): UvPoint[] {
+function splitAtColumns(uvs: readonly UvPoint[], N: number): UvPoint[] {
     const cells = N - 1;
     const dense: UvPoint[] = [uvs[0]];
     for (let k = 0; k + 1 < uvs.length; k++) {
@@ -541,7 +541,7 @@ export function splitAtColumns(uvs: readonly UvPoint[], N: number): UvPoint[] {
  * inputs are kept as they are (the same objects).
  * @internal
  */
-export function splitAtCells(uvs: readonly UvPoint[], frame: RailFrame, rowHits?: Set<UvPoint>): UvPoint[] {
+function splitAtCells(uvs: readonly UvPoint[], frame: RailFrame, rowHits?: Set<UvPoint>): UvPoint[] {
     const cols = splitAtColumns(uvs, frame.N);
     const rows = frame.vGrid;
     if (!rows) return cols;
@@ -967,7 +967,7 @@ export function placeLoops<T>(
  * is, and returns it bit for bit.
  * @internal
  */
-export function snapRing(ring: readonly UvPoint[], N: number, vGrid: readonly number[] | null = null): UvPoint[] {
+function snapRing(ring: readonly UvPoint[], N: number, vGrid: readonly number[] | null = null): UvPoint[] {
     const cells = N - 1;
     return ring.map(([u, v]) => {
         const k = Math.round(u * cells);

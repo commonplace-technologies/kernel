@@ -20,7 +20,7 @@ import { subtract, unite } from '../../../verbs/combineVerb';
 export type Units = 'm' | 'mm' | 'in';
 
 /** @internal */
-export const arbUnit = fc.tuple(fc.double({ min: -1, max: 1, noNaN: true }), fc.double({ min: -1, max: 1, noNaN: true }), fc.double({ min: -1, max: 1, noNaN: true }))
+const arbUnit = fc.tuple(fc.double({ min: -1, max: 1, noNaN: true }), fc.double({ min: -1, max: 1, noNaN: true }), fc.double({ min: -1, max: 1, noNaN: true }))
     .map(([x, y, z]) => new Vector3(x, y, z))
     .filter((v) => v.length() > 0.2)
     .map((v) => v.normalize());
@@ -28,7 +28,7 @@ export const arbUnit = fc.tuple(fc.double({ min: -1, max: 1, noNaN: true }), fc.
  * An axis: one of the box's own directions half the time (rims are circles), else any (rims are ellipses).
  * @internal
  */
-export const arbAxis = fc.oneof(fc.constantFrom(new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0)), arbUnit);
+const arbAxis = fc.oneof(fc.constantFrom(new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0)), arbUnit);
 
 /** @internal */
 export interface Case {
@@ -65,7 +65,7 @@ export const arbCase: fc.Arbitrary<Case> = fc.record({
  * Two unit vectors square to `axis` and to each other.
  * @internal
  */
-export function across(axis: Vector3): [Vector3, Vector3] {
+function across(axis: Vector3): [Vector3, Vector3] {
     const a = Math.abs(axis.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
     const u = a.sub(axis.clone().multiplyScalar(a.dot(axis))).normalize();
     return [u, axis.clone().cross(u)];
@@ -75,7 +75,7 @@ export function across(axis: Vector3): [Vector3, Vector3] {
  * A cylinder of `radius` along `axis` through `center`, `length` long, centered there.
  * @internal
  */
-export function cylinder(center: Vector3, axis: Vector3, radius: number, length: number): HalfEdgeMesh {
+function cylinder(center: Vector3, axis: Vector3, radius: number, length: number): HalfEdgeMesh {
     const mesh = new HalfEdgeMesh();
     const { face } = mesh.makeCircleEdge(center.clone().addScaledVector(axis, -length / 2), radius, axis);
     const twin = face.outerLoop!.twin!;
@@ -88,7 +88,7 @@ export function cylinder(center: Vector3, axis: Vector3, radius: number, length:
  * A cone frustum turned about `axis` through `center`: radius `r` at one end, `r/2` at the other, `length` long.
  * @internal
  */
-export function frustum(center: Vector3, axis: Vector3, r: number, length: number): HalfEdgeMesh {
+function frustum(center: Vector3, axis: Vector3, r: number, length: number): HalfEdgeMesh {
     const mesh = new HalfEdgeMesh();
     const [u] = across(axis);
     const at = (radial: number, along: number) => center.clone().addScaledVector(u, radial).addScaledVector(axis, along);

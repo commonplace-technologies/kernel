@@ -16,7 +16,7 @@ import { runFoldSequence, type FoldFailure, type FoldSequence } from './FoldFuzz
  * A fold fuzzer failure as a hunt finding.
  * @internal
  */
-export function huntFailureOfFold(f: FoldFailure): HuntFailure {
+function huntFailureOfFold(f: FoldFailure): HuntFailure {
     const severity: HuntFailure['severity'] = f.kind === 'threw' ? 'crash' : f.kind === 'invalid' || f.kind === 'setup' ? 'invalid' : 'wrong-result';
     const out: HuntFailure = { kind: f.kind, step: f.index, op: f.step?.op ?? 'setup', errors: f.messages, severity };
     const rule = f.kind === 'invalid' ? f.messages.join('\n').match(/\[rule(\d+[a-z]?)\]/i) : null;

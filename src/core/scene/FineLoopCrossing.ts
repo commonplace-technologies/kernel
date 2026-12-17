@@ -43,7 +43,7 @@ function crossBeyond(a0: P2, a1: P2, b0: P2, b1: P2, pad: number): boolean {
  * the other.
  * @internal
  */
-export function straightLoopCrossesFinely(mesh: HalfEdgeMesh, face: Face): boolean {
+function straightLoopCrossesFinely(mesh: HalfEdgeMesh, face: Face): boolean {
     if (face.innerLoops.length > 0) return false;
     const loop = mesh.getFaceHalfEdges(face, 'outer');
     if (loop.length < 4 || loop.some((h) => !h.twin || (h.curve && h.curve.type !== 'line'))) return false;
@@ -88,7 +88,7 @@ export function finelyCrossingAround(mesh: HalfEdgeMesh, corners: readonly Verte
  * pushed in until their meeting corner lies on the rim).
  * @internal
  */
-export function loopTouchesItself(mesh: HalfEdgeMesh, face: Face): boolean {
+function loopTouchesItself(mesh: HalfEdgeMesh, face: Face): boolean {
     if (face.innerLoops.length > 0 || face.surface.kind !== 'planar') return false;
     const loop = mesh.getFaceHalfEdges(face, 'outer');
     if (loop.length < 3 || loop.some((h) => !h.twin)) return false;

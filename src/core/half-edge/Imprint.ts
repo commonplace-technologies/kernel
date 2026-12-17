@@ -1699,7 +1699,7 @@ export function imprint(
  * vertices, in order.
  * @internal
  */
-export function imprintPierces(
+function imprintPierces(
     mesh: HalfEdgeMesh, pierces: ReadonlyArray<{ edge: HalfEdge; point: Vector3 }>, tol = activeWeldTolerance(),
 ): Vertex[] {
     const out: Vertex[] = [];
@@ -1970,7 +1970,7 @@ export type IntersectAndImprintRefusal =
     | 'surface-kind-unsupported' | ImprintSkipReason;
 
 /** @internal */
-export const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
+const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
     'not-loaded': 'The exact geometry is still loading. Try again in a moment.',
     'surface-unresolved': 'One of the faces cannot be read: a decal or window pane whose wall is gone, or a face whose edges do not close. Redraw it, or include its wall.',
     'no-intersection': 'The two faces do not cross.',

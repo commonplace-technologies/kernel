@@ -144,7 +144,7 @@ export function addWindow(w: CrossWall): Face {
  * A fine chord budget for measuring, about 8e-6 (the area deficit is ~(4/3)·dev/r).
  * @internal
  */
-export const MEASURE_DEV = 2 ** -17;
+const MEASURE_DEV = 2 ** -17;
 
 /**
  * A face's outer loop as points, each edge tessellated finely, the ring

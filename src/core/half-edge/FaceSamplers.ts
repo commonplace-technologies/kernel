@@ -461,7 +461,7 @@ function denseBoundaryLeavesPlane(
  * and the band still lands on the neighboring cap's points bitwise.
  * @internal
  */
-export function sampleRuledStripFace(
+function sampleRuledStripFace(
     mesh: HalfEdgeMesh,
     face: Face,
     sampler: RimSampler,
@@ -643,7 +643,7 @@ function sampleTwistedStripCells(
  * `S_u × S_v`, and a `(u, v)`-counter-clockwise triangle faces it.
  * @internal
  */
-export function sampleTrimmedRailFace(
+function sampleTrimmedRailFace(
     mesh: HalfEdgeMesh,
     face: Face,
     sampler: RimSampler,
@@ -686,7 +686,7 @@ export function sampleTrimmedRailFace(
  * cell, each triangle wound as the face is.
  * @internal
  */
-export function sampleGridPatchFace(
+function sampleGridPatchFace(
     mesh: HalfEdgeMesh,
     face: Face,
     sampler: RimSampler,

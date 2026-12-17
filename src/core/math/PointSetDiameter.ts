@@ -52,7 +52,7 @@ export const ALL_PAIRS_LIMIT = 32;
  * by then, the farthest pair found so far is the answer.
  * @internal
  */
-export const PAIR_BUDGET = 4096;
+const PAIR_BUDGET = 4096;
 
 /** How many more sweeps after the first two, at most. */
 const EXTRA_SWEEPS = 4;

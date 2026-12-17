@@ -732,7 +732,7 @@ function segmentHit(p: readonly number[], q: readonly number[], r: readonly numb
  * split ({@link splitGeodesicRimRefusal}).
  * @internal
  */
-export const SPLIT_GEODESIC_RIM_REFUSAL =
+const SPLIT_GEODESIC_RIM_REFUSAL =
     'This circle has a vertex on its rim (it was split where something crossed it), so it cannot be raised, '
     + 'recessed or cut through yet. Draw it again without the crossing.';
 

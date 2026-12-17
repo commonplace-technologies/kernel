@@ -59,4 +59,4 @@ export const MIX_NEW_KINDS_ALPHABET: FuzzOp[] = [
     ...F5_MIX_OPS,
 ];
 
-export { L1_OPS, L2_OPS, L3_OPS, L4_OPS, F5_FAMILY_OPS, F5_MIX_OPS };
+export { L1_OPS, L2_OPS, L3_OPS, F5_FAMILY_OPS, F5_MIX_OPS };

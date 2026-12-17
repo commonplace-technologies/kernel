@@ -39,7 +39,7 @@ import { outgoingEdgeDirection } from './FanGeometry';
  * The direction in which `edge` leaves `v`, exactly for a straight edge.
  * @internal
  */
-export function exactDartDirection(mesh: HalfEdgeMesh, v: Vertex, edge: HalfEdge): ExactDirection {
+function exactDartDirection(mesh: HalfEdgeMesh, v: Vertex, edge: HalfEdge): ExactDirection {
     if (edge.curve.type === 'line' && edge.vertex !== v) return exactChord(v.position, edge.vertex.position);
     return exactOfVector(outgoingEdgeDirection(mesh, v, edge));
 }

@@ -134,7 +134,7 @@ export function faceMayContainPoint(
  * box {@link faceContainmentBox} wrote.
  * @internal
  */
-export function pointInBox(point: Vector3, box: Float64Array): boolean {
+function pointInBox(point: Vector3, box: Float64Array): boolean {
     return (
         point.x >= box[0] && point.x <= box[3] &&
         point.y >= box[1] && point.y <= box[4] &&

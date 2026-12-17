@@ -94,7 +94,7 @@ export function sliceRowEdge(curve: RailTrimRim, t0: number, t1: number): RailTr
  * (from its `t = 0` end); `null` until the evaluator has loaded.
  * @internal
  */
-export function rowEdgeWalksForward(curve: RailTrimRim, origin: Vector3, dest: Vector3): boolean | null {
+function rowEdgeWalksForward(curve: RailTrimRim, origin: Vector3, dest: Vector3): boolean | null {
     const p = rowEdgePointsAt(curve, [0]);
     return p ? p[0].distanceToSquared(origin) <= p[0].distanceToSquared(dest) : null;
 }

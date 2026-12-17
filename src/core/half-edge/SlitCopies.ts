@@ -31,7 +31,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
  * in.
  * @internal
  */
-export function slitHosts(mesh: HalfEdgeMesh): Map<HalfEdge, Face> {
+function slitHosts(mesh: HalfEdgeMesh): Map<HalfEdge, Face> {
     const out = new Map<HalfEdge, Face>();
     const slits: { w: HalfEdge; host: Face }[] = [];
     for (const h of mesh.halfEdges.values()) {
@@ -71,7 +71,7 @@ export function slitHosts(mesh: HalfEdgeMesh): Map<HalfEdge, Face> {
  * side cannot be read.
  * @internal
  */
-export function joinAcrossSlit(
+function joinAcrossSlit(
     mesh: HalfEdgeMesh,
     ring: readonly HalfEdge[],
     host: Face | undefined,
@@ -103,7 +103,7 @@ export function joinAcrossSlit(
  * groups of two edges or more (both halves of each).
  * @internal
  */
-export function coincidentCopyGroups(mesh: HalfEdgeMesh): HalfEdge[][] {
+function coincidentCopyGroups(mesh: HalfEdgeMesh): HalfEdge[][] {
     const q = 4 * activeWeldTolerance();
     const cell = (x: number) => Math.round(x / q);
     const key = (h: HalfEdge): string => {
@@ -132,7 +132,7 @@ export function coincidentCopyGroups(mesh: HalfEdgeMesh): HalfEdge[][] {
  * `false` when an angle cannot be read.
  * @internal
  */
-export function joinCoincidentCopies(
+function joinCoincidentCopies(
     mesh: HalfEdgeMesh, members: readonly HalfEdge[], join: (f: Face, front: boolean, g: Face, gFront: boolean) => void,
 ): boolean {
     // Angles, signs and the turn sense all about `members[0]`'s direction.

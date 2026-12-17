@@ -197,7 +197,7 @@ function pastOutline(q: Vector3, r: SkinPoint & { dist: number }): boolean {
  * The stretch's measured distance to the skin.
  * @internal
  */
-export function measureDistance(skin: Skin, ruled: RuledEdge, chain: CourseChain): CourseDistance {
+function measureDistance(skin: Skin, ruled: RuledEdge, chain: CourseChain): CourseDistance {
     let deviation = 0, overhang = 0;
     chain.pieces.forEach((p, i) => {
         let rowSeed: SkinPoint = ruled.nodes[i].at;
@@ -214,14 +214,6 @@ export function measureDistance(skin: Skin, ruled: RuledEdge, chain: CourseChain
         }
     });
     return { deviation, overhang };
-}
-
-/**
- * The stretch's largest measured deviation over the skin.
- * @internal
- */
-export function measureDeviation(skin: Skin, ruled: RuledEdge, chain: CourseChain): number {
-    return measureDistance(skin, ruled, chain).deviation;
 }
 
 /**

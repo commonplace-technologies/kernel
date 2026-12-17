@@ -103,7 +103,7 @@ function sampledNormals(mesh: HalfEdgeMesh, face: Face, own: Vector3): Vector3[]
  * (the caller keeps its own refusal).
  * @internal
  */
-export function planShiftedSheetWall(mesh: HalfEdgeMesh, faces: readonly Face[]): OffsetWallPlan | null {
+function planShiftedSheetWall(mesh: HalfEdgeMesh, faces: readonly Face[]): OffsetWallPlan | null {
     if (faces.length === 0) return null;
     const selected = new Set(faces);
     const boundary: HalfEdge[] = [];

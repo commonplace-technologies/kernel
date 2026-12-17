@@ -280,7 +280,7 @@ function keepTrimUVs(surf: SurfaceEval, trim: ParametricTrimCurve, key: Float64A
  * pieces), not its tolerance. Kept per trim (a trim is a value).
  * @internal
  */
-export function trimNumbers(trim: ParametricTrimCurve): Float64Array {
+function trimNumbers(trim: ParametricTrimCurve): Float64Array {
     let out = TRIM_NUMBERS.get(trim);
     if (out) return out;
     out = new Float64Array(1 + 12 * trim.pieces.length);

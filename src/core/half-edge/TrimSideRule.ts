@@ -12,7 +12,7 @@ import type { Face, HalfEdge } from './HalfEdgeMesh';
  * True iff `he` lies on one of its face's INNER loops. Bounded walk.
  * @internal
  */
-export function isInnerLoopMember(he: HalfEdge): boolean {
+function isInnerLoopMember(he: HalfEdge): boolean {
     const face = he.face;
     if (!face || face.innerLoops.length === 0) return false;
     for (const start of face.innerLoops) {

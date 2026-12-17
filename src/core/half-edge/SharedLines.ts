@@ -91,7 +91,7 @@ function takeRingPlace(old: HalfEdge, rep: HalfEdge, bound: number): boolean {
  * first), or `null`.
  * @internal
  */
-export function sharedLineFaces(mesh: HalfEdgeMesh, w: HalfEdge): [Face, Face] | null {
+function sharedLineFaces(mesh: HalfEdgeMesh, w: HalfEdge): [Face, Face] | null {
     if (!isDetachedWire(w) || !w.twin) return null;
     const at0 = facesAt(mesh, w.twin.vertex), at1 = facesAt(mesh, w.vertex);
     if (at0.size === 0 || at1.size === 0) return null;
@@ -108,7 +108,7 @@ export function sharedLineFaces(mesh: HalfEdgeMesh, w: HalfEdge): [Face, Face] |
  * ids stay). Returns whether they were welded.
  * @internal
  */
-export function weldWireCopies(mesh: HalfEdgeMesh, a: HalfEdge, b: HalfEdge): boolean {
+function weldWireCopies(mesh: HalfEdgeMesh, a: HalfEdge, b: HalfEdge): boolean {
     if (!isDetachedWire(a) || !isDetachedWire(b) || !a.twin || !b.twin || a === b || a === b.twin) return false;
     const tol = activeWeldTolerance();
     const near = (p: Vertex, q: Vertex) => p.position.distanceTo(q.position) <= tol;
@@ -164,7 +164,7 @@ export function weldCrossingWires(mesh: HalfEdgeMesh, first: readonly HalfEdge[]
  * at its origin, the new copy on the sheet at its end.
  * @internal
  */
-export function splitSharedLine(mesh: HalfEdgeMesh, w: HalfEdge): SharedLinePair {
+function splitSharedLine(mesh: HalfEdgeMesh, w: HalfEdge): SharedLinePair {
     const t = w.twin!;
     const u0 = t.vertex, u1 = w.vertex;
     // `w` leaves `u1`: its end there is a tip of its own.

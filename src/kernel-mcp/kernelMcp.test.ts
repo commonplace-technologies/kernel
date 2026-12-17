@@ -8,6 +8,7 @@ import { loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
 import { createServer } from './server';
+import { Model } from './model';
 import { bezierThrough } from './geometry';
 
 let dir: string;
@@ -212,6 +213,14 @@ describe('kernel MCP server', () => {
         const stl = await ok('export_model', { format: 'stl' });
         const bytes = readFileSync(stl.file);
         expect(bytes.length).toBe(84 + 50 * bytes.readUInt32LE(80));
+        // The file's numbers are the model's, in its units: the column spans x 6 to 6.3 and z 0 to 2.
+        const column = readFileSync((await ok('export_model', { format: 'stl', bodies: ['column'], path: 'column.stl' })).file);
+        const xs: number[] = [], zs: number[] = [];
+        for (let t = 0; t < column.readUInt32LE(80); t++) for (let k = 0; k < 3; k++) {
+            xs.push(column.readFloatLE(84 + 50 * t + 12 + 12 * k));
+            zs.push(column.readFloatLE(84 + 50 * t + 20 + 12 * k));
+        }
+        expect([Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]).toEqual([expect.closeTo(6, 5), expect.closeTo(6.3, 5), expect.closeTo(0, 5), expect.closeTo(2, 5)]);
         const obj = await ok('export_model', { format: 'obj', path: 'out/model.obj' });
         expect(obj.file).toBe(join(dir, 'out/model.obj'));
         expect(readFileSync(obj.file, 'utf-8')).toMatch(/^o main$/m);
@@ -282,5 +291,28 @@ describe('kernel MCP server', () => {
         expect(widest).toBeLessThan(1000);
         const area = paper.pieces.reduce((a: number, p: { area: number }) => a + p.area, 0);
         expect(area).toBeCloseTo(2 * (60 * 40 + 60 * 20 + 40 * 20), 3);
+    });
+});
+
+describe('Model units and saved state', () => {
+    it('sets units as one undoable step, and clears dirty with markSaved', async () => {
+        const model = new Model();
+        expect(model.units).toBe('m');
+        expect(model.dirty).toBe(false);
+        await model.setUnits('mm');
+        expect(model.units).toBe('mm');
+        expect(model.dirty).toBe(true);
+        model.markSaved();
+        expect(model.dirty).toBe(false);
+        model.undo();
+        expect(model.units).toBe('m');
+    });
+
+    it('still takes the earlier assignments until 0.2.0', () => {
+        const model = new Model();
+        model.units = 'in';
+        model.dirty = true;
+        expect(model.units).toBe('in');
+        expect(model.dirty).toBe(true);
     });
 });

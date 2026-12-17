@@ -25,7 +25,7 @@ const cubic = (p: Vector3[]): BezierCurve => ({ type: 'bezier-cubic', controls: 
  * The base: a cylinder over a cubic Bézier.
  * @internal
  */
-export function bezierCylinder(): RailPairValue {
+function bezierCylinder(): RailPairValue {
     const a = [v(-2, 0, 0), v(-1, 1.5, 0), v(1, 1.5, 0), v(2, 0, 0)];
     return { railA: cubic(a), railB: cubic(a.map((p) => p.clone().add(v(0, 0, 2)))) };
 }

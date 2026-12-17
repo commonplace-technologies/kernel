@@ -36,7 +36,7 @@ export interface TransformCase {
  * The box's top face.
  * @internal
  */
-export const topFace = (mesh: HalfEdgeMesh) => [...mesh.faces.values()].find((f) => {
+const topFace = (mesh: HalfEdgeMesh) => [...mesh.faces.values()].find((f) => {
     const vs = mesh.getFaceVertices(f, 'outer');
     return vs.every((v) => Math.abs(v.position.z - vs[0].position.z) < 1e-9) && vs[0].position.z > 0.5;
 })!.id;

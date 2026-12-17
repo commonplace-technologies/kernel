@@ -135,7 +135,7 @@ function inputSchemaOf(schema: z.ZodType): Record<string, unknown> {
 }
 
 /** A zod error as sentences an agent can act on. */
-export function describeIssues(error: z.ZodError): string {
+function describeIssues(error: z.ZodError): string {
     return error.issues
         .map((i) => `${i.path.length > 0 ? i.path.join('.') : 'input'}: ${i.message}`)
         .join('; ');
