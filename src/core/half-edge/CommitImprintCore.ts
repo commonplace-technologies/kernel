@@ -139,7 +139,7 @@ export interface CommitImprintImpl {
      * `null` when there is nothing to say. `format` writes a length in
      * the display unit.
      */
-    selfCrossingMessage(name: string, self: SelfCrossingReport, hint: string, format: (n: number) => string): string | null;
+    selfCrossingMessage(self: SelfCrossingReport, hint: string, format: (n: number) => string): string | null;
     /**
      * ADR-110 Q6 — cut two faces where they cross, each along every curve
      * where they meet (`Imprint.intersectAndImprint`): the pieces each face

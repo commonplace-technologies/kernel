@@ -66,7 +66,7 @@ export type { BuiltDefinition } from '../core/io/generated-import/buildFromImpor
 export { buildLedger } from '../core/io/generated-import/buildLedger';
 export { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, checkedFromBuilt, loadShellEvaluator } from '../core/io/generated-import/checkedImport';
 export type { OracleCheckedThreeDm } from '../core/io/generated-import/checkedImport';
-export { METERS_PER_UNIT } from '../core/io/generated-import/ImportIR';
+export { METERS_PER_UNIT, namedLengthUnit } from '../core/io/generated-import/ImportIR';
 export type { ImportCrease, ImportDefinition, ImportFace, ImportFoldStep, ImportIR, ImportInstance, ImportLengthUnit, ImportShell, ImportShellArc, ImportShellTrim, ImportSurfaceFace, Vec3 } from '../core/io/generated-import/ImportIR';
 export type { AdapterLedgerEntry, LedgerChoice, LedgerEffect, LedgerEntry, LedgerStage, Reversibility } from '../core/io/generated-import/ledger';
 export { badLoop, oracleTolerance, runOracle } from '../core/io/generated-import/oracle';
@@ -81,10 +81,10 @@ export type { ReadShare, ReadSpread } from '../core/io/generated-import/readWork
 export { triangulateRings } from '../core/io/generated-import/ringTriangulation';
 export { placementsOf, readStepBodies } from '../core/io/generated-import/stepBodies';
 export type { StepBodiesResult, StepBody, StepBodyPlacement, StepReadControl, StepValidationCheck } from '../core/io/generated-import/stepBodies';
-export { partArgs, readStepFile } from '../core/io/StepFile';
+export { SI_PREFIX, listOf, num, partArgs, readStepFile, refId, str } from '../core/io/StepFile';
 export type { StepEntity, StepFile, StepValue } from '../core/io/StepFile';
 export { loadKernel } from '../core/kernelLoad';
-export { refusalFields } from '../core/kernelShapes';
+export { METERS_PER_LENGTH_UNIT, refusalFields } from '../core/kernelShapes';
 export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
 export { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '../core/math/EllipseMath';
 export { gridPoint, projectToGrid, tangentDevelopableRails, toUnit } from '../core/math/GridSurface';

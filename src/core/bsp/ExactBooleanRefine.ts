@@ -38,6 +38,7 @@
  * @see ADR-118
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
 import { faceSurfaceToJSON } from '../half-edge/FaceSurface';
@@ -80,7 +81,7 @@ export interface RefineJob {
 export const PENDING_RESULT: Extract<BooleanResult, { ok: false }> = Object.freeze({
     ok: false,
     reason: 'unsupported-input',
-    detail: 'The exact Boolean has not answered yet.',
+    detail: sentences(say('boolean.pending')),
 });
 
 interface Recorded {
