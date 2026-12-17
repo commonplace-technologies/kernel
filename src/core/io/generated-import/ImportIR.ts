@@ -16,7 +16,8 @@
  */
 
 import type { AdapterLedgerEntry } from './ledger';
-import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '../../kernelShapes';
+import { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, type LengthUnit } from '../../kernelShapes';
+import { UNIT_ZERO } from '../../math/tolerances/basis';
 
 /** @internal */
 export type Vec3 = [number, number, number];
@@ -437,3 +438,13 @@ export interface ImportIR {
 
 /** @internal */
 export const METERS_PER_UNIT: Readonly<Record<ImportLengthUnit, number>> = METERS_PER_LENGTH_UNIT;
+
+/**
+ * The IR unit a file's unit (`meters` in one) is, to rounding; null when
+ * it is none of them, and a reader then writes meters with its
+ * coordinates scaled.
+ * @internal
+ */
+export function namedLengthUnit(meters: number): ImportLengthUnit | null {
+    return LENGTH_UNITS.find((u) => Math.abs(METERS_PER_UNIT[u] - meters) <= UNIT_ZERO * METERS_PER_UNIT[u]) ?? null;
+}
