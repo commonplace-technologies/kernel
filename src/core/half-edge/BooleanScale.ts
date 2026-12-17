@@ -280,6 +280,32 @@ function finestOperandWeld(meshes: readonly HalfEdgeMesh[], joint: number): numb
     return Math.min(joint, shortest / FEATURE_WELDS);
 }
 
+/** The widest trim tube an operand's weld follows, as a fraction of the operands' diameter. */
+const TRIM_WELD_MAX_REL = 100 * APPROXIMATION_REL;
+
+/**
+ * The weld imported operands need: their widest trim tube
+ * (`paramTrim.tolerance`, the gap the source file's trims were written
+ * to), up to {@link TRIM_WELD_MAX_REL} of the operands' diameter; 0 for
+ * operands built in the kernel, which carry no trim tube. Cut at a weld
+ * finer than its trims, an imported part is imprinted inside the trim
+ * tubes: two cuts a tube apart become two vertices a few welds apart, and
+ * the slivers between them sew or classify one way or the other as the
+ * weld moves by a few percent (ABC 00074482: trims to 7.9e-7 on a part
+ * 0.029 across, welded at 2.9e-8). A trim tube is still never a reason
+ * to make two entities one (`TouchBand.ts`); the weld is.
+ */
+function trimTubeWeld(meshes: readonly HalfEdgeMesh[], span: number): number {
+    let tube = 0;
+    for (const m of meshes) {
+        for (const h of m.halfEdges.values()) {
+            const t = h.paramTrim?.tolerance;
+            if (t !== undefined && t > tube) tube = t;
+        }
+    }
+    return Math.min(tube, TRIM_WELD_MAX_REL * span);
+}
+
 /**
  * Run `fn` with a weld for `meshes` when nothing has set one: an operation
  * whose operands are in hand has a model size, so the legacy 1e-4 (which
@@ -304,7 +330,8 @@ export function withOperandWeld<T>(meshes: readonly HalfEdgeMesh[], fn: () => T)
     const ceiling = toleranceContext.linearSet && !toleranceContext.linearScoped ? toleranceContext.linear : Infinity;
     const span = rigidSpan(meshes);
     if (!(span > 0)) return fn();
-    const joint = Math.min(ceiling, contextLinearTolerance(span, toleranceContext.linear, getLinearRel()));
+    const sized = contextLinearTolerance(span, toleranceContext.linear, getLinearRel());
+    const joint = Math.min(ceiling, Math.max(sized, trimTubeWeld(meshes, span)));
     const own = finestOperandWeld(meshes, joint);
     if (own === ceiling) return fn();
     // The operation's own weld, in scope for this call only: the Context's
