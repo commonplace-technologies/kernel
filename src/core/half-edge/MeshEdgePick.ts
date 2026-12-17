@@ -33,7 +33,7 @@ export function findEdgeAtPoint(mesh: HalfEdgeMesh, pointIn: Vec3Like, tolerance
 }
 
 /** @internal */
-export function edgeAtPointAmong(mesh: HalfEdgeMesh, edges: Iterable<HalfEdge>, point: Vector3, tolerance: number): HalfEdge | null {
+function edgeAtPointAmong(mesh: HalfEdgeMesh, edges: Iterable<HalfEdge>, point: Vector3, tolerance: number): HalfEdge | null {
     const line = new Line3();
     const closest = new Vector3();
     let minDistSq = tolerance * tolerance;
@@ -80,7 +80,7 @@ export function edgeAtPointAmong(mesh: HalfEdgeMesh, edges: Iterable<HalfEdge>, 
  *
  * @internal
  */
-export function distanceToCurvedEdge(mesh: HalfEdgeMesh, edge: HalfEdge, point: Vector3): number | null {
+function distanceToCurvedEdge(mesh: HalfEdgeMesh, edge: HalfEdge, point: Vector3): number | null {
     if (isArc(edge.curve)) return nearestPointOnArc(edge.curve, point).distance;
     if (edge.curve.type === 'ellipse') return nearestPointOnEllipse(edge.curve, point).distance;
     const near = nearestOnHalfEdgeCurve(edge, point, mesh);

@@ -308,6 +308,17 @@ describe('kernel-dxf', () => {
         expect(u.kind === 'text' && u.degrees).toBeCloseTo(30, 9);
     });
 
+    it('reads text escapes left to right, and writes a backslash that looks like one as an escape', async () => {
+        // Found by the DXF round-trip property (src/core/tests/fuzz/format-round-trip): `%%%d` was read as `%°`,
+        // a typed `\U+0041` came back as `A`, and in MTEXT an escaped `\\U+0041` cut the rest of the text off.
+        for (const text of ['50%done', '%%d', '%%%d', 'a\\U+0041b', 'two\nlines \\U+0041 %%d {x}']) {
+            const r = await readDxf(writeDxf({ units: 'mm', layers: [], entities: [{ kind: 'text', layer: '0', at: [0, 0], height: 1, degrees: 0, text }] }));
+            if (!r.ok) throw new Error(r.message);
+            const [t] = r.drawing.entities;
+            expect(t.kind === 'text' && t.text).toBe(text);
+        }
+    });
+
     it('refuses what is not a text DXF file, with a sentence', async () => {
         const binary = await readDxf('AutoCAD Binary DXF\r\n\x1a\0');
         expect(binary.ok).toBe(false);

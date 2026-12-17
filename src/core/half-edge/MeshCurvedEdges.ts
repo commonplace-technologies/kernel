@@ -270,7 +270,7 @@ export function makeArcEdgeWithCrossings(
  *
  * @internal
  */
-export function coincidentArcEdge(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, arc: ArcCurve): HalfEdge | null {
+function coincidentArcEdge(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, arc: ArcCurve): HalfEdge | null {
     const existing = mesh.findHalfEdge(v1, v2);
     if (!existing || !isArc(existing.curve)) return null;
     if (!arcsShareCircle(existing.curve, arc)) return null;
@@ -480,7 +480,7 @@ export function makeRationalBezierGeneralEdge(
  *
  * @internal
  */
-export function makeFreeformEdge(
+function makeFreeformEdge(
     mesh: HalfEdgeMesh,
     op: string,
     v1: Vertex,
@@ -656,7 +656,7 @@ export function makeArcEdge(
  *
  * @internal
  */
-export function arcBesideJoiningEdge(
+function arcBesideJoiningEdge(
     mesh: HalfEdgeMesh,
     v1: Vertex,
     v2: Vertex,

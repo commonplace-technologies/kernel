@@ -264,7 +264,7 @@ const reject = (code: Extract<DiscOffsetPlan, { kind: 'reject' }>['code'], reaso
  * `face` is not a piece.
  * @internal
  */
-export function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscOffsetPlan | null {
+function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscOffsetPlan | null {
     const p = circlePieceOf(face, mesh);
     if (!p) return null;
     const base = baseBelow(p);
@@ -317,7 +317,7 @@ export function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number
  * `face` along and against its front (see `discDragLimits`).
  * @internal
  */
-export function pieceDragLimits(mesh: HalfEdgeMesh, face: Face): { toFront: number; toBack: number } | null {
+function pieceDragLimits(mesh: HalfEdgeMesh, face: Face): { toFront: number; toBack: number } | null {
     const p = circlePieceOf(face, mesh);
     if (!p) return null;
     const { focal, probe } = measure(p);
@@ -362,7 +362,7 @@ function startOf(trim: IntrinsicCircleTrim, host: Face, forward: boolean): Vecto
  * @throws {DevelopedTrimRejection} as {@link planPieceOffset} refuses.
  * @internal
  */
-export function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: number, out?: { topFace?: Face }): Vertex[] {
+function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: number, out?: { topFace?: Face }): Vertex[] {
     const plan = planPieceOffset(mesh, face, distance);
     if (!plan || plan.kind !== 'bump') {
         throw new DevelopedTrimRejection(
@@ -439,7 +439,7 @@ export function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: num
  * place: every top stretch's offset, the top's offset and its corners.
  * @internal
  */
-export function setPieceCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): boolean {
+function setPieceCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): boolean {
     const p = circlePieceOf(cap, mesh);
     if (!p || cap.surface.kind !== 'host-patch') return false;
     const loops = [p, ...p.holes];
@@ -482,7 +482,7 @@ export function setPieceCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number)
  * @throws {DevelopedTrimRejection} as {@link planPieceOffset} refuses.
  * @internal
  */
-export function reoffsetPieceCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void {
+function reoffsetPieceCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void {
     const plan = planPieceOffset(mesh, cap, distance);
     if (!plan || plan.kind !== 'reoffset') {
         throw new DevelopedTrimRejection(
@@ -498,7 +498,7 @@ export function reoffsetPieceCap(mesh: HalfEdgeMesh, cap: Face, distance: number
  * The wall depth under a piece and the inward direction, from its inside point.
  * @internal
  */
-export function pieceWallDepth(mesh: HalfEdgeMesh, face: Face): { depth: number; inward: Vector3 } | null {
+function pieceWallDepth(mesh: HalfEdgeMesh, face: Face): { depth: number; inward: Vector3 } | null {
     const p = circlePieceOf(face, mesh);
     const probe = p ? measure(p).probe : null;
     if (!p || !probe) return null;

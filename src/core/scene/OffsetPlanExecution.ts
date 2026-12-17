@@ -59,7 +59,7 @@ export function canMoveFaceInPlace(face: Face): boolean {
  * edge is not one: it is carried with the move (ADR-110 Q6).
  * @internal
  */
-export function solidsSharingCorners(mesh: HalfEdgeMesh, face: Face): Set<string>[] {
+function solidsSharingCorners(mesh: HalfEdgeMesh, face: Face): Set<string>[] {
     if (!face.outerLoop) return [];
     const shell = new Set(collectShellFaces(face.outerLoop));
     const outside = new Set<string>();
@@ -76,7 +76,7 @@ export function solidsSharingCorners(mesh: HalfEdgeMesh, face: Face): Set<string
  * (`null` if it is gone).
  * @internal
  */
-export function separateSolids(mesh: HalfEdgeMesh, face: Face, others: readonly Set<string>[]): Face | null {
+function separateSolids(mesh: HalfEdgeMesh, face: Face, others: readonly Set<string>[]): Face | null {
     const own = sketchPartOf(mesh, others);
     if (!own) return face;
     mesh.fromJSON(meshUnionOfParts(own, [solidPartOf(mesh, others)]).toJSON());
@@ -143,7 +143,7 @@ export function planarFacesAround(mesh: HalfEdgeMesh, vertices: readonly Vertex[
  * read the bent hole and enclosed 0.56 more than the kernel).
  * @internal
  */
-export function loopsInOnePlane(mesh: HalfEdgeMesh, face: Face): boolean {
+function loopsInOnePlane(mesh: HalfEdgeMesh, face: Face): boolean {
     if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) return false;
     if (face.innerLoops.length === 0) return true;
     const n = flatFaceNormal(mesh, face);
@@ -174,7 +174,7 @@ export function moveBendsNeighbor(mesh: HalfEdgeMesh, moved: readonly Vertex[], 
  * it. Walls square to the face only stretch.
  * @internal
  */
-export function leansFromMove(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<string>): boolean {
+function leansFromMove(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<string>): boolean {
     const n = offsetFaceNormal(mesh, face);
     for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) {
         if (f === face || !planar.has(f.id)) continue;

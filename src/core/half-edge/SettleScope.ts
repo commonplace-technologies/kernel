@@ -117,7 +117,7 @@ export function settleWrites(mesh: HalfEdgeMesh, w: SettleWrites): SettleFacts |
  * or one flat face on both sides (`HalfEdgeMeshIO.mayBeRepairedByLoad`).
  * @internal
  */
-export function mayBeRepaired(e: HalfEdge): boolean {
+function mayBeRepaired(e: HalfEdge): boolean {
     const t = e.twin;
     if (!t) return false;
     if (e.face === null) return t.face === null && (e.next !== null || e.prev !== null);

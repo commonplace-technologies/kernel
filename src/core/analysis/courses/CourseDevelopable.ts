@@ -161,7 +161,7 @@ export interface CourseRefusal {
  * `side` of the section plane (`side · up > 0`).
  * @internal
  */
-export function conjugateRuling(skin: Skin, sp: SkinPoint, T: Vector3, side: Vector3): CourseNode | CourseRefusal {
+function conjugateRuling(skin: Skin, sp: SkinPoint, T: Vector3, side: Vector3): CourseNode | CourseRefusal {
     const fr = skinFrame(sp);
     if (!fr) return { ok: false, code: 'course-fit.singular', reason: 'The skin’s parametrization is singular here.', at: sp.p.clone() };
     const Tt = T.clone().addScaledVector(fr.n, -T.dot(fr.n)).normalize();

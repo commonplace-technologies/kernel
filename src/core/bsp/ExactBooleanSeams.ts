@@ -212,3 +212,13 @@ export function seamEndBand(tol: number | undefined, va: Vertex, vb: Vertex): nu
 export function seamContradiction(seam: string, u: Vertex, v: Vertex, gap: number): [{ stage: 'sew'; reason: 'coincidence-contradicts' }, string] {
     return [{ stage: 'sew', reason: 'coincidence-contradicts' }, `At the seam ${seam}, vertices ${u.id} and ${v.id} were judged one point, but stand ${gap} apart.`];
 }
+
+/**
+ * ADR-309 D3: the sew's refusal for a class of vertices judged one point
+ * that reaches past a vertex `v` judged apart from it, nearer to its member
+ * `u` than the class is wide.
+ * @internal
+ */
+export function seamReachContradiction(seam: string, u: Vertex, v: Vertex, gap: number): [{ stage: 'sew'; reason: 'coincidence-contradicts' }, string] {
+    return [{ stage: 'sew', reason: 'coincidence-contradicts' }, `At the seam ${seam}, the vertices judged one point with ${u.id} reach past ${v.id}, judged apart, ${gap} from it.`];
+}

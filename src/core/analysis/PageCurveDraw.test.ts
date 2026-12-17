@@ -10,7 +10,7 @@ import { loadKernel } from '../kernelLoad';
 import { draw, meshVerbContext, offset } from '../kernelApi';
 import { paperModel } from './PaperCraft';
 import { pagesPDF, pageSVG } from './PaperOutput';
-import { ellipsePoint, type PageCurve, type PagePoint } from './PageCurves';
+import { ellipsePoint, pageArc, pageEllipse, type PageCurve, type PagePoint } from './PageCurves';
 import { pageCurveCubics, principalAxes, svgPathData, transformPageCurve } from './PageCurveDraw';
 import { PAGE_ARC_CUBIC_DEVIATION_MM } from '../math/tolerances/other';
 
@@ -78,13 +78,13 @@ const flipY = (y: number) => String(-y);
 
 const arcs: Ellipse[] = [
     // A circular quarter, counterclockwise.
-    { kind: 'ellipse', center: [3, -2], axisU: [2, 0], axisV: [0, 2], startAngle: 0.3, sweepAngle: Math.PI / 2 },
+    pageEllipse([3, -2], [2, 0], [0, 2], 0.3, Math.PI / 2),
     // A tilted ellipse, clockwise, more than half a turn.
-    { kind: 'ellipse', center: [1, 1], axisU: [3 * Math.cos(0.7), 3 * Math.sin(0.7)], axisV: [-1.2 * Math.sin(0.7), 1.2 * Math.cos(0.7)], startAngle: 2, sweepAngle: -4 },
+    pageEllipse([1, 1], [3 * Math.cos(0.7), 3 * Math.sin(0.7)], [-1.2 * Math.sin(0.7), 1.2 * Math.cos(0.7)], 2, -4),
     // Conjugate, not principal, semi-diameters, and a left-handed frame.
-    { kind: 'ellipse', center: [0, 0], axisU: [2, 0.5], axisV: [0.8, -1.5], startAngle: -1, sweepAngle: 2.5 },
+    pageEllipse([0, 0], [2, 0.5], [0.8, -1.5], -1, 2.5),
     // A whole turn.
-    { kind: 'ellipse', center: [5, 5], axisU: [1, 1], axisV: [-0.5, 0.5], startAngle: 0, sweepAngle: 2 * Math.PI },
+    pageEllipse([5, 5], [1, 1], [-0.5, 0.5], 0, 2 * Math.PI),
 ];
 
 describe('page curves drawn', () => {
@@ -94,7 +94,7 @@ describe('page curves drawn', () => {
             // Probe the ellipse densely: its farthest and nearest points from the center are the semi-axes.
             let far = 0, near = Infinity;
             for (let k = 0; k < 4096; k++) {
-                const p = ellipsePoint({ ...e, startAngle: 0, sweepAngle: 2 * Math.PI }, k / 4096);
+                const p = ellipsePoint(pageEllipse(e.center, e.axisU, e.axisV, 0, 2 * Math.PI), k / 4096);
                 const r = d(p, e.center);
                 far = Math.max(far, r); near = Math.min(near, r);
             }
@@ -149,10 +149,10 @@ describe('page curves drawn', () => {
         const t = { scale: 25, rotation: 0.4, offset: [10, 20] as PagePoint };
         const P = (p: PagePoint): PagePoint => [
             (p[0] * Math.cos(0.4) - p[1] * Math.sin(0.4)) * 25 + 10, (p[0] * Math.sin(0.4) + p[1] * Math.cos(0.4)) * 25 + 20];
-        const arc: PageCurve = { kind: 'arc', center: [1, 2], radius: 0.5, startAngle: 1, sweepAngle: -2 };
+        const arc = pageArc([1, 2], 0.5, 1, -2);
         const moved = transformPageCurve(arc, t) as Extract<PageCurve, { kind: 'arc' }>;
         for (const s of [0, 0.5, 1]) {
-            const a0 = arc.startAngle + s * arc.sweepAngle, a1 = moved.startAngle + s * moved.sweepAngle;
+            const a0 = (arc.startDegrees + s * arc.sweepDegrees) * Math.PI / 180, a1 = (moved.startDegrees + s * moved.sweepDegrees) * Math.PI / 180;
             const p = P([1 + 0.5 * Math.cos(a0), 2 + 0.5 * Math.sin(a0)]);
             expect(d(p, [moved.center[0] + moved.radius * Math.cos(a1), moved.center[1] + moved.radius * Math.sin(a1)])).toBeLessThan(1e-12);
         }
@@ -181,5 +181,20 @@ describe('page curves drawn', () => {
         const pdf = pagesPDF(model.pages);
         // Each whole circle: four quarter cubics or more, one `c` each.
         expect((pdf.match(/ c\b/g) ?? []).length).toBeGreaterThanOrEqual(4 * curved.length);
+    });
+});
+
+describe('page arc angles in degrees', () => {
+    it('gives start and sweep in degrees, and the earlier radians under their earlier names', () => {
+        const arc = pageArc([0, 0], 1, Math.PI / 2, -Math.PI);
+        expect(arc.startDegrees).toBeCloseTo(90, 12);
+        expect(arc.sweepDegrees).toBeCloseTo(-180, 12);
+        expect(arc.startAngle).toBe(Math.PI / 2);
+        expect(arc.sweepAngle).toBe(-Math.PI);
+        expect(Object.keys(arc)).toEqual(['kind', 'center', 'radius', 'startDegrees', 'sweepDegrees']);
+        const e = pageEllipse([0, 0], [2, 0], [0, 1], 0, 2 * Math.PI);
+        expect(e.sweepDegrees).toBe(360);
+        expect(e.sweepAngle).toBe(2 * Math.PI);
+        expect(JSON.stringify(e)).not.toContain('Angle');
     });
 });

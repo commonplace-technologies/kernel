@@ -925,7 +925,7 @@ export function threadDividedVertexWire(mesh: HalfEdgeMesh, v: Vertex, w: Vertex
  * the corner that holds it, and at `w` by the sort.
  * @internal
  */
-export function isLooseWireEnd(mesh: HalfEdgeMesh, w: Vertex, v: Vertex): boolean {
+function isLooseWireEnd(mesh: HalfEdgeMesh, w: Vertex, v: Vertex): boolean {
     if (!w.halfEdge) return true;
     const bound = mesh.loopWalkBound();
     const seen = new Set<Vertex>([w]);

@@ -26,7 +26,7 @@ export interface FaceInfo {
  * double precision (the display frame is single precision, which loses
  * small faces far from the origin). They hold for curved faces too.
  */
-export function faceGeometry(mesh: HalfEdgeMesh, faceId: string): { center: Vec3; area: number; normal: Vec3 } | null {
+function faceGeometry(mesh: HalfEdgeMesh, faceId: string): { center: Vec3; area: number; normal: Vec3 } | null {
     const p = kernelQuery(mesh)!.faceTriangles(faceId);
     if (!p) return null;
     let a = 0, x = 0, y = 0, zz = 0, nx = 0, ny = 0, nz = 0;

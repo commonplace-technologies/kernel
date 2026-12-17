@@ -161,7 +161,7 @@ export function selectedEdgeSegments(mesh: HalfEdgeMesh, selection: ReadonlySet<
  * tessellation for an arc, a Bezier or a surface trim.
  * @internal
  */
-export function pushEdgeSegments(out: Vector3[], edge: HalfEdge, mesh: HalfEdgeMesh): void {
+function pushEdgeSegments(out: Vector3[], edge: HalfEdge, mesh: HalfEdgeMesh): void {
     const polyline = edgeDrawPolyline(edge, mesh);
     for (let i = 0; i + 1 < polyline.length; i++) out.push(polyline[i], polyline[i + 1]);
 }

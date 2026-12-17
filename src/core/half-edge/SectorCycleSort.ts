@@ -15,6 +15,7 @@ import { compareByAtan2, compareCcwFrom } from '../math/ExactAngularOrder';
 import type { HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
 import { computeTangentBasis, incidentFaceCornerArea, incidentPlanarFaceNormal, isFanCoplanar, orientFanNormalByIncidentLoops, outgoingEdgeDirection, outwardConeAxis } from './FanGeometry';
 import { tryOpenBoundaryFanSort, type AddedEdge } from './OpenFanSort';
+import { flatFaceNormal } from './FaceRegion';
 import { faceSectorsOfFan, placeWiresAtSolidCorner, wireFaceSector } from './SolidCornerWires';
 
 /**
@@ -46,7 +47,7 @@ import { faceSectorsOfFan, placeWiresAtSolidCorner, wireFaceSector } from './Sol
  *
  * @internal
  */
-export function legacyTangentPlaneSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: HalfEdge[]): void {
+function legacyTangentPlaneSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: HalfEdge[], added?: AddedEdge): void {
     // Step A: compute a reference normal for the tangent plane.
     // Try face normals first (most accurate when at least one
     // incident face exists); fall back to edge-pair cross products
@@ -135,7 +136,14 @@ export function legacyTangentPlaneSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, e
             && !edges.some((e) => e.face !== null || (e.twin !== null && e.twin.face !== null))
         ) {
             if (isFanCoplanar(mesh, v, edges, normal)) {
-                canonicalizePlaneNormal(normal);
+                // Wires drawn into a flat face take the face's sense, so
+                // the ring agrees with the face once a cut divides it
+                // (DeepCAD 0096-00965930: the canonical sense ran against
+                // the face and left a wire in no face's region).
+                const host = added ? flatFaceNormal(mesh, added.face) : null;
+                if (host && Math.abs(host.dot(normal)) > 0.5) {
+                    if (host.dot(normal) < 0) normal.negate();
+                } else canonicalizePlaneNormal(normal);
             } else {
                 // a NON-coplanar all-wire fan is a 3D
                 // corner. Order it around its tangent cone instead of
@@ -272,7 +280,7 @@ export function sectorCycleSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
     // No face anchors → fall back to legacy. The all-wire case is
     // loss-tolerant because there are no face loops to corrupt.
     if (faceBound.length === 0) {
-        legacyTangentPlaneSortAndRelink(mesh, v, edges);
+        legacyTangentPlaneSortAndRelink(mesh, v, edges, added);
         return null;
     }
 
@@ -425,7 +433,7 @@ export function sectorCycleSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
             keepChain();
             return edges;
         }
-        legacyTangentPlaneSortAndRelink(mesh, v, edges);
+        legacyTangentPlaneSortAndRelink(mesh, v, edges, added);
         keepChain();
         return null;
     }

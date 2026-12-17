@@ -85,12 +85,13 @@ import { edgeTouchingItself, pairUsesBySide } from '../half-edge/PinchedEdgePair
 import { keepsPiece, type BooleanOp } from './Recombine';
 import { rigidSpan, withOperandWeld } from './BooleanScale';
 import { seamVerticesOntoBothSides } from './SeamVertexPoint';
+import { CoincidenceRecord } from './CoincidenceRecord';
 import { exactBooleanByGroups, separateGroups } from './BooleanGroups';
 import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge/ToleranceOps';
 import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { noteFaceMade, recordFaceLineage, splitRoot, type FaceLineageLog } from '../half-edge/FaceLineage';
-import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamContradiction, seamEndBand, seamLine, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
+import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamContradiction, seamEndBand, seamLine, seamReachContradiction, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
 import { vertexTolerance } from '../half-edge/TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
@@ -484,6 +485,8 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     // from one of them (the verb fuzzer, seed 3). `touching` keeps those
     // pairs, to check that they do part the result's shells.
     const vmap = new Map<Vertex, Vertex>();
+    // ADR-309 D1, D3: every end the sew judges one point, decided once, kept as one class.
+    const record = new CoincidenceRecord((u, v) => seamEndBand(p.tol, u, v));
     const touching: Array<[Vertex, Vertex]> = [];
     const joins: Array<{ x: HalfEdge; y: HalfEdge }> = [];
     const seamHalves = new Set<HalfEdge>();
@@ -515,11 +518,10 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             // OCCT bfuse_complex J1 moved).
             for (const [vb, va] of [[b0, straight ? a0 : a1], [b1, straight ? a1 : a0]] as const) {
                 const gap = vb.position.distanceTo(va.position);
-                if (gap > activeWeldTolerance()) {
-                    // ADR-309 D3: the imprint made these one seam, so its ends one point each.
-                    if (gap > seamEndBand(p.tol, va, vb)) return refused(...seamContradiction(pr.a, va, vb, gap));
-                    continue;
-                }
+                // ADR-309 D3: the imprint made these one seam, so its ends one point each.
+                const no = record.join(va, vb, pr.a);
+                if (no) return refused(...seamContradiction(no.at, no.u, no.v, no.gap));
+                if (gap > activeWeldTolerance()) continue;
                 vb.position.copy(va.position);
                 // B's curves and faces there now miss the point by the gap
                 // (a half-cylinder's top line 1e-6 off a box's edge: its arc
@@ -554,9 +556,8 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
                 // ADR-309 D3: one vertex of B is one point: the imprint made it the end of
                 // seams whose ends on A lie apart, or the end of a seam whose other end is
                 // apart from it. Either way the decisions contradict each other.
-                const gap = vb.position.distanceTo(va.position);
-                if (gap > seamEndBand(p.tol, va, vb)) return refused(...seamContradiction(pr.a, va, vb, gap));
-                if (was && was !== va && was.position.distanceTo(va.position) > seamEndBand(p.tol, va, was)) return refused(...seamContradiction(pr.a, va, was, was.position.distanceTo(va.position)));
+                const no = record.join(va, vb, pr.a);
+                if (no) return refused(...seamContradiction(no.at, no.u, no.v, no.gap));
                 if (was && was !== va && was.position.distanceTo(va.position) <= activeWeldTolerance()) {
                     return refused({ stage: 'sew', reason: 'seams-cross' },
                         `Seams cross at a point where the solids' surfaces touch (seam ${pr.a}): a face of the result would touch itself there.`);
@@ -569,6 +570,9 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         return refused({ stage: 'sew', reason: 'unbalanced-seam' },
             `The seam ${pr.a} keeps ${kA.length} piece(s) of A and ${kB.length} of B: the result would be open there.`);
     }
+    // ADR-309 D3: no class reaches past a vertex it does not hold (Segal's near value).
+    const reach = record.nearValueContradiction([...ca.vertices.values(), ...cb.vertices.values()], activeWeldTolerance());
+    if (reach) return refused(...seamReachContradiction(reach.at, reach.u, reach.v, reach.gap));
     const mapped = (v: Vertex): Vertex => vmap.get(v) ?? v;
 
     // Every kept half whose other side was dropped must be joined at a seam.

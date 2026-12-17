@@ -402,7 +402,7 @@ export function incidentPlanarFaceNormal(mesh: HalfEdgeMesh, v: Vertex, face: Fa
  *
  * @internal
  */
-export function incidentFaceLoop(mesh: HalfEdgeMesh, face: Face): { members: Set<HalfEdge>; intact: boolean } | null {
+function incidentFaceLoop(mesh: HalfEdgeMesh, face: Face): { members: Set<HalfEdge>; intact: boolean } | null {
     const start = face.outerLoop;
     if (!start || start.face !== face) return null;
     const maxSteps = mesh.halfEdges.size + 1;

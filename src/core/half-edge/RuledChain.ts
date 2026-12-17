@@ -74,7 +74,7 @@ function outerLoop(face: Face, bound: number): HalfEdge[] | null {
  * every edge straight, one loop and no wire inside it.
  * @internal
  */
-export function isRuledChainCandidate(mesh: HalfEdgeMesh, face: Face): boolean {
+function isRuledChainCandidate(mesh: HalfEdgeMesh, face: Face): boolean {
     if (face.innerLoops.length > 0) return false;
     const loop = outerLoop(face, mesh.halfEdges.size);
     if (!loop || loop.length < 5) return false;
@@ -433,19 +433,4 @@ export function reconcileRuledChain(mesh: HalfEdgeMesh, face: Face): void {
     const plan = planRuledChain(mesh, face);
     if (plan) applyRuledChains(mesh, [plan]);
     else face.surface = { kind: 'planar' };
-}
-
-/**
- * The faces of `faceIds` that are `ruled-chain` and now flat become
- * `planar` again, so they take every planar edit (a line drawn on them, a
- * face push). The inverse of {@link applyRuledChains}, for a gesture that
- * puts a twisted face back in a plane.
- * @internal
- */
-export function flattenRuledChains(mesh: HalfEdgeMesh, faceIds: Iterable<string>): void {
-    for (const id of faceIds) {
-        const face = mesh.faces.get(id);
-        if (!face || face.surface.kind !== 'ruled-chain') continue;
-        if (coplanar(mesh.getFaceVertices(face, 'outer').map((v) => v.position))) face.surface = { kind: 'planar' };
-    }
 }

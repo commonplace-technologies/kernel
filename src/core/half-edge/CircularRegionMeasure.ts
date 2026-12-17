@@ -43,7 +43,7 @@ const MAX_PIECE_TURN = 0.25;
  * also added to `sink` when given.
  * @internal
  */
-export function circularRegionMeasure(
+function circularRegionMeasure(
     m: CircularRailPair, rings: readonly (readonly UV[])[], origin: Vector3 | null, sink?: SurfaceMoments,
 ): RegionMeasure {
     const o = origin ?? new Vector3();

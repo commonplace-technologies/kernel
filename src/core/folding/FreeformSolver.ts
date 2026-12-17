@@ -29,7 +29,7 @@ import { hypot3 } from '../math/hypot';
  * that the constraints stay near their first order. A step, not a tolerance.
  * @internal
  */
-export const FREEFORM_STEP = 0.05;
+const FREEFORM_STEP = 0.05;
 
 /** How many drag steps a reshape may take. A count. */
 const MAX_STEPS = 400;

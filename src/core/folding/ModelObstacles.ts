@@ -27,7 +27,7 @@ import { hypot3 } from '../math/hypot';
  * vertex of `sheet` (Dijkstra on hops inside each panel).
  * @internal
  */
-export function sheetReach(sheet: FoldSheet, ground: number): number {
+function sheetReach(sheet: FoldSheet, ground: number): number {
     const p = sheet.positions;
     const n = sheet.vertexIds.length;
     const dist = new Float64Array(n).fill(Infinity);

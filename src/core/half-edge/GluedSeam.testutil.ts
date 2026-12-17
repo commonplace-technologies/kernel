@@ -58,7 +58,7 @@ function railPlan(pts: P3[], s: TestCylinder): { uv: V2[]; surface: object } {
  * Where `p` is nearest on the cylinder `s`.
  * @internal
  */
-export function ontoCylinder(p: P3, s: TestCylinder): P3 {
+function ontoCylinder(p: P3, s: TestCylinder): P3 {
     const q = sub(p, s.center), h = dot(q, s.axis);
     const r: P3 = [q[0] - h * s.axis[0], q[1] - h * s.axis[1], q[2] - h * s.axis[2]];
     const l = Math.hypot(...r);

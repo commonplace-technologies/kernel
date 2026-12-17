@@ -56,7 +56,7 @@ export async function openSession(file: string, editable: boolean): Promise<Sess
             const temporary = `${path}.saving`;
             await writeFile(temporary, JSON.stringify(model.toFile()), 'utf-8');
             await rename(temporary, path);
-            model.dirty = false;
+            model.markSaved();
         },
         writeExport: async (asked, suffix, data) => {
             const file = outputPath(path, asked, suffix);

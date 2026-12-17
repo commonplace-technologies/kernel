@@ -1119,7 +1119,7 @@ function sectionEllipseBetween(
  * seed, which only builds the topology the live drag then moves).
  * @internal
  */
-export function offsetTrimmedRailFace(
+function offsetTrimmedRailFace(
     mesh: HalfEdgeMesh,
     face: Face,
     distance: number,
@@ -1728,7 +1728,7 @@ function hostedStayClear(mesh: HalfEdgeMesh, cap: Face, rig: Rig): boolean {
  * raised by this module in this session.
  * @internal
  */
-export function setTrimmedRailOffset(cap: Face, distance: number): boolean {
+function setTrimmedRailOffset(cap: Face, distance: number): boolean {
     const rig = rigOf.get(cap);
     return !!rig && applyRig(rig, distance);
 }

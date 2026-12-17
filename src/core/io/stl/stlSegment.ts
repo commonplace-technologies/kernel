@@ -22,9 +22,9 @@
  *   facet of a surface no kind fitted.
  * @internal
  */
-import { heFrom, heTo, triCentroid, triNormal, vertexAt, type StlMesh } from './stlMesh';
+import { triCentroid, triNormal, vertexAt, type StlMesh } from './stlMesh';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, reject, scale, sub, type V3 } from './stlMath';
-import { fitSurface, maxDeviation, type FitSample } from './stlFit';
+import { fitSurface, type FitSample } from './stlFit';
 import { sameSurface, signedDistance, surfaceNormal, type FitSurface, type FitSurfaceType } from './stlSurface';
 import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_TURNED_AXIS_REL, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS } from '../../math/tolerances/io';
 
@@ -587,6 +587,3 @@ function flatGroups(m: StlMesh, tol: number): { list: number[][]; of: Int32Array
     }
     return { list, of, normal, plane };
 }
-
-/** @internal */
-export { heFrom, heTo, maxDeviation };

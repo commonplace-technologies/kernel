@@ -14,7 +14,7 @@ let HOM_SCRATCH = new Float64Array(64);
 /** `ctrl` at `s` by de Casteljau, into `out` (the same arithmetic as a copy of the rows, without one).
  * @internal
  */
-export function homEvalInto(ctrl: readonly Hom[], s: number, out: number[]): void {
+function homEvalInto(ctrl: readonly Hom[], s: number, out: number[]): void {
     const n = ctrl.length;
     if (HOM_SCRATCH.length < 4 * n) HOM_SCRATCH = new Float64Array(8 * n);
     const b = HOM_SCRATCH;

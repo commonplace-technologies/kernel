@@ -160,7 +160,7 @@ const FLAT_ARC_SAMPLES = 16;
  * (it would run off it again).
  * @internal
  */
-export function arcOntoFlatFace(
+function arcOntoFlatFace(
     mesh: HalfEdgeMesh, from: Dev, fromHost: Face, a: DevelopedArc, edge: HalfEdge, face: Face, tol: number,
 ): { curve: ArcCurve; start: Vector3; end: Vector3 } | null {
     if (edge.curve.type !== 'line' || !edge.twin) return null;

@@ -97,7 +97,7 @@ const developedArcUVSamples = (trim: IntrinsicCircleTrim, host: Face, dev: numbe
 
 // ─── Recognizing a disc ─────────────────────────────────────────
 
-export { developedDiscOf, type DevelopedDisc } from './DevelopedDisc';
+export { type DevelopedDisc } from './DevelopedDisc';
 
 /**
  * Is `face` the side wall of a bump — a `ruled` face whose two rails are
@@ -151,7 +151,7 @@ const FOCAL_GRID = 15;
  * evaluator reads, or never folds over the disc.
  * @internal
  */
-export function discFocalLimit(host: Face, trim: IntrinsicCircleTrim): FocalLimit | null {
+function discFocalLimit(host: Face, trim: IntrinsicCircleTrim): FocalLimit | null {
     const ring = developedArcUVSamples(trim, host, renderDeviationFor(surfaceTrimSize(trim)));
     return focalLimitOver(host, ring, [trim.uvCurve.center[0], trim.uvCurve.center[1]]);
 }
@@ -253,7 +253,7 @@ export function assertBelowFocal(host: Face, trim: IntrinsicCircleTrim | FocalLi
  * Newell normal the polygonal path uses do not exist).
  * @internal
  */
-export function discProbe(disc: DevelopedDisc): { origin: Vector3; front: Vector3 } | null {
+function discProbe(disc: DevelopedDisc): { origin: Vector3; front: Vector3 } | null {
     const hs = hostSurface(disc.host);
     if (!hs) return null;
     const [u, v] = disc.trim.uvCurve.center;
@@ -277,7 +277,7 @@ export function discProbe(disc: DevelopedDisc): { origin: Vector3; front: Vector
  * wall measured `+∞` (the Phase 2(b) limitation).
  * @internal
  */
-export function discWallDepth(mesh: HalfEdgeMesh, disc: DevelopedDisc, sign: 1 | -1): number {
+function discWallDepth(mesh: HalfEdgeMesh, disc: DevelopedDisc, sign: 1 | -1): number {
     const probe = discProbe(disc);
     return probe ? wallDepthFrom(mesh, probe, disc.face, disc.host.id, sign) : Infinity;
 }
@@ -368,7 +368,7 @@ function baseOffsetBelow(disc: DevelopedDisc): number | null {
  * does meet a far wall. `null` when nothing is behind the disc.
  * @internal
  */
-export function discThroughThreshold(mesh: HalfEdgeMesh, disc: DevelopedDisc): number | null {
+function discThroughThreshold(mesh: HalfEdgeMesh, disc: DevelopedDisc): number | null {
     if (disc.offset > 0) return null;
     const depth = discWallDepth(mesh, disc, -1);
     if (!Number.isFinite(depth)) return null;
@@ -382,7 +382,7 @@ export function discThroughThreshold(mesh: HalfEdgeMesh, disc: DevelopedDisc): n
  * `null` when `face` is not a developed disc.
  * @internal
  */
-export function planDiscOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscOffsetPlan | null {
+function planDiscOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscOffsetPlan | null {
     const disc = developedDiscOf(face, mesh);
     if (!disc) return null;
     const base = baseOffsetBelow(disc);
@@ -471,7 +471,7 @@ function pastBase(mesh: HalfEdgeMesh, disc: DevelopedDisc, base: number, o1: num
  * the measured wall depth, and — back toward a bump's base — the base.
  * @internal
  */
-export function discDragLimits(mesh: HalfEdgeMesh, face: Face): { toFront: number; toBack: number } | null {
+function discDragLimits(mesh: HalfEdgeMesh, face: Face): { toFront: number; toBack: number } | null {
     const disc = developedDiscOf(face, mesh);
     if (!disc) return null;
     let toFront = discWallDepth(mesh, disc, 1);
@@ -523,7 +523,7 @@ function refuseUnsupported(detail: string): never {
  *   mesh is untouched.
  * @internal
  */
-export function extrudeDevelopedDisc(
+function extrudeDevelopedDisc(
     mesh: HalfEdgeMesh,
     face: Face,
     distance: number,
@@ -624,7 +624,7 @@ export function extrudeDevelopedDisc(
  * Used by the re-offset executor and by the Offset tool's live drag.
  * @internal
  */
-export function setCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): void {
+function setCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): void {
     const disc = developedDiscOf(cap, mesh);
     if (!disc || cap.surface.kind !== 'host-patch') return;
     // A new record for the rim (`EdgeCurveCopy.ts`), on both its halves.
@@ -660,7 +660,7 @@ export function setCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): voi
  * @throws {DevelopedTrimRejection} as {@link planDiscOffset} refuses.
  * @internal
  */
-export function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void {
+function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void {
     const plan = planDiscOffset(mesh, cap, distance);
     if (!plan || plan.kind !== 'reoffset') {
         throw new DevelopedTrimRejection(
@@ -709,7 +709,7 @@ export function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: nu
  * way round).
  * @internal
  */
-export function checkTrimRailWall(face: Face, errors: string[]): void {
+function checkTrimRailWall(face: Face, errors: string[]): void {
     const s = face.surface;
     if (s.kind !== 'ruled') return;
     const tag = `Face ${face.id}: ruled wall with trim rails`;

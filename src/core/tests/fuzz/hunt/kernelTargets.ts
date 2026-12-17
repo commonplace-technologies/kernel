@@ -36,7 +36,7 @@ export interface KernelCase {
  * A runner failure as a hunt failure.
  * @internal
  */
-export function huntFailureOf(f: FuzzFailure): HuntFailure {
+function huntFailureOf(f: FuzzFailure): HuntFailure {
     return {
         kind: f.kind,
         step: f.opIndex,

@@ -99,8 +99,9 @@ import {
     HalfEdgeMesh, loadKernel, draw, validate, isMeshClosed, computeMassProperties, meshVerbContext,
     meshDifference, kernelTessellation, toleranceContext, setMeshPostconditionGate, subtract, move, develop, offset,
     decomposeNurbsSurfaceToRationalBezierPatches, kernelQuery, saveMesh, loadMesh, Matrix4,
-    readMaterialLibrary, sheetStockFromMaterial, checkMaterialBuild,
+    sheetStockFromMaterial, checkMaterialBuild,
 } from '${manifest.name}';
+import { validateMaterialLibrary } from '${manifest.name}/fabrication';
 import plywood from '${manifest.name}/materials/plywood.json' with { type: 'json' };
 import { readStep, writeStep } from '${stepManifest.name}';
 import { readIfc } from '${ifcManifest.name}';
@@ -171,7 +172,7 @@ check(developed.ok && sheet.faces.size === 1 && validate(sheet).ok, 'develop did
 
 // Materials as data: a starter library the package ships, read and checked
 // against the developed face. The kernel picks no material; the caller does.
-const library = readMaterialLibrary(plywood);
+const library = validateMaterialLibrary(plywood);
 check(library.errors.length === 0 && library.materials.length > 0, 'the plywood library did not read: ' + JSON.stringify(library.errors));
 const ply = library.materials[0];
 check(typeof sheetStockFromMaterial(ply) !== 'string', 'a plywood material is not a sheet stock');
