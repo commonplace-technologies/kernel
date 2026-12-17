@@ -15,7 +15,7 @@
  * @internal
  */
 import type { BooleanResult } from './MeshBoolean';
-import { say, sentences } from '../messages/say';
+import { renderSaid, say, sentences } from '../messages/say';
 
 /**
  * The refusal for a result pinched at a point the kernel cannot build
@@ -58,6 +58,11 @@ export function exactPolicyRefusal(code: string | undefined): Extract<BooleanRes
     if (code === undefined) return null;
     if (PINCHED_REFUSALS.has(code)) return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
     if (OVER_CAP_REFUSALS.has(code)) return { ok: false, reason: 'tolerance-over-cap', detail: TOLERANCE_OVER_CAP_DETAIL };
+    // ADR-309 D3, decided 2026-12-17: one answer in every frame, so the BSP engine, whose answer here turns with the frame, is not asked.
+    if (code === 'sew:coincidence-contradicts') {
+        const said = renderSaid(say('coincidence-contradicts'));
+        return { ok: false, reason: 'coincidence-contradicts', detail: said.detail ? `${said.message} ${said.detail}` : said.message };
+    }
     return null;
 }
 
