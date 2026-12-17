@@ -23,6 +23,7 @@ import { sweepDirection, sweptFaceCutter } from '../half-edge/SweptFaceCutter';
 import { carveCurvedFaceExactly, carveFlatFaceExactly, refusedFoldedCarve, hasCurvedFace, hasCurvedOutline } from '../half-edge/ExactCarve';
 import { islandOutlines, moatAroundIslands, nothingBehind } from '../half-edge/IslandMoat';
 import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
+import { offsetSaid } from '../half-edge/OffsetSaid';
 
 /**
  * Translate every vertex in `vertices` by `shear` (ADR-095 amendment 2026-09-26).
@@ -216,12 +217,8 @@ export function carvePocketIntoSolid(
         const trial = plain ? composePolyhedralSyncIfReady(solid.shells, plain, undefined, cutterFrame(start))?.mesh : result?.mesh;
         if (distance < 0 && trial && nothingBehind(trial, corners[0], nn)) { // plan 101 Q8: nothing, or only what stands on the face, left
             if (beforeHeal) host.fromJSON(beforeHeal);
-            refuse(
-                env,
-                'offset.face-too-far',
-                `Too far: that push would ${plain ? 'go through the' : 'remove the whole'} solid.`,
-                `Offset: the solid behind the face is thinner than the push, so ${plain ? 'only what stands on the face' : 'nothing'} would be left.`,
-            );
+            const said = offsetSaid('offset.face-too-far', { what: plain ? 'through' : 'emptied' }, env.formatDistance);
+            refuse(env, 'offset.face-too-far', said.message, said.detail);
             return false;
         }
     } catch (err) {

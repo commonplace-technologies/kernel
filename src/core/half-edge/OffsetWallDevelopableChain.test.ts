@@ -189,6 +189,6 @@ describe('Offset wall on joined developable pieces', () => {
 
     it('part of a joined sheet is refused, saying to select it all', () => {
         const { mesh, faces } = built(twoStrips((p) => p.clone().add(v(0, 0, 1))));
-        expect(() => planOffsetWall(mesh, [faces[0]])).toThrow(/select every piece/);
+        expect(() => planOffsetWall(mesh, [faces[0]])).toThrow(/Select every piece/);
     });
 });
