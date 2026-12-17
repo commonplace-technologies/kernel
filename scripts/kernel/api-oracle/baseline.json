@@ -1,6 +1,6 @@
 {
   "$comment": "API oracle violations the kernel still has. Shrink-only: scripts/kernel/api-oracle/ratchet.mjs fails on a new violation, and on a listed one that is fixed (--write takes it off).",
-  "ruleset": "8",
+  "ruleset": "9",
   "rules": {
     "C1": [
       "paperPDF",
@@ -86,7 +86,6 @@
       "PlanePoint.heading",
       "RegrainAllValue.misalignmentAfter",
       "RegrainAllValue.misalignmentBefore",
-      "StrainUse.shear",
       "UVArc.startAngle",
       "UVArc.sweepAngle",
       "UVArcJSON.startAngle",
@@ -400,9 +399,6 @@
       "SpatialItem.position: Vector3",
       "SpatialItem.start: Vector3",
       "SubRegionWallDepth.inwardNormal: Vector3",
-      "TriangleLike.a: Vector3",
-      "TriangleLike.b: Vector3",
-      "TriangleLike.c: Vector3",
       "Vertex.position: Vector3"
     ],
     "H5": [
@@ -433,7 +429,6 @@
       "RegrainParams: none",
       "SkinParams: none",
       "StepValue: k",
-      "StockForm: form",
       "TangentDevelopableDirectrixJSON: type"
     ]
   }
