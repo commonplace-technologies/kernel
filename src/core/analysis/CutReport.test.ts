@@ -9,6 +9,7 @@ import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { materialFromSheetStock, type MaterialSpec } from './Material';
 import { presetStock } from './Material.presets.testutil';
 import { cutReportJson, faceCutReport, type CutReport } from './CutReport';
+import { isRefusal, type FabricationRefusal } from './FabricationRefusal';
 
 beforeAll(async () => { await loadHostPatchImpl(); });
 
@@ -26,8 +27,8 @@ function quad(L: number, h: number): { mesh: HalfEdgeMesh; face: Face } {
 }
 
 const ply: MaterialSpec = materialFromSheetStock(presetStock('ply-birch-6'));
-const report = (r: CutReport | string): CutReport => {
-    if (typeof r === 'string') throw new Error(r);
+const report = (r: CutReport | FabricationRefusal): CutReport => {
+    if (isRefusal(r)) throw new Error(r.message);
     return r;
 };
 
@@ -112,12 +113,12 @@ describe('faceCutReport refusals', () => {
         const { vertex: v3 } = mesh.makeEdgeVertex(v2, new Vector3(0, 1, 0));
         mesh.makeFaceEdge(v3, v1);
         const face = [...mesh.faces.values()][0];
-        expect(faceCutReport(mesh, face, ply, { markSpacing: 0.1 })).toMatch(/neither ruled nor a patch/);
+        expect(faceCutReport(mesh, face, ply, { markSpacing: 0.1 })).toMatchObject({ code: 'not-ruled-or-patch', message: expect.stringMatching(/neither ruled nor a patch/) });
     });
 
     it('a seam the material lacks', () => {
         const { mesh, face } = quad(1, 0.2);
-        expect(faceCutReport(mesh, face, ply, { markSpacing: 0.1, seamType: 'sewn' })).toMatch(/no sewn seam/);
+        expect(faceCutReport(mesh, face, ply, { markSpacing: 0.1, seamType: 'sewn' })).toMatchObject({ code: 'no-such-seam', message: expect.stringMatching(/no sewn seam/) });
     });
 });
 

@@ -86,6 +86,7 @@
       "PlanePoint.heading",
       "RegrainAllValue.misalignmentAfter",
       "RegrainAllValue.misalignmentBefore",
+      "StrainUse.shear",
       "UVArc.startAngle",
       "UVArc.sweepAngle",
       "UVArcJSON.startAngle",
@@ -267,8 +268,8 @@
     "C11": [
       "boolean-check: 2 (MeshHistory.execute, CommandExecutor.execute)",
       "null: 82 (IGeometryKernel.boundingBox, IGeometryKernel.getBoundingBox, SpatialIndex.edgeShape, …)",
-      "result: 66 (KernelQuery.develop, loadMesh, checkFlatFold, …)",
-      "string: 5 (sheetStockFromMaterial, validateMaterial, validateSheetStock, …)"
+      "result: 72 (KernelQuery.develop, loadMesh, checkFlatFold, …)",
+      "string: 6 (sheetStockFromMaterial, validateMaterial, validateSheetStock, …)"
     ],
     "C12": [
       "ellipse-on-curved-wall",

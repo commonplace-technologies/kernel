@@ -137,6 +137,6 @@ describe('seamOptionsFor', () => {
     it('reads the seam and kerf from a material', () => {
         const m = materialFromSheetStock(presetStock('ply-birch-6'));
         expect(seamOptionsFor(m, 0.1)).toEqual({ allowance: 0, kerf: m.kerf, markSpacing: 0.1 });
-        expect(seamOptionsFor(m, 0.1, 'welded')).toMatch(/no welded seam/);
+        expect(seamOptionsFor(m, 0.1, 'welded')).toMatchObject({ code: 'no-such-seam', message: expect.stringMatching(/no welded seam/) });
     });
 });

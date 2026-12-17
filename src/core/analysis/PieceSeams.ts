@@ -24,6 +24,7 @@ import type { GoreSplit, StripSplit } from './StripSplit';
 import type { MaterialSpec, SeamType } from './Material';
 import { RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
+import { refuse, type FabricationRefusal } from './FabricationRefusal';
 
 /**
  * Where a run sits: on an edge of the model face (`edge`), on the fold
@@ -98,9 +99,9 @@ export interface SeamOptions {
  * kerf. The reason when the material has no such seam.
  * @internal
  */
-export function seamOptionsFor(material: MaterialSpec, markSpacing: number, type?: SeamType): SeamOptions | string {
+export function seamOptionsFor(material: MaterialSpec, markSpacing: number, type?: SeamType): SeamOptions | FabricationRefusal {
     const seam = type ? material.seams.find((s) => s.type === type) : material.seams[0];
-    if (!seam) return `Material ${material.id} has no ${type} seam.`;
+    if (!seam) return refuse('no-such-seam', `Material ${material.id} has no ${type} seam.`);
     return { allowance: seam.allowance, kerf: material.kerf, markSpacing };
 }
 

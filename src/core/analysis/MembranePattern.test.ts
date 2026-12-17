@@ -11,6 +11,7 @@ import type { MaterialSpec } from './Material';
 import { materialRoutes } from './Material';
 import { membranePattern, type MembranePattern } from './MembranePattern';
 import { bandSurfaceMap } from './StripSplit';
+import { isRefusal, type FabricationRefusal } from './FabricationRefusal';
 
 beforeAll(async () => { await loadHostPatchImpl(); });
 
@@ -36,8 +37,8 @@ const membrane = (compensation: number, decompensate = false, rollWidth = 1.2): 
     thickness: 0.0008, kerf: 0,
 });
 
-const pattern = (r: MembranePattern | string): MembranePattern => {
-    if (typeof r === 'string') throw new Error(r);
+const pattern = (r: MembranePattern | FabricationRefusal): MembranePattern => {
+    if (isRefusal(r)) throw new Error(r.message);
     return r;
 };
 
@@ -105,7 +106,7 @@ describe('membranePattern', () => {
     it('refuses a sheet material and a roll the seams fill', () => {
         const face = hypar(3, 1);
         const sheet: MaterialSpec = { ...membrane(0.01), stock: { form: 'sheet', length: 2, width: 1 } };
-        expect(membranePattern(face, sheet, { markSpacing: 0.5 })).toMatch(/not cut from a roll/);
-        expect(membranePattern(face, membrane(0.01, false, 0.08), { markSpacing: 0.5 })).toMatch(/whole roll width/);
+        expect(membranePattern(face, sheet, { markSpacing: 0.5 })).toMatchObject({ code: 'not-on-roll', message: expect.stringMatching(/not cut from a roll/) });
+        expect(membranePattern(face, membrane(0.01, false, 0.08), { markSpacing: 0.5 })).toMatchObject({ code: 'roll-too-narrow', message: expect.stringMatching(/whole roll width/) });
     });
 });

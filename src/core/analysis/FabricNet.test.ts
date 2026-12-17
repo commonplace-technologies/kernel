@@ -9,6 +9,7 @@ import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { materialRoutes, type MaterialSpec } from './Material';
 import { chebyshevNode, fabricNet, type FabricNet } from './FabricNet';
+import { isRefusal, type FabricationRefusal } from './FabricationRefusal';
 
 beforeAll(async () => { await loadHostPatchImpl(); });
 
@@ -34,8 +35,8 @@ const cloth = (maxShear: number): MaterialSpec => ({
     thickness: 0.0005, kerf: 0,
 });
 
-const net = (r: FabricNet | string): FabricNet => {
-    if (typeof r === 'string') throw new Error(r);
+const net = (r: FabricNet | FabricationRefusal): FabricNet => {
+    if (isRefusal(r)) throw new Error(r.message);
     return r;
 };
 
@@ -96,6 +97,6 @@ describe('fabricNet', () => {
 
     it('a material without a bias limit is refused', () => {
         const sheet: MaterialSpec = { ...cloth(0.5), bias: undefined };
-        expect(fabricNet(quad(1, 0.5), sheet, { markSpacing: 0.1 })).toMatch(/no bias limit/);
+        expect(fabricNet(quad(1, 0.5), sheet, { markSpacing: 0.1 })).toMatchObject({ code: 'no-bias-limit', message: expect.stringMatching(/no bias limit/) });
     });
 });

@@ -29,6 +29,9 @@
       "@commonplace-technologies/kernel/math": [
         "./src/kernel/math.ts"
       ],
+      "@commonplace-technologies/kernel/fabrication": [
+        "./src/kernel/fabrication.ts"
+      ],
       "@commonplace-technologies/kernel-step": [
         "./src/kernel-step/index.ts"
       ],

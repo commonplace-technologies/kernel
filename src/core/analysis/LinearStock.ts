@@ -22,13 +22,18 @@ import type { BendMargin } from './SheetStock';
 
 /**
  * One linear material (ADR-113 D2).
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface LinearStock {
+    /** The stock's id, unique in its library. */
     readonly id: string;
+    /** The name a host shows. */
     readonly name: string;
     /** The actual section: `depth` (the larger side) by `width`. */
     readonly depth: number;
+    /** The smaller side of the actual section. */
     readonly width: number;
     /** The lengths it is sold in, shortest first. */
     readonly lengths: readonly number[];
@@ -42,6 +47,7 @@ export interface LinearStock {
     readonly maxTwistRate: number;
     /** The saw kerf at each cut. */
     readonly kerf: number;
+    /** Where the numbers come from, for a host to cite. */
     readonly source?: string;
 }
 
@@ -74,7 +80,9 @@ function member(id: string, name: string, depth: number, width: number, lengths:
 /**
  * The shipped linear stock (ADR-113 Q3): regularized C24 and CLS
  * softwood, and North American dimensional lumber.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export const LINEAR_STOCK_LIBRARY: readonly LinearStock[] = [
     member('c24-47x100', 'C24 47 × 100 mm', 100 * MM, 47 * MM, METRIC_LENGTHS, 3 * MM),
@@ -90,7 +98,9 @@ export const LINEAR_STOCK_LIBRARY: readonly LinearStock[] = [
 
 /**
  * The stock in {@link LINEAR_STOCK_LIBRARY} with this `id`, or `undefined`.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function linearStockById(id: string): LinearStock | undefined {
     return LINEAR_STOCK_LIBRARY.find((s) => s.id === id);
@@ -99,7 +109,9 @@ export function linearStockById(id: string): LinearStock | undefined {
 /**
  * `value` read as a {@link LinearStock} (a project's own, from JSON), or
  * the reason it is not one.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export function validateLinearStock(value: unknown): LinearStock | string {
     if (typeof value !== 'object' || value === null) return 'A linear stock is an object.';
@@ -128,24 +140,42 @@ export function validateLinearStock(value: unknown): LinearStock | string {
 }
 
 /**
+ * The stock length a member is cut from, and how many of that length are
+ * spliced: one when the member fits a single length.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface StockLength {
+    /** The stock length, in model units. */
+    readonly stockLength: number;
+    /** How many pieces of that length make the member. */
+    readonly pieceCount: number;
+}
+
+/**
  * The stock length a member of `length` is cut from: the shortest that
  * holds it plus a kerf, as one piece. A member longer than the longest
- * stock is spliced (ADR-113 D5): `pieces` of the longest length, splice
+ * stock is spliced (ADR-113 D5): `pieceCount` pieces of the longest length, splice
  * laps not counted.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
-export function stockLengthFor(stock: LinearStock, length: number): { stockLength: number; pieces: number } {
-    for (const l of stock.lengths) if (length + stock.kerf <= l * (1 + RESOLUTION_REL)) return { stockLength: l, pieces: 1 };
+export function pickStockLength(stock: LinearStock, length: number): StockLength {
+    for (const l of stock.lengths) if (length + stock.kerf <= l * (1 + RESOLUTION_REL)) return { stockLength: l, pieceCount: 1 };
     const longest = stock.lengths[stock.lengths.length - 1];
-    return { stockLength: longest, pieces: Math.ceil(length / (longest - stock.kerf)) };
+    return { stockLength: longest, pieceCount: Math.ceil(length / (longest - stock.kerf)) };
 }
 
 /**
  * A curved member of `radius` against `stock`'s laminated radius, as a
  * {@link BendMargin}: `margin = radius / required − 1`.
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
-export function curveMargin(stock: LinearStock, radius: number): BendMargin {
+export function checkMemberCurve(stock: LinearStock, radius: number): BendMargin {
     const required = stock.minCurveRadiusLaminated;
     const margin = radius === Infinity ? Infinity : radius / required - 1;
     return { radius, required, margin, ok: margin >= -RESOLUTION_REL };
@@ -157,14 +187,22 @@ export function curveMargin(stock: LinearStock, radius: number): BendMargin {
  * two ends, its length, the rate (`twist / length`) and the budget
  * `allowed = maxTwistRate · length`. `margin = allowed / twist − 1`
  * (`Infinity` for no twist).
- * @internal
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface MemberTwistCheck {
+    /** The face checked. */
     readonly faceId: string;
+    /** The angle between the face's normals at the worst ruling's two ends, in radians. */
     readonly twist: number;
+    /** The worst ruling's length. */
     readonly length: number;
+    /** The twist the stock allows over that length, `maxTwistRate · length`, in radians. */
     readonly allowed: number;
+    /** `allowed / twist − 1`: negative when the member twists past its budget, `Infinity` for no twist. */
     readonly margin: number;
+    /** Is the twist within the budget? */
     readonly ok: boolean;
     /** The worst ruling's two ends; `null` when no ruling twists. */
     readonly ruling: readonly [Vec3Out, Vec3Out] | null;
@@ -183,7 +221,7 @@ export const MEMBER_TWIST_RULINGS = 17;
  * at {@link MEMBER_TWIST_RULINGS} even steps of the rail parameter.
  * @internal
  */
-export function checkMemberTwist(mesh: HalfEdgeMesh, face: Face, stock: LinearStock): MemberTwistCheck | null {
+export function memberTwistOf(mesh: HalfEdgeMesh, face: Face, stock: LinearStock): MemberTwistCheck | null {
     const model = cachedFaceModel(face, { faces: mesh.faces }, faceModel);
     if (typeof model === 'string' || !model.rails || !model.surf) return null;
     const { a, b } = model.rails;
