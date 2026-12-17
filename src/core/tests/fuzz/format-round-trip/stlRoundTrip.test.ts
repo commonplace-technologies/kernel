@@ -69,6 +69,23 @@ function cornerKeys(tris: readonly Tri[]): string[] {
 }
 
 /**
+ * The corners of `before` that are not corners of `after`: `near` counts those within `close` of a corner of
+ * `after` (drawn to it by the reader), `far` lists the others.
+ */
+function mergedCorners(before: readonly Tri[], after: readonly Tri[], close: number): { near: number; far: string[] } {
+    const kept = cornerKeys(after);
+    const points = kept.map((k) => k.split(',').map(Number));
+    const out = { near: 0, far: [] as string[] };
+    for (const k of cornerKeys(before)) {
+        if (kept.includes(k)) continue;
+        const p = k.split(',').map(Number);
+        if (points.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= close)) out.near++;
+        else out.far.push(k);
+    }
+    return out;
+}
+
+/**
  * The volume the triangles enclose (the divergence theorem over the file's triangles), in the file's unit cubed.
  * Taken about the first corner: about the origin, a small part far out sums large terms that cancel.
  */
@@ -188,8 +205,14 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 // from where its loop starts.
                 const w2 = writeStl(kept, { units, ascii });
                 const t2 = trianglesOf(w2.bytes);
-                expect(cornerKeys(t2), name).toEqual(cornerKeys(t1));
-                expect(t2.length, name).toBe(t1.length);
+                // The reader draws a side shorter than its tolerance to a point (a rim sample a hair from a corner
+                // of the box): such a corner is gone from the second file, and the triangles on that side with it.
+                const close = Math.sqrt(3) * (asStated.ok ? asStated.tolerance : 0);
+                const merged = mergedCorners(t1, t2, close);
+                expect(merged.far, name).toEqual([]);
+                expect(cornerKeys(t2).filter((c) => !cornerKeys(t1).includes(c)), name).toEqual([]);
+                if (merged.near === 0) expect(t2.length, name).toBe(t1.length);
+                else expect(t2.length, name).toBeLessThan(t1.length);
                 // The same corners triangulated anew: a flat face's float32 corners are not quite in one plane.
                 expect(Math.abs(triangleVolume(t2) * k - fileVolume) / exact, name).toBeLessThan(float32);
 
