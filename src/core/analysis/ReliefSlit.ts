@@ -42,6 +42,7 @@ import type { MaterialSpec } from './Material';
 import { pieceMaterialStrain, relaxedBand, type GrainPlacement, type MaterialStrainUse } from './MaterialStrain';
 import { bandSurfaceMap, layBand } from './StripSplit';
 import { shoelaceArea as polygonArea } from '../math/PlanarPolygon';
+import { refuse, type FabricationRefusal } from './FabricationRefusal';
 
 /**
  * Options of {@link reliefSlit}.
@@ -116,30 +117,30 @@ type Band = ReturnType<typeof relaxedBand>;
  * limits whole, or a place off the piece.
  * @internal
  */
-export function reliefSlit(face: Face, material: MaterialSpec, options: ReliefSlitOptions = {}): ReliefSlit | string {
+export function reliefSlit(face: Face, material: MaterialSpec, options: ReliefSlitOptions = {}): ReliefSlit | FabricationRefusal {
     const families = options.ruling ? [options.ruling] : (['u', 'v'] as const);
     const ruling = families.find((r) => bandSurfaceMap(face, r));
-    if (!ruling) return 'The face has no rulings or iso-curves to slit along.';
+    if (!ruling) return refuse('not-ruled-or-patch', 'The face has no rulings or iso-curves to slit along.');
     const S = bandSurfaceMap(face, ruling)!;
     const [a0, a1] = options.span ?? [0, 1];
-    if (!(a1 > a0) || a0 < 0 || a1 > 1) return 'The piece must span part of the face, from 0 to 1.';
+    if (!(a1 > a0) || a0 < 0 || a1 > 1) return refuse('span-out-of-range', 'The piece must span part of the face, from 0 to 1.');
     const laid = layBand(S, a0, a1, LAY_CELLS);
-    if (!laid) return 'The piece cannot be laid flat: a ruling of it has no length.';
+    if (!laid) return refuse('cannot-lay-flat', 'The piece cannot be laid flat: a ruling of it has no length.');
     const T = (s: number, t: number): Vector3 => S(a0 + s * (a1 - a0), t);
     const relax = (slit?: { column: number; rows: number; from: 'start' | 'end' }) => relaxedBand(T, laid.p, laid.q, slit);
     const measure = (band: Band) => pieceMaterialStrain(band.flat, band.space, band.triangles, material, grainAngle(band, options.grain ?? 'length'));
 
     const whole = relax();
     const before = measure(whole);
-    if (before.use.worst <= 1) return `The piece is within the limits of ${material.id} whole: it needs no slit.`;
+    if (before.use.worst <= 1) return refuse('within-limits', `The piece is within the limits of ${material.id} whole: it needs no slit.`);
     const { cols, rows } = whole;
 
     // Where: the grid line asked for, or the one beside the worst cells.
     let column: number;
     if (options.at !== undefined) {
-        if (!(options.at > a0 && options.at < a1)) return 'The slit must lie inside the piece.';
+        if (!(options.at > a0 && options.at < a1)) return refuse('slit-off-piece', 'The slit must lie inside the piece.');
         column = Math.round(((options.at - a0) / (a1 - a0)) * cols);
-        if (column <= 0 || column >= cols) return 'The slit is too near the side of the piece to cut.';
+        if (column <= 0 || column >= cols) return refuse('slit-off-piece', 'The slit is too near the side of the piece to cut.');
     } else {
         column = 1;
         let worst = -1;

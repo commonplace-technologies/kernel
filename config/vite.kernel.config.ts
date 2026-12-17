@@ -42,6 +42,8 @@ export default defineConfig({
         'step-support': path.resolve(ROOT, 'src/kernel/step-support.ts'),
         // The vector, matrix and box classes (`./math`).
         math: path.resolve(ROOT, 'src/kernel/math.ts'),
+        // Cutting a face from a material (`./fabrication`).
+        fabrication: path.resolve(ROOT, 'src/kernel/fabrication.ts'),
         // The optional three.js adapter (ADR-132 §4): the one entry that imports `three`.
         three: path.resolve(ROOT, 'src/kernel/three.ts'),
       },

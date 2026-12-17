@@ -38,6 +38,7 @@ import { goreSeams, seamOptionsFor, type PieceSeams } from './PieceSeams';
 import { bandSurfaceMap } from './StripSplit';
 import { CENTRAL_DIFFERENCE_STEP, PARAM_RESOLUTION, RESOLUTION_REL } from '../math/tolerances/basis';
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
+import { isRefusal, refuse, type FabricationRefusal } from './FabricationRefusal';
 
 /**
  * Options of {@link fabricNet}: the caller's choices.
@@ -359,11 +360,11 @@ function netPanel(S: Param, a0: number, a1: number, h: number, lock: number) {
  * neither ruled nor a patch, or no panel count up to the cap covers it.
  * @internal
  */
-export function fabricNet(face: Face, material: MaterialSpec, options: FabricNetOptions): FabricNet | string {
-    if (!material.bias) return `Material ${material.id} has no bias limit: it is not cut on the net route.`;
+export function fabricNet(face: Face, material: MaterialSpec, options: FabricNetOptions): FabricNet | FabricationRefusal {
+    if (!material.bias) return refuse('no-bias-limit', `Material ${material.id} has no bias limit: it is not cut on the net route.`);
     const lock = radiansOperand(material.bias, 'maxShearDegrees', 'maxShear')!;
     const seamOptions = seamOptionsFor(material, options.markSpacing, options.seamType);
-    if (typeof seamOptions === 'string') return seamOptions;
+    if (isRefusal(seamOptions)) return seamOptions;
 
     let best: FabricNet | null = null;
     for (const ruling of options.ruling ? [options.ruling] : (['u', 'v'] as const)) {
@@ -398,6 +399,6 @@ export function fabricNet(face: Face, material: MaterialSpec, options: FabricNet
             break;
         }
     }
-    if (!best) return `Face ${face.id} cannot be covered by a woven net within ${MAX_PANELS} panels: it is neither ruled nor a patch, or curves past the material's bias limit.`;
+    if (!best) return refuse('cannot-cover', `Face ${face.id} cannot be covered by a woven net within ${MAX_PANELS} panels: it is neither ruled nor a patch, or curves past the material's bias limit.`);
     return best;
 }

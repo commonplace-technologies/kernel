@@ -81,7 +81,7 @@ function deprecateExports(typesDir, file, reexported, groups, removal) {
         const from = moduleOf.get(name);
         if (!kind || !from) throw new Error(`deprecate-declarations: ${file} does not export "${name}"`);
         const alias = `__deprecated_${name}`;
-        const doc = `/** @deprecated ${note(group, removal)} */`;
+        const doc = `/** @deprecated ${note(group, group.removal ?? removal)} */`;
         lines.push(`import ${kind.value ? '' : 'type '}{ ${name} as ${alias} } from '${from}';`);
         if (kind.value) lines.push(doc, `export declare const ${name}: typeof ${alias};`);
         if (kind.type) {

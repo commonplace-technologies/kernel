@@ -26,6 +26,7 @@ import { goreSeams, seamOptionsFor, stripSplitSeams, type PieceSeams, type SeamR
 import { checkMaterialBend, DEFAULT_TWIST_FLOOR, type FaceBendCheck } from './SheetStock';
 import { goreSplit, splitToTolerance, type FlatStrain, type FlatTolerance, type StripPlan } from './StripSplit';
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
+import { isRefusal, refuse, type FabricationRefusal } from './FabricationRefusal';
 
 /**
  * Options of {@link faceCutReport}: the caller's choices.
@@ -166,8 +167,12 @@ function mergeStrain(parts: ReadonlyArray<{ use: MaterialStrainUse; extreme: Axi
     return { use, extreme };
 }
 
-/** The pieces sharing each seam key, so each run can name the piece across it. */
-function neighbors(keys: readonly string[], seams: readonly PieceSeams[]): (pieceIndex: number, seamKey: string) => string | null {
+/**
+ * The pieces sharing each seam key, so each run can name the piece across
+ * it: `keys[i]` names piece `i`, whose seams are `seams[i]`.
+ * @internal
+ */
+export function neighbors(keys: readonly string[], seams: readonly PieceSeams[]): (pieceIndex: number, seamKey: string) => string | null {
     const byKey = new Map<string, number[]>();
     seams.forEach((s, i) => {
         for (const r of s.runs) {
@@ -189,9 +194,9 @@ function neighbors(keys: readonly string[], seams: readonly PieceSeams[]): (piec
  * or a piece cannot be laid out.
  * @internal
  */
-export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: MaterialSpec, options: CutReportOptions): CutReport | string {
+export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: MaterialSpec, options: CutReportOptions): CutReport | FabricationRefusal {
     const seamOptions = seamOptionsFor(material, options.markSpacing, options.seamType);
-    if (typeof seamOptions === 'string') return seamOptions;
+    if (isRefusal(seamOptions)) return seamOptions;
     const limit = strainLimitAt(material, null);
     const allowed = Math.min(limit.tension, limit.compression);
     const tolerance: FlatTolerance = {
@@ -207,7 +212,7 @@ export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: Material
     const split = splitToTolerance(face, tolerance);
     if (split) {
         const strain = stripSplitMaterialStrain(face, split, material, grain);
-        if (!strain) return `Face ${face.id}: its strips cannot be laid on the surface.`;
+        if (!strain) return refuse('cannot-lay-flat', `Face ${face.id}: its strips cannot be laid on the surface.`);
         const cut = options.cutFolds ?? true;
         seams = stripSplitSeams(face, split, seamOptions, cut);
         raw = cut
@@ -218,16 +223,16 @@ export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: Material
         plannerOk = split.withinTolerance;
     } else {
         const gores = goreSplit(face, tolerance);
-        if (!gores) return `Face ${face.id} is neither ruled nor a patch: it has no strips or gores to cut.`;
+        if (!gores) return refuse('not-ruled-or-patch', `Face ${face.id} is neither ruled nor a patch: it has no strips or gores to cut.`);
         const strain = goreMaterialStrain(face, gores, material, grain);
-        if (!strain) return `Face ${face.id}: its gores cannot be laid on the surface.`;
+        if (!strain) return refuse('cannot-lay-flat', `Face ${face.id}: its gores cannot be laid on the surface.`);
         seams = goreSeams(face.id, gores.gores, seamOptions);
         raw = gores.gores.map((g, k) => ({ kind: 'gore' as const, outline: g.loop, folds: [], planner: g.strain, strain: [strain[k]] }));
         route = 'gores';
         ruling = gores.ruling;
         plannerOk = gores.withinTolerance;
     }
-    if (!seams || seams.length !== raw.length) return `Face ${face.id}: its seams cannot be matched to its pieces.`;
+    if (!seams || seams.length !== raw.length) return refuse('cannot-lay-flat', `Face ${face.id}: its seams cannot be matched to its pieces.`);
     const keys = raw.map((_, i) => `${face.id}:${i}`);
     const across = neighbors(keys, seams);
     const pieces: CutPiece[] = raw.map((r, i) => {

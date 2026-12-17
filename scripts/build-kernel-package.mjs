@@ -191,6 +191,9 @@ const manifest = {
         './step-support': entry('step-support'),
         // The vector, matrix and box classes the kernel computes with.
         './math': entry('math'),
+        // Cutting a face from a material: cut plans, woven and membrane
+        // patterns, relief slits, and linear and sheet stock.
+        './fabrication': entry('fabrication'),
         // The optional three.js adapter (ADR-132 §4): converters to three's
         // classes and tessellation geometry. The one entry that needs `three`.
         './three': entry('three'),

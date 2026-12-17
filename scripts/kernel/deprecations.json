@@ -1,8 +1,14 @@
 {
-  "$comment": "Names the kernel package still exports but will drop, each group with what to use instead. `npm run build:kernel` marks each `@deprecated` in the shipped declarations (scripts/kernel/deprecate-declarations.mjs), so an editor strikes it through and shows the replacement; the sources stay unmarked. `npm run check:api` checks every name is still exported by its entry. `on: \"main\"` marks the name on the package's main entry only, so `./core` keeps it. Each group leaves the published types in `removal`.",
+  "$comment": "Names the kernel package still exports but will drop, each group with what to use instead. `npm run build:kernel` marks each `@deprecated` in the shipped declarations (scripts/kernel/deprecate-declarations.mjs), so an editor strikes it through and shows the replacement; the sources stay unmarked. `npm run check:api` checks every name is still exported by its entry. `on: \"main\"` marks the name on the package's main entry only, so `./core` keeps it. Each group leaves the published types in `removal`, or in its own `removal` where it names one.",
   "since": "0.1.5",
   "removal": "0.2.0",
   "exports": [
+    {
+      "entry": "src/kernel/experimental.ts",
+      "names": ["bendRadiusAt", "materialFromSheetStock", "readMaterialLibrary", "sheetStockFromMaterial", "strainLimitAt", "validateMaterial", "MaterialSpec", "SeamSpec", "SeamType", "StockForm", "StrainLimit", "bendMargin", "requiredBendRadius", "validateSheetStock", "BendMargin", "FaceBendCheck", "FaceBendOptions", "FaceTwistCheck", "SheetBuildCheck", "SheetStock", "BuildClass", "checkFaceBend", "checkFaceTwist", "checkMaterialBend", "checkMaterialBuild", "checkMaterialTwist", "checkSheetBuild", "thickenPattern", "FoldDeduction", "PatternMaterial", "ThickPatternResult"],
+      "use": "Import it from `@commonplace-technologies/kernel/fabrication`, where the material, stock and fabrication checks now live together.",
+      "removal": "0.3.0"
+    },
     {
       "entry": "src/kernel/experimental.ts",
       "names": ["Box3", "Euler", "Line3", "Matrix3", "Matrix4", "Plane", "Quaternion", "Ray", "Sphere", "Vector2", "Vector3"],

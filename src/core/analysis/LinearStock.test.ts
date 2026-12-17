@@ -10,7 +10,7 @@ import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import {
-    LINEAR_STOCK_LIBRARY, checkMemberTwist, curveMargin, linearStockById, stockLengthFor, validateLinearStock,
+    LINEAR_STOCK_LIBRARY, memberTwistOf, checkMemberCurve, linearStockById, pickStockLength, validateLinearStock,
     type LinearStock,
 } from './LinearStock';
 import { checkFaceTwist, checkSheetBuild, type SheetStock } from './SheetStock';
@@ -56,53 +56,53 @@ describe('the linear stock library', () => {
     it('a malformed project stock says why', () => {
         expect(validateLinearStock({ ...c24, lengths: [3, 2.4] })).toMatch(/shortest first/);
         expect(validateLinearStock({ ...c24, width: 1 })).toMatch(/larger side/);
-        expect(validateLinearStock({ ...c24, maxTwistRate: 0 })).toMatch(/maxTwistRate/);
+        expect(validateLinearStock({ ...c24, maxTwistRateDegrees: 0 })).toMatch(/maxTwistRateDegrees/);
         expect(validateLinearStock(JSON.parse(JSON.stringify(c24)))).toEqual(c24);
     });
 });
 
-describe('stockLengthFor and curveMargin', () => {
+describe('pickStockLength and checkMemberCurve', () => {
     it('picks the shortest length that holds the member and a kerf, and splices past the longest', () => {
-        expect(stockLengthFor(c24, 2.0)).toEqual({ stockLength: c24.lengths[0], pieces: 1 });
-        expect(stockLengthFor(c24, 2.4).stockLength).toBeCloseTo(2.7, 12);
-        expect(stockLengthFor(c24, 13)).toEqual({ stockLength: c24.lengths.at(-1), pieces: 3 });
+        expect(pickStockLength(c24, 2.0)).toEqual({ stockLength: c24.lengths[0], pieceCount: 1 });
+        expect(pickStockLength(c24, 2.4).stockLength).toBeCloseTo(2.7, 12);
+        expect(pickStockLength(c24, 13)).toEqual({ stockLength: c24.lengths.at(-1), pieceCount: 3 });
     });
 
     it('a curved member passes at or above the laminated radius', () => {
-        expect(curveMargin(c24, c24.minCurveRadiusLaminated).ok).toBe(true);
-        expect(curveMargin(c24, c24.minCurveRadiusLaminated / 2)).toMatchObject({ ok: false, margin: -0.5 });
+        expect(checkMemberCurve(c24, c24.minCurveRadiusLaminated).ok).toBe(true);
+        expect(checkMemberCurve(c24, c24.minCurveRadiusLaminated / 2)).toMatchObject({ ok: false, margin: -0.5 });
     });
 });
 
-describe('checkMemberTwist', () => {
+describe('memberTwistOf', () => {
     it('members along a cylinder\'s rulings do not twist', () => {
         const { mesh, face } = cylinderWall(1);
-        expect(checkMemberTwist(mesh, face, c24)).toMatchObject({ ok: true, ruling: null });
+        expect(memberTwistOf(mesh, face, c24)).toMatchObject({ ok: true, ruling: null });
     });
 
     it('a hypar twists its members; a gentle one passes the budget, a steep one does not', () => {
         const gentle = hypar(4, 0.05), steep = hypar(4, 2);
-        const g = checkMemberTwist(gentle.mesh, gentle.face, c24)!;
-        const s = checkMemberTwist(steep.mesh, steep.face, c24)!;
-        expect(g.twist).toBeGreaterThan(0);
-        expect(s.twist).toBeGreaterThan(g.twist);
+        const g = memberTwistOf(gentle.mesh, gentle.face, c24)!;
+        const s = memberTwistOf(steep.mesh, steep.face, c24)!;
+        expect(g.twistDegrees).toBeGreaterThan(0);
+        expect(s.twistDegrees).toBeGreaterThan(g.twistDegrees);
         expect(g.ok).toBe(true);
         expect(s.ok).toBe(false);
         expect(s.ruling).not.toBeNull();
         // The worst ruling of a hypar is an edge: its normals turn by atan(h/L) over L.
-        expect(s.twist).toBeCloseTo(Math.atan(2 / 4), 3);
+        expect(s.twistDegrees).toBeCloseTo(Math.atan(2 / 4) * 180 / Math.PI, 2);
     });
 
     it('a flat face has no rulings to read', () => {
         const mesh = new HalfEdgeMesh();
         const { face } = mesh.makeCircleEdge(new Vector3(), 1, new Vector3(0, 0, 1));
-        expect(checkMemberTwist(mesh, face, c24)).toBeNull();
+        expect(memberTwistOf(mesh, face, c24)).toBeNull();
     });
 
     it('a stock with a bigger budget passes the steep hypar', () => {
-        const loose: LinearStock = { ...c24, maxTwistRate: 1 };
+        const loose: LinearStock = { ...c24, maxTwistRateDegrees: 60 };
         const steep = hypar(4, 2);
-        expect(checkMemberTwist(steep.mesh, steep.face, loose)!.ok).toBe(true);
+        expect(memberTwistOf(steep.mesh, steep.face, loose)!.ok).toBe(true);
     });
 });
 

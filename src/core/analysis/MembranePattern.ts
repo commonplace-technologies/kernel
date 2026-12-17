@@ -35,6 +35,7 @@ import { pieceMaterialStrain, relaxedBand, type PieceMaterialStrain } from './Ma
 import { goreSeams, seamOptionsFor, type PieceSeams, type SeamOptions } from './PieceSeams';
 import { bandSurfaceMap, layBand } from './StripSplit';
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
+import { isRefusal, refuse, type FabricationRefusal } from './FabricationRefusal';
 
 /**
  * Options of {@link membranePattern}: the caller's choices.
@@ -168,20 +169,20 @@ function extent(loop: readonly Vector2[], angle: number): { along: number; acros
  * laid flat.
  * @internal
  */
-export function membranePattern(face: Face, material: MaterialSpec, options: MembraneOptions): MembranePattern | string {
-    if (material.stock.form !== 'roll') return `Material ${material.id} is not cut from a roll.`;
+export function membranePattern(face: Face, material: MaterialSpec, options: MembraneOptions): MembranePattern | FabricationRefusal {
+    if (material.stock.form !== 'roll') return refuse('not-on-roll', `Material ${material.id} is not cut from a roll.`);
     const seamOptions = seamOptionsFor(material, options.markSpacing, options.seamType);
-    if (typeof seamOptions === 'string') return seamOptions;
+    if (isRefusal(seamOptions)) return seamOptions;
     const allowance = typeof seamOptions.allowance === 'number' ? seamOptions.allowance : 0;
     let usableWidth = material.stock.width - 2 * allowance - material.kerf;
-    if (!(usableWidth > 0)) return `Material ${material.id}: the seams take the whole roll width.`;
+    if (!(usableWidth > 0)) return refuse('roll-too-narrow', `Material ${material.id}: the seams take the whole roll width.`);
     // The width read on the surface is the widest arc across a panel; laid
     // flat, a panel's sides bow, and its extent across the warp can pass
     // the roll by a little. Narrow the panels by the overflow and cut again.
-    let result: MembranePattern | string = '';
+    let result: MembranePattern | FabricationRefusal = refuse('roll-too-narrow', `Material ${material.id}: no panel fits the roll width.`);
     for (let attempt = 0; attempt < FIT_ATTEMPTS; attempt++) {
         result = cutPanels(face, material, options, seamOptions, usableWidth);
-        if (typeof result === 'string') return result;
+        if (isRefusal(result)) return result;
         const overflow = Math.max(0, ...result.panels.map((p) => p.size.across - material.stock.width));
         if (!(overflow > 0)) return result;
         usableWidth -= overflow * (1 + FIT_MARGIN);
@@ -190,7 +191,7 @@ export function membranePattern(face: Face, material: MaterialSpec, options: Mem
     return result;
 }
 
-function cutPanels(face: Face, material: MaterialSpec, options: MembraneOptions, seamOptions: SeamOptions, usableWidth: number): MembranePattern | string {
+function cutPanels(face: Face, material: MaterialSpec, options: MembraneOptions, seamOptions: SeamOptions, usableWidth: number): MembranePattern | FabricationRefusal {
 
     let best: { ruling: 'u' | 'v'; S: Param; edges: number[] } | null = null;
     for (const ruling of options.ruling ? [options.ruling] : (['u', 'v'] as const)) {
@@ -199,7 +200,7 @@ function cutPanels(face: Face, material: MaterialSpec, options: MembraneOptions,
         const edges = panelEdges(S, usableWidth);
         if (edges && (!best || edges.length < best.edges.length)) best = { ruling, S, edges };
     }
-    if (!best) return `Face ${face.id} cannot be cut into roll-width panels: it is neither ruled nor a patch, or needs more than ${MAX_PANELS}.`;
+    if (!best) return refuse('cannot-cover', `Face ${face.id} cannot be cut into roll-width panels: it is neither ruled nor a patch, or needs more than ${MAX_PANELS}.`);
     const { S, edges, ruling } = best;
     const n = edges.length - 1;
     const comp = material.compensation ?? { along: 0, across: 0, decompensateFixedEdges: false };
@@ -208,7 +209,7 @@ function cutPanels(face: Face, material: MaterialSpec, options: MembraneOptions,
     for (let k = 0; k < n; k++) {
         const a0 = edges[k], a1 = edges[k + 1];
         const seed = layBand(S, a0, a1, 4);
-        if (!seed) return `Face ${face.id}: panel ${k} cannot be laid flat.`;
+        if (!seed) return refuse('cannot-lay-flat', `Face ${face.id}: panel ${k} cannot be laid flat.`);
         const band = relaxedBand((s, t) => S(a0 + s * (a1 - a0), t), seed.p, seed.q);
         const warpAngle = Math.atan2(band.length.y, band.length.x);
         // Compensate about the panel's center, in the warp's frame.
