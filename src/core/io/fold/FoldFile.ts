@@ -717,7 +717,7 @@ function roundAngle(degrees: number): number {
 
 /**
  * Lengths of a sheet `size` across rounded to one step,
- * {@link FOLD_FILE_LENGTH_REL} of the size's leading decade (twelve
+ * {@link FOLD_FILE_LENGTH_REL} of the size's leading decade (fourteen
  * significant digits of the size). A size a hair under a power of ten
  * takes the decade above, so a sheet's own rounding does not move it.
  */
