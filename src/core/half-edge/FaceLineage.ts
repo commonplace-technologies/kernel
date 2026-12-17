@@ -59,6 +59,17 @@ export function noteFaceSplit(piece: { readonly id: string }, from: { readonly i
 }
 
 /**
+ * A piece cut from a face: give it the face's color and note the cut. A
+ * piece of a colored face keeps its color, as it keeps the face's tags
+ * (ADR-128 D2; ruled 2026-12-17). Called whether or not anyone listens.
+ * @internal
+ */
+export function pieceCutFrom(piece: { readonly id: string; color?: string }, from: { readonly id: string; readonly color?: string }): void {
+    if (from.color !== undefined && piece.color === undefined) piece.color = from.color;
+    noteFaceSplit(piece, from);
+}
+
+/**
  * Note that `absorbed` was merged into `into`.
  * @internal
  */
