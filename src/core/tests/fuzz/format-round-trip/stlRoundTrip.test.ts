@@ -11,11 +11,9 @@
  *   first's corners, as many triangles and the same volume (a flat face's
  *   triangles may be drawn anew).
  * - Fitted (the default): read, the volume is the solid's own to the
- *   writer's chord tolerance; written and read again fitted, a part with
- *   curved faces still has some and the volume still holds. Whether the second
- *   fit finds the same faces of the same kinds (the fixed point) is
- *   counted, not required: some cases read a curved wall as many planes
- *   one time and as one cylinder the next.
+ *   writer's chord tolerance; written and read again fitted, the second fit
+ *   finds the same faces of the same kinds (the fixed point: the fit reads
+ *   the solid, not how it was tessellated) and the volume still holds.
  *
  * `FUZZ_STL_ROUND_TRIP_NUM_RUNS` / `_SEED` scale the property;
  * `npm run fuzz:stl-round-trip` runs the soak.
@@ -107,8 +105,8 @@ const arbStlCase = arbCase.map((c) => ({
 }));
 
 describe('STL round trip — random cylinders and cones through a box', () => {
-    it(`keeps the triangles as the file states them, and fitted keeps curved faces and volume (numRuns=${NUM_RUNS})`, async () => {
-        let ran = 0, missed = 0;
+    it(`keeps the triangles as the file states them, and fitted keeps its faces and volume (numRuns=${NUM_RUNS})`, async () => {
+        let ran = 0;
         await fc.assert(
             fc.asyncProperty(arbStlCase, fc.constantFrom('mm' as const, 'm' as const, 'in' as const), fc.boolean(), async (c, units, ascii) => {
                 const mesh = await build(c);
@@ -159,24 +157,16 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 const fitted2 = await readStl(w3.bytes, { units });
                 const second = bodiesOf(fitted2, name);
                 const v2 = volumeOf(second);
-                const f1 = fitted1.ok ? fitted1.report.faces : null, f2 = fitted2.ok ? fitted2.report.faces : null;
-                // A part fitted with curved faces the first time is fitted with curved faces again (a wall fitted as
-                // three cylinders may be one the second time).
-                const curved = (f: typeof f1) => (f ? f.cylinder + f.cone + f.sphere + f.torus : -1);
-                expect(curved(f2) > 0, `${name}\nfaces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}`).toBe(curved(f1) > 0);
-                // The same faces of the same kinds is the fixed point; some cases miss it, a curved wall read as many
-                // planes one time and as one cylinder the next, so it is counted
+                // The same faces of the same kinds: the fixed point
                 // (https://github.com/commonplace-technologies/kernel/issues/571).
-                if (JSON.stringify(f2) !== JSON.stringify(f1)) {
-                    missed++;
-                    if (process.env.FUZZ_PRINT_TELEMETRY) process.stdout.write(`stl round trip: faces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}: ${name}\n`);
-                }
+                const f1 = fitted1.ok ? fitted1.report.faces : null, f2 = fitted2.ok ? fitted2.report.faces : null;
+                expect(f2, `${name}\nfaces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}`).toEqual(f1);
                 // Written from fitted faces and fitted again: a second file's chords, so half as much again.
                 expect(Math.abs(v2 - exact) / exact, `${name}\nfitted ${v1}, then ${v2}, solid ${exact}`).toBeLessThan(1.5 * band);
             }),
             { numRuns: NUM_RUNS, seed: SEED, endOnFailure: true },
         );
-        if (process.env.FUZZ_PRINT_TELEMETRY) process.stdout.write(`stl round trip: ${ran} of ${NUM_RUNS} cases built, ${missed} fitted again with other faces\n`);
+        if (process.env.FUZZ_PRINT_TELEMETRY) process.stdout.write(`stl round trip: ${ran} of ${NUM_RUNS} cases built\n`);
         // Vacuous if every Boolean refused.
         expect(ran).toBeGreaterThan(0);
     }, Math.max(300_000, NUM_RUNS * 60_000));
