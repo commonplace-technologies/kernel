@@ -112,7 +112,7 @@ export const DRAW_EN = {
         message: 'A circle cannot be drawn on that curved face.',
     },
     'ellipse-on-curved-wall': {
-        message: 'An ellipse cannot be drawn on a curved wall yet.',
+        message: 'An ellipse cannot be drawn on a curved wall.',
         detail: 'Draw a circle there, or the ellipse on a flat face.',
     },
 } as const satisfies MessageCatalog;
