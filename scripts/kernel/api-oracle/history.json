@@ -5,7 +5,7 @@
       "label": "v0.1.0",
       "version": "0.1.0",
       "date": "2026-12-02",
-      "ruleset": "9",
+      "ruleset": "10",
       "size": {
         "entries": 3,
         "names": 186,
@@ -14,7 +14,7 @@
         "codes": 231,
         "deprecated": 0
       },
-      "consensus": 80.1,
+      "consensus": 81.1,
       "house": 66.1,
       "rules": {
         "C1": {
@@ -68,9 +68,9 @@
           "items": 42
         },
         "C11": {
-          "score": 50,
-          "violations": 4,
-          "items": 4
+          "score": 66.7,
+          "violations": 1,
+          "items": 3
         },
         "C12": {
           "score": 78.4,
@@ -133,7 +133,7 @@
       "label": "v0.1.1",
       "version": "0.1.1",
       "date": "2026-12-03",
-      "ruleset": "9",
+      "ruleset": "10",
       "size": {
         "entries": 3,
         "names": 186,
@@ -142,7 +142,7 @@
         "codes": 231,
         "deprecated": 0
       },
-      "consensus": 80.1,
+      "consensus": 81.1,
       "house": 66.1,
       "rules": {
         "C1": {
@@ -196,9 +196,9 @@
           "items": 42
         },
         "C11": {
-          "score": 50,
-          "violations": 4,
-          "items": 4
+          "score": 66.7,
+          "violations": 1,
+          "items": 3
         },
         "C12": {
           "score": 78.4,
@@ -261,7 +261,7 @@
       "label": "v0.1.2",
       "version": "0.1.2",
       "date": "2026-12-06",
-      "ruleset": "9",
+      "ruleset": "10",
       "size": {
         "entries": 3,
         "names": 189,
@@ -270,7 +270,7 @@
         "codes": 239,
         "deprecated": 0
       },
-      "consensus": 80,
+      "consensus": 81,
       "house": 66.7,
       "rules": {
         "C1": {
@@ -324,9 +324,9 @@
           "items": 42
         },
         "C11": {
-          "score": 50,
-          "violations": 4,
-          "items": 4
+          "score": 66.7,
+          "violations": 1,
+          "items": 3
         },
         "C12": {
           "score": 78.7,
@@ -389,7 +389,7 @@
       "label": "v0.1.3",
       "version": "0.1.3",
       "date": "2026-12-07",
-      "ruleset": "9",
+      "ruleset": "10",
       "size": {
         "entries": 3,
         "names": 189,
@@ -398,7 +398,7 @@
         "codes": 240,
         "deprecated": 0
       },
-      "consensus": 80,
+      "consensus": 81,
       "house": 66.3,
       "rules": {
         "C1": {
@@ -452,9 +452,9 @@
           "items": 42
         },
         "C11": {
-          "score": 50,
-          "violations": 4,
-          "items": 4
+          "score": 66.7,
+          "violations": 1,
+          "items": 3
         },
         "C12": {
           "score": 78.8,
@@ -517,7 +517,7 @@
       "label": "v0.1.4",
       "version": "0.1.4",
       "date": "2026-12-11",
-      "ruleset": "9",
+      "ruleset": "10",
       "size": {
         "entries": 7,
         "names": 244,
@@ -526,7 +526,7 @@
         "codes": 243,
         "deprecated": 0
       },
-      "consensus": 80.9,
+      "consensus": 81.9,
       "house": 68.9,
       "rules": {
         "C1": {
@@ -580,9 +580,9 @@
           "items": 48
         },
         "C11": {
-          "score": 50,
-          "violations": 4,
-          "items": 4
+          "score": 66.7,
+          "violations": 1,
+          "items": 3
         },
         "C12": {
           "score": 79,
@@ -645,7 +645,7 @@
       "label": "v0.1.5",
       "version": "0.1.5",
       "date": "2026-12-13",
-      "ruleset": "9",
+      "ruleset": "10",
       "size": {
         "entries": 11,
         "names": 511,
@@ -654,7 +654,7 @@
         "codes": 243,
         "deprecated": 116
       },
-      "consensus": 80.1,
+      "consensus": 80.6,
       "house": 68.8,
       "rules": {
         "C1": {
@@ -708,9 +708,9 @@
           "items": 65
         },
         "C11": {
-          "score": 40,
-          "violations": 5,
-          "items": 5
+          "score": 50,
+          "violations": 2,
+          "items": 4
         },
         "C12": {
           "score": 79,
@@ -773,16 +773,16 @@
       "label": "main",
       "version": "0.1.5",
       "date": "2026-12-17",
-      "ruleset": "9",
+      "ruleset": "10",
       "size": {
         "entries": 12,
         "names": 597,
         "functions": 750,
         "fields": 2320,
-        "codes": 243,
+        "codes": 244,
         "deprecated": 163
       },
-      "consensus": 88.6,
+      "consensus": 89.6,
       "house": 81.9,
       "rules": {
         "C1": {
@@ -836,24 +836,19 @@
           "items": 74
         },
         "C11": {
-          "score": 50,
-          "violations": 4,
-          "items": 4
+          "score": 66.7,
+          "violations": 1,
+          "items": 3
         },
         "C12": {
-          "score": 79,
+          "score": 79.1,
           "violations": 51,
-          "items": 243
+          "items": 244
         },
         "C13": {
           "score": 96.3,
           "violations": 9,
-          "items": 243
-        },
-        "C14": {
-          "score": 100,
-          "violations": 0,
-          "items": 481
+          "items": 244
         },
         "C15": {
           "score": 100,
