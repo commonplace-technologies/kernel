@@ -22,8 +22,10 @@ import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../../kernel';
 import { Matrix4 } from '../../../math/linear';
+import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 import { computeMassProperties } from '../../../half-edge/MassProperties';
 import { validateMesh } from '../../../half-edge/MeshValidator';
+import { deviationOfSurface } from '../../../half-edge/RenderDeviation';
 import { loadKernel } from '../../../kernelLoad';
 import type { Body } from '../../../kernelShapes';
 import { readStl, writeStl, type StlReadResult } from '../../../stlApi';
@@ -106,6 +108,22 @@ function volumeOf(bodies: readonly Body[]): number {
     return v;
 }
 
+/**
+ * How far `writeStl` may move the bodies' volume, in cubic meters: each curved face's area times the sag its
+ * chords may have (by default its own size sets it, `deviationOfSurface`). No triangle lies farther than that from
+ * its face, so the volume between them is at most that.
+ */
+function chordAllowance(bodies: readonly Body[]): number {
+    let v = 0;
+    for (const b of bodies) {
+        const det = b.matrix ? Math.abs(new Matrix4().fromArray(b.matrix).determinant()) : 1;
+        for (const f of b.mesh.faces.values()) {
+            if (f.surface.kind !== 'planar') v += computeFaceSurfaceArea(b.mesh, f) * deviationOfSurface(f) * det;
+        }
+    }
+    return v;
+}
+
 const METERS = { mm: 1e-3, m: 1, in: 0.0254 } as const;
 
 /**
@@ -161,7 +179,8 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 for (const b of kept) expect(validateMesh(b.mesh, '+1', { expectClosed: true }), name).toEqual([]);
                 const fileVolume = triangleVolume(t1) * k;
                 // The file's triangles enclose the solid to the writer's chord tolerance.
-                expect(Math.abs(fileVolume - exact) / exact, `${name}\nfile ${fileVolume}, solid ${exact}`).toBeLessThan(2e-2);
+                expect(Math.abs(fileVolume - exact) / exact, `${name}\nfile ${fileVolume}, solid ${exact}`)
+                    .toBeLessThan((chordAllowance([source]) + float32 * exact) / exact);
                 // What was read encloses the file's triangles, to float32 rounding.
                 expect(Math.abs(volumeOf(kept) - fileVolume) / exact, name).toBeLessThan(float32);
                 // Written again: the same corners, as many triangles, and the same volume. A flat face's triangles may be
@@ -186,6 +205,12 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 const band = Math.max(1e-3, (2 * Math.abs(fileVolume - exact)) / exact) + fitMove;
                 expect(Math.abs(v1 - exact) / exact, `${name}\nfitted ${v1}, solid ${exact}, file ${fileVolume}`).toBeLessThan(band);
                 const w3 = writeStl(first, { units, ascii });
+                // Written from the fitted faces, the file encloses them to the chord sag the writer is allowed. It
+                // need not be as close as the first file: the first's cylinder was drawn in columns, the fitted
+                // one is a grid at its own sag (https://github.com/commonplace-technologies/kernel/issues/582).
+                const secondFile = triangleVolume(trianglesOf(w3.bytes)) * k;
+                expect(Math.abs(secondFile - v1) / exact, `${name}\nsecond file ${secondFile}, fitted ${v1}`)
+                    .toBeLessThan((chordAllowance(first) + float32 * v1) / exact);
                 const fitted2 = await readStl(w3.bytes, { units });
                 const second = bodiesOf(fitted2, name);
                 const v2 = volumeOf(second);
@@ -193,8 +218,9 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 // (https://github.com/commonplace-technologies/kernel/issues/571).
                 const f1 = fitted1.ok ? fitted1.report.faces : null, f2 = fitted2.ok ? fitted2.report.faces : null;
                 expect(f2, `${name}\nfaces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}`).toEqual(f1);
-                // Written from fitted faces and fitted again: a second file's chords, so half as much again.
-                expect(Math.abs(v2 - exact) / exact, `${name}\nfitted ${v1}, then ${v2}, solid ${exact}`).toBeLessThan(1.5 * band);
+                // Fitted again: the solid's to within twice what the second file's chords miss it by, as the first.
+                const band2 = Math.max(1e-3, (2 * Math.abs(secondFile - exact)) / exact);
+                expect(Math.abs(v2 - exact) / exact, `${name}\nfitted ${v1}, then ${v2}, solid ${exact}, second file ${secondFile}`).toBeLessThan(band2);
             }),
             { numRuns: NUM_RUNS, seed: SEED, endOnFailure: true },
         );
