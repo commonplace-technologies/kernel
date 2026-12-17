@@ -205,6 +205,8 @@
     "../src/core/scene/OffsetFaceSet.ts",
     "../src/core/io/generated-import/foldedTriangles.ts",
     "../src/core/io/generated-import/ringTriangulation.ts",
+    "../src/core/io/generated-import/ledger.ts",
+    "../src/core/io/readTicker.ts",
     "../src/core/scene/OffsetChain.ts",
     "../src/core/scene/OffsetNotice.ts",
     "../src/core/scene/OffsetOperands.ts",
