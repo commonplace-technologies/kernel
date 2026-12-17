@@ -61,7 +61,7 @@ function elevate(f: readonly number[]): number[] {
  * exactly, as a degree-6 rational Bézier.
  * @internal
  */
-export function rationalCubicRulingOffset(c: RationalBezierCubic, s: number): RationalBezierGeneralEdgeCurve {
+function rationalCubicRulingOffset(c: RationalBezierCubic, s: number): RationalBezierGeneralEdgeCurve {
     const W = [...c.weights];
     const dW = derivative(W);
     const WW = product(W, W);

@@ -186,7 +186,7 @@ const cache = new Map<string, Parsed>();
  * are kept, so a message is read once.
  * @internal
  */
-export function parseMessage(source: string): Parsed {
+function parseMessage(source: string): Parsed {
     const hit = cache.get(source);
     if (hit) return hit;
     const r = new Reader(source);

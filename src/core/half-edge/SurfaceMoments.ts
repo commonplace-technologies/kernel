@@ -69,13 +69,13 @@ export const M_QPP = 17;
  * `∬ p_i dA⃗_k`, `i` major: xx, xy, xz, yx, … (for {@link translateMoments}).
  * @internal
  */
-export const M_NP = 23;
+const M_NP = 23;
 /**
  * `∬ p_i p_j dA⃗_k`: the pairs `ij` as in {@link M_AREA_PP}, each with `k` = x, y, z
  * (for {@link translateMoments}).
  * @internal
  */
-export const M_NPP = 32;
+const M_NPP = 32;
 /**
  * Entries in a moment array.
  * @internal

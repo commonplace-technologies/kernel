@@ -31,7 +31,7 @@ export async function loadSoakFindChecks(): Promise<void> {
  * Half-edges whose `prev` is not the half-edge whose `next` they are.
  * @internal
  */
-export function brokenLinks(mesh: HalfEdgeMesh): string[] {
+function brokenLinks(mesh: HalfEdgeMesh): string[] {
     const out: string[] = [];
     for (const h of mesh.halfEdges.values()) {
         if (h.prev && (mesh.halfEdges.get(h.prev.id) !== h.prev || h.prev.next !== h)) out.push(`${h.id}.prev`);
@@ -44,7 +44,7 @@ export function brokenLinks(mesh: HalfEdgeMesh): string[] {
  * Half-edges whose radial ring does not walk back to its start.
  * @internal
  */
-export function openRings(mesh: HalfEdgeMesh): string[] {
+function openRings(mesh: HalfEdgeMesh): string[] {
     const out: string[] = [];
     for (const h of mesh.halfEdges.values()) {
         try {

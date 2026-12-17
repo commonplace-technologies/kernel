@@ -83,7 +83,7 @@ export function conicLoopTest(edges: readonly HalfEdge[], normal: Vector3): ((p:
  * piece. A segment that only touches the conic (a double root) does not cross it.
  * @internal
  */
-export function segmentCrossesConicPiece(
+function segmentCrossesConicPiece(
     curve: HalfEdge['curve'], a: Vector3, b: Vector3, p: Vector3, q: Vector3,
 ): Vector3 | null | undefined {
     if (!curve || (curve.type !== 'arc' && curve.type !== 'ellipse')) return undefined;

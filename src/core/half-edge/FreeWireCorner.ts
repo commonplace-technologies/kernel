@@ -37,7 +37,7 @@ export function resortFreeWireCorner(mesh: HalfEdgeMesh, v: Vertex): void {
 }
 
 /** @internal */
-export function freeWireCornerFan(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] | null {
+function freeWireCornerFan(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] | null {
     const start = v.halfEdge;
     if (!start) return null;
     const fan: HalfEdge[] = [];
@@ -166,7 +166,7 @@ export function orientFreeWireCornersForClosure(mesh: HalfEdgeMesh, h1: HalfEdge
  *
  * @internal
  */
-export function fanSenseIsDefault(mesh: HalfEdgeMesh, v: Vertex, fan: HalfEdge[]): boolean {
+function fanSenseIsDefault(mesh: HalfEdgeMesh, v: Vertex, fan: HalfEdge[]): boolean {
     const axis = outwardConeAxis(mesh, v, fan);
     if (!axis) return true;
     const dirs = fan.map((e) => outgoingEdgeDirection(mesh, v, e).normalize());
@@ -182,7 +182,7 @@ export function fanSenseIsDefault(mesh: HalfEdgeMesh, v: Vertex, fan: HalfEdge[]
  *
  * @internal
  */
-export function walkMeetsFreeCorner(mesh: HalfEdgeMesh, start: HalfEdge, isFree: (v: Vertex) => boolean): boolean {
+function walkMeetsFreeCorner(mesh: HalfEdgeMesh, start: HalfEdge, isFree: (v: Vertex) => boolean): boolean {
     let curr: HalfEdge | null = start;
     for (let i = 0, n = mesh.loopWalkBound(); i < n && curr; i++) {
         // A free corner has no face on either side of any edge, so a
@@ -208,7 +208,7 @@ export function walkMeetsFreeCorner(mesh: HalfEdgeMesh, start: HalfEdge, isFree:
  *
  * @internal
  */
-export function enumerateClosureWalks(mesh: HalfEdgeMesh, start: HalfEdge, isFree: (v: Vertex) => boolean): ClosureWalk[] | null {
+function enumerateClosureWalks(mesh: HalfEdgeMesh, start: HalfEdge, isFree: (v: Vertex) => boolean): ClosureWalk[] | null {
     const out: ClosureWalk[] = [];
     const origin = start.twin?.vertex;
     if (!origin) return null;
@@ -270,7 +270,7 @@ export function enumerateClosureWalks(mesh: HalfEdgeMesh, start: HalfEdge, isFre
  *
  * @internal
  */
-export function reverseFanRotation(_mesh: HalfEdgeMesh, fan: HalfEdge[]): void {
+function reverseFanRotation(_mesh: HalfEdgeMesh, fan: HalfEdge[]): void {
     // `fan[k + 1] === fan[k].twin.next` now; afterwards
     // `fan[k] === fan[k + 1].twin.next`.
     // ADR-109 phase 4 — the ring is written reversed and the

@@ -11,8 +11,6 @@ import { rowEdgePointsAt } from './RowEdge';
 import { wholeMeshOf } from './ValidatorRuleScope';
 import { edgeGlueGap, vertexGlueGap } from './GluedSeam';
 
-export { vertexGlueGap } from './GluedSeam';
-
 /** The face kinds a glued seam may border. */
 const GLUED_FACE_KINDS: ReadonlySet<string> = new Set(['planar', 'trimmed-rail']);
 
@@ -29,7 +27,7 @@ const SIDE_SAMPLES_PER_GAP = 8;
  * vertices.
  * @internal
  */
-export function gluedSidePoints(h: HalfEdge, deviation: number, mesh?: HalfEdgeMesh): Vector3[] {
+function gluedSidePoints(h: HalfEdge, deviation: number, mesh?: HalfEdgeMesh): Vector3[] {
     const pts = tessellateHalfEdge(h, deviation, mesh);
     const c = h.curve;
     if (c.type !== 'trim-rim' || pts.length < 2 || !h.twin) return pts;

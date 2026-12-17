@@ -436,7 +436,7 @@ export interface RulingMeeting { u1: number; u2: number; at: Vector3 }
  * only the first found; with `range`, only the rulings in it.
  * @internal
  */
-export function rulingMeetings(mesh: HalfEdgeMesh, f: Face, tol: number, first = false, range: readonly [number, number] = [0, 1]): RulingMeeting[] {
+function rulingMeetings(mesh: HalfEdgeMesh, f: Face, tol: number, first = false, range: readonly [number, number] = [0, 1]): RulingMeeting[] {
     const out: RulingMeeting[] = [];
     if (!hasRails(f.surface)) return out;
     const m = cachedFaceModel(f, { faces: mesh.faces }, faceModel);

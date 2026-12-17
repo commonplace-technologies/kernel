@@ -85,7 +85,7 @@ export interface DevelopedChordRing {
  *         host has no v1 development or a sample has no pre-image.
  * @internal
  */
-export function developedChordRing(
+function developedChordRing(
     trim: IntrinsicCircleTrim,
     host: Face,
     maxDeviation: number = renderDeviationFor(surfaceTrimSize(trim)),

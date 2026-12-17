@@ -109,7 +109,7 @@ export function railsFacingLoop(mesh: HalfEdgeMesh, face: Face, rails: RailPairV
  * `false`, the face unchanged, when it is not one.
  * @internal
  */
-export function convertToTrimmedRail(mesh: HalfEdgeMesh, face: Face): boolean {
+function convertToTrimmedRail(mesh: HalfEdgeMesh, face: Face): boolean {
     const rails = developableRailsOf(mesh, face);
     if (!rails) return false;
     face.surface = { kind: 'trimmed-rail', rails: cloneRailPair(rails), sourceKind: 'developable-bezier' };
@@ -136,7 +136,7 @@ export function asTrimmedRail<T>(mesh: HalfEdgeMesh, face: Face, fn: () => T): T
  * Is `face` a free sheet: no face across any edge of any of its loops?
  * @internal
  */
-export function isFreeSheet(mesh: HalfEdgeMesh, face: Face): boolean {
+function isFreeSheet(mesh: HalfEdgeMesh, face: Face): boolean {
     const all = mesh.getFaceHalfEdges(face, 'all');
     return all.length > 0 && all.every((h) => h.twin !== null && h.twin.face === null);
 }
@@ -168,7 +168,7 @@ export function railRowOf(mesh: HalfEdgeMesh, h: HalfEdge, rails: RailPairValue)
  * facing the other way.
  * @internal
  */
-export function turnSheetOver(mesh: HalfEdgeMesh, face: Face): void {
+function turnSheetOver(mesh: HalfEdgeMesh, face: Face): void {
     if (face.surface.kind !== 'trimmed-rail') return;
     mesh.reverseFaceWinding(face);
     face.surface = { ...face.surface, rails: flipRailPair(face.surface.rails) };
@@ -180,7 +180,7 @@ export function turnSheetOver(mesh: HalfEdgeMesh, face: Face): void {
  * own surface facing away.
  * @internal
  */
-export function closeSheetBottom(mesh: HalfEdgeMesh, start: HalfEdge, holes: readonly HalfEdge[], rails: RailPairValue): Face | null {
+function closeSheetBottom(mesh: HalfEdgeMesh, start: HalfEdge, holes: readonly HalfEdge[], rails: RailPairValue): Face | null {
     closeBottomFromNullFaceLoop(mesh, start, undefined, holes);
     const bottom = start.face;
     if (!bottom) return null;

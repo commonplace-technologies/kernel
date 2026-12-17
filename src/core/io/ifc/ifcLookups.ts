@@ -218,7 +218,7 @@ export interface IfcClassificationInfo {
  * A value as plain JSON (see {@link IfcPlainValue}).
  * @internal
  */
-export function plainValue(v: IfcValue | undefined): IfcPlainValue {
+function plainValue(v: IfcValue | undefined): IfcPlainValue {
     if (!v) return null;
     switch (v.k) {
         case 'null': case 'derived': return null;

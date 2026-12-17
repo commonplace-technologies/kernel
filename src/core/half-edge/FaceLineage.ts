@@ -58,7 +58,7 @@ const open: FaceLineageLog[] = [];
  * A log with nothing in it.
  * @internal
  */
-export function emptyFaceLineageLog(): FaceLineageLog {
+function emptyFaceLineageLog(): FaceLineageLog {
     return { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map(), halfEdges: { splitFrom: new Map(), mergedInto: new Map(), madeFrom: new Map() } };
 }
 
@@ -177,17 +177,6 @@ export function noteHalfEdgeSplit(piece: { readonly id: string }, from: { readon
 export function noteHalfEdgeMerged(absorbed: { readonly id: string }, into: { readonly id: string }): void {
     if (open.length === 0 || absorbed.id === into.id) return;
     open[open.length - 1].halfEdges.mergedInto.set(absorbed.id, into.id);
-}
-
-/**
- * Note that the half-edge `h` was built from the half-edges `from` (ids).
- * @internal
- */
-export function noteHalfEdgeMade(h: { readonly id: string }, from: Iterable<string>): void {
-    if (open.length === 0) return;
-    const ids = [...new Set(from)].filter((id) => id !== h.id);
-    const log = open[open.length - 1].halfEdges;
-    if (!log.madeFrom.has(h.id)) log.madeFrom.set(h.id, ids);
 }
 
 /**

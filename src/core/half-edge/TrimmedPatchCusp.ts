@@ -49,7 +49,7 @@ function properCross(a: UvPoint, b: UvPoint, c: UvPoint, d: UvPoint): boolean {
  * `ring[i]` to `ring[i + 1]`); `null` when there is none.
  * @internal
  */
-export function ringCrossing(ring: readonly UvPoint[], allowed?: (i: number, j: number) => boolean): [number, number] | null {
+function ringCrossing(ring: readonly UvPoint[], allowed?: (i: number, j: number) => boolean): [number, number] | null {
     const n = ring.length;
     // Two segments that cross have boxes that meet: the pairs are swept in
     // `u` (segments by their least `u`), and only those whose `u` and `v`

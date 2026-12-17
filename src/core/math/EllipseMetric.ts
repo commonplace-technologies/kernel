@@ -52,7 +52,7 @@ export function ellipseParameterAtLength(e: EllipseCurve, s: number): number {
  * `b²/a` at the ends of the major axis, `a²/b` at the ends of the minor.
  * @internal
  */
-export function ellipseRadiusOfCurvature(e: EllipseCurve, th: number): number {
+function ellipseRadiusOfCurvature(e: EllipseCurve, th: number): number {
     const sp = speed(e, th);
     const cross = new Vector3().crossVectors(e.axisU, e.axisV).length();
     return cross > 0 ? (sp * sp * sp) / cross : Infinity;

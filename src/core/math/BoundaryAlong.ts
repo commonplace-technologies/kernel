@@ -47,7 +47,7 @@ interface Prepared {
 export type BoundaryCurves = readonly Prepared[];
 
 /** @internal */
-export function boundaryCurves(r: Region, at: (q: P2) => Vector3): BoundaryCurves {
+function boundaryCurves(r: Region, at: (q: P2) => Vector3): BoundaryCurves {
     const qs: Array<(s: number) => P2> = [];
     for (const loop of [...(r.outer ? [r.outer] : []), ...r.holes]) {
         if (loop.kind !== 'path') continue;
@@ -76,7 +76,7 @@ export function boundaryCurves(r: Region, at: (q: P2) => Vector3): BoundaryCurve
  * first query).
  * @internal
  */
-export function regionBoundaryNear(r: Region, at: (q: P2) => Vector3, tol: number, curves: BoundaryCurves | null = null): (P: Vector3) => boolean {
+function regionBoundaryNear(r: Region, at: (q: P2) => Vector3, tol: number, curves: BoundaryCurves | null = null): (P: Vector3) => boolean {
     return (P) => {
         curves ??= boundaryCurves(r, at);
         for (const c of curves) {

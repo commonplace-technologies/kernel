@@ -59,7 +59,7 @@ export function applyBendEdits(
  * when the edge is not there.
  * @internal
  */
-export function weldEdge(mesh: HalfEdgeMesh, keep: Vertex, drop: Vertex): boolean {
+function weldEdge(mesh: HalfEdgeMesh, keep: Vertex, drop: Vertex): boolean {
     const bound = mesh.halfEdges.size + 1;
     // The fan of `keep` the edge is in: a corner a fin stands on has more
     // than one (ADR-110 D4), and the weld changes only this one.

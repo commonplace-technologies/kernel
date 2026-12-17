@@ -26,7 +26,7 @@
  * the BSP chunk and the developed-arc chunk.
  * @internal
  */
-import { Matrix4, Vector3 } from './linear';
+import { Vector3 } from './linear';
 import type {
     FaceSurface,
     NurbsSurfaceBicubicFaceSurface,
@@ -42,8 +42,8 @@ import { decomposeNurbsSurfaceToBezierPatches, decomposeNurbsSurfaceToRationalBe
 import { patchSurface, projectToSurface, sampledSurface, type SurfaceEval } from './CurveSurfaceSolve';
 import type { RailCurveValue, RailPairValue } from './RailPairEval';
 import { TINY } from './tolerances/basis';
-import { gridSurfaceTwin, ownGridParts } from '../half-edge/GridSurfaceTwins';
-import { cachedNurbsPieces, forgetNurbsPieces } from './NurbsPieceCache';
+import { gridSurfaceTwin } from '../half-edge/GridSurfaceTwins';
+import { cachedNurbsPieces } from './NurbsPieceCache';
 
 
 /** A grid-kind surface, by value: the face descriptor itself (or, for
@@ -351,13 +351,6 @@ export function toUnit(g: GridSurfaceValue, u: number, v: number): [number, numb
     return [(u - d.u0) / (d.u1 - d.u0), (v - d.v0) / (d.v1 - d.v0)];
 }
 
-/** `[0, 1]²` → domain `(u, v)`.
- * @internal */
-export function fromUnit(g: GridSurfaceValue, x: number, y: number): [number, number] {
-    const d = gridDomain(g);
-    return [d.u0 + x * (d.u1 - d.u0), d.v0 + y * (d.v1 - d.v0)];
-}
-
 // ─── Grid density ────────────────────────────────────────────────────
 
 /**
@@ -497,27 +490,6 @@ export function cloneGridSurface(g: GridSurfaceValue): GridSurfaceValue {
             knotsU: [...s.knotsU], knotsV: [...s.knotsV],
         },
     };
-}
-
-/**
- * Apply an affine map to a grid surface, in place. Every kind here is
- * affine-covariant (a rational patch maps by its control points with its
- * weights unchanged; `c(t) + s·c′(t)` by its directrix's controls), so the
- * image is the same kind with the same domain.
- * @internal
- */
-export function transformGridSurfaceInPlace(g: GridSurfaceValue, m: Matrix4): void {
-    ownGridParts(g); // a `patch-intersection` edge's copy may hold arrays other edges' copies hold
-    if (g.kind === 'tangent-developable') {
-        for (const p of g.directrix.controls as readonly Vector3[]) p.applyMatrix4(m);
-        return;
-    }
-    if (g.kind === 'rational-bezier-bicubic-patch') {
-        for (const p of g.controls) p.applyMatrix4(m);
-        return;
-    }
-    for (const p of g.surface.controls) p.applyMatrix4(m);
-    forgetNurbsPieces(g);
 }
 
 // ─── A tangent developable as a rail pair ────────────────────────────
