@@ -24,6 +24,7 @@
  *
  * @module
  */
+import { say, sentences } from '../messages/say';
 import type { FoldSheet } from './FoldSheet';
 import { MOUNTAIN_SIGN } from './FoldSheet';
 import { bendAllowance, bendOffset, dinKFactor, type SheetSide } from './BendAllowance';
@@ -207,10 +208,10 @@ export type SheetPlateResult =
     | { ok: false; code: SheetPlateRefusal; id: string; message: string };
 
 const MESSAGES: Record<SheetPlateRefusal, string> = {
-    'bend-at-vertex': 'A bent plate needs a relief here; make this crease a hinge.',
-    'bend-round-hole': 'A bent plate cannot close round a hole; make one crease round it a hinge.',
-    'curved-panel': 'A plate is not built yet for a panel with a curved side.',
-    'bad-material': 'The thickness must be more than 0, each bend radius 0 or more, each K-factor between 0 and ½, and the largest fold between 0° and 180°.',
+    'bend-at-vertex': sentences(say('bend-at-vertex')),
+    'bend-round-hole': sentences(say('bend-round-hole')),
+    'curved-panel': sentences(say('curved-panel')),
+    'bad-material': sentences(say('bad-material')),
 };
 
 const refuse = (code: SheetPlateRefusal, id: string): SheetPlateResult => ({ ok: false, code, id, message: MESSAGES[code] });

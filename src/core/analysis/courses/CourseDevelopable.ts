@@ -43,6 +43,7 @@
  * Pure geometry: nothing is added to the mesh here.
  * @internal
  */
+import { say, type Said } from '../../messages/say';
 import { Vector3 } from '../../math/linear';
 import type { BezierCurve } from '../../half-edge/EdgeCurve';
 import { makeConicPartner, makeCylindricalPartner, pointOnBezier, splitBezierAtParameter } from '../../math/BezierMath';
@@ -152,7 +153,7 @@ export interface CourseNode {
 export interface CourseRefusal {
     ok: false;
     code: 'course-fit.edge-of-regression' | 'course-fit.along-section' | 'course-fit.singular' | 'course-fit.too-many-pieces';
-    reason: string;
+    reason: Said;
     at: Vector3;
 }
 
@@ -163,7 +164,7 @@ export interface CourseRefusal {
  */
 function conjugateRuling(skin: Skin, sp: SkinPoint, T: Vector3, side: Vector3): CourseNode | CourseRefusal {
     const fr = skinFrame(sp);
-    if (!fr) return { ok: false, code: 'course-fit.singular', reason: 'The skin’s parametrization is singular here.', at: sp.p.clone() };
+    if (!fr) return { ok: false, code: 'course-fit.singular', reason: say('course-fit.singular'), at: sp.p.clone() };
     const Tt = T.clone().addScaledVector(fr.n, -T.dot(fr.n)).normalize();
     let r: Vector3;
     if (largestCurvature(fr) * skin.scale <= COURSE_FLAT_CURVATURE_REL) {
@@ -192,7 +193,7 @@ function conjugateRuling(skin: Skin, sp: SkinPoint, T: Vector3, side: Vector3): 
     const conjugate = beta === 0;
     if (!conjugate) r = r.multiplyScalar(1 - beta).addScaledVector(across, beta).normalize();
     if (!(r.dot(side) > COURSE_PARALLEL_SIN)) {
-        return { ok: false, code: 'course-fit.along-section', reason: 'The skin’s rulings here lie in the section plane.', at: sp.p.clone() };
+        return { ok: false, code: 'course-fit.along-section', reason: say('course-fit.along-section'), at: sp.p.clone() };
     }
     return { at: sp, tangent: Tt, ruling: r, kappa: normalCurvature(fr, r), conjugate };
 }
@@ -282,7 +283,7 @@ export function ruleEdge(skin: Skin, edge: CourseEdge, side: Vector3, ends?: Cou
                 pieces.push(c);
                 nodes.push(b);
                 if (nodes.length > COURSE_MAX_NODES) {
-                    return { ok: false, code: 'course-fit.too-many-pieces', reason: 'The skin turns too fast here for a course of pieces.', at: b.at.p.clone() };
+                    return { ok: false, code: 'course-fit.too-many-pieces', reason: say('course-fit.too-many-pieces'), at: b.at.p.clone() };
                 }
                 continue;
             }
@@ -293,7 +294,7 @@ export function ruleEdge(skin: Skin, edge: CourseEdge, side: Vector3, ends?: Cou
             const mid = nodeAt({ p: midP.clone(), face: proj.face, u: proj.u, v: proj.v }, right, 0);
             if ('ok' in mid) return mid;
             if (a.at.p.distanceTo(midP) <= ANGULAR_RESOLUTION * skin.scale) {
-                return { ok: false, code: 'course-fit.too-many-pieces', reason: 'The skin’s rulings turn abruptly here (a crease in the skin).', at: midP.clone() };
+                return { ok: false, code: 'course-fit.too-many-pieces', reason: say('course-fit.too-many-pieces#crease'), at: midP.clone() };
             }
             stack.pop();
             stack.push({ c: right, b }, { c: left, b: mid });
@@ -350,12 +351,12 @@ function nextRuling(c0: Vector3, d0: Vector3, c1: Vector3, r: Vector3): Vector3 
     const chord = c1.clone().sub(c0);
     const m = d0.clone().cross(chord);
     if (!(m.length() > COURSE_PARALLEL_SIN * chord.length())) {
-        return { ok: false, code: 'course-fit.along-section', reason: 'The course’s ruling runs along its edge.', at: c0.clone() };
+        return { ok: false, code: 'course-fit.along-section', reason: say('course-fit.along-section#edge'), at: c0.clone() };
     }
     m.normalize();
     const next = r.clone().addScaledVector(m, -r.dot(m));
     if (!(next.length() > COURSE_PARALLEL_SIN)) {
-        return { ok: false, code: 'course-fit.singular', reason: 'Neighboring rulings here are at right angles to a common plane.', at: c1.clone() };
+        return { ok: false, code: 'course-fit.singular', reason: say('course-fit.singular#perpendicular'), at: c1.clone() };
     }
     return next.normalize();
 }
@@ -471,14 +472,14 @@ export function coneChain(edgePieces: readonly BezierCurve[], idealRulings: read
             // when `k ≤ 0` (the ruling passes through it on its way up).
             const k = 1 - wStart / s;
             if (!(k > 0)) {
-                return { ok: false, code: 'course-fit.edge-of-regression', reason: 'The course’s rulings meet within its width: the skin twists too fast across it for this width.', at: apex.clone() };
+                return { ok: false, code: 'course-fit.edge-of-regression', reason: say('course-fit.edge-of-regression'), at: apex.clone() };
             }
             railB = makeConicPartner(railA, apex, k);
             nextTop = railB.controls[3].clone();
         }
         const wEnd = nextTop.clone().sub(c1).dot(d1);
         if (!(wEnd > 0)) {
-            return { ok: false, code: 'course-fit.edge-of-regression', reason: 'The course’s width closes to nothing here.', at: c1.clone() };
+            return { ok: false, code: 'course-fit.edge-of-regression', reason: say('course-fit.edge-of-regression#closes'), at: c1.clone() };
         }
         const planar = stripIsPlanar(railA, railB);
         const strip: ChainStrip = {

@@ -75,6 +75,6 @@ describe('course section edge', () => {
         const mesh = new HalfEdgeMesh();
         const ok = makeRationalBezierBicubicPatchFace(mesh, [], []);
         expect(ok).toBeNull();
-        expect(typeof readSkin(mesh, [])).toBe('string');
+        expect(readSkin(mesh, [])).toMatchObject({ code: 'course-fit.not-a-surface' });
     });
 });
