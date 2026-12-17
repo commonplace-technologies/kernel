@@ -940,7 +940,7 @@ export async function runVerbSequence(
         // An undo gives back a document already read; a step that warned
         // of its loss has said so.
         if (step.op !== 'undo' && !result.notices.some((n) => n.level === 'warning' && LOSS_CODES.has(n.code))) {
-            const losses = paperLosses(paperBefore, paperOf(doc.saved()));
+            const losses = paperLosses(paperBefore, paperOf(doc.saved()), result.ok ? result.became : undefined);
             // A Boolean states the facets of curved walls its BSP fallback left (`CombineValue.faceted`); losses past that count are still losses.
             if (losses.length > (step.op === 'combine' ? (result.value as { faceted?: number } | undefined)?.faceted ?? 0 : 0)) {
                 const lost = fail(i, step, 'paper', losses);

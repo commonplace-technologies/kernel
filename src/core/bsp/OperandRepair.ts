@@ -40,6 +40,8 @@ import { tessellateMeshForBsp } from './TessellationGateway';
 import { approximationBandFor, booleanChord, rigidSpan, type BooleanBand } from './BooleanScale';
 import type { BooleanResult } from './MeshBoolean';
 import type { BooleanOp } from './Recombine';
+import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+import type { Writable } from '../math/Writable';
 import { toleranceContext } from '../ToleranceContext';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { overlapsItself, surfaceCrossesItself } from '../half-edge/SurfaceSelfCrossing';
@@ -76,9 +78,14 @@ export const SUB_TOLERANCE_DETAIL =
  * united, then (a difference or intersection) shell by shell, then at the
  * approximation band, then with its trees built in another order; a
  * refusal naming an operand whose surface crosses itself first.
+ *
+ * `report` is the curved re-fit's report the caller's runs write
+ * (`refitReport`): each run overwrites it, so the shell-by-shell retry,
+ * which keeps the results of several runs, writes into it what all of
+ * them left.
  * @internal
  */
-export function bspWithOperandRepair(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: BspRun): BooleanResult {
+export function bspWithOperandRepair(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: BspRun, report?: TrimmedRailRefitReport): BooleanResult {
     const first = run(a, b, op, true);
     if (first.ok || first.reason !== 'numerical-failure') return first;
     const refused = { ok: false as const, reason: 'invalid-operand' as const, detail: SELF_CROSSING_DETAIL };
@@ -94,7 +101,7 @@ export function bspWithOperandRepair(a: HalfEdgeMesh, b: HalfEdgeMesh, op: Boole
     }
     if (few && (shellCrossesItself(a) || shellCrossesItself(b))) return refused;
     // A cut is the union of each shell's own cut: once more shell by shell, with no union at all.
-    const byShell = op === 'union' ? null : shellByShell(a, b, op, run);
+    const byShell = op === 'union' ? null : shellByShell(a, b, op, run, report);
     if (byShell) return byShell;
     // Faces a few millionths of the part across crack at the scaled band: once more at the approximation band.
     const coarse = run(ua ?? a, ub ?? b, op, true, approximationBandFor([ua ?? a, ub ?? b]));
@@ -141,20 +148,30 @@ export function bspWithOperandRepair(a: HalfEdgeMesh, b: HalfEdgeMesh, op: Boole
  * shells leaves slivers there. After a few dozen unions a merged face's
  * outline crosses itself, its triangulation no longer covers it, and every
  * Boolean on the union after that is open.
+ *
+ * Each shell's run overwrites `report`; it is left holding the sum of the
+ * runs whose results are kept. With only the last shell's, a curved wall
+ * an earlier shell's re-fit left as facets went unread, and a push into a
+ * cylinder that fell back to the carve committed it as flat strips, one of
+ * them a twisted quad (fuzz hunt 472692e461).
  */
-function shellByShell(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: BspRun): BooleanResult | null {
+function shellByShell(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: BspRun, report?: TrimmedRailRefitReport): BooleanResult | null {
     const { solids, hasSketch } = findSolidShells(a);
     if (hasSketch || solids.length < 2) return null;
     const reach = meshBox(b);
     const parts: HalfEdgeMesh[] = [];
     let empty: BooleanResult | null = null;
+    const kept: TrimmedRailRefitReport[] = [];
     for (const shell of solidShellsKeepingIds(a, solids)) {
         if (!boxesMeet(meshBox(shell), reach)) {
             if (op === 'difference') parts.push(shell);
             continue;
         }
-        const r = bspWithOperandRepair(shell, b, op, run);
-        if (r.ok) parts.push(r.mesh);
+        const r = bspWithOperandRepair(shell, b, op, run, report);
+        if (r.ok) {
+            parts.push(r.mesh);
+            if (report) kept.push(reportCopy(report));
+        }
         // Nothing of the shell left by a difference: it must lie in `b`'s box.
         else if (r.reason === 'empty-result' && (op !== 'difference' || boxInside(meshBox(shell), reach))) empty = r;
         else return null;
@@ -162,7 +179,31 @@ function shellByShell(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: BspR
     // Nothing kept: what each shell's Boolean said (a difference keeps every shell it does not reach).
     if (parts.length === 0) return empty;
     const mesh = meshUnionOfParts(parts[0], parts.slice(1));
-    return validAtBand(mesh) ? { ok: true, mesh } : null;
+    if (!validAtBand(mesh)) return null;
+    if (report) sumReports(report as Writable<TrimmedRailRefitReport>, kept);
+    return { ok: true, mesh };
+}
+
+/** What `report` holds now, apart from the runs that write it later. */
+function reportCopy(report: TrimmedRailRefitReport): TrimmedRailRefitReport {
+    return {
+        ...report,
+        refitted: [...report.refitted],
+        bailed: [...report.bailed],
+        ...(report.chords ? { chords: [...report.chords] } : {}),
+    };
+}
+
+/** Write into `report` what the runs `parts` left between them. */
+function sumReports(report: Writable<TrimmedRailRefitReport>, parts: readonly TrimmedRailRefitReport[]): void {
+    const chords = parts.flatMap((p) => p.chords ?? []);
+    report.refitted = parts.flatMap((p) => p.refitted);
+    report.bailed = parts.flatMap((p) => p.bailed);
+    report.maxSnap = Math.max(0, ...parts.map((p) => p.maxSnap));
+    report.curvedFacetCount = parts.reduce((n, p) => n + p.curvedFacetCount, 0);
+    report.stillFacetedCount = parts.reduce((n, p) => n + p.stillFacetedCount, 0);
+    if (chords.length > 0) report.chords = chords;
+    else delete report.chords;
 }
 
 /**
