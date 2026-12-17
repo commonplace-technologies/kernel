@@ -1,6 +1,6 @@
 // The STL package type-checked on its own. Its members are `stlPackage` in
 // eslint-rules/kernel-package.json; keep `include` in step with it
-// (src/core/kernelPackage.guard.test.ts checks). The STEP and kernel files
+// (src/core/kernelPackage.guard.test.ts checks). The kernel files
 // they import are checked with them.
 {
   "extends": "./tsconfig.kernel.json",

@@ -115,7 +115,7 @@ import { bandFeatures, cutClearOfFeatures, featuresLeftOut, hasBandFeatures, reh
 import { cutBandFeatures } from './BandFeatureCut';
 import { storeSenseAsRead, storeWalkLike } from './SelfLoopSense';
 import { collectVertexRing, isDetachedWire, writeRingFromThreading } from './VertexRing';
-import { cornersOffPlane, flatFaceNormal, outlineFlatness } from './FaceRegion';
+import { cornersOffPlane, faceHoldingWire, flatFaceNormal, outlineFlatness } from './FaceRegion';
 import { weldCornerOntoEdge, weldOpenCorners } from './FaceWeld';
 import { edgePieceHolding } from './SplitPiece';
 import { straightCopyAt } from './StraightCopy';
@@ -1514,8 +1514,10 @@ function applyPlan(
             const d = v.position.distanceTo(p);
             if (d <= bestD && wireOnlyVertex(mesh, v)) { best = v; bestD = d; }
         }
-        const v = best ?? mesh.addVertex(p.clone());
-        if (!best) fresh.add(v);
+        // An end on a wire an earlier cut left in the face (its own end free): the wire split there (DeepCAD 0031-00316496).
+        const onWire = best ? undefined : mesh.spatialIndex.query(p, tol).map((c) => (c.type === 'edge' ? mesh.halfEdges.get(c.id) : undefined)).find((h) => !!h && isDetachedWire(h) && onEdgeInterior(mesh, h, p, tol) && pieces.includes(faceHoldingWire(mesh, h)!));
+        const v = best ?? (onWire ? splitEdgeForImprint(mesh, onWire, p) : mesh.addVertex(p.clone()));
+        if (!best && !onWire) fresh.add(v);
         made.push(v);
         return v;
     };
@@ -1529,8 +1531,7 @@ function applyPlan(
     rest.sort((x, y) => Number(y.ends.some((e) => e !== 'free')) - Number(x.ends.some((e) => e !== 'free')));
     for (const st of rest) {
         const piece = pieceHolding(mesh, pieces, st.inside) ?? pieces[0];
-        // A stretch with both ends free no longer than the tolerance is a
-        // point: skipped without making its vertex (ABC 00067941).
+        // A stretch with both ends free no longer than the tolerance is a point: skipped without making its vertex (ABC 00067941).
         if (!st.petal && st.ends[0] === 'free' && st.ends[1] === 'free' && st.curve.start.distanceTo(st.curve.end) <= tol) {
             out.skipped.push(skip('on-boundary'));
             continue;
@@ -1540,8 +1541,7 @@ function applyPlan(
         // inside it) is that edge: it already lies on the face.
         const foot = host.kind === 'flat' && st.ends.includes('free') ? alongFreeEdge(mesh, face, st.curve, own, tol) : null;
         if (foot) {
-            // Where it leaves the face, the face's outline crosses it:
-            // the two meet at one vertex there.
+            // Where it leaves the face, the face's outline crosses it: the two meet at one vertex there.
             const k = st.ends.indexOf('outer');
             const p = k === 0 ? st.curve.start : st.curve.end;
             // Only on an outline no other face has: a corner of a closed fan

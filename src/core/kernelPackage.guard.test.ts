@@ -105,7 +105,7 @@ describe('kernel package', () => {
         ]);
     });
 
-    it('the IFC package imports only itself, the STEP and kernel packages and its listed packages', () => {
+    it('the IFC package imports only itself, the kernel package and its listed packages', () => {
         const ifc = config.ifcPackage;
         expect(scanIfcPackage(repoRoot)).toEqual([]);
         for (const p of [...ifc.memberDirs, ...ifc.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
@@ -125,7 +125,7 @@ describe('kernel package', () => {
         ]);
     });
 
-    it('the FOLD package imports only itself, the STEP and kernel packages and its listed packages', () => {
+    it('the FOLD package imports only itself, the kernel package and its listed packages', () => {
         const fold = config.foldPackage;
         expect(scanFoldPackage(repoRoot)).toEqual([]);
         for (const p of [...fold.memberDirs, ...fold.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
@@ -145,7 +145,7 @@ describe('kernel package', () => {
         ]);
     });
 
-    it('the STL package imports only itself, the STEP and kernel packages and its listed packages', () => {
+    it('the STL package imports only itself, the kernel package and its listed packages', () => {
         const stl = config.stlPackage;
         expect(scanStlPackage(repoRoot)).toEqual([]);
         for (const p of [...stl.memberDirs, ...stl.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
