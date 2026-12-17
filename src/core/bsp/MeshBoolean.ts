@@ -106,7 +106,7 @@ import { carrySheetsOntoResult, type CarriedSheets } from './SheetImprint';
 import { kernelPart } from '../kernelPart';
 import type * as ExactBooleanModule from './ExactBoolean';
 import { containedOperandAnswer } from './ContainedOperand';
-import { booleanBandFor, booleanChord, bspWeld, withBooleanBand, withOperandWeld, type BooleanBand } from './BooleanScale';
+import { booleanBandFor, booleanChord, bspWeld, withBooleanBand, retryAtTrimWeld, withOperandWeld, type BooleanBand } from './BooleanScale';
 import { exactFallbackRefusal, exactPolicyRefusal, lineContactFaceted } from './ExactBooleanPolicy';
 import { polygonsVolume, volumeOutOfBounds } from './VolumeBounds';
 import { BOOLEAN_VOLUME_BOUND_REL } from '../math/tolerances/halfEdge';
@@ -866,7 +866,9 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
             bspTally.alone++;
             return orContained(bsp(a, b), a, b, op);
         }
-        const exact = tryExact(a, b, op, options);
+        let exact = tryExact(a, b, op, options);
+        // Refused on imported operands welded finer than their trims: once more at the trims' weld (`retryAtTrimWeld`).
+        if (!exact.mesh && exact.engine.exactRefusal !== 'select:empty-result') exact = retryAtTrimWeld([a, b], () => tryExact(a, b, op, options), (r) => !!r.mesh) ?? exact;
         if (exact.mesh) return { ok: true, mesh: exact.mesh, engine: exact.engine };
         // Nothing kept is an answer, not a refusal (a push past a part's far
         // side; the intersection of a cut with the solid that cut it, which

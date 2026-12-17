@@ -25,6 +25,7 @@ import { isEffectivelyPlanar } from './RuledSurface';
 import { distanceToRailSurface } from './RailSurfaceDistance';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { edgeTube } from './TouchBand';
+import { hypot3 } from '../math/hypot';
 
 /**
  * One half-edge per edge of the mesh.
@@ -487,9 +488,10 @@ export function dropCoveredPieces(
     const holds = new Map<ImprintCurve, number>(), covered = new Map<ImprintCurve, number>();
     lists.forEach((m, side) => {
         const mesh = meshes[side];
-        for (const list of m.values()) {
+        for (const [face, list] of m) {
             for (const x of list) holds.set(x, (holds.get(x) ?? 0) + 1);
             if (list.length < 2) continue;
+            const reaches = withinReachOf(mesh, face);
             const lines = new Map<ImprintCurve, Vector3[] | null>();
             const polyline = (ic: ImprintCurve) => {
                 if (!lines.has(ic)) lines.set(ic, imprintCurveSamples(ic, mesh, ic.curve.type === 'line' ? 2 : COVERING_SAMPLES));
@@ -501,6 +503,8 @@ export function dropCoveredPieces(
                 const chord = x.start.distanceTo(x.end);
                 for (const y of list) {
                     if (y === x || y.reseat || ((CHARTED.has(y.curve.type) || conic) && !edges.has(y)) || y.start.distanceTo(y.end) <= chord) continue;
+                    // A cover that runs far past the face is not this face's cut: the imprint of a whole edge of the other operand cuts nothing there (ABC 00069438).
+                    if (!reaches(y.start) || !reaches(y.end)) continue;
                     const py = polyline(y);
                     if (!py) continue;
                     // Off the cover's polyline past the band: read again finer there, past the chords' sag.
@@ -521,6 +525,21 @@ export function dropCoveredPieces(
         }
     }
     return gone.size;
+}
+
+/**
+ * Whether a point lies near `face`: within its corners' box grown by half
+ * that box's diagonal (room for edges that bow past the corners).
+ */
+function withinReachOf(mesh: HalfEdgeMesh, face: Face): (p: Vector3) => boolean {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const v of mesh.getFaceVertices(face)) {
+        const q = [v.position.x, v.position.y, v.position.z];
+        for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], q[i]); hi[i] = Math.max(hi[i], q[i]); }
+    }
+    const pad = 0.5 * hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    if (!Number.isFinite(pad)) return () => true;
+    return (p) => [p.x, p.y, p.z].every((c, i) => c >= lo[i] - pad && c <= hi[i] + pad);
 }
 
 /** Samples of the covering piece between two of its polyline's, read where a point lies off the polyline's chord. */

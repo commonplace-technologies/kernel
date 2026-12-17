@@ -280,22 +280,25 @@ function finestOperandWeld(meshes: readonly HalfEdgeMesh[], joint: number): numb
     return Math.min(joint, shortest / FEATURE_WELDS);
 }
 
-/** The widest trim tube an operand's weld follows, as a fraction of the operands' diameter. */
+/** The widest trim tube a retry welds at, as a fraction of the operands' diameter. */
 const TRIM_WELD_MAX_REL = 100 * APPROXIMATION_REL;
 
 /**
- * The weld imported operands need: their widest trim tube
- * (`paramTrim.tolerance`, the gap the source file's trims were written
- * to), up to {@link TRIM_WELD_MAX_REL} of the operands' diameter; 0 for
- * operands built in the kernel, which carry no trim tube. Cut at a weld
- * finer than its trims, an imported part is imprinted inside the trim
- * tubes: two cuts a tube apart become two vertices a few welds apart, and
- * the slivers between them sew or classify one way or the other as the
+ * `fn` again at the weld the operands' trims were written to, when the
+ * weld in force is finer than that: their widest trim tube
+ * (`paramTrim.tolerance`), up to {@link TRIM_WELD_MAX_REL} of their
+ * diameter. `null` when there is no such weld (operands built in the
+ * kernel carry no trim tube; a weld set by hand is kept), or `fn` does not
+ * `succeed` at it. For an exact Boolean that refused: an imported part
+ * cut at a weld finer than its trims is imprinted inside the trim tubes,
+ * and the slivers between cuts a tube apart sew one way or another as the
  * weld moves by a few percent (ABC 00074482: trims to 7.9e-7 on a part
- * 0.029 across, welded at 2.9e-8). A trim tube is still never a reason
- * to make two entities one (`TouchBand.ts`); the weld is.
+ * 0.029 across, welded at 2.9e-8). Only a refusal is read again, so an
+ * answer at the operands' own weld never changes.
+ * @internal
  */
-function trimTubeWeld(meshes: readonly HalfEdgeMesh[], span: number): number {
+export function retryAtTrimWeld<T>(meshes: readonly HalfEdgeMesh[], fn: () => T, succeed: (r: T) => boolean): T | null {
+    if (toleranceContext.linearSet && !toleranceContext.linearScoped) return null;
     let tube = 0;
     for (const m of meshes) {
         for (const h of m.halfEdges.values()) {
@@ -303,7 +306,10 @@ function trimTubeWeld(meshes: readonly HalfEdgeMesh[], span: number): number {
             if (t !== undefined && t > tube) tube = t;
         }
     }
-    return Math.min(tube, TRIM_WELD_MAX_REL * span);
+    const weld = Math.min(tube, TRIM_WELD_MAX_REL * rigidSpan(meshes));
+    if (!(weld > toleranceContext.linear)) return null;
+    const r = toleranceContext.withLinear(weld, fn);
+    return succeed(r) ? r : null;
 }
 
 /**
@@ -330,8 +336,7 @@ export function withOperandWeld<T>(meshes: readonly HalfEdgeMesh[], fn: () => T)
     const ceiling = toleranceContext.linearSet && !toleranceContext.linearScoped ? toleranceContext.linear : Infinity;
     const span = rigidSpan(meshes);
     if (!(span > 0)) return fn();
-    const sized = contextLinearTolerance(span, toleranceContext.linear, getLinearRel());
-    const joint = Math.min(ceiling, Math.max(sized, trimTubeWeld(meshes, span)));
+    const joint = Math.min(ceiling, contextLinearTolerance(span, toleranceContext.linear, getLinearRel()));
     const own = finestOperandWeld(meshes, joint);
     if (own === ceiling) return fn();
     // The operation's own weld, in scope for this call only: the Context's
