@@ -19,6 +19,10 @@
 import { grainRadians } from '../deprecatedNames';
 import { radiansOperand, toDegrees, withEarlierValues } from '../deprecatedNames';
 import type { SheetStock } from './SheetStock';
+import type { Refusal } from '../kernelShapes';
+import { isSaid, say, sentences, type Said } from '../messages/say';
+
+type LibraryCode = 'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields' | 'not-a-library' | 'duplicate-id';
 
 /**
  * The largest strain a material takes in one direction: stretched
@@ -271,20 +275,68 @@ export function materialFromSheetStock(s: SheetStock): MaterialSpec {
 }
 
 /**
+ * What a material or stock field check found wrong: a code and its
+ * values, written as a sentence where it is returned.
+ * @internal
+ */
+export type StockFault = Said<'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields'>;
+
+/**
+ * What is read: a material, a sheet stock or a linear stock.
+ * @internal
+ */
+export type StockKind = 'material' | 'sheet-stock' | 'linear-stock';
+
+/**
+ * The field faults a stock or material check raises, for `kind`.
+ * @internal
+ */
+export function stockFaults(kind: StockKind) {
+    const k = `term.${kind}` as const;
+    return {
+        notAnObject: () => say('not-an-object', { thing: `term.a-${kind}` }),
+        noId: () => say('missing-field#id', { thing: `term.a-${kind}` }),
+        missing: (id: string, field: string) => say('missing-field', { kind: k, id, field }),
+        invalid: (id: string, field: string, rule: `term.rule-${string}`) => say('invalid-field', { kind: k, id, field, rule }),
+    };
+}
+
+/**
+ * A fault as the {@link Refusal} a public check answers with.
+ * @internal
+ */
+export function refusalOf<C extends string>(fault: Said<C>): { readonly ok: false; readonly error: Refusal<C> } {
+    return { ok: false, error: { code: fault.code, message: sentences(fault) } };
+}
+
+/**
  * A sheet material as a {@link SheetStock}, the inverse of
  * {@link materialFromSheetStock}: its sheet size, grain, bend radii and
  * kerf, with the smallest of its four stretch limits as the twist
- * tolerance. A material on a roll, or without a bend limit, is not a
- * sheet stock; the reason is returned.
+ * tolerance. A material on a roll (`not-a-sheet`), or without a bend
+ * limit (`no-bend-limit`), is not a sheet stock: the answer is then a
+ * refusal.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function sheetStockFromMaterial(m: MaterialSpec): SheetStock | string {
-    if (m.stock.form !== 'sheet') return `Material ${m.id} comes on a roll, not in sheets.`;
-    if (!m.bend) return `Material ${m.id} has no bend limit, so it is not a sheet stock.`;
+export function sheetStockFromMaterial(m: MaterialSpec):
+    | {
+        /** The material is a sheet stock. */
+        readonly ok: true;
+        /** The sheet stock. */
+        readonly stock: SheetStock;
+    }
+    | {
+        /** It is not. */
+        readonly ok: false;
+        /** Why: `not-a-sheet` or `no-bend-limit`. */
+        readonly error: Refusal<'not-a-sheet' | 'no-bend-limit'>;
+    } {
+    if (m.stock.form !== 'sheet') return refusalOf(say('not-a-sheet', { id: m.id }));
+    if (!m.bend) return refusalOf(say('no-bend-limit', { id: m.id }));
     const { along, across } = m.stretch;
-    return {
+    return { ok: true, stock: {
         id: m.id, name: m.name,
         length: m.stock.length, width: m.stock.width, thickness: m.thickness,
         grain: m.direction === 'none' ? 'none' : 'length',
@@ -292,7 +344,7 @@ export function sheetStockFromMaterial(m: MaterialSpec): SheetStock | string {
         kerf: m.kerf,
         allowedStrain: Math.min(along.tension, along.compression, across.tension, across.compression),
         ...(m.source !== undefined ? { source: m.source } : {}),
-    };
+    } };
 }
 
 const SEAM_TYPES: readonly SeamType[] = ['butt', 'lap', 'flap', 'sewn', 'welded'];
@@ -311,78 +363,73 @@ function isFraction(x: unknown): x is number {
     return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x < 1;
 }
 
-function readStrainLimit(id: string, key: string, x: unknown): StrainLimit | string {
-    if (!isObject(x)) return `Material ${id}: stretch.${key} is an object with tension and compression.`;
-    if (!isFraction(x.tension)) return `Material ${id}: stretch.${key}.tension must be a strain from 0 to below 1.`;
-    if (!isFraction(x.compression)) return `Material ${id}: stretch.${key}.compression must be a strain from 0 to below 1.`;
+const fault = stockFaults('material');
+
+function readStrainLimit(id: string, key: string, x: unknown): StrainLimit | StockFault {
+    if (!isObject(x)) return fault.invalid(id, `stretch.${key}`, 'term.rule-strain-limit');
+    if (!isFraction(x.tension)) return fault.invalid(id, `stretch.${key}.tension`, 'term.rule-strain');
+    if (!isFraction(x.compression)) return fault.invalid(id, `stretch.${key}.compression`, 'term.rule-strain');
     return { tension: x.tension, compression: x.compression };
 }
 
-function readStock(id: string, x: unknown): StockForm | string {
-    if (!isObject(x)) return `Material ${id} needs a stock.`;
+function readStock(id: string, x: unknown): StockForm | StockFault {
+    if (!isObject(x)) return fault.missing(id, 'stock');
     if (x.form === 'sheet') {
-        if (!isLength(x.length) || !isLength(x.width)) return `Material ${id}: a sheet stock needs a positive length and width.`;
-        if (x.width > x.length) return `Material ${id}: a sheet's width is its short side, and is longer than its length.`;
+        if (!isLength(x.length) || !isLength(x.width)) return fault.invalid(id, 'stock', 'term.rule-sheet-size');
+        if (x.width > x.length) return say('inconsistent-fields#short-side', { kind: 'term.material', id });
         return { form: 'sheet', length: x.length, width: x.width };
     }
     if (x.form === 'roll') {
-        if (!isLength(x.width)) return `Material ${id}: a roll stock needs a positive width.`;
-        if (x.length !== undefined && !isLength(x.length)) return `Material ${id}: a roll's length, if given, must be positive.`;
+        if (!isLength(x.width)) return fault.invalid(id, 'stock', 'term.rule-roll-width');
+        if (x.length !== undefined && !isLength(x.length)) return fault.invalid(id, 'stock.length', 'term.rule-roll-length');
         return x.length === undefined ? { form: 'roll', width: x.width } : { form: 'roll', width: x.width, length: x.length };
     }
-    return `Material ${id}: stock form is 'sheet' or 'roll'.`;
+    return fault.invalid(id, 'stock.form', 'term.rule-stock-form');
 }
 
-function readSeams(id: string, x: unknown): SeamSpec[] | string {
-    if (!Array.isArray(x) || x.length === 0) return `Material ${id} needs at least one seam.`;
+function readSeams(id: string, x: unknown): SeamSpec[] | StockFault {
+    if (!Array.isArray(x) || x.length === 0) return fault.missing(id, 'seams');
     const out: SeamSpec[] = [];
     for (const s of x) {
-        if (!isObject(s) || !SEAM_TYPES.includes(s.type as SeamType)) {
-            return `Material ${id}: a seam's type is one of ${SEAM_TYPES.join(', ')}.`;
-        }
+        if (!isObject(s) || !SEAM_TYPES.includes(s.type as SeamType)) return fault.invalid(id, 'seams.type', 'term.rule-seam-type');
         if (!(typeof s.allowance === 'number' && Number.isFinite(s.allowance) && s.allowance >= 0)) {
-            return `Material ${id}: a seam's allowance must be a length of 0 or more.`;
+            return fault.invalid(id, 'seams.allowance', 'term.rule-length-or-zero');
         }
         out.push({ type: s.type as SeamType, allowance: s.allowance });
     }
     return out;
 }
 
+const isFault = (x: unknown): x is StockFault => isSaid(x);
+
 /**
- * `value` read as a {@link MaterialSpec} (one entry of a material
- * library, from JSON), or the reason it is not one.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * `value` read as a {@link MaterialSpec}, or the fault that stops it.
+ * @internal
  */
-export function validateMaterial(value: unknown): MaterialSpec | string {
-    if (!isObject(value)) return 'A material is an object.';
+export function readMaterial(value: unknown): MaterialSpec | StockFault {
+    if (!isObject(value)) return fault.notAnObject();
     const o = value;
-    if (typeof o.id !== 'string' || o.id === '') return 'A material needs an id.';
+    if (typeof o.id !== 'string' || o.id === '') return fault.noId();
     const id = o.id;
-    if (typeof o.name !== 'string' || o.name === '') return `Material ${id} needs a name.`;
-    if (o.direction !== 'grain' && o.direction !== 'warp' && o.direction !== 'none') {
-        return `Material ${id}: direction is 'grain', 'warp' or 'none'.`;
-    }
-    if (!isObject(o.stretch)) return `Material ${id} needs stretch limits.`;
+    if (typeof o.name !== 'string' || o.name === '') return fault.missing(id, 'name');
+    if (o.direction !== 'grain' && o.direction !== 'warp' && o.direction !== 'none') return fault.invalid(id, 'direction', 'term.rule-direction');
+    if (!isObject(o.stretch)) return fault.missing(id, 'stretch');
     const along = readStrainLimit(id, 'along', o.stretch.along);
-    if (typeof along === 'string') return along;
+    if (isFault(along)) return along;
     const across = readStrainLimit(id, 'across', o.stretch.across);
-    if (typeof across === 'string') return across;
+    if (isFault(across)) return across;
     const spec: { -readonly [K in keyof MaterialSpec]: MaterialSpec[K] } = {
         id, name: o.name, direction: o.direction, stretch: { along, across },
         seams: [], stock: { form: 'roll', width: 1 }, thickness: 0, kerf: 0,
     };
     if (o.direction === 'none' && (along.tension !== across.tension || along.compression !== across.compression)) {
-        return `Material ${id} has no main direction, so its along and across limits must be equal.`;
+        return say('inconsistent-fields#limits-equal', { id });
     }
     if (o.bias !== undefined) {
         const b = o.bias;
         // `maxShear` (radians) is the key's earlier name, still read so a library written before it loads.
         const shear = isObject(b) ? radiansOperand(b, 'maxShearDegrees', 'maxShear') : undefined;
-        if (!(shear !== undefined && shear > 0 && shear < Math.PI / 2)) {
-            return `Material ${id}: bias.maxShearDegrees must be an angle between 0 and 90 degrees.`;
-        }
+        if (!(shear !== undefined && shear > 0 && shear < Math.PI / 2)) return fault.invalid(id, 'bias.maxShearDegrees', 'term.rule-shear-angle');
         const degrees = (b as { maxShearDegrees?: unknown }).maxShearDegrees;
         spec.bias = withEarlierValues({ maxShearDegrees: typeof degrees === 'number' ? degrees : toDegrees(shear) }, { maxShear: shear });
     }
@@ -390,42 +437,65 @@ export function validateMaterial(value: unknown): MaterialSpec | string {
     // written before the rename loads.
     const fiberStrain = o.fiberStrain ?? o.fibreStrain;
     if (fiberStrain !== undefined) {
-        if (!isFraction(fiberStrain)) return `Material ${id}: fiberStrain must be a strain from 0 to below 1.`;
+        if (!isFraction(fiberStrain)) return fault.invalid(id, 'fiberStrain', 'term.rule-strain');
         spec.fiberStrain = fiberStrain;
     }
     if (o.bend !== undefined) {
         const b = o.bend;
-        if (!isObject(b) || !isLength(b.axisAlong) || !isLength(b.axisAcross)) {
-            return `Material ${id}: bend needs positive axisAlong and axisAcross radii.`;
-        }
-        if (o.direction === 'none' && b.axisAlong !== b.axisAcross) {
-            return `Material ${id} has no main direction, so its two bend radii must be equal.`;
-        }
+        if (!isObject(b) || !isLength(b.axisAlong) || !isLength(b.axisAcross)) return fault.invalid(id, 'bend', 'term.rule-bend');
+        if (o.direction === 'none' && b.axisAlong !== b.axisAcross) return say('inconsistent-fields#radii-equal', { kind: 'term.material', id });
         spec.bend = { axisAlong: b.axisAlong, axisAcross: b.axisAcross };
     }
     if (o.compensation !== undefined) {
         const c = o.compensation;
         if (!isObject(c) || !isFraction(c.along) || !isFraction(c.across) || typeof c.decompensateFixedEdges !== 'boolean') {
-            return `Material ${id}: compensation needs along and across fractions and decompensateFixedEdges.`;
+            return fault.invalid(id, 'compensation', 'term.rule-compensation');
         }
         spec.compensation = { along: c.along, across: c.across, decompensateFixedEdges: c.decompensateFixedEdges };
     }
     const seams = readSeams(id, o.seams);
-    if (typeof seams === 'string') return seams;
+    if (isFault(seams)) return seams;
     spec.seams = seams;
     const stock = readStock(id, o.stock);
-    if (typeof stock === 'string') return stock;
+    if (isFault(stock)) return stock;
     spec.stock = stock;
-    if (!isLength(o.thickness)) return `Material ${id}: thickness must be a positive length.`;
+    if (!isLength(o.thickness)) return fault.invalid(id, 'thickness', 'term.rule-positive-length');
     spec.thickness = o.thickness;
-    if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return `Material ${id}: kerf must be a length of 0 or more.`;
-    if (2 * o.kerf >= stock.width) return `Material ${id}: the kerf leaves no stock.`;
+    if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return fault.invalid(id, 'kerf', 'term.rule-length-or-zero');
+    if (2 * o.kerf >= stock.width) return say('inconsistent-fields#kerf', { kind: 'term.material', id });
     spec.kerf = o.kerf;
     if (o.source !== undefined) {
-        if (typeof o.source !== 'string') return `Material ${id}: source is text.`;
+        if (typeof o.source !== 'string') return fault.invalid(id, 'source', 'term.rule-text');
         spec.source = o.source;
     }
     return spec;
+}
+
+/**
+ * `value` read as a {@link MaterialSpec} (one entry of a material
+ * library, from JSON), or a refusal saying what stops it:
+ * `not-an-object`, `missing-field`, `invalid-field` (a field's value is
+ * not what the field takes) or `inconsistent-fields` (two fields
+ * disagree).
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function validateMaterial(value: unknown):
+    | {
+        /** The value is a material. */
+        readonly ok: true;
+        /** The material. */
+        readonly material: MaterialSpec;
+    }
+    | {
+        /** It is not. */
+        readonly ok: false;
+        /** Why: the field that stops it, as a code and a sentence. */
+        readonly error: Refusal<'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields'>;
+    } {
+    const m = readMaterial(value);
+    return isFault(m) ? refusalOf(m) : { ok: true, material: m };
 }
 
 /**
@@ -444,19 +514,22 @@ export function readMaterialLibrary(json: unknown): {
     readonly errors: readonly {
         /** The entry's index in the library. */
         readonly index: number;
+        /** Why, as a code: a field code of {@link validateMaterial}, `not-a-library` or `duplicate-id`. */
+        readonly code: 'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields' | 'not-a-library' | 'duplicate-id';
         /** Why it did not validate, in a sentence. */
         readonly reason: string;
     }[];
 } {
     const list = Array.isArray(json) ? json : isObject(json) && Array.isArray(json.materials) ? json.materials : null;
-    if (!list) return { materials: [], errors: [{ index: -1, reason: 'A material library is an array, or an object with a materials array.' }] };
+    const entryError = (index: number, f: Said<LibraryCode>) => ({ index, code: f.code, reason: sentences(f) });
+    if (!list) return { materials: [], errors: [entryError(-1, say('not-a-library'))] };
     const materials: MaterialSpec[] = [];
-    const errors: { index: number; reason: string }[] = [];
+    const errors: { index: number; code: LibraryCode; reason: string }[] = [];
     const seen = new Set<string>();
     list.forEach((entry, index) => {
-        const m = validateMaterial(entry);
-        if (typeof m === 'string') { errors.push({ index, reason: m }); return; }
-        if (seen.has(m.id)) { errors.push({ index, reason: `Material ${m.id} is listed twice; the first is kept.` }); return; }
+        const m = readMaterial(entry);
+        if (isFault(m)) { errors.push(entryError(index, m)); return; }
+        if (seen.has(m.id)) { errors.push(entryError(index, say('duplicate-id', { id: m.id }))); return; }
         seen.add(m.id);
         materials.push(m);
     });

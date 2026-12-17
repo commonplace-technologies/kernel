@@ -44,8 +44,8 @@ export function presetMaterial(id: string): MaterialSpec {
  */
 export function presetStock(id: string): SheetStock {
     const s = sheetStockFromMaterial(presetMaterial(id));
-    if (typeof s === 'string') throw new Error(s);
-    return s;
+    if (!s.ok) throw new Error(s.error.message);
+    return s.stock;
 }
 
 /**
@@ -55,7 +55,7 @@ export function presetStock(id: string): SheetStock {
 export function presetStocks(): SheetStock[] {
     return [...libraryMaterials('plywood'), ...libraryMaterials('sheet-metal')].map((m) => {
         const s = sheetStockFromMaterial(m);
-        if (typeof s === 'string') throw new Error(s);
-        return s;
+        if (!s.ok) throw new Error(s.error.message);
+        return s.stock;
     });
 }

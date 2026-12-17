@@ -39,8 +39,14 @@ const membrane = {
 
 const ok = (x: unknown): MaterialSpec => {
     const m = validateMaterial(x);
-    if (typeof m === 'string') throw new Error(m);
-    return m;
+    if (!m.ok) throw new Error(m.error.message);
+    return m.material;
+};
+
+/** The sentence a refused material reads as, or '' when it reads. */
+const why = (x: unknown): string => {
+    const m = validateMaterial(x);
+    return m.ok ? '' : m.error.message;
 };
 
 describe('validateMaterial', () => {
@@ -60,23 +66,24 @@ describe('validateMaterial', () => {
     });
 
     it('names what is wrong', () => {
-        expect(validateMaterial(null)).toBe('A material is an object.');
-        expect(validateMaterial({ ...sheet, direction: 'diagonal' })).toMatch(/direction/);
-        expect(validateMaterial({ ...sheet, stretch: { ...sheet.stretch, along: { tension: 1, compression: 0 } } })).toMatch(/stretch\.along\.tension/);
-        expect(validateMaterial({ ...cloth, bias: { maxShear: 2 } })).toMatch(/bias\.maxShear/);
-        expect(validateMaterial({ ...sheet, seams: [] })).toMatch(/at least one seam/);
-        expect(validateMaterial({ ...sheet, seams: [{ type: 'staple', allowance: 0 }] })).toMatch(/seam's type/);
-        expect(validateMaterial({ ...sheet, stock: { form: 'sheet', length: 1, width: 2 } })).toMatch(/short side/);
-        expect(validateMaterial({ ...sheet, kerf: 0.7 })).toMatch(/kerf leaves no stock/);
-        expect(validateMaterial({ ...sheet, thickness: 0 })).toMatch(/thickness/);
+        expect(why(null)).toBe('A material is written as an object.');
+        expect(validateMaterial(null)).toMatchObject({ ok: false, error: { code: 'not-an-object' } });
+        expect(why({ ...sheet, direction: 'diagonal' })).toMatch(/direction/);
+        expect(why({ ...sheet, stretch: { ...sheet.stretch, along: { tension: 1, compression: 0 } } })).toMatch(/stretch\.along\.tension/);
+        expect(why({ ...cloth, bias: { maxShear: 2 } })).toMatch(/bias\.maxShear/);
+        expect(why({ ...sheet, seams: [] })).toMatch(/has no seams/);
+        expect(why({ ...sheet, seams: [{ type: 'staple', allowance: 0 }] })).toMatch(/seams\.type must be/);
+        expect(why({ ...sheet, stock: { form: 'sheet', length: 1, width: 2 } })).toMatch(/short side/);
+        expect(why({ ...sheet, kerf: 0.7 })).toMatch(/kerf leaves no stock/);
+        expect(why({ ...sheet, thickness: 0 })).toMatch(/thickness/);
     });
 
     it('holds an isotropic material to equal limits both ways', () => {
-        expect(validateMaterial({ ...sheet, direction: 'none' })).toMatch(/bend radii must be equal/);
+        expect(why({ ...sheet, direction: 'none' })).toMatch(/bend radii must be equal/);
         const iso = { ...sheet, direction: 'none', bend: { axisAlong: 1, axisAcross: 1 } };
-        expect(typeof validateMaterial(iso)).toBe('object');
+        expect(validateMaterial(iso).ok).toBe(true);
         const skew = { ...iso, stretch: { along: { tension: 0.001, compression: 0.001 }, across: { tension: 0.002, compression: 0.001 } } };
-        expect(validateMaterial(skew)).toMatch(/along and across limits must be equal/);
+        expect(why(skew)).toMatch(/along and across stretch limits must be equal/);
     });
 });
 
@@ -133,7 +140,7 @@ describe('materialFromSheetStock', () => {
     it('describes a stock as a material that validates', () => {
         const stock = presetStock('ply-birch-6');
         const m = materialFromSheetStock(stock);
-        expect(validateMaterial(JSON.parse(JSON.stringify(m)))).toEqual(m);
+        expect(validateMaterial(JSON.parse(JSON.stringify(m)))).toEqual({ ok: true, material: m });
         expect(materialRoutes(m)).toEqual(['strips']);
         expect(bendRadiusAt(m, null)).toBe(Math.max(stock.minBendRadius.axisAlongGrain, stock.minBendRadius.axisAcrossGrain));
     });
@@ -144,7 +151,7 @@ describe('readMaterialLibrary', () => {
         const r = readMaterialLibrary({ materials: [sheet, { ...cloth, kerf: -1 }, membrane, sheet] });
         expect(r.materials.map((m) => m.id)).toEqual(['sheet', 'membrane']);
         expect(r.errors.map((e) => e.index)).toEqual([1, 3]);
-        expect(r.errors[1].reason).toMatch(/listed twice/);
+        expect(r.errors[1].reason).toMatch(/listed more than once/);
     });
 
     it('takes a bare array, and refuses anything else', () => {

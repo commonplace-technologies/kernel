@@ -1,9 +1,8 @@
 {
     "$comment": "Refusal and notice sentences written in place, per file, counted by node scripts/kernel/ratchets/message-literals.mjs. They only go down as sentences move into the message catalog. `--check` fails when one rises; `--write` lowers them.",
-    "total": 645,
+    "total": 643,
     "files": {
         "src/core/analysis/Buildability.ts": 4,
-        "src/core/analysis/Material.ts": 2,
         "src/core/analysis/PaperOutput.ts": 6,
         "src/core/analysis/ThickPattern.ts": 2,
         "src/core/analysis/Unfolding.ts": 4,

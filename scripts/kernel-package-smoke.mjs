@@ -174,7 +174,7 @@ check(developed.ok && sheet.faces.size === 1 && validate(sheet).ok, 'develop did
 const library = readMaterialLibrary(plywood);
 check(library.errors.length === 0 && library.materials.length > 0, 'the plywood library did not read: ' + JSON.stringify(library.errors));
 const ply = library.materials[0];
-check(typeof sheetStockFromMaterial(ply) !== 'string', 'a plywood material is not a sheet stock');
+check(sheetStockFromMaterial(ply).ok, 'a plywood material is not a sheet stock');
 const built = checkMaterialBuild(sheet, [...sheet.faces.values()][0], ply);
 check(built !== null && built.buildClass === 'developable' && built.bend !== null, 'the developed face was not checked against plywood');
 

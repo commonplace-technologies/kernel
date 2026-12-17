@@ -111,9 +111,9 @@ function checkStockBend(fit: CourseFitResult, stock: SheetStock, grain: 'along-c
 /** `value` read as a sheet stock, or a refusal naming why it is not one. */
 function readStock(value: unknown): SheetStock {
     const material = validateMaterial(value);
-    const stock = typeof material === 'string' ? material : sheetStockFromMaterial(material);
-    if (typeof stock === 'string') throw new VerbOperandError(`Fit Courses: ${stock}`, 'course-fit.stock');
-    return stock;
+    const stock = material.ok ? sheetStockFromMaterial(material.material) : material;
+    if (!stock.ok) throw new VerbOperandError(`Fit Courses: ${stock.error.message}`, 'course-fit.stock');
+    return stock.stock;
 }
 
 /**
