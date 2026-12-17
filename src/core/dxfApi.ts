@@ -15,7 +15,7 @@ import type {
     DxfPoint as DxfPointImpl,
     DxfUnits as DxfUnitsImpl,
 } from './io/dxf-file/dxfTypes';
-import { writeDxfText } from './io/dxf-file/dxfWrite';
+import { DxfUnwritable, dxfWriteLedger, writeDxfText } from './io/dxf-file/dxfWrite';
 import { readDxfText } from './io/dxf-file/dxfRead';
 import { binaryDxfToText, isBinaryDxf } from './io/dxf-file/dxfBinary';
 import { PAGE_DXF_TEXT_BY_KIND as PAGE_DXF_TEXT_BY_KIND_IMPL, paperPageDrawing, type PageDxfLayers as PageDxfLayersImpl } from './io/dxf-file/paperDxf';
@@ -80,6 +80,31 @@ export type DxfLayer = DxfLayerImpl;
 export type DxfDrawing = DxfDrawingImpl;
 
 /**
+ * What `writeDxf` wrote: the file's text and its ledger (what went into
+ * the file as it is, what changed on the way out). Or why the drawing
+ * cannot be written (`unwritable`: a value that is not a finite number,
+ * a negative line weight, a layer name DXF does not allow).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type DxfWriteResult =
+    | {
+          /** The drawing was written. */
+          readonly ok: true;
+          /** The file's text, `\r\n` lines. */
+          readonly text: string;
+          /** What went into the file, and what could not go in as it is. */
+          readonly ledger: readonly LedgerEntry[];
+      }
+    | {
+          readonly ok: false;
+          /** Why: `unwritable`, and the sentence a host may show. */
+          readonly error: Refusal<'unwritable'>;
+      };
+
+/**
  * Write a flat drawing as a DXF file (AutoCAD 2000, `AC1015`), each curve
  * as the entity it is: LINE, CIRCLE, ARC, ELLIPSE, SPLINE and LWPOLYLINE
  * with bulges, and TEXT. The unit is the drawing's.
@@ -88,8 +113,14 @@ export type DxfDrawing = DxfDrawingImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function writeDxf(drawing: DxfDrawing): string {
-    return writeDxfText(drawing);
+export function writeDxf(drawing: DxfDrawing): DxfWriteResult {
+    try {
+        const text = writeDxfText(drawing);
+        return { ok: true, text, ledger: dxfWriteLedger(drawing) };
+    } catch (e) {
+        if (e instanceof DxfUnwritable) return { ok: false, error: { code: 'unwritable', message: e.message } };
+        throw e;
+    }
 }
 
 /**

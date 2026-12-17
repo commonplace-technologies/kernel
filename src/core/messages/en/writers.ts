@@ -46,6 +46,28 @@ export const WRITERS_EN = {
         note: 'unit: term.unit-mm, term.unit-cm, term.unit-m, term.unit-in or term.unit-ft.',
         params: { unit: 'term' },
     },
+    'ledger.write.no-unit': {
+        message: 'Lengths are written with no unit; the program that reads the file chooses one.',
+    },
+    'ledger.write.nearest-line-weight': {
+        message: 'Written as the nearest of the standard line weights DXF allows.',
+    },
+    'ledger.write.dxf-characters': {
+        message: 'Characters beyond the ones an AutoCAD 2000 file can hold (most emoji, some rare scripts) are written as a question mark.',
+    },
+    'unwritable#not-a-number': {
+        message: 'The drawing has a value of {$value} where a number belongs; a DXF file holds only finite numbers.',
+        note: 'value: NaN, Infinity or -Infinity, as JavaScript writes it, not translated.',
+        params: { value: 'text' },
+    },
+    'unwritable#line-weight': {
+        message: 'The layer {$layer} has a line weight of {$weight}; a line weight is millimeters, 0 or more.',
+        params: { layer: 'text', weight: 'text' },
+    },
+    'unwritable#layer-name': {
+        message: '"{$layer}" cannot name a DXF layer: a layer name is 1 to 255 characters, none of them < > / \\\\ " : ; ? * | = or `.',
+        params: { layer: 'text' },
+    },
     'term.unit-mm': { message: 'millimeters' },
     'term.unit-cm': { message: 'centimeters' },
     'term.unit-m': { message: 'meters' },

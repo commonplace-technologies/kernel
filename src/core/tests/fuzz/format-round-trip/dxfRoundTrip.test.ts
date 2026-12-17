@@ -23,6 +23,13 @@ import { loadKernel } from '../../../kernelLoad';
 import { RESOLUTION_REL } from '../../../math/tolerances/basis';
 import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 
+/** The text `writeDxf` wrote; a refusal fails the test. */
+function written(d: DxfDrawing): string {
+    const w = writeDxf(d);
+    if (!w.ok) throw new Error(`writeDxf refused: ${w.error.message}`);
+    return w.text;
+}
+
 const int = (v: string | undefined, d: number) => (v ? Number.parseInt(v, 10) : d);
 const NUM_RUNS = Math.max(1, int(process.env.FUZZ_DXF_ROUND_TRIP_NUM_RUNS, 60));
 const SEED = int(process.env.FUZZ_DXF_ROUND_TRIP_SEED, 0xD8F);
@@ -176,13 +183,13 @@ describe('DXF round trip — random drawings', () => {
     it(`reads back what it wrote, and the second write is the first (numRuns=${NUM_RUNS})`, async () => {
         await fc.assert(
             fc.asyncProperty(drawing(plainText), async (d) => {
-                const w1 = writeDxf(d);
+                const w1 = written(d);
                 const back = await read(w1);
                 expect(back.units).toBe(d.units);
                 expect(back.entities).toEqual(d.entities.map(expected));
                 const layers = new Map(back.layers.map((l) => [l.name, l]));
                 for (const l of d.layers) expect(layers.get(l.name)).toEqual(expectedLayer(l));
-                const w2 = writeDxf(back);
+                const w2 = written(back);
                 expectSameFile(w1, w2, JSON.stringify(d));
                 // Read from bytes too: an AutoCAD 2000 file is Windows-1252.
                 expect((await readDxf(new TextEncoder().encode(w1))).ok).toBe(true);
@@ -194,13 +201,13 @@ describe('DXF round trip — random drawings', () => {
     it(`reaches a fixed point on text of any characters (numRuns=${NUM_RUNS})`, async () => {
         await fc.assert(
             fc.asyncProperty(drawing(fc.string({ unit: 'grapheme', minLength: 1, maxLength: 30 })), async (d) => {
-                const w1 = writeDxf(d);
+                const w1 = written(d);
                 const first = await read(w1);
-                const w2 = writeDxf(first);
+                const w2 = written(first);
                 const second = await read(w2);
                 expect(second.entities.map((e) => e.kind)).toEqual(first.entities.map((e) => e.kind));
                 expectSameFile(w1, w2, JSON.stringify(d));
-                expectSameFile(w2, writeDxf(second), JSON.stringify(d));
+                expectSameFile(w2, written(second), JSON.stringify(d));
             }),
             { numRuns: NUM_RUNS, seed: SEED + 1, endOnFailure: true },
         );
@@ -252,7 +259,7 @@ describe('DXF round trip — outlines drawn into a model', () => {
         const M_PER: Record<Exclude<DxfUnits, 'unitless'>, number> = { mm: 1e-3, cm: 1e-2, m: 1, in: 0.0254, ft: 0.3048 };
         await fc.assert(
             fc.asyncProperty(fc.oneof(bulgedPolygon, circle, ellipse), fc.constantFrom('mm' as const, 'cm' as const, 'in' as const, 'm' as const), async (o, units) => {
-                const back = await read(writeDxf({ units, layers: [], entities: o.entities }));
+                const back = await read(written({ units, layers: [], entities: o.entities }));
                 const mesh = new HalfEdgeMesh();
                 const r = await drawDxf(meshVerbContext(mesh, new MeshHistory()), back);
                 expect(r.refusals ?? []).toEqual([]);

@@ -286,11 +286,12 @@ check(Math.abs(stlVolume / (Math.PI * 0.01 * 0.01 * 0.05) - 1) < 1e-6, 'the fitt
 console.log('kernel-package-smoke: an STL mesh read into an exact cylinder and written back through', '${stlManifest.name}');
 
 // DXF: a 40 mm square with a 10 mm hole written, read back, and drawn into a model as a face with a hole.
-const dxfText = writeDxf({ units: 'mm', layers: [{ name: 'cut', color: 1 }], entities: [
+const dxfWritten = writeDxf({ units: 'mm', layers: [{ name: 'cut', color: 1 }], entities: [
     { kind: 'polyline', layer: 'cut', points: [[0, 0], [40, 0], [40, 40], [0, 40]], closed: true },
     { kind: 'circle', layer: 'cut', center: [20, 20], radius: 5 },
 ] });
-const dxfRead = await readDxf(dxfText);
+check(dxfWritten.ok && dxfWritten.ledger.some((e) => e.stage === 'write' && e.subject === 'units'), 'writeDxf did not write the square, or gave no ledger');
+const dxfRead = await readDxf(dxfWritten.text);
 check(dxfRead.ok && dxfRead.version === 'AC1015' && dxfRead.drawing.entities.length === 2, 'readDxf did not read what writeDxf wrote');
 const dxfMesh = new HalfEdgeMesh();
 const dxfDrawn = await drawDxf(meshVerbContext(dxfMesh), dxfRead.drawing);

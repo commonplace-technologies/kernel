@@ -266,7 +266,9 @@ function entityDiff(a: DxfEntity, b: DxfEntity, tol: number): string | null {
  */
 export async function dxfWriteStep(c: DxfCase): Promise<StepOutcome> {
     const d = c.read.drawing;
-    const back = await readDxf(writeDxf(d));
+    const written = writeDxf(d);
+    if (!written.ok) return { status: 'wrong', detail: `the drawing read does not write: ${written.error.message}` };
+    const back = await readDxf(written.text);
     if (!back.ok) return { status: 'wrong', detail: `the written file does not read: ${back.message}` };
     const e = back.drawing.entities;
     if (e.length !== d.entities.length) return { status: 'wrong', detail: `${d.entities.length} entities written, ${e.length} read back` };
