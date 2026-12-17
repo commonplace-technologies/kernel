@@ -47,6 +47,7 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { overlapsItself, surfaceCrossesItself } from '../half-edge/SurfaceSelfCrossing';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';
+import { say, sentences } from '../messages/say';
 
 /**
  * One run of the BSP engine: the caller's Boolean (`asked`), or a union of an operand's shells.
@@ -58,19 +59,14 @@ export type BspRun = (a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, asked: bo
  * The detail of the refusal for an operand whose surface crosses itself.
  * @internal
  */
-export const SELF_CROSSING_DETAIL =
-    'This solid\'s surface passes through or folds onto itself, so it does not bound one volume and cannot be cut. ' +
-    'Repair the model where its faces cross or overlap and try again.';
+export const SELF_CROSSING_DETAIL = sentences(say('boolean.self-crossing-operand'));
 
 /**
  * The detail of the refusal for an operand with an edge shorter than its
  * linear tolerance.
  * @internal
  */
-export const SUB_TOLERANCE_DETAIL =
-    'One of these solids has an edge shorter than the kernel can tell apart at this size (a face moved by less than ' +
-    'the tolerance), so the solids could not be combined and the model was left unchanged. ' +
-    'Move that face by more, or back to where it was, and try again.';
+export const SUB_TOLERANCE_DETAIL = sentences(say('boolean.sub-tolerance-edge'));
 
 /**
  * The BSP engine on `a` and `b`, and when it refuses with a numerical

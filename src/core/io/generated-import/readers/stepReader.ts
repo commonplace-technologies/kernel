@@ -40,12 +40,11 @@
  * Loaded with the import, off first paint.
  * @internal
  */
-import { partArgs, readStepFile, type StepEntity, type StepFile, type StepValue } from '../../StepFile';
-import type { ImportDefinition, ImportFace, ImportIR, ImportInstance, ImportLayer, ImportLengthUnit, ImportShell, Vec3 } from '../ImportIR';
+import { bool, listOf, num, partArgs, readStepFile, refId, SI_PREFIX, str, type StepEntity, type StepFile, type StepValue } from '../../StepFile';
+import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportIR, type ImportInstance, type ImportLayer, type ImportLengthUnit, type ImportShell, type Vec3 } from '../ImportIR';
 import type { AdapterLedgerEntry } from '../ledger';
 import { hairVertices } from './stepHairEdges';
 import { StepBrep } from './stepBrep';
-import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
 
@@ -186,26 +185,13 @@ function inverseRigid(m: number[]): number[] {
     return out;
 }
 
-const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
-const bool = (v: StepValue | undefined): boolean => !(v?.k === 'enum' && v.v === 'F');
-const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
-const str = (v: StepValue | undefined): string => (v?.k === 'str' ? v.v : '');
-/** A measure's number, bare or typed (`VOLUME_MEASURE(1.E3)`). */
-const measure = (v: StepValue | undefined): number | null =>
-    v?.k === 'num' ? v.v : v?.k === 'typed' && v.args[0]?.k === 'num' ? v.args[0].v : null;
-
-/** The IR units nearest the file's: an exact match, or meters with the coordinates scaled. */
-const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
-const PREFIX: Record<string, number> = Object.fromEntries(Object.entries({
-    EXA: 18, PETA: 15, TERA: 12, GIGA: 9, MEGA: 6, KILO: 3, HECTO: 2, DECA: 1, DECI: -1, CENTI: -2, MILLI: -3, MICRO: -6, NANO: -9, PICO: -12,
-}).map(([name, power]) => [name, 10 ** power]));
 
 /** Meters per length unit of `u` (an `SI_UNIT` or a `CONVERSION_BASED_UNIT` over one), or null. */
 function metersPer(file: StepFile, u: StepEntity, depth = 0): number | null {
     if (depth > 4 || !partArgs(u, 'LENGTH_UNIT')) return null;
     const si = partArgs(u, 'SI_UNIT');
     if (si) {
-        const prefix = si[0]?.k === 'enum' ? PREFIX[si[0].v] ?? 1 : 1;
+        const prefix = si[0]?.k === 'enum' ? SI_PREFIX[si[0].v] ?? 1 : 1;
         return si[1]?.k === 'enum' && si[1].v === 'METRE' ? prefix : null;
     }
     const conv = partArgs(u, 'CONVERSION_BASED_UNIT');
@@ -225,7 +211,7 @@ function metersPer(file: StepFile, u: StepEntity, depth = 0): number | null {
 function radiansPer(file: StepFile, u: StepEntity, depth = 0): number | null {
     if (depth > 4 || !partArgs(u, 'PLANE_ANGLE_UNIT')) return null;
     const si = partArgs(u, 'SI_UNIT');
-    if (si) return si[1]?.k === 'enum' && si[1].v === 'RADIAN' ? (si[0]?.k === 'enum' ? PREFIX[si[0].v] ?? 1 : 1) : null;
+    if (si) return si[1]?.k === 'enum' && si[1].v === 'RADIAN' ? (si[0]?.k === 'enum' ? SI_PREFIX[si[0].v] ?? 1 : 1) : null;
     const conv = partArgs(u, 'CONVERSION_BASED_UNIT');
     const m = conv && refId(conv[1]) !== null ? file.get(refId(conv[1])!) : undefined;
     if (!m) return null;
@@ -425,8 +411,8 @@ export function readStep(bytes: Uint8Array): StepRead {
     const file = readStepFile(new TextDecoder().decode(bytes));
     const { meters, radians, uncertainty, basis } = unitsOf(file);
     // Keep the file's unit when the IR has it; otherwise write meters.
-    const named = UNIT_METERS.find(([, m]) => Math.abs(m - meters) <= UNIT_ZERO * m);
-    const unit: ImportLengthUnit = named ? named[0] : 'm';
+    const named = namedLengthUnit(meters);
+    const unit: ImportLengthUnit = named ?? 'm';
     const scale = named ? 1 : meters;
     const g = new StepGeometry(file, scale);
     const tol = uncertainty * scale;
@@ -731,7 +717,7 @@ export function readStep(bytes: Uint8Array): StepRead {
     }
 
     // Validation properties (D7): a product's own volume, area and centroid.
-    const metersIr = named ? named[1] : 1;
+    const metersIr = named ? METERS_PER_UNIT[named] : 1;
     const shapeOfPds = (pds: StepEntity): number | undefined => {
         for (const sdr of file.ofType('SHAPE_DEFINITION_REPRESENTATION')) {
             if (refId(sdr.args[0]) !== pds.id) continue;
@@ -770,7 +756,7 @@ export function readStep(bytes: Uint8Array): StepRead {
             const e = ref(it);
             if (e?.type === 'CARTESIAN_POINT') { v.centroid = g.point(it); continue; }
             if (e?.type !== 'MEASURE_REPRESENTATION_ITEM') continue;
-            const x = measure(e.args[1]);
+            const x = num(e.args[1]);
             const kind = e.args[1]?.k === 'typed' ? e.args[1].type : '';
             if (x === null) continue;
             if (kind === 'VOLUME_MEASURE') v.volume = inIr(x, ref(e.args[2]), 3);

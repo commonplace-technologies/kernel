@@ -1,6 +1,6 @@
 {
   "$comment": "API oracle violations the kernel still has. Shrink-only: scripts/kernel/api-oracle/ratchet.mjs fails on a new violation, and on a listed one that is fixed (--write takes it off).",
-  "ruleset": "9",
+  "ruleset": "10",
   "rules": {
     "C1": [
       "paperPDF",
@@ -265,9 +265,6 @@
       "SkinParams"
     ],
     "C11": [
-      "boolean-check: 2 (MeshHistory.execute, CommandExecutor.execute)",
-      "null: 82 (IGeometryKernel.boundingBox, IGeometryKernel.getBoundingBox, SpatialIndex.edgeShape, …)",
-      "result: 74 (KernelQuery.develop, loadMesh, checkFlatFold, …)",
       "string: 6 (sheetStockFromMaterial, validateMaterial, validateSheetStock, …)"
     ],
     "C12": [
@@ -364,6 +361,8 @@
       "(KernelQuery.edgeCurve).sweepAngle (radians)",
       "(KernelQuery.faceSurface).halfAngle (radians)",
       "(MaterialSpec.bias).maxShear (radians)",
+      "(PageCurveReading.shape).startAngle (radians)",
+      "(PageCurveReading.shape).sweepAngle (radians)",
       "(PaperOptions.placements).rotation (radians)",
       "(draw.arcCenterRadius).sweep (radians)",
       "ArcCurve.startAngle (radians)",
@@ -428,7 +427,6 @@
       "RailCurveValueJSON: type",
       "RegrainParams: none",
       "SkinParams: none",
-      "StepValue: k",
       "TangentDevelopableDirectrixJSON: type"
     ]
   }

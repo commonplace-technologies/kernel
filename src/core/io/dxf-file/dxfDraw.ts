@@ -21,10 +21,11 @@ import { RESOLUTION_REL } from '../../math/tolerances/basis';
 import { bulgeArc } from './dxfRead';
 import type { DxfDrawing, DxfEntity, DxfPoint, DxfUnits } from './dxfTypes';
 import type { Writable } from '../../math/Writable';
+import { METERS_PER_LENGTH_UNIT } from '../../kernelShapes';
 import { withDeprecatedNames } from '../../deprecatedNames';
 
 /** Meters per drawing unit. */
-const METERS_PER: Record<Exclude<DxfUnits, 'unitless'>, number> = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254, ft: 0.3048 };
+const METERS_PER: Readonly<Record<Exclude<DxfUnits, 'unitless'>, number>> = METERS_PER_LENGTH_UNIT;
 
 const TURN = 2 * Math.PI;
 

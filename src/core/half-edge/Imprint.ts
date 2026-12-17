@@ -115,7 +115,7 @@ import { bandFeatures, cutClearOfFeatures, featuresLeftOut, hasBandFeatures, reh
 import { cutBandFeatures } from './BandFeatureCut';
 import { storeSenseAsRead, storeWalkLike } from './SelfLoopSense';
 import { collectVertexRing, isDetachedWire, writeRingFromThreading } from './VertexRing';
-import { cornersOffPlane, flatFaceNormal, outlineFlatness } from './FaceRegion';
+import { cornersOffPlane, faceHoldingWire, flatFaceNormal, outlineFlatness } from './FaceRegion';
 import { weldCornerOntoEdge, weldOpenCorners } from './FaceWeld';
 import { edgePieceHolding } from './SplitPiece';
 import { straightCopyAt } from './StraightCopy';
@@ -138,6 +138,7 @@ import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { edgeTolerance, edgeTube } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
+import { say, sentences } from '../messages/say';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -166,6 +167,21 @@ export interface ImprintCurve {
     tube?: number;
 }
 
+/** The skip reasons, in order. */
+const IMPRINT_SKIP_REASONS = [
+    'face-not-in-mesh',
+    'face-kind-unsupported',
+    'rails-not-carried',
+    'off-face',
+    'outside-face',
+    'wraps-band',
+    'band-hosts-features',
+    'edge-unreadable',
+    'runs-beside-edge',
+    'curve-unsplittable',
+    'on-boundary',
+] as const;
+
 /**
  * Why a curve did not cut a face. None of them changes anything.
  *
@@ -189,37 +205,16 @@ export interface ImprintCurve {
  * - `on-boundary`: the curve runs along the face's boundary.
  * @internal
  */
-export type ImprintSkipReason =
-    | 'face-not-in-mesh'
-    | 'face-kind-unsupported'
-    | 'rails-not-carried'
-    | 'off-face'
-    | 'outside-face'
-    | 'wraps-band'
-    | 'band-hosts-features'
-    | 'edge-unreadable'
-    | 'runs-beside-edge'
-    | 'curve-unsplittable'
-    | 'on-boundary';
+export type ImprintSkipReason = (typeof IMPRINT_SKIP_REASONS)[number];
 
 /**
  * A sentence a user can act on, per skip reason (ADR-108 D9; listed in the
  * plan's §8).
  * @internal
  */
-export const IMPRINT_SKIP_MESSAGES: Readonly<Record<ImprintSkipReason, string>> = {
-    'face-not-in-mesh': 'That face is not part of this model any more.',
-    'face-kind-unsupported': 'This kind of face (a decal or a window pane) cannot be cut yet; cut the wall it lies on, or redraw it as a flat or ruled face.',
-    'rails-not-carried': 'This curved face is built on a kind of curve that cannot be cut yet; redraw its edges as arcs or cubic curves.',
-    'off-face': 'The curve does not lie on this face.',
-    'outside-face': 'The curve lies outside this face.',
-    'wraps-band': 'The curve runs across the seam of this wall, or all the way round it along a curve the wall cannot be divided at yet. Draw the cut so it stays on one side of the seam, or cut it with a flat face.',
-    'band-hosts-features': 'The cut runs through something drawn on this wall (a circle or a window), which cannot be cut with it yet. Erase it, cut the wall, and draw it again.',
-    'edge-unreadable': 'An edge of this face could not be read. Try again once the model has finished loading.',
-    'runs-beside-edge': 'The cut runs alongside an edge of this face, too close to tell where it crosses it, but not on it.',
-    'curve-unsplittable': 'This circle crosses an edge of the face, and it cannot be cut there yet. Move it clear of the edge.',
-    'on-boundary': 'The curve runs along the edge of this face.',
-};
+export const IMPRINT_SKIP_MESSAGES: Readonly<Record<ImprintSkipReason, string>> = Object.fromEntries(
+    IMPRINT_SKIP_REASONS.map((r) => [r, sentences(say(r))]),
+) as Record<ImprintSkipReason, string>;
 
 /** @internal */
 export interface ImprintSkip {
@@ -1519,8 +1514,10 @@ function applyPlan(
             const d = v.position.distanceTo(p);
             if (d <= bestD && wireOnlyVertex(mesh, v)) { best = v; bestD = d; }
         }
-        const v = best ?? mesh.addVertex(p.clone());
-        if (!best) fresh.add(v);
+        // An end on a wire an earlier cut left in the face (its own end free): the wire split there (DeepCAD 0031-00316496).
+        const onWire = best ? undefined : mesh.spatialIndex.query(p, tol).map((c) => (c.type === 'edge' ? mesh.halfEdges.get(c.id) : undefined)).find((h) => !!h && isDetachedWire(h) && onEdgeInterior(mesh, h, p, tol) && pieces.includes(faceHoldingWire(mesh, h)!));
+        const v = best ?? (onWire ? splitEdgeForImprint(mesh, onWire, p) : mesh.addVertex(p.clone()));
+        if (!best && !onWire) fresh.add(v);
         made.push(v);
         return v;
     };
@@ -1534,8 +1531,7 @@ function applyPlan(
     rest.sort((x, y) => Number(y.ends.some((e) => e !== 'free')) - Number(x.ends.some((e) => e !== 'free')));
     for (const st of rest) {
         const piece = pieceHolding(mesh, pieces, st.inside) ?? pieces[0];
-        // A stretch with both ends free no longer than the tolerance is a
-        // point: skipped without making its vertex (ABC 00067941).
+        // A stretch with both ends free no longer than the tolerance is a point: skipped without making its vertex (ABC 00067941).
         if (!st.petal && st.ends[0] === 'free' && st.ends[1] === 'free' && st.curve.start.distanceTo(st.curve.end) <= tol) {
             out.skipped.push(skip('on-boundary'));
             continue;
@@ -1545,8 +1541,7 @@ function applyPlan(
         // inside it) is that edge: it already lies on the face.
         const foot = host.kind === 'flat' && st.ends.includes('free') ? alongFreeEdge(mesh, face, st.curve, own, tol) : null;
         if (foot) {
-            // Where it leaves the face, the face's outline crosses it:
-            // the two meet at one vertex there.
+            // Where it leaves the face, the face's outline crosses it: the two meet at one vertex there.
             const k = st.ends.indexOf('outer');
             const p = k === 0 ? st.curve.start : st.curve.end;
             // Only on an outline no other face has: a corner of a closed fan
@@ -1971,11 +1966,11 @@ export type IntersectAndImprintRefusal =
 
 /** @internal */
 const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
-    'not-loaded': 'The exact geometry is still loading. Try again in a moment.',
-    'surface-unresolved': 'One of the faces cannot be read: a decal or window pane whose wall is gone, or a face whose edges do not close. Redraw it, or include its wall.',
-    'no-intersection': 'The two faces do not cross.',
-    'faces-overlap': 'The two faces lie on each other and their outlines already match (or one of them is a decal or a window pane), so there is nothing to divide.',
-    'surface-kind-unsupported': 'The curve where these faces meet could not be followed exactly on both surfaces, so it cannot be kept as an edge. Cut them by a flat or ruled face instead.',
+    'not-loaded': sentences(say('not-loaded')),
+    'surface-unresolved': sentences(say('surface-unresolved')),
+    'no-intersection': sentences(say('no-intersection')),
+    'faces-overlap': sentences(say('faces-overlap')),
+    'surface-kind-unsupported': sentences(say('surface-kind-unsupported')),
 };
 
 /**

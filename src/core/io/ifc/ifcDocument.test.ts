@@ -193,7 +193,7 @@ describe('IfcDocument.toPart21: written back, read again, the same entities', ()
         const b = docOf(written);
         expectSame(a, b);
         expect(b.toPart21()).toBe(written);
-        expect(a.entity(1)?.attributes.map((v) => (v.k === 'str' ? v.v : null))).toEqual(['plain', "It's", 'back\\slash', 'été', '😀', '']);
+        expect(a.entity(1)?.attributes.map((v) => (v.kind === 'str' ? v.v : null))).toEqual(['plain', "It's", 'back\\slash', 'été', '😀', '']);
         expect(a.entity(4)?.parts?.map((p) => p.type)).toEqual(['BOUNDED_CURVE', 'B_SPLINE_CURVE', 'CURVE']);
         // The earlier name `args` still reads, hidden from keys, also after a hand-over by parts.
         expect(a.entity(1)?.args).toBe(a.entity(1)?.attributes);
@@ -201,6 +201,18 @@ describe('IfcDocument.toPart21: written back, read again, the same entities', ()
         const c = new IfcDocument(structuredClone(a.toParts()));
         expect(c.entity(4)?.parts?.[1].args).toEqual(a.entity(4)?.parts?.[1].attributes);
         expect(c.header.entries[0].args).toBe(c.header.entries[0].attributes);
+        // So do a value's earlier names `k` and `args`.
+        const typed = docOf(file(`${ref(1)}=IFCPROPERTYSINGLEVALUE('Width',$,IFCLENGTHMEASURE(2.5),$);`));
+        for (const d of [typed, new IfcDocument(structuredClone(typed.toParts()))]) {
+            const v = d.entity(1)!.attributes[2];
+            expect(v.kind).toBe('typed');
+            expect(v.k).toBe('typed');
+            expect(Object.keys(v)).toEqual(['kind', 'type', 'arguments']);
+            if (v.kind !== 'typed') throw new Error('typed');
+            expect(v.args).toBe(v.arguments);
+            expect(v.arguments[0]).toEqual({ kind: 'num', v: 2.5, int: false });
+            expect(v.arguments[0].k).toBe('num');
+        }
     });
 
     it('round-trips the hand-written fixture, and readIfcBodies returns it with every element', async () => {
@@ -211,7 +223,7 @@ describe('IfcDocument.toPart21: written back, read again, the same entities', ()
         expect(doc.entityCount).toBe(entityLines(new TextDecoder().decode(bytes)));
         expectSame(doc, docOf(doc.toPart21()));
         for (const e of read.elements) {
-            expect(doc.entity(e.entity)?.attributes[0]).toEqual({ k: 'str', v: e.globalId });
+            expect(doc.entity(e.entity)?.attributes[0]).toEqual({ kind: 'str', v: e.globalId });
             expect(doc.byGlobalId(e.globalId)?.id).toBe(e.entity);
         }
         const bare = await readIfcBodies(bytes, { document: false });

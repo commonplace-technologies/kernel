@@ -10,6 +10,7 @@
 // name is @internal, or @experimental where a package re-exports it).
 import '../core/half-edge/CurvedSurfaceBuilders';
 export { principalAxes } from '../core/analysis/PageCurveDraw';
+export { pageArc, pageEllipse, pageRadians } from '../core/analysis/PageCurves';
 export type { PageBezier, PageCurve, PagePoint } from '../core/analysis/PageCurves';
 export type { PageDrawing, PageLine, PageText, PaperLayer, PaperModel } from '../core/analysis/PaperCraft';
 export { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from '../core/bsp/MeshBoolean';
@@ -79,7 +80,7 @@ export type { IGeometryKernel } from '../core/IGeometryKernel';
 export { mendFoldedEdges, unfoldFlatPatches } from '../core/io/generated-import/foldedTriangles';
 export { triangulateRings } from '../core/io/generated-import/ringTriangulation';
 export { loadKernel } from '../core/kernelLoad';
-export { METERS_PER_LENGTH_UNIT, refusalFields } from '../core/kernelShapes';
+export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, refusalFields } from '../core/kernelShapes';
 export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
 export { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '../core/math/EllipseMath';
 export { evenGrid, gridCrossings, snapToGridLines, triangulateGridRegion } from '../core/math/GridRegionTrim';
