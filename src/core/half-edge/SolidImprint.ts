@@ -120,7 +120,7 @@ import { contractCrossedSeams, contractSeamStubs, seamsOnlyTouch } from './SeamS
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { bridgesOnto } from './ImprintEndBridge';
-import { hypot3 } from '../math/hypot';
+import { shapeSpan } from './BooleanScale';
 import { missedOverlap } from './ImprintMissedOverlap';
 import { edgeTolerance, vertexTolerance } from './TouchBand';
 
@@ -227,26 +227,6 @@ const SEAM_SAMPLES = 7;
 /** A copy sharing nothing with `mesh`: what a JSON round trip gives, made directly (`MeshClone.ts`). */
 function copyOf(mesh: HalfEdgeMesh): HalfEdgeMesh {
     return mesh.clone();
-}
-
-function boxDiagonal(boxes: readonly Box3[]): number {
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const b of boxes) {
-        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], b.lo[k]); hi[k] = Math.max(hi[k], b.hi[k]); }
-    }
-    return hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-}
-
-/** The diagonal of the box of a shell's faces (unresolved faces left out). */
-function shellDiagonal(mesh: HalfEdgeMesh): number {
-    const boxes: Box3[] = [];
-    for (const f of mesh.faces.values()) {
-        try {
-            const m = cachedFaceModel(f, { faces: mesh.faces }, faceModel);
-            if (typeof m !== 'string') boxes.push(m.bounds);
-        } catch { /* unread: the classifier refuses it */ }
-    }
-    return boxes.length > 0 ? boxDiagonal(boxes) : Infinity;
 }
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
@@ -440,7 +420,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         if (typeof m === 'string') return refuse('surface-unresolved', `Face ${f.id}: ${m}`);
         boxes.set(f, m.bounds);
     }
-    const diag = boxDiagonal([...boxes.values()]);
+    const diag = shapeSpan([a, b]);
     const tol = opts.tol ?? Math.max(activeWeldTolerance(), TOLERANCES.railSurfaceIncidenceRel * diag);
     const contactBand = Math.max(tol, Math.sqrt(2 * tol * diag));
     // B's walls on A's cylinders within the band, made one surface with them.
@@ -975,7 +955,7 @@ export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: '
     // Both read 'on' within the band of the smaller operand (ADR-083 D2, a
     // ceiling): a 1 mm pin's wall 0.5 mm under a 10 km slab's top is in it,
     // not on it, as it is beside a 1 m slab.
-    const scaleCap = Math.min(shellDiagonal(r.a), shellDiagonal(r.b));
+    const scaleCap = Math.min(shapeSpan([r.a]) || Infinity, shapeSpan([r.b]) || Infinity);
     const classify: Classify = (mesh, p) => {
         let c = held.get(mesh);
         if (!c) { c = shellClassifier(mesh, { scaleCap }, true); held.set(mesh, c); }

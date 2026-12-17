@@ -24,7 +24,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { largestTolerance } from '../half-edge/ToleranceOps';
 import { activeWeldTolerance } from '../half-edge/Cutter';
-import { booleanChord, withBooleanScale, withOperandWeld } from './BooleanScale';
+import { booleanChord, shapeSpan, withBooleanScale, withOperandWeld } from './BooleanScale';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
 import { meshUnionOfParts } from '../half-edge/DisjointShells';
@@ -145,7 +145,7 @@ function shellBoxes(a: HalfEdgeMesh, b: HalfEdgeMesh): ShellBoxes | null {
     const boxes = bounded as Box3[];
     const joint = new Box3();
     for (const box of boxes) joint.union(box);
-    const reach = reachOf([a, b], joint.min.distanceTo(joint.max));
+    const reach = reachOf([a, b], shapeSpan([a, b]));
     if (!(reach >= 0) || !Number.isFinite(reach)) return null;
     return { sa, sb, boxes, grown: boxes.map((box) => box.clone().expandByScalar(reach)) };
 }
