@@ -570,8 +570,7 @@ const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
 /** Is `p` on the interior of `he`, within `tol`? */
 function onEdgeInterior(mesh: HalfEdgeMesh, he: HalfEdge, p: Vector3, band: number, tube = 0): boolean {
-    const a = originOf(he).position, b = he.vertex.position;
-    // ADR-309 D2: at an end within the band plus the end's own, as the sew joins ends.
+    const a = originOf(he).position, b = he.vertex.position; // ADR-309 D2: an end's own band adds, as in the sew.
     if (a.distanceTo(p) <= band + vertexBand(originOf(he)) || b.distanceTo(p) <= band + vertexBand(he.vertex)) return false;
     const tol = band + tube;
     const c = he.curve;
@@ -603,8 +602,7 @@ function vertexOnBoundary(
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
-                // ADR-309 D2: the vertex's own band adds to the imprint's, as the sew's does.
-                const d = h.vertex.position.distanceTo(p);
+                const d = h.vertex.position.distanceTo(p); // ADR-309 D2: the vertex's own band adds, as in the sew.
                 if (d <= Math.max(bestD, tol + vertexBand(h.vertex)) && (!bestV || d < bestV.position.distanceTo(p))) { bestV = h.vertex; }
             }
         }
