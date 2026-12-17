@@ -233,3 +233,14 @@ export function chordCheckBand(
     }
     return owner >= 0 ? Math.max(band, edgeCheckBand(loop[owner])) : band;
 }
+
+/**
+ * ADR-309 D2: whether `p` stands clear of both ends of `h` by `band` plus
+ * each end's own band, as the sew joins ends: where an edge may be cut at
+ * `p` rather than `p` taken as the end.
+ * @internal
+ */
+export function clearOfEnds(h: HalfEdge, p: { distanceTo(q: Vertex['position']): number }, band: number): boolean {
+    const o = h.twin?.vertex;
+    return !!o && p.distanceTo(o.position) > band + vertexBand(o) && p.distanceTo(h.vertex.position) > band + vertexBand(h.vertex);
+}
