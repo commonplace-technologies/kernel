@@ -22,12 +22,14 @@ import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../../kernel';
 import { Matrix4 } from '../../../math/linear';
+import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 import { computeMassProperties } from '../../../half-edge/MassProperties';
 import { validateMesh } from '../../../half-edge/MeshValidator';
+import { deviationOfSurface } from '../../../half-edge/RenderDeviation';
 import { loadKernel } from '../../../kernelLoad';
 import type { Body } from '../../../kernelShapes';
 import { readStl, writeStl, type StlReadResult } from '../../../stlApi';
-import { arbCase, build, similarity } from '../step-round-trip/stepCases.testutil';
+import { arbCase, build, similarity, type Case } from '../step-round-trip/stepCases.testutil';
 
 const int = (v: string | undefined, d: number) => (v ? Number.parseInt(v, 10) : d);
 const NUM_RUNS = Math.max(1, int(process.env.FUZZ_STL_ROUND_TRIP_NUM_RUNS, 8));
@@ -66,11 +68,29 @@ function cornerKeys(tris: readonly Tri[]): string[] {
     return [...keys].sort();
 }
 
-/** The volume the triangles enclose (the divergence theorem over the file's triangles), in the file's unit cubed. */
+/**
+ * The volume the triangles enclose (the divergence theorem over the file's triangles), in the file's unit cubed.
+ * Taken about the first corner: about the origin, a small part far out sums large terms that cancel.
+ */
 function triangleVolume(tris: readonly Tri[]): number {
+    if (!tris.length) return 0;
+    const [ox, oy, oz] = tris[0];
     let v = 0;
-    for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of tris) v += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+    for (const t of tris) {
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.map((x, i) => x - [ox, oy, oz][i % 3]);
+        v += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+    }
     return v;
+}
+
+/** The area of the triangles, in the file's unit squared. */
+function triangleArea(tris: readonly Tri[]): number {
+    let a = 0;
+    for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of tris) {
+        const u = [bx - ax, by - ay, bz - az], v = [cx - ax, cy - ay, cz - az];
+        a += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+    }
+    return a;
 }
 
 function bodiesOf(r: StlReadResult, label: string): Body[] {
@@ -88,27 +108,54 @@ function volumeOf(bodies: readonly Body[]): number {
     return v;
 }
 
+/**
+ * How far `writeStl` may move the bodies' volume, in cubic meters: each curved face's area times the sag its
+ * chords may have (by default its own size sets it, `deviationOfSurface`). No triangle lies farther than that from
+ * its face, so the volume between them is at most that.
+ */
+function chordAllowance(bodies: readonly Body[]): number {
+    let v = 0;
+    for (const b of bodies) {
+        const det = b.matrix ? Math.abs(new Matrix4().fromArray(b.matrix).determinant()) : 1;
+        for (const f of b.mesh.faces.values()) {
+            if (f.surface.kind !== 'planar') v += computeFaceSurfaceArea(b.mesh, f) * deviationOfSurface(f) * det;
+        }
+    }
+    return v;
+}
+
 const METERS = { mm: 1e-3, m: 1, in: 0.0254 } as const;
 
 /**
- * The STEP round trip's cases, placed no farther from the origin than 50 times their own scale. The reader welds
- * corners closer than a few float32 roundings of the largest coordinate (`stlFloat32Floor`), so a millimeter part
- * fifty meters out has its cylinder walls welded flat; an ASCII file, which holds doubles, too
- * (https://github.com/commonplace-technologies/kernel/issues/570).
+ * The STEP round trip's cases, placed anywhere the STEP round trip places them: a millimeter part up to fifty meters
+ * from the origin. An ASCII file holds its corners as doubles, so it is read as it was written wherever it stands. A
+ * binary file holds float32, which keeps a corner to about a 17-millionth of its distance from the origin: fifty
+ * meters out, a millimeter part's finest chords (a frustum's inner ring, an eighth of its radius) are a few float32
+ * steps long and round onto each other in the file itself. So a binary case stands no farther out than
+ * {@link BINARY_REACH} times its own scale, where those chords are still many steps long.
  */
 const arbStlCase = arbCase.map((c) => ({
     ...c,
     // A cylinder as wide as the box is thick cuts it into pieces that touch along a line, four triangles on an
     // edge: the reader cuts the mesh there, and the pieces are not closed. Kept clear of that.
     radius: Math.min(c.radius, 0.28),
-    place: { ...c.place, at: c.place.at.map((x) => x * c.place.scale) as [number, number, number] },
 }));
+
+/** How far out, in multiples of its own scale, a binary case stands at most (the cases' `at` reaches 50). */
+const BINARY_REACH = 5000;
+
+/** The case as written in binary: drawn in toward the origin to {@link BINARY_REACH} times its scale. */
+const binaryPlaced = (c: Case): Case => {
+    const k = Math.min(1, (BINARY_REACH * c.place.scale) / Math.max(...c.place.at.map(Math.abs), BINARY_REACH * c.place.scale));
+    return { ...c, place: { ...c.place, at: c.place.at.map((x) => x * k) as [number, number, number] } };
+};
 
 describe('STL round trip — random cylinders and cones through a box', () => {
     it(`keeps the triangles as the file states them, and fitted keeps its faces and volume (numRuns=${NUM_RUNS})`, async () => {
         let ran = 0;
         await fc.assert(
-            fc.asyncProperty(arbStlCase, fc.constantFrom('mm' as const, 'm' as const, 'in' as const), fc.boolean(), async (c, units, ascii) => {
+            fc.asyncProperty(arbStlCase, fc.constantFrom('mm' as const, 'm' as const, 'in' as const), fc.boolean(), async (drawn, units, ascii) => {
+                const c = ascii ? drawn : binaryPlaced(drawn);
                 const mesh = await build(c);
                 if (!mesh) return;
                 ran++;
@@ -132,7 +179,8 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 for (const b of kept) expect(validateMesh(b.mesh, '+1', { expectClosed: true }), name).toEqual([]);
                 const fileVolume = triangleVolume(t1) * k;
                 // The file's triangles enclose the solid to the writer's chord tolerance.
-                expect(Math.abs(fileVolume - exact) / exact, `${name}\nfile ${fileVolume}, solid ${exact}`).toBeLessThan(2e-2);
+                expect(Math.abs(fileVolume - exact) / exact, `${name}\nfile ${fileVolume}, solid ${exact}`)
+                    .toBeLessThan((chordAllowance([source]) + float32 * exact) / exact);
                 // What was read encloses the file's triangles, to float32 rounding.
                 expect(Math.abs(volumeOf(kept) - fileVolume) / exact, name).toBeLessThan(float32);
                 // Written again: the same corners, as many triangles, and the same volume. A flat face's triangles may be
@@ -150,10 +198,19 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 const first = bodiesOf(fitted1, name);
                 for (const b of first) expect(validateMesh(b.mesh, '+1', { expectClosed: true }), name).toEqual([]);
                 const v1 = volumeOf(first);
-                // Fitted, the volume is the solid's to within twice what the file's chords miss it by.
-                const band = Math.max(1e-3, (2 * Math.abs(fileVolume - exact)) / exact);
+                // Fitted, the volume is the solid's to within twice what the file's chords miss it by, and what the fit
+                // may move the faces by (the tolerance it reports, over the whole area): float32 rounding at the part's
+                // place, which a binary file far out makes a fair share of a millimeter part.
+                const fitMove = fitted1.ok ? (fitted1.tolerance * triangleArea(t1) * k) / exact : 0;
+                const band = Math.max(1e-3, (2 * Math.abs(fileVolume - exact)) / exact) + fitMove;
                 expect(Math.abs(v1 - exact) / exact, `${name}\nfitted ${v1}, solid ${exact}, file ${fileVolume}`).toBeLessThan(band);
                 const w3 = writeStl(first, { units, ascii });
+                // Written from the fitted faces, the file encloses them to the chord sag the writer is allowed. It
+                // need not be as close as the first file: the first's cylinder was drawn in columns, the fitted
+                // one is a grid at its own sag (https://github.com/commonplace-technologies/kernel/issues/582).
+                const secondFile = triangleVolume(trianglesOf(w3.bytes)) * k;
+                expect(Math.abs(secondFile - v1) / exact, `${name}\nsecond file ${secondFile}, fitted ${v1}`)
+                    .toBeLessThan((chordAllowance(first) + float32 * v1) / exact);
                 const fitted2 = await readStl(w3.bytes, { units });
                 const second = bodiesOf(fitted2, name);
                 const v2 = volumeOf(second);
@@ -161,8 +218,9 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 // (https://github.com/commonplace-technologies/kernel/issues/571).
                 const f1 = fitted1.ok ? fitted1.report.faces : null, f2 = fitted2.ok ? fitted2.report.faces : null;
                 expect(f2, `${name}\nfaces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}`).toEqual(f1);
-                // Written from fitted faces and fitted again: a second file's chords, so half as much again.
-                expect(Math.abs(v2 - exact) / exact, `${name}\nfitted ${v1}, then ${v2}, solid ${exact}`).toBeLessThan(1.5 * band);
+                // Fitted again: the solid's to within twice what the second file's chords miss it by, as the first.
+                const band2 = Math.max(1e-3, (2 * Math.abs(secondFile - exact)) / exact);
+                expect(Math.abs(v2 - exact) / exact, `${name}\nfitted ${v1}, then ${v2}, solid ${exact}, second file ${secondFile}`).toBeLessThan(band2);
             }),
             { numRuns: NUM_RUNS, seed: SEED, endOnFailure: true },
         );

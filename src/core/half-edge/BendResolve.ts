@@ -74,6 +74,7 @@
  * and changes no topology. Geometric self-intersection with a non-adjacent
  * face is not checked (ADR-100 D4), as elsewhere in the kernel.
  */
+import { say, sentences } from '../messages/say';
 import { Matrix4, Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { facesAroundVertex, planarStraightNormal, planCornerSplit, solvePlaneVertex, type PlaneRate } from './PlaneResolve';
@@ -462,7 +463,7 @@ export function resolveBend(
     // Q4 for the plain transform: an edge it closes up welds, or the move is refused.
     const closeUp = (r: MoveBendResult & { kind: 'translate' }): MoveBendResult => {
         const c = closingWelds(mesh, moved);
-        if ('blocked' in c) return { kind: 'refused', operand, bentFaceIds: [], counts, rejection: new BendResolveRejection('edge-collapses', 'An edge would shrink to nothing.', c.face ? [c.face.id] : [], c.blocked.map((v) => v.id)), ...holds };
+        if ('blocked' in c) return { kind: 'refused', operand, bentFaceIds: [], counts, rejection: new BendResolveRejection('edge-collapses', sentences(say('edge-collapses#edge-shrink-nothing')), c.face ? [c.face.id] : [], c.blocked.map((v) => v.id)), ...holds };
         return c.welds.length > 0 ? { ...r, welds: c.welds } : r;
     };
     if (!(length > 0) || straddling.length === 0) return closeUp({ kind: 'translate', operand, twistedFaceIds: [], counts, ...holds });
@@ -526,7 +527,7 @@ export function resolveBend(
                 counts,
                 rejection: new BendResolveRejection(
                     'cannot-fold',
-                    'A face with a hole or a drawn line on it cannot be folded yet.',
+                    sentences(say('cannot-fold#face-hole-drawn')),
                     [plan.unfoldable.id],
                 ),
                 ...holds,
@@ -606,8 +607,7 @@ export function resolveBend(
         else if (!flatCurvedHolds(mesh, face, n, movedAt, pinTolerance) && recutsOnCylinders(mesh, face, carriedSet)) onCylinders.add(face);
         else if (!flatCurvedHolds(mesh, face, n, movedAt, pinTolerance)) {
             return refuse(
-                'curved-neighbor',
-                'A curved face beside this move cannot follow it, so the flat faces cannot be kept flat.',
+                'curved-neighbor', sentences(say('curved-neighbor#curved-face-beside')),
                 [face],
             );
         }
@@ -616,8 +616,7 @@ export function resolveBend(
     for (const face of walls) {
         if (!wallMovesOnlyRimEnds(mesh, face, (he) => !!he.twin?.face && onCylinders.has(he.twin.face), movedAt, pinTolerance)) {
             return refuse(
-                'curved-neighbor',
-                'A curved face beside this move cannot follow it, so the flat faces cannot be kept flat.',
+                'curved-neighbor', sentences(say('curved-neighbor#curved-face-beside')),
                 [face],
             );
         }
@@ -692,7 +691,7 @@ export function resolveBend(
             ? { ok: false as const, reason: 'ill-conditioned' as const }
             : fitPlaneThroughPinned(pins, others, { n, c: n.dot(outer[0].position) });
         if (!fitted.ok) {
-            return refuse('ill-conditioned', 'A face\'s new plane is not determined by the corners that stay.', [face], pinned);
+            return refuse('ill-conditioned', sentences(say('ill-conditioned#face-new')), [face], pinned);
         }
         for (const p of pins) {
             if (Math.abs(fitted.plane.n.dot(p) - fitted.plane.c) > pinTolerance) return 'inconsistent';
@@ -714,8 +713,7 @@ export function resolveBend(
                 if (ruling) { planes.push(...ruling); continue; }
                 if (!n) {
                     return refuse(
-                        'curved-neighbor',
-                        'A curved face beside this move cannot hold its plane, so the flat faces cannot be kept flat.',
+                        'curved-neighbor', sentences(say('curved-neighbor#curved-face-beside-2')),
                         [face],
                         [v],
                     );
@@ -740,7 +738,7 @@ export function resolveBend(
     // bounded by twice the corners plus the faces of the region.
     const roundCap = 2 * mesh.vertices.size + mesh.faces.size + 2;
     for (let round = 0; ; round++) {
-        if (round > roundCap) return refuse('over-constrained', 'The planes the move asks for contradict each other.', bent);
+        if (round > roundCap) return refuse('over-constrained', sentences(say('over-constrained#planes-move-asks')), bent);
         for (const face of freeFaces()) newPlane.delete(face);
         followAt.clear();
         solvedAt.clear();
@@ -754,7 +752,7 @@ export function resolveBend(
                 if (out !== 'inconsistent') return out;
                 const held = mesh.getFaceVertices(face, 'outer').filter((v) => anchors.has(v));
                 if (held.length === 0) {
-                    return refuse('over-constrained', 'A face would have to pass through more corners than one plane can.', [face]);
+                    return refuse('over-constrained', sentences(say('over-constrained#face-pass-through')), [face]);
                 }
                 for (const v of held) { anchors.delete(v); splitAt.add(v); }
                 again = true;
@@ -770,7 +768,7 @@ export function resolveBend(
             if (!Array.isArray(planes)) return planes;
             counts.vertexSolves++;
             const solved = solvePlaneVertex(planes);
-            if (!solved.ok) return refuse('over-constrained', 'Two faces in one plane at a corner would have to part.', around(v), [v]);
+            if (!solved.ok) return refuse('over-constrained', sentences(say('over-constrained#two-faces-plane')), around(v), [v]);
             followAt.set(v, v.position.clone().addScaledVector(solved.rate, length));
         }
         const ringTwoOut = fitAll(sortInMeshOrder(mesh.faces, released));
@@ -819,16 +817,15 @@ export function resolveBend(
             const faces = around(v);
             if (solved.reason === 'needs-new-edge') {
                 return refuse(
-                    'needs-new-edge',
-                    'More than three faces meet at a corner and would not stay at one point. The corner needs a new edge.',
+                    'needs-new-edge', sentences(say('needs-new-edge#more-than-three')),
                     faces,
                     [v],
                 );
             }
             if (solved.reason === 'coplanar-neighbor') {
-                return refuse('over-constrained', 'Two faces in one plane at a corner would have to part.', faces, [v]);
+                return refuse('over-constrained', sentences(say('over-constrained#two-faces-plane')), faces, [v]);
             }
-            return refuse('ill-conditioned', 'Two faces at a corner are too nearly parallel to meet.', faces, [v]);
+            return refuse('ill-conditioned', sentences(say('ill-conditioned#two-faces-corner')), faces, [v]);
         }
         if (!again) break;
     }
@@ -853,8 +850,7 @@ export function resolveBend(
         const plan = option ? planOfOption(v, option, length) : planCornerTree(v, rateOfFace, planeOf, length);
         if (!plan) {
             return refuse(
-                'needs-new-edge',
-                'More than three faces meet at a corner and would not stay at one point, and the corner cannot be split there.',
+                'needs-new-edge', sentences(say('needs-new-edge#more-than-three-2')),
                 around(v),
                 [v],
             );
@@ -872,7 +868,7 @@ export function resolveBend(
         for (let i = 0; i < face.innerLoops.length; i++) for (const v of mesh.getFaceVertices(face, i)) carriedHere.add(v);
         for (const w of faceRegionWires(mesh, face)) {
             if (w.curve && w.curve.type !== 'line') {
-                return refuse('holed-face', 'A curved line drawn on a face that changes plane cannot follow it yet.', [face]);
+                return refuse('holed-face', sentences(say('holed-face#curved-line-drawn')), [face]);
             }
             carriedHere.add(w.vertex);
         }
@@ -882,19 +878,19 @@ export function resolveBend(
         const n0 = heldNormalOf(face)!;
         const old: Plane = { n: n0, c: n0.dot([...outer][0].position) };
         const turn = leastRotation(old, newPlane.get(face)!, carriedHere);
-        if (!turn) return refuse('ill-conditioned', 'A face with a hole would turn edge-on.', [face]);
+        if (!turn) return refuse('ill-conditioned', sentences(say('ill-conditioned#face-hole-turn')), [face]);
         // What stands in the holes rides with them: an island, a boss or a
         // pocket held by nothing else. A hole through the solid would bend.
         const rides = ridingComponent(face, carriedHere, around, boundary,
             (u) => outer.has(u) || moved.has(u) || next.has(u), (f) => newPlane.has(f) || riding.has(f));
         if ('blockedBy' in rides) {
-            return refuse('holed-face', 'A face with a hole in it would change plane, and the hole\'s sides cannot follow it.', [face, rides.blockedBy], [rides.at]);
+            return refuse('holed-face', sentences(say('holed-face#face-hole-change')), [face, rides.blockedBy], [rides.at]);
         }
         for (const v of rides.vertices) place(v, v.position.clone().applyMatrix4(turn));
         for (const other of rides.faces) {
             riding.add(other);
             const m = normalOf(other);
-            if (!m) return refuse('curved-neighbor', 'A curved face inside a hole cannot follow its face.', [other]);
+            if (!m) return refuse('curved-neighbor', sentences(say('curved-neighbor#curved-face-inside')), [other]);
             const p = [...boundary(other)][0];
             const n = m.clone().transformDirection(turn);
             newPlane.set(other, { n, c: n.dot(p.position.clone().applyMatrix4(turn)) });
@@ -925,7 +921,7 @@ export function resolveBend(
         if (normalOf(face)) continue;
         const n = heldNormalOf(face)!;
         const recut = recutRims(mesh, face, { n, c: n.dot(mesh.getFaceVertices(face, 'outer')[0].position) }, newPlane.get(face)!, at, pinTolerance);
-        if (!recut) return refuse('curved-neighbor', 'A face beside a cylinder cannot tilt so its edge stays on the cylinder.', [face]);
+        if (!recut) return refuse('curved-neighbor', sentences(say('curved-neighbor#face-beside-cylinder')), [face]);
         recuts.set(face, recut);
     }
     const recutIds = new Set([...recuts.values()].flatMap((r) => r.curves.map((c) => c.halfEdgeId)));
@@ -939,8 +935,7 @@ export function resolveBend(
         const nOld = heldNormalOf(face);
         if (!nOld || (curved && !recuts.has(face) && !flatCurvedHolds(mesh, face, nOld, (v) => next.get(v), pinTolerance, splitting))) {
             return refuse(
-                'curved-neighbor',
-                'A curved face beside this move cannot follow it, so the flat faces cannot be kept flat.',
+                'curved-neighbor', sentences(say('curved-neighbor#curved-face-beside')),
                 [face],
             );
         }
@@ -956,7 +951,7 @@ export function resolveBend(
             eNew.subVectors(startOf(b, he.twin), startOf(a, he));
             if (eNew.lengthSq() <= eOld.lengthSq() * COLLAPSED_EDGE * COLLAPSED_EDGE) {
                 const weld = weldOf(mesh, he, moved, welded, splitPlans);
-                if (!weld) return refuse('edge-collapses', 'An edge would shrink to nothing.', [face], [a, b]);
+                if (!weld) return refuse('edge-collapses', sentences(say('edge-collapses#edge-shrink-nothing')), [face], [a, b]);
                 welds.push(weld);
                 welded.add(a);
                 welded.add(b);
@@ -976,7 +971,7 @@ export function resolveBend(
             cross.crossVectors(nNew, mNew);
             if (cross.lengthSq() < MIN_SIN_SQ) continue;
             if (before * eNew.dot(cross) <= 0) {
-                return refuse('edge-collapses', 'An edge would shrink to nothing and turn round.', [face, other], [a, b]);
+                return refuse('edge-collapses', sentences(say('edge-collapses#edge-shrink-nothing-2')), [face, other], [a, b]);
             }
         }
         const loop = mesh.getFaceHalfEdges(face, 'outer');
@@ -1001,7 +996,7 @@ export function resolveBend(
         const areaOld = signedArea2(outlineOld, nOld);
         const areaNew = signedArea2(corners, nNew);
         if (!(areaNew > Math.abs(areaOld) * COLLAPSED_AREA)) {
-            return refuse('face-inverts', 'A face would turn over or lose its area.', [face]);
+            return refuse('face-inverts', sentences(say('face-inverts#face-turn-over')), [face]);
         }
     }
 
@@ -1012,7 +1007,7 @@ export function resolveBend(
             for (const h of fan) shortest = Math.min(shortest, h.vertex.position.distanceTo(v.position));
         }
         if (split.links.some(([x, y]) => !(split.parts[x].at.distanceTo(split.parts[y].at) > shortest * COLLAPSED_EDGE))) {
-            return refuse('needs-new-edge', 'A corner would need a new edge too short to draw.', around(v), [v]);
+            return refuse('needs-new-edge', sentences(say('needs-new-edge#corner-need-new')), around(v), [v]);
         }
     }
 

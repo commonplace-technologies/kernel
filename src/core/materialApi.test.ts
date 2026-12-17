@@ -29,7 +29,6 @@ import {
     validateSheetStock,
     type MaterialSpec,
     type SheetBuildCheck,
-    type SheetStock,
 } from '../kernel/core';
 import { validateMaterialLibrary } from '../kernel/fabrication';
 import { closeBottomFromNullFaceLoop, addPolygonPrismShell } from './half-edge/CuboidBuilder';
@@ -72,26 +71,28 @@ describe('starter material libraries, read as data', () => {
                 expect(typeof m.source, m.id).toBe('string');
                 expect(ids.has(m.id), `${m.id} is in two libraries`).toBe(false);
                 ids.add(m.id);
-                expect(validateMaterial(JSON.parse(JSON.stringify(m)))).toEqual(m);
+                expect(validateMaterial(JSON.parse(JSON.stringify(m)))).toEqual({ ok: true, material: m });
             }
         }
     });
 
     it('a sheet material reads as a sheet stock and back, through JSON', () => {
         const m = ply6();
-        const stock = sheetStockFromMaterial(m);
-        if (typeof stock === 'string') throw new Error(stock);
-        const read: SheetStock | string = validateSheetStock(JSON.parse(JSON.stringify(stock)));
-        expect(read).toEqual(stock);
+        const made = sheetStockFromMaterial(m);
+        if (!made.ok) throw new Error(made.error.message);
+        const stock = made.stock;
+        expect(validateSheetStock(JSON.parse(JSON.stringify(stock)))).toEqual({ ok: true, stock });
         expect(materialFromSheetStock(stock).bend).toEqual(m.bend);
-        expect(typeof validateSheetStock({ id: 'x' })).toBe('string');
+        expect(validateSheetStock({ id: 'x' })).toMatchObject({ ok: false, error: { code: 'missing-field' } });
     });
 });
 
 describe('bend checks against a material', () => {
     it('reads the grain: a wall bent about an axis along the grain takes the smaller radius', () => {
         const m = ply6();
-        const stock = sheetStockFromMaterial(m) as SheetStock;
+        const made = sheetStockFromMaterial(m);
+        if (!made.ok) throw new Error(made.error.message);
+        const stock = made.stock;
         const along = m.bend!.axisAlong;
         const across = m.bend!.axisAcross;
         expect(bendRadiusAt(m, 0)).toBeCloseTo(along, 12);

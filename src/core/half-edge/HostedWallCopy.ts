@@ -51,6 +51,7 @@
  * first-paint path: it drives the curved imprint. A caller that finds the
  * chunk not loaded keeps its old behavior.
  */
+import { say, sentences } from '../messages/say';
 import { Matrix4, Vector3 } from '../math/linear';
 
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -520,7 +521,7 @@ export function placeHostedOnWall(mesh: HalfEdgeMesh, plan: HostedWallPlan, matr
         } else {
             const source = mesh.faces.get(item.faceId);
             if (!source || !healOut(mesh, source, removed)) {
-                out.notes.push({ kind: item.kind, reason: 'It is joined to other geometry.' });
+                out.notes.push({ kind: item.kind, reason: sentences(say('hosted-copy.joined')) });
                 continue;
             }
         }

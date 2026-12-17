@@ -30,7 +30,7 @@ describe('Sweep along path typed refusals', () => {
         const before = json();
         const r = refusal(() => sweepProfileAlongPath(mesh, disc, path, 4));
         expect(r.reason).toBe('sweep.curved-profile-path');
-        expect(r.message).toMatch(/not supported yet/);
+        expect(r.message).toMatch(/not supported/);
         expect(json()).toBe(before);
     });
 

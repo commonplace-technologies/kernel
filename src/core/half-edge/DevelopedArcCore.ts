@@ -145,8 +145,9 @@ export type DevelopedTrimRejectionReason =
  */
 export class DevelopedTrimRejection extends Error {
     readonly reason: DevelopedTrimRejectionReason;
-    constructor(reason: DevelopedTrimRejectionReason, message: string) {
-        super(message);
+    /** `cause`: internal text for a bug report, never shown. */
+    constructor(reason: DevelopedTrimRejectionReason, message: string, cause?: string) {
+        super(message, cause === undefined ? undefined : { cause });
         this.name = 'DevelopedTrimRejection';
         this.reason = reason;
     }

@@ -58,10 +58,10 @@ function creases(doc: FoldDocument): string[] {
 
 describe('FOLD round trip — committed fixtures', () => {
     const files = readdirSync(FIXTURES).filter((f) => f.endsWith('.fold'));
-    it.each(files)('%s: the second write is the first file, and keeps its faces and area', (file) => {
-        const first = sheet(readFold(readFileSync(join(FIXTURES, file), 'utf8')), file);
+    it.each(files)('%s: the second write is the first file, and keeps its faces and area', async (file) => {
+        const first = sheet(await readFold(readFileSync(join(FIXTURES, file), 'utf8')), file);
         const w1 = write(first, 'mm', file);
-        const r1 = readFold(w1);
+        const r1 = await readFold(w1);
         const second = sheet(r1, file);
         const w2 = write(second, 'mm', file);
         expect(second.faces.size).toBe(first.faces.size);
@@ -173,11 +173,11 @@ const arbPattern: fc.Arbitrary<Pattern> = fc.record({
 });
 
 describe('FOLD round trip — random crease patterns', () => {
-    it(`keeps faces, area, creases and steps, and the second file is the first (numRuns=${NUM_RUNS})`, () => {
-        fc.assert(
-            fc.property(arbPattern, (p) => {
+    it(`keeps faces, area, creases and steps, and the second file is the first (numRuns=${NUM_RUNS})`, async () => {
+        await fc.assert(
+            fc.asyncProperty(arbPattern, async (p) => {
                 const name = JSON.stringify(p.doc);
-                const r0 = readFold(JSON.stringify(p.doc));
+                const r0 = await readFold(JSON.stringify(p.doc));
                 const first = sheet(r0, name);
                 expect(validateMesh(first, '+1', { expectClosed: false }), name).toEqual([]);
                 expect(first.faces.size, name).toBe(p.faces);
@@ -198,7 +198,7 @@ describe('FOLD round trip — random crease patterns', () => {
                     expect(got, `${name}\nstep ${k + 1}`).toEqual(want);
                 });
 
-                const r1 = readFold(w1);
+                const r1 = await readFold(w1);
                 const second = sheet(r1, name);
                 expect(second.faces.size, name).toBe(p.faces);
                 // FOLD's numbers are written to 12 digits.

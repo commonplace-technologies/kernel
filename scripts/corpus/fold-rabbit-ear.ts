@@ -45,7 +45,7 @@ async function main(): Promise<void> {
     const tally = { written: 0, refused: 0, valid: 0, states: 0, agree: 0 };
     const lines: string[] = [];
     for (const e of manifest.entries) {
-        const read = readFold(readFileSync(join(cache, e.file), 'utf8'));
+        const read = await readFold(readFileSync(join(cache, e.file), 'utf8'));
         if (!read.ok) continue;
         const w = writeFold(read.mesh, { units: 'mm' });
         if (!w.ok) { tally.refused++; continue; }

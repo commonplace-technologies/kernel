@@ -75,10 +75,10 @@
  * sign accordingly.
  */
 
+import { say, sentences } from '../messages/say';
 import { Matrix4, Vector3 } from '../math/linear';
 import { toVector3, type Vec3Like, type Vec3Out } from '../math/Vec3Like';
-import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { HalfEdgeMesh as HalfEdgeMeshClass } from './HalfEdgeMesh';
+import { HalfEdgeMesh as HalfEdgeMeshClass, type Face, type HalfEdge, type HalfEdgeMesh, type Vertex } from './HalfEdgeMesh';
 import { addCurvedPolygonPrismShell, addPolygonPrismShell } from './CuboidBuilder';
 import type { EdgeCurveJSON } from './EdgeCurve';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -910,7 +910,7 @@ export function subRegionOffset(
     const crossesWall = distance < 0 && Math.abs(distance) >= wallDepth * near;
     const pastFocal = distance < 0 && Math.abs(distance) >= (measured.focalIn ?? Infinity) * near;
     if (distance > 0 && distance >= (measured.focalOut ?? Infinity) * near) {
-        throw new DevelopedTrimRejection('offset-past-focal', 'That is further than the curve of this wall allows. Try a smaller distance.');
+        throw new DevelopedTrimRejection('offset-past-focal', sentences(say('offset-past-focal#further-than-curve')));
     }
 
     if (!crossesWall && !pastFocal) {
@@ -1044,7 +1044,7 @@ export function healInscribedFace(mesh: HalfEdgeMesh, face: Face): boolean {
 export function carveDevelopedDiscThroughHost(host: HalfEdgeMesh, disc: Face): { carved: boolean } {
     const impl = developedArcImplOrNull();
     if (!impl) {
-        throw new DevelopedTrimRejection('through-cut-unsupported', 'The curved-wall tools are still loading. Try again in a moment.');
+        throw new DevelopedTrimRejection('through-cut-unsupported', sentences(say('through-cut-unsupported#curved-wall-tools')));
     }
     const res = impl.throughCut.throughCut(
         host,
