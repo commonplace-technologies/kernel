@@ -10,6 +10,8 @@ import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { pointInFaceTrimmedTriState, prepareFaceTrimmedTriState } from './PointLocation';
 import { isGridSurface } from '../math/GridSurface';
 import { gridPatchImplOrNull } from './TrimmedPatchCore';
+import { calculateNewellVector } from './MeshNormals';
+import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
 
 /**
  * Where `p` is in `f`: {@link pointInFaceTrimmedTriState}, but a grid-kind
@@ -47,12 +49,13 @@ export function preparedContainment(mesh: HalfEdgeMesh, f: Face): (p: Vector3) =
 export function ontoLoopPlane(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vector3 {
     const verts = mesh.getFaceVertices(face, 'outer');
     if (verts.length < 3) return p;
-    // `computePathNormal` gives a unit normal, or its raw Newell vector
-    // where the corners span no area: corners all on one line (a half
-    // ring's flat end, its arcs ending on that line: DeepCAD 0047-00473397),
-    // whose Newell vector is rounding noise pointing anywhere.
-    const n = new Vector3().copy(mesh.computePathNormal(verts));
-    if (!(Math.abs(n.lengthSq() - 1) < 1e-6)) return p;
+    // Corners spanning no area (all on one line: a half ring's flat cap,
+    // its arcs ending on its cut line, DeepCAD 0047-00473397) have a Newell
+    // vector of rounding noise pointing anywhere: the floor
+    // `computePathNormal` gives up at.
+    const n = new Vector3().copy(calculateNewellVector(mesh, verts));
+    if (!(n.lengthSq() >= degenerateLoopAreaFloorSq(verts.map((v) => v.position), PATH_NORMAL_AREA_CALIBRATION))) return p;
+    n.normalize();
     return p.clone().addScaledVector(n, -p.clone().sub(verts[0].position).dot(n));
 }
 
