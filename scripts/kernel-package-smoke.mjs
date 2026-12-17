@@ -99,8 +99,9 @@ import {
     HalfEdgeMesh, loadKernel, draw, validate, isMeshClosed, computeMassProperties, meshVerbContext,
     meshDifference, kernelTessellation, toleranceContext, setMeshPostconditionGate, subtract, move, develop, offset,
     decomposeNurbsSurfaceToRationalBezierPatches, kernelQuery, saveMesh, loadMesh, Matrix4,
-    validateMaterialLibrary, sheetStockFromMaterial, checkMaterialBuild,
+    sheetStockFromMaterial, checkMaterialBuild,
 } from '${manifest.name}';
+import { validateMaterialLibrary } from '${manifest.name}/fabrication';
 import plywood from '${manifest.name}/materials/plywood.json' with { type: 'json' };
 import { readStep, writeStep } from '${stepManifest.name}';
 import { readIfc } from '${ifcManifest.name}';
