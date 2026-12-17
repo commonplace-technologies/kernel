@@ -179,14 +179,21 @@ export function fitCircle2(xs: number[], ys: number[]): { cx: number; cy: number
     let mx = 0, my = 0;
     for (let i = 0; i < n; i++) { mx += xs[i]; my += ys[i]; }
     mx /= n; my /= n;
+    // Scaled to the points' own spread, so a small part's equations are as well posed as a large one's; by a power
+    // of two, which scales every product and sum exactly.
+    let rms = 0;
+    for (let i = 0; i < n; i++) rms += (xs[i] - mx) ** 2 + (ys[i] - my) ** 2;
+    rms = Math.sqrt(rms / n);
+    if (!(rms > 0)) return null;
+    const spread = 2 ** Math.round(Math.log2(rms));
     const A = new Float64Array(9), b = new Float64Array(3);
     for (let i = 0; i < n; i++) {
-        const x = xs[i] - mx, y = ys[i] - my, row = [x, y, 1], rhs = -(x * x + y * y);
+        const x = (xs[i] - mx) / spread, y = (ys[i] - my) / spread, row = [x, y, 1], rhs = -(x * x + y * y);
         for (let r = 0; r < 3; r++) { for (let c = 0; c < 3; c++) A[r * 3 + c] += row[r] * row[c]; b[r] += row[r] * rhs; }
     }
     const s = solveDense(A, b, 3);
     if (!s) return null;
     const cx = -s[0] / 2, cy = -s[1] / 2, rr = cx * cx + cy * cy - s[2];
     if (!(rr > 0)) return null;
-    return { cx: cx + mx, cy: cy + my, r: Math.sqrt(rr) };
+    return { cx: cx * spread + mx, cy: cy * spread + my, r: Math.sqrt(rr) * spread };
 }
