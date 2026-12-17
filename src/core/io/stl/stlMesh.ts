@@ -2,9 +2,11 @@
  * An STL file as an indexed triangle mesh with its half-edge twins.
  *
  * STL stores every triangle's three corners by value. Corners the file's
- * own precision cannot tell apart (within a few 32-bit float roundings of
- * the model's largest coordinate, `stlFloat32Floor`) are one vertex, at
- * the first one's position; nothing farther apart is welded. A triangle with two equal corners is left out and
+ * own precision cannot tell apart (within a few roundings of the model's
+ * largest coordinate or of its own size, whichever is less, `stlWeld`) are
+ * one vertex, at the first one's position; nothing farther apart is welded.
+ * A binary file's numbers are 32-bit floats; an ASCII file's carry the
+ * digits it states. A triangle with two equal corners is left out and
  * counted. Half-edge `h = 3t + k` runs from corner `k` of triangle `t` to
  * corner `k + 1`; its twin is the half-edge of the other triangle on the
  * same edge, run the other way. An edge with more than two triangles, or
@@ -13,7 +15,9 @@
  * @internal
  */
 import { cross, len, scale, sub, type V3 } from './stlMath';
-import { stlFloat32Floor } from '../../math/tolerances/io';
+import { hypot3 } from '../../math/hypot';
+import { FLOAT32_UNIT_ROUNDOFF } from '../../math/tolerances/basis';
+import { stlDigitsRoundoff, stlWeld } from '../../math/tolerances/io';
 
 /** @internal */
 export interface StlMesh {
@@ -41,6 +45,8 @@ export interface StlMesh {
     misorientedEdges: number;
     /** The file's own name for the solid (ASCII `solid name`), if any. */
     name?: string;
+    /** The unit roundoff of the file's numbers: float32 for binary, what an ASCII file's digits state. */
+    roundoff: number;
 }
 
 /** Binary STL: an 80-byte header, a count, and 50 bytes a triangle, when the size says so. */
@@ -50,13 +56,20 @@ function isBinaryStl(bytes: Uint8Array): boolean {
     return 84 + n * 50 === bytes.length;
 }
 
+/** How many significant digits a number in an ASCII file states (`-0.012300e+02`: five). */
+function significantDigits(word: string): number {
+    const mantissa = word.replace(/^[+-]/, '').split(/[eE]/)[0].replace('.', '');
+    return mantissa.replace(/^0+/, '').length;
+}
+
 /**
  * The corners of an STL file's triangles, nine numbers a triangle, binary
- * or ASCII (a facet of more than three corners as a fan), and the solid's
- * name. Throws on a file that is neither.
+ * or ASCII (a facet of more than three corners as a fan), the solid's
+ * name, and the unit roundoff of the file's numbers. Throws on a file that
+ * is neither.
  * @internal
  */
-export function readStlCorners(bytes: Uint8Array): { corners: Float64Array; name?: string } {
+export function readStlCorners(bytes: Uint8Array): { corners: Float64Array; name?: string; roundoff: number } {
     if (isBinaryStl(bytes)) {
         const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         const n = dv.getUint32(80, true);
@@ -65,39 +78,48 @@ export function readStlCorners(bytes: Uint8Array): { corners: Float64Array; name
             const o = 84 + t * 50 + 12; // past the normal
             for (let k = 0; k < 9; k++) corners[t * 9 + k] = dv.getFloat32(o + k * 4, true);
         }
-        return { corners };
+        return { corners, roundoff: FLOAT32_UNIT_ROUNDOFF };
     }
     const text = new TextDecoder().decode(bytes);
     const head = /^\s*solid\b[ \t]*([^\r\n]*)/.exec(text);
     if (!head) throw new Error('This is not an STL file: it is not binary STL by its size, and does not start with "solid".');
     const pts: number[] = [];
     let facet: number[] = [];
+    let digits = 0;
     for (const line of text.split(/\r?\n/)) {
         const w = line.trim().split(/\s+/);
         if (w[0] === 'vertex') {
             const xyz = [+w[1], +w[2], +w[3]];
             if (!xyz.every(Number.isFinite)) throw new Error(`An STL vertex line does not hold three numbers: "${line.trim()}".`);
             facet.push(...xyz);
+            for (let k = 1; k <= 3; k++) digits = Math.max(digits, significantDigits(w[k]));
         } else if (w[0] === 'endloop') {
             for (let k = 1; k + 1 < facet.length / 3; k++) pts.push(...facet.slice(0, 3), ...facet.slice(3 * k, 3 * k + 6));
             facet = [];
         }
     }
     const name = head[1].trim();
-    return { corners: Float64Array.from(pts), ...(name ? { name } : {}) };
+    return { corners: Float64Array.from(pts), roundoff: stlDigitsRoundoff(digits), ...(name ? { name } : {}) };
 }
 
 /**
- * Index the corners (one vertex where the format's precision cannot tell them apart) and find the twins
- * and components.
+ * Index the corners (one vertex where the file's precision, unit roundoff `roundoff`, cannot tell them apart)
+ * and find the twins and components.
  * @internal
  */
-export function indexStl(corners: Float64Array, name?: string): StlMesh {
+export function indexStl(corners: Float64Array, name?: string, roundoff = FLOAT32_UNIT_ROUNDOFF): StlMesh {
     const nCorner = corners.length / 3;
     let big = 0;
-    for (const c of corners) if (Math.abs(c) > big) big = Math.abs(c);
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < corners.length; i++) {
+        const c = corners[i];
+        if (Math.abs(c) > big) big = Math.abs(c);
+        if (c < lo[i % 3]) lo[i % 3] = c;
+        if (c > hi[i % 3]) hi[i % 3] = c;
+    }
+    const size = nCorner ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
     // A grid of cells as wide as the weld: a corner looks for an earlier one in its cell and the 26 round it.
-    const weld = stlFloat32Floor(big);
+    const weld = Number.isFinite(size) ? stlWeld(big, size, roundoff) : 0;
     const index = new Map<string, number>();
     const pos: number[] = [];
     const vertexNear = (x: number, y: number, z: number): number | undefined => {
@@ -130,11 +152,11 @@ export function indexStl(corners: Float64Array, name?: string): StlMesh {
         if (ids[0] === ids[1] || ids[1] === ids[2] || ids[2] === ids[0]) { degenerate++; continue; }
         tri.push(...ids);
     }
-    return meshOf(Float64Array.from(pos), Uint32Array.from(tri), degenerate, name);
+    return meshOf(Float64Array.from(pos), Uint32Array.from(tri), degenerate, roundoff, name);
 }
 
 /** The mesh of vertices `P` and triangles `T`: normals, areas, twins and components. */
-function meshOf(P: Float64Array, T: Uint32Array, degenerate: number, name?: string): StlMesh {
+function meshOf(P: Float64Array, T: Uint32Array, degenerate: number, roundoff: number, name?: string): StlMesh {
     const nT = T.length / 3;
     const normal = new Float64Array(3 * nT), area = new Float64Array(nT);
     const at = (v: number): V3 => [P[3 * v], P[3 * v + 1], P[3 * v + 2]];
@@ -184,7 +206,7 @@ function meshOf(P: Float64Array, T: Uint32Array, degenerate: number, name?: stri
     }
     return {
         pos: P, tri: T, nV: P.length / 3, nT, twin, normal, area, component, components, closed,
-        degenerate, nonManifoldEdges, misorientedEdges, ...(name ? { name } : {}),
+        degenerate, nonManifoldEdges, misorientedEdges, roundoff, ...(name ? { name } : {}),
     };
 }
 
@@ -208,7 +230,7 @@ export function flipCaps(m: StlMesh, band: number): StlMesh {
     const at = (v: number): V3 => [m.pos[3 * v], m.pos[3 * v + 1], m.pos[3 * v + 2]];
     let flipped = 0;
     for (let pass = 0; pass < MAX_CAP_PASSES; pass++) {
-        const mesh = flipped ? meshOf(m.pos, T, m.degenerate) : m;
+        const mesh = flipped ? meshOf(m.pos, T, m.degenerate, m.roundoff) : m;
         const edges = new Set<string>();
         for (let h = 0; h < 3 * mesh.nT; h++) edges.add(key(T[h], T[heNext(h)]));
         const touched = new Set<number>();
@@ -235,7 +257,7 @@ export function flipCaps(m: StlMesh, band: number): StlMesh {
         if (!touched.size) break;
         flipped += touched.size;
     }
-    return flipped ? meshOf(m.pos, T, m.degenerate, m.name) : m;
+    return flipped ? meshOf(m.pos, T, m.degenerate, m.roundoff, m.name) : m;
 }
 
 /** How far inside its long side a cap's corner stands, as a fraction of the side. */
