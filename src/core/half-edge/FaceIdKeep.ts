@@ -10,7 +10,7 @@
  * would then point at another face.
  * @internal
  */
-import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 
 /**
  * The face ids `mesh` names inside itself: hosts of `host-patch` faces and
@@ -63,4 +63,30 @@ export function giveFaceIds(mesh: HalfEdgeMesh, renames: ReadonlyMap<Face, strin
     for (const f of order) mesh.faces.set(f.id, f);
     for (const [face] of done) mesh.reindexFace(face);
     return done;
+}
+
+/**
+ * Give half-edges of `mesh` new ids: `renames` holds each half-edge with
+ * the id it is to take. A rename is skipped where the half-edge is not in
+ * `mesh` or another half-edge holds the id. The half-edges keep their
+ * order in `mesh.halfEdges`, as {@link giveFaceIds} keeps the faces'.
+ * Returns how many were renamed.
+ * @internal
+ */
+export function giveHalfEdgeIds(mesh: HalfEdgeMesh, renames: ReadonlyMap<HalfEdge, string>): number {
+    const done = new Map<HalfEdge, string>();
+    const taken = new Set<string>();
+    for (const [h, id] of renames) {
+        if (h.id === id || mesh.halfEdges.get(h.id) !== h || mesh.halfEdges.has(id) || taken.has(id)) continue;
+        taken.add(id);
+        done.set(h, id);
+    }
+    if (done.size === 0) return 0;
+    const order = [...mesh.halfEdges.values()];
+    for (const [h] of done) mesh.spatialIndex.remove(h.id);
+    for (const [h, id] of done) h.id = id;
+    mesh.halfEdges.clear();
+    for (const h of order) mesh.halfEdges.set(h.id, h);
+    for (const [h] of done) mesh.reindexEdgePair(h);
+    return done.size;
 }

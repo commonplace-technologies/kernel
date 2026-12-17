@@ -190,6 +190,29 @@ describe('became: what happened to each half-edge an edit touched', () => {
             .toEqual([edge.id, edge.twin!.id].sort());
     });
 
+    it('a rectangle pushed through keeps the ids of its edges: they are the rim of the hole, as of a pocket', async () => {
+        for (const distance of [-1, -4]) {
+            const a = await box([0, 0, 0], [4, 4, 4]);
+            const r0 = await draw.rectangle(meshVerbContext(a), { corners: [[1, 1, 4], [3, 1, 4], [3, 3, 4], [1, 3, 4]] });
+            const [rect] = r0.created.faces;
+            const rim = a.getFaceHalfEdges(a.faces.get(rect)!).flatMap((h) => [h, h.twin!]);
+            const where = new Map(rim.map((h) => [h.id, [h.twin!.vertex.position.clone(), h.vertex.position.clone()]]));
+            const r = await offset(meshVerbContext(a), { mode: 'push', faceIds: [rect], distance });
+            expect(r.ok).toBe(true);
+            for (const [id, [from, to]] of where) {
+                const h = a.halfEdges.get(id);
+                expect(h, `${distance}: rim half ${id}`).toBeDefined();
+                expect(h!.twin!.vertex.position.distanceTo(from)).toBeLessThan(1e-9);
+                expect(h!.vertex.position.distanceTo(to)).toBeLessThan(1e-9);
+            }
+            const lines = r.became.halfEdges;
+            for (const l of lines) expect(where.has(l.halfEdge), `${distance}: line for rim half ${l.halfEdge}`).toBe(false);
+            // The walls' edges are made: four down the corners, and the floor's (pocket) or the far rim's (through).
+            expect(lines.filter((l) => l.kind === 'made')).toHaveLength(16);
+            expect(lines).toHaveLength(16);
+        }
+    });
+
     it('subtracting a notch removes the edge it cuts away and splits the edges it cuts', async () => {
         const a = await box([0, 0, 0], [4, 4, 4]);
         // The box's edge along y at x = 4, z = 4: the notch takes all of it.
