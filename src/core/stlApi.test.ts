@@ -66,7 +66,7 @@ describe('readStl', () => {
     it('keeps the triangles when fitting is off', async () => {
         const { r, volume } = await volumeOf(binaryStl(cylinder(10, 50)), { fit: false });
         expect(r.report.built.curved).toBe(0);
-        expect(r.report.unfitted[0].reason).toBe('fitting was turned off');
+        expect(r.report.unfitted[0].reason).toBe('Fitting was turned off.');
         expect(r.report.bodies.map((b) => b.fitted)).toEqual([false]);
         // The prism the facets enclose.
         const prism = 0.5 * 32 * Math.sin((2 * Math.PI) / 32) * 0.01 * 0.01 * 0.05;

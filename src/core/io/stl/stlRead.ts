@@ -38,6 +38,7 @@ import type { Refusal } from '../../kernelShapes';
 import { refusalFields } from '../../kernelShapes';
 import type { Writable } from '../../math/Writable';
 import { withDeprecatedNames } from '../../deprecatedNames';
+import { say, sentences } from '../../messages/say';
 
 /** @internal */
 export interface StlReadOptions {
@@ -220,7 +221,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     const fitted: { def: ImportDefinition; instances: ImportIR['instances']; component: number }[] = [];
     if (control) await ticker.step('parse', 1, 1);
     if (options.fit === false) {
-        for (let c = 0; c < mesh.components; c++) { leftOver.push(c); report.unfitted.push({ component: c, reason: 'fitting was turned off' }); }
+        for (let c = 0; c < mesh.components; c++) { leftOver.push(c); report.unfitted.push({ component: c, reason: sentences(say('stl-fit.off')) }); }
     } else {
         if (control) await ticker.step('fit', 0, 1);
         // Fitted without the file's caps; a component the fit refuses keeps the file's own triangles.
@@ -254,7 +255,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
                     });
                 }
             } else {
-                for (const c of brep.shellComponent) { leftOver.push(c); report.unfitted.push({ component: c, reason: 'the STEP reader did not read the fitted shell back' }); }
+                for (const c of brep.shellComponent) { leftOver.push(c); report.unfitted.push({ component: c, reason: sentences(say('stl-fit.not-read-back')) }); }
             }
         }
     }
@@ -297,7 +298,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     // A fitted body the model checker refuses comes in as its triangles, and the rest are built again beside them.
     const refusedFits = new Set((checked.built ?? []).filter((b) => b.status !== 'built' && owner.has(b.id)).map((b) => owner.get(b.id)!));
     if (refusedFits.size) {
-        for (const c of refusedFits) report.unfitted.push({ component: c, reason: 'the model checker refused the fitted body' });
+        for (const c of refusedFits) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.checker-refused')) });
         checked = await build(compose(refusedFits));
     }
     if (!checked.kept) return { ok: false, ...refusalFields('rejected', checked.ledger.map((e) => e.detail).join(' ')), ledger: checked.ledger };
@@ -305,8 +306,8 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     for (const b of checked.built) {
         const c = owner.get(b.id);
         // Built from the file's triangles after all: the shell's checks or the shell builder refused the fitted shell.
-        if (c !== undefined && b.oracleFacetedShells) report.unfitted.push({ component: c, reason: 'the fitted shell did not pass its checks' });
-        else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: 'the shell builder refused the fitted shell' });
+        if (c !== undefined && b.oracleFacetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-checks')) });
+        else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-refused')) });
         if (b.status !== 'built' || !b.mesh) continue;
         bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
         report.bodies.push({ bodyId: b.id, fitted: c !== undefined && !b.oracleFacetedShells && !b.facetedShells, tolerance: builtTol * toFile });

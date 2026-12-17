@@ -16,6 +16,7 @@ import { pageArc, pageEllipse, type PageCurve } from '../../analysis/PageCurves'
 import { curveEntities } from './paperDxf';
 import { RESOLUTION_REL } from '../../math/tolerances/basis';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
+import { say, sentences } from '../../messages/say';
 
 /** A group: its code and its value as written. */
 interface Group { code: number; value: string }
@@ -368,7 +369,7 @@ export function readDxfText(source: string): DxfReadOutcome {
             i = j;
         }
     }
-    if (!sections.has('ENTITIES')) return { ok: false, message: 'no ENTITIES section: not a DXF drawing' };
+    if (!sections.has('ENTITIES')) return { ok: false, message: sentences(say('unreadable#no-entities')) };
 
     const header = sections.get('HEADER') ?? [];
     let version = 'unknown', units: DxfUnits = 'unitless';

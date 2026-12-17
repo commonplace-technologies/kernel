@@ -25,6 +25,8 @@ import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { METERS_PER_UNIT, type Vec3 } from '../generated-import/ImportIR';
 import { FOLD_FILE_PLACE_REL } from '../../math/tolerances/folding';
 import { hypot3 } from '../../math/hypot';
+import { say, sentences } from '../../messages/say';
+import { refusedTerm } from '../generated-import/buildLedger';
 
 /**
  * Faces that may fail a per-face check (bent, crossed) before the file is
@@ -52,8 +54,8 @@ export function buildFold(text: string, label: string) {
     }
     const oracle = runOracle(ir, { maxBadFaceFraction: FOLD_MAX_BAD_FACE_FRACTION });
     if (!oracle.pass) {
-        const why = oracle.checks.filter((c) => c.status === 'fail').map((c) => c.detail).join('; ');
-        return { ok: false as const, code: 'rejected' as const, why: `what was read did not pass its checks (${why})`, ledger: [] as LedgerEntry[] };
+        const checks = oracle.checks.filter((c) => c.status === 'fail').map((c) => `term.import-check-${c.id}`);
+        return { ok: false as const, code: 'rejected' as const, why: sentences(say('rejected#checks', { checks })), ledger: [] as LedgerEntry[] };
     }
     const bad = oracle.badFaces;
     const kept: ImportIR = bad?.size
@@ -62,20 +64,20 @@ export function buildFold(text: string, label: string) {
     const built = buildDefinitions(kept, { allowOpen: true, keepSourceFaces: true });
     const ledger = buildLedger(kept, oracle, built);
     if (bad?.size) ledger.push({ stage: 'oracle', effect: 'lost', subject: 'faces', count: bad.size, reversible: 'from-source',
-        detail: 'Were bent, crossed themselves or repeated a corner, and were left out.' });
+        detail: sentences(say('ledger.read.bad-faces')) });
     if (!built.some((b) => b.status === 'built')) {
         const refused = built[0];
-        return { ok: false as const, code: 'rejected' as const, why: refused?.detail ?? refused?.reason ?? 'nothing could be built', ledger };
+        return { ok: false as const, code: 'rejected' as const, why: sentences(say('rejected#not-built', { why: refusedTerm(refused?.reason ?? 'empty') })), ledger };
     }
     const mesh = built.find((b) => b.status === 'built' && b.mesh)?.mesh;
     let frames = stepFrames;
     if (mesh) {
         const settled = settleFoldSteps(mesh);
         if (settled.moved) ledger.push({ stage: 'build', effect: 'changed', subject: 'fold steps', count: settled.moved, reversible: 'from-source',
-            detail: `Were moved by up to ${Number(settled.worst.toPrecision(2))}° to the nearest state the sheet can take: the file's folded faces are not quite rigid.` });
+            detail: sentences(say('ledger.read.fold-steps-moved', { degrees: settled.worst })) });
         if (settled.dropped.length) {
             ledger.push({ stage: 'build', effect: 'lost', subject: 'fold steps', count: settled.dropped.length, reversible: 'from-source',
-                detail: 'Are not states the sheet can take: their faces would have to stretch or tear.' });
+                detail: sentences(say('ledger.read.fold-steps-dropped')) });
             frames = stepFrames.filter((_, k) => !settled.dropped.includes(k));
         }
     }
@@ -269,7 +271,7 @@ function piecesText(
  * @internal
  */
 function curvedCreaseNote(pieces: number): string {
-    return `A FOLD file has straight edges only: the curved crease is written as ${pieces} straight pieces, with a flat crease along each ruling between them.`;
+    return sentences(say('writeFold/unwritable#curved-crease', { pieces }));
 }
 
 /**
@@ -278,7 +280,7 @@ function curvedCreaseNote(pieces: number): string {
  * @internal
  */
 function notFlatMessage(corners: number, degrees: number): string {
-    return `A FOLD file's crease pattern is the sheet laid flat, and this sheet does not lie flat: the faces round ${corners === 1 ? 'one corner' : `${corners} corners`} add to other than 360° (by up to ${Number(degrees.toPrecision(3))}°).`;
+    return sentences(say('writeFold/unwritable#not-flat', { corners, degrees }));
 }
 
 /**
@@ -287,11 +289,11 @@ function notFlatMessage(corners: number, degrees: number): string {
  * @internal
  */
 function turnedOverMessage(faces: number): string {
-    return `A FOLD file's crease pattern is the sheet laid flat, and this sheet closes on itself: laid flat, ${faces === 1 ? 'one face comes' : `${faces} faces come`} out turned over. Cut it open first.`;
+    return sentences(say('writeFold/unwritable#turned-over', { faces }));
 }
 
 /**
  * Why a sheet with a curved side is not written.
  * @internal
  */
-export const FOLD_CURVED_SIDE = 'A FOLD file has straight edges only; this sheet has a curved side.';
+export const FOLD_CURVED_SIDE = sentences(say('writeFold/unwritable#curved-side'));

@@ -27,6 +27,7 @@ import { UNIT_ZERO } from '../../math/tolerances/basis';
 import { TOLERANCE_CAP_REL } from '../../math/tolerances/halfEdge';
 import { STL_CONIC_REACH, STL_CONIC_SAG, STL_SMOOTH_COS } from '../../math/tolerances/io';
 import { hypot2 } from '../../math/hypot';
+import { say, sentences } from '../../messages/say';
 
 /** @internal */
 export type BrepCurve =
@@ -71,6 +72,9 @@ export interface StlBrep {
  * Why a component's shell could not be made, and the regions at the fault.
  * @internal
  */
+/** The phrases naming `surfs`, as "a plane". */
+const surfaceTerms = (surfs: readonly { readonly type: string }[]) => surfs.map((x) => `term.surface-${x.type}`);
+
 class BrepRefusal extends Error {
     readonly regions: readonly number[];
     constructor(message: string, regions: readonly number[] = []) { super(message); this.regions = regions; }
@@ -102,9 +106,9 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
             if (isBoundary(g)) return g;
             const tw = m.twin[g];
             g = heNext(tw);
-            if (regionOf[Math.floor(g / 3)] !== r) throw new BrepRefusal('a region\'s boundary does not close', [r]);
+            if (regionOf[Math.floor(g / 3)] !== r) throw new BrepRefusal(sentences(say('stl-fit.boundary-open')), [r]);
         }
-        throw new BrepRefusal('a region\'s boundary does not close', [r]);
+        throw new BrepRefusal(sentences(say('stl-fit.boundary-open')), [r]);
     };
     // Corners: three regions (an open side counting as one) meet, or a region passes twice.
     const isCorner = new Uint8Array(m.nV);
@@ -167,7 +171,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         const p = ontoAll(surfacesAt(h), p0, tol, true);
         if (!p) {
             const surfs = surfacesAt(h);
-            throw new BrepRefusal(`a corner where a ${surfs.map((x) => x.type).join(', a ')} meet does not lie on all of them (${surfs.map((x) => signedDistance(x, p0).toExponential(1)).join(', ')} off at (${p0.map((x) => x.toPrecision(6)).join(', ')}))`, regionsAt(h));
+            throw new BrepRefusal(sentences(say('stl-fit.corner-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, p0)))) })), regionsAt(h));
         }
         moved = Math.max(moved, dist(p, p0));
         id = vertices.length;
@@ -236,7 +240,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
             if (!isBoundary(h0) || seen.has(h0)) continue;
             const cycle: number[] = [];
             for (let h = h0, guard = 0; !seen.has(h); h = succ(h), guard++) {
-                if (guard > 3 * m.nT) throw new BrepRefusal('a region\'s boundary does not close', [r]);
+                if (guard > 3 * m.nT) throw new BrepRefusal(sentences(say('stl-fit.boundary-open')), [r]);
                 seen.add(h); cycle.push(h);
             }
             const loop = loopEdges(cycle, r);
@@ -294,11 +298,11 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         for (let i = 0; i + 1 < vs.length; i++) {
             const a = vertexAt(m, vs[i]), b = vertexAt(m, vs[i + 1]);
             const mid = ontoAll(surfs, scale(add(a, b), 0.5), tol);
-            if (!mid) throw new BrepRefusal(`an edge between a ${surfs.map((x) => x.type).join(' and a ')} does not lie on both (${surfs.map((x) => signedDistance(x, a).toExponential(1)).join(', ')} off at a vertex)`, [r, across]);
+            if (!mid) throw new BrepRefusal(sentences(say('stl-fit.edge-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, a)))) })), [r, across]);
             pts.push(mid);
             if (i + 1 < vs.length - 1) {
                 const p = ontoAll(surfs, b, tol);
-                if (!p) throw new BrepRefusal('an edge does not lie on both its surfaces', [r, across]);
+                if (!p) throw new BrepRefusal(sentences(say('stl-fit.edge-off#between')), [r, across]);
                 moved = Math.max(moved, dist(p, b));
                 pts.push(p);
             }
@@ -319,7 +323,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         // chain's points, or meet too shallow for a split to find the edge) would be refused by the reader with
         // the whole shell: the region is refused here, so the smaller one goes back to its facets.
         const off = curve.type === 'bspline' ? splineOff(curve, surfs) : 0;
-        if (off > edgeCap) throw new BrepRefusal(`an edge between a ${surfs.map((x) => x.type).join(' and a ')} leaves them by ${off.toExponential(1)}`, [r, across]);
+        if (off > edgeCap) throw new BrepRefusal(sentences(say('stl-fit.edge-off', { surfaces: surfaceTerms(surfs), off })), [r, across]);
         edges.push({ from, to, curve });
         return edges.length - 1;
     }

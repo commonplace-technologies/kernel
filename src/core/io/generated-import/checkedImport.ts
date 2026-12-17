@@ -11,6 +11,7 @@ import type { LedgerEntry } from './ledger';
 import { badLoop, oracleTolerance, runOracle, shellsToFacet, type OracleReport } from './oracle';
 import { collapseShortSides } from './readers/shellFacets';
 import { buildLedger } from './buildLedger';
+import { say, sentences } from '../../messages/say';
 import { buildDefinitionsStreamed, type BuildShare, type ReadTicker } from './readControl';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import { loadToleranceOps } from '../../half-edge/EntityTolerance';
@@ -96,9 +97,9 @@ export function checkThreeDm(read: ImportIR, absoluteTolerance: number, extentMe
         : read;
     const oracle = runOracle(ir, { maxBadFaceFraction, absoluteTolerance, ...(extentMeters ? { extentMeters } : {}) });
     if (!oracle.pass) {
-        const why = oracle.checks.filter((c) => c.status === 'fail').map((c) => c.id).join(', ');
+        const checks = oracle.checks.filter((c) => c.status === 'fail').map((c) => `term.import-check-${c.id}`);
         return { oracle, faceted: faceted.size, ledger: [{ stage: 'oracle', effect: 'lost', subject: 'the model', reversible: 'from-source',
-            detail: `Nothing was imported: what was read did not pass its checks (${why}), so it was not trusted.` }] };
+            detail: sentences(say('ledger.read.nothing-imported', { checks })) }] };
     }
     const bad = oracle.badFaces;
     const kept: ImportIR = bad
@@ -157,19 +158,21 @@ export function checkedFromBuilt(
     const ledger = buildLedger(kept, oracle, built);
     if (stats) {
         // The builder counts IR faces, which for a curved face are its facets: say it in Rhino's terms.
-        const joined = ledger.find((e) => e.stage === 'build' && e.subject === 'faces' && e.detail.includes('neighbors lying in one plane were joined'));
+        const out = built.filter((b) => b.status === 'built').reduce((n, b) => n + (b.builtFaces ?? 0), 0);
+        const joined = ledger.find((e) => e.stage === 'build' && e.subject === 'faces' && e.detail === sentences(say('ledger.read.faces-joined', { from: e.count ?? 0, to: out })));
         if (joined) {
-            const out = built.filter((b) => b.status === 'built').reduce((n, b) => n + (b.builtFaces ?? 0), 0);
             const curved = stats.curvedFromMesh + stats.curvedSampled;
             joined.count = stats.brepFaces + stats.meshFaces;
-            joined.detail = `${stats.brepFaces} Rhino faces (${stats.planarFaces} flat, ${stats.exactNurbs ? `${stats.exactNurbs} exact NURBS, ` : ''}${curved} curved, as ${stats.facets} facets in all with the meshes)`
-                + `${stats.meshFaces ? ` and ${stats.meshFaces} mesh faces` : ''} became ${out} faces: facets lying in one plane were joined.`;
+            const parts = `${stats.exactNurbs ? 'nurbs' : 'plain'}${stats.meshFaces ? '-mesh' : ''}`;
+            joined.detail = sentences(say('ledger.read.rhino-faces-joined', {
+                parts, from: stats.brepFaces, flat: stats.planarFaces, exact: stats.exactNurbs, curved, facets: stats.facets, meshFaces: stats.meshFaces, to: out,
+            }));
         }
     }
     const bad = oracle.badFaces;
     if (bad?.size) ledger.push({ stage: 'oracle', effect: 'lost', subject: 'faces', count: bad.size, reversible: 'from-source',
-        detail: 'Were bent, crossed themselves or repeated a corner, and were left out.' });
+        detail: sentences(say('ledger.read.bad-faces')) });
     if (checked.faceted) ledger.push({ stage: 'oracle', effect: 'changed', subject: objects, count: checked.faceted, reversible: 'from-source',
-        detail: 'Read as one exact shell each, but the shell did not pass its checks, so they came in as flat faces and facets instead.' });
+        detail: sentences(say('ledger.read.shells-faceted#checks')) });
     return { oracle, kept, built, ledger };
 }

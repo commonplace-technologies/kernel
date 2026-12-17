@@ -15,6 +15,7 @@ import { foldWriteLedger } from './io/writeLedger';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
 import { withDeprecatedNames } from './deprecatedNames';
+import { say, sentences } from './messages/say';
 
 /**
  * The old name of `LengthUnit` here.
@@ -98,7 +99,7 @@ export function readFold(file: string | Uint8Array, options: {
     if (!r.ok) return { ok: false, ...refusalFields(r.code, r.why), ledger: r.ledger };
     const built = r.built.find((b) => b.status === 'built' && b.mesh);
     const definition = r.ir.definitions[0];
-    if (!built?.mesh) return { ok: false, ...refusalFields('rejected', 'nothing could be built'), ledger: r.ledger };
+    if (!built?.mesh) return { ok: false, ...refusalFields('rejected', sentences(say('rejected#nothing-built'))), ledger: r.ledger };
     const read = { ok: true as const, mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldStepCount: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
     return withDeprecatedNames(read, { foldSteps: 'foldStepCount' });
 }

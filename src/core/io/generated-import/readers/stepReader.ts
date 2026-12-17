@@ -47,6 +47,7 @@ import { hairVertices } from './stepHairEdges';
 import { StepBrep } from './stepBrep';
 import { StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
+import { say, sentences } from '../../../messages/say';
 
 /**
  * The most body placements one file may expand to. A large real assembly
@@ -695,25 +696,25 @@ export function readStep(bytes: Uint8Array): StepRead {
     }
     const ledger: AdapterLedgerEntry[] = [];
     if (stats.coloredBodies + stats.coloredFaces) {
-        const what = [stats.coloredBodies && `${stats.coloredBodies} bodies`, stats.coloredFaces && `${stats.coloredFaces} faces`].filter(Boolean).join(' and ');
+        const which = stats.coloredBodies && stats.coloredFaces ? 'both' : stats.coloredBodies ? 'bodies' : 'faces';
         ledger.push({ effect: 'lost', subject: 'colors', count: stats.coloredBodies + stats.coloredFaces, reversible: 'from-source',
-            detail: `The file colors ${what}; the kernel colors by tag, so they come in uncolored.` });
+            detail: sentences(say('ledger.read.step-colors', { which, bodies: stats.coloredBodies, faces: stats.coloredFaces })) });
     }
     // Tessellated bodies (S5): triangles, where a B-rep would have been exact.
     if (stats.tessellatedStandIns) {
         ledger.push({ effect: 'changed', subject: 'tessellated bodies', count: stats.tessellatedStandIns, reversible: 'from-source',
-            detail: `The file's triangles stand in for ${stats.tessellatedStandIns} B-rep${stats.tessellatedStandIns > 1 ? 's' : ''} the reader refused: faceted, not exact.` });
+            detail: sentences(say('ledger.read.step-stand-ins', { count: stats.tessellatedStandIns })) });
     }
     // Bodies the caps refused, as their own facets.
     const facetedCount = Object.values(stats.facetedBodies).reduce((a, b) => a + b, 0);
     if (facetedCount) {
         const why = Object.values(stats.facetedWhy).join('; ');
         ledger.push({ effect: 'changed', subject: 'faceted bodies', count: facetedCount, reversible: 'from-source',
-            detail: `${facetedCount} bod${facetedCount > 1 ? 'ies' : 'y'} the reader could not read exactly came in as facets (${why}): faceted, not exact.` });
+            detail: sentences(say('ledger.read.step-faceted', { count: facetedCount, why })) });
     }
     if (stats.tessellatedBesideBrep) {
         ledger.push({ effect: 'kept', subject: 'tessellated bodies', count: stats.tessellatedBesideBrep, reversible: 'exact',
-            detail: `${stats.tessellatedBesideBrep} triangulation${stats.tessellatedBesideBrep > 1 ? 's' : ''} written beside the B-rep it was made from left out: the B-rep was read.` });
+            detail: sentences(say('ledger.read.step-triangulations', { count: stats.tessellatedBesideBrep })) });
     }
 
     // Validation properties (D7): a product's own volume, area and centroid.

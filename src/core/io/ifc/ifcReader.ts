@@ -34,6 +34,7 @@ import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
 import { hypot2, hypot3 } from '../../math/hypot';
 import type { Writable } from '../../math/Writable';
+import { say, sentences } from '../../messages/say';
 
 /**
  * What the reader found and did, for the ledger and the corpus.
@@ -628,25 +629,25 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const skipped = Object.entries(stats.skipped);
     if (skipped.length) {
         ledger.push({ effect: 'lost', subject: 'elements', count: skipped.reduce((n, [, k]) => n + k, 0), reversible: 'from-source',
-            detail: `Left out as not building elements: ${skipped.map(([c, k]) => `${k} ${c}`).join(', ')}.` });
+            detail: sentences(say('ledger.read.ifc-not-elements', { classes: skipped.map(([c, k]) => `${k} ${c}`) })) });
     }
     if (stats.trianglesMissingPoints) {
         ledger.push({ effect: 'lost', subject: 'triangles naming missing points', count: stats.trianglesMissingPoints, reversible: 'from-source',
-            detail: 'Triangles of face sets and terrains whose index names a point past the end of the point list: left out, and the rest of the surface kept.' });
+            detail: sentences(say('ledger.read.ifc-missing-points')) });
     }
     if (stats.terrainHoles) {
         ledger.push({ effect: 'kept', subject: 'terrain triangles marked as holes or voids', count: stats.terrainHoles, reversible: 'exact',
-            detail: 'Left out of the surface, as the file marks them.' });
+            detail: sentences(say('ledger.read.ifc-terrain-holes')) });
     }
     stats.inferredSegmentStarts = alignmentCurves.inferredStarts;
     if (stats.inferredSegmentStarts) {
         ledger.push({ effect: 'changed', subject: 'alignment segment starts inferred', count: stats.inferredSegmentStarts, reversible: 'from-source',
-            detail: 'Curve segments that leave out their start (IFC requires one), where the segment before declares the same curvature on: each starts where its parent curve\'s curvature is the one the segment before ends with.' });
+            detail: sentences(say('ledger.read.ifc-segment-starts')) });
     }
     if (stats.fittedCurvePieces) {
         // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids and sweeps.
         ledger.push({ effect: 'changed', subject: 'curve pieces fitted', count: stats.fittedCurvePieces, reversible: 'from-source',
-            detail: `Spirals, graded runs and the edges of sectioned solids and area sweeps along them, fitted as cubic pieces within ${eps} ${unitName} (the file's precision): the kernel holds no exact form for them.` });
+            detail: sentences(say('ledger.read.ifc-curves-fitted', { precision: eps, unit: `term.unit-${unitName}` })) });
     }
     g.release();
     const refusedCount = Object.values(stats.refused).reduce((n, k) => n + k, 0);
