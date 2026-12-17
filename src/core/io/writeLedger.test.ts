@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StepExportSummary } from './step/StepExporter';
-import { foldWriteLedger, stepWriteLedger, stlWriteLedger } from './writeLedger';
+import { foldWriteLedger, stlWriteLedger } from './writeLedger';
+import { stepWriteLedger } from './step/stepWriteLedger';
 
 const summary = (over: Partial<StepExportSummary>): StepExportSummary => ({
     solids: 1, sheets: 0, parts: 1, occurrences: 1, baked: 0, tolerant: 0, pcurves: 0, analytic: 0, offsetSurfaces: 0,

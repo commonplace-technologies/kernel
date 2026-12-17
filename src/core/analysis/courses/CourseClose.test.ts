@@ -4,6 +4,7 @@
  * edges and ends on the outline (no sliver course), and the twisted
  * border rows are cut into panels long enough to fabricate.
  */
+import { sentences } from '../../messages/say';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
@@ -18,7 +19,7 @@ let fit: CourseFitResult;
 beforeAll(() => {
     const mesh = new HalfEdgeMesh();
     const res = fitCourses(mesh, [baySkin(mesh)], { bound: BOUND });
-    if (!res.ok) throw new Error(res.reason);
+    if (!res.ok) throw new Error(sentences(res.reason));
     fit = res;
 }, 60_000);
 

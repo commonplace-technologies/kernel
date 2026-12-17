@@ -5,45 +5,15 @@
  * never changed by a write, so nothing written is lost from it.
  */
 import type { LedgerEntry } from './generated-import/ledger';
-import type { StepExportSummary } from './step/StepExporter';
 import type { LengthUnit } from '../kernelShapes';
 import { say, sentences } from '../messages/say';
 
-const entry = (e: Omit<LedgerEntry, 'stage'>): LedgerEntry => ({ stage: 'write', ...e });
-
 /**
- * The ledger of a STEP write, from its summary.
+ * A writer's ledger entry: the stage is `write`.
  * @internal
  */
-export function stepWriteLedger(s: StepExportSummary): LedgerEntry[] {
-    const L: LedgerEntry[] = [];
-    if (s.faces.exact > 0) {
-        L.push(entry({ effect: 'kept', subject: 'faces', count: s.faces.exact, reversible: 'exact', detail: sentences(say('ledger.write.exact-surfaces')) }));
-    }
-    if (s.faces.fitted > 0) {
-        L.push(entry({
-            effect: 'changed', subject: 'faces', count: s.faces.fitted, reversible: 'from-source',
-            detail: sentences(say('ledger.write.fitted-surfaces', { tolerance: s.tolerance, worst: s.worstFit })),
-        }));
-    }
-    if (s.faces.skipped > 0) {
-        L.push(entry({ effect: 'lost', subject: 'faces', count: s.faces.skipped, reversible: 'from-source', detail: sentences(say('ledger.write.faces-left-out')) }));
-    }
-    if (s.edges.exact > 0) {
-        L.push(entry({ effect: 'kept', subject: 'edges', count: s.edges.exact, reversible: 'exact', detail: sentences(say('ledger.write.exact-curves')) }));
-    }
-    if (s.edges.fitted > 0) {
-        L.push(entry({
-            effect: 'changed', subject: 'edges', count: s.edges.fitted, reversible: 'from-source',
-            detail: sentences(say('ledger.write.fitted-curves', { tolerance: s.tolerance })),
-        }));
-    }
-    if (s.edges.sampled > 0) {
-        L.push(entry({ effect: 'changed', subject: 'edges', count: s.edges.sampled, reversible: 'from-source', detail: sentences(say('ledger.write.sampled-curves')) }));
-    }
-    L.push(entry({ effect: 'kept', subject: 'units', reversible: 'exact', detail: sentences(say('ledger.write.units', { unit: `term.unit-${s.units}` })) }));
-    return L;
-}
+export const writeEntry = (e: Omit<LedgerEntry, 'stage'>): LedgerEntry => ({ stage: 'write', ...e });
+const entry = writeEntry;
 
 /**
  * The ledger of an STL write.
