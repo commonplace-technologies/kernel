@@ -29,6 +29,7 @@
     "src/core/viewApi.ts",
     "src/core/verbTypes.ts",
     "src/core/kernelShapes.ts",
+    "src/core/io/Part21.ts",
     "src/core/kernelCanRun.ts",
     "src/core/kernelCurvedFold.ts",
     "src/core/kernelLayerFold.ts",
