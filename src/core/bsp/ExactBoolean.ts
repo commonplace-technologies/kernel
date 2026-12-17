@@ -59,7 +59,7 @@ import {
     classifyImprintedPieces, imprintSolids,
     type PieceClassifyRefusal, type SolidImprintRefusal, type SolidImprintStats,
 } from '../half-edge/SolidImprint';
-import type { LineContactSide } from '../half-edge/ImprintLineContact';
+import { takeTouchingStubs, type LineContactSide } from '../half-edge/ImprintLineContact';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { turnInsideOut } from '../half-edge/MirrorPlacement';
@@ -445,12 +445,16 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     const cb = copyOf(p.b);
     // A whole circle's walk is its stored sense (curve-sense plan), which a copy keeps and B's turn
     // turns over: no walk is re-read once the pieces are sewn.
+    const keep = (side: 'A' | 'B', c: PieceSide | undefined): boolean =>
+        !!c && keepsPiece(side, c.side, c.sense === 'same', op);
+    // A line B only touches A along, from an edge of a face the difference does not keep to nowhere.
+    const stubs = op === 'difference'
+        ? takeTouchingStubs(ca, cb, p.partners, (f) => { const c = p.sideB.get(f.id); return !c || keep('B', c); }, p.tol ?? activeWeldTolerance())
+        : new Set<string>();
     if (op === 'difference') {
         const why = turnInsideOut(cb);
         if (why) return refused({ stage: 'sew', reason: 'reverse-unsupported' }, `B cannot be turned inside out: ${why}.`);
     }
-    const keep = (side: 'A' | 'B', c: PieceSide | undefined): boolean =>
-        !!c && keepsPiece(side, c.side, c.sense === 'same', op);
     const keptA = new Set([...ca.faces.values()].filter((f) => keep('A', p.sideA.get(f.id))));
     const keptB = new Set([...cb.faces.values()].filter((f) => keep('B', p.sideB.get(f.id))));
     if (keptA.size + keptB.size === 0) {
@@ -486,6 +490,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     const seamVertices = new Set<Vertex>();
     const edgeTouching: Array<{ a: HalfEdge; b: HalfEdge }> = [];
     for (const pr of p.partners) {
+        if (stubs.has(pr.b)) continue;
         const ha = ca.halfEdges.get(pr.a);
         const hb = cb.halfEdges.get(pr.b);
         if (!ha || !hb || !ha.twin || !hb.twin) {
