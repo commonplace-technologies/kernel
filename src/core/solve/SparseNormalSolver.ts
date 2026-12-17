@@ -1,6 +1,7 @@
 /**
- * The least-norm solve both fold solvers take each step: `(J Jᵀ + μI) y = b`
- * for a sparse `J`, some of its columns left out. Solved directly, by a
+ * The least-norm solve the kernel's fold solvers (rigid, freeform and
+ * flexible) take each step: `(J Jᵀ + μI) y = b` for a sparse `J`, some of
+ * its columns left out. Solved directly, by a
  * sparse Cholesky factor of `J Jᵀ + μI` after a minimum degree ordering
  * of the rows (George and Liu, "Computer Solution of Large Sparse
  * Positive Definite Systems", 1981, ch. 5; "The Evolution of the Minimum

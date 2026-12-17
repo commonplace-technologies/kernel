@@ -49,7 +49,7 @@
 import { creaseTargetDegrees } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
-import { SparseNormalSolver } from './NormalSolve';
+import { SparseNormalSolver } from '../solve/SparseNormalSolver';
 import { anchorsOf, cross3, directionalMiss, directionalUse, dist, loopVertices, normalGradient, panelGrainAngles, greenStrain, patternOf, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, rowsOf, sideNormal, wrap, type FlexStrainLimits, type Pattern } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
