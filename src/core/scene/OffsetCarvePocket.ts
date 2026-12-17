@@ -8,7 +8,9 @@
 import { Vector3 } from '../math/linear';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
-import { HalfEdgeMesh, type Face, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { giveHalfEdgeIds } from '../half-edge/FaceIdKeep';
+import { TOLERANCES } from '../math/KernelTolerances';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { cutterSpanInAir, densifiedOuterBoundary, isRefittableRailWall } from '../half-edge/OffsetPlan';
 import { composePolyhedralSyncIfReady, liveComposerReady } from '../half-edge/LiveComposer';
@@ -101,13 +103,16 @@ export function carvePocketIntoSolid(
     if (flatOutline !== 'unused') return flatOutline;
     let outline = corners;
     let beforeHeal: ReturnType<HalfEdgeMesh['toJSON']> | null = null;
+    let rim: readonly RimHalf[] = []; // the healed face's edges, whose ids the cut's rim takes back
     if (distance < 0 && nn.lengthSq() > 0) {
         const inAir = cutterSpanInAir(host, face, nn, distance);
         span.depth = inAir.depth;
         const window = !exactFlat && liveComposerReady() ? detectSubRegionDispatch(host, face) : null;
         if (window) {
             const snapshot = host.toJSON();
+            const rimBefore = rimHalves(host, face);
             if (healInscribedFace(host, face)) {
+                rim = rimBefore;
                 // On a curved wall the cutter also starts above the wall
                 // over the window (a cylinder bulges between a window's
                 // corners): a cap of it left under the cutter's start
@@ -241,6 +246,46 @@ export function carvePocketIntoSolid(
     // Bug-bash — strip the `kind: 'interior'` tag from every face in the composed result.
     for (const f of result.mesh.faces.values()) if (f.kind === 'interior') f.kind = undefined;
 
-    host.fromJSON(solid.carry(result.mesh).toJSON());
+    const carved = solid.carry(result.mesh);
+    keepRimIds(carved, rim);
+    host.fromJSON(carved.toJSON());
     return true;
+}
+
+/** A half-edge of a face's rim: its id, and where it runs from and to. */
+interface RimHalf { readonly id: string; readonly from: Vector3; readonly to: Vector3 }
+
+/** Both halves of each edge of `face`'s outline. */
+function rimHalves(mesh: HalfEdgeMesh, face: Face): RimHalf[] {
+    const out: RimHalf[] = [];
+    for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
+        for (const x of [h, h.twin]) if (x?.twin) out.push({ id: x.id, from: x.twin.vertex.position.clone(), to: x.vertex.position.clone() });
+    }
+    return out;
+}
+
+/**
+ * The healed face's rim, cut again by the cutter's walls, is the same
+ * edges where the face was: each half that runs where a rim half ran
+ * takes its id back, so the edges of the hole keep their ids, as a
+ * pocket's do. The cutter's walls start on the rim, so its edges come
+ * back where they were, to the composer's rounding.
+ */
+function keepRimIds(mesh: HalfEdgeMesh, rim: readonly RimHalf[]): void {
+    if (rim.length === 0) return;
+    const renames = new Map<HalfEdge, string>();
+    const byHead = new Map<string, HalfEdge[]>();
+    for (const h of mesh.halfEdges.values()) {
+        if (!h.twin) continue;
+        const list = byHead.get(h.vertex.id);
+        if (list) list.push(h); else byHead.set(h.vertex.id, [h]);
+    }
+    const vertices = [...mesh.vertices.values()];
+    for (const r of rim) {
+        const tol = Math.max(TOLERANCES.retagLinearFloor, TOLERANCES.retagRelativeLinear * r.from.distanceTo(r.to));
+        const head = vertices.find((v) => v.position.distanceTo(r.to) <= tol);
+        const h = head && byHead.get(head.id)?.find((x) => x.twin!.vertex.position.distanceTo(r.from) <= tol);
+        if (h && !renames.has(h)) renames.set(h, r.id);
+    }
+    giveHalfEdgeIds(mesh, renames);
 }
