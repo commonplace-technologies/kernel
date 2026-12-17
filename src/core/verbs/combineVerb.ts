@@ -55,6 +55,7 @@ function noMesh<T>(error: unknown): Promise<VerbResult<T, GeneralRefusalCode>> {
         notices: [],
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },
+        became: { faces: [] },
     });
 }
 
@@ -75,6 +76,7 @@ function combine(
         name,
         codes: COMBINE_CODES,
         mesh,
+        others: [params.other],
         load: [loadExactBooleanEngine],
         check: () => {
             if (params.other === mesh) throw new VerbOperandError(`${name} needs two different solids.`, 'same-operand');

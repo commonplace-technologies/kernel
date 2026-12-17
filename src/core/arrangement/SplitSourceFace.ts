@@ -5,6 +5,7 @@
  */
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { cellContains, interiorPoint, type ArrangementStructure, type Cell } from './Arrangement2D';
+import { faceLineageListening, noteFaceMerged, noteFaceSplit } from '../half-edge/FaceLineage';
 
 /**
  * The before-cell holding the created cell's interior point, when that
@@ -23,4 +24,32 @@ export function splitSourceFace(
     if (!rep) return null;
     const from = before.cells.find((r) => cellContains(r.cell, rep));
     return from ? cellFace.get(from.cell.id) ?? null : null;
+}
+
+/**
+ * Say where the reconcile's faces came from (`FaceLineage.ts`), while
+ * someone listens: each new face is a piece of the before-cell's face
+ * holding its interior point, and each face it deletes merged into the
+ * face of the after-cell holding its before-cell's interior point (a line
+ * erased between two faces). A cell over empty plane or a void has no
+ * note.
+ * @internal
+ */
+export function noteArrangementLineage(
+    before: ArrangementStructure,
+    cellFace: ReadonlyMap<string, Face | null>,
+    assignments: ReadonlyArray<{ rec: { cell: Cell }; face: Face; isNew: boolean }>,
+    deletedFaceIds: readonly string[],
+): void {
+    if (!faceLineageListening()) return;
+    for (const a of assignments) {
+        const source = a.isNew ? splitSourceFace(before, cellFace, a.rec.cell) : null;
+        if (source) noteFaceSplit(a.face, source);
+    }
+    for (const faceId of deletedFaceIds) {
+        const from = before.cells.find((r) => cellFace.get(r.cell.id)?.id === faceId);
+        const rep = from ? interiorPoint(from.cell) : null;
+        const into = rep ? assignments.find((a) => cellContains(a.rec.cell, rep))?.face : undefined;
+        if (into) noteFaceMerged({ id: faceId }, into);
+    }
 }

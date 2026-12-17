@@ -11,9 +11,12 @@
  * build a face say so here, while someone listens.
  *
  * A reader opens a log with {@link recordFaceLineage}, runs the work
- * inside it, and reads what was noted. Logs nest: a note goes to every
- * open log. With no log open a note costs one length check, so the
- * places that note pay nothing in the work nobody is asking about.
+ * inside it, and reads what was noted. Logs nest: a note goes to the
+ * innermost log, which passes what it holds to the one around it when it
+ * closes, unless the work it held was thrown away
+ * ({@link holdFaceLineage}). With no log open a note costs one length
+ * check, so the places that note pay nothing in the work nobody is
+ * asking about.
  *
  * Notes are by id, as the tag marks in `CreationTags.ts` are: a face
  * object can be rebuilt (a command commits by restoring its after-state),
@@ -51,7 +54,8 @@ export function emptyFaceLineageLog(): FaceLineageLog {
  */
 export function noteFaceSplit(piece: { readonly id: string }, from: { readonly id: string }): void {
     if (open.length === 0 || piece.id === from.id) return;
-    for (const log of open) if (!log.splitFrom.has(piece.id)) log.splitFrom.set(piece.id, from.id);
+    const log = open[open.length - 1];
+    if (!log.splitFrom.has(piece.id)) log.splitFrom.set(piece.id, from.id);
 }
 
 /**
@@ -60,7 +64,7 @@ export function noteFaceSplit(piece: { readonly id: string }, from: { readonly i
  */
 export function noteFaceMerged(absorbed: { readonly id: string }, into: { readonly id: string }): void {
     if (open.length === 0 || absorbed.id === into.id) return;
-    for (const log of open) log.mergedInto.set(absorbed.id, into.id);
+    open[open.length - 1].mergedInto.set(absorbed.id, into.id);
 }
 
 /**
@@ -71,7 +75,8 @@ export function noteFaceMerged(absorbed: { readonly id: string }, into: { readon
 export function noteFaceMade(face: { readonly id: string }, from: Iterable<string>): void {
     if (open.length === 0) return;
     const ids = [...new Set(from)].filter((id) => id !== face.id);
-    for (const log of open) if (!log.madeFrom.has(face.id)) log.madeFrom.set(face.id, ids);
+    const log = open[open.length - 1];
+    if (!log.madeFrom.has(face.id)) log.madeFrom.set(face.id, ids);
 }
 
 /**
@@ -82,20 +87,44 @@ export function faceLineageListening(): boolean {
     return open.length > 0;
 }
 
+const alwaysKeep = (): boolean => true;
+
 /**
  * Run `work` with a log open, and return what it noted. The log closes
- * whether `work` returns or throws.
+ * whether `work` returns or throws, and passes its notes to the log
+ * around it, if any.
  * @internal
  */
 export function recordFaceLineage<T>(work: () => T): { value: T; log: FaceLineageLog } {
+    return holdFaceLineage(work, alwaysKeep);
+}
+
+/**
+ * Run `work` with a log open, and pass what it noted to the log around
+ * it only when `keep` says its answer is used: an attempt that is thrown
+ * away (an engine that refused, before another one runs) leaves no note.
+ * @internal
+ */
+export function holdFaceLineage<T>(work: () => T, keep: (value: T) => boolean): { value: T; log: FaceLineageLog } {
     const log = emptyFaceLineageLog();
     open.push(log);
+    let value: T;
+    let kept = false;
     try {
-        return { value: work(), log };
+        value = work();
+        kept = keep(value);
     } finally {
         const at = open.lastIndexOf(log);
         if (at >= 0) open.splice(at, 1);
+        if (kept && at > 0) passOn(log, open[at - 1]);
     }
+    return { value, log };
+}
+
+function passOn(from: FaceLineageLog, to: FaceLineageLog): void {
+    for (const [k, v] of from.splitFrom) if (!to.splitFrom.has(k)) to.splitFrom.set(k, v);
+    for (const [k, v] of from.mergedInto) to.mergedInto.set(k, v);
+    for (const [k, v] of from.madeFrom) if (!to.madeFrom.has(k)) to.madeFrom.set(k, v);
 }
 
 /**

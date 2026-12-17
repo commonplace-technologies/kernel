@@ -72,6 +72,7 @@ import { internTagSet } from '../tags/TagSet';
 import { markCarried } from '../half-edge/CreationTags';
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
+import { faceLineageListening, noteFaceMade, noteFaceMerged, noteFaceSplit } from '../half-edge/FaceLineage';
 import { Vector3 } from '../math/linear';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
@@ -197,6 +198,8 @@ export function keepBooleanFaceIds(
     rank: (meshId: string) => number | null,
 ): Map<string, string> {
     const renamed = new Map<string, string>();
+    const listening = faceLineageListening();
+    const made: Array<{ face: Face; from: string[] }> = [];
     const wants: Array<{ face: Face; sources: SourceFaceTag[]; area: number; key: string }> = [];
     for (const face of mesh.faces.values()) {
         const ids = composedFaceToInputFaceIds.get(face.id);
@@ -206,10 +209,14 @@ export function keepBooleanFaceIds(
             const tag = registry.byId.get(n);
             if (tag && rank(tag.meshId) !== null) sources.push(tag);
         }
-        if (sources.length === 0) continue;
+        if (sources.length === 0) {
+            if (listening) made.push({ face, from: [...ids].map((n) => registry.byId.get(n)?.faceId).filter((x): x is string => x !== undefined) });
+            continue;
+        }
         sources.sort((x, y) => (rank(x.meshId)! - rank(y.meshId)!) || (x.faceId < y.faceId ? -1 : x.faceId > y.faceId ? 1 : 0));
         wants.push({ face, sources, area: computeFaceSurfaceArea(mesh, face), key: `${sources[0].meshId}|${sources[0].faceId}` });
     }
+    for (const m of made) noteFaceMade(m.face, m.from);
     if (wants.length === 0) return renamed;
     wants.sort((x, y) => (y.area - x.area) || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
     const named = faceIdsNamedInMesh(mesh);
@@ -229,7 +236,23 @@ export function keepBooleanFaceIds(
             composedFaceToInputFaceIds.set(face.id, lineage);
         }
     }
+    if (listening) noteBooleanLineage(wants, claimed);
     return renamed;
+}
+
+/**
+ * Say where each result face came from (`FaceLineage.ts`): a face under
+ * a source's id absorbed the other sources no face took; one under a new
+ * id is a piece of its first source, and absorbed the same.
+ */
+function noteBooleanLineage(wants: ReadonlyArray<{ face: Face; sources: SourceFaceTag[] }>, claimed: ReadonlySet<string>): void {
+    for (const { face, sources } of wants) {
+        const own = sources.some((s) => s.faceId === face.id);
+        if (!own) noteFaceSplit(face, { id: sources[0].faceId });
+        for (const s of sources) {
+            if (s.faceId !== face.id && !claimed.has(s.faceId) && (own || s !== sources[0])) noteFaceMerged({ id: s.faceId }, face);
+        }
+    }
 }
 
 /**

@@ -113,6 +113,7 @@ import { BOOLEAN_VOLUME_BOUND_REL } from '../math/tolerances/halfEdge';
 import { clearRingEntries } from '../half-edge/LinkSplice';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
+import { faceLineageListening, holdFaceLineage } from '../half-edge/FaceLineage';
 
 // What a caller of the curved re-fit needs beside the three entry points
 // (the hooks reach this module through one lazy import).
@@ -317,7 +318,9 @@ function tryExact(
     b = closedShellsWithoutRings(b) ?? b;
     const skip = engine ? engine.exactBooleanSkipReason(a, b, op) : 'not-loaded';
     if (!engine || skip) return { mesh: null, engine: { used: 'bsp', exactRefusal: `skip:${skip}`, exactMs: nowMs() - t0 } };
-    const r = engine.exactBoolean(a, b, op);
+    // A refusal's notes (its imprint, its heal) are dropped: the fallback names the faces.
+    const run = () => engine.exactBoolean(a, b, op);
+    const r = faceLineageListening() ? holdFaceLineage(run, (x) => x.kind !== 'refused').value : run();
     const exactMs = nowMs() - t0;
     if (r.kind === 'refused') return { mesh: null, engine: { used: 'bsp', exactRefusal: `${r.stage}:${r.reason}`, exactMs } };
     if (options.refitReport) Object.assign(options.refitReport, emptyRefitReport());

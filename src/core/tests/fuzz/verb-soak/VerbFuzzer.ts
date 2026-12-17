@@ -779,7 +779,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
         case 'undo': {
             if (!doc.cm.canUndo()) return null;
             doc.cm.undo();
-            return { result: { ok: true, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] } } };
+            return { result: { ok: true, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [] } } };
         }
     }
 }

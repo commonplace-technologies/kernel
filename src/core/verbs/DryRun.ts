@@ -75,7 +75,7 @@ export async function dryRunVerb<T, C extends string>(
     if (!(definition.geometry instanceof HalfEdgeMesh)) {
         const none = () => ({ vertices: [], halfEdges: [], faces: [] });
         const message = 'This context has no mesh to edit.';
-        return { ok: false, error: { code: 'unsupported-geometry' as C, message }, notices: [], created: none(), removed: none() };
+        return { ok: false, error: { code: 'unsupported-geometry' as C, message }, notices: [], created: none(), removed: none(), became: { faces: [] } };
     }
     const copy = definition.geometry.clone();
     // The copy's refusals and sheds are this answer, not news for the
