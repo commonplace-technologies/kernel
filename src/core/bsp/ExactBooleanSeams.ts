@@ -18,6 +18,7 @@ import type { HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { hasRails } from '../half-edge/FaceSurface';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
+import { vertexBand } from '../half-edge/TouchBand';
 
 /**
  * The vertex a half-edge leaves from.
@@ -190,4 +191,24 @@ export function seatOnClosedRail(ca: HalfEdgeMesh, x: HalfEdge, rail: EdgeCurve)
         if (h.vertex === v && h !== x && h !== x.twin) return;
     }
     v.position.copy(p);
+}
+
+/**
+ * How far apart the two ends the imprint paired at a seam may stand
+ * (ADR-309 D2): the imprint's band `tol` (the weld while it has none),
+ * plus each end's own band (`TouchBand.vertexBand`: its tolerance and
+ * trim tubes), summed as Jackson's local tolerances sum.
+ * @internal
+ */
+export function seamEndBand(tol: number | undefined, va: Vertex, vb: Vertex): number {
+    return (tol ?? activeWeldTolerance()) + vertexBand(va) + vertexBand(vb);
+}
+
+/**
+ * ADR-309 D3: the sew's refusal (reason and message) for two vertices the
+ * Boolean judged one point at a seam that stand apart past their band.
+ * @internal
+ */
+export function seamContradiction(seam: string, u: Vertex, v: Vertex, gap: number): [{ stage: 'sew'; reason: 'coincidence-contradicts' }, string] {
+    return [{ stage: 'sew', reason: 'coincidence-contradicts' }, `At the seam ${seam}, vertices ${u.id} and ${v.id} were judged one point, but stand ${gap} apart.`];
 }

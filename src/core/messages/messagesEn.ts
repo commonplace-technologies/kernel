@@ -46,6 +46,12 @@ export const MESSAGES_EN = {
         note: 'A how-word (such as contact or imprint) was given both as an operand and as an option. verb: the verb\'s name; word: the operand name, as written in code.',
         params: { verb: 'text', word: 'text' },
     },
+    // Boolean refusals.
+    'coincidence-contradicts': {
+        message: 'The two solids meet here in a way the kernel judged both as one point and as two points apart, so the model was left unchanged.',
+        detail: 'Move one solid so the two either meet exactly or stand clearly apart here.',
+        note: 'ADR-309: the answer would depend on how the solids are turned, so the Boolean refuses in every orientation.',
+    },
     // Notices.
     'postcondition-skipped': {
         message: '.input {$reason :string} .match $reason vertex-cap {{The model is too large to check after each edit, so this edit was not checked.}} * {{Checking the model after each edit takes too long at its size, so this edit was not checked.}}',

@@ -170,6 +170,8 @@ export type BooleanResult =
               | 'non-manifold-result'
               // The cut would need a tolerance over ADR-126 D2's cap: the exact engine's verdict.
               | 'tolerance-over-cap'
+              // The Boolean judged two vertices one point and also apart, an answer that would turn with the frame (ADR-309).
+              | 'coincidence-contradicts'
               // An operand's surface passes through or folds onto itself: it bounds no one volume (`OperandRepair.ts`).
               | 'invalid-operand'
               // An operand is a solid turned inside out: its faces face in, so it bounds a negative volume.
