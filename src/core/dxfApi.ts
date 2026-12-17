@@ -183,7 +183,7 @@ export type DxfReadResult =
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readDxf(file: string | Uint8Array): DxfReadResult {
+export async function readDxf(file: string | Uint8Array): Promise<DxfReadResult> {
     if (typeof file !== 'string' && isBinaryDxf(file)) {
         const binary = binaryDxfToText(file);
         if (!binary.ok) return { ok: false, ...refusalFields('unreadable', binary.message) };

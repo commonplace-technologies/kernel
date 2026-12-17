@@ -337,9 +337,7 @@
     ],
     "C15": [],
     "C16": [
-      "readIfc (async)",
-      "readStep (async)",
-      "readStl (async)"
+      "readMaterialLibrary (sync)"
     ],
     "C17": [],
     "C18": [],

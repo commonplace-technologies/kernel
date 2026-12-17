@@ -38,7 +38,7 @@ const toCutter = writeDxf(paperPageDxf(model.pages[0], {
 }));
 
 // Import: read a file, then draw it into a model.
-const read = readDxf(fileText); // the file's text, or its bytes as a Uint8Array
+const read = await readDxf(fileText); // the file's text, or its bytes as a Uint8Array
 if (!read.ok) throw new Error(read.message);
 const drawn = await drawDxf(meshVerbContext(mesh), read.drawing);
 // drawn.notDrawn counts what could not be drawn exactly; read.skipped what was not read.

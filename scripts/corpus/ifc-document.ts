@@ -56,7 +56,7 @@ function numbersInText(text: string): Set<number> {
 }
 
 /** The `document` step (see the module comment). */
-export function documentStep(bytes: Uint8Array, read: Read): StepOutcome {
+export async function documentStep(bytes: Uint8Array, read: Read): Promise<StepOutcome> {
     const doc = read.document;
     if (!doc) return { status: 'wrong', detail: 'no document' };
     const problems: string[] = [];
@@ -73,7 +73,7 @@ export function documentStep(bytes: Uint8Array, read: Read): StepOutcome {
     const lines = written.slice(head.length, written.lastIndexOf('\nENDSEC;')).split('\n');
     let differ = 0, first = 0, count = 0, failed = '';
     for (let at = 0; at < lines.length && !failed; at += ROUND_TRIP_CHUNK) {
-        const again = readIfcDocument(new TextEncoder().encode(`${head}${lines.slice(at, at + ROUND_TRIP_CHUNK).join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`));
+        const again = await readIfcDocument(new TextEncoder().encode(`${head}${lines.slice(at, at + ROUND_TRIP_CHUNK).join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`));
         if (!again.ok) { failed = again.message; break; }
         if (at === 0 && JSON.stringify(again.document.header.entries) !== JSON.stringify(doc.header.entries)) problems.push('written back, the header differs');
         count += again.document.size;

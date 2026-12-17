@@ -38,8 +38,8 @@ const DRAW_BATCH = 1;
 const TURN = 2 * Math.PI;
 
 /** The file read, or why it was not. */
-export function readDxfCase(bytes: Uint8Array): DxfCase | StepOutcome {
-    const read = readDxf(bytes);
+export async function readDxfCase(bytes: Uint8Array): Promise<DxfCase | StepOutcome> {
+    const read = await readDxf(bytes);
     if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
     return { read };
 }
@@ -264,9 +264,9 @@ function entityDiff(a: DxfEntity, b: DxfEntity, tol: number): string | null {
  * every entity comes back the same, in the same order, its numbers to
  * 1e-12 of their size; `wrong` with the first that does not.
  */
-export function dxfWriteStep(c: DxfCase): StepOutcome {
+export async function dxfWriteStep(c: DxfCase): Promise<StepOutcome> {
     const d = c.read.drawing;
-    const back = readDxf(writeDxf(d));
+    const back = await readDxf(writeDxf(d));
     if (!back.ok) return { status: 'wrong', detail: `the written file does not read: ${back.message}` };
     const e = back.drawing.entities;
     if (e.length !== d.entities.length) return { status: 'wrong', detail: `${d.entities.length} entities written, ${e.length} read back` };
