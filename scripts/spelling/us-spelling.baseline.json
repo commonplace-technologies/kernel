@@ -23,5 +23,7 @@
     "grey": "A CSS named color (grey, darkgrey, …) in the CSS color table the STEP writer reads.",
     "maths": "Part of a cited euclideanspace.com URL in the ported three.js Matrix4."
   },
-  "prose": {}
+  "prose": {
+    "docs/decisions/126-tolerant-modeling.md": 1
+  }
 }
