@@ -26,11 +26,12 @@
  *
  * @module
  */
-import type { FoldSheet } from '../../folding/FoldSheet';
+import type { FoldCrease, FoldRingEntry, FoldSheet } from '../../folding/FoldSheet';
 import { MOUNTAIN_SIGN } from '../../folding/FoldSheet';
 import { RigidFoldSolver } from '../../folding/RigidFoldSolver';
 import { placeStep, type FoldStep } from '../../folding/FoldSequence';
-import { FOLD_FLAT_ANGLE } from '../../math/tolerances/folding';
+import { FOLD_FILE_ANGLE_DEGREES, FOLD_FILE_LENGTH_REL, FOLD_FLAT_ANGLE, FOLD_STEP_ANGLE } from '../../math/tolerances/folding';
+import { RESOLUTION_REL } from '../../math/tolerances/basis';
 import { hypot2, hypot3 } from '../../math/hypot';
 import { FOLD_FILE_PLACE_REL } from '../../math/tolerances/folding';
 import { anglesFromCoords, developFaces, isFoldedFrame, keepsFaceShapes, resolveFrame, sameMesh, splitCrossings } from './foldStates';
@@ -328,7 +329,17 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
         if (own.has('vertices_coords') && Array.isArray(c) && c.length === n && c.every(isPoint) && edges === fileEdges) {
             if (!keepsFaceShapes(coords, c, faces)) return 'stretched';
             const read = anglesFromCoords(c, faces, fileEdges, fileAssignment);
-            return read && { angles: read, fromCoords: true };
+            if (!read) return read;
+            // Angles the frame states that its coordinates bear out (to a
+            // step's closure) are taken as stated: exact, where those read
+            // off the coordinates carry their rounding.
+            const stated = own.has('edges_foldAngle') && Array.isArray(frame.edges_foldAngle) && frame.edges_foldAngle.length === fileEdges.length ? frame.edges_foldAngle : null;
+            const agree = stated && read.every((a, i) => {
+                const s = stated[i];
+                if (a === null) return true;
+                return typeof s === 'number' && Number.isFinite(s) && Math.abs(s - a) <= (FOLD_STEP_ANGLE * 180) / Math.PI;
+            });
+            return agree ? { angles: read.map((a, i) => (a === null ? a : stated![i])), fromCoords: true } : { angles: read, fromCoords: true };
         }
         if (own.has('edges_foldAngle') && Array.isArray(frame.edges_foldAngle) && frame.edges_foldAngle.length === fileEdges.length) return { angles: frame.edges_foldAngle, fromCoords: false };
         return null;
@@ -463,13 +474,27 @@ function foldUnitFor(units: FoldUnits | null | undefined): { name: string; perMe
  * level frame (2D, counter-clockwise faces, each marked crease at the
  * angle its mark asks for), and, when the sheet is folded, the folded
  * state as a second frame (3D, every crease at the angle it is folded
- * to). `ground` is the panel the pattern is laid flat on; `units` the
+ * to). `ground` is the panel a folded sheet is unfolded onto; `units` the
  * document's unit, which the lengths are written in.
  *
  * Given `steps` (a fold sequence, `FoldSequence`),
  * each is written as a further frame instead, in order, its vertices
  * where its crease angles put them (`placeStep`). Throws when a step is
  * not a state the sheet can take.
+ *
+ * The document depends on the sheet alone, not on the order the mesh
+ * keeps its faces and vertices in, so a sheet read from a written file is
+ * written the same again:
+ * - the pattern lies in the plane's own axes (the world's x and y for a
+ *   sheet on the ground, else x, or y, laid onto its plane), its corner
+ *   at the origin, every length written to one step
+ *   ({@link FOLD_FILE_LENGTH_REL} of the size) and every angle to
+ *   {@link FOLD_FILE_ANGLE_DEGREES};
+ * - vertices are numbered by where they lie in the pattern, edges by their
+ *   vertices, faces by their first vertex, each face starting at its
+ *   lowest;
+ * - each folded frame keeps one panel where it lies in the pattern: the
+ *   largest, the nearest the origin of equal ones.
  * @internal
  */
 export function sheetToFold(
@@ -477,29 +502,26 @@ export function sheetToFold(
     options: { ground: number; units?: FoldUnits | null; title?: string; creator?: string; steps?: readonly FoldStep[] },
 ): FoldDocument {
     const { name, perMeter } = foldUnitFor(options.units);
-    const toFoldDegrees = (radians: number) => round(-MOUNTAIN_SIGN * (radians * 180) / Math.PI);
-    const creaseAt = new Map<string, number>();
-    sheet.creases.forEach((c, i) => creaseAt.set(pairKey(c.start, c.end), i));
+    const degreesOf = (radians: number) => roundAngle(-MOUNTAIN_SIGN * (radians * 180) / Math.PI);
+    const nv = sheet.vertexIds.length;
 
     // Every edge once: the creases, then each panel's boundary sides.
-    const edges: [number, number][] = [];
-    const assignment: string[] = [];
-    const target: number[] = [];
-    const now: number[] = [];
+    // `crease` is the crease's index, −1 on the boundary.
+    type Edge = { a: number; b: number; assignment: string; target: number; now: number; crease: number };
+    const raw: Edge[] = [];
+    const creaseAt = new Map<string, number>();
     let folded = false;
-    sheet.creases.forEach((c) => {
-        edges.push([c.start, c.end]);
+    sheet.creases.forEach((c, i) => {
+        creaseAt.set(pairKey(c.start, c.end), i);
         const flat = Math.abs(c.angle0) < FOLD_FLAT_ANGLE;
         if (!flat) folded = true;
+        const now = flat ? 0 : degreesOf(c.angle0);
         if (c.mark) {
-            assignment.push(c.mark.kind === 'mountain' ? 'M' : 'V');
             const degrees = c.mark.angle ?? 180;
-            target.push(c.mark.kind === 'valley' ? degrees : -degrees);
+            raw.push({ a: c.start, b: c.end, assignment: c.mark.kind === 'mountain' ? 'M' : 'V', target: roundAngle(c.mark.kind === 'valley' ? degrees : -degrees), now, crease: i });
         } else {
-            assignment.push(flat ? 'F' : MOUNTAIN_SIGN * c.angle0 > 0 ? 'M' : 'V');
-            target.push(flat ? 0 : toFoldDegrees(c.angle0));
+            raw.push({ a: c.start, b: c.end, assignment: flat ? 'F' : MOUNTAIN_SIGN * c.angle0 > 0 ? 'M' : 'V', target: now, now, crease: i });
         }
-        now.push(flat ? 0 : toFoldDegrees(c.angle0));
     });
     const boundary = new Set<string>();
     const loops = sheet.panelVertices.flatMap((outline, p) => [outline, ...(sheet.panelHoles?.[p] ?? [])]);
@@ -509,15 +531,12 @@ export function sheetToFold(
             const key = pairKey(v, w);
             if (creaseAt.has(key) || boundary.has(key)) return;
             boundary.add(key);
-            edges.push([v, w]);
-            assignment.push('B');
-            target.push(0);
-            now.push(0);
+            raw.push({ a: v, b: w, assignment: 'B', target: 0, now: 0, crease: -1 });
         });
     }
 
     // The pattern: the sheet unfolded onto its ground panel's plane, in
-    // that plane's own axes, its corner at the origin.
+    // that plane's own axes, its corner at the origin, in the file's unit.
     let flatPositions: Float64Array = sheet.positions;
     if (folded) {
         const solver = new RigidFoldSolver(sheet, { ground: options.ground });
@@ -525,14 +544,80 @@ export function sheetToFold(
         flatPositions = solver.positions();
     }
     const [u, v] = planeAxes(sheet, options.ground);
-    const pattern: number[][] = [];
-    for (let i = 0; i < sheet.vertexIds.length; i++) {
+    const unrounded: number[][] = [];
+    for (let i = 0; i < nv; i++) {
         const x = flatPositions[i * 3], y = flatPositions[i * 3 + 1], z = flatPositions[i * 3 + 2];
-        pattern.push([x * u[0] + y * u[1] + z * u[2], x * v[0] + y * v[1] + z * v[2]]);
+        unrounded.push([(x * u[0] + y * u[1] + z * u[2]) * perMeter, (x * v[0] + y * v[1] + z * v[2]) * perMeter]);
     }
-    const minX = Math.min(...pattern.map((p) => p[0]));
-    const minY = Math.min(...pattern.map((p) => p[1]));
-    const coords2 = pattern.map(([x, y]) => [round((x - minX) * perMeter), round((y - minY) * perMeter)]);
+    const minX = Math.min(...unrounded.map((p) => p[0]));
+    const minY = Math.min(...unrounded.map((p) => p[1]));
+    const size = Math.max(...unrounded.map((p) => p[0] - minX), ...unrounded.map((p) => p[1] - minY));
+    const roundLength = lengthRounder(size);
+    const pattern = unrounded.map(([x, y]) => [roundLength(x - minX), roundLength(y - minY)]);
+
+    // The panel each folded frame keeps where it lies in the pattern, and
+    // the creases in the pattern's order: the solver carries each panel
+    // from the ground through a tree of creases taken in their order, and
+    // a step that closes only to its tolerance lands a little differently
+    // along another tree.
+    const ground = patternGround(sheet, pattern);
+    // Folded from the pattern as written, not from the sheet, its panels
+    // and creases in the pattern's order: a sheet read back from the file
+    // is the pattern to the last digit, and is folded by the same
+    // arithmetic.
+    const { sheet: ordered, panelOrder, creaseOrder } = inPatternOrder(sheet, pattern);
+    const solverSheet = patternSheet(ordered, pattern, perMeter);
+    const solverGround = panelOrder.indexOf(ground);
+    const placed = (positions: Float64Array): number[][] => {
+        const out: number[][] = [];
+        for (let i = 0; i < nv; i++) out.push([0, 1, 2].map((a) => roundLength(positions[i * 3 + a])));
+        return out;
+    };
+    type Frame = { title: string; coords: number[][]; angles: (e: Edge) => number };
+    const frames: Frame[] = [];
+    /** The sheet posed at `angles` (radians, a crease's each), at its angles as written. */
+    const pose = (angles: ArrayLike<number>) => placeStep(solverSheet, solverGround, { angles: Float64Array.from(creaseOrder, (i) => (-MOUNTAIN_SIGN * degreesOf(angles[i]) * Math.PI) / 180) });
+    if (options.steps?.length) {
+        options.steps.forEach((step, k) => {
+            const positions = pose(step.angles);
+            if (!positions) throw new Error(`Step ${k + 1} of the fold sequence is not a state the sheet can take.`);
+            frames.push({ title: step.title ?? `Step ${k + 1}`, coords: placed(positions), angles: (e) => (e.crease < 0 ? 0 : degreesOf(step.angles[e.crease])) });
+        });
+    } else if (folded) {
+        // Posed again at its angles as written, so that the frame is the
+        // one the file's angles give, as it will be when read back.
+        const positions = pose(sheet.creases.map((c) => (Math.abs(c.angle0) < FOLD_FLAT_ANGLE ? 0 : c.angle0))) ?? sheet.positions;
+        // Titled as a step: read back, it is the sheet's one step (a mesh
+        // keeps no step titles).
+        frames.push({ title: 'Step 1', coords: placed(positions), angles: (e) => e.now });
+    }
+
+    // Numbering: vertices by where they lie in the pattern, then in each
+    // frame, then by the faces round them (the two sides of a cut).
+    const faceMid = sheet.panelVertices.map((f) => [0, 1].map((a) => f.reduce((t, i) => t + pattern[i][a], 0) / f.length));
+    const nearFace: number[][] = Array.from({ length: nv }, () => [Infinity, Infinity]);
+    sheet.panelVertices.forEach((f, p) => {
+        for (const i of [...f, ...(sheet.panelHoles?.[p] ?? []).flat()]) if (compareRows(faceMid[p], nearFace[i]) < 0) nearFace[i] = faceMid[p];
+    });
+    const keyOf = (i: number) => [...pattern[i], ...frames.flatMap((f) => f.coords[i]), ...nearFace[i]];
+    const order = Array.from({ length: nv }, (_, i) => i).sort((i, j) => compareRows(keyOf(i), keyOf(j)) || i - j);
+    const renumber = new Int32Array(nv);
+    order.forEach((old, k) => { renumber[old] = k; });
+    const edges = raw.map((e) => {
+        const [a, b] = [renumber[e.a], renumber[e.b]];
+        return { ...e, a: Math.min(a, b), b: Math.max(a, b) };
+    }).sort((p, q) => p.a - q.a || p.b - q.b);
+    const lowestFirst = (loop: readonly number[]) => {
+        const l = loop.map((i) => renumber[i]);
+        const at = l.indexOf(Math.min(...l));
+        return [...l.slice(at), ...l.slice(0, at)];
+    };
+    const flat = order.map((old) => pattern[old]);
+    const faces = sheet.panelVertices.map((f, p) => keyhole(
+        lowestFirst(f),
+        (sheet.panelHoles?.[p] ?? []).map(lowestFirst).sort((h, g) => h[0] - g[0]),
+        flat,
+    )).sort(compareRows);
 
     const doc: FoldDocument = {
         file_spec: FOLD_SPEC,
@@ -543,46 +628,159 @@ export function sheetToFold(
         frame_classes: ['creasePattern'],
         frame_attributes: ['2D', 'manifold', 'nonSelfTouching'],
         frame_unit: name,
-        vertices_coords: coords2,
-        edges_vertices: edges,
-        edges_assignment: assignment,
-        edges_foldAngle: target,
-        faces_vertices: sheet.panelVertices.map((f, p) => keyhole(f, sheet.panelHoles?.[p] ?? [], pattern)),
+        vertices_coords: flat,
+        edges_vertices: edges.map((e): [number, number] => [e.a, e.b]),
+        edges_assignment: edges.map((e) => e.assignment),
+        edges_foldAngle: edges.map((e) => e.target),
+        faces_vertices: faces,
     };
-    const frameOf = (title: string, positions: Float64Array, angles: number[]): FoldFrame => {
-        const coords3: number[][] = [];
-        for (let i = 0; i < sheet.vertexIds.length; i++) {
-            coords3.push([0, 1, 2].map((a) => round(positions[i * 3 + a] * perMeter)));
-        }
-        return {
-            frame_title: title,
+    if (frames.length) {
+        doc.file_frames = frames.map((f): FoldFrame => ({
+            frame_title: f.title,
             frame_classes: ['foldedForm'],
             frame_attributes: ['3D'],
             frame_parent: 0,
             frame_inherit: true,
-            vertices_coords: coords3,
-            edges_foldAngle: angles,
-        };
-    };
-    if (options.steps?.length) {
-        doc.file_frames = options.steps.map((step, k) => {
-            const positions = placeStep(sheet, options.ground, step);
-            if (!positions) throw new Error(`Step ${k + 1} of the fold sequence is not a state the sheet can take.`);
-            const angles = edges.map((_, e) => (e < sheet.creases.length ? toFoldDegrees(step.angles[e]) : 0));
-            return frameOf(step.title ?? `Step ${k + 1}`, positions, angles);
-        });
-    } else if (folded) {
-        doc.file_frames = [frameOf('Folded', sheet.positions, now)];
+            vertices_coords: order.map((old) => f.coords[old]),
+            edges_foldAngle: edges.map(f.angles),
+        }));
     }
     return doc;
 }
 
-/** The ground panel's plane as two unit axes: along its first side, and across it in the plane. */
+/**
+ * `sheet` with its panels and creases in the order of where they lie in
+ * `pattern` (`panelOrder[k]`, `creaseOrder[k]` the one that comes k-th),
+ * each crease running from its end that comes first, every reference to
+ * a panel or crease moved with it. The solver carries each panel from
+ * the ground through a tree of creases taken in their order, and places a
+ * vertex at the mean of where its panels carry it: a step that closes
+ * only to its tolerance lands a little differently along another tree or
+ * summed in another order.
+ */
+function inPatternOrder(sheet: FoldSheet, pattern: readonly (readonly number[])[]): { sheet: FoldSheet; panelOrder: number[]; creaseOrder: number[] } {
+    const mid = (p: number) => [0, 1].map((k) => sheet.panelVertices[p].reduce((t, i) => t + pattern[i][k], 0) / sheet.panelVertices[p].length);
+    const panelKey = sheet.panelVertices.map((f, p) => [...mid(p), ...f.map((i) => pattern[i]).sort(compareRows).flat()]);
+    const panelOrder = panelKey.map((key, p) => ({ p, key })).sort((a, b) => compareRows(a.key, b.key) || a.p - b.p).map((x) => x.p);
+    const toPanel = new Int32Array(panelOrder.length);
+    panelOrder.forEach((old, k) => { toPanel[old] = k; });
+    const flip = sheet.creases.map((c) => compareRows(pattern[c.start], pattern[c.end]) > 0);
+    const creaseKey = (c: FoldCrease, i: number) => {
+        const [a, b] = flip[i] ? [pattern[c.end], pattern[c.start]] : [pattern[c.start], pattern[c.end]];
+        const [p, q] = flip[i] ? [c.in, c.out] : [c.out, c.in];
+        return [...a, ...b, ...panelKey[p].slice(0, 2), ...panelKey[q].slice(0, 2)];
+    };
+    const creaseOrder = sheet.creases.map((c, i) => ({ i, key: creaseKey(c, i) })).sort((a, b) => compareRows(a.key, b.key) || a.i - b.i).map((x) => x.i);
+    const toCrease = new Int32Array(creaseOrder.length);
+    creaseOrder.forEach((old, k) => { toCrease[old] = k; });
+    // Reversed, a crease turns its `in` panel about the other way along
+    // it: its panels swap, and so does each way it is met or crossed.
+    const entry = (e: FoldRingEntry): FoldRingEntry => ({ crease: toCrease[e.crease], dir: flip[e.crease] ? (-e.dir as 1 | -1) : e.dir, after: toPanel[e.after] });
+    const byPanel = <T>(list: readonly T[]) => (list ? panelOrder.map((p) => list[p]) : list);
+    const normals = new Float64Array(sheet.panelNormals.length);
+    panelOrder.forEach((old, k) => normals.set(sheet.panelNormals.subarray(old * 3, old * 3 + 3), k * 3));
+    return {
+        panelOrder,
+        creaseOrder,
+        sheet: {
+            ...sheet,
+            panelIds: byPanel(sheet.panelIds),
+            panelVertices: byPanel(sheet.panelVertices),
+            panelHoles: byPanel(sheet.panelHoles),
+            panelCurvedEdges: byPanel(sheet.panelCurvedEdges),
+            panelFill: byPanel(sheet.panelFill),
+            panelNormals: normals,
+            creases: creaseOrder.map((i) => {
+                const c = sheet.creases[i];
+                return flip[i]
+                    ? { ...c, start: c.end, end: c.start, out: toPanel[c.in], in: toPanel[c.out] }
+                    : { ...c, out: toPanel[c.out], in: toPanel[c.in] };
+            }),
+            creaseByEdge: new Map([...sheet.creaseByEdge].map(([id, i]) => [id, toCrease[i]])),
+            rings: sheet.rings.map((r) => r.map(entry)),
+            holeLoops: sheet.holeLoops.map((h) => ({ ...h, entries: h.entries.map(entry) })),
+        },
+    };
+}
+
+/** −1, 0 or 1 as `a` comes before, with or after `b`, number by number. */
+function compareRows(a: readonly number[], b: readonly number[]): number {
+    for (let k = 0; k < Math.min(a.length, b.length); k++) if (a[k] !== b[k]) return a[k] < b[k] ? -1 : 1;
+    return a.length - b.length;
+}
+
+/** An angle, degrees, to the step a file writes angles to ({@link FOLD_FILE_ANGLE_DEGREES}). */
+function roundAngle(degrees: number): number {
+    const r = Number(degrees.toFixed(Math.round(-Math.log10(FOLD_FILE_ANGLE_DEGREES))));
+    return r === 0 ? 0 : r;
+}
+
+/**
+ * Lengths of a sheet `size` across rounded to one step,
+ * {@link FOLD_FILE_LENGTH_REL} of the size's leading decade (fourteen
+ * significant digits of the size). A size a hair under a power of ten
+ * takes the decade above, so a sheet's own rounding does not move it.
+ */
+function lengthRounder(size: number): (x: number) => number {
+    const decade = size > 0 ? Math.floor(Math.log10(size * (1 + RESOLUTION_REL))) : 0;
+    const digits = Math.min(100, Math.max(0, Math.round(-Math.log10(FOLD_FILE_LENGTH_REL)) - decade));
+    return (x) => {
+        const r = Number(x.toFixed(digits));
+        return r === 0 ? 0 : r;
+    };
+}
+
+/**
+ * The panel a frame keeps where it lies in the pattern: the largest (its
+ * area in `pattern`), of equal ones (to {@link RESOLUTION_REL}) the one
+ * whose corners' middle comes first by x, then y.
+ */
+function patternGround(sheet: FoldSheet, pattern: readonly (readonly number[])[]): number {
+    const shoelace = (loop: readonly number[]) => loop.reduce((t, i, k) => {
+        const p = pattern[i], q = pattern[loop[(k + 1) % loop.length]];
+        return t + (p[0] * q[1] - q[0] * p[1]) / 2;
+    }, 0);
+    const areas = sheet.panelVertices.map((f, p) => Math.abs(shoelace(f)) - (sheet.panelHoles?.[p] ?? []).reduce((t, h) => t + Math.abs(shoelace(h)), 0));
+    const most = Math.max(...areas);
+    const mid = (p: number) => [0, 1].map((a) => sheet.panelVertices[p].reduce((t, i) => t + pattern[i][a], 0) / sheet.panelVertices[p].length);
+    let best = -1;
+    areas.forEach((area, p) => {
+        if (area < most * (1 - RESOLUTION_REL)) return;
+        if (best < 0 || compareRows(mid(p), mid(best)) < 0) best = p;
+    });
+    return Math.max(best, 0);
+}
+
+/**
+ * `sheet` laid flat as `pattern` (the file's unit, z = 0, its faces
+ * counter-clockwise, so facing up): every crease at rest flat, the hole
+ * loops measured there, its size in the file's unit.
+ */
+function patternSheet(sheet: FoldSheet, pattern: readonly (readonly number[])[], perMeter: number): FoldSheet {
+    const positions = Float64Array.from(pattern.flatMap(([x, y]) => [x, y, 0]));
+    const panelNormals = new Float64Array(sheet.panelIds.length * 3);
+    for (let p = 0; p < sheet.panelIds.length; p++) panelNormals[p * 3 + 2] = 1;
+    const creases = sheet.creases.map((c) => ({ ...c, angle0: 0 }));
+    const holeLoops = sheet.holeLoops.map((h) => {
+        const ref: [number, number, number] = [0, 0, 0];
+        for (const e of h.entries) for (let a = 0; a < 2; a++) ref[a] += pattern[creases[e.crease].start][a] / h.entries.length;
+        return { ...h, ref };
+    });
+    return { ...sheet, positions, panelNormals, creases, holeLoops, scale: sheet.scale * perMeter };
+}
+
+/**
+ * The ground panel's plane as two unit axes, from the plane alone: the
+ * world's x laid onto it (its y, when the plane is nearly across x), and
+ * across that in the plane. A sheet on the ground keeps the world's x and
+ * y (y turned over when it faces down), exactly.
+ */
 function planeAxes(sheet: FoldSheet, ground: number): [Vec3, Vec3] {
     const nx = sheet.panelNormals[ground * 3], ny = sheet.panelNormals[ground * 3 + 1], nz = sheet.panelNormals[ground * 3 + 2];
-    const [a, b] = sheet.panelVertices[ground];
-    const p = sheet.positions;
-    let ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2];
+    // x, unless the plane is within about 45° of across it.
+    const [wx, wy, wz] = Math.abs(nx) < Math.SQRT1_2 ? [1, 0, 0] : [0, 1, 0];
+    const along = wx * nx + wy * ny + wz * nz;
+    let ux = wx - along * nx, uy = wy - along * ny, uz = wz - along * nz;
     const l = hypot3(ux, uy, uz) || 1;
     ux /= l; uy /= l; uz /= l;
     // v = n × u: (u, v, n) right-handed, so a loop counter-clockwise about n is counter-clockwise in (u, v).
@@ -728,6 +926,3 @@ export function cutApart(
     }));
     return { faces: out, copies };
 }
-
-/** Twelve significant digits: the file stays readable, and nothing a sheet needs is lost. */
-const round = (x: number) => (x === 0 ? 0 : Number(x.toPrecision(12)));

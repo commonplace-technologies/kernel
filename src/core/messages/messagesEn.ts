@@ -17,6 +17,7 @@
  * @internal
  */
 import type { MessageCatalog } from './say';
+import { WRITERS_EN } from './en/writers';
 import { DRAW_EN } from './en/draw';
 import { SOLIDS_EN } from './en/solids';
 import { EDIT_EN } from './en/edit';
@@ -32,6 +33,7 @@ import { COURSES_EN } from './en/courses';
  * @internal
  */
 export const MESSAGES_EN = {
+    ...WRITERS_EN,
     ...DRAW_EN,
     ...SOLIDS_EN,
     ...EDIT_EN,

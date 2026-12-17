@@ -33,7 +33,7 @@ if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
 // read.foldStepCount counts the steps of its fold sequence.
 
 const written = writeFold(read.mesh, { units: 'mm', title: 'Miura-ori' });
-if (written.ok) save(written.text); // written.note says what could not go in as it was
+if (written.ok) save(written.text); // written.ledger says what could not go in as it was
 ```
 
 - `readFold` reads FOLD 1.1 and earlier. The key frame is the sheet, laid

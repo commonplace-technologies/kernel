@@ -14,13 +14,9 @@
  *   (an unassigned crease at no angle is a flat one: the kernel has no
  *   unassigned mark), and each step its angles.
  *
- * The second write is the first up to renumbering and a rigid motion of
- * the plane, not character for character: `writeFold` lays the sheet flat
- * from its largest face, the first of equal ones in the mesh's own order,
- * which a read does not keep
- * (https://github.com/commonplace-technologies/kernel/issues/572). So the
- * files are compared by what does not depend on that: each edge's mark,
- * angle and length, each face's sides, each step's angles.
+ * The second write is the first, character for character: `writeFold`
+ * writes a sheet the same way every time
+ * (https://github.com/commonplace-technologies/kernel/issues/572).
  *
  * `FUZZ_FOLD_ROUND_TRIP_NUM_RUNS` / `_SEED` scale the property;
  * `npm run fuzz:fold-round-trip` runs the soak.
@@ -60,65 +56,9 @@ function creases(doc: FoldDocument): string[] {
     return out.sort();
 }
 
-/** Each edge of a frame of the file as `[mark, angle, length]`; `frame` −1 the key frame. */
-function edgeRows(doc: FoldDocument, frame: number): [string, number, number][] {
-    const f = frame < 0 ? doc : doc.file_frames![frame];
-    const xy = (frame >= 0 && f.vertices_coords) || doc.vertices_coords || [];
-    const angles = f.edges_foldAngle ?? doc.edges_foldAngle ?? [];
-    return (doc.edges_vertices ?? []).map(([a, b], i): [string, number, number] => {
-        const p = xy[a], q = xy[b];
-        return [doc.edges_assignment?.[i] ?? 'U', angles[i] ?? 0, Math.hypot(p[0] - q[0], p[1] - q[1], (p[2] ?? 0) - (q[2] ?? 0))];
-    });
-}
-
-/** Each face's side lengths in the key frame, sorted. */
-function faceRows(doc: FoldDocument): number[][] {
-    const xy = doc.vertices_coords ?? [];
-    return (doc.faces_vertices ?? []).map((f) => f.map((v, k) => {
-        const p = xy[v], q = xy[f[(k + 1) % f.length]];
-        return Math.hypot(p[0] - q[0], p[1] - q[1]);
-    }).sort((a, b) => a - b));
-}
-
-/**
- * Two written files hold the same sheet: as many corners, edges, faces and steps, and the same edges (mark,
- * angle, length) and faces (sides) in the key frame and each step, to `rel` of the sheet's size (FOLD's numbers
- * are written to 12 digits, and a sheet laid flat again from another face moves by its rounding).
- */
-function expectSameSheet(a: FoldDocument, b: FoldDocument, name: string, rel = 1e-8): void {
-    expect(b.vertices_coords?.length, name).toBe(a.vertices_coords?.length);
-    expect(b.edges_vertices?.length, name).toBe(a.edges_vertices?.length);
-    expect(b.faces_vertices?.length, name).toBe(a.faces_vertices?.length);
-    expect(b.file_frames?.length ?? 0, name).toBe(a.file_frames?.length ?? 0);
-    expect(b.frame_unit, name).toBe(a.frame_unit);
-    const size = Math.max(1e-12, ...edgeRows(a, -1).map((r) => r[2]));
-    const near = (x: number, y: number, tol: number) => Math.abs(x - y) <= tol;
-    for (let frame = -1; frame < (a.file_frames?.length ?? 0); frame++) {
-        // Each edge of the first file matched to an edge of the second of the same mark, angle and length. A
-        // step's angles and lengths come from corners solved again on each read: they hold to the solver's
-        // tolerance, not to rounding.
-        const angleTol = frame < 0 ? 1e-6 : 1e-2, lengthTol = (frame < 0 ? rel : 1e-5) * size;
-        const rb = edgeRows(b, frame);
-        const used = new Set<number>();
-        for (const r of edgeRows(a, frame)) {
-            const j = rb.findIndex((x, k) => !used.has(k) && x[0] === r[0] && near(x[1], r[1], angleTol) && near(x[2], r[2], lengthTol));
-            expect(j, `${name}\nframe ${frame}: no edge of the second file is ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(0);
-            used.add(j);
-        }
-    }
-    // Each face of the first file matched to a face of the second with the same sides.
-    const fb = faceRows(b);
-    const usedFaces = new Set<number>();
-    for (const sides of faceRows(a)) {
-        const j = fb.findIndex((x, k) => !usedFaces.has(k) && x.length === sides.length && x.every((l, i) => near(l, sides[i], rel * size)));
-        expect(j, `${name}\nno face of the second file has sides ${sides}`).toBeGreaterThanOrEqual(0);
-        usedFaces.add(j);
-    }
-}
-
 describe('FOLD round trip — committed fixtures', () => {
     const files = readdirSync(FIXTURES).filter((f) => f.endsWith('.fold'));
-    it.each(files)('%s: the second write is the first sheet, its faces, creases, area and steps', async (file) => {
+    it.each(files)('%s: the second write is the first file, and keeps its faces and area', async (file) => {
         const first = sheet(await readFold(readFileSync(join(FIXTURES, file), 'utf8')), file);
         const w1 = write(first, 'mm', file);
         const r1 = await readFold(w1);
@@ -126,7 +66,7 @@ describe('FOLD round trip — committed fixtures', () => {
         const w2 = write(second, 'mm', file);
         expect(second.faces.size).toBe(first.faces.size);
         expect(Math.abs(areaOf(second) - areaOf(first))).toBeLessThanOrEqual(1e-9 * areaOf(first));
-        expectSameSheet(JSON.parse(w1) as FoldDocument, JSON.parse(w2) as FoldDocument, file);
+        expect(w2, file).toBe(w1);
     });
 });
 
@@ -233,7 +173,7 @@ const arbPattern: fc.Arbitrary<Pattern> = fc.record({
 });
 
 describe('FOLD round trip — random crease patterns', () => {
-    it(`keeps faces, area, creases and steps, and the second file is the first sheet (numRuns=${NUM_RUNS})`, async () => {
+    it(`keeps faces, area, creases and steps, and the second file is the first (numRuns=${NUM_RUNS})`, async () => {
         await fc.assert(
             fc.asyncProperty(arbPattern, async (p) => {
                 const name = JSON.stringify(p.doc);
@@ -265,7 +205,7 @@ describe('FOLD round trip — random crease patterns', () => {
                 expect(Math.abs(areaOf(second) - p.area) / p.area, name).toBeLessThan(1e-10);
                 expect(r1.ok && r1.foldStepCount, name).toBe(p.steps);
                 const w2 = write(second, p.units, name);
-                expectSameSheet(d1, JSON.parse(w2) as FoldDocument, name);
+                expect(w2, name).toBe(w1);
             }),
             { numRuns: NUM_RUNS, seed: SEED, endOnFailure: true },
         );

@@ -7,18 +7,10 @@
 //   dist-kernel/step-support.js                      the kernel names the STEP package imports (plan 132 W5)
 //   dist-kernel/types/                               declarations (config/tsconfig.kernel.build.json)
 //   dist-kernel/package.json                         the manifest, written here
-//   dist-kernel-ifc/                                 the IFC package: its library (config/vite.kernel-ifc.config.ts),
-//                                                    declarations and manifest
-//   dist-kernel-fold/                                the FOLD package: its library (config/vite.kernel-fold.config.ts),
-//                                                    declarations and manifest
-//   dist-kernel-stl/                                 the STL package: its library (config/vite.kernel-stl.config.ts),
-//                                                    declarations and manifest
-//   dist-kernel-dxf/                                 the DXF package: its library (config/vite.kernel-dxf.config.ts),
-//                                                    declarations and manifest
-//   dist-kernel-civil/                               the civil package: its library (config/vite.kernel-civil.config.ts),
-//                                                    declarations and manifest
-//   dist-kernel-step/                                the STEP package (plan 132 step 6b): its library
-//                                                    (config/vite.kernel-step.config.ts), declarations and manifest
+//   dist-kernel-<name>/                              each package beside the kernel (`PACKAGES_BESIDE`:
+//                                                    step, ifc, fold, stl, dxf, civil): its library
+//                                                    (config/vite.kernel-<name>.config.ts), declarations and manifest
+//   dist-kernel-mcp/                                 the MCP server package
 //
 // The manifest is derived, never committed: versions and ranges come from
 // the repo's package.json, the dependency list from the kernel package's
@@ -43,7 +35,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isCivilMember, isDxfMember, isFoldMember, isIfcMember, isMember, isStepMember, isStlMember } from '../eslint-rules/kernel-package.mjs';
+import { PACKAGES_BESIDE, isMember, isPackageMember } from '../eslint-rules/kernel-package.mjs';
 import { effectModules } from './kernel/effect-modules.mjs';
 import { deprecateDeclarations } from './kernel/deprecate-declarations.mjs';
 
@@ -121,7 +113,8 @@ const effectFiles = new Set([...effectModules(ROOT)]
 assertNoEffectOnlyImports(OUT, effectFiles);
 
 const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const { packages, stepPackage, ifcPackage, foldPackage, stlPackage, dxfPackage, civilPackage } = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
+const config = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
+const { packages } = config;
 const range = (name) => {
     const r = root.dependencies?.[name] ?? root.devDependencies?.[name];
     if (!r) throw new Error(`build-kernel-package: ${name} is in kernel-package.json but not in package.json`);
@@ -217,307 +210,94 @@ for (const name of readdirSync(join(ROOT, 'materials')).filter((n) => n.endsWith
 copyNotices(OUT);
 console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in dist-kernel/`);
 
-// --- The STEP package (plan 132 step 6b) --------------------------------------
-// It imports the kernel package, never a second copy of the kernel: the
-// library build sends an import of a kernel member to the kernel's
-// `./step-support` entry (plan 132 W5), and the declarations are pointed the
-// same way here.
-const STEP_OUT = join(ROOT, 'dist-kernel-step');
-/** The working name; plan 132 step 8 settles it. */
-export const STEP_PACKAGE_NAME = '@commonplace-technologies/kernel-step';
+// --- The packages beside the kernel ----------------------------------------
+// The STEP, IFC, FOLD, STL, DXF and civil packages (PACKAGES_BESIDE,
+// eslint-rules/kernel-package.mjs), built in that order and each the same
+// way. None carries a second copy of the kernel: the library build sends an
+// import of a kernel member to the kernel's `./step-support` entry
+// (config/vite.kernel-beside.ts, plan 132 W5), and the declarations are
+// pointed the same way here. The import code the readers share (the Part 21
+// parser, the STEP B-rep reader, the import builder and its checks) is kernel
+// members, so it ships once, in the kernel package.
+/** What each package's manifest says of it beyond its name; README.md comes from its `src/kernel-<name>/`. */
+const BESIDE_MANIFESTS = {
+    step: { description: 'STEP interop for @commonplace-technologies/kernel: place catalog parts in an architectural model, send parts to fabrication.' },
+    ifc: { description: 'IFC import for @commonplace-technologies/kernel: bring a building model in as context.' },
+    fold: {
+        description: 'FOLD (.fold) import and export for @commonplace-technologies/kernel: crease patterns and fold sequences in and out.',
+        keywords: ['origami', 'FOLD', 'crease pattern', 'paper surfaces'],
+    },
+    stl: {
+        description: 'STL import and export for @commonplace-technologies/kernel: meshes read into solids with exact planes, cylinders, cones, spheres and tori fitted to their triangles, and bodies written as triangles.',
+        keywords: ['STL', 'mesh', 'surface fitting', 'paper surfaces'],
+    },
+    dxf: {
+        description: 'DXF import and export for @commonplace-technologies/kernel: flat patterns written with true arcs, ellipses and splines, and drawings read back.',
+        keywords: ['DXF', 'laser cutting', 'flat pattern', 'paper surfaces'],
+    },
+    civil: {
+        description: 'Civil design geometry for @commonplace-technologies/kernel: IFC 4.3 alignments (every horizontal kind, profile, cant) evaluated exactly, with stationing and the station and offset of a point.',
+        keywords: ['IFC 4.3', 'alignment', 'clothoid', 'stationing', 'civil'],
+    },
+};
+/** The npm name of the package beside the kernel called `name`; plan 132 step 8 settles the names. */
+const besideName = (name) => `${KERNEL_PACKAGE_NAME}-${name}`;
+export const STEP_PACKAGE_NAME = besideName('step');
+export const STL_PACKAGE_NAME = besideName('stl');
 
-run(bin('vite'), ['build', '-c', 'config/vite.kernel-step.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'config/tsconfig.kernel-step.build.json']);
-
-assertNoEffectOnlyImports(STEP_OUT);
 const walk = walkFiles;
 /** The source file a declaration under `types/` was emitted from, repo-relative. */
 const sourceOf = (rel) => {
     const stem = `src/${rel.replace(/\.d\.ts$/, '')}`;
     return [`${stem}.ts`, `${stem}.tsx`].find((f) => existsSync(join(ROOT, f))) ?? `${stem}.ts`;
 };
-const TYPES = join(STEP_OUT, 'types');
 const SPEC = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.[^'"\n]*)\2/g;
-for (const abs of walk(TYPES)) {
-    const rel = relative(TYPES, abs).split(sep).join('/');
-    if (!rel.endsWith('.d.ts')) continue;
-    // tsc emits the kernel files the STEP members import too: those ship in the kernel package.
-    if (!isStepMember(sourceOf(rel))) { rmSync(abs); continue; }
-    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
-        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
-        const source = sourceOf(`${target}.d.ts`);
-        if (!isMember(source) || isStepMember(source)) return whole;
-        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
-    });
-    writeFileSync(abs, text);
+
+for (const { name, key } of PACKAGES_BESIDE) {
+    const out = join(ROOT, `dist-kernel-${name}`);
+    run(bin('vite'), ['build', '-c', `config/vite.kernel-${name}.config.ts`, '--logLevel', 'warn']);
+    run(bin('tsc'), ['-p', `config/tsconfig.kernel-${name}.build.json`]);
+    assertNoEffectOnlyImports(out);
+
+    const own = (source) => isPackageMember(key, source);
+    const types = join(out, 'types');
+    for (const abs of walk(types)) {
+        const rel = relative(types, abs).split(sep).join('/');
+        if (!rel.endsWith('.d.ts')) continue;
+        // tsc emits the kernel files the members import too: those ship in the kernel package.
+        if (!own(sourceOf(rel))) { rmSync(abs); continue; }
+        const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
+            const target = posix.normalize(posix.join(posix.dirname(rel), spec));
+            const source = sourceOf(`${target}.d.ts`);
+            if (!isMember(source) || own(source)) return whole;
+            return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
+        });
+        writeFileSync(abs, text);
+    }
+
+    const { description, keywords } = BESIDE_MANIFESTS[name];
+    const besideManifest = {
+        name: besideName(name),
+        version: root.version,
+        description,
+        ...(keywords ? { keywords } : {}),
+        private: true,
+        license: KERNEL_LICENSE,
+        ...PUBLISHING,
+        type: 'module',
+        sideEffects: false,
+        exports: { '.': { types: `./types/kernel-${name}/index.d.ts`, import: './index.js' } },
+        types: `./types/kernel-${name}/index.d.ts`,
+        // The exact kernel version, not a range: the package imports the kernel's `./step-support` names,
+        // which are internal and may change in any release.
+        peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(config[key].packages.filter((p) => PEERS.includes(p))) },
+        dependencies: pick(config[key].packages.filter((p) => !PEERS.includes(p))),
+    };
+    writeFileSync(join(out, 'package.json'), `${JSON.stringify(besideManifest, null, 2)}\n`);
+    copyFileSync(join(ROOT, `src/kernel-${name}/README.md`), join(out, 'README.md'));
+    copyNotices(out);
+    console.log(`build-kernel-package: ${besideManifest.name}@${besideManifest.version} in dist-kernel-${name}/`);
 }
-
-const stepManifest = {
-    name: STEP_PACKAGE_NAME,
-    version: root.version,
-    description: 'STEP interop for @commonplace-technologies/kernel: place catalog parts in an architectural model, send parts to fabrication.',
-    private: true,
-    license: KERNEL_LICENSE,
-    ...PUBLISHING,
-    type: 'module',
-    sideEffects: false,
-    exports: { '.': { types: './types/kernel-step/index.d.ts', import: './index.js' } },
-    types: './types/kernel-step/index.d.ts',
-    // The exact kernel version, not a range: the STEP package imports the kernel's `./step-support` names,
-    // which are internal and may change in any release.
-    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(stepPackage.packages.filter((p) => PEERS.includes(p))) },
-    dependencies: pick(stepPackage.packages.filter((p) => !PEERS.includes(p))),
-};
-writeFileSync(join(STEP_OUT, 'package.json'), `${JSON.stringify(stepManifest, null, 2)}\n`);
-copyFileSync(join(ROOT, 'src/kernel-step/README.md'), join(STEP_OUT, 'README.md'));
-copyNotices(STEP_OUT);
-console.log(`build-kernel-package: ${STEP_PACKAGE_NAME}@${stepManifest.version} in dist-kernel-step/`);
-
-// --- The IFC package -----------------------------------------------------------
-// Built as the STEP package is: an import of a kernel member goes to the
-// kernel's `./step-support` entry. That includes the import code it shares
-// with the STEP, FOLD and STL packages (the Part 21 parser, the STEP B-rep
-// reader, the import builder and its checks): kernel members, so it ships
-// once, in the kernel package, and no reader package carries a copy.
-const IFC_OUT = join(ROOT, 'dist-kernel-ifc');
-/** The working name, beside the STEP package's. */
-export const IFC_PACKAGE_NAME = '@commonplace-technologies/kernel-ifc';
-
-run(bin('vite'), ['build', '-c', 'config/vite.kernel-ifc.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'config/tsconfig.kernel-ifc.build.json']);
-
-assertNoEffectOnlyImports(IFC_OUT);
-const IFC_TYPES = join(IFC_OUT, 'types');
-for (const abs of walk(IFC_TYPES)) {
-    const rel = relative(IFC_TYPES, abs).split(sep).join('/');
-    if (!rel.endsWith('.d.ts')) continue;
-    const own = (source) => isIfcMember(source);
-    // tsc emits the kernel files the members import too: those ship in the kernel package.
-    if (!own(sourceOf(rel))) { rmSync(abs); continue; }
-    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
-        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
-        const source = sourceOf(`${target}.d.ts`);
-        if (!isMember(source) || own(source)) return whole;
-        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
-    });
-    writeFileSync(abs, text);
-}
-
-const ifcManifest = {
-    name: IFC_PACKAGE_NAME,
-    version: root.version,
-    description: 'IFC import for @commonplace-technologies/kernel: bring a building model in as context.',
-    private: true,
-    license: KERNEL_LICENSE,
-    ...PUBLISHING,
-    type: 'module',
-    sideEffects: false,
-    exports: { '.': { types: './types/kernel-ifc/index.d.ts', import: './index.js' } },
-    types: './types/kernel-ifc/index.d.ts',
-    // The exact kernel version, not a range: the IFC package imports the kernel's `./step-support` names,
-    // which are internal and may change in any release.
-    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(ifcPackage.packages.filter((p) => PEERS.includes(p))) },
-    dependencies: pick(ifcPackage.packages.filter((p) => !PEERS.includes(p))),
-};
-writeFileSync(join(IFC_OUT, 'package.json'), `${JSON.stringify(ifcManifest, null, 2)}\n`);
-copyFileSync(join(ROOT, 'src/kernel-ifc/README.md'), join(IFC_OUT, 'README.md'));
-copyNotices(IFC_OUT);
-console.log(`build-kernel-package: ${IFC_PACKAGE_NAME}@${ifcManifest.version} in dist-kernel-ifc/`);
-
-// --- The FOLD package ----------------------------------------------------------
-// Built as the IFC package is: an import of a kernel member (the import
-// builder and its checks among them) goes to the kernel's `./step-support` entry.
-const FOLD_OUT = join(ROOT, 'dist-kernel-fold');
-/** The working name, beside the STEP and IFC packages'. */
-export const FOLD_PACKAGE_NAME = '@commonplace-technologies/kernel-fold';
-
-run(bin('vite'), ['build', '-c', 'config/vite.kernel-fold.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'config/tsconfig.kernel-fold.build.json']);
-
-assertNoEffectOnlyImports(FOLD_OUT);
-const FOLD_TYPES = join(FOLD_OUT, 'types');
-for (const abs of walk(FOLD_TYPES)) {
-    const rel = relative(FOLD_TYPES, abs).split(sep).join('/');
-    if (!rel.endsWith('.d.ts')) continue;
-    const own = (source) => isFoldMember(source);
-    // tsc emits the kernel files the members import too: those ship in the kernel package.
-    if (!own(sourceOf(rel))) { rmSync(abs); continue; }
-    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
-        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
-        const source = sourceOf(`${target}.d.ts`);
-        if (!isMember(source) || own(source)) return whole;
-        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
-    });
-    writeFileSync(abs, text);
-}
-
-const foldManifest = {
-    name: FOLD_PACKAGE_NAME,
-    version: root.version,
-    description: 'FOLD (.fold) import and export for @commonplace-technologies/kernel: crease patterns and fold sequences in and out.',
-    keywords: ['origami', 'FOLD', 'crease pattern', 'paper surfaces'],
-    private: true,
-    license: KERNEL_LICENSE,
-    ...PUBLISHING,
-    type: 'module',
-    sideEffects: false,
-    exports: { '.': { types: './types/kernel-fold/index.d.ts', import: './index.js' } },
-    types: './types/kernel-fold/index.d.ts',
-    // The exact kernel version, not a range: the FOLD package imports the kernel's `./step-support` names,
-    // which are internal and may change in any release.
-    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(foldPackage.packages.filter((p) => PEERS.includes(p))) },
-    dependencies: pick(foldPackage.packages.filter((p) => !PEERS.includes(p))),
-};
-writeFileSync(join(FOLD_OUT, 'package.json'), `${JSON.stringify(foldManifest, null, 2)}\n`);
-copyFileSync(join(ROOT, 'src/kernel-fold/README.md'), join(FOLD_OUT, 'README.md'));
-copyNotices(FOLD_OUT);
-console.log(`build-kernel-package: ${FOLD_PACKAGE_NAME}@${foldManifest.version} in dist-kernel-fold/`);
-
-// --- The STL package -----------------------------------------------------------
-// Built as the IFC package is: an import of a kernel member (the STEP
-// reader, the import builder and its checks among them) goes to the
-// kernel's `./step-support` entry.
-const STL_OUT = join(ROOT, 'dist-kernel-stl');
-/** The working name, beside the STEP and IFC packages'. */
-export const STL_PACKAGE_NAME = '@commonplace-technologies/kernel-stl';
-
-run(bin('vite'), ['build', '-c', 'config/vite.kernel-stl.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'config/tsconfig.kernel-stl.build.json']);
-
-assertNoEffectOnlyImports(STL_OUT);
-const STL_TYPES = join(STL_OUT, 'types');
-for (const abs of walk(STL_TYPES)) {
-    const rel = relative(STL_TYPES, abs).split(sep).join('/');
-    if (!rel.endsWith('.d.ts')) continue;
-    const own = (source) => isStlMember(source);
-    // tsc emits the kernel files the members import too: those ship in the kernel package.
-    if (!own(sourceOf(rel))) { rmSync(abs); continue; }
-    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
-        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
-        const source = sourceOf(`${target}.d.ts`);
-        if (!isMember(source) || own(source)) return whole;
-        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
-    });
-    writeFileSync(abs, text);
-}
-
-const stlManifest = {
-    name: STL_PACKAGE_NAME,
-    version: root.version,
-    description: 'STL import and export for @commonplace-technologies/kernel: meshes read into solids with exact planes, cylinders, cones, spheres and tori fitted to their triangles, and bodies written as triangles.',
-    keywords: ['STL', 'mesh', 'surface fitting', 'paper surfaces'],
-    private: true,
-    license: KERNEL_LICENSE,
-    ...PUBLISHING,
-    type: 'module',
-    sideEffects: false,
-    exports: { '.': { types: './types/kernel-stl/index.d.ts', import: './index.js' } },
-    types: './types/kernel-stl/index.d.ts',
-    // The exact kernel version, not a range: the STL package imports the kernel's `./step-support` names,
-    // which are internal and may change in any release.
-    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(stlPackage.packages.filter((p) => PEERS.includes(p))) },
-    dependencies: pick(stlPackage.packages.filter((p) => !PEERS.includes(p))),
-};
-writeFileSync(join(STL_OUT, 'package.json'), `${JSON.stringify(stlManifest, null, 2)}\n`);
-copyFileSync(join(ROOT, 'src/kernel-stl/README.md'), join(STL_OUT, 'README.md'));
-copyNotices(STL_OUT);
-console.log(`build-kernel-package: ${STL_PACKAGE_NAME}@${stlManifest.version} in dist-kernel-stl/`);
-
-// --- The DXF package -----------------------------------------------------------
-// An import of a kernel member goes to the kernel's `./step-support` entry;
-// it bundles nothing but its own members.
-const DXF_OUT = join(ROOT, 'dist-kernel-dxf');
-/** The working name, beside the other packages'. */
-export const DXF_PACKAGE_NAME = '@commonplace-technologies/kernel-dxf';
-
-run(bin('vite'), ['build', '-c', 'config/vite.kernel-dxf.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'config/tsconfig.kernel-dxf.build.json']);
-
-assertNoEffectOnlyImports(DXF_OUT);
-const DXF_TYPES = join(DXF_OUT, 'types');
-for (const abs of walk(DXF_TYPES)) {
-    const rel = relative(DXF_TYPES, abs).split(sep).join('/');
-    if (!rel.endsWith('.d.ts')) continue;
-    // tsc emits the kernel files the members import too: those ship in the kernel package.
-    if (!isDxfMember(sourceOf(rel))) { rmSync(abs); continue; }
-    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
-        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
-        const source = sourceOf(`${target}.d.ts`);
-        if (!isMember(source) || isDxfMember(source)) return whole;
-        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
-    });
-    writeFileSync(abs, text);
-}
-
-const dxfManifest = {
-    name: DXF_PACKAGE_NAME,
-    version: root.version,
-    description: 'DXF import and export for @commonplace-technologies/kernel: flat patterns written with true arcs, ellipses and splines, and drawings read back.',
-    keywords: ['DXF', 'laser cutting', 'flat pattern', 'paper surfaces'],
-    private: true,
-    license: KERNEL_LICENSE,
-    ...PUBLISHING,
-    type: 'module',
-    sideEffects: false,
-    exports: { '.': { types: './types/kernel-dxf/index.d.ts', import: './index.js' } },
-    types: './types/kernel-dxf/index.d.ts',
-    // The exact kernel version, not a range: the DXF package imports the kernel's `./step-support` names,
-    // which are internal and may change in any release.
-    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(dxfPackage.packages.filter((p) => PEERS.includes(p))) },
-    dependencies: pick(dxfPackage.packages.filter((p) => !PEERS.includes(p))),
-};
-writeFileSync(join(DXF_OUT, 'package.json'), `${JSON.stringify(dxfManifest, null, 2)}\n`);
-copyFileSync(join(ROOT, 'src/kernel-dxf/README.md'), join(DXF_OUT, 'README.md'));
-copyNotices(DXF_OUT);
-console.log(`build-kernel-package: ${DXF_PACKAGE_NAME}@${dxfManifest.version} in dist-kernel-dxf/`);
-
-// --- The civil package -----------------------------------------------------------
-// An import of a kernel member goes to the kernel's `./step-support` entry;
-// its code is kernel members, so it bundles only its entry.
-const CIVIL_OUT = join(ROOT, 'dist-kernel-civil');
-/** The working name, beside the other packages'. */
-export const CIVIL_PACKAGE_NAME = '@commonplace-technologies/kernel-civil';
-
-run(bin('vite'), ['build', '-c', 'config/vite.kernel-civil.config.ts', '--logLevel', 'warn']);
-run(bin('tsc'), ['-p', 'config/tsconfig.kernel-civil.build.json']);
-
-assertNoEffectOnlyImports(CIVIL_OUT);
-const CIVIL_TYPES = join(CIVIL_OUT, 'types');
-for (const abs of walk(CIVIL_TYPES)) {
-    const rel = relative(CIVIL_TYPES, abs).split(sep).join('/');
-    if (!rel.endsWith('.d.ts')) continue;
-    // tsc emits the kernel files the members import too: those ship in the kernel package.
-    if (!isCivilMember(sourceOf(rel))) { rmSync(abs); continue; }
-    const text = readFileSync(abs, 'utf8').replace(SPEC, (whole, lead, quote, spec) => {
-        const target = posix.normalize(posix.join(posix.dirname(rel), spec));
-        const source = sourceOf(`${target}.d.ts`);
-        if (!isMember(source) || isCivilMember(source)) return whole;
-        return `${lead}${quote}${KERNEL_PACKAGE_NAME}/step-support${quote}`;
-    });
-    writeFileSync(abs, text);
-}
-
-const civilManifest = {
-    name: CIVIL_PACKAGE_NAME,
-    version: root.version,
-    description: 'Civil design geometry for @commonplace-technologies/kernel: IFC 4.3 alignments (every horizontal kind, profile, cant) evaluated exactly, with stationing and the station and offset of a point.',
-    keywords: ['IFC 4.3', 'alignment', 'clothoid', 'stationing', 'civil'],
-    private: true,
-    license: KERNEL_LICENSE,
-    ...PUBLISHING,
-    type: 'module',
-    sideEffects: false,
-    exports: { '.': { types: './types/kernel-civil/index.d.ts', import: './index.js' } },
-    types: './types/kernel-civil/index.d.ts',
-    // The exact kernel version, not a range: the DXF package imports the kernel's `./step-support` names,
-    // which are internal and may change in any release.
-    peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(civilPackage.packages.filter((p) => PEERS.includes(p))) },
-    dependencies: pick(civilPackage.packages.filter((p) => !PEERS.includes(p))),
-};
-writeFileSync(join(CIVIL_OUT, 'package.json'), `${JSON.stringify(civilManifest, null, 2)}\n`);
-copyFileSync(join(ROOT, 'src/kernel-civil/README.md'), join(CIVIL_OUT, 'README.md'));
-copyNotices(CIVIL_OUT);
-console.log(`build-kernel-package: ${CIVIL_PACKAGE_NAME}@${civilManifest.version} in dist-kernel-civil/`);
 
 // --- The MCP server package ----------------------------------------------------
 // A command an MCP host starts (Claude Code, Claude Desktop, …) so an agent

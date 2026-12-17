@@ -248,8 +248,9 @@ function hornRotation(X: readonly P3[], Y: readonly P3[]): number[][] {
 
 /**
  * The write step: the sheet written with `writeFold`, the file held to
- * the FOLD specification ({@link foldSpecProblems}), and read back to the
- * same faces, creases and fold steps.
+ * the FOLD specification ({@link foldSpecProblems}), read back to the
+ * same faces, creases and fold steps, and written again from what was
+ * read back as the same file.
  */
 export async function foldWriteStep(c: FoldCase): Promise<StepOutcome> {
     const { read } = c;
@@ -265,6 +266,10 @@ export async function foldWriteStep(c: FoldCase): Promise<StepOutcome> {
         return `${q.faceIds().length} faces, ${r.foldSteps} steps`;
     };
     if (count(back) !== count(read)) return { status: 'wrong', detail: `read back as ${count(back)}, not ${count(read)}` };
+    // Written again from the file read back: the same file.
+    const again = writeFold(back.mesh, { units: 'mm' });
+    if (!again.ok) return { status: 'wrong', detail: `read back, is not written again: ${again.message}` };
+    if (again.text !== w.text) return { status: 'wrong', detail: 'read back and written again, is not the same file' };
     return { status: 'ok', detail: count(read) };
 }
 

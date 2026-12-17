@@ -136,7 +136,7 @@ import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { OWN_SIZE_DEVIATION, deviationOf } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkEdgePairAtVertex } from './VertexFanSort';
-import { edgeTolerance, edgeTube } from './TouchBand';
+import { clearOfEnds, edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
 import { say, sentences } from '../messages/say';
 
@@ -598,12 +598,12 @@ function vertexOnBoundary(
     mesh: HalfEdgeMesh, faces: readonly Face[], p: Vector3, tol: number, own: ReadonlySet<Face>, tube = 0,
 ): Vertex | null {
     let bestV: Vertex | null = null;
-    let bestD = Math.max(tol, tube);
+    const bestD = Math.max(tol, tube);
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
-                const d = h.vertex.position.distanceTo(p);
-                if (d <= bestD) { bestD = d; bestV = h.vertex; }
+                const d = h.vertex.position.distanceTo(p); // ADR-309 D2: the vertex's own band adds, as in the sew.
+                if (d <= Math.max(bestD, tol + vertexBand(h.vertex)) && (!bestV || d < bestV.position.distanceTo(p))) bestV = h.vertex;
             }
         }
     }
@@ -611,7 +611,7 @@ function vertexOnBoundary(
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
-                // An imported edge holds what lies in its tube (ADR-041(b), amended 2026-11-13).
+                if (!clearOfEnds(h, p, tol)) continue; // ADR-309 D2: the end, as the sew reads it. An imported edge holds what lies in its tube (ADR-041(b)).
                 if (!onEdgeInterior(mesh, h, p, tol, edgeTube(h)) && !(edgeTolerance(h) > 0 && onEdgeInterior(mesh, h, p, tol, Math.max(edgeTube(h), outlineFlatness(mesh, f, tol))))) continue;
                 protectNeighbor(mesh, h, own);
                 const v = mesh.splitEdge(h, splitPointOnEdgeCurve(h, originOf(h).position, h.vertex.position, p));
