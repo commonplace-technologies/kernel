@@ -1,7 +1,7 @@
 {
   "$comment": "Source files over the 1,000-line cap, each with a size it may shrink below but not pass. Shrink-only: see file-size.mjs beside this file.",
   "files": {
-    "src/core/arrangement/Arrangement2D.ts": 1644,
+    "src/core/arrangement/Arrangement2D.ts": 1639,
     "src/core/bsp/CoplanarResolve.ts": 1033,
     "src/core/bsp/TrimmedRailRefit.ts": 1740,
     "src/core/half-edge/BendResolve.ts": 1035,
@@ -24,7 +24,7 @@
     "src/core/half-edge/TrimmedPatch.ts": 1313,
     "src/core/half-edge/TrimmedRail.ts": 1312,
     "src/core/half-edge/TrimmedRailOffset.ts": 1761,
-    "src/core/io/generated-import/readers/stepBrep.ts": 1809,
+    "src/core/io/generated-import/readers/stepBrep.ts": 1806,
     "src/core/math/CurveIntersectionSolver.ts": 1605,
     "src/core/math/CurveSurfaceIntersection.ts": 1308,
     "src/core/math/CurveSurfaceSolve.ts": 1387,
