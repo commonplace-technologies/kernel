@@ -10,6 +10,8 @@ import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { pointInFaceTrimmedTriState, prepareFaceTrimmedTriState } from './PointLocation';
 import { isGridSurface } from '../math/GridSurface';
 import { gridPatchImplOrNull } from './TrimmedPatchCore';
+import { calculateNewellVector } from './MeshNormals';
+import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
 
 /**
  * Where `p` is in `f`: {@link pointInFaceTrimmedTriState}, but a grid-kind
@@ -40,15 +42,19 @@ export function preparedContainment(mesh: HalfEdgeMesh, f: Face): (p: Vector3) =
  * refuses a point off that plane by more than its band, and an imported
  * face's corners can lie on a plane tilted off the face's own surface
  * (ABC 0007 00077510: a cut's middle on the surface read as outside 3.6e-7
- * off the corners' plane, and skipped). `p` itself where the loop spans no
- * plane.
+ * off the corners' plane, and skipped). `p` itself where the loop's
+ * corners span no plane.
  * @internal
  */
 export function ontoLoopPlane(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vector3 {
     const verts = mesh.getFaceVertices(face, 'outer');
     if (verts.length < 3) return p;
-    const n = new Vector3().copy(mesh.computePathNormal(verts));
-    if (!(n.lengthSq() > 0)) return p;
+    // Corners spanning no area (all on one line: a half ring's flat cap,
+    // its arcs ending on its cut line, DeepCAD 0047-00473397) have a Newell
+    // vector of rounding noise pointing anywhere: the floor
+    // `computePathNormal` gives up at.
+    const n = new Vector3().copy(calculateNewellVector(mesh, verts));
+    if (!(n.lengthSq() >= degenerateLoopAreaFloorSq(verts.map((v) => v.position), PATH_NORMAL_AREA_CALIBRATION))) return p;
     n.normalize();
     return p.clone().addScaledVector(n, -p.clone().sub(verts[0].position).dot(n));
 }
