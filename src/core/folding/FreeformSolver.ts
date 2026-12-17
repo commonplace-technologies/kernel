@@ -15,13 +15,12 @@
  * constraints allow to first order (the step projected onto the null
  * space of their Jacobian `J`), then Newton steps of least norm bring the
  * constraints back to zero. Both solve `(J Jᵀ + μI) y = …` directly
- * over the sparse `J` ({@link SparseNormalSolver}).
+ * over the sparse `J` ({@link projectRows}, {@link newtonStepRows}).
  *
  * @module
  */
 import type { FoldSheet } from './FoldSheet';
-import { UNIT_ZERO } from '../math/tolerances/basis';
-import { SparseNormalSolver } from './NormalSolve';
+import { newtonStepRows, projectRows, type RowPatternCache, type SparseRow } from '../solve/SparseRows';
 import { FOLD_CLOSURE, FOLD_CONTACT_GAP, FREEFORM_STALL_REL } from '../math/tolerances/folding';
 import { hypot3 } from '../math/hypot';
 
@@ -70,10 +69,7 @@ export type FreeformResult =
     | { readonly ok: false; readonly reason: FreeformRefusal };
 
 /** A sparse row of `J`: variable indices (3 per free vertex coordinate) and their derivatives. */
-interface Row {
-    readonly at: number[];
-    readonly d: number[];
-}
+type Row = SparseRow;
 
 /**
  * Drag vertex `vertex` (index into the sheet's vertices) of `sheet`, as it
@@ -157,7 +153,7 @@ class Constraints {
     private readonly pinned: ReadonlySet<number>;
     private readonly kawasaki: boolean;
     /** The last solve's pattern and its factor's ordering, reused while the rows keep their pattern. */
-    private readonly pattern: PatternCache = {};
+    private readonly pattern: RowPatternCache = {};
 
     constructor(sheet: FoldSheet, pinned: ReadonlySet<number>, rest: Float64Array, kawasaki: boolean) {
         this.pinned = pinned;
@@ -279,11 +275,7 @@ class Constraints {
     /** `g` less its part across the constraints at `x`: the first-order motion that keeps them. */
     project(x: Float64Array, g: Float64Array): Float64Array {
         const { rows } = this.evaluate(x);
-        const jg = rows.map((row) => row.at.reduce((s, c, i) => s + row.d[i] * g[c], 0));
-        const y = solveNormal(rows, jg, x.length, this.pattern);
-        const out = Float64Array.from(g);
-        rows.forEach((row, i) => row.at.forEach((c, k) => { out[c] -= row.d[k] * y[i]; }));
-        return out;
+        return projectRows(rows, g, this.pattern);
     }
 
     /** Newton steps of least norm until every constraint is within {@link FOLD_CLOSURE}; whether they got there. */
@@ -292,60 +284,10 @@ class Constraints {
             const { r, rows } = this.evaluate(x);
             if (r.every((v) => Math.abs(v) <= FOLD_CLOSURE)) return true;
             if (k === MAX_NEWTON) return false;
-            const y = solveNormal(rows, r, x.length, this.pattern);
-            rows.forEach((row, i) => row.at.forEach((c, j) => { x[c] -= row.d[j] * y[i]; }));
+            newtonStepRows(rows, r, x, this.pattern);
         }
         return false;
     }
-}
-
-/** A {@link SparseNormalSolver} and the pattern it was built on. */
-interface PatternCache {
-    entryRow?: Int32Array;
-    entryCol?: Int32Array;
-    columns?: number;
-    solver?: SparseNormalSolver;
-}
-
-/**
- * Solve `(J Jᵀ + μ I) y = b` over the sparse rows of `J`, directly
- * ({@link SparseNormalSolver}). `μ`, {@link UNIT_ZERO} of the largest
- * row's square, keeps a row that vanishes (a vertex laid flat, where
- * developability is second order) from making the system singular. The
- * solver (its row ordering and envelope) is reused from `cache` while the
- * rows keep the same pattern; only the values are factored again.
- */
-function solveNormal(rows: readonly Row[], b: readonly number[], n: number, cache: PatternCache): Float64Array {
-    let count = 0;
-    for (const row of rows) count += row.at.length;
-    const entryRow = new Int32Array(count);
-    const entryCol = new Int32Array(count);
-    const values = new Float64Array(count);
-    let e = 0;
-    let largest = 0;
-    rows.forEach((row, i) => {
-        let sq = 0;
-        row.at.forEach((c, k) => {
-            entryRow[e] = i;
-            entryCol[e] = c;
-            values[e++] = row.d[k];
-            sq += row.d[k] * row.d[k];
-        });
-        largest = Math.max(largest, sq);
-    });
-    if (!(cache.solver && cache.columns === n && cache.solver.rows === rows.length && sameArray(cache.entryRow!, entryRow) && sameArray(cache.entryCol!, entryCol))) {
-        cache.solver = new SparseNormalSolver(rows.length, n, entryRow, entryCol);
-        cache.entryRow = entryRow;
-        cache.entryCol = entryCol;
-        cache.columns = n;
-    }
-    return cache.solver.solve(values, null, UNIT_ZERO * largest, Float64Array.from(b));
-}
-
-function sameArray(a: Int32Array, b: Int32Array): boolean {
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-    return true;
 }
 
 function sub(x: Float64Array, a: number, b: number): [number, number, number] {

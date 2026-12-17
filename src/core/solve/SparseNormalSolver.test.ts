@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SparseNormalSolver } from './NormalSolve';
+import { SparseNormalSolver } from './SparseNormalSolver';
 
 /** A seeded generator (mulberry32). */
 function rng(seed: number): () => number {

@@ -44,6 +44,7 @@ is internal, whatever it exports.
 | `src/core/bsp` | The Booleans: the exact classify-and-select engine (`ExactBoolean.ts`), the BSP engine behind it (`MeshBoolean.ts`) and the re-fit that puts its cut faces back on their surfaces |
 | `src/core/arrangement` | The planar arrangement that turns drawn lines and curves on a face into faces |
 | `src/core/folding` | Creases, bend panels and the rigid fold solver |
+| `src/core/solve` | The least-norm numerics the fold solvers share: the sparse normal solve (minimum degree ordering, sparse Cholesky factor), least-norm Newton-Raphson and projection steps over sparse rows, and the dense rank that counts degrees of freedom |
 | `src/core/civil` | Road and rail alignments: horizontal layouts, vertical profiles and cant, as IFC 4.3 states them |
 | `src/core/spatial` | The spatial index |
 | `src/core/analysis` | Developability, curvature, ruling classification, unfolding and flat patterns |
