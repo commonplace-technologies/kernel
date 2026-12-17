@@ -245,7 +245,7 @@ function sweepKeptAt(arc: PlaneMoveArc, t: number): number {
  * within it), then bisecting.
  * @internal
  */
-export function withArcSweepLimits(limits: Limits, arcs: readonly PlaneMoveArc[]): Limits {
+function withArcSweepLimits(limits: Limits, arcs: readonly PlaneMoveArc[]): Limits {
     let out = limits;
     for (const arc of arcs) {
         if (!arc.endsAt || !(Math.abs(arc.curve.sweepAngle) > 0)) continue;

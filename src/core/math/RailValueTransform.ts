@@ -29,7 +29,7 @@ import { hypot3 } from './hypot';
  * `TOLERANCES.carrySimilarityRel`).
  * @internal
  */
-export function similarityOf(matrix: Matrix4): { scale: number; mirror: boolean } | null {
+function similarityOf(matrix: Matrix4): { scale: number; mirror: boolean } | null {
     const e = matrix.elements;
     const c = [[e[0], e[1], e[2]], [e[4], e[5], e[6]], [e[8], e[9], e[10]]];
     const len = c.map((v) => hypot3(v[0], v[1], v[2]));

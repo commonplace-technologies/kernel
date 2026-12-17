@@ -35,7 +35,7 @@ const kept = new WeakMap<HalfEdgeMesh, { readonly reader: JournalReader; readonl
  * in no particular order. Valid until the next write.
  * @internal
  */
-export function boundaryFaces(mesh: HalfEdgeMesh): ReadonlySet<Face> {
+function boundaryFaces(mesh: HalfEdgeMesh): ReadonlySet<Face> {
     const all = mesh.faces;
     if (!(all instanceof JournalMap) || !(mesh.halfEdges instanceof JournalMap)) {
         return new Set([...all.values()].filter((f) => hasBoundary(mesh, f)));

@@ -48,7 +48,7 @@ export function edgeFrame(mesh: HalfEdgeMesh, h: HalfEdge): EdgeFrame | null {
  *
  * @internal
  */
-export function edgeFrameAt(mesh: HalfEdgeMesh, h: HalfEdge, fraction: number): EdgeFrame | null {
+function edgeFrameAt(mesh: HalfEdgeMesh, h: HalfEdge, fraction: number): EdgeFrame | null {
     const pts = tessellateHalfEdge(h, undefined, mesh);
     if (pts.length < 2) return null;
     let total = 0;
@@ -272,7 +272,7 @@ const CROSS_SAMPLES = [0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98] as const;
  *
  * @internal
  */
-export function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfEdge): boolean {
+function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfEdge): boolean {
     if (!x.face || !m.face) return false;
     const eps = RADIAL_CROSS_ANGLE;
     let prev: number | null = null;

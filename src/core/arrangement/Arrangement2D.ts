@@ -49,11 +49,6 @@ import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import type { GridBox } from './IdGrid';
 import { ArrangementIndex, curvedFragmentBox, spanBox } from './ArrangementIndex';
 
-// Re-export the canonical constant so existing importers of
-// `WELD_REL` from this module keep resolving after the deriver moved to
-// `../math/ScaleRelativeTolerance` (ADR-083 D2 unification).
-export { WELD_REL } from '../math/ScaleRelativeTolerance';
-
 /** @internal */
 export type SegmentId = number;
 

@@ -16,7 +16,7 @@ import { capCorner, closeOverLeftOutTriangles } from './leftOutTriangles';
  * Edges between triangles bent by at most this much are soft (a tessellated curve).
  * @internal
  */
-export const MESH_SOFT_EDGE_DEGREES = 20;
+const MESH_SOFT_EDGE_DEGREES = 20;
 
 /**
  * The definition `id` of the triangles `indices` (three per triangle)

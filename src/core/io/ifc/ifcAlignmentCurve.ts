@@ -412,7 +412,7 @@ const pieceLength = (p: PathPiece3): number => (p.arc ? Math.abs(p.arc.sweep) * 
  * up square to the tangent in the upright plane through it.
  * @internal
  */
-export function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentCurve {
+function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentCurve {
     if (path.some((p) => p.bezier)) throw new IfcUnsupported(what, 'a curve of Bézier pieces as a directrix');
     const pieces: { from: number; length: number; p: PathPiece3 }[] = [];
     let from = 0;

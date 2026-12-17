@@ -10,7 +10,7 @@ import type { RaycastBudget } from './SpatialIndex';
  * an axis there, about 7 budgets for a walk that covers the whole box.
  * @internal
  */
-export const FLOOR_PROBE_CAP = 8;
+const FLOOR_PROBE_CAP = 8;
 
 /**
  * The floor, in cells, for a raycast of `cellRadius` cells: `minRadius` in

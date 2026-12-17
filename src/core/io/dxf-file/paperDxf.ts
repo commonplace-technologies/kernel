@@ -19,7 +19,7 @@ import type { DxfDrawing, DxfEntity, DxfLayer } from './dxfTypes';
  * each is given (the cut red, a laser cutter's usual cut color).
  * @internal
  */
-export const PAPER_DXF_LAYERS: readonly DxfLayer[] = [
+const PAPER_DXF_LAYERS: readonly DxfLayer[] = [
     { name: 'cut', color: 1, lineType: 'Continuous' },
     { name: 'mountain', color: 5, lineType: 'DASHDOT' },
     { name: 'valley', color: 3, lineType: 'DASHED' },

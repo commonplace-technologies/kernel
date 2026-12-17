@@ -41,7 +41,7 @@ const FIT_MIN_PIECES = 4;
  * Most pieces a fit may use before it gives up.
  * @internal
  */
-export const FIT_MAX_PIECES = 256;
+const FIT_MAX_PIECES = 256;
 /** Samples of `F(u, ·)` a root is bracketed among. */
 const ROOT_SAMPLES = 64;
 /** Bisection steps on a bracketed root (to well under one part in 1e12). */

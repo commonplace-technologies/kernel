@@ -38,7 +38,7 @@ const FLAT_RAIL_SAMPLES = 17;
  * railA out and railB back, about their mean).
  * @internal
  */
-export function railPairIsFlat(rails: RailPairValue): boolean {
+function railPairIsFlat(rails: RailPairValue): boolean {
     const pts: Vector3[] = [];
     for (let i = 0; i < FLAT_RAIL_SAMPLES; i++) pts.push(railPoint(rails.railA, i / (FLAT_RAIL_SAMPLES - 1)));
     for (let i = FLAT_RAIL_SAMPLES - 1; i >= 0; i--) pts.push(railPoint(rails.railB, i / (FLAT_RAIL_SAMPLES - 1)));

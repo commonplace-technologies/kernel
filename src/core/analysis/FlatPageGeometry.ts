@@ -235,7 +235,7 @@ export function boundaryDistance(piece: FlatPiece, p: Vector2): number {
  * Signed distance of `p` from the line a→b (left positive).
  * @internal
  */
-export function side(a: Vector2, b: Vector2, p: Vector2): number {
+function side(a: Vector2, b: Vector2, p: Vector2): number {
     const len = a.distanceTo(b);
     if (len === 0) return 0;
     return ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / len;
@@ -282,7 +282,7 @@ export function piecesOverlap(a: FlatPiece, b: FlatPiece, eps: number): boolean 
  * A point just inside a piece, off the midpoint of its longest outer edge.
  * @internal
  */
-export function interiorPoint(piece: FlatPiece): Vector2 | null {
+function interiorPoint(piece: FlatPiece): Vector2 | null {
     const ring = piece.loops[0];
     let best = -1, bestLen = 0;
     for (let i = 0; i < ring.length; i++) {

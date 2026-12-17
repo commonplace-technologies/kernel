@@ -49,7 +49,7 @@ export interface RowPatternCache {
  * rows keep the same pattern; only the values are factored again.
  * @internal
  */
-export function solveRows(rows: readonly SparseRow[], b: readonly number[], n: number, cache: RowPatternCache): Float64Array {
+function solveRows(rows: readonly SparseRow[], b: readonly number[], n: number, cache: RowPatternCache): Float64Array {
     let count = 0;
     for (const row of rows) count += row.at.length;
     const entryRow = new Int32Array(count);

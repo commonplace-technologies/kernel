@@ -20,7 +20,7 @@ function patch(mesh: HalfEdgeMesh, at: (i: number, j: number) => Vector3, weight
  * The cubic Bézier controls of a circular arc of radius `r` from `a0` to `a1` (radians), in the xy plane.
  * @internal
  */
-export function arcControls(r: number, a0: number, a1: number): Vector3[] {
+function arcControls(r: number, a0: number, a1: number): Vector3[] {
     const k = (4 / 3) * Math.tan((a1 - a0) / 4);
     const p = (a: number) => new Vector3(r * Math.cos(a), r * Math.sin(a), 0);
     const t = (a: number) => new Vector3(-Math.sin(a), Math.cos(a), 0).multiplyScalar(r * k);
@@ -67,17 +67,6 @@ export function saddleSkin(mesh: HalfEdgeMesh, w = 10, h = 8, depth = 1.5): Face
         const across = j === 1 || j === 2 ? -depth : 0;
         return new Vector3((w * i) / 3, along + across, (h * j) / 3);
     });
-}
-
-/**
- * A pillowed wall: `w` long in x, `h` tall in z, bulging out by `bulge`
- * as the product of its two directions (not a translation surface, so
- * the rulings conjugate to its sections turn along them).
- * @internal
- */
-export function pillowSkin(mesh: HalfEdgeMesh, w = 10, h = 8, bulge = 3): Face {
-    const c = [0, 1, 1, 0];
-    return patch(mesh, (i, j) => new Vector3((w * i) / 3 + (j - 1.5) * 0.8 * c[i], bulge * c[i] * c[j], (h * j) / 3));
 }
 
 /**

@@ -1694,7 +1694,7 @@ export function imprint(
  * vertices, in order.
  * @internal
  */
-export function imprintPierces(
+function imprintPierces(
     mesh: HalfEdgeMesh, pierces: ReadonlyArray<{ edge: HalfEdge; point: Vector3 }>, tol = activeWeldTolerance(),
 ): Vertex[] {
     const out: Vertex[] = [];
@@ -1965,7 +1965,7 @@ export type IntersectAndImprintRefusal =
     | 'surface-kind-unsupported' | ImprintSkipReason;
 
 /** @internal */
-export const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
+const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
     'not-loaded': sentences(say('not-loaded')),
     'surface-unresolved': sentences(say('surface-unresolved')),
     'no-intersection': sentences(say('no-intersection')),

@@ -118,7 +118,7 @@ function insidePolygon2D(p: P2, poly: P2[]): boolean {
  *
  * @internal
  */
-export function insetKeepsHoles(inset: Vector3[], holes: readonly Vector3[][], faceNormal: Vector3): boolean {
+function insetKeepsHoles(inset: Vector3[], holes: readonly Vector3[][], faceNormal: Vector3): boolean {
     if (holes.length === 0) return true;
     const poly = inPlane(inset, faceNormal);
     const clearance = APPROXIMATION_REL * scaleFor(inset);

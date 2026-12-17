@@ -337,7 +337,7 @@ export function cutBandChains(
  * imprints the pieces one at a time.
  * @internal
  */
-export function imprintBandChain(
+function imprintBandChain(
     mesh: HalfEdgeMesh, face: Face, chain: readonly BandChainSeg[], opts: ImprintOptions = {},
 ): ImprintFaceResult | null {
     if (chain.length < 2 || face.surface.kind !== 'ruled' && face.surface.kind !== 'trimmed-rail') return null;

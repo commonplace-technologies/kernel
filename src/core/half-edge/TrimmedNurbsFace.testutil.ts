@@ -18,7 +18,7 @@ import type { ParametricTrimCurve } from './ParametricTrim';
 
 /** A 4 × 4 single-span bicubic bump over `[0, size]²`, peak `height`.
  * @internal */
-export function bumpNurbs(size = 10, height = 3): NurbsSurfaceBicubic {
+function bumpNurbs(size = 10, height = 3): NurbsSurfaceBicubic {
     const controls: Vector3[] = [];
     const h = [0, 1, 1, 0];
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {

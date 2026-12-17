@@ -77,12 +77,12 @@ import { RENDER_CELL_ASPECT, TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEd
 
 /** A boundary vertex is ON the surface within this fraction of its scale.
  * @internal */
-export const TRIMMED_PATCH_ON_SURFACE_REL = TOLERANCES.railSurfaceIncidenceRel;
+const TRIMMED_PATCH_ON_SURFACE_REL = TOLERANCES.railSurfaceIncidenceRel;
 
 /** A boundary edge may stand off the surface by a chord's sagitta
  * (relative to the surface's scale), as rule 21 allows a rail pair's.
  * @internal */
-export const TRIMMED_PATCH_EDGE_SAG_REL = TRIM_EDGE_SAG_REL;
+const TRIMMED_PATCH_EDGE_SAG_REL = TRIM_EDGE_SAG_REL;
 
 /** {@link GRID_UV_SNAP}: a ring point this close to a cell line is on it. */
 const SNAP = GRID_UV_SNAP;
@@ -201,7 +201,7 @@ function searchGridLoopUV(g: GridSurfaceValue, pts: readonly Vector3[]): UvPoint
  * {@link gridLoopUV} does (which is all a loop with no trim gets).
  * @internal
  */
-export function loopUV(g: GridSurfaceValue, loop: readonly HalfEdge[], per: readonly (readonly Vector3[])[]): UvPoint[] {
+function loopUV(g: GridSurfaceValue, loop: readonly HalfEdge[], per: readonly (readonly Vector3[])[]): UvPoint[] {
     const trims = usableTrims(loop, g);
     if (trims.every((t) => !t)) {
         const flat: Vector3[] = [];

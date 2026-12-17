@@ -85,37 +85,6 @@ export function splitEll(f: Frame): HalfEdgeMesh {
 }
 
 /**
- * {@link splitEll} with the rectangle half split again along x = 2: the
- * top is a pentagon and two rectangles in one plane.
- * @internal
- */
-export function splitEllTwice(f: Frame): HalfEdgeMesh {
-    const m = splitEll(f);
-    const a = vertexAt(m, f, 1, 0, 1);
-    const b = vertexAt(m, f, 3, 0, 1);
-    let mid: Vertex | null = null;
-    for (const he of m.halfEdges.values()) {
-        if (he.vertex === b && he.twin?.vertex === a) {
-            mid = m.splitEdge(he, P(f, 2, 0, 1));
-            break;
-        }
-    }
-    if (!mid) throw new Error('splitEllTwice: no top front edge');
-    const c = vertexAt(m, f, 1, 1, 1);
-    const d = vertexAt(m, f, 3, 1, 1);
-    let back: Vertex | null = null;
-    for (const he of m.halfEdges.values()) {
-        if (he.vertex === d && he.twin?.vertex === c && he.face) {
-            back = m.splitEdge(he, P(f, 2, 1, 1));
-            break;
-        }
-    }
-    if (!back) throw new Error('splitEllTwice: no top back edge');
-    m.makeFaceEdge(mid, back);
-    return m;
-}
-
-/**
  * The box with a square drawn on its top: the top has one hole.
  * @internal
  */
