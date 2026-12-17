@@ -80,7 +80,7 @@ import { validateMesh } from './MeshValidator';
 import { activeWeldTolerance } from './Cutter';
 import { snapCoincidentCylinders } from './CoincidentCylinderSnap';
 import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
-import { preparedContainment } from './FaceContainment';
+import { preparedContainmentOnSurface } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { alongOwnPartnered, seamEndsAt } from './SeamPairing';
@@ -447,7 +447,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const ringed = new Set<Face>();
     // Each face's containment read once for the pass: no face is cut before step 3.
     const inFaces = new Map<Face, InFace>();
-    const inFaceOf = (mesh: HalfEdgeMesh, face: Face): InFace => inFaces.get(face) ?? inFaces.set(face, preparedContainment(mesh, face)).get(face)!;
+    const inFaceOf = (mesh: HalfEdgeMesh, face: Face): InFace => inFaces.get(face) ?? inFaces.set(face, preparedContainmentOnSurface(mesh, face)).get(face)!;
     const loopBoxes: LoopBoxes = new Map();
     const push = (m: Map<Face, ImprintCurve[]>, f: Face, cs: readonly ImprintCurve[]): void => {
         if (cs.length === 0) return;
