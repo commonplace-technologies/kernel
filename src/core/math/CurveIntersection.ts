@@ -60,6 +60,7 @@
  * did with every Bézier before K1.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import type { Face } from '../half-edge/HalfEdgeMesh';
@@ -202,7 +203,7 @@ const PARALLEL_SINSQ = LINE_PARALLEL_SINSQ;
 const NOT_LOADED: CurveIntersectionResult = {
     kind: 'unsupported',
     reason: 'evaluator-not-loaded',
-    message: 'The exact geometry for these curves is still loading. Try again in a moment.',
+    message: sentences(say('evaluator-not-loaded')),
 };
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);

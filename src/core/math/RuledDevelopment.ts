@@ -55,6 +55,7 @@
  * @see plan 026 slice 4c-1
  */
 
+import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { TOLERANCES } from './KernelTolerances';
@@ -500,9 +501,7 @@ export function classifyDevelopment(
             ok: false,
             class: 'torsal-deferred',
             residual,
-            detail:
-                'This curved face is developable but not a right circular cylinder or cone; ' +
-                'decals on it are not supported yet.',
+            detail: sentences(say('decal.torsal-deferred')),
         };
     }
     return {
@@ -510,7 +509,7 @@ export function classifyDevelopment(
         class: 'non-developable',
         reason: 'not-torsal',
         residual,
-        detail: 'This curved face cannot be unrolled flat, so a circle has no exact shape on it.',
+        detail: sentences(say('decal.not-torsal')),
     };
 }
 
@@ -589,9 +588,7 @@ function recognizeClosedForm(
             class: 'non-developable',
             reason: 'rulings-cross',
             residual: 0,
-            detail:
-                'The rulings of this curved face cross the axis inside the face, ' +
-                'so it cannot be unrolled flat without overlapping.',
+            detail: sentences(say('decal.rulings-cross')),
         };
     }
     if (!same) return null; // twisted azimuth: hyperboloid — screened as not-torsal
@@ -787,16 +784,16 @@ export function checkDiscAdmissible(
     const margin = relativeCoincidenceTolerance(dev.scale);
     const [uc, vc] = center;
     if (!Number.isFinite(radius) || !(radius > margin)) {
-        return { ok: false, reason: 'invalid-radius', detail: 'The radius must be a positive length.' };
+        return { ok: false, reason: 'invalid-radius', detail: sentences(say('invalid-radius#radius-positive-length')) };
     }
     if (!Number.isFinite(uc) || !Number.isFinite(vc)) {
-        return { ok: false, reason: 'exits-host-face', detail: 'The center is not on the face.' };
+        return { ok: false, reason: 'exits-host-face', detail: sentences(say('exits-host-face#center-face')) };
     }
     const exits = (detail: string): DiscAdmissibility => ({ ok: false, reason: 'exits-host-face', detail });
     const wraps: DiscAdmissibility = {
         ok: false,
         reason: 'wraps-band',
-        detail: 'The circle is too large: it would overlap itself around the curved face.',
+        detail: sentences(say('wraps-band#circle-too-large')),
     };
     if (!(vc > 0 && vc < 1)) return exits('The center is not on the face.');
     if (!dev.closed && !(uc > 0 && uc < 1)) return exits('The center is not on the face.');

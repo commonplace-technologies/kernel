@@ -18,6 +18,7 @@
  * @see ADR-026 §4c.9
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { railHostOf as railViewOf } from '../half-edge/RailHostView';
 import type { Ray } from '../math/linear';
 import { Vector3 } from '../math/linear';
@@ -192,14 +193,14 @@ export function resolveCurvedCenter(
     if (face.surface.kind === 'host-patch' && face.surface.offset !== 0) {
         return {
             ok: false,
-            refusal: { reason: 'host-kind-unsupported', message: 'A circle can’t be drawn on a raised or recessed patch yet.' },
+            refusal: { reason: 'host-kind-unsupported', message: sentences(say('host-kind-unsupported#circle-drawn')) },
         };
     }
     const railHost = railHostOf(mesh, face);
     if (!railHost) {
         return {
             ok: false,
-            refusal: { reason: 'host-kind-unsupported', message: 'A circle on a curved face needs a ruled wall (or a patch lying on one).' },
+            refusal: { reason: 'host-kind-unsupported', message: sentences(say('host-kind-unsupported#circle-curved-face')) },
         };
     }
     // The host's development decides at the click (§4c.9 step 1). The
@@ -223,7 +224,7 @@ export function resolveCurvedCenter(
     let uv = snapped ? uvOnHost(railHost, closed, snapped, ON_SURFACE_REL * Math.max(1, scale)) : null;
     uv ??= uvOnHost(railHost, closed, ray ? refineOntoSurface(railHost, ray, hit) : hit, PICK_ON_SURFACE_REL * scale);
     if (!uv) {
-        return { ok: false, refusal: { reason: 'exits-host-face', message: 'The center is not on the face.' } };
+        return { ok: false, refusal: { reason: 'exits-host-face', message: sentences(say('exits-host-face#center-face')) } };
     }
     const u = closed ? uv[0] - Math.floor(uv[0]) : uv[0];
     const center: [number, number] = [u >= 1 ? 0 : u, uv[1]];
@@ -309,7 +310,7 @@ function candidateTrim(host: CurvedCircleHost, radius: number): IntrinsicCircleT
  */
 export function checkCurvedCircle(mesh: HalfEdgeMesh, host: CurvedCircleHost, radius: number): CurvedCircleRefusal | null {
     const face = mesh.faces.get(host.faceId);
-    if (!face) return { reason: 'face-not-in-mesh', message: 'That face is no longer in the model.' };
+    if (!face) return { reason: 'face-not-in-mesh', message: sentences(say('face-not-in-mesh#face-longer-model')) };
     // ADR-026 4c-X — a circle that crosses an edge, runs off the wall or
     // meets the seam is imprinted with its crossings: no longer refused.
     const r = checkCircleOnWall(mesh, face, host.center, radius);
@@ -359,7 +360,7 @@ export function previewRingLocal(mesh: HalfEdgeMesh, host: CurvedCircleHost, rad
  */
 export function imprintCurvedCircle(mesh: HalfEdgeMesh, host: CurvedCircleHost, radius: number): HalfEdge[] {
     const face = mesh.faces.get(host.faceId);
-    if (!face) throw new DevelopedTrimRejection('face-not-in-mesh', 'That face is no longer in the model.');
+    if (!face) throw new DevelopedTrimRejection('face-not-in-mesh', sentences(say('face-not-in-mesh#face-longer-model')));
     const res = imprintCircleOnWall(mesh, face, host.center, radius);
     return res.edges;
 }

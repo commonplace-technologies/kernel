@@ -32,7 +32,7 @@ export const OFFSET_EN = {
     },
     'wall.full-circle#short': { message: 'A full circle is in the way.' },
     'wall.full-circle': {
-        message: 'This selection would leave a wall ending on a full circle in a way that cannot be built yet.',
+        message: 'This selection would leave a wall ending on a full circle in a way that cannot be built.',
         detail: 'Select the whole solid, or leave out the face beyond that circle.',
     },
     'wall.open-neighbor#short': { message: 'Select the whole surface.' },
@@ -86,7 +86,7 @@ export const OFFSET_EN = {
         message: 'An offset of {$distance :distance} is too small to apply.',
         params: { distance: 'distance' },
     },
-    'plan.circle-on-circle': { message: 'A circle carrying another circle cannot be raised or recessed yet.' },
+    'plan.circle-on-circle': { message: 'A circle carrying another circle cannot be raised or recessed.' },
     'plan.circle-side': { message: 'The side of a raised or recessed circle cannot be offset on its own.', detail: 'Offset its top instead.' },
     'plan.past-center': { message: 'That curved face cannot be pushed in past its center.' },
     'plan.loading': { message: 'This curved face is still loading.', detail: 'Try the offset again in a moment.' },
@@ -100,7 +100,7 @@ export const OFFSET_EN = {
     'offset-past-focal': { message: 'That is deeper than the curve of this wall allows.', detail: 'Try a smaller distance.' },
     'reaches-far-wall': { message: 'That push runs into another face.', detail: 'Try a smaller distance.' },
     'boundary-would-change': { message: 'At that distance the outline of this face would have to change shape.', detail: 'Try a smaller distance.' },
-    'boundary-unsupported': { message: 'This curved face has something an offset cannot carry yet: a raised circle, a circle inside a circle, an opening, or a freeform edge.' },
+    'boundary-unsupported': { message: 'This curved face has something an offset cannot carry: a raised circle, a circle inside a circle, an opening, or a freeform edge.' },
     // The result checked after a push.
     'offset.self-crossing-solid': {
         message: 'This solid\'s surface passes through or folds onto itself, so it cannot be pushed.',

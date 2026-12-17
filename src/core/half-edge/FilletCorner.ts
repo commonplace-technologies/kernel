@@ -28,6 +28,7 @@
  *
  * @packageDocumentation
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { normalizeArcBasis, type ArcCurve } from './EdgeCurve';
@@ -359,7 +360,7 @@ export function filletCornerRefusal(mesh: HalfEdgeMesh, edgeA: HalfEdge, edgeB: 
     for (const face of [edgeA.face, edgeA.twin?.face]) {
         if (!face || !bFaces.includes(face) || face.surface.kind === 'planar') continue;
         if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) {
-            return { ok: false, reason: 'curved-face', message: 'Fillet rounds a corner of a flat face; the face at this corner is curved.' };
+            return { ok: false, reason: 'curved-face', message: sentences(say('curved-face#fillet-rounds-corner')) };
         }
     }
     try {
@@ -589,7 +590,7 @@ export function filletCorner(
     const plan = planFilletCorner(mesh, edgeA, edgeB, radius, sides);
     if (!plan.ok) return plan;
     return applyFilletCorner(mesh, edgeA.id, edgeB.id, plan.geometry)
-        ?? { ok: false, reason: 'invalid-geometry', message: 'Fillet: both tangent points land on one vertex.' };
+        ?? { ok: false, reason: 'invalid-geometry', message: sentences(say('invalid-geometry#fillet-both-tangent')) };
 }
 
 /**
@@ -605,18 +606,18 @@ export function planFilletCorner(
     sides?: { firstSide: Vector3; secondSide: Vector3 },
 ): { ok: true; geometry: FilletCornerGeometry } | FilletCornerRefusal {
     if (edgeA.curve.type !== 'line' || edgeB.curve.type !== 'line') {
-        return { ok: false, reason: 'not-a-line', message: 'Fillet rounds the corner of two straight edges.' };
+        return { ok: false, reason: 'not-a-line', message: sentences(say('not-a-line#fillet-rounds-corner')) };
     }
     if (edgeA === edgeB || edgeA.twin === edgeB) {
-        return { ok: false, reason: 'same-edge', message: 'Fillet needs two different edges.' };
+        return { ok: false, reason: 'same-edge', message: sentences(say('same-edge#fillet-needs-two')) };
     }
     const { firstSide, secondSide } = sides ?? defaultFilletSides(edgeA, edgeB);
     const geometry = filletCornerGeometry(edgeA, edgeB, firstSide, secondSide, radius);
-    if (!geometry) return { ok: false, reason: 'invalid-geometry', message: 'Fillet geometry is invalid at this radius.' };
+    if (!geometry) return { ok: false, reason: 'invalid-geometry', message: sentences(say('invalid-geometry#fillet-geometry-invalid')) };
     const refusal = filletCornerRefusal(mesh, edgeA, edgeB);
     if (refusal) return refusal;
     if (filletCrossesOutline(mesh, edgeA, edgeB, geometry)) {
-        return { ok: false, reason: 'invalid-geometry', message: 'Fillet: rounding this corner would leave the face\'s outline crossing itself.' };
+        return { ok: false, reason: 'invalid-geometry', message: sentences(say('invalid-geometry#fillet-rounding-corner')) };
     }
     // The arc against the face's free sides (rule 8g reads the loop's own
     // edges above; the arc is not in it yet): a crossing farther than the
@@ -626,7 +627,7 @@ export function planFilletCorner(
     const corner = sharedCorner(edgeA, edgeB) ?? undefined;
     if (face && face.outerLoop && placed
         && filletArcMeetsOutline(mesh, face, [edgeA, edgeB], placed.arc, filletLoopBand(mesh.getFaceHalfEdges(face, 'outer'), corner, geometry))) {
-        return { ok: false, reason: 'invalid-geometry', message: 'Fillet: the arc would cross the face\'s outline.' };
+        return { ok: false, reason: 'invalid-geometry', message: sentences(say('invalid-geometry#fillet-arc-cross')) };
     }
     return { ok: true, geometry };
 }
@@ -934,7 +935,7 @@ export function solidEdgeAtCorner(
     const pickSolidEdge: SolidFilletRefusal = {
         ok: false,
         reason: 'vertex-blend',
-        message: 'On a solid, Fillet rounds an edge: select the edge to round and give the radius.',
+        message: sentences(say('vertex-blend#solid-fillet-rounds')),
     };
     if (!corner) return pickSolidEdge;
     const fan = distinctEdgesAtVertex(mesh, corner);

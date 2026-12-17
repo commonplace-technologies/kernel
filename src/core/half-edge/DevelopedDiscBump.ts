@@ -49,6 +49,7 @@
  * @see ADR-026 §4c.8
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { newFace, newHalfEdge } from './KernelJournal';
 import { writeRingFromThreading } from './VertexRing';
 import { newEntityId } from './EntityId';
@@ -240,8 +241,7 @@ export function assertBelowFocal(host: Face, trim: IntrinsicCircleTrim | FocalLi
     if (Math.abs(o) >= limit * (1 - OFFSET_REL)) {
         throw new DevelopedTrimRejection(
             'offset-past-focal',
-            `That push is deeper than the wall's curvature allows (${limit.toPrecision(4)} here): ` +
-            'the surface would turn inside out. Try a smaller distance.',
+            sentences(say('offset-past-focal#deeper-than-curvature', { limit })),
         );
     }
 }
@@ -423,7 +423,7 @@ function planDiscOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscO
             return {
                 kind: 'reject',
                 code: 'reaches-far-wall',
-                reason: 'That push runs into another face. Try a smaller distance.',
+                reason: sentences(say('reaches-far-wall#push-runs-into')),
             };
         }
     }
@@ -448,7 +448,7 @@ function pastBase(mesh: HalfEdgeMesh, disc: DevelopedDisc, base: number, o1: num
     const flat = { ...disc, offset: 0 };
     const room = rest < 0 ? discThroughThreshold(mesh, flat) : discWallDepth(mesh, flat, 1);
     if (room !== null && Number.isFinite(room) && Math.abs(rest) >= room * (1 - WALL_DEPTH_REL_TOL)) {
-        if (rest > 0) return { kind: 'reject', code: 'reaches-far-wall', reason: 'That push runs into another face. Try a smaller distance.' };
+        if (rest > 0) return { kind: 'reject', code: 'reaches-far-wall', reason: sentences(say('reaches-far-wall#push-runs-into')) };
         // Through the wall it stands on: drilled, as the circle flat on its
         // wall would be (the drill takes the bump off first).
         const frame = discDrillFrame(mesh, disc.face);
@@ -508,8 +508,8 @@ interface ExtrudeOut {
     topBezierCurves?: unknown[];
 }
 
-function refuseUnsupported(detail: string): never {
-    throw new DevelopedTrimRejection('bump-unsupported', `That face cannot be offset this way: ${detail}.`);
+function refuseUnsupported(why: 'single-circle' | 'tapered' | 'zero-distance' | 'top-moves'): never {
+    throw new DevelopedTrimRejection('bump-unsupported', sentences(say('bump-unsupported#offset-why', { why })));
 }
 
 /**
@@ -531,12 +531,12 @@ function extrudeDevelopedDisc(
     scale: number = 1,
 ): Vertex[] {
     const disc = developedDiscOf(face, mesh);
-    if (!disc) refuseUnsupported('only a single circle drawn on a curved wall can be raised or recessed');
-    if (scale !== 1) refuseUnsupported('a tapered push of a circle on a curved wall is not supported');
-    if (distance === 0 || !Number.isFinite(distance)) refuseUnsupported(`the distance ${distance} is degenerate`);
+    if (!disc) refuseUnsupported('single-circle');
+    if (scale !== 1) refuseUnsupported('tapered');
+    if (distance === 0 || !Number.isFinite(distance)) refuseUnsupported('zero-distance');
     const base = baseOffsetBelow(disc);
     if (base !== null && Math.sign(distance) !== Math.sign(disc.offset - base)) {
-        refuseUnsupported('a raised circle is pushed back by moving its top, not by a new wall');
+        refuseUnsupported('top-moves');
     }
     const o1 = disc.offset + distance;
     assertBelowFocal(disc.host, disc.trim, o1);
@@ -681,7 +681,7 @@ function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: number): 
     const holder = disc.meshHost;
     healDevelopedDisc(mesh, cap);
     const live = mesh.faces.get(holder.id);
-    if (!live) throw new DevelopedTrimRejection('bump-unsupported', 'The wall under the raised circle could not be read again.');
+    if (!live) throw new DevelopedTrimRejection('bump-unsupported', sentences(say('bump-unsupported#wall-under-raised')));
     const { disc: flat } = imprintDevelopedCircle(mesh, live, [center[0], center[1]], radius, { startAngle, relocateSeam: false });
     const rest = o1 - base;
     if (Math.abs(rest) > OFFSET_REL * Math.abs(disc.offset - base)) extrudeDevelopedDisc(mesh, flat, rest);

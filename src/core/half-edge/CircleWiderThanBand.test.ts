@@ -167,7 +167,7 @@ describe.each(CROSS_FRAMES.map((f) => [f.name, f] as const))('a circle wider tha
         try { imprintCircleOnWall(w.mesh, w.wall, w.c, 2 * Math.PI * R * w.k * 1.05); } catch (e) { err = e; }
         expect(err).toBeInstanceOf(DevelopedTrimRejection);
         expect((err as DevelopedTrimRejection).reason).toBe('wraps-band');
-        expect((err as DevelopedTrimRejection).message).toMatch(/more than twice round/);
+        expect((err as DevelopedTrimRejection).message).toMatch(/more than twice around/);
         expect(JSON.stringify(w.mesh.toJSON())).toBe(json);
     });
 });
@@ -244,7 +244,7 @@ describe('a circle wider than its band: what stays refused (typed, the mesh unto
         const json = JSON.stringify(mesh.toJSON());
         const e = refusal(() => imprintCircleOnWall(mesh, wall, [0.3, 0.5], RADIUS));
         expect(e.reason).toBe('wraps-band');
-        expect(e.message).toMatch(/all the way round the wall between its edges/);
+        expect(e.message).toMatch(/all the way around the wall between its edges/);
         expect(checkCircleOnWall(mesh, wall, [0.3, 0.5], RADIUS)?.reason).toBe('wraps-band');
         expect(JSON.stringify(mesh.toJSON())).toBe(json);
     });
