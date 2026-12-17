@@ -86,6 +86,13 @@ export interface CaseOutcome {
     id: string;
     steps: Record<string, StepOutcome>;
     ms: number;
+    /**
+     * The case's calls that reached the BSP engine, every step's, an
+     * Offset's own Booleans included: on their own, and by the exact
+     * engine's refusal after it refused. Absent when none did. Read for
+     * the run's report only: the record holds the steps.
+     */
+    bsp?: { alone: number; fallback: Record<string, number> };
 }
 
 /** What `computeMassProperties` returns, as far as the comparison reads it. */
