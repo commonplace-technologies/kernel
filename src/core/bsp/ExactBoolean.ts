@@ -91,7 +91,7 @@ import { mayBorderTolerantEdge, seamGap, setVertexTolerance } from '../half-edge
 import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { noteFaceMade, recordFaceLineage, splitRoot, type FaceLineageLog } from '../half-edge/FaceLineage';
-import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, seamContradiction, seamEndBand, seamLine, seamReachContradiction, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
+import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, endsStraight, seamContradiction, seamEndBand, seamLine, seamReachContradiction, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
 import { vertexTolerance } from '../half-edge/TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
@@ -200,7 +200,7 @@ export interface PreparedExactBoolean {
     a: HalfEdgeMesh;
     b: HalfEdgeMesh;
     /** Seam partners by half-edge id: one half of A's edge, one half of B's. */
-    partners: ReadonlyArray<{ a: string; b: string }>;
+    partners: ReadonlyArray<{ a: string; b: string; ends?: 'straight' | 'crossed' }>;
     /** Lines the solids touch along inside a face of one (`ImprintLineContact`): each side an edge's half or a face, by id. */
     lineContacts?: ReadonlyArray<{ a: { edge: string } | { face: string }; b: { edge: string } | { face: string } }>;
     /** Each piece's classification against the other operand, by face id. */
@@ -345,7 +345,7 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
         return {
             a: imp.a,
             b: imp.b,
-            partners: imp.partners.map((p) => ({ a: p.a.id, b: p.b.id })),
+            partners: imp.partners.map((p) => ({ a: p.a.id, b: p.b.id, ends: p.ends })),
             lineContacts: imp.lineContacts.map((c) => {
                 const id = (x: LineContactSide) => ('edge' in x ? { edge: x.edge.id } : { face: x.face.id });
                 return { a: id(c.a), b: id(c.b) };
@@ -508,8 +508,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             // nowhere across it. Each keeps its own edge, on its own
             // vertices, and the result's shared edge is joined as two uses
             // once the mesh is built (as the BSP engine does).
-            const straight = a0.position.distanceTo(b0.position) + a1.position.distanceTo(b1.position)
-                <= a0.position.distanceTo(b1.position) + a1.position.distanceTo(b0.position);
+            const straight = endsStraight(pr, op, a0, a1, b0, b1);
             // The join after the build finds the two edges' ends by exact
             // position (`joinCoincidentShells`), so B's ends take A's: two
             // imprints of one point can differ in the last bits, and in
@@ -535,8 +534,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             edgeTouching.push({ a: ha, b: hb });
             continue;
         }
-        const straight = a0.position.distanceTo(b0.position) + a1.position.distanceTo(b1.position)
-            <= a0.position.distanceTo(b1.position) + a1.position.distanceTo(b0.position);
+        const straight = endsStraight(pr, op, a0, a1, b0, b1);
         const ends: Array<[Vertex, Vertex]> = [[b0, straight ? a0 : a1], [b1, straight ? a1 : a0]];
         seamVertices.add(a0); seamVertices.add(a1);
         for (const h of [...kA, ...kB]) seamHalves.add(h);

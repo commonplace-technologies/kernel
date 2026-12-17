@@ -222,3 +222,19 @@ export function seamContradiction(seam: string, u: Vertex, v: Vertex, gap: numbe
 export function seamReachContradiction(seam: string, u: Vertex, v: Vertex, gap: number): [{ stage: 'sew'; reason: 'coincidence-contradicts' }, string] {
     return [{ stage: 'sew', reason: 'coincidence-contradicts' }, `At the seam ${seam}, the vertices judged one point with ${u.id} reach past ${v.id}, judged apart, ${gap} from it.`];
 }
+
+/**
+ * ADR-309 D1, D4: whether B's seam half runs the same way as A's, so that
+ * its origin is A's origin. The imprint decided it once when it paired the
+ * seam (`seamEndsAt`); a difference has since turned B inside out, which
+ * turns each of its halves round. A pair the imprint did not mark (built
+ * by hand) is read by the shorter sum of end gaps, as before.
+ * @internal
+ */
+export function endsStraight(
+    pr: { ends?: 'straight' | 'crossed' }, op: 'union' | 'difference' | 'intersection', a0: Vertex, a1: Vertex, b0: Vertex, b1: Vertex,
+): boolean {
+    if (pr.ends) return (pr.ends === 'straight') !== (op === 'difference');
+    return a0.position.distanceTo(b0.position) + a1.position.distanceTo(b1.position)
+        <= a0.position.distanceTo(b1.position) + a1.position.distanceTo(b0.position);
+}

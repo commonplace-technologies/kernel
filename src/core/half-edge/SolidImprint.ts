@@ -83,7 +83,7 @@ import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
 import { preparedContainment } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
-import { alongOwnPartnered, sameSeam } from './SeamPairing';
+import { alongOwnPartnered, seamEndsAt } from './SeamPairing';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
@@ -159,6 +159,8 @@ export interface SeamPartner {
     a: HalfEdge;
     b: HalfEdge;
     curve: EdgeCurve;
+    /** ADR-309 D1: which end of `b` is which end of `a`, decided once (`seamEndsAt`). */
+    ends: 'straight' | 'crossed';
 }
 
 /** @internal */
@@ -658,9 +660,10 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         const partners: SeamPartner[] = [];
         const usedB = new Set<HalfEdge>(), lonelyA: HalfEdge[] = [];
         for (const ha of seamA) {
-            const hb = seamB.find((x) => !usedB.has(x) && sameSeam(a, ha, b, x, tol));
-            if (!hb) { lonelyA.push(ha); continue; }
-            usedB.add(hb); partners.push({ a: ha, b: hb, curve: ha.curve });
+            let ends: 'straight' | 'crossed' | null = null;
+            const hb = seamB.find((x) => !usedB.has(x) && (ends = seamEndsAt(a, ha, b, x, tol)) !== null);
+            if (!hb || !ends) { lonelyA.push(ha); continue; }
+            usedB.add(hb); partners.push({ a: ha, b: hb, curve: ha.curve, ends });
         }
         return { partners, lonelyA, lonelyB: seamB.filter((x) => !usedB.has(x)) };
     };
