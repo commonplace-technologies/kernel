@@ -129,7 +129,7 @@ describe('pathSweep verb', () => {
             const r = await pathSweep(d.ctx, { profileFaceId: disc, pathEdgeIds: [...d.pathIds, arcEdge.id] });
             expect(r.ok).toBe(false);
             expect(r.error?.code).toBe('sweep.curved-profile-path');
-            expect(r.error?.message).toMatch(/not supported yet/);
+            expect(r.error?.message).toMatch(/not supported/);
             expect(json(d.mesh)).toBe(before);
             expect(d.ctx.commandManager.canUndo()).toBe(false);
         });

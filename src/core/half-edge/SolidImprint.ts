@@ -67,6 +67,7 @@
  * @see ADR-118
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { seamEndsOntoBands } from './SeamEndBands';
@@ -122,7 +123,7 @@ import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { bridgesOnto } from './ImprintEndBridge';
 import { shapeSpan } from './BooleanScale';
 import { missedOverlap } from './ImprintMissedOverlap';
-import { edgeTolerance, vertexTolerance } from './TouchBand';
+import { clearOfEnds, edgeTolerance, vertexTolerance } from './TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -354,7 +355,8 @@ function refineSeams(
         if (!mesh.halfEdges.has(h.id)) continue;
         const near = tol + tubeOf(h);
         const box = paddedCurveBox(h, near);
-        const k = points.findIndex(([q, t]) => (t > 0 || inBox(box, q)) && onImprintEdgeInterior(mesh, h, q, near + t));
+        // ADR-309 D2: a point within an end's band plus the end's own is that end, as the sew joins it.
+        const k = points.findIndex(([q, t]) => (t > 0 || inBox(box, q)) && clearOfEnds(h, q, near + t) && onImprintEdgeInterior(mesh, h, q, near + t));
         if (k < 0) { out.push(h); continue; }
         const [p] = points.splice(k, 1)[0];
         const twinBefore = h.twin;
@@ -481,7 +483,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                     }
                     else if (fanInPlane(fa, fb)) inBand = true; // a flat face and a rail pair in its plane: an overlap, not tangent rulings
                 }
-                if (r.kind === 'not-loaded') return refuse('not-loaded', 'The face × face solver has not loaded.');
+                if (r.kind === 'not-loaded') return refuse('not-loaded', sentences(say('not-loaded#face-face-solver')));
                 if (r.kind === 'refused') return refuse('surface-unresolved', r.message);
                 for (const fc of inBand ? [] : r.curves) {
                     // A curve that never leaves a point is a point contact (a
@@ -830,7 +832,7 @@ function classifyPiece(
         const touch = c.side === 'on' ? touchSide(own, other, face, s.point, s.at, s.clearance, classify) : null;
         if (touch) return { face, side: touch, point: s.point };
     }
-    if (!sense) return { kind: 'refused', reason: 'on-sense-unresolved', message: 'The piece lies on the other solid, and which way the two face could not be read.', face };
+    if (!sense) return { kind: 'refused', reason: 'on-sense-unresolved', message: sentences(say('on-sense-unresolved')), face };
     return { face, side: 'on', sense, point: s.point };
 }
 
@@ -933,8 +935,7 @@ function splitRegionPiece(
         if (c.kind === 'refused' || c.side === 'on' || c.side === rep.side) continue;
         return {
             kind: 'refused', reason: 'seams-do-not-divide', face: f,
-            message: `The piece lies ${c.side}side the other solid, but piece ${rep.face.id}, joined to it without a seam, ` +
-                `lies ${rep.side}side: a face between them, narrower than the cut can resolve, crosses the other solid uncut.`,
+            message: sentences(say('seams-do-not-divide', { side: c.side })),
         };
     }
     return null;

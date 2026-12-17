@@ -6,6 +6,7 @@
  * a host tool, which re-exports them.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { edgeOf } from './RadialRingCore';
@@ -200,7 +201,7 @@ export function curvedProfileAxisRefusalOf(
     if (profileArcMeetsAxis(points, curves, axis)) {
         return {
             reason: 'curve-meets-axis',
-            message: 'Revolve: a curved edge of the profile meets the axis between its ends, so what it sweeps would pass through itself. Pick an axis beside the curve.',
+            message: sentences(say('curve-meets-axis#revolve-curved-edge')),
         };
     }
     return null;

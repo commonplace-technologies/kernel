@@ -4,6 +4,7 @@
  * the cases `traceRuledIntersection` hands off before tracing.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
 import { type RailPairValue, projectToRailPair, railDerivative, railPairNormal, railPairPoint } from './RailPairSurface';
 import { railPoint, railPairScale } from './RailPairScale';
@@ -125,7 +126,7 @@ export function traceParallel(pair: RuledPair): RuledIntersectionResult {
                 return {
                     kind: 'refused',
                     reason: 'near-tangent',
-                    message: 'The two surfaces touch along a ruling without crossing cleanly there.',
+                    message: sentences(say('near-tangent#ruling')),
                     at: rulingStart(s1, u),
                 };
             }

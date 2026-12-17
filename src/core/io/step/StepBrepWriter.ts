@@ -22,7 +22,7 @@ import type { ArcCurve } from '../../half-edge/EdgeCurve';
 import { tessellateHalfEdge } from '../../half-edge/EdgeTessellation';
 import { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '../../math/EllipseMath';
 import { halfEdgesOfEdge, radialEdgeOpsOrNull, runsSameWay } from '../../half-edge/RadialRingCore';
-import { Part21Data, stepBool, stepList, stepReal } from './Part21';
+import { Part21Data, stepBool, stepList, stepReal } from '../Part21';
 import { BrepGeometry, type SurfaceGeom } from './BrepGeometry';
 import { transformNurbs, type Nurbs } from './StepNurbs';
 import { NURBS_COEFFICIENT_MATCH } from '../../math/tolerances/io';

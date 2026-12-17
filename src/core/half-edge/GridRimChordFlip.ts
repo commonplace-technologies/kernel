@@ -49,7 +49,9 @@ function oneCell(xs: readonly number[], lines: readonly number[]): boolean {
  * `tris` with every chord between two points of one rim flipped away
  * where it can be (module doc). `rimsOf(p)` names the rims `p` is a
  * sample of (two at a corner between rims; none inside the face).
- * Triangles keep their winding; the list is a new one.
+ * Triangles keep their winding; the list is a new one. `accept`, when
+ * given, may refuse a flip (the two triangles it would replace, and the
+ * two it would make).
  * @internal
  */
 export function flipRimChords(
@@ -57,6 +59,7 @@ export function flipRimChords(
     rimsOf: (p: UvPoint) => readonly unknown[] | undefined,
     uGrid: readonly number[],
     vGrid: readonly number[],
+    accept?: (was: readonly [Tri, Tri], next: readonly [Tri, Tri]) => boolean,
 ): Tri[] {
     const out: Tri[] = tris.map((t) => [t[0], t[1], t[2]]);
     // `rimsOf` builds string keys per call, and the pass asks it for the
@@ -120,6 +123,7 @@ export function flipRimChords(
                 const n1: Tri = [p, b, a], n2: Tri = [q, a, b];
                 if (!(sign * area2(...n1) > 0 && sign * area2(...n2) > 0)) continue;
                 if (![n1, n2].every((n) => oneCell(n.map((x) => x[0]), uGrid) && oneCell(n.map((x) => x[1]), vGrid))) continue;
+                if (accept && !accept([out[t], out[u]], [n1, n2])) continue;
                 index(t, false); index(u, false);
                 out[t] = n1; out[u] = n2;
                 index(t, true); index(u, true);

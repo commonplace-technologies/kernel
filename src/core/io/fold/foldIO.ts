@@ -227,6 +227,12 @@ function piecesText(
 ): ReturnType<typeof foldTextFor> {
     const refused = written.find((w) => !w.ok);
     if (refused) return refused;
+    // The pieces in the order of their texts, not of the mesh's faces: a
+    // file read back is written the same.
+    written = [...written].sort((a, b) => {
+        const [ta, tb] = [(a as { text: string }).text, (b as { text: string }).text];
+        return ta < tb ? -1 : ta > tb ? 1 : 0;
+    });
     const docs = written.map((w) => JSON.parse((w as { text: string }).text) as FoldDocument);
     const width = (d: FoldDocument) => Math.max(0, ...(d.vertices_coords ?? []).map((p) => p[0]));
     const gap = Math.max(...docs.map(width)) / 10;

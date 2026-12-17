@@ -73,6 +73,20 @@ describe('readStl', () => {
         expect(volume / prism - 1).toBeCloseTo(0, 6);
     });
 
+    // A small part far from the origin keeps its shape: the weld is the rounding at the part's own size,
+    // not at its distance from the origin, and an ASCII file's doubles are read as doubles.
+    it('keeps a small part fifty meters out, binary and ASCII', async () => {
+        const far = cylinder(0.08, 1).map((t) => t.map(([x, y, z]) => [x, y + 50_000, z] as Tri[number]));
+        for (const bytes of [binaryStl(far), asciiStl(far)]) {
+            const { r, volume } = await volumeOf(bytes, { fit: false });
+            if (!r.ok) throw new Error(r.message);
+            expect(r.report.degenerate).toBe(0);
+            expect(r.report.closedComponentCount).toBe(1);
+            const prism = 0.5 * 32 * Math.sin((2 * Math.PI) / 32) * 0.08e-3 * 0.08e-3 * 1e-3;
+            expect(Math.abs(volume / prism - 1)).toBeLessThan(1e-2);
+        }
+    });
+
     it('refuses what is not an STL file, with a sentence', async () => {
         const r = await readStl(new TextEncoder().encode('not a mesh'));
         expect(r.ok).toBe(false);
@@ -115,6 +129,11 @@ describe('writeStl', () => {
             const w = writeStl(first.r.ok ? first.r.bodies : [], { ascii });
             expect(w.skippedFaces).toBe(0);
             expect(w.triangles).toBeGreaterThan(32);
+            // The ledger says what STL could not hold, and leaves out no face.
+            expect(w.ok).toBe(true);
+            expect(w.ledger.map((e) => [e.effect, e.subject])).toEqual([['changed', 'faces'], ['lost', 'surfaces'], ['kept', 'units']]);
+            expect(w.ledger[0].detail).toBe(`Written as ${w.triangles} triangles; curved faces lie within the chord tolerance of their surfaces.`);
+            expect(w.ledger[2].detail).toBe('Lengths are written in millimeters.');
             if (ascii) expect(new TextDecoder().decode(w.bytes.slice(0, 6))).toBe('solid ');
             const again = await volumeOf(w.bytes);
             expect(again.r.report.faces).toMatchObject({ plane: 2, cylinder: 1, facet: 0 });

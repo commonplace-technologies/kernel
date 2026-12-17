@@ -24,7 +24,8 @@ import { fileURLToPath } from 'node:url';
 
 const CONFIG_URL = new URL('./kernel-package.json', import.meta.url);
 
-/** @type {{ memberDirs: string[], memberFiles: string[], excludedFiles?: string[], packages: string[], stepPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, threeAdapter: { memberFiles: string[] }, ifcPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, foldPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, stlPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, dxfPackage: { memberDirs: string[], memberFiles: string[], packages: string[] }, civilPackage: { memberDirs: string[], memberFiles: string[], packages: string[] } }} */
+/** @typedef {{ memberDirs: string[], memberFiles: string[], packages: string[] }} PackageRecord */
+/** @type {{ memberDirs: string[], memberFiles: string[], excludedFiles?: string[], packages: string[], threeAdapter: { memberFiles: string[] } } & Record<string, PackageRecord>} */
 export const config = JSON.parse(readFileSync(CONFIG_URL, 'utf-8'));
 
 /** Test code is outside the package. */
@@ -50,70 +51,60 @@ export function isMember(file) {
 }
 
 /**
- * Is `file` a member of the STEP package (plan 132 step 6)? Its members
- * may import each other and the kernel package's members.
- * @param {string} file repo-relative posix path
+ * The packages released beside the kernel, in build order. Each is
+ * `@commonplace-technologies/kernel-<name>`: its entry is
+ * `src/kernel-<name>/index.ts`, its build `dist-kernel-<name>/`
+ * (config/vite.kernel-<name>.config.ts, config/tsconfig.kernel-<name>.build.json),
+ * and `key` its record in kernel-package.json. Their members import each
+ * other and the kernel package's members, never another package's: what
+ * two of them share is a kernel member, reached through the kernel's
+ * `./step-support` entry, so no package carries a copy.
+ * @type {readonly import('./kernel-package.d.mts').PackageBeside[]}
  */
-export function isStepMember(file) {
-    const step = config.stepPackage;
-    return step.memberFiles.includes(file) || step.memberDirs.some((d) => file.startsWith(`${d}/`));
+export const PACKAGES_BESIDE = Object.freeze([
+    { name: 'step', key: 'stepPackage', label: 'STEP' },
+    { name: 'ifc', key: 'ifcPackage', label: 'IFC' },
+    { name: 'fold', key: 'foldPackage', label: 'FOLD' },
+    { name: 'stl', key: 'stlPackage', label: 'STL' },
+    { name: 'dxf', key: 'dxfPackage', label: 'DXF' },
+    { name: 'civil', key: 'civilPackage', label: 'civil' },
+].map((p) => Object.freeze(p)));
+
+/**
+ * The package beside the kernel called `name` (`step`, `ifc`, …).
+ * @param {string} name
+ */
+export function besidePackage(name) {
+    const found = PACKAGES_BESIDE.find((p) => p.name === name);
+    if (!found) throw new Error(`kernel-package: no package beside the kernel is called ${name}`);
+    return found;
 }
 
 /**
- * Is `file` a member of the IFC package? Its members may import each
- * other and the kernel package's members, never the STEP package's: the
- * import code they share with it is kernel members, so no package carries
- * a copy.
+ * Is `file` a member of the package whose record is `key` (`stepPackage`, …)?
+ * @param {string} key
  * @param {string} file repo-relative posix path
  */
-export function isIfcMember(file) {
-    const ifc = config.ifcPackage;
-    return ifc.memberFiles.includes(file) || ifc.memberDirs.some((d) => file.startsWith(`${d}/`));
+export function isPackageMember(key, file) {
+    const group = config[key];
+    return group.memberFiles.includes(file) || group.memberDirs.some((d) => file.startsWith(`${d}/`));
 }
 
-/**
- * Is `file` a member of the FOLD package? Its members may import each
- * other and the kernel package's members, never the STEP package's: the
- * import code they share with it is kernel members, so no package carries
- * a copy.
- * @param {string} file repo-relative posix path
- */
-export function isFoldMember(file) {
-    const fold = config.foldPackage;
-    return fold.memberFiles.includes(file) || fold.memberDirs.some((d) => file.startsWith(`${d}/`));
-}
+/** Is `file` a member of any package beside the kernel? @param {string} file repo-relative posix path */
+export const isBesideMember = (file) => PACKAGES_BESIDE.some((p) => isPackageMember(p.key, file));
 
-/**
- * Is `file` a member of the STL package? Its members may import each
- * other and the kernel package's members, never the STEP package's: the
- * import code they share with it is kernel members, so no package carries
- * a copy.
- * @param {string} file repo-relative posix path
- */
-export function isStlMember(file) {
-    const stl = config.stlPackage;
-    return stl.memberFiles.includes(file) || stl.memberDirs.some((d) => file.startsWith(`${d}/`));
-}
-
-/**
- * Is `file` a member of the DXF package? Its members may import each
- * other and the kernel package's members.
- * @param {string} file repo-relative posix path
- */
-export function isDxfMember(file) {
-    const dxf = config.dxfPackage;
-    return dxf.memberFiles.includes(file) || dxf.memberDirs.some((d) => file.startsWith(`${d}/`));
-}
-
-/**
- * Is `file` a member of the civil package? Its members may import each
- * other and the kernel package's members.
- * @param {string} file repo-relative posix path
- */
-export function isCivilMember(file) {
-    const civil = config.civilPackage;
-    return civil.memberFiles.includes(file) || civil.memberDirs.some((d) => file.startsWith(`${d}/`));
-}
+/** @param {string} file repo-relative posix path */
+export const isStepMember = (file) => isPackageMember('stepPackage', file);
+/** @param {string} file repo-relative posix path */
+export const isIfcMember = (file) => isPackageMember('ifcPackage', file);
+/** @param {string} file repo-relative posix path */
+export const isFoldMember = (file) => isPackageMember('foldPackage', file);
+/** @param {string} file repo-relative posix path */
+export const isStlMember = (file) => isPackageMember('stlPackage', file);
+/** @param {string} file repo-relative posix path */
+export const isDxfMember = (file) => isPackageMember('dxfPackage', file);
+/** @param {string} file repo-relative posix path */
+export const isCivilMember = (file) => isPackageMember('civilPackage', file);
 
 /** The npm package a bare specifier names (`three/examples/x` → `three`, `@a/b/c` → `@a/b`). */
 export function packageOf(spec) {
@@ -196,76 +187,31 @@ export function scanKernelPackage(repoRoot) {
 }
 
 /**
- * Every leak of the STEP package, sorted: an import of a file that is in
- * neither package, or of an npm package it does not list.
+ * Every leak of the package whose record is `key`, sorted: an import of a
+ * file that is in neither it nor the kernel package, or of an npm package
+ * it does not list.
  * @param {string} repoRoot
+ * @param {string} key
  */
-export function scanStepPackage(repoRoot) {
-    const world = { packages: config.stepPackage.packages, isMember: (f) => isStepMember(f) || isMember(f) };
-    return memberFiles(repoRoot, config.stepPackage)
+export function scanPackage(repoRoot, key) {
+    const world = { packages: config[key].packages, isMember: (f) => isPackageMember(key, f) || isMember(f) };
+    return memberFiles(repoRoot, config[key])
         .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
         .sort();
 }
 
-/**
- * Every leak of the IFC package, sorted: an import of a file that is in
- * neither it nor the kernel package, or of an npm package it does not list.
- * @param {string} repoRoot
- */
-export function scanIfcPackage(repoRoot) {
-    const world = { packages: config.ifcPackage.packages, isMember: (f) => isIfcMember(f) || isMember(f) };
-    return memberFiles(repoRoot, config.ifcPackage)
-        .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
-        .sort();
-}
-
-/**
- * Every leak of the FOLD package, sorted: an import of a file that is in
- * neither it nor the kernel package, or of an npm package it does not list.
- * @param {string} repoRoot
- */
-export function scanFoldPackage(repoRoot) {
-    const world = { packages: config.foldPackage.packages, isMember: (f) => isFoldMember(f) || isMember(f) };
-    return memberFiles(repoRoot, config.foldPackage)
-        .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
-        .sort();
-}
-
-/**
- * Every leak of the STL package, sorted: an import of a file that is in
- * neither it nor the kernel package, or of an npm package it does not list.
- * @param {string} repoRoot
- */
-export function scanStlPackage(repoRoot) {
-    const world = { packages: config.stlPackage.packages, isMember: (f) => isStlMember(f) || isMember(f) };
-    return memberFiles(repoRoot, config.stlPackage)
-        .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
-        .sort();
-}
-
-/**
- * Every leak of the DXF package, sorted: an import of a file that is in
- * neither it nor the kernel package, or of an npm package it does not list.
- * @param {string} repoRoot
- */
-export function scanDxfPackage(repoRoot) {
-    const world = { packages: config.dxfPackage.packages, isMember: (f) => isDxfMember(f) || isMember(f) };
-    return memberFiles(repoRoot, config.dxfPackage)
-        .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
-        .sort();
-}
-
-/**
- * Every leak of the civil package, sorted: an import of a file that is in
- * neither it nor the kernel package, or of an npm package it does not list.
- * @param {string} repoRoot
- */
-export function scanCivilPackage(repoRoot) {
-    const world = { packages: config.civilPackage.packages, isMember: (f) => isCivilMember(f) || isMember(f) };
-    return memberFiles(repoRoot, config.civilPackage)
-        .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
-        .sort();
-}
+/** @param {string} repoRoot */
+export const scanStepPackage = (repoRoot) => scanPackage(repoRoot, 'stepPackage');
+/** @param {string} repoRoot */
+export const scanIfcPackage = (repoRoot) => scanPackage(repoRoot, 'ifcPackage');
+/** @param {string} repoRoot */
+export const scanFoldPackage = (repoRoot) => scanPackage(repoRoot, 'foldPackage');
+/** @param {string} repoRoot */
+export const scanStlPackage = (repoRoot) => scanPackage(repoRoot, 'stlPackage');
+/** @param {string} repoRoot */
+export const scanDxfPackage = (repoRoot) => scanPackage(repoRoot, 'dxfPackage');
+/** @param {string} repoRoot */
+export const scanCivilPackage = (repoRoot) => scanPackage(repoRoot, 'civilPackage');
 
 /**
  * The kernel member files the STEP package's members import, sorted: what

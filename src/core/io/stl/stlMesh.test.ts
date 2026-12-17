@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { indexStl } from './stlMesh';
+import { indexStl, readStlCorners } from './stlMesh';
+import { FLOAT32_UNIT_ROUNDOFF } from '../../math/tolerances/basis';
 
 /** A tetrahedron's four outward triangles, nine numbers each. */
 function tetra(nudge = 0): Float64Array {
@@ -19,5 +20,23 @@ describe('indexStl', () => {
         const m = indexStl(tetra(1e-3));
         expect(m.nV).toBe(5);
         expect(m.closed).toEqual([false]);
+    });
+    it('welds a small part far out at its own size, not at its distance from the origin', () => {
+        // A 0.08-wide ring of corners 50,000 out: a weld of a few float32 steps there (0.024) would join them all.
+        const ring = Array.from({ length: 32 }, (_, i) => [0.08 * Math.cos(i / 5), 50_000 + 0.08 * Math.sin(i / 5), 0]);
+        const tris = ring.flatMap((p, i) => [...p, ...ring[(i + 1) % 32], 0, 50_000, 1].map(Math.fround));
+        const m = indexStl(Float64Array.from(tris));
+        expect(m.degenerate).toBe(0);
+        expect(m.nV).toBe(33);
+    });
+});
+
+describe('readStlCorners', () => {
+    const ascii = (v: string) => new TextEncoder().encode(`solid s\nfacet normal 0 0 1\nouter loop\nvertex ${v}\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid s\n`);
+    it('reads a binary-like precision from short ASCII numbers, and a double\'s from full ones', () => {
+        expect(readStlCorners(ascii('0 0 0')).roundoff).toBe(FLOAT32_UNIT_ROUNDOFF);
+        expect(readStlCorners(ascii('1.234567e+01 0 0')).roundoff).toBe(FLOAT32_UNIT_ROUNDOFF);
+        expect(readStlCorners(ascii('0.30000000000000004 0 0')).roundoff).toBe(Number.EPSILON / 2);
+        expect(readStlCorners(ascii('50000.07123456 0 0')).roundoff).toBeLessThan(1e-12);
     });
 });

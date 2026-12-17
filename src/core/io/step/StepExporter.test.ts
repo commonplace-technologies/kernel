@@ -32,7 +32,7 @@ import { StepTree, place, placed } from './StepExporter.testutil';
 import { readStepFile } from '../StepFile';
 import { readStep } from '../../stepApi';
 import { revolve, revolveSweepOfDegrees } from '../../half-edge/RevolveCompose';
-import { stepReal, stepString } from './Part21';
+import { stepReal, stepString } from '../Part21';
 import { compatibleRails, conicNurbs, curveNurbs, evalNurbs, fitCurve } from './StepNurbs';
 import { describeStepSummary, exportPlacements, exportStep, stepPlacements, type StepExportResult } from './StepExporter';
 import { setEdgeTolerance, setVertexTolerance } from '../../half-edge/ToleranceOps';

@@ -105,6 +105,7 @@
  * Cleanup of self-intersecting sweeps is deferred (S2+).
  */
 
+import { say, sentences } from '../messages/say';
 import { Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { invertMatrix4 } from '../math/PinnedThreeMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -936,7 +937,7 @@ export function sweepProfileAlongPath(
     const placed = typeof options === 'object' ? options.placed : undefined;
     if (placed && typeof options === 'object') {
         const plan = planExactSweep(mesh, profileFace, pathHalfEdges, 'rotation-minimizing', { polygonOnPolyline: true, placed });
-        if (!plan) throw new SweepRefusal('sweep.curved-profile-path', 'A profile swept where it stands needs a path the exact sweep carries: lines and arcs, a sharp corner only between lines.');
+        if (!plan) throw new SweepRefusal('sweep.curved-profile-path', sentences(say('sweep.curved-profile-path#profile-swept-where')));
         if (options.tightPath !== 'keep') assertPathNotTooTightForProfile(pathHalfEdges, profilePerpendicularExtent(mesh.getFaceVertices(profileFace), plan.basis));
         return sweepExact(mesh, profileFace, plan);
     }
@@ -957,8 +958,7 @@ export function sweepProfileAlongPath(
         if (!plan) {
             throw new SweepRefusal(
                 'sweep.translation-path',
-                'A sweep that keeps the profile\'s orientation needs a path of lines, arcs, ellipses or cubic Béziers that ' +
-                'crosses the profile\'s plane one way all along it; this path runs along the profile or turns back through it.',
+                sentences(say('sweep.translation-path')),
             );
         }
         return sweepExact(mesh, profileFace, plan);

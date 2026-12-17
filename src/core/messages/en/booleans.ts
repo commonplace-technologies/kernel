@@ -14,26 +14,26 @@ export const BOOLEANS_EN = {
     // Why a face was left uncut by an imprint (IMPRINT_SKIP_MESSAGES).
     'face-not-in-mesh': { message: 'That face is not part of this model any more.' },
     'face-kind-unsupported': {
-        message: 'This kind of face (a decal or a window pane) cannot be cut yet.',
+        message: 'This kind of face (a decal or a window pane) cannot be cut.',
         detail: 'Cut the wall it lies on, or redraw it as a flat or ruled face.',
     },
     'rails-not-carried': {
-        message: 'This curved face is built on a kind of curve that cannot be cut yet.',
+        message: 'This curved face is built on a kind of curve that cannot be cut.',
         detail: 'Redraw its edges as arcs or cubic curves.',
     },
     'off-face': { message: 'The curve does not lie on this face.' },
     'outside-face': { message: 'The curve lies outside this face.' },
     'wraps-band': {
-        message: 'The curve runs across the seam of this wall, or all the way around it along a curve the wall cannot be divided at yet.',
+        message: 'The curve runs across the seam of this wall, or all the way around it along a curve the wall cannot be divided at.',
         detail: 'Draw the cut so it stays on one side of the seam, or cut it with a flat face.',
     },
     'band-hosts-features': {
-        message: 'The cut runs through something drawn on this wall (a circle or a window), which cannot be cut with it yet.',
+        message: 'The cut runs through something drawn on this wall (a circle or a window), which cannot be cut with it.',
         detail: 'Erase it, cut the wall, and draw it again.',
     },
     'edge-unreadable': { message: 'An edge of this face could not be read.', detail: 'Try again once the model has finished loading.' },
     'runs-beside-edge': { message: 'The cut runs alongside an edge of this face, too close to tell where it crosses it, but not on it.' },
-    'curve-unsplittable': { message: 'This circle crosses an edge of the face, and it cannot be cut there yet.', detail: 'Move it clear of the edge.' },
+    'curve-unsplittable': { message: 'This circle crosses an edge of the face, and it cannot be cut there.', detail: 'Move it clear of the edge.' },
     'on-boundary': { message: 'The curve runs along the edge of this face.' },
     // Why two faces could not be intersected (INTERSECT_REFUSAL_MESSAGES).
     'not-loaded': { message: 'The exact geometry is still loading.', detail: 'Try again in a moment.' },
@@ -128,7 +128,7 @@ export const BOOLEANS_EN = {
     'curved-wall.loading': { message: 'The curved-wall tools are still loading.', detail: 'Try again in a moment.' },
     // A push that would lay a wall on its neighbor (GrownFaceOverlap).
     'offset.sheet-wall-overlap': {
-        message: 'Pushing this face of an open surface would lay a wall on the surface beside it, which is not supported yet.',
+        message: 'Pushing this face of an open surface would lay a wall on the surface beside it, which is not supported.',
         detail: 'Try a shorter distance.',
     },
     'push.wall-on-wall': { message: 'That push would lay a wall on the wall beside it.', detail: 'Try a shorter distance.' },
