@@ -14,7 +14,11 @@
  * cylinder's rulings that is a chord of one of its circles within the band
  * (a box's edge across a strip the box's side cuts off the wall, 7e-7 deep:
  * fuzz hunt 4293349a53, run 57): the wall takes that circle's arc, parallel
- * to its rails, which the chord pairs with.
+ * to its rails, which the chord pairs with. A chord slanting across the
+ * rulings (the box turned, its bottom 3e-7 above the wall's lowest line:
+ * fuzz hunt 2af00a2824, run 66) takes the ellipse its other face's plane
+ * cuts from the wall through its ends: the section that face's own cut
+ * leaves off there.
  *
  * @module
  */
@@ -28,7 +32,7 @@ import { type RailPairValue, projectToRailPair } from '../math/RailPairEval';
 import type { Vector3 } from '../math/linear';
 import { ON_ONE_RULING_PARAM } from '../math/tolerances/halfEdge';
 import { Vector3 as V3 } from '../math/linear';
-import type { ArcCurve } from './EdgeCurve';
+import type { ArcCurve, EllipseCurve } from './EdgeCurve';
 import type { ImprintCurve } from './Imprint';
 
 const RAIL_KINDS: ReadonlySet<string> = new Set(['ruled', 'developable-bezier', 'host-patch', 'trimmed-rail']);
@@ -79,7 +83,7 @@ export function imprintSeamsAcrossFaces(
         // its wall (a chord of a section whose sag the band hides): the
         // wall's own circle through its ends, parallel to its rails.
         for (const f of onSurface) {
-            const arc = coaxialArcUnder(f, faces, ic, band);
+            const arc = coaxialArcUnder(f, faces, ic, band) ?? sectionUnder(f, faces, h, ic, band);
             if (arc && imprint(mesh, [arc], [f]).faces.some((r) => r.edges.length > 0)) { n++; break; }
         }
     }
@@ -108,5 +112,60 @@ function coaxialArcUnder(f: Face, faces: ReadonlyMap<string, Face>, ic: ImprintC
     const ref = rs.clone().normalize();
     const sweep = Math.atan2(new V3().crossVectors(rs, re).dot(n), rs.dot(re));
     const curve: ArcCurve = { type: 'arc', center, normal: n, radius: a.radius, startAngle: 0, sweepAngle: sweep, refAxis: ref };
+    return { curve, start: ic.start.clone(), end: ic.end.clone() };
+}
+
+/**
+ * The cylinder a face's rails lie on: coaxial arcs of one radius (to
+ * `band`). Null otherwise.
+ */
+function cylinderUnder(f: Face, faces: ReadonlyMap<string, Face>, band: number): { a: ArcCurve; n: Vector3 } | null {
+    const m = cachedFaceModel(f, { faces }, faceModel);
+    if (typeof m === 'string' || m.plane || !m.railValue) return null;
+    const { railA: a, railB: b } = m.railValue;
+    if (a.type !== 'arc' || b.type !== 'arc' || Math.abs(a.radius - b.radius) > band) return null;
+    const n = a.normal.clone().normalize();
+    const along = b.center.clone().sub(a.center);
+    if (along.clone().addScaledVector(n, -along.dot(n)).length() > band) return null;
+    return { a, n };
+}
+
+/**
+ * The ellipse a flat face holding the straight seam `h` cuts from a
+ * cylinder face through the seam's ends, the short way: the face of the
+ * two beside `h` whose plane is the more oblique to the axis, where both
+ * ends and the seam's middle lie on the cylinder to `band` (a chord whose
+ * sag the band hides). Null otherwise, and where that plane is square to
+ * the axis (`coaxialArcUnder`'s circle) or along it.
+ */
+function sectionUnder(f: Face, faces: ReadonlyMap<string, Face>, h: HalfEdge, ic: ImprintCurve, band: number): ImprintCurve | null {
+    if (ic.curve.type !== 'line') return null;
+    const cyl = cylinderUnder(f, faces, band);
+    if (!cyl) return null;
+    const { a, n } = cyl;
+    let plane: { n: Vector3; d: number } | null = null;
+    for (const g of [h.face, h.twin?.face]) {
+        const gm = g ? cachedFaceModel(g, { faces }, faceModel) : null;
+        if (gm && typeof gm !== 'string' && gm.plane && (!plane || Math.abs(gm.plane.n.dot(n)) > Math.abs(plane.n.dot(n)))) plane = gm.plane;
+    }
+    if (!plane) return null;
+    const mn = plane.n.dot(n);
+    const k = plane.n.clone().addScaledVector(n, -mn);
+    const kl = k.length();
+    if (!(kl > 0) || Math.abs(mn) <= band / a.radius) return null;
+    // Square to the axis is the circle's; along it, no ellipse.
+    const e1 = k.multiplyScalar(1 / kl), e2 = new V3().crossVectors(n, e1);
+    const center = a.center.clone().addScaledVector(n, (plane.d - plane.n.dot(a.center)) / mn);
+    const axisU = e1.clone().addScaledVector(n, -kl / mn).multiplyScalar(a.radius), axisV = e2.clone().multiplyScalar(a.radius);
+    const angle = (p: Vector3) => { const q = p.clone().sub(center); return Math.atan2(q.dot(e2), q.dot(e1)); };
+    const t0 = angle(ic.start);
+    let sweep = angle(ic.end) - t0;
+    while (sweep > Math.PI) sweep -= 2 * Math.PI;
+    while (sweep < -Math.PI) sweep += 2 * Math.PI;
+    const curve: EllipseCurve = { type: 'ellipse', center, axisU, axisV, startAngle: t0, sweepAngle: sweep };
+    const at = (t: number) => { const th = t0 + t * sweep; return center.clone().addScaledVector(axisU, Math.cos(th)).addScaledVector(axisV, Math.sin(th)); };
+    // The ends on the ellipse, and the chord within the band of it.
+    if (at(0).distanceTo(ic.start) > band || at(1).distanceTo(ic.end) > band) return null;
+    if (at(0.5).distanceTo(ic.start.clone().add(ic.end).multiplyScalar(0.5)) > band) return null;
     return { curve, start: ic.start.clone(), end: ic.end.clone() };
 }
