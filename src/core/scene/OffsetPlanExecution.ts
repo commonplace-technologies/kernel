@@ -33,7 +33,7 @@ import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
 import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
-import { finelyCrossingAround } from './FineLoopCrossing';
+import { finelyCrossingAround, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
@@ -812,6 +812,7 @@ function slideFace(
     let valid = false;
     // A face around already crossing itself under the band is the model's, not this slide's.
     const crossedBefore = finelyCrossingAround(mesh, mesh.getFaceVertices(face, 'outer'));
+    const touchedBefore = selfTouchingAround(mesh, mesh.getFaceVertices(face, 'outer'));
     if (!limit) {
         const check = openEditCheck(mesh);
         applyPlaneMove(plan, distance);
@@ -836,7 +837,8 @@ function slideFace(
     // seed-57 rerun), and the carve's Boolean welds the micron.
     const corners = mesh.getFaceVertices(face, 'outer');
     if (flatFaceCrossingAround(mesh, corners) || [...facesAround(corners)].some((f) => faceFoldsBack(mesh, f) !== null)
-        || [...finelyCrossingAround(mesh, corners)].some((id) => !crossedBefore.has(id))) {
+        || [...finelyCrossingAround(mesh, corners)].some((id) => !crossedBefore.has(id))
+        || [...selfTouchingAround(mesh, corners)].some((id) => !touchedBefore.has(id))) {
         applyPlaneMove(plan, 0);
         return 'arc-runs-out';
     }
