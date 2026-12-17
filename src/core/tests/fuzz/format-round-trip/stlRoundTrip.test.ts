@@ -21,7 +21,7 @@
 import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../../kernel';
-import { Matrix4 } from '../../../math/linear';
+import { Matrix4, Vector3 } from '../../../math/linear';
 import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 import { computeMassProperties } from '../../../half-edge/MassProperties';
 import { validateMesh } from '../../../half-edge/MeshValidator';
@@ -185,11 +185,25 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 expect(Math.abs(volumeOf(kept) - fileVolume) / exact, name).toBeLessThan(float32);
                 // Written again: the same corners, as many triangles, and the same volume. A flat face's triangles may be
                 // drawn anew: the reader joins the file's triangles into faces, and the writer triangulates each face
-                // from where its loop starts.
+                // from where its loop starts. A binary file's corners nearer than its rounding where the part stands
+                // are one (`stlWeld`): there the second file's corners are some of the first's, and each of the first's
+                // lies within that rounding of one of them.
                 const w2 = writeStl(kept, { units, ascii });
                 const t2 = trianglesOf(w2.bytes);
-                expect(cornerKeys(t2), name).toEqual(cornerKeys(t1));
-                expect(t2.length, name).toBe(t1.length);
+                const k1 = cornerKeys(t1), k2 = cornerKeys(t2);
+                if (ascii || k2.length === k1.length) {
+                    expect(k2, name).toEqual(k1);
+                    expect(t2.length, name).toBe(t1.length);
+                } else {
+                    const known = new Set(k1);
+                    expect(k2.filter((q) => !known.has(q)), name).toEqual([]);
+                    const at = (q: string) => q.split(',').map(Number);
+                    const weld = 8 * 2 ** -24 * Math.max(...t1.flat().map(Math.abs));
+                    const kept2 = k2.map(at);
+                    const far = k1.map(at).filter((p) => !kept2.some((q) => q.every((x, i) => Math.abs(x - p[i]) <= weld)));
+                    expect(far, name).toEqual([]);
+                    expect(t2.length, name).toBeLessThan(t1.length);
+                }
                 // The same corners triangulated anew: a flat face's float32 corners are not quite in one plane.
                 expect(Math.abs(triangleVolume(t2) * k - fileVolume) / exact, name).toBeLessThan(float32);
 
@@ -228,4 +242,24 @@ describe('STL round trip — random cylinders and cones through a box', () => {
         // Vacuous if every Boolean refused.
         expect(ran).toBeGreaterThan(0);
     }, Math.max(300_000, NUM_RUNS * 60_000));
+});
+
+describe('STL round trip — a part five meters out', () => {
+    // A box minus a cylinder whose wall leaves a sliver 87 nm wide beside the box's face. Five meters out a binary
+    // file rounds its height away, so it lies folded flat on the face; read as stated it must weld its corners and
+    // close, not leave a sheet (https://github.com/commonplace-technologies/kernel/issues/601).
+    it('reads the file as stated as one closed solid', async () => {
+        const c: Case = {
+            tool: 'cylinder', op: 'subtract', axis: new Vector3(-1, 0, 0), radius: 0.19735140269705342, offset: [0, 0.15], units: 'm',
+            place: { axis: new Vector3(0, -1, 0), angle: 0, at: [0, 0, -5], scale: 0.001, mirror: true },
+            move: { axis: new Vector3(0, 0, 1), angle: 0, at: [0, 0.02941945140520491, 0] },
+        };
+        const mesh = await build(c);
+        expect(mesh).toBeTruthy();
+        const w = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'm' });
+        const r = await readStl(w.bytes, { units: 'm', fit: false });
+        const bodies = bodiesOf(r, 'five meters out');
+        expect(r.ok && r.report.closedComponentCount).toBe(r.ok && r.report.componentCount);
+        for (const b of bodies) expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+    });
 });
