@@ -66,7 +66,7 @@ describe('validateMaterial', () => {
     });
 
     it('names what is wrong', () => {
-        expect(why(null)).toBe('A material is written as an object.');
+        expect(why(null)).toBe('A material must be an object.');
         expect(validateMaterial(null)).toMatchObject({ ok: false, error: { code: 'not-an-object' } });
         expect(why({ ...sheet, direction: 'diagonal' })).toMatch(/direction/);
         expect(why({ ...sheet, stretch: { ...sheet.stretch, along: { tension: 1, compression: 0 } } })).toMatch(/stretch\.along\.tension/);

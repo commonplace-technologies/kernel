@@ -14,7 +14,7 @@ const THING = { thing: 'term' } as const;
  */
 export const MATERIALS_EN = {
     'not-an-object': {
-        message: '{$thing :term} is written as an object.',
+        message: '{$thing :term} must be an object.',
         note: 'thing: term.a-material, term.a-sheet-stock or term.a-linear-stock, at the start of the sentence.',
         params: THING,
     },
