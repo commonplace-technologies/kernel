@@ -21,6 +21,7 @@ import { diffIsLocal, innerChangeIndex, type CollectionDelta, type MeshDelta } f
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { lastStepOf, type Command, type CommandExecutor } from './Command';
 import { toleranceContext } from '../ToleranceContext';
+import { pointSetDiameter } from '../math/PointSetDiameter';
 import { isMeshClosed } from '../half-edge/MeshValidator';
 import { invertedShellBesideSheets } from './ShellOrientationNormalizer';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -206,8 +207,7 @@ export function runCommitImprint(
     // An empty Context's first commit: the mesh is that operand, so the
     // imprint welds at its size (operand-first weld, decision 2026-11-11).
     if (toleranceContext.operandFirstArmed) {
-        const box = mesh.boundingBox();
-        const extent = box ? box.min.distanceTo(box.max) : 0;
+        const extent = pointSetDiameter([...mesh.vertices.values()].map((v) => v.position));
         return toleranceContext.withOperand(extent, () => runCommitImprintIn(impl, cm, mesh, command, opts, out));
     }
     return runCommitImprintIn(impl, cm, mesh, command, opts, out);

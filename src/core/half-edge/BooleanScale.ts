@@ -37,6 +37,7 @@
  */
 import { Vector3 } from '../math/linear';
 import { pointSetDiameter } from '../math/PointSetDiameter';
+import { edgePoints } from '../math/FaceLoopPoints';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { contextLinearTolerance } from '../math/ScaleRelativeTolerance';
@@ -169,6 +170,33 @@ function* positionsOf(meshes: readonly HalfEdgeMesh[]): Generator<Vector3> {
 export function rigidSpan(meshes: readonly HalfEdgeMesh[]): number {
     return pointSetDiameter(positionsOf(meshes));
 }
+
+/**
+ * The size of `meshes` with their curved edges' bulge, the same in every
+ * frame: the diameter ({@link pointSetDiameter}) of the corners and of
+ * {@link SPAN_EDGE_SAMPLES} points along each curved edge, at fixed
+ * parameters, so a rigid motion moves them with the edge. {@link rigidSpan}
+ * reads the corners alone, which a cylinder raised from a circle (its
+ * corners on its seam) makes a segment. A flat or ruled face lies in the
+ * hull of its edges. The axis-aligned box of the faces' bounds this
+ * replaces grew by up to √3 as the operands turned, so a band scaled by it
+ * widened with the frame (the tolerance review of 2026-12-16).
+ * @internal
+ */
+export function shapeSpan(meshes: readonly HalfEdgeMesh[]): number {
+    const points: Vector3[] = [...positionsOf(meshes)];
+    for (const m of meshes) {
+        for (const h of m.halfEdges.values()) {
+            // One half of each edge: the twin's samples are the same points.
+            if (h.curve.type === 'line' || (h.twin && h.twin.id < h.id)) continue;
+            points.push(...edgePoints(h, SPAN_EDGE_SAMPLES).slice(1));
+        }
+    }
+    return pointSetDiameter(points);
+}
+
+/** Points {@link shapeSpan} reads inside a curved edge: a circle's diameter to within 2%. */
+const SPAN_EDGE_SAMPLES = 15;
 
 /** The diameter of `meshes`' vertices, and their largest coordinate magnitude. */
 function jointExtent(meshes: readonly HalfEdgeMesh[]): { diagonal: number; magnitude: number } {
