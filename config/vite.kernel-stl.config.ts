@@ -4,13 +4,13 @@
 // A kernel package member is never bundled: an import of one becomes an
 // import of the kernel package's `./step-support` entry, so a consumer runs
 // one kernel (a body the STL package reads is the kernel package's
-// `HalfEdgeMesh`). The STEP package members it uses (the import builder and its
-// checks) are bundled into it. The npm packages the STL package
+// `HalfEdgeMesh`), and so does the import code it shares with the other
+// readers (the import builder and its checks), which are kernel members. The npm packages the STL package
 // lists (eslint-rules/kernel-package.json `stlPackage.packages`) stay external.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { isStlMember, isMember, isStepMember } from '../eslint-rules/kernel-package.mjs';
+import { isStlMember, isMember } from '../eslint-rules/kernel-package.mjs';
 
 /** The repo root: this file sits in config/. */
 const ROOT = path.resolve(__dirname, '..');
@@ -28,7 +28,7 @@ const kernelIsExternal: Plugin = {
     const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
     if (!resolved) return null;
     const file = path.relative(ROOT, resolved.id.replace(/\?.*$/, '')).split(path.sep).join('/');
-    if (isMember(file) && !isStepMember(file) && !isStlMember(file)) {
+    if (isMember(file) && !isStlMember(file)) {
       return { id: `${KERNEL}/step-support`, external: true };
     }
     return null;
