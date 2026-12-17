@@ -20,7 +20,7 @@
 import type { TagSet } from '../tags/TagSet';
 import { editTagSet } from '../tags/TagSet';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
-import { noteFaceSplit } from './FaceLineage';
+import { pieceCutFrom } from './FaceLineage';
 
 let carried = new Set<string>();
 
@@ -35,13 +35,13 @@ export function markCarried(entity: { readonly id: string }): void {
 
 /**
  * Record that `piece` was cut from the face `from`: it keeps that face's
- * tags ({@link markCarried}), and a reader of the edit's lineage learns
- * where it came from (`FaceLineage.ts`).
+ * tags ({@link markCarried}) and its color, and a reader of the edit's
+ * lineage learns where it came from (`FaceLineage.ts`).
  * @internal
  */
-export function markSplitFrom(piece: { readonly id: string }, from: { readonly id: string }): void {
+export function markSplitFrom(piece: { readonly id: string; color?: string }, from: { readonly id: string; readonly color?: string }): void {
     markCarried(piece);
-    noteFaceSplit(piece, from);
+    pieceCutFrom(piece, from);
 }
 
 /**

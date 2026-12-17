@@ -262,6 +262,11 @@ function noteBooleanLineage(wants: ReadonlyArray<{ face: Face; sources: SourceFa
  * sources carry none stays untagged, and is carried too: a Boolean makes
  * no new object. A face the curved re-fit rebuilt under a new id has no
  * lineage here and is left as it is.
+ *
+ * With `colorOf`, a result face also takes the color of its first source
+ * face that has one, the first operand's before the second's (ruled
+ * 2026-12-17): a piece of a colored face keeps its color, and a face a
+ * void carves takes the void's, as composition gives it (ADR-007).
  * @internal
  */
 export function carryBooleanFaceTags(
@@ -269,18 +274,25 @@ export function carryBooleanFaceTags(
     composedFaceToInputFaceIds: ReadonlyMap<string, ReadonlySet<number>>,
     registry: SourceFaceRegistry,
     tagsOf: (meshId: string, faceId: string) => readonly string[] | undefined,
+    colorOf?: (meshId: string, faceId: string) => string | undefined,
 ): void {
     for (const face of mesh.faces.values()) {
         const sourceIds = composedFaceToInputFaceIds.get(face.id);
         if (!sourceIds) continue;
         const ids: string[] = [];
+        let color: { meshId: string; faceId: string; value: string } | null = null;
         for (const id of sourceIds) {
             const tag = registry.byId.get(id);
             const own = tag ? tagsOf(tag.meshId, tag.faceId) : undefined;
             if (own) ids.push(...own);
+            const c = tag && colorOf ? colorOf(tag.meshId, tag.faceId) : undefined;
+            if (tag && c !== undefined && (!color || tag.meshId < color.meshId || (tag.meshId === color.meshId && tag.faceId < color.faceId))) {
+                color = { meshId: tag.meshId, faceId: tag.faceId, value: c };
+            }
         }
         const tags = internTagSet(ids);
         if (tags) face.tags = tags;
+        if (color && face.color === undefined) face.color = color.value;
         markCarried(face);
     }
 }

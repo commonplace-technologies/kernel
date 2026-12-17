@@ -665,10 +665,11 @@ function reconcile(
             outerLoop: null,
             innerLoops: [],
             surface: { kind: 'planar' },
-            // ADR-128 D2: a split face's parts keep its tags.
+            // ADR-128 D2: a split face's parts keep its tags (and its color, ruled 2026-12-17).
             ...(source?.tags ? { tags: source.tags } : {}),
             // Hide and Show: every part of a hidden face stays hidden.
             ...(source?.hidden ? { hidden: true as const } : {}),
+            ...(source?.color ? { color: source.color } : {}),
         });
         keptFaceIds.add(face.id);
         assignments.push({ rec, face, isNew: existing === null });
