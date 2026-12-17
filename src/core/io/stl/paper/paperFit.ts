@@ -13,10 +13,9 @@
 import { loadMesh } from '../../../half-edge/MeshDocument';
 import { validateMesh } from '../../../half-edge/MeshValidator';
 import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
-import { mergeSmall, sharpRegions, topology, vtx, type MeshTopology, type TriMesh } from './paperMesh';
+import { mergeSmall, sharpRegions, topology, vtx, type TriMesh } from './paperMesh';
 import { narrowerThan } from './paperNarrow';
-import { paperPieceSteps, type PaperPiece } from './paperParts';
-import { chartFitter, runChartSteps, type ChartAnswer, type ChartJob } from './paperCharts';
+import { paperPieces, type PaperPiece } from './paperParts';
 import { distanceTo, tighten, type Developable } from './paperSurface';
 import { weld } from './paperWeld';
 import { dist, type V3 } from '../stlMath';
@@ -58,23 +57,13 @@ const VALIDATE_ROUNDS = 8;
 /** @internal */
 export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFitRun {
     const top0 = topology(input);
-    return runChartSteps(paperFitSteps(top0, settings), chartFitter(top0, { gap: settings.gap, kinds: settings.kinds }));
-}
-
-/**
- * {@link runPaperFit} on `topology(input)` as steps: the chart fits it
- * needs are yielded (see `chartSteps`, `speculate` included), the rest
- * runs in place.
- * @internal
- */
-export function* paperFitSteps(top0: MeshTopology, settings: PaperFitSettings & { speculate?: number }): Generator<ChartJob[], PaperFitRun, ChartAnswer[]> {
     if (top0.nT === 0) return { ok: false, message: 'The mesh has no triangles.' };
     if (top0.nonManifold.length) return { ok: false, message: `The mesh has ${top0.nonManifold.length} edges shared by more than two triangles.` };
     let total = 0;
     for (let t = 0; t < top0.nT; t++) total += top0.area[t];
     if (!(total > 0)) return { ok: false, message: 'The mesh has no area.' };
     const sharp = mergeSmall(top0, sharpRegions(top0, settings.sharpAngle), SLIVER_SHARE);
-    const all = yield* paperPieceSteps(top0, sharp, { gap: settings.gap, kinds: settings.kinds, seamCost: settings.seamCost, speculate: settings.speculate });
+    const all = paperPieces(top0, sharp, { gap: settings.gap, kinds: settings.kinds, seamCost: settings.seamCost });
     const { top, parent } = all;
     // A piece narrower than the gap is left off: the sheet has an open edge where it was.
     const narrow = all.pieces.filter((p) => narrowerThan(p.flat, settings.gap)), pieces = all.pieces.filter((p) => !narrow.includes(p));

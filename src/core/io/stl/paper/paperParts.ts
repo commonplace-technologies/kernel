@@ -9,7 +9,7 @@
  * traced as loops of mesh vertices, which `paperWeld` turns into faces.
  * @internal
  */
-import { chartFitter, chartSteps, runChartSteps, type ChartAnswer, type ChartJob } from './paperCharts';
+import { developableCharts } from './paperCharts';
 import { developChart, type FlatPiece } from './paperDevelop';
 import { fitBorders } from './paperBorders';
 import { slitStraight } from './paperSlit';
@@ -95,16 +95,7 @@ function traceLoops(top: MeshTopology, piece: FlatPiece): { flat: V2[]; verts: n
  * @internal
  */
 export function paperPieces(top0: MeshTopology, sharp: Regions, opts: PaperPieceOptions): PaperPieces {
-    return runChartSteps(paperPieceSteps(top0, sharp, opts), chartFitter(top0, { gap: opts.gap, kinds: opts.kinds }));
-}
-
-/**
- * {@link paperPieces} as steps: the chart fits it needs are yielded (see
- * `chartSteps`, `speculate` included), the rest runs in place.
- * @internal
- */
-export function* paperPieceSteps(top0: MeshTopology, sharp: Regions, opts: PaperPieceOptions & { speculate?: number }): Generator<ChartJob[], PaperPieces, ChartAnswer[]> {
-    const charts = yield* chartSteps(top0, sharp, { gap: opts.gap, kinds: opts.kinds, speculate: opts.speculate });
+    const charts = developableCharts(top0, sharp, { gap: opts.gap, kinds: opts.kinds });
     const region = new Int32Array(charts.count);
     for (let t = 0; t < top0.nT; t++) region[charts.of[t]] = sharp.of[t];
     const surface = (c: number): Developable => charts.fits[c].surface;
