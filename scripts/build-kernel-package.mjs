@@ -46,6 +46,7 @@ import { fileURLToPath } from 'node:url';
 import { isCivilMember, isDxfMember, isFoldMember, isIfcMember, isMember, isStepMember, isStlMember } from '../eslint-rules/kernel-package.mjs';
 import { effectModules } from './kernel/effect-modules.mjs';
 import { deprecateDeclarations } from './kernel/deprecate-declarations.mjs';
+import { rollupDeclarations } from './kernel/rollup-declarations.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'dist-kernel');
@@ -92,6 +93,11 @@ writeFileSync(mesh, meshOut);
 // `@deprecated` with their replacements in the shipped declarations.
 const deprecated = deprecateDeclarations(join(OUT, 'types'));
 console.log(`build-kernel-package: ${deprecated.names} names and ${deprecated.members} mesh members marked deprecated`);
+// One declaration file per entry, the declarations entries share in shared
+// chunks (scripts/kernel/rollup-declarations.mjs). The entries are the
+// manifest's below, `./step-support` included: the sibling packages' declarations import it.
+const rolled = await rollupDeclarations(join(OUT, 'types'), ['index', 'core', 'step-support', 'math', 'fabrication', 'three']);
+console.log(`build-kernel-package: declarations rolled up into ${rolled.entries} entry files and ${rolled.chunks} shared chunks`);
 
 /**
  * Fail when a built file imports one of the package's own files only for
@@ -209,6 +215,9 @@ const manifest = {
     dependencies: pick(packages.filter((p) => !PEERS.includes(p))),
 };
 writeFileSync(join(OUT, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+for (const [path, target] of Object.entries(manifest.exports)) {
+    if (typeof target === 'object' && !existsSync(join(OUT, target.types))) throw new Error(`build-kernel-package: ${path} names ${target.types}, which the declaration rollup did not write`);
+}
 copyFileSync(join(ROOT, 'src/kernel/README.md'), join(OUT, 'README.md'));
 mkdirSync(join(OUT, 'materials'), { recursive: true });
 for (const name of readdirSync(join(ROOT, 'materials')).filter((n) => n.endsWith('.json')).sort()) {
