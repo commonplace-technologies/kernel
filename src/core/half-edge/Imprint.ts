@@ -138,6 +138,7 @@ import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { edgeTolerance, edgeTube } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
+import { say, sentences } from '../messages/say';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -166,6 +167,21 @@ export interface ImprintCurve {
     tube?: number;
 }
 
+/** The skip reasons, in order. */
+const IMPRINT_SKIP_REASONS = [
+    'face-not-in-mesh',
+    'face-kind-unsupported',
+    'rails-not-carried',
+    'off-face',
+    'outside-face',
+    'wraps-band',
+    'band-hosts-features',
+    'edge-unreadable',
+    'runs-beside-edge',
+    'curve-unsplittable',
+    'on-boundary',
+] as const;
+
 /**
  * Why a curve did not cut a face. None of them changes anything.
  *
@@ -189,37 +205,16 @@ export interface ImprintCurve {
  * - `on-boundary`: the curve runs along the face's boundary.
  * @internal
  */
-export type ImprintSkipReason =
-    | 'face-not-in-mesh'
-    | 'face-kind-unsupported'
-    | 'rails-not-carried'
-    | 'off-face'
-    | 'outside-face'
-    | 'wraps-band'
-    | 'band-hosts-features'
-    | 'edge-unreadable'
-    | 'runs-beside-edge'
-    | 'curve-unsplittable'
-    | 'on-boundary';
+export type ImprintSkipReason = (typeof IMPRINT_SKIP_REASONS)[number];
 
 /**
  * A sentence a user can act on, per skip reason (ADR-108 D9; listed in the
  * plan's §8).
  * @internal
  */
-export const IMPRINT_SKIP_MESSAGES: Readonly<Record<ImprintSkipReason, string>> = {
-    'face-not-in-mesh': 'That face is not part of this model any more.',
-    'face-kind-unsupported': 'This kind of face (a decal or a window pane) cannot be cut yet; cut the wall it lies on, or redraw it as a flat or ruled face.',
-    'rails-not-carried': 'This curved face is built on a kind of curve that cannot be cut yet; redraw its edges as arcs or cubic curves.',
-    'off-face': 'The curve does not lie on this face.',
-    'outside-face': 'The curve lies outside this face.',
-    'wraps-band': 'The curve runs across the seam of this wall, or all the way round it along a curve the wall cannot be divided at yet. Draw the cut so it stays on one side of the seam, or cut it with a flat face.',
-    'band-hosts-features': 'The cut runs through something drawn on this wall (a circle or a window), which cannot be cut with it yet. Erase it, cut the wall, and draw it again.',
-    'edge-unreadable': 'An edge of this face could not be read. Try again once the model has finished loading.',
-    'runs-beside-edge': 'The cut runs alongside an edge of this face, too close to tell where it crosses it, but not on it.',
-    'curve-unsplittable': 'This circle crosses an edge of the face, and it cannot be cut there yet. Move it clear of the edge.',
-    'on-boundary': 'The curve runs along the edge of this face.',
-};
+export const IMPRINT_SKIP_MESSAGES: Readonly<Record<ImprintSkipReason, string>> = Object.fromEntries(
+    IMPRINT_SKIP_REASONS.map((r) => [r, sentences(say(r))]),
+) as Record<ImprintSkipReason, string>;
 
 /** @internal */
 export interface ImprintSkip {
@@ -1971,11 +1966,11 @@ export type IntersectAndImprintRefusal =
 
 /** @internal */
 export const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
-    'not-loaded': 'The exact geometry is still loading. Try again in a moment.',
-    'surface-unresolved': 'One of the faces cannot be read: a decal or window pane whose wall is gone, or a face whose edges do not close. Redraw it, or include its wall.',
-    'no-intersection': 'The two faces do not cross.',
-    'faces-overlap': 'The two faces lie on each other and their outlines already match (or one of them is a decal or a window pane), so there is nothing to divide.',
-    'surface-kind-unsupported': 'The curve where these faces meet could not be followed exactly on both surfaces, so it cannot be kept as an edge. Cut them by a flat or ruled face instead.',
+    'not-loaded': sentences(say('not-loaded')),
+    'surface-unresolved': sentences(say('surface-unresolved')),
+    'no-intersection': sentences(say('no-intersection')),
+    'faces-overlap': sentences(say('faces-overlap')),
+    'surface-kind-unsupported': sentences(say('surface-kind-unsupported')),
 };
 
 /**

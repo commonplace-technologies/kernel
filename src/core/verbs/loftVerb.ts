@@ -51,8 +51,7 @@ export const LOFT_NAME = 'Loft';
  * pair up so that the strips between them run through each other).
  * @internal
  */
-export const LOFT_SELF_CROSSING_HINT =
-    'Loft between profiles whose corners run the same way round, or add a profile between them.';
+export const LOFT_SELF_CROSSING_HINT = sentences(say('self-crossing.hint#loft'));
 
 /**
  * ADR-027 L4 — what a loft along rails says when it has walls it could

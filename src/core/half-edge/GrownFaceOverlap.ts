@@ -11,6 +11,7 @@
  *
  * @module
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { hasRails, isRuledChain } from './FaceSurface';
@@ -78,8 +79,8 @@ function curvedRails(face: Face | undefined): boolean {
 export function laidRefusal(mesh: HalfEdgeMesh, faceId: string): { code: string; message: string } {
     const face = mesh.faces.get(faceId);
     return face && onOpenSheet(mesh, face)
-        ? { code: 'offset.sheet-wall-overlap', message: 'Pushing this face of an open surface would lay a wall on the surface beside it, which is not supported yet. Try a shorter distance.' }
-        : { code: 'offset.invalid-result', message: 'That push would lay a wall on the wall beside it. Try a shorter distance.' };
+        ? { code: 'offset.sheet-wall-overlap', message: sentences(say('offset.sheet-wall-overlap')) }
+        : { code: 'offset.invalid-result', message: sentences(say('push.wall-on-wall')) };
 }
 
 /**

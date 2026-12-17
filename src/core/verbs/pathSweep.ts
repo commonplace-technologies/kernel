@@ -12,6 +12,7 @@
  * @internal
  */
 
+import { say, sentences } from '../messages/say';
 import type { HalfEdge, HalfEdgeMesh, Face, Vertex } from '../half-edge/HalfEdgeMesh';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
@@ -25,8 +26,7 @@ import { loadCommitImprint } from '../half-edge/CommitImprintCore';
  * turns or doubles back closer than the profile is wide).
  * @internal
  */
-export const SWEEP_SELF_CROSSING_HINT =
-    'Use a path whose turns are wider than the profile, or a smaller profile.';
+export const SWEEP_SELF_CROSSING_HINT = sentences(say('self-crossing.hint#sweep'));
 
 /**
  * The undo entry's name, in the app and headlessly.
