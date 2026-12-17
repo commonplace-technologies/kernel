@@ -15,9 +15,11 @@ export { Matrix4 } from './Matrix4';
 export { Quaternion } from './Quaternion';
 export { Euler } from './Euler';
 export { Box3 } from './Box3';
+export { Sphere } from './Sphere';
 export { Plane } from './Plane';
 export { Line3 } from './Line3';
 export { Ray } from './Ray';
+export { clamp } from './scalar';
 export { isVector3 } from './brand';
 export type {
     BufferAttributeLike, CameraLike, ColorLike, CylindricalLike, EulerLike, EulerOrder, Matrix3Tuple, Matrix4Elements,
