@@ -31,6 +31,7 @@
  * implementation with a piece taken wherever a disc is.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, isIntrinsicCircleTrim, surfaceTrimHostCache, type IntrinsicCircleTrim } from './EdgeCurve';
@@ -269,7 +270,7 @@ function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): Disc
     if (!p) return null;
     const base = baseBelow(p);
     if (base === 'beside') {
-        return reject('bump-unsupported', 'This piece of a circle runs along the foot of a raised or recessed circle, so it cannot be raised or recessed yet.');
+        return reject('bump-unsupported', sentences(say('bump-unsupported#piece-circle-runs')));
     }
     const o1 = p.offset + distance;
     let kind: 'bump' | 'reoffset' = 'bump';
@@ -282,7 +283,7 @@ function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): Disc
         kind = 'reoffset';
     }
     const { focal, probe } = measure(p);
-    if (!probe) return reject('bump-unsupported', 'This piece of a circle could not be measured on its wall.');
+    if (!probe) return reject('bump-unsupported', sentences(say('bump-unsupported#piece-circle-measured')));
     // An inward push of a piece on its wall that reaches the far side (or
     // the focal distance, with a far side behind it) drills through.
     if (kind === 'bump' && distance < 0 && p.offset === 0 && base === null) {
@@ -305,8 +306,8 @@ function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): Disc
     if (kind === 'bump') {
         const depth = wallDepthFrom(mesh, probe, face, p.meshHost.id, distance > 0 ? 1 : -1);
         if (Number.isFinite(depth) && Math.abs(distance) >= depth * (1 - WALL_DEPTH_REL_TOL)) {
-            if (distance > 0) return reject('reaches-far-wall', 'That push runs into another face. Try a smaller distance.');
-            return reject('bump-unsupported', 'A raised or recessed piece of a circle cannot be cut through the wall yet. Try a smaller distance.');
+            if (distance > 0) return reject('reaches-far-wall', sentences(say('reaches-far-wall#push-runs-into')));
+            return reject('bump-unsupported', sentences(say('bump-unsupported#raised-recessed-piece')));
         }
     }
     return { kind };
@@ -517,7 +518,7 @@ export const CIRCLE_BUMP_IMPL: DiscBumpImpl = {
     extrudeDisc: (mesh, face, distance, out, scale) => {
         if (!circlePieceOf(face, mesh)) return DISC_BUMP_IMPL.extrudeDisc(mesh, face, distance, out, scale);
         if (scale !== undefined && scale !== 1) {
-            throw new DevelopedTrimRejection('bump-unsupported', 'That face cannot be offset this way: a tapered push of a piece of a circle on a curved wall is not supported.');
+            throw new DevelopedTrimRejection('bump-unsupported', sentences(say('bump-unsupported#face-offset-way')));
         }
         return extrudeCirclePiece(mesh, face, distance, out);
     },

@@ -53,6 +53,7 @@
  * @see ADR-026 §4c.8
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurveJSON, IntrinsicCircleTrim } from './EdgeCurve';
@@ -165,8 +166,7 @@ export function discGraphConditionRefusal(frame: DiscDrillFrame): DevelopedTrimR
     const deg = graphConditionTurnDegrees(worst);
     return new DevelopedTrimRejection(
         'decal-too-wide-for-straight-cut',
-        `That circle wraps too far round the wall to drill straight through (the wall turns ${deg.toFixed(0)}° across it; ` +
-        'at most 80°). Draw a smaller circle.',
+        sentences(say('decal-too-wide-for-straight-cut', { degrees: deg })),
     );
 }
 
@@ -209,7 +209,7 @@ function stackFaces(disc: DevelopedDisc): Face[] {
 export function healDevelopedDisc(mesh: HalfEdgeMesh, face: Face): void {
     const disc = developedDiscOf(face, mesh);
     if (!disc) {
-        throw new DevelopedTrimRejection('through-cut-unsupported', 'That face is not a circle drawn on a curved wall.');
+        throw new DevelopedTrimRejection('through-cut-unsupported', sentences(say('through-cut-unsupported#face-circle-drawn')));
     }
     const faces = stackFaces(disc);
     const halfEdges = new Set<HalfEdge>();
@@ -222,18 +222,18 @@ export function healDevelopedDisc(mesh: HalfEdgeMesh, face: Face): void {
             if (h === f.outerLoop) break;
         }
         if (f.innerLoops.length > 0) {
-            throw new DevelopedTrimRejection('through-cut-unsupported', 'A circle carrying another circle cannot be drilled yet.');
+            throw new DevelopedTrimRejection('through-cut-unsupported', sentences(say('through-cut-unsupported#circle-carrying-another')));
         }
     }
     // Exactly one of the collected half-edges bounds the host: its hole.
     const hole = [...halfEdges].filter((h) => h.face === disc.meshHost);
     const holeIndex = hole.length === 1 ? disc.meshHost.innerLoops.indexOf(hole[0]) : -1;
     if (holeIndex < 0 || !isIntrinsicCircleTrim(hole[0].curve) || hole[0].next !== hole[0]) {
-        throw new DevelopedTrimRejection('through-cut-unsupported', 'That circle is not a simple hole in its wall.');
+        throw new DevelopedTrimRejection('through-cut-unsupported', sentences(say('through-cut-unsupported#circle-simple-hole')));
     }
     for (const h of halfEdges) {
         if (h.face && h.face !== disc.meshHost && !faces.includes(h.face)) {
-            throw new DevelopedTrimRejection('through-cut-unsupported', 'That circle is joined to other geometry.');
+            throw new DevelopedTrimRejection('through-cut-unsupported', sentences(say('through-cut-unsupported#circle-joined-other')));
         }
     }
     const vertices = new Set<Vertex>();
@@ -315,7 +315,7 @@ export function measureDrillDepth(
     if (depth === null) {
         throw new DevelopedTrimRejection(
             'through-cut-unsupported',
-            'The wall behind that circle is too close to drill through cleanly.',
+            sentences(say('through-cut-unsupported#wall-behind-circle')),
         );
     }
     return { depth, exitMax, reentryMin };
@@ -373,7 +373,7 @@ export interface DiscThroughCutResult {
 function throughCutDevelopedDisc(mesh: HalfEdgeMesh, face: Face, carve: PrismCarve): DiscThroughCutResult {
     const frame = discDrillFrame(mesh, face);
     if (!frame) {
-        throw new DevelopedTrimRejection('through-cut-unsupported', 'That face is not a circle drawn on a curved wall.');
+        throw new DevelopedTrimRejection('through-cut-unsupported', sentences(say('through-cut-unsupported#face-circle-drawn')));
     }
     // (A raised circle's bump is taken off with the rest of its stack when
     // the disc is healed, below: it is drilled as the circle on its wall.)
@@ -447,7 +447,8 @@ function throughCutDevelopedDisc(mesh: HalfEdgeMesh, face: Face, carve: PrismCar
         } catch (err) {
             throw new DevelopedTrimRejection(
                 'through-cut-unsupported',
-                'That circle could not be drilled through the wall. ' + (err instanceof Error ? err.message : String(err)),
+                sentences(say('through-cut-unsupported#not-drilled')),
+                err instanceof Error ? err.message : String(err),
             );
         }
         if (!carved) {
@@ -465,7 +466,8 @@ function throughCutDevelopedDisc(mesh: HalfEdgeMesh, face: Face, carve: PrismCar
         if (errors.length > 0 || !(tunnel || cavity)) {
             throw new DevelopedTrimRejection(
                 'through-cut-unsupported',
-                `That circle could not be drilled cleanly (${errors[0] ?? `C ${counts.C} → ${after.C}, G ${counts.G} → ${after.G}`}).`,
+                sentences(say('through-cut-unsupported#not-clean')),
+                String(errors[0] ?? `C ${counts.C} → ${after.C}, G ${counts.G} → ${after.G}`),
             );
         }
         return { carved: true, axis, ring, corners: cutCorners, curves: outline?.curves, depth: drill.depth };

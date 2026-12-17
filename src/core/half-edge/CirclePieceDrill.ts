@@ -33,6 +33,7 @@
  * outline), and anything the disc's drill refuses.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, isIntrinsicCircleTrim, type IntrinsicCircleTrim } from './EdgeCurve';
@@ -245,7 +246,7 @@ export function throughCutCirclePiece(mesh: HalfEdgeMesh, face: Face, carve: Pri
     if (worst < GRAPH_CONDITION_COS) {
         throw new DevelopedTrimRejection(
             'decal-too-wide-for-straight-cut',
-            `That piece of a circle wraps too far round the wall to drill straight through (the wall turns ${graphConditionTurnDegrees(worst).toFixed(0)}° across it; at most 80°).`,
+            sentences(say('decal-too-wide-for-straight-cut#piece', { degrees: graphConditionTurnDegrees(worst) })),
         );
     }
     const axis = front.clone().negate();

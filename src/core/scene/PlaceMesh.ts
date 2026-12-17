@@ -5,6 +5,7 @@
  * W2). The scene graph re-exports {@link placeMeshForCompose}.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Matrix3, Matrix4, Quaternion, Vector3 } from '../math/linear';
 import { decomposeMatrix4 } from '../math/PinnedThreeMath';
 import type { RailCurveValue } from '../math/RailPairEval';
@@ -81,14 +82,14 @@ export function cloneHalfEdgeWithMatrix(mesh: HalfEdgeMesh, matrix: Matrix4): Ha
             // surface the map cannot carry, and composing it would draw one
             // nobody made.
             throw new ComposeInputRejection(
-                `A mesh placed under an uneven scale or shear holds a circle drawn on a curved wall that would not fit on the stretched wall (${report.refusal ?? 'it cannot be carried'}).`,
+                sentences(say('place.stretched-decal', { why: report.refusal ?? '' })).trimEnd(),
             );
         }
         // A reflection also turns the mesh inside out: re-wind every shell.
         if (editLane().reversesOrientation(matrix)) {
             if (!editLane().canMirror(placed)) {
                 throw new ComposeInputRejection(
-                    'A mirrored placement holds geometry that cannot be turned inside out (loose edges or open faces).',
+                    sentences(say('place.mirror-open')),
                 );
             }
             editLane().rewindForMirror(placed);
