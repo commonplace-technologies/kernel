@@ -199,7 +199,47 @@
     "src/core/scene/railSweepImport.ts",
     "src/core/scene/railSweepLoader.ts",
     "src/core/verbs/offsetVerb.ts",
-    "src/core/verbs/offsetStep.ts"
+    "src/core/verbs/offsetStep.ts",
+    "src/core/io/StepFile.ts",
+    "src/core/io/generated-import/ImportIR.ts",
+    "src/core/io/generated-import/buildFromImportIR.ts",
+    "src/core/io/generated-import/storeFoldSteps.ts",
+    "src/core/io/generated-import/buildLedger.ts",
+    "src/core/io/generated-import/checkedImport.ts",
+    "src/core/io/generated-import/importNurbs.ts",
+    "src/core/io/generated-import/ledger.ts",
+    "src/core/io/generated-import/oracle.ts",
+    "src/core/io/generated-import/importShellMeasure.ts",
+    "src/core/io/generated-import/readControl.ts",
+    "src/core/io/generated-import/readWorker.ts",
+    "src/core/io/generated-import/shellEdgeTolerance.ts",
+    "src/core/io/generated-import/twiceStatedFaces.ts",
+    "src/core/io/generated-import/stepBodies.ts",
+    "src/core/io/generated-import/weld.ts",
+    "src/core/io/generated-import/readers/brepShell.ts",
+    "src/core/io/generated-import/readers/brepShellPoles.ts",
+    "src/core/io/generated-import/readers/brepShellTrims.ts",
+    "src/core/io/generated-import/readers/rhino3dmSeamCut.ts",
+    "src/core/io/generated-import/readers/rhino3dmTrims.ts",
+    "src/core/io/generated-import/readers/shellFacets.ts",
+    "src/core/io/generated-import/readers/stepBandSeam.ts",
+    "src/core/io/generated-import/readers/stepCylinderCensus.ts",
+    "src/core/io/generated-import/readers/stepTrimmedRail.ts",
+    "src/core/io/generated-import/readers/stepDevelopableRail.ts",
+    "src/core/io/generated-import/readers/stepBrep.ts",
+    "src/core/io/generated-import/readers/stepConicFit.ts",
+    "src/core/io/generated-import/readers/stepEdgeConics.ts",
+    "src/core/io/generated-import/readers/stepHairEdges.ts",
+    "src/core/io/generated-import/readers/stepFlatLoops.ts",
+    "src/core/io/generated-import/readers/stepHoledTorus.ts",
+    "src/core/io/generated-import/readers/stepThetaSpan.ts",
+    "src/core/io/generated-import/readers/stepOffsetSurface.ts",
+    "src/core/io/generated-import/readers/stepGeometry.ts",
+    "src/core/io/generated-import/readers/stepReader.ts",
+    "src/core/io/generated-import/readers/stepSurface.ts",
+    "src/core/io/generated-import/readers/stepTrimChains.ts",
+    "src/core/io/generated-import/readers/stepUvFit.ts",
+    "src/core/workerApi.ts"
   ],
   "excludedFiles": [],
   "packages": [
@@ -208,50 +248,11 @@
     "zod"
   ],
   "stepPackage": {
-    "$comment": "The STEP package (plan 132 step 6): the STEP reader and writers, released beside the kernel. Its members import each other, kernel package members, and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it. It imports nothing from three (the writer reads CSS colors with src/core/io/step/cssColor.ts).",
+    "$comment": "The STEP package (plan 132 step 6): the STEP writers and the package entry, released beside the kernel. The STEP reader, the Part 21 parser and the import builder are kernel members, reached through the kernel's `./step-support` entry, because the IFC, FOLD and STL packages use them too and must not each carry a copy. Its members import each other, kernel package members, and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it. It imports nothing from three (the writer reads CSS colors with src/core/io/step/cssColor.ts).",
     "memberDirs": [
       "src/core/io/step"
     ],
     "memberFiles": [
-      "src/core/io/StepFile.ts",
-      "src/core/io/generated-import/ImportIR.ts",
-      "src/core/io/generated-import/buildFromImportIR.ts",
-      "src/core/io/generated-import/storeFoldSteps.ts",
-      "src/core/io/generated-import/buildLedger.ts",
-      "src/core/io/generated-import/checkedImport.ts",
-      "src/core/io/generated-import/importNurbs.ts",
-      "src/core/io/generated-import/ledger.ts",
-      "src/core/io/generated-import/oracle.ts",
-      "src/core/io/generated-import/importShellMeasure.ts",
-      "src/core/io/generated-import/readControl.ts",
-      "src/core/io/generated-import/readWorker.ts",
-      "src/core/io/generated-import/shellEdgeTolerance.ts",
-      "src/core/io/generated-import/twiceStatedFaces.ts",
-      "src/core/io/generated-import/stepBodies.ts",
-      "src/core/io/generated-import/weld.ts",
-      "src/core/io/generated-import/readers/brepShell.ts",
-      "src/core/io/generated-import/readers/brepShellPoles.ts",
-      "src/core/io/generated-import/readers/brepShellTrims.ts",
-      "src/core/io/generated-import/readers/rhino3dmSeamCut.ts",
-      "src/core/io/generated-import/readers/rhino3dmTrims.ts",
-      "src/core/io/generated-import/readers/shellFacets.ts",
-      "src/core/io/generated-import/readers/stepBandSeam.ts",
-      "src/core/io/generated-import/readers/stepCylinderCensus.ts",
-      "src/core/io/generated-import/readers/stepTrimmedRail.ts",
-      "src/core/io/generated-import/readers/stepDevelopableRail.ts",
-      "src/core/io/generated-import/readers/stepBrep.ts",
-      "src/core/io/generated-import/readers/stepConicFit.ts",
-      "src/core/io/generated-import/readers/stepEdgeConics.ts",
-      "src/core/io/generated-import/readers/stepHairEdges.ts",
-      "src/core/io/generated-import/readers/stepFlatLoops.ts",
-      "src/core/io/generated-import/readers/stepHoledTorus.ts",
-      "src/core/io/generated-import/readers/stepThetaSpan.ts",
-      "src/core/io/generated-import/readers/stepOffsetSurface.ts",
-      "src/core/io/generated-import/readers/stepGeometry.ts",
-      "src/core/io/generated-import/readers/stepReader.ts",
-      "src/core/io/generated-import/readers/stepSurface.ts",
-      "src/core/io/generated-import/readers/stepTrimChains.ts",
-      "src/core/io/generated-import/readers/stepUvFit.ts",
       "src/core/stepApi.ts",
       "src/kernel-step/index.ts"
     ],
@@ -267,7 +268,7 @@
     ]
   },
   "ifcPackage": {
-    "$comment": "The IFC package: the IFC reader, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry), STEP package members (bundled into it: the Part 21 parser and the import builder they share), and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
+    "$comment": "The IFC package: the IFC reader, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry, which carries the Part 21 parser, the STEP B-rep reader and the import builder it shares with the STEP, FOLD and STL packages) and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
     "memberDirs": [
       "src/core/io/ifc",
       "src/kernel-ifc"
@@ -280,7 +281,7 @@
     ]
   },
   "foldPackage": {
-    "$comment": "The FOLD package: the FOLD (.fold) reader and writer, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry), STEP package members (bundled into it: the import builder and its checks) and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
+    "$comment": "The FOLD package: the FOLD (.fold) reader and writer, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry, which carries the import builder and its checks) and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
     "memberDirs": [
       "src/core/io/fold",
       "src/kernel-fold"
@@ -293,7 +294,7 @@
     ]
   },
   "stlPackage": {
-    "$comment": "The STL package: the STL (.stl) reader that fits exact surfaces to a mesh, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry), STEP package members (bundled into it: the STEP reader, the import builder and its checks) and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
+    "$comment": "The STL package: the STL (.stl) reader that fits exact surfaces to a mesh, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry, which carries the STEP reader, the import builder and its checks) and the npm packages listed here. Same closed-world rule; src/core/kernelPackage.guard.test.ts checks it.",
     "memberDirs": [
       "src/core/io/stl",
       "src/kernel-stl"
