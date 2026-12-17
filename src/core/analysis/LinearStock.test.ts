@@ -56,7 +56,7 @@ describe('the linear stock library', () => {
     it('a malformed project stock says why', () => {
         expect(validateLinearStock({ ...c24, lengths: [3, 2.4] })).toMatch(/shortest first/);
         expect(validateLinearStock({ ...c24, width: 1 })).toMatch(/larger side/);
-        expect(validateLinearStock({ ...c24, maxTwistRate: 0 })).toMatch(/maxTwistRate/);
+        expect(validateLinearStock({ ...c24, maxTwistRateDegrees: 0 })).toMatch(/maxTwistRateDegrees/);
         expect(validateLinearStock(JSON.parse(JSON.stringify(c24)))).toEqual(c24);
     });
 });
@@ -84,13 +84,13 @@ describe('memberTwistOf', () => {
         const gentle = hypar(4, 0.05), steep = hypar(4, 2);
         const g = memberTwistOf(gentle.mesh, gentle.face, c24)!;
         const s = memberTwistOf(steep.mesh, steep.face, c24)!;
-        expect(g.twist).toBeGreaterThan(0);
-        expect(s.twist).toBeGreaterThan(g.twist);
+        expect(g.twistDegrees).toBeGreaterThan(0);
+        expect(s.twistDegrees).toBeGreaterThan(g.twistDegrees);
         expect(g.ok).toBe(true);
         expect(s.ok).toBe(false);
         expect(s.ruling).not.toBeNull();
         // The worst ruling of a hypar is an edge: its normals turn by atan(h/L) over L.
-        expect(s.twist).toBeCloseTo(Math.atan(2 / 4), 3);
+        expect(s.twistDegrees).toBeCloseTo(Math.atan(2 / 4) * 180 / Math.PI, 2);
     });
 
     it('a flat face has no rulings to read', () => {
@@ -100,7 +100,7 @@ describe('memberTwistOf', () => {
     });
 
     it('a stock with a bigger budget passes the steep hypar', () => {
-        const loose: LinearStock = { ...c24, maxTwistRate: 1 };
+        const loose: LinearStock = { ...c24, maxTwistRateDegrees: 60 };
         const steep = hypar(4, 2);
         expect(memberTwistOf(steep.mesh, steep.face, loose)!.ok).toBe(true);
     });

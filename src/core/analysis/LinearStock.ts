@@ -40,11 +40,11 @@ export interface LinearStock {
     /** The smallest radius a curved member is laminated to from this stock. */
     readonly minCurveRadiusLaminated: number;
     /**
-     * The twist budget of a member: the largest angle, radians per meter
-     * of its length, its two ends may turn about its axis when it is
+     * The twist budget of a member: the largest angle, in degrees per
+     * unit of its length, its two ends may turn about its axis when it is
      * fixed along a ruling of a twisted face.
      */
-    readonly maxTwistRate: number;
+    readonly maxTwistRateDegrees: number;
     /** The saw kerf at each cut. */
     readonly kerf: number;
     /** Where the numbers come from, for a host to cite. */
@@ -59,7 +59,7 @@ const DEG = Math.PI / 180;
 /** Laminated radius: 200 laminations of 19 mm (a planning rule for curved softwood glulam). */
 const LAMINATED_RADIUS = 200 * 19 * MM;
 /** Twist budget: 1° per meter (a planning figure; no published one). */
-const TWIST_RATE = 1 * DEG;
+const TWIST_RATE_DEGREES = 1;
 const SOURCE = 'Actual sections; laminated radius 200 × 19 mm laminations; twist 1°/m (planning values)';
 
 function range(from: number, to: number, step: number): number[] {
@@ -73,7 +73,7 @@ const IMPERIAL_LENGTHS = range(8, 20, 2).map((f) => f * FT);
 
 function member(id: string, name: string, depth: number, width: number, lengths: readonly number[], kerf: number): LinearStock {
     return {
-        id, name, depth, width, lengths, minCurveRadiusLaminated: LAMINATED_RADIUS, maxTwistRate: TWIST_RATE, kerf, source: SOURCE,
+        id, name, depth, width, lengths, minCurveRadiusLaminated: LAMINATED_RADIUS, maxTwistRateDegrees: TWIST_RATE_DEGREES, kerf, source: SOURCE,
     };
 }
 
@@ -119,7 +119,7 @@ export function validateLinearStock(value: unknown): LinearStock | string {
     if (typeof o.id !== 'string' || o.id === '') return 'A linear stock needs an id.';
     if (typeof o.name !== 'string' || o.name === '') return `Linear stock ${o.id} needs a name.`;
     const pos = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0;
-    for (const k of ['depth', 'width', 'minCurveRadiusLaminated', 'maxTwistRate'] as const) {
+    for (const k of ['depth', 'width', 'minCurveRadiusLaminated', 'maxTwistRateDegrees'] as const) {
         if (!pos(o[k])) return `Linear stock ${o.id}: ${k} must be positive.`;
     }
     if ((o.width as number) > (o.depth as number)) return `Linear stock ${o.id}: depth is the larger side.`;
@@ -134,7 +134,7 @@ export function validateLinearStock(value: unknown): LinearStock | string {
     return {
         id: o.id, name: o.name, depth: o.depth as number, width: o.width as number,
         lengths: lengths as number[], minCurveRadiusLaminated: o.minCurveRadiusLaminated as number,
-        maxTwistRate: o.maxTwistRate as number, kerf: o.kerf as number,
+        maxTwistRateDegrees: o.maxTwistRateDegrees as number, kerf: o.kerf as number,
         ...(typeof o.source === 'string' ? { source: o.source } : {}),
     };
 }
@@ -185,7 +185,7 @@ export function checkMemberCurve(stock: LinearStock, radius: number): BendMargin
  * The twist of the member along a face's worst ruling, against the
  * stock's budget: the angle between the face's normals at the ruling's
  * two ends, its length, the rate (`twist / length`) and the budget
- * `allowed = maxTwistRate · length`. `margin = allowed / twist − 1`
+ * `allowedDegrees = maxTwistRateDegrees · length`. `margin = allowedDegrees / twistDegrees − 1`
  * (`Infinity` for no twist).
  * @since 2026-Q4
  * @stability experimental
@@ -194,13 +194,13 @@ export function checkMemberCurve(stock: LinearStock, radius: number): BendMargin
 export interface MemberTwistCheck {
     /** The face checked. */
     readonly faceId: string;
-    /** The angle between the face's normals at the worst ruling's two ends, in radians. */
-    readonly twist: number;
+    /** The angle between the face's normals at the worst ruling's two ends, in degrees. */
+    readonly twistDegrees: number;
     /** The worst ruling's length. */
     readonly length: number;
-    /** The twist the stock allows over that length, `maxTwistRate · length`, in radians. */
-    readonly allowed: number;
-    /** `allowed / twist − 1`: negative when the member twists past its budget, `Infinity` for no twist. */
+    /** The twist the stock allows over that length, `maxTwistRateDegrees · length`, in degrees. */
+    readonly allowedDegrees: number;
+    /** `allowedDegrees / twistDegrees − 1`: negative when the member twists past its budget, `Infinity` for no twist. */
     readonly margin: number;
     /** Is the twist within the budget? */
     readonly ok: boolean;
@@ -248,10 +248,9 @@ export function memberTwistOf(mesh: HalfEdgeMesh, face: Face, stock: LinearStock
         if (!worst || rate > worst.rate) worst = { twist, length, rate, ends: [pa.clone(), pb.clone()] };
     }
     if (!any || !worst) return null;
-    const allowed = stock.maxTwistRate * worst.length;
-    if (worst.twist <= ANGULAR_RESOLUTION) {
-        return { faceId: face.id, twist: worst.twist, length: worst.length, allowed, margin: Infinity, ok: true, ruling: null };
-    }
+    const allowed = stock.maxTwistRateDegrees * DEG * worst.length;
+    const angles = { twistDegrees: worst.twist / DEG, length: worst.length, allowedDegrees: allowed / DEG };
+    if (worst.twist <= ANGULAR_RESOLUTION) return { faceId: face.id, ...angles, margin: Infinity, ok: true, ruling: null };
     const margin = allowed / worst.twist - 1;
-    return { faceId: face.id, twist: worst.twist, length: worst.length, allowed, margin, ok: margin >= -RESOLUTION_REL, ruling: worst.ends };
+    return { faceId: face.id, ...angles, margin, ok: margin >= -RESOLUTION_REL, ruling: worst.ends };
 }
