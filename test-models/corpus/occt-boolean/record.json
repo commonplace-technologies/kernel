@@ -1142,7 +1142,7 @@
   "boptuc_simple-Y8": {"boolean":{"status":"ok","engine":"exact","faceted":0}},
   "boptuc_simple-Y9": {"boolean":{"status":"ok","engine":"exact","faceted":0}},
   "boptuc_simple-Z1": {"boolean":{"status":"ok","engine":"exact","faceted":0}},
-  "boptuc_simple-Z2": {"boolean":{"status":"ok","engine":"bsp","faceted":0}},
+  "boptuc_simple-Z2": {"boolean":{"status":"ok","engine":"exact","faceted":0}},
   "boptuc_simple-Z3": {"boolean":{"status":"ok","engine":"exact","faceted":0}},
   "boptuc_simple-Z9": {"boolean":{"status":"ok","engine":"exact","faceted":0}},
   "boptuc_simple-ZA5": {"boolean":{"status":"ok","engine":"exact","faceted":0}},

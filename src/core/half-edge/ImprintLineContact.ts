@@ -22,6 +22,8 @@ import { isDetachedWire } from './VertexRing';
 import { collectVertexRing } from './VertexRingWalk';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { shellBoundaryTest } from './ExactSolidClassify';
+import { frontNormalNear } from './RadialAngles';
+import { TOLERANCES } from '../math/KernelTolerances';
 
 /**
  * One side of a line contact: an edge of that operand, or the face the line lies inside.
@@ -121,4 +123,60 @@ export function takeLineContacts<P extends { a: HalfEdge; b: HalfEdge }>(
     removeWires(a, loose.a);
     removeWires(b, loose.b);
     return { contacts, partners: kept };
+}
+
+/** Whether `w` is a wire with an end no other edge meets: a line the imprint started inside a face and did not finish. */
+function hasLooseEnd(w: HalfEdge): boolean {
+    return isDetachedWire(w) && (w.rotationNext === w || w.twin!.rotationNext === w.twin);
+}
+
+/**
+ * Whether the faces of `a` along its seam half `ha` (both its faces, or
+ * the one it lies inside when it is a wire) are tangent to `fb` along
+ * `hb`: each normal parallel, either way round, at the line's interior
+ * samples. The solids only touch there.
+ */
+function tangentAlong(a: HalfEdgeMesh, ha: HalfEdge, b: HalfEdgeMesh, fb: Face, hb: HalfEdge, tol: number): boolean {
+    const facesA = isDetachedWire(ha) ? [faceUnder(a, ha, tol)] : [ha.face, ha.twin?.face ?? null];
+    if (facesA.some((f) => !f)) return false;
+    for (const p of sampleHalfEdgeUniform(hb, 4, b).slice(1, -1)) {
+        const nb = frontNormalNear(b, fb, p);
+        if (!nb) return false;
+        for (const f of facesA) {
+            const na = frontNormalNear(a, f!, p);
+            if (!na || 1 - Math.abs(na.dot(nb)) > TOLERANCES.tangentParallelism) return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * The seam wires of `b` with a loose end that a difference can leave out
+ * before it turns `b` inside out (`turnInsideOut` refuses a loose end):
+ * each lies inside a face of `b` that the result does not keep, along a
+ * line where that face is tangent to `a`'s, so the two solids only touch
+ * there. A box standing against a cylinder's wall, up to half its height,
+ * touches the wall along a line from its foot to halfway up: on the
+ * wall, a wire from the rim to nowhere (OCCT boptuc_simple Z2). A loose
+ * end where the faces cross is an outline the imprint left unfinished,
+ * and is not taken (ABC 62345). Returns the wires' ids, as `b`'s halves
+ * in `partners`, and takes them out of `b`.
+ * @internal
+ */
+export function takeTouchingStubs(
+    a: HalfEdgeMesh, b: HalfEdgeMesh, partners: ReadonlyArray<{ a: string; b: string }>,
+    keptB: (f: Face) => boolean, tol: number,
+): Set<string> {
+    const out = new Set<string>();
+    const wires: HalfEdge[] = [];
+    for (const pr of partners) {
+        const hb = b.halfEdges.get(pr.b), ha = a.halfEdges.get(pr.a);
+        if (!hb || !ha || !hasLooseEnd(hb)) continue;
+        const fb = faceUnder(b, hb, tol);
+        if (!fb || keptB(fb) || !tangentAlong(a, ha, b, fb, hb, tol)) continue;
+        out.add(pr.b);
+        wires.push(hb);
+    }
+    removeWires(b, wires);
+    return out;
 }
