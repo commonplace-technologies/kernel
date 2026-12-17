@@ -8,7 +8,7 @@
 // takes. RULESET is bumped whenever a rule or a choice changes; every
 // release is then scored again, so the trend stays comparable.
 
-export const RULESET = '8';
+export const RULESET = '9';
 
 export const SOURCES = {
     rust: { title: 'Rust API Guidelines (checklist)', url: 'https://rust-lang.github.io/api-guidelines/checklist.html' },
@@ -45,6 +45,9 @@ export const EXEMPTIONS = [
     { rules: ['C2'], names: ['startDistAlong'], reason: 'The IFC 4.3 attribute name (StartDistAlong), kept by the 12-15 word review (row k3).' },
     { rules: ['H3'], owners: ['ArcCurveJSON', 'DevelopedArcJSON', 'EllipseCurveJSON', 'GeodesicCircleJSON', 'UVArcJSON'], reason: 'The saved file format keeps its field names and radians: changing them is a format version, not a rename (the 12-15 word review left the *JSON types as they are).' },
     { rules: ['C8'], owners: ['ReadWorkerLike', 'ReadWorkerScope'], reason: 'These mirror the platform Worker: the kernel assigns their onmessage and onerror handlers, so those slots stay writable.' },
+    { rules: ['C5'], owners: ['StrainUse', 'MaterialStrainUse'], reason: 'Its shear is a fraction of the material\'s shear limit, not an angle.' },
+    { rules: ['H4'], owners: ['TriangleLike'], reason: 'The structural twin of three.js Triangle, read beside the ./math port.' },
+    { rules: ['H5'], owners: ['StockForm'], reason: 'The material-library file format keeps its field names, as the *JSON model format does.' },
     { rules: ['H5'], owners: ['ToolContent'], reason: 'kernel-mcp ToolContent is fixed by the Model Context Protocol, which names its discriminant type.' },
 ];
 
