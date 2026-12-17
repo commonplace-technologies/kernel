@@ -265,7 +265,7 @@
       "SkinParams"
     ],
     "C11": [
-      "string: 6 (sheetStockFromMaterial, validateMaterial, validateSheetStock, …)"
+      "string: 2 (PageDxfLayers.line, PageDxfLayers.text)"
     ],
     "C12": [
       "ellipse-on-curved-wall",
