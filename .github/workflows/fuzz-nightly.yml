@@ -4,7 +4,10 @@
 # sequences the pull request run (50 sequences, one fixed seed) never
 # does. Each property stops at its first failure, and the log prints the
 # minimized sequence as a corpus entry ready to commit
-# (src/core/tests/fuzz/corpus/README.md).
+# (src/core/tests/fuzz/corpus/README.md). The same run reads each clean
+# sequence again on a copy moved by a seeded rigid motion
+# (src/core/tests/fuzz/fuzzFrame.test.ts): the validator, the face
+# kinds, the areas and the volume must agree in both frames.
 #
 # A failure is a finding, not a broken build: the job goes red and adds
 # its output to the one open `fuzz-soak` issue (opening one if there is
