@@ -84,6 +84,7 @@ export type { StepBodiesResult, StepBody, StepBodyPlacement, StepReadControl, St
 export { Part21Data, stepBool, stepList, stepReal, stepString } from '../core/io/Part21';
 export { SI_PREFIX, listOf, num, partArgs, readStepFile, refId, str } from '../core/io/StepFile';
 export type { StepEntity, StepFile, StepValue } from '../core/io/StepFile';
+export { foldWriteLedger, stlWriteLedger, writeEntry } from '../core/io/writeLedger';
 export { loadKernel } from '../core/kernelLoad';
 export { METERS_PER_LENGTH_UNIT, refusalFields } from '../core/kernelShapes';
 export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
@@ -108,6 +109,7 @@ export { TOLERANCE_CAP_REL } from '../core/math/tolerances/halfEdge';
 export { IFC_LENGTH_FLOOR, IFC_MAX_EXTENT_METERS, IFC_UNIT_FACTOR_REL, IMPORT_MIN_EXTENT_METERS, IO_LENGTH_FLOOR, NURBS_COEFFICIENT_MATCH, NURBS_DIFFERENCE_STEP, NURBS_EQUAL_WEIGHT_REL, PAPER_ANGLE_STEP, STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL, STL_CHORD_SAG_MAX, STL_CONIC_REACH, STL_CONIC_SAG, STL_ESTIMATE_REACH, STL_FIT_ITERATIONS, STL_FIT_PROGRESS, STL_FIT_REL, STL_FIT_SAMPLE_POINTS, STL_MINIMAX_P, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS, STL_TURNED_AXIS_REL, stlDigitsRoundoff, stlRoundingFloor, stlWeld } from '../core/math/tolerances/io';
 export type { Vec3Like } from '../core/math/Vec3Like';
 export type { Writable } from '../core/math/Writable';
+export { say, sentences } from '../core/messages/say';
 export { placeMeshForCompose } from '../core/scene/PlaceMesh';
 export { drawCenterRadiusArc, drawCenterRadiusArcParams } from '../core/verbs/arcVerb';
 export { drawCircle, drawEllipse } from '../core/verbs/circleVerb';

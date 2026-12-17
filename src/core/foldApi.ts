@@ -11,6 +11,7 @@ import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { LedgerEntry } from './io/generated-import/ledger';
 import type { LengthUnit } from './kernelShapes';
 import { buildFold, foldTextFor } from './io/fold/foldIO';
+import { foldWriteLedger } from './io/writeLedger';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
 import { withDeprecatedNames } from './deprecatedNames';
@@ -138,7 +139,12 @@ export type FoldWriteResult =
           readonly ok: true;
           /** The file's text. */
           readonly text: string;
-          /** What could not go in as it is, in a sentence, when something could not. */
+          /** What went into the file, and what could not go in as it is. */
+          readonly ledger: readonly LedgerEntry[];
+          /**
+           * What could not go in as it is, in a sentence, when something could not.
+           * @deprecated Read `ledger`; this field goes in 0.3.0.
+           */
           readonly note?: string;
       }
     | {
@@ -170,5 +176,6 @@ export function writeFold(mesh: HalfEdgeMesh, options: FoldWriteOptions = {}): F
         units: options.units ?? 'm', title: options.title, creator: options.creator,
     });
     if (!r.ok) return { ok: false, error: { code: 'unwritable', message: r.message }, message: r.message };
-    return r.note ? { ok: true, text: r.text, note: r.note } : { ok: true, text: r.text };
+    const ledger = foldWriteLedger(r.note, options.units ?? 'm');
+    return r.note ? { ok: true, text: r.text, ledger, note: r.note } : { ok: true, text: r.text, ledger };
 }

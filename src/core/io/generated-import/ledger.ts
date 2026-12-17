@@ -41,13 +41,14 @@ export type LedgerEffect = 'kept' | 'changed' | 'lost' | 'assumed' | 'gained';
  */
 export type Reversibility = 'exact' | 'from-source' | 'none';
 /**
- * The stage of an import that wrote a ledger entry.
+ * The stage that wrote a ledger entry: a stage of an import, or `write`
+ * for a file writer's entries.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type LedgerStage = 'gate' | 'adapter' | 'oracle' | 'build' | 'profile';
+export type LedgerStage = 'gate' | 'adapter' | 'oracle' | 'build' | 'profile' | 'write';
 
 /**
  * A decision a person could make differently, recorded on a ledger entry:
