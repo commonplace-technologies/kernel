@@ -21,8 +21,12 @@
  * 2026-10-17 across the arrangement, tool, kernel and fuzz suites).
  * @internal
  */
+import { say, sentences, type MessageKey } from '../messages/say';
 
-/** Why the arrangement refused, by kind. @internal */
+/**
+ * Why the arrangement refused, by kind.
+ * @internal
+ */
 export type ArrangementRejectionKind = 'damaged-input' | 'internal';
 
 interface RefusalRow {
@@ -56,9 +60,9 @@ export const REFUSALS = {
  */
 export type RefusalCode = keyof typeof REFUSALS;
 
-const MESSAGES: Record<ArrangementRejectionKind, string> = {
-    'damaged-input': 'The geometry on this plane is damaged, so this was not drawn.',
-    'internal': 'Commonplace could not work out the faces this makes, so it was not drawn.',
+const MESSAGES: Record<ArrangementRejectionKind, MessageKey> = {
+    'damaged-input': 'arrangement.damaged-input',
+    'internal': 'arrangement.internal',
 };
 
 /**
@@ -73,7 +77,7 @@ export class ArrangementRejection extends Error {
     readonly tag: string;
     constructor(code: RefusalCode) {
         const row: RefusalRow = REFUSALS[code];
-        super(`${MESSAGES[row.kind]} (arrangement-${code})`);
+        super(sentences(say(MESSAGES[row.kind])));
         this.name = 'ArrangementRejection';
         this.code = code;
         this.kind = row.kind;

@@ -61,15 +61,27 @@ const all = (e: RawEntity, code: number): number[] => e.groups.filter((g) => g.c
 /** An MTEXT code that takes a value up to `;`: font, height, color, alignment, tracking, width, paragraph… */
 const MTEXT_VALUE_CODES = new Set('ACcFfHQTWpa'.split(''));
 
+/** AutoCAD's control codes, `%%` and a letter, as the symbols they stand for. */
+const CONTROL_SYMBOLS: Record<string, string> = { d: '°', p: '±', c: 'Ø', '%': '%' };
+
 /**
- * MTEXT's text as plain text: `\P` and `\N` (paragraph, column) a new line,
- * `\~` a space, a stacked fraction `\Sa^b;` as `a/b`, `\\`, `\{` and `\}`
- * the character, and the formatting codes and grouping braces left out.
+ * A string from the file as plain text, read left to right in one pass:
+ * `\U+XXXX` the character, AutoCAD's control codes (`%%d`, `%%p`, `%%c`,
+ * `%%%`) the symbols they stand for, and in MTEXT (`mtext`) `\P` and `\N`
+ * (paragraph, column) a new line, `\~` a space, a stacked fraction
+ * `\Sa^b;` as `a/b`, `\\`, `\{` and `\}` the character, and the
+ * formatting codes and grouping braces left out. One pass, so what one
+ * escape gives is never read as the start of another: `%%%d` is a percent
+ * sign and a d, and in MTEXT `\\U+0041` a backslash and `U+0041`.
  */
-function plainMtext(t: string): string {
+function readString(t: string, mtext = false): string {
     let out = '';
     for (let i = 0; i < t.length; i++) {
         const ch = t[i];
+        const unicode = ch === '\\' ? /^U\+([0-9A-Fa-f]{4})/.exec(t.slice(i + 1, i + 7)) : null;
+        if (unicode) { out += String.fromCharCode(parseInt(unicode[1], 16)); i += 6; continue; }
+        if (ch === '%' && t[i + 1] === '%' && (t[i + 2] ?? '').toLowerCase() in CONTROL_SYMBOLS) { out += CONTROL_SYMBOLS[t[i + 2].toLowerCase()]; i += 2; continue; }
+        if (!mtext) { out += ch; continue; }
         if (ch === '{' || ch === '}') continue;
         if (ch !== '\\' || i + 1 >= t.length) { out += ch; continue; }
         const code = t[++i];
@@ -84,13 +96,6 @@ function plainMtext(t: string): string {
         } else if (!'LlOoKkX'.includes(code)) out += `\\${code}`;
     }
     return out;
-}
-
-/** A string from the file: `\U+XXXX` escapes read, MTEXT formatting left out. */
-function readString(s: string, mtext = false): string {
-    let t = s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-    if (mtext) t = plainMtext(t);
-    return t.replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%[cC]/g, 'Ø').replace(/%%%/g, '%');
 }
 
 /**

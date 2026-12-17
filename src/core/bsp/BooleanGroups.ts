@@ -19,6 +19,7 @@
  * cluster its own scale.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Box3, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
@@ -280,7 +281,7 @@ export function exactBooleanByGroups(
         stats.keptA += r.stats.keptA; stats.keptB += r.stats.keptB; stats.joined += r.stats.joined; stats.healed += r.stats.healed;
         for (const k of Object.keys(timings) as Array<keyof ExactBooleanTimings>) timings[k] += r.timings[k];
     }
-    if (parts.length === 0) return { kind: 'refused', stage: 'select', reason: 'empty-result', message: `The ${op} keeps no piece of either solid.`, timings };
+    if (parts.length === 0) return { kind: 'refused', stage: 'select', reason: 'empty-result', message: sentences(say('boolean.keeps-nothing', { op })), timings };
     const mesh = meshUnionOfParts(parts[0], parts.slice(1));
     // Shells of one operand that touch along an edge reach the engine with
     // its ring left out (`MeshBoolean.closedShellsWithoutRings`): two twin

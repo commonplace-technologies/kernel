@@ -47,7 +47,7 @@ import {
     type ImportBezierN, type ImportNurbsCurve,
 } from '../importNurbs';
 import type { ImportNurbsSurface, ImportShell, ImportShellArc, ImportShellRevolution, Vec3 } from '../ImportIR';
-import type { StepEntity, StepValue } from '../../StepFile';
+import { bool, listOf, refId, type StepEntity, type StepValue } from '../../StepFile';
 import { assembleShell, type ShellEdgeCurve, type ShellFaceInput, type ShellTrim } from './brepShell';
 import { poleSides } from './brepShellTrims';
 import type { TrimChain } from './rhino3dmTrims';
@@ -74,9 +74,6 @@ import {
 const TWO_PI = 2 * Math.PI;
 /** How far, as a fraction of its extent, a face's NURBS form reaches past the samples of a trim off the parameter lines. */
 const EXTENT_PAD = 1 / 8;
-const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
-const bool = (v: StepValue | undefined): boolean => !(v?.k === 'enum' && v.v === 'F');
-const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
 const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 /** `x` into (−π, π]. */
 /** An arc about its normal turned over: the same points in the same order, about the opposite normal. */

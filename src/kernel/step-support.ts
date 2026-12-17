@@ -80,7 +80,7 @@ export type { IGeometryKernel } from '../core/IGeometryKernel';
 export { mendFoldedEdges, unfoldFlatPatches } from '../core/io/generated-import/foldedTriangles';
 export { triangulateRings } from '../core/io/generated-import/ringTriangulation';
 export { loadKernel } from '../core/kernelLoad';
-export { METERS_PER_LENGTH_UNIT, refusalFields } from '../core/kernelShapes';
+export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, refusalFields } from '../core/kernelShapes';
 export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
 export { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '../core/math/EllipseMath';
 export { evenGrid, gridCrossings, snapToGridLines, triangulateGridRegion } from '../core/math/GridRegionTrim';

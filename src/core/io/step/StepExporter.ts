@@ -27,7 +27,7 @@ import { Part21Data, stepList, stepReal, stepString } from './Part21';
 import { writeBrep, type StepBrepResult } from './StepBrepWriter';
 import { PARAM_RESOLUTION } from '../../math/tolerances/basis';
 import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '../../math/tolerances/io';
-import type { LengthUnit } from '../../kernelShapes';
+import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '../../kernelShapes';
 
 /**
  * A length unit a STEP file can state (the document's model units).
@@ -182,7 +182,7 @@ const SCHEMAS: Record<StepSchema, { fileSchema: string; context: string; protoco
 const UNIT_NAMES: Record<StepUnits, string> = { mm: 'millimeters', cm: 'centimeters', m: 'meters', in: 'inches', ft: 'feet' };
 
 /** Meters per document unit. */
-const METERS_PER: Record<StepUnits, number> = { mm: 1e-3, cm: 1e-2, m: 1, in: 0.0254, ft: 0.3048 };
+const METERS_PER: Readonly<Record<StepUnits, number>> = METERS_PER_LENGTH_UNIT;
 
 /** One mesh to write, and where; `name` is its Context's. */
 interface Placement {
