@@ -82,6 +82,7 @@ import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
 import { preparedContainment } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { alongOwnPartnered, sameSeam } from './SeamPairing';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
@@ -408,22 +409,6 @@ function intoSplitVertex(mesh: HalfEdgeMesh, v: Vertex, h: HalfEdge, twinBefore:
 }
 
 /** Does the edge of `hb` (in `mb`) join the same two points as `ha` (in `ma`), along the same curve? */
-function sameSeam(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb: HalfEdge, band: number): boolean {
-    const tol = band + Math.max(tubeOf(ha), tubeOf(hb));
-    const a0 = originOf(ha).position, a1 = ha.vertex.position;
-    const b0 = originOf(hb).position, b1 = hb.vertex.position;
-    const ends = (a0.distanceTo(b0) <= tol && a1.distanceTo(b1) <= tol) || (a0.distanceTo(b1) <= tol && a1.distanceTo(b0) <= tol);
-    if (!ends) return false;
-    const pa = sampleHalfEdgeUniform(ha, 5, ma);
-    const pb = sampleHalfEdgeUniform(hb, 5, mb);
-    // Each side's interior points lie on the other's edge, its ends
-    // included: on an edge a few bands long they are within a band of an
-    // end, where the interior test refuses them (a seam 3.5 to 6 bands
-    // long was left unpartnered).
-    return pa.slice(1, -1).every((p) => edgeHolds(mb, hb, p, tol))
-        && pb.slice(1, -1).every((p) => edgeHolds(ma, ha, p, tol));
-}
-
 // ─── Tangent contact along an edge (`TangentContact.ts`) ─────────────
 
 export {
@@ -710,6 +695,12 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     // A seam lying across a face of the other with no edge under it (a partial overlap the solve missed): imprinted there.
     if ((lonelyA.length > 0 || lonelyB.length > 0) && imprintSeamsAcrossFaces(a, b, lonelyB, merged, tol) + imprintSeamsAcrossFaces(b, a, lonelyA, merged, tol) > 0) {
         [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
+        ({ partners, lonelyA, lonelyB } = pair());
+    }
+    // Two of one operand's shells touching along a line the other has one seam on (`SeamPairing.ts`).
+    const drop = { a: alongOwnPartnered(a, lonelyA, partners.map((p) => p.a), testB.on, tol), b: alongOwnPartnered(b, lonelyB, partners.map((p) => p.b), testA.on, tol) };
+    if (drop.a.size + drop.b.size > 0) {
+        [seamA, seamB] = [seamA.filter((h) => !drop.a.has(h)), seamB.filter((h) => !drop.b.has(h))];
         ({ partners, lonelyA, lonelyB } = pair());
     }
     if (lonelyA.length > 0 || lonelyB.length > 0) {
