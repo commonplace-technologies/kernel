@@ -88,10 +88,10 @@ export type FoldReadResult =
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readFold(file: string | Uint8Array, options: {
+export async function readFold(file: string | Uint8Array, options: {
     /** The sheet's name when the file states no title. Default `'FOLD sheet'`. */
     readonly name?: string;
-} = {}): FoldReadResult {
+} = {}): Promise<FoldReadResult> {
     const text = typeof file === 'string' ? file : new TextDecoder().decode(file);
     const r = buildFold(text, options.name ?? 'FOLD sheet');
     if (!r.ok) return { ok: false, ...refusalFields(r.code, r.why), ledger: r.ledger };

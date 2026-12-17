@@ -489,6 +489,6 @@ export type IfcDocumentResult = IfcDocumentResultImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readIfcDocument(bytes: Uint8Array): IfcDocumentResult {
+export async function readIfcDocument(bytes: Uint8Array): Promise<IfcDocumentResult> {
     return readIfcDocumentImpl(bytes);
 }

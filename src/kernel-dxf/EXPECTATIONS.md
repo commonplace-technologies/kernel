@@ -33,7 +33,7 @@ And these jobs it is not meant for:
 
 ## What you get back
 
-`readDxf(file)` returns:
+`readDxf(file)` returns a promise of:
 
 - **The drawing**: its unit, its layers (name, color, line type, line weight, and whether the layer plots), and its entities, each on its layer.
 - **The version** of the file (for example, `AC1015` for AutoCAD 2000).

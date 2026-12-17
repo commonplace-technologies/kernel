@@ -46,10 +46,10 @@ function frameCoords(doc: Doc, k: number): P3[] | null {
     return pts.every((p) => p !== null) ? (pts as P3[]) : null;
 }
 
-export function readFoldCase(text: string): FoldCase | StepOutcome {
+export async function readFoldCase(text: string): Promise<FoldCase | StepOutcome> {
     let doc: Doc;
     try { doc = JSON.parse(text) as Doc; } catch { return { status: 'read-failed', detail: 'not JSON' }; }
-    const read = readFold(text);
+    const read = await readFold(text);
     if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
     return { doc, read };
 }
@@ -251,14 +251,14 @@ function hornRotation(X: readonly P3[], Y: readonly P3[]): number[][] {
  * the FOLD specification ({@link foldSpecProblems}), and read back to the
  * same faces, creases and fold steps.
  */
-export function foldWriteStep(c: FoldCase): StepOutcome {
+export async function foldWriteStep(c: FoldCase): Promise<StepOutcome> {
     const { read } = c;
     const w = writeFold(read.mesh, { units: 'mm' });
     if (!w.ok) return { status: 'refused', detail: w.message };
     const doc = JSON.parse(w.text) as Doc;
     const problems = foldSpecProblems(doc);
     if (problems.length) return { status: 'wrong', detail: `not to the specification: ${problems.slice(0, 3).join('; ')}` };
-    const back = readFold(w.text);
+    const back = await readFold(w.text);
     if (!back.ok) return { status: 'wrong', detail: `does not read back: ${back.message}` };
     const count = (r: Read) => {
         const q = kernelQuery(r.mesh);

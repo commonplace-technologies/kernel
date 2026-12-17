@@ -63,10 +63,10 @@ function endsOf(e: DxfEntity): [readonly number[], readonly number[]] {
 }
 
 describe('kernel-dxf', () => {
-    it('writes and reads back every kind of entity exactly', () => {
+    it('writes and reads back every kind of entity exactly', async () => {
         const text = writeDxf(every);
         leave('every-entity', text, every);
-        const back = readDxf(text);
+        const back = await readDxf(text);
         if (!back.ok) throw new Error(back.message);
         expect(back.version).toBe('AC1015');
         expect(back.skipped).toEqual({});
@@ -81,7 +81,7 @@ describe('kernel-dxf', () => {
         expect(layers.get('valley')).toEqual({ name: 'valley', color: 3, lineType: 'DASHED' });
         expect(layers.has('text')).toBe(true);
         // Read as bytes too (an AutoCAD 2000 file is Windows-1252).
-        const bytes = readDxf(new TextEncoder().encode(text));
+        const bytes = await readDxf(new TextEncoder().encode(text));
         expect(bytes.ok && bytes.drawing.entities.length).toBe(every.entities.length);
     });
 
@@ -95,7 +95,7 @@ describe('kernel-dxf', () => {
         const drawing = paperPageDxf(model.pages[0]);
         const text = writeDxf(drawing);
         leave('paper-can', text, drawing);
-        const back = readDxf(text);
+        const back = await readDxf(text);
         if (!back.ok) throw new Error(back.message);
         const circles = back.drawing.entities.filter((e): e is Extract<DxfEntity, { kind: 'circle' }> => e.kind === 'circle');
         expect(circles).toHaveLength(2);
@@ -129,7 +129,7 @@ describe('kernel-dxf', () => {
             const drawing = paperPageDxf(page);
             const text = writeDxf(drawing);
             leave(name, text, drawing);
-            const back = readDxf(text);
+            const back = await readDxf(text);
             if (!back.ok) throw new Error(back.message);
             expect(back.drawing.entities.length).toBe(drawing.entities.length);
             // Each curved line's entity ends where its sampled points do.
@@ -147,7 +147,7 @@ describe('kernel-dxf', () => {
         expect([...seen].sort()).toEqual(['arc', 'ellipse', 'spline']);
     });
 
-    it('a bulge is the arc of a quarter of its turn', () => {
+    it('a bulge is the arc of a quarter of its turn', async () => {
         const a = bulgeArc([1, 0], [0, 1], Math.tan(Math.PI / 8));
         expect(a.center[0]).toBeCloseTo(0, 12); expect(a.center[1]).toBeCloseTo(0, 12);
         expect(a.radius).toBeCloseTo(1, 12); expect(a.sweep).toBeCloseTo(Math.PI / 2, 12);
@@ -156,7 +156,7 @@ describe('kernel-dxf', () => {
         expect(b.center[0]).toBeCloseTo(1, 12); expect(b.center[1]).toBeCloseTo(0, 12); expect(b.sweep).toBeCloseTo(-Math.PI, 12);
     });
 
-    it('reads blocks placed by INSERT, mirrored arcs, old polylines, and counts what it leaves out', () => {
+    it('reads blocks placed by INSERT, mirrored arcs, old polylines, and counts what it leaves out', async () => {
         const g = (pairs: (string | number)[]) => pairs.join('\n') + '\n';
         const file = g([
             0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSUNITS', 70, 1, 0, 'ENDSEC',
@@ -185,7 +185,7 @@ describe('kernel-dxf', () => {
             0, '3DFACE', 8, 'x',
             0, 'ENDSEC', 0, 'EOF',
         ]);
-        const r = readDxf(file);
+        const r = await readDxf(file);
         if (!r.ok) throw new Error(r.message);
         expect(r.version).toBe('AC1009');
         expect(r.drawing.units).toBe('in');
@@ -227,7 +227,7 @@ describe('kernel-dxf', () => {
     });
 
     // Found by the corpus's dxf suite (test-models/corpus/dxf).
-    it('reads every ENTITIES section, stops at EOF, and leaves out lines of no length', () => {
+    it('reads every ENTITIES section, stops at EOF, and leaves out lines of no length', async () => {
         const g = (pairs: (string | number)[]) => pairs.join('\n') + '\n';
         const file = g([
             0, 'SECTION', 2, 'ENTITIES', 0, 'LINE', 8, 'a', 10, 0, 20, 0, 11, 1, 21, 0, 0, 'ENDSEC',
@@ -235,13 +235,13 @@ describe('kernel-dxf', () => {
             0, 'LINE', 8, 'c', 10, 5, 20, 5, 11, 5, 21, 5, 0, 'ENDSEC',
             0, 'EOF',
         ]) + 'what a program left after the end\n';
-        const r = readDxf(file);
+        const r = await readDxf(file);
         if (!r.ok) throw new Error(r.message);
         expect(r.drawing.entities.map((e) => e.layer)).toEqual(['a', 'b']);
         expect(r.skipped).toEqual({ 'LINE (no length)': 1 });
     });
 
-    it('reads binary DXF, with one-byte (R12) and two-byte (R13 on) group codes', () => {
+    it('reads binary DXF, with one-byte (R12) and two-byte (R13 on) group codes', async () => {
         const pairs: [number, string | number][] = [
             [0, 'SECTION'], [2, 'HEADER'], [9, '$ACADVER'], [1, 'AC1024'], [9, '$INSUNITS'], [70, 4], [0, 'ENDSEC'],
             [0, 'SECTION'], [2, 'ENTITIES'],
@@ -261,20 +261,20 @@ describe('kernel-dxf', () => {
             }
             return new Uint8Array(out);
         };
-        const text = readDxf(ascii);
+        const text = await readDxf(ascii);
         if (!text.ok) throw new Error(text.message);
         for (const twoByte of [false, true]) {
             const bytes = binary(twoByte);
-            const r = readDxf(bytes);
+            const r = await readDxf(bytes);
             if (!r.ok) throw new Error(r.message);
             expect(r.drawing).toEqual(text.drawing);
             expect(r.drawing.units).toBe('mm');
-            const cut = readDxf(bytes.subarray(0, bytes.length - 2));
+            const cut = await readDxf(bytes.subarray(0, bytes.length - 2));
             expect(cut.ok ? '' : cut.message).toContain('ends inside a value');
         }
     });
 
-    it('reads MTEXT as plain text, and writes text of several lines as MTEXT', () => {
+    it('reads MTEXT as plain text, and writes text of several lines as MTEXT', async () => {
         const g = (pairs: (string | number)[]) => pairs.join('\n') + '\n';
         const file = g([
             0, 'SECTION', 2, 'ENTITIES',
@@ -283,7 +283,7 @@ describe('kernel-dxf', () => {
             1, '\\Pa\\~b \\\\ \\H0.7x;\\Lsmall\\l',
             0, 'ENDSEC', 0, 'EOF',
         ]);
-        const r = readDxf(file);
+        const r = await readDxf(file);
         if (!r.ok) throw new Error(r.message);
         const [t] = r.drawing.entities;
         expect(t.kind === 'text' && t.text).toBe('HEAD\nLeft {braced} 11/2\na b \\ small');
@@ -291,24 +291,24 @@ describe('kernel-dxf', () => {
         const written = writeDxf(several);
         expect(written).toMatch(/\r\nMTEXT\r\n/);
         leave('mtext', written, several);
-        const back = readDxf(written);
+        const back = await readDxf(written);
         if (!back.ok) throw new Error(back.message);
         const [u] = back.drawing.entities;
         expect(u.kind === 'text' && u.text).toBe(several.entities[0].kind === 'text' && several.entities[0].text);
         expect(u.kind === 'text' && u.degrees).toBeCloseTo(30, 9);
     });
 
-    it('refuses what is not a text DXF file, with a sentence', () => {
-        const binary = readDxf('AutoCAD Binary DXF\r\n\x1a\0');
+    it('refuses what is not a text DXF file, with a sentence', async () => {
+        const binary = await readDxf('AutoCAD Binary DXF\r\n\x1a\0');
         expect(binary.ok).toBe(false);
         if (!binary.ok) expect(binary.message).toMatch(/binary/);
-        const notDxf = readDxf('hello\nworld\n');
+        const notDxf = await readDxf('hello\nworld\n');
         expect(notDxf.ok).toBe(false);
     });
 });
 
 describe('kernel-dxf: drawn into a model', () => {
-    it('splits a cubic spline into its Bézier pieces by knot insertion', () => {
+    it('splits a cubic spline into its Bézier pieces by knot insertion', async () => {
         // A uniform clamped cubic of 5 controls: two pieces that meet smoothly.
         const pieces = bezierPieces(3, [0, 0, 0, 0, 1, 2, 2, 2, 2], [[0, 0], [1, 2], [2, 0], [3, 2], [4, 0]]);
         expect(pieces).toHaveLength(2);
@@ -347,7 +347,7 @@ describe('kernel-dxf: drawn into a model', () => {
                 { kind: 'polyline', layer: 'cut', points: [[60, 20], [80, 20], [80, 30], [60, 30]], bulges: [0, 1, 0, 1], closed: true },
             ],
         };
-        const read = readDxf(writeDxf(plate));
+        const read = await readDxf(writeDxf(plate));
         if (!read.ok) throw new Error(read.message);
         const mesh = new HalfEdgeMesh();
         const r = await drawDxf(meshVerbContext(mesh), read.drawing);
@@ -475,7 +475,7 @@ describe('kernel-dxf: layers chosen by the caller', () => {
         expect(d.entities.filter((e) => e.kind === 'text')).toHaveLength(page.texts.filter((t) => t.kind === 'edge-id').length);
         expect(page.lines.some((l) => l.flap)).toBe(true);
         expect(layerOf.has('FLAP')).toBe(true);
-        const back = readDxf(writeDxf(d));
+        const back = await readDxf(writeDxf(d));
         if (!back.ok) throw new Error(back.message);
         expect(back.drawing.layers.find((l) => l.name === 'CUT')).toMatchObject({ color: 1, lineWeight: 0.09 });
         expect(back.drawing.layers.find((l) => l.name === 'CREASE')).toMatchObject({ color: 3, lineWeight: 0.3 });
@@ -497,16 +497,16 @@ describe('kernel-dxf: layers chosen by the caller', () => {
         const d = paperPageDxf(viewDrawing(mesh, { direction: [-1, 1, -0.8], hidden: 'dashed' }), { layers: { line: (l) => names[l.layer as keyof typeof names] ?? l.layer } });
         expect(d.layers.map((l) => l.name).sort()).toEqual(['A-DETL-HIDN', 'A-DETL-OTLN']);
         expect(d.entities.some((e) => e.kind === 'ellipse' && e.layer === 'A-DETL-OTLN')).toBe(true);
-        const back = readDxf(writeDxf(d));
+        const back = await readDxf(writeDxf(d));
         if (!back.ok) throw new Error(back.message);
         expect(back.drawing.layers.find((l) => l.name === 'A-DETL-HIDN')).toEqual({ name: 'A-DETL-HIDN', color: 8, lineType: 'DASHED', lineWeight: 0.18 });
     });
 });
 
 describe('kernel-dxf: line weights and layers that do not plot', () => {
-    it('writes the nearest standard weight and reads it back; refuses a weight below zero', () => {
+    it('writes the nearest standard weight and reads it back; refuses a weight below zero', async () => {
         const d: DxfDrawing = { units: 'mm', layers: [{ name: 'a', lineWeight: 0.27 }, { name: 'b', lineWeight: 0 }, { name: 'c', plot: false }], entities: [{ kind: 'line', layer: 'a', from: [0, 0], to: [1, 0] }] };
-        const back = readDxf(writeDxf(d));
+        const back = await readDxf(writeDxf(d));
         if (!back.ok) throw new Error(back.message);
         expect(back.drawing.layers.find((l) => l.name === 'a')).toEqual({ name: 'a', color: 7, lineType: 'Continuous', lineWeight: 0.25 });
         expect(back.drawing.layers.find((l) => l.name === 'b')).toEqual({ name: 'b', color: 7, lineType: 'Continuous', lineWeight: 0 });
