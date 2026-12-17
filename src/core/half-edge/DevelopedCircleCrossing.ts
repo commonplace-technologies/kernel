@@ -72,6 +72,7 @@
  * general imprint).
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { Vector3 } from '../math/linear';
 import {
@@ -200,7 +201,7 @@ function touchOnWall(
     const plan = planWall(w.wall, w.railHost, ws, ring, tol);
     if (!plan || plan.intervals !== 'whole') return null;
     return meetings(mesh, plan, tol).kind === 'some'
-        ? new DevelopedTrimRejection('crosses-edge', 'The circle touches an edge on the wall.')
+        ? new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#circle-touches-edge')))
         : null;
 }
 
@@ -251,10 +252,10 @@ function resolveWall(mesh: HalfEdgeMesh, face: Face): { railHost: Face; wall: Fa
     if (hasRails(s) || s.kind === 'trimmed-rail') railHost = railHostOf(face);
     else if (s.kind === 'host-patch' && s.offset === 0) railHost = railHostOf(mesh.faces.get(s.hostFaceId));
     if (!railHost || !hasRails(railHost.surface)) {
-        return new DevelopedTrimRejection('host-kind-unsupported', 'A circle on a curved face needs a ruled wall (or a patch lying on one).');
+        return new DevelopedTrimRejection('host-kind-unsupported', sentences(say('host-kind-unsupported#circle-curved-face')));
     }
     const wall = mesh.faces.get(railHost.id);
-    if (!wall) return new DevelopedTrimRejection('face-not-in-mesh', 'That face is no longer in the model.');
+    if (!wall) return new DevelopedTrimRejection('face-not-in-mesh', sentences(say('face-not-in-mesh#face-longer-model')));
     return { railHost, wall };
 }
 
@@ -272,9 +273,9 @@ function crossingPrecheck(
     const w = resolveWall(mesh, face);
     if (w instanceof DevelopedTrimRejection) return refused(w);
     const ws = wallSurfaceOf(w.railHost);
-    if (!ws) return refused(new DevelopedTrimRejection('crosses-edge', 'The circle could not be placed on this wall.'));
+    if (!ws) return refused(new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#circle-placed-wall'))));
     if (!(radius > relativeCoincidenceTolerance(ws.scale)) || !Number.isFinite(radius)) {
-        return refused(new DevelopedTrimRejection('invalid-radius', 'The radius must be a positive length.'));
+        return refused(new DevelopedTrimRejection('invalid-radius', sentences(say('invalid-radius#radius-positive-length'))));
     }
     const c: [number, number] = [canonicalCenterU(ws, center[0]), center[1]];
     const ring = ringOf(w.railHost, ws, c, radius, 0);
@@ -298,13 +299,13 @@ function crossingPrecheck(
                 : decalReason === 'wraps-band';
     }
     if (decalReason === 'past-cut-locus' && !wide) {
-        return refused(new DevelopedTrimRejection('past-cut-locus', 'At this radius the circle meets itself on the wall (the wall bends it back). Make it smaller.'));
+        return refused(new DevelopedTrimRejection('past-cut-locus', sentences(say('past-cut-locus#radius-circle-meets'))));
     }
     const tol = Math.max(activeWeldTolerance(), relativeCoincidenceTolerance(ws.scale));
     const plan = planWall(w.wall, w.railHost, ws, ring, tol);
-    if (!plan) return refused(new DevelopedTrimRejection('crosses-edge', 'The circle could not be placed on this wall.'));
+    if (!plan) return refused(new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#circle-placed-wall'))));
     if (plan.intervals !== 'whole' && plan.intervals.length === 0) {
-        return refused(new DevelopedTrimRejection('exits-host-face', 'The circle is not on the face.'));
+        return refused(new DevelopedTrimRejection('exits-host-face', sentences(say('exits-host-face#circle-face'))));
     }
     if (wide) {
         const why = wrapRefusal(mesh, w, ws, ring, c);
@@ -321,15 +322,15 @@ function crossingPrecheck(
 /** Why a geodesic ring is not a circle the wall can hold (it meets itself, or goes all the way round). */
 function geodesicRingRefusal(emb: ReturnType<typeof checkGeodesicRingEmbedded> | null): DevelopedTrimRejection {
     if (emb && !emb.ok && emb.reason === 'wraps-band') {
-        return new DevelopedTrimRejection('wraps-band', 'This circle is wider than the wall is round, so it would overlap itself. Make it smaller.');
+        return new DevelopedTrimRejection('wraps-band', sentences(say('wraps-band#circle-wider-than')));
     }
     if (emb && !emb.ok && emb.reason === 'past-cut-locus') {
-        return new DevelopedTrimRejection('past-cut-locus', 'At this radius the circle meets itself on the wall (the wall bends it back). Make it smaller.');
+        return new DevelopedTrimRejection('past-cut-locus', sentences(say('past-cut-locus#radius-circle-meets')));
     }
     if (emb && !emb.ok && emb.reason === 'unconverged') {
-        return new DevelopedTrimRejection('geodesic-unconverged', 'The circle could not be computed to the model’s accuracy on this wall. Try a smaller radius.');
+        return new DevelopedTrimRejection('geodesic-unconverged', sentences(say('geodesic-unconverged#circle-computed-model')));
     }
-    return new DevelopedTrimRejection('degenerate-host', 'The wall folds or pinches inside this circle, so it has no smooth circle there.');
+    return new DevelopedTrimRejection('degenerate-host', sentences(say('degenerate-host#wall-folds-pinches')));
 }
 
 /** The full-ring trim about `c` on `railHost` (a developed arc, or a geodesic circle on a wall that does not unroll), bound. */
@@ -363,7 +364,8 @@ function imprintDevelopedCircleWithCrossings(
         if (e instanceof DevelopedTrimRejection) throw e;
         throw new DevelopedTrimRejection(
             'crosses-edge',
-            `The circle could not be cut into the edges it crosses here (${e instanceof Error ? e.message : String(e)}). Move it a little.`,
+            sentences(say('crosses-edge#cut-into-edges')),
+            e instanceof Error ? e.message : String(e),
         );
     }
 }
@@ -381,7 +383,7 @@ function build(
     const { wall } = w;
     let railHost = w.railHost;
     let ws = wallSurfaceOf(railHost);
-    if (!ws) throw new DevelopedTrimRejection('crosses-edge', 'The circle could not be placed on this wall.');
+    if (!ws) throw new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#circle-placed-wall')));
     let c: [number, number] = [canonicalCenterU(ws, center[0]), center[1]];
 
     // 1. The seam pillar, off the circle (and everything else drawn here).
@@ -394,7 +396,7 @@ function build(
         if (seam.status === 'relocated') {
             railHost = railHostOf(mesh.faces.get(wall.id)) ?? railHost;
             ws = wallSurfaceOf(railHost);
-            if (!ws) throw new DevelopedTrimRejection('crosses-edge', 'The wall could not be read after its seam moved.');
+            if (!ws) throw new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#wall-read-after')));
             c = [canonicalCenterU(ws, c[0] - seam.deltaU), c[1]];
         }
     }
@@ -403,9 +405,9 @@ function build(
     // 2. The stretches on the wall, and on any wall the circle runs on
     //    to over a shared ruling (the other half of a digon cylinder).
     const first = planWall(wall, railHost, ws, ringOf(railHost, ws, c, radius, startAngle), tol);
-    if (!first) throw new DevelopedTrimRejection('crosses-edge', 'The circle could not be placed on this wall.');
+    if (!first) throw new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#circle-placed-wall')));
     if (first.intervals !== 'whole' && first.intervals.length === 0) {
-        throw new DevelopedTrimRejection('exits-host-face', 'The circle is not on the face.');
+        throw new DevelopedTrimRejection('exits-host-face', sentences(say('exits-host-face#circle-face')));
     }
     // What the circle meets on this wall, read first: a touch, a run
     // along an edge, or the foot of something standing off the wall are
@@ -443,7 +445,7 @@ function build(
         // its rail view.)
         const live = mesh.faces.get(plan.wall.id);
         const view = railHostOf(live);
-        if (!live || !view) throw new DevelopedTrimRejection('crosses-edge', 'A wall the circle runs onto is no longer in the model.');
+        if (!live || !view) throw new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#wall-circle-runs')));
         const along = alongOf.get(plan) ?? [];
         for (const a of along) already.push({ ...a, plan });
         const left = along.length > 0 ? uncovered(plan, along, tol) : plan.intervals;
@@ -459,7 +461,7 @@ function build(
         const reasons = res.faces.flatMap((f) => f.skipped).filter((x) => !BENIGN_SKIPS.has(x.reason));
         if (reasons.length > 0) throw new DevelopedTrimRejection('crosses-edge', reasons[0].message);
         if (plan === first && res.edges.length === 0) {
-            throw new DevelopedTrimRejection('exits-host-face', 'The circle does not lie on this face.');
+            throw new DevelopedTrimRejection('exits-host-face', sentences(say('exits-host-face#circle-does-lie')));
         }
         // The faces on the circle's left (its inside): each piece walked
         // forward. (The wall may now be a `trimmed-rail` face: read it
@@ -486,7 +488,7 @@ function build(
     }
     const errorsAfter = validateMesh(mesh);
     if (errorsAfter.length > errorsBefore) {
-        throw new DevelopedTrimRejection('crosses-edge', `The circle could not be cut into the edges it crosses here (${errorsAfter[0]}). Move it a little.`);
+        throw new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#cut-into-edges')), String(errorsAfter[0]));
     }
     return { railHost: railHostOf(mesh.faces.get(wall.id)) ?? railHost, edges, inside, decal: null, seam };
 }
@@ -527,9 +529,14 @@ function ringUVFn(ws: WallSurface, railHost: Face, ring: IntrinsicCircleTrim): (
 }
 
 /** The refusal sentence for a circle wider than its band that cannot be drawn. */
-function wrapsBand(detail: string): DevelopedTrimRejection {
-    return new DevelopedTrimRejection('wraps-band', `This circle is wider than the wall is round, and ${detail}. Make it smaller.`);
+function wrapsBand(why: WrapsBandWhy, cause?: string): DevelopedTrimRejection {
+    return new DevelopedTrimRejection('wraps-band', sentences(say('wraps-band#circle-why', { why })), cause);
 }
+
+/** Why a circle wider than its band could not be drawn. */
+type WrapsBandWhy =
+    | 'cut-pieces' | 'not-placed' | 'twice-around' | 'all-around' | 'between-edges' | 'seam-crossed' | 'no-seam'
+    | 'seam-blocked' | 'seam-reread' | 'not-on-face' | 'overlap-cut' | 'cut-here' | 'pieces-missing';
 
 /**
  * Why {@link imprintWrappingCircle} cannot draw this circle, or `null`. It
@@ -541,26 +548,24 @@ function wrapsBand(detail: string): DevelopedTrimRejection {
 function wrapRefusal(
     mesh: HalfEdgeMesh, w: { railHost: Face; wall: Face }, ws: WallSurface, ring: IntrinsicCircleTrim, c: readonly [number, number],
 ): DevelopedTrimRejection | null {
-    if (isRailView(w.railHost)) return wrapsBand('the wall has already been cut into pieces');
+    if (isRailView(w.railHost)) return wrapsBand('cut-pieces');
     const uvAt = ringUVFn(ws, w.railHost, ring);
     const self = uvAt ? ringSelfCrossings(uvAt) : null;
-    if (self === null) return wrapsBand('it could not be placed on the wall');
-    if (self === 'too-wide') return wrapsBand('it goes more than twice round it');
-    if (self.length === 0) return wrapsBand('it runs all the way round the wall without crossing itself');
+    if (self === null) return wrapsBand('not-placed');
+    if (self === 'too-wide') return wrapsBand('twice-around');
+    if (self.length === 0) return wrapsBand('all-around');
     // Where it stays on the wall all the way round (a tall, narrow band: a
     // column), it crosses every ruling there, the seam included, and the
     // band would be cut all the way round from both sides of the seam,
     // which a face split on a curved band cannot place yet.
     const across = rulingCrossings(uvAt!, c[0]);
-    if (!across) return wrapsBand('it could not be placed on the wall');
+    if (!across) return wrapsBand('not-placed');
     if (across.some((t) => { const p = uvAt!(t); return !!p && p[1] >= 0 && p[1] <= 1; })) {
-        return wrapsBand('it would run all the way round the wall between its edges, which cannot be cut yet');
+        return wrapsBand('between-edges');
     }
     const seam = seamRelocationRefusal(mesh, w.wall, c[0]);
     if (seam !== null) {
-        return wrapsBand(seam.includes('crosses the ruling')
-            ? 'something drawn on the wall lies across the line through its center, where the wall\'s seam has to go'
-            : 'the wall has no seam it can move (it is not one face all the way round)');
+        return wrapsBand(seam.includes('crosses the ruling') ? 'seam-crossed' : 'no-seam');
     }
     return null;
 }
@@ -594,7 +599,7 @@ function imprintWrappingCircle(
     } catch (e) {
         mesh.fromJSON(before);
         if (e instanceof DevelopedTrimRejection) throw e;
-        throw wrapsBand(`it could not be cut where it overlaps itself (${e instanceof Error ? e.message : String(e)})`);
+        throw wrapsBand('overlap-cut', e instanceof Error ? e.message : String(e));
     }
 }
 
@@ -606,28 +611,28 @@ function buildWrap(
     const { wall } = w;
     let railHost = w.railHost;
     let ws = wallSurfaceOf(railHost);
-    if (!ws) throw wrapsBand('it could not be placed on the wall');
+    if (!ws) throw wrapsBand('not-placed');
     let c: [number, number] = [canonicalCenterU(ws, center[0]), center[1]];
     // 1. The pillar to the ruling through the center.
     const seam = relocateClosedBandSeam(mesh, wall, { to: c[0] });
-    if (seam.status === 'refused') throw wrapsBand('the wall\'s seam could not be moved out of its way');
+    if (seam.status === 'refused') throw wrapsBand('seam-blocked');
     if (seam.status === 'relocated') {
         railHost = railHostOf(mesh.faces.get(wall.id)) ?? railHost;
         ws = wallSurfaceOf(railHost);
-        if (!ws) throw wrapsBand('the wall could not be read after its seam moved');
+        if (!ws) throw wrapsBand('seam-reread');
         c = [canonicalCenterU(ws, c[0] - seam.deltaU), c[1]];
     }
     const tol = Math.max(activeWeldTolerance(), relativeCoincidenceTolerance(ws.scale));
     const ring = ringOf(railHost, ws, c, radius, startAngle);
     const plan = planWall(wall, railHost, ws, ring, tol);
-    if (!plan || (plan.intervals !== 'whole' && plan.intervals.length === 0)) throw wrapsBand('it is not on the face');
+    if (!plan || (plan.intervals !== 'whole' && plan.intervals.length === 0)) throw wrapsBand('not-on-face');
     const met = meetings(mesh, plan, tol);
     if (met.kind === 'refused') throw met.refusal;
     // 2. The cuts: where it meets itself, the seam ruling, and the rims.
     const uvAt = ringUVFn(ws, railHost, ring);
     const self = uvAt ? ringSelfCrossings(uvAt) : null;
     const seamTs = uvAt ? rulingCrossings(uvAt, c[0]) : null;
-    if (!uvAt || !Array.isArray(self) || self.length === 0 || !seamTs) throw wrapsBand('it could not be cut where it overlaps itself');
+    if (!uvAt || !Array.isArray(self) || self.length === 0 || !seamTs) throw wrapsBand('overlap-cut');
     const cuts = [...self.flat(), ...seamTs];
     if (plan.intervals !== 'whole') for (const [t0, t1] of plan.intervals) cuts.push(t0 - Math.floor(t0), t1 - Math.floor(t1));
     cuts.sort((a, b) => a - b);
@@ -647,14 +652,14 @@ function buildWrap(
         const [p0, p1] = developedArcTrimPointsAt(piece, railHost, [0, 1]);
         curves.push({ curve: piece, start: p0, end: p1 });
     }
-    if (curves.length === 0) throw wrapsBand('it is not on the face');
+    if (curves.length === 0) throw wrapsBand('not-on-face');
     // 3. Imprinted together.
     const res = imprint(mesh, curves, wallFaces(mesh, wall), { decal: true });
     const reasons = res.faces.flatMap((f) => f.skipped).filter((x) => !BENIGN_SKIPS.has(x.reason));
-    if (reasons.length > 0) throw wrapsBand(`it could not be cut into the wall here (${reasons[0].message})`);
-    if (res.edges.length !== curves.length) throw wrapsBand('not every piece of it could be drawn');
+    if (reasons.length > 0) throw wrapsBand('cut-here', reasons[0].message);
+    if (res.edges.length !== curves.length) throw wrapsBand('pieces-missing');
     const errorsAfter = validateMesh(mesh);
-    if (errorsAfter.length > errorsBefore) throw wrapsBand(`it could not be cut into the wall here (${errorsAfter[0]})`);
+    if (errorsAfter.length > errorsBefore) throw wrapsBand('cut-here', String(errorsAfter[0]));
     const after = railHostOf(mesh.faces.get(wall.id)) ?? railHost;
     const edges: HalfEdge[] = [];
     const inside: Face[] = [];
@@ -752,14 +757,14 @@ function meetings(
             { tol, hostOf: (id) => mesh.faces.get(id) ?? null },
         );
         if (r.kind !== 'ok') {
-            return new DevelopedTrimRejection('crosses-edge', 'An edge the circle meets could not be read. Try again once the model has finished loading.');
+            return new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#edge-circle-meets')));
         }
         if (r.overlaps.length > 0) {
             // Only the same circle runs along a stretch of it (two circles
             // meet in at most two points): that stretch is already drawn.
             const c = h.curve;
             if (!isIntrinsicCircleTrim(c) || c.uvCurve.type !== plan.ring.uvCurve.type) {
-                return new DevelopedTrimRejection('crosses-edge', 'The circle runs along an edge already on the wall. Draw it a little larger or smaller.');
+                return new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#circle-runs-along')));
             }
             for (const o of r.overlaps) along.push({ he: h, t: o.a });
             any = true;
@@ -768,7 +773,7 @@ function meetings(
             // (The side wall of a raised or recessed circle is cut along its
             // rulings where its foot is crossed, `BumpWallCut.ts`.)
             if (across.some((x) => !isTrimRailWall(x)) && !outline.has(h) && !outline.has(h.twin)) {
-                return new DevelopedTrimRejection('crosses-edge', 'The circle crosses the foot of a shape standing on the wall, which cannot be cut yet. Draw it clear of that shape.');
+                return new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#circle-crosses-foot')));
             }
             any = true;
         }
@@ -803,7 +808,7 @@ function encloseAsDecal(mesh: HalfEdgeMesh, plan: WallPlan, seam: SeamRelocation
     const { ring, railHost, ws } = plan;
     const [p0] = developedArcTrimPointsAt(ring, railHost, [0.25]);
     const holder = wallFaces(mesh, plan.wall).find((f) => pointInFaceTrimmedTriState(mesh, p0, f) === 'inside');
-    if (!holder) throw new DevelopedTrimRejection('exits-host-face', 'The circle does not lie on this face.');
+    if (!holder) throw new DevelopedTrimRejection('exits-host-face', sentences(say('exits-host-face#circle-does-lie')));
     const at = developedArcTrimPointsAt(ring, railHost, [0])[0];
     const [uc, vc] = ring.uvCurve.center;
     const built = attachMonogon(mesh, holder, at, ring, { kind: 'host-patch', hostFaceId: plan.wall.id, offset: 0 }, ws.surfaceAt(uc, vc));
@@ -817,7 +822,7 @@ function encloseAsDecal(mesh: HalfEdgeMesh, plan: WallPlan, seam: SeamRelocation
         };
     } else {
         const test = geodesicDiscTest(ring as GeodesicCircleTrim, railHost, RAIL_ACCESS, renderDeviationFor(surfaceTrimSize(ring)));
-        if (!test) throw new DevelopedTrimRejection('crosses-edge', 'The circle could not be placed on this wall.');
+        if (!test) throw new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#circle-placed-wall')));
         inDisc = test;
     }
     const inRing = (q: Vector3): boolean => {

@@ -60,6 +60,7 @@
  * `result.seam` says so. `opts.relocateSeam: false` keeps S-b outright
  * (the pre-4c-S behavior; tests of the S-b reading use it).
  */
+import { say, sentences } from '../messages/say';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import type { RailPairValue } from '../math/RailPairSurface';
 import { railHostOf, isRailView } from './RailHostView';
@@ -129,7 +130,7 @@ function admitDevelopedCircle(
     own: HalfEdge | null = null,
 ): DevelopedCircleAdmission {
     if (mesh.faces.get(face.id) !== face || !face.outerLoop) {
-        throw new DevelopedTrimRejection('face-not-in-mesh', 'That face is no longer in the model.');
+        throw new DevelopedTrimRejection('face-not-in-mesh', sentences(say('face-not-in-mesh#face-longer-model')));
     }
     // ── The rail host ───────────────────────────────────────────────
     const s = face.surface;
@@ -145,7 +146,7 @@ function admitDevelopedCircle(
     if (!railHost || !hasRails(railHost.surface)) {
         throw new DevelopedTrimRejection(
             'host-kind-unsupported',
-            'A circle on a curved face needs a ruled wall (or a patch lying on one).',
+            sentences(say('host-kind-unsupported#circle-curved-face')),
         );
     }
     const hd = developSurfaceTrimHost(railHost);
@@ -188,7 +189,7 @@ function admitDevelopedCircle(
         if (!ring) {
             throw new DevelopedTrimRejection(
                 'crosses-edge',
-                'An existing edge on this face could not be placed on the surface.',
+                sentences(say('crosses-edge#existing-edge-face')),
             );
         }
         if (pointInPolygon(dc, ring) !== mustContain) {
@@ -201,7 +202,7 @@ function admitDevelopedCircle(
             if (distanceToSegment(dc, ring[i], ring[(i + 1) % ring.length]) < touch) {
                 throw new DevelopedTrimRejection(
                     'crosses-edge',
-                    'The circle touches or crosses an existing edge. Draw it clear of other edges.',
+                    sentences(say('crosses-edge#circle-touches-crosses')),
                 );
             }
         }
@@ -231,7 +232,7 @@ function admitGeodesic(
     own: HalfEdge | null = null,
 ): DevelopedCircleAdmission {
     if (!hasRails(railHost.surface)) {
-        throw new DevelopedTrimRejection('host-kind-unsupported', 'A circle on a curved face needs a ruled wall.');
+        throw new DevelopedTrimRejection('host-kind-unsupported', sentences(say('host-kind-unsupported#circle-curved-face-2')));
     }
     const { railA, railB } = railHost.surface;
     const closed = railA.twin?.vertex === railA.vertex && railB.twin?.vertex === railB.vertex;
@@ -241,7 +242,7 @@ function admitGeodesic(
     if (!adm.ok) throw new DevelopedTrimRejection(adm.reason, adm.detail);
     const ring = adm.ring;
     const poly = geodesicRingPolygon(ring);
-    if (!poly) throw new DevelopedTrimRejection('degenerate-host', 'The wall folds or pinches inside this circle.');
+    if (!poly) throw new DevelopedTrimRejection('degenerate-host', sentences(say('degenerate-host#wall-folds-pinches-2')));
     const ringPts = developedArcTrimPointsAt(geodesicTrim(railHost, c, radius, startAngle), railHost, poly.map((_, i) => i / poly.length));
     const scale = ring.surface.scale;
     const touch = relativeCoincidenceTolerance(scale);
@@ -256,7 +257,7 @@ function admitGeodesic(
     for (const { heads, mustContain } of loops) {
         const placed = placeLoopUV(mesh, railHost, heads, ownRails, closed, c[0]);
         if (!placed) {
-            throw new DevelopedTrimRejection('crosses-edge', 'An existing edge on this face could not be placed on the surface.');
+            throw new DevelopedTrimRejection('crosses-edge', sentences(say('crosses-edge#existing-edge-face')));
         }
         const { uv, pts } = placed;
         if (pointInUVPolygon(c, uv) !== mustContain) {
@@ -269,7 +270,7 @@ function admitGeodesic(
             || polylinesWithin(ringPts, pts, touch)) {
             throw new DevelopedTrimRejection(
                 'crosses-edge',
-                'The circle touches or crosses an existing edge. Draw it clear of other edges.',
+                sentences(say('crosses-edge#circle-touches-crosses')),
             );
         }
     }

@@ -23,6 +23,7 @@ import { EDIT_EN } from './en/edit';
 import { OPERANDS_EN } from './en/operands';
 import { OFFSET_EN } from './en/offset';
 import { BOOLEANS_EN } from './en/booleans';
+import { WALLS_EN } from './en/walls';
 
 /**
  * The English catalog.
@@ -35,6 +36,7 @@ export const MESSAGES_EN = {
     ...OPERANDS_EN,
     ...OFFSET_EN,
     ...BOOLEANS_EN,
+    ...WALLS_EN,
     // The general refusals (GENERAL_REFUSALS in verbs/VerbCore.ts).
     'unsupported-geometry': {
         message: 'The component being edited holds no mesh, so there is nothing here to change.',

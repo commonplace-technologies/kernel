@@ -45,6 +45,7 @@
  * @see ADR-026 §4c.8
  * @see plan 026 slice 4c-10
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve, IntrinsicCircleTrim } from './EdgeCurve';
@@ -95,7 +96,7 @@ function developedChordRing(
     if (!hd.ok) {
         throw new DevelopedTrimRejection(
             'promote-region-unsupported',
-            'The curved face this circle was drawn on can no longer be unrolled, so the region cannot be promoted.',
+            sentences(say('promote-region-unsupported#curved-face-circle')),
         );
     }
     const n = developedArcSampleCount(hd.development, trim.uvCurve, maxDeviation);
@@ -133,7 +134,7 @@ function geodesicChordRing(
     } catch {
         throw new DevelopedTrimRejection(
             'promote-region-unsupported',
-            'The curved face this circle was drawn on has changed, so the region cannot be promoted.',
+            sentences(say('promote-region-unsupported#curved-face-circle-2')),
         );
     }
     const ts: number[] = [];
@@ -245,7 +246,7 @@ export function buildDevelopedDiscChordPrism(
 function wrapsTooFar(): DevelopedTrimRejection {
     return new DevelopedTrimRejection(
         'promote-region-unsupported',
-        'This region wraps too far around the curved face to promote as a straight-sided region.',
+        sentences(say('promote-region-unsupported#region-wraps-too')),
     );
 }
 
@@ -339,7 +340,7 @@ export function buildIntrinsicLoopChordPrism(
         let pts: Vector3[] | null;
         if (isIntrinsicCircleTrim(curve)) {
             const host = railHostOf(source.faces.get(curve.hostFaceId));
-            if (!host) throw new DevelopedTrimRejection('promote-region-unsupported', 'The curved face this circle was drawn on is no longer in the model.');
+            if (!host) throw new DevelopedTrimRejection('promote-region-unsupported', sentences(say('promote-region-unsupported#curved-face-circle-3')));
             const k = pieceSampleCount(curve, host);
             const ts: number[] = [];
             for (let j = 0; j < k; j++) ts.push(j / (k - 1));
@@ -347,7 +348,7 @@ export function buildIntrinsicLoopChordPrism(
         } else {
             pts = curveSamples({ curve, start, end }, source);
         }
-        if (!pts) throw new DevelopedTrimRejection('promote-region-unsupported', 'An edge of this region could not be read, so the region cannot be promoted.');
+        if (!pts) throw new DevelopedTrimRejection('promote-region-unsupported', sentences(say('promote-region-unsupported#edge-region-read')));
         // (An edge may walk its curve from either end.)
         if (pts[pts.length - 1].distanceToSquared(start) < pts[0].distanceToSquared(start)) pts.reverse();
         points.push(start.clone(), ...pts.slice(1, -1));
@@ -386,5 +387,5 @@ function pieceSampleCount(trim: IntrinsicCircleTrim, host: Face): number {
         const hd = developSurfaceTrimHost(host);
         if (hd.ok) return Math.max(2, developedArcSampleCount(hd.development, trim.uvCurve, dev));
     } catch { /* refused below */ }
-    throw new DevelopedTrimRejection('promote-region-unsupported', 'The curved face this circle was drawn on has changed, so the region cannot be promoted.');
+    throw new DevelopedTrimRejection('promote-region-unsupported', sentences(say('promote-region-unsupported#curved-face-circle-2')));
 }
