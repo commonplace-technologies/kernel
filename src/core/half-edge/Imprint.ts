@@ -136,7 +136,7 @@ import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { OWN_SIZE_DEVIATION, deviationOf } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkEdgePairAtVertex } from './VertexFanSort';
-import { edgeTolerance, edgeTube } from './TouchBand';
+import { edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
 import { say, sentences } from '../messages/say';
 
@@ -571,7 +571,8 @@ const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 /** Is `p` on the interior of `he`, within `tol`? */
 function onEdgeInterior(mesh: HalfEdgeMesh, he: HalfEdge, p: Vector3, band: number, tube = 0): boolean {
     const a = originOf(he).position, b = he.vertex.position;
-    if (a.distanceTo(p) <= band || b.distanceTo(p) <= band) return false;
+    // ADR-309 D2: at an end within the band plus the end's own, as the sew joins ends.
+    if (a.distanceTo(p) <= band + vertexBand(originOf(he)) || b.distanceTo(p) <= band + vertexBand(he.vertex)) return false;
     const tol = band + tube;
     const c = he.curve;
     if (c.type === 'line') {
@@ -598,12 +599,13 @@ function vertexOnBoundary(
     mesh: HalfEdgeMesh, faces: readonly Face[], p: Vector3, tol: number, own: ReadonlySet<Face>, tube = 0,
 ): Vertex | null {
     let bestV: Vertex | null = null;
-    let bestD = Math.max(tol, tube);
+    const bestD = Math.max(tol, tube);
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
+                // ADR-309 D2: the vertex's own band adds to the imprint's, as the sew's does.
                 const d = h.vertex.position.distanceTo(p);
-                if (d <= bestD) { bestD = d; bestV = h.vertex; }
+                if (d <= Math.max(bestD, tol + vertexBand(h.vertex)) && (!bestV || d < bestV.position.distanceTo(p))) { bestV = h.vertex; }
             }
         }
     }
