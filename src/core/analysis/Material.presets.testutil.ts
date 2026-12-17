@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { readMaterialLibrary, sheetStockFromMaterial, type MaterialSpec } from './Material';
+import { validateMaterialLibrary, sheetStockFromMaterial, type MaterialSpec } from './Material';
 import type { SheetStock } from './SheetStock';
 
 const LIBRARIES = ['plywood', 'sheet-metal', 'membrane', 'fabric'] as const;
@@ -21,7 +21,7 @@ export function libraryMaterials(name: string): readonly MaterialSpec[] {
     } catch {
         return [];
     }
-    const { materials, errors } = readMaterialLibrary(json);
+    const { materials, errors } = validateMaterialLibrary(json);
     if (errors.length > 0) throw new Error(`materials/${name}.json: ${JSON.stringify(errors)}`);
     return materials;
 }

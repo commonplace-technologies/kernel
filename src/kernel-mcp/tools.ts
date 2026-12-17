@@ -760,10 +760,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({ units: z.enum(UNITS) }),
             run: async ({ units }) => {
                 if (model.units === units) return okResult(`Units are already ${units}.`);
-                await model.step('Set units', [], async () => {
-                    model.units = units as Units;
-                    return { changed: true, result: undefined };
-                });
+                await model.setUnits(units as Units);
                 return okResult(`Units are ${units}.`);
             },
         }),

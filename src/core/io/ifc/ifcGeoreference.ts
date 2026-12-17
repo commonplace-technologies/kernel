@@ -101,22 +101,22 @@ export interface IfcGeoreference {
 }
 
 const num = (v: IfcValue | undefined): number | null => {
-    if (v?.k === 'num') return v.v;
-    if (v?.k === 'typed') return num(v.args[0]);
+    if (v?.kind === 'num') return v.v;
+    if (v?.kind === 'typed') return num(v.arguments[0]);
     return null;
 };
 const text = (v: IfcValue | undefined): string | null => {
-    if (v?.k === 'str') return v.v;
-    if (v?.k === 'typed') return text(v.args[0]);
-    if (v?.k === 'enum') return v.v;
+    if (v?.kind === 'str') return v.v;
+    if (v?.kind === 'typed') return text(v.arguments[0]);
+    if (v?.kind === 'enum') return v.v;
     return null;
 };
-const ref = (v: IfcValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
-const nums = (v: IfcValue | undefined): number[] => (v?.k === 'list' ? v.items.map((x) => num(x)).filter((x): x is number => x !== null) : []);
+const ref = (v: IfcValue | undefined): number | null => (v?.kind === 'ref' ? v.id : null);
+const nums = (v: IfcValue | undefined): number[] => (v?.kind === 'list' ? v.items.map((x) => num(x)).filter((x): x is number => x !== null) : []);
 
 /** An `IfcCompoundPlaneAngleMeasure` (degrees, minutes, seconds, millionths of a second; each signed alike) in decimal degrees. */
 function degrees(v: IfcValue | undefined): number | null {
-    const parts = nums(v?.k === 'typed' ? v.args[0] : v);
+    const parts = nums(v?.kind === 'typed' ? v.arguments[0] : v);
     if (!parts.length) return null;
     const [d = 0, m = 0, s = 0, u = 0] = parts;
     return d + m / 60 + (s + u / 1e6) / 3600;

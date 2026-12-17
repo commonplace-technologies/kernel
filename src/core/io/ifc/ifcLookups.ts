@@ -220,13 +220,13 @@ export interface IfcClassificationInfo {
  */
 export function plainValue(v: IfcValue | undefined): IfcPlainValue {
     if (!v) return null;
-    switch (v.k) {
+    switch (v.kind) {
         case 'null': case 'derived': return null;
         case 'num': return v.v;
         case 'str': case 'bin': return v.v;
         case 'enum': return v.v === 'T' ? true : v.v === 'F' ? false : v.v === 'U' ? null : v.v;
         case 'ref': return { entity: v.id };
-        case 'typed': return v.args.length === 1 ? plainValue(v.args[0]) : v.args.map(plainValue);
+        case 'typed': return v.arguments.length === 1 ? plainValue(v.arguments[0]) : v.arguments.map(plainValue);
         case 'list': return v.items.map(plainValue);
     }
 }
@@ -239,9 +239,9 @@ const number = (v: IfcValue | undefined): number | null => {
     const p = plainValue(v);
     return typeof p === 'number' ? p : null;
 };
-const refOf = (v: IfcValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
-const refsOf = (v: IfcValue | undefined): number[] => (v?.k === 'ref' ? [v.id] : v?.k === 'list' ? v.items.flatMap(refsOf) : []);
-const typeName = (v: IfcValue | undefined): string | undefined => (v?.k === 'typed' ? ifcClassName(v.type) : undefined);
+const refOf = (v: IfcValue | undefined): number | null => (v?.kind === 'ref' ? v.id : null);
+const refsOf = (v: IfcValue | undefined): number[] => (v?.kind === 'ref' ? [v.id] : v?.kind === 'list' ? v.items.flatMap(refsOf) : []);
+const typeName = (v: IfcValue | undefined): string | undefined => (v?.kind === 'typed' ? ifcClassName(v.type) : undefined);
 
 /** Relationship positions: where each names its related objects and the thing it relates them to. */
 const RELATED = {

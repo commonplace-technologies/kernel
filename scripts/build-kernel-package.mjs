@@ -198,7 +198,7 @@ const manifest = {
         // classes and tessellation geometry. The one entry that needs `three`.
         './three': entry('three'),
         // The starter material libraries, as JSON data (ADR-303): a host
-        // reads one with `readMaterialLibrary`. No kernel code imports them.
+        // reads one with `validateMaterialLibrary`. No kernel code imports them.
         './materials/*.json': './materials/*.json',
     },
     files: [...PUBLISHING.files, 'materials/*.json'],

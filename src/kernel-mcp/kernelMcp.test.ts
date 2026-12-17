@@ -8,6 +8,7 @@ import { loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
 import { createServer } from './server';
+import { Model } from './model';
 import { bezierThrough } from './geometry';
 
 let dir: string;
@@ -282,5 +283,28 @@ describe('kernel MCP server', () => {
         expect(widest).toBeLessThan(1000);
         const area = paper.pieces.reduce((a: number, p: { area: number }) => a + p.area, 0);
         expect(area).toBeCloseTo(2 * (60 * 40 + 60 * 20 + 40 * 20), 3);
+    });
+});
+
+describe('Model units and saved state', () => {
+    it('sets units as one undoable step, and clears dirty with markSaved', async () => {
+        const model = new Model();
+        expect(model.units).toBe('m');
+        expect(model.dirty).toBe(false);
+        await model.setUnits('mm');
+        expect(model.units).toBe('mm');
+        expect(model.dirty).toBe(true);
+        model.markSaved();
+        expect(model.dirty).toBe(false);
+        model.undo();
+        expect(model.units).toBe('m');
+    });
+
+    it('still takes the earlier assignments until 0.2.0', () => {
+        const model = new Model();
+        model.units = 'in';
+        model.dirty = true;
+        expect(model.units).toBe('in');
+        expect(model.dirty).toBe(true);
     });
 });

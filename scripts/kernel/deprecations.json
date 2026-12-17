@@ -56,6 +56,12 @@
       "use": "Read a face's area with `kernelQuery(mesh).massProperties({ faceIds: [faceId] })`, measured on its own surface; it is `null` while the measuring module loads, as this was."
     },
     {
+      "entry": "src/kernel/fabrication.ts",
+      "names": ["readMaterialLibrary"],
+      "use": "Use `validateMaterialLibrary`: the same check, named for what it does (it takes parsed JSON, not a file).",
+      "removal": "0.3.0"
+    },
+    {
       "entry": "src/kernel/experimental.ts",
       "names": ["KernelBoundingBox", "Vec3Target"],
       "use": "Read the model's bounding box with `kernelQuery(mesh).bounds()`: `{ min, max }` as `[x, y, z]` points, or `null` for an empty model."

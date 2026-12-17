@@ -194,7 +194,7 @@ export type IfcEntity = IfcEntityImpl;
  * A value in an entity as the file states it: null (`$`), derived (`*`),
  * a reference by entity number, a string, a number (`int` when written
  * as an integer), an enumeration, a binary, a typed value or a list,
- * each tagged by `k`.
+ * each tagged by `kind`.
  *
  * @since 2026-Q4
  * @stability experimental
