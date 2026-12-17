@@ -73,7 +73,7 @@ describe('readStl', () => {
         expect(volume / prism - 1).toBeCloseTo(0, 6);
     });
 
-    // A small part far from the origin keeps its shape (issue 570): the weld is the rounding at the part's own size,
+    // A small part far from the origin keeps its shape: the weld is the rounding at the part's own size,
     // not at its distance from the origin, and an ASCII file's doubles are read as doubles.
     it('keeps a small part fifty meters out, binary and ASCII', async () => {
         const far = cylinder(0.08, 1).map((t) => t.map(([x, y, z]) => [x, y + 50_000, z] as Tri[number]));
