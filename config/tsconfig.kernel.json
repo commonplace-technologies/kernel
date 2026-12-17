@@ -250,7 +250,8 @@
     "../src/core/io/generated-import/readers/stepReader.ts",
     "../src/core/io/generated-import/readers/stepSurface.ts",
     "../src/core/io/generated-import/readers/stepTrimChains.ts",
-    "../src/core/io/generated-import/readers/stepUvFit.ts"
+    "../src/core/io/generated-import/readers/stepUvFit.ts",
+    "../src/core/workerApi.ts"
   ],
   "exclude": ["../**/*.test.ts", "../**/*.testutil.ts", "../**/*.bench.ts", "../**/tests/**"]
 }

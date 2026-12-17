@@ -77,7 +77,7 @@ export { StepUnsupported } from '../core/io/generated-import/readers/stepGeometr
 export { STEP_OBJECTS, readBrepShells, readStep } from '../core/io/generated-import/readers/stepReader';
 export type { StepStats } from '../core/io/generated-import/readers/stepReader';
 export { readOnWorker, serveReadsOn } from '../core/io/generated-import/readWorker';
-export type { ReadShare, ReadSpread, ReadWorkerLike, ReadWorkerScope, ReadWorkers } from '../core/io/generated-import/readWorker';
+export type { ReadShare, ReadSpread } from '../core/io/generated-import/readWorker';
 export { triangulateRings } from '../core/io/generated-import/ringTriangulation';
 export { placementsOf, readStepBodies } from '../core/io/generated-import/stepBodies';
 export type { StepBodiesResult, StepBody, StepBodyPlacement, StepReadControl, StepValidationCheck } from '../core/io/generated-import/stepBodies';
@@ -119,3 +119,4 @@ export { pathSweep, pathSweepPlaced } from '../core/verbs/pathSweepVerb';
 export { plotPoints } from '../core/verbs/pointVerb';
 export { revolveVerb } from '../core/verbs/revolveVerb';
 export type { MeshVerbContext } from '../core/verbs/VerbCore';
+export type { ReadWorkerLike, ReadWorkerScope, ReadWorkers, WorkerLike, WorkerScope, Workers } from '../core/workerApi';
