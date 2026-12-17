@@ -215,7 +215,10 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 const t2 = trianglesOf(w2.bytes);
                 // The reader draws a side shorter than its tolerance to a point (a rim sample a hair from a corner
                 // of the box): such a corner is gone from the second file, and the triangles on that side with it.
-                const close = Math.sqrt(3) * (asStated.ok ? asStated.tolerance : 0);
+                // Corners nearer than a binary file's rounding where the part stands are one too (`stlWeld`): half a
+                // float32 step at the largest coordinate, in each.
+                const rounding = ascii ? 0 : 2 ** -24 * Math.max(...t1.flat().map(Math.abs));
+                const close = Math.sqrt(3) * Math.max(asStated.ok ? asStated.tolerance : 0, rounding);
                 const merged = mergedCorners(t1, t2, close);
                 expect(merged.far, name).toEqual([]);
                 expect(cornerKeys(t2).filter((c) => !cornerKeys(t1).includes(c)), name).toEqual([]);
