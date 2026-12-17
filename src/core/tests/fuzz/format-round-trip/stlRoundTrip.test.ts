@@ -28,6 +28,7 @@ import { validateMesh } from '../../../half-edge/MeshValidator';
 import { deviationOfSurface } from '../../../half-edge/RenderDeviation';
 import { loadKernel } from '../../../kernelLoad';
 import type { Body } from '../../../kernelShapes';
+import { STL_FIT_REL } from '../../../math/tolerances/io';
 import { readStl, writeStl, type StlReadResult } from '../../../stlApi';
 import { arbCase, build, similarity, type Case } from '../step-round-trip/stepCases.testutil';
 
@@ -66,6 +67,30 @@ function cornerKeys(tris: readonly Tri[]): string[] {
     const keys = new Set<string>();
     for (const t of tris) for (let i = 0; i < 9; i += 3) keys.add(cornerKey(t.slice(i, i + 3)));
     return [...keys].sort();
+}
+
+/** The diagonal of the triangles' box, in the file's unit. */
+function diagonalOf(tris: readonly Tri[]): number {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const t of tris) for (let i = 0; i < 9; i++) { lo[i % 3] = Math.min(lo[i % 3], t[i]); hi[i % 3] = Math.max(hi[i % 3], t[i]); }
+    return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+}
+
+/**
+ * The corners of `before` that are not corners of `after`: `near` counts those within `close` of a corner of
+ * `after` (drawn to it by the reader), `far` lists the others.
+ */
+function mergedCorners(before: readonly Tri[], after: readonly Tri[], close: number): { near: number; far: string[] } {
+    const kept = cornerKeys(after);
+    const points = kept.map((k) => k.split(',').map(Number));
+    const out = { near: 0, far: [] as string[] };
+    for (const k of cornerKeys(before)) {
+        if (kept.includes(k)) continue;
+        const p = k.split(',').map(Number);
+        if (points.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= close)) out.near++;
+        else out.far.push(k);
+    }
+    return out;
 }
 
 /**
@@ -185,25 +210,17 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 expect(Math.abs(volumeOf(kept) - fileVolume) / exact, name).toBeLessThan(float32);
                 // Written again: the same corners, as many triangles, and the same volume. A flat face's triangles may be
                 // drawn anew: the reader joins the file's triangles into faces, and the writer triangulates each face
-                // from where its loop starts. A binary file's corners nearer than its rounding where the part stands
-                // are one (`stlWeld`): there the second file's corners are some of the first's, and each of the first's
-                // lies within that rounding of one of them.
+                // from where its loop starts.
                 const w2 = writeStl(kept, { units, ascii });
                 const t2 = trianglesOf(w2.bytes);
-                const k1 = cornerKeys(t1), k2 = cornerKeys(t2);
-                if (ascii || k2.length === k1.length) {
-                    expect(k2, name).toEqual(k1);
-                    expect(t2.length, name).toBe(t1.length);
-                } else {
-                    const known = new Set(k1);
-                    expect(k2.filter((q) => !known.has(q)), name).toEqual([]);
-                    const at = (q: string) => q.split(',').map(Number);
-                    const weld = 8 * 2 ** -24 * Math.max(...t1.flat().map(Math.abs));
-                    const kept2 = k2.map(at);
-                    const far = k1.map(at).filter((p) => !kept2.some((q) => q.every((x, i) => Math.abs(x - p[i]) <= weld)));
-                    expect(far, name).toEqual([]);
-                    expect(t2.length, name).toBeLessThan(t1.length);
-                }
+                // The reader draws a side shorter than its tolerance to a point (a rim sample a hair from a corner
+                // of the box): such a corner is gone from the second file, and the triangles on that side with it.
+                const close = Math.sqrt(3) * (asStated.ok ? asStated.tolerance : 0);
+                const merged = mergedCorners(t1, t2, close);
+                expect(merged.far, name).toEqual([]);
+                expect(cornerKeys(t2).filter((c) => !cornerKeys(t1).includes(c)), name).toEqual([]);
+                if (merged.near === 0) expect(t2.length, name).toBe(t1.length);
+                else expect(t2.length, name).toBeLessThan(t1.length);
                 // The same corners triangulated anew: a flat face's float32 corners are not quite in one plane.
                 expect(Math.abs(triangleVolume(t2) * k - fileVolume) / exact, name).toBeLessThan(float32);
 
@@ -230,10 +247,16 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 const v2 = volumeOf(second);
                 // The same faces of the same kinds: the fixed point
                 // (https://github.com/commonplace-technologies/kernel/issues/571).
+                // Only where the file resolves the part: far out, the float32 step (which the reader then fits to)
+                // outgrows the fit's own tolerance, a fair share of a small bore, and no fit finds its curved faces
+                // to find again.
                 const f1 = fitted1.ok ? fitted1.report.faces : null, f2 = fitted2.ok ? fitted2.report.faces : null;
-                expect(f2, `${name}\nfaces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}`).toEqual(f1);
-                // Fitted again: the solid's to within twice what the second file's chords miss it by, as the first.
-                const band2 = Math.max(1e-3, (2 * Math.abs(secondFile - exact)) / exact);
+                const resolved = fitted1.ok && fitted1.tolerance <= STL_FIT_REL * diagonalOf(t1) * (1 + 1e-9);
+                if (resolved) expect(f2, `${name}\nfaces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}`).toEqual(f1);
+                // Fitted again: the solid's to within twice what the second file's chords miss it by, and what the
+                // fit may move the faces by, as the first.
+                const fitMove2 = fitted2.ok ? (fitted2.tolerance * triangleArea(trianglesOf(w3.bytes)) * k) / exact : 0;
+                const band2 = Math.max(1e-3, (2 * Math.abs(secondFile - exact)) / exact) + fitMove2;
                 expect(Math.abs(v2 - exact) / exact, `${name}\nfitted ${v1}, then ${v2}, solid ${exact}, second file ${secondFile}`).toBeLessThan(band2);
             }),
             { numRuns: NUM_RUNS, seed: SEED, endOnFailure: true },
