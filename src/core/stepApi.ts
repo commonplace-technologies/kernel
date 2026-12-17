@@ -64,7 +64,7 @@ export function readStep(bytes: Uint8Array, options?: StepReadOptions): Promise<
 }
 
 /**
- * Serve `readStep` on a worker (see `ReadWorkers`).
+ * Serve `readStep` on a worker (see `Workers`).
  * Run in a worker script, it answers the reads the `readStep` settings'
  * `workers` send it: one script, `serveStepReads()` and nothing else, and
  * `workers: { count, create: () => new Worker(url, { type: 'module' }) }`
@@ -82,39 +82,71 @@ export function serveStepReads(scope: ReadWorkerScopeImpl = globalThis as unknow
 }
 
 /**
- * Workers a read may run on (the readers' `workers` setting): `create`
- * makes a worker whose script calls the package's read server, and
- * `count` is how many it may make. The page stays live through the whole
- * read, parse included, and a cancel ends the workers at once. An IFC
- * read is spread over up to `count` workers, each parsing the file and
- * building and cutting its share of the elements; a STEP or STL read
- * runs on one. Every other option must cross to the worker, so a
- * function among them (an `IfcSelect`'s `where`) is refused there.
+ * Workers a call may share its work with (the `workers` setting of the
+ * readers and of `paperFit`): `create` makes a worker whose script calls
+ * the package's server (`serveStlReads`, `servePaperFits` and their kin),
+ * and `count` is how many it may make. A read keeps the page live through
+ * the whole read, parse included, and a cancel ends the workers at once.
+ * An IFC read is spread over up to `count` workers, each parsing the file
+ * and building and cutting its share of the elements; a STEP or STL read
+ * runs on one; `paperFit` shares its chart fits among all of them. Every
+ * other option must cross to the worker, so a function among them (an
+ * `IfcSelect`'s `where`) is refused there.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type ReadWorkers = ReadWorkersImpl;
+export type Workers = ReadWorkersImpl;
 
 /**
- * What a read needs of a worker: a browser `Worker` is one.
+ * What a call needs of a worker: a browser `Worker` is one.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type ReadWorkerLike = ReadWorkerLikeImpl;
+export type WorkerLike = ReadWorkerLikeImpl;
 
 /**
- * Where a read server listens and answers (`serveStepReads` and its
- * kin): a worker's global scope is one.
+ * Where a worker's server listens and answers (`serveStepReads`,
+ * `servePaperFits` and their kin): a worker's global scope is one.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type ReadWorkerScope = ReadWorkerScopeImpl;
+export type WorkerScope = ReadWorkerScopeImpl;
+
+/**
+ * The earlier name of `Workers`.
+ *
+ * @deprecated Use `Workers`; this name goes in 0.2.0.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkers = Workers;
+
+/**
+ * The earlier name of `WorkerLike`.
+ *
+ * @deprecated Use `WorkerLike`; this name goes in 0.2.0.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkerLike = WorkerLike;
+
+/**
+ * The earlier name of `WorkerScope`.
+ *
+ * @deprecated Use `WorkerScope`; this name goes in 0.2.0.
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type ReadWorkerScope = WorkerScope;
 
 
 /**
@@ -135,7 +167,7 @@ export type ReadProgress = ReadProgressImpl;
  * gets each body, with where it stands, as soon as it is final, before
  * the read ends. Given any of them, the read gives the event loop a turn
  * about every 16 ms. `workers` runs the read on a worker (see
- * `ReadWorkers`). The result is the same with or without them.
+ * `Workers`). The result is the same with or without them.
  *
  * @since 2026-Q4
  * @stability experimental
