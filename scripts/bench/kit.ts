@@ -234,7 +234,7 @@ export function edgeBetween(m: Model, a: P3, b: P3, tol = 1e-6): string {
 /** Each straight edge `[a, b]` of `m` rounded to `radius`, one fillet after another. */
 export async function filletEdges(m: Model, edges: [P3, P3][], radius: number): Promise<Model> {
     for (const [a, b] of edges) {
-        ok(`fillet (${a.join(', ')})–(${b.join(', ')})`, await fillet(m.ctx, { edgeId: edgeBetween(m, a, b), radius }));
+        ok(`fillet (${a.join(', ')})–(${b.join(', ')})`, await fillet(m.ctx, { kind: 'edge', edgeId: edgeBetween(m, a, b), radius }));
     }
     return m;
 }
