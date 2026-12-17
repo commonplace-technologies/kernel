@@ -11,10 +11,10 @@
  * come in twos on A's side and once on B's, and the pairing refuses
  * (`imprint:unpartnered`). Each shell alone meets B in the ordinary way.
  *
- * Only when no two of A's shells overlap: shells that overlap stand for
- * their union, which the BSP engine forms (IFC duplex-apartment). Joining
- * them first by exact unions gave a volume the operands rule out, so that
- * case is left to the fallback.
+ * Shells of A that overlap stand for their union, as the BSP engine reads
+ * them (IFC duplex-apartment: walls and slabs standing in each other, some
+ * copied twice), so each group of overlapping shells is first joined into
+ * one solid by exact unions.
  * @internal
  */
 import { Box3 } from '../math/linear';
@@ -37,22 +37,40 @@ function answer(s: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: typeof exa
 
 /**
  * The shell-by-shell answer, or `null` when A has one shell, the operation
- * is a union, two of A's shells overlap (or whether they do cannot be
- * told), or the exact engine refuses some shell.
+ * is a union, or the exact engine refuses some step.
  * @internal
  */
 export function exactShellByShell(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: typeof exactBoolean): HalfEdgeMesh | null {
     if (op === 'union') return null;
     const { solids } = findSolidShells(a);
     if (solids.length < 2) return null;
-    const shells = solidShellsKeepingIds(a, solids);
-    const boxes = shells.map(boxOf);
-    // Touching, not overlapping: each pair whose boxes meet shares no volume.
-    for (let i = 0; i < shells.length; i++) {
-        for (let j = i + 1; j < shells.length; j++) {
-            if (boxes[i].intersectsBox(boxes[j]) && answer(shells[i], shells[j], 'intersection', run) !== 'none') return null;
+    const own = solidShellsKeepingIds(a, solids);
+    const ownBoxes = own.map(boxOf);
+    // Groups of shells that share volume (touching is not sharing), by union-find.
+    const root = own.map((_, i) => i);
+    const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+    for (let i = 0; i < own.length; i++) {
+        for (let j = i + 1; j < own.length; j++) {
+            if (!ownBoxes[i].intersectsBox(ownBoxes[j])) continue;
+            const r = answer(own[i], own[j], 'intersection', run);
+            if (r === null) return null;
+            if (r !== 'none') root[find(j)] = find(i);
         }
     }
+    const groups = new Map<number, number[]>();
+    for (let i = 0; i < own.length; i++) groups.set(find(i), [...(groups.get(find(i)) ?? []), i]);
+    // Each group joined into one solid by exact unions: shells that overlap stand for their union.
+    const shells: HalfEdgeMesh[] = [];
+    for (const members of groups.values()) {
+        let joined = own[members[0]];
+        for (const k of members.slice(1)) {
+            const r = run(joined, own[k], 'union');
+            if (r.kind === 'refused') return null;
+            joined = r.mesh;
+        }
+        shells.push(joined);
+    }
+    const boxes = shells.map(boxOf);
     const bBox = boxOf(b);
     const parts: HalfEdgeMesh[] = [];
     for (let i = 0; i < shells.length; i++) {
