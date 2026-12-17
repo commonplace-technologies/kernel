@@ -280,6 +280,38 @@ function finestOperandWeld(meshes: readonly HalfEdgeMesh[], joint: number): numb
     return Math.min(joint, shortest / FEATURE_WELDS);
 }
 
+/** The widest trim tube a retry welds at, as a fraction of the operands' diameter. */
+const TRIM_WELD_MAX_REL = 100 * APPROXIMATION_REL;
+
+/**
+ * `fn` again at the weld the operands' trims were written to, when the
+ * weld in force is finer than that: their widest trim tube
+ * (`paramTrim.tolerance`), up to {@link TRIM_WELD_MAX_REL} of their
+ * diameter. `null` when there is no such weld (operands built in the
+ * kernel carry no trim tube; a weld set by hand is kept), or `fn` does not
+ * `succeed` at it. For an exact Boolean that refused: an imported part
+ * cut at a weld finer than its trims is imprinted inside the trim tubes,
+ * and the slivers between cuts a tube apart sew one way or another as the
+ * weld moves by a few percent (ABC 00074482: trims to 7.9e-7 on a part
+ * 0.029 across, welded at 2.9e-8). Only a refusal is read again, so an
+ * answer at the operands' own weld never changes.
+ * @internal
+ */
+export function retryAtTrimWeld<T>(meshes: readonly HalfEdgeMesh[], fn: () => T, succeed: (r: T) => boolean): T | null {
+    if (toleranceContext.linearSet && !toleranceContext.linearScoped) return null;
+    let tube = 0;
+    for (const m of meshes) {
+        for (const h of m.halfEdges.values()) {
+            const t = h.paramTrim?.tolerance;
+            if (t !== undefined && t > tube) tube = t;
+        }
+    }
+    const weld = Math.min(tube, TRIM_WELD_MAX_REL * rigidSpan(meshes));
+    if (!(weld > toleranceContext.linear)) return null;
+    const r = toleranceContext.withLinear(weld, fn);
+    return succeed(r) ? r : null;
+}
+
 /**
  * Run `fn` with a weld for `meshes` when nothing has set one: an operation
  * whose operands are in hand has a model size, so the legacy 1e-4 (which
