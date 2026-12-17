@@ -102,18 +102,35 @@ export function alongOwnPartnered(
  * @internal
  */
 export function sameSeam(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb: HalfEdge, band: number): boolean {
+    return seamEndsAt(ma, ha, mb, hb, band) !== null;
+}
+
+/**
+ * ADR-309 D1: the one decision of which end of `hb` is which end of `ha`
+ * on a seam they share, or `null` when they are no seam (`sameSeam`).
+ * `straight`: `hb`'s origin is `ha`'s origin. Where only one assignment
+ * puts both pairs of ends within the band, that one; where both do (a seam
+ * a band or two long), the one whose chords run the same way, then the one
+ * with the shorter sum of end gaps. The sew reads it and asks no more.
+ * @internal
+ */
+export function seamEndsAt(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb: HalfEdge, band: number): 'straight' | 'crossed' | null {
     const tol = band + Math.max(tubeOf(ha), tubeOf(hb));
     const a0 = originOf(ha).position, a1 = ha.vertex.position;
     const b0 = originOf(hb).position, b1 = hb.vertex.position;
-    const ends = (a0.distanceTo(b0) <= tol && a1.distanceTo(b1) <= tol) || (a0.distanceTo(b1) <= tol && a1.distanceTo(b0) <= tol);
-    if (!ends) return false;
+    const straight = a0.distanceTo(b0) <= tol && a1.distanceTo(b1) <= tol;
+    const crossed = a0.distanceTo(b1) <= tol && a1.distanceTo(b0) <= tol;
+    if (!straight && !crossed) return null;
     const pa = sampleHalfEdgeUniform(ha, 5, ma);
     const pb = sampleHalfEdgeUniform(hb, 5, mb);
     // Each side's interior points lie on the other's edge, its ends
     // included: on an edge a few bands long they are within a band of an
     // end, where the interior test refuses them (a seam 3.5 to 6 bands
     // long was left unpartnered).
-    return pa.slice(1, -1).every((p) => edgeHolds(mb, hb, p, tol))
-        && pb.slice(1, -1).every((p) => edgeHolds(ma, ha, p, tol));
+    if (!(pa.slice(1, -1).every((p) => edgeHolds(mb, hb, p, tol)) && pb.slice(1, -1).every((p) => edgeHolds(ma, ha, p, tol)))) return null;
+    if (straight !== crossed) return straight ? 'straight' : 'crossed';
+    const way = a1.clone().sub(a0).dot(b1.clone().sub(b0));
+    if (way !== 0) return way > 0 ? 'straight' : 'crossed';
+    return a0.distanceTo(b0) + a1.distanceTo(b1) <= a0.distanceTo(b1) + a1.distanceTo(b0) ? 'straight' : 'crossed';
 }
 

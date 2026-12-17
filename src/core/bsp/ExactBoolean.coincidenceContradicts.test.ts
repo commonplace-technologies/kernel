@@ -43,3 +43,20 @@ describe('coincidence-contradicts', () => {
         expect(message).toContain(v.id);
     });
 });
+
+describe('the sew reads the imprint\'s end matching (ADR-309 D4)', () => {
+    it('takes the decision as made, and turns it round where a difference turned B inside out', async () => {
+        const { endsStraight } = await import('./ExactBooleanSeams');
+        const [a0, a1, b0, b1] = [...corner().vertices.values()];
+        // Geometry says nothing here: the decision does.
+        for (const op of ['union', 'intersection'] as const) {
+            expect(endsStraight({ ends: 'straight' }, op, a0, a1, b0, b1)).toBe(true);
+            expect(endsStraight({ ends: 'crossed' }, op, a0, a1, b0, b1)).toBe(false);
+        }
+        expect(endsStraight({ ends: 'straight' }, 'difference', a0, a1, b0, b1)).toBe(false);
+        expect(endsStraight({ ends: 'crossed' }, 'difference', a0, a1, b0, b1)).toBe(true);
+        // A pair with no decision is read by the shorter sum of end gaps.
+        expect(endsStraight({}, 'union', a0, a1, a0, a1)).toBe(true);
+        expect(endsStraight({}, 'union', a0, a1, a1, a0)).toBe(false);
+    });
+});
