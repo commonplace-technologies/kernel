@@ -247,8 +247,9 @@ describe('tessellateFaceBoundaryAllLoops (ADR-006 H5)', () => {
         const result = tessellateFaceBoundaryAllLoops(mesh, outerFace);
         // ADR-003 tags every quad as ruled; ADR-006 H5b dispatches
         // ruled-with-holes faces to dense rail sampling (8 per rail
-        // minimum), so the outer has more than 4 corners here.
-        expect(result.outer.points.length).toBeGreaterThan(4);
+        // minimum) where they may twist. This one is flat between
+        // straight rails (`straightRailsFlat`): its 4 corners.
+        expect(result.outer.points.length).toBe(4);
         expect(result.innerLoops.length).toBe(2);
         // Inner loops are NOT rails of the outer face's surface, so
         // they use the generic tessellator — 4 corners each.
