@@ -16,6 +16,7 @@
  * module never touches the store.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { SnapshotCommand, restoreCheckpoint } from './MeshCommands';
 import { diffIsLocal, innerChangeIndex, type CollectionDelta, type MeshDelta } from './MeshDelta';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
@@ -179,7 +180,7 @@ function notifySelf(
     self: SelfCrossingReport | undefined,
 ): void {
     if (!self || !opts.selfCrossing) return;
-    const message = impl.selfCrossingMessage(opts.name, self, opts.selfCrossing.hint, out.formatDistance);
+    const message = impl.selfCrossingMessage(self, opts.selfCrossing.hint, out.formatDistance);
     if (!message) return;
     if (self.reported.length === 0) {
         out.notify({ level: 'status', code: 'selfCrossing.cut', message });
@@ -260,7 +261,7 @@ function runCommitImprintIn(
         const undone = open && start !== null && (r.pierces > 0 || r.cutFaces > 0 || (r.joins ?? 0) > 0) && invertedShellBesideSheets(mesh);
         if (undone) {
             restoreCheckpoint(mesh, start);
-            r = { pierces: 0, cutFaces: 0, notes: [{ faceId: '', reason: 'closes-inside-out', message: 'Cutting it where it crosses the surface would close part of the surface inside out.' }] };
+            r = { pierces: 0, cutFaces: 0, notes: [{ faceId: '', reason: 'closes-inside-out', message: sentences(say('imprint.closes-inside-out')) }] };
         }
         if (self && !undone) r.self = self;
         report = r;
@@ -275,7 +276,7 @@ function runCommitImprintIn(
         out.notify({
             level: 'warning',
             code: `imprint.${n.reason}`,
-            message: `${opts.name}: kept, but one crossing was not cut. ${n.message}`,
+            message: `${sentences(say('imprint.crossing-not-cut'))} ${n.message}`,
         });
     } else if (done) {
         notifySelf(impl, opts, out, done.self);

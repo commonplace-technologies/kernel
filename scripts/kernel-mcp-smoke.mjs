@@ -16,7 +16,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DISTS = ['dist-kernel', 'dist-kernel-step', 'dist-kernel-mcp'];
+const DISTS = ['dist-kernel', 'dist-kernel-step', 'dist-kernel-stl', 'dist-kernel-mcp'];
 for (const dist of DISTS) {
     if (!existsSync(join(ROOT, dist, 'package.json'))) {
         console.error(`kernel-mcp-smoke: ${dist}/ is not built; run \`npm run build:kernel\` first.`);

@@ -12,7 +12,7 @@
  * (`stats.refused`); it never approximates a solid it cannot read.
  * @internal
  */
-import type { ImportDefinition, ImportFace, ImportInstance, ImportIR, ImportLengthUnit, ImportShell } from '../generated-import/ImportIR';
+import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportInstance, type ImportIR, type ImportLengthUnit, type ImportShell } from '../generated-import/ImportIR';
 import type { AdapterLedgerEntry } from '../generated-import/ledger';
 import { readStepFile, type StepEntity, type StepFile, type StepValue } from '../StepFile';
 import { ifcClassName } from './ifcClasses';
@@ -173,9 +173,6 @@ const NO_BODY = 'no Body or Facetation representation';
 /** Elements past this count are left out: a guard against a file that names a billion. */
 const MAX_ELEMENTS = 500_000;
 
-/** The IR units nearest the file's: an exact match, or meters with the coordinates scaled. */
-const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
-
 /** A part of an element's body in the IR. */
 /**
  * How deep body items may nest (Booleans, CSG trees, mapped items): writers chain one difference per opening, 30 deep
@@ -212,16 +209,16 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     if (!OFFICIAL_SCHEMAS.has(schema.toUpperCase())) rules.note('IFC101');
     if (!file.ofType('IFCGEOMETRICREPRESENTATIONCONTEXT').length) rules.note('GEM051');
     const { meters, radians, precision, basis } = ifcUnits(file, rules);
-    const named = UNIT_METERS.find(([, m]) => Math.abs(m - meters) <= UNIT_ZERO * m);
-    const unitName: ImportLengthUnit = named ? named[0] : 'm';
+    const named = namedLengthUnit(meters);
+    const unitName: ImportLengthUnit = named ?? 'm';
     const scale = named ? 1 : meters;
     const tol = precision * scale;
     // Points closer than this are one point, and shorter pieces are dropped: the file's own precision, or a micron.
-    const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? named[1] : 1));
+    const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? METERS_PER_UNIT[named] : 1));
     const g = new IfcModel(file, scale, radians, eps, rules);
     const selection = select ? new IfcSelection(file, select) : null;
     /** Meters in one unit of the IR. */
-    const irMeters = named ? named[1] : 1;
+    const irMeters = named ? METERS_PER_UNIT[named] : 1;
     const profiles = new IfcProfiles(g, eps);
     const grids = new IfcGrids(g, profiles, eps);
     g.grids = (e, placement) => grids.placement(e, placement);
