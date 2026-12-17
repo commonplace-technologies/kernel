@@ -11,6 +11,9 @@
  */
 import { radiansOperand, toDegrees } from '../../deprecatedNames';
 import { hypot2 } from '../../math/hypot';
+import { say, sentences, type Said } from '../../messages/say';
+import type { LedgerEntry } from '../generated-import/ledger';
+import { writeEntry } from '../writeLedger';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
 
 /**
@@ -30,9 +33,21 @@ const LINE_TYPES: Record<Exclude<DxfLayer['lineType'], undefined>, { description
 /** Millimeters per drawing unit (1 for a unitless drawing). */
 const MM_PER: Record<DxfUnits, number> = { unitless: 1, mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 };
 
+/**
+ * Why a drawing cannot be written as DXF, as a host may show it: `writeDxf` returns it as an `unwritable` refusal.
+ * @internal
+ */
+export class DxfUnwritable extends Error {
+    readonly said: Said<'unwritable'>;
+    constructor(said: Said<'unwritable'>) {
+        super(sentences(said));
+        this.said = said;
+    }
+}
+
 /** A number as DXF writes it: as JavaScript prints it, never `-0`. */
 function num(v: number): string {
-    if (!Number.isFinite(v)) throw new Error(`writeDxf: ${v} is not a number a DXF file can hold`);
+    if (!Number.isFinite(v)) throw new DxfUnwritable(say('unwritable#not-a-number', { value: String(v) }));
     return Object.is(v, -0) ? '0' : String(v);
 }
 
@@ -102,8 +117,8 @@ function extents(entities: readonly DxfEntity[]): { min: DxfPoint; max: DxfPoint
 const LINE_WEIGHTS = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
 
 /** A weight in millimeters as the nearest standard weight, hundredths of a millimeter. */
-function standardWeight(mm: number): number {
-    if (!(mm >= 0)) throw new Error(`writeDxf: a line weight is millimeters, 0 or more, not ${mm}`);
+function standardWeight(mm: number, layer: string): number {
+    if (!(mm >= 0)) throw new DxfUnwritable(say('unwritable#line-weight', { layer, weight: String(mm) }));
     let best = LINE_WEIGHTS[0];
     for (const w of LINE_WEIGHTS) if (Math.abs(w - 100 * mm) < Math.abs(best - 100 * mm)) best = w;
     return best;
@@ -124,7 +139,7 @@ export function writeDxfText(drawing: DxfDrawing): string {
     for (const l of drawing.layers) layers.set(l.name, l);
     for (const e of drawing.entities) if (!layers.has(e.layer)) layers.set(e.layer, { name: e.layer });
     for (const name of layers.keys()) {
-        if (!/^[^<>/\\":;?*|=`]{1,255}$/.test(name)) throw new Error(`writeDxf: "${name}" is not a layer name DXF allows`);
+        if (!/^[^<>/\\":;?*|=`]{1,255}$/.test(name)) throw new DxfUnwritable(say('unwritable#layer-name', { layer: name }));
     }
     const mmPer = MM_PER[drawing.units];
 
@@ -171,7 +186,7 @@ export function writeDxfText(drawing: DxfDrawing): string {
     table('LAYER', H.layerTable, [...layers.values()].map((l) => (t: Groups) => {
         const r = record(t, 'LAYER', 'AcDbLayerTableRecord', H.layerTable, text(l.name)).add(62, l.color ?? 7).add(6, l.lineType ?? 'Continuous');
         if (l.plot === false) r.add(290, 0);
-        r.add(370, l.lineWeight === undefined ? -3 : standardWeight(l.lineWeight));
+        r.add(370, l.lineWeight === undefined ? -3 : standardWeight(l.lineWeight, l.name));
     }));
     table('STYLE', H.styleTable, [(t) =>
         record(t, 'STYLE', 'AcDbTextStyleTableRecord', H.styleTable, 'Standard').add(40, 0).add(41, 1).add(50, 0).add(71, 0).add(42, 2.5).add(3, 'txt').add(4, '')]);
@@ -280,4 +295,31 @@ function writeEntity(g: Groups, e: DxfEntity, h: string, owner: string): void {
                 .add(72, 1).point(11, e.at).add(100, 'AcDbText').add(73, 2);
             return;
     }
+}
+
+/** The unit words of the writer ledger, by DXF unit. */
+const UNIT_TERMS: Record<Exclude<DxfUnits, 'unitless'>, string> = { mm: 'term.unit-mm', cm: 'term.unit-cm', m: 'term.unit-m', in: 'term.unit-in', ft: 'term.unit-ft' };
+
+/** A character beyond U+FFFF, which an AutoCAD 2000 file cannot hold (written as `?`). */
+const BEYOND_BMP = /[\u{10000}-\u{10FFFF}]/u;
+
+/**
+ * The ledger of a DXF write: line weights moved to DXF's standard ones, text characters the file cannot hold, and
+ * the unit.
+ * @internal
+ */
+export function dxfWriteLedger(drawing: DxfDrawing): LedgerEntry[] {
+    const L: LedgerEntry[] = [];
+    const moved = drawing.layers.filter((l) => l.lineWeight !== undefined && standardWeight(l.lineWeight, l.name) !== 100 * l.lineWeight).length;
+    if (moved > 0) {
+        L.push(writeEntry({ effect: 'changed', subject: 'line weights', count: moved, reversible: 'from-source', detail: sentences(say('ledger.write.nearest-line-weight')) }));
+    }
+    const texts = drawing.entities.filter((e) => e.kind === 'text' && BEYOND_BMP.test(e.text)).length;
+    if (texts > 0) {
+        L.push(writeEntry({ effect: 'lost', subject: 'texts', count: texts, reversible: 'from-source', detail: sentences(say('ledger.write.dxf-characters')) }));
+    }
+    L.push(drawing.units === 'unitless'
+        ? writeEntry({ effect: 'kept', subject: 'units', reversible: 'exact', detail: sentences(say('ledger.write.no-unit')) })
+        : writeEntry({ effect: 'kept', subject: 'units', reversible: 'exact', detail: sentences(say('ledger.write.units', { unit: UNIT_TERMS[drawing.units] })) }));
+    return L;
 }
