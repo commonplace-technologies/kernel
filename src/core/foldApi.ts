@@ -157,6 +157,10 @@ export type FoldWriteResult =
  * A sheet with a curved side is refused; a curved crease is written as
  * straight pieces and the note says so.
  *
+ * The file depends on the sheet alone, not on the order the mesh keeps
+ * it in: a sheet read from a file written here is written again as the
+ * same file.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2

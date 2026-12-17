@@ -23,7 +23,7 @@ import { Box3, Matrix4, Vector3 } from '../../math/linear';
 import { cssColorToSRGB } from './cssColor';
 import { invertMatrix4, matrix4Determinant } from '../../math/PinnedThreeMath';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { Part21Data, stepList, stepReal, stepString } from './Part21';
+import { Part21Data, stepList, stepReal, stepString } from '../Part21';
 import { writeBrep, type StepBrepResult } from './StepBrepWriter';
 import { PARAM_RESOLUTION } from '../../math/tolerances/basis';
 import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '../../math/tolerances/io';
