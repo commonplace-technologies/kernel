@@ -50,6 +50,7 @@
  * Lazy: loaded by `loadCommitImprint` (`CommitImprintCore.ts`).
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { facesWithCopyInShell } from './ShellCopies';
 import { addedSince, markPresence } from './PresenceMark';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -991,31 +992,19 @@ function resolveSelfCrossings(mesh: HalfEdgeMesh, faceIds: Iterable<string>): Se
 /** The kinds a notice names first: what changes a Boolean's reading before what does not. */
 const NOTICE_ORDER: ReadonlyArray<SelfCrossingPlace['kind']> = ['crossing', 'rulings', 'overlap', 'touch'];
 
-function selfCrossingMessage(name: string, self: SelfCrossingReport, hint: string, format: (n: number) => string): string | null {
+function selfCrossingMessage(self: SelfCrossingReport, hint: string, format: (n: number) => string): string | null {
     // The place named is the most serious kind found (the first of it), not
     // whichever pair of faces happened to be solved first.
     const rank = (k: SelfCrossingPlace['kind']): number => NOTICE_ORDER.indexOf(k);
     const kept: SelfCrossingPlace | undefined = self.reported.reduce<SelfCrossingPlace | undefined>(
         (best, x) => (!best || rank(x.kind) < rank(best.kind) ? x : best), undefined);
     if (!kept) {
-        if ((self.resolved ?? 0) > 0) return `${name}: the solid crossed itself; it is kept as the solid its surface encloses.`;
-        return self.cutFaces === 0 ? null : `${name}: the surface crosses itself; it is cut where it does, so each part is a face of its own.`;
+        if ((self.resolved ?? 0) > 0) return sentences(say('self-crossing.resolved'));
+        return self.cutFaces === 0 ? null : sentences(say('self-crossing.cut'));
     }
     const at = `(${format(kept.at.x)}, ${format(kept.at.y)}, ${format(kept.at.z)})`;
-    const others = self.reported.length - 1;
-    const more = others > 0 ? ` (and in ${others} more ${others === 1 ? 'place' : 'places'})` : '';
-    switch (kept.kind) {
-        case 'rulings':
-            return `${name}: kept, but the surface crosses itself near ${at}${more}: two of its straight lines meet there. ${hint}`;
-        case 'touch':
-            return `${name}: kept; it touches itself at ${at}${more}. ${hint}`;
-        case 'overlap':
-            return `${name}: kept, but it lies on itself near ${at}${more}. ${hint}`;
-        default:
-            return kept.closed
-                ? `${name}: kept, but the solid crosses itself near ${at}${more}, so its inside is unclear there: Booleans and Solidify may read it wrongly. ${hint}`
-                : `${name}: kept, but the surface crosses itself near ${at}${more} and could not be cut there. ${hint}`;
-    }
+    const kind = kept.kind === 'crossing' ? (kept.closed ? 'solid' : 'surface') : kept.kind;
+    return `${sentences(say('self-crossing.kept', { kind, at, more: self.reported.length - 1 }))} ${hint}`;
 }
 
 /** ADR-110 Q6 — two faces cut where they cross (`intersectAndImprint`); `null` when they do not. */

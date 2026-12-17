@@ -76,6 +76,7 @@
  */
 
 // The edit lane (its first-paint rule, Tier 1): registered before any edit here.
+import { say, sentences } from '../messages/say';
 import { Box3, Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { ruledChainStrips } from '../half-edge/RuledChainStrips';
@@ -399,7 +400,7 @@ function joinSharedEdges(r: Extract<BooleanResult, { ok: true }>): BooleanResult
         return {
             ok: false,
             reason: 'numerical-failure',
-            detail: 'The result shares an edge between two solids, and the part of the kernel that joins them is still loading. Try again in a moment.',
+            detail: sentences(say('boolean.join-loading')),
         };
     }
     if (!ops.joinCoincidentShells(r.mesh) || validateMesh(r.mesh, '+1', { expectClosed: true }).length > 0) {
@@ -423,7 +424,7 @@ function assembleBoolean(
         return {
             ok: false,
             reason: 'unsupported-input',
-            detail: 'One of the selected solids has no faces.',
+            detail: sentences(say('boolean.no-faces')),
         };
     }
 
@@ -443,7 +444,7 @@ function assembleBoolean(
             return {
                 ok: false,
                 reason: 'unsupported-input',
-                detail: 'A selected solid could not be tessellated for the operation.',
+                detail: sentences(say('boolean.untessellated')),
             };
         }
 
@@ -634,7 +635,7 @@ function assembleBoolean(
         return {
             ok: false,
             reason: 'numerical-failure',
-            detail: 'These solids could not be combined, so the model was left unchanged.',
+            detail: sentences(say('boolean.failed')),
         };
     }
 
@@ -660,9 +661,7 @@ function assembleBoolean(
  *
  * @internal
  */
-export const OPEN_RESULT_DETAIL =
-    'These solids could not be combined into a closed solid, so the model was left ' +
-    'unchanged. Move one of them slightly and try again.';
+export const OPEN_RESULT_DETAIL = sentences(say('boolean.open-result'));
 
 export { PINCHED_RESULT_DETAIL, TOLERANCE_OVER_CAP_DETAIL } from './ExactBooleanPolicy';
 
@@ -694,14 +693,7 @@ function sameTopology(ea: EulerPoincareCounts, b: HalfEdgeMesh): boolean {
 
 /** Human-readable "empty result" message tuned to the operation. */
 function emptyDetail(op: BooleanOp): string {
-    switch (op) {
-        case 'intersection':
-            return 'The two solids do not overlap, so their intersection is empty. The model was left unchanged.';
-        case 'difference':
-            return 'Subtracting produced nothing (the solids do not overlap, or the second fully contains the first). The model was left unchanged.';
-        case 'union':
-            return 'The union is empty. The model was left unchanged.';
-    }
+    return sentences(say('boolean.empty', { op }));
 }
 
 /**
@@ -769,8 +761,8 @@ function insideOutOperand(a: HalfEdgeMesh, b: HalfEdgeMesh): string | null {
         if (hasSketch || solids.length === 0) return false;
         return computeSignedVolume(m) < 0 || (solids.length > 1 && hasLooseInvertedShell(m, solids));
     };
-    const which = inverted(a) ? (inverted(b) ? 'Both solids are' : 'The first solid is') : inverted(b) ? 'The second solid is' : null;
-    return which && `${which} inside out (faces point inward), so the operation cannot tell its inside from its outside.`;
+    const which = inverted(a) ? (inverted(b) ? 'both' : 'first') : inverted(b) ? 'second' : null;
+    return which && sentences(say('boolean.inside-out', { which }));
 }
 
 /**
@@ -878,7 +870,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // the two share need not close (nightly verb soak, 2026-11-29).
         if (exact.engine.exactRefusal === 'select:empty-result') return { ok: false, reason: 'empty-result', detail: emptyDetail(op) };
         if (options.exactOnly) {
-            return { ok: false, reason: 'exact-refused', detail: `The exact Boolean refused (${exact.engine.exactRefusal ?? 'unknown'}).` };
+            return { ok: false, reason: 'exact-refused', detail: sentences(say('boolean.exact-refused', { why: exact.engine.exactRefusal ?? 'unknown' })) };
         }
         // A refusal that is a verdict on the result (it would touch itself
         // at a point the kernel cannot build, ADR-034 property 4; the cut needs a tolerance over
@@ -939,7 +931,7 @@ function repairUnionRefitted(p: HalfEdgeMesh, q: HalfEdgeMesh, op: BooleanOp, ba
     const report = emptyRefitReport();
     const r = meshBoolean(p, q, op, { refitCurvedFaces: true, refitReport: report }, band, reversed);
     if (!r.ok || report.stillFacetedCount === 0) return r;
-    return { ok: false, reason: 'numerical-failure', detail: `${report.stillFacetedCount} faces of curved surfaces would be left as facets by the shells' union` };
+    return { ok: false, reason: 'numerical-failure', detail: sentences(say('boolean.still-faceted', { count: report.stillFacetedCount })) };
 }
 
 /**
