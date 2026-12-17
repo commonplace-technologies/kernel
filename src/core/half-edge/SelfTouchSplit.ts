@@ -163,7 +163,15 @@ function doublePoint(at: (t: number) => Vector3, tol: number, reach = tol): { t1
     if (gn && at(gn[0]).distanceTo(at(gn[1])) < at(t1).distanceTo(at(t2))) [t1, t2] = gn;
     const p1 = at(t1), p2 = at(t2);
     if (p1.distanceTo(p2) > reach) return null;
-    return { t1, t2, P: p1.clone().add(p2).multiplyScalar(0.5) };
+    const P = p1.clone().add(p2).multiplyScalar(0.5);
+    // Each loop must leave the point. A chart holds a closed band's seam
+    // crossing as a span of no length (one point at `u` 0 and at 1), and
+    // the passes refine onto its two ends (DeepCAD 0090-00904404: a thin
+    // cylinder through a wall's seam, split into the whole curve and a loop
+    // of no length, which no imprint can cut).
+    const leaves = (lo: number, hi: number): boolean => Array.from({ length: APART }, (_, k) => at(wrap(lo + (hi - lo) * (k + 1) / (APART + 1)))).some((q) => q.distanceTo(P) > reach);
+    if (!leaves(t1, t2) || !leaves(t2, t1 + 1)) return null;
+    return { t1, t2, P };
 }
 
 /**
