@@ -147,7 +147,7 @@ function refusedAtBoundary<T, C extends string>(code: string, message: string): 
         notices: [],
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },
-        became: { faces: [] },
+        became: { faces: [], halfEdges: [] },
     };
 }
 

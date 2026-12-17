@@ -22,6 +22,7 @@ import { collectRadialRing, edgeStoresRadialRing, requireRadialEdgeOps } from '.
 import { isDetachedWire, writeRingFromThreading } from './VertexRing';
 import { CURVE_END_PARAM_INSET } from '../math/tolerances/halfEdge';
 import { markCarried } from './CreationTags';
+import { noteHalfEdgeSplit } from './FaceLineage';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { developedArcImplOrNull } from './DevelopedArcCore';
@@ -166,7 +167,7 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
         ...(edge.hidden ? { hidden: true as const } : {}),
     });
     mesh.halfEdges.set(newEdge.id, newEdge);
-    markCarried(newEdge);
+    markCarried(newEdge); noteHalfEdgeSplit(newEdge, edge);
 
     // Old Twin: B -> A. New Topology: B -> M -> A
     // twin becomes B -> M.
@@ -186,7 +187,7 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
         ...(twin.hidden ? { hidden: true as const } : {}),
     });
     mesh.halfEdges.set(newTwin.id, newTwin);
-    markCarried(newTwin);
+    markCarried(newTwin); noteHalfEdgeSplit(newTwin, twin);
 
     // 3. Update Original Edges
     edge.vertex = M;
