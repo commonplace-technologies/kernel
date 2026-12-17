@@ -6,6 +6,9 @@ import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Vector3 } from '../math/linear';
 import { checkCoplanarFold } from './CoplanarFold';
+import { chordHasNoBearing } from './DegeneracyErrors';
+import { straightLoopHasNoArea } from './DegeneracyRules';
+import { faceFoldsBack } from './FoldedBackLoop';
 
 /**
  * Why {@link sweepProfileAlongPath} refused a sweep it does not build yet
@@ -89,22 +92,51 @@ export function curvedProfileRefusal(segmentsGiven: boolean): SweepRefusal {
  * walls fold flat: where a stretch of the path is exactly as long as the
  * profile reaches round the corner before it, the faceted sweep leaves a
  * wall of no thickness lying in the plane of its neighbors, wound against
- * them (validator rule 20). A path a little tighter crosses itself and is
+ * them (validator rule 20), or, where the stretch ends square to the run,
+ * a wall shrunk to nothing: the corner's inner miter edge lies in the end
+ * cap, so the wall between them has straight sides of no length (rule 40)
+ * and no area (rule 34). The first stretch exactly as long as the profile
+ * reaches round the corner after it leaves a wall lying in the start cap's
+ * plane, running back along its own side (rule 43). A path a little tighter crosses itself and is
  * kept for the imprint to resolve; one a little looser miters exactly.
  * `made`: the faces the sweep made. Runs after the sweep, so the caller
  * rolls the mesh back.
  * @internal
  */
 export function assertSweptWallsDoNotFoldFlat(mesh: HalfEdgeMesh, made: Iterable<Face>): void {
+    const faces = [...made];
     const edges: HalfEdge[] = [];
-    for (const f of made) edges.push(...mesh.getFaceHalfEdges(f));
+    for (const f of faces) edges.push(...mesh.getFaceHalfEdges(f));
     if (edges.length === 0) return;
-    if (checkCoplanarFold(mesh, new Set(), edges).errors.length === 0) return;
+    if (checkCoplanarFold(mesh, new Set(), edges).errors.length === 0 && !wallCollapsed(mesh, faces, edges)) return;
     throw new SweepRefusal(
         'sweep.walls-fold-flat',
-        'A stretch of the sweep path is exactly as long as the profile reaches round the corner before it, '
-        + 'so two of the swept walls would lie flat against each other. Make that stretch a little longer or shorter.',
+        'A stretch of the sweep path is exactly as long as the profile reaches round a corner at one of its ends, '
+        + 'so two of the swept walls would lie flat against each other or one would shrink to nothing. '
+        + 'Make that stretch a little longer or shorter.',
     );
+}
+
+/**
+ * Whether a swept wall has a straight side of no length, encloses no area,
+ * or has a side running back along another (rules 40, 34 and 43).
+ */
+function wallCollapsed(mesh: HalfEdgeMesh, faces: readonly Face[], edges: readonly HalfEdge[]): boolean {
+    for (const h of edges) {
+        const t = h.twin;
+        if (h.curve.type === 'line' && t && t.vertex !== h.vertex && chordHasNoBearing(t.vertex.position, h.vertex.position)) return true;
+    }
+    for (const f of faces) {
+        const loop = mesh.getFaceHalfEdges(f, 'outer');
+        if (loop.length >= 3 && loop.every((h) => h.curve.type === 'line') && straightLoopHasNoArea(loop.map((h) => h.vertex.position))) return true;
+        try {
+            if (faceFoldsBack(mesh, f, undefined, true)) return true;
+        } catch (e) {
+            // A loop that cannot be read is the commit's check to report.
+            if (!(e instanceof Error)) throw e;
+        }
+    }
+    return false;
 }
 
 /**
