@@ -32,7 +32,7 @@ import { segmentStl } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
 import { hypot3 } from '../../math/hypot';
-import { STL_FIT_REL, stlRoundingFloor, stlWeld } from '../../math/tolerances/io';
+import { STL_FIT_REL, stlRoundingFloor } from '../../math/tolerances/io';
 import type { LengthUnit } from '../../kernelShapes';
 import type { Refusal } from '../../kernelShapes';
 import { refusalFields } from '../../kernelShapes';
@@ -202,10 +202,12 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     }
     const size = hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     // Fitting allows the file's rounding at its largest coordinate. Triangles kept as the file states them need only
-    // the weld their corners were indexed with: a small part far from the origin keeps its fine features.
+    // the rounding at the part's own size: a small part far from the origin keeps its fine features.
     const given = options.tolerance !== undefined ? options.tolerance / toFile : undefined;
     const tol = given ?? Math.max(STL_FIT_REL * size, stlRoundingFloor(big, mesh.roundoff));
-    const keptTol = given ?? Math.max(STL_FIT_REL * size, stlWeld(big, size, mesh.roundoff));
+    // Not the weld's least at the part's place (`stlWeld`): the corners were welded already, and a builder's weld as
+    // wide as that would draw a fine curve's short sides to points.
+    const keptTol = given ?? Math.max(STL_FIT_REL * size, stlRoundingFloor(Math.min(big, size), mesh.roundoff));
 
     const faces: Writable<StlFitReport['faces']> = { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0 };
     const builtCounts: Writable<StlFitReport['built']> = { flat: 0, curved: 0 };
