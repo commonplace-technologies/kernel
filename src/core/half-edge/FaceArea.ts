@@ -88,6 +88,7 @@ import {
 } from './SurfaceMoments';
 import { isIntersection } from './CurveCarrier';
 import { hypot3 } from '../math/hypot';
+import { sharedRimAlong } from './SharedRimPoint';
 
 // ─── Quadrature ──────────────────────────────────────────────────────
 
@@ -403,7 +404,12 @@ function planarMoments(mesh: HalfEdgeMesh, face: Face, origin: Vector3): Surface
             const q0 = he.twin?.vertex.position;
             if (!q0) continue;
             let p: Vector3[], d: Vector3[], weights: readonly number[];
-            if (he.curve.type === 'line') {
+            const shared = he.curve.type === 'line' && he.twin?.face?.surface.kind === 'trimmed-rail' ? sharedRimAlong(he, GL_X, RAIL_DIFF_STEP) : null;
+            if (shared) {
+                // The curve the curved face across reads this chord as (`SharedRimPoint.ts`).
+                ({ p, d } = shared);
+                weights = GL_W;
+            } else if (he.curve.type === 'line') {
                 const chord = he.vertex.position.clone().sub(q0);
                 p = GL_X.map((x) => q0.clone().addScaledVector(chord, x));
                 d = GL_X.map(() => chord);

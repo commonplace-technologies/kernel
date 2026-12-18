@@ -15,6 +15,7 @@ import { edgeDeviation, type ChordDeviation } from './RenderDeviation';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { projectToRailPair, railPairPoint, type RailPairValue } from '../math/RailPairSurface';
 import { segDistance as distanceToSegment } from '../math/CurveExtent';
+import { rulingMeetsSharedRim, sharedRimPoints } from './SharedRimPoint';
 
 /**
  * Degree-4 symmetric quadrature on a triangle (6 points).
@@ -49,7 +50,10 @@ export function cutCurveAreaSamples(
 ): Vector3[] {
     const c = he.curve;
     if (c.type === 'arc' || c.type === 'ellipse') return conicAreaSamples(mesh, he, c, first, pass);
-    if (c.type === 'line' && he.face?.surface.kind === 'trimmed-rail') return lineAreaSamples(he, he.face.surface.rails, edgeDeviation(first, he), pass);
+    if (c.type === 'line' && he.face?.surface.kind === 'trimmed-rail') {
+        // Read as the curve the face across reads it as, when the line lies on neither surface (`SharedRimPoint.ts`).
+        return sharedRimPoints(he, lineAreaSamples(he, he.face.surface.rails, edgeDeviation(first, he), pass));
+    }
     const impl = c.type === 'surface-intersection' ? surfaceIntersectionImplOrNull() : null;
     const origin = he.twin?.vertex.position;
     if (c.type !== 'surface-intersection' || !impl || !origin || c.nodes.length < 2) return tessellateHalfEdge(he, deviation, mesh);
@@ -227,5 +231,6 @@ export function rulingMeetsLine(frame: { at(u: number, v: number): Vector3 }, p:
     if (!(den > sin * sin * dd * ee)) return p[1];
     const v = (de * e.dot(w) - ee * d.dot(w)) / den;
     const eps = TOLERANCES.railSurfaceParam;
-    return v >= -eps && v <= 1 + eps ? Math.min(1, Math.max(0, v)) : p[1];
+    // On the curve the face across reads the line as, where it lies on neither surface (`SharedRimPoint.ts`).
+    return v >= -eps && v <= 1 + eps ? rulingMeetsSharedRim((u, s) => frame.at(u, s), p[0], Math.min(1, Math.max(0, v)), he) : p[1];
 }
