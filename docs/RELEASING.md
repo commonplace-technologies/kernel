@@ -43,6 +43,25 @@ the workflow file at the tag. A publish job that stopped partway has already
 published some packages; a new run skips any package whose version is on
 npm and publishes the rest.
 
+## Previews and patch releases
+
+A version with a pre-release part, such as `0.2.0-pre.0`, is a preview: the
+Publish workflow puts it on npm's `next` dist-tag, so `npm install` with no
+tag keeps the last release and `npm install <name>@next` gets the preview.
+Create its GitHub release with "Set as a pre-release" ticked.
+
+While `main` carries changes that break hosts and the release they belong
+to is not out yet, the Friday release can be cut from an earlier commit:
+
+1. A branch from the last commit of `main` before the breaking changes,
+   with a commit that sets the next patch version (for example 0.1.6).
+2. Fixes that should ship in it are cherry-picked onto that branch.
+3. The release `v<version>` is created on that branch, with "Set as the
+   latest release" ticked, and publishes to `latest` as usual.
+
+`main` then carries the preview version, and its previews are released from
+`main`. Publish the patch release before the preview.
+
 ## Authentication
 
 Every package publishes with npm trusted publishing: on each package's
