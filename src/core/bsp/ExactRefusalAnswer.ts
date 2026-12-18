@@ -69,15 +69,17 @@ export function exactRefusalAnswer(
         return { r: r.ok ? { ...r, engine } : r, facetFree };
     };
     // A union or intersection asked once more with its operands swapped: the exact engine, then the BSP engine.
-    const swappedAnswer = (): BooleanResult | null => {
+    // A BSP soup that did not close in one order is not asked again in the
+    // other (it costs as much again and has not closed there either).
+    const swappedAnswer = (bspFailed: boolean): BooleanResult | null => {
         if (!swapped) return null;
         const exact = swapped.exact();
-        if (exact || !fallback) return exact;
+        if (exact || !fallback || bspFailed) return exact;
         const other = run(swapped.fallback);
         return other.facetFree ? other.r : null;
     };
     const refused = (bspFailed = false): BooleanResult => {
-        const other = swappedAnswer();
+        const other = swappedAnswer(bspFailed);
         if (other) return other;
         tally.refused[why] = (tally.refused[why] ?? 0) + 1;
         // Seams that cross where the solids touch, which the BSP engine's
