@@ -40,12 +40,12 @@ export const IMPORT_EN = {
     },
     'ledger.read.corners-welded': {
         message: '.input {$range :string} .match $range one {{Lay within the weld band of another corner and were joined to it. The band is the larger of the source\'s tolerance and a billionth of the part\'s size: {$low}.}} * {{Lay within the weld band of another corner and were joined to it. The band is the larger of the source\'s tolerance and a billionth of the part\'s size: {$low} to {$high} ({$parts}).}}',
-        note: 'range: one when every part has the same band. low, high: the smallest and largest band, in meters, as "2.1e-9 m". parts: each part\'s name and its band, as "Bracket 2.1e-9 m", then "…" when there are more than three.',
+        note: 'range: one when every part has the same band. low, high: the smallest and largest band, in meters. parts: each part\'s name and its band, then "…" when there are more than three.',
         params: { range: 'text', low: 'text', high: 'text', parts: 'list' },
     },
     'ledger.read.corners-kept': {
         message: '.input {$range :string} .match $range one {{No corner was moved: no two distinct corners lay within the weld band. The band is the larger of the source\'s tolerance and a billionth of the part\'s size: {$low}.}} * {{No corner was moved: no two distinct corners lay within the weld band. The band is the larger of the source\'s tolerance and a billionth of the part\'s size: {$low} to {$high} ({$parts}).}}',
-        note: 'range: one when every part has the same band. low, high: the smallest and largest band, in meters, as "2.1e-9 m". parts: each part\'s name and its band, as "Bracket 2.1e-9 m", then "…" when there are more than three.',
+        note: 'range: one when every part has the same band. low, high: the smallest and largest band, in meters. parts: each part\'s name and its band, then "…" when there are more than three.',
         params: { range: 'text', low: 'text', high: 'text', parts: 'list' },
     },
     'ledger.read.faces-turned': { message: 'Turned over so each part faces one way.' },
