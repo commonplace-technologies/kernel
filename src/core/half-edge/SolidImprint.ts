@@ -204,6 +204,8 @@ export type SolidImprintResult =
         partnerOf: (h: HalfEdge) => HalfEdge | null;
         /** Lines the solids touch along inside a face of one, from one side (`ImprintLineContact`). */
         lineContacts: LineContact[];
+        /** ADR-309 D1: vertex ids the imprint's edge cuts made one point, one of A's and one of B's. */
+        cuts: Array<{ a: string; b: string }>;
         tol: number;
         stats: SolidImprintStats;
     }
@@ -320,7 +322,7 @@ function onBoundaryOf(mesh: HalfEdgeMesh, onFace: (p: Vector3, tube: number) => 
  * (its middle on the edge) at that seam's ends, where they lie inside it.
  * Returns how many splits were made.
  */
-function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readonly HalfEdge[], tol: number): number {
+function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readonly HalfEdge[], tol: number, cuts?: Array<[Vertex, Vertex]>): number {
     const hosts: HalfEdge[] = [];
     // Each edge's curve box, grown by its band: a point outside it is off the edge.
     const edges = edgesOf(mesh).map((e) => {
@@ -333,7 +335,7 @@ function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readon
         const h = edges.find((x) => x.e.twin && (edgeTolerance(o) > 0 || inBox(x.box, mid)) && onImprintEdgeInterior(mesh, x.e, mid, x.near + edgeTolerance(o)))?.e;
         if (h && !hosts.includes(h)) hosts.push(h);
     }
-    return hosts.length === 0 ? 0 : refineSeams(mesh, hosts, others, tol).splits;
+    return hosts.length === 0 ? 0 : refineSeams(mesh, hosts, others, tol, cuts).splits;
 }
 
 /**
@@ -342,12 +344,12 @@ function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readon
  * hang-verbs-revolve-push). Returns the seams after the splits and how many splits were made.
  */
 function refineSeams(
-    mesh: HalfEdgeMesh, seams: readonly HalfEdge[], others: readonly HalfEdge[], tol: number,
+    mesh: HalfEdgeMesh, seams: readonly HalfEdge[], others: readonly HalfEdge[], tol: number, cuts?: Array<[Vertex, Vertex]>,
 ): { seams: HalfEdge[]; splits: number } {
-    const points: Array<[Vector3, number]> = []; // with its seam's tolerance (ADR-126)
+    const points: Array<[Vector3, number, Vertex]> = []; // with its seam's tolerance (ADR-126) and the vertex it is
     const seen = new Set<Vertex>();
     for (const h of others) {
-        for (const v of [h.vertex, originOf(h)]) if (!seen.has(v)) { seen.add(v); points.push([v.position.clone(), vertexTolerance(v)]); }
+        for (const v of [h.vertex, originOf(h)]) if (!seen.has(v)) { seen.add(v); points.push([v.position.clone(), vertexTolerance(v), v]); }
     }
     const work = [...seams];
     const out: HalfEdge[] = [];
@@ -360,9 +362,10 @@ function refineSeams(
         // ADR-309 D2: a point within an end's band plus the end's own is that end, as the sew joins it.
         const k = points.findIndex(([q, t]) => (t > 0 || inBox(box, q)) && clearOfEnds(h, q, near + t) && onImprintEdgeInterior(mesh, h, q, near + t));
         if (k < 0) { out.push(h); continue; }
-        const [p] = points.splice(k, 1)[0];
+        const [p, , from] = points.splice(k, 1)[0];
         const twinBefore = h.twin;
         const v = splitEdgeForImprint(mesh, h, p);
+        cuts?.push([v, from]); // ADR-309 D1: the cut's vertex is the other operand's point, decided here.
         splits++;
         // The two pieces of the edge: the half-edges into and out of `v` along it (whichever object the split kept).
         for (const e of intoSplitVertex(mesh, v, h, twinBefore)) work.push(e);
@@ -636,13 +639,14 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     // inside that edge; the edge is split at its ends first, so the piece
     // it shares is a seam of both.
     const memoA: SeamMemo = new Map(), memoB: SeamMemo = new Map();
-    stats.refined += splitAlongSeams(a, b, seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB), tol)
-        + splitAlongSeams(b, a, seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), tol);
+    const cutsA: Array<[Vertex, Vertex]> = [], cutsB: Array<[Vertex, Vertex]> = []; // [cut vertex, the other's point]
+    stats.refined += splitAlongSeams(a, b, seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB), tol, cutsA)
+        + splitAlongSeams(b, a, seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), tol, cutsB);
     let seamA = seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA);
     let seamB = seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB);
-    const rA = refineSeams(a, seamA, seamB, tol);
+    const rA = refineSeams(a, seamA, seamB, tol, cutsA);
     seamA = rA.seams;
-    const rB = refineSeams(b, seamB, seamA, tol);
+    const rB = refineSeams(b, seamB, seamA, tol, cutsB);
     seamB = rB.seams;
     stats.refined = rA.splits + rB.splits;
     for (const [i, m] of ([a, b] as const).entries()) {
@@ -720,7 +724,11 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     for (const p of partners) {
         for (const [x, y] of [[p.a, p.b], [p.a.twin!, p.b], [p.b, p.a], [p.b.twin!, p.a]] as const) across.set(x, y);
     }
-    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: typeof lines === 'string' ? [] : lines.contacts, tol, stats };
+    // ADR-309 D1: each cut's vertex and the other operand's point it was made at, where both are still there.
+    const live = (m: HalfEdgeMesh, v: Vertex) => m.vertices.get(v.id) === v;
+    const cuts = [...cutsA.map(([x, y]) => ({ a: x.id, b: y.id, ok: live(a, x) && live(b, y) })), ...cutsB.map(([x, y]) => ({ a: y.id, b: x.id, ok: live(b, x) && live(a, y) }))]
+        .filter((c) => c.ok).map(({ a: va, b: vb }) => ({ a: va, b: vb }));
+    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: typeof lines === 'string' ? [] : lines.contacts, tol, stats, cuts };
 }
 
 // ─── Classification (ADR-118 D2 step 2) ──────────────────────────────
