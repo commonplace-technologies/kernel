@@ -883,7 +883,9 @@ function classifySide(
             }
             const c = classify(other, s.point);
             if (c.kind === 'refused') return { kind: 'refused', reason: c.reason, message: c.message, face: f };
-            rep = { face: f, side: c.side, point: s.point };
+            // ADR-309 D1: the sample is asked "on the other solid?" as a lone piece's is (`classifyPiece`), tolerances included.
+            const loose = c.side !== 'on' && (onWithinTolerance(own, other, f, s.point, classify) || onWithinWeld(own, other, f, s, classify)) > 0;
+            rep = { face: f, side: loose ? 'on' : c.side, point: s.point };
             break;
         }
         if (!rep) return first!;
