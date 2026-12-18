@@ -201,6 +201,8 @@ export interface PreparedExactBoolean {
     b: HalfEdgeMesh;
     /** Seam partners by half-edge id: one half of A's edge, one half of B's. */
     partners: ReadonlyArray<{ a: string; b: string; ends?: 'straight' | 'crossed' }>;
+    /** ADR-309 D1: vertex ids the imprint's edge cuts made one point (A's, B's). */
+    cuts?: ReadonlyArray<{ a: string; b: string }>;
     /** Lines the solids touch along inside a face of one (`ImprintLineContact`): each side an edge's half or a face, by id. */
     lineContacts?: ReadonlyArray<{ a: { edge: string } | { face: string }; b: { edge: string } | { face: string } }>;
     /** Each piece's classification against the other operand, by face id. */
@@ -346,6 +348,7 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
             a: imp.a,
             b: imp.b,
             partners: imp.partners.map((p) => ({ a: p.a.id, b: p.b.id, ends: p.ends })),
+            cuts: imp.cuts,
             lineContacts: imp.lineContacts.map((c) => {
                 const id = (x: LineContactSide) => ('edge' in x ? { edge: x.edge.id } : { face: x.face.id });
                 return { a: id(c.a), b: id(c.b) };
@@ -487,6 +490,11 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     const vmap = new Map<Vertex, Vertex>();
     // ADR-309 D1, D3: every end the sew judges one point, decided once, kept as one class.
     const record = new CoincidenceRecord((u, v) => seamEndBand(p.tol, u, v));
+    for (const c of p.cuts ?? []) {
+        const va = ca.vertices.get(c.a), vb = cb.vertices.get(c.b);
+        const no = va && vb ? record.join(va, vb, `cut ${c.a}`) : null;
+        if (no) return refused(...seamContradiction(no.at, no.u, no.v, no.gap));
+    }
     const touching: Array<[Vertex, Vertex]> = [];
     const joins: Array<{ x: HalfEdge; y: HalfEdge }> = [];
     const seamHalves = new Set<HalfEdge>();
