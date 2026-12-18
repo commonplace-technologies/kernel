@@ -323,6 +323,32 @@ function cutSheets(sheets: HalfEdgeMesh, cut: SheetCut): { mesh: HalfEdgeMesh; r
 }
 
 /**
+ * The result edges a sheet edge may join, its own seat first: an edge
+ * that ends at the sheet edge's two vertices, then one that ends at
+ * either, then the rest in their order. A sheet stood on its solid's
+ * edge, whose vertices the result keeps; another solid's edge along the
+ * same line within the join tolerance (two solids touching there) is
+ * not its seat. Joined to that one first, the sheet's corner merged
+ * onto the other solid's vertex up to the tolerance away, and moved its
+ * own solid's corner with it: a box side twisted off its plane (fuzz
+ * hunt 8365c9b4ee).
+ */
+function* seatsFirst(c: HalfEdge, targets: readonly HalfEdge[], atVertex: ReadonlyMap<string, readonly HalfEdge[]>): Generator<HalfEdge> {
+    const a = c.twin!.vertex.id, b = c.vertex.id;
+    const near = [...(atVertex.get(a) ?? []), ...(atVertex.get(b) ?? [])];
+    const ends = (t: HalfEdge): number => [t.twin!.vertex.id, t.vertex.id].filter((id) => id === a || id === b).length;
+    const tried = new Set<HalfEdge>();
+    for (const want of [2, 1]) {
+        for (const t of near) {
+            if (tried.has(t) || ends(t) !== want) continue;
+            tried.add(t);
+            yield t;
+        }
+    }
+    for (const t of targets) if (!tried.has(t)) yield t;
+}
+
+/**
  * ADR-110 Q6 — carry each part's attached sheets onto `result` (a
  * Boolean's or Solidify's), cut by what removes them, imprinted on the
  * result and joined where they stand on it (see the module docstring).
@@ -386,10 +412,17 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
         const live = new Set([...sheetSet].filter((f) => mesh.faces.get(f.id) === f));
         const targets = [...mesh.halfEdges.values()].filter((h) => h.face && h.twin?.face
             && !live.has(h.face) && !live.has(h.twin.face));
+        const atVertex = new Map<string, HalfEdge[]>();
+        for (const t of targets) {
+            for (const id of new Set([t.twin!.vertex.id, t.vertex.id])) {
+                const list = atVertex.get(id);
+                if (list) list.push(t); else atVertex.set(id, [t]);
+            }
+        }
         for (const c of freeSidedEdges(mesh, live)) {
             const tol = TOLERANCES.booleanTessellationChord * scaleOf(c);
             if (within(freeBefore, c, tol)) continue;
-            for (const t of targets) {
+            for (const t of seatsFirst(c, targets, atVertex)) {
                 const pair = `${c.curve.type}|${t.curve.type}`;
                 if (pair === 'line|line' || pair === 'arc|arc') {
                     if (ops.joinOverlap(mesh, t, c, tol)) { joined = true; break; }
