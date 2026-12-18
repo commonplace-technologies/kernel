@@ -48,6 +48,7 @@ import { developedArcImplOrNull, selfLoopTrimForward } from './DevelopedArcCore'
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { gridPatchImplOrNull } from './TrimmedPatchCore';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
+import { rimSidesOf } from './SharedRimPoint';
 import { selfLoopArcForward } from './EdgeTessellation';
 import { MOMENT_COUNT, translateMoments, type SurfaceMoments } from './SurfaceMoments';
 import { hostEnvVar } from '../hostEnvironment';
@@ -158,6 +159,17 @@ function faceMomentKey(mesh: HalfEdgeMesh, face: Face): string | null {
         const host = mesh.faces.get(s.hostFaceId) ?? null;
         w.push(host !== null);
         if (host) w.face(host, false);
+    }
+    // A chord edge between a curved face and a face of another surface is
+    // read as the curve both hold (`SharedRimPoint.ts`): the face across
+    // is read too (a flat one's plane is its corners').
+    for (const head of face.outerLoop ? [face.outerLoop, ...face.innerLoops] : face.innerLoops) {
+        let h: HalfEdge | null = head;
+        for (let k = 0; h && k < MAX_LOOP_EDGES; k++, h = h.next) {
+            const across = rimSidesOf(h) ? h.twin?.face : null;
+            if (across) w.face(across, across.surface.kind === 'planar');
+            if (h.next === head) break;
+        }
     }
     return w.result();
 }
@@ -310,6 +322,9 @@ class ValueDigest extends KeyWriter {
         return this.ok ? `${(this.a >>> 0).toString(36)}.${(this.b >>> 0).toString(36)}.${this.count}` : null;
     }
 }
+
+/** Edges of one loop read for the faces across, at most. */
+const MAX_LOOP_EDGES = 1 << 16;
 
 /** A host reached through a trim, through a trim, …: deeper than this is not read by value. */
 const MAX_HOST_DEPTH = 4;
