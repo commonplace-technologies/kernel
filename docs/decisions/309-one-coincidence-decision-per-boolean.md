@@ -1,6 +1,6 @@
 # ADR-309: A Boolean decides each coincidence once, and every later step reads that decision
 
-**Status:** Proposed, December 2026. Stage 1 is built: the sew keeps
+**Status:** Accepted, December 2026 (the owner, 18 December). Stage 1 is built: the sew keeps
 one record of the vertices it judges one point (D1, D3), seeded by the
 imprint's edge cuts; the imprint decides which end of a seam meets which
 once, and the sew reads it (D4); the imprint reads an edge's end with
