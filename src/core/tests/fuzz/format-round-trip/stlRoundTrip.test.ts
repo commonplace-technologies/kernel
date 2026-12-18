@@ -249,9 +249,11 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 // (https://github.com/commonplace-technologies/kernel/issues/571).
                 // Only where the file resolves the part: far out, the float32 step (which the reader then fits to)
                 // outgrows the fit's own tolerance, a fair share of a small bore, and no fit finds its curved faces
-                // to find again.
+                // to find again. And only where the first read kept its fitted faces: a body that went back to the
+                // file's triangles has none to find again.
                 const f1 = fitted1.ok ? fitted1.report.faces : null, f2 = fitted2.ok ? fitted2.report.faces : null;
-                const resolved = fitted1.ok && fitted1.tolerance <= STL_FIT_REL * diagonalOf(t1) * (1 + 1e-9);
+                const resolved = fitted1.ok && fitted1.report.bodies.every((b) => b.fitted)
+                    && fitted1.tolerance <= STL_FIT_REL * diagonalOf(t1) * (1 + 1e-9);
                 if (resolved) expect(f2, `${name}\nfaces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}`).toEqual(f1);
                 // Fitted again: the solid's to within twice what the second file's chords miss it by, and what the
                 // fit may move the faces by, as the first.
@@ -265,6 +267,28 @@ describe('STL round trip — random cylinders and cones through a box', () => {
         // Vacuous if every Boolean refused.
         expect(ran).toBeGreaterThan(0);
     }, Math.max(300_000, NUM_RUNS * 60_000));
+});
+
+describe('STL round trip — a bore a hair askew of the box', () => {
+    // A box with a hole bored through it four millionths of a radian off its faces' normal. Fitted, the rim lies in
+    // the face (not on the bore's own parallel, tilted out of the face by the radius times the skew), so the file
+    // written from the fitted faces reads back as the same six planes and one cylinder
+    // (https://github.com/commonplace-technologies/kernel/issues/608).
+    it('finds the same faces again', async () => {
+        const c: Case = {
+            tool: 'cylinder', op: 'subtract', axis: new Vector3(-0.000004094406999520931, 0.999999999991618, 0), radius: 0.28, offset: [0, 0], units: 'm',
+            place: { axis: new Vector3(0, -1, 0), angle: 0, at: [0, 0, 0], scale: 1, mirror: true },
+            move: { axis: new Vector3(0, 0, 1), angle: 0, at: [0, 0, 0] },
+        };
+        const mesh = await build(c);
+        expect(mesh).toBeTruthy();
+        const w1 = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'm' });
+        const first = await readStl(w1.bytes, { units: 'm' });
+        const bodies = bodiesOf(first, 'askew bore');
+        const second = await readStl(writeStl(bodies, { units: 'm' }).bytes, { units: 'm' });
+        expect(first.ok && first.report.faces).toEqual({ plane: 6, cylinder: 1, cone: 0, sphere: 0, torus: 0, facet: 0 });
+        expect(second.ok && second.report.faces).toEqual(first.ok && first.report.faces);
+    });
 });
 
 describe('STL round trip — a part five meters out', () => {
