@@ -29,6 +29,7 @@ import { BOOLEANS_EN } from './en/booleans';
 import { FOLD_EN } from './en/fold';
 import { COURSES_EN } from './en/courses';
 import { WALLS_EN } from './en/walls';
+import { IMPORT_EN } from './en/import';
 
 /**
  * The English catalog.
@@ -47,6 +48,7 @@ export const MESSAGES_EN = {
     ...FOLD_EN,
     ...COURSES_EN,
     ...WALLS_EN,
+    ...IMPORT_EN,
     // The general refusals (GENERAL_REFUSALS in verbs/VerbCore.ts).
     'unsupported-geometry': {
         message: 'The component being edited holds no mesh, so there is nothing here to change.',

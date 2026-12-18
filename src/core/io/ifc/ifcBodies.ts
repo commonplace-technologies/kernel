@@ -28,6 +28,7 @@ import type { Body } from '../../kernelShapes';
 import type { Refusal } from '../../kernelShapes';
 import { refusalFields } from '../../kernelShapes';
 import type { Writable } from '../../math/Writable';
+import { say, sentences } from '../../messages/say';
 
 /**
  * How to read: `document: false` reads the bodies alone; `select` builds
@@ -329,7 +330,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
     const unit = ir.units.unit;
     if (!ir.definitions.length && !read.sweeps.length) {
         // Nothing to build: the counts say why (no element with a body, or none the reader reads).
-        const ledger: LedgerEntry[] = [...(ir.ledger ?? []).map((e) => ({ ...e, stage: 'adapter' as const })), ...ir.notLoaded.map((n) => ({ stage: 'adapter' as const, effect: 'lost' as const, subject: n.what, count: n.count, reversible: 'from-source' as const, detail: 'Present in the file, not read.' }))];
+        const ledger: LedgerEntry[] = [...(ir.ledger ?? []).map((e) => ({ ...e, stage: 'adapter' as const })), ...ir.notLoaded.map((n) => ({ stage: 'adapter' as const, effect: 'lost' as const, subject: n.what, count: n.count, reversible: 'from-source' as const, detail: sentences(say('ledger.read.not-read')) }))];
         const bare = elements.map((el): IfcElement => ({ globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies: [], cuts: { made: 0, refused: 0 }, refused: el.refused }));
         const noCuts = { made: 0, missed: 0, refused: {}, bsp: 0, milliseconds: 0 };
         const part = share ? { part: { elements: bare.map((e, i): [number, IfcElement] => [places[i], e]), built: [], cuts: noCuts, sweepRefused: {} } } : {};
@@ -515,7 +516,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
 
     let ledger: LedgerEntry[] = [...checked.ledger];
     const checksLedger: LedgerEntry[] = failedChecks.size ? [{ stage: 'oracle', effect: 'lost', subject: 'IFC body items', count: failedChecks.size, reversible: 'from-source',
-        detail: 'Left out because their faces did not pass the import checks at the file\'s precision; each element says which check.' }] : [];
+        detail: sentences(say('ledger.read.ifc-failed-checks')) }] : [];
     let part: IfcSharePart | undefined;
     if (share) {
         const sweepRefused: Record<string, number> = {};
@@ -538,12 +539,12 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         }
     }
     if (cutStats.made) ledger.push({ stage: 'build', effect: 'kept', subject: 'openings and clippings', count: cutStats.made, reversible: 'exact',
-        detail: `Openings and clippings cut with the kernel's Boolean: ${cutStats.made}.` });
+        detail: sentences(say('ledger.read.ifc-cuts')) });
     const refusedCuts = Object.entries(cutStats.refused);
     if (refusedCuts.length) {
         const n = refusedCuts.reduce((k, [, v]) => k + v, 0);
         ledger.push({ stage: 'build', effect: 'lost', subject: 'openings and clippings', count: n, reversible: 'from-source',
-            detail: `Openings and clippings not cut, their elements kept whole there: ${n} (${refusedCuts.map(([why, k]) => `${k} ${why}`).join('; ')}).` });
+            detail: sentences(say('ledger.read.ifc-cuts-refused', { why: refusedCuts.map(([why, k]) => `${k} ${why}`) })) });
     }
     ledger.push(...checksLedger);
     return { ok: true, schema: read.schema, elements: out, unit: kept.units.unit, precision: absoluteTolerance, stats, cuts: cutStats, ledger, ...(document ? { document } : {}), ...(part ? { part } : {}) };

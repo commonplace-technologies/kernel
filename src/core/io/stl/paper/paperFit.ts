@@ -19,6 +19,7 @@ import { paperPieces, type PaperPiece } from './paperParts';
 import { distanceTo, tighten, type Developable } from './paperSurface';
 import { weld } from './paperWeld';
 import { dist, type V3 } from '../stlMath';
+import { say, sentences } from '../../../messages/say';
 
 /** @internal */
 export interface PaperFitSettings {
@@ -49,7 +50,7 @@ export interface PaperFitPieceReport {
  */
 export type PaperFitRun =
     | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPieceReport[]; faces: number; largestDistance: number; leftOff?: { triangles: number[]; area: number } }
-    | { ok: false; message: string };
+    | { ok: false; code: 'invalid-mesh' | 'failed'; message: string };
 
 /** How many times the sheet is welded again after the validator finds fault with a piece. */
 const VALIDATE_ROUNDS = 8;
@@ -57,17 +58,17 @@ const VALIDATE_ROUNDS = 8;
 /** @internal */
 export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFitRun {
     const top0 = topology(input);
-    if (top0.nT === 0) return { ok: false, message: 'The mesh has no triangles.' };
-    if (top0.nonManifold.length) return { ok: false, message: `The mesh has ${top0.nonManifold.length} edges shared by more than two triangles.` };
+    if (top0.nT === 0) return { ok: false, code: 'invalid-mesh', message: sentences(say('paper-fit.no-triangles')) };
+    if (top0.nonManifold.length) return { ok: false, code: 'invalid-mesh', message: sentences(say('paper-fit.non-manifold', { edges: top0.nonManifold.length })) };
     let total = 0;
     for (let t = 0; t < top0.nT; t++) total += top0.area[t];
-    if (!(total > 0)) return { ok: false, message: 'The mesh has no area.' };
+    if (!(total > 0)) return { ok: false, code: 'invalid-mesh', message: sentences(say('paper-fit.no-area')) };
     const sharp = mergeSmall(top0, sharpRegions(top0, settings.sharpAngle), SLIVER_SHARE);
     const all = paperPieces(top0, sharp, { gap: settings.gap, kinds: settings.kinds, seamCost: settings.seamCost });
     const { top, parent } = all;
     // A piece narrower than the gap is left off: the sheet has an open edge where it was.
     const narrow = all.pieces.filter((p) => narrowerThan(p.flat, settings.gap)), pieces = all.pieces.filter((p) => !narrow.includes(p));
-    if (!pieces.length) return { ok: false, message: 'Every piece is narrower than the gap.' };
+    if (!pieces.length) return { ok: false, code: 'failed', message: sentences(say('paper-fit.too-narrow')) };
     let whole = 0, off = 0;
     for (let t = 0; t < top.nT; t++) whole += top.area[t];
     for (const p of narrow) for (const t of p.tris) off += top.area[t];
@@ -94,7 +95,7 @@ export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFi
     for (let round = 0; ; round++) {
         const w = weld(top, pieces, { gap: 2 * settings.gap, scale: 1, thin: settings.gap / 4 }, facets);
         const read = loadMesh(w.doc);
-        if (!read.ok) return { ok: false, message: `The sheet did not load: ${read.error.message}` };
+        if (!read.ok) return { ok: false, code: 'failed', message: sentences(say('paper-fit.no-load', { why: read.error.message })) };
         const problems = validateMesh(read.mesh);
         // The pieces whose faces the validator names, by the face and half-edge ids the weld wrote.
         const bad = new Set<number>();
@@ -106,7 +107,7 @@ export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFi
             else for (const n of neighbors(part)) if (!w.facets.has(n)) bad.add(n);
         }
         if (problems.length === 0 || bad.size === 0 || round >= VALIDATE_ROUNDS) {
-            if (problems.length) return { ok: false, message: `The sheet does not validate: ${problems[0]}` };
+            if (problems.length) return { ok: false, code: 'failed', message: sentences(say('paper-fit.no-validate', { problem: problems[0] })) };
             for (const [i, why] of w.facets) facets.set(i, why);
             return { ok: true, mesh: read.mesh, faces: w.faces, ...leftOff, ...report(top, parent, pieces, facets, w.positions) };
         }

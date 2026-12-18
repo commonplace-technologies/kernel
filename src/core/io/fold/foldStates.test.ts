@@ -285,6 +285,6 @@ describe('the shapes FOLD tools write', () => {
         expect(read.ledger.some((l) => l.subject === 'folded state' && /do not develop/.test(l.detail))).toBe(true);
         const w = writeFold(read.mesh);
         expect(w.ok).toBe(false);
-        expect(w.ok ? '' : w.message).toMatch(/does not lie flat: the faces round one corner add to other than 360° \(by up to 90°\)/);
+        expect(w.ok ? '' : w.message).toMatch(/does not lie flat: the faces around one corner add to other than 360° \(by up to 90°\)/);
     });
 });

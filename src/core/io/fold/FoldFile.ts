@@ -39,6 +39,8 @@ import type { AdapterLedgerEntry } from '../generated-import/ledger';
 import type { ImportCrease, ImportFace, ImportFoldStep, ImportIR, ImportLengthUnit, Vec3 } from '../generated-import/ImportIR';
 import type { LengthUnit } from '../../kernelShapes';
 import type { Writable } from '../../math/Writable';
+import { say, sentences, type MessageKey } from '../../messages/say';
+
 
 /**
  * The FOLD fields this reader and writer know: the file and frame
@@ -94,8 +96,8 @@ export const FOLD_UNITLESS_SIDE_MM = 200;
  * @internal
  */
 export class FoldReadError extends Error {
-    constructor(message: string) {
-        super(message);
+    constructor(key: MessageKey & `unreadable#${string}`) {
+        super(sentences(say(key)));
         this.name = 'FoldReadError';
     }
 }
@@ -141,22 +143,22 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
     try {
         doc = JSON.parse(text) as FoldDocument;
     } catch {
-        throw new FoldReadError('The file is not JSON, so it is not a FOLD file.');
+        throw new FoldReadError('unreadable#not-json');
     }
-    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new FoldReadError('The file is not a FOLD object.');
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new FoldReadError('unreadable#not-an-object');
     const keyCoords = doc.vertices_coords;
-    if (!Array.isArray(keyCoords) || keyCoords.length === 0) throw new FoldReadError('The file has no vertices_coords, so there is nothing to build.');
-    if (!keyCoords.every(isPoint)) throw new FoldReadError('Some vertices_coords are not 2D or 3D points.');
+    if (!Array.isArray(keyCoords) || keyCoords.length === 0) throw new FoldReadError('unreadable#no-vertices');
+    if (!keyCoords.every(isPoint)) throw new FoldReadError('unreadable#bad-vertices');
     const n = keyCoords.length;
     const fileEdges = doc.edges_vertices ?? [];
     if (!Array.isArray(fileEdges) || !fileEdges.every((e) => isIndexList(e, n, 2) && e.length === 2 && e[0] !== e[1])) {
-        throw new FoldReadError('Some edges_vertices do not name two different vertices of the file.');
+        throw new FoldReadError('unreadable#bad-edges');
     }
     const fileAssignment = Array.isArray(doc.edges_assignment) ? doc.edges_assignment : [];
     const fileFoldAngle = Array.isArray(doc.edges_foldAngle) ? doc.edges_foldAngle : [];
     const fileFaces = doc.faces_vertices;
     if (fileFaces !== undefined && (!Array.isArray(fileFaces) || !fileFaces.every((f) => isIndexList(f, n, 3)))) {
-        throw new FoldReadError('Some faces_vertices do not list three or more vertices of the file.');
+        throw new FoldReadError('unreadable#bad-faces');
     }
     const frameCount = Array.isArray(doc.file_frames) ? doc.file_frames.length : 0;
     const ledger: Writable<AdapterLedgerEntry>[] = [];
@@ -167,7 +169,7 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
     let coords: readonly number[][] = keyCoords;
     let keyFolded = false;
     if (fileFaces && isFoldedFrame(doc, fileFaces)) {
-        let source = '';
+        let fromFrame: number | null = null;
         let pattern: number[][] | null = null;
         for (let k = 1; k <= frameCount && !pattern; k++) {
             const { frame, own } = resolveFrame(doc, k);
@@ -175,20 +177,19 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
             if (!own.has('vertices_coords') || !Array.isArray(frame.frame_classes) || !frame.frame_classes.includes('creasePattern')) continue;
             if (!sameMesh(frame, fileEdges, fileFaces) || !Array.isArray(c) || c.length !== n || !c.every(isPoint) || c.some((p) => (p[2] ?? 0) !== 0)) continue;
             pattern = c;
-            source = `the crease pattern its frame ${k} gives`;
+            fromFrame = k;
         }
         if (!pattern) {
             pattern = developFaces(keyCoords, fileFaces);
-            source = 'its faces developed into the plane';
         }
         if (pattern) {
             coords = pattern;
             keyFolded = true;
             ledger.push({ effect: 'changed', subject: 'folded state', reversible: 'exact',
-                detail: `The file's key frame is a folded state: the sheet comes in laid flat, from ${source}, and the folded state is the first step of its fold sequence.` });
+                detail: sentences(say('ledger.read.fold-key-frame-folded', { from: fromFrame === null ? 'developed' : 'frame', frame: fromFrame ?? 0 })) });
         } else {
             ledger.push({ effect: 'assumed', subject: 'folded state', reversible: 'from-source',
-                detail: 'The file\'s key frame is a folded state whose faces do not develop into one flat sheet (they are cut apart, or lie in more than one piece), so it comes in as it is folded.' });
+                detail: sentences(say('ledger.read.fold-key-frame-kept')) });
         }
     }
 
@@ -209,7 +210,7 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
         basis = 'no length unit in the file';
         ledger.push({
             effect: 'assumed', subject: 'units', reversible: 'exact',
-            detail: `The file gives no length unit${doc.frame_unit === 'unit' ? ' ("unit")' : ''}, so the sheet was scaled to ${FOLD_UNITLESS_SIDE_MM} mm across its longer side.`,
+            detail: sentences(say('ledger.read.fold-no-unit', { unit: doc.frame_unit === 'unit' ? 'unit' : '', side: FOLD_UNITLESS_SIDE_MM })),
         });
     }
     // Faces: as the file lists them, or traced from a flat file's edges,
@@ -221,13 +222,13 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
         faces = fileFaces;
     } else {
         if (coords.some((p) => p.length === 3 && p[2] !== 0)) {
-            throw new FoldReadError('The file has no faces_vertices, and its points are not flat, so its faces cannot be traced from its edges.');
+            throw new FoldReadError('unreadable#not-flat');
         }
         const size = Math.max(...coords.map((p) => Math.abs(p[0])), ...coords.map((p) => Math.abs(p[1])), Number.MIN_VALUE);
         const split = splitCrossings(coords, fileEdges, FOLD_FILE_PLACE_REL * size);
         if (split.edges.length !== fileEdges.length) {
             ledger.push({ effect: 'changed', subject: 'edges', count: fileEdges.length, reversible: 'exact',
-                detail: `Crossed one another or ended on one another; they were split where they meet, into ${split.edges.length} edges.` });
+                detail: sentences(say('ledger.read.fold-edges-split', { edges: split.edges.length })) });
             coords = split.coords;
             edges = split.edges;
             fromEdge = (i) => split.from[i];
@@ -236,11 +237,11 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
         faces = traced.faces;
         if (traced.dangling) {
             ledger.push({ effect: 'lost', subject: 'edges', count: traced.dangling, reversible: 'from-source',
-                detail: 'Ended inside a face rather than at another edge, so they divide nothing and were left out.' });
+                detail: sentences(say('ledger.read.fold-edges-dangling')) });
         }
-        if (faces.length === 0) throw new FoldReadError('No faces could be traced from the file\'s edges.');
+        if (faces.length === 0) throw new FoldReadError('unreadable#no-faces');
         ledger.push({ effect: 'gained', subject: 'faces', count: faces.length, reversible: 'exact',
-            detail: 'The file lists edges only; its faces were traced from them.' });
+            detail: sentences(say('ledger.read.fold-faces-traced')) });
     }
     const point = (i: number): Vec3 => [coords[i][0] * factor, coords[i][1] * factor, (coords[i][2] ?? 0) * factor];
     const tagOf = (i: number) => (typeof fileAssignment[fromEdge(i)] === 'string' ? (fileAssignment[fromEdge(i)] as string).toUpperCase() : 'U');
@@ -251,7 +252,7 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
     faces = faces.map((f) => stripSpikes(f, spikes));
     if (spikes.size) {
         ledger.push({ effect: 'lost', subject: 'edges', count: spikes.size, reversible: 'from-source',
-            detail: 'End inside a face rather than at another edge (its loop runs out along them and back), so they divide nothing and were left out.' });
+            detail: sentences(say('ledger.read.fold-edges-spike')) });
     }
     // The sheet is cut along its cut edges: the faces either side of one
     // take their own copies of its vertices (`cutApart`). Faces from the
@@ -289,7 +290,7 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
     });
     if (cuts) {
         ledger.push({ effect: 'kept', subject: 'cuts', count: cuts, reversible: 'from-source',
-            detail: 'The file cuts the sheet along these edges, and the sheet comes in cut there.' });
+            detail: sentences(say('ledger.read.fold-cuts')) });
     }
 
     // The fold sequence: the key frame when it is folded, then each further
@@ -368,17 +369,17 @@ export function readFoldFile(text: string, name = 'FOLD sheet'): { ir: ImportIR;
     }
     if (unsigned) {
         ledger.push({ effect: 'lost', subject: 'fold steps', count: unsigned, reversible: 'from-source',
-            detail: 'Fold a crease shut that the file marks neither mountain nor valley, so which way it folds is not known.' });
+            detail: sentences(say('ledger.read.fold-steps-unsigned')) });
     }
     if (stretched) {
         ledger.push({ effect: 'lost', subject: 'fold steps', count: stretched, reversible: 'from-source',
-            detail: 'Change the shape of the sheet\'s faces (a frame drawn between two states, or another sheet), so they are not folded states of it.' });
+            detail: sentences(say('ledger.read.fold-steps-stretched')) });
     }
     const notLoaded: ImportIR['notLoaded'] = [];
     if (frameCount > read) notLoaded.push({ what: 'further frames (folded states and steps)', count: frameCount - read });
     if (foldSteps.length) {
         ledger.push({ effect: 'kept', subject: 'fold steps', count: foldSteps.length, reversible: 'exact',
-            detail: 'The file folds the sheet through these states; each is a step Fold can take the sheet to.' });
+            detail: sentences(say('ledger.read.fold-steps')) });
     }
     const orders = (Array.isArray(doc.faceOrders) ? doc.faceOrders.length : 0) + (Array.isArray(doc.edgeOrders) ? doc.edgeOrders.length : 0);
     if (orders) notLoaded.push({ what: 'layer orders', count: orders });

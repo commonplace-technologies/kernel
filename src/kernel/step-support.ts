@@ -63,7 +63,7 @@ export { getLinearRel } from '../core/half-edge/useExactTopology';
 export type { IGeometryKernel } from '../core/IGeometryKernel';
 export { buildDefinitions } from '../core/io/generated-import/buildFromImportIR';
 export type { BuiltDefinition } from '../core/io/generated-import/buildFromImportIR';
-export { buildLedger } from '../core/io/generated-import/buildLedger';
+export { buildLedger, refusedTerm } from '../core/io/generated-import/buildLedger';
 export { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, checkedFromBuilt, loadShellEvaluator } from '../core/io/generated-import/checkedImport';
 export type { OracleCheckedThreeDm } from '../core/io/generated-import/checkedImport';
 export { METERS_PER_UNIT, namedLengthUnit } from '../core/io/generated-import/ImportIR';
@@ -110,7 +110,7 @@ export { IFC_LENGTH_FLOOR, IFC_MAX_EXTENT_METERS, IFC_UNIT_FACTOR_REL, IMPORT_MI
 export type { Vec3Like } from '../core/math/Vec3Like';
 export type { Writable } from '../core/math/Writable';
 export { say, sentences } from '../core/messages/say';
-export type { Said } from '../core/messages/say';
+export type { MessageKey, Said } from '../core/messages/say';
 export { placeMeshForCompose } from '../core/scene/PlaceMesh';
 export { drawCenterRadiusArc, drawCenterRadiusArcParams } from '../core/verbs/arcVerb';
 export { drawCircle, drawEllipse } from '../core/verbs/circleVerb';
