@@ -134,3 +134,26 @@ export function seamEndsAt(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb:
     return a0.distanceTo(b0) + a1.distanceTo(b1) <= a0.distanceTo(b1) + a1.distanceTo(b0) ? 'straight' : 'crossed';
 }
 
+
+/**
+ * Lonely seams paired with the ends two bands apart: each operand placed
+ * its end within a band of the one true point, on opposite sides of it.
+ * A cylinder tangent to a box's edge puts the end of the cut along that
+ * edge anywhere in the band where the two surfaces stay within it, and
+ * each operand solves it on its own (verb soak: a box and an arc wedge
+ * whose curved wall grazes the box's top edge, intersected). Read only
+ * for seams left lonely after every other pairing, so it turns a refusal
+ * into a sew whose result is still validated.
+ * @internal
+ */
+export function pairAcrossTwoBands(ma: HalfEdgeMesh, lonelyA: HalfEdge[], mb: HalfEdgeMesh, lonelyB: HalfEdge[], band: number): Array<{ a: HalfEdge; b: HalfEdge; ends: 'straight' | 'crossed' }> {
+    const pairs: Array<{ a: HalfEdge; b: HalfEdge; ends: 'straight' | 'crossed' }> = [], used = new Set<HalfEdge>();
+    for (const ha of lonelyA) {
+        for (const hb of lonelyB) {
+            if (used.has(hb)) continue;
+            const ends = seamEndsAt(ma, ha, mb, hb, 2 * band);
+            if (ends) { used.add(hb); pairs.push({ a: ha, b: hb, ends }); break; }
+        }
+    }
+    return pairs;
+}

@@ -1,6 +1,7 @@
 /**
  * A difference or intersection taken one closed shell of A at a time, when
- * the exact engine refuses A whole. Both distribute over A's shells:
+ * the exact engine refuses A whole (a union only joins A's overlapping
+ * shells first, below). Both distribute over A's shells:
  * `(S₁ ∪ S₂) − B = (S₁ − B) ∪ (S₂ − B)`, and the same for `∩`. The answers
  * are kept as separate shells, as A's were.
  *
@@ -17,13 +18,18 @@
  * one solid by exact unions.
  * @internal
  */
-import { Box3 } from '../math/linear';
+import { Box3, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, meshUnionOfParts, solidShellsKeepingIds } from '../half-edge/DisjointShells';
+import { meshBoundingBox } from '../half-edge/MeshBoundingBox';
 import type { BooleanOp } from './Recombine';
 import type { exactBoolean } from './ExactBoolean';
 
-const boxOf = (m: HalfEdgeMesh): Box3 => new Box3().setFromPoints([...m.vertices.values()].map((v) => v.position));
+/** The box of a mesh with its curved edges' bulge: a cylinder's vertices can all lie on one side of its axis. */
+const boxOf = (m: HalfEdgeMesh): Box3 => {
+    const bb = meshBoundingBox(m);
+    return bb ? new Box3(new Vector3(bb.min.x, bb.min.y, bb.min.z), new Vector3(bb.max.x, bb.max.y, bb.max.z)) : new Box3();
+};
 
 /**
  * The answer for one shell: its mesh, `'none'` when nothing of it is kept,
@@ -36,12 +42,13 @@ function answer(s: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: typeof exa
 }
 
 /**
- * The shell-by-shell answer, or `null` when A has one shell, the operation
- * is a union, or the exact engine refuses some step.
+ * The shell-by-shell answer, or `null` when A has one shell, the exact
+ * engine refuses some step, or the operation is a union and no two of A's
+ * shells overlap (a union does not distribute over A's shells; it is asked
+ * again only of A with its overlapping shells joined).
  * @internal
  */
 export function exactShellByShell(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: typeof exactBoolean): HalfEdgeMesh | null {
-    if (op === 'union') return null;
     const { solids } = findSolidShells(a);
     if (solids.length < 2) return null;
     const own = solidShellsKeepingIds(a, solids);
@@ -69,6 +76,12 @@ export function exactShellByShell(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanO
             joined = r.mesh;
         }
         shells.push(joined);
+    }
+    // A union reads A's overlapping shells as their union too: asked again of the joined shells.
+    if (op === 'union') {
+        if (shells.length === own.length) return null;
+        const r = run(meshUnionOfParts(shells[0], shells.slice(1)), b, 'union');
+        return r.kind === 'refused' ? null : r.mesh;
     }
     const boxes = shells.map(boxOf);
     const bBox = boxOf(b);
