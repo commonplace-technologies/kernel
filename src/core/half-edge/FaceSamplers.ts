@@ -31,7 +31,7 @@ import { chooseDominantAxisProjector } from './PlanarProjection';
 import { gridTrianglesWithoutRimChords, trianglesWithoutRimChords } from './RimChordFlip';
 import { booleanChord, planarLoopNormal } from './BooleanScale';
 import { BooleanTessellationRejection } from './TessellationRejection';
-import { railParams, zipRails } from './StripRailZip';
+import { lengthParams, railParams, zipRails } from './StripRailZip';
 import { OWN_PLANES, SampledFaceBuilder, type SampledFace, type SampledPlanes } from './SampledFace';
 import type { RimSampler } from './RimSampler';
 import { addUnlessSliver, pointOnRuling, resolveRuledStripOrientation, routesToStrip, type Orientation } from './RimSamplerFrames';
@@ -298,7 +298,14 @@ export function samplePlanarFace(
     }
 
     const flatTris = earcutTouchingHoles(flatCoords, holeStartIndices);
-    const indices = keepEveryRingPoint(fanWayPoints(flatTris.map((k) => flatToIndex[k]), wayPoints), rings, indexToPosition);
+    let indices = keepEveryRingPoint(fanWayPoints(flatTris.map((k) => flatToIndex[k]), wayPoints), rings, indexToPosition);
+    // A flat strip whose boundary crosses itself where no run can go back
+    // in is zipped along its rails instead (see {@link zipFlatStripRails}).
+    let positions = indexToPosition;
+    if (!usesEveryRingPoint(indices, rings, indexToPosition)) {
+        const zipped = zipFlatStripRails(mesh, face, sampler);
+        if (zipped) ({ positions, triangles: indices } = zipped);
+    }
 
     // A "planar" face whose DENSE boundary has left its plane.
     // The shared per-edge densification ({@link RimSampler}) can put
@@ -327,9 +334,9 @@ export function samplePlanarFace(
     const ab = new Vector3();
     const ac = new Vector3();
     for (let i = 0; i < indices.length; i += 3) {
-        const a = indexToPosition[indices[i]];
-        ab.subVectors(indexToPosition[indices[i + 1]], a);
-        ac.subVectors(indexToPosition[indices[i + 2]], a);
+        const a = positions[indices[i]];
+        ab.subVectors(positions[indices[i + 1]], a);
+        ac.subVectors(positions[indices[i + 2]], a);
         vote += ab.cross(ac).dot(normal);
     }
     const triangles: number[] = [];
@@ -337,7 +344,51 @@ export function samplePlanarFace(
         if (vote < 0) triangles.push(indices[i], indices[i + 2], indices[i + 1]);
         else triangles.push(indices[i], indices[i + 1], indices[i + 2]);
     }
-    return { positions: indexToPosition, uv: indexToPosition.map(() => null), triangles, planes };
+    return { positions, uv: positions.map(() => null), triangles, planes };
+}
+
+/** Whether `tris` use every point of `rings` (a point two rings share counts once). */
+function usesEveryRingPoint(tris: readonly number[], rings: readonly (readonly number[])[], positions: readonly Vector3[]): boolean {
+    const at = (i: number) => `${positions[i].x}|${positions[i].y}|${positions[i].z}`;
+    const used = new Set(tris.map(at));
+    return rings.every((ring) => ring.every((i) => used.has(at(i))));
+}
+
+/**
+ * A flat unholed strip (a `ruled` or `developable-bezier` face lying in a
+ * plane, its two rails joined by straight rulings) triangulated by zipping
+ * its rails by arc length, every rim point kept: `null` for any other face.
+ *
+ * The planar ear-clip ({@link samplePlanarFace}) needs a boundary that
+ * does not cross itself. Two rails of a sliver a millionth wide, each
+ * sampled at its own face's abscissae (a pulled wall's rim on that wall's
+ * grid, the old rim on the wall below), interleave: each rail's chords
+ * dip a sagitta (`r·Δθ²/8`, here 7e-6) below the other rail's samples, so
+ * the boundary crosses itself at every sample. `earcut` then left a whole
+ * rail out and filled the segment between the other rail and its chord, a
+ * flap of the circular segment's area on a face of almost none (fuzz-hunt
+ * bucket 6c970ea399, third cause). Zipped, each triangle joins
+ * neighboring points of the two rails, so the flap is gone and the
+ * triangles' signed areas sum to the strip's area.
+ */
+function zipFlatStripRails(mesh: HalfEdgeMesh, face: Face, sampler: RimSampler): { positions: Vector3[]; triangles: number[] } | null {
+    if (face.innerLoops.length > 0) return null;
+    if (!isRuledSurface(face.surface) && !isDevelopableBezier(face.surface)) return null;
+    const { railA, railB } = face.surface;
+    if (railA.face !== face || railB.face !== face) return null;
+    // The boundary must be the two rails and two rulings of two points
+    // each, or the zip would leave a rim point out.
+    const loop = mesh.getFaceEdges(face);
+    if (loop.length !== 4 || !loop.includes(railA) || !loop.includes(railB)) return null;
+    if (loop.some((he) => he !== railA && he !== railB && sampler.polylineOf(he).length !== 2)) return null;
+    const a = sampler.polylineOf(railA);
+    const b = sampler.polylineOf(railB).slice().reverse();
+    const ua = lengthParams(a), ub = lengthParams(b);
+    if (!ua || !ub) return null;
+    const out = new SampledFaceBuilder();
+    zipRails(out, a, ua, b, ub, 1);
+    const built = out.build(OWN_PLANES);
+    return { positions: [...built.positions], triangles: [...built.triangles] };
 }
 
 /**
