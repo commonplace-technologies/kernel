@@ -255,6 +255,22 @@ export function segmentCrossing(a: CurveRef, b: CurveRef, tol: number): CurveCro
 }
 
 /**
+ * Whether a crossing of two straight segments lies on both to within `tol`
+ * as a length. {@link segmentCrossing}'s slack is a parameter (1e-4 of the
+ * segment), so on a long segment it reaches past the end by more than
+ * `tol`: a 2.5-unit cut ending 2.2e-4 short of a box's corner edge was read
+ * as crossing it, and the imprint ran the cut on to the corner (verb soak,
+ * two boxes meeting near a corner: `classify:seams-do-not-divide`). True
+ * for any pair that is not two lines.
+ * @internal
+ */
+export function crossingWithinEnds(a: CurveRef, b: CurveRef, c: CurveCrossing, tol: number): boolean {
+    if (a.curve.type !== 'line' || b.curve.type !== 'line') return true;
+    const off = (r: CurveRef, t: number) => c.point.distanceTo(r.start.clone().lerp(r.end, t));
+    return off(a, c.tA) <= tol && off(b, c.tB) <= tol;
+}
+
+/**
  * Line and arc pairs before the solver has loaded: the closed forms the
  * cutter always used, crossings only. `null` for any other pair.
  */
