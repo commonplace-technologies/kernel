@@ -75,8 +75,35 @@ describe('a union with an operand whose shells overlap', () => {
         expect(volume(r)).toBeCloseTo(12.042864297815322 + 0.75 - 0.04839805965298861 + volume(b), 5);
     }, 120_000);
 
-    it('keeps a union of shells that do not overlap for the engine (no answer here)', () => {
+    it('a layered wall and an opening box: A and B less what they share', () => {
         const [a, b] = operands('layeredWall');
-        expect(withOperandWeld([a, b], () => exactShellByShell(a, b, 'union', exactBoolean))).toBeNull();
+        const r = withOperandWeld([a, b], () => exactShellByShell(a, b, 'union', exactBoolean));
+        if (!r) throw new Error('refused');
+        expect(validateMesh(r, '+1', { expectClosed: true })).toEqual([]);
+        const [a2, b2] = operands('layeredWall');
+        const less = withOperandWeld([a2, b2], () => exactShellByShell(a2, b2, 'difference', exactBoolean));
+        if (!less) throw new Error('difference refused');
+        // A ∪ B is B and what of A lies outside it.
+        expect(Math.abs(volume(r) - (volume(less) + volume(b)))).toBeLessThan(1e-9 * volume(a));
+    }, 120_000);
+});
+
+/**
+ * `touchingUnion` is DeepCAD 0090-00903160, the union of a push: A is
+ * three prisms touching face to face, B a prism set against two of them.
+ * Refused whole (`imprint:unpartnered`: the seams on A's shared faces come
+ * in twos). Union is associative, so B is joined to each shell it reaches
+ * in turn, and the shell it does not reach is kept as it was. B only
+ * touches A, so the volume is the sum; the BSP engine's faceted answer was
+ * 1.2e-7 short of it.
+ */
+describe('a union with an operand of solids touching face to face', () => {
+    it('joins B to each shell it reaches, one at a time', () => {
+        const [a, b] = operands('touchingUnion');
+        expect(withOperandWeld([a, b], () => exactBoolean(a, b, 'union')).kind).toBe('refused');
+        const r = withOperandWeld([a, b], () => exactShellByShell(a, b, 'union', exactBoolean));
+        if (!r) throw new Error('refused');
+        expect(validateMesh(r, '+1', { expectClosed: true })).toEqual([]);
+        expect(volume(r)).toBeCloseTo(volume(a) + volume(b), 9);
     }, 120_000);
 });
