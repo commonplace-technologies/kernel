@@ -83,7 +83,7 @@ import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
 import { preparedContainmentOnSurface } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
-import { alongOwnPartnered, seamEndsAt } from './SeamPairing';
+import { alongOwnPartnered, pairAcrossTwoBands, seamEndsAt } from './SeamPairing';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
@@ -691,6 +691,10 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     if (drop.a.size + drop.b.size > 0) {
         [seamA, seamB] = [seamA.filter((h) => !drop.a.has(h)), seamB.filter((h) => !drop.b.has(h))];
         ({ partners, lonelyA, lonelyB } = pair());
+    }
+    for (const p of lonelyA.length > 0 && lonelyB.length > 0 ? pairAcrossTwoBands(a, lonelyA, b, lonelyB, tol) : []) {
+        partners.push({ ...p, curve: p.a.curve });
+        [lonelyA, lonelyB] = [lonelyA.filter((x) => x !== p.a), lonelyB.filter((x) => x !== p.b)];
     }
     if (lonelyA.length > 0 || lonelyB.length > 0) {
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;

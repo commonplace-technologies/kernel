@@ -55,3 +55,28 @@ describe('a difference from an operand of solids touching face to face', () => {
         }, 120_000);
     }
 });
+
+/**
+ * `overlapUnion` is from the verb soak: A is a cylinder and a box standing
+ * in it (two shells sharing volume), B a cylinder piece set against A's end
+ * face. The union was refused whole (`imprint:unpartnered`); with A's
+ * shells joined first it is exact. The BSP engine counted the shells'
+ * shared volume twice (17.51 against 17.47), so the check is the sum
+ * instead: A's joined volume plus B's, as B meets A only face to face.
+ */
+describe('a union with an operand whose shells overlap', () => {
+    it('joins those shells first, and is exact', () => {
+        const [a, b] = operands('overlapUnion');
+        expect(withOperandWeld([a, b], () => exactBoolean(a, b, 'union')).kind).toBe('refused');
+        const r = withOperandWeld([a, b], () => exactShellByShell(a, b, 'union', exactBoolean));
+        if (!r) throw new Error('refused');
+        expect(validateMesh(r, '+1', { expectClosed: true })).toEqual([]);
+        // The cylinder 12.0429, the box 0.75, sharing 0.0484; B 4.7261.
+        expect(volume(r)).toBeCloseTo(12.042864297815322 + 0.75 - 0.04839805965298861 + volume(b), 5);
+    }, 120_000);
+
+    it('keeps a union of shells that do not overlap for the engine (no answer here)', () => {
+        const [a, b] = operands('layeredWall');
+        expect(withOperandWeld([a, b], () => exactShellByShell(a, b, 'union', exactBoolean))).toBeNull();
+    }, 120_000);
+});
