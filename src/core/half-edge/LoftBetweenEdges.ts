@@ -14,6 +14,7 @@ import { straightLoopHasNoArea } from './DegeneracyRules';
 import { chordHasNoBearing } from './DegeneracyErrors';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { checkCoplanarFold } from './CoplanarFold';
+import { faceFoldsBack } from './FoldedBackLoop';
 
 /**
  * Creates a general ruled surface face between two existing boundary
@@ -87,6 +88,10 @@ import { checkCoplanarFold } from './CoplanarFold';
  * the other way. A quad that meets a face across any of its four edges
  * folded flat onto it (validator rule 20, `checkCoplanarFold`) returns
  * `null` after the mesh has changed, and the caller's command rolls back.
+ * So does a quad whose loop runs back along itself (rule 43,
+ * `faceFoldsBack`): a rail that ends on the other rail between that
+ * rail's ends makes a ruling lying back along it (fuzz hunt, seventh
+ * cause of the Skin postcondition bucket).
  *
  * @param mesh - The mesh whose topology is read and mutated.
  * @param railAEdge - First rail half-edge (boundary, or a half of an edge with no free side).
@@ -300,6 +305,12 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     if (checkCoplanarFold(mesh, new Set(), [railAEdge, ruling1, railBEdge, ruling0]).errors.length > 0) {
         return null;
     }
+    // A rail ending on the other rail between its ends (two solids
+    // touching there, a box corner on a wedge's edge) gives a ruling along
+    // that rail, back over it: the quad is flat and its loop runs back
+    // along itself (validator rule 43; fuzz hunt, seventh cause of the
+    // Skin postcondition bucket).
+    if (faceFoldsBack(mesh, loftFace, undefined, true)) return null;
 
     // Spatial-index the new face so picking / raycasting finds it
     // immediately. The face topology is complete at
