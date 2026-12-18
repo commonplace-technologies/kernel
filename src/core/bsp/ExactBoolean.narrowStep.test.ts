@@ -8,9 +8,8 @@
  * kept on one side only (`sew:unbalanced-seam`). The BSP engine did not
  * close either, so the union was a numerical failure, asking the user to
  * move a solid slightly. The classification now finds the pieces beside
- * a seam on two sides (`classify:seams-do-not-divide`), and where the
- * BSP engine fails too, the union is the stated refusal for a face
- * narrower than the kernel can cut at this size.
+ * a seam on two sides (`classify:seams-do-not-divide`), and the Boolean
+ * refuses (`exact-refused`; no BSP fallback since 2026-12-18).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -20,7 +19,7 @@ import { loadKernel } from '../kernelLoad';
 import { exactBoolean } from './ExactBoolean';
 import { withOperandWeld } from './BooleanScale';
 import { meshDifference, meshIntersection, meshUnion } from './MeshBoolean';
-import { NARROW_FACE_DETAIL } from './ExactBooleanPolicy';
+import { say, sentences } from '../messages/say';
 
 beforeAll(async () => {
     await loadKernel();
@@ -44,10 +43,10 @@ describe('a torus crossing a 2.5e-6 step pushed into another', () => {
     }
 
     for (const [name, run] of [['union', meshUnion], ['difference', meshDifference], ['intersection', meshIntersection]] as const) {
-        it(`the ${name} is the stated refusal, not a numerical failure`, () => {
+        it(`the ${name} is refused, not a numerical failure`, () => {
             const [a, b] = operands();
             const r = run(a, b, { exactFirst: true });
-            expect(r.ok ? 'ok' : `${r.reason}: ${r.detail}`).toBe(`unsupported-input: ${NARROW_FACE_DETAIL}`);
+            expect(r.ok ? 'ok' : `${r.reason}: ${r.detail}`).toBe(`exact-refused: ${sentences(say('boolean.exact-refused'))}`);
         }, 120_000);
     }
 });

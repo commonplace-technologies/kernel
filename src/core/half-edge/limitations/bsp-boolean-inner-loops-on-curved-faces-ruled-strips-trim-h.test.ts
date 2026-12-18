@@ -312,7 +312,7 @@ describe('regression: holed curved faces — ruled strips trim, residual sub-cas
         expect(mesh.faces.get(sideFace.id)!.innerLoops.length).toBe(8);
     }, 240_000);
 
-    it('through the exact engine (ADR-118 slice 4): it refuses the wrapped band at the sew, and the soup now answers', async () => {
+    it('through the exact engine (ADR-118 slice 4): it refuses the wrapped band at the sew, and the soup\'s faceted answer is refused too', async () => {
         await Promise.all([loadDevelopedArcEvaluator(), loadCurveIntersectionSolver(), loadFaceIntersectionSolver(), loadExactBooleanEngine()]);
         const { mesh: wrappedCyl } = buildWrappedCylinder();
         const cutter = new HalfEdgeMesh();
@@ -326,10 +326,12 @@ describe('regression: holed curved faces — ruled strips trim, residual sub-cas
         // that check, the sew found it could not turn the cutter inside out).
         const exact = exactBoolean(wrappedCyl, cutter, 'difference');
         expect(exact.kind === 'refused' && `${exact.stage}:${exact.reason}`).toBe('classify:seams-do-not-divide');
+        // The soup's answer leaves the wrapped wall faceted, so since
+        // 2026-12-18 it is refused (no faceted answer), the mesh unchanged.
+        const before = JSON.stringify(wrappedCyl.toJSON());
         const result = meshDifference(wrappedCyl, cutter, { refitCurvedFaces: true, exactFirst: true });
-        if (!result.ok) throw new Error(result.detail);
-        expect(result.engine?.used).not.toBe('exact');
-        expect(validateMesh(result.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(result.ok ? 'ok' : result.reason).toBe('exact-refused');
+        expect(JSON.stringify(wrappedCyl.toJSON())).toBe(before);
     }, 240_000);
 
     it('NARROWED (ADR-118 slice 4): a cut that misses the wrapped wall goes through the exact engine, which never tessellates the wall', async () => {

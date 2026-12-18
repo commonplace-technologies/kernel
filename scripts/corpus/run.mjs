@@ -163,19 +163,25 @@ function compare(run, record) {
  * the exact engine's refusals that sent it there, most first.
  */
 function bspCount(outcomes) {
-    let cases = 0, alone = 0, fallback = 0;
-    const by = new Map();
+    let cases = 0, alone = 0, fallback = 0, refused = 0;
+    const by = new Map(), refusedBy = new Map();
+    const tally = (into, counts) => {
+        let total = 0;
+        for (const [why, n] of Object.entries(counts ?? {})) {
+            total += n;
+            into.set(why, (into.get(why) ?? 0) + n);
+        }
+        return total;
+    };
     for (const c of outcomes) {
         if (!c.bsp) continue;
         cases++;
         alone += c.bsp.alone;
-        for (const [why, n] of Object.entries(c.bsp.fallback)) {
-            fallback += n;
-            by.set(why, (by.get(why) ?? 0) + n);
-        }
+        fallback += tally(by, c.bsp.fallback);
+        refused += tally(refusedBy, c.bsp.refused);
     }
-    const why = [...by].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).map(([w, n]) => `${w} ${n}`).join(', ');
-    return { calls: alone + fallback, cases, alone, fallback, why };
+    const list = (m) => [...m].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).map(([w, n]) => `${w} ${n}`).join(', ');
+    return { calls: alone + fallback, cases, alone, fallback, why: list(by), refused, refusedWhy: list(refusedBy) };
 }
 
 function writeRecord(suite, run, record) {
@@ -202,6 +208,7 @@ for (const suite of suites) {
     console.log(`${suite}: ${cases} cases in ${run.secs} s, ${passing} with every step ok; ${stepsOk} of ${steps.length} steps ok; ${regressed.length} regressed, ${improved.length} improved`);
     const bsp = bspCount(run.outcomes.values());
     if (bsp.calls) console.log(`  BSP engine: ${bsp.calls} calls in ${bsp.cases} cases, ${bsp.alone} on its own, ${bsp.fallback} after the exact engine refused${bsp.why ? ` (${bsp.why})` : ''}`);
+    if (bsp.refused) console.log(`  Exact refusals returned (no facet-free answer): ${bsp.refused} (${bsp.refusedWhy})`);
     for (const [at, why] of regressed) console.log(`  REGRESSED ${at}: ${why}`);
     for (const [at, why] of improved) console.log(`  improved ${at}: ${why}`);
     // A case the record does not hold yet prints its outcomes, so a record can be written from a hosted run's log.
