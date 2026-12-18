@@ -115,6 +115,8 @@ import { clearRingEntries } from '../half-edge/LinkSplice';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { faceLineageListening, holdFaceLineage } from '../half-edge/FaceLineage';
+import { exactShellByShell } from './ShellwiseBoolean';
+import { splitWarpedFlatFaces } from './WarpedFaceSplit';
 
 // What a caller of the curved re-fit needs beside the three entry points
 // (the hooks reach this module through one lazy import).
@@ -324,6 +326,16 @@ function tryExact(
     // A refusal's notes (its imprint, its heal) are dropped: the fallback names the faces.
     const run = () => engine.exactBoolean(a, b, op);
     const r = faceLineageListening() ? holdFaceLineage(run, (x) => x.kind !== 'refused').value : run();
+    if (r.kind === 'refused') {
+        // A of several solids touching face to face: a shell at a time (`ShellwiseBoolean.ts`).
+        const each = exactShellByShell(a, b, op, engine.exactBoolean);
+        if (each) return { mesh: each, engine: { used: 'exact', exactMs: nowMs() - t0 } };
+        // A flat face off flat past the containment band: its triangles (`WarpedFaceSplit.ts`).
+        const box = (m: HalfEdgeMesh) => new Box3().setFromPoints([...m.vertices.values()].map((v) => v.position));
+        const again = () => { const sa = splitWarpedFlatFaces(a, box(b)), sb = splitWarpedFlatFaces(b, box(a)); return sa || sb ? engine.exactBoolean(sa ?? a, sb ?? b, op) : null; };
+        const r2 = faceLineageListening() ? holdFaceLineage(again, (x) => x !== null && x.kind !== 'refused').value : again();
+        if (r2 && r2.kind !== 'refused') return { mesh: r2.mesh, engine: { used: 'exact', exactMs: nowMs() - t0 } };
+    }
     const exactMs = nowMs() - t0;
     if (r.kind === 'refused') return { mesh: null, engine: { used: 'bsp', exactRefusal: `${r.stage}:${r.reason}`, exactMs } };
     if (options.refitReport) Object.assign(options.refitReport, emptyRefitReport());

@@ -5,4 +5,4 @@
 // name is also in host code, which `npm run check:api` keeps equal to the
 // tags.
 export { drawDxf, PAGE_DXF_TEXT_BY_KIND, paperPageDxf, readDxf, writeDxf } from '../core/dxfApi';
-export type { DxfDrawResult, DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfReadResult, DxfUnits, PageDxfLayers } from '../core/dxfApi';
+export type { DxfDrawResult, DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfReadResult, DxfUnits, DxfWriteResult, PageDxfLayers } from '../core/dxfApi';

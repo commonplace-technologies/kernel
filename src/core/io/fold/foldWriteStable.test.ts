@@ -18,8 +18,8 @@ import type { FoldDocument, FoldFrame } from './FoldFile';
 const FIXTURES = join(__dirname, '../../../../test-models/import/fold');
 const fixtures = readdirSync(FIXTURES).filter((f) => f.endsWith('.fold'));
 
-function meshOf(text: string, label: string): HalfEdgeMesh {
-    const r = readFold(text);
+async function meshOf(text: string, label: string): Promise<HalfEdgeMesh> {
+    const r = await readFold(text);
     if (!r.ok) throw new Error(`${label}: readFold refused: ${r.message}`);
     return r.mesh;
 }
@@ -31,10 +31,10 @@ function textOf(mesh: HalfEdgeMesh, label: string, units: 'mm' | 'in' | 'm' = 'm
 }
 
 /** Written, read back and written again: the same text. */
-function expectFixedPoint(mesh: HalfEdgeMesh, label: string, units: 'mm' | 'in' | 'm' = 'mm'): string {
+async function expectFixedPoint(mesh: HalfEdgeMesh, label: string, units: 'mm' | 'in' | 'm' = 'mm'): Promise<string> {
     const first = textOf(mesh, label, units);
     expect(textOf(mesh, label, units), `${label}: the same sheet written twice`).toBe(first);
-    const second = textOf(meshOf(first, label), label, units);
+    const second = textOf(await meshOf(first, label), label, units);
     expect(second, `${label}: written, read back and written again`).toBe(first);
     return first;
 }
@@ -83,21 +83,21 @@ function renumbered(doc: FoldDocument, seed: number): FoldDocument {
 }
 
 describe('writeFold writes a sheet the same way every time', () => {
-    it.each(fixtures)('%s: read back and written again, the file is the same', (file) => {
-        expectFixedPoint(meshOf(readFileSync(join(FIXTURES, file), 'utf8'), file), file);
+    it.each(fixtures)('%s: read back and written again, the file is the same', async (file) => {
+        await expectFixedPoint(await meshOf(readFileSync(join(FIXTURES, file), 'utf8'), file), file);
     });
 
-    it.each(fixtures)('%s: a file written from it, numbered in another order, is written the same', (file) => {
+    it.each(fixtures)('%s: a file written from it, numbered in another order, is written the same', async (file) => {
         // A file this writes (a flat crease pattern and its steps): one whose key frame is a folded state is laid
         // flat from its first face, so its order does change the sheet read.
-        const want = textOf(meshOf(readFileSync(join(FIXTURES, file), 'utf8'), file), file);
+        const want = textOf(await meshOf(readFileSync(join(FIXTURES, file), 'utf8'), file), file);
         for (const seed of [1, 2, 3]) {
             const other = JSON.stringify(renumbered(JSON.parse(want) as FoldDocument, seed));
-            expect(textOf(meshOf(other, file), file), `${file}, renumbered with seed ${seed}`).toBe(want);
+            expect(textOf(await meshOf(other, file), file), `${file}, renumbered with seed ${seed}`).toBe(want);
         }
     });
 
-    it('a sheet folded in place, its folded state a frame: read back and written again, the same', () => {
+    it('a sheet folded in place, its folded state a frame: read back and written again, the same', async () => {
         const f = miuraSheet(3, 2);
         let k = 0;
         for (const c of f.sheet.creases) {
@@ -110,19 +110,19 @@ describe('writeFold writes a sheet the same way every time', () => {
         if (!plan.ok) throw new Error(plan.message);
         const p = plan.solver.positions();
         plan.sheet.vertexIds.forEach((id, i) => f.mesh.vertices.get(id)!.position.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]));
-        const text = expectFixedPoint(f.mesh, 'folded Miura', 'm');
+        const text = await expectFixedPoint(f.mesh, 'folded Miura', 'm');
         expect((JSON.parse(text) as FoldDocument).file_frames).toHaveLength(1);
     });
 
-    it('a sheet with a fold sequence, in inches: read back and written again, the same', () => {
+    it('a sheet with a fold sequence, in inches: read back and written again, the same', async () => {
         const { mesh } = threeFolds();
-        const text = expectFixedPoint(mesh, 'three folds', 'in');
+        const text = await expectFixedPoint(mesh, 'three folds', 'in');
         expect((JSON.parse(text) as FoldDocument).file_frames?.length).toBeGreaterThan(0);
     });
 
-    it('a sheet lying on the ground keeps the layout it was drawn in', () => {
+    it('a sheet lying on the ground keeps the layout it was drawn in', async () => {
         const text = readFileSync(join(FIXTURES, 'diagonal-cp.fold'), 'utf8');
-        const doc = JSON.parse(textOf(meshOf(text, 'diagonal-cp'), 'diagonal-cp')) as FoldDocument;
+        const doc = JSON.parse(textOf(await meshOf(text, 'diagonal-cp'), 'diagonal-cp')) as FoldDocument;
         const corners = (doc.vertices_coords ?? []).map((p) => p.join(',')).sort();
         expect(corners).toEqual(['0,0', '0,200', '200,0', '200,200']);
     });

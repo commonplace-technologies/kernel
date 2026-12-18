@@ -21,13 +21,14 @@
 import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../../kernel';
-import { Matrix4 } from '../../../math/linear';
+import { Matrix4, Vector3 } from '../../../math/linear';
 import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 import { computeMassProperties } from '../../../half-edge/MassProperties';
 import { validateMesh } from '../../../half-edge/MeshValidator';
 import { deviationOfSurface } from '../../../half-edge/RenderDeviation';
 import { loadKernel } from '../../../kernelLoad';
 import type { Body } from '../../../kernelShapes';
+import { STL_FIT_REL } from '../../../math/tolerances/io';
 import { readStl, writeStl, type StlReadResult } from '../../../stlApi';
 import { arbCase, build, similarity, type Case } from '../step-round-trip/stepCases.testutil';
 
@@ -68,6 +69,30 @@ function cornerKeys(tris: readonly Tri[]): string[] {
     return [...keys].sort();
 }
 
+/** The diagonal of the triangles' box, in the file's unit. */
+function diagonalOf(tris: readonly Tri[]): number {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const t of tris) for (let i = 0; i < 9; i++) { lo[i % 3] = Math.min(lo[i % 3], t[i]); hi[i % 3] = Math.max(hi[i % 3], t[i]); }
+    return Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+}
+
+/**
+ * The corners of `before` that are not corners of `after`: `near` counts those within `close` of a corner of
+ * `after` (drawn to it by the reader), `far` lists the others.
+ */
+function mergedCorners(before: readonly Tri[], after: readonly Tri[], close: number): { near: number; far: string[] } {
+    const kept = cornerKeys(after);
+    const points = kept.map((k) => k.split(',').map(Number));
+    const out = { near: 0, far: [] as string[] };
+    for (const k of cornerKeys(before)) {
+        if (kept.includes(k)) continue;
+        const p = k.split(',').map(Number);
+        if (points.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= close)) out.near++;
+        else out.far.push(k);
+    }
+    return out;
+}
+
 /**
  * The volume the triangles enclose (the divergence theorem over the file's triangles), in the file's unit cubed.
  * Taken about the first corner: about the origin, a small part far out sums large terms that cancel.
@@ -91,6 +116,33 @@ function triangleArea(tris: readonly Tri[]): number {
         a += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
     }
     return a;
+}
+
+/**
+ * Whether two triangles of the file that share a side lie back to back (their normals opposite): the file folds
+ * there. Far out, a binary file's rounding can fold a fine fan of triangles in its own numbers.
+ */
+function fileFolds(tris: readonly Tri[]): boolean {
+    const normal = (t: Tri) => {
+        const u = [t[3] - t[0], t[4] - t[1], t[5] - t[2]], v = [t[6] - t[0], t[7] - t[1], t[8] - t[2]];
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const l = Math.hypot(n[0], n[1], n[2]);
+        return l > 0 ? n.map((x) => x / l) : null;
+    };
+    const bySide = new Map<string, number>();
+    for (let i = 0; i < tris.length; i++) {
+        const k = [0, 3, 6].map((o) => cornerKey(tris[i].slice(o, o + 3)));
+        for (let j = 0; j < 3; j++) {
+            const a = k[j], b = k[(j + 1) % 3];
+            const other = bySide.get(`${b}|${a}`);
+            if (other !== undefined) {
+                const n = normal(tris[i]), m = normal(tris[other]);
+                if (n && m && n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < -1 + 1e-6) return true;
+            }
+            bySide.set(`${a}|${b}`, i);
+        }
+    }
+    return false;
 }
 
 function bodiesOf(r: StlReadResult, label: string): Body[] {
@@ -173,6 +225,13 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 const t1 = trianglesOf(w1.bytes);
                 expect(t1, name).toHaveLength(w1.triangles);
                 const asStated = await readStl(w1.bytes, { units, fit: false });
+                // A binary file far out whose own triangles fold is refused, with the checker's reasons: never read
+                // as an empty model.
+                if (!asStated.ok) {
+                    expect(!ascii && fileFolds(t1), `${name}\n${asStated.error.message}`).toBe(true);
+                    expect(asStated.error.code, name).toBe('rejected');
+                    return;
+                }
                 const kept = bodiesOf(asStated, name);
                 // Every piece closed (a frustum's ring cut away leaves a rod inside the hole: two pieces).
                 expect(asStated.ok && asStated.report.closedComponentCount, name).toBe(asStated.ok && asStated.report.componentCount);
@@ -188,8 +247,17 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 // from where its loop starts.
                 const w2 = writeStl(kept, { units, ascii });
                 const t2 = trianglesOf(w2.bytes);
-                expect(cornerKeys(t2), name).toEqual(cornerKeys(t1));
-                expect(t2.length, name).toBe(t1.length);
+                // The reader draws a side shorter than its tolerance to a point (a rim sample a hair from a corner
+                // of the box): such a corner is gone from the second file, and the triangles on that side with it.
+                // Corners nearer than a binary file's rounding where the part stands are one too (`stlWeld`): half a
+                // float32 step at the largest coordinate, in each.
+                const rounding = ascii ? 0 : 2 ** -24 * Math.max(...t1.flat().map(Math.abs));
+                const close = Math.sqrt(3) * Math.max(asStated.ok ? asStated.tolerance : 0, rounding);
+                const merged = mergedCorners(t1, t2, close);
+                expect(merged.far, name).toEqual([]);
+                expect(cornerKeys(t2).filter((c) => !cornerKeys(t1).includes(c)), name).toEqual([]);
+                if (merged.near === 0) expect(t2.length, name).toBe(t1.length);
+                else expect(t2.length, name).toBeLessThan(t1.length);
                 // The same corners triangulated anew: a flat face's float32 corners are not quite in one plane.
                 expect(Math.abs(triangleVolume(t2) * k - fileVolume) / exact, name).toBeLessThan(float32);
 
@@ -216,10 +284,18 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 const v2 = volumeOf(second);
                 // The same faces of the same kinds: the fixed point
                 // (https://github.com/commonplace-technologies/kernel/issues/571).
+                // Only where the file resolves the part: far out, the float32 step (which the reader then fits to)
+                // outgrows the fit's own tolerance, a fair share of a small bore, and no fit finds its curved faces
+                // to find again. And only where the first read kept its fitted faces: a body that went back to the
+                // file's triangles has none to find again.
                 const f1 = fitted1.ok ? fitted1.report.faces : null, f2 = fitted2.ok ? fitted2.report.faces : null;
-                expect(f2, `${name}\nfaces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}`).toEqual(f1);
-                // Fitted again: the solid's to within twice what the second file's chords miss it by, as the first.
-                const band2 = Math.max(1e-3, (2 * Math.abs(secondFile - exact)) / exact);
+                const resolved = fitted1.ok && fitted1.report.bodies.every((b) => b.fitted)
+                    && fitted1.tolerance <= STL_FIT_REL * diagonalOf(t1) * (1 + 1e-9);
+                if (resolved) expect(f2, `${name}\nfaces ${JSON.stringify(f1)}, then ${JSON.stringify(f2)}`).toEqual(f1);
+                // Fitted again: the solid's to within twice what the second file's chords miss it by, and what the
+                // fit may move the faces by, as the first.
+                const fitMove2 = fitted2.ok ? (fitted2.tolerance * triangleArea(trianglesOf(w3.bytes)) * k) / exact : 0;
+                const band2 = Math.max(1e-3, (2 * Math.abs(secondFile - exact)) / exact) + fitMove2;
                 expect(Math.abs(v2 - exact) / exact, `${name}\nfitted ${v1}, then ${v2}, solid ${exact}, second file ${secondFile}`).toBeLessThan(band2);
             }),
             { numRuns: NUM_RUNS, seed: SEED, endOnFailure: true },
@@ -228,4 +304,70 @@ describe('STL round trip — random cylinders and cones through a box', () => {
         // Vacuous if every Boolean refused.
         expect(ran).toBeGreaterThan(0);
     }, Math.max(300_000, NUM_RUNS * 60_000));
+});
+
+describe('STL round trip — a bore a hair askew of the box', () => {
+    // A box with a hole bored through it four millionths of a radian off its faces' normal. Fitted, the rim lies in
+    // the face (not on the bore's own parallel, tilted out of the face by the radius times the skew), so the file
+    // written from the fitted faces reads back as the same six planes and one cylinder
+    // (https://github.com/commonplace-technologies/kernel/issues/608).
+    it('finds the same faces again', async () => {
+        const c: Case = {
+            tool: 'cylinder', op: 'subtract', axis: new Vector3(-0.000004094406999520931, 0.999999999991618, 0), radius: 0.28, offset: [0, 0], units: 'm',
+            place: { axis: new Vector3(0, -1, 0), angle: 0, at: [0, 0, 0], scale: 1, mirror: true },
+            move: { axis: new Vector3(0, 0, 1), angle: 0, at: [0, 0, 0] },
+        };
+        const mesh = await build(c);
+        expect(mesh).toBeTruthy();
+        const w1 = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'm' });
+        const first = await readStl(w1.bytes, { units: 'm' });
+        const bodies = bodiesOf(first, 'askew bore');
+        const second = await readStl(writeStl(bodies, { units: 'm' }).bytes, { units: 'm' });
+        expect(first.ok && first.report.faces).toEqual({ plane: 6, cylinder: 1, cone: 0, sphere: 0, torus: 0, facet: 0 });
+        expect(second.ok && second.report.faces).toEqual(first.ok && first.report.faces);
+    });
+});
+
+describe('STL round trip — a part five meters out', () => {
+    // A box minus a cylinder whose wall leaves a sliver 87 nm wide beside the box's face. Five meters out a binary
+    // file rounds its height away, so it lies folded flat on the face; read as stated it must weld its corners and
+    // close, not leave a sheet (https://github.com/commonplace-technologies/kernel/issues/601).
+    it('reads the file as stated as one closed solid', async () => {
+        const c: Case = {
+            tool: 'cylinder', op: 'subtract', axis: new Vector3(-1, 0, 0), radius: 0.19735140269705342, offset: [0, 0.15], units: 'm',
+            place: { axis: new Vector3(0, -1, 0), angle: 0, at: [0, 0, -5], scale: 0.001, mirror: true },
+            move: { axis: new Vector3(0, 0, 1), angle: 0, at: [0, 0.02941945140520491, 0] },
+        };
+        const mesh = await build(c);
+        expect(mesh).toBeTruthy();
+        const w = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'm' });
+        const r = await readStl(w.bytes, { units: 'm', fit: false });
+        const bodies = bodiesOf(r, 'five meters out');
+        expect(r.ok && r.report.closedComponentCount).toBe(r.ok && r.report.componentCount);
+        for (const b of bodies) expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+    });
+});
+
+describe('STL round trip — a small frustum seven meters out', () => {
+    // A box minus a frustum, 1 mm across, written in inches at (-5, 5, 0) in. Float32 rounding folds the inner ring's
+    // fan in the file itself (adjacent triangles face opposite ways), so no closed solid can be built from it. Read as
+    // stated it must refuse with the checker's reasons, never answer ok with no bodies
+    // (https://github.com/commonplace-technologies/kernel/issues/607).
+    it('refuses the folded file instead of returning an empty model', async () => {
+        const c: Case = {
+            tool: 'frustum', op: 'subtract', axis: new Vector3(0, 0, 1), radius: 0.10688727753319849, offset: [-0.15, 0], units: 'in',
+            place: { axis: new Vector3(1, 0, 0), angle: 0, at: [-5, 5, 0], scale: 0.001, mirror: false },
+            move: { axis: new Vector3(0, -1, 0), angle: 0, at: [0, 0, 0] },
+        };
+        const mesh = await build(c);
+        expect(mesh).toBeTruthy();
+        const w = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'in' });
+        const tris = trianglesOf(w.bytes);
+        expect(fileFolds(tris)).toBe(true);
+        const r = await readStl(w.bytes, { units: 'in', fit: false });
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error.code).toBe('rejected');
+        expect(r.error.message.length).toBeGreaterThan(0);
+    });
 });

@@ -17,7 +17,6 @@ const BASIS_NOTE = 'basis: where the unit came from, as the reader states it (in
  */
 export const IMPORT_EN = {
     // The import ledger: every reader that builds through the import pipeline.
-    'ledger.read.not-read': { message: 'Present in the file, not read by this importer.' },
     'ledger.read.planes-checked': { message: 'Read exactly: every corner was checked against the plane the file itself stores for its face.' },
     'ledger.read.closure-checked': { message: 'Checked for closure and flatness only; the file stores nothing to check the corner positions against.' },
     'ledger.read.units-meters': { message: 'Meters, as the file states ({$basis}).', note: BASIS_NOTE, params: { basis: 'text' } },

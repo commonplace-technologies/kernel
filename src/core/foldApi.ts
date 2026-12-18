@@ -11,6 +11,7 @@ import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { LedgerEntry } from './io/generated-import/ledger';
 import type { LengthUnit } from './kernelShapes';
 import { buildFold, foldTextFor } from './io/fold/foldIO';
+import { ReadTicker, type ReadProgress, type ReadSignal } from './io/generated-import/readControl';
 import { foldWriteLedger } from './io/writeLedger';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
@@ -84,18 +85,30 @@ export type FoldReadResult =
  * angles, or its folded coordinates to read them from, is a step. A file
  * of edges alone has its faces traced from them, split where they cross.
  * A cut (marked `C`, or made by doubling vertices) stays cut; layer
- * orders and other frames are counted, not read.
+ * orders and other frames are counted, not read. `signal` stops the
+ * read (the promise rejects with its reason) and `onProgress` reports the
+ * `parse` and `build` stages.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readFold(file: string | Uint8Array, options: {
+export async function readFold(file: string | Uint8Array, options: {
     /** The sheet's name when the file states no title. Default `'FOLD sheet'`. */
     readonly name?: string;
-} = {}): FoldReadResult {
+    /** Stops the read: the promise rejects with the signal's reason. */
+    readonly signal?: ReadSignal;
+    /** Called as the read goes, and when it is done. */
+    readonly onProgress?: (progress: ReadProgress) => void;
+} = {}): Promise<FoldReadResult> {
+    const ticker = new ReadTicker(options);
+    await ticker.step('parse', 0, 1);
     const text = typeof file === 'string' ? file : new TextDecoder().decode(file);
+    ticker.progress('parse', 1, 1);
+    await ticker.step('build', 0, 1);
     const r = buildFold(text, options.name ?? 'FOLD sheet');
+    ticker.check();
+    ticker.progress('build', 1, 1);
     if (!r.ok) return { ok: false, ...refusalFields(r.code, r.why), ledger: r.ledger };
     const built = r.built.find((b) => b.status === 'built' && b.mesh);
     const definition = r.ir.definitions[0];

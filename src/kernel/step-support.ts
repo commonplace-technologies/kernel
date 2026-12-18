@@ -110,7 +110,7 @@ export { IFC_LENGTH_FLOOR, IFC_MAX_EXTENT_METERS, IFC_UNIT_FACTOR_REL, IMPORT_MI
 export type { Vec3Like } from '../core/math/Vec3Like';
 export type { Writable } from '../core/math/Writable';
 export { say, sentences } from '../core/messages/say';
-export type { MessageKey } from '../core/messages/say';
+export type { MessageKey, Said } from '../core/messages/say';
 export { placeMeshForCompose } from '../core/scene/PlaceMesh';
 export { drawCenterRadiusArc, drawCenterRadiusArcParams } from '../core/verbs/arcVerb';
 export { drawCircle, drawEllipse } from '../core/verbs/circleVerb';

@@ -20,9 +20,9 @@ const square = (angle = 90): FoldDocument => ({
 });
 
 describe('readFold / writeFold', () => {
-    it('reads a crease pattern into a valid sheet in meters, from text or bytes', () => {
+    it('reads a crease pattern into a valid sheet in meters, from text or bytes', async () => {
         for (const file of [JSON.stringify(square()), new TextEncoder().encode(JSON.stringify(square()))]) {
-            const r = readFold(file, { name: 'square' });
+            const r = await readFold(file, { name: 'square' });
             if (!r.ok) throw new Error(r.message);
             const q = kernelQuery(r.mesh);
             expect(q.faceIds()).toHaveLength(2);
@@ -35,8 +35,8 @@ describe('readFold / writeFold', () => {
         }
     });
 
-    it('writes the sheet back with its valley crease at the angle its mark asks for', () => {
-        const r = readFold(JSON.stringify(square(120)));
+    it('writes the sheet back with its valley crease at the angle its mark asks for', async () => {
+        const r = await readFold(JSON.stringify(square(120)));
         if (!r.ok) throw new Error(r.message);
         const w = writeFold(r.mesh, { units: 'mm', title: 'square' });
         if (!w.ok) throw new Error(w.message);
@@ -50,11 +50,11 @@ describe('readFold / writeFold', () => {
         const pts = doc.vertices_coords!;
         const far = Math.max(...pts.flatMap((p) => pts.map((q) => Math.sqrt((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2))));
         expect(far).toBeCloseTo(100 * Math.SQRT2, 9);
-        const again = readFold(w.text);
+        const again = await readFold(w.text);
         expect(again.ok).toBe(true);
     });
 
-    it('keeps a fold sequence: each further frame a step, written back as frames', () => {
+    it('keeps a fold sequence: each further frame a step, written back as frames', async () => {
         const doc: FoldDocument = {
             ...square(),
             file_frames: [
@@ -62,7 +62,7 @@ describe('readFold / writeFold', () => {
                 { frame_parent: 0, frame_inherit: true, frame_title: 'Square', edges_foldAngle: [0, 0, 0, 0, 90] },
             ],
         };
-        const r = readFold(JSON.stringify(doc));
+        const r = await readFold(JSON.stringify(doc));
         if (!r.ok) throw new Error(r.message);
         expect(r.foldStepCount).toBe(2);
         expect(r.foldSteps).toBe(2);
@@ -74,13 +74,23 @@ describe('readFold / writeFold', () => {
         expect(back.file_frames?.map((f) => f.edges_foldAngle?.find((a) => a !== 0 && a !== null))).toEqual([45, 90]);
     });
 
-    it('refuses what is not a FOLD file, and an empty mesh, in sentences', () => {
-        const bad = readFold('not json');
+    it('stops when its signal is aborted, and reports the parse and build stages', async () => {
+        const stop = new AbortController();
+        stop.abort(new Error('stop'));
+        await expect(readFold(JSON.stringify(square()), { signal: stop.signal })).rejects.toThrow('stop');
+        const stages: string[] = [];
+        const r = await readFold(JSON.stringify(square()), { onProgress: (p) => stages.push(`${p.stage} ${p.done}/${p.total}`) });
+        expect(r.ok).toBe(true);
+        expect(stages.filter((x) => x.endsWith('1/1'))).toEqual(['parse 1/1', 'build 1/1']);
+    });
+
+    it('refuses what is not a FOLD file, and an empty mesh, in sentences', async () => {
+        const bad = await readFold('not json');
         expect(bad).toMatchObject({ ok: false, code: 'unreadable' });
         expect(bad.ok ? '' : bad.message).toMatch(/not JSON/);
-        const none = readFold(JSON.stringify({ file_spec: 1.1 }));
+        const none = await readFold(JSON.stringify({ file_spec: 1.1 }));
         expect(none).toMatchObject({ ok: false, code: 'unreadable' });
-        const r = readFold(JSON.stringify(square()));
+        const r = await readFold(JSON.stringify(square()));
         if (!r.ok) throw new Error(r.message);
         const empty = writeFold(r.mesh, { faceIds: ['no-such-face'] });
         expect(empty.ok).toBe(true); // unknown ids are skipped: every face is written

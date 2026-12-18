@@ -28,7 +28,8 @@ await loadKernel(); // once, before the first call
 
 // Export: each page of a paper model, in millimeters.
 const model = paperModel(mesh);
-const text = writeDxf(paperPageDxf(model.pages[0]));
+const written = writeDxf(paperPageDxf(model.pages[0]));
+if (written.ok) save(written.text); // written.ledger says what moved on the way out, such as a line weight
 // Seam numbers on a layer of their own; guides left out; cuts at a hairline.
 const toCutter = writeDxf(paperPageDxf(model.pages[0], {
   layers: {
@@ -38,7 +39,7 @@ const toCutter = writeDxf(paperPageDxf(model.pages[0], {
 }));
 
 // Import: read a file, then draw it into a model.
-const read = readDxf(fileText); // the file's text, or its bytes as a Uint8Array
+const read = await readDxf(fileText); // the file's text, or its bytes as a Uint8Array
 if (!read.ok) throw new Error(read.message);
 const drawn = await drawDxf(meshVerbContext(mesh), read.drawing);
 // drawn.notDrawn counts what could not be drawn exactly; read.skipped what was not read.

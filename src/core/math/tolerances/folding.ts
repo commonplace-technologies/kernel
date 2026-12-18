@@ -309,3 +309,16 @@ export const FOLD_FILE_LENGTH_REL = decades(UNIT_ZERO, -1); // 1e-13
  * @internal
  */
 export const FOLD_FILE_ANGLE_DEGREES = decades(ANGULAR_RESOLUTION, -3); // 1e-9
+
+/**
+ * A row of the sparse solve (`src/core/solve`) depends on others when its
+ * squared distance from their span is at most this fraction of its own
+ * squared length, read off the pivots of the sparse Cholesky factor of
+ * `J Jᵀ` (a relative distance of `1e-4`). Basis: `decades(UNIT_ZERO, 4)`.
+ * The normal matrix squares lengths, and the factor's cancellation
+ * leaves about `1e-11` on a row that truly repeats others (a planar
+ * four-bar of spatial hinges, measured in Commonplace Solver, where this
+ * test came from); independent rows there sit above `0.1`.
+ * @internal
+ */
+export const RANK_FLOOR = decades(UNIT_ZERO, 4); // 1e-8

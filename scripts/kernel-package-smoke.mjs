@@ -175,7 +175,7 @@ check(developed.ok && sheet.faces.size === 1 && validate(sheet).ok, 'develop did
 const library = validateMaterialLibrary(plywood);
 check(library.errors.length === 0 && library.materials.length > 0, 'the plywood library did not read: ' + JSON.stringify(library.errors));
 const ply = library.materials[0];
-check(typeof sheetStockFromMaterial(ply) !== 'string', 'a plywood material is not a sheet stock');
+check(sheetStockFromMaterial(ply).ok, 'a plywood material is not a sheet stock');
 const built = checkMaterialBuild(sheet, [...sheet.faces.values()][0], ply);
 check(built !== null && built.buildClass === 'developable' && built.bend !== null, 'the developed face was not checked against plywood');
 
@@ -256,13 +256,13 @@ const square = JSON.stringify({
     edges_foldAngle: [0, 0, 0, 0, 90],
     faces_vertices: [[0, 1, 2], [0, 2, 3]],
 });
-const foldRead = readFold(square);
+const foldRead = await readFold(square);
 check(foldRead.ok && kernelQuery(foldRead.mesh).faceIds().length === 2, 'readFold did not read the square as two faces');
 const foldWritten = writeFold(foldRead.mesh, { units: 'mm' });
 check(foldWritten.ok, 'writeFold refused the square: ' + (foldWritten.ok ? '' : foldWritten.message));
 const foldBack = JSON.parse(foldWritten.text);
 check(foldBack.edges_assignment.filter((/** @type {string} */ a) => a === 'V').length === 1 && foldBack.edges_foldAngle.includes(90), 'the valley crease did not come back');
-check(readFold(foldWritten.text).ok, 'readFold refused what writeFold wrote');
+check((await readFold(foldWritten.text)).ok, 'readFold refused what writeFold wrote');
 console.log('kernel-package-smoke: a FOLD read and write ran through', '${foldManifest.name}');
 
 // STL: a cylinder 20 mm across and 50 mm tall in 32 facets, read back as an exact cylinder.
@@ -286,11 +286,12 @@ check(Math.abs(stlVolume / (Math.PI * 0.01 * 0.01 * 0.05) - 1) < 1e-6, 'the fitt
 console.log('kernel-package-smoke: an STL mesh read into an exact cylinder and written back through', '${stlManifest.name}');
 
 // DXF: a 40 mm square with a 10 mm hole written, read back, and drawn into a model as a face with a hole.
-const dxfText = writeDxf({ units: 'mm', layers: [{ name: 'cut', color: 1 }], entities: [
+const dxfWritten = writeDxf({ units: 'mm', layers: [{ name: 'cut', color: 1 }], entities: [
     { kind: 'polyline', layer: 'cut', points: [[0, 0], [40, 0], [40, 40], [0, 40]], closed: true },
     { kind: 'circle', layer: 'cut', center: [20, 20], radius: 5 },
 ] });
-const dxfRead = readDxf(dxfText);
+check(dxfWritten.ok && dxfWritten.ledger.some((e) => e.stage === 'write' && e.subject === 'units'), 'writeDxf did not write the square, or gave no ledger');
+const dxfRead = await readDxf(dxfWritten.text);
 check(dxfRead.ok && dxfRead.version === 'AC1015' && dxfRead.drawing.entities.length === 2, 'readDxf did not read what writeDxf wrote');
 const dxfMesh = new HalfEdgeMesh();
 const dxfDrawn = await drawDxf(meshVerbContext(dxfMesh), dxfRead.drawing);

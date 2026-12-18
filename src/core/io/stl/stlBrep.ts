@@ -424,6 +424,16 @@ function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boo
                 const was: { center: V3; axis: V3; radius: number } = { center: found, axis, radius };
                 axis = sf.axis;
                 center = found = add(o, scale(axis, dot(sub(a, o), axis)));
+                // On a plane too (a bore's rim in a box's face), the parallel lies in the plane: its center where the
+                // axis meets the plane, its axis the plane's normal. A hole bored a hair askew of the face would
+                // otherwise leave its rim tilted out of the face by the radius times the skew, which a second read of
+                // the face, its rim written there, finds no one plane for.
+                const plane = surfs.find((s): s is Extract<FitSurface, { type: 'plane' }> => s.type === 'plane');
+                const across = plane ? dot(axis, plane.normal) : 0;
+                if (plane && across !== 0) {
+                    center = found = add(o, scale(axis, dot(sub(plane.origin, o), plane.normal) / across));
+                    axis = plane.normal;
+                }
                 radius = dist(a, found);
                 if (radius > 0 && dist(b, onCircle(b)) <= tol && holds(true)) { parallel = true; break; }
                 ({ center: found, axis, radius } = was);
