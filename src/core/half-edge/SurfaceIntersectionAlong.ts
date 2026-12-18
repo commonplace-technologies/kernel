@@ -137,10 +137,15 @@ export function surfaceIntersectionAlong(
     // An end on a closed band's seam (`u` 0 and 1 the same line) reads the
     // turn its neighbor is on, so the chart does not open with a seam span
     // of no length (a loop through two seams where they cross, OCCT ZE7).
+    // Only an end ON the seam: one a hair past it (a millionth of a turn
+    // round a band 8 long is 8e-6 away) keeps its own reading, and the
+    // span to it crosses the seam with a seam span like any other.
     for (const [end, next] of [[samples[0], samples[1]], [samples[samples.length - 1], samples[samples.length - 2]]] as const) {
         for (const w of ['a', 'b'] as const) {
             const u = end[w].u;
-            if (Math.min(u, 1 - u) <= APPROXIMATION_REL && Math.abs(next[w].u - u) > 0.5) end[w] = { u: Math.round(next[w].u), v: end[w].v };
+            if (!(Math.min(u, 1 - u) <= APPROXIMATION_REL && Math.abs(next[w].u - u) > 0.5)) continue;
+            const onSeam = { u: Math.round(next[w].u), v: end[w].v };
+            if (railPairPoint(w === 'a' ? s0 : s1, onSeam.u, onSeam.v).distanceTo(end.p) <= tol) end[w] = onSeam;
         }
     }
     type Node = [number, number, number, number];
