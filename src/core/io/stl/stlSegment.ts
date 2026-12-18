@@ -668,6 +668,18 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
             gone = moved = true;
         });
     }
+    // Curved regions on one surface that the passes above brought to touch (two halves of a rod, each grown from
+    // its own seeds and then given the triangles between them) are one face, as before those passes.
+    const touchesKept = (A: StlRegion, b: number) => A.tris.some((t) => [0, 1, 2].some((k) => { const o = m.twin[3 * t + k]; return o >= 0 && regionOf[Math.floor(o / 3)] === b; }));
+    for (let merged = true; merged;) {
+        merged = false;
+        for (let a = 0; a < kept.length; a++) for (let b = a + 1; b < kept.length; b++) {
+            const A = kept[a], B = kept[b];
+            if (!A.tris.length || !B.tris.length || A.surface.type === 'plane' || A.sense !== B.sense || !sameSurface(A.surface, B.surface, tol, size) || !touchesKept(B, a)) continue;
+            for (const t of B.tris) regionOf[t] = a;
+            A.tris.push(...B.tris); B.tris = []; gone = merged = true;
+        }
+    }
     if (gone) {
         const left = kept.filter((r) => r.tris.length);
         left.forEach((r, i) => { for (const t of r.tris) regionOf[t] = i; });
