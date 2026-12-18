@@ -115,7 +115,7 @@ export function sameSeam(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb: H
  * @internal
  */
 export function seamEndsAt(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb: HalfEdge, band: number): 'straight' | 'crossed' | null {
-    const tol = band + Math.max(tubeOf(ha), tubeOf(hb));
+    const tol = band + tubeOf(ha) + tubeOf(hb); // ADR-309 D2: the sum, as the seam finder reads an edge on another.
     const a0 = originOf(ha).position, a1 = ha.vertex.position;
     const b0 = originOf(hb).position, b1 = hb.vertex.position;
     const straight = a0.distanceTo(b0) <= tol && a1.distanceTo(b1) <= tol;
