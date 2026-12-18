@@ -21,7 +21,7 @@
 import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../../kernel';
-import { Matrix4 } from '../../../math/linear';
+import { Matrix4, Vector3 } from '../../../math/linear';
 import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 import { computeMassProperties } from '../../../half-edge/MassProperties';
 import { validateMesh } from '../../../half-edge/MeshValidator';
@@ -265,4 +265,24 @@ describe('STL round trip — random cylinders and cones through a box', () => {
         // Vacuous if every Boolean refused.
         expect(ran).toBeGreaterThan(0);
     }, Math.max(300_000, NUM_RUNS * 60_000));
+});
+
+describe('STL round trip — a part five meters out', () => {
+    // A box minus a cylinder whose wall leaves a sliver 87 nm wide beside the box's face. Five meters out a binary
+    // file rounds its height away, so it lies folded flat on the face; read as stated it must weld its corners and
+    // close, not leave a sheet (https://github.com/commonplace-technologies/kernel/issues/601).
+    it('reads the file as stated as one closed solid', async () => {
+        const c: Case = {
+            tool: 'cylinder', op: 'subtract', axis: new Vector3(-1, 0, 0), radius: 0.19735140269705342, offset: [0, 0.15], units: 'm',
+            place: { axis: new Vector3(0, -1, 0), angle: 0, at: [0, 0, -5], scale: 0.001, mirror: true },
+            move: { axis: new Vector3(0, 0, 1), angle: 0, at: [0, 0.02941945140520491, 0] },
+        };
+        const mesh = await build(c);
+        expect(mesh).toBeTruthy();
+        const w = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'm' });
+        const r = await readStl(w.bytes, { units: 'm', fit: false });
+        const bodies = bodiesOf(r, 'five meters out');
+        expect(r.ok && r.report.closedComponentCount).toBe(r.ok && r.report.componentCount);
+        for (const b of bodies) expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+    });
 });
