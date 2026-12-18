@@ -69,7 +69,7 @@ import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { pointOnArc } from '../math/ArcMath';
 import { pointOnEllipse } from '../math/EllipseMath';
 import { flatRailPair } from '../math/PlaneRailSection';
-import { newellPlane, sectionEllipseRun, sharedSectionEllipse } from './SectionEllipseRun';
+import { neighborPlaneTolerance, newellPlane, sectionEllipseRun, sharedSectionEllipse } from './SectionEllipseRun';
 import {
     type RailCurveValue,
     type RailPairValue,
@@ -102,7 +102,6 @@ import { evaluateRuledIntersectionSpan } from '../math/RuledIntersectionSpan';
 import { sharedCurveCrossing } from './SharedCurveCrossing';
 import { solveOnSharedRuling } from './RulingSnap';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { activeWeldTolerance } from '../half-edge/Cutter';
 import { type GridSurfaceValue, gridScale, projectToGrid } from '../math/GridSurface';
 import { railPairProjector, solvePointOnProjectors, type SurfaceProjector } from '../math/RailPairSurface';
 import { type PatchNewFace, PatchBail, describePatch, gridProjector, refitPatchRegion, restorePatchCurves } from './TrimmedPatchRefit';
@@ -622,10 +621,7 @@ function refitRegion(
     let rails = sourceRails;
     const scale = railPairScale(rails);
     const onTol = 0.1 * TRIMMED_RAIL_ON_SURFACE_REL * scale;
-    // A flat neighbor's corners may stand off its plane by up to the
-    // Boolean's weld, which moved them (fuzz hunt fb9ff3ce53: 3e-7 against
-    // 2.1e-7, in one frame and not another): such a face is flat.
-    const planeTol = Math.max(TOLERANCES.refitNeighborPlaneRel * scale, activeWeldTolerance());
+    const planeTol = neighborPlaneTolerance(scale);
     const inRegion = (f: Face | null | undefined): boolean => !!f && region.has(f);
 
     // ── Boundary ────────────────────────────────────────────────────
