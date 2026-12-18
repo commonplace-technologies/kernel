@@ -95,7 +95,7 @@ import { paddedCurveBox } from './FaceBounds';
 import { clearOfCurveBox } from './EdgeCurveReach';
 import { wrapsSeam } from './ImprintSeamWrap';
 import { activeWeldTolerance } from './Cutter';
-import { intersectCurves, type CurveIntersectionUnsupportedReason, type CurveRef } from '../math/CurveIntersection';
+import { crossingWithinEnds, intersectCurves, type CurveIntersectionUnsupportedReason, type CurveRef } from '../math/CurveIntersection';
 import { curveInputOfHalfEdge, faceModel, intersectCurveFace, type FaceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import {
@@ -753,13 +753,12 @@ function cutsOf(
     const along: Array<[number, number]> = [];
     for (const loop of loopsOf(mesh, face)) {
         for (const h of loop.edges) {
-            const r = intersectCurves(
-                ref,
-                { curve: h.curve, start: originOf(h).position, end: h.vertex.position },
-                { tol, hostOf: (id) => mesh.faces.get(id) ?? null },
-            );
+            const edge: CurveRef = { curve: h.curve, start: originOf(h).position, end: h.vertex.position };
+            const r = intersectCurves(ref, edge, { tol, hostOf: (id) => mesh.faces.get(id) ?? null });
             if (r.kind !== 'ok') return unreadCrossingsSkip(r.reason);
-            for (const c of r.crossings) cuts.push({ t: c.tA, point: c.point.clone(), outer: loop.outer });
+            // A crossing past either segment's end by more than the tolerance (or the curve's or edge's tube) is none.
+            const within = Math.max(tol, ic.tube ?? 0, edgeTube(h));
+            for (const c of r.crossings) if (crossingWithinEnds(ref, edge, c, within)) cuts.push({ t: c.tA, point: c.point.clone(), outer: loop.outer });
             for (const o of r.overlaps) {
                 along.push([o.a[0], o.a[1]]);
                 cuts.push({ t: o.a[0], point: o.points[0].clone(), outer: loop.outer });
