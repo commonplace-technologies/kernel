@@ -28,6 +28,7 @@ import { spliceOutEdge } from './BendEdits';
 import { tubeOf } from './ImprintTubes';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { vertexTolerance } from './TouchBand';
+import { rigidSpan } from './BooleanScale';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -271,7 +272,8 @@ function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
  * Whether the seam edges left without a partner are a touch at a point,
  * not a cut: all on one operand (`lonely`, of `mesh`), none on the other,
  * no slit, and no wider than a tangency the band can hide (a lens
- * `sqrt(2 tol D)` across, `D` the operand's box diagonal: a surface curved
+ * `sqrt(2 tol D)` across, `D` the operand's diameter (`rigidSpan`, the same
+ * in every frame; its box diagonal was not): a surface curved
  * at radius `D` or tighter, the band deep), and every chord across them
  * still on the other operand's boundary (`onOther`). The two solids only
  * touch there, at a tangency the imprint solved as a loop of edges on one
@@ -290,12 +292,7 @@ export function seamsOnlyTouch(lonely: readonly HalfEdge[], others: readonly Hal
     // one's flat end across it), which the solids keep joined, not a lens of surface.
     const set = new Set(lonely);
     if (lonely.some((h) => h.twin && set.has(h.twin))) return false;
-    let lo: Vector3 | null = null, hi: Vector3 | null = null;
-    for (const v of mesh.vertices.values()) {
-        lo = lo ? lo.min(v.position) : v.position.clone();
-        hi = hi ? hi.max(v.position) : v.position.clone();
-    }
-    const wide = Math.sqrt(2 * tol * (lo && hi ? lo.distanceTo(hi) : 0));
+    const wide = Math.sqrt(2 * tol * rigidSpan([mesh]));
     const pts = lonely.flatMap((h) => sampleHalfEdgeUniform(h, 5));
     for (let i = 0; i < pts.length; i++) {
         for (let j = i; j < pts.length; j++) {
