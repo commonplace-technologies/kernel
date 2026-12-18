@@ -1,7 +1,10 @@
 /**
  * A difference or intersection taken one closed shell of A at a time, when
- * the exact engine refuses A whole (a union only joins A's overlapping
- * shells first, below). Both distribute over A's shells:
+ * the exact engine refuses A whole. A union does not distribute so: it
+ * joins A's overlapping shells and asks again, and failing that joins B to
+ * each shell it reaches in turn (union is associative), keeping the rest
+ * as they were (DeepCAD 0090-00903160, a push into prisms touching face to
+ * face). Both distribute over A's shells:
  * `(S₁ ∪ S₂) − B = (S₁ − B) ∪ (S₂ − B)`, and the same for `∩`. The answers
  * are kept as separate shells, as A's were.
  *
@@ -43,9 +46,7 @@ function answer(s: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: typeof exa
 
 /**
  * The shell-by-shell answer, or `null` when A has one shell, the exact
- * engine refuses some step, or the operation is a union and no two of A's
- * shells overlap (a union does not distribute over A's shells; it is asked
- * again only of A with its overlapping shells joined).
+ * engine refuses some step, or a union's B reaches none of A's shells.
  * @internal
  */
 export function exactShellByShell(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: typeof exactBoolean): HalfEdgeMesh | null {
@@ -79,9 +80,20 @@ export function exactShellByShell(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanO
     }
     // A union reads A's overlapping shells as their union too: asked again of the joined shells.
     if (op === 'union') {
-        if (shells.length === own.length) return null;
-        const r = run(meshUnionOfParts(shells[0], shells.slice(1)), b, 'union');
-        return r.kind === 'refused' ? null : r.mesh;
+        if (shells.length < own.length) {
+            const r = run(meshUnionOfParts(shells[0], shells.slice(1)), b, 'union');
+            if (r.kind !== 'refused') return r.mesh;
+        }
+        // Union is associative: B joined to each shell it reaches, one at a time; the rest kept as they were.
+        let joined = b;
+        const rest: HalfEdgeMesh[] = [];
+        for (const s of shells) {
+            if (!boxOf(s).intersectsBox(boxOf(joined))) { rest.push(s); continue; }
+            const r = run(joined, s, 'union');
+            if (r.kind === 'refused') return null;
+            joined = r.mesh;
+        }
+        return rest.length === shells.length ? null : meshUnionOfParts(joined, rest);
     }
     const boxes = shells.map(boxOf);
     const bBox = boxOf(b);
