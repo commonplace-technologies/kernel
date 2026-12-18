@@ -316,6 +316,11 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
             if (!f.surface || f.surface.kind === 'planar') builtCounts.flat++; else builtCounts.curved++;
         }
     }
+    // Nothing built from a file that has triangles: a refusal with the checker's reasons, never an empty model.
+    if (!bodies.length) {
+        const why = [...checked.ledger.map((e) => e.detail), ...checked.built.filter((b) => b.status !== 'built' && b.detail).map((b) => b.detail!)];
+        return { ok: false, ...refusalFields('rejected', why.join(' ')), ledger: checked.ledger };
+    }
     const built = new Set(bodies.map((b) => b.id));
     const placements = placementsOf(checked.kept, (id) => built.has(id));
     for (const b of bodies) control?.onBody?.(b, placements.filter((p) => p.bodyId === b.id));

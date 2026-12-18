@@ -118,6 +118,33 @@ function triangleArea(tris: readonly Tri[]): number {
     return a;
 }
 
+/**
+ * Whether two triangles of the file that share a side lie back to back (their normals opposite): the file folds
+ * there. Far out, a binary file's rounding can fold a fine fan of triangles in its own numbers.
+ */
+function fileFolds(tris: readonly Tri[]): boolean {
+    const normal = (t: Tri) => {
+        const u = [t[3] - t[0], t[4] - t[1], t[5] - t[2]], v = [t[6] - t[0], t[7] - t[1], t[8] - t[2]];
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const l = Math.hypot(n[0], n[1], n[2]);
+        return l > 0 ? n.map((x) => x / l) : null;
+    };
+    const bySide = new Map<string, number>();
+    for (let i = 0; i < tris.length; i++) {
+        const k = [0, 3, 6].map((o) => cornerKey(tris[i].slice(o, o + 3)));
+        for (let j = 0; j < 3; j++) {
+            const a = k[j], b = k[(j + 1) % 3];
+            const other = bySide.get(`${b}|${a}`);
+            if (other !== undefined) {
+                const n = normal(tris[i]), m = normal(tris[other]);
+                if (n && m && n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < -1 + 1e-6) return true;
+            }
+            bySide.set(`${a}|${b}`, i);
+        }
+    }
+    return false;
+}
+
 function bodiesOf(r: StlReadResult, label: string): Body[] {
     if (!r.ok) throw new Error(`${label}: readStl refused: ${r.message}`);
     return r.bodies.map((b) => ({ mesh: b.mesh, matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
@@ -198,6 +225,13 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 const t1 = trianglesOf(w1.bytes);
                 expect(t1, name).toHaveLength(w1.triangles);
                 const asStated = await readStl(w1.bytes, { units, fit: false });
+                // A binary file far out whose own triangles fold is refused, with the checker's reasons: never read
+                // as an empty model.
+                if (!asStated.ok) {
+                    expect(!ascii && fileFolds(t1), `${name}\n${asStated.error.message}`).toBe(true);
+                    expect(asStated.error.code, name).toBe('rejected');
+                    return;
+                }
                 const kept = bodiesOf(asStated, name);
                 // Every piece closed (a frustum's ring cut away leaves a rod inside the hole: two pieces).
                 expect(asStated.ok && asStated.report.closedComponentCount, name).toBe(asStated.ok && asStated.report.componentCount);
@@ -287,5 +321,29 @@ describe('STL round trip — a part five meters out', () => {
         const bodies = bodiesOf(r, 'five meters out');
         expect(r.ok && r.report.closedComponentCount).toBe(r.ok && r.report.componentCount);
         for (const b of bodies) expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+    });
+});
+
+describe('STL round trip — a small frustum seven meters out', () => {
+    // A box minus a frustum, 1 mm across, written in inches at (-5, 5, 0) in. Float32 rounding folds the inner ring's
+    // fan in the file itself (adjacent triangles face opposite ways), so no closed solid can be built from it. Read as
+    // stated it must refuse with the checker's reasons, never answer ok with no bodies
+    // (https://github.com/commonplace-technologies/kernel/issues/607).
+    it('refuses the folded file instead of returning an empty model', async () => {
+        const c: Case = {
+            tool: 'frustum', op: 'subtract', axis: new Vector3(0, 0, 1), radius: 0.10688727753319849, offset: [-0.15, 0], units: 'in',
+            place: { axis: new Vector3(1, 0, 0), angle: 0, at: [-5, 5, 0], scale: 0.001, mirror: false },
+            move: { axis: new Vector3(0, -1, 0), angle: 0, at: [0, 0, 0] },
+        };
+        const mesh = await build(c);
+        expect(mesh).toBeTruthy();
+        const w = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'in' });
+        const tris = trianglesOf(w.bytes);
+        expect(fileFolds(tris)).toBe(true);
+        const r = await readStl(w.bytes, { units: 'in', fit: false });
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error.code).toBe('rejected');
+        expect(r.error.message.length).toBeGreaterThan(0);
     });
 });
