@@ -30,21 +30,12 @@ beforeAll(async () => {
 
 type Op = 'union' | 'intersection' | 'difference';
 const OPS: readonly Op[] = ['union', 'intersection', 'difference'];
-const STEPS = [-20, -3, -1.1, -0.6, 0, 0.6, 1.1, 1.6, 3, 20];
+// Into the face: within the band, and past it where the cuts a corner's faces would take lie too near it to keep.
+const STEPS = [-20, -3, -1.7, -1.35, -1.1, -0.6, 0, 0.6, 1.1, 1.6, 3, 20];
 const WANT = { union: 5, intersection: 0, difference: 4 } as const;
 
-// Still refused: the intersection of an edge a fraction of the band into
-// the face, where neither or only A is tolerant (it is empty), and a
-// corner just past the band.
-// https://github.com/commonplace-technologies/kernel/issues/742
-const REFUSED = new Map<string, string>([
-    ...OPS.map((op) => [`corner 0 -1.1 ${op}`, 'imprint:point-touch'] as const),
-    ['edge 0 -0.6 intersection', 'imprint:unpartnered'],
-    ['edge 1e-6 A -0.6 intersection', 'imprint:unpartnered'],
-    ['edge 1e-6 A -1.1 intersection', 'imprint:unpartnered'],
-]);
-// Two of three: the third answers.
-const EITHER = new Map<string, string>(OPS.map((op) => [`edge 0 -1.1 ${op}`, 'sew:unbalanced-seam'] as const));
+// None today: a refusal found here is recorded as `key → stage:reason` with its issue.
+const REFUSED = new Map<string, string>();
 
 function solids(shape: 'corner' | 'edge', h: number, tol: number, who: string): [HalfEdgeMesh, HalfEdgeMesh] {
     const a = new HalfEdgeMesh();
@@ -70,7 +61,6 @@ describe('exact Boolean: a corner or an edge within the band of a face (ADR-309)
                 const unit = Math.max(tol, weld);
                 const band = weld + (who.includes('A') ? tol : 0) + 2 * (who.includes('B') ? tol : 0);
                 const wrong: string[] = [];
-                const answered = new Set<string>();
                 for (const k of STEPS) for (const op of OPS) {
                     const key = `${shape} ${tol ? tol.toExponential() : 0}${who ? ` ${who}` : ''} ${k} ${op}`;
                     const [a, b] = solids(shape, k * unit, tol, who);
@@ -78,18 +68,17 @@ describe('exact Boolean: a corner or an edge within the band of a face (ADR-309)
                     const known = REFUSED.get(key);
                     if (r.kind !== 'exact') {
                         const got = `${r.stage}:${r.reason}`;
-                        if (op === 'intersection' && got === 'select:empty-result') continue;
-                        if (known !== got && EITHER.get(key) !== got) wrong.push(`${key}: refused ${got}`);
+                        // Solids that only touch, or share a sliver under the tolerance, have no intersection.
+                        if (op === 'intersection' && got === 'select:empty-result' && !known) continue;
+                        if (known !== got) wrong.push(`${key}: refused ${got}`);
                         continue;
                     }
                     if (known) { wrong.push(`${key}: answers now; take it out of REFUSED`); continue; }
-                    if (EITHER.has(key)) answered.add(key);
                     const errors = validateMesh(r.mesh, '+1', { expectClosed: true });
                     if (errors.length > 0) { wrong.push(`${key}: invalid, ${String(errors[0])}`); continue; }
                     const off = Math.abs(computeSignedVolume(r.mesh) - WANT[op]);
                     if (off > 8 * band) wrong.push(`${key}: volume off by ${off}`);
                 }
-                if (answered.size === OPS.length) wrong.push(`${shape}: every case of EITHER answers now; take them out`);
                 expect(wrong).toEqual([]);
             });
         }

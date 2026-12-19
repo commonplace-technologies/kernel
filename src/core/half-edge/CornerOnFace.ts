@@ -10,7 +10,12 @@
  * and an edge with both ends on it lies along the face.
  *
  * The band is the imprint's plus the corner's own and the face's own
- * tolerances, summed (ADR-309 D2). A corner moves by at most that and
+ * tolerances, summed (ADR-309 D2). A corner pushed in past the band is put
+ * on the face too while every cut its own faces would take lies within
+ * `CUT_REACH` bands of it: the imprint keeps no cut that near a corner, so
+ * the face took its triangle and the corner's faces took nothing, and the
+ * Boolean was refused up to about 1.7 bands in (the lost cap is of the
+ * order of the push cubed). A corner moves by at most that and
  * takes the move as its tolerance (ADR-126 D8), so each of its own faces
  * still holds it within the validator's band (D5). Only straight corners
  * on flat faces: a corner whose faces at it are not all flat, or whose
@@ -30,6 +35,16 @@ import { largestTolerance, loopTolerance, vertexBand, vertexTolerance } from './
 /** A face's model: the imprint's, read once per Boolean. */
 type ModelOf = (mesh: HalfEdgeMesh, f: Face) => ReturnType<typeof faceModel>;
 const ownModel: ModelOf = (mesh, f) => faceModel(f, { faces: mesh.faces });
+
+/**
+ * How near a corner, in bands, a cut of one of its own faces lies too near
+ * it for the imprint to keep: the cut a face's plane makes through a
+ * corner pushed in past the band, as far from the corner as the push over
+ * the sine of the two faces' angle. Measured on a cube's corner and edge
+ * pushed into a box's top: their faces lose the cut up to 2.1 bands from
+ * the corner, and both answer from 2.2 on; the rest is margin.
+ */
+const CUT_REACH = 2.5;
 
 interface FlatFace { face: Face; n: Vector3; d: number; loops: Vector3[][]; tol: number; box: Box3 }
 
@@ -94,8 +109,9 @@ function inside(ff: FlatFace, q: Vector3): boolean {
 }
 
 /** The faces at `v` and the far ends of its edges, or null where an edge at it is not straight or a face not flat. */
-function cornerOf(mesh: HalfEdgeMesh, v: Vertex, into: ReadonlyMap<Vertex, HalfEdge[]>, modelOf: ModelOf): { faces: Face[]; ends: Vertex[] } | null {
+function cornerOf(mesh: HalfEdgeMesh, v: Vertex, into: ReadonlyMap<Vertex, HalfEdge[]>, modelOf: ModelOf): { faces: Face[]; normals: Vector3[]; ends: Vertex[] } | null {
     const faces = new Set<Face>();
+    const normals: Vector3[] = [];
     const ends: Vertex[] = [];
     for (const h of into.get(v) ?? []) {
         if (h.curve.type !== 'line' || h.paramTrim || !h.twin) return null;
@@ -105,10 +121,11 @@ function cornerOf(mesh: HalfEdgeMesh, v: Vertex, into: ReadonlyMap<Vertex, HalfE
             const m = modelOf(mesh, f);
             if (typeof m === 'string' || !m.plane) return null;
             faces.add(f);
+            normals.push(m.plane.n);
         }
         ends.push(h.twin.vertex);
     }
-    return ends.length >= 2 ? { faces: [...faces], ends } : null;
+    return ends.length >= 2 ? { faces: [...faces], normals, ends } : null;
 }
 
 /**
@@ -136,14 +153,14 @@ export function snapCornersOntoFaces(own: HalfEdgeMesh, other: HalfEdgeMesh, tol
     // Only the faces of `other` that `own`'s box reaches, grown by every band it may need.
     const flats: FlatFace[] = [];
     for (const f of other.faces.values()) {
-        const ff = reaches(other, f, lo, hi, tol + reach + widestOther) ? flatFaceOf(other, f, modelOf) : null;
+        const ff = reaches(other, f, lo, hi, CUT_REACH * (tol + reach + widestOther)) ? flatFaceOf(other, f, modelOf) : null;
         if (ff) flats.push(ff);
     }
     if (flats.length === 0) return 0;
     // Only the corners of `own` inside the box of those faces, grown the same way.
     const flo = [Infinity, Infinity, Infinity], fhi = [-Infinity, -Infinity, -Infinity];
     for (const f of flats) for (let i = 0; i < 3; i++) { flo[i] = Math.min(flo[i], f.box.lo[i]); fhi[i] = Math.max(fhi[i], f.box.hi[i]); }
-    const pad = tol + reach + widestOther;
+    const pad = CUT_REACH * (tol + reach + widestOther);
     const verts = [...into.keys()].filter((v) => {
         const p = [v.position.x, v.position.y, v.position.z];
         return p.every((x, i) => x >= flo[i] - pad && x <= fhi[i] + pad);
@@ -164,9 +181,11 @@ export function snapCornersOntoFaces(own: HalfEdgeMesh, other: HalfEdgeMesh, tol
             const band = tol + vertexBand(v) + ff.tol;
             const off = ff.n.dot(v.position) - ff.d;
             const gap = Math.abs(off);
-            if (gap === 0 || gap > band) continue;
+            if (gap === 0 || gap > CUT_REACH * band) continue;
             corner ??= cornerOf(own, v, into, modelOf);
             if (!corner) break;
+            // Past the band, only a corner pushed in whose every cut would lie too near it to be kept.
+            if (gap > band && !(off < 0 && corner.normals.every((m) => gap <= CUT_REACH * band * Math.sqrt(Math.max(0, 1 - m.dot(ff.n) ** 2))))) continue;
             // One of its own faces lying in the band is the coplanar overlap's.
             if (corner.faces.some((g) => own.getFaceHalfEdges(g, 'outer').every((h) => Math.abs(ff.n.dot(h.vertex.position) - ff.d) <= band))) continue;
             const q = v.position.clone().addScaledVector(ff.n, -off);
