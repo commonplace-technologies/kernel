@@ -14,6 +14,7 @@ import type { Refusal } from '@commonplace-technologies/kernel/step-support';
 import { toDegrees, withDeprecatedNames, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
 import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
+import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * How `paperFit` fits: `gap`, the largest distance a piece may stand from
@@ -272,6 +273,8 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     });
     if (!fitted.ok) return { ok: false, error: { code: fitted.code, message: fitted.message } };
     const run = simplified ? onInput(fitted, simplified, welded) : fitted;
+    // The sheet's faces are fitted, and say within what, so a writer does not call them exact.
+    markFaceSources(run.mesh, { kind: 'fitted', gap: run.largestDistance });
     const fit = {
         ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance, distances: run.distances,
         ...(run.leftOff ? {

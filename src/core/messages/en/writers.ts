@@ -18,6 +18,19 @@ export const WRITERS_EN = {
         message: 'Written on surfaces fitted within {$tolerance :distance}; the largest gap is {$worst :distance}.',
         params: { tolerance: 'distance', worst: 'distance' },
     },
+    'ledger.write.fitted-before': {
+        message: 'Written on surfaces fitted to a triangle mesh before this write, within {$gap :distance} of it: a reading of the mesh, not the geometry the mesh was made from.',
+        params: { gap: 'distance' },
+    },
+    'ledger.write.fitted-before#no-gap': {
+        message: 'Written on surfaces fitted to a triangle mesh before this write: a reading of the mesh, not the geometry the mesh was made from.',
+    },
+    'ledger.write.mesh-facets': {
+        message: 'Written as the flat facets of a triangle mesh: the surfaces the mesh stood for are not in the model.',
+    },
+    'ledger.write.mesh-edges': {
+        message: 'Written on the curves where faces fitted to or taken from a triangle mesh meet: they follow those faces, not the geometry the mesh was made from.',
+    },
     'ledger.write.exact-curves': {
         message: 'Written on their exact curves.',
     },

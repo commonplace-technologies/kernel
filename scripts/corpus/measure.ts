@@ -86,6 +86,10 @@ export interface CaseOutcome {
     id: string;
     steps: Record<string, StepOutcome>;
     ms: number;
+    /** Milliseconds by operation (`read`, then each manifest step's `op`); read by scripts/quality/measure.mjs, never recorded. */
+    times?: Record<string, number>;
+    /** The worker process's peak resident memory so far, in bytes (`process.resourceUsage().maxRSS`). */
+    peakRss?: number;
     /**
      * The case's calls that reached the BSP engine, every step's, an
      * Offset's own Booleans included: on their own, and by the exact

@@ -326,6 +326,8 @@ export function duplicateEntitiesMapped(mesh: HalfEdgeMesh, vertexIds: ReadonlyS
             ...(face.semanticType ? { semanticType: face.semanticType } : {}),
             // ADR-128 D2: a copy keeps its tags (interned, so shared safely).
             ...(face.tags ? { tags: face.tags } : {}),
+            // A copy of a fitted face is still fitted (`FaceSource.ts`).
+            ...(face.source ? { source: face.source } : {}),
         }));
     }
     for (const copy of faceCopy.values()) markCarried(copy);

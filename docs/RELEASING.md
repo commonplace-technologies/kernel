@@ -35,6 +35,12 @@ once published, can never be reused.
 5. **Check.** `npm view @commonplace-technologies/<name> version` shows the
    new version for each package (tarballs can take a few minutes more to
    download), and a clean install of each runs its README example.
+6. **Quality.** Publishing the release also starts the Quality report
+   workflow, which attaches `quality-<tag>.md` and `quality-<tag>.json` to
+   the release: the correctness, refusal, speed, memory, interchange and
+   developer measures against the release before
+   ([`scripts/quality/README.md`](../scripts/quality/README.md)). Link the
+   report from the notes.
 
 If the build job fails, fix `main`, delete the release and its tag, and
 start again from step 2. If only the publish job failed, for example on

@@ -15,7 +15,6 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import { earcutTouchingHoles } from './EarcutTouchingHoles';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isDevelopableBezier, isRuledSurface } from './FaceSurface';
 import { isEffectivelyPlanar } from './RuledSurface';
@@ -25,7 +24,7 @@ import { placeLoops, triangulateOnFrame, type RailFrame } from './TrimmedRail';
 import { gridPointAtUnit, gridSurfaceOfFace, placeGridLoops } from './TrimmedPatch';
 import type { GridSurfaceValue } from '../math/GridSurface';
 import { railPairNormal } from '../math/RailPairSurface';
-import { fanWayPoints, keepEveryRingPoint, reduceCollinearRuns, type WayPoints } from './CollinearRuns';
+import { triangulateRings } from './CollinearRuns';
 import { isFlatTrimmedRail } from './FlatRailPair';
 import { chooseDominantAxisProjector } from './PlanarProjection';
 import { gridTrianglesWithoutRimChords, trianglesWithoutRimChords } from './RimChordFlip';
@@ -275,30 +274,10 @@ export function samplePlanarFace(
         rings.push(ring);
     }
 
-    // `earcut` sees each ring's corners only: the points of a straight run
-    // (a straight edge carrying a curved neighbor's samples, as the side
-    // of a box with a twisted top does) are put back afterwards by fanning
-    // (see ./CollinearRuns.ts). A ring with no run reaches `earcut` as it is.
-    const wayPoints: WayPoints = new Map();
-    const flatCoords: number[] = [];
-    const flatToIndex: number[] = [];
-    const holeStartIndices: number[] = [];
-    for (let r = 0; r < rings.length; r++) {
-        const { corners } = reduceCollinearRuns(rings[r], indexToPosition, wayPoints);
-        if (corners.length < 3) {
-            if (r === 0) return null;
-            continue;
-        }
-        if (r > 0) holeStartIndices.push(flatToIndex.length);
-        for (const i of corners) {
-            const p = projector(indexToPosition[i]);
-            flatCoords.push(p.x, p.y);
-            flatToIndex.push(i);
-        }
-    }
-
-    const flatTris = earcutTouchingHoles(flatCoords, holeStartIndices);
-    let indices = keepEveryRingPoint(fanWayPoints(flatTris.map((k) => flatToIndex[k]), wayPoints), rings, indexToPosition);
+    // One triangulation for every flat region (see ./CollinearRuns.ts).
+    const planar = triangulateRings(rings, indexToPosition, (i) => projector(indexToPosition[i]));
+    if (!planar) return null;
+    let indices = planar;
     // A flat strip whose boundary crosses itself where no run can go back
     // in is zipped along its rails instead (see {@link zipFlatStripRails}).
     let positions = indexToPosition;

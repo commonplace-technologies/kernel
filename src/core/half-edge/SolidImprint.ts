@@ -123,7 +123,7 @@ import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { bridgesOnto } from './ImprintEndBridge';
 import { shapeSpan } from './BooleanScale';
 import { missedOverlap } from './ImprintMissedOverlap';
-import { clearOfEnds, edgeTolerance, vertexTolerance } from './TouchBand';
+import { clearOfEnds, edgeTolerance, vertexBand, vertexTolerance } from './TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -249,25 +249,29 @@ function seamEdges(mesh: HalfEdgeMesh, on: OnBoundary, memo?: SeamMemo): HalfEdg
     for (const h of edgesOf(mesh)) {
         if (!h.twin) continue;
         const tube = tubeOf(h);
+        // ADR-309 D2: an end is on the other solid within its vertex's band as well, as the sew joins it
+        // (a cut ended on a tolerant edge, 1e-5 thick, where the other solid's face stops short of it).
+        const end0 = Math.max(tube, vertexBand(h.twin.vertex)), end1 = Math.max(tube, vertexBand(h.vertex));
         const was = memo?.get(h);
         const same = !!was && was.to === h.vertex && was.from === h.twin.vertex && was.curve === h.curve && was.trim === h.paramTrim
-            && was.tube === tube && was.p1.equals(h.vertex.position) && was.p0.equals(h.twin.vertex.position);
+            && was.tube === tube && was.end0 === end0 && was.end1 === end1 && was.p1.equals(h.vertex.position) && was.p0.equals(h.twin.vertex.position);
         // Unchanged since the first pass, and on the other solid's faces at
         // every sample there: its faces have not changed, so it still is.
         if (same && was.ok && !was.byEdge) { out.push(h); continue; }
         const pts = sampleHalfEdgeUniform(h, SEAM_SAMPLES + 2, mesh);
         // Unchanged and off at a sample there: off unless that sample is now on.
-        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail], tube) && !on.edge(pts[was.fail], tube)) continue;
+        const tubeAt = (i: number): number => (i === 0 ? end0 : i === pts.length - 1 ? end1 : tube);
+        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail], tubeAt(was.fail)) && !on.edge(pts[was.fail], tubeAt(was.fail))) continue;
         let fail = -1, byEdge = false;
         for (let i = 0; i < pts.length; i++) {
-            if (on.face(pts[i], tube)) continue;
-            if (on.edge(pts[i], tube)) { byEdge = true; continue; }
+            if (on.face(pts[i], tubeAt(i))) continue;
+            if (on.edge(pts[i], tubeAt(i))) { byEdge = true; continue; }
             fail = i;
             break;
         }
         const ok = fail < 0;
         memo?.set(h, {
-            to: h.vertex, from: h.twin.vertex, curve: h.curve, trim: h.paramTrim, tube,
+            to: h.vertex, from: h.twin.vertex, curve: h.curve, trim: h.paramTrim, tube, end0, end1,
             p0: h.twin.vertex.position.clone(), p1: h.vertex.position.clone(), ok, fail, byEdge,
         });
         if (ok) out.push(h);
@@ -283,7 +287,7 @@ function seamEdges(mesh: HalfEdgeMesh, on: OnBoundary, memo?: SeamMemo): HalfEdg
  * part twice, ~30 s, to the same answers).
  */
 type SeamMemo = Map<HalfEdge, {
-    to: Vertex; from: Vertex; curve: HalfEdge['curve']; trim: HalfEdge['paramTrim']; tube: number;
+    to: Vertex; from: Vertex; curve: HalfEdge['curve']; trim: HalfEdge['paramTrim']; tube: number; end0: number; end1: number;
     p0: Vector3; p1: Vector3; ok: boolean; fail: number; byEdge: boolean;
 }>;
 

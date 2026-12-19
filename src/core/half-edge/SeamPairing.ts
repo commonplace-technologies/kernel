@@ -10,6 +10,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { edgeHolds, tubeOf } from './ImprintTubes';
 import { frontNormalNear } from './RadialAngles';
+import { vertexBand } from './TouchBand';
 
 const originOf = (h: HalfEdge) => h.twin!.vertex;
 
@@ -118,8 +119,11 @@ export function seamEndsAt(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb:
     const tol = band + tubeOf(ha) + tubeOf(hb); // ADR-309 D2: the sum, as the seam finder reads an edge on another.
     const a0 = originOf(ha).position, a1 = ha.vertex.position;
     const b0 = originOf(hb).position, b1 = hb.vertex.position;
-    const straight = a0.distanceTo(b0) <= tol && a1.distanceTo(b1) <= tol;
-    const crossed = a0.distanceTo(b1) <= tol && a1.distanceTo(b0) <= tol;
+    // ADR-309 D2: two ends are one point within the band plus both vertices' own, as the sew's record joins them.
+    const va0 = originOf(ha), va1 = ha.vertex, vb0 = originOf(hb), vb1 = hb.vertex;
+    const end = (x: typeof va0, y: typeof va0): number => Math.max(tol, band + vertexBand(x) + vertexBand(y));
+    const straight = a0.distanceTo(b0) <= end(va0, vb0) && a1.distanceTo(b1) <= end(va1, vb1);
+    const crossed = a0.distanceTo(b1) <= end(va0, vb1) && a1.distanceTo(b0) <= end(va1, vb0);
     if (!straight && !crossed) return null;
     const pa = sampleHalfEdgeUniform(ha, 5, ma);
     const pb = sampleHalfEdgeUniform(hb, 5, mb);
