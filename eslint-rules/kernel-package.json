@@ -42,6 +42,7 @@
     "src/core/ToleranceContext.ts",
     "src/core/ToleranceModel.ts",
     "src/core/Model.ts",
+    "src/core/modelApi.ts",
     "src/core/toleranceSettings.ts",
     "src/core/deprecatedNames.ts",
     "src/core/analysis/AnalysisLines.ts",

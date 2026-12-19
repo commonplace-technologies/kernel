@@ -104,6 +104,16 @@ export function markRestorePoint(mesh: HalfEdgeMesh, snapshot: Json): void {
     journalRestore?.mark(mesh, snapshot);
 }
 
+/**
+ * `mesh`, which stood at the restore point `from`, stands at `to` (its
+ * `toJSON()` just taken, after a pass that changed only top-level
+ * records): the point moves to `to`, keeping the other points.
+ * @internal
+ */
+export function rebaseRestorePoint(mesh: HalfEdgeMesh, from: Json, to: Json): void {
+    journalRestore?.rebase(mesh, from, to);
+}
+
 type Snapshot = ReturnType<typeof meshToJSON>;
 
 /** The undo history's checkpoint of a mesh, registered with its replay (see {@link registerSnapshotTaker}). */
@@ -143,6 +153,7 @@ export function snapshotForRestore(mesh: HalfEdgeMesh): Snapshot {
 export interface JournalRestorer {
     mark(mesh: HalfEdgeMesh, snapshot: Json): void;
     restore(mesh: HalfEdgeMesh, snapshot: Json): boolean;
+    rebase(mesh: HalfEdgeMesh, from: Json, to: Json): void;
 }
 
 let journalRestore: JournalRestorer | null = null;

@@ -56,7 +56,10 @@ import {
     type ViewportFaceFillSinks,
 } from './ViewportFill';
 import type { KernelHost } from './KernelHost';
-import type { JournalReader } from './KernelJournal';
+import { JournalMap, type JournalReader } from './KernelJournal';
+import { developedArcImplOrNull } from './DevelopedArcCore';
+import { trimmedRailImplOrNull } from './TrimmedRailCore';
+import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { OWN_SIZE_DEVIATION, displayDeviationRule, quantizedLinear, type ChordDeviation } from './RenderDeviation';
 import { withDeprecatedNames } from '../deprecatedNames';
 
@@ -164,6 +167,13 @@ export interface EdgePolyline {
 
 /**
  * Everything the viewport draws of the model, and what this frame re-emitted.
+ *
+ * The lists are the caller's. The face and edge records in them are the
+ * tessellation's own, handed out again by later frames for whatever did
+ * not change: each is frozen, and its typed arrays (`positions`,
+ * `normals`, `points`, …) are read-only by contract (copy before
+ * changing one). None of it is the model: writing into a frame never
+ * changes the model.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -358,6 +368,8 @@ export interface FrameSource {
     readonly mesh: HalfEdgeMesh;
     readonly options: TessellationOptions;
     readonly fill: HostPatchViewportFill | null;
+    /** Which build of {@link fill} this is: the same number while the fill is kept unchanged. */
+    readonly fillGeneration: number;
     /** The edges a frame draws, in model order: each edge once, with two ends (read when called). */
     readonly edges: () => readonly HalfEdge[];
     /** Some edge is smoothed (`smooth` is read). */
@@ -386,6 +398,11 @@ class HalfEdgeTessellation implements KernelTessellation {
     /** The incremental frame's reader of the mesh's change journal (ADR-120 P4). */
     journal?: JournalReader;
     private fill: HostPatchViewportFill | null = null;
+    /** The mesh's change journal as the fill last read it. */
+    private fillReader?: JournalReader;
+    /** The last fill built, kept while the journal reads no write since. */
+    private fillMemo: { fill: HostPatchViewportFill | null; generation: number; evaluators: string } | null = null;
+    private fillGeneration = 0;
     /** The last frame's chord rule, which the selection highlight reuses. */
     private deviation: ChordDeviation = OWN_SIZE_DEVIATION;
 
@@ -394,7 +411,7 @@ class HalfEdgeTessellation implements KernelTessellation {
     frame(options: TessellationOptions): TessellationFrame {
         const mesh = this.mesh;
         if (!cacheImpl) void loadTessellationDigest();
-        const { fill } = resolveHostPatchViewportFill(mesh);
+        const { fill, generation: fillGeneration } = this.resolveFill();
         this.fill = fill;
         const hasSoft = mesh.softHalfEdges().size > 0;
         const smooth = hasSoft ? softEdgeSmoothNormals(mesh) : new Map<string, Vector3>();
@@ -402,7 +419,7 @@ class HalfEdgeTessellation implements KernelTessellation {
         this.deviation = deviation;
         const fillOpts = { isCurvatureOn: options.curvature, isFaceDebugOn: options.faceDebug, smoothNormalByFaceVertex: smooth, hostPatchFill: fill, deviation };
         const source: FrameSource = {
-            mesh, options, fill, edges: () => drawnEdges(mesh), hasSoft, smooth,
+            mesh, options, fill, fillGeneration, edges: () => drawnEdges(mesh), hasSoft, smooth,
             emitEdge: (edge) => this.emitEdge(edge, fill, deviation),
             emitFace: (face) => this.emitFace(face, fillOpts),
         };
@@ -421,12 +438,38 @@ class HalfEdgeTessellation implements KernelTessellation {
         }, mesh, options.visibility);
     }
 
+    /**
+     * The fill for this frame: the last one while the mesh's change journal
+     * reads no write since it was built (the fill runs the tessellation core
+     * over the whole mesh, seconds on a large imported part), else built
+     * afresh under a new generation. A fill waiting on a lazy evaluator is
+     * not kept.
+     */
+    private resolveFill(): { fill: HostPatchViewportFill | null; generation: number } {
+        const mesh = this.mesh;
+        const read = (this.fillReader ??= mesh.journal.listen()).read();
+        // A lazy evaluator that has loaded since can change what the core samples.
+        const evaluators = [developedArcImplOrNull(), trimmedRailImplOrNull(), surfaceIntersectionImplOrNull(), hostPatchImplOrNull()]
+            .map((impl) => (impl ? 1 : 0)).join('');
+        // Only a journaled mesh is read on the journal's word: a mesh with
+        // plain maps (the journal switched off when it was built) writes
+        // where no journal sees.
+        const journaled = mesh.faces instanceof JournalMap && mesh.halfEdges instanceof JournalMap && mesh.vertices instanceof JournalMap;
+        const memo = this.fillMemo;
+        if (memo && journaled && memo.evaluators === evaluators && !read.untracked && read.entities.length === 0) return memo;
+        const { fill, pending } = resolveHostPatchViewportFill(mesh);
+        const built = { fill, generation: ++this.fillGeneration, evaluators };
+        this.fillMemo = pending ? null : built;
+        return built;
+    }
+
     private emitEdge(edge: HalfEdge, fill: HostPatchViewportFill | null, deviation: ChordDeviation): EdgePolyline {
         TESSELLATION_STATS.edgeEmits++;
         const startV = edge.twin!.vertex;
         const endV = edge.vertex;
         const samples = edgeOverlayCurveSamples(edge, fill?.rimPolylines ?? null, this.mesh, deviation);
-        return {
+        // Frozen: the cache hands this record to every later frame (see `frame`).
+        return Object.freeze({
             id: edge.id,
             startId: startV.id,
             endId: endV.id,
@@ -434,7 +477,7 @@ class HalfEdgeTessellation implements KernelTessellation {
             ...(edge.crease ? { crease: edge.crease.kind } : {}),
             curved: samples !== null,
             points: toF64(samples ?? [startV.position, endV.position]),
-        };
+        });
     }
 
     /** One set of sinks for every face of a frame: cleared, not reallocated. */
@@ -482,7 +525,9 @@ class HalfEdgeTessellation implements KernelTessellation {
         if (ctx.rulingKFull !== undefined) record.rulingKFull = ctx.rulingKFull;
         if (ctx.rulingNumQuads !== undefined) withDeprecatedNames(Object.assign(record, { rulingQuadCount: ctx.rulingNumQuads }), { rulingNumQuads: 'rulingQuadCount' });
         if (ctx.rulingRows !== undefined) record.rulingRows = ctx.rulingRows;
-        return record;
+        Object.freeze(attrs);
+        Object.freeze(ids);
+        return Object.freeze(record);
     }
 
     position(vertexId: string): readonly [number, number, number] | null {

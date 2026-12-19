@@ -39,6 +39,7 @@ import { refusalFields } from '@commonplace-technologies/kernel/step-support';
 import type { Writable } from '@commonplace-technologies/kernel/step-support';
 import { withDeprecatedNames } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlReadOptions {
@@ -312,7 +313,10 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-refused')) });
         if (b.status !== 'built' || !b.mesh) continue;
         bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
-        report.bodies.push({ bodyId: b.id, fitted: c !== undefined && !b.oracleFacetedShells && !b.facetedShells, tolerance: builtTol * toFile });
+        const isFitted = c !== undefined && !b.oracleFacetedShells && !b.facetedShells;
+        report.bodies.push({ bodyId: b.id, fitted: isFitted, tolerance: builtTol * toFile });
+        // The faces say where they came from, so a later writer does not call them exact.
+        markFaceSources(b.mesh, isFitted ? { kind: 'fitted', gap: builtTol * METERS_PER_UNIT[stepUnit] } : { kind: 'faceted' });
         for (const f of b.mesh.faces.values()) {
             if (!f.surface || f.surface.kind === 'planar') builtCounts.flat++; else builtCounts.curved++;
         }

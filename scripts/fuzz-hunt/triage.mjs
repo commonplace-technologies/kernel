@@ -263,6 +263,10 @@ export function runRecord(shards, buckets) {
         shards: shards.length,
         targets,
         hits: Object.fromEntries(buckets.map((b) => [b.id, b.count])),
+        // Each bucket's severity and failure kind (`frame` is an edit that came out differently in a moved and
+        // turned frame), so a reader of the log (scripts/quality/report.mjs) needs no issue to sort the hits.
+        severity: Object.fromEntries(buckets.map((b) => [b.id, b.severity])),
+        kind: Object.fromEntries(buckets.map((b) => [b.id, b.key?.kind ?? null])),
     };
 }
 
@@ -271,7 +275,7 @@ function postRunLog(repo, record) {
     const open = ghJSON(`repos/${repo}/issues?labels=fuzz-hunt-log&state=open&per_page=1`);
     const issue = open[0] ?? ghJSON(`repos/${repo}/issues`, 'POST', {
         title: 'Fuzz hunt run log', labels: ['fuzz-hunt-log'],
-        body: 'One comment per nightly fuzz hunt run, as a JSON line: run, seed, generator version, CPU seconds and cases per target, hits per bucket (src/core/tests/fuzz/hunt/README.md). Read by the tail metric. Not a bug.',
+        body: 'One comment per nightly fuzz hunt run, as a JSON line: run, seed, generator version, CPU seconds and cases per target, hits, severity and failure kind per bucket (src/core/tests/fuzz/hunt/README.md). Read by the tail metric and the release quality report (scripts/quality/report.mjs). Not a bug.',
     });
     ghJSON(`repos/${repo}/issues/${issue.number}/comments`, 'POST', { body: '```json\n' + JSON.stringify(record) + '\n```' });
 }

@@ -21,6 +21,7 @@
 import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { reserveEntityIds } from './EntityId';
 import { editLane } from './EditLane';
+import { carrierTableFromJSON, carrierTableToJSON } from './CarrierTable';
 import { patchFillsFromJSON, patchFillsToJSON } from './PatchFillRecord';
 import { Vector3 } from '../math/linear';
 import type { SpatialItem } from '../spatial/SpatialIndex';
@@ -38,6 +39,7 @@ import { cloneCreaseMark, parseCreaseMark, parseFoldSteps, parseFoldStrain } fro
 import { cloneCurvedFoldRecord, parseCurvedFoldRecord } from './CurvedFoldRecord';
 import { parseTagSet, tagSetToJSON } from '../tags/TagSet';
 import { parseRecognized, recognizedToJSON } from './RecognizedSurface';
+import { faceSourceToJSON, parseFaceSource } from './FaceSource';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { detachWire, VertexRingCorruption, writeVertexRingFromThreading } from './VertexRing';
 import { FaceLoopCorruption } from './DegeneracyErrors';
@@ -206,6 +208,8 @@ export function faceToRecord(f: Face) {
         ...(f.surface.kind !== 'planar' ? { surface: faceSurfaceToJSON(f.surface) } : {}),
         // ADR-134 D5 — the cylinder or cone it came in on; only when known.
         ...(f.recognized ? { recognized: recognizedToJSON(f.recognized) } : {}),
+        // Where the surface came from, when fitted to a mesh or a mesh's facet.
+        ...(f.source ? { source: faceSourceToJSON(f.source) } : {}),
         // Authoring provenance (mirror of the
         // half-edge emission above).
         ...(f.lineage ? { lineage: cloneEntityLineage(f.lineage) } : {}),
@@ -230,6 +234,7 @@ export function meshRecordsToJSON(mesh: HalfEdgeMesh) {
         ...(mesh.records.loftRails.size > 0 ? { loftRails: [...mesh.records.loftRails].map(([id, r]) => ({ id, ...r })) } : {}),
         ...(mesh.records.sweeps.size > 0 ? { sweeps: editLane().sweepsToJSON(mesh) } : {}),
         ...(mesh.records.patchFills.size > 0 ? { patchFills: patchFillsToJSON(mesh) } : {}),
+        ...carrierTableToJSON(mesh.records.carriers),
     };
 }
 
@@ -293,6 +298,8 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
         if (fData.lid === true) f.lid = true;
         const recognized = parseRecognized(fData.recognized);
         if (recognized) f.recognized = recognized;
+        const source = parseFaceSource(fData.source);
+        if (source) f.source = source;
         // Restore authoring provenance. Malformed /
         // absent values parse to undefined (field omitted), matching
         // the omit-when-absent emission.
@@ -664,6 +671,7 @@ export function readMeshRecords(mesh: HalfEdgeMesh, data: any): void {
         mesh.records.sweeps.clear();
     }
     patchFillsFromJSON(mesh, data.patchFills);
+    mesh.records.carriers = carrierTableFromJSON(data);
 }
 
 /**

@@ -23,6 +23,7 @@
  * and ids are what survive. A log is never saved.
  * @internal
  */
+import type { FaceSource } from './FaceSource';
 
 /**
  * What one log holds.
@@ -74,13 +75,15 @@ export function noteFaceSplit(piece: { readonly id: string }, from: { readonly i
 }
 
 /**
- * A piece cut from a face: give it the face's color and note the cut. A
- * piece of a colored face keeps its color, as it keeps the face's tags
- * (ADR-128 D2; ruled 2026-12-17). Called whether or not anyone listens.
+ * A piece cut from a face: give it the face's color and source and note
+ * the cut. A piece of a colored face keeps its color, as it keeps the
+ * face's tags (ADR-128 D2; ruled 2026-12-17); a piece of a fitted face is
+ * still fitted (`FaceSource.ts`). Called whether or not anyone listens.
  * @internal
  */
-export function pieceCutFrom(piece: { readonly id: string; color?: string }, from: { readonly id: string; readonly color?: string }): void {
+export function pieceCutFrom(piece: { readonly id: string; color?: string; source?: FaceSource }, from: { readonly id: string; readonly color?: string; readonly source?: FaceSource }): void {
     if (from.color !== undefined && piece.color === undefined) piece.color = from.color;
+    if (from.source !== undefined && piece.source === undefined) piece.source = from.source;
     noteFaceSplit(piece, from);
 }
 
@@ -103,6 +106,14 @@ export function noteFaceMade(face: { readonly id: string }, from: Iterable<strin
     const ids = [...new Set(from)].filter((id) => id !== face.id);
     const log = open[open.length - 1];
     if (!log.madeFrom.has(face.id)) log.madeFrom.set(face.id, ids);
+}
+
+/**
+ * The innermost log open now, or `null`.
+ * @internal
+ */
+export function currentFaceLineage(): FaceLineageLog | null {
+    return open.length > 0 ? open[open.length - 1] : null;
 }
 
 /**
@@ -140,11 +151,53 @@ export function holdFaceLineage<T>(work: () => T, keep: (value: T) => boolean): 
         value = work();
         kept = keep(value);
     } finally {
-        const at = open.lastIndexOf(log);
-        if (at >= 0) open.splice(at, 1);
-        if (kept && at > 0) passOn(log, open[at - 1]);
+        closeLog(log, kept);
     }
     return { value, log };
+}
+
+/**
+ * Take `log` off the stack, with any log still open above it (one whose
+ * work threw before it could close: its notes are dropped), and pass its
+ * notes to the log around it when `keep`.
+ */
+function closeLog(log: FaceLineageLog, keep: boolean): void {
+    const at = open.lastIndexOf(log);
+    if (at < 0) return;
+    open.splice(at);
+    if (keep && at > 0) passOn(log, open[at - 1]);
+}
+
+/**
+ * A log opened around one edit step by the command manager, which cannot
+ * wrap the step in a call: {@link openStepLineage} before the command
+ * runs, {@link closeStepLineage} after. It nests as {@link recordFaceLineage}
+ * does: the notes go on to any log around it when it closes.
+ * @internal
+ */
+export interface StepLineage {
+    readonly log: FaceLineageLog;
+}
+
+/**
+ * Open a log for one edit step (`commands/MeshStep.ts`).
+ * @internal
+ */
+export function openStepLineage(): StepLineage {
+    const log = emptyFaceLineageLog();
+    open.push(log);
+    return { log };
+}
+
+/**
+ * Close a step's log and return what it noted, or `null` when it was
+ * closed already (a step finished twice) or dropped by a log below it.
+ * @internal
+ */
+export function closeStepLineage(step: StepLineage): FaceLineageLog | null {
+    if (open.lastIndexOf(step.log) < 0) return null;
+    closeLog(step.log, true);
+    return step.log;
 }
 
 function passOn(from: FaceLineageLog, to: FaceLineageLog): void {

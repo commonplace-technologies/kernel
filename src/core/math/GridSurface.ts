@@ -40,6 +40,7 @@ import type { NurbsCurveCubic } from './NurbsMath';
 import { pointOnTangentDevelopable } from './TangentDevelopableMath';
 import { decomposeNurbsSurfaceToBezierPatches, decomposeNurbsSurfaceToRationalBezierPatches } from './NurbsSurfaceMath';
 import { patchSurface, projectToSurface, sampledSurface, type SurfaceEval } from './CurveSurfaceSolve';
+import { tangentDevelopableBoxes } from './TangentDevelopableBox';
 import type { RailCurveValue, RailPairValue } from './RailPairEval';
 import { TINY } from './tolerances/basis';
 import { gridSurfaceTwin } from '../half-edge/GridSurfaceTwins';
@@ -255,6 +256,8 @@ export function gridSurfaceEval(g: GridSurfaceValue): SurfaceEval {
                     return pointOnTangentDevelopable(m, tt, 1).sub(pointOnTangentDevelopable(m, tt, 0));
                 },
                 linearInV: true,
+                // Exact hull boxes; the sampled estimate only if a weight is not positive.
+                box: tangentDevelopableBoxes(m) ?? undefined,
             },
         );
     } else if (g.kind === 'rational-bezier-bicubic-patch') {

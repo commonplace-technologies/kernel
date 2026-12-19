@@ -169,7 +169,7 @@ export function writeStep(
     options: StepWriteOptions = {},
 ): StepWriteResult {
     const placements = bodies.map((b) => ({ mesh: b.mesh, world: b.matrix ? new Matrix4().fromArray(b.matrix) : new Matrix4() }));
-    const { text, summary } = exportPlacements(placements, {
+    const { text, summary, sourced } = exportPlacements(placements, {
         projectName: options.name ?? 'Model',
         author: options.author ?? '',
         timestamp: options.timestamp ?? new Date(),
@@ -177,5 +177,5 @@ export function writeStep(
         units: options.units,
         structure: 'flat',
     });
-    return { ok: true, text, ledger: stepWriteLedger(summary), summary };
+    return { ok: true, text, ledger: stepWriteLedger(summary, sourced), summary };
 }
