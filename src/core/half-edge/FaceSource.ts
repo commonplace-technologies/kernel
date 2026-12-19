@@ -40,6 +40,19 @@ export interface FaceSource {
 }
 
 /**
+ * The source of a face two faces were joined into, with sources `a` and
+ * `b`: a join never makes a reading of a mesh exact. A mesh's facets if
+ * either was one; else fitted if either was, within the larger gap (not
+ * known when either fitted face's is not); else none.
+ * @internal
+ */
+export function joinedFaceSource(a: FaceSource | undefined, b: FaceSource | undefined): FaceSource | undefined {
+    if (!a || !b) return a ?? b;
+    if (a.kind === 'faceted' || b.kind === 'faceted') return { kind: 'faceted' };
+    return a.gap === undefined || b.gap === undefined ? { kind: 'fitted' } : { kind: 'fitted', gap: Math.max(a.gap, b.gap) };
+}
+
+/**
  * A face source read from a saved record, or `undefined` for anything
  * malformed (one bad record never poisons a load).
  * @internal
