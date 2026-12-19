@@ -44,7 +44,7 @@ import { bool, listOf, num, partArgs, readStepFile, refId, SI_PREFIX, str, type 
 import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportIR, type ImportInstance, type ImportLayer, type ImportLengthUnit, type ImportShell, type Vec3 } from '../ImportIR';
 import type { AdapterLedgerEntry } from '../ledger';
 import { hairVertices } from './stepHairEdges';
-import { StepBrep } from './stepBrep';
+import { boxDiagonal, StepBrep } from './stepBrep';
 import { StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
 import { say, sentences } from '../../../messages/say';
@@ -321,10 +321,19 @@ export function facesAlone(g: StepGeometry, e: StepEntity, tol: number, radians:
         if (shell.type === 'ORIENTED_CLOSED_SHELL') { flip = !bool(shell.args[3]); shell = g.entity(shell.args[2], 'CLOSED_SHELL'); }
         for (const fv of listOf(shell.args[1])) faces.push([fv, flip]);
     }
+    // The body's size, from every face's corners: each face alone is judged against the body's tolerances, not its own.
+    const corners: Vec3[] = [];
+    for (const [fv, flip] of faces) {
+        const reader = new StepBrep(g, tol, radians, true);
+        try { reader.face(fv, flip); } catch { /* its corners read before it stopped still count */ }
+        for (const p of reader.points) corners.push(p);
+    }
+    const bodySize = boxDiagonal(corners);
     const out: ImportFace[] = [];
     for (const [fv, flip] of faces) {
         try {
             const reader = new StepBrep(g, tol, radians, true);
+            reader.bodySize = bodySize;
             reader.hairs = hairVertices(g, [fv]);
             reader.face(fv, flip);
             const h = reader.shell();

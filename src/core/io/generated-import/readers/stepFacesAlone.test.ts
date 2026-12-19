@@ -11,9 +11,10 @@ import { StepTestFile } from './stepReader.testFile.testutil';
 
 /**
  * A 10 mm cube whose `broken` faces lie on a surface the reader does not
- * read (a `SURFACE_OF_LINEAR_EXTRUSION` of a `HYPERBOLA`), each face outward.
+ * read (a `SURFACE_OF_LINEAR_EXTRUSION` of a `HYPERBOLA`), each face
+ * outward; the line of its top front edge set `off` mm below its corners.
  */
-function cube(broken: number): Uint8Array {
+function cube(broken: number, off = 0): Uint8Array {
     return StepTestFile.solid((b) => {
         const s = 10;
         const c = [[0, 0, 0], [s, 0, 0], [s, s, 0], [0, s, 0], [0, 0, s], [s, 0, s], [s, s, s], [0, s, s]];
@@ -21,7 +22,9 @@ function cube(broken: number): Uint8Array {
         const edges = new Map<string, number>();
         const edge = (i: number, j: number): [number, boolean] => {
             const k = i < j ? `${i}-${j}` : `${j}-${i}`;
-            if (!edges.has(k)) edges.set(k, i < j ? b.line(v[i], v[j], c[i], c[j]) : b.line(v[j], v[i], c[j], c[i]));
+            const [p, q] = i < j ? [i, j] : [j, i];
+            const shift = (x: number[]) => (k === '4-5' ? [x[0], x[1], x[2] - off] : x);
+            if (!edges.has(k)) edges.set(k, b.line(v[p], v[q], shift(c[p]), shift(c[q])));
             return [edges.get(k)!, i < j];
         };
         // Each face's corners counter-clockwise about its outward normal, with that normal and an in-plane axis.
@@ -51,6 +54,13 @@ describe('a face the STEP reader cannot read even alone', () => {
         const def = r.ir.definitions[0];
         expect(def.faces.length).toBeGreaterThanOrEqual(5);
         expect(def.fallbackLostFaces).toBe(1);
+    });
+
+    it('each face alone is held to the body\'s tolerance, not its own smaller one', () => {
+        // 0.016 mm off: within the lenient cap of the 17.3 mm cube, past that of a 14.1 mm face.
+        const r = readStep(cube(1, 0.016));
+        expect(r.stats.refused).toEqual({});
+        expect(r.ir.definitions[0].fallbackLostFaces).toBe(1);
     });
 
     it('most of the body lost still refuses it', () => {
