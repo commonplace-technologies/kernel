@@ -2,10 +2,11 @@
 // Issue: the open `fuzz-hunt` issue whose body carries <!-- fuzz-hunt-bucket: ed0be730ed -->
 // The case is the one the hunt's triage printed for the bucket on run 51; the fix flipped it to `it`.
 // A half cylinder lies inside a larger one, its corner edge on the larger wall. The exact engine
-// refuses (the result would keep surface on both sides of that line, `sew:line-contact`); the BSP
+// refused (the result would keep surface on both sides of that line, `sew:line-contact`); the BSP
 // fallback's chords let the half cylinder poke through the faceted wall, the re-fit could not put
-// the wall back, and the faceted result was 0.16% short. That fallback is now refused as the
-// result touching itself along the line.
+// the wall back, and the faceted result was 0.16% short. That fallback was then refused as the
+// result touching itself along the line; since (#627) the exact engine keeps the touch,
+// never shared, as at a point.
 import { it } from 'vitest';
 import { expectCleanReplay } from '../guard';
 
