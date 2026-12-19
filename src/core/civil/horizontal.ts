@@ -94,6 +94,10 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
     const k0L = r0 === 0 ? 0 : L / r0;
     const f = (r1 === 0 ? 0 : L / r1) - k0L;
     const zero = { kind: 'length' as const, length: 0 };
+    // A clothoid or a cubic parabola with one radius at both ends has no
+    // transition to make (the cubic's mapping below would otherwise read a
+    // curve of one radius as a straight leading into it).
+    if ((h.kind === 'CLOTHOID' && f === 0) || (h.kind === 'CUBIC' && r0 === r1 && r0 !== 0)) throw new CivilRefusal('bad-input', 'a transition whose radius does not change', i);
     switch (h.kind) {
         case 'LINE':
             return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'line', point: [0, 0], direction: [1, 0] } }];
@@ -101,7 +105,6 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
             if (r0 === 0) throw new CivilRefusal('bad-input', 'a circular arc with no radius', i);
             return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L * Math.sign(r0) }, parentCurve: { kind: 'circle', radius: Math.abs(r0) } }];
         case 'CLOTHOID': {
-            if (f === 0) throw new CivilRefusal('bad-input', 'a clothoid whose radius does not change', i);
             const a = (L / Math.sqrt(Math.abs(f))) * Math.sign(f);
             // The parent's origin is where its curvature is zero; the segment starts where it is 1/R_start.
             let offset: number;
