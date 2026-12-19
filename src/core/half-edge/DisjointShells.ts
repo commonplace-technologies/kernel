@@ -136,8 +136,9 @@ export function splitDisjointShells(mesh: HalfEdgeMesh): HalfEdgeMesh[] {
  * was skipped, and nothing was joined. A curve with no bound makes the
  * box infinite, the same conservative answer as a walk overrun.
  * Returns `null` for an empty face set.
+ * @internal
  */
-function shellAabb(mesh: HalfEdgeMesh, faceIds: Set<string>): AABB | null {
+export function shellAabb(mesh: HalfEdgeMesh, faceIds: ReadonlySet<string>): AABB | null {
     const min = new Vector3(Infinity, Infinity, Infinity);
     const max = new Vector3(-Infinity, -Infinity, -Infinity);
     const box = new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);

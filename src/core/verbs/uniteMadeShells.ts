@@ -1,0 +1,107 @@
+/**
+ * The closed shells one step built, united into the solid they stand for
+ * (kernel issue 262).
+ *
+ * A sweep past an arc turn tighter than its profile is built in pieces,
+ * each a closed shell (`SweepTightTurn.ts`): a prism for each straight
+ * run, and each tight turn the profile revolved across the turn's axis,
+ * one shell for each side of it. A revolve across its axis through more
+ * than half a turn is two such shells. The pieces overlap where part of
+ * the profile turns backward, so each was valid and the solid read right
+ * only through the compositor; its volume summed the shells and counted
+ * the overlap twice.
+ *
+ * {@link uniteMadeShells} unites them with the exact Boolean engine
+ * (ADR-118), one shell at a time in the order the step built them, each
+ * next one a shell whose box meets what is united so far, and puts the
+ * union in their place. Where the engine refuses, nothing is changed and
+ * the caller refuses the step: an answer that is not exact is not given
+ * (no BSP fallback here).
+ * @internal
+ */
+import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { meshUnionOfParts, shellAabb, solidShellsKeepingIds } from '../half-edge/DisjointShells';
+import { aabbOverlap, type AABB } from '../half-edge/VolumeClassifier';
+import { meshUnion } from '../bsp/MeshBoolean';
+
+/**
+ * What {@link uniteMadeShells} did.
+ * @internal
+ */
+export type UniteMadeShellsResult =
+    | { readonly ok: true; readonly faces: readonly Face[] }
+    | { readonly ok: false; readonly detail: string };
+
+/** Every vertex, half-edge and face id of `faces`' shell. */
+function shellEntityIds(mesh: HalfEdgeMesh, faces: readonly Face[]): Set<string> {
+    const ids = new Set<string>();
+    for (const f of faces) {
+        ids.add(f.id);
+        for (const h of mesh.getFaceHalfEdges(f, 'all')) {
+            ids.add(h.id);
+            ids.add(h.vertex.id);
+            if (h.twin) { ids.add(h.twin.id); ids.add(h.twin.vertex.id); }
+        }
+    }
+    return ids;
+}
+
+/** `a` grown to hold `b`. */
+function grown(a: AABB, b: AABB): AABB {
+    return { min: a.min.clone().min(b.min), max: a.max.clone().max(b.max) };
+}
+
+/**
+ * Unite `shells` (each the faces of one closed shell of `mesh`, in the
+ * order the step built them) into one solid, exactly, in `mesh`; the
+ * faces of the union, or why not (the mesh then unchanged). The shells'
+ * entities are replaced by the union's. Needs the exact engine loaded
+ * (`loadExactBooleanEngine`).
+ * @internal
+ */
+export function uniteMadeShells(mesh: HalfEdgeMesh, shells: readonly (readonly Face[])[]): UniteMadeShellsResult {
+    if (shells.length < 2) return { ok: true, faces: shells.flat() };
+    const idSets = shells.map((s) => new Set(s.map((f) => f.id)));
+    const parts = solidShellsKeepingIds(mesh, idSets);
+    // A shell with no box (no faces) meets every box.
+    const boxes = idSets.map((ids) => shellAabb(mesh, ids));
+    const meets = (a: AABB | null, b: AABB | null) => !a || !b || aabbOverlap(a, b);
+
+    // In the order built, each next part the first whose box meets the
+    // union's and that touches it (the engine answers `disjoint` for one
+    // that does not); parts that touch none stay shells of their own.
+    let left = parts.map((_, i) => i).slice(1);
+    let acc = parts[0];
+    let box = boxes[0];
+    while (left.length > 0) {
+        let joined = -1;
+        for (const i of left) {
+            if (!meets(box, boxes[i])) continue;
+            const r = meshUnion(acc, parts[i], { exactFirst: true, exactOnly: true, refitCurvedFaces: true });
+            if (!r.ok && r.reason === 'disjoint') continue;
+            if (!r.ok) return { ok: false, detail: r.detail };
+            acc = r.mesh;
+            joined = i;
+            break;
+        }
+        if (joined < 0) {
+            acc = meshUnionOfParts(acc, left.map((i) => parts[i]));
+            break;
+        }
+        box = box && boxes[joined] ? grown(box, boxes[joined]!) : null;
+        left = left.filter((i) => i !== joined);
+    }
+
+    // The shells' entities replaced by the union's (ids kept where the
+    // engine kept them; its new ones are fresh).
+    const gone = new Set<string>();
+    for (const s of shells) for (const id of shellEntityIds(mesh, s)) gone.add(id);
+    const json = mesh.toJSON() as { vertices: { id: string }[]; halfEdges: { id: string }[]; faces: { id: string }[] } & Record<string, unknown>;
+    const fresh = acc.toJSON() as typeof json;
+    json.vertices = json.vertices.filter((v) => !gone.has(v.id)).concat(fresh.vertices);
+    json.halfEdges = json.halfEdges.filter((h) => !gone.has(h.id)).concat(fresh.halfEdges);
+    json.faces = json.faces.filter((f) => !gone.has(f.id)).concat(fresh.faces);
+    mesh.fromJSON(json);
+    const ids = new Set(fresh.faces.map((f) => f.id));
+    return { ok: true, faces: [...mesh.faces.values()].filter((f) => ids.has(f.id)) };
+}

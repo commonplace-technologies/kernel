@@ -20,6 +20,7 @@ import type { SweepPlacement } from '../half-edge/SweepExact';
 import { kernelPart } from '../kernelPart';
 import { edgeOf } from '../half-edge/RadialRingCore';
 import { loadCommitImprint } from '../half-edge/CommitImprintCore';
+import { loadMadeShellUnion, madeShellUnion } from './madeShellUnion';
 
 /**
  * ADR-108 Layer 4 — what to change when a sweep crosses itself (the path
@@ -49,7 +50,9 @@ export const loadPathSweep = kernelPart('path-sweep', () => {
     // loading too, but the sweep does not wait for them: a commit made
     // before they land is checked when they do (imprint on commit).
     void loadCommitImprint().catch(() => undefined);
-    return import('../half-edge/Sweep').then((m) => { sweepKernel = m; });
+    // A sweep past a turn tighter than its profile is built in pieces and
+    // united by the exact Boolean engine before it commits (issue 262).
+    return Promise.all([import('../half-edge/Sweep'), loadMadeShellUnion()]).then(([m]) => { sweepKernel = m; });
 });
 
 /**
@@ -314,6 +317,24 @@ export interface PathSweepStepResult {
 }
 
 /**
+ * Unite the closed shells a sweep made (`before`: the face ids before
+ * it), when it made more than one; throws, refusing the sweep, where the
+ * union cannot be made exactly.
+ */
+function uniteSweptPieces(mesh: HalfEdgeMesh, before: ReadonlySet<string>): void {
+    const ops = madeShellUnion();
+    const made = new Set([...mesh.faces.keys()].filter((id) => !before.has(id)));
+    const shells = ops.madeClosedShells(mesh, made);
+    if (shells.length < 2) return;
+    const united = ops.uniteMadeShells(mesh, shells);
+    if (united.ok) return;
+    throw Object.assign(new Error(sentences(say('sweep.self-crossing-not-united'))), {
+        reason: 'unsupported-geometry',
+        cause: united.detail,
+    });
+}
+
+/**
  * Commit a Sweep along path sweep as ONE {@link SnapshotCommand}: run
  * `sweepProfileAlongPath`, then consume the source path wire, so undo
  * restores the path and a rejected sweep rolls everything back.
@@ -359,6 +380,12 @@ export function sweepPathStep(
                 // A path exactly as tight as the profile folds a wall flat:
                 // refused here, typed, rather than by the commit's check.
                 kernel.assertSweptWallsDoNotFoldFlat(mesh, [...mesh.faces.values()].filter((f) => !before.has(f.id)));
+                // Past a turn tighter than the profile the sweep is built
+                // as closed shells that overlap (`SweepTightTurn.ts`):
+                // united here into the one solid they stand for, or the
+                // sweep is refused, so its volume never counts an overlap
+                // twice (issue 262).
+                uniteSweptPieces(mesh, before);
                 if (pathEdgeIds.length > 0) {
                     mesh.deleteEntities(new Set(pathEdgeIds));
                 }
