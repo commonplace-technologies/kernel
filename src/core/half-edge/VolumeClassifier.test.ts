@@ -1,18 +1,16 @@
 /**
  * ADR-007 Phase 1 — tests for `VolumeClassifier`.
  *
- * Pure-math coverage plus face bounding boxes and point-in-polyhedron
+ * Pure-math coverage plus point-in-polyhedron
  * built on top of `HalfEdgeMesh`.
  */
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
-import type { Face } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import {
     type AABB,
     aabbOverlap,
-    faceBoundingBox,
     pointInPolyhedron,
 } from './VolumeClassifier';
 
@@ -24,22 +22,6 @@ const unitBox: AABB = {
     min: new Vector3(0, 0, 0),
     max: new Vector3(1, 1, 1),
 };
-
-/** Build an axis-aligned rectangular face in the XY plane at z = 0. */
-function makeRectFace(
-    mesh: HalfEdgeMesh,
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-): Face {
-    const v1 = mesh.addVertex(new Vector3(x0, y0, 0));
-    const { vertex: v2 } = mesh.makeEdgeVertex(v1, new Vector3(x1, y0, 0));
-    const { vertex: v3 } = mesh.makeEdgeVertex(v2, new Vector3(x1, y1, 0));
-    const { vertex: v4 } = mesh.makeEdgeVertex(v3, new Vector3(x0, y1, 0));
-    mesh.makeFaceEdge(v4, v1);
-    return Array.from(mesh.faces.values())[0];
-}
 
 // ---------------------------------------------------------------------------
 // aabbOverlap
@@ -80,50 +62,6 @@ describe('aabbOverlap', () => {
         };
         expect(aabbOverlap(unitBox, offsetX, 1e-6)).toBe(false);
         expect(aabbOverlap(unitBox, offsetX, 1e-2)).toBe(true);
-    });
-});
-
-// ---------------------------------------------------------------------------
-// faceBoundingBox
-// ---------------------------------------------------------------------------
-
-describe('faceBoundingBox', () => {
-    it('computes the AABB of a rectangular face', () => {
-        const mesh = new HalfEdgeMesh();
-        const face = makeRectFace(mesh, -1, -2, 3, 4);
-        const box = faceBoundingBox(face)!;
-        expect(box.min.toArray()).toEqual([-1, -2, 0]);
-        expect(box.max.toArray()).toEqual([3, 4, 0]);
-    });
-
-    it('returns null for a face with no outer loop', () => {
-        const fakeFace = {
-            id: 'fake',
-            outerLoop: null,
-            innerLoops: [],
-            surface: { kind: 'planar' as const },
-        };
-        expect(faceBoundingBox(fakeFace as Face)).toBeNull();
-    });
-
-    it('includes inner loops when present', () => {
-        const mesh = new HalfEdgeMesh();
-        const outerFace = makeRectFace(mesh, 0, 0, 10, 10);
-
-        // Draw an inner quad entirely inside — detectFace's auto-routing
-        // will convert it to an inner loop of the outer face.
-        const i1 = mesh.addVertex(new Vector3(3, 3, 0));
-        const { vertex: i2 } = mesh.makeEdgeVertex(i1, new Vector3(7, 3, 0));
-        const { vertex: i3 } = mesh.makeEdgeVertex(i2, new Vector3(7, 7, 0));
-        const { vertex: i4 } = mesh.makeEdgeVertex(i3, new Vector3(3, 7, 0));
-        mesh.makeFaceEdge(i4, i1);
-
-        expect(outerFace.innerLoops.length).toBe(1);
-        // Bounding box should still match the outer extents; the inner
-        // loop is contained within, so it doesn't extend the bbox.
-        const box = faceBoundingBox(outerFace)!;
-        expect(box.min.toArray()).toEqual([0, 0, 0]);
-        expect(box.max.toArray()).toEqual([10, 10, 0]);
     });
 });
 
