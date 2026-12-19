@@ -1,8 +1,10 @@
 # Plan 132 (sub-plan): one folder per package
 
-**Status:** Planned 2026-12-19. W0–W5 built 2026-11-25 to 2026-11-28. W6–W9
-are built only when a trigger under [When to build](#when-to-build) fires;
-until then each package stays defined by its list.
+**Status:** Planned 2026-12-19. W0–W5 built 2026-11-25 to 2026-11-28.
+Decided 2026-12-19: W6–W9 are built now, in the quiet week of 21 December,
+because one folder per package is the layout contributors expect from a
+multi-package repository. The triggers under [When to build](#when-to-build)
+are kept as the reasons the list model would otherwise have held.
 **Decision record:** [ADR-132](../decisions/132-kernel-first-release.md).
 W7 amends its decision 2 ("the package is defined by a list, not a
 directory").
@@ -76,8 +78,9 @@ What it does not give:
 
 ## When to build
 
-Not yet. The list holds, and the costs above are small today. The work
-starts when one of these fires:
+On bugs and speed alone, not yet: the list holds, and the costs above are
+small today. These were the triggers; the work was brought forward for how
+the repository reads to a contributor (see Status).
 
 | Trigger | Fires when | Today |
 |---|---|---|
