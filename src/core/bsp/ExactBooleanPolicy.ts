@@ -67,13 +67,6 @@ export function exactPolicyRefusal(code: string | undefined): Extract<BooleanRes
 }
 
 /**
- * The refusal for two solids that touch along a line inside a face of
- * one, with surface kept on both sides of it (`sew:line-contact`).
- * @internal
- */
-export const LINE_CONTACT_DETAIL = sentences(say('boolean.line-contact'));
-
-/**
  * The refusal for a cut with a piece narrower than the kernel can tell
  * apart at the solids' size: where one solid only grazes another (a curved
  * face pushed a few millionths past the other's flat face), the piece
@@ -88,9 +81,7 @@ export const SLIVER_RESULT_DETAIL = sentences(say('boolean.sliver'));
  * `code` that names what is in the way, or `null` (the caller then says
  * only that the kernel could not work out where the solids meet). A point
  * the solids touch at (`imprint:point-touch`) would leave the result
- * touching itself there (ADR-110); a line the solids touch along
- * inside a face of one, with surface kept on both sides
- * (`sew:line-contact`), is said as such. A piece the exact engine found no
+ * touching itself there (ADR-110). A piece the exact engine found no
  * point inside of (`classify:no-interior`, narrower than its
  * classification tolerance) is a sliver where one solid grazes the other.
  * Seams that cross (`sew:seams-cross`) or that do not divide a face
@@ -101,7 +92,6 @@ export const SLIVER_RESULT_DETAIL = sentences(say('boolean.sliver'));
  */
 export function exactRefusalSaid(code: string | undefined): Extract<BooleanResult, { ok: false }> | null {
     if (code === 'imprint:point-touch') return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
-    if (code === 'sew:line-contact') return { ok: false, reason: 'non-manifold-result', detail: LINE_CONTACT_DETAIL };
     if (code === 'classify:no-interior') return { ok: false, reason: 'unsupported-input', detail: SLIVER_RESULT_DETAIL };
     return null;
 }

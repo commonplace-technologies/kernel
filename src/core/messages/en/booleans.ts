@@ -80,10 +80,6 @@ export const BOOLEANS_EN = {
         message: 'The part of the kernel that combines solids is still loading.',
         detail: 'Try again in a moment.',
     },
-    'boolean.line-contact': {
-        message: 'These solids touch along a line inside a face of one of them, and the kernel cannot build that contact exactly, so the model was left unchanged.',
-        detail: 'Move one of the solids so they overlap or stay apart there.',
-    },
     'boolean.still-faceted': {
         message: '.input {$count :number} .match $count 1 {{One face of a curved surface would be left as facets.}} * {{{$count} faces of curved surfaces would be left as facets.}}',
         params: { count: 'number' },

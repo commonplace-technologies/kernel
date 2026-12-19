@@ -281,7 +281,7 @@ function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
  * operand and as nothing on the other (fuzz hunt fb9ff3ce53: two crossed
  * cylinders tangent at a point, one's end cap through it, 7e-10 into each
  * other, a loop 5e-5 across). In other frames the same touch is read as a
- * line the solids touch along (`sew:line-contact`); either way the result
+ * line the solids touch along, kept as an unshared touch; here the result
  * would be pinched there (ADR-110 ruling 5: two pieces at a curved
  * tangency are refused). A real cut, however small, has a chord through
  * the other solid's inside; a line contact is longer, or a slit.

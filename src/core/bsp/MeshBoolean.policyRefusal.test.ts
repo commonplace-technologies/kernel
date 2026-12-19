@@ -14,7 +14,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { setEdgeTolerance } from '../half-edge/ToleranceOps';
-import { exactPolicyRefusal, exactRefusalSaid, LINE_CONTACT_DETAIL, PINCHED_RESULT_DETAIL, SLIVER_RESULT_DETAIL } from './ExactBooleanPolicy';
+import { exactPolicyRefusal, exactRefusalSaid, PINCHED_RESULT_DETAIL, SLIVER_RESULT_DETAIL } from './ExactBooleanPolicy';
 import { loadExactBooleanEngine, meshUnion, TOLERANCE_OVER_CAP_DETAIL } from './MeshBoolean';
 
 beforeAll(async () => {
@@ -75,7 +75,6 @@ describe('an exact policy refusal stands', () => {
 
     it('which exact refusals are said in plain words', () => {
         expect(exactRefusalSaid('imprint:point-touch')).toEqual({ ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL });
-        expect(exactRefusalSaid('sew:line-contact')).toEqual({ ok: false, reason: 'non-manifold-result', detail: LINE_CONTACT_DETAIL });
         expect(exactRefusalSaid('classify:no-interior')).toEqual({ ok: false, reason: 'unsupported-input', detail: SLIVER_RESULT_DETAIL });
         // Other exact refusals are `exact-refused` (`MeshBoolean.exactRefusal`): they name nothing a person can act on.
         for (const code of ['sew:seams-cross', 'classify:seams-do-not-divide', 'sew:seam-sense']) expect(exactRefusalSaid(code)).toBeNull();
