@@ -164,6 +164,8 @@ const REPRESENTATIONS = [
 /** AP242 tessellated items read as triangles (S5). */
 const TESSELLATED_BODIES = ['TESSELLATED_SOLID', 'TESSELLATED_SHELL'];
 const TESSELLATED_FACES = ['TRIANGULATED_FACE', 'COMPLEX_TRIANGULATED_FACE', 'TRIANGULATED_SURFACE_SET', 'COMPLEX_TRIANGULATED_SURFACE_SET'];
+/** The items of a shape representation read as bodies. */
+const BODY_ITEMS = ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'SHELL_BASED_SURFACE_MODEL', 'FACETED_BREP', ...TESSELLATED_BODIES, ...TESSELLATED_FACES];
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
@@ -519,6 +521,8 @@ export function readStep(bytes: Uint8Array): StepRead {
     const lostOf = new Map<number, number>(); // faces a faceted body's fallback could not lay, by shape
     /** B-reps (and their shells) read, and refused: what a tessellated body's link names. */
     const readBodies = new Set<number>(), refusedBodies = new Set<number>();
+    /** Surface models read (and their shells): what a layer names when it holds a shape's surfaces apart from its solid. */
+    const sheetBodies = new Set<number>();
     /** The B-reps (or shells) a tessellated item says it was made from: its triangles stand in for one refused. */
     const linkedFromTessellation = new Set<number>();
     for (const t of [...TESSELLATED_BODIES, ...TESSELLATED_FACES]) for (const e of file.ofType(t)) {
@@ -541,6 +545,9 @@ export function readStep(bytes: Uint8Array): StepRead {
             for (const item of listOf(r.args[1])) {
                 const e = refId(item) !== null ? file.get(refId(item)!) : undefined;
                 if (!e || bodyShape.has(e.id)) continue;
+                // Only a body (or a placement of another shape) is read: a construction plane, a sketch or
+                // an axis beside it is not, and is no body's, so a layer that holds it holds no body.
+                if (e.type !== 'MAPPED_ITEM' && !BODY_ITEMS.includes(e.type)) continue;
                 if (e.type !== 'MAPPED_ITEM') bodyShape.set(e.id, shape);
                 if (TESSELLATED_BODIES.includes(e.type) || TESSELLATED_FACES.includes(e.type)) { tessellated.push(e); continue; }
                 const body = [e.id, ...(e.type === 'MANIFOLD_SOLID_BREP' || e.type === 'BREP_WITH_VOIDS' ? [refId(e.args[1])] : e.type === 'SHELL_BASED_SURFACE_MODEL' ? listOf(e.args[1]).map(refId) : [])]
@@ -575,6 +582,7 @@ export function readStep(bytes: Uint8Array): StepRead {
                         }
                         (e.type === 'SHELL_BASED_SURFACE_MODEL' ? sheets : shells).push(...got.shells.map(withOwn));
                         for (const b of e.type === 'SHELL_BASED_SURFACE_MODEL' ? listOf(e.args[1]).map(refId).filter((x): x is number => x !== null) : body) readBodies.add(b);
+                        if (e.type === 'SHELL_BASED_SURFACE_MODEL') for (const b of body) sheetBodies.add(b);
                         for (const reader of got.readers) {
                             stats.ruledFaces += reader.ruledFaces;
                             for (const [k, n] of Object.entries(reader.cylinderCone)) stats.cylinderCone[k] = (stats.cylinderCone[k] ?? 0) + n;
@@ -685,20 +693,30 @@ export function readStep(bytes: Uint8Array): StepRead {
     };
     const hidden = new Set<number>();
     for (const inv of file.ofType('INVISIBILITY')) for (const it of listOf(inv.args[0])) if (refId(it) !== null) hidden.add(refId(it)!);
+    // The definitions a layer's item is in: where a shape's surfaces stand apart from its solid,
+    // a surface model is in the surfaces' definition only and a solid in the solid's only (a CAD
+    // writer hides its construction surfaces on a layer of their own: CTC 04's 'Fill.1').
+    const defsOfItem = (e: StepEntity | undefined): string[] => {
+        const shape = shapeOfItem(e);
+        if (shape === undefined) return [];
+        const solid = defOfShape.get(shape), sheet = sheetDefOfShape.get(shape);
+        const item = e?.type === 'STYLED_ITEM' ? undefined : e;
+        if (item && solid !== undefined && sheet !== undefined && bodyShape.has(item.id)) return [sheetBodies.has(item.id) ? sheet : solid];
+        return [solid, sheet].filter((d): d is string => d !== undefined);
+    };
     const layers: ImportLayer[] = [];
-    const layersOfShape = new Map<number, string[]>();
+    const layersOfDef = new Map<string, string[]>();
     for (const pla of file.ofType('PRESENTATION_LAYER_ASSIGNMENT')) {
-        const shapes = new Set(listOf(pla.args[2]).map((it) => shapeOfItem(ref(it))).filter((s): s is number => s !== undefined && (defOfShape.has(s) || sheetDefOfShape.has(s))));
-        if (!shapes.size) continue;
+        const defs = new Set(listOf(pla.args[2]).flatMap((it) => defsOfItem(ref(it))));
+        if (!defs.size) continue;
         const name = str(pla.args[0]) || `Layer ${layers.length + 1}`;
         let layer = layers.find((l) => l.name === name);
         if (!layer) { layer = { id: `l${layers.length}`, name }; layers.push(layer); }
         if (hidden.has(pla.id)) layer.visible = false;
-        for (const s of shapes) if (!layersOfShape.get(s)?.includes(layer.id)) layersOfShape.set(s, [...(layersOfShape.get(s) ?? []), layer.id]);
+        for (const d of defs) if (!layersOfDef.get(d)?.includes(layer.id)) layersOfDef.set(d, [...(layersOfDef.get(d) ?? []), layer.id]);
     }
-    const shapeOfDef = new Map([...defOfShape, ...sheetDefOfShape].map(([s, d]) => [d, s]));
     for (const inst of instances) {
-        const on = layersOfShape.get(shapeOfDef.get(inst.definition)!);
+        const on = layersOfDef.get(inst.definition);
         if (on?.length) inst.layers = on;
     }
 
