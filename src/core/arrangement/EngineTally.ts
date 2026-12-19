@@ -15,7 +15,8 @@
  *   `legacyEraseEdges`.
  * - `plane:<merge>-<cluster>`: two flat faces the coplanar merge judged,
  *   with its verdict and the cluster plane test's (`yes` or `no`), so the
- *   two can be compared.
+ *   two can be compared; `plane-facets:…` for a merge of facets, which
+ *   joins faces within the render deviation of one plane by design.
  *
  * Counts include calls made while a route is tried on the mesh and rolled
  * back (`LiveSpeculation.probeOnMesh`).
