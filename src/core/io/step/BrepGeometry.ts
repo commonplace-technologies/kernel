@@ -360,6 +360,9 @@ export class BrepGeometry {
             return !!host && host !== face && this.isFlat(host);
         }
         if (s === 'ruled-chain') return isEffectivelyPlanar(this.mesh, face);
+        // A trimmed rail pair that lies in a plane: an Offset wall's side on
+        // a cylinder sheet, from a rail to its offset curve.
+        if (face.surface.kind === 'trimmed-rail') return railPairFlat(face.surface.rails);
         if (s !== 'ruled' && s !== 'developable-bezier') return false;
         if (isEffectivelyPlanar(this.mesh, face)) return true;
         // A four-sided cap whose rails are curves (an arc against a Bézier)
@@ -771,6 +774,30 @@ export function newell(pts: readonly Vector3[]): Vector3 {
         n.z += (a.x - b.x) * (a.y + b.y);
     }
     return n.normalize();
+}
+
+/**
+ * How many points along each rail {@link railPairFlat} reads: more than
+ * the degree of any rail the kernel holds, so a polynomial rail whose
+ * samples lie in a plane lies in it whole.
+ */
+const FLAT_RAIL_SAMPLES = 32;
+
+/**
+ * Whether a rail pair lies in one plane, to the resolution: both rails
+ * (and so every ruling between them) on the plane of their chart's
+ * boundary. Read from the rails, not the face's corners, which can lie in
+ * a plane the curves leave (a symmetric strip).
+ */
+function railPairFlat(rails: RailPairValue): boolean {
+    const n = FLAT_RAIL_SAMPLES;
+    const a = Array.from({ length: n + 1 }, (_, i) => railPairPoint(rails, i / n, 0));
+    const b = Array.from({ length: n + 1 }, (_, i) => railPairPoint(rails, i / n, 1));
+    const pts = [...a, ...b.reverse()];
+    const normal = newell(pts);
+    if (!(normal.lengthSq() > 0.5)) return false;
+    const size = pts.reduce((m, p) => Math.max(m, p.distanceTo(pts[0])), 0);
+    return pts.every((p) => Math.abs(p.clone().sub(pts[0]).dot(normal)) <= RESOLUTION_REL * Math.max(size, IO_LENGTH_FLOOR));
 }
 
 /** The largest stretch of `m` (a bound for turning a world tolerance local). */
