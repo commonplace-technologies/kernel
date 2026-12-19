@@ -67,6 +67,13 @@ export interface ImportFace {
      * terrain's breakline) stays.
      */
     mergeGroup?: number;
+    /**
+     * A facet standing for a curved face (or a face with curved edges) of
+     * a shell that came in as its fallback (`sampledFallback`): the
+     * builder marks the faces it makes from it as a mesh's facets
+     * (`FaceSource.ts`), so a writer does not call them exact.
+     */
+    sampled?: true;
 }
 
 /**

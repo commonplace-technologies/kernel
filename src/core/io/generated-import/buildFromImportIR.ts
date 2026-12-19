@@ -58,6 +58,8 @@ import { twinGridSurfaces } from '../../half-edge/GridSurfaceTwins';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../../half-edge/CurvedSurfaceBuilders';
 import { hypot3 } from '../../math/hypot';
+import { facetTracker, fallbackLost, sampledFallback } from './sampledFallback';
+export { fallbackLost } from './sampledFallback';
 
 /** @internal */
 export type RefusalReason =
@@ -130,6 +132,8 @@ interface Soup {
     tris: number[];
     triFace: number[];
     triPlane: number[];
+    /** The definition's faces marked `sampled` (by index), when any are. */
+    sampled?: ReadonlySet<number>;
 }
 
 /**
@@ -546,7 +550,7 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         for (const h of input.shells ?? []) {
             const ok = !opts.allowOpen ? null : (h.revolution ? trialRevolution(h.revolution, scale) : null) ?? trialShell(h, scale);
             if (ok) shells.push(ok);
-            else { facetedShells++; lostFaces += fallbackLost(h); for (const f of h.fallback) fallback.push(f); }
+            else { facetedShells++; lostFaces += fallbackLost(h); for (const f of sampledFallback(h)) fallback.push(f); }
         }
         const def: ImportDefinition = fallback.length ? { ...input, faces: [...input.faces, ...fallback] } : input;
         const weldTol = Math.max((opts.sourceTolerance ?? 0) * scale, IMPORT_WELD_REL * diagonal(def) * scale, IO_LENGTH_FLOOR);
@@ -560,6 +564,7 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         if (def.faces.length === 0) return finish({ ...base, status: 'built', mesh: new HalfEdgeMesh(), builtFaces: 0, open: false });
         const soup = toSoup(def, scale, weldTol);
         if ('fail' in soup) return { ...base, status: 'refused', reason: 'triangulation-failed', detail: soup.fail };
+        if (def.faces.some((f) => f.sampled)) soup.sampled = new Set(def.faces.flatMap((f, k) => (f.sampled ? [k] : [])));
         const weld = { weldBand: weldTol, weldedPoints: soup.welded };
         const soft = (b: BuiltDefinition): BuiltDefinition => {
             const n = b.mesh ? markSoftEdges(b.mesh, def, scale, soup.weldedAt) : 0;
@@ -584,18 +589,6 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
     return b;
 }
 
-/**
- * The faces of a shell its fallback holds nothing for: all of them when it
- * is empty, else those no fallback face names (`ImportFace.shellFace`). A
- * fallback that names no face is not counted.
- * @internal
- */
-export function fallbackLost(h: ImportShell): number {
-    if (h.fallback.length === 0) return h.faces.length;
-    const named = new Set<number>();
-    for (const f of h.fallback) if (f.shellFace !== undefined) named.add(f.shellFace);
-    return named.size ? h.faces.length - named.size : 0;
-}
 
 /** The diagonal of a definition's faces' box, in the IR's units. */
 function diagonal(d: ImportDefinition): number {
@@ -844,10 +837,12 @@ function buildClosed(base: Base, soup: Soup, weldTol: number, groups: MergeGroup
         // Whole shell flipped inside-out → outward; the planes follow.
         for (let k = 0; k < triPlane.length; k++) triPlane[k] = -triPlane[k];
     }
+    const facets = facetTracker(soup.sampled, soup.triFace);
     const mesh = meshGLToHalfEdge(
-        { numProp: 3, vertProperties, triVerts, triPlane, triPlaneTolerance: weldTol * 10 },
-        { mergeCoplanar: true, ...(groups ? { mergeWithin: groups(soup.triFace) } : {}) },
+        { numProp: 3, vertProperties, triVerts, triPlane, triPlaneTolerance: weldTol * 10, ...facets?.input },
+        { mergeCoplanar: true, ...(groups ? { mergeWithin: groups(soup.triFace) } : {}), ...facets?.options },
     );
+    facets?.mark(mesh);
     const errors = validateMesh(mesh, '+1', { expectClosed: true });
     if (errors.length) {
         return { ...base, status: 'refused', reason: 'validator', detail: errors[0], validatorErrors: errors.slice(0, 20) };
@@ -927,7 +922,7 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
             if (given) for (const g of given) fresh = Math.max(fresh, g + 1);
             for (let t = 0; t < groups.length; t++) groups[t] = unmerged.has(t) ? fresh++ : given ? given[t] : 0;
         }
-        const trisOf = new Map<string, Set<number>>();
+        const trisOf = new Map<string, Set<number>>(), facets = facetTracker(soup.sampled, kept.triFace);
         try {
             mesh = meshGLToHalfEdge(
                 {
@@ -936,11 +931,11 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
                     triVerts: new Uint32Array(kept.tris),
                     triPlane: new Float64Array(kept.triPlane),
                     triPlaneTolerance: weldTol * 10,
-                    ...(track ? { faceID: Uint32Array.from({ length: kept.tris.length / 3 }, (_, t) => t) } : {}),
+                    ...(track ? { faceID: Uint32Array.from({ length: kept.tris.length / 3 }, (_, t) => t) } : facets?.input),
                 },
                 {
                     mergeCoplanar: true, openBoundary: open,
-                    ...(track ? { composedFaceToInputFaceIds: trisOf } : {}),
+                    ...(track ? { composedFaceToInputFaceIds: trisOf } : facets?.options),
                     ...(groups ? { mergeWithin: groups } : {}),
                 },
             );
@@ -949,7 +944,7 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
             return { ...base, ...pieceInfo(), status: 'refused', reason: 'pinched-opening', detail: e.message };
         }
         errors = validateMesh(mesh, '+1', { expectClosed: !open });
-        if (!errors.length) break;
+        if (!errors.length) { facets?.mark(mesh, track ? trisOf : undefined); break; }
         if (!track) { track = true; continue; }
         // A region the soup states twice is read once, not refused: those faces' triangles are left out first.
         const twice = new Set<number>();
