@@ -1,6 +1,6 @@
 # Plan: one face tessellator, one NURBS core
 
-**Status:** Partly built, the rest waiting on a trigger. The NURBS core (N1–N3) and the tessellation core behind the Boolean, mesh export and the viewport's grid fill (T0–T4) are built. What is left (T5–T8, N4–N7) is built only when a bug class or a speed problem points at that code (section 3).
+**Status:** Partly built, the rest waiting on a trigger. The NURBS core (N1–N3) and the tessellation core behind the Boolean, mesh export and the viewport's grid fill (T0–T4) are built. On 19 December the drawing's T-junctions (section 2, finding 3) were fixed by drawing every face of a curved mesh but its ruled strips from the core (part of T5–T7, section 6). What is left (the rest of T5–T8, N4–N7) is built only when a bug class or a speed problem points at that code (section 3).
 
 **Decision records:** none new. The plan works under [ADR-002](../decisions/002-every-face-has-an-exact-surface.md) (every face has an exact surface; triangles are a reading of it), [ADR-006](../decisions/006-faces-with-holes.md) (faces with holes), [ADR-035](../decisions/035-a-nurbs-surface-is-one-face.md) and [ADR-127](../decisions/127-nurbs-surfaces-of-any-degree.md) (NURBS faces), [ADR-036](../decisions/036-bsp-boolean.md) (the triangle Boolean and its re-fit) and [ADR-304](../decisions/304-determinism.md) (the same input gives the same bits).
 
@@ -72,7 +72,7 @@ What it shows:
 
 1. **Ruled walls already agree.** The display path and the core give the same triangles and the same rims on every ruled face.
 2. **Bicubic NURBS faces do not.** The display path draws them with 56% of the core's triangles. No rim point agrees on any of them: the display samples each Bézier patch on its own grid, while the core samples the face's edges once and shares the samples with the neighbors.
-3. **The drawing has T-junctions between neighboring faces.** Two faces meeting along an edge should put the same points on it. When the drawn triangles of all faces are welded, the closed solids still leave open rim points on 10 of the 11 parts, for example 10,333 on CTC 02 and 10,217 on FTC 10, while the core's soup of the same solids leaves 0 to 6. The open points lie where a face drawn on the core (a `trimmed-patch` or `trimmed-rail` face) meets a face drawn on the display path (a flat face or a bicubic NURBS face). The gap is at most the chord deviation, so it may not show at ordinary zoom; it has not yet been seen in a screenshot.
+3. **The drawing has T-junctions between neighboring faces.** Two faces meeting along an edge should put the same points on it. When the drawn triangles of all faces are welded, the closed solids still leave open rim points on 10 of the 11 parts, for example 10,333 on CTC 02 and 10,217 on FTC 10, while the core's soup of the same solids leaves 0 to 6. The open points lie where a face drawn on the core (a `trimmed-patch` or `trimmed-rail` face) meets a face drawn on the display path (a flat face or a bicubic NURBS face). The gap is at most the chord deviation, so it may not show at ordinary zoom; it had not been seen in a screenshot. **Fixed 19 December** (section 6): the drawing now leaves 0 open rim points on all 11 parts.
 4. **Speed.** Drawing all eleven parts took 15.5 s and the core's soup 10.8 s, in the same run, on four cores. That is not a like-for-like comparison: the drawing also inks edges and computes smoothed normals.
 
 ### One NURBS core, about twenty private Bézier evaluators
@@ -116,7 +116,7 @@ None of the remaining slices is scheduled. Each starts when one of these trigger
 - **A missing capability.** A reader or verb needs something the core lacks: a knot of multiplicity above the degree, general-degree degree elevation, knot removal, a non-cubic curve where `NurbsMath.ts` is used.
 - **Evaluation too slow.** A profile shows a private evaluator as a top cost, and the core, specialized, would be faster.
 
-The measure above already finds rim disagreement in the drawing (finding 3). Whether that is enough to start T5 now, or whether it waits for a host to see it, is the owner's call.
+The measure above found rim disagreement in the drawing (finding 3). On 19 December the owner ruled it a correctness issue to fix before it shows, and it was fixed (section 6). The rest of T5–T8 below still waits for one of these triggers.
 
 ## 4. Slices: tessellation
 
@@ -144,7 +144,7 @@ Order: T5a first, then T5 → T6 → T7 → T8. T9 is independent and may never 
 
 N7 can land at any time; it costs nothing and stops new copies. N4 comes before N5 and N6.
 
-## 6. History: slices T0–T4 and N1–N3
+## 6. History: slices T0–T7 and N1–N3
 
 **N1–N3, 25 November.** The core was written against `importNurbs.ts` and `NurbsSurfaceMath.ts`, with property tests on random clamped curves and surfaces of degree 1 to 11, rational and not, to 1e-12 relative. The four modules were then made to read it. At N3, the gate was put in place.
 
@@ -167,6 +167,8 @@ So the unification ran the other way: the gateway's samplers moved out, unchange
 **T3, 27 November: the mesh soup from the core.** `halfEdgeToMeshGL` emits from the core under `meshRule`. It has fewer triangles on curved walls, within the same sag and area budgets. The reverse direction moved to `MeshGLRebuild.ts`.
 
 **T4, 27 November: the viewport's grid fill from the core.** `trimmed-rail`, `trimmed-patch`, `host-patch` faces and holed curved walls are drawn from the core. The old converter's own grid emitters were removed (about 3,400 lines), and so was the limitation that they fell back without saying so.
+
+**T5–T7 in part, 19 December: the drawing closed.** The owner ruled the drawing's T-junctions (finding 3) a correctness issue to fix before a host sees it. Instead of moving each strip onto the core (T5 as written), a mesh with a grid-kind or trimmed face now has every face but its unholed ruled strips drawn from the core, so planar and NURBS faces read the same rim samples as their trimmed neighbors, and every curved edge is inked along those samples (T7). The ruled strips stay on the display path, which draws their curvature ramp and rulings; their rails already agreed. The flat fill, still used for meshes with no such face, took the core's planar steps: straight runs taken out before ear clipping (`earcut`) and fanned back, every ring point kept, and a triangle edge split at ring points lying on it, which closed the last 4 open points (FTC 09, two holes of a plate along one line). The drawing now leaves 0 open rim points on all 11 NIST parts, held by `ViewportFill.closedRims.test.ts` on four of them. Left: T5's `displayRule` and the twisted `ruled-chain` in the core, T6 for meshes with no curved face, and T8.
 
 ## 7. Not in this plan
 
