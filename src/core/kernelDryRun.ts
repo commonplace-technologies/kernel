@@ -12,6 +12,8 @@ import {
     type VerbOptions as VerbOptionsImpl,
 } from './verbs/DryRun';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
+import type { Model } from './Model';
+import { verbHost } from './commands/ModelHistory';
 import type { KernelVerbName } from './kernelCanRun';
 import { operandFault, operandFaultText } from './kernelOperands';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
@@ -66,15 +68,15 @@ export type DryRunResult<T, C extends string = string> = DryRunResultImpl<T, C>;
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Verb<P, T, C extends string, O = unknown> {
-    (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl & O & {
+    (ctx: MeshVerbContext | Model, params: P, options?: VerbOptionsImpl & O & {
         /** Leave out, or `false`, to commit the change. */
         readonly dryRun?: false;
     }): Promise<VerbResult<T, C>>;
-    (ctx: MeshVerbContext, params: P, options: VerbOptionsImpl & O & {
+    (ctx: MeshVerbContext | Model, params: P, options: VerbOptionsImpl & O & {
         /** `true` reports what the verb would do and leaves the model as it was. */
         readonly dryRun: true;
     }): Promise<DryRunResultImpl<T, C>>;
-    (ctx: MeshVerbContext, params: P, options?: VerbOptionsImpl & O): Promise<VerbResult<T, C> | DryRunResultImpl<T, C>>;
+    (ctx: MeshVerbContext | Model, params: P, options?: VerbOptionsImpl & O): Promise<VerbResult<T, C> | DryRunResultImpl<T, C>>;
 }
 
 /**
@@ -121,7 +123,8 @@ export function publicVerb<P, T, C extends string, O = unknown>(
     verb: (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>,
     adjuncts: readonly Adjuncts[] = [],
 ): Verb<P, T, C, O> {
-    return ((ctx: MeshVerbContext, given: P, options?: VerbOptionsImpl) => {
+    return ((subject: MeshVerbContext | Model, given: P, options?: VerbOptionsImpl) => {
+        const ctx = verbHost(subject, options?.cameraId);
         const placed = placeAdjuncts(name, given, options, adjuncts);
         if ('fault' in placed) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', placed.fault));
         const params = placed.params as P;

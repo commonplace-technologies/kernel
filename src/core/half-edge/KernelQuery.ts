@@ -24,6 +24,8 @@
 import { edgeGlueGap } from './GluedSeam';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
+import type { Model } from '../Model';
+import { meshOrNull } from './ModelTable';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { facesAroundEdge, isRingCorruption } from './RadialRingCore';
 import type { CreaseMark } from '../folding/CreaseMark';
@@ -964,7 +966,7 @@ function planeThrough(walk: readonly Vector3[], front: Vector3): SurfaceDef {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function kernelQuery(geometry: HalfEdgeMesh): KernelQuery;
+export function kernelQuery(geometry: Model | HalfEdgeMesh): KernelQuery;
 /**
  * The read side of any value: a {@link KernelQuery} when it is a mesh this
  * kernel reads, else `null`.
@@ -975,7 +977,8 @@ export function kernelQuery(geometry: HalfEdgeMesh): KernelQuery;
  */
 export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null;
 export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null {
-    return geometry instanceof HalfEdgeMesh ? new HalfEdgeQuery(geometry) : null;
+    const mesh = meshOrNull(geometry);
+    return mesh ? new HalfEdgeQuery(mesh) : null;
 }
 
 /** A crease mark as the query gives it: its angle under `degrees`, and under `angle` until 0.2.0. */
