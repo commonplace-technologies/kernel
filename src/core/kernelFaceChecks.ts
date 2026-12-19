@@ -5,7 +5,8 @@
  * The checks themselves are in `analysis/SheetStock.ts`.
  */
 import type { Face, HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import { meshOf, type Model } from './half-edge/Model';
+import type { Model } from './Model';
+import { meshOf } from './half-edge/ModelTable';
 import type { MaterialSpec } from './analysis/Material';
 import { materialFromSheetStock } from './analysis/Material';
 import {

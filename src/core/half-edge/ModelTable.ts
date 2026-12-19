@@ -1,5 +1,6 @@
-// The model a host holds (plan: the model behind a handle, slice M2). A
-// `Model` is a handle: it has no fields of its own, and the kernel finds the
+// The table behind the model a host holds (plan: the model behind a
+// handle, slices M2 and M3; the handle itself is `../Model.ts`). A `Model`
+// is a handle: it has no fields of its own, and the kernel finds the
 // model's data from it through a table no host can reach. So a host names
 // things in a model by id, reads them through `kernelQuery`, changes them
 // through the verbs, and never depends on how the kernel stores them.
@@ -9,49 +10,29 @@
 // made by one copy is read by another, as a mesh is (`kernelOperands.ts`
 // reads a mesh by its tag for the same reason).
 import { HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Model } from '../Model';
 
 interface ModelTable {
     readonly meshes: WeakMap<object, HalfEdgeMesh>;
     readonly models: WeakMap<HalfEdgeMesh, object>;
+    /** The history each model's verbs commit through (`commands/ModelHistory.ts`), when one was given or a verb has run. */
+    histories?: WeakMap<HalfEdgeMesh, unknown>;
 }
 
 const TABLE_KEY = Symbol.for('@commonplace-technologies/kernel/models');
 
 function table(): ModelTable {
     const g = globalThis as { [TABLE_KEY]?: ModelTable };
-    return (g[TABLE_KEY] ??= { meshes: new WeakMap(), models: new WeakMap() });
+    const t = (g[TABLE_KEY] ??= { meshes: new WeakMap(), models: new WeakMap() });
+    t.histories ??= new WeakMap();
+    return t;
 }
 
 /**
- * A model: any number of solids, sheets, wires and points, in one frame, Z
- * up, unitless. A handle: it holds nothing a host can read. Name the things
- * in it by id, read it with `kernelQuery(model)`, change it with the verbs,
- * and save it with `saveMesh(model)`.
- *
- * Every function that takes a `HalfEdgeMesh` takes a `Model` too.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * Make `model` the handle of `mesh`.
+ * @internal
  */
-export class Model {
-    /** A new, empty model. */
-    constructor() {
-        bind(this, new HalfEdgeMesh());
-    }
-
-    /** The model's id: the same for as long as the model lives, and different for every model. */
-    get id(): string {
-        return meshOf(this).id;
-    }
-
-    /** A copy of this model that shares nothing with it. Ids are kept. */
-    clone(): Model {
-        return modelOf(meshOf(this).clone());
-    }
-}
-
-function bind(model: Model, mesh: HalfEdgeMesh): void {
+export function bind(model: object, mesh: HalfEdgeMesh): void {
     const t = table();
     t.meshes.set(model, mesh);
     t.models.set(mesh, model);
@@ -86,16 +67,11 @@ export function meshOf(x: Model | HalfEdgeMesh): HalfEdgeMesh {
 }
 
 /**
- * The model that hides `mesh`: always the same handle for the same mesh.
+ * The handle already made for `mesh`, if any.
  * @internal
  */
-export function modelOf(mesh: HalfEdgeMesh): Model {
-    const t = table();
-    const known = t.models.get(mesh);
-    if (known) return known as Model;
-    const model = Object.create(Model.prototype) as Model;
-    bind(model, mesh);
-    return model;
+export function knownModel(mesh: HalfEdgeMesh): object | undefined {
+    return table().models.get(mesh);
 }
 
 /**
@@ -112,4 +88,21 @@ export function isModel(x: unknown): x is Model {
  */
 export function acceptsModel<A extends unknown[], R>(fn: (mesh: HalfEdgeMesh, ...rest: A) => R): (model: Model | HalfEdgeMesh, ...rest: A) => R {
     return (model, ...rest) => fn(meshOf(model), ...rest);
+}
+
+/**
+ * The history a model's verbs commit through, or `undefined` when none was
+ * given and no verb has run yet.
+ * @internal
+ */
+export function storedHistory(mesh: HalfEdgeMesh): unknown {
+    return table().histories?.get(mesh);
+}
+
+/**
+ * Keep `history` as the one `mesh`'s verbs commit through.
+ * @internal
+ */
+export function storeHistory(mesh: HalfEdgeMesh, history: unknown): void {
+    table().histories?.set(mesh, history);
 }

@@ -12,12 +12,14 @@
  */
 import type { BooleanOptions as BooleanOptionsImpl, BooleanResult as BooleanResultImpl } from './bsp/MeshBoolean';
 import type { Command as CommandImpl, CommandExecutor as CommandExecutorImpl, CommandRefusal as CommandRefusalImpl } from './commands/Command';
-import { MeshHistory as MeshHistoryImpl, meshVerbContext as meshVerbContextImpl } from './commands/MeshHistory';
+import { MeshHistory as MeshHistoryImpl } from './commands/MeshHistory';
+export { meshVerbContext } from './commands/ModelHistory';
 import { setMeshPostconditionGate as setMeshPostconditionGateImpl } from './commands/MeshPostconditionGate';
 import { unfoldFaces, type Pattern as PatternImpl, type UnfoldOptions as UnfoldOptionsImpl } from './analysis/Unfolding';
 import { paperModel as paperModelImpl, type PaperModel as PaperModelImpl, type PaperOptions as PaperOptionsImpl } from './analysis/PaperCraft';
 import { pageSVG, pagesPDF } from './analysis/PaperOutput';
-import { acceptsModel, meshOf, type Model } from './half-edge/Model';
+import type { Model } from './Model';
+import { acceptsModel, meshOf } from './half-edge/ModelTable';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import { kernelQuery } from './half-edge/KernelQuery';
 import { kernelTessellation as kernelTessellationImpl } from './half-edge/KernelTessellation';
@@ -768,14 +770,6 @@ export const MeshHistory = MeshHistoryImpl;
  */
 export type MeshHistory = MeshHistoryImpl;
 
-/**
- * The verb host over one mesh and a `MeshHistory`.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const meshVerbContext = acceptsModel(meshVerbContextImpl);
 
 /**
  * Turn the postcondition gate on or off. On, a step that leaves a new

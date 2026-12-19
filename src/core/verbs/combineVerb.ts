@@ -10,7 +10,8 @@ import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, ty
 import { emptyRefitReport } from '../bsp/RefitReportStart';
 import { editLane, editLaneOpsLoaded } from '../half-edge/EditLane';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { meshOf, type Model } from '../half-edge/Model';
+import type { Model } from '../Model';
+import { meshOf } from '../half-edge/ModelTable';
 import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransform';
 import { activeMesh, runMeshVerb, VerbOperandError, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions, type GeneralRefusalCode } from './VerbCore';
 import { COMBINE_CODES, MOVE_CODES } from './verbCodes';

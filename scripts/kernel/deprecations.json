@@ -21,6 +21,12 @@
     },
     {
       "entry": "src/kernel/experimental.ts",
+      "names": ["meshVerbContext", "MeshHostContext"],
+      "use": "Pass the `Model` itself as the verb's subject (`draw.cuboid(model, …)`), and take changes back with `undo(model)` and `redo(model)`. A host that keeps one history for several models passes it to each: `new Model({ history })`.",
+      "removal": "0.3.0"
+    },
+    {
+      "entry": "src/kernel/experimental.ts",
       "names": ["setMeshPostconditionGate"],
       "use": "The check after every edit is on by default; leave it on."
     },

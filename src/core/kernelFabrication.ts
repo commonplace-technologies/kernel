@@ -13,7 +13,8 @@
  * @internal
  */
 import type { Face, HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import { meshOf, type Model } from './half-edge/Model';
+import type { Model } from './Model';
+import { meshOf } from './half-edge/ModelTable';
 import type { Refusal } from './kernelShapes';
 import type { MaterialSpec, SeamType } from './analysis/Material';
 import type { FaceBendCheck } from './analysis/SheetStock';

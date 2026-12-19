@@ -4,7 +4,8 @@
  * shape of a paper model's page, so `paperPageSvg`, `paperPagesPdf` and
  * the DXF package's `paperPageDxf` write it.
  */
-import { meshOrNull, type Model } from './half-edge/Model';
+import type { Model } from './Model';
+import { meshOrNull } from './half-edge/ModelTable';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { PageDrawing as PageDrawingImpl } from './analysis/PaperCraft';
 import { pagesPDF } from './analysis/PaperOutput';

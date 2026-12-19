@@ -6,7 +6,8 @@ import {
     HalfEdgeMesh, Model, computeMassProperties, draw, isMeshClosed, kernelQuery, kernelTessellation, loadKernel,
     loadMesh, meshVerbContext, saveMesh, subtract, validate, viewDrawing,
 } from '../../kernel/index';
-import { meshOf, meshOrNull, modelOf } from './Model';
+import { modelOf } from '../Model';
+import { meshOf, meshOrNull } from './ModelTable';
 
 const base = { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
 

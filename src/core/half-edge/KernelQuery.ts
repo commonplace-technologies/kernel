@@ -24,7 +24,8 @@
 import { edgeGlueGap } from './GluedSeam';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
-import { meshOrNull, type Model } from './Model';
+import type { Model } from '../Model';
+import { meshOrNull } from './ModelTable';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { facesAroundEdge, isRingCorruption } from './RadialRingCore';
 import type { CreaseMark } from '../folding/CreaseMark';

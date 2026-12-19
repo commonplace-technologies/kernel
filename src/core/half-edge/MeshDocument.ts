@@ -14,7 +14,8 @@
  */
 import { EditLaneNotLoaded } from './EditLane';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
-import { meshOf, type Model } from './Model';
+import type { Model } from '../Model';
+import { meshOf } from './ModelTable';
 import { meshToJSON } from './HalfEdgeMeshIO';
 import { toleranceContext } from '../ToleranceContext';
 import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './useExactTopology';
