@@ -59,6 +59,8 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { tryArrangementErase } from '../arrangement/ArrangementFaceSync';
+import { facesShareClusterPlane } from '../arrangement/PlanarClusters';
+import { planeTolerance } from '../arrangement/ArrangementSync';
 import { bridgedHoleLoops, unbridgeLoops } from '../half-edge/HoleBridge';
 import { flatFaceNormal, rebuildFaceRegion } from '../half-edge/FaceRegion';
 import { releaseOrphanedSurfaceTrims } from '../half-edge/OrphanedSurfaceTrims';
@@ -488,15 +490,20 @@ function planarFacesAt(mesh: HalfEdgeMesh, v: Vertex): Face[] {
 /**
  * Merge eligibility: both faces flat (planar kind, or effectively-planar
  * ruled per ADR-002/003) with well-defined unit Newell normals that
- * agree. Faces sharing an edge with parallel normals lie in the same
- * plane, so the dot test alone suffices (mirrors
- * `MergeController.areFacesCoplanar`'s threshold).
+ * agree, and both on one plane as the arrangement's cluster reads it
+ * (`facesShareClusterPlane`: every loop vertex within the scale-relative
+ * plane tolerance). Normals agreeing within a fixed angle are not enough:
+ * two faces meeting at 2.5° along a shared edge passed that test, merged,
+ * and the heal dropped the corners on the edge, moving them off the face
+ * by their distance from its plane.
  */
 function facesAreCoplanarFlat(mesh: HalfEdgeMesh, a: Face, b: Face): boolean {
     const nA = flatNormal(mesh, a);
     const nB = flatNormal(mesh, b);
     if (!nA || !nB) return false;
-    return nA.dot(nB) > TOLERANCES.coplanarNormalDot;
+    if (nA.dot(nB) <= TOLERANCES.coplanarNormalDot) return false;
+    const planeTol = planeTolerance(mesh, []);
+    return planeTol > 0 && facesShareClusterPlane(mesh, a, b, planeTol);
 }
 
 /**
