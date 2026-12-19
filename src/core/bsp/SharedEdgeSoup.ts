@@ -16,9 +16,9 @@ import { hypot3 } from '../math/hypot';
  * from the vertex that has exactly two triangles (one each way), and each
  * fan after the first gets a new vertex at the same point. The soup is
  * then a two-manifold whose shells meet at coincident vertices only, the
- * form manifold-3d returns them in (ADR-110 "Not decided here"); the
- * Boolean joins the shared edge again as two uses of one edge afterwards
- * (`RadialEdgeOps.joinCoincidentShells`).
+ * form manifold-3d returns them in, and the form the Boolean returns:
+ * solids that only touch along an edge share nothing there (decided
+ * 2026-12-19, amending ADR-110).
  *
  * A vertex where shells touch with no edge in common (two boxes meeting at
  * a corner) is left as it is: ADR-034 property 4 stands (decision),

@@ -1,6 +1,6 @@
 /**
- * ADR-110 ruling 4 — solids that touch along an edge each keep their own
- * use of it. A Boolean can sew such an edge as two twin pairs between the
+ * Solids that touch along an edge each keep their own copy of it
+ * (ADR-110 as amended 2026-12-19). A Boolean can sew such an edge as two twin pairs between the
  * same two vertices with the faces paired across the solids: a box's side
  * with the side of the piece next to it, and the two pieces' cylinder
  * walls with each other (OCCT `boptuc_simple` R1, a box minus the
@@ -12,8 +12,10 @@
  *
  * {@link pairUsesBySide} pairs each face on such an edge with the face
  * next to it on the side the solid lies (the side its front normal points
- * away from), and stores the edge's ring (D1, D2): one edge, one use per
- * solid.
+ * away from), and stores no ring: solids that only touch along an edge
+ * share nothing there (decided 2026-12-19, amending ADR-110). Each solid's
+ * twin pair then still runs between the same two vertices, the solids
+ * pinched at them, until `splitPinchBetweenShells` gives each its own.
  *
  * @module
  */
@@ -24,8 +26,8 @@ import { TOLERANCES } from '../math/KernelTolerances';
 
 /**
  * Pair the faces on each straight edge that two or more twin pairs span
- * (and no stored ring orders) by the side the solid lies, and store the
- * ring. A half that runs the way `members[0]` runs has the solid on its
+ * (and no stored ring orders) by the side the solid lies. No ring is
+ * stored. A half that runs the way `members[0]` runs has the solid on its
  * clockwise side about that direction (its tangent `n × e` turned towards
  * `−n`), so its partner is the face before it in angular order; a half
  * that runs the other way pairs with the face after it. An edge left as
@@ -46,7 +48,7 @@ export function pairUsesBySide(mesh: HalfEdgeMesh): number {
         if (list) list.push(h);
         else groups.set(key, [h]);
     }
-    const paired: Array<{ members: HalfEdge[]; ring: HalfEdge[]; curve: HalfEdge['curve']; before: (HalfEdge | null)[] }> = [];
+    const paired: Array<{ members: HalfEdge[]; curve: HalfEdge['curve']; before: (HalfEdge | null)[] }> = [];
     for (const pairs of groups.values()) {
         if (pairs.length < 2 || pairs.some((h) => h.radialNext || h.twin!.radialNext)) continue;
         const members = pairs.flatMap((h) => [h, h.twin!]);
@@ -65,7 +67,7 @@ export function pairUsesBySide(mesh: HalfEdgeMesh): number {
         if (!partner.every((p, i) => partner[p] === i && members[p].vertex !== members[i].vertex)) continue;
         const before = members.map((m) => m.twin);
         for (let i = 0; i < n; i++) members[i].twin = members[partner[i]];
-        paired.push({ members, ring: order.map((i) => members[i]), curve: pairs[0].curve, before });
+        paired.push({ members, curve: pairs[0].curve, before });
     }
     // An edge whose uses are faces of one shell: the result touches itself
     // along it (ADR-034, the sew's `touches-itself`), which no pairing
@@ -80,9 +82,7 @@ export function pairUsesBySide(mesh: HalfEdgeMesh): number {
         kept = kept.filter((e) => !touching.includes(e));
     }
     for (const e of kept) {
-        const n = e.ring.length;
-        for (const m of e.members) m.curve = e.curve;
-        for (let k = 0; k < n; k++) e.ring[k].radialNext = n > 2 ? e.ring[(k + 1) % n] : null;
+        for (const m of e.members) { m.curve = e.curve; m.radialNext = null; }
         writeRingFromThreading(e.members);
     }
     return kept.length;
