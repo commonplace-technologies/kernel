@@ -1,4 +1,6 @@
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { engineTallyOn, tallyEngine } from '../arrangement/EngineTally';
+import { facesShareClusterPlane } from '../arrangement/PlanarClusters';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { HalfEdge, Vertex, Face } from '../half-edge/HalfEdgeMesh';
 import { hasRails } from '../half-edge/FaceSurface';
@@ -477,6 +479,7 @@ export class MergeController {
 
             // Check Coplanarity
             const verdict = this.areFacesCoplanar(faceA, faceB, e, options?.sourcePlanes, corners, pass.spanningOnly);
+            if (engineTallyOn()) tallyPlaneTests(this.mesh, faceA, faceB, verdict === true);
             if (verdict === 'not-spanning') {
                 deferred.push(e);
                 continue;
@@ -853,4 +856,19 @@ export class MergeController {
 function flatBetweenCorners(f: Face): boolean {
     const kind = f.surface?.kind;
     return kind === undefined || kind === 'planar' || kind === 'ruled-chain';
+}
+
+/**
+ * Plan 080 P0: the merge's verdict on two flat faces beside the cluster
+ * plane test's, tallied as `plane:<merge>-<cluster>` (`EngineTally.ts`).
+ * Faces the cluster test cannot judge (a curved surface, fewer than
+ * three corners) are left out.
+ */
+function tallyPlaneTests(mesh: HalfEdgeMesh, a: Face, b: Face, merged: boolean): void {
+    if (!flatBetweenCorners(a) || !flatBetweenCorners(b)) return;
+    if (mesh.getFaceVertices(a).length < 3 || mesh.getFaceVertices(b).length < 3) return;
+    const box = mesh.vertexBounds();
+    const tol = boxCoincidenceTolerance(box.min, box.max);
+    const cluster = tol > 0 && facesShareClusterPlane(mesh, a, b, tol);
+    tallyEngine(`plane:${merged ? 'yes' : 'no'}-${cluster ? 'yes' : 'no'}`);
 }

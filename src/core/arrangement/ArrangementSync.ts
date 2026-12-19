@@ -11,6 +11,7 @@
  * is described there.
  * @internal
  */
+import { tallyEngine } from './EngineTally';
 import { CHECK_LOCAL_READS } from '../half-edge/LocalReach';
 import {
     collectVertexRing,
@@ -465,6 +466,7 @@ export function runSync(
             plan = validated;
         }
         reconcile(mesh, ctx, after, diff, plan);
+        tallyEngine('arrangement');
     } finally {
         HalfEdgeMesh.debugEdgeConstructionValidator = savedHook;
     }
