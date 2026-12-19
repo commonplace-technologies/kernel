@@ -147,15 +147,93 @@ export function seamEndsAt(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb:
  * @internal
  */
 export function pairAcrossTwoBands(ma: HalfEdgeMesh, lonelyA: HalfEdge[], mb: HalfEdgeMesh, lonelyB: HalfEdge[], band: number): Array<{ a: HalfEdge; b: HalfEdge; ends: 'straight' | 'crossed' }> {
-    const pairs: Array<{ a: HalfEdge; b: HalfEdge; ends: 'straight' | 'crossed' }> = [], used = new Set<HalfEdge>();
-    for (const ha of lonelyA) {
-        for (const hb of lonelyB) {
-            if (used.has(hb)) continue;
-            const ends = seamEndsAt(ma, ha, mb, hb, 2 * band);
-            if (ends) { used.add(hb); pairs.push({ a: ha, b: hb, ends }); break; }
-        }
+    return pairSeams(ma, lonelyA, mb, lonelyB, 2 * band).pairs;
+}
+
+/**
+ * A pairing of one seam edge of each operand, with the end assignment `seamEndsAt` decided.
+ * @internal
+ */
+export interface SeamPair { a: HalfEdge; b: HalfEdge; ends: 'straight' | 'crossed' }
+
+/**
+ * ADR-309 D1, stage 2 (edge with edge): which seam edge of `mb` each seam
+ * edge of `ma` is, decided once and in no order. Every pair `seamEndsAt`
+ * accepts is a candidate; where an edge has more than one, the pair whose
+ * ends lie nearest (the larger end gap, then the sum) is taken first, and
+ * an edge taken is out of every other pair. Only an exact tie falls back
+ * to the lists' order. A seam took the first candidate in `as` and `bs`
+ * order before, so which partner it got depended on how the edges were
+ * listed (22 of 389 imprints in the Boolean suites had an edge with two
+ * candidates; 16 seams took the farther one).
+ *
+ * The candidates are found through a grid on `bs`'s ends, cells as wide
+ * as the widest band a pair can have, so the pairing costs about the
+ * number of edges, not their product.
+ * @internal
+ */
+export function pairSeams(ma: HalfEdgeMesh, as: readonly HalfEdge[], mb: HalfEdgeMesh, bs: readonly HalfEdge[], band: number): { pairs: SeamPair[]; lonelyA: HalfEdge[]; lonelyB: HalfEdge[] } {
+    let tubeA = 0, tubeB = 0;
+    for (const h of as) tubeA = Math.max(tubeA, tubeOf(h));
+    for (const h of bs) tubeB = Math.max(tubeB, tubeOf(h));
+    const cell = band + tubeA + tubeB;
+    const cands: Array<SeamPair & { far: number; sum: number; i: number; j: number }> = [];
+    if (as.length > 0 && bs.length > 0 && cell > 0 && Number.isFinite(cell)) {
+        // Cells keyed by a hash of their integer coordinates: a collision only adds a candidate seamEndsAt turns down.
+        const cellOf = (x: number): number => Math.floor(x / cell);
+        const hash = (ix: number, iy: number, iz: number): number => (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791)) | 0;
+        const grid = new Map<number, number[]>();
+        bs.forEach((hb, j) => {
+            const o = originOf(hb).position, e = hb.vertex.position;
+            const k0 = hash(cellOf(o.x), cellOf(o.y), cellOf(o.z)), k1 = hash(cellOf(e.x), cellOf(e.y), cellOf(e.z));
+            for (const k of k0 === k1 ? [k0] : [k0, k1]) {
+                const list = grid.get(k);
+                if (list) list.push(j); else grid.set(k, [j]);
+            }
+        });
+        const near: number[] = [];
+        as.forEach((ha, i) => {
+            const p = originOf(ha).position;
+            const ix = cellOf(p.x), iy = cellOf(p.y), iz = cellOf(p.z);
+            near.length = 0;
+            for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+                const list = grid.get(hash(ix + dx, iy + dy, iz + dz));
+                if (list) for (const j of list) near.push(j);
+            }
+            near.sort((x, y) => x - y);
+            for (let n = 0; n < near.length; n++) {
+                const j = near[n];
+                if (n > 0 && near[n - 1] === j) continue;
+                const hb = bs[j];
+                const ends = seamEndsAt(ma, ha, mb, hb, band);
+                if (!ends) continue;
+                const a0 = originOf(ha).position, a1 = ha.vertex.position, b0 = originOf(hb).position, b1 = hb.vertex.position;
+                const [g0, g1] = ends === 'straight' ? [a0.distanceTo(b0), a1.distanceTo(b1)] : [a0.distanceTo(b1), a1.distanceTo(b0)];
+                cands.push({ a: ha, b: hb, ends, far: Math.max(g0, g1), sum: g0 + g1, i, j });
+            }
+        });
+    } else if (as.length > 0 && bs.length > 0) {
+        // No band to grid by (a zero band and no tubes): every pair is read.
+        as.forEach((ha, i) => bs.forEach((hb, j) => {
+            const ends = seamEndsAt(ma, ha, mb, hb, band);
+            if (ends) cands.push({ a: ha, b: hb, ends, far: 0, sum: 0, i, j });
+        }));
     }
-    return pairs;
+    cands.sort((x, y) => x.far - y.far || x.sum - y.sum || x.i - y.i || x.j - y.j);
+    const usedA = new Set<HalfEdge>(), usedB = new Set<HalfEdge>();
+    const taken: Array<SeamPair & { i: number }> = [];
+    for (const c of cands) {
+        if (usedA.has(c.a) || usedB.has(c.b)) continue;
+        usedA.add(c.a); usedB.add(c.b);
+        taken.push({ a: c.a, b: c.b, ends: c.ends, i: c.i });
+    }
+    // Listed in `as` order, as the pairs were before: later steps read them in that order.
+    taken.sort((x, y) => x.i - y.i);
+    return {
+        pairs: taken.map(({ a, b, ends }) => ({ a, b, ends })),
+        lonelyA: as.filter((h) => !usedA.has(h)),
+        lonelyB: bs.filter((h) => !usedB.has(h)),
+    };
 }
 
 /**

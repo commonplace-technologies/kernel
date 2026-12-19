@@ -83,7 +83,7 @@ import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
 import { preparedContainmentOnSurface } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
-import { alongOwnPartnered, pairAcrossTwoBands, seamEndsAt, splitAtLonelyChords } from './SeamPairing';
+import { alongOwnPartnered, pairAcrossTwoBands, pairSeams, splitAtLonelyChords } from './SeamPairing';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
@@ -658,18 +658,13 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     removeEdgeCopies(a, tol); removeEdgeCopies(b, tol);
     if (zipLoopSpikes(a, tol) + zipLoopSpikes(b, tol) > 0 && (memoA.clear(), memoB.clear(), true)) [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)]; // a cut beside an edge in the band, as one (`ImprintSpikes.ts`)
 
+    // ADR-309 D1: each seam's partner decided once, in no order (`pairSeams`).
     const pair = () => {
         seamA = seamA.filter((h) => a.halfEdges.get(h.id) === h);
         seamB = seamB.filter((h) => b.halfEdges.get(h.id) === h);
-        const partners: SeamPartner[] = [];
-        const usedB = new Set<HalfEdge>(), lonelyA: HalfEdge[] = [];
-        for (const ha of seamA) {
-            let ends: 'straight' | 'crossed' | null = null;
-            const hb = seamB.find((x) => !usedB.has(x) && (ends = seamEndsAt(a, ha, b, x, tol)) !== null);
-            if (!hb || !ends) { lonelyA.push(ha); continue; }
-            usedB.add(hb); partners.push({ a: ha, b: hb, curve: ha.curve, ends });
-        }
-        return { partners, lonelyA, lonelyB: seamB.filter((x) => !usedB.has(x)) };
+        const { pairs, lonelyA, lonelyB } = pairSeams(a, seamA, b, seamB, tol);
+        const partners: SeamPartner[] = pairs.map((x) => ({ a: x.a, b: x.b, curve: x.a.curve, ends: x.ends }));
+        return { partners, lonelyA, lonelyB };
     };
     let { partners, lonelyA, lonelyB } = pair();
     // A seam edge one operand has only a vertex for (two cuts' ends a band
