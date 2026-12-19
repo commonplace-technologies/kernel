@@ -1,14 +1,12 @@
-# Plan 080: one planar arrangement for split, erase, merge and imprint
+# Plan 080: arrangement consolidation, one planar arrangement for split, erase, merge and imprint
 
-**Status:** Proposed 2026-12-19. A plan, not a schedule: each slice is
-built only when one of the triggers in [When to build](#when-to-build)
-fires. Nothing here is started.
+**Status:** First version 2026-11-24 (slices A0–A6, built or measured
+and stopped by 2026-11-29; their record is kept below under
+[The A0–A6 record](#the-a0a6-record)). Rewritten 2026-12-19 as one of the
+four 1.0 architecture plans: slices P0–P9, none started. A plan, not a
+schedule: each P slice is built only when one of the triggers in
+[When to build](#when-to-build) fires.
 **Decision record:** [ADR-080](../decisions/080-planar-faces-from-arrangements.md)
-**Continues:** the consolidation slices A0–A6 done in November 2026,
-before kernel development moved to this repository. Their results are
-summarized under [What is already done](#what-is-already-done); the
-measurements quoted from them were taken then and are taken again by
-slice P0.
 **Part of:** the four 1.0 architecture plans (the mesh behind a handle
 API, workspace packages, this one, and one tessellator with one NURBS
 core).
@@ -107,27 +105,57 @@ None of these is a wrong answer shipped. Each is a fix written twice or
 three times, and a class of bug that can come back on whichever path did
 not get the fix.
 
-## What is already done
+## The A0–A6 record
 
-From the November slices, all merged before the move:
+The first version of this plan (2026-11-24) set out to retire the
+draw and erase fallbacks by burning down the arrangement's declines. What
+it built and what it measured, before kernel development moved to this
+repository:
 
-- The legacy line cutter and flat face detection are deleted; a declined
-  draw still ends in the arrangement's loop fill.
-- The arrangement is indexed: a uniform hash grid over vertex and
-  fragment boxes (`IdGrid.ts`, `ArrangementIndex.ts`). A draw on a plane
-  of 5,299 edges went from 3.3 s to about 0.1 s.
-- A route tried speculatively runs on the live mesh and is rolled back
-  from the change journal (`LiveSpeculation.ts`) instead of on a copy of
-  the mesh.
-- The module is split by job, and the three module-level variables are
-  gone (`DrawSession`).
-- The two burn-downs were measured and stopped as decisions: the erase
-  classes that fire are not planar (so deleting the second erase needs a
-  boundary-edge erase first), and the draw classes that reach
-  `legacyDraw` are a long tail of entangled planes, each about a day to
-  teach the planner.
+| # | Slice | Outcome |
+|---|---|---|
+| A0 | Measure, read-only | Built 2026-11-25; numbers below |
+| A1 | A per-draw `DrawSession` replaces the module's three mutable globals | Built 2026-11-25; a lint rule forbids module-scope `let` in the arrangement files |
+| A2 | Speculative routes run on the live mesh inside a journal checkpoint instead of on a copy of the mesh | Built 2026-11-29 (`LiveSpeculation.ts`): a route that declines or throws is rolled back from the change journal, an entity it removed put back as the same object, so a vertex a tool holds stays live. `mesh.clone()` is gone from the module |
+| A3 | Index `Arrangement2D` | Built 2026-11-25: a uniform hash grid over vertex and straight-fragment boxes (`IdGrid.ts`, `ArrangementIndex.ts`). Candidates come back in id order and keep the exact tests, so the arrangement is bit-for-bit the unindexed one (`Arrangement2D.index.test.ts`). A draw on a plane of 5,299 edges went from 3.3 s to about 0.1 s; building that plane by drawing, 71 s to 4.4 s |
+| A4 | Split the router module by job, mechanical moves only | Built 2026-11-25: `ArrangementFaceSync.ts` (the router), `ArrangementSync.ts`, `ClusterAdoption.ts`, `EntangledSyncPlan.ts`, `ClusterSync.ts`, `LoopFill.ts`, `SketchPlaneDraw.ts`, `ArrangementErase.ts`, each under 1,200 lines |
+| A5 | One erase | Measured and stopped 2026-11-25: of 392 erases on the drawing-tool soak, 123 went to `legacyEraseEdges`, and they were not planar erases the arrangement got wrong: an edge of a solid between two faces at an angle (E10, 73), a free wire off any plane (B1, 42). Deleting the second erase needs a boundary-edge erase first. Slice P4 below is that erase |
+| A6 | Decline burn-down, one census family at a time | Measured and stopped 2026-11-28: see the table below. No family large enough to burn down alone; each about a day to teach the planner. Slice P7 below takes them up again, as constraints rather than one decline at a time |
 
-This plan picks up from there with a different framing: not "burn down
+### A0: cost of a gesture on a flat plane (2026-11-25, before A3)
+
+A k × k grid of unit squares drawn as full-length lines, then probes on
+the finished plane; medians of 4–5 gestures.
+
+| k | edges | faces | build total | full-line draw | chord across one cell | erase one interior edge |
+|---|---|---|---|---|---|---|
+| 10 | 259 | 119 | 0.14 s | 13 ms | 35 ms | 23 ms |
+| 25 | 1,399 | 674 | 2.6 s | 203 ms | 222 ms | 266 ms |
+| 50 | 5,299 | 2,599 | 71 s | 3.3 s | 3.3 s | 3.5 s |
+
+Every gesture cost about the same whatever it touched, growing with the
+square of the plane's edges: 83% of the time was in rebuilding the plane's
+arrangement, most of it testing each new segment against every fragment
+already in. A3 removed that.
+
+### A6: which declines reach `legacyDraw` (2026-11-28)
+
+On the drawing-tool soak (1,500 sequences), 380 of 11,362 routed draws
+(3.3%) reached `legacyDraw`, every one leaving a valid model. The first
+route declined because the segment was off the sketch plane (B5, 198) or
+the plane met faces off it (C10, 187). Their last refusals:
+
+| Last refusal | Draws | What it is |
+|---|---|---|
+| `EntangledSyncPlan`: a face here would take the other face's half, with a gap mismatch at an anchor ring | 55 | a cell beside a solid's edge in the plane |
+| `ClusterAdoption`: a flat face off the plane whose edges in it are not collinear | 69 | not flat; the fallback closes the loop across two planes |
+| `EntangledSyncPlan`: a wire block's faces in two fans | 31 | |
+| `SketchPlaneDraw.closesThroughSolid` | 25 | a loop through a solid's middle is no face of it, by design |
+| `EntangledSyncPlan` ring and slot rows | 98 | six rows, 6–29 each |
+| `ClusterAdoption` / `ClusterSync` cluster rows | 57 | five rows, 6–12 each |
+| other | 50 | each class 6 or fewer |
+
+This rewrite picks up from there with a different framing: not "burn down
 the declines" but "one engine decides, and the others call it".
 
 ## Target
