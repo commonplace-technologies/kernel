@@ -46,9 +46,10 @@ import { patchFillsFromJSON } from './PatchFillRecord';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import type { SpatialItem } from '../spatial/SpatialIndex';
 import { adoptLoaded, checkpointFrom } from './JournalCheckpoint';
-import { restoreFromJournal } from './RestoreInPlace';
+import { rebaseRestorePoint, restoreFromJournal } from './RestoreInPlace';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { parseGlued } from './GluedSeam';
+import { carrierTableFromJSON } from './CarrierTable';
 
 /** One record of the mesh's JSON. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the untyped snapshot schema (HalfEdgeMeshIO)
@@ -159,13 +160,22 @@ function linkFace(mesh: HalfEdgeMesh, f: Face, r: RecordJSON): void {
 const ENTITY_KEYS = new Set(['vertices', 'halfEdges', 'faces']);
 
 /** The derivation records kept beside the entities (ADR-091 band 4, ADR-117), each read whole. */
-const RECORD_STORES: Readonly<Record<string, (mesh: HalfEdgeMesh, data: unknown) => void>> = {
+const RECORD_STORES: Readonly<Record<string, (mesh: HalfEdgeMesh, data: unknown, whole: Record<string, unknown>) => void>> = {
     revolutions: revolutionsFromJSON,
     loftResamples: loftResamplesFromJSON,
     loftRails: loftRailsFromJSON,
     sweeps: sweepsFromJSON,
     patchFills: patchFillsFromJSON,
+    // The carrier table is saved as three collections and read as one.
+    carriers: readCarriers,
+    carrierOfFace: readCarriers,
+    carrierOfHalfEdge: readCarriers,
 };
+
+/** The carrier table, read whole from the target's three collections. */
+function readCarriers(mesh: HalfEdgeMesh, _data: unknown, whole: Record<string, unknown>): void {
+    mesh.records.carriers = carrierTableFromJSON(whole);
+}
 
 /**
  * Whether {@link replayIntoMesh} can take these changes. Read-only: a
@@ -382,7 +392,7 @@ export function replayIntoMesh(
     // 6. The derivation records, each read whole when it changed.
     for (const key of Object.keys(changes)) {
         const read = Object.hasOwn(RECORD_STORES, key) ? RECORD_STORES[key] : undefined;
-        if (read) read(mesh, json[key]);
+        if (read) read(mesh, json[key], json);
     }
 
     // 7. The record order: an added record goes to the end of its map,
@@ -470,4 +480,7 @@ export const meshReplaySide = {
     },
     restore: (kernel: unknown, target: unknown): boolean =>
         kernel instanceof HalfEdgeMesh && restoreFromJournal(kernel, target as Record<string, unknown>),
+    rebase: (kernel: unknown, from: unknown, to: unknown): void => {
+        if (kernel instanceof HalfEdgeMesh) rebaseRestorePoint(kernel, from as Record<string, unknown>, to as Record<string, unknown>);
+    },
 };
