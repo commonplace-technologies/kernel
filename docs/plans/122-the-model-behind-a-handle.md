@@ -39,7 +39,7 @@ mesh and its entity classes.
 |---|---|
 | Names in the `@public` tier | 7. Six of them are the half-edge structure: `HalfEdgeMesh`, `Face`, `HalfEdge`, `Vertex`, `FaceLoopSelector`, `ContainmentResult` |
 | Already marked for removal in 0.2.0 | The five entity types, and every member of `HalfEdgeMesh` except `constructor`, `id` and `clone` (`scripts/kernel/deprecations.json`) |
-| Exported names whose types mention the mesh or an entity object | 56: 37 on the main entry, 11 on `./fabrication`, 3 public, 5 in the STL, FOLD and MCP packages |
+| Exported names whose types mention the mesh or an entity object | 56 in their own declarations: 37 on the main entry, 11 on `./fabrication`, 3 public, 5 in the STL, FOLD and MCP packages. Following types through, 111 reach one: every verb does, through `VerbOptions` (its tessellation options carry a visibility callback that takes entity objects), and the Booleans through their `other` operand |
 | Functions that take a `Face` object rather than an id | 7 (`checkFaceBend`, `checkFaceTwist`, `checkMaterialBend`, `checkMaterialTwist`, `checkSheetBuild`, `checkMaterialBuild`, `faceSurfaceAreaOrNull`), plus 5 sub-region functions already deprecated |
 | How a host reads | `kernelQuery(mesh)`, which answers in plain records by id, and `kernelTessellation(mesh)`, whose frames are keyed by id. Both are already shaped for a handle |
 | How a host undoes | `ctx.commandManager.undo()`: a host's word (`commandManager`) on the context the verbs take |
@@ -139,14 +139,15 @@ casts them once. This plan recommends them.
 
 ### D4. Every read is a question to the query
 
-The 56 names in the table above go one of four ways:
+The 56 names that mention the mesh in their own declarations go one of four ways (the other 55 reach it only through `VerbOptions` and the Boolean operand, and are cleared by M2 and M4):
 
 | Group | Names | Where they go |
 |---|---|---|
 | Take the model as subject | verbs, `saveMesh`, `kernelTessellation`, `paperModel`, `viewDrawing`, `unfold`, `validate`, `checkFlatFold`, the `./fabrication` planners | Take `Model` in place of the mesh; no other change |
 | Read-only functions over the mesh | `computeMassProperties`, `computeSignedVolume`, `computeEulerPoincareCounts`, `isMeshClosed` | Questions on the query (most already exist there: `massProperties`, `counts`); the free functions retire |
 | Take a `Face` object | the six fabrication checks | Take a face id, on the query (`q.checkBend(faceId, material)`, as the draft style guide has it). `faceSurfaceAreaOrNull` is already deprecated for `massProperties({ faceIds })` |
-| Plumbing | `meshUnion`, `meshDifference`, `meshIntersection`, the sub-region functions, `MeshHostContext`, `VisibilityContext` | Removed from the published entries (the Booleans and sub-region functions already have verb replacements) |
+| Plumbing | `meshUnion`, `meshDifference`, `meshIntersection`, the sub-region functions, `MeshHostContext` | Removed from the published entries (the Booleans and sub-region functions already have verb replacements) |
+| Entity objects inside options | `VisibilityContext` (its callback is handed a face, half-edge or vertex), the Boolean verbs' `other` operand (a mesh) | The callback is handed an id; `other` is a `Model` |
 
 The rule after this: a published declaration never names a kernel
 internal type. A check holds it (see M0).
@@ -209,7 +210,7 @@ geometric result, so the corpus record must not move.
 
 | # | Slice | Size (thread-days) | Gate |
 |---|---|---|---|
-| M0 | **Count what leaks.** A script lists every published name whose declaration reaches a kernel internal type; `check:api` fails if the count rises. Baseline 56 | 0.5 | Reproduces the table above |
+| M0 | **Count what leaks.** A script lists every published name whose declaration reaches a kernel internal type; `check:api` fails if the count rises. Baseline 111 | 0.5 | Reproduces the table above |
 | M1 | **Words.** A review page with the table above, in sentences; nothing named ships before the owner's answer | 0.5 | Owner's answers recorded |
 | M2 | **The handle.** `Model` with its private table; every function that takes the mesh takes either; the mesh class deprecated | 2 to 3 | Full suite, package smoke test, benchmark |
 | M3 | **History in the model.** `undo`, `redo`, the history option, the camera adverb; the edit context deprecated | 1.5 to 2 | Undo and dry-run suites; the build-a-modeler walk-through runs on the new words |
