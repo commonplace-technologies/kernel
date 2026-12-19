@@ -37,67 +37,104 @@ concurrency:
 
 jobs:
   suite:
-    name: ${{ matrix.suite }} ${{ matrix.variant }}
+    name: ${{ matrix.suite }} ${{ matrix.shard }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { suite: abc-0007, variant: main }
-          - { suite: abc-0007, variant: r644 }
-          - { suite: abc-0007, variant: r639 }
-          - { suite: abc, variant: main }
-          - { suite: abc, variant: r644 }
-          - { suite: abc-0007, variant: at-83ace4a }
-          - { suite: abc-0007, variant: at-0617fb6 }
-          - { suite: abc-0007, variant: at-2d587fa }
-          - { suite: abc-0007, variant: at-c98d4df }
-          - { suite: abc-0007, variant: at-f2da8ce }
-          - { suite: abc-0007, variant: at-c4d0167 }
-          - { suite: abc-0007, variant: at-129720c }
-          - { suite: abc-0007, variant: at-e2dac6d }
-          - { suite: abc-0007, variant: at-43260fd }
-          - { suite: abc-0007, variant: at-da8c062 }
-          - { suite: abc-0007, variant: at-2cb77b2 }
-          - { suite: abc-0007, variant: at-4ad54b3 }
-          - { suite: abc-0007, variant: at-29ca064 }
-          - { suite: abc-0007, variant: at-f6bc491 }
-          - { suite: abc-0007, variant: at-9cbec26 }
-          - { suite: abc-0007, variant: at-c4fe28d }
-          - { suite: abc-0007, variant: at-eed9701 }
+          - { suite: occt-boolean, shard: 1/1 }
+          - { suite: nist, shard: 1/1 }
+          - { suite: nist-pmi, shard: 1/2 }
+          - { suite: nist-pmi, shard: 2/2 }
+          - { suite: mfcad, shard: 1/1 }
+          - { suite: deepcad, shard: 1/1 }
+          - { suite: abc, shard: 1/4 }
+          - { suite: abc, shard: 2/4 }
+          - { suite: abc, shard: 3/4 }
+          - { suite: abc, shard: 4/4 }
+          - { suite: abc-0007, shard: 1/2 }
+          - { suite: abc-0007, shard: 2/2 }
+          - { suite: ifc, shard: 1/2 }
+          - { suite: ifc, shard: 2/2 }
+          - { suite: ifc-certification, shard: 1/1 }
+          - { suite: ifc-validation, shard: 1/2 }
+          - { suite: ifc-validation, shard: 2/2 }
+          - { suite: fold, shard: 1/1 }
+          - { suite: thingi10k, shard: 1/1 }
+          - { suite: dxf, shard: 1/1 }
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 40
-      - name: Revert the suspect
-        if: matrix.variant != 'main'
-        env:
-          V: ${{ matrix.variant }}
-        run: |
-          git config user.email ci@example.invalid; git config user.name ci
-          cp scripts/corpus/debug-ledger.ts "$RUNNER_TEMP/"
-          case "$V" in
-            r644) git revert --no-edit 291f8eaf;;
-            r639) git revert --no-edit 5568b4a0;;
-            at-*) git fetch -q --depth=80 origin main; git checkout -q "${V#at-}"; echo "CORPUS_ONLY=00073215" >> "$GITHUB_ENV";;
-          esac
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
       - run: npm ci --no-audit --no-fund
+
       - name: Restore the models
-        uses: actions/cache/restore@v4
+        uses: actions/cache@v4
         with:
           path: ~/.cache/kernel-corpus/${{ matrix.suite }}
           key: corpus-models-${{ matrix.suite }}-${{ hashFiles(format('test-models/corpus/{0}/manifest.json', matrix.suite), 'scripts/corpus/occt-build.py') }}
-      - name: Run the cases
+
+      # A no-op when the cache held them all. ABC's archives are 7-Zip files,
+      # which the runner's 7z extracts; the archive is dropped once its models
+      # are out, so the cache holds the models only.
+      - name: Fetch the models
+        if: matrix.suite != 'occt-boolean'
+        run: node scripts/corpus/fetch.mjs ${{ matrix.suite }} --drop-archives
+
+      - if: matrix.suite == 'occt-boolean'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Make the operands with OpenCASCADE
+        if: matrix.suite == 'occt-boolean'
+        run: scripts/corpus/occt-operands.sh
+
+      - name: Run the suite
         env:
           CORPUS_JOBS: 4
+          CORPUS_SHARD: ${{ matrix.shard }}
           CORPUS_SUMMARY: ${{ runner.temp }}/corpus-summary.json
-        run: CORPUS_ONLY="${CORPUS_ONLY:-00072947,00073215,00076043,00068139,00068761}" node scripts/corpus/run.mjs ${{ matrix.suite }} || true
-      - name: Print outcomes
-        run: |
-          node -e 'const s=require(process.argv[1]); console.log(JSON.stringify(s,null,1).slice(0,60000))' "${{ runner.temp }}/corpus-summary.json" || true
-          TSX_TSCONFIG_PATH=config/tsconfig.app.json node --import tsx "$RUNNER_TEMP/debug-ledger.ts" ${{ matrix.suite }} 00076043 00068139 00068761 2>&1 | grep '^@@' || true
+        run: node scripts/corpus/run.mjs ${{ matrix.suite }}
+
+      - name: Name the summary
+        if: always()
+        id: name
+        env:
+          SUITE: ${{ matrix.suite }}
+          SHARD: ${{ matrix.shard }}
+        run: echo "artifact=corpus-${SUITE}-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: ${{ runner.temp }}/corpus-summary.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  report:
+    needs: suite
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          # The shard summaries only: on a re-run, an earlier attempt's corpus-site is there too.
+          pattern: corpus-*-of-*
+          path: ${{ runner.temp }}/summaries
+      # The runs before this one, from the page as published, so the trend goes on.
+      - name: Fetch the published history
+        run: curl -fsSL -o "$RUNNER_TEMP/history.json" "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/corpus/history.json" || echo '[]' > "$RUNNER_TEMP/history.json"
+      - run: node scripts/corpus/report.mjs "$RUNNER_TEMP/summaries" corpus-site "$RUNNER_TEMP/history.json"
+      - run: cat corpus-site/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corpus-site
+          path: corpus-site
+          retention-days: 90
