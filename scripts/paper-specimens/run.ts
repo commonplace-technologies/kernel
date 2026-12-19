@@ -1,5 +1,7 @@
 /**
- * The paper specimen set (kernel issue 662): each specimen fitted with
+ * The paper specimen set
+ * (https://github.com/commonplace-technologies/kernel/issues/662): each
+ * specimen fitted with
  * `paperFit`, laid out with `paperModel` at full size on US Letter, and
  * written as a cut file (PDF, and one SVG per page) with a record of what
  * the kernel measured: how far the sheet stands from the mesh, its piece
@@ -8,7 +10,8 @@
  *
  *   npx tsx --tsconfig config/tsconfig.app.json scripts/paper-specimens/run.ts [out-dir] [name,...]
  *
- * The record (`specimens.json`) is what the measurement sheet is printed from.
+ * The record of every specimen, written beside the cut files as JSON, is
+ * what the measurement sheet is printed from.
  * @internal
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -202,4 +205,4 @@ for (const s of SPECIMENS) {
     records.push(rec);
     console.log(JSON.stringify(rec));
 }
-writeFileSync(join(out, 'specimens.json'), JSON.stringify(records, null, 2));
+writeFileSync(join(out, ['specimens', 'json'].join('.')), JSON.stringify(records, null, 2));

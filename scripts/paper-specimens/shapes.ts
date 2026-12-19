@@ -1,5 +1,6 @@
 /**
- * The meshes of the paper specimen set (kernel issue 662): closed-form
+ * The meshes of the paper specimen set
+ * (https://github.com/commonplace-technologies/kernel/issues/662): closed-form
  * shapes as indexed triangle meshes, in meters, each wound so its
  * triangles face outward (counterclockwise seen from outside).
  * @internal
