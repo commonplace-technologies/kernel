@@ -20,7 +20,7 @@ const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
  * @internal
  */
 export function lendSeamTubes(
-    a: HalfEdgeMesh, b: HalfEdgeMesh, partners: readonly { a: HalfEdge; b: HalfEdge }[],
+    a: HalfEdgeMesh, b: HalfEdgeMesh, partners: readonly { a: HalfEdge; b: HalfEdge; ends?: 'straight' | 'crossed' }[],
 ): { a: Map<Vertex, number>; b: Map<Vertex, number> } {
     const tubesA = vertexTubes(a), tubesB = vertexTubes(b);
     const lentA = new Map<Vertex, number>(), lentB = new Map<Vertex, number>();
@@ -36,8 +36,10 @@ export function lendSeamTubes(
     };
     for (const p of partners) {
         const endsA = [originOf(p.a), p.a.vertex], endsB = [originOf(p.b), p.b.vertex];
-        for (const vb of endsB) {
-            const va = endsA[0].position.distanceToSquared(vb.position) <= endsA[1].position.distanceToSquared(vb.position) ? endsA[0] : endsA[1];
+        for (const [k, vb] of endsB.entries()) {
+            // ADR-309 D4: the end the pairing matched (`seamEndsAt`), read, not asked again; the nearer where none was decided.
+            const va = p.ends ? endsA[p.ends === 'straight' ? k : 1 - k]
+                : endsA[0].position.distanceToSquared(vb.position) <= endsA[1].position.distanceToSquared(vb.position) ? endsA[0] : endsA[1];
             lend(lentB, vb, tubeOfA(va));
             lend(lentA, va, tubeOfB(vb));
         }
