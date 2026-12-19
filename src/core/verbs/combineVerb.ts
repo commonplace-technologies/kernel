@@ -5,6 +5,7 @@
  * history, with the postcondition gate, or a coded refusal and the mesh
  * as it was.
  */
+import { aliasSnapPending, snapAliasedFaces } from '../half-edge/AliasSnap';
 import type { Matrix4 } from '../math/linear';
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanOptions, type BooleanResult } from '../bsp/MeshBoolean';
 import { emptyRefitReport } from '../bsp/RefitReportStart';
@@ -65,7 +66,7 @@ function noMesh<T>(error: unknown): Promise<VerbResult<T, GeneralRefusalCode>> {
         notices: [],
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },
-        became: { faces: [], halfEdges: [] },
+        became: { faces: [], halfEdges: [], bodies: [] },
     });
 }
 
@@ -98,9 +99,22 @@ function combine(
             // The exact engine first; where it refuses, the BSP engine with each
             // cut curved wall put back on its own surface (ADR-026 §G), as Bake asks.
             const refitReport = emptyRefitReport();
+            // ADR-310 D3: a coincidence decided once stays decided: the
+            // faces of each alias class go onto its plane first, in both
+            // operands (the other on a copy: it is read, never changed), so
+            // the answer is the same whichever is edited.
+            snapAliasedFaces(target);
             const operand = takeOperand(target, other);
             taken = operand.ids;
-            const result = op(target, operand.mesh, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
+            let read = operand.mesh;
+            if (aliasSnapPending(read)) {
+                if (read === other) {
+                    read = new HalfEdgeMesh();
+                    if (!(editLaneOpsLoaded() && editLane().cloneMeshInto(other, read))) read.fromJSON(other.toJSON());
+                }
+                snapAliasedFaces(read);
+            }
+            const result = op(target, read, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
             // The Boolean's own reason is the verb's code: `empty-result`,
             // `disjoint`, `numerical-failure`, `unsupported-input`,
             // `non-manifold-result`, `invalid-operand`; `exact-refused` with `exactOnly`.

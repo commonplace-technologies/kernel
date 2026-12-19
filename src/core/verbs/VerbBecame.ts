@@ -9,6 +9,7 @@
 import type { MeshDelta } from '../commands/MeshDelta';
 import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { FaceLineageLog, LineageRecords } from '../half-edge/FaceLineage';
+import type { BodyChanges } from '../half-edge/BodyIndex';
 
 /**
  * What happened to a face in one edit.
@@ -72,6 +73,34 @@ export interface HalfEdgeBecame {
 }
 
 /**
+ * One body an edit touched. A body is a connected piece of the model
+ * (`KernelQuery.bodies()`), named by its oldest face's id (`BodyRecord.id`).
+ * The kinds read as for a face:
+ *
+ * - `kept`: the same body, now under `body`: pieces were cut from it, or
+ *   the edit removed the face that named it, and `from` holds its id
+ *   before.
+ * - `split`: a piece cut from the body in `from`.
+ * - `merged`: a body that joined the bodies in `from` (its own id first,
+ *   when it had one before).
+ * - `made`: a new body, a piece of no body; `from` names the bodies its
+ *   faces were built from, when there were any.
+ * - `removed`: a body gone, with nothing that came from it.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface BodyBecame {
+    /** The body's id after the edit; for `removed`, the id it had. */
+    readonly body: string;
+    /** What happened to it. */
+    readonly kind: FaceBecameKind;
+    /** The ids, from before the edit, of the bodies it came from. */
+    readonly from: readonly string[];
+}
+
+/**
  * What became of the faces and half-edges an edit touched: one line each,
  * not saved in the model. One the edit left alone has no line; one it
  * only moved or reshaped is `reshaped`. Vertices have none.
@@ -94,6 +123,11 @@ export interface VerbBecame {
     readonly faces: readonly FaceBecame[];
     /** One line per half-edge the edit cut, joined, made, removed or reshaped. */
     readonly halfEdges: readonly HalfEdgeBecame[];
+    /**
+     * One line per body the edit cut, joined, made or removed, or whose
+     * id it changed. A body the edit only changed in place has no line.
+     */
+    readonly bodies: readonly BodyBecame[];
 }
 
 /**
@@ -101,7 +135,7 @@ export interface VerbBecame {
  * @internal
  */
 export function becameNothing(): VerbBecame {
-    return { faces: [], halfEdges: [] };
+    return { faces: [], halfEdges: [], bodies: [] };
 }
 
 /** Ids, by kind of entity. */
@@ -183,7 +217,7 @@ export function readBecame(
     removed: IdsByKind,
     operands: VerbOperandIds | null = null,
     shape: GeometryWrites | null = null,
-): VerbBecame {
+): Omit<VerbBecame, 'bodies'> {
     // A half-edge is reshaped when an end of it moved or its curve
     // changed, and the edit gave it no other line (a cut trims the curve
     // of the half it keeps); a face, when one of its half-edges is.
@@ -342,4 +376,45 @@ function readLines(
         if (!has(id) && !accounted.has(id)) lines.push({ id, kind: 'removed', from: [] });
     }
     return [...kept, ...lines];
+}
+
+/**
+ * The body lines of an edit, from what the body index saw change
+ * (`BodyIndex.updateBodies`) and the edit's face lines: a body whose
+ * faces were built from a face the edit removed came from that face's
+ * body, so a body the edit built again under new ids is not read as one
+ * removed and one made.
+ * @internal
+ */
+export function readBodyLines(changes: BodyChanges | null, faces: readonly FaceBecame[]): BodyBecame[] {
+    if (!changes) return [];
+    const after = changes.after.map(({ id, from }) => ({ id, from: new Set(from) }));
+    const byId = new Map(after.map((a) => [a.id, a]));
+    for (const line of faces) {
+        const a = byId.get(changes.bodyOfFace(line.face) ?? '');
+        if (!a) continue;
+        for (const f of line.from) {
+            const b = changes.removedFaces.get(f);
+            if (b !== undefined) a.from.add(b);
+        }
+    }
+    const pieces = new Map<string, number>();
+    for (const a of after) for (const b of a.from) pieces.set(b, (pieces.get(b) ?? 0) + 1);
+    const lines: BodyBecame[] = [];
+    for (const a of [...after].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))) {
+        const from = [...a.from].sort();
+        if (from.length === 0) {
+            lines.push({ body: a.id, kind: 'made', from: [] });
+        } else if (from.length > 1) {
+            lines.push({ body: a.id, kind: 'merged', from: a.from.has(a.id) ? [a.id, ...from.filter((b) => b !== a.id)] : from });
+        } else {
+            const [b] = from;
+            if ((pieces.get(b) ?? 0) > 1) lines.push({ body: a.id, kind: a.id === b ? 'kept' : 'split', from: [b] });
+            else if (a.id !== b) lines.push({ body: a.id, kind: 'kept', from: [b] });
+        }
+    }
+    for (const b of [...changes.before].sort()) {
+        if (!pieces.has(b)) lines.push({ body: b, kind: 'removed', from: [] });
+    }
+    return lines;
 }

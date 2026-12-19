@@ -48,6 +48,12 @@ export interface PlaneCarrier {
     readonly into?: string;
     /** With `into`: it faces the other way from the carrier it went into. */
     readonly flip?: true;
+    /**
+     * ADR-310: the carrier whose plane this one is held to, the eldest of
+     * its alias class (that carrier's own `alias` is its own id). Absent
+     * on a carrier no other coincides with.
+     */
+    readonly alias?: string;
 }
 
 /**
@@ -146,7 +152,7 @@ export function sameCarrierTable(a: CarrierTable, b: CarrierTable): boolean {
 /** One carrier's saved record. */
 function carrierToRecord(c: Carrier): Record<string, unknown> {
     return c.kind === 'plane'
-        ? { id: c.id, kind: 'plane', normal: [...c.normal], offset: c.offset, ...(c.ghost ? { ghost: true } : {}), ...(c.into ? { into: c.into } : {}), ...(c.flip ? { flip: true } : {}) }
+        ? { id: c.id, kind: 'plane', normal: [...c.normal], offset: c.offset, ...(c.ghost ? { ghost: true } : {}), ...(c.into ? { into: c.into } : {}), ...(c.flip ? { flip: true } : {}), ...(c.alias ? { alias: c.alias } : {}) }
         : { id: c.id, kind: 'line', host: c.host, point: [...c.point], direction: [...c.direction], ...(c.ghost ? { ghost: true } : {}) };
 }
 
@@ -221,6 +227,7 @@ export function carrierTableFromJSON(data: { carriers?: unknown; carrierOfFace?:
                 ...(r.ghost === true ? { ghost: true as const } : {}),
                 ...(typeof r.into === 'string' ? { into: r.into } : {}),
                 ...(r.flip === true ? { flip: true as const } : {}),
+                ...(typeof r.alias === 'string' ? { alias: r.alias } : {}),
             });
         } else if (r.kind === 'line') {
             const point = triple(r.point), direction = triple(r.direction);

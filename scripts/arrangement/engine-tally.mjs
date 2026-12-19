@@ -47,6 +47,7 @@ const rows = (pairs) => pairs.map(([k, v]) => `| ${k} | ${v} |`).join('\n');
 const draws = n('draw:routed') + n('draw:legacy');
 const erases = n('erase:routed') + n('erase:legacy');
 const plane = Object.entries(totals).filter(([k]) => k.startsWith('plane:'));
+const facets = Object.entries(totals).filter(([k]) => k.startsWith('plane-facets:'));
 const judged = plane.reduce((s, [, v]) => s + v, 0);
 const disagree = n('plane:yes-no') + n('plane:no-yes');
 
@@ -66,11 +67,12 @@ ${rows([
 |---|---|---|
 | draws that reached \`legacyDraw\` | ${n('draw:legacy')} of ${draws} | ${pct(n('draw:legacy'), draws)} |
 | erases that reached \`legacyEraseEdges\` | ${n('erase:legacy')} of ${erases} | ${pct(n('erase:legacy'), erases)} |
-| face pairs the merge and the cluster plane test judge differently | ${disagree} of ${judged} | ${pct(disagree, judged)} |
+| face pairs a merge after an edit and the cluster plane test judge differently | ${disagree} of ${judged} | ${pct(disagree, judged)} |
 
 | Merge – cluster test | Pairs |
 |---|---|
 ${rows(plane.sort())}
+${rows(facets.sort())}
 `);
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ totals, files }, null, 2));
 if (run.status !== 0) console.log(`(vitest exited ${run.status}: some tests failed; the counts above include them.)`);

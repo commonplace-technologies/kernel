@@ -121,6 +121,7 @@
     "../src/core/commands/MeshPostconditionGate.ts",
     "../src/core/commands/MeshHistory.ts",
     "../src/core/commands/ModelHistory.ts",
+    "../src/core/half-edge/BodyIndex.ts",
     "../src/core/commands/MeshStep.ts",
     "../src/core/commands/ReplayStep.ts",
     "../src/core/commands/ShellOrientationNormalizer.ts",
