@@ -12,9 +12,9 @@ finished 26 November 2026), which moved the operations out of
 primitives. One item of that work was left open: the package still
 exports the mesh class and its entity objects. This plan finishes it.
 
-Words marked † are proposals. Every new public word (noun, verb, field,
-option) goes to the owner for review before it ships; the table under
-[Words for review](#words-for-review) collects them.
+Words marked † are new public words (nouns, verbs, fields, options). The
+owner reviewed and approved them; the table under [Words](#words) collects
+them.
 
 ## What we commit to
 
