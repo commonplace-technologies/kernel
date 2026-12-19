@@ -31,26 +31,37 @@ import { volumeOutOfBounds } from './VolumeBounds';
 const EDGE_SAMPLES = 5;
 
 /**
- * Why `result` is not the `op` of `a` and `b` (`fidelity:<reason>` and a
- * sentence for the log), or `null` when it holds to every measure.
+ * The first measure a fallback answer failed: `fidelity:<reason>`, and
+ * where it applies, the face or edge and the point read.
+ * @internal
+ */
+export interface FidelityMiss {
+    readonly code: string;
+    readonly id?: string;
+    readonly at?: readonly number[];
+}
+
+/**
+ * Why `result` is not the `op` of `a` and `b`, or `null` when it holds to
+ * every measure.
  * @internal
  */
 export function fallbackFidelity(
     op: BooleanOp, a: HalfEdgeMesh, b: HalfEdgeMesh, result: HalfEdgeMesh,
-): { code: string; detail: string } | null {
+): FidelityMiss | null {
     const volume = volumeOutOfBounds(op, computeSignedVolume(a), computeSignedVolume(b), computeSignedVolume(result));
-    if (volume) return { code: 'fidelity:volume', detail: volume };
+    if (volume) return { code: 'fidelity:volume' };
     const weld = activeWeldTolerance();
     const testA = shellBoundaryTest(a), testB = shellBoundaryTest(b);
-    if (typeof testA === 'string' || typeof testB === 'string') return { code: 'fidelity:operand-unreadable', detail: typeof testA === 'string' ? testA : testB as string };
+    if (typeof testA === 'string' || typeof testB === 'string') return { code: 'fidelity:operand-unreadable' };
     const onA = (p: Vector3): boolean => testA.on(p, weld), onB = (p: Vector3): boolean => testB.on(p, weld);
     // Which operands each face lies on, read at a point well inside it.
     const lies = new Map<Face, { a: boolean; b: boolean }>();
     for (const face of result.faces.values()) {
         const s = interiorSamplePoint(face, { faces: result.faces });
-        if (s.kind === 'refused') return { code: 'fidelity:face-unreadable', detail: `Face ${face.id}: ${s.message}` };
+        if (s.kind === 'refused') return { code: 'fidelity:face-unreadable', id: face.id };
         const on = { a: onA(s.point), b: onB(s.point) };
-        if (!on.a && !on.b) return { code: 'fidelity:off-surface', detail: `Face ${face.id} lies on neither operand at ${s.point.toArray().map((x) => x.toPrecision(6)).join(', ')}.` };
+        if (!on.a && !on.b) return { code: 'fidelity:off-surface', id: face.id, at: s.point.toArray() };
         lies.set(face, on);
     }
     const seen = new Set<HalfEdge>();
@@ -61,7 +72,7 @@ export function fallbackFidelity(
         for (const p of sampleHalfEdgeUniform(h, EDGE_SAMPLES, result)) {
             const at = { a: onA(p), b: onB(p) };
             if (!sides.every((s) => (s.a && at.a) || (s.b && at.b))) {
-                return { code: 'fidelity:edge-off-surface', detail: `Edge ${h.id} leaves the surface of a face beside it at ${p.toArray().map((x) => x.toPrecision(6)).join(', ')}.` };
+                return { code: 'fidelity:edge-off-surface', id: h.id, at: p.toArray() };
             }
         }
     }
