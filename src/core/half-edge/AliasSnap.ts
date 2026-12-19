@@ -15,13 +15,14 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
+import { RESOLUTION_REL } from '../math/tolerances/basis';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { aliasReleaseRatio } from './CarrierAliases';
 import { carrierBand } from './CarrierSync';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 
 /** One plane a vertex must lie on: `n · p = d`. */
-interface Constraint { readonly n: Vector3; readonly d: number }
+interface Constraint { readonly root: string; readonly n: Vector3; readonly d: number }
 
 /** The face's half-edges, every loop. */
 function faceHalfEdges(mesh: HalfEdgeMesh, f: Face): HalfEdge[] {
@@ -43,7 +44,7 @@ function leastMove(p: Vector3, cs: readonly Constraint[]): Vector3 | null {
     for (let col = 0; col < k; col++) {
         let piv = col;
         for (let i = col + 1; i < k; i++) if (Math.abs(m[i][col]) > Math.abs(m[piv][col])) piv = i;
-        if (Math.abs(m[piv][col]) < 1e-9) return null;
+        if (Math.abs(m[piv][col]) < RESOLUTION_REL) return null;
         [m[col], m[piv]] = [m[piv], m[col]];
         for (let i = 0; i < k; i++) {
             if (i === col) continue;
@@ -78,7 +79,7 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
         const rn = new Vector3(...root.normal);
         const way = rn.dot(new Vector3(...c.normal)) >= 0 ? 1 : -1;
         if (c !== root && Math.abs(way * c.offset - root.offset) > 0) anyOff = true;
-        planeOf.set(f, { n: rn.multiplyScalar(way), d: way * root.offset });
+        planeOf.set(f, { root: root.id, n: rn.multiplyScalar(way), d: way * root.offset });
     }
     if (!anyOff) return 0;
     // Faces with a curved edge stay: moving their ends would leave the curve off them.
@@ -90,7 +91,8 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
         for (const h of faceHalfEdges(mesh, f)) {
             const v = h.vertex;
             const list = planesAt.get(v) ?? [];
-            if (!list.some((o) => Math.abs(Math.abs(o.n.dot(c.n)) - 1) < 1e-12 && Math.abs(o.d - Math.sign(o.n.dot(c.n)) * c.d) < 1e-15)) list.push(c);
+            // One plane per class, whichever way its faces face.
+            if (!list.some((o) => o.root === c.root)) list.push(c);
             planesAt.set(v, list);
         }
     }

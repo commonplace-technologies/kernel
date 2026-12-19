@@ -20,6 +20,7 @@
  * @internal
  */
 import { toleranceContext } from '../ToleranceContext';
+import { TINY, UNIT_ZERO } from '../math/tolerances/basis';
 import type { Carrier, PlaneCarrier } from './CarrierTable';
 
 /** ADR-310 D2's starting point: release at twice the join band. */
@@ -142,7 +143,7 @@ export function stickAliases(
     }
 
     // 2. Joins at the weld, eldest first.
-    const grid = new PlaneGrid(Math.max(2 * Math.sin(toleranceContext.angular), 1e-12), Math.max(band, 1e-300));
+    const grid = new PlaneGrid(Math.max(2 * Math.sin(toleranceContext.angular), UNIT_ZERO), Math.max(band, TINY));
     for (const c of live) grid.add(c);
     const single = (c: PlaneCarrier): Class => {
         let k = classOf.get(c);
