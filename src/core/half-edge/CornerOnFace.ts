@@ -6,8 +6,8 @@
  * triangle of seams 5e-6 across, the corner's three faces cuts shorter
  * than the band, which they dropped, and every operation was refused
  * (https://github.com/commonplace-technologies/kernel/issues/742). On
- * the face, the corner is a point touch, as it is at no gap (ADR-110
- * ruling 5), and an edge with both ends on it lies along the face.
+ * the face, the corner is a point touch, as it is at no gap (ADR-110),
+ * and an edge with both ends on it lies along the face.
  *
  * The band is the imprint's plus the corner's own and the face's own
  * tolerances, summed (ADR-309 D2). A corner moves by at most that and
