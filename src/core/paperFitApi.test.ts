@@ -253,6 +253,22 @@ describe('paperFit', () => {
         laysFlat(r.mesh);
     });
 
+    it('draws a wide cone piece\'s outline on the mesh, not across a stretch it thinned', () => {
+        // A square on a cone of half angle 80° (nearly flat), its near side 0.5 from the apex: that side turns
+        // about 127° round the axis. A face's side is a line in (angle, place along the generator), which there
+        // bows well off the chord between its ends, so thinning the outline must read the side as drawn.
+        const c = 1 / Math.tan((80 * Math.PI) / 180), gap = 0.02;
+        const m = grid((u, v) => { const x = 0.5 + 2 * u, y = -1 + 2 * v; return { x, y, z: c * Math.hypot(x, y) }; }, 24);
+        const r = paperFit(m, { gap });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.map((p) => p.surface.kind)).toEqual(['cone']);
+        expect(r.pieces[0].asTriangles).toBeUndefined();
+        // Before, the thinned near side stood 4 gaps off the mesh's outline, and the mesh 2.5 gaps off the face.
+        expect(r.distances.outline).toBeLessThanOrEqual(gap);
+        expect(r.distances.fromMesh).toBeLessThanOrEqual(gap);
+        laysFlat(r.mesh);
+    }, 30_000);
+
     it('holds to the kinds it is given', () => {
         const half = grid((u, v) => ({ x: Math.cos(u * Math.PI), y: Math.sin(u * Math.PI), z: v }), 24, 4);
         const r = paperFit(half, { gap: 0.02, kinds: ['plane'] });
