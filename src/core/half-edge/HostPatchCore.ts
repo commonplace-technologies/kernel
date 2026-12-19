@@ -104,16 +104,23 @@ export function isTrimRailWall(face: Face): boolean {
 }
 
 /**
- * ADR-026 4c-3c — what the on-screen renderer draws for the host-patch
- * faces of one mesh, and for the rail hosts they lie on: the composer's
- * own grid emission (`halfEdgeToMeshGL` + this session), de-indexed into
- * flat triangles. Only faces that actually came off a curved grid are
- * present; every other face keeps the viewport's own path.
+ * ADR-026 4c-3c — what the on-screen renderer draws from the tessellation
+ * core (`halfEdgeToMeshGL`) for a mesh {@link meshNeedsGridFill} admits:
+ * every face but the ruled strips, which the viewport draws on its own
+ * path for their curvature ramp and ruling overlay and whose rails the
+ * core samples the same way, de-indexed into triangles. A face the core
+ * filled over holes it could not trim is left out and keeps the
+ * viewport's own path.
  * @internal
  */
 export interface HostPatchViewportFill {
-    /** Face id → flat triangles (xyz per vertex) and matching normals. */
-    faces: Map<string, { positions: number[]; normals: number[] }>;
+    /**
+     * Face id → triangles (xyz per vertex) and matching normals, each
+     * vertex's normal averaged over the face's triangles at that point;
+     * `corners` maps a vertex slot that sits on a model vertex to that
+     * vertex's id (the slots a drag moves and soft edges smooth).
+     */
+    faces: Map<string, { positions: number[]; normals: number[]; corners?: Map<number, string> }>;
     /** Half-edge id → the rim polyline in that half-edge's walk order —
      * the very samples the host and the patch share. Both halves of a rim
      * edge are present. */
@@ -164,14 +171,21 @@ export function isHoledCurvedRailWall(mesh: HalfEdgeMesh, face: Face): boolean {
 }
 
 /**
- * Does the viewport need the lazy grid fill for this mesh — a `host-patch`
- * face, or a holed curved rail wall ({@link isHoledCurvedRailWall})? O(F),
- * no allocation; the viewport and the overlays ask it once per version.
+ * Does the viewport draw this mesh from the tessellation core — a
+ * `host-patch` or `trimmed-rail` face, a holed curved rail wall
+ * ({@link isHoledCurvedRailWall}), a trimmed patch, or a grid-kind face
+ * (tangent developable, rational or NURBS patch)? Such a face is sampled
+ * on its own cells, with its rims split where its cells cross them, so
+ * its neighbors must be drawn from the same rim samples or the drawing
+ * leaves T-junctions along the edges they share (plan 2026-11-24, T5).
+ * O(F), no allocation; the viewport and the overlays ask it once per
+ * version.
  * @internal
  */
 export function meshNeedsGridFill(mesh: HalfEdgeMesh): boolean {
     for (const f of mesh.faces.values()) {
         if (f.surface.kind === 'host-patch' || f.surface.kind === 'trimmed-rail'
+            || isGridKind(f.surface.kind)
             || isHoledCurvedRailWall(mesh, f) || needsGridPatchFill(f)) return true;
     }
     return false;

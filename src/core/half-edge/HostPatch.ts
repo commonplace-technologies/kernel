@@ -18,6 +18,8 @@ import { railHostOf } from './RailHostView';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
+import { isGridKind } from './GridCarrier';
+import { routesToStrip } from './RimSamplerFrames';
 import { isSurfaceTrim } from './EdgeCurve';
 import { projectPointToRuledUV } from './PointLocation';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
@@ -194,8 +196,10 @@ export function validateHostPatchFaces(mesh: HalfEdgeMesh): string[] {
 // ---------------------------------------------------------------------------
 
 /**
- * The viewport fill for a mesh's host-patch faces and their rail hosts,
- * and for every holed curved rail wall with no patch (an erased pane).
+ * The viewport fill for a mesh {@link meshNeedsGridFill} admits: its
+ * host-patch faces and their rail hosts, every holed curved rail wall with
+ * no patch (an erased pane), every grid-kind and trimmed face, and, drawn
+ * from the same rim samples, every other face but the ruled strips.
  *
  * **Not a second emitter.** It runs the composer's own conversion
  * (`halfEdgeToMeshGL`, the tessellation core) over just those faces
@@ -206,12 +210,13 @@ export function validateHostPatchFaces(mesh: HalfEdgeMesh): string[] {
  * composer (each curve at its own render deviation, `RenderDeviation.ts`),
  * so nothing needed parameterizing.
  *
- * Only faces the conversion put on a curved grid are returned; a patch
- * whose host is flat, or an offset patch (4c-7), is left to the viewport's
- * planar path, exactly as the converter leaves it to its own.
+ * A face the conversion filled over holes it could not trim is left out,
+ * and keeps the viewport's own path.
  *
- * Normals are per-triangle, from the winding — the viewport's ruled strip
- * is flat-shaded per quad the same way.
+ * Normals are per-triangle, from the winding (the viewport's ruled strip
+ * is flat-shaded per quad the same way), but on a rational patch, which
+ * its own strip drew smooth. Every curved edge of a face drawn here is
+ * inked along the samples its faces were cut along.
  */
 function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
     const filter = new Set<string>();
@@ -251,7 +256,21 @@ function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
         const host = mesh.faces.get(s.kind === 'host-patch' ? s.hostFaceId : wallHost!);
         if (host && host !== f && hasRails(host.surface)) filter.add(host.id);
     }
-    if (filter.size === 0) return null;
+    // Plan 2026-11-24 T5: every other face is drawn from the same rim
+    // samples, or the edges it shares with the faces above open into
+    // T-junctions (the core splits a grid face's rims where its cells
+    // cross them, and samples a patch's rims once for both sides). The
+    // ruled strips stay on the viewport's path, which draws their
+    // curvature ramp and rulings: the core samples a strip's rails as that
+    // path does, unified with the faces across them.
+    let gridKind = false;
+    for (const f of mesh.faces.values()) if (isGridKind(f.surface.kind)) { gridKind = true; break; }
+    if (filter.size === 0 && !gridKind) return null;
+    for (const f of mesh.faces.values()) {
+        if (filter.has(f.id)) continue;
+        if (f.innerLoops.length === 0 && routesToStrip(mesh, f)) continue;
+        filter.add(f.id);
+    }
 
     const ids = new Map<string, number>();
     const byIndex: string[] = [''];
@@ -265,38 +284,83 @@ function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
     const faceOf = soup.faceID;
     const faces: HostPatchViewportFill['faces'] = new Map();
     const rimPolylines: HostPatchViewportFill['rimPolylines'] = new Map();
-    if (!P || !faceOf || report.gridFaceIds.size === 0) return { faces, rimPolylines };
+    if (!P || !faceOf) return { faces, rimPolylines };
+    const samples = report.edgeSampleIndices;
+
+    // The position index each model vertex took: a half-edge's samples run
+    // from its origin to the vertex it points at.
+    const vertexAt = new Map<number, string>();
+    if (samples) {
+        for (const id of filter) {
+            const face = mesh.faces.get(id);
+            if (!face) continue;
+            for (const loop of ['outer', ...face.innerLoops.map((_, i) => i)] as Array<'outer' | number>) {
+                for (const he of mesh.getFaceEdges(face, loop)) {
+                    const idx = samples.get(he.id);
+                    if (idx && idx.length > 0) vertexAt.set(idx[idx.length - 1], he.vertex.id);
+                }
+            }
+        }
+    }
 
     const tri = soup.triVerts;
     const n = new Vector3();
     const e1 = new Vector3();
     const e2 = new Vector3();
+    // A rational patch is drawn smooth, each point's normal the average of
+    // the face's triangles there, as its own strip drew it (ADR-028 R4);
+    // every other face flat, per triangle.
+    const smoothSums = new Map<string, Map<number, Vector3>>();
+    const triangleNormal = (a: number, b: number, c: number): Vector3 => {
+        e1.set(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]);
+        e2.set(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]);
+        return n.crossVectors(e1, e2);
+    };
+    const drawn = (id: string | undefined): id is string => !!id && !report.holeFilledFaceIds!.has(id);
+    for (let t = 0; t < faceOf.length; t++) {
+        const id = byIndex[faceOf[t]];
+        if (!drawn(id) || mesh.faces.get(id)?.surface.kind !== 'rational-bezier-bicubic-patch') continue;
+        let sums = smoothSums.get(id);
+        if (!sums) smoothSums.set(id, sums = new Map());
+        // Area-weighted: the cross product's length is twice the area.
+        const w = triangleNormal(3 * tri[3 * t], 3 * tri[3 * t + 1], 3 * tri[3 * t + 2]);
+        for (let k = 0; k < 3; k++) {
+            const v = tri[3 * t + k];
+            const sum = sums.get(v);
+            if (sum) sum.add(w);
+            else sums.set(v, w.clone());
+        }
+    }
     for (let t = 0; t < faceOf.length; t++) {
         const id = byIndex[faceOf[t]];
         // A holed face whose holes would not trim came out FILLED: the
         // viewport keeps its own path for it.
-        if (!id || !report.gridFaceIds.has(id) || report.holeFilledFaceIds!.has(id)) continue;
+        if (!drawn(id)) continue;
         let out = faces.get(id);
         if (!out) {
-            out = { positions: [], normals: [] };
+            out = { positions: [], normals: [], corners: new Map() };
             faces.set(id, out);
         }
-        const a = 3 * tri[3 * t], b = 3 * tri[3 * t + 1], c = 3 * tri[3 * t + 2];
-        e1.set(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]);
-        e2.set(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]);
-        n.crossVectors(e1, e2);
+        triangleNormal(3 * tri[3 * t], 3 * tri[3 * t + 1], 3 * tri[3 * t + 2]);
         const len = n.length();
         if (len > 0) n.divideScalar(len);
         else n.set(0, 0, 1);
-        for (const k of [a, b, c]) {
-            out.positions.push(P[k], P[k + 1], P[k + 2]);
-            out.normals.push(n.x, n.y, n.z);
+        const sums = smoothSums.get(id);
+        for (let k = 0; k < 3; k++) {
+            const v = tri[3 * t + k];
+            const p = 3 * v;
+            const corner = vertexAt.get(v);
+            if (corner) out.corners!.set(out.positions.length / 3, corner);
+            out.positions.push(P[p], P[p + 1], P[p + 2]);
+            const sum = sums?.get(v);
+            const sl = sum ? sum.length() : 0;
+            if (sum && sl > 0) out.normals.push(sum.x / sl, sum.y / sl, sum.z / sl);
+            else out.normals.push(n.x, n.y, n.z);
         }
     }
 
     // Rim overlay: every loop edge of a patch that came off the grid, at
     // the samples the conversion published for it (and its twin).
-    const samples = report.edgeSampleIndices;
     const polyOf = (idx: readonly number[]): Vector3[] =>
         idx.map((i) => new Vector3(P[3 * i], P[3 * i + 1], P[3 * i + 2]));
     for (const patch of [...patches, ...holedWalls, ...trimmed]) {
@@ -319,6 +383,22 @@ function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
                     const tIdx = samples.get(x.id);
                     const mine = runsSameWay(x, he) ? idx : [...idx].reverse();
                     rimPolylines.set(x.id, polyOf(tIdx && tIdx.length === idx.length ? tIdx : mine));
+                }
+            }
+        }
+    }
+    // Plan 2026-11-24 T7: every other curved edge of a face drawn here is
+    // inked along the samples its faces were cut along, so the line lies
+    // on the triangles.
+    if (samples) {
+        for (const id of faces.keys()) {
+            const face = mesh.faces.get(id);
+            if (!face) continue;
+            for (const loop of ['outer', ...face.innerLoops.map((_, i) => i)] as Array<'outer' | number>) {
+                for (const he of mesh.getFaceEdges(face, loop)) {
+                    if (he.curve.type === 'line' || rimPolylines.has(he.id)) continue;
+                    const idx = samples.get(he.id);
+                    if (idx && idx.length >= 2) rimPolylines.set(he.id, polyOf(idx));
                 }
             }
         }
