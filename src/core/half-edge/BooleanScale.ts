@@ -357,17 +357,59 @@ export function retryAtTrimWeld<T>(meshes: readonly HalfEdgeMesh[], fn: () => T,
  * @internal
  */
 export function withOperandWeld<T>(meshes: readonly HalfEdgeMesh[], fn: () => T): T {
+    const weld = operandWelds(meshes);
+    if (!weld) return fn();
+    // The operation's own weld, in scope for this call only: the Context's
+    // setting is not written (`ToleranceContext.withLinear`).
+    return toleranceContext.withLinear(weld.own, fn);
+}
+
+/**
+ * `fn` again at the weld of the operands' joint box, when
+ * {@link withOperandWeld} welded finer than that for an operand's short
+ * edge ({@link finestOperandWeld}), and `fn` did not `succeed` at the finer
+ * weld. `weld` is {@link operandWelds}, read before that weld was set.
+ * `null` when there is no such weld or `fn` does not succeed at it.
+ * The short edge may be no feature but the trace of an earlier Boolean
+ * at the joint weld: a box corner 7e-7 past a cylinder's end, cut away,
+ * leaves pieces 2e-6 to 5e-6 long whose corners lie up to that weld
+ * apart, and a Boolean of the result with the same cylinder, welded at a
+ * quarter of the shortest, could pair none of its seams there, in any
+ * frame (fuzz hunt fb9ff3ce53: the fallback then answered by frame). Only
+ * a refusal is read again, so an answer at the finer weld never changes.
+ * @internal
+ */
+export function retryAtJointWeld<T>(weld: OperandWelds | null, fn: () => T, succeed: (r: T) => boolean): T | null {
+    if (!weld || !(weld.joint > weld.own)) return null;
+    const r = toleranceContext.withLinear(weld.joint, fn);
+    return succeed(r) ? r : null;
+}
+
+/**
+ * The welds {@link withOperandWeld} reads for a Boolean's operands.
+ * @internal
+ */
+export interface OperandWelds {
+    /** The weld of the operands' joint box. */
+    readonly joint: number;
+    /** The weld it sets: `joint`, or finer for an operand's short edge (`finestOperandWeld`). */
+    readonly own: number;
+}
+
+/**
+ * The welds {@link withOperandWeld} reads for `meshes`, or `null` when it
+ * sets none (a weld set by hand or by the auto-scale is kept).
+ * @internal
+ */
+export function operandWelds(meshes: readonly HalfEdgeMesh[]): OperandWelds | null {
     // A weld set by hand or by the auto-scale from the whole model's size
     // is a ceiling (local tolerance, ADR-083 D2): operands smaller than
     // the model weld at their own size. One an outer operation set for
     // its own operands is not this operation's.
     const ceiling = toleranceContext.linearSet && !toleranceContext.linearScoped ? toleranceContext.linear : Infinity;
     const span = rigidSpan(meshes);
-    if (!(span > 0)) return fn();
+    if (!(span > 0)) return null;
     const joint = Math.min(ceiling, contextLinearTolerance(span, toleranceContext.linear, getLinearRel()));
     const own = finestOperandWeld(meshes, joint);
-    if (own === ceiling) return fn();
-    // The operation's own weld, in scope for this call only: the Context's
-    // setting is not written (`ToleranceContext.withLinear`).
-    return toleranceContext.withLinear(own, fn);
+    return own === ceiling ? null : { joint, own };
 }

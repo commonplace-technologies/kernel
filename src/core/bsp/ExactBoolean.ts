@@ -60,8 +60,6 @@ import {
     type PieceClassifyRefusal, type SolidImprintRefusal, type SolidImprintStats,
 } from '../half-edge/SolidImprint';
 import { takeTouchingStubs } from '../half-edge/ImprintLineContact';
-import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
-import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { turnInsideOut } from '../half-edge/MirrorPlacement';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
 import { volumeOutOfBounds } from './VolumeBounds';
@@ -92,7 +90,7 @@ import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-e
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { noteFaceMade, recordFaceLineage, splitRoot, type FaceLineageLog } from '../half-edge/FaceLineage';
 import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, endsStraight, seamContradiction, seamEndBand, seamLine, seamReachContradiction, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
-import { vertexTolerance } from '../half-edge/TouchBand';
+import { flatFaceIds, flattenWeldedQuads, notFlatFaceIds } from './WeldedFlatPieces';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -221,6 +219,8 @@ export interface PreparedExactBoolean {
     tol?: number;
     /** The operands' faces that were not flat before the cut, by id (`notFlatFaceIds`). */
     notFlat?: ReadonlySet<string>;
+    /** The operands' faces that were flat before the cut, by id (`flatFaceIds`). */
+    flat?: ReadonlySet<string>;
     /**
      * Each cut piece that has an id of its own, with the id of the
      * operand's face it was cut from (`FaceLineage.ts`). A piece that
@@ -330,12 +330,14 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
         const t0 = now();
         // Read before the imprint: one that consumes the operands cuts them in place.
         const notFlat = notFlatFaceIds([a, b]);
+        const flat = flatFaceIds([a, b]);
         const idsA = new Set(a.faces.keys()), idsB = new Set(b.faces.keys());
         const { value: imp, log } = recordFaceLineage(() => imprintSolids(a, b, { inPlace: opts.consume === true }));
         const t1 = now();
         if (imp.kind === 'refused') return refused({ stage: 'imprint', reason: imp.reason }, imp.message, { imprint: t1 - t0 });
-        flattenWeldedQuads(imp.a, notFlat, imp.tol);
-        flattenWeldedQuads(imp.b, notFlat, imp.tol);
+        const pieceOfA = piecesOf(imp.a, idsA, log), pieceOfB = piecesOf(imp.b, idsB, log);
+        flattenWeldedQuads(imp.a, notFlat, imp.tol, { flat, pieceOf: (id) => pieceOfA.get(id) });
+        flattenWeldedQuads(imp.b, notFlat, imp.tol, { flat, pieceOf: (id) => pieceOfB.get(id) });
         const cls = classifyImprintedPieces(imp);
         const t2 = now();
         const timings = { imprint: t1 - t0, classify: t2 - t1 };
@@ -354,8 +356,9 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
             volumeB: volumes[1],
             tol: imp.tol,
             notFlat,
-            pieceOfA: piecesOf(imp.a, idsA, log),
-            pieceOfB: piecesOf(imp.b, idsB, log),
+            flat,
+            pieceOfA,
+            pieceOfB,
         };
     } catch (e) {
         return refused({ stage: 'internal', reason: 'threw' }, e instanceof Error ? e.message : String(e));
@@ -371,43 +374,6 @@ function piecesOf(mesh: HalfEdgeMesh, original: ReadonlySet<string>, log: FaceLi
         if (root !== id && original.has(root)) out.set(id, root);
     }
     return out;
-}
-
-/** A `ruled` quad between straight rails: the descriptor a weld can twist. */
-const isLineRuled = (f: Face): boolean =>
-    f.surface.kind === 'ruled' && f.surface.railA.curve.type === 'line' && f.surface.railB.curve.type === 'line';
-
-/**
- * The ids of the faces of `meshes` that are not flat (neither `planar`
- * nor a flat quad between straight rails): a piece the cut leaves under
- * one of these ids keeps its descriptor.
- * @internal
- */
-export function notFlatFaceIds(meshes: readonly HalfEdgeMesh[]): Set<string> {
-    const out = new Set<string>();
-    for (const m of meshes) for (const f of m.faces.values()) if (f.surface.kind !== 'planar' && !isEffectivelyPlanar(m, f)) out.add(f.id);
-    return out;
-}
-
-/**
- * The cut pieces of flat faces that the imprint or the sew left a hair
- * off their plane, made `planar`. A face lying on the other solid's face
- * within the weld takes that face's loop where they overlap, at the other
- * face's points; and the sew moves each of B's seam ends onto A's vertex
- * there, up to the weld away. A quad of it between straight rails
- * (ADR-003, a box's side) is then ruled through corners up to the weld
- * off its plane, a twisted quad it never was, and loses its paper
- * certificate (a cut keeps it). A face whose id is in `notFlat` (read
- * before the cut: an imprint that consumes its operands cuts them in
- * place, so the operand then holds the twisted piece itself) keeps its descriptor.
- * @internal
- */
-export function flattenWeldedQuads(cut: HalfEdgeMesh, notFlat: ReadonlySet<string>, tol: number): void {
-    for (const f of cut.faces.values()) {
-        if (!isLineRuled(f) || notFlat.has(f.id) || isEffectivelyPlanar(cut, f)) continue;
-        const corners = cut.getFaceVertices(f); // a corner with its own tolerance (ADR-126 D6) is on the plane within it
-        if (cornersEffectivelyPlanar(corners.map((v) => v.position), corners.reduce((m, v) => Math.max(m, vertexTolerance(v)), tol))) f.surface = { kind: 'planar' };
-    }
 }
 
 // ─── Select, sew, heal, validate ─────────────────────────────────────
@@ -826,7 +792,8 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         // B's seam ends now sit on A's vertices: a flat piece of B whose
         // corner moved up to the weld is still flat (a box
         // united with one a millionth off it).
-        flattenWeldedQuads(mesh, p.notFlat ?? notFlatFaceIds([p.a, p.b]), p.tol ?? activeWeldTolerance());
+        flattenWeldedQuads(mesh, p.notFlat ?? notFlatFaceIds([p.a, p.b]), p.tol ?? activeWeldTolerance(),
+            p.flat ? { flat: p.flat, pieceOf: (id) => p.pieceOfA?.get(id) ?? p.pieceOfB?.get(id) } : undefined);
 
         // Heal the seams left on one plane.
         t = now();
