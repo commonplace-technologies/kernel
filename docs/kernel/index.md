@@ -56,12 +56,12 @@ experimental: names and signatures can change between releases.
 | [Build your own modeler](BUILD_A_MODELER.md) | The loop a modeler runs: load, draw, display, pick, edit, undo, save. Start here. |
 | [Verbs, by example](VERBS.md) | One working snippet per verb family: drawing, pushing a face, the offset modes, revolve, loft, sweep, skin, fillet, erase and patch, the Booleans. |
 | [Paper surfaces](PAPER.md) | Developable faces made exactly, laid flat with nothing approximated, thickened and cut; creases, folding, nets, and paper models to print. |
-| [Reading the model](QUERY.md) | `kernelQuery`: faces, edges and vertices by id, surface and curve evaluation, neighbors, picking. |
+| [Reading the model](QUERY.md) | `query`: faces, edges and vertices by id, surface and curve evaluation, neighbors, picking. |
 | [Refusals and `canRun`](REFUSALS.md) | Each verb's refusal codes as a typed union, `refusalCodes`, and `canRun`: whether a verb accepts its operands, before anything is built. |
 | [Dry runs](DRY_RUN.md) | `{ dryRun: true }` on every verb: the commit's answer and the frame of the model it would leave, with nothing kept. The preview path. |
 | [Move, rotate and scale](TRANSFORM.md) | `planTransform` and `transformEntities`: transforming corners, edges and faces with a live preview, which ids survive a weld or a split, and the refusal codes. |
 | [Erase](ERASE.md) | `erase`: deleting vertices, edges and faces, what each kind of id takes with it, and which ids survive. |
-| [Save and load](SAVE_AND_LOAD.md) | `saveMesh` / `loadMesh`, the format version, and what stays stable across a save. |
+| [Save and load](SAVE_AND_LOAD.md) | `saveModel` / `loadModel`, the format version, and what stays stable across a save. |
 | [Loading, host hooks and tolerances](LOADING.md) | The lane-free `./core` entry, loading each capability when it is first needed, the refusal and fallback hooks, and the tolerances a host reads and tunes. |
 | [Security](SECURITY.md) | How to report a vulnerability, what the kernel does with untrusted input, and which versions are supported. |
 
@@ -103,18 +103,18 @@ at a screen belongs to the host:
   decides what the cursor means. The host's own cursor
   logic is not part of these packages.
 - **Scenes.** Groups, components, instances and their placements. A
-  kernel mesh is one body in its own frame; a host that places it
+  kernel model is one frame of its own; a host that places it
   transforms rays in and points out.
 - **Rendering.** The kernel hands out triangles and polylines with ids; a
   host draws them with whatever it likes (three.js, WebGPU, SVG).
 - **Documents.** File naming, storage, sharing and app settings.
-  [Save and load](SAVE_AND_LOAD.md) gives a host one mesh as JSON to store
+  [Save and load](SAVE_AND_LOAD.md) gives a host one model as JSON to store
   as it likes.
 
 ## Guarantees a host can lean on
 
-- A verb either commits a mesh the validator accepts, or refuses with a
-  code and a sentence and leaves the mesh exactly as it was.
+- A verb either commits a model the validator accepts, or refuses with a
+  code and a sentence and leaves the model exactly as it was.
 - Every committed verb is one undoable step.
 - Ids are the kernel's own, survive save and load, and name the same
   entity until an edit splits or erases it.

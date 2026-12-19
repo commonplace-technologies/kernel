@@ -16,19 +16,18 @@ and cut them, fold sheets on creases, turn solids into nets, and print a
 model to cut out. The same ideas without code are in
 [How the kernel works, in plain language](HOW_IT_WORKS.md). Every snippet here runs as
 `src/core/integration/kernel-paper-guide.test.ts`. Each section's
-snippets run on an empty mesh made like this:
+snippets run on an empty model made like this:
 
 ```ts
 import {
-    HalfEdgeMesh, checkFlatFold, develop, draw, fold, foldCurvedCrease, foldLayers, foldUpNet, kernelQuery, layOutNet, loadKernel,
-    markCrease, meshVerbContext, offset, paperModel, paperPdf, paperPageSvg, paperPagesPdf, regrain, revolve, skin,
-    subtract, unfold, viewDrawing,
+    Model, checkFlatFold, develop, draw, fold, foldCurvedCrease, foldLayers, foldUpNet, layOutNet, loadKernel,
+    markCrease, offset, paperModel, paperPdf, paperPageSvg, paperPagesPdf, regrain, revolve, skin,
+    query, subtract, unfold, viewDrawing,
 } from '@commonplace-technologies/kernel';
 
 await loadKernel();
-const mesh = new HalfEdgeMesh();
-const ctx = meshVerbContext(mesh);
-const q = kernelQuery(mesh);
+const model = new Model();
+const q = query(model);
 ```
 
 ## Make paper faces
@@ -40,15 +39,15 @@ vector (a general cylinder), or through one apex (a general cone). With a
 surface its tangent lines sweep.
 
 ```ts
-const sail = await develop(ctx, {
+const sail = await develop(model, {
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
-const fan = await develop(ctx, {
+const fan = await develop(model, {
     rail: [[5, 0, 0], [6, 1, 0], [7, 1, 0], [8, 0, 0]],
     family: { kind: 'conic', apex: [6.5, -3, 0], scale: 0.5 },
 });
-const twist = await develop(ctx, {
+const twist = await develop(model, {
     directrix: [[10, 0, 0], [11, 1, 0], [12, 1, 0.5], [13, 0, 1]],
     sMax: 0.5,
 });
@@ -68,11 +67,11 @@ whether it is `exact` and its `strain`: 0 for an exact piece. With
 approximated.
 
 ```ts
-const panel = await develop(ctx, {
+const panel = await develop(model, {
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
-const pattern = unfold(mesh, [panel.value!.faceId], { exactOnly: true });
+const pattern = unfold(model, [panel.value!.faceId], { exactOnly: true });
 const piece = pattern.islands[0].pieces[0];
 piece.exact;   // true
 piece.strain;  // 0
@@ -85,11 +84,11 @@ one?.ok; // true: this face lies flat exactly
 
 // A ruled face between two lines that are not in one plane is twisted:
 // it cannot lie flat without stretching.
-const a = await draw.line(ctx, { points: [[5, 0, 0], [8, 0, 1]] });
-const b = await draw.line(ctx, { points: [[5, 2, 1], [8, 2, 0]] });
-const band = await skin(ctx, { firstRailEdgeId: a.value!.halfEdgeIds[0], secondRailEdgeId: b.value!.halfEdgeIds[0] });
-unfold(mesh, [band.value!.faceId], { exactOnly: true }).refused[0].code; // 'not-exact'
-unfold(mesh, [band.value!.faceId]).islands[0].pieces[0].method;           // 'strips': an approximation, marked so
+const a = await draw.line(model, { points: [[5, 0, 0], [8, 0, 1]] });
+const b = await draw.line(model, { points: [[5, 2, 1], [8, 2, 0]] });
+const band = await skin(model, { firstRailEdgeId: a.value!.halfEdgeIds[0], secondRailEdgeId: b.value!.halfEdgeIds[0] });
+unfold(model, [band.value!.faceId], { exactOnly: true }).refused[0].code; // 'not-exact'
+unfold(model, [band.value!.faceId]).islands[0].pieces[0].method;           // 'strips': an approximation, marked so
 ```
 
 Without `exactOnly`, a face with no exact development is laid out as
@@ -129,20 +128,20 @@ cut through the panel leaves faces on the panel's own surfaces, so every
 face still lies flat.
 
 ```ts
-const sheet = await develop(ctx, {
+const sheet = await develop(model, {
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
-await offset(ctx, { mode: 'push', faceIds: [sheet.value!.faceId], distance: 0.05 });
+await offset(model, { mode: 'push', faceIds: [sheet.value!.faceId], distance: 0.05 });
 
-const cutter = new HalfEdgeMesh();
-await draw.cuboid(meshVerbContext(cutter), {
+const cutter = new Model();
+await draw.cuboid(cutter, {
     base: { kind: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
     height: 0.8,
 });
-await subtract(ctx, { other: cutter });
+await subtract(model, { other: cutter });
 
-const parts = unfold(mesh, undefined, { exactOnly: true, connect: false });
+const parts = unfold(model, undefined, { exactOnly: true, connect: false });
 parts.refused.length; // 0: every face of the cut panel lies flat exactly
 ```
 
@@ -150,14 +149,14 @@ parts.refused.length; // 0: every face of the cut panel lies flat exactly
 
 A four-sided ruled face has a grain: the direction its rulings run, from
 one rail to the other. `regrain` flips it (`faceIds`), carries one face's
-grain across its neighbors (`faceId`), or makes the whole mesh agree
+grain across its neighbors (`faceId`), or makes the whole model agree
 with the faces held (`heldFaceIds`).
 
 ```ts
-const railA = await draw.line(ctx, { points: [[0, 0, 0], [3, 0, 1]] });
-const railB = await draw.line(ctx, { points: [[0, 2, 1], [3, 2, 0]] });
-const ruled = await skin(ctx, { firstRailEdgeId: railA.value!.halfEdgeIds[0], secondRailEdgeId: railB.value!.halfEdgeIds[0] });
-await regrain(ctx, { faceIds: [ruled.value!.faceId] }); // { kind: 'flip', flippedFaceCount: 1 }
+const railA = await draw.line(model, { points: [[0, 0, 0], [3, 0, 1]] });
+const railB = await draw.line(model, { points: [[0, 2, 1], [3, 2, 0]] });
+const ruled = await skin(model, { firstRailEdgeId: railA.value!.halfEdgeIds[0], secondRailEdgeId: railB.value!.halfEdgeIds[0] });
+await regrain(model, { faceIds: [ruled.value!.faceId] }); // { kind: 'flip', flippedFaceCount: 1 }
 ```
 
 ## Crease and fold a sheet
@@ -170,21 +169,21 @@ crease part of the way to its mark (`progress`), or named creases to
 angles (`angles`), with the rest following as the mechanism makes them.
 
 ```ts
-await draw.rectangle(ctx, { corners: [[0, 0, 0], [3, 0, 0], [3, 2, 0], [0, 2, 0]] });
-const left = await draw.line(ctx, { points: [[1, 0, 0], [1, 2, 0]] });
-const right = await draw.line(ctx, { points: [[2, 0, 0], [2, 2, 0]] });
+await draw.rectangle(model, { corners: [[0, 0, 0], [3, 0, 0], [3, 2, 0], [0, 2, 0]] });
+const left = await draw.line(model, { points: [[1, 0, 0], [1, 2, 0]] });
+const right = await draw.line(model, { points: [[2, 0, 0], [2, 2, 0]] });
 const valley = left.value!.halfEdgeIds[0];
 const mountain = right.value!.halfEdgeIds[0];
 
-await markCrease(ctx, { edgeIds: [valley], kind: 'valley', degrees: 90 });
-await markCrease(ctx, { edgeIds: [mountain], kind: 'mountain', degrees: 90 });
-checkFlatFold(mesh, q.faceIds()).ok; // true
+await markCrease(model, { edgeIds: [valley], kind: 'valley', degrees: 90 });
+await markCrease(model, { edgeIds: [mountain], kind: 'mountain', degrees: 90 });
+checkFlatFold(model, q.faceIds()).ok; // true
 
-const folded = await fold(ctx, { faceIds: q.faceIds(), progress: 1 });
+const folded = await fold(model, { faceIds: q.faceIds(), progress: 1 });
 folded.value!.outcome; // 'reached'
 folded.value!.angles;  // each crease's angle after the fold, degrees
 
-await fold(ctx, { faceIds: q.faceIds(), angles: [{ edgeId: valley, degrees: -45 }] });
+await fold(model, { faceIds: q.faceIds(), angles: [{ edgeId: valley, degrees: -45 }] });
 ```
 
 A fold stops short where panels would pass through each other
@@ -212,7 +211,7 @@ or more stay rigid, and `allowedStrain` does not combine with `bend` or
 `material`. At 0, the default, `fold` works with rigid panels as before.
 
 ```ts
-const flat = await fold(ctx, { faceIds: q.faceIds(), progress: 0 }, { allowedStrain: 0.03 });
+const flat = await fold(model, { faceIds: q.faceIds(), progress: 0 }, { allowedStrain: 0.03 });
 flat.value!.strain;      // the largest stretch or squeeze anywhere in the sheet, at most 0.03 (here 0)
 flat.value!.edgeStrains; // each strained edge's strain, by edge id
 ```
@@ -234,13 +233,13 @@ would. `kind` says where the moving part goes:
 
 ```ts
 // A 2 × 1 strip folded in half, its right half over onto its left.
-await draw.rectangle(ctx, { corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] });
-const spine = await draw.line(ctx, { points: [[1, 0, 0], [1, 1, 0]] });
+await draw.rectangle(model, { corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] });
+const spine = await draw.line(model, { points: [[1, 0, 0], [1, 1, 0]] });
 const leftHalf = q.faceIds().find((f) => q.face(f)!.outline.some((v) => q.position(v)![0] === 0))!;
-await fold(ctx, { faceIds: q.faceIds(), groundFaceId: leftHalf, angles: [{ edgeId: spine.value!.halfEdgeIds[0], degrees: -180 }] });
+await fold(model, { faceIds: q.faceIds(), groundFaceId: leftHalf, angles: [{ edgeId: spine.value!.halfEdgeIds[0], degrees: -180 }] });
 
 // The top of the folded strip, reversed inside along a slanting line.
-const reversed = await foldLayers(ctx, {
+const reversed = await foldLayers(model, {
     faceIds: q.faceIds(),
     layerFaceIds: [leftHalf],
     from: [0, 0.6, 0], to: [1, 0.4, 0],
@@ -272,9 +271,9 @@ positive a mountain; folding a folded crease again starts from flat, so
 0 lays it flat.
 
 ```ts
-await draw.rectangle(ctx, { corners: [[0, -1, 0], [2, -1, 0], [2, 1, 0], [0, 1, 0]] });
-const crease = await draw.curve(ctx, { controls: [[0, 0, 0], [0.7, 0.45, 0], [1.3, -0.45, 0], [2, 0, 0]] });
-const curved = await foldCurvedCrease(ctx, { creaseEdgeId: crease.value!.edgeIds[0], degrees: 60 });
+await draw.rectangle(model, { corners: [[0, -1, 0], [2, -1, 0], [2, 1, 0], [0, 1, 0]] });
+const crease = await draw.curve(model, { controls: [[0, 0, 0], [0.7, 0.45, 0], [1.3, -0.45, 0], [2, 0, 0]] });
+const curved = await foldCurvedCrease(model, { creaseEdgeId: crease.value!.edgeIds[0], degrees: 60 });
 curved.value!.family; // 'cylinders'
 ```
 
@@ -285,21 +284,21 @@ ring sector about its center. Other outlines are refused with
 
 ## Nets
 
-`layOutNet` unfolds flat faces into one net drawn in the mesh beside
+`layOutNet` unfolds flat faces into one net drawn in the model beside
 them: a face per face, a crease wherever the net is hinged, each crease
 marked with the angle it had. `foldUpNet` folds a net back up and joins
 its seams.
 
 ```ts
-const box = await draw.cuboid(ctx, {
+const box = await draw.cuboid(model, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1.5,
 });
-const net = await layOutNet(ctx, { faceIds: box.created.faces, at: [4, 0, 0] });
+const net = await layOutNet(model, { faceIds: box.created.faces, at: [4, 0, 0] });
 net.value!.faceIds; // the six faces of the net, flat at z = 0
 net.value!.creases; // each with the angle it folds back to
 
-const upAgain = await foldUpNet(ctx, { faceIds: net.value!.faceIds });
+const upAgain = await foldUpNet(model, { faceIds: net.value!.faceIds });
 upAgain.value!.closed; // true: the net folded back into a closed box
 ```
 
@@ -317,14 +316,14 @@ fits a page. `paperPageSvg` writes one page as SVG, with each line type
 on its own layer; `paperPdf` writes every page into one PDF.
 
 ```ts
-const block = await draw.cuboid(ctx, {
+const block = await draw.cuboid(model, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1.5,
 });
-const model = paperModel(mesh, block.created.faces, { paper: { size: 'A4', orientation: 'portrait' } });
-model.scale;                           // 0.04: 1:25
-const svg = paperPageSvg(model.pages[0]); // '<svg … width="210mm" …'
-const pdf = paperPdf(model, 'Block');      // '%PDF-1.4 …'
+const paper = paperModel(model, block.created.faces, { paper: { size: 'A4', orientation: 'portrait' } });
+paper.scale;                           // 0.04: 1:25
+const svg = paperPageSvg(paper.pages[0]); // '<svg … width="210mm" …'
+const pdf = paperPdf(paper, 'Block');      // '%PDF-1.4 …'
 ```
 
 ## Draw a view
@@ -343,11 +342,11 @@ outline is its true straight line. Faces drawn muted (`ghostFaceIds`, or
 already built. `faces` says where each face shows, for its label.
 
 ```ts
-await draw.cuboid(ctx, {
+await draw.cuboid(model, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1,
 });
-const view = viewDrawing(mesh, {
+const view = viewDrawing(model, {
     direction: [-1, 1, -0.8],               // the way the camera looks, Z up
     page: { width: 297, height: 210 },      // millimeters
     hidden: 'dashed',
@@ -359,8 +358,8 @@ const svg = paperPageSvg(view);             // layers: color, hidden, visible
 const pdf = paperPagesPdf([view], 'Block');  // '%PDF-1.4 …'
 ```
 
-To draw an assembly, pass its bodies, each with the matrix that places
-it, in place of the mesh.
+To draw an assembly, pass its models, each with the matrix that places
+it (`{ model, matrix }`), in place of the one model.
 
 A view takes one of four styles, the display styles of the Commonplace
 House Style. `technical`, the default, draws black ink at ISO 128 pen
@@ -380,13 +379,13 @@ template is its unrolled face.
 
 ```ts
 // A right triangle in the XZ plane, turned about Z: a solid cone.
-const profile = await draw.line(ctx, { points: [[0, 0, 0], [2, 0, 0], [0, 0, 3]], closed: true });
-const cone = await revolve(ctx, {
+const profile = await draw.line(model, { points: [[0, 0, 0], [2, 0, 0], [0, 0, 3]], closed: true });
+const cone = await revolve(model, {
     profile: { kind: 'face', faceId: profile.created.faces[0] },
     axis: { from: [0, 0, 0], to: [0, 0, 1] },
     degrees: 360,
 });
-const templates = unfold(mesh, cone.created.faces, { exactOnly: true, connect: false });
+const templates = unfold(model, cone.created.faces, { exactOnly: true, connect: false });
 templates.refused.length; // 0: the side unrolls to sectors of a disc, the base to a disc
 ```
 

@@ -12,23 +12,26 @@ workflow (developable faces, unfolding, creases, folding, printing), read
 [Paper surfaces](PAPER.md). For the ideas without the code, read
 [How the kernel works, in plain language](HOW_IT_WORKS.md).
 
-Each section's snippets run on an empty mesh made like this:
+Each section's snippets run on an empty model made like this:
 
 ```ts
 import {
-    HalfEdgeMesh, draw, erase, fillet, intersect, kernelQuery, loadKernel, loft,
-    meshVerbContext, offset, patch, revolve, skin, subtract, sweep, unite,
+    Model, draw, erase, fillet, intersect, loadKernel, loft,
+    offset, patch, query, revolve, skin, subtract, sweep, unite,
 } from '@commonplace-technologies/kernel';
 
 await loadKernel();
-const mesh = new HalfEdgeMesh();
-const ctx = meshVerbContext(mesh);
-const q = kernelQuery(mesh);
+const model = new Model();
+const q = query(model);
 ```
+
+Every verb takes the model as its first word: `draw.line(model, …)` reads
+"draw a line in the model". The model keeps its own undo history, so
+`undo(model)` takes back the last verb.
 
 ## Conventions
 
-- **Points** are `[x, y, z]` tuples in the mesh's frame, Z up, in the
+- **Points** are `[x, y, z]` tuples in the model's frame, Z up, in the
   host's units.
 - **Ids.** `created` and `removed` list every vertex, half-edge and face a
   step made or took away. Many verbs also return the ids that matter in
@@ -52,22 +55,22 @@ const q = kernelQuery(mesh);
   until 0.2.0.
 - **Results.** Every verb resolves to a `VerbResult`: `ok`, `value`,
   `created`, `removed`, `became`, `notices`, or `ok: false` with `error.code` and a
-  sentence in `error.message`, and the mesh unchanged
+  sentence in `error.message`, and the model unchanged
   ([Refusals](REFUSALS.md)). The snippets below skip the `ok` checks to
   stay short; a host should not.
 
 ## Draw
 
 ```ts
-await draw.line(ctx, { points: [[0, 0, 0], [2, 0, 0], [2, 1, 0]] });           // an open polyline: wires
-await draw.line(ctx, { points: [[0, 2, 0], [1, 2, 0], [1, 3, 0]], closed: true }); // closed and flat: a face
-await draw.rectangle(ctx, { corners: [[3, 0, 0], [5, 0, 0], [5, 1, 0], [3, 1, 0]] });
-await draw.circle(ctx, { center: [7, 0, 0], radius: 0.5 });                      // in the plane square to +Z
-await draw.ellipse(ctx, { center: [9, 0, 0], axis: [0.8, 0, 0], secondRadius: 0.4 });
-await draw.arc(ctx, { start: [0, 5, 0], through: [1, 6, 0], end: [2, 5, 0] });
-await draw.arcCenterRadius(ctx, { center: [4, 5, 0], start: [5, 5, 0], sweepDegrees: 90 });
-await draw.curve(ctx, { controls: [[6, 5, 0], [7, 6, 0], [8, 4, 0], [9, 5, 0]] }); // a cubic Bézier
-await draw.points(ctx, { points: [[0, 8, 0], [1, 8, 0]] });
+await draw.line(model, { points: [[0, 0, 0], [2, 0, 0], [2, 1, 0]] });           // an open polyline: wires
+await draw.line(model, { points: [[0, 2, 0], [1, 2, 0], [1, 3, 0]], closed: true }); // closed and flat: a face
+await draw.rectangle(model, { corners: [[3, 0, 0], [5, 0, 0], [5, 1, 0], [3, 1, 0]] });
+await draw.circle(model, { center: [7, 0, 0], radius: 0.5 });                      // in the plane square to +Z
+await draw.ellipse(model, { center: [9, 0, 0], axis: [0.8, 0, 0], secondRadius: 0.4 });
+await draw.arc(model, { start: [0, 5, 0], through: [1, 6, 0], end: [2, 5, 0] });
+await draw.arcCenterRadius(model, { center: [4, 5, 0], start: [5, 5, 0], sweepDegrees: 90 });
+await draw.curve(model, { controls: [[6, 5, 0], [7, 6, 0], [8, 4, 0], [9, 5, 0]] }); // a cubic Bézier
+await draw.points(model, { points: [[0, 8, 0], [1, 8, 0]] });
 ```
 
 A point that lands on an existing vertex welds to it, and a point on an
@@ -78,11 +81,11 @@ takes the chord's ends and a bulge point.
 box, a `sector` base a cylinder (`sweepDegrees: 360`) or a wedge of one.
 
 ```ts
-await draw.cuboid(ctx, {
+await draw.cuboid(model, {
     base: { kind: 'rectangle', corners: [[0, 10, 0], [4, 10, 0], [4, 13, 0], [0, 13, 0]] },
     height: 1,
 });
-await draw.cuboid(ctx, {
+await draw.cuboid(model, {
     base: { kind: 'sector', center: [8, 11, 0], rim: [9, 11, 0], normal: [0, 0, 1], sweepDegrees: 360 },
     height: 2,
 });
@@ -95,19 +98,19 @@ push the new face in or out. A shape drawn on a face divides it, and the
 new face is in `created.faces`.
 
 ```ts
-const box = await draw.cuboid(ctx, {
+const box = await draw.cuboid(model, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
     height: 1,
 });
 const top = q.pickFace([2, 1.5, 10], [0, 0, -1])!.faceId;
 
 // A circle on the top face, pushed down through the box: a hole.
-const disc = await draw.circle(ctx, { center: [3, 1.5, 1], radius: 0.4, hostFaceId: top });
-await offset(ctx, { mode: 'push', faceIds: [disc.created.faces[0]], distance: -1 });
+const disc = await draw.circle(model, { center: [3, 1.5, 1], radius: 0.4, hostFaceId: top });
+await offset(model, { mode: 'push', faceIds: [disc.created.faces[0]], distance: -1 });
 
 // A square drawn in the top face's plane, pulled up: a block on the box.
-const square = await draw.rectangle(ctx, { corners: [[0.5, 0.5, 1], [1.5, 0.5, 1], [1.5, 1.5, 1], [0.5, 1.5, 1]] });
-await offset(ctx, { mode: 'push', faceIds: [square.created.faces[0]], distance: 0.5 });
+const square = await draw.rectangle(model, { corners: [[0.5, 0.5, 1], [1.5, 0.5, 1], [1.5, 1.5, 1], [0.5, 1.5, 1]] });
+await offset(model, { mode: 'push', faceIds: [square.created.faces[0]], distance: 0.5 });
 ```
 
 A push that reaches the far side of the solid cuts through it; one short
@@ -132,44 +135,44 @@ table names; `push`, `move`, `wall`, `inset` and `chain` take a
 | `ladder` | one id in `edgeIds` or `vertexIds` | One edge sweeps a face to its copy moved by `vector`; one vertex draws an edge. |
 
 ```ts
-const block = await draw.cuboid(ctx, {
+const block = await draw.cuboid(model, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] },
     height: 2,
 });
 const lid = q.pickFace([1, 1, 10], [0, 0, -1])!.faceId;
-await offset(ctx, { mode: 'inset', faceIds: [lid], distance: 0.2 }); // a frame round the top
+await offset(model, { mode: 'inset', faceIds: [lid], distance: 0.2 }); // a frame round the top
 
-const sheet = await draw.rectangle(ctx, { corners: [[4, 0, 0], [7, 0, 0], [7, 2, 0], [4, 2, 0]] });
-await offset(ctx, { mode: 'wall', faceIds: sheet.created.faces, distance: 0.1 }); // a 0.1 slab
+const sheet = await draw.rectangle(model, { corners: [[4, 0, 0], [7, 0, 0], [7, 2, 0], [4, 2, 0]] });
+await offset(model, { mode: 'wall', faceIds: sheet.created.faces, distance: 0.1 }); // a 0.1 slab
 
-const path = await draw.line(ctx, { points: [[0, 5, 0], [2, 5, 0], [2, 6, 0]] });
-await offset(ctx, { mode: 'chain', edgeIds: path.value!.halfEdgeIds, distance: 0.2 }); // a strip beside it
+const path = await draw.line(model, { points: [[0, 5, 0], [2, 5, 0], [2, 6, 0]] });
+await offset(model, { mode: 'chain', edgeIds: path.value!.halfEdgeIds, distance: 0.2 }); // a strip beside it
 
-const rung = await draw.line(ctx, { points: [[4, 5, 0], [6, 5, 0]] });
-await offset(ctx, { mode: 'ladder', edgeIds: [rung.value!.halfEdgeIds[0]], vector: [0, 0, 1] }); // a fin
+const rung = await draw.line(model, { points: [[4, 5, 0], [6, 5, 0]] });
+await offset(model, { mode: 'ladder', edgeIds: [rung.value!.halfEdgeIds[0]], vector: [0, 0, 1] }); // a fin
 ```
 
 ## Solids and surfaces from profiles
 
 ```ts
 // Revolve a closed profile about an axis: a ring, 360 degrees.
-const profile = await draw.line(ctx, { points: [[2, 0, 0], [3, 0, 0], [3, 0, 2], [2, 0, 2]], closed: true });
-await revolve(ctx, { profile: { kind: 'face', faceId: profile.created.faces[0] }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 360 });
+const profile = await draw.line(model, { points: [[2, 0, 0], [3, 0, 0], [3, 0, 2], [2, 0, 2]], closed: true });
+await revolve(model, { profile: { kind: 'face', faceId: profile.created.faces[0] }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 360 });
 
 // Loft from one profile to another.
-const base = await draw.rectangle(ctx, { corners: [[10, 0, 0], [12, 0, 0], [12, 2, 0], [10, 2, 0]] });
-const head = await draw.rectangle(ctx, { corners: [[10.5, 0.5, 3], [11.5, 0.5, 3], [11.5, 1.5, 3], [10.5, 1.5, 3]] });
-await loft(ctx, { sourceFaceId: base.created.faces[0], targetFaceIds: [head.created.faces[0]] });
+const base = await draw.rectangle(model, { corners: [[10, 0, 0], [12, 0, 0], [12, 2, 0], [10, 2, 0]] });
+const head = await draw.rectangle(model, { corners: [[10.5, 0.5, 3], [11.5, 0.5, 3], [11.5, 1.5, 3], [10.5, 1.5, 3]] });
+await loft(model, { sourceFaceId: base.created.faces[0], targetFaceIds: [head.created.faces[0]] });
 
 // Sweep a profile along a path of loose edges.
-const ring = await draw.circle(ctx, { center: [0, 10, 0], radius: 0.2, normal: [1, 0, 0] });
-const rail = await draw.line(ctx, { points: [[0, 10, 0], [3, 10, 0], [3, 13, 0]] });
-await sweep(ctx, { profileFaceId: ring.created.faces[0], pathEdgeIds: rail.value!.halfEdgeIds });
+const ring = await draw.circle(model, { center: [0, 10, 0], radius: 0.2, normal: [1, 0, 0] });
+const rail = await draw.line(model, { points: [[0, 10, 0], [3, 10, 0], [3, 13, 0]] });
+await sweep(model, { profileFaceId: ring.created.faces[0], pathEdgeIds: rail.value!.halfEdgeIds });
 
 // Skin: the ruled face between two edges.
-const a = await draw.curve(ctx, { controls: [[6, 10, 0], [7, 10, 1], [8, 10, 1], [9, 10, 0]] });
-const b = await draw.curve(ctx, { controls: [[6, 12, 0], [7, 12, 1], [8, 12, 1], [9, 12, 0]] });
-await skin(ctx, { firstRailEdgeId: a.created.halfEdges[0], secondRailEdgeId: b.created.halfEdges[0] });
+const a = await draw.curve(model, { controls: [[6, 10, 0], [7, 10, 1], [8, 10, 1], [9, 10, 0]] });
+const b = await draw.curve(model, { controls: [[6, 12, 0], [7, 12, 1], [8, 12, 1], [9, 12, 0]] });
+await skin(model, { firstRailEdgeId: a.created.halfEdges[0], secondRailEdgeId: b.created.halfEdges[0] });
 ```
 
 `revolve` also takes an open chain of loose edges (`kind: 'wire'`) for a
@@ -180,19 +183,19 @@ without turning it.
 ## Round, fill, cut and join
 
 ```ts
-const cube = await draw.cuboid(ctx, {
+const cube = await draw.cuboid(model, {
     base: { kind: 'rectangle', corners: [[0, 20, 0], [2, 20, 0], [2, 22, 0], [0, 22, 0]] },
     height: 1,
 });
 // Round one edge of a solid: the edge nearest a ray.
 const edge = q.pickEdge([1, 15, 1], [0, 1, 0], 0.01)!.edgeId;
-await fillet(ctx, { edgeId: edge, radius: 0.2 });
+await fillet(model, { edgeId: edge, radius: 0.2 });
 
 // Erase a face, then fill the opening it left.
 const roof = q.pickFace([1, 21, 10], [0, 0, -1])!.faceId;
 const frame = q.face(roof)!.edgeIds;
-await erase(ctx, { entityIds: [roof] });
-await patch(ctx, { edgeIds: frame });
+await erase(model, { entityIds: [roof] });
+await patch(model, { edgeIds: frame });
 ```
 
 `fillet` with `firstEdgeId`, `secondEdgeId` and `radius` rounds the corner
@@ -200,29 +203,29 @@ between two lines instead. `patch` with `controls` and `weights` makes a
 free bicubic patch. [Erase](ERASE.md) says what each kind of id takes with
 it.
 
-The Booleans combine the edited mesh with another mesh:
+The Booleans combine the edited model with another model:
 
 ```ts
-const tower = new HalfEdgeMesh();
-await draw.cuboid(meshVerbContext(tower), {
+const tower = new Model();
+await draw.cuboid(tower, {
     base: { kind: 'sector', center: [2, 22, 0], rim: [2.8, 22, 0], normal: [0, 0, 1], sweepDegrees: 360 },
     height: 3,
 });
-const joined = await unite(ctx, { other: tower });
+const joined = await unite(model, { other: tower });
 joined.value!.engine; // 'exact', or 'bsp' where the exact engine refused
 
 // Refuse instead of taking the BSP engine's answer:
-const strict = await subtract(ctx, { other: tower }, { exactOnly: true });
+const strict = await subtract(model, { other: tower }, { exactOnly: true });
 if (!strict.ok && strict.error.code === 'exact-refused') {
     // strict.error.message names the exact engine's refusal
 }
 ```
 
-`subtract` and `intersect` take the same operands. The other mesh is read,
+`subtract` and `intersect` take the same operands. The other model is read,
 not changed. Where the exact engine refuses, the BSP engine answers
 instead, and its result can hold flat facets of a curved wall
 (`value.faceted` counts them). With `exactOnly: true` the verb refuses
-with `exact-refused` instead, as above. `imprint` cuts two faces of one mesh along the curve where
+with `exact-refused` instead, as above. `imprint` cuts two faces of one model along the curve where
 they cross; `merge` joins triangles into one face where they lie flat.
 
 Solids that only touch stay separate solids. Unite two boxes that meet
@@ -238,7 +241,7 @@ through a Boolean elsewhere on them.
 
 `transformEntities` moves, rotates or scales corners, edges and faces,
 and `planTransform` previews it: [Move, rotate and scale](TRANSFORM.md).
-`move` moves the whole mesh by a matrix.
+`move` moves the whole model by a matrix.
 
 ## In the testbed
 
