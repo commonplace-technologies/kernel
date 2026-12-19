@@ -99,6 +99,7 @@
  * @see ADR-118
  * @internal
  */
+import { thinStripCandidates } from './ThinStripCandidates';
 import { Vector3 } from '../math/linear';
 import { boxGrid } from '../math/BoxGrid';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
@@ -933,6 +934,8 @@ export function interiorSamplePoint(
                     }
                 }
             }
+            // A strip narrower than the finest grid's cells: between points of its loops (`ThinStripCandidates.ts`).
+            if (!best || !((best as { c: number }).c > minClearance)) for (const w of thinStripCandidates(search.region)) tryAt([w[0], w[1]]);
             // Refine around the best: a finer grid over the cell it sits in.
             let hx = (box.x1 - box.x0) / grid, hy = (box.y1 - box.y0) / grid;
             for (let r = 0; r < REFINE_ROUNDS && best; r++) {
