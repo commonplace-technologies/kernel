@@ -41,7 +41,8 @@ import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { loadPaperCheck, newFacesNotPaper, notPaperNotice } from './paperNotice';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { REVOLVE_CODES } from './verbCodes';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
+import { loadMadeShellUnion, madeShellUnion } from './madeShellUnion';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -164,7 +165,9 @@ export function revolvePlannedStep(
     let kernelError: string | undefined;
     const command = new SnapshotCommand(mesh, () => {
         try {
+            const before = new Set(mesh.faces.keys());
             simple = applyRevolve(mesh, plan, sweep).simple;
+            if (plan.across && sweep.radians > Math.PI) uniteOverlappingHalves(mesh, before);
         } catch (err) {
             kernelError = err instanceof Error ? err.message : String(err);
             throw err; // let SnapshotCommand roll the mesh back
@@ -172,6 +175,26 @@ export function revolvePlannedStep(
     }, REVOLVE_NAME);
     if (!commandManager.execute(command)) return { committed: false, simple: false, error: kernelError };
     return { committed: true, command, simple };
+}
+
+/**
+ * A profile across its axis is revolved as one closed shell for each side
+ * of the axis (`RevolveAcrossAxis.ts`). Past half a turn the side beyond
+ * the axis sweeps back into the near side's, so the two overlap: they
+ * are united into the one solid they stand for, or the revolve is
+ * refused, so its volume never counts the overlap twice.
+ * `before`: the face ids before the revolve.
+ */
+function uniteOverlappingHalves(mesh: HalfEdgeMesh, before: ReadonlySet<string>): void {
+    const ops = madeShellUnion();
+    const shells = ops.madeClosedShells(mesh, new Set([...mesh.faces.keys()].filter((id) => !before.has(id))));
+    if (!ops.overlappingShellPair(mesh, shells)) return;
+    const united = ops.uniteMadeShells(mesh, shells);
+    if (united.ok) return;
+    throw Object.assign(new Error(sentences(say('revolve.self-crossing-not-united'))), {
+        reason: 'unsupported-geometry',
+        cause: united.detail,
+    });
 }
 
 /** The profile the operands name, read from `mesh`, or a typed refusal. */
@@ -226,7 +249,7 @@ export function revolveVerb(
     return runVerb(ctx, {
         name: REVOLVE_NAME,
         codes: REVOLVE_CODES,
-        load: [loadDevelopedArcEvaluator, loadPaperCheck],
+        load: [loadDevelopedArcEvaluator, loadPaperCheck, loadMadeShellUnion],
         mesh,
         imprint: { kind: 'drawn', selfCrossing: { hint: REVOLVE_SELF_CROSSING_HINT } },
         check: () => {

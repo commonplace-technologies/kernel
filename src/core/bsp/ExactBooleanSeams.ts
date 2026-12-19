@@ -39,9 +39,8 @@ export const isRailOf = (h: HalfEdge): boolean => {
 
 /**
  * The two solids' edges along a seam they only touch along (both sides of
- * each kept, ADR-110 ruling 4), put on one curve, as a joined seam's
- * halves are: the join after the build (`joinCoincidentShells`) reads two
- * edges of one kind. A box's edge and a half cylinder's rim arc tangent to
+ * each kept), put on one curve, as a joined seam's halves are: the two
+ * solids' copies of the edge, kept apart, then lie on one curve. A box's edge and a half cylinder's rim arc tangent to
  * it at a corner the two share, the cylinder a jitter of 1e-9 into the box,
  * cross the box's side at two points 3.7e-5 apart: in some frames the
  * imprint cut that stretch as a seam, a line on the box and an arc on the

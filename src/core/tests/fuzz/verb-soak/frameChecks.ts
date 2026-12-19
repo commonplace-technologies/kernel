@@ -66,7 +66,7 @@ async function booleanOnCopies(edited: HalfEdgeMesh, other: HalfEdgeMesh, kind: 
     const r = await FRAME_VERBS[kind](meshVerbContext(x), { other: y });
     if (!r.ok) return { relation, code: r.error?.code ?? 'unknown', band };
     const v = r.value as { engine?: string; faceted?: number } | undefined;
-    return { relation, code: 'ok', volume: x.faces.size ? computeSignedVolume(x) : 0, loose: v?.engine === 'bsp' || (v?.faceted ?? 0) > 0, faceted: (v?.faceted ?? 0) > 0, band };
+    return { relation, code: 'ok', volume: x.faces.size ? computeSignedVolume(x) : 0, loose: v?.engine === 'bsp' || v?.engine === 'refitted' || (v?.faceted ?? 0) > 0, faceted: (v?.faceted ?? 0) > 0, band };
 }
 
 /**

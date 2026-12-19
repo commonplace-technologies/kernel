@@ -14,6 +14,9 @@ import { exactPolicyRefusal, exactRefusalSaid, PINCHED_RESULT_DETAIL } from './E
 import type { BooleanEngineReport, BooleanOptions, BooleanResult, BspEngineTally } from './MeshBoolean';
 import { SUB_TOLERANCE_DETAIL, subToleranceEdgeOn } from './OperandRepair';
 import { emptyRefitReport } from './RefitReportStart';
+import { fallbackFidelity } from './FallbackFidelity';
+import { isWholeOperandAnswer } from './ContainedOperand';
+import type { BooleanOp } from './Recombine';
 
 /**
  * The Boolean's answer when the exact engine refused (`engine.exactRefusal`).
@@ -45,7 +48,7 @@ import { emptyRefitReport } from './RefitReportStart';
  * @internal
  */
 export function exactRefusalAnswer(
-    a: HalfEdgeMesh, b: HalfEdgeMesh, engine: BooleanEngineReport,
+    op: BooleanOp, a: HalfEdgeMesh, b: HalfEdgeMesh, engine: BooleanEngineReport,
     fallback: ((options: BooleanOptions) => BooleanResult) | null, options: BooleanOptions,
     tally: Pick<BspEngineTally, 'fallback' | 'refused'>, contained: () => BooleanResult,
     swapped: { exact: () => BooleanResult | null; fallback: (options: BooleanOptions) => BooleanResult } | null = null,
@@ -56,17 +59,23 @@ export function exactRefusalAnswer(
     if (subToleranceEdgeOn(a, b) || subToleranceEdgeOn(b, a)) return { ok: false, reason: 'unsupported-input', detail: SUB_TOLERANCE_DETAIL };
     if (code === 'skip:not-loaded') return { ok: false, reason: 'exact-refused', detail: sentences(say('boolean.loading')), engine };
     const why = code ?? 'unknown';
+    // The first fidelity check a facet-free answer failed, for the refusal's report (`FallbackFidelity.ts`).
+    let unfaithful: string | undefined;
     // The BSP engine's answer, run with the curved re-fit: kept only where nothing is left faceted.
     const run = (bsp: (options: BooleanOptions) => BooleanResult): { r: BooleanResult; facetFree: boolean } => {
         const report = emptyRefitReport();
         const r = bsp({ ...options, refitCurvedFaces: true, refitReport: report });
-        const facetFree = r.ok && report.stillFacetedCount === 0 && (report.chords?.length ?? 0) === 0;
+        let facetFree = r.ok && report.stillFacetedCount === 0 && (report.chords?.length ?? 0) === 0;
+        // Facet-free is not enough: the answer is held to measures read off the exact operands.
+        const off = r.ok && facetFree && !isWholeOperandAnswer(r.mesh) ? fallbackFidelity(op, a, b, r.mesh) : null;
+        if (off) { facetFree = false; unfaithful ??= off.code; }
         if (options.refitReport && facetFree) Object.assign(options.refitReport, report);
         // Pieces touching at one point they share become separate solids, each
         // with its own vertex there, as on the exact engine (ADR-034 property
         // 4, decided 2026-12-09); one solid touching itself at a point is kept.
         if (r.ok && facetFree && pinchedVertices(r.mesh).length > 0) splitPinchBetweenShells(r.mesh);
-        return { r: r.ok ? { ...r, engine } : r, facetFree };
+        // A kept answer built from the BSP engine's triangles is marked as re-fitted where any face was.
+        return { r: r.ok ? { ...r, engine: report.refitted.length > 0 ? { ...engine, used: 'refitted' } : engine } : r, facetFree };
     };
     // A union or intersection asked once more with its operands swapped: the exact engine, then the BSP engine.
     // A BSP soup that did not close in one order is not asked again in the
@@ -85,7 +94,9 @@ export function exactRefusalAnswer(
         // Seams that cross where the solids touch, which the BSP engine's
         // soup does not close either: the result would touch itself there.
         if (bspFailed && code === 'sew:seams-cross') return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
-        return exactRefusalSaid(code) ?? { ok: false, reason: 'exact-refused', detail: sentences(say('boolean.exact-refused')), engine };
+        const said = exactRefusalSaid(code);
+        if (said) return said;
+        return { ok: false, reason: 'exact-refused', detail: sentences(say('boolean.exact-refused')), engine: unfaithful ? { ...engine, fallbackRefusal: unfaithful } : engine };
     };
     if (!fallback) {
         const whole = contained();

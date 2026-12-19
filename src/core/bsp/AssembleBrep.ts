@@ -135,10 +135,9 @@ export interface AssembleBrepOptions {
     /** Filled with what the re-fit did, when `refitCurvedFaces` ran. */
     refitReport?: TrimmedRailRefitReport;
     /**
-     * ADR-110 ruling 4 — `separated` is increased by the number of vertices
-     * the assembly gave each shell its own copy of, where the result's
-     * shells share an edge ({@link separateSharedEdges}). Zero means the
-     * shells share no edge, and the result needs no join.
+     * `separated` is increased by the number of vertices the assembly gave
+     * each shell its own copy of, where the result's shells touch along an
+     * edge ({@link separateSharedEdges}). Zero means no shells touch so.
      */
     sharedEdges?: { separated: number };
     /**
@@ -270,10 +269,10 @@ export function weldBooleanSoup(
     // linear tolerance collapsed (`mendFoldedEdges`).
     mendSourceFolds(positions, triVerts, triPoly, reconciled, (CRACK_WIDTH_IN_BANDS + 2) * weldEpsilon);
 
-    // ADR-110 ruling 4 — an edge the result's shells share is in the soup
-    // four times; each shell gets its own copy of that edge's ends, and
-    // the Boolean joins the edge again as two uses (`MeshBoolean`). A soup
-    // with no such edge is untouched.
+    // An edge the result's shells only touch along is in the soup four
+    // times; each shell gets its own copy of that edge's ends, and they
+    // stay apart (ADR-110 as amended 2026-12-19). A soup with no such
+    // edge is untouched.
     const separated = separateSharedEdges(positions, triVerts, weldEpsilon);
     return { weldEpsilon, reconciled, positions, triVerts, triPoly, separated };
 }

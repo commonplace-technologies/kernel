@@ -25,7 +25,7 @@ import { placeLoops, triangulateOnFrame, type RailFrame } from './TrimmedRail';
 import { gridPointAtUnit, gridSurfaceOfFace, placeGridLoops } from './TrimmedPatch';
 import type { GridSurfaceValue } from '../math/GridSurface';
 import { railPairNormal } from '../math/RailPairSurface';
-import { fanWayPoints, reduceCollinearRuns, type WayPoints } from './CollinearRuns';
+import { fanWayPoints, keepEveryRingPoint, reduceCollinearRuns, type WayPoints } from './CollinearRuns';
 import { isFlatTrimmedRail } from './FlatRailPair';
 import { chooseDominantAxisProjector } from './PlanarProjection';
 import { gridTrianglesWithoutRimChords, trianglesWithoutRimChords } from './RimChordFlip';
@@ -389,43 +389,6 @@ function zipFlatStripRails(mesh: HalfEdgeMesh, face: Face, sampler: RimSampler):
     zipRails(out, a, ua, b, ub, 1);
     const built = out.build(OWN_PLANES);
     return { positions: [...built.positions], triangles: [...built.triangles] };
-}
-
-/**
- * `earcut` leaves out a ring point it cannot make an ear of: a boundary
- * that crosses itself (a loft wall whose arc dips under the edge it ends
- * on). Leaving it out opens the soup along the run it skipped, so each
- * such run goes back in, fanned from the triangle across the chord that
- * skipped it ({@link fanWayPoints}), as the converter's fan always filled
- * it. A ring whose every point is used comes back as it was.
- */
-function keepEveryRingPoint(tris: number[], rings: readonly (readonly number[])[], positions: readonly Vector3[]): number[] {
-    // A point two rings share (holes meeting along a line) is used when
-    // either copy of it is.
-    const at = (i: number) => `${positions[i].x}|${positions[i].y}|${positions[i].z}`;
-    const usedAt = new Set(tris.map(at));
-    const used = { has: (i: number) => usedAt.has(at(i)) };
-    if (rings.every((ring) => ring.every((i) => used.has(i)))) return tris;
-    const runs: WayPoints = new Map();
-    for (const ring of rings) {
-        const n = ring.length;
-        const start = ring.findIndex((i) => used.has(i));
-        if (start < 0) continue;
-        for (let k = 0; k < n;) {
-            const a = ring[(start + k) % n];
-            let j = k + 1;
-            while (j < n && !used.has(ring[(start + j) % n])) j++;
-            if (j > k + 1) {
-                const between: number[] = [];
-                for (let m = k + 1; m < j; m++) between.push(ring[(start + m) % n]);
-                const b = ring[(start + j) % n];
-                runs.set(`${a}>${b}`, between);
-                runs.set(`${b}>${a}`, [...between].reverse());
-            }
-            k = j;
-        }
-    }
-    return fanWayPoints(tris, runs);
 }
 
 /**

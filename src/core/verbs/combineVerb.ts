@@ -40,8 +40,12 @@ export interface CombineParams {
  * @internal
  */
 export interface CombineValue {
-    /** The engine that made the result: the exact one, or the BSP fallback. */
-    readonly engine: 'exact' | 'bsp' | undefined;
+    /**
+     * The engine that made the result: the exact one, the BSP fallback, or
+     * the BSP fallback with its curved faces re-fitted onto their surfaces
+     * and the answer checked against the operands (`refitted`).
+     */
+    readonly engine: 'exact' | 'bsp' | 'refitted' | undefined;
     /**
      * Faces of the result that are flat facets of a curved wall the BSP
      * fallback could not put back on its surface. Zero from the exact engine,

@@ -225,6 +225,15 @@ instead, and its result can hold flat facets of a curved wall
 with `exact-refused` instead, as above. `imprint` cuts two faces of one mesh along the curve where
 they cross; `merge` joins triangles into one face where they lie flat.
 
+Solids that only touch stay separate solids. Unite two boxes that meet
+along an edge, or cut an L through its inside corner, and you get two
+solids, each with its own copy of the edge and its own corners there:
+they sit at the same place, but nothing joins them, so moving one leaves
+the other where it is. The same holds where solids touch at a single
+point or along a line across a face. Solids that overlap, or meet face
+to face, unite into one. An edge you drew two shells onto stays joined
+through a Boolean elsewhere on them.
+
 ## Move, rotate, scale
 
 `transformEntities` moves, rotates or scales corners, edges and faces,

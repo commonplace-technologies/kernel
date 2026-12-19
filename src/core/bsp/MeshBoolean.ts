@@ -81,7 +81,7 @@ import { Box3, Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { ruledChainStrips } from '../half-edge/RuledChainStrips';
 import '../half-edge/registerEditLane';
-import { loadRadialRing, meshStoresRadialRing, radialEdgeOpsOrNull, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
+import { loadRadialRing, meshStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { loadFaceArea } from '../half-edge/FaceAreaCore';
 import { loadPinchedLoops } from '../half-edge/PinchedLoopsCore';
@@ -89,7 +89,8 @@ import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
-import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { joinCoincidentShells } from '../half-edge/JoinCoincidentShells';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import { resultThinnerThanWeld } from './WeldThinShells';
 import { foldedBackLoop } from '../half-edge/FoldedBackLoop';
@@ -152,8 +153,10 @@ export type BooleanResult =
            * ADR-118 slice 4 — which engine made the result, present when
            * the caller asked for the exact one first
            * (`BooleanOptions.exactFirst`): `'exact'` (classify and select
-           * on the exact pieces) or `'bsp'` (the soup and its re-fit), and
-           * for `'bsp'`, why the exact engine did not return the result:
+           * on the exact pieces), `'refitted'` (the soup with curved faces
+           * re-fitted, checked against the operands) or `'bsp'` (the soup,
+           * nothing re-fitted), and for the last two, why the exact engine
+           * did not return the result:
            * an upfront skip (`skip:<reason>`, nothing was tried) or its
            * refusal (`<stage>:<reason>`).
            */
@@ -190,10 +193,17 @@ export type BooleanResult =
  * @internal
  */
 export interface BooleanEngineReport {
-    /** Which engine made the result: the exact one, or the BSP tree's. */
-    readonly used: 'exact' | 'bsp';
-    /** Why the exact engine did not return the result (`used: 'bsp'`). */
+    /**
+     * Which engine made the result: the exact one, or the BSP tree's;
+     * `refitted` where the BSP tree's triangles had curved faces put back
+     * on their surfaces and the answer passed the fidelity checks
+     * (`FallbackFidelity.ts`): built from an approximation, then checked.
+     */
+    readonly used: 'exact' | 'bsp' | 'refitted';
+    /** Why the exact engine did not return the result (`used: 'bsp'` or `'refitted'`). */
     readonly exactRefusal?: string;
+    /** On a refusal: the fidelity check a facet-free BSP answer failed (`fidelity:<reason>`). */
+    readonly fallbackRefusal?: string;
     /** Milliseconds the exact engine spent, skip or refusal included. */
     readonly exactMs: number;
 }
@@ -287,17 +297,17 @@ export const loadExactBooleanEngine = kernelPart('exact-boolean', async () => {
 const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /**
- * ADR-110 ruling 4 — closed shells that touch along an edge hold it as
- * one edge with a use per shell: each shell's own twin pair, the pairs
- * linked in a stored ring (a Boolean whose result left two solids on an
- * edge). The exact engine skips an operand with a stored ring
+ * ADR-110 — closed shells drawn onto one edge hold it as one edge with a
+ * use per shell: each shell's own twin pair, the pairs linked in a stored
+ * ring. The exact engine skips an operand with a stored ring
  * (`radial-edges`), and the BSP engine's soup can pair such an edge's
  * faces across the shells where it cuts one shell's faces along the edge
  * and not the other's (DeepCAD 0098-00981087: a join onto one of two
  * solids on an edge came back one body). Every use being a face pair of a
  * closed shell, the exact engine takes a copy with the ring left out: two
- * twin pairs between the same two vertices, as its own sew makes them
- * before `pairUsesBySide` stores the ring again. `null` when `mesh`
+ * twin pairs between the same two vertices, as its own sew makes them,
+ * and the join is stored again after the Boolean
+ * ({@link rejoinOperandEdges}). `null` when `mesh`
  * stores no ring, or a ring has a member without a face on each side (a
  * sheet, which `booleanOnShells` splits off first).
  */
@@ -307,6 +317,39 @@ function closedShellsWithoutRings(mesh: HalfEdgeMesh): HalfEdgeMesh | null {
     const copy = mesh.clone();
     for (const h of copy.halfEdges.values()) clearRingEntries(h, true);
     return copy;
+}
+
+/**
+ * The edges of `meshes` that closed shells share (a stored ring whose
+ * every member has a face on each side), as segments between their ends.
+ */
+function operandSharedEdges(meshes: readonly HalfEdgeMesh[]): Array<[Vector3, Vector3]> {
+    const out: Array<[Vector3, Vector3]> = [];
+    for (const m of meshes) {
+        if (!meshStoresRadialRing(m)) continue;
+        const seen = new Set<HalfEdge>();
+        for (const h of m.halfEdges.values()) {
+            if (!h.radialNext || seen.has(h) || !h.twin) continue;
+            for (let r: HalfEdge | null = h; r && !seen.has(r); r = r.radialNext) { seen.add(r); if (r.twin) seen.add(r.twin); }
+            out.push([h.twin.vertex.position.clone(), h.vertex.position.clone()]);
+        }
+    }
+    return out;
+}
+
+/**
+ * A Boolean keeps solids that only touch along an edge apart, each with
+ * its own copy of the edge (decided 2026-12-19, amending ADR-110 for
+ * Boolean results). An edge the operands already shared (shells drawn
+ * onto one edge) is joined again where the result still holds it twice:
+ * the Boolean does not undo a join it did not make. Where that join is
+ * refused, the result is kept as it is, the solids apart.
+ */
+function rejoinOperandEdges(r: BooleanResult, along: ReadonlyArray<[Vector3, Vector3]>): BooleanResult {
+    if (!r.ok || along.length === 0) return r;
+    const copy = r.mesh.clone();
+    if (!joinCoincidentShells(copy, along) || validateMesh(copy, '+1', { expectClosed: true }).length > 0) return r;
+    return { ...r, mesh: copy };
 }
 
 /**
@@ -370,9 +413,9 @@ function meshBoolean(
     // (`OperandRepair.ts`) passes it in.
     return withBooleanBand(band, () => {
         const run = (opts: BooleanOptions, density: number): BooleanResult => {
-            const shared = { separated: 0 };
-            const r = assembleBoolean(a, b, op, opts, shared, reversed, density);
-            return r.ok && shared.separated > 0 ? joinSharedEdges(r) : r;
+            // Shells the assembly separated where they only touch along an
+            // edge (`SharedEdgeSoup`) stay apart (ADR-110 as amended 2026-12-19).
+            return assembleBoolean(a, b, op, opts, { separated: 0 }, reversed, density);
         };
         if (!options.refitCurvedFaces) return run(options, 1);
         let report = emptyRefitReport();
@@ -397,31 +440,6 @@ function meshBoolean(
 const REFIT_RETRY_DENSITIES = [2];
 /** Re-fit bails a finer soup can resolve: a cut vertex the soup put off the curve the two walls share. */
 const NECK_BAILS = new Set(['cut-vertex-not-on-shared-curve', 'curved-neighbor-near-tangent']);
-
-/**
- * ADR-110 ruling 4 — a result whose closed shells share an edge (two boxes
- * that touch along one edge after a union; an L cut through its reflex
- * corner) comes out of the assembly with each shell holding its own copy
- * of that edge (`SharedEdgeSoup`): two vertices at each of its ends. The
- * edge is joined again as two uses of one edge (ADR-110 D1, D3), and the
- * result validated as before. Only a result the assembly separated comes
- * here. Shells that touch at a point only are not separated by the
- * assembly and are refused there, as before (ADR-034 property 4).
- */
-function joinSharedEdges(r: Extract<BooleanResult, { ok: true }>): BooleanResult {
-    const ops = radialEdgeOpsOrNull();
-    if (!ops) {
-        return {
-            ok: false,
-            reason: 'numerical-failure',
-            detail: sentences(say('boolean.join-loading')),
-        };
-    }
-    if (!ops.joinCoincidentShells(r.mesh) || validateMesh(r.mesh, '+1', { expectClosed: true }).length > 0) {
-        return openResultFailure();
-    }
-    return r;
-}
 
 /** Tessellate, build the trees, recombine, assemble and gate. */
 function assembleBoolean(
@@ -864,6 +882,11 @@ export function takeBspEngineTally(): BspEngineTally {
  * engine alone otherwise.
  */
 function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, options?: BooleanOptions): BooleanResult {
+    return rejoinOperandEdges(shellsBooleanApart(a0, b0, op, options), operandSharedEdges([a0, b0]));
+}
+
+/** {@link shellsBoolean}, solids that touch along an edge left apart. */
+function shellsBooleanApart(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, options?: BooleanOptions): BooleanResult {
     // ADR-100 A5 — a twisted `ruled-chain` face is cut into its bilinear strips first.
     const a = ruledChainStrips(a0) ?? a0;
     const b = ruledChainStrips(b0) ?? b0;
@@ -908,7 +931,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
             },
             fallback: (o: BooleanOptions) => orContained(bsp(b, a, o), b, a, op),
         };
-        return exactRefusalAnswer(a, b, exact.engine, options.exactOnly ? null : (o) => orContained(bsp(a, b, o), a, b, op), options,
+        return exactRefusalAnswer(op, a, b, exact.engine, options.exactOnly ? null : (o) => orContained(bsp(a, b, o), a, b, op), options,
             bspTally, () => orContained({ ok: false, reason: 'numerical-failure', detail: '' }, a, b, op), swapped);
     });
 }

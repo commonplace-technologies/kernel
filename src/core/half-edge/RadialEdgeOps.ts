@@ -2056,66 +2056,6 @@ function joinArcOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, tol
     }
 }
 
-/** Every half-edge leaving `v`, read off the mesh (every fan). */
-function leaving(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] {
-    const out: HalfEdge[] = [];
-    for (const h of mesh.halfEdges.values()) if (h.twin?.vertex === v) out.push(h);
-    return out;
-}
-
-/** An exact key for a point. */
-const pointKey = (p: Vector3): string => `${p.x},${p.y},${p.z}`;
-
-/**
- * ADR-110 ruling 4 — join the closed shells of a Boolean's result where
- * they share an edge: the assembly gives each shell its own copies of the
- * shared edge's ends (`SharedEdgeSoup.separateSharedEdges`), so the edge
- * is there once per shell; each pair of straight edges leaving two such
- * copies the same way, or of arcs on one circle (a box standing on a
- * torus's top circle, found by fuzzing 2026-11-24), is joined along the
- * stretch they share ({@link joinOverlap}): two uses of one edge. Returns
- * `false` when a point still has two vertices afterwards (the shells
- * touch there with no edge in common, which ADR-034 property 4 keeps
- * apart, or a join was refused); the mesh is then as the joins left it.
- *
- * @internal
- */
-export function joinCoincidentShells(mesh: HalfEdgeMesh): boolean {
-    for (let guard = 0; guard < 4 * mesh.vertices.size + 4; guard++) {
-        const byPoint = new Map<string, Vertex[]>();
-        for (const v of mesh.vertices.values()) {
-            const k = pointKey(v.position);
-            const list = byPoint.get(k);
-            if (list) list.push(v);
-            else byPoint.set(k, [v]);
-        }
-        const groups = [...byPoint.values()].filter((g) => g.length > 1);
-        if (groups.length === 0) return true;
-        let joined = false;
-        search: for (const g of groups) {
-            const scale = Math.max(1, g[0].position.length());
-            for (let i = 0; i < g.length; i++) {
-                for (let j = 0; j < g.length; j++) {
-                    if (i === j) continue;
-                    for (const e of leaving(mesh, g[i])) {
-                        if ((e.curve.type !== 'line' && e.curve.type !== 'arc') || !e.face || !e.twin?.face) continue;
-                        const de = e.vertex.position.clone().sub(g[i].position).normalize();
-                        for (const f of leaving(mesh, g[j])) {
-                            if (f.curve.type !== e.curve.type || (!f.face && !f.twin?.face)) continue;
-                            const df = f.vertex.position.clone().sub(g[j].position).normalize();
-                            if (e.curve.type === 'line' && de.dot(df) < 1 - TOLERANCES.tangentParallelism) continue;
-                            const tol = TOLERANCES.radialJoinRel * Math.max(scale, e.vertex.position.distanceTo(g[i].position));
-                            if (joinOverlap(mesh, e, f, tol)) { joined = true; break search; }
-                        }
-                    }
-                }
-            }
-        }
-        if (!joined) return false;
-    }
-    return false;
-}
-
 // ---------------------------------------------------------------------------
 // Phase 4: a loop drawn on an edge, and the interim sheets (ADR-110 ruling 8).
 // ---------------------------------------------------------------------------
@@ -2270,7 +2210,7 @@ export const RADIAL_EDGE_OPS = {
     otherUsesRunningAs, splitOtherUses, otherUsesThrough, mergeOneUse,
     radialCounts, radialCells, checkRadialCounts, coverComponents, coverShellCounts, edgeTouchingShellsWithoutRing, shellPinchedAtVertex,
     closedWithAttachedSheets, closedShellFaces, closedShellsCopy, splitAttachedSheets, carryAttachedSheets,
-    joinOverlap, joinCoincidentShells,
+    joinOverlap,
 };
 
 registerRadialEdgeOps(RADIAL_EDGE_OPS);

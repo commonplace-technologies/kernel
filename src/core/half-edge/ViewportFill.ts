@@ -267,10 +267,11 @@ export function emitViewportFace(
 
 /**
  * Which kind of fill {@link emitFaceTriangles} emitted: a surface's own
- * grid (`surface`), the earcut fill of the face's boundary (`flat`), or
+ * grid (`surface`), the tessellation core's, already turned to the face's
+ * loops (`core`), the earcut fill of the face's boundary (`flat`), or
  * nothing.
  */
-type FillKind = 'surface' | 'flat' | 'none';
+type FillKind = 'surface' | 'core' | 'flat' | 'none';
 
 function emitFaceTriangles(
     mesh: HalfEdgeMesh,
@@ -288,13 +289,39 @@ function emitFaceTriangles(
     // path below unchanged.
     const gridFill = hostPatchFill?.faces.get(face.id);
     if (gridFill) {
-        const { positions, normals } = gridFill;
+        const { positions, normals, corners } = gridFill;
+        const start = sinks.facePositions.length;
         for (let k = 0; k < positions.length; k++) {
             sinks.facePositions.push(positions[k]);
             sinks.faceNormals.push(normals[k]);
         }
+        orientFillToLoops(mesh, face, sinks.facePositions, sinks.faceNormals, start, deviation);
+        // A slot on a model vertex (found by its point, after the turn
+        // above): registered for a drag, and smoothed across a soft edge
+        // there, as the flat fill below does.
+        if (corners && corners.size > 0) {
+            const ownerAt = new Map<string, string>();
+            for (const [slot, ownerId] of corners) {
+                ownerAt.set(`${positions[3 * slot]},${positions[3 * slot + 1]},${positions[3 * slot + 2]}`, ownerId);
+            }
+            const P = sinks.facePositions;
+            for (let k = start; k < P.length; k += 3) {
+                const ownerId = ownerAt.get(`${P[k]},${P[k + 1]},${P[k + 2]}`);
+                if (!ownerId) continue;
+                const i = k / 3;
+                let entries = sinks.idToIndex.get(ownerId);
+                if (!entries) { entries = []; sinks.idToIndex.set(ownerId, entries); }
+                entries.push({ type: 'face', index: i, vector: new Vector3(P[k], P[k + 1], P[k + 2]) });
+                const smoothed = smoothNormalByFaceVertex.get(`${face.id}|${ownerId}`);
+                if (smoothed) {
+                    sinks.faceNormals[k] = smoothed.x;
+                    sinks.faceNormals[k + 1] = smoothed.y;
+                    sinks.faceNormals[k + 2] = smoothed.z;
+                }
+            }
+        }
         sinks.colorContexts.push({ face, triangleVertexCount: positions.length / 3 });
-        return 'surface';
+        return 'core';
     }
 
     const surface = surfaceStrip(mesh, face, deviation);
