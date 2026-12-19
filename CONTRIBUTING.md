@@ -45,6 +45,7 @@ npm run check:kernel-package   # the package boundary and both type checks
 npm run check:ratchets         # file sizes, export tags, package health, link writes
 npm run build:kernel           # dist-kernel/ and dist-kernel-step/
 npm run test:kernel-package    # the built packages, used as a consumer uses them
+npm run test:clean-install     # the packed tarballs, installed by npm into an empty project
 npm test                       # the kernel's tests
 ```
 

@@ -16,9 +16,9 @@
  * The measure is the largest distance from the patch's vertices to the
  * fitted surface, which is the gap the part will have.
  */
-import { APPROXIMATION_REL, RESOLUTION_REL, TINY, UNIT_ZERO } from '../../../math/tolerances/basis';
-import { PAPER_ANGLE_STEP } from '../../../math/tolerances/io';
-import { hypot2, hypot3 } from '../../../math/hypot';
+import { APPROXIMATION_REL, RESOLUTION_REL, TINY, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { len, cross, dot, scale, solveDense, sub, symmetricEigen, unit, type V3 } from '../stlMath';
 import { minimaxFit } from '../stlMinimax';
 import { subsample } from '../stlFit';

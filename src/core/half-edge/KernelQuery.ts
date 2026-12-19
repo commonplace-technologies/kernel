@@ -24,6 +24,8 @@
 import { edgeGlueGap } from './GluedSeam';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
+import type { Model } from '../Model';
+import { meshOrNull } from './ModelTable';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { facesAroundEdge, isRingCorruption } from './RadialRingCore';
 import type { CreaseMark } from '../folding/CreaseMark';
@@ -236,6 +238,12 @@ export interface VertexRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface BodyRecord {
+    /**
+     * The body's id: the smallest id among its faces (edges, vertices when it
+     * has none). Ids sort by age, so it is its oldest face's and lasts: a cut
+     * body's piece with that face keeps it, joined bodies take the older's.
+     */
+    readonly id: string;
     /** The ids of the body's faces. */
     readonly faceIds: readonly string[];
     /** The canonical ids of the body's edges. */
@@ -889,7 +897,7 @@ class HalfEdgeQuery implements KernelQuery {
             if (i === undefined) {
                 i = bodies.length;
                 index.set(root, i);
-                bodies.push({ faceIds: [], edgeIds: [], vertexIds: [], closed: true });
+                bodies.push({ id: '', faceIds: [], edgeIds: [], vertexIds: [], closed: true });
             }
             return bodies[i];
         };
@@ -904,7 +912,11 @@ class HalfEdgeQuery implements KernelQuery {
             const v = this.mesh.getFaceVertices(face, 'outer')[0];
             if (v && parent.has(v.id)) at(v.id).faceIds.push(face.id);
         }
-        for (const body of bodies) if (body.faceIds.length === 0) body.closed = false;
+        for (const body of bodies) {
+            if (body.faceIds.length === 0) body.closed = false;
+            // Ids sort by when they were drawn (`EntityId.ts`): the smallest is the oldest.
+            body.id = [body.faceIds, body.edgeIds, body.vertexIds].find((ids) => ids.length > 0)?.reduce((a, b) => (b < a ? b : a)) ?? '';
+        }
         const byEntity = new Map<string, number>();
         for (const [id] of parent) byEntity.set(id, index.get(find(id))!);
         return { bodies, byEntity };
@@ -969,7 +981,7 @@ function planeThrough(walk: readonly Vector3[], front: Vector3): SurfaceDef {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function kernelQuery(geometry: HalfEdgeMesh): KernelQuery;
+export function kernelQuery(geometry: Model | HalfEdgeMesh): KernelQuery;
 /**
  * The read side of any value: a {@link KernelQuery} when it is a mesh this
  * kernel reads, else `null`.
@@ -980,7 +992,8 @@ export function kernelQuery(geometry: HalfEdgeMesh): KernelQuery;
  */
 export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null;
 export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null {
-    return geometry instanceof HalfEdgeMesh ? new HalfEdgeQuery(geometry) : null;
+    const mesh = meshOrNull(geometry);
+    return mesh ? new HalfEdgeQuery(mesh) : null;
 }
 
 /** A crease mark as the query gives it: its angle under `degrees`, and under `angle` until 0.2.0. */

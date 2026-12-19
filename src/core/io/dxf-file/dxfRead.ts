@@ -11,12 +11,12 @@
  * paper space) is counted by type.
  * @internal
  */
-import { toDegrees, withEarlierValues } from '../../deprecatedNames';
-import { pageArc, pageEllipse, type PageCurve } from '../../analysis/PageCurves';
+import { toDegrees, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
+import { pageArc, pageEllipse, type PageCurve } from '@commonplace-technologies/kernel/step-support';
 import { curveEntities } from './paperDxf';
-import { RESOLUTION_REL } from '../../math/tolerances/basis';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
-import { say, sentences } from '../../messages/say';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /** A group: its code and its value as written. */
 interface Group { code: number; value: string }
@@ -188,9 +188,26 @@ const skip = (ctx: Context, what: string) => { ctx.skipped[what] = (ctx.skipped[
 /** The longest chain of nested INSERTs followed: deeper is taken for a block that inserts itself. */
 const MAX_BLOCK_DEPTH = 64;
 
+/**
+ * Whether group `code` holds a real number: coordinates (10–39), distances,
+ * scales and angles (40–59), more reals (110–149), the extrusion
+ * (210–239), and extended data reals (1010–1059).
+ */
+const isRealCode = (code: number): boolean =>
+    (code >= 10 && code <= 59) || (code >= 110 && code <= 149) || (code >= 210 && code <= 239) || (code >= 1010 && code <= 1059);
+
+/**
+ * Whether a real-number group of `e` (or of a VERTEX after it) is not a
+ * finite number: an infinity, a NaN, or text that is not a number. Such an
+ * entity is left out and counted, never read with the bad value replaced.
+ */
+const holdsBadNumber = (e: RawEntity, vertices: readonly RawEntity[] = []): boolean =>
+    [e, ...vertices].some((r) => r.groups.some((g) => isRealCode(g.code) && !(g.value.trim() !== '' && Number.isFinite(Number(g.value.trim())))));
+
 /** One raw entity (with the VERTEX entities after a POLYLINE) placed by `m`, as drawing entities. */
 function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLayer: string, ctx: Context): DxfEntity[] {
     if (numOf(e, 67) === 1) { skip(ctx, 'paper space'); return []; }
+    if (holdsBadNumber(e, vertices)) { skip(ctx, `${e.type} (a number that is not finite)`); return []; }
     const own = readString(first(e, 8) ?? '0');
     // An entity on layer 0 inside a block takes the layer of the INSERT that places it.
     const layer = own === '0' && ctx.depth > 0 ? parentLayer : own;
@@ -399,7 +416,8 @@ export function readDxfText(source: string): DxfReadOutcome {
     const ctx: Context = { blocks: new Map(), skipped: {}, depth: 0 };
     let current: { name: string; base: DxfPoint; entities: RawEntity[] } | null = null;
     for (const e of split(sections.get('BLOCKS') ?? [])) {
-        if (e.type === 'BLOCK') current = { name: first(e, 2) ?? '', base: [numOf(e, 10), numOf(e, 20)], entities: [] };
+        // A block whose base is not a finite point is not kept: an INSERT of it reads as one of no such block.
+        if (e.type === 'BLOCK') current = holdsBadNumber(e) ? null : { name: first(e, 2) ?? '', base: [numOf(e, 10), numOf(e, 20)], entities: [] };
         else if (e.type === 'ENDBLK') { if (current) ctx.blocks.set(current.name, current); current = null; }
         else current?.entities.push(e);
     }

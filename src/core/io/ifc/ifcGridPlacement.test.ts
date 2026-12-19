@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
-import { kernelQuery } from '../../half-edge/KernelQuery';
+import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
 
 /** An entity reference, `#n`. */

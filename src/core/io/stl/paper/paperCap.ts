@@ -5,7 +5,7 @@
  * the (angle, place along the generator) unwrapping the weld reads every
  * cylinder and cone piece by.
  */
-import { APPROXIMATION_REL } from '../../../math/tolerances/basis';
+import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/step-support';
 import type { Developable } from './paperSurface';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';

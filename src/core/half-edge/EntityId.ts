@@ -1,16 +1,26 @@
 /**
  * ADR-122 D4 — ids for new kernel entities (vertices, half-edges, faces).
  *
- * An id is a tag drawn once per process, eight base-36 characters (41
- * random bits), then `_` and a counter in base 36: `k3j9x2qa_1z`, about a
- * third of a UUID's 36 characters. Ids are kept as strings, because every
+ * An id is a tag drawn once per process, eight base-36 characters, then
+ * `_` and a counter: `z0h4k9qa_b1z`, about a third of a UUID's 36
+ * characters. Ids are kept as strings, because every
  * id lookup is a `Map` keyed by them; what P3 saves is length, in the heap
  * and above all in `toJSON` (the save format and every undo snapshot),
  * where a box face carries about 31 id references.
  *
+ * Ids sort by when they were drawn (plan: the model behind a handle, D3).
+ * The tag is `z`, the hour its process started, and three random
+ * characters; the counter is written with its digit count first. So, by
+ * plain string order, an id sorts after every id drawn before it in its
+ * session, and after the ids of earlier sessions (and of nearly every
+ * older document, whose tags were random). An edge is named by its
+ * smallest half-edge id (`edgeOf`), so a face added to an edge later
+ * leaves the edge's id as it was.
+ *
  * Unique within a process by the counter, and across processes by the tag:
  * two documents made in different sessions and merged collide only if
- * their sessions drew the same tag. Ids loaded from a document are kept as
+ * their sessions drew the same tag (one chance in 46,656 for two
+ * sessions started in the same hour). Ids loaded from a document are kept as
  * they were, UUIDs included (ADR-122 Q2).
  *
  * A document reopened in a later session carries the ids its earlier
@@ -19,8 +29,8 @@
  * it reads ({@link reserveEntityIds}): one with this process's tag moves
  * the counter past it, so an id drawn after a load is never one the mesh
  * holds, whatever the tag's width. Meshes merged from different documents are given fresh
- * ids by the merge, so the tag's 41 bits only separate sessions whose
- * ids meet nowhere else.
+ * ids by the merge, so the tag only separates sessions whose ids meet
+ * nowhere else.
  *
  * The tag is letters and digits and the separator is `_`, so an id is one
  * word to a `\w` pattern and never splits on the `#`, `/`, `|` or `:` that
@@ -30,13 +40,22 @@
 
 const TAG_LENGTH = 8;
 
+/** Where the tag's hour count starts: 2026-01-01T00:00Z. */
+const EPOCH_MS = Date.UTC(2026, 0, 1);
+
 /**
- * Eight characters, each uniform over the 36 letters and digits. A byte
- * at or above 252 (7 × 36) is drawn again: `b % 36` over every byte would
- * give 0–3 one chance in 32 and the rest one in 36.6.
+ * `z`, the hours since 2026 in four base-36 digits (enough for 190
+ * years), then three random characters. Every tag drawn this way begins
+ * with `z` and sorts by the hour its process started, so a later
+ * session's ids sort after an earlier one's (and after nearly every id an
+ * older document holds, whose tags were all random). Each random
+ * character is uniform over the 36 letters and digits: a byte at or above
+ * 252 (7 × 36) is drawn again, as `b % 36` over every byte would give 0–3
+ * one chance in 32 and the rest one in 36.6.
  */
 function drawTag(): string {
-    let tag = '';
+    const hours = Math.max(0, Math.floor((Date.now() - EPOCH_MS) / 3_600_000));
+    let tag = 'z' + (hours % 36 ** 4).toString(36).padStart(4, '0');
     const bytes = new Uint8Array(TAG_LENGTH * 2);
     while (tag.length < TAG_LENGTH) {
         globalThis.crypto.getRandomValues(bytes);
@@ -45,6 +64,16 @@ function drawTag(): string {
         }
     }
     return tag;
+}
+
+/**
+ * A count in base 36 after one letter giving its number of digits (`a`
+ * for one, `b` for two, …), so ids of one tag sort as they were drawn:
+ * `_az` before `_b10`, where `_z` came after `_10`.
+ */
+function counterText(n: number): string {
+    const digits = n.toString(36);
+    return String.fromCharCode(96 + digits.length) + digits;
 }
 
 const TAG = drawTag();
@@ -56,7 +85,7 @@ let count = 0;
  * @internal
  */
 export function newEntityId(): string {
-    return `${TAG}_${(count++).toString(36)}`;
+    return `${TAG}_${counterText(count++)}`;
 }
 
 /**
@@ -73,13 +102,15 @@ export function reserveEntityIds(ids: Iterable<string>): void {
         // Only an id this tag's counter could draw: its own digits, short
         // enough to count exactly (36^10 < 2^53). Any other id with this
         // prefix (a suffix added by hand) is never one the counter draws.
-        if (digits.length === 0 || digits.length > 10 || !COUNTER_DIGITS.test(digits)) continue;
-        const n = parseInt(digits, 36);
+        const counted = LENGTH_LETTER.test(digits) && digits.length - 1 === digits.charCodeAt(0) - 96 ? digits.slice(1) : digits;
+        if (counted.length === 0 || counted.length > 10 || !COUNTER_DIGITS.test(counted)) continue;
+        const n = parseInt(counted, 36);
         if (n >= count) count = n + 1;
     }
 }
 
 const COUNTER_DIGITS = /^(?:0|[1-9a-z][0-9a-z]*)$/;
+const LENGTH_LETTER = /^[a-j]/;
 
 /**
  * This process's tag, for tests.

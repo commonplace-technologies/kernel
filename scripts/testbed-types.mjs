@@ -50,7 +50,11 @@ while (todo.length > 0) {
     const path = todo.pop();
     const key = relative(TMP, path).split('\\').join('/');
     if (key in files) continue;
-    const text = readFileSync(path, 'utf8');
+    // The packages beside the kernel import its `./step-support` entry by name (plan 132 W6):
+    // point those imports at the entry's declarations, as the package build does.
+    let entry = relative(dirname(path), join(TMP, 'kernel/step-support')).split('\\').join('/');
+    if (!entry.startsWith('.')) entry = `./${entry}`;
+    const text = readFileSync(path, 'utf8').replace(/(['"])@commonplace-technologies\/kernel\/step-support\1/g, `$1${entry}$1`);
     files[key] = text;
     for (const match of text.matchAll(IMPORT)) {
         const next = resolve(path, match[1]);

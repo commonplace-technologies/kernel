@@ -19,8 +19,8 @@
  *
  * @module
  */
-import { hypot2, hypot3 } from '../../math/hypot';
-import { FOLD_CHECK_DEGREES, FOLD_FILE_PLACE_REL, FOLD_FILE_STATE_REL } from '../../math/tolerances/folding';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { FOLD_CHECK_DEGREES, FOLD_FILE_PLACE_REL, FOLD_FILE_STATE_REL } from '@commonplace-technologies/kernel/step-support';
 import type { FoldDocument, FoldFrame } from './FoldFile';
 
 /**

@@ -12,7 +12,7 @@
  * @internal
  */
 
-import { say, sentences } from '../../messages/say';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * The bytes a binary DXF file starts with.

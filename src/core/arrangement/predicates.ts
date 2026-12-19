@@ -1,6 +1,6 @@
 import { expansionSum, twoProduct, twoTwoDiff } from '../math/ExactArithmetic';
 import { orient2d } from '../math/ExactPredicates';
-import { allFinite, inExactRange, shoelaceSignExact } from '../math/ExactRange';
+import { allFinite, inExactRange, rangeScale, shoelaceSignExact, timesPowerOfTwo } from '../math/ExactRange';
 import { UNIT_ROUNDOFF } from '../math/tolerances/basis';
 
 /**
@@ -53,7 +53,11 @@ export function signedAreaSign(pts: readonly Pt[]): -1 | 0 | 1 {
     if (n < 3) return 0;
     if (!pts.every((p) => inExactRange(p.x) && inExactRange(p.y))) {
         const xs = pts.flatMap((p) => [p.x, p.y]);
-        if (allFinite(xs)) return shoelaceSignExact(pts);
+        if (allFinite(xs)) {
+            const k = rangeScale(xs);
+            if (k === null) return shoelaceSignExact(pts);
+            return signedAreaSign(pts.map((p) => ({ x: timesPowerOfTwo(p.x, k), y: timesPowerOfTwo(p.y, k) })));
+        }
     }
     let sum = 0;
     let mag = 0;

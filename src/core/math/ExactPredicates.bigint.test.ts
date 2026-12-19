@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { Vector2, Vector3 } from './linear';
 import { orient2d, orient2dXY, orient3d, planeSide } from './ExactPredicates';
-import { EXACT_RANGE_MAX, EXACT_RANGE_MIN } from './ExactRange';
+import { EXACT_RANGE_MAX, EXACT_RANGE_MIN, rangeScale, timesPowerOfTwo } from './ExactRange';
 import { signedAreaSign } from '../arrangement/predicates';
 import { big, rng, sgn } from './ExactOracle.testutil';
 
@@ -89,6 +89,65 @@ describe('exact predicates at any finite magnitude', () => {
         expect(planeSide(new Vector3(0, 0, 1e-300), new Vector3(0, 0, 0), new Vector3(0, 0, 1e-300))).toBe(1);
         expect(signedAreaSign([v2(0, 0), v2(1e-200, 0), v2(0, 1e-200)])).toBe(1);
         expect(signedAreaSign([v2(0, 0), v2(1e300, 0), v2(0, 1e300)])).toBe(1);
+    });
+
+    it('matches the oracle when each axis has its own binary scale (mixed exponents)', () => {
+        // x at one scale and y (and z) at another, chosen independently over
+        // the whole double range: a span within the range takes the scaled
+        // floating-point path, a wider one the integers.
+        const next = rng(20261219);
+        const wrong: string[] = [];
+        const anyScale = () => 2 ** Math.floor(next() * 2097 - 1074);
+        const nudge = (x: number) => x + (next() - 0.5) * Math.abs(x) * 4e-16;
+        let scaled = 0, integer = 0;
+        for (let i = 0; i < 3000; i++) {
+            const X = anyScale(), Y = anyScale(), Z = anyScale();
+            const ts = [next() - 0.5, next() - 0.5, next() - 0.5];
+            // Nearly on the line y/Y = 0.3 + 0.7·x/X.
+            const p2 = ts.map((u) => new Vector2(u * X, nudge((0.3 + 0.7 * u) * Y)));
+            const [a, b, c] = p2;
+            const xs = p2.flatMap((q) => [q.x, q.y]);
+            if (!xs.every((x) => x === 0 || (Math.abs(x) >= EXACT_RANGE_MIN && Math.abs(x) <= EXACT_RANGE_MAX))) {
+                if (rangeScale(xs) === null) integer++;
+                else scaled++;
+            }
+            if (sgn(orient2d(a, b, c)) !== exact.orient2d(a, b, c)) wrong.push(`orient2d ${X} ${Y}`);
+            if (signedAreaSign(p2) !== areaExact(p2)) wrong.push(`signedAreaSign ${X} ${Y}`);
+            // Nearly on the plane z/Z = 0.4·x/X − 0.2·y/Y.
+            const p3 = [0, 1, 2, 3].map(() => {
+                const u = next() - 0.5, v = next() - 0.5;
+                return new Vector3(u * X, v * Y, nudge((0.4 * u - 0.2 * v) * Z));
+            });
+            if (sgn(orient3d(p3[0], p3[1], p3[2], p3[3])) !== exact.orient3d(p3[0], p3[1], p3[2], p3[3])) wrong.push(`orient3d ${X} ${Y} ${Z}`);
+            const n = new Vector3((next() - 0.5) * Z, (next() - 0.5) * X, (next() - 0.5) * Y);
+            if (planeSide(p3[0], p3[1], n) !== planeSideExact(p3[0], p3[1], n)) wrong.push(`planeSide ${X} ${Y} ${Z}`);
+        }
+        expect(wrong).toEqual([]);
+        // Both fallbacks were exercised.
+        expect(scaled).toBeGreaterThan(100);
+        expect(integer).toBeGreaterThan(100);
+    });
+
+    it('scales by a power of two exactly, or says no single scale fits', () => {
+        const next = rng(4242);
+        for (let i = 0; i < 2000; i++) {
+            const xs = [0, 1, 2].map(() => (next() - 0.5) * 2 ** Math.floor(next() * 2097 - 1074));
+            const k = rangeScale(xs);
+            const nonzero = xs.filter((x) => x !== 0).map(Math.abs);
+            if (k === null) {
+                expect(Math.max(...nonzero) / Math.min(...nonzero)).toBeGreaterThan(EXACT_RANGE_MAX / EXACT_RANGE_MIN / 4);
+                continue;
+            }
+            for (const x of xs) {
+                const y = timesPowerOfTwo(x, k);
+                expect(y === 0 || (Math.abs(y) >= EXACT_RANGE_MIN && Math.abs(y) < EXACT_RANGE_MAX)).toBe(true);
+                // Exact: y · 2^-k is x, compared as integers.
+                expect(k >= 0 ? big(y) === big(x) * 2n ** BigInt(k) : big(y) * 2n ** BigInt(-k) === big(x)).toBe(true);
+            }
+        }
+        expect(rangeScale([1e300, -1e-300])).toBeNull();
+        expect(rangeScale([5e-324, 0])).not.toBeNull();
+        expect(rangeScale([0, 0])).toBe(0);
     });
 
     it('a NaN coordinate still gives NaN, and an infinite one does not throw', () => {

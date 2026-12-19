@@ -38,12 +38,16 @@ export interface SignChangeBracket<P> {
 
 /**
  * Narrow `[lo, hi]` (`f(pLo)` and `f(pHi)` on opposite sides of zero, by
- * the class `f ≥ 0`) to rounding. `at` reads the point at a parameter, `f`
- * its signed value.
+ * the class `f ≥ 0`) to rounding, or until `enough` holds of the
+ * bracket's end points (checked after each read). `at` reads the point
+ * at a parameter, `f` its signed value. The parameters read do not depend
+ * on `enough`: it only stops the reading sooner, so a bracket narrowed
+ * to rounding is the same with or without it.
  * @internal
  */
 export function narrowSignChange<P>(
     at: (s: number) => P, f: (p: P) => number, b: SignChangeBracket<P>,
+    enough?: (pLo: P, pHi: P) => boolean,
 ): SignChangeBracket<P> {
     let { lo, hi, pLo, pHi } = b;
     let fLo = f(pLo), fHi = f(pHi);
@@ -52,14 +56,17 @@ export function narrowSignChange<P>(
         const pm = at(m);
         const fm = f(pm);
         if ((fm >= 0) === loClass) { lo = m; pLo = pm; fLo = fm; } else { hi = m; pHi = pm; fHi = fm; }
+        if (enough?.(pLo, pHi)) stop = true;
     };
+    // Set once `enough` holds of the bracket's ends: the caller needs no narrower.
+    let stop = false;
     // ITP to a few units in the last place of the bracket's ends …
     const w0 = hi - lo;
     const eps = 4 * FLOAT64_EPSILON * Math.max(Math.abs(lo), Math.abs(hi), Number.MIN_VALUE);
     if (w0 > 2 * eps) {
         const k1 = 0.2 / w0;
         const nMax = Math.ceil(Math.log2(w0 / (2 * eps))) + 1;
-        for (let j = 0; j < nMax && hi - lo > 2 * eps; j++) {
+        for (let j = 0; j < nMax && hi - lo > 2 * eps && !stop; j++) {
             const w = hi - lo;
             const mid = lo + w / 2;
             const r = eps * 2 ** (nMax - j) - w / 2;
@@ -74,7 +81,7 @@ export function narrowSignChange<P>(
         }
     }
     // … then bisection to adjacent parameters.
-    for (let k = 0; k < 64; k++) {
+    for (let k = 0; k < 64 && !stop; k++) {
         const m = lo + (hi - lo) / 2;
         if (m <= lo || m >= hi) break;
         read(m);

@@ -14,10 +14,10 @@
  * is refused: it would turn the faces inside out, or make circles ellipses.
  * @internal
  */
-import type { ImportShell } from '../generated-import/ImportIR';
-import { StepUnsupported } from '../generated-import/readers/stepGeometry';
-import { readBrepShells } from '../generated-import/readers/stepReader';
-import type { StepEntity, StepFile, StepValue } from '../StepFile';
+import type { ImportShell } from '@commonplace-technologies/kernel/step-support';
+import { StepUnsupported } from '@commonplace-technologies/kernel/step-support';
+import { readBrepShells } from '@commonplace-technologies/kernel/step-support';
+import type { StepEntity, StepFile, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { ifcClassName } from './ifcClasses';
 import { apply, applyDir, cross, det3, IfcUnsupported, len, type Mat4, type V3 } from './ifcModel';
 import { arcThrough3 } from './ifcSweptDisk';

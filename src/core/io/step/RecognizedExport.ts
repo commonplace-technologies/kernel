@@ -11,11 +11,11 @@
  * is written as it would have been without the cache.
  * @internal
  */
-import { Vector3 } from '../../math/linear';
-import type { Face } from '../../half-edge/HalfEdgeMesh';
-import { recognizedFits, recognizedSense } from '../../half-edge/RecognizedSurface';
-import { RESOLUTION_REL } from '../../math/tolerances/basis';
-import { NURBS_DIFFERENCE_STEP } from '../../math/tolerances/io';
+import { Vector3 } from '@commonplace-technologies/kernel/step-support';
+import type { Face } from '@commonplace-technologies/kernel/step-support';
+import { recognizedFits, recognizedSense } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { NURBS_DIFFERENCE_STEP } from '@commonplace-technologies/kernel/step-support';
 import type { AnalyticSurface, NurbsSurfaceData } from './BrepGeometry';
 import { evalNurbs } from './StepNurbs';
 

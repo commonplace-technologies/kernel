@@ -6,8 +6,8 @@
  * unknowns).
  * @internal
  */
-import { hypot3 } from '../../math/hypot';
-import { UNIT_ZERO } from '../../math/tolerances/basis';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export type V3 = [number, number, number];

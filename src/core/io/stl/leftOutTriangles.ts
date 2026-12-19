@@ -22,9 +22,9 @@
  * and a left-out face the first step leaves with an area is a face again.
  * @internal
  */
-import { hypot3 } from '../../math/hypot';
-import { PARAM_RESOLUTION } from '../../math/tolerances/basis';
-import type { ImportDefinition, Vec3 } from '../generated-import/ImportIR';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { PARAM_RESOLUTION } from '@commonplace-technologies/kernel/step-support';
+import type { ImportDefinition, Vec3 } from '@commonplace-technologies/kernel/step-support';
 
 type Face = ImportDefinition['faces'][number];
 

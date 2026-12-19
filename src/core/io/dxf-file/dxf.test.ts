@@ -8,14 +8,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HalfEdgeMesh, type Face } from '../../half-edge/HalfEdgeMesh';
-import type { BezierCurve } from '../../half-edge/EdgeCurve';
+import { HalfEdgeMesh, type Face } from '@commonplace-technologies/kernel/step-support';
+import type { BezierCurve } from '@commonplace-technologies/kernel/step-support';
 import { makeTangentDevelopableFace } from '../../half-edge/CurvedSurfaceBuilders';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import { revolveOpenProfile } from '../../half-edge/Revolve';
 import { exactRevolutionWalls, revolveStations } from '../../half-edge/RevolveExact';
-import { Vector3 } from '../../math/linear';
-import { loadKernel } from '../../kernelLoad';
+import { Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { loadKernel } from '@commonplace-technologies/kernel/step-support';
 import { draw, meshVerbContext, offset, paperModel } from '../../kernelApi';
 import { drawDxf, PAGE_DXF_TEXT_BY_KIND, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from '../../dxfApi';
 import { viewDrawing } from '../../viewApi';
@@ -256,6 +256,31 @@ describe('kernel-dxf', () => {
         if (!r.ok) throw new Error(r.message);
         expect(r.drawing.entities.map((e) => e.layer)).toEqual(['a', 'b']);
         expect(r.skipped).toEqual({ 'LINE (no length)': 1 });
+    });
+
+    it('leaves out an entity holding a number that is not finite, never reading it as 0', async () => {
+        const g = (pairs: (string | number)[]) => pairs.join('\n') + '\n';
+        const file = g([
+            0, 'SECTION', 2, 'BLOCKS', 0, 'BLOCK', 2, 'B', 10, 'nan', 20, 0, 0, 'LINE', 8, '0', 10, 0, 20, 0, 11, 1, 21, 0, 0, 'ENDBLK', 0, 'ENDSEC',
+            0, 'SECTION', 2, 'ENTITIES',
+            0, 'LINE', 8, 'a', 10, 0, 20, 0, 11, 1, 21, 0,
+            0, 'LINE', 8, 'b', 10, 0, 20, 0, 11, '1e999', 21, 1,
+            0, 'CIRCLE', 8, 'c', 10, 0, 20, 0, 40, 'NaN',
+            0, 'LWPOLYLINE', 8, 'd', 90, 2, 10, 0, 20, 0, 10, 'inf', 20, 1,
+            0, 'POLYLINE', 8, 'e', 70, 0, 0, 'VERTEX', 10, 0, 20, 0, 0, 'VERTEX', 10, '-1e400', 20, 1, 0, 'SEQEND',
+            0, 'INSERT', 8, 'f', 2, 'B', 10, 0, 20, 0,
+            0, 'ENDSEC', 0, 'EOF',
+        ]);
+        const r = await readDxf(file);
+        if (!r.ok) throw new Error(r.message);
+        expect(r.drawing.entities.map((e) => e.layer)).toEqual(['a']);
+        expect(r.skipped).toEqual({
+            'LINE (a number that is not finite)': 1,
+            'CIRCLE (a number that is not finite)': 1,
+            'LWPOLYLINE (a number that is not finite)': 1,
+            'POLYLINE (a number that is not finite)': 1,
+            'INSERT (no such block)': 1,
+        });
     });
 
     it('reads binary DXF, with one-byte (R12) and two-byte (R13 on) group codes', async () => {

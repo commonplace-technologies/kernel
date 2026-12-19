@@ -37,6 +37,8 @@ import { FaceLoopCorruption } from './DegeneracyErrors';
 import { kernelPart } from '../kernelPart';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
+import type { Model } from '../Model';
+import { meshOrNull } from './ModelTable';
 import { hostPatchImplOrNull, loadHostPatchImpl, meshNeedsGridFill, type HostPatchViewportFill } from './HostPatchCore';
 import { editLane, editLaneOpsLoaded } from './EditLane';
 import { faceFillTriangles } from './FaceFillTriangles';
@@ -643,15 +645,16 @@ const INSTANCES = new WeakMap<HalfEdgeMesh, HalfEdgeTessellation>();
  * incremental.
  * @internal
  */
-export function kernelTessellation(geometry: HalfEdgeMesh): KernelTessellation;
+export function kernelTessellation(geometry: Model | HalfEdgeMesh): KernelTessellation;
 /**
  * The tessellation of any value: one when it is a mesh this kernel
  * tessellates, else `null`.
  * @internal
  */
 export function kernelTessellation(geometry: KernelHost | unknown): KernelTessellation | null;
-export function kernelTessellation(geometry: KernelHost | unknown): KernelTessellation | null {
-    if (!(geometry instanceof HalfEdgeMesh)) return null;
+export function kernelTessellation(target: KernelHost | unknown): KernelTessellation | null {
+    const geometry = meshOrNull(target);
+    if (!geometry) return null;
     let t = INSTANCES.get(geometry);
     if (!t) INSTANCES.set(geometry, t = new HalfEdgeTessellation(geometry));
     return t;

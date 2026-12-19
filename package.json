@@ -30,6 +30,7 @@
     "fuzz:hunt": "mkdir -p hunt-out && FUZZ_HUNT_OUT=${FUZZ_HUNT_OUT:-hunt-out/shard-0.json} vitest run src/core/tests/fuzz/hunt/hunt.test.ts && node scripts/fuzz-hunt/triage.mjs --in hunt-out --out hunt-out/triage",
     "fuzz:hunt:selftest": "rm -rf hunt-out/selftest && mkdir -p hunt-out/selftest && FUZZ_HUNT_SELFTEST=1 FUZZ_HUNT_TARGETS=selftest FUZZ_HUNT_MINUTES=0.2 FUZZ_HUNT_OUT=hunt-out/selftest/shard-0.json vitest run src/core/tests/fuzz/hunt/hunt.test.ts && node scripts/fuzz-hunt/triage.mjs --in hunt-out/selftest --out hunt-out/selftest-triage",
     "build:kernel": "node scripts/build-kernel-package.mjs",
+    "test:clean-install": "node scripts/kernel/clean-install.mjs",
     "test:kernel-package": "node scripts/kernel-package-smoke.mjs && node scripts/kernel-mcp-smoke.mjs",
     "mcp": "tsx --tsconfig config/tsconfig.app.json src/kernel-mcp/bin.ts",
     "check:kernel-package": "node eslint-rules/kernel-package.mjs && tsc -p config/tsconfig.kernel.json --noEmit && tsc -p config/tsconfig.kernel-step.json --noEmit && tsc -p config/tsconfig.kernel-ifc.json --noEmit && tsc -p config/tsconfig.kernel-fold.json --noEmit && tsc -p config/tsconfig.kernel-stl.json --noEmit && tsc -p config/tsconfig.kernel-dxf.json --noEmit && tsc -p config/tsconfig.kernel-civil.json --noEmit && tsc -p config/tsconfig.kernel-api-types.json --noEmit && node scripts/kernel/step-support.mjs && node scripts/kernel/all-parts.mjs",

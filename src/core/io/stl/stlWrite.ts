@@ -2,14 +2,14 @@
  * Kernel bodies written as STL: every face's triangles, curved faces
  * within a chord tolerance of their surfaces, in the unit asked for.
  */
-import { halfEdgeToMeshGL, type MeshGLGridReport } from '../../half-edge/MeshGLConverter';
-import { OWN_SIZE_DEVIATION } from '../../half-edge/RenderDeviation';
-import { METERS_PER_UNIT } from '../generated-import/ImportIR';
-import type { LengthUnit } from '../../kernelShapes';
-import { hypot3 } from '../../math/hypot';
-import type { Body } from '../../kernelShapes';
-import type { LedgerEntry } from '../generated-import/ledger';
-import { stlWriteLedger } from '../writeLedger';
+import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/step-support';
+import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/step-support';
+import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import type { Body } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { stlWriteLedger } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlWriteOptions {

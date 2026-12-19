@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
-import { validateMesh } from '../../half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
 
 /** An entity reference, `#n`. */

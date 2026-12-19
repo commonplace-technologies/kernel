@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
-import { validateMesh } from '../../half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
 
 const HEAD = `ISO-10303-21;

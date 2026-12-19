@@ -4,7 +4,7 @@
  * arcs and spans followed by chords.
  * @internal
  */
-import { hypot2 } from '../../math/hypot';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { bezSamples } from './ifcSpline';
 import type { Loop2, P2, Profile2 } from './ifcProfile';
 
